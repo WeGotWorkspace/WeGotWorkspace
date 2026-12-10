@@ -18,7 +18,7 @@ use Sabre\VObject\Reader;
 final class VObjectPayloadGuard
 {
     /** 512 KiB — aligned with docs collaboration markdown cap order-of-magnitude. */
-    public const MAX_VCARD_BYTES = 524_288;
+    public const MAX_VCARD_BYTES = 2_097_152;
 
     public const MAX_ICS_BYTES = 524_288;
 

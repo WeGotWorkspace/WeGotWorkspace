@@ -22,7 +22,7 @@ export type VProp = {
 };
 
 /** vCard limits mirrored from the server (`VObjectPayloadGuard`). */
-export const MAX_VCARD_BYTES = 524_288;
+export const MAX_VCARD_BYTES = 2_097_152;
 export const MAX_VCARD_PROPERTIES = 512;
 
 const COMPOUND = new Set(["N", "ADR", "ORG", "GENDER", "CLIENTPIDMAP"]);
