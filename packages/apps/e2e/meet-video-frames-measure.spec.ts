@@ -653,6 +653,31 @@ async function measureCall(
           tiles: await tilesPlaying(phoneP.tab.page),
         };
       }
+      // `WGW_MEET_PHONE_TREE_DIAG=1`: the phone speaker's tree inputs once a second for 10 s.
+      if (phoneP && phoneP === speaker && process.env.WGW_MEET_PHONE_TREE_DIAG === "1") {
+        for (let i = 0; i < 10; i += 1) {
+          const diag = await phoneP.tab.page.evaluate(() => {
+            const tree = (window as unknown as { __wgwRelayTree?: Record<string, unknown> })
+              .__wgwRelayTree as
+              | (Record<string, unknown> & {
+                  budgetBps?: () => number | null;
+                  state: () => { relays: Record<string, string[]>; frames: unknown };
+                  frames?: { sendBitrate?: () => number };
+                })
+              | undefined;
+            if (!tree) return null;
+            return {
+              budgetBps: tree.budgetBps?.call(tree) ?? null,
+              framesBps: tree.frames?.sendBitrate?.call(tree.frames) ?? null,
+              relays: tree.state().relays,
+              sending: (tree.state().frames as { sending?: unknown } | null)?.sending ?? null,
+              cores: navigator.hardwareConcurrency,
+            };
+          });
+          console.log(`phone tree ${JSON.stringify(diag)}`);
+          await phoneP.tab.page.waitForTimeout(1000);
+        }
+      }
       // `WGW_MEET_PHONE_PROFILE_S`: per-thread CPU and a DevTools trace of the phone (notes, not the PR).
       if (phoneP && PHONE_PROFILE_S > 0) {
         const { threads } = await phoneProfile(phoneP.tab.page, PHONE_PROFILE_S, OUT, phase);
