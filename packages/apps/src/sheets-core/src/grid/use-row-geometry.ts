@@ -6,6 +6,7 @@ import {
   type CellStyleMap,
   type RowHeightMap,
 } from "../model/ops";
+import { mergeAt, type MergeRange } from "../model/merges";
 import type { CellStyle, SheetColumn } from "../model/view";
 import { showValue, textWidth } from "./grid-shared";
 import { uniformGeometry, variableGeometry, type RowGeometry } from "./row-geometry";
@@ -82,6 +83,8 @@ type Input = {
   rowH: number;
   /** Rows (by index) that take no height (#2657). */
   hiddenRows: ReadonlySet<number>;
+  /** Merged ranges: wrapped text in one is measured over its whole width (#2660). */
+  merges?: readonly MergeRange[];
 };
 
 /**
@@ -93,7 +96,7 @@ export function useRowGeometry(input: Input): {
   geo: RowGeometry;
   setLiveRowHeights: (live: RowHeightMap) => void;
 } {
-  const { view, columns, cellStyles, values, widths, zoom, rowH, hiddenRows } = input;
+  const { view, columns, cellStyles, values, widths, zoom, rowH, hiddenRows, merges } = input;
   const { meta, rowIds } = view;
   const stored = useRowHeightMap(meta);
   const [live, setLiveRowHeights] = useState<RowHeightMap>({});
@@ -130,6 +133,8 @@ export function useRowGeometry(input: Input): {
     const metrics = cellMetrics();
     const inset = cellTextInset(metrics);
     const heights = new Array<number>(rowIds.length);
+    // Merges over several rows: the height their text needs, settled once every row has its own.
+    const tall: { m: MergeRange; need: number }[] = [];
     for (let r = 0; r < rowIds.length; r += 1) {
       const rowId = rowIds[r] as string;
       if (hiddenRows.has(r)) {
@@ -152,8 +157,21 @@ export function useRowGeometry(input: Input): {
           if (value === undefined || value === "") continue;
           const text = showValue(value, col);
           const look = own ? { ...col.style, ...own } : col.style;
-          const width = Math.max(1, (widths[c] ?? 0) - inset);
-          lines = Math.max(lines, cachedLines(text, width, fontFor(look, zoom, metrics)));
+          const m = mergeAt(merges, r, c);
+          // Covered cells are empty and never draw; the top-left one spans the whole merge.
+          if (m && (m.r1 !== r || m.c1 !== c)) continue;
+          let span = widths[c] ?? 0;
+          if (m) {
+            span = 0;
+            for (let k = m.c1; k <= m.c2; k += 1) span += widths[k] ?? 0;
+          }
+          const width = Math.max(1, span - inset);
+          const n = cachedLines(text, width, fontFor(look, zoom, metrics));
+          if (m && m.r2 > m.r1) {
+            tall.push({ m, need: Math.round((n * WRAP_LINE_H + 2 * WRAP_PAD_Y) * zoom) });
+            continue;
+          }
+          lines = Math.max(lines, n);
         }
       }
       heights[r] =
@@ -161,9 +179,31 @@ export function useRowGeometry(input: Input): {
           ? Math.max(rowH, Math.round((lines * WRAP_LINE_H + 2 * WRAP_PAD_Y) * zoom))
           : rowH;
     }
+    // A multi-row merge already has the height of its rows: grow the last one by the rest.
+    for (const { m, need } of tall) {
+      let have = 0;
+      for (let r = m.r1; r <= m.r2; r += 1) have += heights[r] ?? 0;
+      let last = m.r2;
+      while (last > m.r1 && (hiddenRows.has(last) || manual[rowIds[last] as string] !== undefined))
+        last -= 1;
+      if (need > have && !hiddenRows.has(last) && manual[rowIds[last] as string] === undefined)
+        heights[last] = (heights[last] ?? 0) + (need - have);
+    }
     return variableGeometry(heights);
     // fontEpoch only forces a re-measure once web fonts load.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rowIds, columns, cellStyles, values, widths, zoom, rowH, manual, fontEpoch, hiddenRows]);
+  }, [
+    rowIds,
+    columns,
+    cellStyles,
+    values,
+    widths,
+    zoom,
+    rowH,
+    manual,
+    fontEpoch,
+    hiddenRows,
+    merges,
+  ]);
   return { geo, setLiveRowHeights };
 }

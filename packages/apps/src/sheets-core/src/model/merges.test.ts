@@ -58,6 +58,27 @@ describe("merges in the file", () => {
     expect(view.merges).toEqual([{ r1: 1, c1: 0, r2: 2, c2: 1 }]);
   });
 
+  it("keeps a merge over a column whose quoted name holds a $", () => {
+    const text = `---
+ycsv_version: 1
+columns:
+  - ref: "Price ($)"
+  - ref: qty
+merges:
+  - "'Price ($)'1:'Price ($)'3"
+---
+Price,qty
+1,1
+2,2
+3,3
+`;
+    const { doc, view } = setup(text);
+    expect(view.merges).toEqual([{ r1: 0, c1: 0, r2: 2, c2: 0 }]);
+    expect(docToText(doc)).toContain("Price ($)");
+    const again = setup(docToText(doc));
+    expect(again.view.merges).toEqual([{ r1: 0, c1: 0, r2: 2, c2: 0 }]);
+  });
+
   it("writes no merges key when there are none", () => {
     const { doc, sheet } = setup();
     unmergeCells(sheet, [{ r1: 0, c1: 0, r2: 9, c2: 9 }]);

@@ -17,7 +17,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /** `$` markers are ignored (§3.6) except inside a quoted ref, where `$` is part of the name. */
-const UNQUOTED_DOLLAR = /\$(?=(?:[^']|'[^']*')*$)/g;
+export const UNQUOTED_DOLLAR = /\$(?=(?:[^']|'[^']*')*$)/g;
 
 /** The column index for an address ref: a column ref (any case, §4.4 H3), or letters when it has none. */
 function columnOf(ref: RefSheet, text: string): number {

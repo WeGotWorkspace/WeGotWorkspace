@@ -49,3 +49,39 @@ describe("wrapped text in a hidden column", () => {
     expect(heightOfFirstRow(columns, {})).toBeGreaterThanOrEqual(ROW_H);
   });
 });
+
+describe("wrapped text in a merge (#2660)", () => {
+  const rowsOf = (merges: { r1: number; c1: number; r2: number; c2: number }[]) => {
+    const columns = ["a", "b", "c", "d"].map((id) => column(id, { style: { wrap: true } }));
+    const view = { meta: new Y.Doc().getMap("meta"), rowIds: ["r1", "r2"] };
+    const values = new Map<string, unknown>([["a@r1", text.repeat(4)]]);
+    const widths = columns.map(() => 120);
+    const hiddenRows = new Set<number>();
+    const { result } = renderHook(() =>
+      useRowGeometry({
+        view,
+        columns,
+        cellStyles: {},
+        values: values as never,
+        widths,
+        zoom: 1,
+        rowH: ROW_H,
+        hiddenRows,
+        merges,
+      }),
+    );
+    return [result.current.geo.height(0), result.current.geo.height(1)];
+  };
+
+  it("measures the top-left cell over the merged width, not column A", () => {
+    const [plain] = rowsOf([]);
+    const [merged] = rowsOf([{ r1: 0, c1: 0, r2: 0, c2: 3 }]);
+    expect(merged).toBeLessThan(plain as number);
+  });
+
+  it("gives a multi-row merge only what its rows still lack", () => {
+    const [first, second] = rowsOf([{ r1: 0, c1: 0, r2: 1, c2: 0 }]);
+    expect(first).toBe(ROW_H);
+    expect(second).toBeGreaterThanOrEqual(ROW_H);
+  });
+});

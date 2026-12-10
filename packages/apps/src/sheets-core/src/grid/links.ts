@@ -14,7 +14,11 @@ export function safeHref(url: string): string | null {
   // Control characters and spaces would let a scheme hide ("java\tscript:").
   if (text === "" || [...text].some((ch) => ch <= " " || ch === "\u007f")) return null;
   try {
-    return SAFE_SCHEMES.has(new URL(text).protocol) ? text : null;
+    const url = new URL(text);
+    if (!SAFE_SCHEMES.has(url.protocol)) return null;
+    // "https:/x" and "https:x" parse as http(s) but open as a path on this origin.
+    if (url.protocol.startsWith("http") && !/^https?:\/\//i.test(text)) return null;
+    return text;
   } catch {
     return null;
   }

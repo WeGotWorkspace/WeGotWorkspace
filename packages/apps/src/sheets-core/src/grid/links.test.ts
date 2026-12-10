@@ -16,6 +16,8 @@ describe("safeHref", () => {
       "file:///etc/passwd",
       "vbscript:x",
       "example.org",
+      "https:/api/x",
+      "https:evil.com",
       "",
     ])
       expect(safeHref(u)).toBeNull();

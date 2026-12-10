@@ -156,6 +156,8 @@ export function useGridLayoutPart4(
     let sum = 0;
     let count = 0;
     let nums = 0;
+    let bools = 0;
+    let checked = 0;
     let min = Infinity;
     let max = -Infinity;
     let seen = 0;
@@ -166,6 +168,10 @@ export function useGridLayoutPart4(
           const v = valueAt(r, c);
           if (v === undefined || v === "") continue;
           count += 1;
+          if (typeof v === "boolean") {
+            bools += 1;
+            if (v) checked += 1;
+          }
           if (typeof v === "number") {
             sum += v;
             nums += 1;
@@ -174,7 +180,7 @@ export function useGridLayoutPart4(
           }
         }
     }
-    return { sum, count, nums, min, max };
+    return { sum, count, nums, bools, checked, min, max };
   }, [sel, valueAt]);
   useEffect(() => {
     onStatusChange?.(status);

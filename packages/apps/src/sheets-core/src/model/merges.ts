@@ -3,6 +3,7 @@ import { HEADER_ROW } from "../formula/eval";
 import { bookToFileForm, bookToIdForm, type RefScope } from "./refs";
 import { CELL_META, type CellMetaMap } from "./cell-meta";
 import { resolveOrder } from "./order";
+import { UNQUOTED_DOLLAR } from "./cell-wrap-file";
 import { LOCAL, partsOf, sheetsOf, type SheetParts } from "./workbook";
 
 /**
@@ -178,7 +179,7 @@ export function mergesFromFile(value: unknown, scope: RefScope): MergeIds[] {
   const out: MergeIds[] = [];
   for (const entry of value) {
     if (typeof entry !== "string" || !entry.includes(":")) continue;
-    const id = bookToIdForm(`=${entry.replaceAll("$", "")}`, scope);
+    const id = bookToIdForm(`=${entry.replace(UNQUOTED_DOLLAR, "")}`, scope);
     const m = /^=(.+?)@([A-Za-z0-9_]+):(.+?)@([A-Za-z0-9_]+)$/.exec(id);
     if (!m) continue;
     const unquote = (ref: string) =>

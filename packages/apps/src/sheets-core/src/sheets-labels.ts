@@ -287,6 +287,7 @@ export const sheetsLabels = {
     max: "Max",
     count: "Count",
   } as Record<"sum" | "average" | "min" | "max" | "count", string>,
+  aggregateChecked: "Checked",
   aggregateMenu: (name: string, value: string) =>
     `${name} of the selection: ${value}. Choose what to show`,
   sourceSwitch: "Source",

@@ -467,7 +467,12 @@ export function docToYcsv(doc: Y.Doc): string {
   if (only && only.get("ref") === SINGLE_SHEET_REF && only.get("name") === undefined) {
     const { file, meta } = sheetToFile(doc, ids[0] as string, cache);
     // One frontmatter holds both: only when no sheet key would overwrite a book key.
-    if (!Object.keys(meta).some((key) => key in book))
+    // §3.1: `tab_color` and `hidden` are sheet keys only; they need the `sheets:` form.
+    if (
+      !("tab_color" in meta) &&
+      !("hidden" in meta) &&
+      !Object.keys(meta).some((key) => key in book)
+    )
       return serialize({ ...file, frontmatter: { ...book, columns: file.columns, ...meta } });
   }
   const sheets = ids.map((id) => {

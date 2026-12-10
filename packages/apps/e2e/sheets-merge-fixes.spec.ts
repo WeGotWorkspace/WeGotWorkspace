@@ -74,15 +74,27 @@ test.describe("Sheets merged cells: review fixes", () => {
       const other = await context.newPage();
       await openSheet(page, apiPath);
       await openSheet(other, apiPath);
-      await dragSelect(page, [1, 1], [1, 2]);
-      await mergeSelected(page);
-      await dragSelect(other, [3, 3], [4, 3]);
-      await mergeSelected(other);
+      // Offline for both tabs (one browser context): neither merge reaches the other tab
+      // until the network is back, so the two edits really are concurrent.
+      await context.setOffline(true);
+      try {
+        await dragSelect(page, [1, 1], [1, 2]);
+        await mergeSelected(page);
+        await dragSelect(other, [3, 3], [4, 3]);
+        await mergeSelected(other);
+        await expect(cellAt(page, 1, 1)).toHaveAttribute("aria-colspan", "2");
+        await expect(cellAt(other, 3, 3)).toHaveAttribute("aria-rowspan", "2");
+      } finally {
+        await context.setOffline(false);
+      }
       for (const tab of [page, other]) {
-        await expect(cellAt(tab, 1, 1)).toHaveAttribute("aria-colspan", "2");
-        await expect(cellAt(tab, 3, 3)).toHaveAttribute("aria-rowspan", "2");
+        await expect(cellAt(tab, 1, 1)).toHaveAttribute("aria-colspan", "2", { timeout: 30_000 });
+        await expect(cellAt(tab, 3, 3)).toHaveAttribute("aria-rowspan", "2", { timeout: 30_000 });
       }
       await expectFileHas(OWNER, apiPath, ["      - naam1:prijs1", "      - aantal3:aantal4"]);
+      await page.reload();
+      await expect(cellAt(page, 1, 1)).toHaveAttribute("aria-colspan", "2");
+      await expect(cellAt(page, 3, 3)).toHaveAttribute("aria-rowspan", "2");
       await page.screenshot({ path: "test-results/merge-fix-5-two-tabs.png" });
     });
   });

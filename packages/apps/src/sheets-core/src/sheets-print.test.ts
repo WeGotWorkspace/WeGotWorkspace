@@ -1,3 +1,4 @@
+/** @vitest-environment jsdom */
 import { describe, expect, it } from "vitest";
 import type { SheetColumn } from "./model/view";
 import { buildPrintHtml, defaultPrintOptions, fitScale, type PrintSheet } from "./sheets-print";
@@ -167,5 +168,16 @@ describe("fitScale", () => {
     expect(fitScale(wide, defaultPrintOptions)).toBeLessThan(1);
     expect(fitScale([col("a")], defaultPrintOptions)).toBe(1);
     expect(fitScale(wide, { ...defaultPrintOptions, fitToWidth: false })).toBe(1);
+  });
+});
+
+describe("frameBuilder", () => {
+  it("removes the frame it made when the build is cancelled meanwhile", async () => {
+    const { frameBuilder } = await import("./sheets-print");
+    let cancelled = false;
+    const build = frameBuilder(() => "<table></table>")(() => cancelled);
+    cancelled = true;
+    expect(await build).toBeNull();
+    expect(document.querySelector("iframe")).toBeNull();
   });
 });

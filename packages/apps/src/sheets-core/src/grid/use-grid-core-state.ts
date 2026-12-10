@@ -365,6 +365,7 @@ export function useGridCorePart2(g: GridCorePart1) {
     zoom,
     rowH,
     hiddenRows,
+    merges: g.bounds.merges,
   });
   const frozenH = geo.top(frozen);
   return {

@@ -94,6 +94,9 @@ export type Props = {
 export type SelectionStatus = {
   count: number;
   nums: number;
+  /** Boolean (checkbox) cells, and how many of them are checked. */
+  bools: number;
+  checked: number;
   sum: number;
   min: number;
   max: number;

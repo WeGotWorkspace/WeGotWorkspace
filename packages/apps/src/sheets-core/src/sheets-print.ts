@@ -5,6 +5,7 @@ import {
   createPrintFrame,
   createPrintSlot,
   NO_FRAME_DOCUMENT,
+  removePrintFrame,
   settleFrame,
   type BuildPrintFrame,
 } from "@/lib/print/print-frame";
@@ -245,5 +246,7 @@ export const frameBuilder =
     const made = createPrintFrame(makeHtml());
     if (made === NO_FRAME_DOCUMENT) return NO_FRAME_DOCUMENT;
     await settleFrame(made.doc, made.win);
-    return made.frame.isConnected && !cancelled() ? made.frame : null;
+    if (made.frame.isConnected && !cancelled()) return made.frame;
+    removePrintFrame(made.frame);
+    return null;
   };

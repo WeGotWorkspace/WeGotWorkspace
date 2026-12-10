@@ -215,6 +215,8 @@ export function SheetsWorkspace({
   const [status, setStatus] = useState<SelectionStatus>({
     count: 0,
     nums: 0,
+    bools: 0,
+    checked: 0,
     sum: 0,
     min: 0,
     max: 0,

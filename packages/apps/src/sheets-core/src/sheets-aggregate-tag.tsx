@@ -36,7 +36,8 @@ function writeAggregate(next: Aggregate) {
 
 /** The value for one aggregate, or null when the selection has no numbers for it. */
 export function aggregateValue(kind: Aggregate, status: SelectionStatus): number | null {
-  if (kind === "count") return status.count;
+  if (kind === "count")
+    return status.bools > 0 && status.bools === status.count ? status.checked : status.count;
   if (status.nums === 0) return null;
   if (kind === "sum") return status.sum;
   if (kind === "average") return status.sum / status.nums;
@@ -59,6 +60,10 @@ export function SheetsAggregateTag({
   const [chosen, setChosen] = useState<Aggregate>(readAggregate);
   if (status.count < 2) return null;
   const kind: Aggregate = aggregateValue(chosen, status) === null ? "count" : chosen;
+  const name = (k: Aggregate) =>
+    k === "count" && status.bools > 0 && status.bools === status.count
+      ? labels.aggregateChecked
+      : labels.aggregateName[k];
   const text = (k: Aggregate) => {
     const value = aggregateValue(k, status);
     return value === null ? null : k === "count" ? value.toLocaleString() : format(value);
@@ -68,10 +73,10 @@ export function SheetsAggregateTag({
       <DropdownMenuTrigger
         className="sheets-aggregate-tag"
         data-testid="sheets-aggregate"
-        aria-label={labels.aggregateMenu(labels.aggregateName[kind], text(kind) ?? "")}
+        aria-label={labels.aggregateMenu(name(kind), text(kind) ?? "")}
       >
         <Tag
-          label={`${labels.aggregateName[kind]} ${text(kind)}`}
+          label={`${name(kind)} ${text(kind)}`}
           end={<ChevronDown aria-hidden className="size-3" />}
         />
       </DropdownMenuTrigger>
@@ -87,7 +92,7 @@ export function SheetsAggregateTag({
             const value = text(k);
             return (
               <DropdownMenuRadioItem key={k} value={k} disabled={value === null}>
-                <span className="flex-1 pe-6">{labels.aggregateName[k]}</span>
+                <span className="flex-1 pe-6">{name(k)}</span>
                 <span className="text-muted-foreground tabular-nums">{value ?? "–"}</span>
               </DropdownMenuRadioItem>
             );
