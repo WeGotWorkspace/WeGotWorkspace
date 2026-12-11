@@ -114,7 +114,7 @@ export const FrostedPicker: Story = {
       return element;
     });
     await expect(popover.classList.contains("popover-ui--frost")).toBe(true);
-    await expect(getComputedStyle(popover).backdropFilter).toContain("blur");
+    await expect(getComputedStyle(popover).backdropFilter).toBe("none");
     await expect(getComputedStyle(popover).borderTopWidth).toBe("0px");
     await userEvent.keyboard("{Escape}");
   },

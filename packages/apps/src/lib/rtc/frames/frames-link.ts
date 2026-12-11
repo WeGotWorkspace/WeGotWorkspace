@@ -9,6 +9,7 @@ import {
   FramesLinkOut,
   type FramesKeyAskReason,
   type FramesOutFrame,
+  type FramesOutView,
   type FramesSendChannel,
 } from "@/lib/rtc/frames/frames-link-out";
 import { FramesReassembler, type FramesAssembled } from "@/lib/rtc/frames/frames-reassembler";
@@ -31,6 +32,10 @@ import type { FramesCodecId, FramesRung } from "@/lib/rtc/frames/frames-wire";
  *
  * It knows nothing about who may send what: the owner decides whether to
  * trust an announced stream (spec "Trust").
+ *
+ * Where the codec worker took `vkey` and `vdelta` (#2807), the link keeps
+ * `vctl` and passes what concerns the pieces to `remote`: announced indexes,
+ * and a stand-in sender per outgoing stream. No piece reaches this class then.
  */
 
 /** The part of an `RTCDataChannel` a link reads and writes. */
@@ -64,8 +69,21 @@ export type FramesStreamAnnounce = {
 
 export type FramesInStream = FramesStreamAnnounce & { idx: number };
 
-export type FramesLinkOptions = {
-  channels: FramesLinkChannels;
+/** The codec worker reads and writes this link's `vkey` and `vdelta` (#2807). */
+export type FramesLinkRemote = {
+  /** Index `idx` names a stream now, or another one: its reassembly starts over. */
+  announce(idx: number): void;
+  /** The worker's sender for this side's stream `idx` on the link. */
+  openOut(idx: number): FramesOutView;
+  /** The link closed: the worker forgets its indexes. */
+  close(): void;
+};
+
+type FramesLinkData =
+  | { channels: FramesLinkChannels; remote?: undefined }
+  | { channels: Pick<FramesLinkChannels, "control">; remote: FramesLinkRemote };
+
+export type FramesLinkOptions = FramesLinkData & {
   now: () => number;
   /** A stream was announced, or re-announced (a codec or size change, or another sender). */
   onStream: (stream: FramesInStream) => void;
@@ -86,7 +104,7 @@ export type FramesOutHooks = {
   latestKey?: () => FramesOutFrame | null;
 };
 
-type OutStream = { idx: number; announce: FramesStreamAnnounce; link: FramesLinkOut };
+type OutStream = { idx: number; announce: FramesStreamAnnounce; link: FramesOutView };
 
 const MAX_INDEX = 0xff;
 
@@ -115,10 +133,11 @@ export class FramesLink {
 
   constructor(options: FramesLinkOptions) {
     this.options = options;
-    const { channels } = options;
-    channels.key.addEventListener("message", this.onPiece);
-    channels.delta.addEventListener("message", this.onPiece);
-    channels.control.addEventListener("message", this.onControl);
+    if (!options.remote) {
+      options.channels.key.addEventListener("message", this.onPiece);
+      options.channels.delta.addEventListener("message", this.onPiece);
+    }
+    options.channels.control.addEventListener("message", this.onControl);
     this.sendControl({ t: "hello" });
   }
 
@@ -168,7 +187,7 @@ export class FramesLink {
     key: string,
     announce: FramesStreamAnnounce,
     hooks: FramesOutHooks,
-  ): FramesLinkOut | null {
+  ): FramesOutView | null {
     if (this.closed) return null;
     const known = this.outbound.get(key);
     if (known) {
@@ -177,14 +196,16 @@ export class FramesLink {
     }
     const idx = this.freeIndex();
     if (idx === null) return null;
-    const { channels } = this.options;
-    const link = new FramesLinkOut({
-      keyChannel: channels.key,
-      deltaChannel: channels.delta,
-      stream: idx,
-      askKey: hooks.askKey,
-      latestKey: hooks.latestKey,
-    });
+    const options = this.options;
+    const link = options.remote
+      ? options.remote.openOut(idx)
+      : new FramesLinkOut({
+          keyChannel: options.channels.key,
+          deltaChannel: options.channels.delta,
+          stream: idx,
+          askKey: hooks.askKey,
+          latestKey: hooks.latestKey,
+        });
     this.outbound.set(key, { idx, announce: { ...announce }, link });
     this.sendControl({ t: "stream", idx, ...announce });
     return link;
@@ -198,7 +219,7 @@ export class FramesLink {
     this.sendControl({ t: "stream", idx: out.idx, ...announce });
   }
 
-  out(key: string): FramesLinkOut | null {
+  out(key: string): FramesOutView | null {
     return this.outbound.get(key)?.link ?? null;
   }
 
@@ -219,10 +240,14 @@ export class FramesLink {
   close(): void {
     if (this.closed) return;
     this.closed = true;
-    const { channels } = this.options;
-    channels.key.removeEventListener("message", this.onPiece);
-    channels.delta.removeEventListener("message", this.onPiece);
-    channels.control.removeEventListener("message", this.onControl);
+    const options = this.options;
+    if (options.remote) {
+      options.remote.close();
+    } else {
+      options.channels.key.removeEventListener("message", this.onPiece);
+      options.channels.delta.removeEventListener("message", this.onPiece);
+    }
+    options.channels.control.removeEventListener("message", this.onControl);
     for (const idx of this.inbound.keys()) this.reassembler.forget(idx);
     this.inbound.clear();
     this.outbound.clear();
@@ -281,7 +306,8 @@ export class FramesLink {
     // Another sender on a known index starts that index over; a codec or size
     // change of the same sender keeps the frames already on their way.
     if (!known || known.sender !== stream.sender || known.kind !== stream.kind) {
-      this.reassembler.announce(stream.idx);
+      if (this.options.remote) this.options.remote.announce(stream.idx);
+      else this.reassembler.announce(stream.idx);
     }
     // Latest announce last: `inStreams()` keeps announce order (#2728).
     this.inbound.delete(stream.idx);

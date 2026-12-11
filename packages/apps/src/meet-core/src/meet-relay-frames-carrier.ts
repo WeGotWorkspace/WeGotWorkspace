@@ -1,11 +1,15 @@
 import { FramesLinkSetup, type FramesChannels } from "@/lib/rtc/frames/frames-channels";
 import { framesPongText, framesWallNow } from "@/lib/rtc/frames/frames-clock";
-import { FramesFanOut } from "@/lib/rtc/frames/frames-fan-out";
+import { FramesFanOut, type FramesFan } from "@/lib/rtc/frames/frames-fan-out";
 import {
   framesDevFaultHooks,
   framesFaultyLink,
   type FramesFaultHooks,
 } from "@/lib/rtc/frames/frames-faults";
+import {
+  FramesWorkerFan,
+  type FramesWorkerLinksClient,
+} from "@/lib/rtc/frames/frames-worker-links-client";
 import {
   FramesLink,
   type FramesClockMessage,
@@ -44,6 +48,7 @@ import {
   type MeetFramesRelayStats,
 } from "@/meet-core/src/meet-frames-relay-rungs";
 import { MeetFramesLipSync } from "@/meet-core/src/meet-frames-lip-sync";
+import { FramesLateFan, framesRealFan } from "@/meet-core/src/meet-frames-late-fan";
 import { rungForView } from "@/meet-core/src/meet-video-hints";
 import type { MeetRelayFramesSource } from "@/meet-core/src/meet-relay-child";
 
@@ -83,6 +88,13 @@ import type { MeetRelayFramesSource } from "@/meet-core/src/meet-relay-child";
  *   (`MeetFramesLipSync`).
  * - Development builds wrap outgoing frame channels in the recovery e2e's
  *   fault hooks (`__wgwFramesFaults`).
+ * - Where the browser can transfer an `RTCDataChannel` (#2807, decided once
+ *   per call when the codecs come), every link's `vkey` and `vdelta` go to the
+ *   codec worker as soon as they exist. Reassembly, the receivers, decoding
+ *   and the fan-outs of the sender and the relay run there
+ *   (`FramesWorkerLinks`); this class keeps `vctl` and every decision, and
+ *   works through the stand-ins of `FramesWorkerLinksClient`. Elsewhere the
+ *   page runs it all as before.
  *
  * Sender role and screen share (#2639): `MeetFramesOwnSender`.
  *
@@ -139,6 +151,11 @@ export class MeetFramesCarrier implements MeetRelayFramesSource {
   /** This tab's view hint height per sender (device px), null while not shown. */
   private readonly views = new Map<string, number | null>();
   private lowData = false;
+  /** The codec worker owns `vkey` and `vdelta` of every link (#2807); null on the page path. */
+  private workerLinks: FramesWorkerLinksClient | null = null;
+  /** The worker link of each remote whose channels went to the worker. */
+  private readonly workerLinkOf = new Map<string, number>();
+  private stopReports: (() => void) | null = null;
 
   constructor(private readonly host: MeetFramesHost) {
     this.wallNow = host.wallNow ?? framesWallNow;
@@ -169,6 +186,7 @@ export class MeetFramesCarrier implements MeetRelayFramesSource {
       return;
     }
     this.codecs = codecs;
+    this.useWorkerLinks(codecs.links ?? null);
     this.own.setCodecs(codecs);
     for (const id of this.meetOpen) this.announce(id);
     this.host.linksChanged();
@@ -234,6 +252,9 @@ export class MeetFramesCarrier implements MeetRelayFramesSource {
     for (const sender of [...this.ins.keys()]) this.release(sender);
     for (const id of [...this.setups.keys()]) this.dropSetup(id);
     this.meetOpen.clear();
+    this.stopReports?.();
+    this.stopReports = null;
+    this.workerLinks = null;
     this.codecs?.close();
     this.codecs = null;
   }
@@ -241,6 +262,7 @@ export class MeetFramesCarrier implements MeetRelayFramesSource {
   /** Timers: incomplete frames expire, receivers time their gaps and key asks, tails end. */
   tick(): void {
     const now = this.host.now();
+    this.workerLinks?.tick();
     for (const link of this.links.values()) link.tick();
     for (const entry of this.ins.values()) entry.videoIn.tick();
     this.relay?.tick();
@@ -288,6 +310,10 @@ export class MeetFramesCarrier implements MeetRelayFramesSource {
 
   /** The three channels exist; the link starts once all of them are open. */
   private channelsMade(remoteId: string, setup: FramesLinkSetup, channels: FramesChannels): void {
+    if (this.workerLinks) {
+      this.handOver(remoteId, setup, channels, this.workerLinks);
+      return;
+    }
     const all = [channels.delta, channels.key, channels.control];
     const ready = (): void => {
       if (this.stopped || this.setups.get(remoteId)?.setup !== setup) return;
@@ -299,10 +325,68 @@ export class MeetFramesCarrier implements MeetRelayFramesSource {
     ready();
   }
 
-  private linkOpened(remoteId: string, channels: FramesLinkChannels): void {
+  /**
+   * Worker path (#2807): `vkey` and `vdelta` go to the codec worker before
+   * anything listens on them; the link starts once `vctl` is open here and
+   * the worker said both of its channels are. A transfer that fails on this
+   * one link leaves it without frames: one call never mixes both paths.
+   */
+  private handOver(
+    remoteId: string,
+    setup: FramesLinkSetup,
+    channels: FramesChannels,
+    client: FramesWorkerLinksClient,
+  ): void {
+    let workerReady = false;
+    let link: number | null = null;
+    const current = (): boolean =>
+      link !== null &&
+      !this.stopped &&
+      this.setups.get(remoteId)?.setup === setup &&
+      setup.channels === channels &&
+      this.workerLinkOf.get(remoteId) === link;
+    const ready = (): void => {
+      if (!current() || link === null || this.links.has(remoteId)) return;
+      if (!workerReady || channels.control.readyState !== "open") return;
+      this.linkOpened(remoteId, channels, link);
+    };
+    link = client.transfer(
+      remoteId,
+      { key: channels.key, delta: channels.delta },
+      {
+        onReady: () => {
+          workerReady = true;
+          ready();
+        },
+        onControl: (text) => {
+          if (current()) this.links.get(remoteId)?.sendControlText(text);
+        },
+      },
+      { faults: this.faults !== null },
+    );
+    if (link === null) return;
+    this.workerLinkOf.set(remoteId, link);
+    channels.control.addEventListener("open", ready);
+    ready();
+  }
+
+  private linkOpened(
+    remoteId: string,
+    channels: FramesLinkChannels | FramesChannels,
+    workerLink?: number,
+  ): void {
+    const client = this.workerLinks;
+    const data =
+      client && workerLink !== undefined
+        ? { channels: { control: channels.control }, remote: client.remote(workerLink) }
+        : {
+            // Development builds: outgoing pieces obey the recovery e2e's faults.
+            channels: this.faults
+              ? framesFaultyLink(this.faults.link(remoteId), channels as FramesLinkChannels)
+              : (channels as FramesLinkChannels),
+          };
     const link: FramesLink = new FramesLink({
-      // Development builds: outgoing pieces obey the recovery e2e's faults.
-      channels: this.faults ? framesFaultyLink(this.faults.link(remoteId), channels) : channels,
+      ...data,
       now: this.host.now,
       onStream: (stream) => this.streamAnnounced(remoteId, stream),
       onFrame: (idx, frame) => this.frameIn(remoteId, idx, frame),
@@ -320,6 +404,10 @@ export class MeetFramesCarrier implements MeetRelayFramesSource {
   }
 
   private linkClosed(remoteId: string): void {
+    // A link that never started still holds its channels in the worker.
+    const workerLink = this.workerLinkOf.get(remoteId);
+    this.workerLinkOf.delete(remoteId);
+    if (workerLink !== undefined) this.workerLinks?.closeLink(workerLink);
     const link = this.links.get(remoteId);
     if (!link) return;
     link.close();
@@ -376,8 +464,40 @@ export class MeetFramesCarrier implements MeetRelayFramesSource {
     return want ? framesRungsOfWant(want) : [FRAMES_RUNG_MAIN];
   }
 
-  private newFan(askUpstream: () => void): FramesFanOut {
-    return new FramesFanOut({ askUpstream, now: this.host.now });
+  /**
+   * A fan on this call's path. The sender's rungs ask before the codecs say
+   * which path that is; they get a late fan that picks it on first use.
+   */
+  private newFan(askUpstream: () => void): FramesFan {
+    if (this.codecs) return this.makeFan(askUpstream);
+    return new FramesLateFan(() => (this.codecs ? this.makeFan(askUpstream) : null));
+  }
+
+  private makeFan(askUpstream: () => void): FramesFan {
+    return this.workerLinks
+      ? this.workerLinks.newFan(askUpstream)
+      : new FramesFanOut({ askUpstream, now: this.host.now });
+  }
+
+  /**
+   * The codecs came: frame channels go to the codec worker where it can take
+   * them (#2807). The development fault hooks then shape pieces there, and
+   * the worker's reports stand in for the relay's per-frame bookkeeping.
+   */
+  private useWorkerLinks(client: FramesWorkerLinksClient | null): void {
+    this.workerLinks = client;
+    if (!client) return;
+    this.faults?.forward((call) => client.faults(call));
+    this.stopReports = client.onReport(() => {
+      const now = this.host.now();
+      this.relay?.reported((fan) => {
+        const real = framesRealFan(fan);
+        if (!(real instanceof FramesWorkerFan)) return null;
+        const { lastAgo, runAgo } = real.last;
+        if (lastAgo === null || runAgo === null) return null;
+        return { frames: real.stats.frames, lastAt: now - lastAgo, runSince: now - runAgo };
+      }, now);
+    });
   }
 
   // Relay ----------------------------------------------------------------------
@@ -401,6 +521,13 @@ export class MeetFramesCarrier implements MeetRelayFramesSource {
         openOut: (kid, key, announce, fan) =>
           framesOpenOut(this.links.get(kid), kid, key, announce, fan),
         newFan: (askUpstream) => this.newFan(askUpstream),
+        // Worker path: the worker forwards the source's index by itself.
+        fed: (fan, idx) => {
+          const real = framesRealFan(fan);
+          if (!(real instanceof FramesWorkerFan)) return;
+          const link = this.workerLinkOf.get(source);
+          real.feed(idx === null || link === undefined ? null : link, idx);
+        },
       });
       this.relay = relay;
       for (const stream of this.links.get(source)?.inStreams() ?? []) {
@@ -426,6 +553,8 @@ export class MeetFramesCarrier implements MeetRelayFramesSource {
     inIdx: number | null;
     /** What the source announced on its link. */
     sourceStreams: { idx: number; sender: string; kind: string; rung?: number }[];
+    /** The codec worker holds this call's frame channels (#2807). */
+    workerLinks: boolean;
   } {
     const main = this.relay?.mainEntry() ?? null;
     return {
@@ -445,6 +574,7 @@ export class MeetFramesCarrier implements MeetRelayFramesSource {
             ({ idx, sender, kind, rung }) => ({ idx, sender, kind, rung }),
           )
         : [],
+      workerLinks: this.workerLinks !== null,
     };
   }
 
@@ -570,6 +700,7 @@ export class MeetFramesCarrier implements MeetRelayFramesSource {
       const videoIn = open({
         idx: stream.idx,
         rung,
+        workerLink: this.workerLinkOf.get(linkId),
         sendControl: (text) => link.sendControlText(text),
         // Frames cannot be shown here: the child's start timeout swaps back.
         onFailed: () => this.release(sender),

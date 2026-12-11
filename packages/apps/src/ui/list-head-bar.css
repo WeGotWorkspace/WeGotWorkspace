@@ -3,21 +3,21 @@
 /*
  * List head bar (suite list norm): the sticky header above list content, the same
  * calm bar as the Contacts letters and the chat days (`list-sticky-header--frost`):
- * flush at the top of the scroller, square, no rule, the pane fill frosted so rows
- * blur past beneath it. A table header row (`thead.list-head-bar`) and a grid
+ * flush at the top of the scroller, square, no rule, the pane fill nearly solid so
+ * rows pass beneath it. A table header row (`thead.list-head-bar`) and a grid
  * section heading (`h3.list-head-bar`) look the same. Labels read like sidebar
  * section labels.
  *
  * Full width: a host that insets its list sets `--list-head-bleed` to that inset,
  * and the bar's fill runs out to the pane edges. A block bar widens itself. A
- * `thead` cannot, and a table paints a row group's background and blur per cell
- * (each column got its own blurred edge), so the fill is one layer behind the
+ * `thead` cannot, and a table paints a row group's background per cell
+ * (each column got its own edge), so the fill is one layer behind the
  * header row instead, from pane edge to pane edge.
  *
  * That layer hangs off the first header cell, not the row: WebKit (Safari, every
  * iOS browser) does not position against a `tr`, so a row-anchored layer covered
- * the whole table and blurred every row away. The cell anchors it everywhere, and
- * the table's wrapper is a size container so the layer can span the full row.
+ * the whole table. The cell anchors it everywhere, and the table's wrapper is a
+ * size container so the layer can span the full row.
  */
 .list-head-bar {
   --list-head-bar-fill: color-mix(
@@ -29,8 +29,6 @@
   top: 0;
   z-index: 2;
   background: var(--list-head-bar-fill);
-  -webkit-backdrop-filter: var(--frost-blur);
-  backdrop-filter: var(--frost-blur);
   font-size: 0.875rem;
   font-weight: 500;
   letter-spacing: normal;
@@ -43,8 +41,6 @@
 
 thead.list-head-bar {
   background: none;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
 }
 
 /* The table's wrapper measures the row (`100cqw` below is the table's width). */
@@ -65,8 +61,6 @@ thead.list-head-bar > tr > :first-child::before {
   inset-inline-start: calc(-1 * var(--list-head-bleed, 0px));
   width: calc(100cqw + 2 * var(--list-head-bleed, 0px));
   background: var(--list-head-bar-fill);
-  -webkit-backdrop-filter: var(--frost-blur);
-  backdrop-filter: var(--frost-blur);
   pointer-events: none;
 }
 

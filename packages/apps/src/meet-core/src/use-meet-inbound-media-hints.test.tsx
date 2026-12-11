@@ -25,11 +25,11 @@ describe("useMeetInboundMediaHints", () => {
       ({ onEnterInCall }) => {
         const peerInboundSampleRef = useRef(new Map());
         const peerMediaHintRef = useRef(new Map());
+        const peerDisclosedMediaRef = useRef(new Map());
         useMeetInboundMediaHints({
           enabled: false,
           meetRtc,
-          peerInboundSampleRef,
-          peerMediaHintRef,
+          refs: { peerInboundSampleRef, peerMediaHintRef, peerDisclosedMediaRef },
           refreshPeers,
           onEnterInCall,
         });
@@ -55,11 +55,11 @@ describe("useMeetInboundMediaHints", () => {
       ({ onEnterInCall }) => {
         const peerInboundSampleRef = useRef(new Map());
         const peerMediaHintRef = useRef(new Map());
+        const peerDisclosedMediaRef = useRef(new Map());
         useMeetInboundMediaHints({
           enabled: true,
           meetRtc,
-          peerInboundSampleRef,
-          peerMediaHintRef,
+          refs: { peerInboundSampleRef, peerMediaHintRef, peerDisclosedMediaRef },
           refreshPeers,
           onEnterInCall,
         });
@@ -81,6 +81,41 @@ describe("useMeetInboundMediaHints", () => {
       await Promise.resolve();
     });
     expect(refreshPeers).toHaveBeenCalledTimes(3);
+
+    vi.useRealTimers();
+  });
+
+  it("does not read stats of a peer that announced its camera and mic", async () => {
+    vi.useFakeTimers();
+    const getStats = vi.fn(async () => new Map() as unknown as RTCStatsReport);
+    const pcs = {
+      told: { connectionState: "connected", getStats },
+      quiet: { connectionState: "connected", getStats },
+    } as unknown as Record<string, RTCPeerConnection>;
+    const meetRtc = {
+      getPeerIds: () => ["told", "quiet"],
+      getPeerConnection: (id: string) => pcs[id] ?? null,
+    } as unknown as MeetRtc;
+    const hints = new Map([["told", { camera: false, mic: false }]]);
+
+    renderHook(() => {
+      const peerInboundSampleRef = useRef(new Map());
+      const peerMediaHintRef = useRef(hints);
+      const peerDisclosedMediaRef = useRef(new Map([["told", { camera: true, mic: true }]]));
+      useMeetInboundMediaHints({
+        enabled: true,
+        meetRtc,
+        refs: { peerInboundSampleRef, peerMediaHintRef, peerDisclosedMediaRef },
+        refreshPeers: () => {},
+        onEnterInCall: () => {},
+      });
+    });
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(getStats).toHaveBeenCalledTimes(1);
+    expect(hints.has("told")).toBe(false);
 
     vi.useRealTimers();
   });

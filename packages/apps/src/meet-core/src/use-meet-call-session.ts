@@ -331,8 +331,7 @@ export function useMeetCallSession({
   useMeetInboundMediaHints({
     enabled: room.status === "in-call",
     meetRtc,
-    peerInboundSampleRef: room.peerInboundSampleRef,
-    peerMediaHintRef: room.peerMediaHintRef,
+    refs: room,
     refreshPeers,
     onEnterInCall: announceMediaPresenceEnterInCall,
   });
