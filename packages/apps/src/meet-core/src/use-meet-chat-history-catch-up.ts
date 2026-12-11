@@ -16,6 +16,8 @@ import {
 export function useMeetChatHistoryCatchUp(
   username: string | null,
   patchFromCache: () => Promise<void>,
+  /** The channel on screen: its history goes first, in the foreground (#2827). */
+  opened: () => string | null = () => null,
 ): { start: () => void; nudge: () => void } {
   const current = useRef<{ retry: RetryUntilDone; abort: AbortController } | null>(null);
 
@@ -32,7 +34,11 @@ export function useMeetChatHistoryCatchUp(
     const retry = retryUntilDone({
       run: async () => {
         try {
-          const { changed } = await catchUpMissingChatHistory(username);
+          // Each channel shows as soon as its history is in, not after the whole walk.
+          const { changed } = await catchUpMissingChatHistory(username, {
+            opened,
+            onChannel: patchFromCache,
+          });
           if (changed) notifyMeetChatCacheChanged(username);
         } finally {
           await patchFromCache();
@@ -42,7 +48,7 @@ export function useMeetChatHistoryCatchUp(
       signal: abort.signal,
     });
     current.current = { retry, abort };
-  }, [patchFromCache, stop, username]);
+  }, [opened, patchFromCache, stop, username]);
 
   const nudge = useCallback(() => {
     current.current?.retry.nudge();

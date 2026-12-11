@@ -91,6 +91,7 @@ type PullVerdict = { complete: boolean; listed: Set<string>; destroyed: Set<stri
 async function drainMessageChanges(
   channelId: string,
   since: string,
+  foreground: boolean,
 ): Promise<ScopeChanges & { complete: boolean }> {
   const created = new Set<string>();
   const updated = new Set<string>();
@@ -98,7 +99,7 @@ async function drainMessageChanges(
   let state = since;
   let complete = false;
   for (let page = 0; page < MAX_PAGES; page++) {
-    const delta = await listChatMessageChanges(channelId, state);
+    const delta = await listChatMessageChanges(channelId, state, { foreground });
     for (const id of delta.created) created.add(id);
     for (const id of delta.updated) updated.add(id);
     for (const id of delta.destroyed) destroyed.add(id);
@@ -131,6 +132,7 @@ function chatMessagesBinding(
   uiChannelId: string,
   uiIdByChannel: ReadonlyMap<string, string>,
   verdict: PullVerdict,
+  foreground: boolean,
 ): ScopedInboundBinding<WgwChatMessage, CachedChatMessage> {
   const rows = new Map<string, WgwChatMessage>();
   const remember = (list: readonly WgwChatMessage[]) => {
@@ -152,7 +154,7 @@ function chatMessagesBinding(
       await markChatChannelBackfilled(username, scope);
     },
     changes: async (scope, since) => {
-      const { complete, ...drained } = await drainMessageChanges(scope, since);
+      const { complete, ...drained } = await drainMessageChanges(scope, since, foreground);
       let delta: ScopeChanges = drained;
       const named = [...delta.created, ...delta.updated];
       const missing = () => named.filter((id) => !rows.has(id));
@@ -189,7 +191,8 @@ function chatMessagesBinding(
       for (const row of list) verdict.listed.add(row.id);
       return list;
     },
-    currentState: async (scope) => (await listChatMessageChanges(scope, null)).newState,
+    currentState: async (scope) =>
+      (await listChatMessageChanges(scope, null, { foreground })).newState,
     // A message posted while the history pages load must not fall behind the token.
     readStateBeforeList: true,
     rowId: (row) => row.id,
@@ -224,6 +227,7 @@ function chatMessagesBinding(
 export async function syncChatChannelMessages(
   username: string,
   channelId: string,
+  options: { foreground?: boolean } = {},
 ): Promise<MeetChatInboundSyncResult> {
   const uiIdByChannel = await readUiChannelIdMap(username);
   const uiChannelId = uiIdByChannel.get(channelId) ?? channelId;
@@ -233,7 +237,14 @@ export async function syncChatChannelMessages(
   const verdict: PullVerdict = { complete: false, listed: new Set(), destroyed: new Set() };
   const result = await runScopedInbound(
     [channelId],
-    chatMessagesBinding(username, channelId, uiChannelId, uiIdByChannel, verdict),
+    chatMessagesBinding(
+      username,
+      channelId,
+      uiChannelId,
+      uiIdByChannel,
+      verdict,
+      options.foreground === true,
+    ),
   );
   const dropped = await settleUnconfirmedChatMessages(username, uiChannelId, {
     startedAt,
@@ -267,15 +278,52 @@ export async function listChatChannelsMissingHistory(username: string): Promise<
  */
 export async function catchUpMissingChatHistory(
   username: string,
+  order: ChatHistoryOrder = {},
 ): Promise<MeetChatInboundSyncResult> {
+  return pullChannelsInOrder(username, await listChatChannelsMissingHistory(username), order);
+}
+
+/**
+ * Which channel's history goes first, and what runs after each one (#2827).
+ * `opened` is read again before every channel, so a channel opened while a
+ * walk runs is next; it may be a UI id (`dm:{peer}`) or a REST id.
+ */
+export type ChatHistoryOrder = {
+  opened?: () => string | null;
+  onChannel?: (channelId: string) => Promise<void>;
+};
+
+/**
+ * Pull these channels one by one, the opened one first and in the foreground
+ * class; the rest stay background reads. A channel that fails does not stop the
+ * others; the first error is rethrown once all had their turn.
+ */
+async function pullChannelsInOrder(
+  username: string,
+  channelIds: readonly string[],
+  order: ChatHistoryOrder,
+): Promise<MeetChatInboundSyncResult> {
+  const uiIdByChannel = order.opened ? await readUiChannelIdMap(username) : new Map();
+  const isOpened = (channelId: string, opened: string | null) =>
+    opened !== null && (channelId === opened || uiIdByChannel.get(channelId) === opened);
+  const left = [...channelIds];
   let changed = false;
   let usedFullResync = false;
   let failure: { error: unknown } | null = null;
-  for (const channelId of await listChatChannelsMissingHistory(username)) {
+  while (left.length > 0) {
+    const opened = order.opened?.() ?? null;
+    const at = Math.max(
+      0,
+      left.findIndex((channelId) => isOpened(channelId, opened)),
+    );
+    const [channelId] = left.splice(at, 1) as [string];
     try {
-      const result = await syncChatChannelMessages(username, channelId);
+      const result = await syncChatChannelMessages(username, channelId, {
+        foreground: isOpened(channelId, opened),
+      });
       changed = changed || result.changed;
       usedFullResync = usedFullResync || result.usedFullResync;
+      await order.onChannel?.(channelId);
     } catch (error) {
       failure ??= { error };
     }
@@ -337,26 +385,16 @@ async function syncChannels(username: string): Promise<MeetChatInboundSyncResult
  */
 export async function syncMeetChatInboundFromRest(
   username: string,
-  options: { onChannels?: () => Promise<void> } = {},
+  options: { onChannels?: () => Promise<void> } & ChatHistoryOrder = {},
 ): Promise<MeetChatInboundSyncResult> {
   if (!username) return { changed: false, usedFullResync: false };
 
   const channels = await syncChannels(username);
   await options.onChannels?.();
-  let changed = channels.changed;
-  let usedFullResync = channels.usedFullResync;
-  let failure: { error: unknown } | null = null;
-
-  for (const channel of await listCachedChatChannels(username)) {
-    try {
-      const result = await syncChatChannelMessages(username, channel.id);
-      changed = changed || result.changed;
-      usedFullResync = usedFullResync || result.usedFullResync;
-    } catch (error) {
-      failure ??= { error };
-    }
-  }
-
-  if (failure) throw failure.error;
-  return { changed, usedFullResync };
+  const cached = (await listCachedChatChannels(username)).map((channel) => channel.id);
+  const history = await pullChannelsInOrder(username, cached, options);
+  return {
+    changed: channels.changed || history.changed,
+    usedFullResync: channels.usedFullResync || history.usedFullResync,
+  };
 }

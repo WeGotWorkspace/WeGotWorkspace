@@ -66,6 +66,10 @@ export function useMeetChatAPI(source?: MeetChatApiSource) {
 
   const [listRefreshing, setListRefreshing] = useState(false);
 
+  // The channel on screen: history pulls take it first (#2827).
+  const openedChannelRef = useRef<string | null>(null);
+  const openedChannel = useCallback(() => openedChannelRef.current, []);
+
   const patchFromCache = useCallback(async () => {
     if (!offlineUsername) return;
     const cached = await readMeetChatBootstrapFromCache(offlineUsername);
@@ -115,13 +119,15 @@ export function useMeetChatAPI(source?: MeetChatApiSource) {
       // Show the channels as soon as they are known; history follows per channel.
       const { changed } = await syncMeetChatInboundFromRest(offlineUsername, {
         onChannels: patchFromCache,
+        opened: openedChannel,
+        onChannel: patchFromCache,
       });
       if (changed) notifyMeetChatCacheChanged(offlineUsername);
     } finally {
       // A failed pull still applied the channels before it: show them.
       await patchFromCache();
     }
-  }, [offlineUsername, patchFromCache]);
+  }, [offlineUsername, openedChannel, patchFromCache]);
 
   // Another tab wrote, flushed or pulled into the shared chat cache.
   useEffect(() => {
@@ -144,6 +150,14 @@ export function useMeetChatAPI(source?: MeetChatApiSource) {
   const { start: startHistoryCatchUp, nudge: nudgeHistoryCatchUp } = useMeetChatHistoryCatchUp(
     offlineUsername,
     patchFromCache,
+    openedChannel,
+  );
+  const channelOpened = useCallback(
+    (channelId: string) => {
+      openedChannelRef.current = channelId;
+      nudgeHistoryCatchUp();
+    },
+    [nudgeHistoryCatchUp],
   );
 
   const reconnectSyncing = useOfflineReconnectFlush({
@@ -215,7 +229,7 @@ export function useMeetChatAPI(source?: MeetChatApiSource) {
     data: data?.data ?? placeholderData,
     operations,
     patchFromCache,
-    /** The person opened a channel: pull any history this device still lacks now. */
-    nudgeHistoryCatchUp,
+    /** The person opened a channel: its history first, then any other this device still lacks. */
+    channelOpened,
   };
 }

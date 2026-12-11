@@ -17,6 +17,7 @@ import {
 } from "@/lib/offline/meet-chat/meet-chat-offline-store";
 import {
   backfillChatChannelHistory,
+  catchUpMissingChatHistory,
   syncMeetChatInboundFromRest,
 } from "@/lib/offline/meet-chat/meet-chat-inbound-sync";
 import { markOutboxError } from "@/lib/offline/core/outbox-store";
@@ -218,6 +219,98 @@ describe("meet-chat REST inbound sync", () => {
 
     expect(order[0]).toBe("channels chat-new");
     expect(order).toContain("history");
+  });
+
+  describe("the opened channel's history first (#2827)", () => {
+    /** Unbackfilled channels: each pull lists its messages, then primes its token. */
+    function recordPulls() {
+      const calls: string[] = [];
+      vi.mocked(listChatMessages).mockImplementation(async (channelId) => {
+        calls.push(`list ${channelId}`);
+        return { list: [], hasMore: false };
+      });
+      vi.mocked(listChatMessageChanges).mockImplementation(async (channelId, _since, opts) => {
+        calls.push(`changes ${channelId}${opts?.foreground ? " foreground" : ""}`);
+        return {
+          oldState: "",
+          newState: `${channelId}-state`,
+          created: [],
+          updated: [],
+          destroyed: [],
+          hasMoreChanges: false,
+        };
+      });
+      return calls;
+    }
+
+    it("pulls the opened channel first, its read in the foreground, then the rest", async () => {
+      for (const id of ["chat-a", "chat-b", "chat-c"]) {
+        await upsertChatChannelInCache(username, wireChannel(id));
+      }
+      const calls = recordPulls();
+      const done: string[] = [];
+
+      await catchUpMissingChatHistory(username, {
+        opened: () => "chat-c",
+        onChannel: async (channelId) => {
+          done.push(channelId);
+        },
+      });
+
+      expect(done).toEqual(["chat-c", "chat-a", "chat-b"]);
+      expect(calls.filter((call) => call.startsWith("changes"))).toEqual([
+        "changes chat-c foreground",
+        "changes chat-a",
+        "changes chat-b",
+      ]);
+    });
+
+    it("takes a channel opened during the walk next", async () => {
+      for (const id of ["chat-a", "chat-b", "chat-c"]) {
+        await upsertChatChannelInCache(username, wireChannel(id));
+      }
+      recordPulls();
+      let opened: string | null = null;
+      const done: string[] = [];
+
+      await catchUpMissingChatHistory(username, {
+        opened: () => opened,
+        onChannel: async (channelId) => {
+          done.push(channelId);
+          opened = "chat-c";
+        },
+      });
+
+      expect(done).toEqual(["chat-a", "chat-c", "chat-b"]);
+    });
+
+    it("orders the first REST sync the same way and shows each channel as it lands", async () => {
+      await writeMeetChatSyncToken(username, MEET_CHAT_CHANNELS_TOKEN_SCOPE, "ch-state-0");
+      vi.mocked(listChatChannelChanges).mockResolvedValue({
+        oldState: "ch-state-0",
+        newState: "ch-state-1",
+        created: ["chat-a", "chat-b"],
+        updated: [],
+        destroyed: [],
+      });
+      vi.mocked(getChatChannel).mockImplementation(async (id) => wireChannel(id));
+      const calls = recordPulls();
+      const shown: string[] = [];
+
+      await syncMeetChatInboundFromRest(username, {
+        onChannels: async () => {
+          shown.push("channels");
+        },
+        opened: () => "chat-b",
+        onChannel: async (channelId) => {
+          shown.push(channelId);
+        },
+      });
+
+      expect(shown).toEqual(["channels", "chat-b", "chat-a"]);
+      expect(calls).toContain("changes chat-b foreground");
+      expect(calls).toContain("changes chat-a");
+    });
   });
 
   it("re-lists the channel when old messages were updated or destroyed", async () => {
