@@ -11,7 +11,10 @@ import {
   screenCaptureConstraints,
 } from "@/meet-core/src/meet-screen-optimize";
 import { screenContentHint, type ScreenOptimize } from "@/meet-core/src/meet-video-sender";
-import { syncMeetLocalTrackEnabled } from "@/meet-core/src/meet-local-track-enabled";
+import {
+  setMeetCameraOn,
+  syncMeetLocalTrackEnabled,
+} from "@/meet-core/src/meet-local-track-enabled";
 import {
   buildMeetAudioConstraints,
   buildMeetVideoConstraints,
@@ -235,13 +238,12 @@ export function useMeetLocalMedia({
       );
       return;
     }
-    localStreamRef.current?.getVideoTracks().forEach((track) => {
-      track.enabled = next;
-    });
+    setMeetCameraOn(localStreamRef.current, cameraTrackRef, next);
     void announceMediaPresence(micOnRef.current, next);
   }, [
     announceMediaPresence,
     cameraAllowed,
+    cameraTrackRef,
     currentMediaWanted,
     ensureLocalMedia,
     localStreamRef,
@@ -423,8 +425,8 @@ export function useMeetLocalMedia({
     const stream = localStreamRef.current;
     if (!stream) return;
     if (!micOn) for (const track of stream.getAudioTracks()) track.enabled = false;
-    if (!videoOn) for (const track of stream.getVideoTracks()) track.enabled = false;
-  }, [localStreamRef, micOn, videoOn]);
+    if (!videoOn) setMeetCameraOn(stream, cameraTrackRef, false);
+  }, [cameraTrackRef, localStreamRef, micOn, videoOn]);
 
   const getLocalStream = useCallback(() => localStreamRef.current, [localStreamRef]);
 
