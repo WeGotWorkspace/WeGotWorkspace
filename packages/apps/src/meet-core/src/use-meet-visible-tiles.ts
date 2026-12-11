@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { MEET_MINI_PLAYER_LEVEL_SAMPLE_MS } from "@/meet-core/src/use-meet-speech-levels";
 import { MEET_MINI_PLAYER_SPEECH_ON } from "@/meet-core/src/meet-mini-player-subject";
 import {
   MEET_VISIBLE_TILES_OVERRIDE_EVENT,
@@ -48,12 +49,17 @@ function sameIds(a: readonly string[], b: readonly string[]): boolean {
 export function useMeetVisibleTiles(options: {
   remoteIds: readonly string[];
   levels: Readonly<Record<string, number>>;
+  /**
+   * Latest levels, updated on every speech sample even when `levels` did not
+   * change. While people are audio only, the speech clock reads it each sample.
+   */
+  levelsRef?: RefObject<Readonly<Record<string, number>>>;
   /** The pinned person and the presenter, always shown. */
   mandatory: readonly string[];
   /** A featured remote (pin or share) is one of them, so it takes one slot. */
   deviceClass: MeetDeviceClass;
 }): string[] {
-  const { remoteIds, levels, mandatory, deviceClass } = options;
+  const { remoteIds, levels, levelsRef, mandatory, deviceClass } = options;
   const limit = meetVisibleTileLimit(deviceClass);
   const speechRef = useRef<Record<string, MeetSpeechTurn>>({});
   const shownSinceRef = useRef<Record<string, number>>({});
@@ -99,12 +105,12 @@ export function useMeetVisibleTiles(options: {
 
   const remoteKey = remoteIds.join("|");
   const mandatoryKey = mandatory.join("|");
-  useEffect(() => {
+  const decide = (sampled: Readonly<Record<string, number>>) => {
     const now = Date.now();
     const ids = remoteKey ? remoteKey.split("|") : [];
     const speech: Record<string, MeetSpeechTurn> = {};
     for (const id of ids) {
-      const speaking = (levels[id] ?? 0) >= MEET_MINI_PLAYER_SPEECH_ON;
+      const speaking = (sampled[id] ?? 0) >= MEET_MINI_PLAYER_SPEECH_ON;
       speech[id] = nextMeetSpeechTurn(speechRef.current[id], speaking, now);
     }
     speechRef.current = speech;
@@ -124,7 +130,25 @@ export function useMeetVisibleTiles(options: {
       visibleRef.current = next;
       setVisible(next);
     }
-  }, [levels, limit, mandatoryKey, remoteKey, tick]);
+  };
+  const decideRef = useRef(decide);
+  decideRef.current = decide;
+
+  useEffect(() => {
+    decideRef.current(levelsRef?.current ?? levels);
+  }, [levels, levelsRef, limit, mandatoryKey, remoteKey, tick]);
+
+  // The levels object changes only when someone starts or stops speaking, which
+  // is too coarse for the speech clock (a gap of 400 ms, a promotion of 500 ms).
+  // Feed it every speech sample; the set is only stored when it changes.
+  useEffect(() => {
+    if (!overflow || !levelsRef) return;
+    const id = window.setInterval(
+      () => decideRef.current(levelsRef.current ?? {}),
+      MEET_MINI_PLAYER_LEVEL_SAMPLE_MS,
+    );
+    return () => window.clearInterval(id);
+  }, [overflow, levelsRef]);
 
   // Everyone fits (never one person hidden): no decision to wait for.
   // Otherwise the last decision, without people who left.
