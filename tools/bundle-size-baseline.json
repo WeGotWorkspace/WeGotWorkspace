@@ -30,9 +30,9 @@
     "reason": "Seeded from the CI build of #2781 (2026-12-11)."
   },
   "route:meet": {
-    "gzip": 551636,
+    "gzip": 557318,
     "brotli": 461221,
-    "reason": "Seeded from the CI build of #2781 (2026-12-11)."
+    "reason": "Raised for #2828: opened-channel-first history pulls (ordered walk, foreground class, per-channel patch). Needs code-owner review."
   },
   "route:notes": {
     "gzip": 404580,
