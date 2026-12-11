@@ -7,7 +7,11 @@ import {
   type FramesDecodeToWorker,
 } from "@/lib/rtc/frames/frames-decode-worker-core";
 import { FramesReassembler } from "@/lib/rtc/frames/frames-reassembler";
-import { FramesGeneratorWriter, type FramesRenderer } from "@/lib/rtc/frames/frames-render";
+import {
+  createMainGeneratorRenderer,
+  FramesGeneratorWriter,
+  type FramesRenderer,
+} from "@/lib/rtc/frames/frames-render";
 import { FramesVideoIn } from "@/lib/rtc/frames/frames-video-in";
 import {
   encodeFramePieces,
@@ -225,19 +229,14 @@ describe("FramesVideoIn", () => {
       post(message, transfer);
     };
     const generator = fakeGenerator();
-    const written: VideoFrame[] = [];
-    const renderer: FramesRenderer = {
-      path: "generator-main",
-      track: generator.track,
-      stats: { written: 0, dropped: 0 },
-      write: (frame) => {
-        written.push(frame);
-        renderer.stats.written += 1;
-        frame.close();
-      },
-      takeWritable: () => generator.writable,
-      close: () => {},
-    };
+    class FakeMstg {
+      readonly kind = "video";
+      readonly writable = generator.writable;
+      stop() {}
+    }
+    const renderer = createMainGeneratorRenderer(
+      FakeMstg as unknown as Parameters<typeof createMainGeneratorRenderer>[0],
+    );
     const videoIn = new FramesVideoIn({
       client: new FramesDecodeClient(worker.port),
       path: "generator-main",
@@ -253,7 +252,8 @@ describe("FramesVideoIn", () => {
       videoIn.push({ ...frame, data: new Uint8Array(pieces[0], 32) });
       await settle();
     }
-    expect(written).toHaveLength(3);
+    expect(generator.taken).toHaveLength(3);
+    expect(renderer.stats.written).toBe(3);
     expect(videoIn.progress).toBe(3);
     videoIn.close();
     expect(ledger.open).toBe(0);

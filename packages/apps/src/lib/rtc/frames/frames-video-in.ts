@@ -129,6 +129,7 @@ export class FramesVideoIn {
     // frames do not cross the main thread. Else the page writes what it gets.
     const writable = renderer?.takeWritable?.() ?? null;
     const direct = writable ? client.openWritable(writable, common) : null;
+    if (writable && direct === null) renderer?.returnWritable?.();
     this.workerWrites = direct !== null;
     this.slot = direct ?? this.openSlot(renderer, resolveTrack, common);
     this.addReceiver(options.rung ?? 0, options.idx);

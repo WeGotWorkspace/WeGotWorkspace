@@ -54,6 +54,8 @@ export type FramesRenderer = {
    * page has not written yet. After that `write` drops (`stats` stay at 0).
    */
   takeWritable?(): WritableStream<VideoFrame> | null;
+  /** Gives the writable back when it could not be transferred; `write` works again. */
+  returnWritable?(): void;
   close(): void;
 };
 
@@ -159,6 +161,9 @@ export function createMainGeneratorRenderer(ctor = mainGeneratorCtor()): FramesR
       if (writer || given) return null;
       given = true;
       return generator.writable;
+    },
+    returnWritable: () => {
+      given = false;
     },
     close: () => {
       writer?.close();
