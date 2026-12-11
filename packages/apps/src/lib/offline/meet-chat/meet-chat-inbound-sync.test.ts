@@ -181,6 +181,45 @@ describe("meet-chat REST inbound sync", () => {
     );
   });
 
+  it("hands over the channel list before any channel's history is read (#2804)", async () => {
+    await writeMeetChatSyncToken(username, MEET_CHAT_CHANNELS_TOKEN_SCOPE, "ch-state-0");
+    vi.mocked(listChatChannelChanges).mockResolvedValue({
+      oldState: "ch-state-0",
+      newState: "ch-state-1",
+      created: ["chat-new"],
+      updated: [],
+      destroyed: [],
+    });
+    vi.mocked(getChatChannel).mockResolvedValue(wireChannel("chat-new"));
+    const order: string[] = [];
+    vi.mocked(listChatMessages).mockImplementation(async () => {
+      order.push("history");
+      return { list: [], hasMore: false };
+    });
+    vi.mocked(listChatMessageChanges).mockImplementation(async () => {
+      order.push("history");
+      return {
+        oldState: "s0",
+        newState: "s1",
+        created: [],
+        updated: [],
+        destroyed: [],
+        hasMoreChanges: false,
+      };
+    });
+
+    await syncMeetChatInboundFromRest(username, {
+      onChannels: async () => {
+        order.push(
+          `channels ${(await listCachedChatChannels(username)).map((row) => row.id).join()}`,
+        );
+      },
+    });
+
+    expect(order[0]).toBe("channels chat-new");
+    expect(order).toContain("history");
+  });
+
   it("re-lists the channel when old messages were updated or destroyed", async () => {
     await upsertChatChannelInCache(username, wireChannel("chat-general"));
     const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));

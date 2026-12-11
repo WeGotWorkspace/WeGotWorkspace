@@ -329,13 +329,20 @@ async function syncChannels(username: string): Promise<MeetChatInboundSyncResult
  * cached channel's messages through the shared engine. A channel whose pull
  * fails keeps its token and the next channels still run; the first error is
  * rethrown once every channel had its turn.
+ *
+ * `onChannels` runs once the channel list is in the cache, before any history:
+ * the message reads are paced background requests (one per channel, each may
+ * wait in the request governor), and a first visit must not show an empty
+ * sidebar until all of them are through (#2804).
  */
 export async function syncMeetChatInboundFromRest(
   username: string,
+  options: { onChannels?: () => Promise<void> } = {},
 ): Promise<MeetChatInboundSyncResult> {
   if (!username) return { changed: false, usedFullResync: false };
 
   const channels = await syncChannels(username);
+  await options.onChannels?.();
   let changed = channels.changed;
   let usedFullResync = channels.usedFullResync;
   let failure: { error: unknown } | null = null;
