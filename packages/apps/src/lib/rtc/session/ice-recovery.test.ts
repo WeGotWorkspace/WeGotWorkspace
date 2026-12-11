@@ -7,7 +7,10 @@ import {
 } from "@/lib/rtc/session/ice-recovery";
 import { PEER_LINK_ANSWER_WAIT_MS } from "@/lib/rtc/session/peer-link-signal";
 
-function recoveryWith(relayWaitMs?: IceRecoveryPorts["relayWaitMs"]) {
+function recoveryWith(
+  relayWaitMs?: IceRecoveryPorts["relayWaitMs"],
+  isConnected?: IceRecoveryPorts["isConnected"],
+) {
   const requestRelay = vi.fn();
   const requested = new Set<string>();
   const recovery = new IceRecovery({
@@ -20,6 +23,7 @@ function recoveryWith(relayWaitMs?: IceRecoveryPorts["relayWaitMs"]) {
     requestRelay,
     resetRelayFallback: vi.fn(),
     relayWaitMs,
+    isConnected,
   });
   return { recovery, requestRelay };
 }
@@ -39,6 +43,24 @@ describe("IceRecovery relay wait", () => {
     expect(requestRelay).not.toHaveBeenCalled();
     vi.advanceTimersByTime(1);
     expect(requestRelay).toHaveBeenCalledWith("peer-a", "timeout");
+  });
+
+  it("does not ask when a renegotiation re-arms the wait on a connected pair (#2804)", () => {
+    const connected = new Set<string>();
+    const { recovery, requestRelay } = recoveryWith(undefined, (id) => connected.has(id));
+    recovery.onSignaled("peer-a");
+    connected.add("peer-a");
+    recovery.onConnected("peer-a");
+    // A second offer/answer after the connection is up (a new sender, a data channel).
+    recovery.onSignaled("peer-a");
+    vi.advanceTimersByTime(RELAY_ASK_MS * 5);
+    expect(requestRelay).not.toHaveBeenCalled();
+  });
+
+  it("still asks on failure while the wait would skip a connected pair", () => {
+    const { recovery, requestRelay } = recoveryWith(undefined, () => true);
+    recovery.onFailed("peer-a");
+    expect(requestRelay).toHaveBeenCalledWith("peer-a", "failed");
   });
 
   it("keeps 2 s for a pair on a presence link", () => {

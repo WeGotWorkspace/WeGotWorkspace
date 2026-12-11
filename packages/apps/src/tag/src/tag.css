@@ -219,13 +219,11 @@ html:not([data-modality="pointer"]) .tag-group__add-button:focus-visible,
 }
 
 /* Hint and suggestions: frosted floating chrome under the field, like the
- * select lists (frost fill and blur, floating radius, no border). */
+ * select lists (frost fill, floating radius, no border). */
 .tag-group__popover {
   @apply absolute left-0 top-full z-20 mt-1.5 p-1.5;
   min-width: max(100%, 11rem);
   background: var(--frost-background, var(--workspace-surface));
-  -webkit-backdrop-filter: var(--frost-blur);
-  backdrop-filter: var(--frost-blur);
   border-radius: var(--floating-toolbar-radius, var(--control-radius));
   box-shadow: var(
     --frost-shadow,

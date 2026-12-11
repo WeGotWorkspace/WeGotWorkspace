@@ -1,3 +1,5 @@
+import { sharedPeerStats } from "@/lib/rtc/stats";
+
 export type InboundMediaTotals = {
   videoBytes: number;
   audioBytes: number;
@@ -10,7 +12,7 @@ export type InboundMediaTotals = {
 
 /** Aggregate inbound RTP counters for heuristic remote camera/mic indicators. */
 export async function readInboundMediaTotals(pc: RTCPeerConnection): Promise<InboundMediaTotals> {
-  const stats = await pc.getStats();
+  const stats = await sharedPeerStats(pc);
   let videoBytes = 0;
   let audioBytes = 0;
   let videoFramesDecoded = 0;

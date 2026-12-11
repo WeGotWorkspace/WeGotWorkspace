@@ -13,8 +13,16 @@ type MeetRtc = ReturnType<typeof useMeetRtc>;
 type UseMeetInboundMediaHintsArgs = {
   enabled: boolean;
   meetRtc: MeetRtc;
-  peerInboundSampleRef: RefObject<Map<string, PeerInboundSample>>;
-  peerMediaHintRef: RefObject<Map<string, { camera: boolean; mic: boolean }>>;
+  /** The room's refs; usually the room state itself. */
+  refs: {
+    peerInboundSampleRef: RefObject<Map<string, PeerInboundSample>>;
+    peerMediaHintRef: RefObject<Map<string, { camera: boolean; mic: boolean }>>;
+    /**
+     * Peers that announced their camera and mic. Their announcement wins over
+     * the stats guess, so they are not polled at all.
+     */
+    peerDisclosedMediaRef: RefObject<ReadonlyMap<string, unknown>>;
+  };
   refreshPeers: () => void;
   onEnterInCall: () => void;
 };
@@ -22,11 +30,11 @@ type UseMeetInboundMediaHintsArgs = {
 export function useMeetInboundMediaHints({
   enabled,
   meetRtc,
-  peerInboundSampleRef,
-  peerMediaHintRef,
+  refs,
   refreshPeers,
   onEnterInCall,
 }: UseMeetInboundMediaHintsArgs) {
+  const { peerInboundSampleRef, peerMediaHintRef, peerDisclosedMediaRef } = refs;
   const refreshPeersRef = useRef(refreshPeers);
   const onEnterInCallRef = useRef(onEnterInCall);
   refreshPeersRef.current = refreshPeers;
@@ -49,7 +57,8 @@ export function useMeetInboundMediaHints({
       await Promise.all(
         peerIds.map(async (id) => {
           const pc = meetRtc.getPeerConnection(id);
-          if (!pc || pc.connectionState !== "connected") {
+          // A peer that announced its camera and mic needs no guess from stats.
+          if (!pc || pc.connectionState !== "connected" || peerDisclosedMediaRef.current.has(id)) {
             peerInboundSampleRef.current.delete(id);
             peerMediaHintRef.current.delete(id);
             rtcDecodeHealth.forget(id);
@@ -91,5 +100,5 @@ export function useMeetInboundMediaHints({
       cancelled = true;
       window.clearInterval(intervalId);
     };
-  }, [enabled, meetRtc, peerInboundSampleRef, peerMediaHintRef]);
+  }, [enabled, meetRtc, peerInboundSampleRef, peerMediaHintRef, peerDisclosedMediaRef]);
 }

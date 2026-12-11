@@ -224,6 +224,95 @@ describe("RequestGovernor background budget", () => {
   });
 });
 
+describe("RequestGovernor priority room polls (#2804)", () => {
+  const priority = (path: string) =>
+    get(path, { Authorization: "Bearer token-a", "X-WGW-Traffic": "priority" });
+
+  it("accepts the marker only on a room poll read", () => {
+    const url = (path: string) => new URL(`https://suite.test${path}`);
+    expect(classifyRequest("GET", url("/api/v1/rooms/abc/events"), "/api/v1", "priority")).toBe(
+      "priority",
+    );
+    expect(classifyRequest("GET", url("/api/v1/notifications"), "/api/v1", "priority")).toBe(
+      "background",
+    );
+    expect(classifyRequest("POST", url("/api/v1/rooms/abc/events"), "/api/v1", "priority")).toBe(
+      "write",
+    );
+    expect(isGovernedClass("priority")).toBe(true);
+  });
+
+  it("skips the queue but is counted: the next background poll waits for it", async () => {
+    const { governor, sent, now } = harness({ burst: 3 });
+    for (let index = 0; index < 3; index += 1) {
+      await governor.handle(get("/rooms/r/events"), "background");
+    }
+    expect(now()).toBe(0);
+    // The bucket is empty: a priority poll still goes at once, into debt.
+    await governor.handle(priority("/rooms/r/events"), "priority");
+    expect(now()).toBe(0);
+    // It was charged: the next background poll waits for two refills (2 s each at 30 a minute).
+    await governor.handle(get("/rooms/r/events"), "background");
+    expect(now()).toBe(4_000);
+    expect(sent).toHaveLength(5);
+  });
+
+  it("queues like any poll once the debt is a whole burst deep, so none goes uncounted", async () => {
+    const { governor, now } = harness({ burst: 2 });
+    for (let index = 0; index < 4; index += 1) {
+      await governor.handle(priority("/rooms/r/events"), "priority");
+    }
+    expect(now()).toBe(0);
+    // Two tokens spent, two more in debt (-2 = one burst): the fifth waits its turn.
+    await governor.handle(priority("/rooms/r/events"), "priority");
+    expect(now()).toBeGreaterThan(0);
+  });
+
+  it("waits during a brake", async () => {
+    const { governor, now } = harness({ status: 503 });
+    await governor.handle(get("/rooms/r/events"), "background");
+    await governor.handle(priority("/rooms/r/events"), "priority");
+    expect(now()).toBeGreaterThan(0);
+  });
+
+  it("uses the open lane before the debt path, and waits once the lane is closed", async () => {
+    const { governor, now } = harness({ burst: 2 });
+    for (let index = 0; index < 4; index += 1) {
+      await governor.handle(priority("/rooms/r/events"), "priority");
+    }
+    expect(now()).toBe(0);
+    // Debt is a whole burst deep, yet an open lane still lets the poll through.
+    governor.signalLane("negotiating");
+    await governor.handle(priority("/rooms/r/events"), "priority");
+    expect(now()).toBe(0);
+    governor.signalLane("left");
+    await governor.handle(priority("/rooms/r/events"), "priority");
+    expect(now()).toBeGreaterThan(0);
+  });
+
+  it("does not push the bucket into debt when the lane serves the poll", async () => {
+    const { governor, now } = harness({ burst: 3 });
+    for (let index = 0; index < 3; index += 1) {
+      await governor.handle(get("/rooms/r/events"), "background");
+    }
+    governor.signalLane("negotiating");
+    await governor.handle(priority("/rooms/r/events"), "priority");
+    expect(now()).toBe(0);
+    governor.signalLane("left");
+    // Drained, not in debt: the next non-room poll waits one refill (2 s), not two.
+    await governor.handle(get("/notifications"), "background");
+    expect(now()).toBe(2_000);
+  });
+
+  it("waits during a brake even when the lane is open", async () => {
+    const { governor, now } = harness({ status: 503 });
+    await governor.handle(get("/rooms/r/events"), "background");
+    governor.signalLane("negotiating");
+    await governor.handle(priority("/rooms/r/events"), "priority");
+    expect(now()).toBeGreaterThan(0);
+  });
+});
+
 describe("RequestGovernor aborts and waits", () => {
   it("does not brake the browser when a caller aborts", async () => {
     const { governor, sent, now } = harness();

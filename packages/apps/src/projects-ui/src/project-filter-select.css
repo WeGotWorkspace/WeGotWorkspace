@@ -15,8 +15,6 @@
   border-radius: 0.625rem;
   color: var(--workspace-foreground);
   background: var(--frost-background);
-  -webkit-backdrop-filter: var(--frost-blur);
-  backdrop-filter: var(--frost-blur);
   box-shadow: var(--frost-shadow);
   transition: background-color 150ms ease;
   --user-avatar-fg: var(--project-filter-color, currentColor);
