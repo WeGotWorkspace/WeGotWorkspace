@@ -274,6 +274,43 @@ describe("RequestGovernor priority room polls (#2804)", () => {
     await governor.handle(priority("/rooms/r/events"), "priority");
     expect(now()).toBeGreaterThan(0);
   });
+
+  it("uses the open lane before the debt path, and waits once the lane is closed", async () => {
+    const { governor, now } = harness({ burst: 2 });
+    for (let index = 0; index < 4; index += 1) {
+      await governor.handle(priority("/rooms/r/events"), "priority");
+    }
+    expect(now()).toBe(0);
+    // Debt is a whole burst deep, yet an open lane still lets the poll through.
+    governor.signalLane("negotiating");
+    await governor.handle(priority("/rooms/r/events"), "priority");
+    expect(now()).toBe(0);
+    governor.signalLane("left");
+    await governor.handle(priority("/rooms/r/events"), "priority");
+    expect(now()).toBeGreaterThan(0);
+  });
+
+  it("does not push the bucket into debt when the lane serves the poll", async () => {
+    const { governor, now } = harness({ burst: 3 });
+    for (let index = 0; index < 3; index += 1) {
+      await governor.handle(get("/rooms/r/events"), "background");
+    }
+    governor.signalLane("negotiating");
+    await governor.handle(priority("/rooms/r/events"), "priority");
+    expect(now()).toBe(0);
+    governor.signalLane("left");
+    // Drained, not in debt: the next non-room poll waits one refill (2 s), not two.
+    await governor.handle(get("/notifications"), "background");
+    expect(now()).toBe(2_000);
+  });
+
+  it("waits during a brake even when the lane is open", async () => {
+    const { governor, now } = harness({ status: 503 });
+    await governor.handle(get("/rooms/r/events"), "background");
+    governor.signalLane("negotiating");
+    await governor.handle(priority("/rooms/r/events"), "priority");
+    expect(now()).toBeGreaterThan(0);
+  });
 });
 
 describe("RequestGovernor aborts and waits", () => {

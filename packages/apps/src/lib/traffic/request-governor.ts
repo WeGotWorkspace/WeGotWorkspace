@@ -340,6 +340,8 @@ export class RequestGovernor {
   async handle(request: Request, kind: GovernorClass): Promise<Response> {
     if (kind === "coalesce") return this.coalesce(request);
     if (kind === "priority") {
+      // An open lane serves the poll without debt; the priority token is for a closed lane.
+      if (this.takeLane(request)) return this.send(request);
       if (!this.takePriority()) await this.waitForTurn(request.signal, this.options.now());
       return this.send(request);
     }
