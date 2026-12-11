@@ -33,6 +33,12 @@ export type IceRecoveryPorts = {
   resetRelayFallback: (remoteId: string) => void;
   /** Relay wait for this pair; undefined means RELAY_ASK_MS. Read again when the timer fires. */
   relayWaitMs?: (remoteId: string) => number | undefined;
+  /**
+   * True while the pair's connection is up. A wait that ends on a connected pair asks
+   * for nothing: a renegotiation after connect (a second offer/answer) re-arms the
+   * wait, and its relay ask would be a wasted request (#2804).
+   */
+  isConnected?: (remoteId: string) => boolean;
   schedule?: typeof setTimeout;
   cancel?: typeof clearTimeout;
 };
@@ -155,6 +161,7 @@ export class IceRecovery {
 
   private requestIfNeeded(remoteId: string, reason: "timeout" | "failed"): void {
     if (this.ports.alreadyRequested(remoteId)) return;
+    if (reason === "timeout" && this.ports.isConnected?.(remoteId) === true) return;
     const local = this.ports.localNet();
     if (!local) return;
     if (
