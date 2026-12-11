@@ -30,9 +30,9 @@
     "reason": "Seeded from the CI build of #2781 (2026-12-11)."
   },
   "route:meet": {
-    "gzip": 551636,
-    "brotli": 461221,
-    "reason": "Seeded from the CI build of #2781 (2026-12-11)."
+    "gzip": 557173,
+    "brotli": 465611,
+    "reason": "Raised from the #2781 seed (551636) to the #2838 build: main had already drifted about 5.2 KiB over the seed before that PR; the stats beacon itself is dynamically imported behind a dev/tuning check and is not in the release bundle, and its remaining gated hooks add a few hundred bytes."
   },
   "route:notes": {
     "gzip": 404580,

@@ -49,6 +49,13 @@ export type FramesCodecContext = {
   held?: readonly FramesCodecId[];
 };
 
+/** The cost gate for debug stats: floor (the ladder length means RTP) and remembered cost per step. */
+export type FramesGateState = {
+  floor: number;
+  /** Per ladder step, best first: codec id, width, height, remembered p90 ms or null. */
+  steps: [FramesCodecId, number, number, number | null][];
+};
+
 /** Remembered encode cost (p90 ms per frame) per codec and size on this device. */
 export type FramesCostMemory = {
   /** Null when never measured, or measured too long ago to count. */
@@ -199,6 +206,19 @@ export class FramesCodecChoice {
   /** p90 encode time of the current step over the last window, once it has enough samples. */
   costP90Ms(): number | null {
     return this.p90;
+  }
+
+  /** The gate's floor and the remembered cost per ladder step (debug stats). */
+  gate(): FramesGateState {
+    return {
+      floor: this.floor,
+      steps: this.ladder.map((step) => [
+        step.codec,
+        step.width,
+        step.height,
+        this.memory.get(step),
+      ]),
+    };
   }
 
   /** The `frames-cap.dec` of every receiver of this sender's frames. */

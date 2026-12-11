@@ -41,6 +41,20 @@ const FRAMES_TICK_MS = 50;
 type Cap = { ok: boolean; pc: RTCPeerConnection };
 
 /**
+ * The last plan's inputs as the dev stats beacon reports them. Per viewer:
+ * [id, shows my camera, relay-cap (null: none), frame channels open,
+ * link connected, direct cost in bps].
+ */
+export type MeetRelayPlanInputSummary = {
+  framesMode: boolean;
+  budgetBps: number | null;
+  kickIn: number;
+  relayBps: number | null;
+  viewers: Array<[string, boolean, boolean | null, boolean, boolean, number]>;
+  relays: number;
+};
+
+/**
  * Relay tree runtime (#2562): one object per call, created only when the
  * admin switch is on. It runs three roles at
  * once: sender (plan, uplift, make before break), relay (`MeetRelayForward`)
@@ -87,6 +101,10 @@ export class MeetRelayTree {
   private planAgain = false;
   /** The current plan sends frames (#2634), not the RTP uplift. */
   private planFrames = false;
+  /** What the last plan saw (dev stats beacon only): why a sender has a tree or not. */
+  private lastPlanInput: MeetRelayPlanInputSummary | null = null;
+  /** Viewers whose frame channels were open at the last plan (frames mode). */
+  private framesReadyIds = new Set<string>();
 
   constructor(
     private readonly host: MeetRelayTreeHost,
@@ -150,6 +168,8 @@ export class MeetRelayTree {
     acked: Record<string, string>;
     relayingFor: string | null;
     served: Record<string, { relay: string; swapped: boolean }>;
+    /** The last plan's inputs, for the dev stats beacon. */
+    planInput: MeetRelayPlanInputSummary | null;
     /** The frames carrier (#2634), when the join result turned it on. */
     frames: {
       sending: ReturnType<MeetFramesCarrier["sending"]>;
@@ -164,6 +184,7 @@ export class MeetRelayTree {
       acked: Object.fromEntries(this.acked),
       relayingFor: this.forward.relayingFor(),
       served: this.child.served(),
+      planInput: this.lastPlanInput,
       frames: this.frames
         ? {
             sending: this.frames.sending(),
@@ -403,6 +424,7 @@ export class MeetRelayTree {
     const remotePeers = this.host.peerIds().length;
     const lowData = this.host.lowData();
     const viewers: RelayViewer[] = [];
+    this.framesReadyIds = new Set();
     for (const id of this.host.peerIds()) {
       const pc = this.host.pc(id);
       const stored = hints.get(id);
@@ -416,6 +438,7 @@ export class MeetRelayTree {
       const cap = this.caps.get(id);
       // Frames mode: a remote without open frame channels stays on direct video.
       const framesReady = !framesMode || (this.frames?.linkOpen(id) ?? false);
+      if (framesReady) this.framesReadyIds.add(id);
       viewers.push({
         id,
         view: stored.view,
@@ -455,6 +478,23 @@ export class MeetRelayTree {
           kickInViewers: this.host.kickInViewers?.() ?? undefined,
           share,
         });
+        // Static check: release builds skip the summary (only the dev stats beacon reads it).
+        if (import.meta.env.DEV || import.meta.env.VITE_WGW_MEET_TUNING === "1")
+          this.lastPlanInput = {
+            framesMode,
+            budgetBps: this.budgetBps(),
+            kickIn: this.host.kickInViewers?.() ?? MEET_RELAY_TUNING.kickInViewers,
+            relayBps: framesMode ? (this.frames?.sendBitrate() ?? null) : null,
+            viewers: viewers.map((viewer) => [
+              viewer.id,
+              viewer.view.on,
+              viewer.cap,
+              this.framesReadyIds.has(viewer.id),
+              viewer.link.connected,
+              Math.round(viewer.directBps),
+            ]),
+            relays: next.relays.size,
+          };
         this.adopt(next, framesMode);
       } while (this.planAgain);
     } finally {
