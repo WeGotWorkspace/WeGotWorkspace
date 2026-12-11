@@ -27,6 +27,10 @@ import type { FramesCodecId } from "@/lib/rtc/frames/frames-wire";
  *   this device (`FramesCostMemory`). The sender steps up only to a step
  *   whose remembered cost fits (or was never measured), at most once per
  *   60 s. A new call starts at the best step whose remembered cost fits.
+ *   When none fits, it starts on the lowest step once more (#2835): the
+ *   RTP path measures nothing, so without that one overloaded call would
+ *   keep the device off frames for as long as the cost is remembered. The
+ *   gate's window then decides, and the memory is refreshed either way.
  *
  * A change returns a new choice. The encoder applies it at the next keyframe
  * with the config-change flag, after announcing the stream on `vctl`.
@@ -188,7 +192,8 @@ export class FramesCodecChoice {
     this.tuning = options.tuning ?? FRAMES_CODEC_TUNING;
     this.ladder = framesStepLadder(this.tuning);
     this.limitMs = framesCostLimitMs(this.tuning);
-    this.floor = this.firstFitting(0);
+    // No step fits: re-probe the lowest one in this call (#2835).
+    this.floor = Math.min(this.firstFitting(0), this.ladder.length - 1);
     this.resolve(this.now());
   }
 
