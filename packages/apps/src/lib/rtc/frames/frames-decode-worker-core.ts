@@ -130,7 +130,7 @@ export class FramesDecodeWorkerCore {
         this.decode(message.id, message.frame);
         return;
       case "close":
-        this.close(message.id, true);
+        this.close(message.id);
         return;
       case "sync": {
         const stream = this.streams.get(message.id);
@@ -232,18 +232,17 @@ export class FramesDecodeWorkerCore {
     );
   }
 
-  /** Close stream `id`; `answer`: tell the page once its writable is closed. */
-  private close(id: number, answer = false): void {
+  /** Close stream `id`, then tell the page its writable is closed. */
+  private close(id: number): void {
     const stream = this.streams.get(id);
-    if (!stream) {
-      if (answer) this.deps.post({ t: "closed", id }, []);
-      return;
-    }
     this.streams.delete(id);
-    if (stream.timer !== null) this.clock.clearTimeout(stream.timer);
-    stream.decoder.close();
-    stream.sync.close();
-    const closed = stream.writer?.close() ?? Promise.resolve();
-    if (answer) void closed.then(() => this.deps.post({ t: "closed", id }, []));
+    if (stream) {
+      if (stream.timer !== null) this.clock.clearTimeout(stream.timer);
+      stream.decoder.close();
+      stream.sync.close();
+    }
+    void Promise.resolve(stream?.writer?.close()).then(() =>
+      this.deps.post({ t: "closed", id }, []),
+    );
   }
 }
