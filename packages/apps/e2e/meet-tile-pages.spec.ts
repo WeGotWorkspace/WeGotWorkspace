@@ -304,3 +304,97 @@ test("ten people page by the tile budget; off-page tiles get no video; a speaker
     await setRoomCap("");
   }
 });
+
+/** Frames drawn by the `<video>` of a named tile (`getVideoPlaybackQuality`), or null. */
+async function drawnFrames(page: Page, who: string): Promise<number | null> {
+  return page.evaluate((target) => {
+    for (const tile of document.querySelectorAll(".meet-call-stage__body .meet-peer-tile")) {
+      if (tile.querySelector(".meet-peer-tile__name")?.textContent?.trim() !== target) continue;
+      const video = tile.querySelector("video");
+      return video?.getVideoPlaybackQuality?.().totalVideoFrames ?? null;
+    }
+    return null;
+  }, who);
+}
+
+test("with the relay tree on, an off-page sender costs no decode or draw", async ({ browser }) => {
+  test.setTimeout(480_000);
+  const hints = await hintUsers(9);
+  const channelId = await teamChannel(`e2e-pages-relay-${Date.now().toString(36)}`, [
+    OWNER,
+    ...hints,
+  ]);
+  const tabs: CallTab[] = [];
+  await setRoomCap("12");
+  try {
+    for (const user of [OWNER, ...hints]) {
+      const tab = await openCallTab(browser, user, channelId, { viewport: DESKTOP });
+      await tab.context.addInitScript(toneMicrophone);
+      await tab.page.reload();
+      tabs.push(tab);
+    }
+    const [viewer, ...others] = tabs as [CallTab, ...CallTab[]];
+    const name = (tab: CallTab) => `Hint ${hints.indexOf(tab.user) + 1}`;
+    await startCall(tabs);
+    for (const tab of others) await tab.page.setViewportSize(OTHER);
+    await expect
+      .poll(
+        async () =>
+          (await linkStats(viewer.page)).filter((link) => link.state === "connected").length,
+        { timeout: 120_000 },
+      )
+      .toBe(others.length);
+    await toPhone(viewer.page);
+    await setOverride(viewer.page, 4);
+    await expect.poll(async () => (await grid(viewer.page)).pages.length).toBe(3);
+    await showPage(viewer.page, 0);
+    // Let the tree plan and the off-page holds run out.
+    await viewer.page.waitForTimeout(20_000);
+
+    const offPage = (await grid(viewer.page)).pages.slice(1).flat();
+    const measure = async () =>
+      Promise.all(
+        others
+          .filter((tab) => offPage.includes(name(tab)))
+          .map(async (tab) => {
+            const pair = linkBetween(await linkStats(tab.page), await linkStats(viewer.page));
+            return {
+              name: name(tab),
+              active: pair?.here.params?.active ?? null,
+              bytes: pair?.there.in?.bytes ?? 0,
+              decoded: pair?.there.in?.framesDecoded ?? 0,
+              drawn: await drawnFrames(viewer.page, name(tab)),
+            };
+          }),
+      );
+    const before = await measure();
+    await viewer.page.waitForTimeout(3_000);
+    const after = await measure();
+    const rows = after.map((row) => {
+      const was = before.find((b) => b.name === row.name)!;
+      return {
+        name: row.name,
+        senderActive: row.active,
+        videoBytesIn3s: row.bytes - was.bytes,
+        framesDecodedIn3s: row.decoded - was.decoded,
+        framesDrawnIn3s: row.drawn === null || was.drawn === null ? null : row.drawn - was.drawn,
+      };
+    });
+    test.info().annotations.push({ type: "off-page senders", description: JSON.stringify(rows) });
+    await shot(viewer.page, "relay-tree-phone-page-1");
+    for (const row of rows) {
+      if (row.senderActive === false) {
+        // Not relayed through this viewer: paused, as without the tree.
+        expect(row.videoBytesIn3s, `${row.name}: paused sender`).toBeLessThan(2_000);
+      } else {
+        // This viewer relays them for others: bytes keep coming, but nothing
+        // is decoded or drawn here while the tile is off page.
+        expect(row.framesDecodedIn3s, `${row.name}: decoded off page`).toBeLessThan(5);
+        expect(row.framesDrawnIn3s ?? 0, `${row.name}: drawn off page`).toBeLessThan(5);
+      }
+    }
+  } finally {
+    for (const tab of tabs) await tab.context.close();
+    await setRoomCap("");
+  }
+});
