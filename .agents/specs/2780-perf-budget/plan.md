@@ -82,7 +82,7 @@ None — every choice for this work is made. Choices made without the product le
 - **id:** `chunk-harness`
 - **Skill:** testing
 - **Inputs:** dev-install users and seed — `path: packages/api/routes/console.php:152`; WebDAV seed helpers — `path: packages/apps/e2e/helpers/drive-seed.ts:9`; the baseline's scratch scripts (described in [baseline.md](./baseline.md#how-it-was-measured))
-- **Done when:** `tools/perf/seed.mjs`, `tools/perf/serve-gzip.mjs`, `tools/perf/lighthouse-run.mjs`, `tools/perf/idle-trace.mjs` and `tools/perf/trace-summary.mjs` run locally against `pnpm preview` and reproduce the baseline within its spread.
+- **Done when:** `tools/perf/seed.mjs`, `tools/perf/serve-gzip.mjs`, `tools/perf/lighthouse-run.mjs`, `tools/perf/idle-trace.mjs` and `tools/perf/trace-summary.mjs` run locally against `pnpm preview` and reproduce the baseline within its spread. For Docs and Drive idle, that means the post-sync trace (wait for the offline first sync to drain, reload, settle), measured with 3 runs; the 19.9 and 87.6 ms/s rows in the baseline are historical first-sync medians, not the reference.
 - **Verify with:** `cmd: node tools/perf/lighthouse-run.mjs --runs 3 --pages login,home` and `tools/node-test.sh tools/perf/*.test.mjs`
 - **Parallel with:** `chunk-bundle`
 
