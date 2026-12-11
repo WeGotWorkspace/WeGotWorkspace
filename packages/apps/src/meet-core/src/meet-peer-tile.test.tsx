@@ -153,13 +153,20 @@ describe("MeetPeerTile mute", () => {
     ).toBe("false");
   });
 
-  it("shows a speaking tag and speaking class for the active speaker", () => {
-    const { container } = renderTile({ name: "Alex Morgan", speaking: true });
+  it("marks the active speaker with data-speaking, which shows the ring and the tag", () => {
+    const { container } = renderTile({ name: "Alex Morgan", speaking: true, userId: "alex" });
     expect(screen.getByText(meetLabels.speaking)).toBeTruthy();
-    expect(container.querySelector(".meet-peer-tile--speaking")).toBeTruthy();
+    const tile = container.querySelector(".meet-peer-tile");
+    expect(tile?.hasAttribute("data-speaking")).toBe(true);
+    expect(tile?.getAttribute("data-speech-id")).toBe("alex");
     expect(screen.getByText(meetLabels.speaking).closest(".tag")?.className).toContain(
       "meet-peer-tile__speaking",
     );
+  });
+
+  it("leaves data-speaking off a silent tile, so CSS hides its tag", () => {
+    const { container } = renderTile({ name: "Alex Morgan", userId: "alex" });
+    expect(container.querySelector(".meet-peer-tile")?.hasAttribute("data-speaking")).toBe(false);
   });
 
   it("keeps the camera-off initial visible when an audio stream is still attached", () => {

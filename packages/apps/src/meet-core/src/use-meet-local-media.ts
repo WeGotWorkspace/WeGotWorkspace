@@ -11,7 +11,11 @@ import {
   screenCaptureConstraints,
 } from "@/meet-core/src/meet-screen-optimize";
 import { screenContentHint, type ScreenOptimize } from "@/meet-core/src/meet-video-sender";
-import { syncMeetLocalTrackEnabled } from "@/meet-core/src/meet-local-track-enabled";
+import {
+  releaseMeetCamera,
+  setMeetCameraOn,
+  syncMeetLocalTrackEnabled,
+} from "@/meet-core/src/meet-local-track-enabled";
 import {
   buildMeetAudioConstraints,
   buildMeetVideoConstraints,
@@ -132,7 +136,7 @@ export function useMeetLocalMedia({
         // The toggle and the shell's mount effect can both open a camera, and the
         // call may have ended during the prompt: keep at most one camera track.
         const stale = localStreamRef.current !== current || current.getVideoTracks().length > 0;
-        if (track && stale) track.stop();
+        if (track && (stale || !currentMediaWanted().video)) track.stop();
         else if (track) {
           current.addTrack(track);
           track.contentHint = CAMERA_CONTENT_HINT;
@@ -155,6 +159,7 @@ export function useMeetLocalMedia({
         camId: selectedCamId,
       }),
     );
+    if (!currentMediaWanted().video) releaseMeetCamera(stream);
     localStreamRef.current = stream;
     cameraTrackRef.current = stream.getVideoTracks()[0] ?? null;
     if (cameraTrackRef.current) cameraTrackRef.current.contentHint = CAMERA_CONTENT_HINT;
@@ -218,8 +223,7 @@ export function useMeetLocalMedia({
   const toggleVideo = useCallback(() => {
     const next = !videoOnRef.current;
     if (next && !cameraAllowed()) return;
-    // Write the toggle first: `ensureLocalMedia` reads `videoOnRef` to decide
-    // whether to open the camera (an audio-only join has no camera track yet).
+    // Write first: `ensureLocalMedia` reads `videoOnRef` to decide on opening the camera.
     setVideoOn(next);
     if (next && (localStreamRef.current?.getVideoTracks().length ?? 0) === 0) {
       void ensureLocalMedia().then(
@@ -235,13 +239,12 @@ export function useMeetLocalMedia({
       );
       return;
     }
-    localStreamRef.current?.getVideoTracks().forEach((track) => {
-      track.enabled = next;
-    });
+    setMeetCameraOn(localStreamRef.current, cameraTrackRef, next);
     void announceMediaPresence(micOnRef.current, next);
   }, [
     announceMediaPresence,
     cameraAllowed,
+    cameraTrackRef,
     currentMediaWanted,
     ensureLocalMedia,
     localStreamRef,
@@ -387,7 +390,7 @@ export function useMeetLocalMedia({
         });
         const track = updated.getVideoTracks()[0];
         if (!track) return;
-        track.enabled = currentMediaWanted().video;
+        if (!currentMediaWanted().video) return track.stop(); // off during the prompt (#2779)
         track.contentHint = CAMERA_CONTENT_HINT;
         const previous = stream.getVideoTracks()[0];
         if (previous && previous.id !== track.id) {
@@ -423,8 +426,8 @@ export function useMeetLocalMedia({
     const stream = localStreamRef.current;
     if (!stream) return;
     if (!micOn) for (const track of stream.getAudioTracks()) track.enabled = false;
-    if (!videoOn) for (const track of stream.getVideoTracks()) track.enabled = false;
-  }, [localStreamRef, micOn, videoOn]);
+    if (!videoOn) setMeetCameraOn(stream, cameraTrackRef, false);
+  }, [cameraTrackRef, localStreamRef, micOn, videoOn]);
 
   const getLocalStream = useCallback(() => localStreamRef.current, [localStreamRef]);
 
