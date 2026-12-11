@@ -263,7 +263,7 @@ const twelvePeoplePhone = (Story: () => React.JSX.Element) => (
   </div>
 );
 
-/** A 12-person call (default room cap, #2545) on a desktop: 9 remote video tiles, the rest audio only. */
+/** A 12-person call (default room cap, #2545) on a desktop: everyone on video, in pages (#2815). */
 export const TwelvePeopleDesktop: Story = {
   name: "Twelve people, desktop",
   args: { layout: "fullscreen", callActive: true, peerCount: 11, defaultChatOpen: false },
@@ -278,7 +278,7 @@ export const TwelvePeopleDesktopDark: Story = {
   globals: { theme: "dark" },
 };
 
-/** A 12-person call on a phone: 4 remote video tiles, the rest audio only. */
+/** A 12-person call on a phone: everyone on video, a few per page, swipe for the rest. */
 export const TwelvePeoplePhone: Story = {
   name: "Twelve people, phone",
   args: { layout: "fullscreen", callActive: true, peerCount: 11, defaultChatOpen: false },
