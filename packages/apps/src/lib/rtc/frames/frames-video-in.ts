@@ -87,8 +87,8 @@ export class FramesVideoIn {
   private readonly options: FramesVideoInOptions;
   private readonly slot: number;
   private workerTrack: MediaStreamTrack | null = null;
-  /** The codec worker writes into the page generator: count handed frames as progress. */
-  private readonly workerWrites: boolean;
+  /** The codec worker writes into the page generator (Chrome): the page renderer's stats stay at 0. */
+  readonly workerWrites: boolean;
   private closed = false;
   /** Made once, for stats after every stream ended. */
   private closedStandIn: FramesReceiver | null = null;
