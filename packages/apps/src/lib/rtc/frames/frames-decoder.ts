@@ -15,6 +15,10 @@ import { FRAMES_CODECS, isFramesCodecId, type FramesCodecId } from "@/lib/rtc/fr
  *   Deltas the page sent before it heard of the failure are dropped without
  *   another report, so a stale report cannot reset a chain that a new
  *   keyframe already started.
+ * - Phones decode in software (#2777): their hardware decoders fail beyond
+ *   about three streams (Galaxy A23) or slow the page down (Galaxy A06), while
+ *   software VP9 holds 29 fps at 8 tiles. A stream whose decoder fails moves
+ *   to software for good, from its next keyframe on.
  * - Every decoded `VideoFrame` goes to `onFrame`, which owns it from then on.
  *   After `close`, late output is closed here.
  */
@@ -37,6 +41,8 @@ export type FramesDecoderFailure = "codec" | "config" | "decoder" | "queue";
 export type FramesDecoderOptions = {
   onFrame: (frame: VideoFrame) => void;
   onError: (why: FramesDecoderFailure) => void;
+  /** Start in software (phones, #2777); otherwise only after a failure. */
+  preferSoftware?: boolean;
   deps?: FramesDecoderDeps;
 };
 
@@ -59,13 +65,25 @@ export function framesDecoderConfig(
   codec: FramesCodecId,
   width: number,
   height: number,
+  software = false,
 ): VideoDecoderConfig {
   return {
     codec: FRAMES_CODECS[codec],
     optimizeForLatency: true,
     codedWidth: width,
     codedHeight: height,
+    ...(software && { hardwareAcceleration: "prefer-software" as const }),
   };
+}
+
+/** Whether this browser (page or worker) runs on a phone or tablet. */
+export function framesOnMobile(
+  nav:
+    | { userAgent?: string; userAgentData?: { mobile?: boolean } }
+    | undefined = globalThis.navigator as never,
+): boolean {
+  if (nav?.userAgentData?.mobile === true) return true;
+  return /\b(?:Android|iPhone|iPad|Mobile)\b/.test(nav?.userAgent ?? "");
 }
 
 export class FramesDecoder {
@@ -76,11 +94,14 @@ export class FramesDecoder {
   private closed = false;
   /** Failed and reported; quiet until the next keyframe. */
   private failed = false;
+  /** Configure with `prefer-software`: on phones, and after any decoder failure. */
+  private software: boolean;
   readonly stats: FramesDecoderStats = { chunks: 0, frames: 0, configures: 0, errors: 0 };
 
   constructor(options: FramesDecoderOptions) {
     this.options = options;
     this.deps = options.deps ?? browserDeps();
+    this.software = options.preferSoftware ?? false;
   }
 
   /** Decode one frame. False when it was refused; `onError` then says why. */
@@ -125,7 +146,9 @@ export class FramesDecoder {
     if (!input.key) return this.fail("config");
     try {
       this.decoder ??= this.create();
-      this.decoder.configure(framesDecoderConfig(input.codec, input.width, input.height));
+      this.decoder.configure(
+        framesDecoderConfig(input.codec, input.width, input.height, this.software),
+      );
     } catch {
       return this.fail("config");
     }
@@ -167,6 +190,8 @@ export class FramesDecoder {
 
   private fail(why: FramesDecoderFailure): false {
     this.stats.errors += 1;
+    // A broken (hardware) decoder: the next keyframe starts one in software.
+    if (why === "decoder" || why === "config") this.software = true;
     this.drop();
     if (this.closed || this.failed) return false;
     this.failed = true;
