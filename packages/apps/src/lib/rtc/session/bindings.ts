@@ -4,6 +4,7 @@ import {
   openIdleMediaSendSlots,
   reserveMediaSendSlots,
 } from "@/lib/rtc/session/media-send-slots";
+import { rememberTrackReceiver } from "@/lib/rtc/track-receivers";
 import type { RtcLinkState } from "@/lib/rtc/types";
 
 export type MediaBindingOptions = {
@@ -29,6 +30,7 @@ export function createMediaBinding(options: MediaBindingOptions) {
       const remoteStream = new MediaStream();
       pc.ontrack = (event) => {
         const track = event.track;
+        if (track && event.receiver) rememberTrackReceiver(track, event.receiver);
         if (adoptRelaySlotFromTrack(pc, event)) {
           options.onRelaySlotTrack?.(remoteId, track);
           return;

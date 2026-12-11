@@ -9,13 +9,50 @@ type TransportStats = RTCStats & {
 };
 
 /**
+ * How old a shared `getStats` report may be. One relay-tree tick reads the
+ * bitrate, the relayed pair and the bytes sent of each link; with this they
+ * share one report per link instead of each building its own. Below the
+ * tree's 1 s tick, so a tick never reuses the previous tick's report.
+ */
+export const SHARED_PEER_STATS_MAX_AGE_MS = 500;
+
+type SharedReport = { at: number; report: Promise<RTCStatsReport> };
+
+const sharedReports = new WeakMap<RTCPeerConnection, SharedReport>();
+
+function monotonicNow(): number {
+  return typeof performance !== "undefined" ? performance.now() : Date.now();
+}
+
+/**
+ * `pc.getStats()`, shared by every reader of the same connection within
+ * `maxAgeMs`. Building a full report costs main-thread time on a phone for
+ * each call; readers that only need the same counters should not pay it twice.
+ */
+export function sharedPeerStats(
+  pc: RTCPeerConnection,
+  maxAgeMs = SHARED_PEER_STATS_MAX_AGE_MS,
+): Promise<RTCStatsReport> {
+  const now = monotonicNow();
+  const cached = sharedReports.get(pc);
+  if (cached && now - cached.at < maxAgeMs) return cached.report;
+  const report = pc.getStats();
+  const entry = { at: now, report };
+  sharedReports.set(pc, entry);
+  report.catch(() => {
+    if (sharedReports.get(pc) === entry) sharedReports.delete(pc);
+  });
+  return report;
+}
+
+/**
  * `getStats` selected pair is a relay. Re-run after every ICE restart.
  *
  * Chrome omits `pair.selected` and can mark more than one pair `nominated`.
  * `transport.selectedCandidatePairId` is the pair actually in use.
  */
 export async function selectedPairIsRelay(pc: RTCPeerConnection): Promise<boolean> {
-  const stats = await pc.getStats();
+  const stats = await sharedPeerStats(pc);
   const selectedId = selectedCandidatePairId(stats);
   if (selectedId) {
     const pair = stats.get(selectedId);
