@@ -4,24 +4,17 @@ import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import type { ChatFileRef } from "@/lib/models/chat-types";
 import { renderToStaticMarkup } from "react-dom/server";
-import { driveFileAvatarVariant } from "@/drive-core/src/drive-file-avatar-variant";
 import { kindIcon } from "@/lib/files/file-kind-icons";
 import { workspaceAppIconUiSrc } from "@/lib/workspace-app-icons";
-import { chatFileKindFromName } from "@/chat-ui/src/chat-file-kind";
-import "@/drive-core/src/drive-file-avatar.css";
 import { chatFileNodeIdFromUrl } from "@/lib/files/chat-file-links";
+import {
+  chatInlineFileAvatarVariant,
+  chatOpenFileMap as openFileMap,
+  type ChatOpenFile,
+} from "@/chat-ui/src/chat-inline-file";
 
-type OpenFile = Extract<ChatFileRef, { state: "open" }>;
+type OpenFile = ChatOpenFile;
 type LinkRange = { from: number; to: number; mark: Mark; file: OpenFile };
-
-/** Open files by node id. A file the reader cannot open never gets a name here. */
-function openFileMap(files: readonly ChatFileRef[]): Map<string, OpenFile> {
-  const map = new Map<string, OpenFile>();
-  for (const file of files) {
-    if (file.state === "open") map.set(file.nodeId.toLowerCase(), file);
-  }
-  return map;
-}
 
 function linkRanges(doc: ProseMirrorNode, map: Map<string, OpenFile>): LinkRange[] {
   const ranges: LinkRange[] = [];
@@ -45,11 +38,14 @@ function linkRanges(doc: ProseMirrorNode, map: Map<string, OpenFile>): LinkRange
 }
 
 /**
+ * Keep in step with `ChatInlineFileName` (`chat-inline-link-pieces.tsx`), which draws the same
+ * name without an editor.
+ *
  * The icon Drive gives this file (suite app icon, extension on its own colour, or kind
  * icon): the same `drive-file-avatar` classes at the small size, scaled to the text line.
  */
 function avatarElement(file: OpenFile): HTMLElement {
-  const variant = driveFileAvatarVariant(file.name, chatFileKindFromName(file.name));
+  const variant = chatInlineFileAvatarVariant(file);
   const icon = document.createElement("span");
   icon.setAttribute("aria-hidden", "true");
   const base = "drive-file-avatar drive-file-avatar--sm chat-inline-file__avatar";

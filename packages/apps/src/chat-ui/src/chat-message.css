@@ -229,6 +229,11 @@
     center / contain no-repeat;
 }
 
+/* The editor drew the file name as a widget, which wraps like normal text: so does the view. */
+.chat-message__body .markdown-view .chat-inline-file {
+  white-space: normal;
+}
+
 /* A file link: the file's Drive icon (the small avatar scaled to the line), then the name. */
 .chat-message__body .chat-inline-file__avatar {
   --file-avatar-size: 1.25em;

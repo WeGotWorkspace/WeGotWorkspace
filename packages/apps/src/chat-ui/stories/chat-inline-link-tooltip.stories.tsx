@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { ChatInlineLinkTooltip } from "@/chat-ui/src/chat-inline-link-tooltip";
-import { CHAT_INLINE_LINK_ATTR } from "@/chat-ui/src/chat-link-preview-inline";
+import { CHAT_INLINE_LINK_ATTR } from "@/chat-ui/src/chat-link-preview-url";
 import { ChatStoryScope } from "@/chat-ui/stories/chat-story-scope";
 import { TooltipProvider } from "@/ui/tooltip";
 
