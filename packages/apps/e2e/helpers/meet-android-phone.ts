@@ -447,7 +447,11 @@ export async function phoneCameraOff(page: Page, dumpDir?: string): Promise<void
       const before = await sending();
       await page.waitForTimeout(1_500);
       const after = await sending();
-      if (after.live === 0 && after.bytes - before.bytes < 1_000) {
+      // A disabled track still sends black frames (up to ~16 kbps on the A06): count that
+      // as off, and log it, since the picture is gone.
+      if (after.live === 0 && after.bytes - before.bytes < 6_000) {
+        const kbps = Math.round(((after.bytes - before.bytes) * 8) / 1_500);
+        if (kbps > 0) console.log(`phone camera off, black frames at ${kbps} kbps`);
         quiet = true;
         break;
       }
