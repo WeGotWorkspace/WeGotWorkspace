@@ -135,12 +135,8 @@ export function useMeetLocalMedia({
         const track = updated.getVideoTracks()[0];
         // The toggle and the shell's mount effect can both open a camera, and the
         // call may have ended during the prompt: keep at most one camera track.
-        // Video switched off during the prompt: do not open the camera at all (#2779).
-        const stale =
-          localStreamRef.current !== current ||
-          current.getVideoTracks().length > 0 ||
-          !currentMediaWanted().video;
-        if (track && stale) track.stop();
+        const stale = localStreamRef.current !== current || current.getVideoTracks().length > 0;
+        if (track && (stale || !currentMediaWanted().video)) track.stop();
         else if (track) {
           current.addTrack(track);
           track.contentHint = CAMERA_CONTENT_HINT;
@@ -163,7 +159,6 @@ export function useMeetLocalMedia({
         camId: selectedCamId,
       }),
     );
-    // Video switched off during the prompt: release the camera, keep the mic (#2779).
     if (!currentMediaWanted().video) releaseMeetCamera(stream);
     localStreamRef.current = stream;
     cameraTrackRef.current = stream.getVideoTracks()[0] ?? null;
@@ -228,8 +223,7 @@ export function useMeetLocalMedia({
   const toggleVideo = useCallback(() => {
     const next = !videoOnRef.current;
     if (next && !cameraAllowed()) return;
-    // Write the toggle first: `ensureLocalMedia` reads `videoOnRef` to decide
-    // whether to open the camera (an audio-only join has no camera track yet).
+    // Write first: `ensureLocalMedia` reads `videoOnRef` to decide on opening the camera.
     setVideoOn(next);
     if (next && (localStreamRef.current?.getVideoTracks().length ?? 0) === 0) {
       void ensureLocalMedia().then(
@@ -396,11 +390,7 @@ export function useMeetLocalMedia({
         });
         const track = updated.getVideoTracks()[0];
         if (!track) return;
-        if (!currentMediaWanted().video) {
-          track.stop();
-          return;
-        }
-        track.enabled = true;
+        if (!currentMediaWanted().video) return track.stop(); // off during the prompt (#2779)
         track.contentHint = CAMERA_CONTENT_HINT;
         const previous = stream.getVideoTracks()[0];
         if (previous && previous.id !== track.id) {
