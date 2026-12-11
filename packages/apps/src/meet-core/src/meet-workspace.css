@@ -397,7 +397,7 @@
   transition: box-shadow 160ms ease;
 }
 
-:is(.meet-workspace, .meet-dialog-surface, .meet-popover-surface) .meet-peer-tile--speaking {
+:is(.meet-workspace, .meet-dialog-surface, .meet-popover-surface) .meet-peer-tile[data-speaking] {
   /* Inset — same radius as the tile. Outer 0 0 0 1px is clipped square by overflow-hidden. */
   box-shadow: inset 0 0 0 2px var(--meet-live);
 }
@@ -424,6 +424,13 @@
 /* Speaking is the suite Tag in the live colour (colours set on the Tag). */
 :is(.meet-workspace, .meet-dialog-surface, .meet-popover-surface) .meet-peer-tile__speaking {
   @apply absolute left-2.5 top-2.5 z-10;
+}
+
+/* The tag is always mounted; `data-speaking` on the tile shows it (#2640). */
+:is(.meet-workspace, .meet-dialog-surface, .meet-popover-surface)
+  .meet-peer-tile:not([data-speaking])
+  .meet-peer-tile__speaking {
+  display: none;
 }
 
 :is(.meet-workspace, .meet-dialog-surface, .meet-popover-surface) .meet-peer-tile__speaking-dot {
