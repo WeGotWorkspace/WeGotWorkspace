@@ -29,7 +29,7 @@ export const MEET_TILE_BUDGET_TUNING = {
   behindLagMs: 150,
   /** Longest main-thread gap (ms) that takes two tiles off at once. */
   severeLagMs: 400,
-  /** Page frames per second below which the device counts as falling behind (30 Hz low-power screens stay above). */
+  /** Page frames per second below which the device falls behind (a 30 Hz low-power screen stays above). */
   behindDrawnFps: 24,
   /**
    * After a change, tiles mount and links resume from a keyframe: samples in

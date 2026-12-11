@@ -1,0 +1,275 @@
+import { expect, test, type Page } from "./helpers/live-test";
+import { api, OWNER } from "./helpers/live-matrix";
+import {
+  hintUsers,
+  linkBetween,
+  linkStats,
+  openCallTab,
+  startCall,
+  teamChannel,
+  type CallTab,
+} from "./helpers/meet-video-stats";
+
+/**
+ * The call grid in pages (#2815). Ten people. A phone-width viewer shows four
+ * remote tiles per page (plus itself on page one); the rest are one swipe
+ * away. A tile on another page is out of view, so its sender pauses video to
+ * the viewer (#2464) and resumes when the user swipes there. Someone who
+ * talks moves onto the page the user looks at. A desktop-width viewer shows
+ * everyone on one page, or pages again when its tile count is lowered.
+ *
+ * Each tab's microphone is a tone the test turns on and off, so the test, not
+ * Chromium's periodic fake beep, decides who speaks.
+ */
+
+const PHONE = { width: 390, height: 844 };
+const DESKTOP = { width: 1440, height: 900 };
+/** The other nine: phone-sized, so each pages too and the machine keeps up. */
+const OTHER = { width: 390, height: 700 };
+const OVERRIDE_KEY = "wgw.dev.meetVisibleTiles";
+const OVERRIDE_EVENT = "wgw:meet-visible-tiles-override";
+
+function toneMicrophone(): void {
+  const original = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+  const gains: GainNode[] = [];
+  (window as unknown as { __talk: (on: boolean) => void }).__talk = (on) => {
+    for (const gain of gains) gain.gain.value = on ? 0.6 : 0;
+  };
+  navigator.mediaDevices.getUserMedia = async (constraints) => {
+    const stream = await original(constraints);
+    if (!constraints?.audio) return stream;
+    const context = new AudioContext();
+    void context.resume();
+    const tone = context.createOscillator();
+    tone.frequency.value = 220;
+    const gain = context.createGain();
+    gain.gain.value = 0;
+    const out = context.createMediaStreamDestination();
+    tone.connect(gain).connect(out);
+    tone.start();
+    gains.push(gain);
+    for (const track of stream.getAudioTracks()) {
+      stream.removeTrack(track);
+      track.stop();
+    }
+    for (const track of out.stream.getAudioTracks()) stream.addTrack(track);
+    return stream;
+  };
+}
+
+async function talk(tab: CallTab, on: boolean): Promise<void> {
+  await tab.page.evaluate((value) => {
+    (window as unknown as { __talk?: (on: boolean) => void }).__talk?.(value);
+  }, on);
+}
+
+type Grid = {
+  pages: string[][];
+  current: number;
+  perPage: number;
+  budget: number;
+  dots: number;
+};
+
+/** Names on each page of the grid, the page shown, and the tiles-per-page numbers. */
+async function grid(page: Page): Promise<Grid> {
+  return page.evaluate(() => {
+    const body = document.querySelector<HTMLElement>(".meet-call-stage__body");
+    const scroller = document.querySelector<HTMLElement>(".meet-call-pages__scroller");
+    return {
+      pages: [...document.querySelectorAll(".meet-call-pages__page")].map((list) =>
+        [...list.querySelectorAll(".meet-peer-tile__name")].map(
+          (node) => node.textContent?.trim() ?? "",
+        ),
+      ),
+      current: Number(scroller?.dataset.currentPage ?? -1),
+      perPage: Number(body?.dataset.tilesPerPage ?? 0),
+      budget: Number(body?.dataset.tileBudget ?? 0),
+      dots: document.querySelectorAll(".meet-call-pages__dot").length,
+    };
+  });
+}
+
+/** Swipe the grid to a page, as a finger would end up: one snap point. */
+async function showPage(page: Page, index: number): Promise<void> {
+  await page.evaluate((to) => {
+    const scroller = document.querySelector<HTMLElement>(".meet-call-pages__scroller");
+    scroller?.scrollTo({ left: to * scroller.clientWidth, behavior: "instant" });
+  }, index);
+  await expect.poll(async () => (await grid(page)).current).toBe(index);
+}
+
+/** Narrow the viewer to a phone and close what covers the stage there. */
+async function toPhone(page: Page): Promise<void> {
+  await page.setViewportSize(PHONE);
+  for (let i = 0; i < 3; i += 1) {
+    const box = await page
+      .getByRole("button", { name: "New meeting" })
+      .first()
+      .boundingBox()
+      .catch(() => null);
+    if (!box || box.x < 0) break;
+    // The channel drawer opens over the stage; tap its scrim.
+    await page.mouse.click(PHONE.width - 10, PHONE.height / 2);
+    await page.waitForTimeout(800);
+  }
+  const closeChat = page.getByRole("button", { name: "Close chat" }).filter({ visible: true });
+  if (await closeChat.count()) await closeChat.first().click();
+  await expect(page.locator(".meet-call-stage__body")).toHaveAttribute("data-device", "phone");
+}
+
+async function setOverride(page: Page, value: number | null): Promise<void> {
+  await page.evaluate(
+    ([key, event, tiles]) => {
+      if (tiles === null) localStorage.removeItem(key as string);
+      else localStorage.setItem(key as string, String(tiles));
+      window.dispatchEvent(new Event(event as string));
+    },
+    [OVERRIDE_KEY, OVERRIDE_EVENT, value] as const,
+  );
+}
+
+async function setRoomCap(value: string): Promise<void> {
+  const res = await api(OWNER, "PUT", "/admin/settings", { values: { meet_max_peers: value } });
+  if (res.status >= 300) throw new Error(`room cap ${res.status} ${JSON.stringify(res.json)}`);
+}
+
+async function shot(page: Page, name: string): Promise<void> {
+  await test.info().attach(name, { body: await page.screenshot(), contentType: "image/png" });
+}
+
+test.use({ storageState: { cookies: [], origins: [] }, actionTimeout: 15_000 });
+
+test("ten people page by the tile budget; off-page tiles get no video; a speaker comes to you", async ({
+  browser,
+}) => {
+  test.setTimeout(480_000);
+  const hints = await hintUsers(9);
+  const channelId = await teamChannel(`e2e-pages-${Date.now().toString(36)}`, [OWNER, ...hints]);
+  const tabs: CallTab[] = [];
+  // Ten people must fit whatever the instance default is.
+  await setRoomCap("12");
+  try {
+    for (const user of [OWNER, ...hints]) {
+      const tab = await openCallTab(browser, user, channelId, {
+        viewport: user === OWNER ? DESKTOP : OTHER,
+      });
+      await tab.context.addInitScript(toneMicrophone);
+      await tab.page.reload();
+      tabs.push(tab);
+    }
+    const [viewer, ...others] = tabs as [CallTab, ...CallTab[]];
+    const name = (tab: CallTab) => `Hint ${hints.indexOf(tab.user) + 1}`;
+    const byName = (who: string) => others.find((tab) => name(tab) === who)!;
+    const sendsTo = async (from: CallTab) =>
+      linkBetween(await linkStats(from.page), await linkStats(viewer.page))?.here.params?.active;
+    const budgets: Array<{ at: string; budget: number; perPage: number }> = [];
+    const note = async (at: string) => {
+      const now = await grid(viewer.page);
+      budgets.push({ at, budget: now.budget, perPage: now.perPage });
+      return now;
+    };
+
+    await startCall(tabs);
+    await expect
+      .poll(
+        async () =>
+          (await linkStats(viewer.page)).filter((link) => link.state === "connected").length,
+        { timeout: 120_000 },
+      )
+      .toBe(others.length);
+
+    // Desktop: a laptop-class budget fits everyone on one page.
+    await expect
+      .poll(async () => (await grid(viewer.page)).pages.flat().length, { timeout: 60_000 })
+      .toBe(10);
+    const desktop = await note("desktop");
+    expect(desktop.perPage, "a desktop shows 9 or more remote tiles").toBeGreaterThanOrEqual(9);
+    expect(desktop.pages).toHaveLength(1);
+    expect(desktop.dots).toBe(0);
+    await viewer.page.waitForTimeout(3_000);
+    await shot(viewer.page, "desktop-one-page");
+
+    // Phone width: four remote tiles per page, three pages, dots under the grid.
+    await toPhone(viewer.page);
+    await expect.poll(async () => (await grid(viewer.page)).pages.length).toBe(3);
+    const phone = await note("phone");
+    expect(phone.perPage).toBe(4);
+    expect(phone.pages.map((list) => list.length)).toEqual([5, 4, 1]);
+    expect(phone.dots).toBe(3);
+    await showPage(viewer.page, 0);
+    await viewer.page.waitForTimeout(3_000);
+    await shot(viewer.page, "phone-page-1");
+
+    // A tile on page two is out of view: its sender pauses video to the viewer.
+    const onPageOne = byName(phone.pages[0]!.find((who) => who.startsWith("Hint"))!);
+    const onPageTwo = byName(phone.pages[1]![0]!);
+    await expect
+      .poll(() => sendsTo(onPageTwo), { timeout: 15_000, message: "off-page sender pauses" })
+      .toBe(false);
+    expect(await sendsTo(onPageOne), "a tile on the page shown keeps its video").not.toBe(false);
+    const link = async () =>
+      linkBetween(await linkStats(onPageTwo.page), await linkStats(viewer.page));
+    const before = await link();
+    await viewer.page.waitForTimeout(3_000);
+    const after = await link();
+    const offPageVideoBytes = (after?.there.in?.bytes ?? 0) - (before?.there.in?.bytes ?? 0);
+    expect(offPageVideoBytes, "video bytes for an off-page tile in 3 s").toBeLessThan(2_000);
+
+    // Swipe to page two: that video resumes, and the tile on page one pauses.
+    const swipedAt = Date.now();
+    await showPage(viewer.page, 1);
+    await expect.poll(() => sendsTo(onPageTwo), { timeout: 10_000 }).not.toBe(false);
+    const resumedFrames = (await link())?.there.in?.framesDecoded ?? 0;
+    await expect
+      .poll(async () => (await link())?.there.in?.framesDecoded ?? 0, { timeout: 10_000 })
+      .toBeGreaterThan(resumedFrames + 10);
+    const resumeMs = Date.now() - swipedAt;
+    await expect.poll(() => sendsTo(onPageOne), { timeout: 15_000 }).toBe(false);
+    await viewer.page.waitForTimeout(2_000);
+    await shot(viewer.page, "phone-page-2");
+
+    // Someone on page one talks: they move onto page two, where the user looks.
+    const speaker = onPageOne;
+    await talk(speaker, true);
+    await expect
+      .poll(async () => (await grid(viewer.page)).pages[1], { timeout: 10_000 })
+      .toContain(name(speaker));
+    const withSpeaker = await grid(viewer.page);
+    expect(withSpeaker.pages[1]).toHaveLength(4);
+    expect(withSpeaker.pages.flat()).toHaveLength(10);
+    await expect.poll(() => sendsTo(speaker), { timeout: 10_000 }).not.toBe(false);
+    await viewer.page.waitForTimeout(2_000);
+    await shot(viewer.page, "phone-page-2-speaker");
+    await talk(speaker, false);
+
+    // Desktop again, with the tile count lowered to four: it pages the same way.
+    await viewer.page.setViewportSize(DESKTOP);
+    await setOverride(viewer.page, 4);
+    await expect.poll(async () => (await grid(viewer.page)).pages.length).toBe(3);
+    await showPage(viewer.page, 0);
+    await viewer.page.waitForTimeout(3_000);
+    await shot(viewer.page, "desktop-four-per-page-1");
+    await showPage(viewer.page, 1);
+    await viewer.page.waitForTimeout(3_000);
+    await shot(viewer.page, "desktop-four-per-page-2");
+    await setOverride(viewer.page, null);
+    await expect.poll(async () => (await grid(viewer.page)).pages.length).toBe(1);
+    await note("desktop again");
+
+    test.info().annotations.push({
+      type: "pages",
+      description: JSON.stringify({
+        desktop: desktop.pages,
+        phone: phone.pages,
+        withSpeaker: withSpeaker.pages,
+        offPage: { name: name(onPageTwo), videoBytesIn3s: offPageVideoBytes },
+        resumeAfterSwipeMs: resumeMs,
+        budgets,
+      }),
+    });
+  } finally {
+    for (const tab of tabs) await tab.context.close();
+    await setRoomCap("");
+  }
+});
