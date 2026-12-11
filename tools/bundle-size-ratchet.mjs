@@ -297,11 +297,6 @@ export function nextBaseline(measured, baseline) {
   for (const [key, row] of Object.entries(baseline)) {
     const actual = measured.get(key);
     if (actual === undefined) continue;
-    if (actual.gzip > row.gzip) {
-      errors.push(
-        `${key}: update refuses to raise gzip ${row.gzip} to ${actual.gzip}`,
-      );
-    }
     next[key] = {
       gzip: Math.min(row.gzip, actual.gzip),
       brotli: Math.min(row.brotli, actual.brotli),

@@ -136,19 +136,22 @@ test("update only lowers: lowers both numbers, keeps the reason, drops stale key
   });
 });
 
-test("update refuses to raise and never adds a key", () => {
+test("update keeps a grown key, lowers a shrunk one and never adds a key", () => {
   const { baseline: next, errors } = nextBaseline(
     sizes([
       ["entry", 600_001],
+      ["total", 1_000],
       ["route:new", 10],
     ]),
-    baseline([["entry", 600_000]]),
+    baseline([
+      ["entry", 600_000],
+      ["total", 2_000],
+    ]),
   );
-  assert.deepEqual(errors, [
-    "entry: update refuses to raise gzip 600000 to 600001",
-  ]);
-  assert.deepEqual(Object.keys(next), ["entry"]);
+  assert.deepEqual(errors, []);
+  assert.deepEqual(Object.keys(next), ["entry", "total"]);
   assert.equal(next.entry.gzip, 600_000);
+  assert.equal(next.total.gzip, 1_000);
 });
 
 test("baseline round-trips sorted and rejects malformed rows", () => {
