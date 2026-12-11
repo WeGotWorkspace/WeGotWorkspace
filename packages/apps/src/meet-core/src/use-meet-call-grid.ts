@@ -1,4 +1,4 @@
-import { useCallback, useRef, type RefObject } from "react";
+import { useCallback, useRef, useState, type RefObject } from "react";
 import type { MeetCallPageIndicator } from "@/meet-core/src/meet-call-paged-grid";
 import { meetGridColumnsFor, meetRemoteTilesThatFit } from "@/meet-core/src/meet-grid-fit";
 import {
@@ -7,6 +7,7 @@ import {
   type MeetDeviceClass,
 } from "@/meet-core/src/meet-visible-tiles";
 import { useMeetCallPages } from "@/meet-core/src/use-meet-call-pages";
+import { useMeetVisibleTilesOverrideEvents } from "@/meet-core/src/use-meet-stage-device-class";
 import { useMeetStageSize } from "@/meet-core/src/use-meet-stage-size";
 import { useMeetTileBudget } from "@/meet-core/src/use-meet-tile-budget";
 
@@ -54,6 +55,9 @@ export function useMeetCallGrid(options: {
     () => currentRef.current === 0 && Date.now() - activityRef.current >= QUIET_MS,
   );
   const budget = useMeetTileBudget({ active, root: body, shownRef, canApplyRef });
+  // A tuning override (#2466) re-pages at once.
+  const [, setOverrideTick] = useState(0);
+  useMeetVisibleTilesOverrideEvents(setOverrideTick);
   const perPage = meetTilesPerPage(deviceClass, Math.min(budget, meetRemoteTilesThatFit(size)));
   const grid = useMeetCallPages({ remoteIds, perPage, pinnedId, levelsRef });
   currentRef.current = grid.current;

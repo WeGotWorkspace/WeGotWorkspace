@@ -288,11 +288,6 @@ const ALLOWED = {
     "local-ui",
     "no network: while the grid has pages, moves the speaker onto the current page on each 100 ms level sample",
   ],
-  "meet-core/src/use-meet-visible-tiles.ts::setInterval": [
-    "local-ui",
-    "no network: re-ranks visible tiles while the grid overflows, and runs the speech clock on each 100 ms level sample",
-    2,
-  ],
   "meet-core/src/use-peer-stream-presence.ts::setInterval": [
     "local-ui",
     "no network: stream presence check",

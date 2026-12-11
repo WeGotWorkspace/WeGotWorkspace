@@ -11,18 +11,12 @@ import {
 } from "@/meet-core/src/meet-call-spotlight";
 import { MEET_MINI_PLAYER_SPEECH_ON } from "@/meet-core/src/meet-mini-player-subject";
 import { useMeetSpeechLevels } from "@/meet-core/src/use-meet-speech-levels";
-import { meetEveryoneFits } from "@/meet-core/src/meet-visible-tiles";
 import { MeetCallPagedGrid } from "@/meet-core/src/meet-call-paged-grid";
 import { useMeetCallGrid } from "@/meet-core/src/use-meet-call-grid";
 import type { MeetCallStageRoomProps } from "@/meet-core/src/meet-call-stage";
 import { MeetCallToolbar } from "@/meet-core/src/meet-call-toolbar";
 import { meetDeviceIdForOption } from "@/meet-core/src/meet-device-utils";
-import { MeetCallAudioOnly } from "@/meet-core/src/meet-call-audio-only";
-import { MeetRemoteAudio, remoteParticipantHasAudio } from "@/meet-core/src/meet-remote-audio";
-import {
-  useMeetStageDeviceClass,
-  useMeetVisibleTiles,
-} from "@/meet-core/src/use-meet-visible-tiles";
+import { useMeetStageDeviceClass } from "@/meet-core/src/use-meet-stage-device-class";
 import { meetLabels } from "@/meet-core/src/meet-labels";
 import { remoteVideoSuppressed } from "@/meet-core/src/meet-video-sender";
 import { MeetPeerTile } from "@/meet-core/src/meet-peer-tile";
@@ -133,9 +127,6 @@ export function MeetCallExpanded({
     levelsRef: speechSamplesRef,
     shownRef: shownTilesRef,
   });
-  // A speaking flip only re-renders the stage while the audio-only list (which
-  // sorts by speech) is shown; otherwise it is written into the tiles' DOM.
-  const publishSpeech = showFilmstrip && !meetEveryoneFits(remotes.length, perPage);
   const stageRef = useRef<HTMLDivElement | null>(null);
   const showSpeaking = useCallback((next: Readonly<Record<string, number>>) => {
     for (const tile of stageRef.current?.querySelectorAll<HTMLElement>("[data-speech-id]") ?? []) {
@@ -143,7 +134,8 @@ export function MeetCallExpanded({
       tile.toggleAttribute("data-speaking", (next[id] ?? 0) >= MEET_MINI_PLAYER_SPEECH_ON);
     }
   }, []);
-  const levels = useMeetSpeechLevels(
+  // A speaking flip is written into the tiles' DOM, not into React state.
+  useMeetSpeechLevels(
     [
       {
         id: self.id,
@@ -157,12 +149,12 @@ export function MeetCallExpanded({
       })),
     ],
     monitorSpeech && !waitingForAdmission,
-    // Tiles and the visible-tiles choice only need "speaking or not".
+    // Tiles and the page order only need "speaking or not".
     {
       threshold: MEET_MINI_PLAYER_SPEECH_ON,
       samplesRef: speechSamplesRef,
       onChange: showSpeaking,
-      publish: publishSpeech,
+      publish: false,
     },
   );
   // Knocker-side wait state replaces the grid. Members admit from the lobby
@@ -173,24 +165,13 @@ export function MeetCallExpanded({
     void room.controller.leave();
     // Both paths reset the same session state; the double leave is idempotent.
   }, [onLeave, room.controller]);
-  // Beside a share or a pin, only a limited number of remote people get video
-  // in the filmstrip; the pinned person and the presenter always do. Everyone
-  // else is audio only.
-  const visibleIds = useMeetVisibleTiles({
-    remoteIds: showFilmstrip ? remoteIds : [],
-    levels,
-    levelsRef: speechSamplesRef,
-    mandatory: [pinnedPeer?.id, presenter?.id].filter(
-      (id): id is string => id != null && id !== self.id,
-    ),
-    deviceClass,
-    budget,
-  });
-  const visibleSet = new Set(visibleIds);
-  const shownRemotes = showFilmstrip ? remotes.filter((peer) => visibleSet.has(peer.id)) : [];
-  const audioOnlyRemotes = showFilmstrip ? remotes.filter((peer) => !visibleSet.has(peer.id)) : [];
+  // Beside a share or a pin, the filmstrip holds every remote person and
+  // scrolls: nobody with the camera on is audio only. A tile scrolled out of
+  // the strip reports "not shown", so that sender pauses video (#2464).
+  const shownRemotes = showFilmstrip ? remotes : [];
+  // A strip shows a few tiles at a time; the budget counts at most its own size.
   shownTilesRef.current = showFilmstrip
-    ? shownRemotes.length + (featuredPeer && featuredPeer.id !== self.id ? 1 : 0)
+    ? Math.min(shownRemotes.length, budget) + (featuredPeer && featuredPeer.id !== self.id ? 1 : 0)
     : (grid.pages[grid.current]?.length ?? 0);
   const renderPeerTile = (peer: (typeof peers)[number], featured = false, offPage = false) => {
     const isSelf = peer.id === self.id;
@@ -246,29 +227,6 @@ export function MeetCallExpanded({
       {renderPeerTile(peer)}
     </li>
   ));
-  if (audioOnlyRemotes.length > 0) {
-    peerTiles.push(
-      <li key="audio-only" className="meet-call-stage__grid-item">
-        <MeetCallAudioOnly
-          people={audioOnlyRemotes.map((peer) => ({
-            id: peer.id,
-            name: peer.name,
-            speaking: (levels[peer.id] ?? 0) >= MEET_MINI_PLAYER_SPEECH_ON,
-            micOn: meetCallPeerMicOn(peer),
-          }))}
-          onPin={setPinnedId}
-        />
-      </li>,
-    );
-  }
-  // Audio-only people have no tile to play their sound, so it plays here.
-  const audioOnlySinks = audioOnlyRemotes.flatMap((peer) =>
-    remoteParticipantHasAudio(peer.stream) ? (
-      <MeetRemoteAudio key={peer.id} stream={peer.stream} />
-    ) : (
-      []
-    ),
-  );
   const title = channelTitle ? meetLabels.meetInChannel(channelTitle) : meetLabels.productName;
 
   return (
@@ -326,7 +284,6 @@ export function MeetCallExpanded({
             data-tile-budget={budget}
             data-tiles-per-page={perPage}
           >
-            {audioOnlySinks}
             {showFilmstrip ? (
               <div
                 className="meet-call-stage__share"

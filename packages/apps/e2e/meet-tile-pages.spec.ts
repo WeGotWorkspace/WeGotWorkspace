@@ -463,3 +463,73 @@ test("with the relay tree on, an off-page sender costs no decode or draw", async
     await removeTeam(team);
   }
 });
+
+/** Names on the stage, the tiles that play video, and whether an audio-only bucket shows. */
+async function stageTiles(page: Page): Promise<{ named: string[]; audioOnly: number }> {
+  return page.evaluate(() => {
+    const body = document.querySelector(".meet-call-stage__body");
+    const named = [...(body?.querySelectorAll(".meet-peer-tile__name") ?? [])].map(
+      (node) => node.textContent?.trim() ?? "",
+    );
+    return {
+      named: [...new Set(named)].sort(),
+      audioOnly: body?.querySelectorAll(".meet-audio-only").length ?? 0,
+    };
+  });
+}
+
+test("everyone with the camera on gets a video tile, in the grid and beside a pin", async ({
+  browser,
+}) => {
+  test.setTimeout(300_000);
+  const hints = await hintUsers(7);
+  const team = `e2e-pages-cam-${Date.now().toString(36)}`;
+  const channelId = await teamChannel(team, [OWNER, ...hints]);
+  const tabs: CallTab[] = [];
+  await setRoomCap("12");
+  try {
+    for (const user of [OWNER, ...hints]) {
+      const tab = await openCallTab(browser, user, channelId, { viewport: DESKTOP });
+      await tab.context.addInitScript(fourCores);
+      await tab.page.reload();
+      tabs.push(tab);
+    }
+    const [viewer, ...others] = tabs as [CallTab, ...CallTab[]];
+    await startCall(tabs);
+    for (const tab of others) await tab.page.setViewportSize(OTHER);
+    await expect
+      .poll(
+        async () =>
+          (await linkStats(viewer.page)).filter((link) => link.state === "connected").length,
+        { timeout: 120_000 },
+      )
+      .toBe(others.length);
+    await toPhone(viewer.page);
+    const everyone = ["Admin", ...hints.map((_, index) => `Hint ${index + 1}`)].sort();
+
+    // The grid: eight people with the camera on, all on video, some a swipe away.
+    await viewer.page.waitForTimeout(5_000);
+    await test.info().attach("phone-camera-on-grid", {
+      body: await viewer.page.screenshot(),
+      contentType: "image/png",
+    });
+    const inGrid = await stageTiles(viewer.page);
+    expect(inGrid.audioOnly, "no audio-only bucket in the grid").toBe(0);
+    expect(inGrid.named, "a tile for everyone in the grid").toEqual(everyone);
+
+    // Pin one: the filmstrip holds everyone else and scrolls; still no audio only.
+    await viewer.page.getByRole("button", { name: "Pin Hint 1" }).first().click({ force: true });
+    await viewer.page.waitForTimeout(5_000);
+    await test.info().attach("phone-camera-on-pinned", {
+      body: await viewer.page.screenshot(),
+      contentType: "image/png",
+    });
+    const besidePin = await stageTiles(viewer.page);
+    expect(besidePin.audioOnly, "no audio-only bucket beside a pin").toBe(0);
+    expect(besidePin.named, "a tile for everyone beside a pin").toEqual(everyone);
+  } finally {
+    await closeTabs(tabs);
+    await setRoomCap("");
+    await removeTeam(team);
+  }
+});
