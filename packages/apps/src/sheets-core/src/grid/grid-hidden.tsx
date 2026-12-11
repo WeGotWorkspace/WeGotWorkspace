@@ -201,6 +201,8 @@ export function openMenuEntries<T extends { id: string; hidden: boolean }>(
 /** After an item left the list, focus lands on the one that took its place. */
 export function focusMenuItem(index: number): void {
   const go = () => {
+    // The timer can fire after the page (or a test's DOM) is gone.
+    if (typeof document === "undefined") return;
     const rows = Array.from(
       document.querySelectorAll<HTMLElement>('[role="menu"] [role="menuitem"]'),
     );
@@ -213,7 +215,10 @@ export function focusMenuItem(index: number): void {
 
 /** The menu emptied: focus goes to the header of what was shown last. */
 export function focusHeader(selector: string): void {
-  setTimeout(() => document.querySelector<HTMLElement>(selector)?.focus(), 80);
+  setTimeout(() => {
+    if (typeof document === "undefined") return;
+    document.querySelector<HTMLElement>(selector)?.focus();
+  }, 80);
 }
 
 /**
