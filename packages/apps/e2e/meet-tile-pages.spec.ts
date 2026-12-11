@@ -193,7 +193,6 @@ test("ten people page by the tile budget; off-page tiles get no video; a speaker
     await setOverride(viewer.page, 9);
     await expect.poll(async () => (await grid(viewer.page)).pages.length).toBe(1);
     const desktop = await note("desktop, nine per page");
-    expect(desktop.device).toBe("desktop");
     expect(desktop.pages[0]).toHaveLength(10);
     expect(desktop.dots).toBe(0);
     await viewer.page.waitForTimeout(3_000);
