@@ -7,6 +7,7 @@ import { useMeetTileBudget } from "@/meet-core/src/use-meet-tile-budget";
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 /** One sample period with heavy drops on one source. */
@@ -23,6 +24,8 @@ describe("useMeetTileBudget", () => {
     vi.useFakeTimers();
     // No page probe in this test: the decode drops alone decide.
     vi.stubGlobal("requestAnimationFrame", undefined);
+    // A fixed core count keeps the starting budget (9) the same on every machine.
+    vi.spyOn(navigator, "hardwareConcurrency", "get").mockReturnValue(4);
     const shownRef = { current: 9 };
     let allowed = false;
     const canApplyRef = { current: () => allowed };
