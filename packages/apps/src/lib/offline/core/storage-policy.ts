@@ -1,0 +1,258 @@
+/**
+ * What this device keeps of the synced data, per app (#2642).
+ *
+ * One policy gates every write of synced user data to the device. It lives in
+ * localStorage under `wgw.device.`, outside the `wgw.offline.` prefix that a
+ * sign-out wipes, so it survives every sign-out. It is per browser profile,
+ * never per account and never on the server.
+ */
+
+export type StorageMode = "full" | "lean" | "off";
+export type DeviceProfile = "own" | "shared";
+
+export const STORAGE_APPS = [
+  "drive",
+  "docs",
+  "notes",
+  "tasks",
+  "contacts",
+  "calendar",
+  "chat",
+] as const;
+export type StorageApp = (typeof STORAGE_APPS)[number];
+
+/** Drive and Docs download file bodies in the background; this is their budget. */
+export type BodySyncBudget = {
+  autoBodySync: boolean;
+  maxFileSizeBytes: number;
+};
+
+export type StoragePolicy = {
+  app: StorageApp;
+  mode: StorageMode;
+  profile: DeviceProfile | null;
+  /** Null for an app that has no budget yet. */
+  budget: BodySyncBudget | null;
+};
+
+export type StoragePolicyState = {
+  version: 1;
+  /** Null until the device has been asked ("own device or shared device?"). */
+  profile: DeviceProfile | null;
+  modes: Partial<Record<StorageApp, StorageMode>>;
+  budgets: Partial<Record<"drive" | "docs", BodySyncBudget>>;
+};
+
+export const STORAGE_POLICY_KEY = "wgw.device.storagePolicy";
+/** Read by the previous release; kept for one release so an old bundle still works (#2756). */
+export const LEGACY_DEVICE_SETTINGS_KEY = "wgw.offline.deviceContentSettings";
+
+export const DEFAULT_MAX_FILE_SIZE_BYTES = 8 * 1024 * 1024;
+export const DEFAULT_BODY_SYNC_BUDGET: BodySyncBudget = {
+  autoBodySync: true,
+  maxFileSizeBytes: DEFAULT_MAX_FILE_SIZE_BYTES,
+};
+
+/** The app whose policy governs each registered offline domain. */
+const DOMAIN_APP: Record<string, StorageApp> = {
+  drive: "drive",
+  docs: "docs",
+  notes: "notes",
+  tasks: "tasks",
+  contacts: "contacts",
+  calendars: "calendar",
+  "meet-chat": "chat",
+  // Versions belong to the document they version; Docs governs until Notes versions exist.
+  versions: "docs",
+};
+
+export function appForOfflineDomain(domain: string): StorageApp | null {
+  return DOMAIN_APP[domain] ?? null;
+}
+
+type Listener = (state: StoragePolicyState) => void;
+const listeners = new Set<Listener>();
+
+function isMode(value: unknown): value is StorageMode {
+  return value === "full" || value === "lean" || value === "off";
+}
+
+function normalizeBudget(raw: unknown): BodySyncBudget {
+  const base = DEFAULT_BODY_SYNC_BUDGET;
+  const partial = (raw ?? {}) as Partial<BodySyncBudget>;
+  return {
+    autoBodySync:
+      typeof partial.autoBodySync === "boolean" ? partial.autoBodySync : base.autoBodySync,
+    maxFileSizeBytes:
+      typeof partial.maxFileSizeBytes === "number" && partial.maxFileSizeBytes > 0
+        ? Math.floor(partial.maxFileSizeBytes)
+        : base.maxFileSizeBytes,
+  };
+}
+
+function emptyState(): StoragePolicyState {
+  return { version: 1, profile: null, modes: {}, budgets: {} };
+}
+
+function normalizeState(raw: unknown): StoragePolicyState {
+  if (typeof raw !== "object" || raw === null) return emptyState();
+  const value = raw as Partial<StoragePolicyState>;
+  const modes: StoragePolicyState["modes"] = {};
+  for (const app of STORAGE_APPS) {
+    const mode = (value.modes as Record<string, unknown> | undefined)?.[app];
+    if (isMode(mode)) modes[app] = mode;
+  }
+  const budgets: StoragePolicyState["budgets"] = {};
+  for (const app of ["drive", "docs"] as const) {
+    const budget = value.budgets?.[app];
+    if (budget) budgets[app] = normalizeBudget(budget);
+  }
+  const profile = value.profile === "own" || value.profile === "shared" ? value.profile : null;
+  return { version: 1, profile, modes, budgets };
+}
+
+/**
+ * The previous release kept one setting for Drive and Docs. It becomes the body-sync
+ * budget of both apps. This is not a mode change: every app stays `full`.
+ */
+function stateFromLegacy(raw: string): StoragePolicyState | null {
+  try {
+    const legacy = JSON.parse(raw) as { contentSyncEnabled?: unknown; maxFileSizeBytes?: unknown };
+    const budget = normalizeBudget({
+      autoBodySync: legacy.contentSyncEnabled,
+      maxFileSizeBytes: legacy.maxFileSizeBytes,
+    });
+    return {
+      version: 1,
+      profile: null,
+      modes: {},
+      budgets: { drive: budget, docs: { ...budget } },
+    };
+  } catch {
+    return null;
+  }
+}
+
+function storage(): Storage | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Read the policy. A device that only has the previous release's key is migrated
+ * here: the new key is written from it and the old key stays for one release.
+ * Two tabs migrating at once write the same value from the same input, so no lock
+ * is needed, and a tab never turns body sync on that the old key turned off.
+ */
+export function readStoragePolicyState(): StoragePolicyState {
+  const ls = storage();
+  if (!ls) return emptyState();
+  try {
+    const raw = ls.getItem(STORAGE_POLICY_KEY);
+    if (raw !== null) return normalizeState(JSON.parse(raw));
+    const legacy = ls.getItem(LEGACY_DEVICE_SETTINGS_KEY);
+    if (legacy === null) return emptyState();
+    const migrated = stateFromLegacy(legacy);
+    if (!migrated) return emptyState();
+    try {
+      ls.setItem(STORAGE_POLICY_KEY, JSON.stringify(migrated));
+    } catch {
+      // Quota or private mode: use the migrated value now, the next read retries the write.
+    }
+    return migrated;
+  } catch {
+    return emptyState();
+  }
+}
+
+/** Persist a change. The Drive budget is mirrored to the old key so a previous release still obeys it. */
+export function writeStoragePolicyState(
+  update: (current: StoragePolicyState) => StoragePolicyState,
+): StoragePolicyState {
+  const next = normalizeState(update(readStoragePolicyState()));
+  const ls = storage();
+  if (ls) {
+    try {
+      ls.setItem(STORAGE_POLICY_KEY, JSON.stringify(next));
+      const drive = next.budgets.drive;
+      if (drive) {
+        ls.setItem(
+          LEGACY_DEVICE_SETTINGS_KEY,
+          JSON.stringify({
+            contentSyncEnabled: drive.autoBodySync,
+            maxFileSizeBytes: drive.maxFileSizeBytes,
+          }),
+        );
+      }
+    } catch {
+      // Quota or private mode: the change applies to this page only.
+    }
+  }
+  for (const listener of listeners) listener(next);
+  return next;
+}
+
+/** Same-tab writes and cross-tab storage events. */
+export function subscribeStoragePolicy(listener: Listener): () => void {
+  listeners.add(listener);
+  const onStorage = (event: StorageEvent) => {
+    if (event.key !== STORAGE_POLICY_KEY) return;
+    listener(readStoragePolicyState());
+  };
+  if (typeof window !== "undefined") window.addEventListener("storage", onStorage);
+  return () => {
+    listeners.delete(listener);
+    if (typeof window !== "undefined") window.removeEventListener("storage", onStorage);
+  };
+}
+
+/** The mode an app gets without an override: a shared device keeps nothing. */
+export function defaultModeForProfile(profile: DeviceProfile | null): StorageMode {
+  return profile === "shared" ? "off" : "full";
+}
+
+/**
+ * The only read path for what an app may keep on this device. A device that has not
+ * been asked yet behaves as before: profile unset, every app `full`.
+ */
+export function storagePolicy(
+  app: StorageApp,
+  state: StoragePolicyState = readStoragePolicyState(),
+): StoragePolicy {
+  const mode = state.modes[app] ?? defaultModeForProfile(state.profile);
+  const budget =
+    app === "drive" || app === "docs"
+      ? (state.budgets[app] ?? { ...DEFAULT_BODY_SYNC_BUDGET })
+      : null;
+  return { app, mode, profile: state.profile, budget };
+}
+
+/** Set one app's mode; the caller owns the confirm and the wipe when it goes down. */
+export function setStorageMode(app: StorageApp, mode: StorageMode): StoragePolicyState {
+  return writeStoragePolicyState((current) => ({
+    ...current,
+    modes: { ...current.modes, [app]: mode },
+  }));
+}
+
+/** Answer the device question. Clears per-app overrides so the profile defaults apply. */
+export function setDeviceProfile(profile: DeviceProfile): StoragePolicyState {
+  return writeStoragePolicyState((current) => ({ ...current, profile, modes: {} }));
+}
+
+export function setBodySyncBudget(
+  app: "drive" | "docs",
+  budget: Partial<BodySyncBudget>,
+): StoragePolicyState {
+  return writeStoragePolicyState((current) => ({
+    ...current,
+    budgets: {
+      ...current.budgets,
+      [app]: normalizeBudget({ ...storagePolicy(app, current).budget, ...budget }),
+    },
+  }));
+}
