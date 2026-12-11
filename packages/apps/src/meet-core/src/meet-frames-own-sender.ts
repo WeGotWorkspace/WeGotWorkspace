@@ -233,7 +233,10 @@ export class MeetFramesOwnSender {
       encoding: this.encoder !== null,
       links: this.rungs.links(),
       choice: this.activeCodec()?.current() ?? null,
-      gate: this.activeCodec()?.gate?.() ?? null,
+      gate:
+        import.meta.env.DEV || import.meta.env.VITE_WGW_MEET_TUNING === "1"
+          ? (this.activeCodec()?.gate?.() ?? null)
+          : null,
       receivers: Object.fromEntries(this.receivers.map((id) => [id, this.host.dec(id) ?? null])),
       keyAsks: this.rungs.keyAsks,
       rungs: Object.fromEntries([...this.targets].map((id) => [id, this.rungs.sending(id)])),
@@ -357,7 +360,9 @@ export class MeetFramesOwnSender {
         },
         onStop: (reason, message) => {
           if (this.encoder !== encoder) return;
-          this.lastStop = { kind, reason, message: message ?? null, at: Date.now() };
+          // Static check: only the dev stats beacon reads it.
+          if (import.meta.env.DEV || import.meta.env.VITE_WGW_MEET_TUNING === "1")
+            this.lastStop = { kind, reason, message: message ?? null, at: Date.now() };
           this.closeOwnStream();
           // An error leaves frames for this call: the tree falls back to the RTP carrier.
           if (reason === "error") {

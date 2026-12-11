@@ -478,21 +478,23 @@ export class MeetRelayTree {
           kickInViewers: this.host.kickInViewers?.() ?? undefined,
           share,
         });
-        this.lastPlanInput = {
-          framesMode,
-          budgetBps: this.budgetBps(),
-          kickIn: this.host.kickInViewers?.() ?? MEET_RELAY_TUNING.kickInViewers,
-          relayBps: framesMode ? (this.frames?.sendBitrate() ?? null) : null,
-          viewers: viewers.map((viewer) => [
-            viewer.id,
-            viewer.view.on,
-            viewer.cap,
-            this.framesReadyIds.has(viewer.id),
-            viewer.link.connected,
-            Math.round(viewer.directBps),
-          ]),
-          relays: next.relays.size,
-        };
+        // Static check: release builds skip the summary (only the dev stats beacon reads it).
+        if (import.meta.env.DEV || import.meta.env.VITE_WGW_MEET_TUNING === "1")
+          this.lastPlanInput = {
+            framesMode,
+            budgetBps: this.budgetBps(),
+            kickIn: this.host.kickInViewers?.() ?? MEET_RELAY_TUNING.kickInViewers,
+            relayBps: framesMode ? (this.frames?.sendBitrate() ?? null) : null,
+            viewers: viewers.map((viewer) => [
+              viewer.id,
+              viewer.view.on,
+              viewer.cap,
+              this.framesReadyIds.has(viewer.id),
+              viewer.link.connected,
+              Math.round(viewer.directBps),
+            ]),
+            relays: next.relays.size,
+          };
         this.adopt(next, framesMode);
       } while (this.planAgain);
     } finally {

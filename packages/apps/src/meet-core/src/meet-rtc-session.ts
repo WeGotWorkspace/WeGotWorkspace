@@ -20,7 +20,6 @@ import type { HttpSignalingFetch, HttpSignalingPollResult } from "@/lib/rtc/sign
 import type { RtcPeerDescriptor, RtcSettings } from "@/lib/rtc/types";
 import { meetMediaStateFrame, type MeetMediaState } from "@/meet-core/src/meet-data-chat";
 import { announceMeetJoin } from "@/meet-core/src/meet-join-hint";
-import { meetStatsBeaconTarget, startMeetStatsBeacon } from "@/meet-core/src/meet-stats-beacon";
 import { formatMeetInboundDescription } from "@/meet-core/src/meet-opus-fmtp";
 import {
   applyMeetSendEncodings,
@@ -151,6 +150,7 @@ export class MeetRtcSession {
 
   /** Real-device stats beacon (tuning builds, turned on per browser), while in a call. */
   private stopStatsBeacon: (() => void) | null = null;
+  private statsBeaconGeneration = 0;
 
   private readonly viewTransport: MeetViewTransport = {
     send: (remoteId, frame) => {
@@ -611,21 +611,31 @@ export class MeetRtcSession {
   private startStatsBeacon(): void {
     this.stopStatsBeacon?.();
     this.stopStatsBeacon = null;
-    const target = meetStatsBeaconTarget();
-    if (!target) return;
-    this.stopStatsBeacon = startMeetStatsBeacon(
-      {
-        connections: () => this.sendLinks(),
-        names: () => new Map((this.mesh?.getRoomPeers() ?? []).map((peer) => [peer.id, peer.name])),
-        myName: () => this.mesh?.getMyName() ?? "",
-        frames: () => this.tree?.state().frames ?? null,
-        plan: () => this.tree?.state().planInput ?? null,
+    // Static check, so a release build drops the beacon (and its import) from the bundle.
+    if (!import.meta.env.DEV && import.meta.env.VITE_WGW_MEET_TUNING !== "1") return;
+    const generation = ++this.statsBeaconGeneration;
+    void import("@/meet-core/src/meet-stats-beacon").then(
+      ({ meetStatsBeaconTarget, startMeetStatsBeacon }) => {
+        if (generation !== this.statsBeaconGeneration) return;
+        const target = meetStatsBeaconTarget();
+        if (!target) return;
+        this.stopStatsBeacon = startMeetStatsBeacon(
+          {
+            connections: () => this.sendLinks(),
+            names: () =>
+              new Map((this.mesh?.getRoomPeers() ?? []).map((peer) => [peer.id, peer.name])),
+            myName: () => this.mesh?.getMyName() ?? "",
+            frames: () => this.tree?.state().frames ?? null,
+            plan: () => this.tree?.state().planInput ?? null,
+          },
+          target,
+        );
       },
-      target,
     );
   }
 
   async leave(opts?: { sendBye?: boolean }): Promise<void> {
+    this.statsBeaconGeneration++;
     this.stopStatsBeacon?.();
     this.stopStatsBeacon = null;
     this.stopScreenWatch();
