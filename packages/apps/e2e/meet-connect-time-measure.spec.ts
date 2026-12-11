@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { expect, test, type BrowserContext, type Page, type Request } from "./helpers/live-test";
-import { api, openUser, OWNER, passwordFor } from "./helpers/live-matrix";
+import { api, chatMessageId, openUser, OWNER, passwordFor } from "./helpers/live-matrix";
 import { admitFirstKnocker, meetLobby, openGuest } from "./helpers/meet-guest-chat";
 import { setRtcTestOverrides } from "./helpers/rtc-test-overrides";
 import { TrafficMeter } from "./helpers/traffic-meter";
@@ -58,20 +58,6 @@ const BUSY_PER_MIN = Number(process.env.WGW_MCT_BUSY_PER_MIN ?? 0);
 /** At least this many Team channels exist before a run: Meet pulls each one's history on open. */
 const SEED_CHANNELS = Number(process.env.WGW_MCT_SEED_CHANNELS ?? 0);
 const OPENED_MESSAGE = "mct opened channel message";
-
-/** A ULID (Crockford base 32): 10 time characters, 16 random. */
-function ulid(): string {
-  const alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
-  let time = Date.now();
-  let head = "";
-  for (let index = 0; index < 10; index += 1) {
-    head = alphabet[time % 32]! + head;
-    time = Math.floor(time / 32);
-  }
-  let tail = "";
-  for (let index = 0; index < 16; index += 1) tail += alphabet[Math.floor(Math.random() * 32)]!;
-  return head + tail;
-}
 
 if (MEASURE) process.env.PW_EXPERIMENTAL_SERVICE_WORKER_NETWORK_EVENTS = "1";
 
@@ -147,7 +133,7 @@ for (const people of SIZES) {
           const channelId = await teamChannel(`Connect ${people} ${Date.now().toString(36)}`);
           // A message in the opened channel: the view timeline shows when its history is on screen.
           const said = await api(members[0]!, "POST", `/chat/channels/${channelId}/messages`, {
-            id: ulid(),
+            id: chatMessageId(),
             body: OPENED_MESSAGE,
           });
           if (said.status !== 201 && said.status !== 200) {
@@ -812,7 +798,7 @@ function displayName(user: string): string {
   return `Connect ${user.slice(-2)}`;
 }
 
-/** Accounts e2e-mct-01 … NN, all in one Team and in no other, created once. */
+/** Team channels until there are at least WGW_MCT_SEED_CHANNELS. */
 async function seedChannels(member: string): Promise<void> {
   if (SEED_CHANNELS <= 0) return;
   const listed = await api(member, "GET", "/chat/channels");
@@ -824,6 +810,7 @@ async function seedChannels(member: string): Promise<void> {
   }
 }
 
+/** Accounts e2e-mct-01 … NN, all in one Team and in no other, created once. */
 async function mctUsers(count: number): Promise<string[]> {
   const users = Array.from(
     { length: count },
