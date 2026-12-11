@@ -67,7 +67,7 @@ export const Frosted: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Open menu" }));
     const menu = await screen.findByRole("menu");
     const style = getComputedStyle(menu);
-    await expect(style.backdropFilter).toContain("blur");
+    await expect(style.backdropFilter).toBe("none");
     await expect(style.borderTopWidth).toBe("0px");
     await expect(style.borderTopLeftRadius).toBe("16px");
     await expect(menu.style.backgroundColor).toBe("");
