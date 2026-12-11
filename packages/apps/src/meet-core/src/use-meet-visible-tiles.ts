@@ -42,6 +42,33 @@ function sameIds(a: readonly string[], b: readonly string[]): boolean {
 }
 
 /**
+ * A real-device tuning override (#2466) applies at once, also while nobody
+ * speaks: from this tab's setter, or from another tab (the `storage` event).
+ * A key set by hand in this tab is caught by the tick within `tickMs`.
+ */
+function useMeetVisibleTilesOverrideEvents(bump: (update: (n: number) => number) => void): void {
+  useEffect(() => {
+    const changed = () => bump((n) => n + 1);
+    window.addEventListener(MEET_VISIBLE_TILES_OVERRIDE_EVENT, changed);
+    return () => window.removeEventListener(MEET_VISIBLE_TILES_OVERRIDE_EVENT, changed);
+  }, [bump]);
+
+  useEffect(() => {
+    if (!meetTuningAllowed()) return;
+    let seen = meetVisibleTilesOverride();
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== null && event.key !== MEET_VISIBLE_TILES_OVERRIDE_KEY) return;
+      const now = meetVisibleTilesOverride();
+      if (now === seen) return;
+      seen = now;
+      bump((n) => n + 1);
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, [bump]);
+}
+
+/**
  * The remote people that get a video tile on this device (#2465), from the
  * speech levels this stage already samples. Re-checks on a short tick while
  * someone is audio only, so holds expire without a new level sample.
@@ -75,33 +102,14 @@ export function useMeetVisibleTiles(options: {
   useEffect(() => {
     if (!overflow && !tuning) return;
     const id = window.setInterval(() => {
-      if (overflow || meetVisibleTilesOverride() !== override) setTick((n) => n + 1);
+      // With `levelsRef` the per-sample clock below re-checks holds without a render.
+      const recheck = overflow && !levelsRef;
+      if (recheck || meetVisibleTilesOverride() !== override) setTick((n) => n + 1);
     }, MEET_VISIBLE_TILES_TUNING.tickMs);
     return () => window.clearInterval(id);
-  }, [overflow, tuning, override]);
+  }, [overflow, tuning, override, levelsRef]);
 
-  // A real-device tuning override (#2466) applies at once, also while nobody speaks.
-  useEffect(() => {
-    const changed = () => setTick((n) => n + 1);
-    window.addEventListener(MEET_VISIBLE_TILES_OVERRIDE_EVENT, changed);
-    return () => window.removeEventListener(MEET_VISIBLE_TILES_OVERRIDE_EVENT, changed);
-  }, []);
-
-  // Another tab changed the override: the `storage` event says so. A key set
-  // by hand in this tab is caught by the tick above within `tickMs`.
-  useEffect(() => {
-    if (!meetTuningAllowed()) return;
-    let seen = meetVisibleTilesOverride();
-    const onStorage = (event: StorageEvent) => {
-      if (event.key !== null && event.key !== MEET_VISIBLE_TILES_OVERRIDE_KEY) return;
-      const now = meetVisibleTilesOverride();
-      if (now === seen) return;
-      seen = now;
-      setTick((n) => n + 1);
-    };
-    window.addEventListener("storage", onStorage);
-    return () => window.removeEventListener("storage", onStorage);
-  }, []);
+  useMeetVisibleTilesOverrideEvents(setTick);
 
   const remoteKey = remoteIds.join("|");
   const mandatoryKey = mandatory.join("|");
