@@ -181,8 +181,7 @@ export class FramesDecodeClient {
     if (message.t === "closed") {
       const onClosed = this.closing.get(message.id);
       this.closing.delete(message.id);
-      onClosed?.();
-      return;
+      return onClosed?.();
     }
     const slot = this.slots.get(message.id);
     switch (message.t) {
