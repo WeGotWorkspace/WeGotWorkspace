@@ -144,7 +144,8 @@ export async function runFramesDecode(options: FramesDecodeRunOptions): Promise<
   videoIn.tick();
   encoder.close();
   const stats = videoIn.receiver.stats;
-  const renderStats = videoIn.renderer?.stats;
+  // Where the worker writes into the generator, the page renderer counts nothing.
+  const renderStats = videoIn.workerWrites ? undefined : videoIn.renderer?.stats;
   // The worker answers asynchronously: wait until every decoded frame reached the renderer.
   await waitFor(
     () => !renderStats || renderStats.written + renderStats.dropped >= stats.decoded,
@@ -155,7 +156,7 @@ export async function runFramesDecode(options: FramesDecodeRunOptions): Promise<
     path,
     encoded,
     decoded: stats.decoded,
-    rendered: renderStats?.written ?? 0,
+    rendered: renderStats ? renderStats.written : video.getVideoPlaybackQuality().totalVideoFrames,
     picture: { width: video.videoWidth, height: video.videoHeight },
     keyAsks,
     skipped: [...stats.skipped],
