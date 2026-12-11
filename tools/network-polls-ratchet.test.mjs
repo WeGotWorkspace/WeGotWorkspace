@@ -322,6 +322,10 @@ const ALLOWED = {
     "no-network",
     "paces decoded video frames in the worker, no request",
   ],
+  "lib/rtc/frames/frames-video-in.ts::loop(close)": [
+    "no-network",
+    "one-shot fallback that closes the renderer when the codec worker never confirms its close, no request",
+  ],
   "lib/rtc/frames/frames-faults.ts::loop(drain)": [
     "no-network",
     "fault-injection pacing of data channel frames, no request",
