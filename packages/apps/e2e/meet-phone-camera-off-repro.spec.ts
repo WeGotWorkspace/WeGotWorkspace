@@ -111,10 +111,19 @@ function cameraClients(): string {
       encoding: "utf8",
       timeout: 15_000,
     });
-    const open = out.match(
-      /Device \d+ is open\. Client instance dump:[\s\S]*?Client package: (\S+)/g,
-    );
-    return open ? open.map((m) => m.replace(/[\s\S]*Client package: /, "")).join(",") : "none";
+    // The first state per device is the current one; later "is open" lines are the
+    // service's history of earlier clients.
+    const seen = new Set<string>();
+    const open: string[] = [];
+    for (const match of out.matchAll(
+      /Device (\d+) is (open|closed)[^\n]*(?:\n(?:(?!\s*Device \d+ is)[^\n]*\n)*?\s*Client package: (\S+))?/g,
+    )) {
+      const [, id, state, client] = match;
+      if (seen.has(id as string)) continue;
+      seen.add(id as string);
+      if (state === "open") open.push(client ?? `device ${id}`);
+    }
+    return open.length > 0 ? open.join(",") : "none";
   } catch {
     return "?";
   }
@@ -167,6 +176,17 @@ test("phone camera stays off after Disable video right after joining", async ({ 
         camera: cameraClients(),
       };
       rows.push(row);
+      // `WGW_REPRO_REENABLE=1`: turn the camera on again and check that it sends (#2779).
+      if (process.env.WGW_REPRO_REENABLE === "1") {
+        await tab.page.getByRole("button", { name: "Enable video" }).first().dispatchEvent("click");
+        await tab.page.waitForTimeout(6000);
+        const [pOn, mOn] = await Promise.all([phoneSide(tab.page), macSide(macTab.page)]);
+        console.log(
+          `run ${run} on again: phone video out ${pOn.videoKbps} kbps ${pOn.sentSize}` +
+            ` senders ${JSON.stringify(pOn.senders.map((s) => `${s.readyState}/${s.enabled ? "on" : "off"}`))}` +
+            ` | mac video in ${mOn.videoKbps} kbps, tile ${mOn.tile} +${mOn.newFrames} frames | camera ${cameraClients()}`,
+        );
+      }
       console.log(
         `run ${run}: button off=${p.buttonSaysOff} | phone video out ${p.videoKbps} kbps ${p.sentSize}` +
           ` senders ${JSON.stringify(p.senders.map((s) => `${s.readyState}/${s.enabled ? "on" : "off"}`))}` +
