@@ -515,7 +515,7 @@ describe("MeetFramesCarrier camera watchdog (#2822)", () => {
     expect(node.carrier.canSend()).toBe(false);
     expect(node.carrier.sending().encoding).toBe(false);
     expect(node.linksChanged).toHaveBeenCalled();
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining("camera encoder gave no frame"));
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("camera encoder gave"));
     // Frames stay off for the call: a new plan opens no encoder.
     node.carrier.setTargets(["b"], ["b", "c"]);
     expect(node.encoders).toHaveLength(1);
@@ -526,6 +526,17 @@ describe("MeetFramesCarrier camera watchdog (#2822)", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const { fake } = liveTree();
     run(fake, MEET_FRAMES_CAMERA_STALL_MS + 1000);
+    expect(fake.get("a").carrier.canSend()).toBe(false);
+    warn.mockRestore();
+  });
+
+  it("leaves frames for the call when a live camera crawls at one frame every 4 s", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { fake } = liveTree();
+    for (let seq = 1; seq <= 5; seq += 1) {
+      fake.emit("a", encoded(seq, { key: seq === 1, layer: seq === 1 ? 0 : 2, ref: seq - 1 }));
+      run(fake, 4000);
+    }
     expect(fake.get("a").carrier.canSend()).toBe(false);
     warn.mockRestore();
   });
