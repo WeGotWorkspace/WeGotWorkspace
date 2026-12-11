@@ -30,9 +30,9 @@
     "reason": "Seeded from the CI build of #2781 (2026-12-11)."
   },
   "route:meet": {
-    "gzip": 551636,
+    "gzip": 557318,
     "brotli": 461221,
-    "reason": "Seeded from the CI build of #2781 (2026-12-11)."
+    "reason": "Raised for #2828 to the CI-measured size. Main at 4beb3efff already measured 557065 gzip (inside the 1% margin over 551636); the opened-channel-first history pull adds about 0.2 KiB. Needs code-owner review."
   },
   "route:notes": {
     "gzip": 404580,
