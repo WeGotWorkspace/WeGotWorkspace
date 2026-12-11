@@ -111,17 +111,17 @@ function cameraClients(): string {
       encoding: "utf8",
       timeout: 15_000,
     });
-    // The first state per device is the current one; later "is open" lines are the
-    // service's history of earlier clients.
+    // The camera service's event log, newest first: a device is open when its newest
+    // event is a CONNECT. (The "Device N is open" dumps also list earlier clients.)
     const seen = new Set<string>();
     const open: string[] = [];
     for (const match of out.matchAll(
-      /Device (\d+) is (open|closed)[^\n]*(?:\n(?:(?!\s*Device \d+ is)[^\n]*\n)*?\s*Client package: (\S+))?/g,
+      /\b(CONNECT|DISCONNECT) device (\d+) client for package (\S+)/g,
     )) {
-      const [, id, state, client] = match;
+      const [, event, id, client] = match;
       if (seen.has(id as string)) continue;
       seen.add(id as string);
-      if (state === "open") open.push(client ?? `device ${id}`);
+      if (event === "CONNECT") open.push(client as string);
     }
     return open.length > 0 ? open.join(",") : "none";
   } catch {
