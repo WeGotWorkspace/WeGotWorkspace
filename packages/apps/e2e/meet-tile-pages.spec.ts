@@ -24,7 +24,7 @@ import {
 
 const PHONE = { width: 390, height: 844 };
 const DESKTOP = { width: 1440, height: 900 };
-/** The other nine: phone-sized, so each pages too and the machine keeps up. */
+/** The other nine after joining: phone-sized, so each pages too and the machine keeps up. */
 const OTHER = { width: 390, height: 700 };
 const OVERRIDE_KEY = "wgw.dev.meetVisibleTiles";
 const OVERRIDE_EVENT = "wgw:meet-visible-tiles-override";
@@ -151,9 +151,7 @@ test("ten people page by the tile budget; off-page tiles get no video; a speaker
   await setRoomCap("12");
   try {
     for (const user of [OWNER, ...hints]) {
-      const tab = await openCallTab(browser, user, channelId, {
-        viewport: user === OWNER ? DESKTOP : OTHER,
-      });
+      const tab = await openCallTab(browser, user, channelId, { viewport: DESKTOP });
       await tab.context.addInitScript(toneMicrophone);
       await tab.page.reload();
       tabs.push(tab);
@@ -170,7 +168,10 @@ test("ten people page by the tile budget; off-page tiles get no video; a speaker
       return now;
     };
 
+    // Join at full width (a phone-width page opens the channel drawer over
+    // the Join button), then narrow the others so the machine keeps up.
     await startCall(tabs);
+    for (const tab of others) await tab.page.setViewportSize(OTHER);
     await expect
       .poll(
         async () =>
