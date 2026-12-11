@@ -94,6 +94,22 @@ describe("sharedPeerStats", () => {
     expect(getStats).toHaveBeenCalledTimes(2);
   });
 
+  it("drops the shared report on a link event, such as an ICE restart", async () => {
+    const target = new EventTarget();
+    const getStats = vi.fn(async () => new Map() as unknown as RTCStatsReport);
+    const pc = Object.assign(target, {
+      getStats,
+      iceConnectionState: "connected",
+      connectionState: "connected",
+    }) as unknown as RTCPeerConnection;
+    await sharedPeerStats(pc);
+    await sharedPeerStats(pc);
+    expect(getStats).toHaveBeenCalledTimes(1);
+    target.dispatchEvent(new Event("icegatheringstatechange"));
+    await sharedPeerStats(pc);
+    expect(getStats).toHaveBeenCalledTimes(2);
+  });
+
   it("reads again after a failed report", async () => {
     const getStats = vi
       .fn<() => Promise<RTCStatsReport>>()

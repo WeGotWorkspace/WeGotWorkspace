@@ -21,6 +21,9 @@ import {
  * Per build it traces the second person's tab and reports, in ms of thread
  * time per second, the renderer main thread and its audio threads, plus how
  * often the page called `getStats` and how many AudioContexts it held open.
+ * It was written to compare remote speech levels read from RTP against one
+ * analyser per person; that change was dropped (the RTP reads block the main
+ * thread), so today it shows the stats sharing and any speech-level change.
  *
  *   WGW_MEET_MEASURE=1 \
  *   WGW_MEET_MEASURE_BEFORE_URL=http://127.0.0.1:<main app port> \

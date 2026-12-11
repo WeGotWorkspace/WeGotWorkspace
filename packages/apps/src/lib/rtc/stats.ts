@@ -16,37 +16,56 @@ type TransportStats = RTCStats & {
  */
 export const SHARED_PEER_STATS_MAX_AGE_MS = 500;
 
-type SharedReport = {
-  at: number;
-  /** Connection state the report was built under; a change makes it stale. */
-  state: string;
-  report: Promise<RTCStatsReport>;
-};
+type SharedReport = { at: number; state: string; report: Promise<RTCStatsReport> };
 
 const sharedReports = new WeakMap<RTCPeerConnection, SharedReport>();
+const watched = new WeakSet<object>();
 
-function connectionStateKey(pc: RTCPeerConnection): string {
-  return `${pc.iceConnectionState}|${pc.connectionState}`;
-}
+/** Events after which the selected pair may differ: a shared report from before is dropped. */
+const LINK_EVENTS = [
+  "iceconnectionstatechange",
+  "connectionstatechange",
+  "icegatheringstatechange",
+  "signalingstatechange",
+] as const;
 
 function monotonicNow(): number {
   return typeof performance !== "undefined" ? performance.now() : Date.now();
+}
+
+function linkState(pc: RTCPeerConnection): string {
+  return `${pc.iceConnectionState}/${pc.connectionState}`;
+}
+
+/** Drop `pc`'s shared report on any ICE or connection change, and when the selected pair moves. */
+function watchLink(pc: RTCPeerConnection): void {
+  const drop = () => sharedReports.delete(pc);
+  if (!watched.has(pc) && typeof pc.addEventListener === "function") {
+    watched.add(pc);
+    for (const type of LINK_EVENTS) pc.addEventListener(type, drop);
+  }
+  const ice = pc.sctp?.transport?.iceTransport ?? pc.getSenders?.()[0]?.transport?.iceTransport;
+  if (ice && !watched.has(ice) && typeof ice.addEventListener === "function") {
+    watched.add(ice);
+    ice.addEventListener("selectedcandidatepairchange", drop);
+  }
 }
 
 /**
  * `pc.getStats()`, shared by every reader of the same connection within
  * `maxAgeMs`. Building a full report costs main-thread time on a phone for
  * each call; readers that only need the same counters should not pay it twice.
- * A report is not reused across an ICE or connection state change, so a read
- * right after an ICE restart sees the new pair.
+ * A report never outlives an ICE restart, a state change or a new selected
+ * pair, so a reader that runs on a link change still sees the current link.
  */
 export function sharedPeerStats(
   pc: RTCPeerConnection,
   maxAgeMs = SHARED_PEER_STATS_MAX_AGE_MS,
 ): Promise<RTCStatsReport> {
+  watchLink(pc);
   const now = monotonicNow();
+  const state = linkState(pc);
   const cached = sharedReports.get(pc);
-  const state = connectionStateKey(pc);
   if (cached && cached.state === state && now - cached.at < maxAgeMs) return cached.report;
   const report = pc.getStats();
   const entry = { at: now, state, report };
