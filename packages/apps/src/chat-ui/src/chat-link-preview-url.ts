@@ -1,5 +1,8 @@
 import type { ChatLinkPreview } from "@/lib/models/chat-types";
 
+/** Read by the message's link tooltip: the link's full URL. */
+export const CHAT_INLINE_LINK_ATTR = "data-chat-inline-link";
+
 /**
  * Compares a pasted URL with a link in the body: lowercase scheme and host, default port
  * dropped, fragment dropped. Not a URL → the trimmed input.

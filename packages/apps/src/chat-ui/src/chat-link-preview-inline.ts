@@ -3,10 +3,11 @@ import type { Mark, Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import type { ChatLinkPreview } from "@/lib/models/chat-types";
-import { chatInlinePreviewMap, normalizeChatPreviewUrl } from "@/chat-ui/src/chat-link-preview-url";
-
-/** Read by the message's link tooltip: the link's full URL. */
-export const CHAT_INLINE_LINK_ATTR = "data-chat-inline-link";
+import {
+  CHAT_INLINE_LINK_ATTR,
+  chatInlinePreviewMap,
+  normalizeChatPreviewUrl,
+} from "@/chat-ui/src/chat-link-preview-url";
 
 type LinkRange = { from: number; to: number; mark: Mark; preview: ChatLinkPreview };
 
