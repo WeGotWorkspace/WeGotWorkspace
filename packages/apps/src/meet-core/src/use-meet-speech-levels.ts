@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type MutableRefObject } from "react";
+import { useCallback, useEffect, useRef, useState, type MutableRefObject } from "react";
 import { meetMicRms, smoothMeetMicLevel } from "@/meet-core/src/meet-mic-level";
 
 /** How often the mini-player samples local and remote speech. */
@@ -42,6 +42,11 @@ export function meetPublishedSpeechLevel(smoothed: number, threshold?: number): 
  * publishing every 0.01 step re-rendered the whole stage ten times a second.
  * `samplesRef` still receives the latest published levels on every sample,
  * also when none changed, for a consumer that keeps its own clock.
+ *
+ * `onChange` hears every change of the published levels. With `publish`
+ * false the hook keeps React state as it is and only calls `onChange`, so a
+ * consumer can write the change into the DOM without a render (#2640); once
+ * `publish` turns true again the state catches up.
  */
 export function useMeetSpeechLevels(
   sources: readonly MeetSpeechSource[],
@@ -49,10 +54,26 @@ export function useMeetSpeechLevels(
   options: {
     threshold?: number;
     samplesRef?: MutableRefObject<Readonly<Record<string, number>>>;
+    onChange?: (levels: Readonly<Record<string, number>>) => void;
+    publish?: boolean;
   } = {},
 ): Readonly<Record<string, number>> {
-  const { threshold, samplesRef } = options;
-  const [levels, setLevels] = useState<Readonly<Record<string, number>>>({});
+  const { threshold, samplesRef, publish = true } = options;
+  const [levels, setStateLevels] = useState<Readonly<Record<string, number>>>({});
+  const latestRef = useRef<Readonly<Record<string, number>>>({});
+  const onChangeRef = useRef(options.onChange);
+  onChangeRef.current = options.onChange;
+  const publishRef = useRef(publish);
+  publishRef.current = publish;
+  const setLevels = useCallback((next: Readonly<Record<string, number>>) => {
+    latestRef.current = next;
+    onChangeRef.current?.(next);
+    if (publishRef.current) setStateLevels(next);
+  }, []);
+  // Publishing again: catch the state up with what was only written to the DOM.
+  useEffect(() => {
+    if (publish) setStateLevels(latestRef.current);
+  }, [publish]);
   // Latest streams for the effect without restarting it when only the array identity changes.
   const sourcesRef = useRef(sources);
   sourcesRef.current = sources;
@@ -147,7 +168,7 @@ export function useMeetSpeechLevels(
       for (const node of nodes) node.media.disconnect();
       void context.close();
     };
-  }, [active, signature, threshold, samplesRef]);
+  }, [active, signature, threshold, samplesRef, setLevels]);
 
   return levels;
 }

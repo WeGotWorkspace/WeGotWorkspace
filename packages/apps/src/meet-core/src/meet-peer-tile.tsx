@@ -176,8 +176,11 @@ export function MeetPeerTile({
         "meet-peer-tile",
         compact && "meet-peer-tile--compact",
         spotlight && "meet-peer-tile--spotlight",
-        speaking && "meet-peer-tile--speaking",
       )}
+      // The stage flips `data-speaking` in the DOM on speech changes (#2640);
+      // the ring and the tag follow it in CSS.
+      data-speech-id={userId}
+      data-speaking={speaking ? "" : undefined}
     >
       {playbackStream && !omitPlayback ? (
         <div className={cn("meet-peer-tile__media", !showRemoteVideo && "sr-only")}>
@@ -201,15 +204,13 @@ export function MeetPeerTile({
           {identity}
         </div>
       ) : null}
-      {speaking ? (
-        <Tag
-          label={meetLabels.speaking}
-          size="lg"
-          icon={<span className="meet-peer-tile__speaking-dot" aria-hidden />}
-          colors={{ backgroundColor: "var(--meet-live)", color: "var(--meet-live-foreground)" }}
-          className="meet-peer-tile__speaking"
-        />
-      ) : null}
+      <Tag
+        label={meetLabels.speaking}
+        size="lg"
+        icon={<span className="meet-peer-tile__speaking-dot" aria-hidden />}
+        colors={{ backgroundColor: "var(--meet-live)", color: "var(--meet-live-foreground)" }}
+        className="meet-peer-tile__speaking"
+      />
       <Tag label={name} size="lg" className="meet-peer-tile__name" />
       {canToggleMute ? (
         <IconButton

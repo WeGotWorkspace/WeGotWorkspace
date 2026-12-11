@@ -12,6 +12,7 @@ import {
 } from "@/meet-core/src/meet-call-spotlight";
 import { MEET_MINI_PLAYER_SPEECH_ON } from "@/meet-core/src/meet-mini-player-subject";
 import { useMeetSpeechLevels } from "@/meet-core/src/use-meet-speech-levels";
+import { meetEveryoneFits, meetVisibleTileLimit } from "@/meet-core/src/meet-visible-tiles";
 import type { MeetCallStageRoomProps } from "@/meet-core/src/meet-call-stage";
 import { MeetCallToolbar } from "@/meet-core/src/meet-call-toolbar";
 import { meetDeviceIdForOption } from "@/meet-core/src/meet-device-utils";
@@ -106,6 +107,19 @@ export function MeetCallExpanded({
   const sharing = room.controller.screenOn;
   const waitingForAdmission = room.controller.waitingForAdmission;
   const speechSamplesRef = useRef<Readonly<Record<string, number>>>({});
+  // The body only mounts once admitted, so measure it through a callback ref.
+  const [body, setBody] = useState<HTMLDivElement | null>(null);
+  const deviceClass = useMeetStageDeviceClass(body);
+  // A speaking flip only re-renders the stage while the audio-only list (which
+  // sorts by speech) is shown; otherwise it is written into the tiles' DOM.
+  const publishSpeech = !meetEveryoneFits(remotes.length, meetVisibleTileLimit(deviceClass));
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const showSpeaking = useCallback((next: Readonly<Record<string, number>>) => {
+    for (const tile of stageRef.current?.querySelectorAll<HTMLElement>("[data-speech-id]") ?? []) {
+      const id = tile.dataset.speechId ?? "";
+      tile.toggleAttribute("data-speaking", (next[id] ?? 0) >= MEET_MINI_PLAYER_SPEECH_ON);
+    }
+  }, []);
   const levels = useMeetSpeechLevels(
     [
       {
@@ -121,7 +135,12 @@ export function MeetCallExpanded({
     ],
     monitorSpeech && !waitingForAdmission,
     // Tiles and the visible-tiles choice only need "speaking or not".
-    { threshold: MEET_MINI_PLAYER_SPEECH_ON, samplesRef: speechSamplesRef },
+    {
+      threshold: MEET_MINI_PLAYER_SPEECH_ON,
+      samplesRef: speechSamplesRef,
+      onChange: showSpeaking,
+      publish: publishSpeech,
+    },
   );
   // Knocker-side wait state replaces the grid. Members admit from the lobby
   // banner; guests never moderate knocks.
@@ -140,9 +159,6 @@ export function MeetCallExpanded({
   const presenter = sharing ? null : (remotes.find(meetCallPeerScreenSharing) ?? null);
   const featuredPeer = sharing ? null : (presenter ?? pinnedPeer);
   const showFilmstrip = sharing || featuredPeer != null;
-  // The body only mounts once admitted, so measure it through a callback ref.
-  const [body, setBody] = useState<HTMLDivElement | null>(null);
-  const deviceClass = useMeetStageDeviceClass(body);
   // Only a limited number of remote people get video on this device; the
   // pinned person and the presenter always do. Everyone else is audio only.
   const visibleIds = useMeetVisibleTiles({
@@ -180,7 +196,7 @@ export function MeetCallExpanded({
         remoteId={isSelf || !reportViews ? undefined : peer.id}
         featured={featured}
         spotlight={!showFilmstrip && peers.length === 1}
-        speaking={(levels[peer.id] ?? 0) >= MEET_MINI_PLAYER_SPEECH_ON}
+        speaking={(speechSamplesRef.current[peer.id] ?? 0) >= MEET_MINI_PLAYER_SPEECH_ON}
         pinned={peer.id === pinnedPeer?.id}
         onTogglePin={(next) => setPinnedId(next ? peer.id : null)}
         caption={room.controller.relayTiles[peer.id] ?? tileCaption(peer, isSelf)}
@@ -237,7 +253,10 @@ export function MeetCallExpanded({
   const title = channelTitle ? meetLabels.meetInChannel(channelTitle) : meetLabels.productName;
 
   return (
-    <div className={cn("meet-call-stage meet-call-stage--expanded meet-call-expanded", className)}>
+    <div
+      ref={stageRef}
+      className={cn("meet-call-stage meet-call-stage--expanded meet-call-expanded", className)}
+    >
       <div className="meet-call-stage__chrome">
         <header className="meet-call-stage__header">
           <div className="meet-call-stage__header-start">
