@@ -30,6 +30,7 @@ import type {
   MeetFramesVideoIn,
 } from "@/meet-core/src/meet-frames-adapters";
 import {
+  MEET_FRAMES_CAMERA_STALL_MS,
   MEET_FRAMES_TAIL_MS,
   MeetFramesCarrier,
   type MeetFramesShareSource,
@@ -470,6 +471,89 @@ describe("MeetFramesCarrier sender and relay", () => {
     expect(node.encoders[0]?.stop).toHaveBeenCalled();
     expect(node.encoders[1]?.attach).toHaveBeenCalledWith(node.camera);
     expect(node.carrier.canSend()).toBe(true);
+  });
+});
+
+describe("MeetFramesCarrier camera watchdog (#2822)", () => {
+  /** Tree a → b → c, where a's camera is a live track with the given state. */
+  function liveTree(state: { muted?: boolean; enabled?: boolean } = {}) {
+    const fake = call(["a", "b", "c", "d"]);
+    const camera = {
+      kind: "video",
+      id: "a-camera",
+      readyState: "live",
+      muted: state.muted ?? false,
+      enabled: state.enabled ?? true,
+    };
+    fake.get("a").camera = camera as unknown as MediaStreamTrack;
+    fake.get("a").carrier.setTargets(["b"], ["b", "c"]);
+    fake.get("b").carrier.setRelay("a", ["c"]);
+    fake.get("c").trusted.set("a", "b");
+    fake.get("c").carrier.viaChanged("a");
+    return { fake, camera };
+  }
+
+  /** Advance `ms` in 100 ms carrier ticks. */
+  function run(fake: ReturnType<typeof call>, ms: number): void {
+    for (let spent = 0; spent < ms; spent += 100) {
+      fake.advance(100);
+      fake.tickAll();
+    }
+  }
+
+  it("leaves frames for the call when a live camera's encoder gives no frame for 5 s", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { fake } = liveTree();
+    const node = fake.get("a");
+    fake.emit("a", encoded(1, { key: true }));
+    run(fake, MEET_FRAMES_CAMERA_STALL_MS - 1000);
+    expect(node.encoders[0]?.stop).not.toHaveBeenCalled();
+    expect(node.carrier.canSend()).toBe(true);
+    node.linksChanged.mockClear();
+    run(fake, 2000);
+    expect(node.encoders[0]?.stop).toHaveBeenCalled();
+    expect(node.carrier.canSend()).toBe(false);
+    expect(node.carrier.sending().encoding).toBe(false);
+    expect(node.linksChanged).toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("camera encoder gave no frame"));
+    // Frames stay off for the call: a new plan opens no encoder.
+    node.carrier.setTargets(["b"], ["b", "c"]);
+    expect(node.encoders).toHaveLength(1);
+    warn.mockRestore();
+  });
+
+  it("counts from the encoder's start when no frame ever came", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { fake } = liveTree();
+    run(fake, MEET_FRAMES_CAMERA_STALL_MS + 1000);
+    expect(fake.get("a").carrier.canSend()).toBe(false);
+    warn.mockRestore();
+  });
+
+  it("keeps frames while the camera sends steadily", () => {
+    const { fake } = liveTree();
+    for (let seq = 1; seq <= 100; seq += 1) {
+      fake.emit("a", encoded(seq, { key: seq === 1, layer: seq === 1 ? 0 : 2, ref: seq - 1 }));
+      run(fake, 100);
+    }
+    expect(fake.get("a").encoders[0]?.stop).not.toHaveBeenCalled();
+    expect(fake.get("a").carrier.canSend()).toBe(true);
+  });
+
+  it("waits while the camera is muted or turned off, and counts again from when it is back", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { fake, camera } = liveTree({ muted: true });
+    run(fake, 3 * MEET_FRAMES_CAMERA_STALL_MS);
+    camera.muted = false;
+    camera.enabled = false;
+    run(fake, 3 * MEET_FRAMES_CAMERA_STALL_MS);
+    expect(fake.get("a").carrier.canSend()).toBe(true);
+    camera.enabled = true;
+    run(fake, MEET_FRAMES_CAMERA_STALL_MS - 1000);
+    expect(fake.get("a").carrier.canSend()).toBe(true);
+    run(fake, 2000);
+    expect(fake.get("a").carrier.canSend()).toBe(false);
+    warn.mockRestore();
   });
 });
 

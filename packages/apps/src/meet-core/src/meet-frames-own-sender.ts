@@ -68,6 +68,13 @@ export type MeetFramesOwnSenderHost = {
 /** How long frames go on after the tree ended (spec "Switching between carriers"). */
 export const MEET_FRAMES_TAIL_MS = 2000;
 
+/**
+ * A live camera whose encoder gave no frame for this long leaves frames for
+ * the call (#2822): from the encoder's start, or since its last frame. A
+ * phone camera starved of buffers stalls without any error.
+ */
+export const MEET_FRAMES_CAMERA_STALL_MS = 5000;
+
 /** Every receiver decodes VP8 (`FRAMES_CODEC_TUNING.alwaysDecoded`): a cap not seen yet counts so. */
 const ALWAYS_DECODED: readonly FramesCodecId[] = [0];
 
@@ -115,6 +122,8 @@ export class MeetFramesOwnSender {
   /** The small rung is wanted (#2638): the encoder runs it and the cost gate counts it. */
   private small = false;
   private stopped = false;
+  /** The camera watchdog (#2822): when the running encoder last gave a frame, or started. */
+  private lastOutputAt = 0;
 
   constructor(private readonly host: MeetFramesOwnSenderHost) {
     this.rungs = new MeetFramesOwnRungs({
@@ -191,10 +200,11 @@ export class MeetFramesOwnSender {
     else this.syncSource();
   }
 
-  /** About once per second: the codec choice, and the small rung's linger. */
+  /** About once per second: the codec choice, the small rung's linger and the camera watchdog. */
   slowTick(now: number): void {
     this.activeCodec()?.tick();
     this.rungs.slowTick(now);
+    this.watchCamera(now);
   }
 
   /**
@@ -370,6 +380,7 @@ export class MeetFramesOwnSender {
     );
     this.encoder = encoder;
     this.track = track;
+    this.lastOutputAt = this.host.now();
     encoder.attach(track);
     // A share has no small rung: it thins its frame rate, never its sharpness.
     if (this.small && kind === "camera") encoder.setSmall(true);
@@ -406,7 +417,32 @@ export class MeetFramesOwnSender {
     this.tailUntil = null;
   }
 
+  /**
+   * The camera watchdog (#2822): a live camera (not muted, not disabled) whose
+   * encoder gave nothing for `MEET_FRAMES_CAMERA_STALL_MS` leaves frames for
+   * this call, like an encode error; the tree takes the RTP carrier. A muted
+   * or disabled camera sends nothing on purpose: the wait starts over.
+   */
+  private watchCamera(now: number): void {
+    const track = this.track;
+    if (!this.encoder || this.kind !== "camera" || !track) return;
+    if (track.readyState === "ended") return;
+    if (track.muted || !track.enabled) {
+      this.lastOutputAt = now;
+      return;
+    }
+    const idleMs = now - this.lastOutputAt;
+    if (idleMs < MEET_FRAMES_CAMERA_STALL_MS) return;
+    console.warn(
+      `[meet] frames: the camera encoder gave no frame for ${Math.round(idleMs)} ms while the camera is live; direct video for the rest of this call`,
+    );
+    this.closeOwnStream();
+    this.failed.add("camera");
+    this.host.linksChanged();
+  }
+
   private ownFrame(frame: FramesEncodedFrame): void {
+    this.lastOutputAt = this.host.now();
     const me = this.host.myId();
     if (!me) return;
     const announce: FramesStreamAnnounce = {
