@@ -57,6 +57,16 @@ function toneMicrophone(): void {
   };
 }
 
+/**
+ * Four cores on every tab: below the relay tree's eight (#2562), so no tab
+ * offers to relay and each sender feeds the viewer directly. The direct link
+ * then shows what the view report does; a relay keeps its uplift whatever it
+ * shows itself, which is the relay tree's business, not the grid's.
+ */
+function fourCores(): void {
+  Object.defineProperty(Navigator.prototype, "hardwareConcurrency", { get: () => 4 });
+}
+
 async function talk(tab: CallTab, on: boolean): Promise<void> {
   await tab.page.evaluate((value) => {
     (window as unknown as { __talk?: (on: boolean) => void }).__talk?.(value);
@@ -155,6 +165,7 @@ test("ten people page by the tile budget; off-page tiles get no video; a speaker
     for (const user of [OWNER, ...hints]) {
       const tab = await openCallTab(browser, user, channelId, { viewport: DESKTOP });
       await tab.context.addInitScript(toneMicrophone);
+      await tab.context.addInitScript(fourCores);
       await tab.page.reload();
       tabs.push(tab);
     }
