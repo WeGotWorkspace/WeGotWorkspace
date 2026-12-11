@@ -57,6 +57,21 @@ const SIGNAL_TYPES = new Set(["offer", "answer", "ice", "relay"]);
 const BUSY_PER_MIN = Number(process.env.WGW_MCT_BUSY_PER_MIN ?? 0);
 /** At least this many Team channels exist before a run: Meet pulls each one's history on open. */
 const SEED_CHANNELS = Number(process.env.WGW_MCT_SEED_CHANNELS ?? 0);
+const OPENED_MESSAGE = "mct opened channel message";
+
+/** A ULID (Crockford base 32): 10 time characters, 16 random. */
+function ulid(): string {
+  const alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+  let time = Date.now();
+  let head = "";
+  for (let index = 0; index < 10; index += 1) {
+    head = alphabet[time % 32]! + head;
+    time = Math.floor(time / 32);
+  }
+  let tail = "";
+  for (let index = 0; index < 16; index += 1) tail += alphabet[Math.floor(Math.random() * 32)]!;
+  return head + tail;
+}
 
 if (MEASURE) process.env.PW_EXPERIMENTAL_SERVICE_WORKER_NETWORK_EVENTS = "1";
 
@@ -85,6 +100,8 @@ type Person = {
   /** How long the Meet or Join button took to show after the page was ready to join. */
   buttonWaitMs: number | null;
   errors: { t: number; text: string }[];
+  /** From opening the page until the opened channel's message is on screen. */
+  messageShownMs: number | null;
 };
 
 type ApiHit = {
@@ -128,6 +145,14 @@ for (const people of SIZES) {
           };
         } else {
           const channelId = await teamChannel(`Connect ${people} ${Date.now().toString(36)}`);
+          // A message in the opened channel: the view timeline shows when its history is on screen.
+          const said = await api(members[0]!, "POST", `/chat/channels/${channelId}/messages`, {
+            id: ulid(),
+            body: OPENED_MESSAGE,
+          });
+          if (said.status !== 201 && said.status !== 200) {
+            throw new Error(`Post message ${said.status}: ${JSON.stringify(said.json)}`);
+          }
           goto = async (person) => {
             await person.page.goto(`/meet/channels/${channelId}`);
           };
@@ -182,6 +207,13 @@ for (const people of SIZES) {
         }
         // Let late relay asks and re-dials land in the log too.
         await opened[0]!.page.waitForTimeout(3_000);
+        for (const person of opened) {
+          const view = await person.page
+            .evaluate(() => (window as unknown as MctWindow).__mctView)
+            .catch(() => []);
+          const shown = view.find((row) => row.view.includes("message"));
+          person.messageShownMs = shown ? shown.t - person.openedAt : null;
+        }
         await report(people, run, opened);
       } finally {
         for (const person of opened) {
@@ -243,6 +275,7 @@ async function instrument(
     openedAt: Date.now(),
     buttonWaitMs: null,
     errors: [],
+    messageShownMs: null,
   };
   page.on("console", (message) => {
     if (message.type() === "error" || message.type() === "warning") {
@@ -457,6 +490,7 @@ function tapPage({ oddCase, busyPerMin }: { oddCase: string | null; busyPerMin: 
       text.includes("Team Chats") ? "teamChats" : "noTeamChats",
       document.querySelector(".meet-workspace__header-start") ? "callButton" : "noCallButton",
       text.includes("Select a channel to start chatting") ? "noSelection" : "",
+      text.includes("mct opened channel message") ? "message" : "",
     ].join(" ");
     const last = w.__mctView[w.__mctView.length - 1];
     if (last?.view !== view) w.__mctView.push({ t: Date.now(), view });
@@ -690,6 +724,16 @@ async function report(people: number, run: number, opened: Person[]): Promise<vo
     joinMinute: { median: median(joinMinute), max: Math.max(...joinMinute) },
     dropped: Object.fromEntries(dropped),
     busyPerMin: BUSY_PER_MIN,
+    messageShown: (() => {
+      const shown = opened
+        .map((person) => person.messageShownMs)
+        .filter((ms): ms is number => ms !== null);
+      return {
+        seen: shown.length,
+        median: median(shown),
+        max: shown.length ? Math.max(...shown) : null,
+      };
+    })(),
     buttonWait: (() => {
       const waits = opened
         .map((person) => person.buttonWaitMs)
@@ -719,6 +763,7 @@ async function report(people: number, run: number, opened: Person[]): Promise<vo
         {
           joinedAt: person.joinedAt,
           buttonWaitMs: person.buttonWaitMs,
+          messageShownMs: person.messageShownMs,
           api: apiSummary(person),
           posts: person.posts,
           holds: person.holds,
