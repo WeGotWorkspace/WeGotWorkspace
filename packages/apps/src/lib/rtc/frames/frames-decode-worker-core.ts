@@ -157,7 +157,6 @@ export class FramesDecodeWorkerCore {
     output: FramesDecodeOutput,
     writable?: WritableStream<VideoFrame>,
   ): void {
-    this.close(id);
     let writer: FramesGeneratorWriter | null = null;
     if (output === "writable") {
       if (!writable) {
