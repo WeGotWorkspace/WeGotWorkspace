@@ -22,6 +22,7 @@ export function releaseMeetCamera(stream: MediaStream | null | undefined): numbe
   const tracks = stream.getVideoTracks();
   for (const track of tracks) {
     stream.removeTrack(track);
+    track.enabled = false; // `stop()` leaves it true, and a sender keeps the track
     track.stop();
   }
   return tracks.length;

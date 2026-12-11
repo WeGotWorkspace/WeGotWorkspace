@@ -12,6 +12,7 @@ import {
 } from "@/meet-core/src/meet-screen-optimize";
 import { screenContentHint, type ScreenOptimize } from "@/meet-core/src/meet-video-sender";
 import {
+  releaseMeetCamera,
   setMeetCameraOn,
   syncMeetLocalTrackEnabled,
 } from "@/meet-core/src/meet-local-track-enabled";
@@ -134,7 +135,11 @@ export function useMeetLocalMedia({
         const track = updated.getVideoTracks()[0];
         // The toggle and the shell's mount effect can both open a camera, and the
         // call may have ended during the prompt: keep at most one camera track.
-        const stale = localStreamRef.current !== current || current.getVideoTracks().length > 0;
+        // Video switched off during the prompt: do not open the camera at all (#2779).
+        const stale =
+          localStreamRef.current !== current ||
+          current.getVideoTracks().length > 0 ||
+          !currentMediaWanted().video;
         if (track && stale) track.stop();
         else if (track) {
           current.addTrack(track);
@@ -158,6 +163,8 @@ export function useMeetLocalMedia({
         camId: selectedCamId,
       }),
     );
+    // Video switched off during the prompt: release the camera, keep the mic (#2779).
+    if (!currentMediaWanted().video) releaseMeetCamera(stream);
     localStreamRef.current = stream;
     cameraTrackRef.current = stream.getVideoTracks()[0] ?? null;
     if (cameraTrackRef.current) cameraTrackRef.current.contentHint = CAMERA_CONTENT_HINT;
@@ -389,7 +396,11 @@ export function useMeetLocalMedia({
         });
         const track = updated.getVideoTracks()[0];
         if (!track) return;
-        track.enabled = currentMediaWanted().video;
+        if (!currentMediaWanted().video) {
+          track.stop();
+          return;
+        }
+        track.enabled = true;
         track.contentHint = CAMERA_CONTENT_HINT;
         const previous = stream.getVideoTracks()[0];
         if (previous && previous.id !== track.id) {
