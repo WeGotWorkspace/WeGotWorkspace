@@ -67,16 +67,8 @@ export function useMeetRoomState({
     remoteCallActive,
   } = snapshot;
 
-  useEffect(() => {
-    if (!startedAt) {
-      store.setElapsedSeconds(0);
-      return;
-    }
-    const id = window.setInterval(() => {
-      store.setElapsedSeconds(Math.floor((Date.now() - startedAt) / 1000));
-    }, 1000);
-    return () => window.clearInterval(id);
-  }, [startedAt, store]);
+  // No per-second tick here: a new snapshot every second re-rendered the whole Meet app
+  // (sidebar included). The timer ticks in the component that shows it (useMeetElapsedLabel).
 
   const callLink = useMemo(() => {
     if (!roomCode) return "";
@@ -105,14 +97,6 @@ export function useMeetRoomState({
       window.history.replaceState(window.history.state, "", nextUrl);
     }
   }, [roomCode]);
-
-  const elapsedLabel = useMemo(() => {
-    const h = Math.floor(elapsedSeconds / 3600);
-    const m = Math.floor((elapsedSeconds % 3600) / 60);
-    const s = elapsedSeconds % 60;
-    const pad = (n: number) => n.toString().padStart(2, "0");
-    return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
-  }, [elapsedSeconds]);
 
   return {
     status,
@@ -165,7 +149,6 @@ export function useMeetRoomState({
     refreshPeersRef: store.refreshPeersRef,
     joinInFlightRef: store.joinInFlightRef,
     callLink,
-    elapsedLabel,
     inCall: status === "in-call" || status === "preparing",
     resetPeerMaps: store.resetPeerMaps,
     resetIdleMediaDefaults: store.resetIdleMediaDefaults,

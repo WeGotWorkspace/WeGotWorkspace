@@ -147,7 +147,6 @@ function useMeetWorkspaceCallRoom(
     leave: async () => setWaitingForAdmission(false),
     inCall: !waitingForAdmission,
     status: waitingForAdmission ? "waiting" : "in-call",
-    elapsedLabel: "2:18",
   });
   return {
     controller,
