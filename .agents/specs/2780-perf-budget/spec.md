@@ -1,4 +1,4 @@
-Source: #2780 (body-hash: 8ad2d063)
+Source: #2780 (body-hash: 478a19c3)
 Goal: WeGotWorkspace/Product#174
 
 # Performance budget for the web apps
@@ -94,7 +94,7 @@ Google's "good" LCP (2.5 s) is not reachable for a signed-in single-page app on 
 
 ### 3. Idle main thread (nightly + `run-perf` label)
 
-Per screen: settle 10 s, trace 15 s with no input, CPU 4x, mobile viewport. A 10 s settle is enough: Drive, the busiest screen, measured the same kind of cost after 60 s (66.7 ms/s against 87.6), so the numbers are steady state, not a first sync. Self time per second grouped like the DevTools Summary (scripting, style+layout, paint, other), plus tasks, layouts, forced layouts and style recalcs per second.
+Per screen: settle 10 s, trace 15 s with no input, CPU 4x, mobile viewport. Measure after the offline first sync has drained: a fresh profile downloads every Doc for offline use at one request per 3 s, which takes minutes and kept Docs and Drive busy through both a 10 s and a 60 s settle in the baseline ([correction](./baseline.md#idle-main-thread-cpu-4x-median-of-3)). Wait until the sync queue is empty (or use a profile that has synced once), then settle 10 s. The first sync itself is measured separately, report-only. Self time per second grouped like the DevTools Summary (scripting, style+layout, paint, other), plus tasks, layouts, forced layouts and style recalcs per second.
 
 - Fail when busy ms/s grows by more than 2 ms/s or 25% (larger), or layouts/s or forced layouts/s by more than 0.5.
 - Target: every idle screen at most 5 ms/s busy at 4x CPU, and no layout while nothing on screen changes.
@@ -115,14 +115,13 @@ The baseline ([baseline.md](./baseline.md#hot-spots)) found these; each is a Tas
 
 - Chat builds a read-only text editor per message: score 30, TBT 1,921 ms (#2787).
 - One 612 KiB (gzip) entry chunk for every page, sign-in included (#2788).
-- Drive is busy at rest: 87.6 ms/s at 4x CPU, still 66.7 ms/s after a 60 s settle. Sources: a never-ending offline "downloading" spinner on every row (53 animations, 760 `animationiteration` events in 15 s into React), ~40 IndexedDB reads per second, and the document-copy rebuild below (#2789).
-- Docs and Drive rebuild a hidden document copy every ~3 s (`applyContentSeedToYDoc`); Docs idles at 19.9 ms/s (#2790).
+- Drive is busy during a new device's first offline sync: 66.7–87.6 ms/s at 4x CPU for the minutes the sync takes (1.2 ms/s after). Sources: a spinner per queued row (53 animations, 760 `animationiteration` events in 15 s into React), ~40 IndexedDB reads per second, and y-indexeddb re-opens that grow with every Doc downloaded (#2789).
 - Calendar ships Tailwind's base once per web component (#2791), and spends its load and idle time in the Temporal polyfill and in parsing every cached row (#2792).
 - Sheets, Chat and the meeting page load the full text editor on open (#2793).
 - Layout shift on Contacts, the meeting page and Home (#2784).
 - The shipped `.htaccess` sends app files uncompressed and without long caching; on a host without `mod_deflate` sign-in drops from score 75 to 55 and LCP from 4.3 s to 13.0 s (#2794).
 
-The idle target (5 ms/s) is met today by Home (1.4) only; Chat (6.3) and the meeting page (7.4) are close.
+After the first sync, the idle target (5 ms/s) is met by Home (1.4), Drive (1.2) and Docs (4.2); Chat (6.3) and the meeting page (7.4) are close, Calendar (22.5) is not (#2792).
 
 ## Edge cases
 
