@@ -1,3 +1,4 @@
+import { rtcLog } from "@/lib/rtc/log";
 import type { FramesSendStep } from "@/lib/rtc/frames/frames-codec-choice";
 import type { FramesEncodedFrame } from "@/lib/rtc/frames/frames-encoder";
 import type { FramesFan } from "@/lib/rtc/frames/frames-fan-out";
@@ -68,6 +69,12 @@ export type MeetFramesOwnSenderHost = {
 /** How long frames go on after the tree ended (spec "Switching between carriers"). */
 export const MEET_FRAMES_TAIL_MS = 2000;
 
+/**
+ * A live, unmuted track whose encoder puts out nothing for this long leaves
+ * frames for the call (#2822): frames must never fail silently.
+ */
+export const MEET_FRAMES_STARVE_MS = 4000;
+
 /** Every receiver decodes VP8 (`FRAMES_CODEC_TUNING.alwaysDecoded`): a cap not seen yet counts so. */
 const ALWAYS_DECODED: readonly FramesCodecId[] = [0];
 
@@ -115,6 +122,8 @@ export class MeetFramesOwnSender {
   /** The small rung is wanted (#2638): the encoder runs it and the cost gate counts it. */
   private small = false;
   private stopped = false;
+  /** When the running encoder opened, or last put out a frame (the starvation watchdog). */
+  private lastOutAt = 0;
 
   constructor(private readonly host: MeetFramesOwnSenderHost) {
     this.rungs = new MeetFramesOwnRungs({
@@ -188,7 +197,10 @@ export class MeetFramesOwnSender {
   tick(now: number): void {
     this.rungs.tick();
     if (this.tailUntil !== null && now >= this.tailUntil) this.stopSending();
-    else this.syncSource();
+    else {
+      this.syncSource();
+      this.checkStarved(now);
+    }
   }
 
   /** About once per second: the codec choice, and the small rung's linger. */
@@ -266,6 +278,32 @@ export class MeetFramesOwnSender {
     this.shareCodec?.close();
     this.shareCodec = null;
     this.stopSending();
+  }
+
+  /**
+   * The track is live and unmuted, the encoder has targets, yet nothing came
+   * out for `MEET_FRAMES_STARVE_MS`: leave frames for this call, as an encoder
+   * error does, and log why.
+   */
+  private checkStarved(now: number): void {
+    const track = this.track;
+    if (!this.encoder || !track || this.targets.size === 0 || this.tailUntil !== null) return;
+    if (track.readyState !== "live" || track.muted) {
+      this.lastOutAt = now;
+      return;
+    }
+    const silentMs = now - this.lastOutAt;
+    if (silentMs < MEET_FRAMES_STARVE_MS) return;
+    const kind = this.kind;
+    rtcLog({ channel: "meet", peerId: this.host.myId() }, "frames-send-starved", {
+      kind,
+      silentMs,
+      thresholdMs: MEET_FRAMES_STARVE_MS,
+      reason: "no encoder output while the track is live",
+    });
+    this.closeOwnStream();
+    this.failed.add(kind);
+    this.host.linksChanged();
   }
 
   /** The codec choice of what the own stream carries now. */
@@ -348,7 +386,9 @@ export class MeetFramesOwnSender {
       step,
       {
         onFrame: (frame) => {
-          if (this.encoder === encoder) this.ownFrame(frame);
+          if (this.encoder !== encoder) return;
+          this.lastOutAt = this.host.now();
+          this.ownFrame(frame);
         },
         onStop: (reason) => {
           if (this.encoder !== encoder) return;
@@ -370,6 +410,7 @@ export class MeetFramesOwnSender {
     );
     this.encoder = encoder;
     this.track = track;
+    this.lastOutAt = this.host.now();
     encoder.attach(track);
     // A share has no small rung: it thins its frame rate, never its sharpness.
     if (this.small && kind === "camera") encoder.setSmall(true);

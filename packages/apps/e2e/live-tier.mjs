@@ -113,6 +113,7 @@ export const liveTierSpecs = [
   "meet-video-frames-measure",
   "meet-video-frames-real-browser",
   "meet-video-frames-share",
+  "meet-video-frames-starved",
   "meet-video-hints",
   "meet-video-hints-measure",
   "meet-video-mirror",
