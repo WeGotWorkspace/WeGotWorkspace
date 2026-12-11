@@ -36,7 +36,7 @@ export type IceRecoveryPorts = {
   /**
    * True while the pair's connection is up. A wait that ends on a connected pair asks
    * for nothing: a renegotiation after connect (a second offer/answer) re-arms the
-   * wait, and its relay ask would be a wasted request (#2804).
+   * wait, and its relay ask would be a wasted request (#2818).
    * Also holds for `restartAll`: while a stale path still reads `connected`, the ask
    * waits for `disconnected` or `failed`. Recovery is a few seconds later, by design.
    */
