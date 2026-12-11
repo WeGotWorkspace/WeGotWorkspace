@@ -1,5 +1,5 @@
 import type { FramesRungWant } from "@/lib/rtc/frames/frames-control";
-import type { FramesFanOut } from "@/lib/rtc/frames/frames-fan-out";
+import type { FramesFan } from "@/lib/rtc/frames/frames-fan-out";
 import type { FramesLinkOut } from "@/lib/rtc/frames/frames-link-out";
 import type {
   FramesInStream,
@@ -43,23 +43,31 @@ type RelayRung = {
   /** The rung's stream index on the source's link, once announced. */
   inIdx: number | null;
   announce: FramesStreamAnnounce | null;
-  fan: FramesFanOut;
+  fan: FramesFan;
   /** When its latest frame came; null before the first. */
   lastFrameAt: number | null;
+  /** The worker fan's frame count last taken from its report (#2807). */
+  seenFrames: number;
 };
 
 export type MeetFramesRelayDeps = {
   link(id: string): FramesLink | undefined;
   /** Make sure `kid` gets stream `key`: announced on its link and added to `fan`. */
-  openOut(kid: string, key: string, announce: FramesStreamAnnounce, fan: FramesFanOut): void;
-  newFan(askUpstream: () => void): FramesFanOut;
+  openOut(kid: string, key: string, announce: FramesStreamAnnounce, fan: FramesFan): void;
+  newFan(askUpstream: () => void): FramesFan;
+  /**
+   * `fan` now gets its frames from the source's index `idx`, or from none.
+   * Only a codec worker fan needs it (#2807): the worker forwards by itself,
+   * and `seen` tells this class about the frames afterwards.
+   */
+  fed?(fan: FramesFan, idx: number | null): void;
 };
 
 export type MeetFramesRelayStats = {
   source: string | null;
   kids: string[];
   links: string[];
-  keyAsks: FramesFanOut["upstreamStats"] | null;
+  keyAsks: FramesFan["upstreamStats"] | null;
   /** The rungs each child gets (#2638). */
   rungs: Record<string, FramesRung[]>;
   /** The rung want last sent up to the source. */
@@ -127,6 +135,7 @@ export class MeetFramesRelayRungs {
     }
     entry.inIdx = stream.idx;
     entry.announce = announceOf(stream);
+    this.deps.fed?.(entry.fan, stream.idx);
     // An index that moved from one rung to the other no longer names the old rung.
     for (const [rung, other] of this.rungs) {
       if (rung !== slot && other.inIdx === stream.idx) this.forget(other);
@@ -151,14 +160,44 @@ export class MeetFramesRelayRungs {
       )
         this.mainSince = now;
       entry.lastFrameAt = now;
-      if (main) this.forwardMainToSmallKids(now);
-      else this.dropExtras();
-      entry.fan.push(frame);
-      // A child's switch of rung ends once the new rung's keyframe went out to it.
-      this.router.settle();
+      this.passed(main, now, () => entry.fan.push(frame));
       return true;
     }
     return false;
+  }
+
+  /**
+   * The codec worker forwarded frames (#2807): `read(fan)` gives a rung fan's
+   * frames in all, the latest at `lastAt` and the current run without a pause
+   * since `runSince`, or null. The same bookkeeping as `frame`, once per
+   * worker report instead of per frame; and a child's rung switch ends once
+   * the worker says the new rung's keyframe went out to it.
+   */
+  reported(
+    read: (fan: FramesFan) => { frames: number; lastAt: number; runSince: number } | null,
+    now: number,
+  ): void {
+    for (const [rung, entry] of this.rungs) {
+      const report = read(entry.fan);
+      if (!report || report.frames <= entry.seenFrames) continue;
+      entry.seenFrames = report.frames;
+      if (entry.inIdx === null) continue;
+      const main = rung === FRAMES_RUNG_MAIN;
+      if (main && (this.mainSince === null || report.runSince > this.mainSince))
+        this.mainSince = report.runSince;
+      entry.lastFrameAt = report.lastAt;
+      if (main) this.forwardMainToSmallKids(now);
+      else this.dropExtras();
+    }
+    this.router.settle();
+  }
+
+  private passed(main: boolean, now: number, push: () => void): void {
+    if (main) this.forwardMainToSmallKids(now);
+    else this.dropExtras();
+    push();
+    // A child's switch of rung ends once the new rung's keyframe went out to it.
+    this.router.settle();
   }
 
   linkOpened(id: string): void {
@@ -231,6 +270,7 @@ export class MeetFramesRelayRungs {
     for (const [rung, entry] of this.rungs) {
       for (const kid of this.kids) this.deps.link(kid)?.closeOut(forwardKey(this.source, rung));
       entry.fan.clear();
+      entry.fan.close?.();
     }
   }
 
@@ -284,6 +324,7 @@ export class MeetFramesRelayRungs {
         inIdx: null,
         announce: null,
         lastFrameAt: null,
+        seenFrames: 0,
         fan: this.deps.newFan(() => {
           if (made.inIdx !== null) this.deps.link(this.source)?.askKey(made.inIdx);
         }),
@@ -316,6 +357,7 @@ export class MeetFramesRelayRungs {
     entry.inIdx = null;
     entry.lastFrameAt = null;
     entry.fan.reset();
+    this.deps.fed?.(entry.fan, null);
   }
 
   /** `kid` gets the source's `rung`, once the source announced it. */

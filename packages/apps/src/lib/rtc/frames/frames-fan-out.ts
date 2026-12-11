@@ -1,4 +1,8 @@
-import type { FramesLinkOut, FramesOutFrame } from "@/lib/rtc/frames/frames-link-out";
+import type {
+  FramesLinkOut,
+  FramesOutFrame,
+  FramesOutView,
+} from "@/lib/rtc/frames/frames-link-out";
 import {
   FramesKeyUpstream,
   type FramesKeyUpstreamStats,
@@ -36,7 +40,30 @@ export type FramesFanOutStats = {
   keyAsksHeld: number;
 };
 
-export class FramesFanOut {
+/**
+ * What the owners of a stream (sender rungs, relay rungs) use of its fan-out:
+ * a `FramesFanOut`, or a stand-in for the one the codec worker runs (#2807).
+ * A call uses one kind for every stream, so a fan only ever gets senders of
+ * its own kind: `FramesLinkOut` here, the worker's stand-ins there.
+ */
+export type FramesFan = {
+  readonly upstreamStats: FramesKeyUpstreamStats;
+  readonly stats: FramesFanOutStats;
+  latestKey(): FramesOutFrame | null;
+  ids(): string[];
+  get(id: string): FramesOutView | undefined;
+  add(id: string, link: FramesOutView): void;
+  remove(id: string): void;
+  push(frame: FramesOutFrame): void;
+  askKey(reason: FramesUpstreamAskReason): void;
+  tick(): void;
+  reset(): void;
+  clear(): void;
+  /** The fan is done for good: a codec worker fan frees its state there. */
+  close?(): void;
+};
+
+export class FramesFanOut implements FramesFan {
   private readonly options: FramesFanOutOptions;
   private readonly links = new Map<string, FramesLinkOut>();
   private retained: FramesOutFrame | null = null;

@@ -1,4 +1,4 @@
-import { describe, expect, it, vi, type Mock } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import type { FramesSendChoice, FramesSendStep } from "@/lib/rtc/frames/frames-codec-choice";
 import type { FramesEncodedFrame } from "@/lib/rtc/frames/frames-encoder";
 import { FramesFaultHooks } from "@/lib/rtc/frames/frames-faults";
@@ -21,6 +21,11 @@ import {
   testFramePieces,
 } from "@/lib/rtc/frames/test-utils/frames-channel-fakes";
 import type { FramesSyncReport } from "@/lib/rtc/frames/frames-sync";
+import { FramesWorkerLinks } from "@/lib/rtc/frames/frames-worker-links";
+import {
+  FramesWorkerLinksClient,
+  type FramesLinksPort,
+} from "@/lib/rtc/frames/frames-worker-links-client";
 import type { FramesCodecId, FramesLayer, FramesRung } from "@/lib/rtc/frames/frames-wire";
 import type { MeetDcView } from "@/lib/rtc/session/meet-data-channel";
 import { parseMeetFramesCap } from "@/lib/rtc/session/meet-relay-frames";
@@ -145,20 +150,88 @@ function encoded(
   };
 }
 
-function call(
-  ids: string[],
-  options: {
-    dec?: Record<string, FramesCodecId[]>;
-    faults?: Record<string, FramesFaultHooks>;
-  } = {},
+/**
+ * A codec worker's frame channels in this process (#2807): the port hands
+ * every message straight to `FramesWorkerLinks`, a "transferred" channel is
+ * the same object, and decoded frames land in the node's fake decoders.
+ */
+function inProcessWorker(
+  now: () => number,
+  decode: (slot: number, frame: FramesReceivedFrame) => void,
+  refuse: (peer: string) => boolean = () => false,
 ) {
+  const listeners = new Set<(event: MessageEvent) => void>();
+  const worker = new FramesWorkerLinks({
+    post: (message) => {
+      for (const listener of [...listeners]) listener({ data: message } as MessageEvent);
+    },
+    decode: (slot, frame) => decode(slot, frame as unknown as FramesReceivedFrame),
+    now,
+  });
+  const port: FramesLinksPort = {
+    postMessage: (message) => {
+      if (message.t === "wl-open" && refuse(message.peer)) {
+        throw new DOMException("not transferable", "DataCloneError");
+      }
+      worker.handle(message);
+    },
+    addEventListener: (_type, listener) => listeners.add(listener),
+    removeEventListener: (_type, listener) => listeners.delete(listener),
+  };
+  return { worker, client: new FramesWorkerLinksClient(port) };
+}
+
+type CallOptions = {
+  dec?: Record<string, FramesCodecId[]>;
+  faults?: Record<string, FramesFaultHooks>;
+  /** Every node's frame channels live in its codec worker (#2807). */
+  worker?: boolean;
+  /** Worker path: this node's transfer of its channels to `peer` throws. */
+  refuseTransfer?: (node: string, peer: string) => boolean;
+};
+
+/** The path `call` takes when a test does not say; `onBothPaths` blocks run on each. */
+let pathUnderTest: "page" | "worker" = "page";
+
+function onBothPaths(name: string, body: () => void): void {
+  describe.each(["page", "worker"] as const)(`${name} (%s path)`, (path) => {
+    beforeEach(() => {
+      pathUnderTest = path;
+    });
+    afterEach(() => {
+      pathUnderTest = "page";
+    });
+    body();
+  });
+}
+
+function call(ids: string[], given: CallOptions = {}) {
+  const options = { ...given, worker: given.worker ?? pathUnderTest === "worker" };
   let now = 100_000;
   const nodes = new Map<string, Node>();
   /** Each page's wall clock is the test clock plus this, ms. */
   const clockSkew: Record<string, number> = {};
   const faults: Record<string, FramesFaultHooks> = options.faults ?? {};
+  const workers = new Map<string, ReturnType<typeof inProcessWorker>>();
+  const slots = new Map<string, Map<number, FakeVideoIn>>();
+  let nextSlot = 1;
+  const workerOf = (node: Node) => {
+    let made = workers.get(node.id);
+    if (!made) {
+      const bySlot = new Map<number, FakeVideoIn>();
+      slots.set(node.id, bySlot);
+      made = inProcessWorker(
+        () => now,
+        (slot, frame) => bySlot.get(slot)?.push(frame),
+        (peer) => options.refuseTransfer?.(node.id, peer) ?? false,
+      );
+      workers.set(node.id, made);
+    }
+    return made;
+  };
   const fakeCodecs = (node: Node): MeetFramesCodecs => ({
     cap: { ok: true, dec: node.dec },
+    links: options.worker ? workerOf(node).client : null,
     openEncoder: (step, { onFrame, onStop, onSmallStop }, share) => {
       const encoder: FakeEncoder = {
         step,
@@ -183,7 +256,13 @@ function call(
       } else node.sender = sender;
       return sender;
     },
-    openVideoIn: ({ idx, rung, sendControl }) => {
+    openVideoIn: ({ idx, rung, sendControl, workerLink }) => {
+      // Worker path: the worker's receivers decide what is decoded; this fake records it.
+      const slot = nextSlot++;
+      const path =
+        options.worker && workerLink !== undefined
+          ? workerOf(node).client.videoInPath(slot, workerLink, { idx, rung })
+          : null;
       const videoIn: FakeVideoIn = {
         idx,
         pushedRungs: [],
@@ -205,6 +284,7 @@ function call(
           return videoIn.frames.length;
         },
         announce: (info, rung = 0, at) => {
+          path?.announce(info, rung, at);
           if (at !== undefined) videoIn.idxs.set(rung, at);
           if (videoIn.idxs.has(rung)) videoIn.infos.push(info);
         },
@@ -213,6 +293,7 @@ function call(
           videoIn.pushedRungs.push(rung);
         },
         want: (rung) => {
+          path?.want(rung);
           videoIn.wanted = rung;
         },
         get shownRung() {
@@ -221,13 +302,16 @@ function call(
         idxOf: (rung) => videoIn.idxs.get(rung) ?? null,
         rungs: () => [...videoIn.idxs.keys()],
         dropRung: (rung) => {
+          path?.dropRung(rung);
           videoIn.idxs.delete(rung);
         },
         tick: () => {},
         close: () => {
+          path?.close();
           videoIn.closed = true;
         },
       };
+      if (path) slots.get(node.id)?.set(slot, videoIn);
       node.videoIns.push(videoIn);
       return videoIn;
     },
@@ -286,6 +370,8 @@ function call(
   const get = (id: string) => nodes.get(id) as Node;
   return {
     get,
+    /** A node's in-process codec worker, on the worker path. */
+    worker: (id: string) => workers.get(id)?.worker,
     clockSkew,
     advance: (ms: number) => {
       now += ms;
@@ -312,7 +398,7 @@ function seqsOf(channel: Parameters<typeof sentHeaders>[0]): number[] {
 }
 
 /** Sender a plans relay b, which forwards to child c; c trusts b for a. */
-function tree(ids = ["a", "b", "c", "d"], options: Parameters<typeof call>[1] = {}) {
+function tree(ids = ["a", "b", "c", "d"], options: CallOptions = {}) {
   const fake = call(ids, options);
   fake.get("a").carrier.setTargets(["b"], ["b", "c"]);
   fake.get("b").carrier.setRelay("a", ["c"]);
@@ -321,7 +407,7 @@ function tree(ids = ["a", "b", "c", "d"], options: Parameters<typeof call>[1] = 
   return fake;
 }
 
-describe("MeetFramesCarrier links", () => {
+onBothPaths("MeetFramesCarrier links", () => {
   it("opens frame channels on every link once both sides sent frames-cap ok", () => {
     const fake = call(["a", "b", "c"]);
     expect(fake.get("a").carrier.linkOpen("b")).toBe(true);
@@ -352,7 +438,7 @@ describe("MeetFramesCarrier links", () => {
   });
 });
 
-describe("MeetFramesCarrier sender and relay", () => {
+onBothPaths("MeetFramesCarrier sender and relay", () => {
   it("encodes once and sends the same frames to the planned relay only", () => {
     const fake = tree();
     expect(fake.get("a").encoders).toHaveLength(1);
@@ -371,6 +457,7 @@ describe("MeetFramesCarrier sender and relay", () => {
     fake.emit("a", encoded(3, { layer: 1, ref: 1 }));
     const fromA = fake.sentOn("a", "b", "vkey")?.sent as ArrayBuffer[];
     const toC = fake.sentOn("b", "c", "vkey")?.sent as ArrayBuffer[];
+    // DEBUG
     expect(toC).toHaveLength(fromA.length);
     toC.forEach((piece, index) => {
       const original = new Uint8Array(fromA[index] as ArrayBuffer);
@@ -473,7 +560,7 @@ describe("MeetFramesCarrier sender and relay", () => {
   });
 });
 
-describe("MeetFramesCarrier child trust", () => {
+onBothPaths("MeetFramesCarrier child trust", () => {
   it("decodes a sender's stream only from the relay that sender named", () => {
     const fake = tree();
     // d claims to forward a's camera to c, but a named b for c.
@@ -1269,5 +1356,124 @@ describe("MeetFramesCarrier screen share (#2639)", () => {
     expect(a.encoders[1]?.setStep).not.toHaveBeenCalled();
     a.sender.hooks.reopen(null);
     expect(a.encoders[1]?.stop).not.toHaveBeenCalled();
+  });
+});
+
+describe("MeetFramesCarrier on the codec worker's frame channels (#2807)", () => {
+  const flush = () => Promise.resolve();
+
+  it("hands every link's vkey and vdelta to the worker and keeps vctl on the page", () => {
+    const fake = tree(["a", "b", "c"], { worker: true });
+    expect(fake.worker("b")?.openLinks).toBe(2);
+    // Announces and hellos still go on the page's vctl.
+    expect(sentControl(fake.sentOn("b", "c", "vctl"))).toContainEqual({ t: "hello" });
+    fake.emit("a", encoded(1, { key: true }));
+    expect(fake.get("c").videoIns[0]?.frames.map((frame) => frame.seq)).toEqual([1]);
+  });
+
+  it("forwards in the worker for a relay that became one after its channels went there", () => {
+    const fake = call(["a", "b", "c"], { worker: true });
+    fake.get("a").carrier.setTargets(["b"], ["b"]);
+    fake.emit("a", encoded(1, { key: true }));
+    fake.emit("a", encoded(2, { layer: 0, ref: 1 }));
+    expect(sentHeaders(fake.sentOn("b", "c", "vkey"))).toEqual([]);
+    // b becomes a relay parent later; c trusts it.
+    fake.get("b").carrier.setRelay("a", ["c"]);
+    fake.get("c").trusted.set("a", "b");
+    fake.get("c").carrier.viaChanged("a");
+    // The worker's fan has no keyframe yet: its ask reaches the sender over vctl.
+    expect(fake.get("a").encoders[0]?.requestKey).toHaveBeenCalled();
+    fake.emit("a", encoded(3, { layer: 0, ref: 2 }));
+    expect(sentHeaders(fake.sentOn("b", "c", "vdelta"))).toEqual([]);
+    fake.emit("a", encoded(4, { key: true }));
+    fake.emit("a", encoded(5, { layer: 0, ref: 4 }));
+    expect(seqsOf(fake.sentOn("b", "c", "vkey"))).toEqual([4]);
+    expect(fake.get("c").videoIns[0]?.frames.map((frame) => frame.seq)).toEqual([4, 5]);
+    // The relay's page never saw a frame: it decodes nothing.
+    expect(fake.get("b").videoIns).toHaveLength(0);
+  });
+
+  it("drops frames of an index nobody routed", () => {
+    const fake = tree(["a", "b", "c"], { worker: true });
+    fake.get("c").trusted.delete("a");
+    fake.get("c").carrier.viaChanged("a");
+    fake.emit("a", encoded(1, { key: true }));
+    // The relay still forwards; the child's worker has no route for it.
+    expect(seqsOf(fake.sentOn("b", "c", "vkey"))).toEqual([1]);
+    expect(fake.get("c").videoIns.every((videoIn) => videoIn.frames.length === 0)).toBe(true);
+  });
+
+  it("reports the relay's per-child counters and key asks from the worker", () => {
+    const fake = tree(["a", "b", "c"], { worker: true });
+    fake.emit("a", encoded(1, { key: true }));
+    fake.emit("a", encoded(2, { layer: 0, ref: 1 }));
+    fake.advance(300);
+    fake.tickAll();
+    const relaying = fake.get("b").carrier.relaying();
+    expect(relaying.linkOut?.c?.["0"]).toMatchObject({ frames: 2, keys: 1 });
+    expect(relaying.links).toEqual(["c"]);
+    expect(fake.get("c").carrier.receiving().a).toMatchObject({ relay: "b" });
+  });
+
+  it("ends a child's rung switch at the relay once the worker sent it the new keyframe", async () => {
+    const fake = tree(["a", "b", "c"], { worker: true });
+    fake.emit("a", encoded(1, { key: true }));
+    fake.get("c").carrier.setView("a", SMALL_TILE);
+    expect(fake.get("b").carrier.relaying().rungs.c).toEqual([0, 1]);
+    fake.emit("a", smallFrame(1, { key: true }));
+    await flush();
+    expect(fake.get("b").carrier.relaying().rungs.c).toEqual([1]);
+    expect(fake.get("b").carrier.relaying().askedUp).toBe("small");
+  });
+
+  it("passes the child's key asks from the worker's receivers over vctl", () => {
+    const hooks = new FramesFaultHooks({ random: () => 0 });
+    const fake = tree(["a", "b", "c"], { worker: true, faults: { b: hooks } });
+    fake.emit("a", encoded(1, { key: true }));
+    const asks = () =>
+      sentControl(fake.sentOn("c", "b", "vctl")).filter((message) => message.t === "key").length;
+    const before = asks();
+    // A T0 lost between relay and child: the receiver in c's worker waits for a keyframe and asks.
+    hooks.setLoss(1, "c");
+    fake.emit("a", encoded(2, { layer: 0, ref: 1 }));
+    hooks.setLoss(0, "c");
+    fake.emit("a", encoded(3, { layer: 0, ref: 2 }));
+    // One ask per 500 ms: the start ask came with the announce.
+    fake.advance(600);
+    fake.tickAll();
+    expect(asks()).toBeGreaterThan(before);
+  });
+
+  it("closes a link's channels in the worker and stops its forwards when the peer leaves", () => {
+    const fake = tree(["a", "b", "c"], { worker: true });
+    fake.emit("a", encoded(1, { key: true }));
+    fake.get("b").carrier.peerLeft("c");
+    expect(fake.worker("b")?.openLinks).toBe(1);
+    expect(fake.sentOn("b", "c", "vkey")?.readyState).toBe("closed");
+    const sent = fake.sentOn("b", "c", "vkey")?.sent.length;
+    fake.emit("a", encoded(2, { key: true }));
+    expect(fake.sentOn("b", "c", "vkey")?.sent.length).toBe(sent);
+  });
+
+  it("shapes outgoing pieces with the development fault hooks inside the worker", () => {
+    const hooks = new FramesFaultHooks({ random: () => 0 });
+    const fake = tree(["a", "b", "c"], { worker: true, faults: { b: hooks } });
+    fake.emit("a", encoded(1, { key: true }));
+    hooks.setLoss(1, "c");
+    fake.emit("a", encoded(2, { layer: 0, ref: 1 }));
+    // Every delta to c is lost; the keyframe channel never loses.
+    expect(seqsOf(fake.sentOn("b", "c", "vdelta"))).toEqual([]);
+    fake.emit("a", encoded(3, { key: true }));
+    expect(seqsOf(fake.sentOn("b", "c", "vkey"))).toEqual([1, 3]);
+  });
+
+  it("leaves a link without frames when its transfer throws, and the other links on the worker", () => {
+    const fake = tree(["a", "b", "c"], {
+      worker: true,
+      refuseTransfer: (node, peer) => node === "b" && peer === "c",
+    });
+    expect(fake.get("b").carrier.linkOpen("a")).toBe(true);
+    expect(fake.get("b").carrier.linkOpen("c")).toBe(false);
+    expect(fake.worker("b")?.openLinks).toBe(1);
   });
 });
