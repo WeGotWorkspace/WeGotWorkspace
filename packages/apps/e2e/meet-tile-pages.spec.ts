@@ -318,10 +318,25 @@ test("ten people page by the tile budget; off-page tiles get no video; a speaker
       contentType: "application/json",
     });
   } finally {
-    for (const tab of tabs) await tab.context.close();
+    await closeTabs(tabs);
     await setRoomCap("");
   }
 });
+
+/**
+ * Leave the call before closing: a tab closed mid-call keeps its member in
+ * the call on the server for a while, and the next test's Meet button waits.
+ */
+async function closeTabs(tabs: readonly CallTab[]): Promise<void> {
+  for (const tab of tabs) {
+    await tab.page
+      .getByRole("button", { name: "Leave" })
+      .first()
+      .click({ timeout: 3_000 })
+      .catch(() => undefined);
+  }
+  for (const tab of tabs) await tab.context.close();
+}
 
 /** Frames drawn by the `<video>` of a named tile (`getVideoPlaybackQuality`), or null. */
 async function drawnFrames(page: Page, who: string): Promise<number | null> {
@@ -412,7 +427,7 @@ test("with the relay tree on, an off-page sender costs no decode or draw", async
       }
     }
   } finally {
-    for (const tab of tabs) await tab.context.close();
+    await closeTabs(tabs);
     await setRoomCap("");
   }
 });
