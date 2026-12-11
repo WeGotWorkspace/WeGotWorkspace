@@ -182,8 +182,15 @@ export function createFramesEncodeHost(
         post({ t: "enc-out", id, frame }, [...frame.pieces]);
       },
       onError: (error) => {
+        // The config the encoder had: Safari has rejected some of it before (codec, L1T3).
+        const s = encoder.stats();
+        const config = `${s.codec} ${s.width}x${s.height} ${s.scalabilityMode ?? "one layer"}`;
         stop(id);
-        post({ t: "enc-error", id, message: error.message });
+        post({
+          t: "enc-error",
+          id,
+          message: `${error.message} [${config}, ${s.framesOut} frames out]`,
+        });
       },
       onSmallStop: (message) => post({ t: "enc-small-stop", id, message }),
     });

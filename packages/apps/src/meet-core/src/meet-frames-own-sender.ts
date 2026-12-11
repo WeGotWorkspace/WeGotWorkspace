@@ -145,6 +145,8 @@ export class MeetFramesOwnSender {
    * This tab can send its own stream (camera, or the share while one is
    * live) as frames now: it encodes, and that stream's codec choice says frames.
    */
+  private lastStop: MeetFramesSending["lastStop"] = null;
+
   canSend(): boolean {
     this.syncSource();
     const codec = this.activeCodec();
@@ -231,10 +233,13 @@ export class MeetFramesOwnSender {
       encoding: this.encoder !== null,
       links: this.rungs.links(),
       choice: this.activeCodec()?.current() ?? null,
+      gate: this.activeCodec()?.gate?.() ?? null,
       receivers: Object.fromEntries(this.receivers.map((id) => [id, this.host.dec(id) ?? null])),
       keyAsks: this.rungs.keyAsks,
       rungs: Object.fromEntries([...this.targets].map((id) => [id, this.rungs.sending(id)])),
       small: this.small,
+      failed: [...this.failed],
+      lastStop: this.lastStop,
     };
   }
 
@@ -350,8 +355,9 @@ export class MeetFramesOwnSender {
         onFrame: (frame) => {
           if (this.encoder === encoder) this.ownFrame(frame);
         },
-        onStop: (reason) => {
+        onStop: (reason, message) => {
           if (this.encoder !== encoder) return;
+          this.lastStop = { kind, reason, message: message ?? null, at: Date.now() };
           this.closeOwnStream();
           // An error leaves frames for this call: the tree falls back to the RTP carrier.
           if (reason === "error") {

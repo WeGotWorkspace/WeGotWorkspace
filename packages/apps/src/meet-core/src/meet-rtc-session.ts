@@ -20,6 +20,7 @@ import type { HttpSignalingFetch, HttpSignalingPollResult } from "@/lib/rtc/sign
 import type { RtcPeerDescriptor, RtcSettings } from "@/lib/rtc/types";
 import { meetMediaStateFrame, type MeetMediaState } from "@/meet-core/src/meet-data-chat";
 import { announceMeetJoin } from "@/meet-core/src/meet-join-hint";
+import { meetStatsBeaconTarget, startMeetStatsBeacon } from "@/meet-core/src/meet-stats-beacon";
 import { formatMeetInboundDescription } from "@/meet-core/src/meet-opus-fmtp";
 import {
   applyMeetSendEncodings,
@@ -147,6 +148,9 @@ export class MeetRtcSession {
   private framesCarrier: MeetFramesCarrier | null = null;
   /** The view hint this tab last sent each remote; a new carrier starts from them. */
   private readonly sentViews = new Map<string, MeetDcView>();
+
+  /** Real-device stats beacon (tuning builds, turned on per browser), while in a call. */
+  private stopStatsBeacon: (() => void) | null = null;
 
   private readonly viewTransport: MeetViewTransport = {
     send: (remoteId, frame) => {
@@ -487,6 +491,7 @@ export class MeetRtcSession {
     if (this.limits.relayTree) this.startRelayTree();
     this.scheduleEncodingRefresh();
     this.viewRegistry.callChanged();
+    this.startStatsBeacon();
     announceMeetJoin(input.room, joined.peers);
     return joined;
   }
@@ -603,7 +608,26 @@ export class MeetRtcSession {
       (globalThis as { __wgwRelayTree?: unknown }).__wgwRelayTree = this.tree;
   }
 
+  private startStatsBeacon(): void {
+    this.stopStatsBeacon?.();
+    this.stopStatsBeacon = null;
+    const target = meetStatsBeaconTarget();
+    if (!target) return;
+    this.stopStatsBeacon = startMeetStatsBeacon(
+      {
+        connections: () => this.sendLinks(),
+        names: () => new Map((this.mesh?.getRoomPeers() ?? []).map((peer) => [peer.id, peer.name])),
+        myName: () => this.mesh?.getMyName() ?? "",
+        frames: () => this.tree?.state().frames ?? null,
+        plan: () => this.tree?.state().planInput ?? null,
+      },
+      target,
+    );
+  }
+
   async leave(opts?: { sendBye?: boolean }): Promise<void> {
+    this.stopStatsBeacon?.();
+    this.stopStatsBeacon = null;
     this.stopScreenWatch();
     this.tree?.stop();
     if (import.meta.env.DEV && this.tree) {
