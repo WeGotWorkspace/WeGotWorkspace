@@ -1,5 +1,7 @@
 // Glass-to-glass delay for the relay tree measurement (#2562). All tabs run on
-// one machine and share one wall clock.
+// one machine and share one wall clock. A tab on another device (the Android
+// phone of #2640) sets `window.__wgwClockOffsetMs` (its clock minus this
+// machine's), and every time the probe draws or reads is moved onto this clock.
 //
 // The speaker's camera is a canvas: Chromium's own fake camera picture, with
 // the wall clock drawn as a barcode over its top-left quarter on every frame
@@ -20,10 +22,10 @@ const ROWS = 5;
 export type LatencySamples = { video: number[]; audio: number[] };
 
 /** Before the page opens. The speaker gets the barcode camera and the beep microphone. */
-export function latencyInit(speaker: boolean) {
+export function latencyInit(speaker: boolean, fps = 30) {
   return async (context: BrowserContext): Promise<void> => {
     await context.addInitScript(
-      ({ isSpeaker, cols, rows }) => {
+      ({ isSpeaker, cols, rows, fps }) => {
         if (!isSpeaker) return;
         const original = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
         navigator.mediaDevices.getUserMedia = async (constraints) => {
@@ -41,7 +43,11 @@ export function latencyInit(speaker: boolean) {
             const ch = canvas.height / 2 / rows;
             const draw = () => {
               if (camera.readyState >= 2) g.drawImage(camera, 0, 0, canvas.width, canvas.height);
-              const ts = Date.now() >>> 0;
+              const ts =
+                (Date.now() -
+                  ((window as unknown as { __wgwClockOffsetMs?: number }).__wgwClockOffsetMs ??
+                    0)) >>>
+                0;
               const bytes = [ts >>> 24, (ts >>> 16) & 255, (ts >>> 8) & 255, ts & 255];
               const sum = bytes.reduce((a, b) => a + b, 0) & 255;
               const bits: number[] = [];
@@ -54,8 +60,8 @@ export function latencyInit(speaker: boolean) {
               });
             };
             draw();
-            setInterval(draw, 33);
-            for (const track of canvas.captureStream(30).getVideoTracks()) stream.addTrack(track);
+            setInterval(draw, Math.round(1000 / fps));
+            for (const track of canvas.captureStream(fps).getVideoTracks()) stream.addTrack(track);
           }
           if (constraints?.audio) {
             const audio = new AudioContext();
@@ -68,7 +74,12 @@ export function latencyInit(speaker: boolean) {
             tone.connect(gain).connect(out);
             tone.start();
             setInterval(() => {
-              const on = Date.now() % 1000 < 80;
+              const on =
+                (Date.now() -
+                  ((window as unknown as { __wgwClockOffsetMs?: number }).__wgwClockOffsetMs ??
+                    0)) %
+                  1000 <
+                80;
               gain.gain.setValueAtTime(on ? 0.8 : 0, audio.currentTime);
             }, 2);
             for (const track of out.stream.getAudioTracks()) stream.addTrack(track);
@@ -77,7 +88,7 @@ export function latencyInit(speaker: boolean) {
           return stream;
         };
       },
-      { isSpeaker: speaker, cols: COLS, rows: ROWS },
+      { isSpeaker: speaker, cols: COLS, rows: ROWS, fps },
     );
   };
 }
@@ -89,6 +100,8 @@ export async function startLatencyProbe(page: Page, name: string): Promise<void>
       const samples = { video: [] as number[], audio: [] as number[] };
       const probe = { samples, stop: false };
       (window as unknown as { __latency: typeof probe }).__latency = probe;
+      const offset = () =>
+        (window as unknown as { __wgwClockOffsetMs?: number }).__wgwClockOffsetMs ?? 0;
       const tileVideo = () => {
         const tile = [...document.querySelectorAll(".meet-peer-tile")].find(
           (node) => node.querySelector(".meet-peer-tile__name")?.textContent?.trim() === who,
@@ -135,7 +148,7 @@ export async function startLatencyProbe(page: Page, name: string): Promise<void>
             lastCallback = Date.now();
             frame += 1;
             if (frame % 3 === 0) {
-              const shownAt = performance.timeOrigin + meta.expectedDisplayTime;
+              const shownAt = performance.timeOrigin + meta.expectedDisplayTime - offset();
               const ts = decode(video);
               if (ts !== null) {
                 const delay = ((Math.round(shownAt) >>> 0) - ts) >>> 0;
@@ -170,7 +183,7 @@ export async function startLatencyProbe(page: Page, name: string): Promise<void>
         analyser.getFloatTimeDomainData(buffer);
         let power = 0;
         for (const value of buffer) power += value * value;
-        const now = Date.now();
+        const now = Date.now() - offset();
         if (Math.sqrt(power / buffer.length) < 0.05) return;
         // An onset is the first loud read after 400 ms of quiet; the beep left at the whole second.
         if (now - loudAt > 400) samples.audio.push(now % 1000);

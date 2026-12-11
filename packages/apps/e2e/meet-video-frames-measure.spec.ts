@@ -12,9 +12,9 @@ import {
 } from "./helpers/live-test";
 import { OWNER } from "./helpers/live-matrix";
 import {
+  clickCallButton,
   hintUsers,
   openCallTab,
-  startCall,
   teamChannel,
   type CallTab,
 } from "./helpers/meet-video-stats";
@@ -36,6 +36,7 @@ import {
   freezeReport,
   pageNow,
   startFreezeWatch,
+  type FramesState,
   type FreezeReport,
   type LinkOutStats,
 } from "./helpers/meet-video-frames";
@@ -46,6 +47,31 @@ import {
   stopLatencyProbe,
   type LatencySamples,
 } from "./helpers/meet-latency";
+import {
+  closePhoneTab,
+  connectPhone,
+  dumpPhone,
+  openPhoneTab,
+  phoneCallButton,
+  phoneCallCpuMs,
+  phoneChromeInFront,
+  phoneCameraOff,
+  phoneFacts,
+  phoneHealth,
+  phoneLinks,
+  phoneProfile,
+  phoneRenderDiag,
+  renderDiagInit,
+  phonePin,
+  phoneTotalCpu,
+  syncPhoneClock,
+  phoneFrameReport,
+  startPhoneFrameWatch,
+  type PhoneFrames,
+  type PhoneHealth,
+  type PhoneLinks,
+} from "./helpers/meet-android-phone";
+import { fakeScreen, readableText, screenMode } from "./helpers/meet-share-probe";
 
 /**
  * Manual measurement for the video frames release gate (#2640), skipped
@@ -90,6 +116,22 @@ import {
  * call loads the machine itself, so phases inside a call do not wait),
  * `WGW_MEET_MEASURE_OUT` (default `test-results/meet-video-frames`).
  *
+ * A real Android phone in the call (#2640): `WGW_MEET_MEASURE_PHONE=viewer`
+ * makes the last person the phone, `speaker` makes the speaker the phone.
+ * `WGW_MEET_PHONE_BASE` is the app as the phone opens it
+ * (`http://localhost:<app port>` behind `adb reverse`), `WGW_MEET_PHONE_CDP`
+ * its Chrome (default `http://127.0.0.1:9222` behind `adb forward`), and
+ * `WGW_MEET_PHONE_TILES` sets its visible-tiles override (#2610). The phone
+ * keeps its real codec answers and never gets the relay override (phones do
+ * not relay). Its CPU comes from `/proc` over adb; battery, temperature and
+ * thermal status from `dumpsys`. See `helpers/meet-android-phone.ts`.
+ * Serve the phone a production build that keeps the dev hooks the stats read
+ * (`vite build` with `define: { "import.meta.env.DEV": "true" }`, then
+ * `vite preview`): the dev server is too slow on a phone to measure Meet.
+ * Other switches: `WGW_MEET_PHONE_PIN` (0: no pin), `WGW_MEET_PHONE_QUIET_S`,
+ * `WGW_MEET_PHONE_AFTER_S`, `WGW_MEET_MEASURE_CAMERAS`,
+ * `WGW_MEET_MEASURE_CAMERA_FPS`, `WGW_MEET_MEASURE_SHARE_S`.
+ *
  * Results: `.agents/specs/2630-meet-video-frames/measurements-2640.md`.
  */
 
@@ -105,6 +147,22 @@ const PAUSE_WINDOW_MS = 8_000;
 const MAX_LOAD = Number(process.env.WGW_MEET_MEASURE_MAX_LOAD ?? 0);
 const OUT = process.env.WGW_MEET_MEASURE_OUT ?? path.join("test-results", "meet-video-frames");
 const SPEAKER = "Hint 1";
+const PHONE = (process.env.WGW_MEET_MEASURE_PHONE ?? "") as "" | "viewer" | "speaker";
+const PHONE_BASE = process.env.WGW_MEET_PHONE_BASE ?? "http://localhost:5740";
+const PHONE_TILES = process.env.WGW_MEET_PHONE_TILES ?? "";
+const PHONE_PIN = process.env.WGW_MEET_PHONE_PIN !== "0";
+/** After a slow phase on the phone's link: seconds to watch its rung (back to main after 30 s). */
+const PHONE_AFTER_MS = Number(process.env.WGW_MEET_PHONE_AFTER_S ?? 0) * 1000;
+/** Viewers (not the phone) that keep their camera on, for the visible-tiles runs. */
+const CAMERAS = Number(process.env.WGW_MEET_MEASURE_CAMERAS ?? 0);
+/** Camera frame rate of every sender (the speaker's probe canvas and the fake cameras). */
+const CAMERA_FPS = Number(process.env.WGW_MEET_MEASURE_CAMERA_FPS ?? 30);
+/** After the phases: a desktop speaker shares a fake text screen for this long, seen on the phone. */
+const SHARE_MS = Number(process.env.WGW_MEET_MEASURE_SHARE_S ?? 0) * 1000;
+/** Seconds of per-thread CPU and a DevTools trace of the phone per phase, then 10 s of React render counts (0: off). */
+const PHONE_PROFILE_S = Number(process.env.WGW_MEET_PHONE_PROFILE_S ?? 0);
+/** Seconds before each phase's probes start: the phone's CPU and fps without the harness. */
+const PHONE_QUIET_MS = Number(process.env.WGW_MEET_PHONE_QUIET_S ?? 20) * 1000;
 const VIEWPORT = { width: 1280, height: 800 };
 
 type Carrier = "vp8" | "vp9" | "rtp";
@@ -287,6 +345,58 @@ type PhaseRow = {
   } | null;
   /** Children of the paused relay: longest gap, and how many were back on direct video. */
   pausedChildren: { longestMs: number[]; direct: number } | null;
+  /** The Android phone in this call, when there is one. */
+  phone: PhoneRow | null;
+};
+
+type PhoneRow = {
+  role: "viewer" | "speaker";
+  hop: Hop | "speaker";
+  before: PhoneHealth;
+  after: PhoneHealth;
+  /** The call tab's renderer plus Chrome's browser and GPU processes, ms of CPU per second (1000 = one core of 8). */
+  chromeCpuMsPerS: number;
+  /** The whole phone busy, % of all cores. */
+  phoneBusyPct: number;
+  fps: number | null;
+  freezes: number | null;
+  longestMs: number | null;
+  delay: Delay | null;
+  carrierLipSync: number | null;
+  inKbps: number;
+  outKbps: number;
+  /** As speaker: the encode-cost gate's p90 (ms), the choice, the small rung open. */
+  encodeP90Ms: number | null;
+  choice: string | null;
+  small: boolean | null;
+  /** As viewer: the rung it asks for and the rung its tile shows, the codec it gets. */
+  want: string | null;
+  rung: number | null;
+  codec: number | null;
+  /** Video tiles playing on the phone. */
+  tilesPlaying: number;
+  /** As viewer, over the phase: the compositor's presented frames (fps and freezes the 20 ms sampler misreads). */
+  presented: PhoneFrames | null;
+  /**
+   * Before the probes start: Chrome's CPU and the whole phone busy, and the fps
+   * the speaker's tile showed (from its video's frame count), without the harness load.
+   */
+  quiet: {
+    seconds: number;
+    chromeCpuMsPerS: number;
+    phoneBusyPct: number;
+    fps: number | null;
+    /** Frames shown per second over every video tile, and how many tiles play. */
+    allTilesFps: number;
+    /** The compositor's presented frames on the speaker's tile (requestVideoFrameCallback). */
+    presented: PhoneFrames | null;
+    tiles: number;
+  } | null;
+  /** The phone's clock minus this machine's, as the probe used it. */
+  clock: { offsetMs: number; rttMs: number } | null;
+  links: PhoneLinks;
+  /** Chrome was the app in front at the end of the phase (a tab behind the home screen is throttled). */
+  chromeInFront: boolean;
 };
 
 const mean = (values: number[]) =>
@@ -354,7 +464,22 @@ function battery(): string {
   }
 }
 
-type Person = { browser: Browser; tab: CallTab };
+type Person = { browser: Browser; tab: CallTab; phone?: boolean };
+
+/** CPU ms of a person's browser: Chrome's own process list, or `/proc` on the phone. */
+async function cpuMsOf(person: Person): Promise<number> {
+  return person.phone ? phoneCallCpuMs() : browserCpuMs(person.browser);
+}
+
+/** Video tiles on this page that show a playing video. */
+async function tilesPlaying(page: Page): Promise<number> {
+  return page.evaluate(
+    () =>
+      [...document.querySelectorAll<HTMLVideoElement>(".meet-peer-tile video")].filter(
+        (v) => !v.paused && v.readyState >= 2 && (v.srcObject as MediaStream | null)?.active,
+      ).length,
+  );
+}
 
 async function waitForLoad(): Promise<void> {
   while (MAX_LOAD > 0 && (os.loadavg()[0] ?? 0) >= MAX_LOAD) {
@@ -374,14 +499,38 @@ async function measureCall(
   resetApiBudgetAfterSetup();
   const persons: Person[] = [];
   const rows: PhaseRow[] = [];
+  const phoneIndex = PHONE === "speaker" ? 1 : PHONE === "viewer" ? users.length - 1 : -1;
+  let phoneClock: { offsetMs: number; rttMs: number } | null = null;
   try {
     for (const [index, user] of users.entries()) {
+      if (index === phoneIndex) {
+        // The launched browser is only a handle for `connectOverCDP`.
+        const handle = await launch();
+        const phone = await connectPhone(handle).finally(() => handle.close().catch(() => {}));
+        const tab = await openPhoneTab(phone, user, channelId, PHONE_BASE, async (context) => {
+          await relayTreeInit(false)(context);
+          await latencyInit(index === 1, CAMERA_FPS)(context);
+          if (carrier === "rtp") await framesOffInit()(context);
+          if (PHONE_PROFILE_S > 0) await context.addInitScript(renderDiagInit());
+          await context.addInitScript((tiles) => {
+            // Start each call without the encode-cost memory of an earlier run on this phone.
+            for (const key of Object.keys(localStorage)) {
+              if (key.startsWith("wgw.rtc.frames")) localStorage.removeItem(key);
+            }
+            if (tiles) localStorage.setItem("wgw.dev.meetVisibleTiles", tiles);
+            else localStorage.removeItem("wgw.dev.meetVisibleTiles");
+          }, PHONE_TILES);
+        });
+        await tab.page.bringToFront();
+        persons.push({ browser: phone, tab, phone: true });
+        continue;
+      }
       const browser = await launch();
       const tab = await openCallTab(browser, user, channelId, {
         viewport: VIEWPORT,
         beforeOpen: async (context) => {
           await relayTreeInit(true)(context);
-          await latencyInit(index === 1)(context);
+          await latencyInit(index === 1, CAMERA_FPS)(context);
           await decodeInit(carrier)(context);
           if (carrier === "rtp") await framesOffInit()(context);
         },
@@ -389,19 +538,57 @@ async function measureCall(
       persons.push({ browser, tab });
     }
     const tabs = persons.map((p) => p.tab);
-    await startCall(tabs);
+    for (const [index, tab] of tabs.entries()) {
+      const name = index === 0 ? "Meet" : "Join";
+      if (persons[index]?.phone) {
+        await phoneCallButton(tab.page, name).catch(async (error: unknown) => {
+          console.log(`phone join failed on ${tab.page.url()}`);
+          await dumpPhone(tab.page, OUT);
+          throw error;
+        });
+      } else await clickCallButton(tab, name);
+    }
+    // After the join: a reload while joining would drop the offset from the page.
+    const phoneJoined = persons.find((p) => p.phone);
+    if (phoneJoined) {
+      phoneClock = await syncPhoneClock(phoneJoined.tab.page);
+      console.log(`phone clock offset ${phoneClock.offsetMs} ms (rtt ${phoneClock.rttMs} ms)`);
+    }
     const speaker = persons[1] as Person;
     const viewers = persons.filter((p) => p !== speaker);
-    for (const viewer of viewers) await cameraOff(viewer.tab.page);
-    for (const tab of tabs) await closeCallChat(tab.page);
-    for (const viewer of viewers) await pinTile(viewer.tab.page, SPEAKER);
+    let camerasLeft = CAMERAS;
     for (const viewer of viewers) {
-      await expect
-        .poll(() => tilePlays(viewer.tab.page, SPEAKER, "any"), {
-          timeout: 120_000,
-          message: `${viewer.tab.user} plays the speaker`,
-        })
-        .toBe(true);
+      if (viewer.phone) await phoneCameraOff(viewer.tab.page, OUT);
+      else if (camerasLeft > 0) camerasLeft -= 1;
+      else await cameraOff(viewer.tab.page);
+    }
+    for (const p of persons) if (!p.phone) await closeCallChat(p.tab.page);
+    for (const viewer of viewers) {
+      if (viewer.phone && viewer !== speaker) {
+        // `WGW_MEET_PHONE_PIN=0` leaves the phone on its grid (small tiles, small rung).
+        if (PHONE_PIN) await phonePin(viewer.tab.page, SPEAKER);
+        continue;
+      }
+      await pinTile(viewer.tab.page, SPEAKER);
+    }
+    for (const viewer of viewers) {
+      try {
+        await expect
+          .poll(() => tilePlays(viewer.tab.page, SPEAKER, "any"), {
+            timeout: 120_000,
+            message: `${viewer.tab.user} plays the speaker`,
+          })
+          .toBe(true);
+      } catch (error) {
+        if (viewer.phone) await dumpPhone(viewer.tab.page, OUT);
+        // Debugging: keep the call up so the phone can be looked at over CDP.
+        const holdS = Number(process.env.WGW_MEET_MEASURE_HOLD_S ?? 0);
+        if (holdS > 0) {
+          test.setTimeout(0);
+          await viewer.tab.page.waitForTimeout(holdS * 1000);
+        }
+        throw error;
+      }
     }
     await speaker.tab.page.waitForTimeout(SETTLE_MS);
 
@@ -431,21 +618,97 @@ async function measureCall(
       const slowTrace: SlowTraceRow[] = [];
       let pausedKids: Person[] = [];
 
+      const phoneP = persons.find((p) => p.phone) ?? null;
+      let quiet: PhoneRow["quiet"] = null;
+      if (phoneP && PHONE_QUIET_MS > 0) {
+        const watched = phoneP === speaker ? null : SPEAKER;
+        const shown = async () =>
+          watched ? (await tileSource(phoneP.tab.page, watched)).frames : 0;
+        const allShown = () =>
+          phoneP.tab.page.evaluate(() =>
+            [...document.querySelectorAll<HTMLVideoElement>(".meet-peer-tile video")].reduce(
+              (sum, v) => sum + v.getVideoPlaybackQuality().totalVideoFrames,
+              0,
+            ),
+          );
+        if (watched) await startPhoneFrameWatch(phoneP.tab.page, watched);
+        const q0 = await pageNow(phoneP.tab.page);
+        const a0 = await allShown();
+        const c0 = phoneCallCpuMs();
+        const t0 = phoneTotalCpu();
+        const f0 = await shown();
+        const at0 = Date.now();
+        await phoneP.tab.page.waitForTimeout(PHONE_QUIET_MS);
+        const f1 = await shown();
+        const a1 = await allShown();
+        const q1 = await pageNow(phoneP.tab.page);
+        const seconds = (Date.now() - at0) / 1000;
+        const t1 = phoneTotalCpu();
+        quiet = {
+          seconds: round(seconds),
+          chromeCpuMsPerS: round((phoneCallCpuMs() - c0) / seconds),
+          phoneBusyPct: round(((t1.busyMs - t0.busyMs) / Math.max(1, t1.allMs - t0.allMs)) * 100),
+          fps: watched ? round((f1 - f0) / seconds) : null,
+          allTilesFps: round((a1 - a0) / seconds),
+          presented: watched ? await phoneFrameReport(phoneP.tab.page, q0, q1) : null,
+          tiles: await tilesPlaying(phoneP.tab.page),
+        };
+      }
+      // `WGW_MEET_PHONE_TREE_DIAG=1`: the phone speaker's tree inputs once a second for 10 s.
+      if (phoneP && phoneP === speaker && process.env.WGW_MEET_PHONE_TREE_DIAG === "1") {
+        for (let i = 0; i < 10; i += 1) {
+          const diag = await phoneP.tab.page.evaluate(() => {
+            const tree = (window as unknown as { __wgwRelayTree?: Record<string, unknown> })
+              .__wgwRelayTree as
+              | (Record<string, unknown> & {
+                  budgetBps?: () => number | null;
+                  state: () => { relays: Record<string, string[]>; frames: unknown };
+                  frames?: { sendBitrate?: () => number };
+                })
+              | undefined;
+            if (!tree) return null;
+            return {
+              budgetBps: tree.budgetBps?.call(tree) ?? null,
+              framesBps: tree.frames?.sendBitrate?.call(tree.frames) ?? null,
+              relays: tree.state().relays,
+              sending: (tree.state().frames as { sending?: unknown } | null)?.sending ?? null,
+              cores: navigator.hardwareConcurrency,
+            };
+          });
+          console.log(`phone tree ${JSON.stringify(diag)}`);
+          await phoneP.tab.page.waitForTimeout(1000);
+        }
+      }
+      // `WGW_MEET_PHONE_PROFILE_S`: per-thread CPU and a DevTools trace of the phone (notes, not the PR).
+      if (phoneP && PHONE_PROFILE_S > 0) {
+        const { threads } = await phoneProfile(phoneP.tab.page, PHONE_PROFILE_S, OUT, phase);
+        console.log(`phone threads ms/s ${JSON.stringify(threads)}`);
+        const renders = await phoneRenderDiag(phoneP.tab.page, 10);
+        fs.writeFileSync(path.join(OUT, `renders-${phase}.json`), JSON.stringify(renders, null, 2));
+        console.log(`phone react commits/s ${renders?.commitsPerS ?? "–"}`);
+      }
       const loadBefore = os.loadavg()[0] ?? 0;
       const batteryNow = battery();
       for (const viewer of viewers) await startLatencyProbe(viewer.tab.page, SPEAKER);
       for (const viewer of viewers) await startFreezeWatch(viewer.tab.page, SPEAKER);
       const from = await Promise.all(viewers.map((v) => pageNow(v.tab.page)));
       const bytesBefore = await Promise.all(persons.map((p) => tabBytes(p.tab.page)));
-      const cpuBefore = await Promise.all(persons.map((p) => browserCpuMs(p.browser)));
+      const cpuBefore = await Promise.all(persons.map(cpuMsOf));
+      const phonePerson = persons.find((p) => p.phone) ?? null;
+      const phoneBefore = phonePerson ? phoneHealth() : null;
+      const phoneTotalBefore = phonePerson ? phoneTotalCpu() : null;
       const startedAt = Date.now();
 
       if (phase === "loss") {
         await faults(speaker.tab.page, { loss: 0.1 });
       }
       if (phase === "slow") {
-        const [relayId, kids] = Object.entries(plan?.relays ?? {})[0] ?? [];
-        const kid = kids?.[0];
+        // With the phone in the call, slow the phone's own link when it is a child.
+        const phoneId = phoneP ? (ids[persons.indexOf(phoneP)] ?? null) : null;
+        const entries = Object.entries(plan?.relays ?? {});
+        const phoneEntry = phoneId ? entries.find(([, kids]) => kids.includes(phoneId)) : undefined;
+        const [relayId, kids] = phoneEntry ?? entries[0] ?? [];
+        const kid = phoneEntry ? phoneId : kids?.[0];
         const relay = relayId ? byId.get(relayId) : undefined;
         if (relay && kid) {
           target = kid;
@@ -512,12 +775,13 @@ async function measureCall(
       const slowEndAt = slowChildPerson ? await pageNow(slowChildPerson.tab.page) : null;
       const slowCountsEnd = slowChildPerson ? await shownSent(slowChildPerson, speakerId) : null;
       if (phase === "slow" && target) {
-        const relay = byId.get(Object.keys(plan?.relays ?? {})[0] as string);
-        if (relay) await faults(relay.tab.page, { rate: null, peer: target });
+        if (slowRelay) await faults(slowRelay.tab.page, { rate: null, peer: target });
       }
 
       const seconds = (Date.now() - startedAt) / 1000;
-      const cpuAfter = await Promise.all(persons.map((p) => browserCpuMs(p.browser)));
+      const cpuAfter = await Promise.all(persons.map(cpuMsOf));
+      const phoneAfter = phonePerson ? phoneHealth() : null;
+      const phoneTotalAfter = phonePerson ? phoneTotalCpu() : null;
       const bytesAfter = await Promise.all(persons.map((p) => tabBytes(p.tab.page)));
       const freezes = await Promise.all(
         viewers.map((v, index) => freezeReport(v.tab.page, from[index])),
@@ -608,6 +872,56 @@ async function measureCall(
           ).filter((source) => source === "direct").length,
         };
       }
+      let phone: (PhoneRow & { afterSlow?: unknown }) | null = null;
+      if (phonePerson && phoneBefore && phoneAfter && phoneTotalBefore && phoneTotalAfter) {
+        const vi = viewers.indexOf(phonePerson);
+        const isSpeaker = phonePerson === speaker;
+        const own = isSpeaker ? speakerFrames : (frames[vi] ?? null);
+        const got = own?.receiving[speakerId];
+        const sending = own?.sending as
+          (FramesState["sending"] & { encodeP90Ms?: number }) | undefined;
+        const c = sending?.choice;
+        phone = {
+          role: isSpeaker ? "speaker" : "viewer",
+          hop: isSpeaker ? "speaker" : (hops[vi] ?? "direct"),
+          before: phoneBefore,
+          after: phoneAfter,
+          chromeCpuMsPerS: round(cpu(phonePerson)),
+          phoneBusyPct: round(
+            ((phoneTotalAfter.busyMs - phoneTotalBefore.busyMs) /
+              Math.max(1, phoneTotalAfter.allMs - phoneTotalBefore.allMs)) *
+              100,
+          ),
+          fps: isSpeaker ? null : round(freezes[vi]?.fps ?? 0),
+          freezes: isSpeaker ? null : (freezes[vi]?.freezes ?? 0),
+          longestMs: isSpeaker ? null : (freezes[vi]?.longestMs ?? 0),
+          delay: isSpeaker ? null : delayOf(latency[vi] ? [latency[vi] as LatencySamples] : []),
+          carrierLipSync: got?.lip?.sync?.lipSync ?? null,
+          inKbps: round(kbps(phonePerson, inn)),
+          outKbps: round(kbps(phonePerson, out)),
+          encodeP90Ms: isSpeaker ? (sending?.encodeP90Ms ?? null) : null,
+          choice:
+            isSpeaker && c
+              ? `${c.carrier} ${c.codec ?? ""} ${c.width ?? ""}x${c.height ?? ""}`
+              : null,
+          small: isSpeaker ? (sending?.small ?? null) : null,
+          want: got?.want ?? null,
+          rung: got?.rung ?? null,
+          codec: got?.codec ?? null,
+          tilesPlaying: await tilesPlaying(phonePerson.tab.page),
+          presented: isSpeaker
+            ? null
+            : await phoneFrameReport(
+                phonePerson.tab.page,
+                from[vi] as number,
+                await pageNow(phonePerson.tab.page),
+              ),
+          quiet,
+          clock: phoneClock,
+          links: await phoneLinks(phonePerson.tab.page),
+          chromeInFront: phoneChromeInFront(),
+        };
+      }
       const choice = speakerFrames?.sending.choice;
       const row: PhaseRow = {
         people,
@@ -653,15 +967,102 @@ async function measureCall(
         target,
         slowChild,
         pausedChildren,
+        phone,
       };
       console.log(JSON.stringify({ ...row, gateFallbacks }));
       rows.push(row);
+      // After a slowed phone's link is free again: does it go back to the main rung (#2638)?
+      if (phone && phase === "slow" && phoneP && slowChildPerson === phoneP && PHONE_AFTER_MS > 0) {
+        const trace: Array<{
+          s: number;
+          want: string | null;
+          rung: number | null;
+          relayed: boolean;
+        }> = [];
+        const t0 = Date.now();
+        while (Date.now() - t0 < PHONE_AFTER_MS) {
+          const page = phoneP.tab.page;
+          const got = (await framesState(page))?.receiving[speakerId];
+          const served = (await treeState(page))?.served[speakerId];
+          trace.push({
+            s: Math.round((Date.now() - t0) / 100) / 10,
+            want: got?.want ?? null,
+            rung: got?.rung ?? null,
+            relayed: !!served,
+          });
+          await page.waitForTimeout(2_000);
+        }
+        phone.afterSlow = trace;
+        console.log(`phone after slow: ${JSON.stringify(trace)}`);
+      }
       // Let the call settle between phases (fallen-back children come back after their hold).
       await speaker.tab.page.waitForTimeout(phase === "steady" ? 2_000 : 10_000);
     }
+    // A screen share seen on the phone (#2639): is the text readable there?
+    const phoneP = persons.find((p) => p.phone) ?? null;
+    if (SHARE_MS > 0 && phoneP && phoneP !== speaker) {
+      await fakeScreen(speaker.tab.page);
+      await speaker.tab.page.getByRole("button", { name: "Share screen" }).click();
+      await speaker.tab.page.getByRole("button", { name: "Stop sharing" }).waitFor();
+      await speaker.tab.page.waitForTimeout(10_000);
+      const page = phoneP.tab.page;
+      const shareFrames = () =>
+        page.evaluate((who) => {
+          const tile = [...document.querySelectorAll(".meet-peer-tile")].find((node) =>
+            node.querySelector(".meet-peer-tile__name")?.textContent?.includes(who),
+          );
+          const video = tile?.querySelector<HTMLVideoElement>(
+            ".meet-peer-tile__media:not(.sr-only) video",
+          );
+          return video ? video.getVideoPlaybackQuality().totalVideoFrames : 0;
+        }, SPEAKER);
+      const c0 = phoneCallCpuMs();
+      const f0 = await shareFrames();
+      const at0 = Date.now();
+      await page.waitForTimeout(SHARE_MS);
+      const seconds = (Date.now() - at0) / 1000;
+      const moving = {
+        fps: round(((await shareFrames()) - f0) / seconds),
+        callCpuMsPerS: round((phoneCallCpuMs() - c0) / seconds),
+      };
+      await screenMode(speaker.tab.page, "still");
+      await page.waitForTimeout(4_000);
+      const sending = (await framesState(speaker.tab.page))?.sending;
+      const readPhone = await readableText(
+        page,
+        speaker.tab.page,
+        SPEAKER,
+        path.join(OUT, "share-phone.png"),
+      ).catch((error: unknown) => ({ error: String(error) }));
+      const desktop = viewers.find((v) => !v.phone) as Person;
+      const readDesktop = await readableText(
+        desktop.tab.page,
+        speaker.tab.page,
+        SPEAKER,
+        path.join(OUT, "share-desktop.png"),
+      ).catch((error: unknown) => ({ error: String(error) }));
+      await dumpPhone(page, OUT);
+      const share = {
+        moving,
+        phoneHop: (await treeState(page))?.served[ids[1] as string] ? "child" : "direct",
+        speakerKind: (sending as { kind?: string } | undefined)?.kind ?? null,
+        choice: sending?.choice ?? null,
+        readPhone,
+        readDesktop,
+        health: phoneHealth(),
+      };
+      console.log(`phone share: ${JSON.stringify(share)}`);
+      fs.writeFileSync(path.join(OUT, "share.json"), JSON.stringify(share, null, 2));
+    }
     return rows;
   } finally {
-    for (const person of persons) await person.browser.close().catch(() => {});
+    for (const person of persons) {
+      // The phone's Chrome stays open: close only the call's tab.
+      // Then drop the CDP session so its auto-attach, routes and init scripts
+      // do not follow into the next call's page.
+      if (person.phone) await closePhoneTab(person.tab.page);
+      await person.browser.close().catch(() => {});
+    }
     await setRelaySwitch(false);
     await deleteTeam(group);
   }
@@ -694,6 +1095,16 @@ function tables(rows: PhaseRow[]): string {
       }),
     ),
   ].join("\n");
+  const phoneRows = rows.filter((r) => r.phone);
+  const phoneTable = [
+    "| people | carrier | phase | phone as | hop | quiet presented fps / freezes / call CPU / busy % | presented fps (sampler) | freezes (sampler) | longest ms (sampler) | delay p50 / p95 | rtt / audio jb ms | lip probe / carrier | in / out kbps | chrome CPU ms/s | phone busy % | encode p90 ms | choice | small | want / rung / codec | tiles | battery % | batt °C | AP °C | skin °C | thermal | max kHz |",
+    "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
+    ...phoneRows.map((r) => {
+      const p = r.phone as PhoneRow;
+      const span = (a: number | null, b: number | null) => `${a ?? "?"}→${b ?? "?"}`;
+      return `| ${r.people} | ${r.carrier} | ${r.phase} | ${p.role} | ${p.hop} | ${p.quiet ? `${p.quiet.presented?.fps ?? p.quiet.fps ?? "–"} / ${p.quiet.presented?.freezes ?? "–"} / ${p.quiet.chromeCpuMsPerS} / ${p.quiet.phoneBusyPct}` : "–"} | ${p.presented ? `${p.presented.fps} (${p.fps ?? "–"})` : (p.fps ?? "–")} | ${p.presented ? `${p.presented.freezes} (${p.freezes ?? "–"})` : (p.freezes ?? "–")} | ${p.presented ? `${p.presented.longestMs} (${p.longestMs ?? "–"})` : (p.longestMs ?? "–")} | ${p.delay ? `${ms(p.delay.p50)} / ${ms(p.delay.p95)}` : "–"} | ${ms(p.links.rttMs)} / ${ms(p.links.audioJitterBufferMs)} | ${p.delay ? ms(p.delay.lipSync) : "–"} / ${ms(p.carrierLipSync)} | ${p.inKbps} / ${p.outKbps} | ${p.chromeCpuMsPerS} | ${p.phoneBusyPct} | ${p.encodeP90Ms ?? "–"} | ${p.choice ?? "–"} | ${p.small ?? "–"} | ${p.want ?? "–"} / ${p.rung ?? "–"} / ${p.codec ?? "–"} | ${p.tilesPlaying} | ${span(p.before.level, p.after.level)} | ${span(p.before.batteryC, p.after.batteryC)} | ${span(p.before.apC, p.after.apC)} | ${span(p.before.skinC, p.after.skinC)} | ${span(p.before.thermal, p.after.thermal)} | ${p.after.maxFreqKHz.join("/")} |`;
+    }),
+  ].join("\n");
   const faultRows = rows.filter((r) => r.slowChild || r.pausedChildren);
   const faultTable = [
     "| people | carrier | phase | slowed child fps / longest gap ms / still relayed | sender fps / shown share while limited | slowed child stepped to / after s / fps after | paused relay's children longest gap ms | back on direct |",
@@ -708,7 +1119,7 @@ function tables(rows: PhaseRow[]): string {
       return `| ${r.people} | ${r.carrier} | ${r.phase} | ${slow ? `${slow.fps} / ${slow.longestMs} / ${slow.stillRelayed ? "yes" : "no"}` : "–"} | ${slow ? `${slow.senderFps ?? "–"} / ${slow.shownShare ?? "–"}` : "–"} | ${step} | ${r.pausedChildren?.longestMs.join(" ") ?? "–"} | ${r.pausedChildren ? `${r.pausedChildren.direct} of ${r.pausedChildren.longestMs.length}` : "–"} |`;
     }),
   ].join("\n");
-  return `${main}\n\n${delay}\n\n${faultTable}\n`;
+  return `${main}\n\n${delay}\n\n${faultTable}\n${phoneRows.length ? `\n${phoneTable}\n` : ""}`;
 }
 
 test("video frames vs the re-encode tree, 10 and 12 people", async ({ browser }) => {
@@ -718,12 +1129,15 @@ test("video frames vs the re-encode tree, 10 and 12 people", async ({ browser })
     browserType.launch({
       args: [
         "--use-fake-ui-for-media-stream",
-        "--use-fake-device-for-media-stream=fps=30",
+        `--use-fake-device-for-media-stream=fps=${CAMERA_FPS}`,
         "--autoplay-policy=no-user-gesture-required",
+        // Silent runs: the latency probe reads the received audio track, not the speakers.
+        "--mute-audio",
       ],
     });
   const rows: PhaseRow[] = [];
   fs.mkdirSync(OUT, { recursive: true });
+  if (PHONE) fs.writeFileSync(path.join(OUT, "phone.json"), JSON.stringify(phoneFacts(), null, 2));
   for (const people of PEOPLE) {
     for (const carrier of CARRIERS) {
       await waitForLoad();
