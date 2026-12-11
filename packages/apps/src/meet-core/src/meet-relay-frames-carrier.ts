@@ -37,6 +37,7 @@ import type {
 } from "@/meet-core/src/meet-frames-adapters";
 import {
   framesOpenOut,
+  MEET_FRAMES_CAMERA_STALL_MS,
   MEET_FRAMES_TAIL_MS,
   MeetFramesOwnSender,
   type MeetFramesKind,
@@ -104,7 +105,12 @@ import type { MeetRelayFramesSource } from "@/meet-core/src/meet-relay-child";
  * share has no small rung: it takes the main rung's slot on every hop.
  */
 
-export { MEET_FRAMES_TAIL_MS, type MeetFramesKind, type MeetFramesShareSource };
+export {
+  MEET_FRAMES_CAMERA_STALL_MS,
+  MEET_FRAMES_TAIL_MS,
+  type MeetFramesKind,
+  type MeetFramesShareSource,
+};
 
 /** The codec choice and lip sync run about once per second. */
 const SLOW_TICK_MS = 1000;
