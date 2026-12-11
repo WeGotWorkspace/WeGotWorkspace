@@ -113,6 +113,43 @@ describe("createMainGeneratorRenderer", () => {
     expect((renderer.track as unknown as FakeMstg).stopped).toBe(true);
   });
 
+  it("hands its writable out once, before any page write, and then drops page writes", () => {
+    const ledger = new FakeFrameLedger();
+    const generator = fakeGenerator();
+    class FakeMstg {
+      readonly kind = "video";
+      readonly writable = generator.writable;
+      stop() {}
+    }
+    const renderer = createMainGeneratorRenderer(
+      FakeMstg as unknown as Parameters<typeof createMainGeneratorRenderer>[0],
+    );
+    expect(renderer.takeWritable?.()).toBe(generator.writable);
+    expect(renderer.takeWritable?.()).toBeNull();
+    renderer.write(ledger.frame());
+    expect(renderer.stats.dropped).toBe(1);
+    expect(ledger.open).toBe(0);
+    renderer.close();
+  });
+
+  it("keeps its writable once the page wrote into it", async () => {
+    const ledger = new FakeFrameLedger();
+    const generator = fakeGenerator();
+    class FakeMstg {
+      readonly kind = "video";
+      readonly writable = generator.writable;
+      stop() {}
+    }
+    const renderer = createMainGeneratorRenderer(
+      FakeMstg as unknown as Parameters<typeof createMainGeneratorRenderer>[0],
+    );
+    renderer.write(ledger.frame());
+    await settle();
+    expect(renderer.takeWritable?.()).toBeNull();
+    expect(renderer.stats.written).toBe(1);
+    renderer.close();
+  });
+
   it("throws where the browser has no MediaStreamTrackGenerator", () => {
     expect(() => createMainGeneratorRenderer(null)).toThrow();
   });

@@ -88,6 +88,29 @@ export class FramesDecodeClient {
     return id;
   }
 
+  /**
+   * Opens a slot that writes straight into a page generator's `writable`
+   * from the worker (Chrome). Null when the browser cannot transfer the
+   * stream; the writable is then still the page's to use.
+   */
+  openWritable(
+    writable: WritableStream<VideoFrame>,
+    handlers: FramesDecodeSlotHandlers,
+  ): number | null {
+    if (this.dead) return null;
+    const id = this.nextId++;
+    try {
+      this.worker.postMessage({ t: "open", id, output: "writable", writable }, [
+        writable as unknown as Transferable,
+      ]);
+    } catch {
+      // DataCloneError: no transferable streams here. Nothing was sent.
+      return null;
+    }
+    this.slots.set(id, handlers);
+    return id;
+  }
+
   decode(id: number, frame: FramesDecodeInput): void {
     if (!this.slots.has(id)) return;
     const data = frame.data.slice();

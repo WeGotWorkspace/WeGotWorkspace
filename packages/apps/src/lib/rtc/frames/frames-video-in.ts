@@ -1,4 +1,7 @@
-import type { FramesDecodeClient } from "@/lib/rtc/frames/frames-decode-client";
+import type {
+  FramesDecodeClient,
+  FramesDecodeSlotHandlers,
+} from "@/lib/rtc/frames/frames-decode-client";
 import type { FramesDecoderFailure } from "@/lib/rtc/frames/frames-decoder";
 import {
   FramesReceiver,
@@ -84,6 +87,8 @@ export class FramesVideoIn {
   private readonly options: FramesVideoInOptions;
   private readonly slot: number;
   private workerTrack: MediaStreamTrack | null = null;
+  /** The codec worker writes into the page generator (Chrome): the page renderer's stats stay at 0. */
+  readonly workerWrites: boolean;
   private closed = false;
   /** Made once, for stats after every stream ended. */
   private closedStandIn: FramesReceiver | null = null;
@@ -114,7 +119,29 @@ export class FramesVideoIn {
     });
     if (this.renderer) resolveTrack(this.renderer.track);
     const renderer = this.renderer;
-    this.slot = client.open(renderer ? "page" : "generator", {
+    const common = {
+      onError: (why: FramesDecoderFailure | "render" | "worker") => this.failed(why),
+      onSyncReport: (report: FramesSyncReport) => {
+        this.lastSync = report;
+      },
+    };
+    // Chrome: the worker writes into the generator itself (#2640), so decoded
+    // frames do not cross the main thread. Else the page writes what it gets.
+    const writable = renderer?.takeWritable?.() ?? null;
+    const direct = writable ? client.openWritable(writable, common) : null;
+    if (writable && direct === null) renderer?.returnWritable?.();
+    this.workerWrites = direct !== null;
+    this.slot = direct ?? this.openSlot(renderer, resolveTrack, common);
+    this.addReceiver(options.rung ?? 0, options.idx);
+  }
+
+  private openSlot(
+    renderer: FramesRenderer | null,
+    resolveTrack: (track: MediaStreamTrack) => void,
+    common: Pick<FramesDecodeSlotHandlers, "onError" | "onSyncReport">,
+  ): number {
+    return this.options.client.open(renderer ? "page" : "generator", {
+      ...common,
       onFrame: renderer ? (frame) => renderer.write(frame) : undefined,
       onTrack: renderer
         ? undefined
@@ -126,12 +153,7 @@ export class FramesVideoIn {
             this.workerTrack = track;
             resolveTrack(track);
           },
-      onError: (why) => this.failed(why),
-      onSyncReport: (report) => {
-        this.lastSync = report;
-      },
     });
-    this.addReceiver(options.rung ?? 0, options.idx);
   }
 
   /** The receiver of the rung the decoder gets now (else of the first stream), for stats. */
@@ -208,7 +230,7 @@ export class FramesVideoIn {
    * watches it.
    */
   get progress(): number {
-    return this.renderer ? this.renderer.stats.written : this.handed;
+    return this.renderer && !this.workerWrites ? this.renderer.stats.written : this.handed;
   }
 
   /**
