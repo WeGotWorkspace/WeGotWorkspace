@@ -97,7 +97,10 @@ export const MEET_RELAY_DEV_KICK_IN_KEY = "wgw.dev.meetRelayKickIn";
 export function meetRelayDevKickIn(): number | null {
   if (!import.meta.env.DEV) return null;
   try {
-    const value = Number(globalThis.localStorage?.getItem(MEET_RELAY_DEV_KICK_IN_KEY) ?? "");
+    const raw = globalThis.localStorage?.getItem(MEET_RELAY_DEV_KICK_IN_KEY)?.trim();
+    // Unset or empty keeps the production kick-in: `Number("")` is 0 (#2833).
+    if (!raw) return null;
+    const value = Number(raw);
     return Number.isInteger(value) && value >= 0 && value < MEET_RELAY_TUNING.kickInViewers
       ? value
       : null;
