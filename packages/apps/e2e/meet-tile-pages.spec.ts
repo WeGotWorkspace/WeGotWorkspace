@@ -178,7 +178,8 @@ test("ten people page by the tile budget; off-page tiles get no video; a speaker
 }) => {
   test.setTimeout(480_000);
   const hints = await hintUsers(9);
-  const channelId = await teamChannel(`e2e-pages-${Date.now().toString(36)}`, [OWNER, ...hints]);
+  const team = `e2e-pages-${Date.now().toString(36)}`;
+  const channelId = await teamChannel(team, [OWNER, ...hints]);
   const tabs: CallTab[] = [];
   // Ten people must fit whatever the instance default is.
   await setRoomCap("12");
@@ -340,8 +341,17 @@ test("ten people page by the tile budget; off-page tiles get no video; a speaker
   } finally {
     await closeTabs(tabs);
     await setRoomCap("");
+    await removeTeam(team);
   }
 });
+
+/**
+ * Delete the test's Team, with its channels: every Team left behind adds
+ * channels that each of the ten tabs loads on the next run.
+ */
+async function removeTeam(team: string): Promise<void> {
+  await api(OWNER, "DELETE", `/admin/groups/${team}`).catch(() => undefined);
+}
 
 /**
  * Leave the call before closing: a tab closed mid-call keeps its member in
@@ -373,10 +383,8 @@ async function drawnFrames(page: Page, who: string): Promise<number | null> {
 test("with the relay tree on, an off-page sender costs no decode or draw", async ({ browser }) => {
   test.setTimeout(480_000);
   const hints = await hintUsers(9);
-  const channelId = await teamChannel(`e2e-pages-relay-${Date.now().toString(36)}`, [
-    OWNER,
-    ...hints,
-  ]);
+  const team = `e2e-pages-relay-${Date.now().toString(36)}`;
+  const channelId = await teamChannel(team, [OWNER, ...hints]);
   const tabs: CallTab[] = [];
   await setRoomCap("12");
   try {
@@ -452,5 +460,6 @@ test("with the relay tree on, an off-page sender costs no decode or draw", async
   } finally {
     await closeTabs(tabs);
     await setRoomCap("");
+    await removeTeam(team);
   }
 });
