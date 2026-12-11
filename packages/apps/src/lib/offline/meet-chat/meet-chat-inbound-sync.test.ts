@@ -181,7 +181,7 @@ describe("meet-chat REST inbound sync", () => {
     );
   });
 
-  it("hands over the channel list before any channel's history is read (#2804)", async () => {
+  it("hands over the channel list before any channel's history is read (#2824)", async () => {
     await writeMeetChatSyncToken(username, MEET_CHAT_CHANNELS_TOKEN_SCOPE, "ch-state-0");
     vi.mocked(listChatChannelChanges).mockResolvedValue({
       oldState: "ch-state-0",
