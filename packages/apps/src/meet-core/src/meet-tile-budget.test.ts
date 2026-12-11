@@ -19,6 +19,10 @@ const smooth: MeetTileBudgetSample = {
   shown: 4,
 };
 
+function twice(sample: Partial<MeetTileBudgetSample>): Partial<MeetTileBudgetSample>[] {
+  return [sample, sample];
+}
+
 function run(
   state: MeetTileBudgetState,
   samples: readonly Partial<MeetTileBudgetSample>[],
@@ -96,18 +100,26 @@ describe("judgeMeetTileSample", () => {
 describe("nextMeetTileBudget", () => {
   const settled = (budget: number) => startMeetTileBudget(budget, -T.settleMs);
 
-  it("goes down at once when the device falls behind, two tiles when it is far behind", () => {
-    expect(run(settled(6), [{ dropped: 60, shown: 6 }], 0).state.budget).toBe(5);
-    expect(run(settled(6), [{ lagMs: 500, shown: 6 }], 0).state.budget).toBe(4);
+  it("goes down when the device falls behind, two tiles when it is far behind", () => {
+    expect(run(settled(6), twice({ dropped: 60, shown: 6 }), 0).state.budget).toBe(5);
+    expect(run(settled(6), twice({ lagMs: 500, shown: 6 }), 0).state.budget).toBe(4);
+  });
+
+  it("waits for a second bad sample in a row: one stall is not a slow device", () => {
+    const one = run(settled(6), [{ lagMs: 500, shown: 6 }], 0);
+    expect(one.state.budget).toBe(6);
+    const recovered = run(one.state, [{ shown: 6 }, { lagMs: 500, shown: 6 }], one.now);
+    expect(recovered.state.budget).toBe(6);
+    expect(run(recovered.state, [{ dropped: 60, shown: 6 }], recovered.now).state.budget).toBe(5);
   });
 
   it("goes below what is on screen, not below the budget alone", () => {
-    expect(run(settled(9), [{ dropped: 60, shown: 4 }], 0).state.budget).toBe(3);
+    expect(run(settled(9), twice({ dropped: 60, shown: 4 }), 0).state.budget).toBe(3);
   });
 
   it("never goes below the minimum, and does not blame tiles when none are shown", () => {
-    expect(run(settled(T.min), [{ lagMs: 500, shown: 2 }], 0).state.budget).toBe(T.min);
-    expect(run(settled(6), [{ lagMs: 500, shown: 0 }], 0).state.budget).toBe(6);
+    expect(run(settled(T.min), twice({ lagMs: 500, shown: 2 }), 0).state.budget).toBe(T.min);
+    expect(run(settled(6), twice({ lagMs: 500, shown: 0 }), 0).state.budget).toBe(6);
   });
 
   it("does not judge samples while tiles settle after a change", () => {
@@ -143,7 +155,7 @@ describe("nextMeetTileBudget", () => {
     expect(up.state.budget).toBe(5);
     const settle = Array(Math.ceil(T.settleMs / T.sampleMs)).fill({ shown: 5 });
     const settledUp = run(up.state, settle, up.now);
-    const down = run(settledUp.state, [{ dropped: 60, shown: 5 }], settledUp.now);
+    const down = run(settledUp.state, twice({ dropped: 60, shown: 5 }), settledUp.now);
     expect(down.state.budget).toBe(4);
     expect(down.state.upWaitMs).toBe(T.upAfterMs * 2);
   });

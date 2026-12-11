@@ -6,7 +6,7 @@
  *
  * The budget starts from a cautious guess about the device, then follows the
  * call's own signals every few seconds. It goes down fast when the device
- * falls behind, and up one tile at a time after a long calm stretch with a
+ * falls behind (two bad samples in a row), and up one tile at a time after a long calm stretch with a
  * full page. A device that falls behind again right after a step up waits
  * twice as long before the next one, so it does not flip-flop.
  */
@@ -31,6 +31,11 @@ export const MEET_TILE_BUDGET_TUNING = {
   severeLagMs: 400,
   /** Page frames per second below which the device falls behind (a 30 Hz low-power screen stays above). */
   behindDrawnFps: 24,
+  /**
+   * Bad samples in a row before a step down: one stall (a join, a keyframe
+   * storm) is not a slow device, two in a row are.
+   */
+  behindSamples: 2,
   /**
    * After a change, tiles mount and links resume from a keyframe: samples in
    * this window are not judged.
@@ -136,6 +141,8 @@ export type MeetTileBudgetState = {
   upWaitMs: number;
   /** The direction of the last change. */
   last: "up" | "down" | null;
+  /** Bad samples in a row so far. */
+  behindRun: number;
 };
 
 export function startMeetTileBudget(budget: number, now: number): MeetTileBudgetState {
@@ -145,6 +152,7 @@ export function startMeetTileBudget(budget: number, now: number): MeetTileBudget
     calmSince: null,
     upWaitMs: MEET_TILE_BUDGET_TUNING.upAfterMs,
     last: null,
+    behindRun: 0,
   };
 }
 
@@ -155,29 +163,35 @@ export function nextMeetTileBudget(
   now: number,
 ): MeetTileBudgetState {
   const t = MEET_TILE_BUDGET_TUNING;
-  if (now - state.changedAt < t.settleMs) return { ...state, calmSince: null };
+  if (now - state.changedAt < t.settleMs) return { ...state, calmSince: null, behindRun: 0 };
   const verdict = judgeMeetTileSample(sample);
   if (verdict === "severe" || verdict === "behind") {
+    const behindRun = state.behindRun + 1;
     // Nothing on screen to take away: the slowdown is not the tiles'.
-    if (sample.shown <= 0) return { ...state, calmSince: null };
+    if (sample.shown <= 0 || behindRun < t.behindSamples) {
+      return { ...state, calmSince: null, behindRun };
+    }
     const step = verdict === "severe" ? 2 : 1;
     const budget = clampBudget(Math.min(state.budget, sample.shown) - step);
-    if (budget >= state.budget) return { ...state, calmSince: null };
+    if (budget >= state.budget) return { ...state, calmSince: null, behindRun };
     // Behind again right after a step up: wait longer before the next try.
     const upWaitMs =
       state.last === "up" ? Math.min(t.upAfterMaxMs, state.upWaitMs * 2) : state.upWaitMs;
-    return { budget, changedAt: now, calmSince: null, upWaitMs, last: "down" };
+    return { budget, changedAt: now, calmSince: null, upWaitMs, last: "down", behindRun: 0 };
   }
   if (verdict === "unknown") return state;
   // Only a full page shows whether one more tile would still run smoothly.
-  if (sample.shown < state.budget) return { ...state, calmSince: null };
+  if (sample.shown < state.budget) return { ...state, calmSince: null, behindRun: 0 };
   const calmSince = state.calmSince ?? now;
-  if (now - calmSince < state.upWaitMs || state.budget >= t.max) return { ...state, calmSince };
+  if (now - calmSince < state.upWaitMs || state.budget >= t.max) {
+    return { ...state, calmSince, behindRun: 0 };
+  }
   return {
     budget: state.budget + 1,
     changedAt: now,
     calmSince: null,
     upWaitMs: state.upWaitMs,
     last: "up",
+    behindRun: 0,
   };
 }

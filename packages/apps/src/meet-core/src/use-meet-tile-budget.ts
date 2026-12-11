@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { rtcDecodeHealth } from "@/lib/rtc/decode-health";
+import { meetTuningAllowed } from "@/meet-core/src/meet-visible-tiles";
 import {
   MEET_TILE_BUDGET_TUNING,
   initialMeetTileBudget,
@@ -8,6 +9,23 @@ import {
   startMeetTileBudget,
   type MeetTileBudgetSample,
 } from "@/meet-core/src/meet-tile-budget";
+
+/**
+ * Development and tuning builds keep the last samples on
+ * `window.__wgwMeetTileBudget`, so a real-device test can read why the budget
+ * moved.
+ */
+const TRACE_KEEP = 40;
+
+type TraceEntry = { at: number; sample: MeetTileBudgetSample; budget: number };
+
+function trace(entry: TraceEntry): void {
+  if (!meetTuningAllowed()) return;
+  const host = globalThis as { __wgwMeetTileBudget?: TraceEntry[] };
+  const list = (host.__wgwMeetTileBudget ??= []);
+  list.push(entry);
+  if (list.length > TRACE_KEEP) list.splice(0, list.length - TRACE_KEEP);
+}
 
 /** How long each sample watches the page's own frames (requestAnimationFrame). */
 const PROBE_MS = 1000;
@@ -117,7 +135,9 @@ export function useMeetTileBudget(options: {
         lagMs: page?.gap ?? null,
         shown: shownRef.current ?? 0,
       };
-      stateRef.current = nextMeetTileBudget(stateRef.current, next, Date.now());
+      const now = Date.now();
+      stateRef.current = nextMeetTileBudget(stateRef.current, next, now);
+      trace({ at: now, sample: next, budget: stateRef.current.budget });
       setBudget(stateRef.current.budget);
     };
     const id = window.setInterval(() => void sample(), MEET_TILE_BUDGET_TUNING.sampleMs);
