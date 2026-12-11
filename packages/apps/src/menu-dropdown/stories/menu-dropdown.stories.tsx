@@ -55,7 +55,7 @@ export const Default: Story = {
 
 /**
  * Menus are frosted floating chrome (suite norm), like toasts and the selection
- * bar: frost blur, floating radius, no border, frost shadow.
+ * bar: frost fill, floating radius, no border, frost shadow.
  */
 export const Frosted: Story = {
   tags: ["vitest-ci"],
