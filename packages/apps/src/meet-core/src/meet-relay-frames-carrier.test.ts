@@ -457,7 +457,6 @@ onBothPaths("MeetFramesCarrier sender and relay", () => {
     fake.emit("a", encoded(3, { layer: 1, ref: 1 }));
     const fromA = fake.sentOn("a", "b", "vkey")?.sent as ArrayBuffer[];
     const toC = fake.sentOn("b", "c", "vkey")?.sent as ArrayBuffer[];
-    // DEBUG
     expect(toC).toHaveLength(fromA.length);
     toC.forEach((piece, index) => {
       const original = new Uint8Array(fromA[index] as ArrayBuffer);

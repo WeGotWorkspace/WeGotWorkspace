@@ -183,7 +183,10 @@ export class MeetFramesRelayRungs {
       entry.seenFrames = report.frames;
       if (entry.inIdx === null) continue;
       const main = rung === FRAMES_RUNG_MAIN;
-      if (main && (this.mainSince === null || report.runSince > this.mainSince))
+      // Main's time was cleared (index reused, source link dropped): a new run starts here,
+      // also when the worker's run carried on over a pause under `rungIdleMs`.
+      if (main && entry.lastFrameAt === null) this.mainSince = report.lastAt;
+      else if (main && (this.mainSince === null || report.runSince > this.mainSince))
         this.mainSince = report.runSince;
       entry.lastFrameAt = report.lastAt;
       if (main) this.forwardMainToSmallKids(now);
