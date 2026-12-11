@@ -131,7 +131,11 @@ export class FramesGeneratorWriter {
 
   /**
    * Close the writable. Resolves once the close went through: every frame
-   * written before it reached the sink, so the generator may stop (#2822).
+   * written before it was handed to the sink. For a writable transferred from
+   * the page, that sink posts to the page over the stream's own port, so the
+   * frames were sent, not yet taken by the generator; the page's `closed`
+   * comes over another port, so this narrows the window but does not order the
+   * two strictly (#2822).
    */
   close(): Promise<void> {
     if (this.closed) return Promise.resolve();

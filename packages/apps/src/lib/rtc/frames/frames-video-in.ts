@@ -280,8 +280,11 @@ export class FramesVideoIn {
       clearTimeout(fallback);
       renderer.close();
     };
-    const fallback = setTimeout(finish, FRAMES_VIDEO_IN_CLOSE_WAIT_MS);
-    this.options.client.close(this.slot, finish);
+    const fallback = setTimeout(() => {
+      forget();
+      finish();
+    }, FRAMES_VIDEO_IN_CLOSE_WAIT_MS);
+    const forget = this.options.client.close(this.slot, finish);
   }
 
   private createRenderer(path: "generator-main" | "canvas"): FramesRenderer {

@@ -130,14 +130,20 @@ export class FramesDecodeClient {
    * writable (or the worker is gone): only then may the page stop a generator
    * the worker writes into. Stopped earlier, frames still on their way are
    * never closed, and on a phone they hold camera buffers (#2822).
+   *
+   * Returns a function that drops `onClosed` again, for a caller that gave up
+   * waiting: the worker's answer then finds nothing to call.
    */
-  close(id: number, onClosed?: () => void): void {
+  close(id: number, onClosed?: () => void): () => void {
     if (!this.slots.delete(id)) {
       onClosed?.();
-      return;
+      return () => {};
     }
     if (onClosed) this.closing.set(id, onClosed);
     this.worker.postMessage({ t: "close", id }, []);
+    return () => {
+      if (this.closing.get(id) === onClosed) this.closing.delete(id);
+    };
   }
 
   terminate(): void {
