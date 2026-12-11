@@ -78,8 +78,15 @@ export const MEET_FRAMES_CAMERA_STALL_MS = 5000;
 /** Fewer frames than this in one window (under 1 fps against a 15 fps cap) leave frames for the call. */
 export const MEET_FRAMES_CAMERA_MIN_FRAMES = 5;
 
-/** A slow tick this long after the last one means the page's timers paused: the window starts over. */
-const CAMERA_PAUSE_MS = 2500;
+/** The page's `visibilitychange`, where there is a document; a no-op elsewhere. */
+function listenPageVisibility(onChange: () => void): () => void {
+  const doc = (
+    globalThis as { document?: Pick<Document, "addEventListener" | "removeEventListener"> }
+  ).document;
+  if (!doc?.addEventListener) return () => {};
+  doc.addEventListener("visibilitychange", onChange);
+  return () => doc.removeEventListener("visibilitychange", onChange);
+}
 
 /** Every receiver decodes VP8 (`FRAMES_CODEC_TUNING.alwaysDecoded`): a cap not seen yet counts so. */
 const ALWAYS_DECODED: readonly FramesCodecId[] = [0];
@@ -132,8 +139,13 @@ export class MeetFramesOwnSender {
   private windowStartAt = 0;
   /** Frames the running encoder gave in the current window. */
   private windowFrames = 0;
-  /** The previous slow tick, to tell a paused page from a stalled camera. */
-  private lastWatchAt = 0;
+  /**
+   * The page was hidden or shown since the last tick: the window starts over. A
+   * hidden tab's timers and camera may pause, and Chrome freezes only hidden
+   * tabs, so a window across that says nothing about the camera.
+   */
+  private visibilityChanged = false;
+  private readonly unlistenVisibility: () => void;
 
   constructor(private readonly host: MeetFramesOwnSenderHost) {
     this.rungs = new MeetFramesOwnRungs({
@@ -143,6 +155,9 @@ export class MeetFramesOwnSender {
       newFan: host.newFan,
       requestKey: (rung) => this.encoder?.requestKey(rung),
       setSmall: (on) => this.setSmall(on),
+    });
+    this.unlistenVisibility = listenPageVisibility(() => {
+      this.visibilityChanged = true;
     });
   }
 
@@ -281,6 +296,7 @@ export class MeetFramesOwnSender {
 
   stop(): void {
     this.stopped = true;
+    this.unlistenVisibility();
     this.codec?.close();
     this.codec = null;
     this.shareCodec?.close();
@@ -435,18 +451,19 @@ export class MeetFramesOwnSender {
   /**
    * The camera watchdog (#2822): a live camera (not muted, not disabled) whose
    * encoder gave fewer than `MEET_FRAMES_CAMERA_MIN_FRAMES` frames in a window
-   * of `MEET_FRAMES_CAMERA_STALL_MS` leaves frames for this call, like an
-   * encode error; the tree takes the RTP carrier. A muted or disabled camera
-   * sends nothing on purpose, and a page whose timers paused has not given
-   * the camera its time: the window starts over.
+   * of at least `MEET_FRAMES_CAMERA_STALL_MS` leaves frames for this call, like
+   * an encode error; the tree takes the RTP carrier. A late tick judges the
+   * whole elapsed window: a busy phone whose ticks come late is the case this
+   * is for. A muted or disabled camera sends nothing on purpose, and a page
+   * that was hidden or shown may have paused: then the window starts over.
    */
   private watchCamera(now: number): void {
-    const previous = this.lastWatchAt;
-    this.lastWatchAt = now;
+    const visibilityChanged = this.visibilityChanged;
+    this.visibilityChanged = false;
     const track = this.track;
     if (!this.encoder || this.kind !== "camera" || !track) return;
     if (track.readyState === "ended") return;
-    if (track.muted || !track.enabled || (previous > 0 && now - previous > CAMERA_PAUSE_MS)) {
+    if (track.muted || !track.enabled || visibilityChanged) {
       this.restartWindow(now);
       return;
     }

@@ -627,6 +627,59 @@ onBothPaths("MeetFramesCarrier camera watchdog (#2822)", () => {
     warn.mockRestore();
   });
 
+  it("judges the whole window when the page's ticks come 4 s apart (a busy phone)", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { fake } = liveTree();
+    let seq = 0;
+    // One frame per late tick: well under 5 frames per 5 s, however late the ticks come.
+    for (let tick = 0; tick < 3; tick += 1) {
+      seq += 1;
+      fake.emit("a", encoded(seq, { key: seq === 1, layer: seq === 1 ? 0 : 2, ref: seq - 1 }));
+      fake.advance(4000);
+      fake.tickAll();
+    }
+    expect(fake.get("a").carrier.canSend()).toBe(false);
+    warn.mockRestore();
+  });
+
+  it("keeps frames for a healthy camera when the page's ticks come 4 s apart", () => {
+    const { fake } = liveTree();
+    let seq = 0;
+    for (let tick = 0; tick < 6; tick += 1) {
+      // 15 fps between two late ticks.
+      for (let frame = 0; frame < 60; frame += 1) {
+        seq += 1;
+        fake.emit("a", encoded(seq, { key: seq === 1, layer: seq === 1 ? 0 : 2, ref: seq - 1 }));
+      }
+      fake.advance(4000);
+      fake.tickAll();
+    }
+    expect(fake.get("a").encoders[0]?.stop).not.toHaveBeenCalled();
+    expect(fake.get("a").carrier.canSend()).toBe(true);
+  });
+
+  it("starts the window over when the page was hidden or shown", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const page = new EventTarget();
+    vi.stubGlobal("document", page);
+    try {
+      const { fake } = liveTree();
+      run(fake, 1000);
+      // Hidden for 30 s (timers and camera may pause), then shown again: no trip on return.
+      page.dispatchEvent(new Event("visibilitychange"));
+      fake.advance(30_000);
+      page.dispatchEvent(new Event("visibilitychange"));
+      fake.tickAll();
+      expect(fake.get("a").carrier.canSend()).toBe(true);
+      // Still no frames a full window after the page came back: now it trips.
+      run(fake, MEET_FRAMES_CAMERA_STALL_MS + 1000);
+      expect(fake.get("a").carrier.canSend()).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+      warn.mockRestore();
+    }
+  });
+
   it("keeps frames while the camera sends steadily", () => {
     const { fake } = liveTree();
     for (let seq = 1; seq <= 100; seq += 1) {
