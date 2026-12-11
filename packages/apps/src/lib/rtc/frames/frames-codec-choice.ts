@@ -49,7 +49,6 @@ export type FramesCodecContext = {
   held?: readonly FramesCodecId[];
 };
 
-/** Remembered encode cost (p90 ms per frame) per codec and size on this device. */
 /** The cost gate for debug stats: floor (the ladder length means RTP) and remembered cost per step. */
 export type FramesGateState = {
   floor: number;
@@ -57,6 +56,7 @@ export type FramesGateState = {
   steps: [FramesCodecId, number, number, number | null][];
 };
 
+/** Remembered encode cost (p90 ms per frame) per codec and size on this device. */
 export type FramesCostMemory = {
   /** Null when never measured, or measured too long ago to count. */
   get(step: FramesSendStep): number | null;

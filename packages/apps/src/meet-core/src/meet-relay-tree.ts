@@ -41,18 +41,6 @@ const FRAMES_TICK_MS = 50;
 type Cap = { ok: boolean; pc: RTCPeerConnection };
 
 /**
- * Relay tree runtime (#2562): one object per call, created only when the
- * admin switch is on. It runs three roles at
- * once: sender (plan, uplift, make before break), relay (`MeetRelayForward`)
- * and child (`MeetRelayChild`). Audio is never touched.
- *
- * With a frames carrier (the join result's `videoFrames`, #2634) a sender
- * that can encode plans in frames mode: only remotes with open frame
- * channels relay or are children, a relay costs the frame stream instead of
- * the uplift, relays get no uplift on RTP, and the plan tells them to copy
- * frames. A sender that cannot encode keeps the RTP carrier.
- */
-/**
  * The last plan's inputs as the dev stats beacon reports them. Per viewer:
  * [id, shows my camera, relay-cap (null: none), frame channels open,
  * link connected, direct cost in bps].
@@ -66,6 +54,18 @@ export type MeetRelayPlanInputSummary = {
   relays: number;
 };
 
+/**
+ * Relay tree runtime (#2562): one object per call, created only when the
+ * admin switch is on. It runs three roles at
+ * once: sender (plan, uplift, make before break), relay (`MeetRelayForward`)
+ * and child (`MeetRelayChild`). Audio is never touched.
+ *
+ * With a frames carrier (the join result's `videoFrames`, #2634) a sender
+ * that can encode plans in frames mode: only remotes with open frame
+ * channels relay or are children, a relay costs the frame stream instead of
+ * the uplift, relays get no uplift on RTP, and the plan tells them to copy
+ * frames. A sender that cannot encode keeps the RTP carrier.
+ */
 export class MeetRelayTree {
   readonly slots: MeetRelaySlots;
   readonly forward: MeetRelayForward;

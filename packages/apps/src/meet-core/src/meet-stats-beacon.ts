@@ -284,10 +284,6 @@ export function trimFramesState(state: unknown): unknown {
   };
 }
 
-/**
- * Start the beacon. Returns a stop function. `post` and the timers are
- * injectable for the unit test; the browser defaults are used otherwise.
- */
 /** The plan inputs with each viewer id replaced by its display name. */
 export function namedPlan(
   plan: { viewers?: Array<[string, ...unknown[]]> } | null,
@@ -300,6 +296,10 @@ export function namedPlan(
   };
 }
 
+/**
+ * Start the beacon. Returns a stop function. `post` and the timers are
+ * injectable for the unit test; the browser defaults are used otherwise.
+ */
 export function startMeetStatsBeacon(
   source: MeetStatsSource,
   target: MeetStatsTarget,

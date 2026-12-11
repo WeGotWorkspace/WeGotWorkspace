@@ -141,12 +141,12 @@ export class MeetFramesOwnSender {
     this.receiversChanged();
   }
 
+  private lastStop: MeetFramesSending["lastStop"] = null;
+
   /**
    * This tab can send its own stream (camera, or the share while one is
    * live) as frames now: it encodes, and that stream's codec choice says frames.
    */
-  private lastStop: MeetFramesSending["lastStop"] = null;
-
   canSend(): boolean {
     this.syncSource();
     const codec = this.activeCodec();
