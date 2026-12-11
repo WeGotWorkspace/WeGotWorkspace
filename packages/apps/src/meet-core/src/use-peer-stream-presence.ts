@@ -2,10 +2,12 @@ import { useCallback, useEffect, useState } from "react";
 
 /** Subscribe to remote MediaStream track mute/ended so peer tiles match camera + mic reality. */
 export function usePeerStreamPresence(stream: MediaStream | null) {
-  const [, bump] = useState(0);
+  // The tracks' state as a string: setting an equal string re-renders nothing,
+  // so the poll below costs a render only when camera or mic really changed.
+  const [, setSignature] = useState(() => peerStreamPresenceSignature(stream));
   const onChange = useCallback(() => {
-    bump((n) => n + 1);
-  }, []);
+    setSignature(peerStreamPresenceSignature(stream));
+  }, [stream]);
 
   useEffect(() => {
     if (!stream) return;
@@ -46,14 +48,27 @@ export function usePeerStreamPresence(stream: MediaStream | null) {
 
   usePollStreamTrackSignals(stream, onChange);
 
+  return peerStreamPresence(stream);
+}
+
+/** Whether the stream's first video track renders and its first audio track is live. */
+export function peerStreamPresence(stream: MediaStream | null): {
+  cameraRendering: boolean;
+  micLive: boolean;
+} {
   const videoTrack = stream?.getVideoTracks()[0] ?? null;
   const audioTrack = stream?.getAudioTracks()[0] ?? null;
-
   const cameraRendering = !!videoTrack && videoTrack.readyState === "live" && videoTrack.enabled;
-
   const micLive = !!audioTrack && audioTrack.readyState === "live" && !audioTrack.muted;
-
   return { cameraRendering, micLive };
+}
+
+/** Changes exactly when `peerStreamPresence` or the tracks it reads change. */
+export function peerStreamPresenceSignature(stream: MediaStream | null): string {
+  const { cameraRendering, micLive } = peerStreamPresence(stream);
+  const video = stream?.getVideoTracks()[0]?.id ?? "";
+  const audio = stream?.getAudioTracks()[0]?.id ?? "";
+  return `${video}:${Number(cameraRendering)}|${audio}:${Number(micLive)}`;
 }
 
 function usePollStreamTrackSignals(stream: MediaStream | null, bump: () => void) {

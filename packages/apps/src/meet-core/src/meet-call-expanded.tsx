@@ -1,4 +1,4 @@
-import { type CSSProperties, type ReactNode, useCallback, useState } from "react";
+import { type CSSProperties, type ReactNode, useCallback, useRef, useState } from "react";
 import { MessageSquare } from "lucide-react";
 import { IconButton } from "@/button/src/button";
 import { meetCallBarMeta } from "@/meet-core/src/meet-call-bar";
@@ -105,6 +105,7 @@ export function MeetCallExpanded({
   const remotes = room.controller.peers;
   const sharing = room.controller.screenOn;
   const waitingForAdmission = room.controller.waitingForAdmission;
+  const speechSamplesRef = useRef<Readonly<Record<string, number>>>({});
   const levels = useMeetSpeechLevels(
     [
       {
@@ -120,7 +121,7 @@ export function MeetCallExpanded({
     ],
     monitorSpeech && !waitingForAdmission,
     // Tiles and the visible-tiles choice only need "speaking or not".
-    { threshold: MEET_MINI_PLAYER_SPEECH_ON },
+    { threshold: MEET_MINI_PLAYER_SPEECH_ON, samplesRef: speechSamplesRef },
   );
   // Knocker-side wait state replaces the grid. Members admit from the lobby
   // banner; guests never moderate knocks.
@@ -147,6 +148,7 @@ export function MeetCallExpanded({
   const visibleIds = useMeetVisibleTiles({
     remoteIds,
     levels,
+    levelsRef: speechSamplesRef,
     mandatory: [pinnedPeer?.id, presenter?.id].filter(
       (id): id is string => id != null && id !== self.id,
     ),

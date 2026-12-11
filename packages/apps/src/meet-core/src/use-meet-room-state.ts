@@ -60,15 +60,11 @@ export function useMeetRoomState({
     startedAt,
     participants: peers,
     chatMessages,
-    elapsedSeconds,
     waitingForAdmission,
     knockers,
     endedMessage,
     remoteCallActive,
   } = snapshot;
-
-  // No per-second tick here: a new snapshot every second re-rendered the whole Meet app
-  // (sidebar included). The timer ticks in the component that shows it (useMeetElapsedLabel).
 
   const callLink = useMemo(() => {
     if (!roomCode) return "";
@@ -121,8 +117,6 @@ export function useMeetRoomState({
     setPeers: store.setPeers,
     chatMessages,
     setChatMessages: store.setChatMessages,
-    elapsedSeconds,
-    setElapsedSeconds: store.setElapsedSeconds,
     waitingForAdmission,
     setWaitingForAdmission: store.setWaitingForAdmission,
     knockers,

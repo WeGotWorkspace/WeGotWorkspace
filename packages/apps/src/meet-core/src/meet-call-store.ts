@@ -26,7 +26,6 @@ export type MeetCallSnapshot = {
   videoOn: boolean;
   screenOn: boolean;
   startedAt: number | null;
-  elapsedSeconds: number;
   participants: MeetRemotePeer[];
   chatMessages: MeetChatLine[];
   waitingForAdmission: boolean;
@@ -78,7 +77,6 @@ function createInitialSnapshot(): MeetCallSnapshot {
     videoOn: true,
     screenOn: false,
     startedAt: null,
-    elapsedSeconds: 0,
     participants: [],
     chatMessages: [],
     waitingForAdmission: false,
@@ -274,10 +272,6 @@ export class MeetCallStore {
 
   setStartedAt = (value: Updater<number | null>): void => {
     this.set("startedAt", value);
-  };
-
-  setElapsedSeconds = (value: Updater<number>): void => {
-    this.set("elapsedSeconds", value);
   };
 
   setPeers = (value: Updater<MeetRemotePeer[]>): void => {
