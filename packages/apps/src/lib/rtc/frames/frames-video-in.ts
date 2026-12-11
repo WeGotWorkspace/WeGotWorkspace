@@ -92,6 +92,9 @@ export type FramesVideoInPath = Pick<
   readonly receiver?: FramesReceiver;
 };
 
+/** How long a closed stream waits for the worker's `closed` before it stops the generator anyway. */
+export const FRAMES_VIDEO_IN_CLOSE_WAIT_MS = 1000;
+
 export class FramesVideoIn {
   /** Resolves once the track exists: at once on the page paths, after the worker answers on Safari. */
   readonly track: Promise<MediaStreamTrack>;
@@ -259,9 +262,28 @@ export class FramesVideoIn {
     this.closed = true;
     rtcDecodeHealth.forget(this);
     this.path.close();
-    this.options.client.close(this.slot);
-    this.renderer?.close();
-    this.workerTrack?.stop();
+    const renderer = this.renderer;
+    const wait = this.workerWrites && renderer;
+    // The worker writes into this generator (#2805): stop it only once the
+    // worker closed its writable. Frames still on their way to a stopped
+    // generator are never closed; on a phone they hold the camera's buffers
+    // until garbage collection, and the camera stalls (#2822).
+    let done = false;
+    const finish = (): void => {
+      if (done) return;
+      done = true;
+      clearTimeout(fallback);
+      renderer?.close();
+      this.workerTrack?.stop();
+    };
+    const fallback = wait
+      ? setTimeout(() => {
+          forget();
+          finish();
+        }, FRAMES_VIDEO_IN_CLOSE_WAIT_MS)
+      : undefined;
+    const forget = this.options.client.close(this.slot, wait ? finish : undefined);
+    if (!wait) finish();
   }
 
   private createRenderer(path: "generator-main" | "canvas"): FramesRenderer {
