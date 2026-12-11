@@ -280,6 +280,14 @@ const ALLOWED = {
     "local-ui",
     "no network: audio level sampling",
   ],
+  "meet-core/src/use-meet-tile-budget.ts::setInterval": [
+    "local-ui",
+    "no network: judges the tile budget every 4 s from stats the call already read (#2815)",
+  ],
+  "meet-core/src/use-meet-call-pages.ts::setInterval": [
+    "local-ui",
+    "no network: while the grid has pages, moves the speaker onto the current page on each 100 ms level sample",
+  ],
   "meet-core/src/use-meet-visible-tiles.ts::setInterval": [
     "local-ui",
     "no network: re-ranks visible tiles while the grid overflows, and runs the speech clock on each 100 ms level sample",

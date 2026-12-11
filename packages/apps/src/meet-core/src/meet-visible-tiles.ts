@@ -95,6 +95,18 @@ export function meetVisibleTileLimit(deviceClass: MeetDeviceClass): number {
 }
 
 /**
+ * Remote tiles per page of the grid (#2815): what fits the stage, and no more
+ * than this device can play smoothly (its tile budget). The tuning override
+ * replaces both.
+ */
+export function meetTilesPerPage(deviceClass: MeetDeviceClass, budget: number): number {
+  return (
+    meetVisibleTilesOverride() ??
+    Math.max(1, Math.min(MEET_VISIBLE_TILES_TUNING.limits[deviceClass], budget))
+  );
+}
+
+/**
  * Everyone gets video when hiding would leave exactly one person out: a
  * "+1 audio only" tile saves one video and costs a tile, so it is never shown.
  * At the limit plus one, everyone fits; from the limit plus two, the extra

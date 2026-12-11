@@ -1,18 +1,20 @@
-import { type CSSProperties, type ReactNode, useCallback, useRef, useState } from "react";
+import { type ReactNode, useCallback, useRef, useState } from "react";
 import { MessageSquare } from "lucide-react";
 import { IconButton } from "@/button/src/button";
 import { meetCallBarMeta } from "@/meet-core/src/meet-call-bar";
 import { MeetCallKnockQueue, MeetCallKnockWaiting } from "@/meet-core/src/meet-call-knock";
 import { defaultMeetCallChatOpen } from "@/meet-core/src/meet-call-chat-panel";
 import {
-  meetCallGridColumns,
   meetCallPeerMicOn,
   meetCallPeerScreenSharing,
   type MeetCallSpotlightPeer,
 } from "@/meet-core/src/meet-call-spotlight";
 import { MEET_MINI_PLAYER_SPEECH_ON } from "@/meet-core/src/meet-mini-player-subject";
 import { useMeetSpeechLevels } from "@/meet-core/src/use-meet-speech-levels";
-import { meetEveryoneFits, meetVisibleTileLimit } from "@/meet-core/src/meet-visible-tiles";
+import { meetEveryoneFits, meetTilesPerPage } from "@/meet-core/src/meet-visible-tiles";
+import { MeetCallPagedGrid } from "@/meet-core/src/meet-call-paged-grid";
+import { useMeetCallPages } from "@/meet-core/src/use-meet-call-pages";
+import { useMeetTileBudget } from "@/meet-core/src/use-meet-tile-budget";
 import type { MeetCallStageRoomProps } from "@/meet-core/src/meet-call-stage";
 import { MeetCallToolbar } from "@/meet-core/src/meet-call-toolbar";
 import { meetDeviceIdForOption } from "@/meet-core/src/meet-device-utils";
@@ -110,9 +112,26 @@ export function MeetCallExpanded({
   // The body only mounts once admitted, so measure it through a callback ref.
   const [body, setBody] = useState<HTMLDivElement | null>(null);
   const deviceClass = useMeetStageDeviceClass(body);
+  // Remote video tiles on screen, for the tile budget's next sample.
+  const shownTilesRef = useRef(0);
+  const budget = useMeetTileBudget({
+    active: reportViews && !waitingForAdmission,
+    root: body,
+    shownRef: shownTilesRef,
+  });
+  const perPage = meetTilesPerPage(deviceClass, budget);
+  const remoteIds = remotes.map((peer) => peer.id);
+  const peers = [self, ...remotes];
+  const pinnedPeer = pinnedId ? (peers.find((peer) => peer.id === pinnedId) ?? null) : null;
+  // A remote screen share takes the featured area for every viewer, pinned or
+  // not. The local share wins over a remote one; a pin takes the area once
+  // no one shares.
+  const presenter = sharing ? null : (remotes.find(meetCallPeerScreenSharing) ?? null);
+  const featuredPeer = sharing ? null : (presenter ?? pinnedPeer);
+  const showFilmstrip = sharing || featuredPeer != null;
   // A speaking flip only re-renders the stage while the audio-only list (which
   // sorts by speech) is shown; otherwise it is written into the tiles' DOM.
-  const publishSpeech = !meetEveryoneFits(remotes.length, meetVisibleTileLimit(deviceClass));
+  const publishSpeech = showFilmstrip && !meetEveryoneFits(remotes.length, perPage);
   const stageRef = useRef<HTMLDivElement | null>(null);
   const showSpeaking = useCallback((next: Readonly<Record<string, number>>) => {
     for (const tile of stageRef.current?.querySelectorAll<HTMLElement>("[data-speech-id]") ?? []) {
@@ -150,30 +169,34 @@ export function MeetCallExpanded({
     void room.controller.leave();
     // Both paths reset the same session state; the double leave is idempotent.
   }, [onLeave, room.controller]);
-  const remoteIds = remotes.map((peer) => peer.id);
-  const peers = [self, ...remotes];
-  const pinnedPeer = pinnedId ? (peers.find((peer) => peer.id === pinnedId) ?? null) : null;
-  // A remote screen share takes the featured area for every viewer, pinned or
-  // not. The local share wins over a remote one; a pin takes the area once
-  // no one shares.
-  const presenter = sharing ? null : (remotes.find(meetCallPeerScreenSharing) ?? null);
-  const featuredPeer = sharing ? null : (presenter ?? pinnedPeer);
-  const showFilmstrip = sharing || featuredPeer != null;
-  // Only a limited number of remote people get video on this device; the
-  // pinned person and the presenter always do. Everyone else is audio only.
+  // The grid shows everyone, in pages of at most `perPage` people (#2815);
+  // the speaker and the pinned person stay on the page the user looks at.
+  const grid = useMeetCallPages({
+    remoteIds: showFilmstrip ? [] : remoteIds,
+    perPage,
+    pinnedId: pinnedPeer && pinnedPeer.id !== self.id ? pinnedPeer.id : null,
+    levelsRef: speechSamplesRef,
+  });
+  // Beside a share or a pin, only a limited number of remote people get video
+  // in the filmstrip; the pinned person and the presenter always do. Everyone
+  // else is audio only.
   const visibleIds = useMeetVisibleTiles({
-    remoteIds,
+    remoteIds: showFilmstrip ? remoteIds : [],
     levels,
     levelsRef: speechSamplesRef,
     mandatory: [pinnedPeer?.id, presenter?.id].filter(
       (id): id is string => id != null && id !== self.id,
     ),
     deviceClass,
+    budget,
   });
   const visibleSet = new Set(visibleIds);
-  const shownRemotes = remotes.filter((peer) => visibleSet.has(peer.id));
-  const audioOnlyRemotes = remotes.filter((peer) => !visibleSet.has(peer.id));
-  const renderPeerTile = (peer: (typeof peers)[number], featured = false) => {
+  const shownRemotes = showFilmstrip ? remotes.filter((peer) => visibleSet.has(peer.id)) : [];
+  const audioOnlyRemotes = showFilmstrip ? remotes.filter((peer) => !visibleSet.has(peer.id)) : [];
+  shownTilesRef.current = showFilmstrip
+    ? shownRemotes.length + (featuredPeer && featuredPeer.id !== self.id ? 1 : 0)
+    : (grid.pages[grid.current]?.length ?? 0);
+  const renderPeerTile = (peer: (typeof peers)[number], featured = false, offPage = false) => {
     const isSelf = peer.id === self.id;
     // The featured person is mounted in the featured area and again in the
     // filmstrip. Only the featured copy mounts the media element and plays
@@ -195,6 +218,7 @@ export function MeetCallExpanded({
         omitPlayback={filmstripCopy}
         remoteId={isSelf || !reportViews ? undefined : peer.id}
         featured={featured}
+        offPage={offPage}
         spotlight={!showFilmstrip && peers.length === 1}
         speaking={(speechSamplesRef.current[peer.id] ?? 0) >= MEET_MINI_PLAYER_SPEECH_ON}
         pinned={peer.id === pinnedPeer?.id}
@@ -249,7 +273,6 @@ export function MeetCallExpanded({
       []
     ),
   );
-  const gridColumns = meetCallGridColumns(peerTiles.length);
   const title = channelTitle ? meetLabels.meetInChannel(channelTitle) : meetLabels.productName;
 
   return (
@@ -300,7 +323,13 @@ export function MeetCallExpanded({
             />
           </div>
         ) : (
-          <div ref={setBody} className="meet-call-stage__body" data-device={deviceClass}>
+          <div
+            ref={setBody}
+            className="meet-call-stage__body"
+            data-device={deviceClass}
+            data-tile-budget={budget}
+            data-tiles-per-page={perPage}
+          >
             {audioOnlySinks}
             {showFilmstrip ? (
               <div
@@ -327,14 +356,16 @@ export function MeetCallExpanded({
                 <ul className="meet-call-stage__share-peers">{peerTiles}</ul>
               </div>
             ) : (
-              <ul
-                className="meet-call-stage__grid"
-                data-count={peerTiles.length}
-                data-columns={gridColumns}
-                style={{ "--meet-call-grid-columns": gridColumns } as CSSProperties}
-              >
-                {peerTiles}
-              </ul>
+              <MeetCallPagedGrid
+                pages={grid.pages}
+                current={grid.current}
+                onCurrentChange={grid.setCurrent}
+                self={renderPeerTile(self)}
+                renderTile={(id, offPage) => {
+                  const peer = remotes.find((remote) => remote.id === id);
+                  return peer ? renderPeerTile(peer, false, offPage) : null;
+                }}
+              />
             )}
           </div>
         )}

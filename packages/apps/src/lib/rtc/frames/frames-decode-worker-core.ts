@@ -197,7 +197,8 @@ export class FramesDecodeWorkerCore {
     stream.sync.release(now);
     if (now - stream.reportedAt >= FRAMES_SYNC_TUNING.reportIntervalMs) {
       stream.reportedAt = now;
-      this.deps.post({ t: "sync-report", id, report: stream.sync.report(now) }, []);
+      const report = { ...stream.sync.report(now), queue: stream.decoder.queueSize };
+      this.deps.post({ t: "sync-report", id, report }, []);
     }
     if (stream.timer !== null) this.clock.clearTimeout(stream.timer);
     stream.timer = null;

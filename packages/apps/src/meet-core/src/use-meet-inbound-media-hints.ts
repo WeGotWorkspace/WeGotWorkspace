@@ -5,6 +5,7 @@ import {
   type PeerInboundSample,
 } from "@/meet-core/src/meet-inbound-media-hints";
 import { readInboundMediaTotals } from "@/meet-core/src/meet-inbound-media-stats";
+import { rtcDecodeHealth } from "@/lib/rtc/decode-health";
 import type { useMeetRtc } from "@/meet-core/src/use-meet-rtc";
 
 type MeetRtc = ReturnType<typeof useMeetRtc>;
@@ -51,10 +52,16 @@ export function useMeetInboundMediaHints({
           if (!pc || pc.connectionState !== "connected") {
             peerInboundSampleRef.current.delete(id);
             peerMediaHintRef.current.delete(id);
+            rtcDecodeHealth.forget(id);
             return;
           }
           try {
             const totals = await readInboundMediaTotals(pc);
+            // The tile budget (#2815) reads the same report: no stats read of its own.
+            rtcDecodeHealth.note(id, {
+              decoded: totals.videoFramesDecoded,
+              dropped: totals.videoFramesDropped,
+            });
             const result = advancePeerInboundSample(
               peerInboundSampleRef.current.get(id),
               totals,

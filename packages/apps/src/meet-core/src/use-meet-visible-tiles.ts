@@ -8,7 +8,7 @@ import {
   meetDeviceClassForWidth,
   meetEveryoneFits,
   meetTuningAllowed,
-  meetVisibleTileLimit,
+  meetTilesPerPage,
   meetVisibleTilesOverride,
   nextMeetSpeechTurn,
   selectMeetVisibleTiles,
@@ -85,9 +85,11 @@ export function useMeetVisibleTiles(options: {
   mandatory: readonly string[];
   /** A featured remote (pin or share) is one of them, so it takes one slot. */
   deviceClass: MeetDeviceClass;
+  /** This device's tile budget (#2815); absent: only the stage size limits. */
+  budget?: number;
 }): string[] {
   const { remoteIds, levels, levelsRef, mandatory, deviceClass } = options;
-  const limit = meetVisibleTileLimit(deviceClass);
+  const limit = meetTilesPerPage(deviceClass, options.budget ?? Number.POSITIVE_INFINITY);
   const speechRef = useRef<Record<string, MeetSpeechTurn>>({});
   const shownSinceRef = useRef<Record<string, number>>({});
   const visibleRef = useRef<string[]>([]);

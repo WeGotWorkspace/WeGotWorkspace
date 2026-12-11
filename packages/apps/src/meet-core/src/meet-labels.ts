@@ -88,6 +88,8 @@ export const meetLabels = {
   knockWaitTitle: (channel: string) => `Asking to join ${channel}`,
   knockWaitHint: "Waiting to be let in…",
   knockCallNotActive: "No one is in this call yet to let you in. Try again when the call is live.",
+  gridPages: "Pages of people in the call",
+  gridPage: (page: number, total: number) => `Page ${page} of ${total}`,
   pinParticipant: (name: string) => `Pin ${name}`,
   unpinParticipant: (name: string) => `Unpin ${name}`,
   mutePeer: (name: string) => `Mute ${name}`,
