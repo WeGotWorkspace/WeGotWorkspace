@@ -368,7 +368,10 @@ test("with the relay tree on, an off-page sender costs no decode or draw", async
     }
     const [viewer, ...others] = tabs as [CallTab, ...CallTab[]];
     const name = (tab: CallTab) => `Hint ${hints.indexOf(tab.user) + 1}`;
-    await startCall(tabs);
+    await startCall(tabs).catch(async (error: unknown) => {
+      await shot(viewer.page, "relay-tree-start-failed");
+      throw error;
+    });
     for (const tab of others) await tab.page.setViewportSize(OTHER);
     await expect
       .poll(

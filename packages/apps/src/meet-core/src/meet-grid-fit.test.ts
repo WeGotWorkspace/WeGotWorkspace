@@ -10,13 +10,23 @@ describe("meetGridColumnsFor", () => {
     expect(meetGridColumnsFor(9, portrait).fits).toBe(false);
   });
 
-  it("gives a short landscape stage one more column to keep a row on screen", () => {
+  it("picks the columns that give the largest tile on a short landscape stage", () => {
     const landscape = { width: 780, height: 260 };
-    // Five tiles: three across would need two 152 px rows (316 px); four across fit.
-    expect(meetGridColumnsFor(5, landscape)).toEqual({ columns: 4, fits: true });
+    // Five tiles: three across, two rows capped at 124 px (198 px wide), beats
+    // four across (186 px) and five in one row (146 px).
+    expect(meetGridColumnsFor(5, landscape)).toEqual({ columns: 3, fits: true });
+    // Three tiles on a stage one row tall: all in that row.
+    expect(meetGridColumnsFor(3, { width: 796, height: 170 })).toEqual({
+      columns: 3,
+      fits: true,
+    });
   });
 
-  it("keeps the count-based columns where they fit", () => {
+  it("gives four people two columns on a laptop stage, not one long row", () => {
+    expect(meetGridColumnsFor(4, { width: 1392, height: 780 }).columns).toBe(2);
+  });
+
+  it("gives ten people four columns on a laptop stage", () => {
     expect(meetGridColumnsFor(10, { width: 1100, height: 640 })).toEqual({
       columns: 4,
       fits: true,
@@ -29,8 +39,8 @@ describe("meetRemoteTilesThatFit", () => {
     expect(meetRemoteTilesThatFit({ width: 358, height: 600 })).toBe(7);
     // Eight tiles at 186 px across, two rows.
     expect(meetRemoteTilesThatFit({ width: 780, height: 260 })).toBe(7);
-    // A shorter landscape stage: one row.
-    expect(meetRemoteTilesThatFit({ width: 780, height: 170 })).toBe(2);
+    // A shorter landscape stage: one row of four.
+    expect(meetRemoteTilesThatFit({ width: 780, height: 170 })).toBe(3);
   });
 
   it("never packs tiles narrower than the minimum", () => {

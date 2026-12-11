@@ -155,7 +155,12 @@ export function MeetCallPagedGrid({
               data-columns={columns}
               data-page={page}
               aria-label={meetLabels.gridPage(page + 1, pages.length)}
-              style={{ "--meet-call-grid-columns": columns } as CSSProperties}
+              style={
+                {
+                  "--meet-call-grid-columns": columns,
+                  "--meet-call-grid-rows": Math.ceil(count / columns),
+                } as CSSProperties
+              }
             >
               {page === 0 ? (
                 <li key="self" className="meet-call-stage__grid-item">

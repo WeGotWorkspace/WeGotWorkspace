@@ -26,6 +26,22 @@
   width: 100%;
   scroll-snap-align: start;
   scroll-snap-stop: always;
+  container-type: size;
+}
+
+/* A page never runs off the bottom: a 16:10 tile is no wider than its row
+   allows (`meetGridColumnsFor` picks the columns by the same rule). */
+.meet-call-pages__page > .meet-call-stage__grid-item {
+  max-width: calc(
+    (100cqh - 0.75rem * (var(--meet-call-grid-rows, 1) - 1)) / var(--meet-call-grid-rows, 1) * 1.6
+  );
+}
+
+/* The portrait grid fills rows in two columns instead (`meet-workspace.css`). */
+@container meet-call-expanded (max-width: 40rem) {
+  .meet-call-pages__page > .meet-call-stage__grid-item {
+    max-width: none;
+  }
 }
 
 .meet-call-pages__dots {

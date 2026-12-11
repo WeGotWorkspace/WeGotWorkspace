@@ -1,11 +1,8 @@
-import { meetCallGridColumns } from "@/meet-core/src/meet-call-spotlight";
-
 /**
  * How many tiles a grid page holds without scrolling inside the page (#2815),
  * from the stage's own size. Matches `meet-workspace.css`: a narrow stage
  * (portrait phone) is two columns of rows at least 8.5rem tall; a wider stage
- * lays tiles out at 16:10 in the column count of `meetCallGridColumns`, and a
- * short wide stage (landscape phone) may take one more column to fit a row.
+ * lays tiles out at 16:10, in the columns that give the largest tile.
  */
 export const MEET_GRID_FIT = {
   /** Gap between tiles (CSS px), `.meet-call-stage__grid` gap. */
@@ -29,30 +26,42 @@ function rowsFit(rows: number, rowPx: number, height: number): boolean {
 }
 
 /**
- * Columns for a page of `tiles` tiles, and whether they fit the stage
- * without scrolling inside the page.
+ * The widest tile `columns` columns give on this stage: the column width,
+ * capped so that every row fits the stage height at 16:10 (CSS caps a tile
+ * on a page the same way, `meet-call-pages.css`).
+ */
+function tileWidthFor(tiles: number, columns: number, size: MeetStageSize): number {
+  const { gapPx, tileAspect } = MEET_GRID_FIT;
+  const rows = Math.ceil(tiles / columns);
+  const byWidth = (size.width - gapPx * (columns - 1)) / columns;
+  const byHeight = (size.height - gapPx * (rows - 1)) / rows / tileAspect;
+  return Math.min(byWidth, byHeight);
+}
+
+/**
+ * Columns for a page of `tiles` tiles, and whether its tiles stay at least
+ * the minimum width without scrolling inside the page. A portrait stage is
+ * two columns; a wider stage takes the column count that gives the largest
+ * tile, so a short landscape stage gets more columns and a page never runs
+ * off the bottom.
  */
 export function meetGridColumnsFor(
   tiles: number,
   size: MeetStageSize,
 ): { columns: number; fits: boolean } {
-  const { gapPx, narrowMaxPx, narrowRowPx, tileAspect, minTileWidthPx } = MEET_GRID_FIT;
+  const { narrowMaxPx, narrowRowPx, minTileWidthPx } = MEET_GRID_FIT;
   if (tiles <= 1) return { columns: 1, fits: true };
   if (size.width < narrowMaxPx) {
     // Two people stack in one column; more go two across (portrait).
     const columns = tiles === 2 ? 1 : 2;
     return { columns, fits: rowsFit(Math.ceil(tiles / columns), narrowRowPx, size.height) };
   }
-  const base = meetCallGridColumns(tiles);
-  // Landscape may take one more column to keep the page on screen.
-  for (let columns = base; columns <= Math.min(tiles, base + 1); columns += 1) {
-    const tileWidth = (size.width - gapPx * (columns - 1)) / columns;
-    if (tileWidth < minTileWidthPx) break;
-    if (rowsFit(Math.ceil(tiles / columns), tileWidth * tileAspect, size.height)) {
-      return { columns, fits: true };
-    }
+  let best = { columns: 1, width: tileWidthFor(tiles, 1, size) };
+  for (let columns = 2; columns <= tiles; columns += 1) {
+    const width = tileWidthFor(tiles, columns, size);
+    if (width > best.width) best = { columns, width };
   }
-  return { columns: base, fits: false };
+  return { columns: best.columns, fits: best.width >= minTileWidthPx };
 }
 
 /**
