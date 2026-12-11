@@ -203,4 +203,61 @@ test.describe("meet chat history on a fresh device", () => {
       await context.close();
     }
   });
+
+  test("the opened channel's history comes first, in the foreground, while others wait", async ({
+    browser,
+  }) => {
+    const run = `first${Date.now().toString(36)}`;
+    const channelA = await sharedChannel(`${run}a`, 5);
+    const channelB = await sharedChannel(`${run}b`, 5);
+    const target = await sharedChannel(run, 5);
+    const context = await openUser(browser, TEAMMATE);
+    try {
+      // The REST path alone: the live JMAP message round would fill the cache.
+      await context.route("**/api/v1/jmap", async (route) => {
+        if (route.request().postData()?.includes('"ChatMessage/')) {
+          await route.fulfill({ status: 503, body: "busy" });
+          return;
+        }
+        await route.continue();
+      });
+      const held: (() => Promise<void>)[] = [];
+      let release = false;
+      const targetTraffic: (string | undefined)[] = [];
+      await context.route("**/api/v1/chat/messages/changes*", async (route) => {
+        const request = route.request();
+        const channel = new URL(request.url()).searchParams.get("channelId");
+        if (channel === target) {
+          targetTraffic.push(request.headers()["x-wgw-traffic"]);
+          await route.continue();
+          return;
+        }
+        if (release) {
+          await route.continue();
+          return;
+        }
+        held.push(() => route.continue());
+      });
+      const tab = await openChannel(context, target);
+      await expect(tab.getByText(`${run} m4`, { exact: true }).first()).toBeVisible({
+        timeout: 30_000,
+      });
+      await expect
+        .poll(() => missingIds(tab, target), { timeout: CATCH_UP_BOUND_MS, intervals: [500] })
+        .toEqual([]);
+      expect(held.length, "the other channels' reads are still held").toBeGreaterThan(0);
+      expect(targetTraffic, "the opened channel's read is a foreground read").toContain(
+        "foreground",
+      );
+      release = true;
+      await Promise.all(held.splice(0).map((go) => go()));
+      for (const id of [channelA, channelB]) {
+        await expect
+          .poll(() => missingIds(tab, id), { timeout: 30_000, intervals: [500] })
+          .toEqual([]);
+      }
+    } finally {
+      await context.close();
+    }
+  });
 });

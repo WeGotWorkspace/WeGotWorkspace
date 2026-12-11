@@ -120,7 +120,9 @@ export function useMeetChatAPI(source?: MeetChatApiSource) {
       const { changed } = await syncMeetChatInboundFromRest(offlineUsername, {
         onChannels: patchFromCache,
         opened: openedChannel,
-        onChannel: patchFromCache,
+        onChannel: async (_channelId, channelChanged) => {
+          if (channelChanged) await patchFromCache();
+        },
       });
       if (changed) notifyMeetChatCacheChanged(offlineUsername);
     } finally {

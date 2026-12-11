@@ -290,7 +290,8 @@ export async function catchUpMissingChatHistory(
  */
 export type ChatHistoryOrder = {
   opened?: () => string | null;
-  onChannel?: (channelId: string) => Promise<void>;
+  /** `changed`: the channel's pull wrote something to the cache. */
+  onChannel?: (channelId: string, changed: boolean) => Promise<void>;
 };
 
 /**
@@ -323,7 +324,7 @@ async function pullChannelsInOrder(
       });
       changed = changed || result.changed;
       usedFullResync = usedFullResync || result.usedFullResync;
-      await order.onChannel?.(channelId);
+      await order.onChannel?.(channelId, result.changed);
     } catch (error) {
       failure ??= { error };
     }
