@@ -24,6 +24,7 @@ import {
   type MeetChatApiSource,
 } from "@/meet-core/src/meet-chat-api-source";
 import { useMeetChatHistoryCatchUp } from "@/meet-core/src/use-meet-chat-history-catch-up";
+import { useMeetChatInitialInbound } from "@/meet-core/src/use-meet-chat-initial-inbound";
 import { useMeetChatLiveInbound } from "@/meet-core/src/use-meet-chat-live-inbound";
 
 export function useMeetChatAPI(source?: MeetChatApiSource) {
@@ -177,39 +178,13 @@ export function useMeetChatAPI(source?: MeetChatApiSource) {
     },
   });
 
-  const applyInboundRefreshRef = useRef(applyInboundRefresh);
-  applyInboundRefreshRef.current = applyInboundRefresh;
-  const startHistoryCatchUpRef = useRef(startHistoryCatchUp);
-  startHistoryCatchUpRef.current = startHistoryCatchUp;
-  const didInitialInboundRef = useRef(false);
-  useEffect(() => {
-    didInitialInboundRef.current = false;
-  }, [offlineUsername]);
-
-  // Inbound catch-up after first paint: cache (channels + directory) already
-  // mounted the workspace. Flush + REST history must not block the DM rail.
-  useEffect(() => {
-    if (!offlineUsername || !online || phase !== "ready") return;
-    if (typeof window === "undefined") return;
-    if (!wgwLiveApiEnabled()) return;
-    if (didInitialInboundRef.current) return;
-    didInitialInboundRef.current = true;
-    let cancelled = false;
-    const username = offlineUsername;
-    void getMeetChatSyncRunner(username)
-      .flush()
-      .then(() => {
-        if (cancelled) return;
-        return applyInboundRefreshRef.current();
-      })
-      .catch(() => undefined)
-      .finally(() => {
-        if (!cancelled) startHistoryCatchUpRef.current();
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [offlineUsername, online, phase]);
+  useMeetChatInitialInbound({
+    username: offlineUsername,
+    online,
+    ready: phase === "ready",
+    applyInboundRefresh,
+    startHistoryCatchUp,
+  });
 
   useMeetChatLiveInbound({
     username: offlineUsername,
