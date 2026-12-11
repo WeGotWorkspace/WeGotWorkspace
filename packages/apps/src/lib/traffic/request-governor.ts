@@ -39,7 +39,8 @@
  * of any browser without the worker.
  */
 
-export type GovernorClass = "coalesce" | "background" | "bulk" | "foreground" | "write";
+export type GovernorClass =
+  "coalesce" | "background" | "priority" | "bulk" | "foreground" | "write";
 
 /**
  * A client marks work nobody waits for with this header: `bulk` for first
@@ -52,6 +53,14 @@ export type GovernorClass = "coalesce" | "background" | "bulk" | "foreground" | 
  * wait behind the budget while an unmarked one passes.
  */
 export const TRAFFIC_CLASS_HEADER = "X-WGW-Traffic";
+
+/**
+ * Marker for a room poll a dial is waiting on (#2804): a doorbell ring for a
+ * newcomer, or a link offer from a peer not on the roster yet. It skips the
+ * background queue but still pays from the background budget, so the host's
+ * per-IP count stays inside it. A worker that predates the marker queues it.
+ */
+export const TRAFFIC_PRIORITY = "priority";
 
 const COALESCE_PATHS = [/\/settings\/state$/, /\/me$/, /\/jmap\/session$/];
 
@@ -117,6 +126,10 @@ export function classifyRequest(
   if (!url.pathname.startsWith(`${apiPrefix}/`)) return null;
   const mark = marker?.trim().toLowerCase();
   if (mark === "bulk" || mark === "background") return mark;
+  // Only a room poll may jump the queue, and only as a read.
+  if (mark === TRAFFIC_PRIORITY && method.toUpperCase() === "GET" && ROOM_POLL.test(url.pathname)) {
+    return "priority";
+  }
   // A read somebody is waiting for (the inbox on page load) opts out of the poll rules by path.
   if (mark === "foreground" && method.toUpperCase() === "GET") return "foreground";
   const verb = method.toUpperCase();
@@ -132,7 +145,7 @@ export function classifyRequest(
 
 /** The classes the worker answers itself; the rest go on natively. */
 export function isGovernedClass(kind: GovernorClass): boolean {
-  return kind === "coalesce" || kind === "background" || kind === "bulk";
+  return kind === "coalesce" || kind === "background" || kind === "priority" || kind === "bulk";
 }
 
 export type GovernorOptions = {
@@ -274,6 +287,20 @@ export class RequestGovernor {
   }
 
   /**
+   * A priority room poll goes at once and pays one background token, into debt if
+   * need be, so it is always counted. Not during a brake, and not once the debt
+   * is a whole burst deep: then it queues like any poll and the count stays exact.
+   */
+  private takePriority(): boolean {
+    if (this.options.backgroundPerMinute <= 0) return true;
+    if (this.brakeUntil > this.options.now()) return false;
+    this.refill();
+    if (this.tokens - 1 < -this.options.burst) return false;
+    this.tokens -= 1;
+    return true;
+  }
+
+  /**
    * Takes a background token for a lane request when one is there, never into
    * debt: debt made the polls right after a join wait for seconds (#2419).
    */
@@ -312,6 +339,10 @@ export class RequestGovernor {
 
   async handle(request: Request, kind: GovernorClass): Promise<Response> {
     if (kind === "coalesce") return this.coalesce(request);
+    if (kind === "priority") {
+      if (!this.takePriority()) await this.waitForTurn(request.signal, this.options.now());
+      return this.send(request);
+    }
     if (kind === "background" && this.options.backgroundPerMinute > 0) {
       if (this.takeLane(request)) return this.send(request);
       await this.waitForTurn(request.signal, this.options.now());

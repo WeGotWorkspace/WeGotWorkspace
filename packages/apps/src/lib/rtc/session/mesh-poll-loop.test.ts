@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { signalLane } from "@/lib/traffic/signaling-lane-client";
-import { MeshPollLoop, type MeshPollLoopContext } from "@/lib/rtc/session/mesh-poll-loop";
+import {
+  MeshPollLoop,
+  PRIORITY_DIAL_MS,
+  PRIORITY_POLLS_PER_MINUTE,
+  type MeshPollLoopContext,
+} from "@/lib/rtc/session/mesh-poll-loop";
 import {
   DOORBELL_HEARTBEAT_POLL_INTERVAL_MS,
   type MeshPollCadenceSnapshot,
@@ -111,6 +116,98 @@ describe("MeshPollLoop.kick", () => {
     // release cleared pendingKick; finally still schedules, but as steady (4000 ms idle).
     expect(scheduled.length).toBeGreaterThanOrEqual(2);
     expect(scheduled[scheduled.length - 1]?.delay).toBe(4000);
+  });
+});
+
+describe("MeshPollLoop priority polls for kicks (#2804)", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const priorityOf = (poll: ReturnType<typeof vi.fn>, call: number) =>
+    (poll.mock.calls[call]?.[0] as { priority?: boolean }).priority === true;
+
+  it("sends a kicked poll as priority and a regular poll without it", async () => {
+    const poll = vi.fn(async () => ({ peers: [], messages: [] }));
+    const { loop, scheduled } = createLoop({ poll });
+    loop.schedule(true);
+    scheduled[0]?.fn();
+    await flushMicrotasks();
+    loop.kick();
+    scheduled.at(-1)?.fn();
+    await flushMicrotasks();
+    expect(poll).toHaveBeenCalledTimes(2);
+    expect(priorityOf(poll, 0)).toBe(false);
+    expect(priorityOf(poll, 1)).toBe(true);
+  });
+
+  it("keeps the priority of a kick deferred behind an in-flight poll", async () => {
+    let resolvePoll!: (value: { peers: []; messages: [] }) => void;
+    const poll = vi.fn(
+      () =>
+        new Promise<{ peers: []; messages: [] }>((resolve) => {
+          resolvePoll = resolve;
+        }),
+    );
+    const { loop, scheduled } = createLoop({ poll });
+    loop.schedule(false);
+    scheduled[0]?.fn();
+    loop.kick();
+    resolvePoll({ peers: [], messages: [] });
+    await flushMicrotasks();
+    scheduled.at(-1)?.fn();
+    expect(priorityOf(poll, 0)).toBe(false);
+    expect(priorityOf(poll, 1)).toBe(true);
+  });
+
+  it("caps priority polls per minute, then lets kicks queue as before", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(0);
+    const poll = vi.fn(async () => ({ peers: [], messages: [] }));
+    const { loop, scheduled } = createLoop({ poll });
+    const kickAndPoll = async () => {
+      loop.kick();
+      scheduled.at(-1)?.fn();
+      await flushMicrotasks();
+    };
+    for (let index = 0; index <= PRIORITY_POLLS_PER_MINUTE; index += 1) await kickAndPoll();
+    const flags = poll.mock.calls.map((_, call) => priorityOf(poll, call));
+    expect(flags.filter(Boolean)).toHaveLength(PRIORITY_POLLS_PER_MINUTE);
+    expect(flags.at(-1)).toBe(false);
+    vi.setSystemTime(60_001);
+    await kickAndPoll();
+    expect(priorityOf(poll, poll.mock.calls.length - 1)).toBe(true);
+  });
+
+  it("gives one dial priority polls for 30 s, and a new dial after a quiet spell", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(0);
+    const poll = vi.fn(async () => ({ peers: [], messages: [] }));
+    const { loop, scheduled } = createLoop({ poll });
+    const kickAt = async (ms: number) => {
+      vi.setSystemTime(ms);
+      loop.kick();
+      scheduled.at(-1)?.fn();
+      await flushMicrotasks();
+      return priorityOf(poll, poll.mock.calls.length - 1);
+    };
+    expect(await kickAt(0)).toBe(true);
+    // Kicks keep coming every 20 s: still the same dial, past its 30 s.
+    expect(await kickAt(20_000)).toBe(true);
+    expect(await kickAt(40_000)).toBe(false);
+    // 30 s without a kick: the next one is a new dial.
+    expect(await kickAt(40_000 + PRIORITY_DIAL_MS)).toBe(true);
+  });
+
+  it("release drops a wanted priority", async () => {
+    const poll = vi.fn(async () => ({ peers: [], messages: [] }));
+    const { loop, scheduled } = createLoop({ poll });
+    loop.kick();
+    loop.release();
+    loop.schedule(false);
+    scheduled.at(-1)?.fn();
+    await flushMicrotasks();
+    expect(priorityOf(poll, 0)).toBe(false);
   });
 });
 
