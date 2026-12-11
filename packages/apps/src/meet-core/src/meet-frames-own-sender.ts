@@ -80,12 +80,9 @@ export const MEET_FRAMES_CAMERA_MIN_FRAMES = 5;
 
 /** The page's `visibilitychange`, where there is a document; a no-op elsewhere. */
 function listenPageVisibility(onChange: () => void): () => void {
-  const doc = (
-    globalThis as { document?: Pick<Document, "addEventListener" | "removeEventListener"> }
-  ).document;
-  if (!doc?.addEventListener) return () => {};
-  doc.addEventListener("visibilitychange", onChange);
-  return () => doc.removeEventListener("visibilitychange", onChange);
+  const doc = globalThis.document as Document | undefined;
+  doc?.addEventListener("visibilitychange", onChange);
+  return () => doc?.removeEventListener("visibilitychange", onChange);
 }
 
 /** Every receiver decodes VP8 (`FRAMES_CODEC_TUNING.alwaysDecoded`): a cap not seen yet counts so. */
@@ -474,7 +471,7 @@ export class MeetFramesOwnSender {
       return;
     }
     console.warn(
-      `[meet] frames: the camera encoder gave ${this.windowFrames} frames in ${Math.round(windowMs)} ms while the camera is live; direct video for the rest of this call`,
+      `[meet] frames: camera stalled (${this.windowFrames} frames in ${Math.round(windowMs)} ms), direct video`,
     );
     this.closeOwnStream();
     this.failed.add("camera");

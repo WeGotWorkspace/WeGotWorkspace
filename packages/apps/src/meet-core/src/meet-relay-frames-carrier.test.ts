@@ -601,7 +601,7 @@ onBothPaths("MeetFramesCarrier camera watchdog (#2822)", () => {
     expect(node.carrier.canSend()).toBe(false);
     expect(node.carrier.sending().encoding).toBe(false);
     expect(node.linksChanged).toHaveBeenCalled();
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining("camera encoder gave"));
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("camera stalled"));
     // Frames stay off for the call: a new plan opens no encoder.
     node.carrier.setTargets(["b"], ["b", "c"]);
     expect(node.encoders).toHaveLength(1);
