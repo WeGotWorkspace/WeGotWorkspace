@@ -106,6 +106,7 @@ export const liveTierSpecs = [
   "meet-relay-tree",
   "meet-relay-tree-measure",
   "meet-scrolled-out-tiles",
+  "meet-speech-stats-measure",
   "meet-video-frames",
   "meet-video-frames-measure",
   "meet-video-frames-real-browser",

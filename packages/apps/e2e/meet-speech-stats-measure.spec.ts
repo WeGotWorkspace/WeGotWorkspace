@@ -4,8 +4,8 @@ import type { Page } from "@playwright/test";
 import { expect, test } from "./helpers/live-test";
 import { OWNER } from "./helpers/live-matrix";
 import {
-  decodingLinks,
   hintUsers,
+  linkStats,
   openCallTab,
   startCall,
   teamChannel,
@@ -78,13 +78,22 @@ function countAudioAndStats(): void {
   } as typeof AudioContext;
 }
 
+/** Connected links; video may come as frames over the data channel, so RTP frame counts do not tell. */
+async function connectedLinks(page: Page): Promise<number> {
+  return (await linkStats(page)).filter((link) => link.state === "connected").length;
+}
+
 type Counts = { pcStats: number; receiverStats: number; senderStats: number; contexts: number };
 
 async function counts(page: Page): Promise<Counts> {
   return page.evaluate(() => (window as unknown as { __speechStats: Counts }).__speechStats);
 }
 
-/** A DevTools trace of `page` for `ms`, as parsed events. */
+/**
+ * A DevTools trace of `page` for `ms`: only the events the summary needs. The
+ * trace covers every tab's renderer, too large for one string, so it is read
+ * as a stream, one event per line.
+ */
 async function trace(page: Page, ms: number): Promise<TraceEvent[]> {
   const session = await page.context().newCDPSession(page);
   const done = new Promise<string>((resolve) => {
@@ -96,33 +105,55 @@ async function trace(page: Page, ms: number): Promise<TraceEvent[]> {
     transferMode: "ReturnAsStream",
     traceConfig: {
       recordMode: "recordContinuously",
-      includedCategories: [
-        "toplevel",
-        "devtools.timeline",
-        "v8.execute",
-        "audio",
-        "webrtc",
-        "media",
-      ],
+      includedCategories: ["toplevel", "audio", "disabled-by-default-devtools.timeline"],
     },
   } as never);
   await page.waitForTimeout(ms);
   await session.send("Tracing.end");
   const stream = await done;
-  const chunks: string[] = [];
+  const events: TraceEvent[] = [];
+  const keep = (line: string) => {
+    const text = line
+      .trim()
+      .replace(/^[[{]?"?traceEvents"?:?\[?/, "")
+      .replace(/^,|,$/g, "");
+    if (!text.startsWith("{")) return;
+    let event: TraceEvent;
+    try {
+      event = JSON.parse(text) as TraceEvent;
+    } catch {
+      return;
+    }
+    if (event.ph === "X" && event.dur) {
+      events.push({
+        ph: "X",
+        name: "",
+        pid: event.pid,
+        tid: event.tid,
+        ts: event.ts,
+        dur: event.dur,
+      });
+    } else if (event.name === "thread_name" || event.name === "TracingStartedInBrowser") {
+      events.push(event);
+    }
+  };
+  let carry = "";
   for (;;) {
     const part = (await session.send("IO.read", { handle: stream, size: 1 << 20 } as never)) as {
       data: string;
       eof: boolean;
       base64Encoded?: boolean;
     };
-    chunks.push(part.base64Encoded ? Buffer.from(part.data, "base64").toString("utf8") : part.data);
+    carry += part.base64Encoded ? Buffer.from(part.data, "base64").toString("utf8") : part.data;
+    const lines = carry.split("\n");
+    carry = lines.pop() ?? "";
+    for (const line of lines) keep(line);
     if (part.eof) break;
   }
+  keep(carry);
   await session.send("IO.close", { handle: stream } as never);
   await session.detach().catch(() => {});
-  const raw = JSON.parse(chunks.join("")) as { traceEvents?: TraceEvent[] } | TraceEvent[];
-  return Array.isArray(raw) ? raw : (raw.traceEvents ?? []);
+  return events;
 }
 
 type TraceEvent = {
@@ -198,7 +229,7 @@ async function measureCall(
   await startCall(tabs);
   for (const tab of tabs) {
     await expect
-      .poll(() => decodingLinks(tab.page), { timeout: 120_000, message: `${tab.user} links` })
+      .poll(() => connectedLinks(tab.page), { timeout: 120_000, message: `${tab.user} links` })
       .toBe(users.length - 1);
   }
   const viewer = tabs[1]!.page;
