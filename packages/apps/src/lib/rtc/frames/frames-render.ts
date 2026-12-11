@@ -5,7 +5,7 @@
  *
  * | Path | Where | Browsers seen in phase 1 |
  * |---|---|---|
- * | `generator-main` | `MediaStreamTrackGenerator` on the main thread | Chrome |
+ * | `generator-main` | `MediaStreamTrackGenerator` on the page; the codec worker writes into its transferred `writable` | Chrome |
  * | `generator-worker` | `VideoTrackGenerator` in the codec worker, its track back on the page | Safari |
  * | `canvas` | a canvas and `captureStream()` | Firefox |
  *
@@ -49,6 +49,11 @@ export type FramesRenderer = {
   readonly stats: FramesRendererStats;
   /** Takes ownership of `frame`. */
   write(frame: VideoFrame): void;
+  /**
+   * The generator's writable, for the codec worker to write into, while the
+   * page has not written yet. After that `write` drops (`stats` stay at 0).
+   */
+  takeWritable?(): WritableStream<VideoFrame> | null;
   close(): void;
 };
 
@@ -92,10 +97,14 @@ export class FramesGeneratorWriter {
   private readonly writer: WritableStreamDefaultWriter<VideoFrame>;
   private pending = 0;
   private closed = false;
-  readonly stats: FramesRendererStats = { written: 0, dropped: 0 };
+  readonly stats: FramesRendererStats;
 
-  constructor(writable: WritableStream<VideoFrame>) {
+  constructor(
+    writable: WritableStream<VideoFrame>,
+    stats: FramesRendererStats = { written: 0, dropped: 0 },
+  ) {
     this.writer = writable.getWriter();
+    this.stats = stats;
   }
 
   write(frame: VideoFrame): void {
@@ -129,14 +138,30 @@ export class FramesGeneratorWriter {
 export function createMainGeneratorRenderer(ctor = mainGeneratorCtor()): FramesRenderer {
   if (!ctor) throw new Error("MediaStreamTrackGenerator is not available");
   const generator = new ctor({ kind: "video" });
-  const writer = new FramesGeneratorWriter(generator.writable);
+  const stats: FramesRendererStats = { written: 0, dropped: 0 };
+  // Made on the first page write, so the writable stays free to transfer until then.
+  let writer: FramesGeneratorWriter | null = null;
+  let given = false;
   return {
     path: "generator-main",
     track: generator,
-    stats: writer.stats,
-    write: (frame) => writer.write(frame),
+    stats,
+    write: (frame) => {
+      if (given) {
+        stats.dropped += 1;
+        frame.close();
+        return;
+      }
+      writer ??= new FramesGeneratorWriter(generator.writable, stats);
+      writer.write(frame);
+    },
+    takeWritable: () => {
+      if (writer || given) return null;
+      given = true;
+      return generator.writable;
+    },
     close: () => {
-      writer.close();
+      writer?.close();
       generator.stop();
     },
   };

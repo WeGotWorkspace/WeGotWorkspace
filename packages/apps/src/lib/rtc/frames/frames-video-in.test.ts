@@ -172,6 +172,93 @@ describe("FramesDecodeClient and FramesDecodeWorkerCore", () => {
 });
 
 describe("FramesVideoIn", () => {
+  it("lets the worker write into the page generator's writable when it transfers (#2640)", async () => {
+    const ledger = new FakeFrameLedger();
+    const worker = inMemoryWorker(ledger);
+    const generator = fakeGenerator();
+    let pageWrites = 0;
+    const renderer: FramesRenderer = {
+      path: "generator-main",
+      track: generator.track,
+      stats: { written: 0, dropped: 0 },
+      write: (frame) => {
+        pageWrites += 1;
+        frame.close();
+      },
+      takeWritable: () => generator.writable,
+      close: () => {},
+    };
+    const videoIn = new FramesVideoIn({
+      client: new FramesDecodeClient(worker.port),
+      path: "generator-main",
+      idx: 4,
+      sendControl: () => {},
+      now: () => 0,
+      createRenderer: () => renderer,
+    });
+    expect(worker.transfers[0]).toEqual([generator.writable]);
+    videoIn.announce(INFO);
+    for (let seq = 0; seq < 5; seq += 1) {
+      const frame = meta(seq, 0);
+      const pieces = encodeFramePieces(frame, new Uint8Array(10));
+      videoIn.push({ ...frame, data: new Uint8Array(pieces[0], 32) });
+      await settle();
+    }
+    expect(generator.taken).toHaveLength(5);
+    expect(pageWrites).toBe(0);
+    expect(worker.toPage.some((message) => message.t === "frame")).toBe(false);
+    // The page's own stats stay at 0, so progress counts the frames handed over.
+    expect(videoIn.progress).toBe(5);
+    videoIn.close();
+    expect(worker.core.openStreams).toBe(0);
+    expect(ledger.open).toBe(0);
+  });
+
+  it("falls back to page writes when the writable cannot be transferred", async () => {
+    const ledger = new FakeFrameLedger();
+    const worker = inMemoryWorker(ledger);
+    const post = worker.port.postMessage;
+    worker.port.postMessage = (message, transfer) => {
+      if (message.t === "open" && message.output === "writable") {
+        throw new DOMException("no transfer", "DataCloneError");
+      }
+      post(message, transfer);
+    };
+    const generator = fakeGenerator();
+    const written: VideoFrame[] = [];
+    const renderer: FramesRenderer = {
+      path: "generator-main",
+      track: generator.track,
+      stats: { written: 0, dropped: 0 },
+      write: (frame) => {
+        written.push(frame);
+        renderer.stats.written += 1;
+        frame.close();
+      },
+      takeWritable: () => generator.writable,
+      close: () => {},
+    };
+    const videoIn = new FramesVideoIn({
+      client: new FramesDecodeClient(worker.port),
+      path: "generator-main",
+      idx: 4,
+      sendControl: () => {},
+      now: () => 0,
+      createRenderer: () => renderer,
+    });
+    videoIn.announce(INFO);
+    for (let seq = 0; seq < 3; seq += 1) {
+      const frame = meta(seq, 0);
+      const pieces = encodeFramePieces(frame, new Uint8Array(10));
+      videoIn.push({ ...frame, data: new Uint8Array(pieces[0], 32) });
+      await settle();
+    }
+    expect(written).toHaveLength(3);
+    expect(videoIn.progress).toBe(3);
+    videoIn.close();
+    expect(ledger.open).toBe(0);
+  });
+
   it("decodes on the worker generator path and hands its track to the page", async () => {
     const ledger = new FakeFrameLedger();
     const worker = inMemoryWorker(ledger, { workerGenerator: true });

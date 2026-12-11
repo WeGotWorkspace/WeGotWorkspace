@@ -15,8 +15,10 @@ import {
 /**
  * The decode half of the codec worker (#2633). It holds one `FramesDecoder`
  * per incoming stream and sends each decoded frame either back to the page
- * (`output: "page"`, for `MediaStreamTrackGenerator` or canvas) or into a
- * `VideoTrackGenerator` here, whose track goes to the page once (Safari).
+ * (`output: "page"`, for canvas), into the page's `MediaStreamTrackGenerator`
+ * through its transferred `writable` (`output: "writable"`, Chrome: frames
+ * never cross the main thread), or into a `VideoTrackGenerator` here, whose
+ * track goes to the page once (Safari).
  *
  * It is a plain message handler, so the one codec worker per call can mount
  * it next to the encoder (#2632) with a few lines; `frames-decode-worker.ts`
@@ -28,11 +30,17 @@ import {
  * `sync-report`, at most every 500 ms per stream.
  */
 
-export type FramesDecodeOutput = "page" | "generator";
+export type FramesDecodeOutput = "page" | "writable" | "generator";
 
 export type FramesDecodeToWorker =
   | { t: "probe" }
-  | { t: "open"; id: number; output: FramesDecodeOutput }
+  | {
+      t: "open";
+      id: number;
+      output: FramesDecodeOutput;
+      /** `writable`: the page generator's writable, transferred with the message. */
+      writable?: WritableStream<VideoFrame>;
+    }
   /** `frame.data` is a view over a buffer transferred with the message. */
   | { t: "decode"; id: number; frame: FramesDecodeInput }
   | { t: "close"; id: number }
@@ -104,7 +112,7 @@ export class FramesDecodeWorkerCore {
         this.deps.post({ t: "caps", workerGenerator: this.createGenerator !== null }, []);
         return;
       case "open":
-        this.open(message.id, message.output);
+        this.open(message.id, message.output, message.writable);
         return;
       case "decode":
         this.streams.get(message.id)?.decoder.decode(message.frame);
@@ -123,10 +131,20 @@ export class FramesDecodeWorkerCore {
     }
   }
 
-  private open(id: number, output: FramesDecodeOutput): void {
+  private open(
+    id: number,
+    output: FramesDecodeOutput,
+    writable?: WritableStream<VideoFrame>,
+  ): void {
     this.close(id);
     let writer: FramesGeneratorWriter | null = null;
-    if (output === "generator") {
+    if (output === "writable") {
+      if (!writable) {
+        this.deps.post({ t: "error", id, why: "render" }, []);
+        return;
+      }
+      writer = new FramesGeneratorWriter(writable);
+    } else if (output === "generator") {
       if (!this.createGenerator) {
         this.deps.post({ t: "error", id, why: "render" }, []);
         return;
