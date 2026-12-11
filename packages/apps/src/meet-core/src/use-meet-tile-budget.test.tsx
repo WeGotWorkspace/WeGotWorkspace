@@ -40,10 +40,18 @@ describe("useMeetTileBudget", () => {
     await badSample(decoded);
     await badSample(decoded);
     await badSample(decoded);
+    // Held across more settle windows: the state must not step again.
+    for (let i = 0; i < 3; i++) {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(T.settleMs);
+      });
+      await badSample(decoded);
+      await badSample(decoded);
+    }
     expect(result.current, "the user is on page two: no change under their eyes").toBe(start);
 
     allowed = true;
     await badSample(decoded);
-    expect(result.current).toBeLessThan(start);
+    expect(result.current, "one step from the shown budget, not several").toBe(start - 2);
   });
 });

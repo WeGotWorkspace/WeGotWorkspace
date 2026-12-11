@@ -142,9 +142,19 @@ export function useMeetTileBudget(options: {
         shown: shownRef.current ?? 0,
       };
       const now = Date.now();
-      stateRef.current = nextMeetTileBudget(stateRef.current, next, now);
-      trace({ at: now, sample: next, budget: stateRef.current.budget });
-      if (canApplyRef?.current?.() ?? true) setBudget(stateRef.current.budget);
+      const candidate = nextMeetTileBudget(stateRef.current, next, now);
+      // A change the grid cannot show yet stays unapplied: the state keeps the
+      // shown budget, so a held change neither steps again nor spends its
+      // settle window before the tiles actually change.
+      if (candidate.budget !== stateRef.current.budget) {
+        if (!(canApplyRef?.current?.() ?? true)) {
+          trace({ at: now, sample: next, budget: stateRef.current.budget });
+          return;
+        }
+        setBudget(candidate.budget);
+      }
+      stateRef.current = candidate;
+      trace({ at: now, sample: next, budget: candidate.budget });
     };
     const id = window.setInterval(() => void sample(), MEET_TILE_BUDGET_TUNING.sampleMs);
     return () => {
