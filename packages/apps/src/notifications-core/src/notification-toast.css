@@ -2,7 +2,7 @@
 
 /*
  * Inbox row as a toast (#1669): the tray row's content on the toaster's frosted
- * floating surface (frost fill and blur, floating radius, frost shadow). The
+ * floating surface (frost fill, floating radius, frost shadow). The
  * whole toast is one button, so every pixel of it opens the row.
  */
 .notification-toast {
@@ -20,8 +20,6 @@
   border: 0;
   border-radius: var(--floating-toolbar-radius);
   background: var(--frost-background);
-  -webkit-backdrop-filter: var(--frost-blur);
-  backdrop-filter: var(--frost-blur);
   box-shadow: var(--frost-shadow);
   color: var(--workspace-foreground);
   user-select: none;

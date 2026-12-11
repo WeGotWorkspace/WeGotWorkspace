@@ -93,8 +93,6 @@
   border: 0;
   border-radius: 0.75rem;
   background: var(--frost-background);
-  -webkit-backdrop-filter: var(--frost-blur);
-  backdrop-filter: var(--frost-blur);
   box-shadow: var(--frost-shadow);
   --workspace-user-footer-text-color: var(--workspace-foreground);
   color: var(--workspace-user-footer-text-color);
