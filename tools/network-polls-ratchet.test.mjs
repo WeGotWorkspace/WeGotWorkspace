@@ -282,7 +282,8 @@ const ALLOWED = {
   ],
   "meet-core/src/use-meet-visible-tiles.ts::setInterval": [
     "local-ui",
-    "no network: re-ranks visible tiles while the grid overflows",
+    "no network: re-ranks visible tiles while the grid overflows, and runs the speech clock on each 100 ms level sample",
+    2,
   ],
   "meet-core/src/use-peer-stream-presence.ts::setInterval": [
     "local-ui",
