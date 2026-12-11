@@ -3,6 +3,7 @@
  */
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { MEET_MINI_PLAYER_LEVEL_SAMPLE_MS } from "@/meet-core/src/use-meet-speech-levels";
 import { useMeetVisibleTiles } from "@/meet-core/src/use-meet-visible-tiles";
 import {
   MEET_VISIBLE_TILES_OVERRIDE_KEY,
@@ -57,6 +58,46 @@ describe("useMeetVisibleTiles tuning override", () => {
         vi.advanceTimersByTime(MEET_VISIBLE_TILES_TUNING.tickMs);
       });
       expect(result.current).toEqual(["a", "b"]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("useMeetVisibleTiles speech cadence", () => {
+  it("keeps a turn through a dip inside speechGapMs and promotes after promoteAfterMs", () => {
+    vi.useFakeTimers();
+    try {
+      const ids = ["a", "b", "c", "d", "e", "f", "g"];
+      const stable = {};
+      const levelsRef = { current: {} as Record<string, number> };
+      const { result } = renderHook(() =>
+        useMeetVisibleTiles({
+          remoteIds: ids,
+          levels: stable,
+          levelsRef,
+          mandatory: [],
+          deviceClass: "phone",
+        }),
+      );
+      expect(result.current).toEqual(["a", "b", "c", "d"]);
+      // Let the minimum shown time pass, so "g" has to earn a slot.
+      act(() => {
+        vi.advanceTimersByTime(
+          MEET_VISIBLE_TILES_TUNING.minShownMs + MEET_VISIBLE_TILES_TUNING.holdMs,
+        );
+      });
+      const sample = (value: number, ms: number) => {
+        levelsRef.current = { g: value };
+        act(() => {
+          vi.advanceTimersByTime(ms);
+        });
+      };
+      sample(1, MEET_MINI_PLAYER_LEVEL_SAMPLE_MS * 3);
+      // A dip shorter than speechGapMs, then speech again: the turn keeps its start.
+      sample(0, MEET_MINI_PLAYER_LEVEL_SAMPLE_MS * 3);
+      sample(1, MEET_MINI_PLAYER_LEVEL_SAMPLE_MS * 2);
+      expect(result.current).toContain("g");
     } finally {
       vi.useRealTimers();
     }

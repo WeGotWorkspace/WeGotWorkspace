@@ -1,4 +1,4 @@
-import { type CSSProperties, type ReactNode, useCallback, useState } from "react";
+import { type CSSProperties, type ReactNode, useCallback, useRef, useState } from "react";
 import { MessageSquare } from "lucide-react";
 import { IconButton } from "@/button/src/button";
 import { meetCallBarMeta } from "@/meet-core/src/meet-call-bar";
@@ -26,6 +26,7 @@ import { remoteVideoSuppressed } from "@/meet-core/src/meet-video-sender";
 import { MeetPeerTile } from "@/meet-core/src/meet-peer-tile";
 import { MeetStreamVideo } from "@/meet-core/src/meet-stream-video";
 import { cn } from "@/lib/utils";
+import { useMeetElapsedLabel } from "@/meet-core/src/use-meet-elapsed-label";
 import { WorkspaceSidebarToggle } from "@/workspace-shell/src/workspace-app-layout";
 
 export type MeetCallExpandedProps = MeetCallStageRoomProps & {
@@ -104,6 +105,7 @@ export function MeetCallExpanded({
   const remotes = room.controller.peers;
   const sharing = room.controller.screenOn;
   const waitingForAdmission = room.controller.waitingForAdmission;
+  const speechSamplesRef = useRef<Readonly<Record<string, number>>>({});
   const levels = useMeetSpeechLevels(
     [
       {
@@ -118,6 +120,8 @@ export function MeetCallExpanded({
       })),
     ],
     monitorSpeech && !waitingForAdmission,
+    // Tiles and the visible-tiles choice only need "speaking or not".
+    { threshold: MEET_MINI_PLAYER_SPEECH_ON, samplesRef: speechSamplesRef },
   );
   // Knocker-side wait state replaces the grid. Members admit from the lobby
   // banner; guests never moderate knocks.
@@ -144,6 +148,7 @@ export function MeetCallExpanded({
   const visibleIds = useMeetVisibleTiles({
     remoteIds,
     levels,
+    levelsRef: speechSamplesRef,
     mandatory: [pinnedPeer?.id, presenter?.id].filter(
       (id): id is string => id != null && id !== self.id,
     ),
@@ -245,7 +250,10 @@ export function MeetCallExpanded({
               <div className="meet-call-stage__copy">
                 <h2 className="meet-call-stage__title">{title}</h2>
                 <p className="meet-call-stage__meta">
-                  {meetCallBarMeta(room.participantCount, room.controller.elapsedLabel)}
+                  <MeetCallStageMeta
+                    count={room.participantCount}
+                    startedAt={room.controller.startedAt}
+                  />
                 </p>
               </div>
             </div>
@@ -362,4 +370,9 @@ export function MeetCallExpanded({
       </div>
     </div>
   );
+}
+
+/** Head count and running time; ticks on its own so the stage does not re-render every second. */
+function MeetCallStageMeta({ count, startedAt }: { count: number; startedAt: number | null }) {
+  return <>{meetCallBarMeta(count, useMeetElapsedLabel(startedAt))}</>;
 }

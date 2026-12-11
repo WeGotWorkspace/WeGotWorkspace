@@ -122,9 +122,9 @@ const ALLOWED = {
     "local-ui",
     "no network: re-renders the dashboard once a minute so ended meetings drop off",
   ],
-  "meet-core/src/use-meet-room-state.ts::setInterval": [
+  "meet-core/src/use-meet-elapsed-label.ts::setInterval": [
     "local-ui",
-    "local call clock: ticks the elapsed-seconds display once a second, no network",
+    "local call clock: ticks the call timer once a second while joined, no network",
   ],
   "meet-core/src/use-meet-invite-probe.ts::setInterval": [
     "always",
@@ -282,7 +282,8 @@ const ALLOWED = {
   ],
   "meet-core/src/use-meet-visible-tiles.ts::setInterval": [
     "local-ui",
-    "no network: re-ranks visible tiles while the grid overflows",
+    "no network: re-ranks visible tiles while the grid overflows, and runs the speech clock on each 100 ms level sample",
+    2,
   ],
   "meet-core/src/use-peer-stream-presence.ts::setInterval": [
     "local-ui",

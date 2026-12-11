@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   FramesDecoder,
   framesDecoderConfig,
+  framesOnMobile,
   type FramesDecoderFailure,
 } from "@/lib/rtc/frames/frames-decoder";
 import type { FramesDecodeInput } from "@/lib/rtc/frames/frames-receiver";
@@ -23,7 +24,7 @@ function input(seq: number, overrides: Partial<FramesDecodeInput> = {}): FramesD
   };
 }
 
-function setup(options: { sync?: boolean } = {}) {
+function setup(options: { sync?: boolean; preferSoftware?: boolean } = {}) {
   const ledger = new FakeFrameLedger();
   const { deps, decoders } = fakeDecoderDeps(ledger, options);
   const frames: VideoFrame[] = [];
@@ -32,6 +33,7 @@ function setup(options: { sync?: boolean } = {}) {
     deps,
     onFrame: (frame) => frames.push(frame),
     onError: (why) => errors.push(why),
+    preferSoftware: options.preferSoftware,
   });
   return { ledger, decoders, frames, errors, decoder };
 }
@@ -162,5 +164,45 @@ describe("FramesDecoder", () => {
     decoders[0].fail();
     expect(decoder.decode(input(1, { key: true, codec: 9 as FramesCodecId }))).toBe(false);
     expect(errors).toEqual(["decoder", "codec"]);
+  });
+
+  it("decodes in software from the start on phones", () => {
+    const { decoder, decoders } = setup({ preferSoftware: true });
+    decoder.decode(input(0, { codec: 1 }));
+    expect(decoders[0].configs[0]).toMatchObject({ hardwareAcceleration: "prefer-software" });
+  });
+
+  it("moves a stream to software after its decoder failed, from the next keyframe", () => {
+    const { decoder, decoders, errors } = setup();
+    decoder.decode(input(0));
+    expect(decoders[0].configs[0]).not.toHaveProperty("hardwareAcceleration");
+    decoders[0].fail();
+    expect(errors).toEqual(["decoder"]);
+    expect(decoder.decode(input(1, { key: true }))).toBe(true);
+    expect(decoders[1].configs[0]).toMatchObject({ hardwareAcceleration: "prefer-software" });
+    // It stays in software at the next reconfigure too.
+    decoder.decode(input(2, { key: true, configChange: true }));
+    expect(decoders[1].configs[1]).toMatchObject({ hardwareAcceleration: "prefer-software" });
+  });
+
+  it("stays on the default decoder for a refused codec id", () => {
+    const { decoder, decoders } = setup();
+    decoder.decode(input(0, { codec: 2 as FramesCodecId }));
+    decoder.decode(input(1, { key: true }));
+    expect(decoders[0].configs[0]).not.toHaveProperty("hardwareAcceleration");
+  });
+});
+
+describe("framesOnMobile", () => {
+  it("reads userAgentData.mobile first, then the user agent", () => {
+    expect(framesOnMobile({ userAgentData: { mobile: true }, userAgent: "X11" })).toBe(true);
+    const android =
+      "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 Chrome/137.0 Mobile Safari/537.36";
+    expect(framesOnMobile({ userAgent: android })).toBe(true);
+    const iphone = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15";
+    expect(framesOnMobile({ userAgent: iphone })).toBe(true);
+    const mac = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/137.0";
+    expect(framesOnMobile({ userAgent: mac, userAgentData: { mobile: false } })).toBe(false);
+    expect(framesOnMobile(undefined)).toBe(false);
   });
 });

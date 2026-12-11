@@ -1,5 +1,6 @@
 import {
   FramesDecoder,
+  framesOnMobile,
   type FramesDecoderDeps,
   type FramesDecoderFailure,
 } from "@/lib/rtc/frames/frames-decoder";
@@ -68,6 +69,8 @@ export type FramesDecodeWorkerDeps = {
   /** `VideoTrackGenerator`, where this worker has it. */
   createGenerator?: (() => FramesTrackGenerator) | null;
   clock?: FramesWorkerClock;
+  /** Decode in software from the start; the default is on phones (#2777). */
+  preferSoftware?: boolean;
 };
 
 type Stream = {
@@ -94,9 +97,11 @@ export class FramesDecodeWorkerCore {
   private readonly createGenerator: (() => FramesTrackGenerator) | null;
   private readonly clock: FramesWorkerClock;
   private readonly streams = new Map<number, Stream>();
+  private readonly software: boolean;
 
   constructor(deps: FramesDecodeWorkerDeps) {
     this.deps = deps;
+    this.software = deps.preferSoftware ?? framesOnMobile();
     this.clock = deps.clock ?? browserClock;
     this.createGenerator =
       deps.createGenerator === undefined ? defaultGenerator() : deps.createGenerator;
@@ -170,6 +175,7 @@ export class FramesDecodeWorkerCore {
     const stream: Stream = {
       decoder: new FramesDecoder({
         deps: this.deps.decoder,
+        preferSoftware: this.software,
         onFrame: (frame) => {
           stream.sync.push(frame, this.clock.now());
           this.pump(id, stream);

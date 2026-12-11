@@ -71,7 +71,7 @@ describe("MeetKnockChime", () => {
     expect(playMeetKnockSound).toHaveBeenCalledTimes(1);
 
     act(() => {
-      store.setElapsedSeconds(1);
+      store.setStartedAt(1);
     });
     expect(playMeetKnockSound).toHaveBeenCalledTimes(1);
   });
