@@ -256,12 +256,10 @@ async function measureCall(
   return { row, tabs };
 }
 
-function report(rows: Row[]): void {
+/** Written after every call, so a later call that fails keeps the earlier rows. */
+function report(rows: Row[], file: string): void {
   fs.mkdirSync(OUT, { recursive: true });
-  fs.writeFileSync(
-    path.join(OUT, `speech-stats-${Date.now()}.json`),
-    JSON.stringify(rows, null, 2),
-  );
+  fs.writeFileSync(file, JSON.stringify(rows, null, 2));
   const lines = [
     `| ${PEOPLE} people, viewer | main ms/s | audio threads ms/s | pc.getStats/s | receiver.getStats/s | AudioContexts |`,
     "|---|---|---|---|---|---|",
@@ -277,6 +275,7 @@ function report(rows: Row[]): void {
 test(`call of ${PEOPLE}: speech levels and stats polling`, async ({ browser }) => {
   test.setTimeout(RUNS * 12 * 60_000);
   const users = [OWNER, ...(await hintUsers(PEOPLE - 1))];
+  const file = path.join(OUT, `speech-stats-${Date.now()}.json`);
   const rows: Row[] = [];
   for (let run = 1; run <= RUNS; run += 1) {
     for (const [label, url] of [
@@ -286,7 +285,7 @@ test(`call of ${PEOPLE}: speech levels and stats polling`, async ({ browser }) =
       const call = await measureCall(browser, users, url, `${label} ${run}`);
       for (const tab of call.tabs) await tab.context.close();
       rows.push(call.row);
+      report(rows, file);
     }
   }
-  report(rows);
 });
