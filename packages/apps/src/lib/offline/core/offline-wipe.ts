@@ -4,6 +4,10 @@ import { forgetPushScopes } from "@/lib/notifications/push-scope";
 import { PUSH_SUBSCRIBE_LOCK } from "@/lib/api/wgw/push-subscribe-lock";
 import { PENDING_SERVER_SAVE_KEY } from "@/lib/collab/pending-server-save-key";
 import { PROJECT_FILTER_STORAGE_KEY } from "@/lib/projects/project-filter";
+import {
+  isUnfinishedImportJob,
+  type OfflineImportJobRow,
+} from "@/lib/offline/import/import-job-types";
 import { ERROR_DIAGNOSTICS_DB_NAME } from "@/lib/diagnostics/error-diagnostics-store";
 
 const OFFLINE_DB_PREFIX = "wgw-offline-";
@@ -18,6 +22,7 @@ const NOTES_STORE = "notes_notes";
 const DOCS_STORE = "docs_availability";
 const OUTBOX_STORE = "outbox";
 const UPLOAD_ITEMS_STORE = "drive_upload_items";
+const IMPORT_JOBS_STORE = "import_jobs";
 /**
  * y-indexeddb object store for custom values. The logout test writes
  * `PENDING_SERVER_SAVE_KEY` through `IndexeddbPersistence.set`, so a rename
@@ -106,6 +111,8 @@ export async function wipeOfflineAccountData(): Promise<void> {
   // Sign-out wipes the upload queue too; stop uploading before its database goes away.
   const { stopAllDriveUploaders } = await import("@/lib/offline/drive/upload/drive-upload-runner");
   await stopAllDriveUploaders();
+  const { stopAllImporters } = await import("@/lib/offline/import/import-runner");
+  await stopAllImporters();
   const { resetSharedDriveUploadQueueWatches } =
     await import("@/lib/offline/drive/upload/drive-upload-queue-watch");
   resetSharedDriveUploadQueueWatches();
@@ -150,6 +157,25 @@ export async function countDiscardedQueuedUploads(): Promise<number> {
   let total = 0;
   for (const name of accountNames) {
     total += await countObjectStore(name, UPLOAD_ITEMS_STORE);
+  }
+  return total;
+}
+
+/**
+ * Unfinished import jobs (Epic #2388) on every account database on this
+ * device. The wipe drops them with their file Blobs; the server job is not
+ * resumed later (its untouched-job sweep removes it).
+ */
+export async function countDiscardedUnfinishedImports(): Promise<number> {
+  const accountNames = await accountNamesFromListing(await listIndexedDatabaseNames());
+  let total = 0;
+  for (const name of accountNames) {
+    total += await openStore(name, IMPORT_JOBS_STORE, 0, (store, done, fail) => {
+      const request = store.getAll();
+      request.onerror = () => fail(request.error ?? new Error("read import jobs failed"));
+      request.onsuccess = () =>
+        done((request.result as OfflineImportJobRow[]).filter(isUnfinishedImportJob).length);
+    });
   }
   return total;
 }
