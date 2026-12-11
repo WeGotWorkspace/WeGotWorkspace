@@ -1,5 +1,9 @@
-import { describe, expect, it } from "vitest";
-import { selectedPairIsRelay } from "@/lib/rtc/stats";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  SHARED_PEER_STATS_MAX_AGE_MS,
+  selectedPairIsRelay,
+  sharedPeerStats,
+} from "@/lib/rtc/stats";
 
 function stats(entries: Array<[string, Record<string, unknown>]>): RTCStatsReport {
   return new Map(entries) as unknown as RTCStatsReport;
@@ -54,5 +58,66 @@ describe("selectedPairIsRelay", () => {
       ["local", { type: "local-candidate", candidateType: "relay" }],
     ]);
     expect(await selectedPairIsRelay(connection(idle))).toBe(false);
+  });
+});
+
+describe("sharedPeerStats", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("gives readers of one connection the same report within the max age", async () => {
+    vi.useFakeTimers();
+    const getStats = vi.fn(async () => new Map() as unknown as RTCStatsReport);
+    const pc = { getStats } as unknown as RTCPeerConnection;
+    const first = await sharedPeerStats(pc);
+    expect(await sharedPeerStats(pc)).toBe(first);
+    expect(getStats).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(SHARED_PEER_STATS_MAX_AGE_MS);
+    await sharedPeerStats(pc);
+    expect(getStats).toHaveBeenCalledTimes(2);
+  });
+
+  it("reads again when the connection state changed since the cached report", async () => {
+    vi.useFakeTimers();
+    const getStats = vi.fn(async () => new Map() as unknown as RTCStatsReport);
+    const pc = {
+      getStats,
+      iceConnectionState: "checking",
+      connectionState: "connecting",
+    } as unknown as RTCPeerConnection;
+    await sharedPeerStats(pc);
+    await sharedPeerStats(pc);
+    expect(getStats).toHaveBeenCalledTimes(1);
+    (pc as { iceConnectionState: string }).iceConnectionState = "connected";
+    await sharedPeerStats(pc);
+    expect(getStats).toHaveBeenCalledTimes(2);
+  });
+
+  it("drops the shared report on a link event, such as an ICE restart", async () => {
+    const target = new EventTarget();
+    const getStats = vi.fn(async () => new Map() as unknown as RTCStatsReport);
+    const pc = Object.assign(target, {
+      getStats,
+      iceConnectionState: "connected",
+      connectionState: "connected",
+    }) as unknown as RTCPeerConnection;
+    await sharedPeerStats(pc);
+    await sharedPeerStats(pc);
+    expect(getStats).toHaveBeenCalledTimes(1);
+    target.dispatchEvent(new Event("icegatheringstatechange"));
+    await sharedPeerStats(pc);
+    expect(getStats).toHaveBeenCalledTimes(2);
+  });
+
+  it("reads again after a failed report", async () => {
+    const getStats = vi
+      .fn<() => Promise<RTCStatsReport>>()
+      .mockRejectedValueOnce(new Error("closed"))
+      .mockResolvedValue(new Map() as unknown as RTCStatsReport);
+    const pc = { getStats } as unknown as RTCPeerConnection;
+    await expect(sharedPeerStats(pc)).rejects.toThrow("closed");
+    await sharedPeerStats(pc);
+    expect(getStats).toHaveBeenCalledTimes(2);
   });
 });
