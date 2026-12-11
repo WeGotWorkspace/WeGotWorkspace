@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { expect, test, type BrowserContext, type Page, type Request } from "./helpers/live-test";
-import { api, openUser, OWNER, passwordFor } from "./helpers/live-matrix";
+import { api, chatMessageId, openUser, OWNER, passwordFor } from "./helpers/live-matrix";
 import { admitFirstKnocker, meetLobby, openGuest } from "./helpers/meet-guest-chat";
 import { setRtcTestOverrides } from "./helpers/rtc-test-overrides";
 import { TrafficMeter } from "./helpers/traffic-meter";
@@ -55,6 +55,9 @@ const SIGNAL_TYPES = new Set(["offer", "answer", "ice", "relay"]);
  * each member's page. 0 = none.
  */
 const BUSY_PER_MIN = Number(process.env.WGW_MCT_BUSY_PER_MIN ?? 0);
+/** At least this many Team channels exist before a run: Meet pulls each one's history on open. */
+const SEED_CHANNELS = Number(process.env.WGW_MCT_SEED_CHANNELS ?? 0);
+const OPENED_MESSAGE = "mct opened channel message";
 
 if (MEASURE) process.env.PW_EXPERIMENTAL_SERVICE_WORKER_NETWORK_EVENTS = "1";
 
@@ -77,6 +80,23 @@ type Person = {
   pollAsked: Map<string, number>;
   holds: { t: number; holdMs: number }[];
   joinedAt: number;
+  /** Every API request: when the page asked, when the worker sent it, when it answered. */
+  api: ApiHit[];
+  openedAt: number;
+  /** How long the Meet or Join button took to show after the page was ready to join. */
+  buttonWaitMs: number | null;
+  errors: { t: number; text: string }[];
+  /** From opening the page until the opened channel's message is on screen. */
+  messageShownMs: number | null;
+};
+
+type ApiHit = {
+  method: string;
+  path: string;
+  marker: string | null;
+  asked: number;
+  sent: number | null;
+  done: number | null;
 };
 
 type MctWindow = Window & {
@@ -84,6 +104,7 @@ type MctWindow = Window & {
   __mctFirst: Record<string, number>;
   __mctDropped: number;
   __mctLanes: { t: number; signal: string }[];
+  __mctView: { t: number; view: string }[];
   __presenceOpen: Set<RTCDataChannel>;
 };
 
@@ -92,6 +113,7 @@ for (const people of SIZES) {
     test(`${CASE}: ${people} people, run ${run}`, async ({ browser }) => {
       test.setTimeout(10 * 60_000);
       const members = await mctUsers(6);
+      await seedChannels(members[0]!);
       const guest = CASE === "guest";
       const memberCount = guest ? people - 1 : people;
       const odd = CASE === "nolink" || CASE === "droplink" ? people - 1 : -1;
@@ -109,6 +131,14 @@ for (const people of SIZES) {
           };
         } else {
           const channelId = await teamChannel(`Connect ${people} ${Date.now().toString(36)}`);
+          // A message in the opened channel: the view timeline shows when its history is on screen.
+          const said = await api(members[0]!, "POST", `/chat/channels/${channelId}/messages`, {
+            id: chatMessageId(),
+            body: OPENED_MESSAGE,
+          });
+          if (said.status !== 201 && said.status !== 200) {
+            throw new Error(`Post message ${said.status}: ${JSON.stringify(said.json)}`);
+          }
           goto = async (person) => {
             await person.page.goto(`/meet/channels/${channelId}`);
           };
@@ -132,7 +162,7 @@ for (const people of SIZES) {
         }
 
         for (const [index, person] of opened.entries()) {
-          await joinCall(person, index === 0);
+          await joinCall(person, index === 0, guest ? opened[0]!.page : null);
           await person.page.waitForTimeout(GAP_MS);
         }
         if (guest) {
@@ -163,6 +193,13 @@ for (const people of SIZES) {
         }
         // Let late relay asks and re-dials land in the log too.
         await opened[0]!.page.waitForTimeout(3_000);
+        for (const person of opened) {
+          const view = await person.page
+            .evaluate(() => (window as unknown as MctWindow).__mctView)
+            .catch(() => []);
+          const shown = view.find((row) => row.view.includes("message"));
+          person.messageShownMs = shown ? shown.t - person.openedAt : null;
+        }
         await report(people, run, opened);
       } finally {
         for (const person of opened) {
@@ -220,11 +257,27 @@ async function instrument(
     pollAsked: new Map(),
     holds: [],
     joinedAt: 0,
+    api: [],
+    openedAt: Date.now(),
+    buttonWaitMs: null,
+    errors: [],
+    messageShownMs: null,
   };
+  page.on("console", (message) => {
+    if (message.type() === "error" || message.type() === "warning") {
+      person.errors.push({ t: Date.now() - person.openedAt, text: message.text().slice(0, 300) });
+    }
+  });
+  page.on("pageerror", (error) => {
+    person.errors.push({ t: Date.now() - person.openedAt, text: `pageerror ${error.message}` });
+  });
   context.on("request", (request: Request) => {
     notePost(person, request);
     notePoll(person, request);
+    noteApi(person, request);
   });
+  context.on("requestfinished", (request: Request) => noteApiDone(person, request));
+  context.on("requestfailed", (request: Request) => noteApiDone(person, request));
   return person;
 }
 
@@ -247,6 +300,58 @@ function notePoll(person: Person, request: Request): void {
   person.holds.push({ t: asked - person.joinedAt, holdMs: Date.now() - asked });
 }
 
+/**
+ * Every API request through the service worker: the page's ask, the worker's own fetch
+ * (the governor's hold is the gap) and the answer. Matched by method and URL, oldest first.
+ */
+function noteApi(person: Person, request: Request): void {
+  const url = new URL(request.url());
+  if (!url.pathname.startsWith("/api/")) return;
+  const method = request.method();
+  if (!request.serviceWorker()) {
+    person.api.push({
+      method,
+      path: url.pathname + url.search,
+      marker: request.headers()["x-wgw-traffic"] ?? null,
+      asked: Date.now(),
+      sent: null,
+      done: null,
+    });
+    return;
+  }
+  const hit = person.api.find(
+    (row) => row.sent === null && row.method === method && row.path === url.pathname + url.search,
+  );
+  if (hit) hit.sent = Date.now();
+}
+
+function noteApiDone(person: Person, request: Request): void {
+  if (request.serviceWorker()) return;
+  const url = new URL(request.url());
+  if (!url.pathname.startsWith("/api/")) return;
+  const hit = person.api.find(
+    (row) =>
+      row.done === null &&
+      row.method === request.method() &&
+      row.path === url.pathname + url.search,
+  );
+  if (hit) hit.done = Date.now();
+}
+
+/** API requests still waiting (in the governor or on the server) at `now`, oldest first. */
+function pendingApi(person: Person, now = Date.now()) {
+  return person.api
+    .filter((row) => row.done === null)
+    .map((row) => ({
+      method: row.method,
+      path: row.path,
+      marker: row.marker,
+      ageMs: now - row.asked,
+      heldMs: (row.sent ?? now) - row.asked,
+      inGovernor: row.sent === null,
+    }));
+}
+
 /** Offer, answer, ICE and relay posts this browser sends to a call room (PHP). */
 function notePost(person: Person, request: Request): void {
   const room = /\/api\/v1\/rooms\/([^/]+)\/(events|relay)/.exec(request.url());
@@ -265,21 +370,91 @@ function notePost(person: Person, request: Request): void {
   }
 }
 
-async function joinCall(person: Person, first: boolean): Promise<void> {
+async function joinCall(person: Person, first: boolean, host: Page | null): Promise<void> {
   const { page } = person;
   const leave = page.getByRole("button", { name: "Leave" }).first();
   if (person.joinedAt && (await leave.isVisible())) return;
+  // A member who is not on the meeting knocks from its link: the host lets them in.
+  const knocking = page.getByRole("button", { name: "Cancel request" });
+  if (host && !first && (await knocking.isVisible())) {
+    await expect(meetLobby(host)).toBeVisible({ timeout: 30_000 });
+    await admitFirstKnocker(host);
+    await expect(leave).toBeVisible({ timeout: 30_000 });
+    return;
+  }
   const button = page
     .getByRole("button", { name: first ? "Meet" : "Join", exact: true })
     .filter({ visible: true })
     .first();
-  await button.waitFor({ timeout: 60_000 });
+  const waitFrom = Date.now();
+  try {
+    await button.waitFor({ timeout: 60_000 });
+  } catch (error) {
+    await dumpStuck(person, first ? "Meet" : "Join");
+    throw error;
+  }
+  person.buttonWaitMs = Date.now() - waitFrom;
   person.meter.start();
   person.joinedAt = Date.now();
   await button.click();
   await expect(page.getByRole("button", { name: "Leave" }).first()).toBeVisible({
     timeout: 30_000,
   });
+}
+
+/** The page and its open API requests when a join button never showed. */
+async function dumpStuck(person: Person, button: string): Promise<void> {
+  fs.mkdirSync(OUT, { recursive: true });
+  const base = path.join(OUT, `${LABEL}-${CASE}-stuck-${person.name.replace(/\W+/g, "_")}`);
+  await person.page.screenshot({ path: `${base}.png` }).catch(() => {});
+  const aria = await person.page
+    .locator("body")
+    .ariaSnapshot()
+    .catch(() => "");
+  const now = Date.now();
+  fs.writeFileSync(
+    `${base}.json`,
+    JSON.stringify(
+      {
+        button,
+        sinceOpenMs: now - person.openedAt,
+        view: await person.page
+          .evaluate(() => (window as unknown as MctWindow).__mctView)
+          .then((rows) => rows.map((row) => ({ ...row, t: row.t - person.openedAt })))
+          .catch(() => []),
+        errors: person.errors,
+        pending: pendingApi(person, now),
+        api: apiSummary(person),
+        aria,
+      },
+      null,
+      2,
+    ),
+  );
+}
+
+/** Per path: requests, governor hold median and max, answer time max (ms). */
+function apiSummary(person: Person) {
+  const byPath = new Map<string, ApiHit[]>();
+  for (const row of person.api) {
+    const key = `${row.method} ${row.path.replace(/\?.*$/, "").replace(/\/(?!notifications\b)(p_)?[0-9a-z_-]*\d[0-9a-z_-]{10,}/gi, "/:id")}`;
+    byPath.set(key, [...(byPath.get(key) ?? []), row]);
+  }
+  return [...byPath.entries()]
+    .map(([key, rows]) => {
+      const holds = rows.filter((row) => row.sent !== null).map((row) => row.sent! - row.asked);
+      const waits = rows.filter((row) => row.done !== null).map((row) => row.done! - row.asked);
+      return {
+        key,
+        n: rows.length,
+        viaWorker: holds.length,
+        holdMedian: median(holds),
+        holdMax: holds.length ? Math.max(...holds) : null,
+        waitMax: waits.length ? Math.max(...waits) : null,
+        open: rows.filter((row) => row.done === null).length,
+      };
+    })
+    .sort((a, b) => (b.holdMax ?? 0) - (a.holdMax ?? 0));
 }
 
 /**
@@ -292,6 +467,20 @@ function tapPage({ oddCase, busyPerMin }: { oddCase: string | null; busyPerMin: 
   w.__mctFirst = {};
   w.__mctDropped = 0;
   w.__mctLanes = [];
+  // What the page shows, on change: route, channel sections, the call button.
+  w.__mctView = [];
+  setInterval(() => {
+    const text = document.body?.innerText ?? "";
+    const view = [
+      location.pathname,
+      text.includes("Team Chats") ? "teamChats" : "noTeamChats",
+      document.querySelector(".meet-workspace__header-start") ? "callButton" : "noCallButton",
+      text.includes("Select a channel to start chatting") ? "noSelection" : "",
+      text.includes("mct opened channel message") ? "message" : "",
+    ].join(" ");
+    const last = w.__mctView[w.__mctView.length - 1];
+    if (last?.view !== view) w.__mctView.push({ t: Date.now(), view });
+  }, 500);
   // The page's signaling-lane messages to the service worker (#2419).
   const post = ServiceWorker.prototype.postMessage;
   ServiceWorker.prototype.postMessage = function (this: ServiceWorker, ...args: unknown[]) {
@@ -521,6 +710,28 @@ async function report(people: number, run: number, opened: Person[]): Promise<vo
     joinMinute: { median: median(joinMinute), max: Math.max(...joinMinute) },
     dropped: Object.fromEntries(dropped),
     busyPerMin: BUSY_PER_MIN,
+    messageShown: (() => {
+      const shown = opened
+        .map((person) => person.messageShownMs)
+        .filter((ms): ms is number => ms !== null);
+      return {
+        seen: shown.length,
+        median: median(shown),
+        max: shown.length ? Math.max(...shown) : null,
+      };
+    })(),
+    buttonWait: (() => {
+      const waits = opened
+        .map((person) => person.buttonWaitMs)
+        .filter((ms): ms is number => ms !== null);
+      return { median: median(waits), max: waits.length ? Math.max(...waits) : null };
+    })(),
+    apiHoldMax: Math.max(
+      0,
+      ...opened.flatMap((person) =>
+        person.api.filter((row) => row.sent !== null).map((row) => row.sent! - row.asked),
+      ),
+    ),
     pollHold: (() => {
       const holds = opened.flatMap((person) => person.holds.map((hold) => hold.holdMs));
       return {
@@ -537,6 +748,9 @@ async function report(people: number, run: number, opened: Person[]): Promise<vo
         person.name,
         {
           joinedAt: person.joinedAt,
+          buttonWaitMs: person.buttonWaitMs,
+          messageShownMs: person.messageShownMs,
+          api: apiSummary(person),
           posts: person.posts,
           holds: person.holds,
           lanes: (lanes.get(person.name) ?? []).map((lane) => ({
@@ -582,6 +796,18 @@ function pct(values: number[], p: number): number | null {
 
 function displayName(user: string): string {
   return `Connect ${user.slice(-2)}`;
+}
+
+/** Team channels until there are at least WGW_MCT_SEED_CHANNELS. */
+async function seedChannels(member: string): Promise<void> {
+  if (SEED_CHANNELS <= 0) return;
+  const listed = await api(member, "GET", "/chat/channels");
+  const rows = Array.isArray(listed.json)
+    ? listed.json
+    : ((listed.json as { list?: unknown[] } | null)?.list ?? []);
+  for (let index = rows.length; index < SEED_CHANNELS; index += 1) {
+    await teamChannel(`Seed ${index} ${Date.now().toString(36)}`);
+  }
 }
 
 /** Accounts e2e-mct-01 … NN, all in one Team and in no other, created once. */
