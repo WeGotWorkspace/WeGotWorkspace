@@ -19,7 +19,7 @@ import { useMeetLocalMedia } from "@/meet-core/src/use-meet-local-media";
 import { useMeetPollHandler } from "@/meet-core/src/use-meet-poll-handler";
 import { useMeetRtc } from "@/meet-core/src/use-meet-rtc";
 import { useMeetSendEncoding } from "@/meet-core/src/use-meet-send-encoding";
-import { sameMeetRemotePeers } from "@/meet-core/src/meet-remote-peers-equal";
+import { keepMeetPeersIfSame, meetStreamSignature } from "@/meet-core/src/meet-remote-peers-equal";
 import type { MeetRoomState } from "@/meet-core/src/use-meet-room-state";
 
 export type UseMeetCallSessionArgs = {
@@ -230,24 +230,20 @@ export function useMeetCallSession({
     for (const id of meetRtc.getPeerIds()) {
       if (selfId && id === selfId) continue;
       const pc = meetRtc.getPeerConnection(id);
-      const name = room.peerNamesRef.current.get(id) ?? "Peer";
       const stream = meetRtc.getRemoteStream(id);
       const connectionState = pc?.connectionState ?? "new";
       const connected = connectionState === "connected";
       next.push({
         id,
-        name,
+        name: room.peerNamesRef.current.get(id) ?? "Peer",
         stream,
-        streamSignature: (stream?.getTracks() ?? [])
-          .map((t) => `${t.id}:${t.kind}:${t.readyState}:${t.enabled}:${t.muted}`)
-          .join("|"),
+        streamSignature: meetStreamSignature(stream),
         connectionState,
         remoteMedia: connected ? (room.peerMediaHintRef.current.get(id) ?? null) : null,
         disclosedMedia: room.peerDisclosedMediaRef.current.get(id) ?? null,
       });
     }
-    // Keep the previous list when nothing changed, so the store publishes no new snapshot.
-    room.setPeers((previous) => (sameMeetRemotePeers(previous, next) ? previous : next));
+    room.setPeers(keepMeetPeersIfSame(next));
     // Room setters/refs are stable; omit the room object to avoid recreating refreshPeers every render.
   }, [meetRtc]);
   room.refreshPeersRef.current = refreshPeers;
