@@ -23,7 +23,8 @@ import {
  * Test-only, needs a phone over USB (see meet-video-frames-measure.spec.ts):
  * `WGW_PHONE_REPRO=1`, `WGW_REPRO_N` joins (default 8), `WGW_REPRO_DELAY_MS`
  * wait between Join and the click (default 0), `WGW_MEET_MEASURE_OUT` for
- * repro.json.
+ * repro.json, `WGW_REPRO_REENABLE=1` to turn the camera on again after each run and
+ * time until the Mac's tile plays (`WGW_REPRO_REENABLE_WAIT_MS`, default 15000).
  */
 const RUNS = Number(process.env.WGW_REPRO_N ?? 8);
 const DELAY_MS = Number(process.env.WGW_REPRO_DELAY_MS ?? 0);
