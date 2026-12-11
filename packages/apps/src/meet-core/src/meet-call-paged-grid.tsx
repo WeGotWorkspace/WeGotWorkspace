@@ -16,7 +16,41 @@ export type MeetCallPagedGridProps = {
   self: ReactNode;
   /** One remote tile; `offPage` while its page is not the one shown. */
   renderTile: (id: string, offPage: boolean) => ReactNode;
+  /** Columns for a page of this many tiles; default by count alone. */
+  columnsFor?: (tiles: number) => number;
+  /** The user scrolled, swiped or used the indicator (the grid holds re-paging a moment). */
+  onActivity?: () => void;
+  /** Dots per page, or "+N" for the people on other pages (#2815 design choice). */
+  indicator?: MeetCallPageIndicator;
 };
+
+export type MeetCallPageIndicator = "dots" | "count";
+
+/** "+N": how many people are on other pages; a press goes to the next page. */
+function PageCount({
+  pages,
+  current,
+  onSelect,
+}: {
+  pages: readonly (readonly string[])[];
+  current: number;
+  onSelect: (page: number) => void;
+}) {
+  const elsewhere = pages.reduce((sum, ids, page) => sum + (page === current ? 0 : ids.length), 0);
+  const next = (current + 1) % pages.length;
+  return (
+    <nav className="meet-call-pages__dots" aria-label={meetLabels.gridPages}>
+      <button
+        type="button"
+        className="meet-call-pages__more"
+        aria-label={meetLabels.gridMoreLabel(elsewhere, next + 1, pages.length)}
+        onClick={() => onSelect(next)}
+      >
+        {meetLabels.gridMore(elsewhere)}
+      </button>
+    </nav>
+  );
+}
 
 function PageDots({
   count,
@@ -47,8 +81,8 @@ function PageDots({
  * The call grid in pages (#2815): each page shows at most the device's tile
  * budget, and the user swipes or scrolls sideways to the next, one page per
  * snap. Tiles on other pages are out of view, so they report nothing shown and
- * their senders pause video to this viewer (#2464). Dots under the grid show
- * there are more people and jump to a page.
+ * their senders pause video to this viewer (#2464). Dots (or "+N") under the
+ * grid show there are more people and go to another page.
  */
 export function MeetCallPagedGrid({
   pages,
@@ -56,6 +90,9 @@ export function MeetCallPagedGrid({
   onCurrentChange,
   self,
   renderTile,
+  columnsFor = meetCallGridColumns,
+  onActivity,
+  indicator = "dots",
 }: MeetCallPagedGridProps) {
   const scrollerRef = useRef<HTMLDivElement | null>(null);
   const settleRef = useRef<number | null>(null);
@@ -72,17 +109,22 @@ export function MeetCallPagedGrid({
     // `scrollend` where the browser has it; a short quiet after the last
     // scroll event elsewhere (Safari before 26). Settling twice is harmless.
     const onScroll = () => {
+      onActivity?.();
       if (settleRef.current !== null) window.clearTimeout(settleRef.current);
       settleRef.current = window.setTimeout(settle, SCROLL_SETTLE_MS);
     };
+    // A finger on the grid counts before anything scrolls.
+    const touched = () => onActivity?.();
     scroller.addEventListener("scrollend", settle);
     scroller.addEventListener("scroll", onScroll, { passive: true });
+    scroller.addEventListener("pointerdown", touched, { passive: true });
     return () => {
+      scroller.removeEventListener("pointerdown", touched);
       scroller.removeEventListener("scrollend", settle);
       scroller.removeEventListener("scroll", onScroll);
       if (settleRef.current !== null) window.clearTimeout(settleRef.current);
     };
-  }, [settle]);
+  }, [settle, onActivity]);
 
   // Fewer pages than before (people left, or a larger budget): the browser
   // clamps the scroll position, which may fire no scroll event.
@@ -93,6 +135,7 @@ export function MeetCallPagedGrid({
   const showPage = (page: number) => {
     const scroller = scrollerRef.current;
     if (!scroller) return;
+    onActivity?.();
     const reduce = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     scroller.scrollTo({ left: page * scroller.clientWidth, behavior: reduce ? "auto" : "smooth" });
   };
@@ -102,7 +145,7 @@ export function MeetCallPagedGrid({
       <div ref={scrollerRef} className="meet-call-pages__scroller" data-current-page={current}>
         {pages.map((ids, page) => {
           const count = ids.length + (page === 0 ? 1 : 0);
-          const columns = meetCallGridColumns(count);
+          const columns = columnsFor(count);
           const offPage = page !== current;
           return (
             <ul
@@ -128,7 +171,10 @@ export function MeetCallPagedGrid({
           );
         })}
       </div>
-      {pages.length > 1 ? (
+      {pages.length > 1 && indicator === "count" ? (
+        <PageCount pages={pages} current={current} onSelect={showPage} />
+      ) : null}
+      {pages.length > 1 && indicator === "dots" ? (
         <PageDots count={pages.length} current={current} onSelect={showPage} />
       ) : null}
     </div>

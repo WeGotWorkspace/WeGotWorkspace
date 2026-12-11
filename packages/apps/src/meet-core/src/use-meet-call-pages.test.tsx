@@ -110,6 +110,26 @@ describe("MeetCallPagedGrid", () => {
     expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ left: expect.any(Number) }));
   });
 
+  it('can show "+N" instead: the people on other pages, and a press goes to the next page', () => {
+    const scrollTo = vi.fn();
+    Element.prototype.scrollTo = scrollTo;
+    render(
+      <MeetCallPagedGrid
+        pages={pages}
+        current={1}
+        onCurrentChange={() => {}}
+        self={null}
+        renderTile={(id) => id}
+        indicator="count"
+      />,
+    );
+    const more = screen.getByRole("button", { name: "3 more people, show page 3 of 3" });
+    expect(more.textContent).toBe("+3");
+    expect(screen.queryAllByRole("button", { name: /^Page / })).toHaveLength(0);
+    fireEvent.click(more);
+    expect(scrollTo).toHaveBeenCalled();
+  });
+
   it("shows no dots for a single page", () => {
     render(
       <MeetCallPagedGrid

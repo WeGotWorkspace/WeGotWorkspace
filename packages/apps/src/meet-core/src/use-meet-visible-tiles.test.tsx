@@ -78,6 +78,7 @@ describe("useMeetVisibleTiles speech cadence", () => {
           levelsRef,
           mandatory: [],
           deviceClass: "phone",
+          budget: 4,
         }),
       );
       expect(result.current).toEqual(["a", "b", "c", "d"]);

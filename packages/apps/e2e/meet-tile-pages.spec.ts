@@ -24,6 +24,7 @@ import {
 
 const PHONE = { width: 390, height: 844 };
 const DESKTOP = { width: 1440, height: 900 };
+const LANDSCAPE = { width: 844, height: 390 };
 /** The other nine after joining: phone-sized, so each pages too and the machine keeps up. */
 const OTHER = { width: 390, height: 700 };
 const OVERRIDE_KEY = "wgw.dev.meetVisibleTiles";
@@ -266,6 +267,23 @@ test("ten people page by the tile budget; off-page tiles get no video; a speaker
     await viewer.page.waitForTimeout(2_000);
     await shot(viewer.page, "phone-page-2-speaker");
     await talk(speaker, false);
+
+    // The other page indicator Wouter can pick: "+N" instead of dots.
+    await viewer.page.evaluate(() => localStorage.setItem("wgw.dev.meetPageIndicator", "count"));
+    await setOverride(viewer.page, 4);
+    await expect(viewer.page.locator(".meet-call-pages__more")).toBeVisible();
+    await shot(viewer.page, "phone-page-2-plus-n");
+    await showPage(viewer.page, 0);
+    await viewer.page.waitForTimeout(2_000);
+    await shot(viewer.page, "phone-page-1-plus-n");
+    await viewer.page.evaluate(() => localStorage.removeItem("wgw.dev.meetPageIndicator"));
+
+    // Landscape phone: what fits the short stage, up to one more column.
+    await setOverride(viewer.page, null);
+    await viewer.page.setViewportSize(LANDSCAPE);
+    await viewer.page.waitForTimeout(3_000);
+    await note("landscape phone, live budget and fit");
+    await shot(viewer.page, "phone-landscape-page-1");
 
     // Desktop again, with the tile count lowered to four: it pages the same way.
     await viewer.page.setViewportSize(DESKTOP);

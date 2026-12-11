@@ -107,8 +107,14 @@ export function useMeetTileBudget(options: {
   root: HTMLElement | null;
   /** Remote video tiles on screen now. */
   shownRef: RefObject<number>;
+  /**
+   * Whether a new budget may show now. The grid never re-pages under the
+   * user's eyes: it waits for page one and a quiet moment, and a held change
+   * applies on a later sample.
+   */
+  canApplyRef?: RefObject<() => boolean>;
 }): number {
-  const { active, root, shownRef } = options;
+  const { active, root, shownRef, canApplyRef } = options;
   const [budget, setBudget] = useState(() => initialMeetTileBudget(readMeetTileBudgetDevice()));
   const stateRef = useRef(startMeetTileBudget(budget, Date.now()));
 
@@ -138,14 +144,14 @@ export function useMeetTileBudget(options: {
       const now = Date.now();
       stateRef.current = nextMeetTileBudget(stateRef.current, next, now);
       trace({ at: now, sample: next, budget: stateRef.current.budget });
-      setBudget(stateRef.current.budget);
+      if (canApplyRef?.current?.() ?? true) setBudget(stateRef.current.budget);
     };
     const id = window.setInterval(() => void sample(), MEET_TILE_BUDGET_TUNING.sampleMs);
     return () => {
       stopped = true;
       window.clearInterval(id);
     };
-  }, [active, root, shownRef]);
+  }, [active, root, shownRef, canApplyRef]);
 
   return budget;
 }

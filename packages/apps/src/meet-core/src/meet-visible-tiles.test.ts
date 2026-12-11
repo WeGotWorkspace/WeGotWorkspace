@@ -43,10 +43,10 @@ describe("meetDeviceClassForWidth", () => {
     expect(meetDeviceClassForWidth(1024)).toBe("desktop");
   });
 
-  it("gives 4 remote videos on a phone, 6 on a tablet and 9 on a desktop", () => {
-    expect(meetVisibleTileLimit("phone")).toBe(4);
-    expect(meetVisibleTileLimit("tablet")).toBe(6);
-    expect(meetVisibleTileLimit("desktop")).toBe(9);
+  it("gives 6 remote videos on a phone, 9 on a tablet and 12 on a desktop", () => {
+    expect(meetVisibleTileLimit("phone")).toBe(6);
+    expect(meetVisibleTileLimit("tablet")).toBe(9);
+    expect(meetVisibleTileLimit("desktop")).toBe(12);
   });
 });
 
@@ -90,7 +90,7 @@ describe("meetVisibleTilesOverride", () => {
     try {
       expect(meetVisibleTilesOverride(undefined, false)).toBeNull();
       expect(meetVisibleTilesOverride(undefined, true)).toBeNull();
-      expect(meetVisibleTileLimit("phone")).toBe(4);
+      expect(meetVisibleTileLimit("phone")).toBe(6);
     } finally {
       if (original) Object.defineProperty(globalThis, "localStorage", original);
       else delete (globalThis as { localStorage?: unknown }).localStorage;
@@ -122,7 +122,7 @@ describe("meetVisibleTilesOverride", () => {
       expect(meetVisibleTileLimit("tablet")).toBe(6);
       expect(meetVisibleTileLimit("desktop")).toBe(6);
       fake.removeItem(MEET_VISIBLE_TILES_OVERRIDE_KEY);
-      expect(meetVisibleTileLimit("phone")).toBe(4);
+      expect(meetVisibleTileLimit("phone")).toBe(6);
     } finally {
       vi.unstubAllGlobals();
     }
@@ -155,7 +155,7 @@ describe("meetVisibleTilesOverride", () => {
       expect(meetVisibleTileLimit("phone")).toBe(8);
       setMeetVisibleTilesOverride(null);
       expect(fake.getItem(MEET_VISIBLE_TILES_OVERRIDE_KEY)).toBeNull();
-      expect(meetVisibleTileLimit("phone")).toBe(4);
+      expect(meetVisibleTileLimit("phone")).toBe(6);
       expect(dispatched).toEqual([
         MEET_VISIBLE_TILES_OVERRIDE_EVENT,
         MEET_VISIBLE_TILES_OVERRIDE_EVENT,

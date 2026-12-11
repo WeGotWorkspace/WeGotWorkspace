@@ -90,6 +90,9 @@ export const meetLabels = {
   knockCallNotActive: "No one is in this call yet to let you in. Try again when the call is live.",
   gridPages: "Pages of people in the call",
   gridPage: (page: number, total: number) => `Page ${page} of ${total}`,
+  gridMore: (count: number) => `+${count}`,
+  gridMoreLabel: (count: number, page: number, total: number) =>
+    `${count} more ${count === 1 ? "person" : "people"}, show page ${page} of ${total}`,
   pinParticipant: (name: string) => `Pin ${name}`,
   unpinParticipant: (name: string) => `Unpin ${name}`,
   mutePeer: (name: string) => `Mute ${name}`,

@@ -69,3 +69,20 @@
     transition: none;
   }
 }
+
+/* The "+N" option: one small pill instead of the dots. */
+.meet-call-pages__more {
+  @apply flex h-6 min-w-6 cursor-pointer items-center justify-center border-0 px-2 text-xs font-medium tabular-nums;
+  border-radius: 9999px;
+  background-color: color-mix(in oklch, var(--workspace-foreground) 10%, transparent);
+  color: var(--meet-call-ink, var(--workspace-foreground));
+}
+
+.meet-call-pages__more:hover {
+  background-color: color-mix(in oklch, var(--workspace-foreground) 16%, transparent);
+}
+
+.meet-call-pages__more:focus-visible {
+  @apply outline-none;
+  box-shadow: inset 0 0 0 2px var(--ring, var(--workspace-foreground));
+}

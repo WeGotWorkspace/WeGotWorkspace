@@ -11,10 +11,9 @@ import {
 } from "@/meet-core/src/meet-call-spotlight";
 import { MEET_MINI_PLAYER_SPEECH_ON } from "@/meet-core/src/meet-mini-player-subject";
 import { useMeetSpeechLevels } from "@/meet-core/src/use-meet-speech-levels";
-import { meetEveryoneFits, meetTilesPerPage } from "@/meet-core/src/meet-visible-tiles";
+import { meetEveryoneFits } from "@/meet-core/src/meet-visible-tiles";
 import { MeetCallPagedGrid } from "@/meet-core/src/meet-call-paged-grid";
-import { useMeetCallPages } from "@/meet-core/src/use-meet-call-pages";
-import { useMeetTileBudget } from "@/meet-core/src/use-meet-tile-budget";
+import { useMeetCallGrid } from "@/meet-core/src/use-meet-call-grid";
 import type { MeetCallStageRoomProps } from "@/meet-core/src/meet-call-stage";
 import { MeetCallToolbar } from "@/meet-core/src/meet-call-toolbar";
 import { meetDeviceIdForOption } from "@/meet-core/src/meet-device-utils";
@@ -114,12 +113,6 @@ export function MeetCallExpanded({
   const deviceClass = useMeetStageDeviceClass(body);
   // Remote video tiles on screen, for the tile budget's next sample.
   const shownTilesRef = useRef(0);
-  const budget = useMeetTileBudget({
-    active: reportViews && !waitingForAdmission,
-    root: body,
-    shownRef: shownTilesRef,
-  });
-  const perPage = meetTilesPerPage(deviceClass, budget);
   const remoteIds = remotes.map((peer) => peer.id);
   const peers = [self, ...remotes];
   const pinnedPeer = pinnedId ? (peers.find((peer) => peer.id === pinnedId) ?? null) : null;
@@ -129,6 +122,17 @@ export function MeetCallExpanded({
   const presenter = sharing ? null : (remotes.find(meetCallPeerScreenSharing) ?? null);
   const featuredPeer = sharing ? null : (presenter ?? pinnedPeer);
   const showFilmstrip = sharing || featuredPeer != null;
+  // The grid shows everyone, in pages of at most `perPage` people (#2815);
+  // the speaker and the pinned person stay on the page the user looks at.
+  const { budget, perPage, grid, onActivity, columnsFor, indicator } = useMeetCallGrid({
+    body,
+    deviceClass,
+    active: reportViews && !waitingForAdmission,
+    remoteIds: showFilmstrip ? [] : remoteIds,
+    pinnedId: pinnedPeer && pinnedPeer.id !== self.id ? pinnedPeer.id : null,
+    levelsRef: speechSamplesRef,
+    shownRef: shownTilesRef,
+  });
   // A speaking flip only re-renders the stage while the audio-only list (which
   // sorts by speech) is shown; otherwise it is written into the tiles' DOM.
   const publishSpeech = showFilmstrip && !meetEveryoneFits(remotes.length, perPage);
@@ -169,14 +173,6 @@ export function MeetCallExpanded({
     void room.controller.leave();
     // Both paths reset the same session state; the double leave is idempotent.
   }, [onLeave, room.controller]);
-  // The grid shows everyone, in pages of at most `perPage` people (#2815);
-  // the speaker and the pinned person stay on the page the user looks at.
-  const grid = useMeetCallPages({
-    remoteIds: showFilmstrip ? [] : remoteIds,
-    perPage,
-    pinnedId: pinnedPeer && pinnedPeer.id !== self.id ? pinnedPeer.id : null,
-    levelsRef: speechSamplesRef,
-  });
   // Beside a share or a pin, only a limited number of remote people get video
   // in the filmstrip; the pinned person and the presenter always do. Everyone
   // else is audio only.
@@ -360,6 +356,9 @@ export function MeetCallExpanded({
                 pages={grid.pages}
                 current={grid.current}
                 onCurrentChange={grid.setCurrent}
+                onActivity={onActivity}
+                columnsFor={columnsFor}
+                indicator={indicator}
                 self={renderPeerTile(self)}
                 renderTile={(id, offPage) => {
                   const peer = remotes.find((remote) => remote.id === id);

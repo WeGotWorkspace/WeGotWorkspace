@@ -11,8 +11,13 @@
 
 /** Every tuning number in one place, so real-device tests (#2466) can retune them. */
 export const MEET_VISIBLE_TILES_TUNING = {
-  /** Remote video tiles per device class. The self tile and the featured share are extra. */
-  limits: { phone: 4, tablet: 6, desktop: 9 },
+  /**
+   * Remote video tiles per device class: the most a stage of that size shows
+   * on one page. The self tile and the featured share are extra. The grid
+   * also stops at what fits the stage and at the device's tile budget
+   * (#2815): a cheap phone shows about 4, a strong one about 6.
+   */
+  limits: { phone: 6, tablet: 9, desktop: 12 },
   /** Stage width (CSS px) below which the stage counts as a phone. */
   phoneMaxWidthPx: 640,
   /** Stage width (CSS px) below which the stage counts as a tablet. */
