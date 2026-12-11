@@ -25,7 +25,7 @@ Do not record chunk completion here. The GitHub issue and the test or file that 
 | `chunk-j-grid-ops` | #2439 | builder | apps-ui | `sheets-core/grid/` (fill, clipboard, context menu), `packages/apps/e2e/sheets-grid-ops.spec.ts` | `pnpm --dir packages/apps exec playwright test e2e/sheets-grid-ops.spec.ts` |
 | `chunk-k-grid-presence-a11y` | #2440 | builder | apps-ui | `sheets-core/grid/usePeers*`, `useAnnouncer*`, `useRemoteDigest*`; shared digest in `packages/apps/src/lib/` | `pnpm --dir packages/apps exec playwright test e2e/sheets-a11y.spec.ts` |
 | `chunk-l-grid-touch` | #2441 | builder | apps-ui | `sheets-core/grid/useTouch*`, `packages/apps/e2e/sheets-touch.spec.ts` | `pnpm --dir packages/apps exec playwright test e2e/sheets-touch.spec.ts` |
-| `chunk-n-import` | XLSX (exceljs) and ODS/Numbers (SheetJS CE) import in a worker, import report, Sheets home entry, spike 11 fixtures as tests | flagging mismatched cells in the grid; import queue (`2388-import-queue`) |
+| `chunk-n-import` | XLSX (exceljs) and ODS/Numbers (SheetJS CE) import in a worker, import report, Sheets home entry, spike 11 fixtures as tests | flagging mismatched cells in the grid; local-first import (`2388-import-queue`) |
 | `chunk-o-export` | XLSX (exceljs, worker) and CSV export in the ⋮ menu, injection escaping, LibreOffice round-trip test | Drive download menu entries |
 | `chunk-m-app-shell` | #2442 | builder | workspace | Sheets `*App` / `*Workspace`, Drive routing and "New → Sheet", `packages/apps/e2e/sheets-app.spec.ts` | `pnpm test:apps-done-gate` |
 | `chunk-n-import` | #2443 | builder | workspace | `sheets-core/interop/import/`, import dialog wiring | `pnpm --dir packages/apps exec vitest run src/sheets-core/src/interop` |
