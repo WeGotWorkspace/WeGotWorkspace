@@ -15,8 +15,9 @@
  * larger) over its baseline, or shrinks by more than that and the baseline was not
  * lowered. It also fails when a measured key is not on the baseline, when a
  * baselined key is no longer measured, and when a route chunk from ROUTE_CHUNKS is
- * missing from the build. ROUTE_CHUNKS is also checked against the `lazyRouteComponent`
- * targets in `wegotworkspace-routes.tsx`, so a new lazy app cannot ship without a key. `update` only lowers numbers and removes keys: it never
+ * missing from the build. ROUTE_CHUNKS is also checked against the
+ * `lazyRouteComponent` targets in `wegotworkspace-routes.tsx`, so a new lazy app
+ * cannot ship without a key. `update` only lowers numbers and removes keys: it never
  * raises a number and never adds a key. Raising or adding is a hand edit with a
  * `reason`, and the baseline file needs code-owner review.
  */
