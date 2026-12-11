@@ -547,6 +547,8 @@ export class MeetFramesCarrier implements MeetRelayFramesSource {
     inIdx: number | null;
     /** What the source announced on its link. */
     sourceStreams: { idx: number; sender: string; kind: string; rung?: number }[];
+    /** The codec worker holds this call's frame channels (#2807). */
+    workerLinks: boolean;
   } {
     const main = this.relay?.mainEntry() ?? null;
     return {
@@ -566,6 +568,7 @@ export class MeetFramesCarrier implements MeetRelayFramesSource {
             ({ idx, sender, kind, rung }) => ({ idx, sender, kind, rung }),
           )
         : [],
+      workerLinks: this.workerLinks !== null,
     };
   }
 
