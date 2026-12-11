@@ -24,8 +24,7 @@ Do not record chunk completion here. The GitHub issue and the test or file that 
 |-------|----------|-----------|
 | #2787 | Chat: one read-only editor per message | `packages/apps/src/chat-ui/src/chat-message.tsx` |
 | #2788 | Entry chunk on every page | `packages/apps/src/main.tsx`, `packages/apps/vite.config.ts` |
-| #2789 | Drive busy at rest (spinners, IndexedDB reads) | `packages/apps/src/drive-core/src/drive-offline-pin-button.tsx` |
-| #2790 | Docs/Drive document-copy rebuild every ~3 s | `packages/apps/src/text-editor-core/docs-collab/` |
+| #2789 | Drive busy during the first offline sync (spinners, IndexedDB re-opens) | `packages/apps/src/drive-core/src/use-drive-offline-availability.ts`, `packages/apps/src/drive-core/src/drive-offline-pin-button.tsx` |
 | #2791 | Calendar: Tailwind base per web component | `packages/apps/src/lib/calendar-elements/**` |
 | #2792 | Calendar: Temporal and cached-row parsing | `packages/apps/src/lib/calendar-engine/`, `packages/apps/src/lib/offline/core/mirror-cache.ts` |
 | #2793 | Text editor loaded on open in Sheets, Chat, meeting page | `packages/apps/src/sheets-core/src/comments/`, `packages/apps/src/chat-ui/` |

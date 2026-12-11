@@ -71,6 +71,8 @@ export type FramesDecodeWorkerDeps = {
   clock?: FramesWorkerClock;
   /** Decode in software from the start; the default is on phones (#2777). */
   preferSoftware?: boolean;
+  /** A slot's decoder failed and starts over; also posted to the page as `error`. */
+  onDecoderError?: (id: number, why: FramesDecoderFailure) => void;
 };
 
 type Stream = {
@@ -120,7 +122,7 @@ export class FramesDecodeWorkerCore {
         this.open(message.id, message.output, message.writable);
         return;
       case "decode":
-        this.streams.get(message.id)?.decoder.decode(message.frame);
+        this.decode(message.id, message.frame);
         return;
       case "close":
         this.close(message.id);
@@ -134,6 +136,15 @@ export class FramesDecodeWorkerCore {
         return;
       }
     }
+  }
+
+  /**
+   * One frame for slot `id`. The codec worker's frame channels (#2807) call
+   * this directly: the decoder copies `frame.data` before it returns, so a view
+   * into a piece a relay still passes on is fine.
+   */
+  decode(id: number, frame: FramesDecodeInput): void {
+    this.streams.get(id)?.decoder.decode(frame);
   }
 
   private open(
@@ -180,7 +191,10 @@ export class FramesDecodeWorkerCore {
           stream.sync.push(frame, this.clock.now());
           this.pump(id, stream);
         },
-        onError: (why) => this.deps.post({ t: "error", id, why }, []),
+        onError: (why) => {
+          this.deps.post({ t: "error", id, why }, []);
+          this.deps.onDecoderError?.(id, why);
+        },
       }),
       writer,
       sync,

@@ -1,6 +1,6 @@
 import type { FramesSendStep } from "@/lib/rtc/frames/frames-codec-choice";
 import type { FramesEncodedFrame } from "@/lib/rtc/frames/frames-encoder";
-import type { FramesFanOut } from "@/lib/rtc/frames/frames-fan-out";
+import type { FramesFan } from "@/lib/rtc/frames/frames-fan-out";
 import type { FramesLink, FramesStreamAnnounce } from "@/lib/rtc/frames/frames-link";
 import {
   framesShareCodecTuning,
@@ -60,7 +60,7 @@ export type MeetFramesOwnSenderHost = {
   link: (id: string) => FramesLink | undefined;
   /** `frames-cap.dec` of a remote that said ok. */
   dec: (id: string) => readonly FramesCodecId[] | undefined;
-  newFan: (askUpstream: () => void) => FramesFanOut;
+  newFan: (askUpstream: () => void) => FramesFan;
   /** The rungs `id` asked for before it became a target (#2638); main when it asked none. */
   storedRungs: (id: string) => FramesRung[];
 };
@@ -77,7 +77,7 @@ export function framesOpenOut(
   id: string,
   key: string,
   announce: FramesStreamAnnounce,
-  fan: FramesFanOut,
+  fan: FramesFan,
 ): void {
   if (!link) return;
   if (fan.get(id) && link.out(key)) {
