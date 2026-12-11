@@ -1,4 +1,4 @@
-import { selectedPairIsRelay } from "@/lib/rtc/stats";
+import { selectedPairIsRelay, sharedPeerStats } from "@/lib/rtc/stats";
 import { MEET_RELAY_TUNING } from "@/meet-core/src/meet-relay-plan";
 
 /**
@@ -32,7 +32,7 @@ function firstOf(report: RTCStatsReport, type: string): Stat | null {
 }
 
 async function selectedPair(pc: RTCPeerConnection): Promise<Stat | null> {
-  const report = await pc.getStats();
+  const report = await sharedPeerStats(pc);
   const transport = firstOf(report, "transport");
   const id = transport?.selectedCandidatePairId;
   if (typeof id === "string" && id) return (report.get(id) as Stat | undefined) ?? null;
@@ -52,7 +52,7 @@ export const browserRelayStats: MeetRelayStats = {
   bytesSent: async (pc) => {
     let total = 0;
     let found = false;
-    (await pc.getStats()).forEach((entry) => {
+    (await sharedPeerStats(pc)).forEach((entry) => {
       const stat = entry as Stat;
       if (stat.type !== "outbound-rtp" && stat.type !== "data-channel") return;
       if (typeof stat.bytesSent !== "number") return;

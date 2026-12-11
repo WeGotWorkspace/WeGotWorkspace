@@ -422,6 +422,10 @@ jobs:
       - name: No mock data in the app bundle
         run: node tools/check-dist-mock-markers.mjs
 
+      # #2781: gzip size of the entry, each app route and all JS may not grow past the baseline.
+      - name: JS bundle size ratchet
+        run: pnpm run check:bundle-size
+
   # v0.1.99 → this SHA with seeded users, calendars, notes, tasks, drive files, and contacts.
   # The merge queue (and pull requests labeled run-full-ci) only. Pushes to
   # main use the install workflow's upgrade job, which targets the candidate

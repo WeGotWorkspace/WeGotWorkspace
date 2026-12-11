@@ -9,7 +9,7 @@ packages/apps/src/drive-core/src/use-drive-grid-previews.ts#useDriveGridPreviews
 packages/apps/src/drive-core/src/use-drive-mutations.tsx#useDriveMutations	394	0	grandfathered
 packages/apps/src/drive-core/src/use-drive-shell.tsx#useDriveShell	277	5	grandfathered
 packages/apps/src/installer-core/src/use-installer-controller.ts#useInstallerController	216	1	grandfathered
-packages/apps/src/meet-core/src/use-meet-call-session.ts#useMeetCallSession	319	5	grandfathered
+packages/apps/src/meet-core/src/use-meet-call-session.ts#useMeetCallSession	318	5	grandfathered
 packages/apps/src/meet-core/src/use-meet-chat-call.ts#useMeetChatCall	219	0	grandfathered
 packages/apps/src/meet-core/src/use-meet-local-media.ts#useMeetLocalMedia	376	2	grandfathered
 packages/apps/src/meet-core/src/use-meet-mutations.ts#useMeetMutations	384	3	grandfathered
