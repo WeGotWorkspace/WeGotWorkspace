@@ -159,8 +159,9 @@ const CAMERAS = Number(process.env.WGW_MEET_MEASURE_CAMERAS ?? 0);
 const CAMERA_FPS = Number(process.env.WGW_MEET_MEASURE_CAMERA_FPS ?? 30);
 /** After the phases: a desktop speaker shares a fake text screen for this long, seen on the phone. */
 const SHARE_MS = Number(process.env.WGW_MEET_MEASURE_SHARE_S ?? 0) * 1000;
-/** Seconds before each phase's probes start: the phone's CPU and fps without the harness. */
+/** Seconds of per-thread CPU and a DevTools trace of the phone per phase, then 10 s of React render counts (0: off). */
 const PHONE_PROFILE_S = Number(process.env.WGW_MEET_PHONE_PROFILE_S ?? 0);
+/** Seconds before each phase's probes start: the phone's CPU and fps without the harness. */
 const PHONE_QUIET_MS = Number(process.env.WGW_MEET_PHONE_QUIET_S ?? 20) * 1000;
 const VIEWPORT = { width: 1280, height: 800 };
 
