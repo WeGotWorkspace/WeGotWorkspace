@@ -15,7 +15,8 @@
  * larger) over its baseline, or shrinks by more than that and the baseline was not
  * lowered. It also fails when a measured key is not on the baseline, when a
  * baselined key is no longer measured, and when a route chunk from ROUTE_CHUNKS is
- * missing from the build. `update` only lowers numbers and removes keys: it never
+ * missing from the build. ROUTE_CHUNKS is also checked against the `lazyRouteComponent`
+ * targets in `wegotworkspace-routes.tsx`, so a new lazy app cannot ship without a key. `update` only lowers numbers and removes keys: it never
  * raises a number and never adds a key. Raising or adding is a hand edit with a
  * `reason`, and the baseline file needs code-owner review.
  */
@@ -56,6 +57,54 @@ export const ROUTE_CHUNKS = Object.freeze({
   sheets: "sheets-app",
   tasks: "tasks-app",
 });
+
+/**
+ * Lazy routes in `wegotworkspace-routes.tsx` that are not app routes and get no key:
+ * the public RSVP page, the installer and the public share page. Their code still
+ * counts in `total`.
+ */
+export const UNBUDGETED_ROUTE_MODULES = Object.freeze([
+  "calendar-rsvp-page",
+  "installer-app",
+  "share-public-route",
+]);
+
+/**
+ * Cross-check the route table against the `lazyRouteComponent` targets in the routes
+ * source, so a new lazy app cannot ship without a key. Pure: pass the source in.
+ * @param {string} source
+ * @param {Record<string, string>} [routes]
+ * @param {readonly string[]} [unbudgeted]
+ */
+export function routeTableErrors(
+  source,
+  routes = ROUTE_CHUNKS,
+  unbudgeted = UNBUDGETED_ROUTE_MODULES,
+) {
+  const targets = new Set();
+  for (const match of source.matchAll(
+    /lazyRouteComponent\(\s*\(\)\s*=>\s*import\(\s*["']([^"']+)["']\s*\)/g,
+  )) {
+    targets.add(path.posix.basename(match[1]).replace(/\.[jt]sx?$/, ""));
+  }
+  const known = new Set([...Object.values(routes), ...unbudgeted]);
+  const errors = [];
+  for (const target of [...targets].sort()) {
+    if (known.has(target)) continue;
+    errors.push(
+      `lazy route ${target} in ${routeTableSource} has no bundle-size key. ` +
+        "Add it to ROUTE_CHUNKS (or UNBUDGETED_ROUTE_MODULES) in tools/bundle-size-ratchet.mjs.",
+    );
+  }
+  for (const [app, prefix] of Object.entries(routes)) {
+    if (targets.has(prefix)) continue;
+    errors.push(
+      `route:${app}: ${prefix} is not a lazyRouteComponent target in ${routeTableSource}. ` +
+        "Update ROUTE_CHUNKS in tools/bundle-size-ratchet.mjs.",
+    );
+  }
+  return errors;
+}
 
 export const TOLERANCE = Object.freeze({ ratio: 0.01, minBytes: 2048 });
 
@@ -349,11 +398,24 @@ function fail(title, errors, hint) {
   process.exit(1);
 }
 
+/** Messages start with `<key>: `; keys contain `:` but never `: `. */
+export function errorKey(error) {
+  return error.slice(0, error.indexOf(": "));
+}
+
 function check() {
   const { sizes, errors: buildErrors } = measureDist();
   const baseline = readBaseline();
-  const { errors: ratchetErrors } = evaluate(sizes, baseline);
-  const errors = [...buildErrors, ...ratchetErrors];
+  const tableErrors = routeTableErrors(
+    readFileSync(path.join(repoRoot, routeTableSource), "utf8"),
+  );
+  // A missing route chunk is already reported with the table to fix; do not also
+  // tell people to run update for that key.
+  const brokenKeys = new Set(buildErrors.map(errorKey));
+  const ratchetErrors = evaluate(sizes, baseline).errors.filter(
+    (error) => !brokenKeys.has(errorKey(error)),
+  );
+  const errors = [...tableErrors, ...buildErrors, ...ratchetErrors];
   if (process.env.GITHUB_STEP_SUMMARY) {
     appendFileSync(
       process.env.GITHUB_STEP_SUMMARY,

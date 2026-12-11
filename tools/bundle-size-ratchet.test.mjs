@@ -5,12 +5,14 @@ import {
   BUNDLE_SIZE_RULE,
   compressedSizes,
   entryChunk,
+  errorKey,
   evaluate,
   formatBaseline,
   margin,
   measureBundle,
   nextBaseline,
   parseBaseline,
+  routeTableErrors,
   ROUTE_CHUNKS,
   staticImports,
   summaryMarkdown,
@@ -287,4 +289,56 @@ test("summary lists every key with baseline, now and delta", () => {
   );
   assert.match(text, /\| `route:new` \| — \| 1\.0 KiB \| — \| 1\.0 KiB \|/);
   assert.match(text, /Passed\./);
+});
+
+const routesSource = `
+const AdminApp = lazyRouteComponent(() => import("@/admin-core/src/admin-app"), "AdminApp");
+const DocsApp = lazyRouteComponent(
+  () => import("@/docs-core/src/docs-app"),
+  "DocsApp",
+);
+const InstallerApp = lazyRouteComponent(() => import("@/installer-core/src/installer-app"), "X");
+`;
+
+test("route table matches the lazyRouteComponent targets", () => {
+  const routes = { admin: "admin-app", docs: "docs-app" };
+  assert.deepEqual(
+    routeTableErrors(routesSource, routes, ["installer-app"]),
+    [],
+  );
+});
+
+test("a new lazy app missing from the route table fails and names the table", () => {
+  const errors = routeTableErrors(routesSource, { admin: "admin-app" }, [
+    "installer-app",
+  ]);
+  assert.equal(errors.length, 1);
+  assert.match(
+    errors[0],
+    /^lazy route docs-app in .*wegotworkspace-routes\.tsx has no bundle-size key/,
+  );
+  assert.match(errors[0], /ROUTE_CHUNKS/);
+});
+
+test("a table entry that is no longer a lazy route fails", () => {
+  const routes = { admin: "admin-app", docs: "docs-app", gone: "gone-app" };
+  const errors = routeTableErrors(routesSource, routes, ["installer-app"]);
+  assert.deepEqual(errors.map(errorKey), ["route:gone"]);
+});
+
+test("the real routes file matches the route table", async () => {
+  const { readFileSync } = await import("node:fs");
+  const source = readFileSync(
+    new URL(
+      "../packages/apps/src/wegotworkspace/src/wegotworkspace-routes.tsx",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  assert.deepEqual(routeTableErrors(source), []);
+});
+
+test("error keys keep the colon inside route keys", () => {
+  assert.equal(errorKey("route:docs: gzip grew"), "route:docs");
+  assert.equal(errorKey("entry: gzip grew"), "entry");
 });
