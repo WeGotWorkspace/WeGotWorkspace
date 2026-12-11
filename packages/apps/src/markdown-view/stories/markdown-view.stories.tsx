@@ -1,7 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { MarkdownViewSheet } from "@/markdown-view/src/markdown-view";
 import { parseMarkdownDocument } from "@/markdown-view/src/markdown-view-model";
-import "@/text-editor-core/src/text-editor.css";
 
 const SAMPLE = [
   "A paragraph with **bold**, *italic*, ~~struck~~, `code` and a [link](https://example.org).",
