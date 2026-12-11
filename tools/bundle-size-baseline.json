@@ -32,7 +32,7 @@
   "route:meet": {
     "gzip": 557318,
     "brotli": 461221,
-    "reason": "Raised for #2828: opened-channel-first history pulls (ordered walk, foreground class, per-channel patch). Needs code-owner review."
+    "reason": "Raised for #2828 to the CI-measured size. Main at 4beb3efff already measured 557065 gzip (inside the 1% margin over 551636); the opened-channel-first history pull adds about 0.2 KiB. Needs code-owner review."
   },
   "route:notes": {
     "gzip": 404580,
