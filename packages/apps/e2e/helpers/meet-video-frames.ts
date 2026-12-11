@@ -72,6 +72,8 @@ export type FramesState = {
     askedUp: "main" | "small" | "both" | null;
     /** Per child and rung: link-out counters and the bytes queued on that link (#2761). */
     linkOut?: Record<string, Record<string, LinkOutStats>>;
+    /** The codec worker holds the tab's frame channels (#2807). */
+    workerLinks?: boolean;
   };
   receiving: Record<
     string,

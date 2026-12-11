@@ -3,9 +3,10 @@ import type { FramesAudioReceiver } from "@/lib/rtc/frames/frames-audio-sync";
 import type { FramesCodecSender } from "@/lib/rtc/frames/frames-codec-sender";
 import type { FramesSendStep } from "@/lib/rtc/frames/frames-codec-choice";
 import type { FramesEncodedFrame } from "@/lib/rtc/frames/frames-encoder";
-import type { FramesFanOut } from "@/lib/rtc/frames/frames-fan-out";
+import type { FramesFan } from "@/lib/rtc/frames/frames-fan-out";
 import type { FramesFaultHooks } from "@/lib/rtc/frames/frames-faults";
 import type { FramesShareRung } from "@/lib/rtc/frames/frames-share";
+import type { FramesWorkerLinksClient } from "@/lib/rtc/frames/frames-worker-links-client";
 import type { FramesCodecTuning } from "@/lib/rtc/frames/frames-tuning";
 import type {
   FramesReceivedFrame,
@@ -101,8 +102,16 @@ export type MeetFramesCodecs = {
         rung: FramesRung;
         sendControl: (text: string) => void;
         onFailed: () => void;
+        /** The codec worker holds the link's `vkey` and `vdelta` as this link (#2807). */
+        workerLink?: number;
       }) => MeetFramesVideoIn)
     | null;
+  /**
+   * The codec worker can hold the frame channels of this call (#2807): the
+   * carrier hands every link's `vkey` and `vdelta` there. Absent or null:
+   * the page reads them.
+   */
+  links?: FramesWorkerLinksClient | null;
   close(): void;
 };
 
@@ -144,7 +153,7 @@ export type MeetFramesSending = {
   choice: ReturnType<MeetFramesCodecSender["current"]> | null;
   /** `frames-cap.dec` of each receiver the codec choice hears. */
   receivers: Record<string, readonly FramesCodecId[] | null>;
-  keyAsks: FramesFanOut["upstreamStats"];
+  keyAsks: FramesFan["upstreamStats"];
   /** The rungs each target gets (#2638). */
   rungs: Record<string, FramesRung[]>;
   /** The small rung is wanted: the camera's encoder runs it. */

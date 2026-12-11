@@ -3,12 +3,12 @@ import type {
   FramesDecodeSlotHandlers,
 } from "@/lib/rtc/frames/frames-decode-client";
 import type { FramesDecoderFailure } from "@/lib/rtc/frames/frames-decoder";
-import {
+import type {
+  FramesKeyAskWhy,
+  FramesReceivedFrame,
   FramesReceiver,
-  type FramesDecodeInput,
-  type FramesKeyAskWhy,
-  type FramesReceivedFrame,
-  type FramesStreamInfo,
+  FramesReceiverStats,
+  FramesStreamInfo,
 } from "@/lib/rtc/frames/frames-receiver";
 import {
   createCanvasRenderer,
@@ -16,8 +16,7 @@ import {
   type FramesRenderer,
   type FramesRenderPath,
 } from "@/lib/rtc/frames/frames-render";
-import { FramesRungGate } from "@/lib/rtc/frames/frames-rung";
-import { FRAMES_TUNING } from "@/lib/rtc/frames/frames-tuning";
+import { FramesVideoInCore } from "@/lib/rtc/frames/frames-video-in-core";
 import type { FramesSyncReport } from "@/lib/rtc/frames/frames-sync";
 import type { FramesRung } from "@/lib/rtc/frames/frames-wire";
 
@@ -57,6 +56,11 @@ export type FramesVideoInOptions = {
   onFailed?: (why: "render" | "worker") => void;
   /** Page renderers; a test passes fakes. */
   createRenderer?: (path: "generator-main" | "canvas") => FramesRenderer;
+  /**
+   * The codec worker reads this stream's link itself (#2807): its frame path
+   * for decode slot `slot`. Absent: the page runs the frame path.
+   */
+  workerPath?: (slot: number, first: { idx: number; rung: FramesRung }) => FramesVideoInPath;
 };
 
 function defaultRenderer(path: "generator-main" | "canvas"): FramesRenderer {
@@ -64,20 +68,28 @@ function defaultRenderer(path: "generator-main" | "canvas"): FramesRenderer {
 }
 
 /**
- * The sender's frames one handed frame stands for: its seq step on the same
- * rung, 1 after a rung switch or a new stream, at most one second of frames.
+ * The frame path of a `FramesVideoIn`: a `FramesVideoInCore` on the page, or
+ * a stand-in for the one the codec worker runs next to the decoder (#2807).
  */
-function seqStep(
-  last: { rung: FramesRung; seq: number } | null,
-  rung: FramesRung,
-  seq: number,
-): number {
-  if (!last || last.rung !== rung || seq <= last.seq) return 1;
-  return Math.min(seq - last.seq, FRAMES_TUNING.framerate);
-}
-
-/** Frames held after a keyframe of another rung (about 2 s of video); more drops the hold. */
-const PENDING_FRAMES_MAX = 60;
+export type FramesVideoInPath = Pick<
+  FramesVideoInCore,
+  | "idxOf"
+  | "rungStats"
+  | "rungs"
+  | "handed"
+  | "spanned"
+  | "shownRung"
+  | "announce"
+  | "push"
+  | "want"
+  | "dropRung"
+  | "decoderError"
+  | "tick"
+  | "close"
+> & {
+  /** The page's own receiver of the shown rung, for stats; absent when the worker runs it. */
+  readonly receiver?: FramesReceiver;
+};
 
 export class FramesVideoIn {
   /** Resolves once the track exists: at once on the page paths, after the worker answers on Safari. */
@@ -90,24 +102,9 @@ export class FramesVideoIn {
   /** The codec worker writes into the page generator (Chrome): the page renderer's stats stay at 0. */
   readonly workerWrites: boolean;
   private closed = false;
-  /** Made once, for stats after every stream ended. */
-  private closedStandIn: FramesReceiver | null = null;
+  private readonly path: FramesVideoInPath;
+  private standIn: FramesVideoInCore | null = null;
   private lastSync: FramesSyncReport | null = null;
-  /** One receiver per rung stream, while its stream is announced. */
-  private readonly receivers = new Map<FramesRung, FramesReceiver>();
-  private readonly gate = new FramesRungGate();
-  /** Frames handed to the decoder, over every rung. */
-  private handed = 0;
-  /** The sender's frames the handed ones span, from their seq steps (#2727). */
-  private spanned = 0;
-  /** Rung and seq of the frame handed last. */
-  private lastHanded: { rung: FramesRung; seq: number } | null = null;
-  /**
-   * A keyframe of another rung the gate held back because the shown rung is not
-   * idle yet, and the frames after it. The encoder sends no second keyframe
-   * unprompted, so `tick` hands them over once the shown rung stayed quiet.
-   */
-  private pending: { rung: FramesRung; frames: FramesDecodeInput[] } | null = null;
 
   constructor(options: FramesVideoInOptions) {
     this.options = options;
@@ -132,7 +129,16 @@ export class FramesVideoIn {
     if (writable && direct === null) renderer?.returnWritable?.();
     this.workerWrites = direct !== null;
     this.slot = direct ?? this.openSlot(renderer, resolveTrack, common);
-    this.addReceiver(options.rung ?? 0, options.idx);
+    const first = { idx: options.idx, rung: options.rung ?? 0 };
+    this.path =
+      options.workerPath?.(this.slot, first) ??
+      new FramesVideoInCore({
+        ...first,
+        sendControl: options.sendControl,
+        now: options.now,
+        onKeyAsk: options.onKeyAsk,
+        decode: (frame) => this.options.client.decode(this.slot, frame),
+      });
   }
 
   private openSlot(
@@ -158,30 +164,22 @@ export class FramesVideoIn {
 
   /** The receiver of the rung the decoder gets now (else of the first stream), for stats. */
   get receiver(): FramesReceiver {
-    const active = this.gate.active;
-    const shown = active === null ? undefined : this.receivers.get(active);
-    return (
-      shown ??
-      this.receivers.values().next().value ??
-      (this.closedStandIn ??= this.closedReceiver())
-    );
+    return this.path.receiver ?? (this.standIn ??= this.closedCore()).receiver;
   }
 
   /** The index of `rung`'s stream on the link, or null while it has none. */
   idxOf(rung: FramesRung): number | null {
-    return this.receivers.get(rung)?.idx ?? null;
+    return this.path.idxOf(rung);
   }
 
   /** Each rung's receiver counters, for the debug stats (#2761). */
-  get rungStats(): Record<string, FramesReceiver["stats"]> {
-    return Object.fromEntries(
-      [...this.receivers].map(([rung, receiver]) => [String(rung), { ...receiver.stats }]),
-    );
+  get rungStats(): Record<string, FramesReceiverStats> {
+    return this.path.rungStats;
   }
 
   /** The rungs that have a stream here. */
   rungs(): FramesRung[] {
-    return [...this.receivers.keys()];
+    return this.path.rungs();
   }
 
   /**
@@ -190,47 +188,34 @@ export class FramesVideoIn {
    */
   announce(info: FramesStreamInfo, rung: FramesRung = 0, idx?: number): void {
     if (this.closed) return;
-    let receiver = this.receivers.get(rung);
-    if (idx !== undefined && receiver && receiver.idx !== idx) {
-      receiver.close();
-      receiver = undefined;
-    }
-    if (!receiver) {
-      if (idx === undefined) return;
-      receiver = this.addReceiver(rung, idx);
-    }
-    receiver.announce(info, this.options.now());
+    this.path.announce(info, rung, idx);
   }
 
   push(frame: FramesReceivedFrame, rung: FramesRung = 0): void {
-    this.receivers.get(rung)?.push(frame, this.options.now());
+    this.path.push(frame, rung);
   }
 
   /** The rung the tile should show; the shown one stays until its keyframe decodes. */
   want(rung: FramesRung): void {
-    this.gate.want(rung);
+    this.path.want(rung);
   }
 
   /** The rung the decoder gets now; null before the first keyframe. */
   get shownRung(): FramesRung | null {
-    return this.gate.active;
+    return this.path.shownRung;
   }
 
   /** `rung`'s stream ended on the link. */
   dropRung(rung: FramesRung): void {
-    const receiver = this.receivers.get(rung);
-    this.receivers.delete(rung);
-    receiver?.close();
-    if (this.pending?.rung === rung) this.pending = null;
+    this.path.dropRung(rung);
   }
 
   /**
    * Frames shown so far: written to the page renderer, or handed to the
-   * worker's generator on Safari's path. The relay child's stall check
-   * watches it.
+   * decoder otherwise. The relay child's stall check watches it.
    */
   get progress(): number {
-    return this.renderer && !this.workerWrites ? this.renderer.stats.written : this.handed;
+    return this.renderer && !this.workerWrites ? this.renderer.stats.written : this.path.handed;
   }
 
   /**
@@ -240,7 +225,7 @@ export class FramesVideoIn {
    * `progress`; a camera that is slow by itself does not (#2727).
    */
   get sent(): number {
-    return this.spanned;
+    return this.path.spanned;
   }
 
   /**
@@ -259,15 +244,13 @@ export class FramesVideoIn {
   }
 
   tick(): void {
-    const now = this.options.now();
-    for (const receiver of this.receivers.values()) receiver.tick(now);
-    this.releasePending(now);
+    this.path.tick();
   }
 
   close(): void {
     if (this.closed) return;
     this.closed = true;
-    for (const receiver of this.receivers.values()) receiver.close();
+    this.path.close();
     this.options.client.close(this.slot);
     this.renderer?.close();
     this.workerTrack?.stop();
@@ -284,77 +267,19 @@ export class FramesVideoIn {
       return;
     }
     // The decoder starts over: every rung waits for a keyframe again.
-    const now = this.options.now();
-    for (const receiver of this.receivers.values()) receiver.decoderError(now);
-  }
-
-  private addReceiver(rung: FramesRung, idx: number): FramesReceiver {
-    const receiver = new FramesReceiver({
-      idx,
-      sendControl: this.options.sendControl,
-      onKeyAsk: this.options.onKeyAsk,
-      decode: (frame) => this.decode(rung, frame),
-    });
-    this.receivers.set(rung, receiver);
-    return receiver;
-  }
-
-  private decode(rung: FramesRung, frame: FramesDecodeInput): void {
-    if (this.pending?.rung === rung) {
-      if (frame.key) this.pending.frames = [];
-      this.pending.frames.push(frame);
-      if (this.pending.frames.length > PENDING_FRAMES_MAX) this.pending = null;
-      return;
-    }
-    const admit = this.gate.admit(rung, frame.key, this.options.now());
-    if (admit === "drop") {
-      if (frame.key) this.pending = { rung, frames: [frame] };
-      return;
-    }
-    // The shown rung resumed: a held keyframe of another rung is not needed.
-    if (this.pending && admit === "pass") this.pending = null;
-    this.deliver(rung, frame, admit);
-  }
-
-  /** Hand a held keyframe (and what followed) over once the shown rung has been idle long enough. */
-  private releasePending(now: number): void {
-    const pending = this.pending;
-    if (!pending) return;
-    const admit = this.gate.admit(pending.rung, true, now);
-    if (admit === "drop") return;
-    this.pending = null;
-    pending.frames.forEach((frame, i) =>
-      this.deliver(pending.rung, frame, i === 0 ? admit : "pass"),
-    );
-  }
-
-  private deliver(rung: FramesRung, frame: FramesDecodeInput, admit: "pass" | "switch"): void {
-    this.handed += 1;
-    this.spanned += seqStep(this.lastHanded, rung, frame.seq);
-    this.lastHanded = { rung, seq: frame.seq };
-    // A switch of rung configures the decoder for the new rung's size.
-    this.options.client.decode(
-      this.slot,
-      admit === "switch" ? { ...frame, configChange: true } : frame,
-    );
-    if (admit !== "switch") return;
-    // The old rung is no longer shown: its receiver stops asking for keyframes.
-    // The wanted rung's receiver stays while it is still on its way.
-    for (const [other, receiver] of this.receivers) {
-      if (other === rung || other === this.gate.wanted) continue;
-      receiver.close();
-      this.receivers.delete(other);
-    }
+    this.path.decoderError();
   }
 
   /** A stand-in for stats after every stream ended. */
-  private closedReceiver(): FramesReceiver {
-    const receiver = new FramesReceiver({
+  private closedCore(): FramesVideoInCore {
+    const core = new FramesVideoInCore({
       idx: -1,
       sendControl: () => {},
+      now: this.options.now,
       decode: () => {},
     });
-    receiver.close();
-    return receiver;
+    core.dropRung(0);
+    core.close();
+    return core;
   }
 }
