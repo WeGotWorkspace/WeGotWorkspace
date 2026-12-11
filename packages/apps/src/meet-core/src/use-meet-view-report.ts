@@ -1,6 +1,9 @@
 import { useEffect, type RefObject } from "react";
 import { meetViewRegistry, type MeetViewRegistry } from "@/meet-core/src/meet-view-registry";
 
+/** The share of a tile that must be on screen for it to count as shown. */
+const SHOWN_RATIO = 0.01;
+
 /**
  * Report how large this element shows `remoteId`'s video, so that sender can
  * size its video for this viewer (#2463). Pass `null` to report nothing (the
@@ -32,13 +35,20 @@ export function useMeetViewReport(
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
     observer?.observe(element);
     // The viewport as root: an ancestor that scrolls clips the intersection too.
+    // A tile that only touches the clip edge (the first tile of the next grid
+    // page, #2815) counts as intersecting with ratio 0: it needs a visible
+    // share, and the second threshold makes that share fire a callback.
     const inView =
       !trackInView || typeof IntersectionObserver === "undefined"
         ? null
-        : new IntersectionObserver((entries) => {
-            const last = entries.at(-1);
-            if (last) entry.setInView(last.isIntersecting);
-          });
+        : new IntersectionObserver(
+            (entries) => {
+              const last = entries.at(-1);
+              if (last)
+                entry.setInView(last.isIntersecting && last.intersectionRatio >= SHOWN_RATIO);
+            },
+            { threshold: [0, SHOWN_RATIO] },
+          );
     inView?.observe(element);
     // Both events bubble from the video element inside this one.
     const syncPictureInPicture = () => {
