@@ -181,6 +181,12 @@ export async function tilePlays(
  */
 export async function pinTile(page: Page, name: string): Promise<void> {
   const unpin = page.getByRole("button", { name: `Unpin ${name}`, exact: true }).first();
+  // The first person in a call can take over 25 s to reconnect to everyone on
+  // a busy Mac; until then their tile is missing and a 15 s locator gives up.
+  await page
+    .getByRole("button", { name: `Pin ${name}`, exact: true })
+    .first()
+    .waitFor({ state: "attached", timeout: 60_000 });
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const pin = page.getByRole("button", { name: `Pin ${name}`, exact: true }).first();
     const tile = pin.locator("xpath=ancestor::div[contains(@class,'meet-peer-tile')][1]");

@@ -23,7 +23,8 @@ import {
  * Test-only, needs a phone over USB (see meet-video-frames-measure.spec.ts):
  * `WGW_PHONE_REPRO=1`, `WGW_REPRO_N` joins (default 8), `WGW_REPRO_DELAY_MS`
  * wait between Join and the click (default 0), `WGW_MEET_MEASURE_OUT` for
- * repro.json.
+ * repro.json, `WGW_REPRO_REENABLE=1` to turn the camera on again after each run and
+ * time until the Mac's tile plays (`WGW_REPRO_REENABLE_WAIT_MS`, default 15000).
  */
 const RUNS = Number(process.env.WGW_REPRO_N ?? 8);
 const DELAY_MS = Number(process.env.WGW_REPRO_DELAY_MS ?? 0);
@@ -104,6 +105,27 @@ async function macSide(
   return { videoKbps: kbps, tile: after.source, newFrames: after.frames - before.frames };
 }
 
+const REENABLE_WAIT_MS = Number(process.env.WGW_REPRO_REENABLE_WAIT_MS ?? 15_000);
+
+/** What the Mac's tile of the phone holds: element, stream tracks, track state. */
+async function macTileState(page: Page): Promise<string> {
+  return page.evaluate((who) => {
+    const tile = [...document.querySelectorAll(".meet-peer-tile")].find(
+      (node) => node.querySelector(".meet-peer-tile__name")?.textContent?.trim() === who,
+    );
+    if (!tile) return "no tile";
+    const videos = [...tile.querySelectorAll("video")].map((video) => {
+      const stream = video.srcObject as MediaStream | null;
+      const tracks = (stream?.getVideoTracks() ?? []).map(
+        (t) => `${t.id.slice(0, 6)}:${t.readyState}${t.muted ? "/muted" : ""}`,
+      );
+      const hidden = video.closest(".sr-only") ? " hidden" : "";
+      return `video${hidden} [${tracks.join(",")}] frames ${video.getVideoPlaybackQuality().totalVideoFrames}`;
+    });
+    return `${tile.className.replace(/\s+/g, " ")} | ${videos.join(" ; ") || "no video"}`;
+  }, PHONE_NAME);
+}
+
 function cameraClients(): string {
   const serial = PHONE_SERIAL ? ["-s", PHONE_SERIAL] : [];
   try {
@@ -111,10 +133,19 @@ function cameraClients(): string {
       encoding: "utf8",
       timeout: 15_000,
     });
-    const open = out.match(
-      /Device \d+ is open\. Client instance dump:[\s\S]*?Client package: (\S+)/g,
-    );
-    return open ? open.map((m) => m.replace(/[\s\S]*Client package: /, "")).join(",") : "none";
+    // The camera service's event log, newest first: a device is open when its newest
+    // event is a CONNECT. (The "Device N is open" dumps also list earlier clients.)
+    const seen = new Set<string>();
+    const open: string[] = [];
+    for (const match of out.matchAll(
+      /\b(CONNECT|DISCONNECT) device (\d+) client for package (\S+)/g,
+    )) {
+      const [, event, id, client] = match;
+      if (seen.has(id as string)) continue;
+      seen.add(id as string);
+      if (event === "CONNECT") open.push(client as string);
+    }
+    return open.length > 0 ? open.join(",") : "none";
   } catch {
     return "?";
   }
@@ -167,6 +198,33 @@ test("phone camera stays off after Disable video right after joining", async ({ 
         camera: cameraClients(),
       };
       rows.push(row);
+      // `WGW_REPRO_REENABLE=1`: turn the camera on again and check that it sends (#2779).
+      if (process.env.WGW_REPRO_REENABLE === "1") {
+        const start = await tileSource(macTab.page, PHONE_NAME);
+        const enabledAt = Date.now();
+        await tab.page.getByRole("button", { name: "Enable video" }).first().dispatchEvent("click");
+        // Time until the Mac tile plays new frames, up to REENABLE_WAIT_MS.
+        let tileMs: number | null = null;
+        while (Date.now() - enabledAt < REENABLE_WAIT_MS) {
+          const now = await tileSource(macTab.page, PHONE_NAME);
+          if (now.source !== "none" && now.frames > (start.source === "none" ? 0 : start.frames)) {
+            tileMs = Date.now() - enabledAt;
+            break;
+          }
+          await macTab.page.waitForTimeout(100);
+        }
+        const tileState = await macTileState(macTab.page);
+        console.log(
+          `run ${run} tile after on: ${tileMs === null ? "never" : `${tileMs} ms`} | ${tileState}`,
+        );
+        if (tileMs === null) await tab.page.waitForTimeout(1000);
+        const [pOn, mOn] = await Promise.all([phoneSide(tab.page), macSide(macTab.page)]);
+        console.log(
+          `run ${run} on again: phone video out ${pOn.videoKbps} kbps ${pOn.sentSize}` +
+            ` senders ${JSON.stringify(pOn.senders.map((s) => `${s.readyState}/${s.enabled ? "on" : "off"}`))}` +
+            ` | mac video in ${mOn.videoKbps} kbps, tile ${mOn.tile} +${mOn.newFrames} frames | camera ${cameraClients()}`,
+        );
+      }
       console.log(
         `run ${run}: button off=${p.buttonSaysOff} | phone video out ${p.videoKbps} kbps ${p.sentSize}` +
           ` senders ${JSON.stringify(p.senders.map((s) => `${s.readyState}/${s.enabled ? "on" : "off"}`))}` +
