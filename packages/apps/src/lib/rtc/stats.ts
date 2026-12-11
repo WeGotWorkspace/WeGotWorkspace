@@ -16,9 +16,18 @@ type TransportStats = RTCStats & {
  */
 export const SHARED_PEER_STATS_MAX_AGE_MS = 500;
 
-type SharedReport = { at: number; report: Promise<RTCStatsReport> };
+type SharedReport = {
+  at: number;
+  /** Connection state the report was built under; a change makes it stale. */
+  state: string;
+  report: Promise<RTCStatsReport>;
+};
 
 const sharedReports = new WeakMap<RTCPeerConnection, SharedReport>();
+
+function connectionStateKey(pc: RTCPeerConnection): string {
+  return `${pc.iceConnectionState}|${pc.connectionState}`;
+}
 
 function monotonicNow(): number {
   return typeof performance !== "undefined" ? performance.now() : Date.now();
@@ -28,6 +37,8 @@ function monotonicNow(): number {
  * `pc.getStats()`, shared by every reader of the same connection within
  * `maxAgeMs`. Building a full report costs main-thread time on a phone for
  * each call; readers that only need the same counters should not pay it twice.
+ * A report is not reused across an ICE or connection state change, so a read
+ * right after an ICE restart sees the new pair.
  */
 export function sharedPeerStats(
   pc: RTCPeerConnection,
@@ -35,9 +46,10 @@ export function sharedPeerStats(
 ): Promise<RTCStatsReport> {
   const now = monotonicNow();
   const cached = sharedReports.get(pc);
-  if (cached && now - cached.at < maxAgeMs) return cached.report;
+  const state = connectionStateKey(pc);
+  if (cached && cached.state === state && now - cached.at < maxAgeMs) return cached.report;
   const report = pc.getStats();
-  const entry = { at: now, report };
+  const entry = { at: now, state, report };
   sharedReports.set(pc, entry);
   report.catch(() => {
     if (sharedReports.get(pc) === entry) sharedReports.delete(pc);

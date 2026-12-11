@@ -78,6 +78,22 @@ describe("sharedPeerStats", () => {
     expect(getStats).toHaveBeenCalledTimes(2);
   });
 
+  it("reads again when the connection state changed since the cached report", async () => {
+    vi.useFakeTimers();
+    const getStats = vi.fn(async () => new Map() as unknown as RTCStatsReport);
+    const pc = {
+      getStats,
+      iceConnectionState: "checking",
+      connectionState: "connecting",
+    } as unknown as RTCPeerConnection;
+    await sharedPeerStats(pc);
+    await sharedPeerStats(pc);
+    expect(getStats).toHaveBeenCalledTimes(1);
+    (pc as { iceConnectionState: string }).iceConnectionState = "connected";
+    await sharedPeerStats(pc);
+    expect(getStats).toHaveBeenCalledTimes(2);
+  });
+
   it("reads again after a failed report", async () => {
     const getStats = vi
       .fn<() => Promise<RTCStatsReport>>()
