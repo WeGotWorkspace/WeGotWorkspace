@@ -129,10 +129,14 @@ export class FramesGeneratorWriter {
     );
   }
 
-  close(): void {
-    if (this.closed) return;
+  /**
+   * Close the writable. Resolves once the close went through: every frame
+   * written before it reached the sink, so the generator may stop (#2822).
+   */
+  close(): Promise<void> {
+    if (this.closed) return Promise.resolve();
     this.closed = true;
-    this.writer.close().catch(() => {});
+    return this.writer.close().catch(() => {});
   }
 }
 

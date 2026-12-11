@@ -53,6 +53,8 @@ export function createFramesCodecWorker(): Worker {
 export class FramesDecodeClient {
   private readonly worker: FramesWorkerPort;
   private readonly slots = new Map<number, FramesDecodeSlotHandlers>();
+  /** Slots closed on the page whose worker side has not said `closed` yet. */
+  private readonly closing = new Map<number, () => void>();
   private nextId = 1;
   private probing: Promise<boolean> | null = null;
   private dead = false;
@@ -123,13 +125,24 @@ export class FramesDecodeClient {
     this.worker.postMessage({ t: "sync", id, offset, audio }, []);
   }
 
-  close(id: number): void {
-    if (!this.slots.delete(id)) return;
+  /**
+   * Close slot `id`. `onClosed` runs once the worker closed the slot's
+   * writable (or the worker is gone): only then may the page stop a generator
+   * the worker writes into. Stopped earlier, frames still on their way are
+   * never closed, and on a phone they hold camera buffers (#2822).
+   */
+  close(id: number, onClosed?: () => void): void {
+    if (!this.slots.delete(id)) {
+      onClosed?.();
+      return;
+    }
+    if (onClosed) this.closing.set(id, onClosed);
     this.worker.postMessage({ t: "close", id }, []);
   }
 
   terminate(): void {
     this.slots.clear();
+    this.settleClosing();
     this.worker.onmessage = null;
     this.worker.onerror = null;
     this.worker.terminate();
@@ -142,13 +155,27 @@ export class FramesDecodeClient {
     this.resolveProbe = null;
     const slots = [...this.slots.values()];
     this.slots.clear();
+    this.settleClosing();
     for (const slot of slots) slot.onError("worker");
+  }
+
+  /** The worker is gone: nothing more will be written; every waiting close may go on. */
+  private settleClosing(): void {
+    const waiting = [...this.closing.values()];
+    this.closing.clear();
+    for (const onClosed of waiting) onClosed();
   }
 
   private receive(message: FramesDecodeFromWorker): void {
     if (message.t === "caps") {
       this.resolveProbe?.(message.workerGenerator);
       this.resolveProbe = null;
+      return;
+    }
+    if (message.t === "closed") {
+      const onClosed = this.closing.get(message.id);
+      this.closing.delete(message.id);
+      onClosed?.();
       return;
     }
     const slot = this.slots.get(message.id);
