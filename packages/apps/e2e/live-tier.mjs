@@ -94,6 +94,7 @@ export const liveTierSpecs = [
   "meet-chat-link-preview",
   "meet-chat-push",
   "meet-chat-windowed",
+  "meet-connect-time-measure",
   "meet-guest-chat",
   "meet-guest-video-mirror",
   "meet-join-budget-measure",

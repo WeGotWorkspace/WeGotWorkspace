@@ -49,12 +49,39 @@ export type MeshPollLoopContext = {
 /** Below the worker's call window (45 s), so the doorbell read keeps its lane for the whole call. */
 const MEET_CALL_KEEPALIVE_MS = 15_000;
 
+/**
+ * Kicked polls per minute that skip the service worker's background queue (#2804).
+ * A kick means a dial is waiting on this poll: a doorbell ring for a newcomer, a
+ * presence-link offer from a peer not on the roster yet, a peer hint or a reuse
+ * fallback. Behind a full queue such a poll waited for seconds, up to the
+ * governor's 30 s. A priority poll is the same request, sent sooner, and the
+ * worker still charges it to the background budget.
+ */
+export const PRIORITY_POLLS_PER_MINUTE = 6;
+const PRIORITY_WINDOW_MS = 60_000;
+
+/**
+ * A dial gets priority polls this long after its first kick. Kicks that keep
+ * coming after that (a dial that is not going to link) queue as before, until
+ * the loop has gone this long without a kick and a new dial starts.
+ */
+export const PRIORITY_DIAL_MS = 30_000;
+
 export class MeshPollLoop {
   private pollTimer: ReturnType<typeof setTimeout> | null = null;
 
   private pollInFlight = false;
 
   private pendingKick = false;
+
+  /** The next poll was kicked: it may skip the background queue. */
+  private priorityWanted = false;
+
+  /** When recent priority polls went, for `PRIORITY_POLLS_PER_MINUTE`. */
+  private priorityAt: number[] = [];
+
+  /** First and latest kick of the dial in flight, for `PRIORITY_DIAL_MS`. */
+  private dialKickedAt: { first: number; last: number } | null = null;
 
   /** The armed timer is a non-steady (kicked or connecting) poll. */
   private kickedTimerPending = false;
@@ -113,11 +140,30 @@ export class MeshPollLoop {
 
   /** Poll as soon as possible. Deferred when a poll is already in flight, never dropped. */
   kick(): void {
+    this.priorityWanted = true;
+    const now = Date.now();
+    const dial = this.dialKickedAt;
+    this.dialKickedAt =
+      dial && now - dial.last < PRIORITY_DIAL_MS
+        ? { first: dial.first, last: now }
+        : { first: now, last: now };
     if (this.pollInFlight) {
       this.pendingKick = true;
       return;
     }
     this.schedule(false);
+  }
+
+  /** One priority poll for a kick, within its dial's window and the minute's cap. */
+  private takePriority(now: number): boolean {
+    if (!this.priorityWanted) return false;
+    this.priorityWanted = false;
+    const dial = this.dialKickedAt;
+    if (!dial || now - dial.first > PRIORITY_DIAL_MS) return false;
+    this.priorityAt = this.priorityAt.filter((at) => now - at < PRIORITY_WINDOW_MS);
+    if (this.priorityAt.length >= PRIORITY_POLLS_PER_MINUTE) return false;
+    this.priorityAt.push(now);
+    return true;
   }
 
   private takeKick(): boolean {
@@ -192,6 +238,8 @@ export class MeshPollLoop {
     this.running = false;
     this.pollInFlight = false;
     this.pendingKick = false;
+    this.priorityWanted = false;
+    this.dialKickedAt = null;
     this.lastLoggedPollDelayMs = null;
     this.doorbellCleanup?.();
     this.doorbellCleanup = null;
@@ -249,8 +297,13 @@ export class MeshPollLoop {
     if (!peerId || this.pollInFlight) return;
     this.pollInFlight = true;
     const started = Date.now();
+    const priority = this.takePriority(started);
     try {
-      const data = await this.context.poll({ ...this.context.pollInput(), peerId });
+      const data = await this.context.poll({
+        ...this.context.pollInput(),
+        peerId,
+        ...(priority ? { priority } : {}),
+      });
       this.context.onPollRoundTrip?.(Math.max(0, Date.now() - started));
       if (isUnchangedPollResponse(data)) {
         this.context.log("poll-unchanged", { status: 204 });
