@@ -81,6 +81,8 @@ type Grid = {
   budget: number;
   device: string;
   dots: number;
+  /** Tiles on the page shown that do not sit wholly inside the stage. */
+  clipped: number;
 };
 
 /** Names on each page of the grid, the page shown, and the tiles-per-page numbers. */
@@ -99,6 +101,22 @@ async function grid(page: Page): Promise<Grid> {
       budget: Number(body?.dataset.tileBudget ?? 0),
       device: body?.dataset.device ?? "",
       dots: document.querySelectorAll(".meet-call-pages__dot").length,
+      clipped: (() => {
+        const shown = scroller?.querySelector(
+          `.meet-call-pages__page[data-page="${scroller.dataset.currentPage}"]`,
+        );
+        if (!scroller || !shown) return 0;
+        const box = scroller.getBoundingClientRect();
+        return [...shown.querySelectorAll(".meet-call-stage__grid-item")].filter((item) => {
+          const tile = item.getBoundingClientRect();
+          return (
+            tile.top < box.top - 1 ||
+            tile.bottom > box.bottom + 1 ||
+            tile.left < box.left - 1 ||
+            tile.right > box.right + 1
+          );
+        }).length;
+      })(),
     };
   });
 }
@@ -148,6 +166,8 @@ async function setRoomCap(value: string): Promise<void> {
 }
 
 async function shot(page: Page, name: string): Promise<void> {
+  // Every tile of the page shown is on screen: none runs off the stage.
+  expect((await grid(page)).clipped, `${name}: tiles off the stage`).toBe(0);
   await test.info().attach(name, { body: await page.screenshot(), contentType: "image/png" });
 }
 
