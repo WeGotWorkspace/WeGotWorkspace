@@ -1,5 +1,5 @@
 import type { FramesEncodedFrame } from "@/lib/rtc/frames/frames-encoder";
-import type { FramesFanOut } from "@/lib/rtc/frames/frames-fan-out";
+import type { FramesFan } from "@/lib/rtc/frames/frames-fan-out";
 import type { FramesLink, FramesStreamAnnounce } from "@/lib/rtc/frames/frames-link";
 import {
   FRAMES_RUNG_MAIN,
@@ -25,8 +25,8 @@ export type MeetFramesOwnRungsDeps = {
   now(): number;
   link(id: string): FramesLink | undefined;
   /** Make sure `id` gets stream `key`: announced on its link and added to `fan`. */
-  openOut(id: string, key: string, announce: FramesStreamAnnounce, fan: FramesFanOut): void;
-  newFan(askUpstream: () => void): FramesFanOut;
+  openOut(id: string, key: string, announce: FramesStreamAnnounce, fan: FramesFan): void;
+  newFan(askUpstream: () => void): FramesFan;
   /** A keyframe of `rung` from the encoder. */
   requestKey(rung: FramesRung): void;
   /** Open or close the small rung's encoder. */
@@ -34,14 +34,14 @@ export type MeetFramesOwnRungsDeps = {
 };
 
 export class MeetFramesOwnRungs {
-  private readonly fans: Map<FramesRung, FramesFanOut>;
+  private readonly fans: Map<FramesRung, FramesFan>;
   /** Each rung's announce, from its latest frame. */
   private readonly announces = new Map<FramesRung, FramesStreamAnnounce>();
   private readonly router: FramesRungRouter;
   private readonly smallSwitch: FramesSmallRungSwitch;
 
   constructor(private readonly deps: MeetFramesOwnRungsDeps) {
-    const fans = new Map<FramesRung, FramesFanOut>(
+    const fans = new Map<FramesRung, FramesFan>(
       CAMERA_RUNGS.map((rung) => [rung, deps.newFan(() => deps.requestKey(rung))]),
     );
     this.fans = fans;
@@ -136,8 +136,8 @@ export class MeetFramesOwnRungs {
     return [...ids];
   }
 
-  get keyAsks(): FramesFanOut["upstreamStats"] {
-    return { ...(this.fans.get(FRAMES_RUNG_MAIN) as FramesFanOut).upstreamStats };
+  get keyAsks(): FramesFan["upstreamStats"] {
+    return { ...(this.fans.get(FRAMES_RUNG_MAIN) as FramesFan).upstreamStats };
   }
 
   /** `id` gets this tab's `rung`, once that rung has an announce. */

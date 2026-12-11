@@ -218,6 +218,47 @@ describe("FramesVideoIn", () => {
     expect(ledger.open).toBe(0);
   });
 
+  it("hands its frame path to the codec worker when that reads the link (#2807)", () => {
+    const ledger = new FakeFrameLedger();
+    const worker = inMemoryWorker(ledger, { workerGenerator: true });
+    const calls: string[] = [];
+    const videoIn = new FramesVideoIn({
+      client: new FramesDecodeClient(worker.port),
+      path: "generator-worker",
+      idx: 4,
+      sendControl: () => {},
+      now: () => 0,
+      workerPath: (slot, first) => {
+        calls.push(`open ${slot} ${first.idx} ${first.rung}`);
+        return {
+          handed: 12,
+          spanned: 20,
+          shownRung: 0,
+          rungStats: {},
+          idxOf: () => 4,
+          rungs: () => [0],
+          announce: (_info, rung, idx) => calls.push(`announce ${rung} ${idx}`),
+          push: () => calls.push("push"),
+          want: (rung) => calls.push(`want ${rung}`),
+          dropRung: (rung) => calls.push(`drop ${rung}`),
+          decoderError: () => calls.push("error"),
+          tick: () => calls.push("tick"),
+          close: () => calls.push("close"),
+        };
+      },
+    });
+    videoIn.announce(INFO, 0, 4);
+    videoIn.want(1);
+    videoIn.tick();
+    expect(videoIn.progress).toBe(12);
+    expect(videoIn.sent).toBe(20);
+    videoIn.close();
+    expect(calls).toEqual(["open 1 4 0", "announce 0 4", "want 1", "tick", "close"]);
+    // The page never handed a frame over itself.
+    expect(worker.transfers.flat()).toEqual([]);
+    expect(worker.core.openStreams).toBe(0);
+  });
+
   it("falls back to page writes when the writable cannot be transferred", async () => {
     const ledger = new FakeFrameLedger();
     const worker = inMemoryWorker(ledger);

@@ -63,7 +63,6 @@
   /* Same hairline as the sidebar edge and every other pane header. */
   border-color: var(--workspace-divider-color);
   background-color: var(--docs-collab-sidebar-panel-bg, var(--app-sidebar-bg, var(--sidebar-bg)));
-  backdrop-filter: blur(8px);
 }
 
 .docs-collab-sidebar-panel__header .view-header__main {

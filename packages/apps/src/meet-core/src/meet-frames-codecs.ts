@@ -9,6 +9,11 @@ import {
 import { FramesEncodeClient } from "@/lib/rtc/frames/frames-encode-client";
 import { detectFramesRenderEnv, pickFramesRenderPath } from "@/lib/rtc/frames/frames-render";
 import { FramesVideoIn } from "@/lib/rtc/frames/frames-video-in";
+import {
+  framesCanTransferChannels,
+  FramesWorkerLinksClient,
+  type FramesLinksPort,
+} from "@/lib/rtc/frames/frames-worker-links-client";
 import type { FramesCodecId } from "@/lib/rtc/frames/frames-wire";
 import type { MeetFramesCodecs } from "@/meet-core/src/meet-frames-adapters";
 
@@ -52,6 +57,10 @@ export async function createBrowserFramesCodecs(): Promise<MeetFramesCodecs | nu
   }
   const decodeClient = new FramesDecodeClient(worker as unknown as FramesWorkerPort);
   const encodeClient = new FramesEncodeClient(worker);
+  // The call's frame channels go to the worker where the browser transfers them (#2807).
+  const port = worker as unknown as FramesLinksPort;
+  const links =
+    decodes && framesCanTransferChannels(port) ? new FramesWorkerLinksClient(port) : null;
   const [workerGenerator, workerProcessor, dec, encodable] = await Promise.all([
     withTimeout(decodeClient.probe(), false),
     withTimeout(encodeClient.probeWorkerCapture(), false),
@@ -93,7 +102,7 @@ export async function createBrowserFramesCodecs(): Promise<MeetFramesCodecs | nu
         : null,
     openSender: (hooks, tuning) => createFramesCodecSender({ encodable, ...hooks, tuning }),
     openVideoIn: renderPath
-      ? ({ idx, rung, sendControl, onFailed }) =>
+      ? ({ idx, rung, sendControl, onFailed, workerLink }) =>
           new FramesVideoIn({
             client: decodeClient,
             path: renderPath,
@@ -102,9 +111,15 @@ export async function createBrowserFramesCodecs(): Promise<MeetFramesCodecs | nu
             sendControl,
             now: () => Date.now(),
             onFailed: () => onFailed(),
+            workerPath:
+              links && workerLink !== undefined
+                ? (slot, first) => links.videoInPath(slot, workerLink, first)
+                : undefined,
           })
       : null,
+    links,
     close: () => {
+      links?.close();
       encodeClient.close();
       decodeClient.terminate();
     },

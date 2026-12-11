@@ -382,7 +382,7 @@ async function syncChannels(username: string): Promise<MeetChatInboundSyncResult
  * `onChannels` runs once the channel list is in the cache, before any history:
  * the message reads are paced background requests (one per channel, each may
  * wait in the request governor), and a first visit must not show an empty
- * sidebar until all of them are through (#2804).
+ * sidebar until all of them are through (#2824).
  */
 export async function syncMeetChatInboundFromRest(
   username: string,
@@ -391,7 +391,7 @@ export async function syncMeetChatInboundFromRest(
   if (!username) return { changed: false, usedFullResync: false };
 
   const channels = await syncChannels(username);
-  await options.onChannels?.();
+  await options.onChannels?.().catch(() => undefined);
   const cached = (await listCachedChatChannels(username)).map((channel) => channel.id);
   const history = await pullChannelsInOrder(username, cached, options);
   return {

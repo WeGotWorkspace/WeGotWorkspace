@@ -288,8 +288,6 @@
   --input-padding-x: 1rem;
   border-color: transparent;
   border-radius: var(--floating-toolbar-radius);
-  -webkit-backdrop-filter: var(--frost-blur);
-  backdrop-filter: var(--frost-blur);
   --input-background: var(--frost-background);
   --input-background-hover: var(--frost-background);
   --input-background-focus: var(--frost-background);
