@@ -69,11 +69,17 @@ export type MeetFramesOwnSenderHost = {
 export const MEET_FRAMES_TAIL_MS = 2000;
 
 /**
- * A live camera whose encoder gave no frame for this long leaves frames for
- * the call (#2822): from the encoder's start, or since its last frame. A
- * phone camera starved of buffers stalls without any error.
+ * The window over which a live camera's encoder output is judged (#2822),
+ * counted from the encoder's start. A phone camera starved of buffers stalls
+ * or crawls without any error.
  */
 export const MEET_FRAMES_CAMERA_STALL_MS = 5000;
+
+/** Fewer frames than this in one window (under 1 fps against a 15 fps cap) leave frames for the call. */
+export const MEET_FRAMES_CAMERA_MIN_FRAMES = 5;
+
+/** A slow tick this long after the last one means the page's timers paused: the window starts over. */
+const CAMERA_PAUSE_MS = 2500;
 
 /** Every receiver decodes VP8 (`FRAMES_CODEC_TUNING.alwaysDecoded`): a cap not seen yet counts so. */
 const ALWAYS_DECODED: readonly FramesCodecId[] = [0];
@@ -122,8 +128,12 @@ export class MeetFramesOwnSender {
   /** The small rung is wanted (#2638): the encoder runs it and the cost gate counts it. */
   private small = false;
   private stopped = false;
-  /** The camera watchdog (#2822): when the running encoder last gave a frame, or started. */
-  private lastOutputAt = 0;
+  /** The camera watchdog (#2822): when the current window of encoder output started. */
+  private windowStartAt = 0;
+  /** Frames the running encoder gave in the current window. */
+  private windowFrames = 0;
+  /** The previous slow tick, to tell a paused page from a stalled camera. */
+  private lastWatchAt = 0;
 
   constructor(private readonly host: MeetFramesOwnSenderHost) {
     this.rungs = new MeetFramesOwnRungs({
@@ -380,7 +390,7 @@ export class MeetFramesOwnSender {
     );
     this.encoder = encoder;
     this.track = track;
-    this.lastOutputAt = this.host.now();
+    this.restartWindow(this.host.now());
     encoder.attach(track);
     // A share has no small rung: it thins its frame rate, never its sharpness.
     if (this.small && kind === "camera") encoder.setSmall(true);
@@ -417,24 +427,37 @@ export class MeetFramesOwnSender {
     this.tailUntil = null;
   }
 
+  private restartWindow(now: number): void {
+    this.windowStartAt = now;
+    this.windowFrames = 0;
+  }
+
   /**
    * The camera watchdog (#2822): a live camera (not muted, not disabled) whose
-   * encoder gave nothing for `MEET_FRAMES_CAMERA_STALL_MS` leaves frames for
-   * this call, like an encode error; the tree takes the RTP carrier. A muted
-   * or disabled camera sends nothing on purpose: the wait starts over.
+   * encoder gave fewer than `MEET_FRAMES_CAMERA_MIN_FRAMES` frames in a window
+   * of `MEET_FRAMES_CAMERA_STALL_MS` leaves frames for this call, like an
+   * encode error; the tree takes the RTP carrier. A muted or disabled camera
+   * sends nothing on purpose, and a page whose timers paused has not given
+   * the camera its time: the window starts over.
    */
   private watchCamera(now: number): void {
+    const previous = this.lastWatchAt;
+    this.lastWatchAt = now;
     const track = this.track;
     if (!this.encoder || this.kind !== "camera" || !track) return;
     if (track.readyState === "ended") return;
-    if (track.muted || !track.enabled) {
-      this.lastOutputAt = now;
+    if (track.muted || !track.enabled || (previous > 0 && now - previous > CAMERA_PAUSE_MS)) {
+      this.restartWindow(now);
       return;
     }
-    const idleMs = now - this.lastOutputAt;
-    if (idleMs < MEET_FRAMES_CAMERA_STALL_MS) return;
+    const windowMs = now - this.windowStartAt;
+    if (windowMs < MEET_FRAMES_CAMERA_STALL_MS) return;
+    if (this.windowFrames >= MEET_FRAMES_CAMERA_MIN_FRAMES) {
+      this.restartWindow(now);
+      return;
+    }
     console.warn(
-      `[meet] frames: the camera encoder gave no frame for ${Math.round(idleMs)} ms while the camera is live; direct video for the rest of this call`,
+      `[meet] frames: the camera encoder gave ${this.windowFrames} frames in ${Math.round(windowMs)} ms while the camera is live; direct video for the rest of this call`,
     );
     this.closeOwnStream();
     this.failed.add("camera");
@@ -442,7 +465,7 @@ export class MeetFramesOwnSender {
   }
 
   private ownFrame(frame: FramesEncodedFrame): void {
-    this.lastOutputAt = this.host.now();
+    this.windowFrames += 1;
     const me = this.host.myId();
     if (!me) return;
     const announce: FramesStreamAnnounce = {
