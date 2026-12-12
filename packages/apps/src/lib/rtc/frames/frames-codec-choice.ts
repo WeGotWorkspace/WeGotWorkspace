@@ -28,7 +28,7 @@ import type { FramesCodecId } from "@/lib/rtc/frames/frames-wire";
  *   whose remembered cost fits (or was never measured), at most once per
  *   60 s. A new call starts at the best step whose remembered cost fits.
  *   When none fits, it starts on the lowest step once more (#2835): the
- *   RTP path measures nothing, so without that one overloaded call would
+ *   RTP path measures nothing, so without that, one overloaded call would
  *   keep the device off frames for as long as the cost is remembered. The
  *   gate's window then decides, and the memory is refreshed either way.
  *
