@@ -6,9 +6,13 @@ namespace Tests\Feature\Guest;
 
 use App\Models\GuestIdentity;
 use App\Models\User;
+use App\Services\Calendars\UserCalendarCollectionsProvisioner;
+use App\Services\Contacts\AddressBookProvisioner;
 use App\Services\Jmap\JmapCapabilities;
 use App\Services\Mcp\McpScopes;
+use App\Services\Tasks\InboxTaskListProvisioner;
 use App\Services\Teams\TeamColleagues;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
 use Laravel\Passport\Passport;
 use Tests\Support\ConfiguresMcp;
@@ -184,6 +188,26 @@ final class ExternalUserGateTest extends WgwDatabaseTestCase
         $this->asGuest()->putJson('/api/v1/settings/profile', ['email' => 'mine@outside.example'])->assertForbidden();
         $this->asGuest()->postJson('/api/v1/settings/totp')->assertForbidden();
         $this->asGuest()->postJson('/api/v1/files/share-sessions/accept', ['inviteToken' => 'x'])->assertForbidden();
+    }
+
+    public function test_reading_lists_provisions_no_home_collections_for_a_guest(): void
+    {
+        $this->asGuest()->getJson('/api/v1/tasks/tasklists')->assertOk();
+        $this->asGuest()->getJson('/api/v1/notes/notebooks')->assertOk();
+        $this->asGuest()->getJson('/api/v1/chat/channels')->assertOk();
+        $this->jmap($this->guestToken, [JmapCapabilities::CORE, JmapCapabilities::CALENDARS], [
+            ['Calendar/get', ['accountId' => $this->guest->username], 'c0'],
+        ])->assertOk();
+        // The nightly backfills walk every user; they skip guests too.
+        app(UserCalendarCollectionsProvisioner::class)->ensureForAllUsers();
+        app(InboxTaskListProvisioner::class)->ensureForAllUsers();
+        app(AddressBookProvisioner::class)->ensureForAllUsers();
+
+        $principal = 'principals/'.$this->guest->username;
+        $this->assertSame(0, DB::connection('wgw')->table('calendarinstances')->where('principaluri', $principal)->count());
+        $this->assertSame(0, DB::connection('wgw')->table('addressbooks')->where('principaluri', $principal)->count());
+        // A member still gets theirs.
+        $this->assertGreaterThan(0, DB::connection('wgw')->table('calendarinstances')->where('principaluri', 'principals/bob')->count());
     }
 
     public function test_what_a_guest_keeps(): void
