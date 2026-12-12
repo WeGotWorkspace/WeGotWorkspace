@@ -5555,6 +5555,86 @@
         "x-wgw-access": "guest"
       }
     },
+    "/auth/guest-invitations/accept": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Accept an invitation to a document as a guest",
+        "description": "Public (Epic #2840): whoever holds the token is the invited address. Finds or creates the guest for that address, turns the pending invitation into a grant, and signs the guest in with `role: user`; the refresh token is the HttpOnly cookie. A bearer token on the request is ignored: the grant never goes to a signed-in member.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GuestInvitationAcceptRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Accepted and signed in. The refresh token is Set-Cookie.",
+            "headers": {
+              "Set-Cookie": {
+                "description": "HttpOnly wgw_refresh cookie, as for `POST /auth/token`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuestInvitationAcceptResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed token, or (`display_name_required`) no guest exists yet for this address and no name was given.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown, used or revoked invitation, or a blocked guest.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "(`invite_expired`) The invitation expired; the inviter can resend it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests from this client.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-wgw-access": "guest"
+      }
+    },
     "/auth/guest-sessions": {
       "post": {
         "tags": [
@@ -8203,11 +8283,68 @@
       }
     },
     "/files/shares/{shareId}/invites": {
+      "get": {
+        "tags": [
+          "Files"
+        ],
+        "summary": "List pending invitations of a share",
+        "description": "Pending email invitations to people from outside (Epic #2840), expired ones included so they can be resent. Owner only.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "shareId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Pending invitations",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DriveSharePendingInviteListResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller holds a grant on this share but does not own it. Only the owner manages a share.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown share, or one the caller neither owns nor holds a grant on.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-wgw-access": "user"
+      },
       "post": {
         "tags": [
           "Files"
         ],
-        "summary": "Create guest invite for a share",
+        "summary": "Invite a person from outside to a share by email",
+        "description": "Invites by email with view, comment or edit access (Epic #2840); `full` is refused. A Team item needs a team admin of that Team; a personal item its owner. The invitation is mailed; when this instance cannot send mail, `inviteLink` carries the link to pass on. Inviting the same address again rotates the token and the expiry.",
         "security": [
           {
             "bearerAuth": []
@@ -8248,8 +8385,18 @@
               }
             }
           },
+          "400": {
+            "description": "Invalid email or access, `full` access, or a note path.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "403": {
-            "description": "The caller holds a grant on this share but does not own it. Only the owner manages a share.",
+            "description": "The caller holds a grant on this share but does not own it, or (`team_admin_only`) the item belongs to a Team the caller is not a team admin of.",
             "content": {
               "application/json": {
                 "schema": {
@@ -8336,6 +8483,73 @@
           },
           "404": {
             "description": "Unknown share or invite, or a share the caller neither owns nor holds a grant on.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-wgw-access": "user"
+      }
+    },
+    "/files/shares/{shareId}/invites/{inviteId}/resend": {
+      "post": {
+        "tags": [
+          "Files"
+        ],
+        "summary": "Resend a pending invitation",
+        "description": "Rotates the token and the expiry of a pending invitation (also an expired one) and mails it again, or returns `inviteLink` when this instance cannot send mail. The old link stops working. Owner only, with the same team admin rule as inviting.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "shareId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "inviteId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Invitation sent again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DriveShareInviteDataResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller holds a grant on this share but does not own it. Only the owner manages a share. Or (`team_admin_only`) the caller is not a team admin of the Team that owns the item.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown share or pending invitation.",
             "content": {
               "application/json": {
                 "schema": {

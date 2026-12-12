@@ -303,40 +303,6 @@ final class DriveShareService
         return $this->byPrincipalQuery->byPrincipal($ownerUsername, $principal, $scope);
     }
 
-    /**
-     * @param  array<string, mixed>  $input
-     * @return array<string, mixed>
-     */
-    public function createInvite(string $username, string $shareId, array $input): array
-    {
-        $email = strtolower(trim((string) ($input['email'] ?? '')));
-        if ($email === '' || ! filter_var($email, FILTER_VALIDATE_EMAIL)) {
-            throw new ApiHttpException(400, 'Valid email is required.', 'bad_request');
-        }
-        $access = $this->rules->normalizeAccess((string) ($input['access'] ?? ''));
-
-        return DB::connection('wgw')->transaction(function () use ($username, $shareId, $email, $access): array {
-            $share = $this->ownerShareOrFail($username, $shareId, lockForUpdate: true);
-            if ($this->paths->isNotePath((string) $share->path)) {
-                throw new ApiHttpException(400, 'Email invites are not supported for note paths.', 'bad_request');
-            }
-            $this->rules->assertCommentReviewApplicable($share->path, $access);
-
-            $grant = $this->grantWriter->upsertEmailInviteGrant($share, $email, $access, rotatePending: true);
-            $inviteToken = $grant->displayedInviteToken();
-            if (! is_string($inviteToken) || $inviteToken === '') {
-                throw new ApiHttpException(500, 'Invite token could not be issued.', 'server_error');
-            }
-
-            return [
-                'id' => (string) $grant->id,
-                'email' => $email,
-                'access' => $access,
-                'inviteToken' => $inviteToken,
-            ];
-        });
-    }
-
     public function revokeInvite(string $username, string $shareId, string $inviteId): void
     {
         DB::connection('wgw')->transaction(function () use ($username, $shareId, $inviteId): void {

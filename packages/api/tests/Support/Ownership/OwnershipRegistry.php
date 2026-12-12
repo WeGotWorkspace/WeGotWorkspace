@@ -141,6 +141,7 @@ final class OwnershipRegistry
             'POST /auth/refresh' => 'Proves identity, not object access (spec non-goal).',
             'POST /auth/fork' => 'Proves identity, not object access: forks the caller\'s own refresh cookie into a new session.',
             'POST /auth/revoke' => 'Proves identity, not object access (spec non-goal).',
+            'POST /auth/guest-invitations/accept' => 'Proves identity by the invitation token; the grant is the invited one (GuestDocumentInviteTest).',
             'POST /auth/guest-sessions' => 'Proves identity, not object access (spec non-goal).',
             'POST /auth/guest-sign-in-links' => 'Proves identity, not object access (spec non-goal).',
             'POST /auth/password-resets' => 'Proves identity, not object access (spec non-goal).',
