@@ -156,6 +156,34 @@ final class AvailabilityPublicLinkTest extends WgwDatabaseTestCase
         $this->get($url)->assertNotFound();
     }
 
+    public function test_the_migration_deletes_links_of_owners_who_are_not_sharing(): void
+    {
+        $url = $this->publicUrl();
+        $row = CalendarAvailabilityLink::query()->where('principal_uri', 'principals/carol')->firstOrFail()->getAttributes();
+
+        $migration = require database_path('migrations/wgw/2026_12_12_001080_wgw_calendar_availability_links_follow_details.php');
+        $migration->up();
+        $migration->up();
+        $this->assertSame(1, CalendarAvailabilityLink::query()->count());
+        $this->get($url)->assertOk();
+
+        // Cleared without setEnabled, so the link row stays behind.
+        CalendarAvailabilityOwner::query()->where('principal_uri', 'principals/carol')->update(['enabled' => false]);
+        $migration->up();
+        $migration->up();
+        $this->assertSame(0, CalendarAvailabilityLink::query()->count());
+
+        $this->withBearer($this->token)->putJson('/api/v1/calendars/availability', ['enabled' => true])->assertOk();
+        $this->get($url)->assertNotFound();
+        $this->assertSame(['enabled' => false], $this->withBearer($this->token)->getJson(self::LINK)->json());
+
+        // No owner row at all.
+        CalendarAvailabilityLink::query()->insert($row);
+        CalendarAvailabilityOwner::query()->delete();
+        $migration->up();
+        $this->assertSame(0, CalendarAvailabilityLink::query()->count());
+    }
+
     public function test_a_new_link_is_busy_only(): void
     {
         $this->publicUrl();
