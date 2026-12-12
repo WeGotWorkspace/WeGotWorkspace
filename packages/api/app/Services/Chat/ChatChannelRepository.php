@@ -109,12 +109,8 @@ final class ChatChannelRepository
             throw new ApiHttpException(400, 'kind must be channel or meeting.', 'invalidProperties', ['kind']);
         }
 
-        $groupSlug = isset($payload['groupSlug']) && is_string($payload['groupSlug'])
-            ? (trim($payload['groupSlug']) ?: null)
-            : null;
-        // A personal channel or ad-hoc meeting: never for an invited guest (Epic #2840).
+        $groupSlug = is_string($payload['groupSlug'] ?? null) ? (trim($payload['groupSlug']) ?: null) : null;
         $this->external->assertMayCreatePersonal($username, $groupSlug);
-
         $principalUri = $groupSlug !== null
             ? $this->teamPrincipalUri($username, $groupSlug, $kind)
             : $this->collections->principalUri($username);
