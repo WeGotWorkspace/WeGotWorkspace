@@ -52,7 +52,7 @@ See `spec.md`. In short: no anonymous link editing, no Project collaborators, no
 
 ## Open decisions
 
-- [ ] Billing: do guests count as users for plans (Individual/Team/Business)? Not tied to a chunk; no chunk reads plan limits.
+None. There are no pricing tiers yet, so whether guests count is not a question for this Epic.
 
 ## Invariants
 

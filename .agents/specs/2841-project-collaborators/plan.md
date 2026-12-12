@@ -58,7 +58,6 @@ See `spec.md`.
 ## Open decisions
 
 - [x] Chunk C: a collaborator sees every member of the Project's Team plus the other collaborators of that Project in pickers inside the Project (decided by the product lead, 2026-12-12).
-- [ ] Billing: do collaborators count as users? Not tied to a chunk.
 
 ## Invariants
 
