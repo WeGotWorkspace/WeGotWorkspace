@@ -7,6 +7,7 @@ namespace App\Services\Calendars\Availability;
 use App\Models\CalendarInstance;
 use App\Services\Calendars\CalendarEventExpansionService;
 use App\Services\Calendars\CalendarEventQuerySupport;
+use App\Services\Calendars\CalendarInviteShowAs;
 use App\Services\Calendars\CalendarPrincipalAddresses;
 use App\Services\Calendars\Conversion\ICalendarJmapEventConverter;
 use App\Services\VObject\VObjectPayloadGuard;
@@ -20,11 +21,14 @@ use Sabre\VObject\Recur\MaxInstancesExceededException;
  * Reads one whole UTC week of an owner's busy occurrences from their source
  * calendars, unredacted, for the week cache. Only reads.
  *
- * Per occurrence: "Show as: Free" and cancelled never count; on personal
- * sources an occurrence the owner declined does not count either. Team
- * sources ignore attendees, organizer and replies: a Team event counts for
- * every member. An object it cannot read (too large, unparseable) or a series
- * over the recurrence limit is skipped, logged, and makes the week incomplete.
+ * Per occurrence, "Show as" of that copy decides: Free and cancelled never
+ * count; on personal sources an occurrence the owner declined does not count
+ * either. Team sources ignore attendees, organizer and replies, so a Busy Team
+ * event counts for every member; new Team events start Free, and accepting an
+ * invite makes the invitee's own copy Busy (#1907 revision 2026-12-12,
+ * {@see CalendarInviteShowAs}). An object it cannot
+ * read (too large, unparseable) or a series over the recurrence limit is
+ * skipped, logged, and makes the week incomplete.
  *
  * @phpstan-type Occurrence array{
  *     calendarId: int,

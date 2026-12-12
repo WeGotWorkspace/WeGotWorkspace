@@ -254,7 +254,11 @@ export function CalendarEventForm({
     key: K,
     value: CalendarEventFormValue[K],
   ) => {
-    commitForm(patchCalendarEventForm(form, { [key]: value } as Partial<CalendarEventFormValue>));
+    commitForm(
+      patchCalendarEventForm(form, { [key]: value } as Partial<CalendarEventFormValue>, {
+        calendars,
+      }),
+    );
   };
 
   const inviteesFirst = Boolean(layout?.inviteesFirst) && !layout?.hideInvitees;

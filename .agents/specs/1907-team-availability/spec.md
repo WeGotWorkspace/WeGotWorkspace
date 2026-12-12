@@ -7,6 +7,8 @@ Each user can share their busy times with everyone who shares a Team with them. 
 
 Technical translation of Epic #1907 (Tasks #1908–#1913, #1927, #1614; follow-up #1914). Written against `origin/main` at `82bd51d` (2026-11-04); every line reference in plan.md is pinned to the same commit. Revised three times on 2026-11-04, after two external reviews and the PR review loop: busy times are **computed on request**, not copied into a projected calendar (see plan.md, Considered); round 2 settled caching, cost bounds, incomplete results and cache invalidation; the review loop settled whole-week requests, the settings stamp and completeness. Owner settings were simplified on 2026-11-09 after the product owner's screenshot review of #1974.
 
+**Revision 2026-12-12 (product owner): no whole-Team rule, only "Show as".** The rule "an event in a Team calendar counts for the whole Team" confused people, because Team calendars hold holidays, deadlines and "office closed" notices. It is replaced by plain "Show as" on each copy: a new event in a Team calendar starts on "Show as: Free", accepting an invite sets your own copy to "Show as: Busy", and the Show-as field stays visible and editable in every calendar. The calculator rules below are unchanged in code; what changed is the default and the accept step that feed them. The "Counts for the whole Team" hint is gone from Settings.
+
 ## Goal
 
 - **Computed on request.** The server works out a person's busy periods for a requested time range when a teammate asks for them. Nothing is copied or stored per viewer. A change in the owner's calendar shows on the teammate's next fetch.
@@ -17,7 +19,10 @@ Technical translation of Epic #1907 (Tasks #1908–#1913, #1927, #1614; follow-u
   - **(b) detail:** for personal calendars, whether teammates see only the time (`busy`, the default) or also the title and location (`details`). Team calendars are always time only.
   - Both choices are one select per calendar: "Do not add", "Time only" or (personal calendars only) "Title and location". Product owner, 2026-11-09.
 - ICS subscriptions are never listed and never count.
-- **An event in a Team calendar applies to the whole Team.** It counts for every member, whatever the invite list or a member's reply. If it is not for the whole Team, it does not belong on the Team calendar, or it is marked "Show as: Free". Each member can set a Team calendar to "Do not add" for themselves.
+- **"Show as" decides, per copy (revised 2026-12-12).** There is no special Team rule.
+  - A new event in a Team calendar starts on "Show as: Free". The author can set it to Busy; a Busy Team event counts for every member, whatever the invite list or a member's reply.
+  - Accepting an invite sets the invitee's own copy (in their personal calendar) to "Show as: Busy", so the person who accepted shows busy while the Team event stays Free for everyone else.
+  - Each member can still set a Team calendar to "Do not add" for themselves.
 - **"Show as: Free" always wins**, in personal and Team calendars, for a series or one occurrence.
 - **Calendar sidebar.** A **Team availability** section lists teammates who share with the user. Rows are hidden by default. Ticking one shows that person's busy blocks for whatever range the user is looking at, including months or a year ahead.
 - **Invitee list.** In the event editor, an invitee who is a teammate sharing availability and is busy at the event's time gets a warning on their participant tag.
@@ -93,8 +98,11 @@ Technical translation of Epic #1907 (Tasks #1908–#1913, #1927, #1614; follow-u
   - skip `TRANSP:TRANSPARENT` ("Show as: Free")
   - skip `STATUS:CANCELLED`. This is new logic; the feed builder does not do it.
   - on **personal** sources, skip occurrences where the owner is an `ATTENDEE` with `PARTSTAT=DECLINED`. The owner is matched against `CalendarPrincipalAddresses::addressesForUsername`. A decline from an address the instance does not know for that user is not recognised.
-  - on **Team** sources, ignore `ATTENDEE`, `ORGANIZER` and `PARTSTAT`. Declining a Team event does not free a member.
-- **Dedupe** by `(UID HMAC, occurrence start)` over the sources that are still included, after the cache read. An invite to a Team event also lands in the attendee's personal calendar (`deliverLocal`). When a Team source has it, the Team rule wins: busy, time only. When two personal copies collide, the stricter one wins: a time-only or private copy is never beaten by a details copy.
+  - on **Team** sources, ignore `ATTENDEE`, `ORGANIZER` and `PARTSTAT`. Declining a Busy Team event does not free a member. Since 2026-12-12 Team events start Free, so most Team copies are skipped by the first rule, and an invitee counts through their own accepted copy (see Accepting an invite).
+- **Dedupe** by `(UID HMAC, occurrence start)` over the sources that are still included, after the cache read. An invite to a Team event also lands in the attendee's personal calendar (`deliverLocal`). Free copies are already skipped, so a Free Team copy never hides an accepted Busy personal copy: that personal copy counts on its own. When both copies count, the Team copy wins: busy, time only. When two personal copies collide, the stricter one wins: a time-only or private copy is never beaten by a details copy.
+- **Accepting an invite (revised 2026-12-12).** `deliverLocal` copies the organizer's whole VEVENT into the invitee's default calendar, `TRANSP` included, so a Free Team event arrives Free. `CalendarInviteShowAs` adds two rules:
+  - **Accept sets Busy.** When the invitee's own `PARTSTAT` on a copy turns `ACCEPTED`, that VEVENT (only the component whose PARTSTAT changed) gets `TRANSP:OPAQUE`. Only on a copy in the invitee's own personal calendar (`principals/{user}`, owner access): never the organizer's event, a Team calendar or a calendar shared to them. Both write paths apply it: the REST/JMAP event update (the web app's RSVP goes through `CalendarSchedulingRsvpScope` and that update) and a CalDAV `PUT` (`CalendarInviteAcceptPlugin`, which marks the body modified so no ETag is sent and the client reads the stored copy back). Declining, tentative and needs-action leave `TRANSP` alone.
+  - **After you accept, your copy's "Show as" is yours.** An organizer update (iTIP `REQUEST`) replaces the copy's components, `TRANSP` included. For a component the invitee had accepted, the copy keeps its own `TRANSP` (`InviteCopyBroker`, used by REST delivery and by the CalDAV schedule plugin's local delivery). The invitee can still change "Show as" on their copy themselves. Before they answer, the copy follows the organizer.
 - **`excludeUid`** drops every occurrence with that UID (used for the event being edited, so an invitee is not "busy" with this very event). It is applied after the cache read by comparing HMACs.
 - **Output is built, not copied.** Redaction runs after the cache read. A period has only:
   - `start` (LocalDateTime), `timeZone` (IANA id or null for floating), `duration`, `showWithoutTime` — the same time fields as a JMAP `CalendarEvent`
@@ -196,10 +204,14 @@ Technical translation of Epic #1907 (Tasks #1908–#1913, #1927, #1614; follow-u
   - While on:
     - a **Calendars** list. No list of Teams and no "no Team yet" note: who can see it follows from Teams, and the switch line already says so.
     - one row per own personal event calendar (color, name) with one select and no visible label: "Do not add", "Time only" (default) or "Title and location". "Do not add" stores `include: false`; the other two store `include: true` plus the detail.
-    - one row per Team calendar (color, name, a "Team" tag) with the same select limited to "Do not add" and "Time only". The tag has the suite tooltip "Counts for the whole Team". It opens on hover and keyboard focus; tap-to-open is a shared tooltip matter, not handled here.
+    - one row per Team calendar (color, name, a "Team" tag) with the same select limited to "Do not add" and "Time only". No hint under the row or on the tag: since 2026-12-12 "Show as" decides, and "Counts for the whole Team" was removed.
     - a footer line: "Events marked 'Show as: Free' never count."
     - Simplified by the product owner on screenshots, 2026-11-09 (#1974): no "Who can see it" block, no "Counts toward my availability" checkbox, no "Teammates see" label, and the Team hint moved into the tag's tooltip.
   - Save goes through the REST resource and calls `notifySettingsSliceSaved`. Offline shows an error toast, like share and publish.
+- **Event editor: Team calendar default (revised 2026-12-12).**
+  - A new event in a Team calendar starts with "Show as: Free", timed or all-day. A personal calendar keeps the all-day default below.
+  - Switching the target calendar in the create dialog moves the default along, until the author touches "Show as" (the same rule as the all-day toggle).
+  - The Show-as field stays visible and editable, both ways, in every calendar. Only Meet's create-meeting dialog hides it.
 - **Event editor: all-day default (#1927).**
   - A new all-day event starts with "Show as: Free". A new timed event keeps "Busy".
   - Toggling all-day in the create dialog moves the default along, until the author touches "Show as".
@@ -215,8 +227,9 @@ Technical translation of Epic #1907 (Tasks #1908–#1913, #1927, #1614; follow-u
   - Marked "Show as: Free", it counts for nobody.
   - X sees only "Busy", never the title, and cannot tell a Team B event from U's own.
   - Known residue: X can infer that several teammates are busy at the same moment. Accepted, because it is time only.
-- **Team calendar as a notice board.** All-day entries default to Free. Timed entries that are Busy block every member. A member can set that Team calendar to "Do not add".
-- **A member declines a Team event.** They stay busy. The settings screen does not repeat this rule; the "Team" tag's tooltip only says the calendar counts for the whole Team.
+- **Team calendar as a notice board.** New entries default to Free (since 2026-12-12, timed ones too). An entry the author sets to Busy blocks every member. A member can set that Team calendar to "Do not add".
+- **A member declines a Team event.** A Free Team event never counted for them. A Busy one still does: Team sources ignore replies, and the settings screen does not repeat this rule.
+- **A member accepts a Free Team event.** Their own copy becomes Busy and they show busy; nobody else does. A later time change by the organizer keeps their copy Busy.
 - **Time off entered as an all-day event.** It defaults to Free, so it does not block until the author sets Busy. The editor hint says so.
 - **Owner turns a calendar off, or the switch off.** The next fetch reflects it. Teammates' caches keep old data until their next online fetch. Turning the switch off makes the person disappear from `TeamMember/get`, and the client then drops their rows and cache.
 - **A user removed from a Team.** On the next request they are in `notFound`. The client drops their row and their cached weeks. If they still share another Team with the viewer, nothing changes.
@@ -237,7 +250,7 @@ Technical translation of Epic #1907 (Tasks #1908–#1913, #1927, #1614; follow-u
   - Planning offline is not blocked. A clash found after reconnect is #1914.
   - The settings pane needs a connection (error toast). Offline, no availability warning shows and there is no extra text.
 - **Incomplete result.** A person with `complete: false` for the visible range shows the row marker; their blocks still render. The invitee tag shows no warning; a plain tag never claims free, so no third state is needed. Decided 2026-11-09 with #1962; the sidebar marker is where "could not be loaded" is said.
-- **More Team calendars.** A Team with several event calendars makes every member busy for all of them by default. Members set the ones they do not want to "Do not add". With Projects (#810), joining a Project becomes that switch.
+- **More Team calendars.** In a Team with several event calendars, every Busy event in any of them counts for every member by default. Members set the ones they do not want to "Do not add". With Projects (#810), joining a Project becomes that switch.
 
 ## Follow-up issues
 

@@ -36,7 +36,6 @@ export const calendarAvailabilityLabels = {
   exclude: "Do not add",
   detailBusy: "Time only",
   detailDetails: "Title and location",
-  teamHint: "Counts for the whole Team",
   loading: "Loading availability settings…",
   offline: "Availability settings need a connection. They load again when you are back online.",
   loadError: "Could not load availability settings.",

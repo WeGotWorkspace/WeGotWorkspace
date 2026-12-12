@@ -35,6 +35,7 @@ final class CalendarSchedulingService
         private readonly CalendarSchedulingDeliveryPolicy $deliveryPolicy,
         private readonly CalendarSchedulingReach $reach,
         private readonly CalendarSchedulingNotifier $notifier,
+        private readonly CalendarInviteShowAs $inviteShowAs,
         private readonly EventDispatch $eventDispatch = new EventDispatch([]),
     ) {}
 
@@ -396,7 +397,7 @@ final class CalendarSchedulingService
         $caldav->createSchedulingObject($principalUri, $objectUri, $payload);
 
         $current = $existing !== null ? $this->objects->parse($existing['object']) : null;
-        $newObject = (new Broker)->processMessage($message, $current);
+        $newObject = $this->inviteShowAs->broker()->processMessage($message, $current);
         if ($newObject !== null) {
             $serialized = $newObject->serialize();
             if ($existing !== null) {
