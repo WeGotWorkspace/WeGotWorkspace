@@ -26,7 +26,7 @@ Sizes below come from `pnpm list --depth Infinity` and count unique package vers
 5. **`xlsx` vendored, with an integrity hash.** SheetJS no longer publishes `xlsx` to npm; the dependency pointed at a tarball on `cdn.sheetjs.com`, and its lockfile entry had no `integrity` hash, so every install trusted whatever the CDN served (pnpm 10 refuses such an entry). The tarball now lives in the repo at `packages/apps/vendor/xlsx-0.20.3.tgz` (`file:` dependency, as SheetJS recommends), and the lockfile carries its `sha512`. Nothing is downloaded from outside the npm registry any more. SheetJS publishes no checksum for the tarball, so the hash was checked against the copy installed from `main` since the dependency was added (same bytes; sha256 `8dc73fc3…99fe8`). 0.20.3 is the newest release on the CDN and the version the SheetJS docs point to. It is past both reading-side advisories (CVE-2023-30533, fixed in 0.19.3; CVE-2024-22363, fixed in 0.20.2). The advisory records list the npm range as open-ended because the fix never reached npm, so a scanner that matches on the npm name can still flag it. `.dockerignore` excludes `**/vendor` and now has an exception for this folder.
 6. **Frozen lockfile in CI.** Every `pnpm install` in `.github/workflows/`, `.github/review-loop/`, and `docker/install/Dockerfile` already uses `--frozen-lockfile`. Three installs bypass the lockfile:
    - `tools/install-api-test-yjs.sh` installed `yjs` from the `package.json` range. It now installs the exact lockfile version, with `--ignore-scripts` and an npm `--before` date 3 days back for `yjs`'s own dependency (`lib0`).
-   - `.github/review-loop/agent/action.yml` installs `@anthropic-ai/claude-code@2.1.296` and `.github/review-loop/second-agent/action.yml` installs `ajv@8.17.1`. Both pin the top package but not its dependencies. Left as is; see the open questions.
+   - `.github/review-loop/agent/action.yml` installs `@anthropic-ai/claude-code@2.1.296` and `.github/review-loop/second-agent/action.yml` installs `ajv@8.17.1`. Both pinned only the top package. #2849 adds `--ignore-scripts` and a fixed `--before` date to both (decision 6).
 
 ### Moving to pnpm 10
 
@@ -127,12 +127,16 @@ Every other dev dependency is referenced from a config file, a script, or Storyb
 
 No changes here. `composer.json` has 10 direct requirements and 6 dev requirements; the lockfile holds 105 production and 66 dev packages. Composer never runs install scripts from dependencies, only the root project's, and `allow-plugins` permits a single plugin (`php-http/discovery`). Installs use `composer.lock`. Composer has no release-age setting; Dependabot `cooldown` on the Composer entry would give the same delay for version updates. The largest single surface is `laravel/framework` with its Symfony components, which the API is built on.
 
+## GitHub Actions
+
+Found during the audit: the workflows and review-loop actions referenced 23 external actions, all by tag (`actions/checkout@v7`), none by commit SHA. Whoever controls an action's repository can move a tag to new code, which then runs in our CI with its secrets. #2849 pins every external action to a full commit SHA with the release as a comment. `tools/check-action-pins.mjs` fails CI on a new tag-pinned `uses:`, and Dependabot (now also covering `.github/review-loop/*`) bumps the SHA and comment together. This repository's own reusable workflows stay on `@main`.
+
 ## Open questions for Wouter
 
 1. ~~`exceljs` plus `xlsx`: one spreadsheet library or both?~~ Decided 2026-12-12: keep both. They cover different formats, and SheetJS CE lacks the styles, validation, and conditional formats that `exceljs` provides.
 2. `tiptap-markdown` to `@tiptap/markdown`: Markdown round-trips in Notes and Docs would need a check, so it touches visible behavior.
 3. ~~Is Chromatic in use?~~ Decided 2026-12-12: no. Removed in #2845. The lockfile shrinks by 3 packages, not 137: the rest of its tree is Storybook, which stays.
 4. ~~`class-variance-authority`, `remove-markdown`, `react-swipeable-list`?~~ Decided 2026-12-12: the first two are replaced in #2848; `react-swipeable-list` (with `prop-types`) stays until it breaks or list rows are reworked.
-5. `cooldown` for the Composer, GitHub Actions, and Docker entries in Dependabot as well.
-6. Pin the dependencies of the two review-loop npm installs (`@anthropic-ai/claude-code`, `ajv`), for example with `--before` as `tools/install-api-test-yjs.sh` does.
+5. ~~`cooldown` for the Composer, GitHub Actions, and Docker entries in Dependabot as well?~~ Decided 2026-12-12: yes, 3 days each, in #2849.
+6. ~~Pin the dependencies of the two review-loop npm installs (`@anthropic-ai/claude-code`, `ajv`)?~~ Decided 2026-12-12: both install with `--ignore-scripts` and a fixed `--before` date, in #2849. Claude Code's only install script copies its native binary from the platform package; the action links that binary itself.
 7. pnpm 11 and 12 exist. This change stays on pnpm 10 because the lockfile format and settings are unchanged from 9; a later major is its own change.
