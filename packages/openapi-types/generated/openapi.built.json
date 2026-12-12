@@ -13695,10 +13695,14 @@
                     "enabled"
                 ],
                 "additionalProperties": false,
-                "description": "The caller's public availability link (#2405). `enabled: false` carries no URLs. The link shows only busy start and end.",
+                "description": "The caller's public availability link (#2405). `enabled: false` carries no URLs. With `followDetails: false` (Busy only, the default) the link shows only busy start and end; with `true` it follows the owner's per-calendar detail choices, as Teammates see them. The link exists only while the owner shares their availability.",
                 "properties": {
                     "enabled": {
                         "type": "boolean"
+                    },
+                    "followDetails": {
+                        "type": "boolean",
+                        "description": "False: Busy only. True: calendars set to Title and location show title and location. Present when enabled."
                     },
                     "httpsUrl": {
                         "type": "string",
@@ -27481,7 +27485,7 @@
                     "Calendars"
                 ],
                 "summary": "Turn on my public availability link",
-                "description": "Creates the link, or returns the existing one unchanged (200). Never replaces a live token; use PUT for that. Independent of the Team switch.",
+                "description": "Creates the link, or returns the existing one unchanged (200). Never replaces a live token; use PUT for that. 409 while the caller does not share their availability (the Team switch is off); turning that switch off removes the link.",
                 "security": [
                     {
                         "bearerAuth": []
@@ -27513,6 +27517,9 @@
                     },
                     "403": {
                         "$ref": "#/components/responses/JmapForbidden"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/JmapConflict"
                     }
                 },
                 "x-wgw-access": "user"
@@ -27547,6 +27554,69 @@
                     },
                     "409": {
                         "$ref": "#/components/responses/JmapConflict"
+                    }
+                },
+                "x-wgw-access": "user"
+            },
+            "patch": {
+                "tags": [
+                    "Calendars"
+                ],
+                "summary": "Choose Busy only or follow my detail choices",
+                "description": "Sets followDetails. False (the default) shows only busy start and end; true follows the owner's per-calendar detail choices, as Teammates see them. Keeps the token. 409 while the link is off; 422 when followDetails is not a boolean.",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": [
+                                    "followDetails"
+                                ],
+                                "additionalProperties": false,
+                                "properties": {
+                                    "followDetails": {
+                                        "type": "boolean"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The link",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/CalendarAvailabilityPublicLink"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/JmapBadRequest"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/JmapForbidden"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/JmapConflict"
+                    },
+                    "422": {
+                        "description": "followDetails is not a boolean",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
                     }
                 },
                 "x-wgw-access": "user"

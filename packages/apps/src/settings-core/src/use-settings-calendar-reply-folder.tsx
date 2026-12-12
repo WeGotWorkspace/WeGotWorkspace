@@ -8,7 +8,7 @@ import {
   type IncomingMailbox,
   type IncomingMailboxOperations,
 } from "@/settings-core/src/settings-incoming-email-source";
-import type { ServerSettingsPhase } from "@/settings-core/src/settings-server-load";
+import type { ServerSettingsPhase } from "@/lib/server-settings-load";
 import {
   mailboxFailureSentence,
   useIncomingMailboxLoad,

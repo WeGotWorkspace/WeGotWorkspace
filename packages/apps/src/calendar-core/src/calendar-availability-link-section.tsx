@@ -1,10 +1,10 @@
 import { useId, useState } from "react";
-import { Copy } from "lucide-react";
+import { Copy, Globe2 } from "lucide-react";
 import { Button, buttonVariants } from "@/button/src/button";
 import { IconButton } from "@/button/src/icon-button";
 import { LoadingSpinner } from "@/loading-spinner/src/loading-spinner";
-import { calendarAvailabilityLabels as labels } from "@/settings-core/src/settings-calendar-availability-labels";
-import type { SettingsCalendarPublicLinkController } from "@/settings-core/src/use-settings-calendar-public-link";
+import { calendarAvailabilityLinkLabels as labels } from "@/calendar-core/src/calendar-availability-link-labels";
+import type { AvailabilityPublicLinkController } from "@/calendar-core/src/use-availability-public-link";
 import { ShareDialogInput } from "@/share-ui/share-dialog-input";
 import {
   AlertDialog,
@@ -23,23 +23,35 @@ import "@/share-ui/share-ui.css";
 type Confirm = "turn-off" | "new-link" | null;
 
 /**
- * The public availability link in Settings → Calendar (#2406), built like the published-calendar
- * section: a switch, the read-only address with a copy button, and a confirm before anything that
- * ends the current link. Turning off or making a new link both stop the old address at once.
+ * The public availability link (#2406) in the "Edit availability" dialog, built like a calendar's
+ * Publish section: a switch, the read-only address with copy and "Regenerate URL", and a "Busy
+ * only" switch (on by default; off follows the per-calendar detail choices). Turning off and a new
+ * link both end the old address at once, so both ask first.
  */
-export function SettingsCalendarPublicLinkRow({
+export function CalendarAvailabilityLinkSection({
   controller,
 }: {
-  controller: SettingsCalendarPublicLinkController;
+  controller: AvailabilityPublicLinkController;
 }) {
-  const { phase, link, busy, setEnabled, regenerate, copy, retry } = controller;
+  const { phase, link, busy, setEnabled, setFollowDetails, regenerate, copy, retry } = controller;
   const switchId = useId();
+  const busyOnlyId = useId();
   const [confirm, setConfirm] = useState<Confirm>(null);
 
   if (phase === "loading") {
     return (
-      <FieldLabelRow layout="inline" label={labels.publicLink} description={labels.publicLinkHint}>
-        <span className="settings-availability__pending" role="status" aria-label={labels.loading}>
+      <FieldLabelRow
+        layout="inline"
+        section
+        icon={<Globe2 aria-hidden />}
+        label={labels.publicLink}
+        description={labels.publicLinkHint}
+      >
+        <span
+          className="calendar-availability-link__pending"
+          role="status"
+          aria-label={labels.loading}
+        >
           <LoadingSpinner size="sm" />
         </span>
       </FieldLabelRow>
@@ -47,14 +59,14 @@ export function SettingsCalendarPublicLinkRow({
   }
   if (phase !== "ready" || !link) {
     return (
-      <FieldLabelRow layout="inline" label={labels.publicLink} description={labels.publicLinkHint}>
-        <span
-          className="settings-availability__error"
-          role={phase === "error" ? "alert" : "status"}
-        >
-          <span className="settings-availability__status">
-            {phase === "offline" ? labels.publicLinkOffline : labels.publicLinkLoadError}
-          </span>
+      <FieldLabelRow
+        layout="inline"
+        section
+        icon={<Globe2 aria-hidden />}
+        label={labels.publicLink}
+        description={phase === "offline" ? labels.publicLinkOffline : labels.publicLinkLoadError}
+      >
+        <span role={phase === "error" ? "alert" : "status"}>
           <Button type="button" variant="outline" size="sm" label={labels.retry} onClick={retry} />
         </span>
       </FieldLabelRow>
@@ -62,12 +74,15 @@ export function SettingsCalendarPublicLinkRow({
   }
 
   const enabled = link.enabled;
+  const busyOnly = !link.followDetails;
   return (
     <>
       <FieldLabelRow
         layout="inline"
+        section
+        icon={<Globe2 aria-hidden />}
         label={labels.publicLink}
-        description={labels.publicLinkHint}
+        description={enabled ? labels.publicLinkHint : labels.publicLinkOffHint}
         htmlFor={switchId}
         below={
           enabled && link.httpsUrl ? (
@@ -106,6 +121,23 @@ export function SettingsCalendarPublicLinkRow({
           }}
         />
       </FieldLabelRow>
+
+      {enabled ? (
+        <FieldLabelRow
+          layout="inline"
+          label={labels.busyOnly}
+          htmlFor={busyOnlyId}
+          description={labels.busyOnlyHint}
+        >
+          <Switch
+            id={busyOnlyId}
+            tooltip={busyOnly ? labels.busyOnlyTurnOff : labels.busyOnlyTurnOn}
+            checked={busyOnly}
+            disabled={busy}
+            onCheckedChange={(next) => void setFollowDetails(!next)}
+          />
+        </FieldLabelRow>
+      ) : null}
 
       <AlertDialog
         open={confirm !== null}

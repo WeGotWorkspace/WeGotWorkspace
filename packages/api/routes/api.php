@@ -325,6 +325,7 @@ Route::middleware(['wgw.auth', 'throttle:wgw-api', 'wgw.role:user'])->group(func
         Route::get('calendars/availability/public-link', [AvailabilityPublicLinkController::class, 'show']);
         Route::post('calendars/availability/public-link', [AvailabilityPublicLinkController::class, 'store']);
         Route::put('calendars/availability/public-link', [AvailabilityPublicLinkController::class, 'regenerate']);
+        Route::patch('calendars/availability/public-link', [AvailabilityPublicLinkController::class, 'update']);
         Route::delete('calendars/availability/public-link', [AvailabilityPublicLinkController::class, 'destroy']);
         Route::get('calendars/reply-mailbox', [CalendarReplyMailboxController::class, 'show']);
         Route::put('calendars/reply-mailbox', [CalendarReplyMailboxController::class, 'update']);
