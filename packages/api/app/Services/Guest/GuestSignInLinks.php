@@ -14,6 +14,7 @@ use App\Services\MailDelivery\InvalidOutboundMessageException;
 use App\Services\MailDelivery\MailDeliveryService;
 use App\Support\PublicAppUrl;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 use function Illuminate\Support\defer;
@@ -23,8 +24,8 @@ use function Illuminate\Support\defer;
  * address on the guest page and get a link that signs in once, within 15 minutes.
  *
  * The request always answers the same, whether or not the address belongs to a guest, and looks
- * up `guest_identities` only, never local accounts. The lookup and the mail run after the
- * response (`defer`), so timing does not tell them apart either.
+ * up `guest_identities` only, never local accounts. One indexed lookup runs before the response
+ * to decide the rate-limit exemption; the second lookup and the mail run after it (`defer`).
  */
 final class GuestSignInLinks
 {
@@ -57,19 +58,21 @@ final class GuestSignInLinks
     }
 
     /**
-     * A fresh link for a guest; returns the token once. Earlier links keep working until they
-     * expire, so a stranger who asks for links cannot cancel the one the guest is about to open.
+     * A fresh link for a guest; returns the token once. It replaces the guest's earlier links, so
+     * a forwarded or stolen mail stops working once a new one is sent.
      */
     public function issue(string $username): string
     {
         $token = bin2hex(random_bytes(32));
-        GuestSignInLink::query()->where('username', $username)->where('expires_at', '<', Carbon::now()->subDay())->delete();
-        GuestSignInLink::query()->create([
-            'token_hash' => hash('sha256', $token),
-            'username' => $username,
-            'created_at' => Carbon::now(),
-            'expires_at' => Carbon::now()->addSeconds(self::TTL_SECONDS),
-        ]);
+        DB::transaction(function () use ($username, $token): void {
+            GuestSignInLink::query()->where('username', $username)->delete();
+            GuestSignInLink::query()->create([
+                'token_hash' => hash('sha256', $token),
+                'username' => $username,
+                'created_at' => Carbon::now(),
+                'expires_at' => Carbon::now()->addSeconds(self::TTL_SECONDS),
+            ]);
+        });
 
         return $token;
     }
@@ -111,7 +114,8 @@ final class GuestSignInLinks
     private function deliver(string $email): void
     {
         $identity = $email === '' ? null : GuestIdentity::query()->where('email_normalized', $email)->first();
-        if ($identity === null || ! $identity->isActive()) {
+        $user = $identity === null ? null : User::query()->where('username', $identity->username)->first();
+        if ($identity === null || ! $identity->isActive() || $user === null || ! $user->isEnabled()) {
             $this->logSkipped('unknown_or_blocked');
 
             return;

@@ -20,7 +20,7 @@ use Illuminate\Support\Carbon;
  * @property string $state `active` or `blocked`
  * @property Carbon|null $created_at
  * @property Carbon|null $last_sign_in_at
- * @property string|null $last_sign_in_ip_hash sha256 of the address of the last completed sign-in
+ * @property string|null $last_sign_in_ip_hash HMAC-SHA256 (app key) of the address of the last completed sign-in
  */
 final class GuestIdentity extends Model
 {

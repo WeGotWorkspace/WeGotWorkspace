@@ -124,14 +124,15 @@ final class GuestSignInLinkTest extends WgwDatabaseTestCase
         Mail::assertNothingSent();
     }
 
-    public function test_an_earlier_link_still_works_after_someone_asks_for_another(): void
+    public function test_a_new_link_replaces_the_earlier_one(): void
     {
         $guest = $this->seedGuest();
         $earlier = $this->app->make(GuestSignInLinks::class)->issue($guest->username);
 
         $this->requestLink('gina@outside.example', '203.0.113.50')->assertOk();
 
-        $this->postJson('/api/v1/auth/guest-sessions', ['token' => $earlier])->assertOk();
+        $this->postJson('/api/v1/auth/guest-sessions', ['token' => $earlier])->assertStatus(400);
+        $this->assertSame(1, GuestSignInLink::query()->count());
     }
 
     public function test_requests_are_limited_per_email_across_client_addresses(): void
