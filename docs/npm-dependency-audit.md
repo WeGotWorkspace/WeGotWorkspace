@@ -101,7 +101,7 @@ Effort is small, medium, or large. Every replace or remove row is a proposal for
 | Package | Unique packages below it | Note |
 |---------|-------------------------|------|
 | `vite-plugin-pwa` | about 245 | almost all of it is `workbox-build`: Babel, Rollup plugins, `ajv`, `terser`. The app uses `injectManifest` with its own `src/sw.ts`, so `workbox-build` only fills the precache manifest. A small Vite plugin that writes the manifest would drop most of this tree; large |
-| `@chromatic-com/storybook` | about 137 | brings the `chromatic` CLI. The CI job runs only when the `CHROMATIC_ENABLED` repository variable is `true`. If Chromatic is not used, removing the addon and the `chromatic` script drops the tree |
+| `@chromatic-com/storybook` | about 137, almost all shared with Storybook itself | **Removed in #2845** (Chromatic is not used), with the CI job and docs. Only 3 packages actually left the lockfile: `@chromatic-com/storybook`, `chromatic`, `@neoconfetti/react` |
 | `@storybook/addon-vitest` | about 89 | Storybook tests in Vitest browser mode |
 | `eslint` with plugins | about 75 + 15–18 per plugin | `typescript-eslint` is shared between them |
 | `@commitlint/cli` | about 67 | commit-message lint in a Husky hook. A short script against the Conventional Commits regex would do the same |
@@ -131,7 +131,7 @@ No changes here. `composer.json` has 10 direct requirements and 6 dev requiremen
 
 1. ~~`exceljs` plus `xlsx`: one spreadsheet library or both?~~ Decided 2026-12-12: keep both. They cover different formats, and SheetJS CE lacks the styles, validation, and conditional formats that `exceljs` provides.
 2. `tiptap-markdown` to `@tiptap/markdown`: Markdown round-trips in Notes and Docs would need a check, so it touches visible behavior.
-3. Is Chromatic in use? If not, `@chromatic-com/storybook` (about 137 packages) can go.
+3. ~~Is Chromatic in use?~~ Decided 2026-12-12: no. Removed in #2845. The lockfile shrinks by 3 packages, not 137: the rest of its tree is Storybook, which stays.
 4. `class-variance-authority`, `remove-markdown`, `react-swipeable-list` (with `prop-types`): small to medium replacements; the first and last touch visible UI.
 5. `cooldown` for the Composer, GitHub Actions, and Docker entries in Dependabot as well.
 6. Pin the dependencies of the two review-loop npm installs (`@anthropic-ai/claude-code`, `ajv`), for example with `--before` as `tools/install-api-test-yjs.sh` does.
