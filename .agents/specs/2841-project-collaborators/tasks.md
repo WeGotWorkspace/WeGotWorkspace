@@ -21,7 +21,7 @@ Source: #2841. Tracks which chunk implements which technical piece. Not a copy o
 - Waits for #2840 chunks A and B on main.
 - First: `chunk-a-grant`; `chunk-f-federation-target` can run beside it once federation chunks C and D are on main.
 - After A: `chunk-b-access`.
-- After B: `chunk-c-audience` (once its open decision is answered) and `chunk-d-api-room` together.
+- After B: `chunk-c-audience` and `chunk-d-api-room` together.
 - After D-api: `chunk-d-apps-room` and `chunk-e-meet` together.
 - After A, B and C: `chunk-g-ui` (visible UI, waits for the product lead).
 - Last: `chunk-v-verify`.

@@ -57,7 +57,7 @@ See `spec.md`.
 
 ## Open decisions
 
-- [ ] Chunk C: whom a collaborator sees in pickers inside the Project. (a) Every member of the Project's Team plus the other collaborators. (b) Only people who already appear in the Project's items (channel participants, assignees, attendees). The spec assumes (a). Chunk C does not start until the product lead picks.
+- [x] Chunk C: a collaborator sees every member of the Project's Team plus the other collaborators of that Project in pickers inside the Project (decided by the product lead, 2026-12-12).
 - [ ] Billing: do collaborators count as users? Not tied to a chunk.
 
 ## Invariants

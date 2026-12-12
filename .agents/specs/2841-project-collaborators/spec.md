@@ -45,7 +45,7 @@ A team admin adds an outsider to one Project as a **Project collaborator**. The 
 
 - `TeamColleagues` (`path: packages/api/app/Services/Teams/TeamColleagues.php:1`) gains a Project audience: for a collaborator of Project P, the audience is the members of P's Team plus the other collaborators of P. Members of P's Team see P's collaborators in P's pickers only (task assignee, event attendee, mentions inside P's items).
 - A collaborator never appears in Team-wide surfaces: the Team member list, Team presence, the DM rail, availability (free/busy), or another Project.
-- Pickers for a collaborator: see Open decisions in `plan.md` (whole Team or only active people).
+- Pickers for a collaborator, inside the Project's items, list every member of the Project's Team plus the other collaborators (decided 2026-12-12).
 - Every name of a collaborator carries the external marker.
 
 ### Project live room
