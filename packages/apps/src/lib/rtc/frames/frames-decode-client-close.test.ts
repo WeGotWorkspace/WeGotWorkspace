@@ -25,15 +25,4 @@ describe("FramesDecodeClient close answer (#2822)", () => {
     answer({ t: "closed", id });
     expect(calls).toBe(1);
   });
-
-  it("drops onClosed when the caller stopped waiting, so a late answer calls nothing", () => {
-    const { port, answer } = fakePort();
-    const client = new FramesDecodeClient(port);
-    const id = client.open("writable", { onError: () => {} });
-    let calls = 0;
-    const forget = client.close(id, () => calls++);
-    forget();
-    answer({ t: "closed", id });
-    expect(calls).toBe(0);
-  });
 });

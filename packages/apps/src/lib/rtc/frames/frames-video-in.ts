@@ -263,7 +263,12 @@ export class FramesVideoIn {
     rtcDecodeHealth.forget(this);
     this.path.close();
     const renderer = this.renderer;
-    const wait = this.workerWrites && renderer;
+    if (!this.workerWrites || !renderer) {
+      this.options.client.close(this.slot);
+      renderer?.close();
+      this.workerTrack?.stop();
+      return;
+    }
     // The worker writes into this generator (#2805): stop it only once the
     // worker closed its writable. Frames still on their way to a stopped
     // generator are never closed; on a phone they hold the camera's buffers
@@ -273,17 +278,10 @@ export class FramesVideoIn {
       if (done) return;
       done = true;
       clearTimeout(fallback);
-      renderer?.close();
-      this.workerTrack?.stop();
+      renderer.close();
     };
-    const fallback = wait
-      ? setTimeout(() => {
-          forget();
-          finish();
-        }, FRAMES_VIDEO_IN_CLOSE_WAIT_MS)
-      : undefined;
-    const forget = this.options.client.close(this.slot, wait ? finish : undefined);
-    if (!wait) finish();
+    const fallback = setTimeout(finish, FRAMES_VIDEO_IN_CLOSE_WAIT_MS);
+    this.options.client.close(this.slot, finish);
   }
 
   private createRenderer(path: "generator-main" | "canvas"): FramesRenderer {

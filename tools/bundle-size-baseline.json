@@ -30,9 +30,9 @@
     "reason": "Seeded from the CI build of #2781 (2026-12-11)."
   },
   "route:meet": {
-    "gzip": 551636,
+    "gzip": 551800,
     "brotli": 461221,
-    "reason": "Seeded from the CI build of #2781 (2026-12-11)."
+    "reason": "Raised by 164 bytes in #2837: the frames close handshake (#2822) adds a worker `closed` message, a page-side closing map and a 1 s fallback timer. The merge base already used 5.36 of the 5.4 KiB margin; trims did not fit. Needs code-owner review."
   },
   "route:notes": {
     "gzip": 404580,
