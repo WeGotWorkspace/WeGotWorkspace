@@ -88,9 +88,10 @@ None. There are no pricing tiers yet, so whether guests count is not a question 
   8. MCP and AI connector routes
   9. member directory, pickers and `principals/groups/` listing
   10. personal chat channel and ad-hoc meeting create: `POST chat/channels` without `groupSlug`, for both `kind: channel` and `kind: meeting` (`path: packages/api/routes/api.php:401`)
-  11. JMAP for guests: `GET jmap/session` leaves out Mail, Contacts and Availability, and method calls that name them in `using` get `unknownCapability` (`path: packages/api/app/Services/Jmap/Capabilities/JmapCapabilitySet.php`). A feature test makes a Mail, a Contacts and an Availability call as a guest.
+  11. JMAP for guests: `GET jmap/session` leaves out Mail, Contacts and Availability, and method calls that name them in `using` get `unknownCapability` (`path: packages/api/app/Services/Jmap/Capabilities/JmapCapabilitySet.php`). A feature test makes a Mail, a Contacts and an Availability call as a `gst-` user (`role: user`), not as a share-link session.
+  12. ad-hoc Meet room reserve and update with the caller's own principal as owner: `POST meetings/rooms` and `PATCH meetings/rooms/{roomId}` (`path: packages/api/routes/api.php:146`, `:153`). The 403 test asserts that no reservation row was written, and a group-calendar Meet link still works.
   
-  A route-inventory test lists every route in the `wgw.role:user` groups, plus `GET jmap/session`, and fails when a new route is neither gated nor on an explicit allow list for externals.
+  A route-inventory test lists every route that carries `wgw.role:user`, both in `Route::middleware()->group` blocks and on single routes (such as `meetings/rooms`), plus `GET jmap/session`, and fails when a new route is neither gated nor on an explicit allow list for externals.
 - **Verify with:** `php scripts/done-gate.php`; `tests/Feature/Guest/ExternalUserGateTest.php`, `ExternalRouteInventoryTest.php`
 - **Parallel with:** none
 

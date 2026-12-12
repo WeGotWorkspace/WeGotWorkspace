@@ -74,7 +74,7 @@ See `spec.md`.
 
 - **Skill:** api, security
 - **Inputs:** `path: packages/api/app/Models/ProjectResource.php:1`; `path: packages/api/app/Services/Teams/TeamRoles.php:61`; #2840 guest invitation
-- **Done when:** The `project_collaborators` table exists. A team admin can add (by email, which creates a guest invitation with a Project target, or by an existing external username), list and remove collaborators. Local users are refused. Removing a collaborator revokes that user's live peers in the Project's rooms. Deleting or archiving the Project, or moving it to another Team, removes its collaborators. OpenAPI updated.
+- **Done when:** The `project_collaborators` table exists. A team admin can add (by email, which creates a guest invitation with a Project target, or by an existing external username), list and remove collaborators. Local users are refused, and so is an email address that belongs to a local account (the answer points the team admin to Team membership); both have a test. Removing a collaborator revokes that user's live peers in the Project's rooms. Deleting or archiving the Project, or moving it to another Team, removes its collaborators. OpenAPI updated.
 - **Verify with:** `php scripts/done-gate.php`; `tests/Feature/Projects/ProjectCollaboratorsTest.php`
 - **Parallel with:** F
 
