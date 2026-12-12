@@ -173,10 +173,12 @@ final class GuestSignInLinkTest extends WgwDatabaseTestCase
     public function test_consuming_an_issued_link_is_not_held_back_by_the_request_limit(): void
     {
         $guest = $this->seedGuest();
-        $token = $this->app->make(GuestSignInLinks::class)->issue($guest->username);
-        for ($i = 0; $i < GuestSignInRateLimiter::EMAIL_LIMIT + 1; $i++) {
-            $this->requestLink('gina@outside.example', '203.0.113.'.($i + 10));
+        for ($i = 0; $i < GuestSignInRateLimiter::EMAIL_LIMIT; $i++) {
+            $this->requestLink('gina@outside.example', '203.0.113.'.($i + 10))->assertOk();
         }
+        $this->requestLink('gina@outside.example', '203.0.113.99')->assertStatus(429);
+        // The address is at its limit; a link issued now (a new one replaces the earlier ones) still signs in.
+        $token = $this->app->make(GuestSignInLinks::class)->issue($guest->username);
 
         $this->postJson('/api/v1/auth/guest-sessions', ['token' => $token])->assertOk();
     }
