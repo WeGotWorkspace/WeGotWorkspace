@@ -23,82 +23,14 @@
 //   browser reports it, visibility;
 // - events since the last summary: a tile's first frame, its frame size
 //   changing, and its size on screen changing (a pin, a speaker switch).
-import { FRAMES_CODEC_TUNING } from "@/lib/rtc/frames/frames-tuning";
 import { probeMeetStatsCaps, type MeetStatsCaps } from "@/meet-core/src/meet-stats-caps";
-import { meetTuningAllowed } from "@/meet-core/src/meet-visible-tiles";
+import type { MeetStatsTarget } from "@/meet-core/src/meet-stats-link";
 
-export const MEET_STATS_BEACON_KEY = "wgw.dev.meetStatsBeacon";
-export const MEET_STATS_BEACON_PARAM = "meetStats";
 export const MEET_STATS_INTERVAL_MS = 5_000;
 /** A gap with no new frame at least this long counts as a freeze. */
 export const MEET_STATS_FREEZE_MS = 500;
 const KEEP = 60;
 const EVENTS_MAX = 200;
-
-export type MeetStatsTarget = "console" | "memory" | `/${string}`;
-
-function validTarget(raw: string | null | undefined): MeetStatsTarget | null {
-  const value = raw?.trim() ?? "";
-  if (value === "console" || value === "memory") return value;
-  // Same origin only: a path, never a host.
-  if (/^\/[A-Za-z0-9_\-/.]*$/.test(value) && !value.startsWith("//")) {
-    return value as MeetStatsTarget;
-  }
-  return null;
-}
-
-/**
- * The beacon target for this browser, or null (off, or not a tuning build).
- * A `?meetStats=` query parameter is stored first, so a link turns it on.
- */
-export function meetStatsBeaconTarget(
-  options: {
-    allowed?: boolean;
-    search?: string;
-    storage?: Pick<Storage, "getItem" | "setItem" | "removeItem">;
-  } = {},
-): MeetStatsTarget | null {
-  if (!(options.allowed ?? meetTuningAllowed())) return null;
-  try {
-    const storage = options.storage ?? globalThis.localStorage;
-    const search = options.search ?? globalThis.location?.search ?? "";
-    const param = new URLSearchParams(search).get(MEET_STATS_BEACON_PARAM);
-    if (param !== null) {
-      const target = validTarget(param);
-      if (target) storage?.setItem(MEET_STATS_BEACON_KEY, target);
-      else storage?.removeItem(MEET_STATS_BEACON_KEY);
-    }
-    return validTarget(storage?.getItem(MEET_STATS_BEACON_KEY));
-  } catch {
-    return null;
-  }
-}
-
-/** A link with `?meetClearEncodeCost` forgets this device's remembered frames encode cost. */
-export const MEET_CLEAR_ENCODE_COST_PARAM = "meetClearEncodeCost";
-
-/**
- * Tuning builds only: drop the frames cost gate's memory when the page was
- * opened with `?meetClearEncodeCost`, so a retry on a phone needs no Safari
- * settings. Returns whether it cleared.
- */
-export function meetClearEncodeCostFromLink(
-  options: {
-    allowed?: boolean;
-    search?: string;
-    storage?: Pick<Storage, "removeItem">;
-  } = {},
-): boolean {
-  if (!(options.allowed ?? meetTuningAllowed())) return false;
-  try {
-    const search = options.search ?? globalThis.location?.search ?? "";
-    if (!new URLSearchParams(search).has(MEET_CLEAR_ENCODE_COST_PARAM)) return false;
-    (options.storage ?? globalThis.localStorage)?.removeItem(FRAMES_CODEC_TUNING.costStorageKey);
-    return true;
-  } catch {
-    return false;
-  }
-}
 
 export type MeetStatsTile = {
   /** The name on the tile. */
@@ -634,11 +566,4 @@ export function startMeetStatsBeacon(
     for (const watch of watches.values()) watch.stopped = true;
     watches.clear();
   };
-}
-
-// A link with `?meetStats=` is stored as soon as Meet's code loads: the channel
-// route drops query parameters it does not know before a call starts.
-if (typeof window !== "undefined") {
-  meetStatsBeaconTarget();
-  meetClearEncodeCostFromLink();
 }

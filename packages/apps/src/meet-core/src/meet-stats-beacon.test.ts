@@ -1,12 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { namedPlan, tileGaps, trimFramesState } from "@/meet-core/src/meet-stats-beacon";
 import {
   meetClearEncodeCostFromLink,
-  namedPlan,
   MEET_STATS_BEACON_KEY,
   meetStatsBeaconTarget,
-  tileGaps,
-  trimFramesState,
-} from "@/meet-core/src/meet-stats-beacon";
+} from "@/meet-core/src/meet-stats-link";
 
 function memoryStorage(initial: Record<string, string> = {}) {
   const data = new Map(Object.entries(initial));

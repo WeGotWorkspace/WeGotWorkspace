@@ -1,3 +1,4 @@
+import { meetStatsBeaconTarget } from "@/meet-core/src/meet-stats-link";
 import { signalLane } from "@/lib/traffic/signaling-lane-client";
 import { createMediaBinding } from "@/lib/rtc/session/bindings";
 import { createRtcSession } from "@/lib/rtc/session/create-rtc-session";
@@ -614,24 +615,22 @@ export class MeetRtcSession {
     // Static check, so a release build drops the beacon (and its import) from the bundle.
     if (!import.meta.env.DEV && import.meta.env.VITE_WGW_MEET_TUNING !== "1") return;
     const generation = ++this.statsBeaconGeneration;
-    void import("@/meet-core/src/meet-stats-beacon").then(
-      ({ meetStatsBeaconTarget, startMeetStatsBeacon }) => {
-        if (generation !== this.statsBeaconGeneration) return;
-        const target = meetStatsBeaconTarget();
-        if (!target) return;
-        this.stopStatsBeacon = startMeetStatsBeacon(
-          {
-            connections: () => this.sendLinks(),
-            names: () =>
-              new Map((this.mesh?.getRoomPeers() ?? []).map((peer) => [peer.id, peer.name])),
-            myName: () => this.mesh?.getMyName() ?? "",
-            frames: () => this.tree?.state().frames ?? null,
-            plan: () => this.tree?.state().planInput ?? null,
-          },
-          target,
-        );
-      },
-    );
+    void import("@/meet-core/src/meet-stats-beacon").then(({ startMeetStatsBeacon }) => {
+      if (generation !== this.statsBeaconGeneration) return;
+      const target = meetStatsBeaconTarget();
+      if (!target) return;
+      this.stopStatsBeacon = startMeetStatsBeacon(
+        {
+          connections: () => this.sendLinks(),
+          names: () =>
+            new Map((this.mesh?.getRoomPeers() ?? []).map((peer) => [peer.id, peer.name])),
+          myName: () => this.mesh?.getMyName() ?? "",
+          frames: () => this.tree?.state().frames ?? null,
+          plan: () => this.tree?.state().planInput ?? null,
+        },
+        target,
+      );
+    });
   }
 
   async leave(opts?: { sendBye?: boolean }): Promise<void> {

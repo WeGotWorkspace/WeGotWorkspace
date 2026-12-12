@@ -165,11 +165,14 @@ async function workerCaps(): Promise<MeetStatsCaps["worker"]> {
     // A track and a data channel to transfer (no media flows; the track is a canvas's).
     let trackError = "";
     let channelError = "";
+    let trackSent = false;
+    let channelSent = false;
     try {
       const canvas = document.createElement("canvas");
       const track = canvas.captureStream?.(1).getVideoTracks()[0];
       if (track) {
         worker.postMessage({ track }, [track as unknown as Transferable]);
+        trackSent = true;
       }
     } catch (error) {
       trackError = String(error);
@@ -178,6 +181,7 @@ async function workerCaps(): Promise<MeetStatsCaps["worker"]> {
       pc = new RTCPeerConnection();
       const channel = pc.createDataChannel("probe");
       worker.postMessage({ channel }, [channel as unknown as Transferable]);
+      channelSent = true;
     } catch (error) {
       channelError = String(error);
     }
@@ -187,8 +191,8 @@ async function workerCaps(): Promise<MeetStatsCaps["worker"]> {
     if (!result) return null;
     return {
       ...result,
-      trackTransfer: trackError === "",
-      dataChannelTransfer: channelError === "",
+      trackTransfer: trackSent && trackError === "",
+      dataChannelTransfer: channelSent && channelError === "",
       error: [trackError, channelError].filter(Boolean).join("; ") || null,
     };
   } catch (error) {
