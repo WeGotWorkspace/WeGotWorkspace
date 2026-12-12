@@ -24,10 +24,24 @@ function protectAutolinks(text: string, urls: string[]): string {
 }
 
 /** Removes HTML tags but keeps a spaced `<` or `<=` that reads as a comparison. */
-function stripHtml(text: string): string {
+function stripHtmlOnce(text: string): string {
   if (!SPACED_COMPARISON.test(text)) return text.replace(HTML_TAG, "");
   const htmlOrComparison = new RegExp(`${SPACED_COMPARISON.source}|${HTML_TAG.source}`, "g");
   return text.replace(htmlOrComparison, (match) => (match.startsWith("<") ? "" : match));
+}
+
+/**
+ * Repeats until no tag is left, so nested input such as `<scr<b>ipt>` cannot
+ * leave a tag behind. remove-markdown made a single pass.
+ */
+function stripHtml(text: string): string {
+  let previous: string;
+  let output = text;
+  do {
+    previous = output;
+    output = stripHtmlOnce(output);
+  } while (output !== previous);
+  return output;
 }
 
 export function stripMarkdown(markdown: string): string {
