@@ -231,6 +231,27 @@ final class AvailabilityPublicLinkTest extends WgwDatabaseTestCase
         $this->assertSame(['Board meeting', 'Busy', 'Busy'], $summaries);
     }
 
+    public function test_an_unknown_class_stays_busy_and_a_missing_class_shows_its_title(): void
+    {
+        $day = self::monday() + 86400;
+        $this->seedBusy('carol', 'unknown', $day + 50000, $day + 53000, ['SUMMARY:Secret plan', 'LOCATION:Vault', 'CLASS:PRIVATEEVENT']);
+        $this->seedBusy('carol', 'plain', $day + 36000, $day + 39600, ['SUMMARY:Board meeting']);
+        app(AvailabilitySettings::class)->setPref('carol', $this->calendarIdOf('default'), true, AvailabilitySettings::DETAIL_DETAILS);
+        $url = $this->publicUrl();
+        $this->withBearer($this->token)->patchJson(self::LINK, ['followDetails' => true])->assertOk();
+
+        $body = (string) $this->get($url)->assertOk()->getContent();
+        $summaries = [];
+        foreach (Reader::read($body)->select('VEVENT') as $event) {
+            $summaries[] = (string) $event->SUMMARY;
+        }
+        sort($summaries);
+
+        $this->assertSame(['Board meeting', 'Busy'], $summaries);
+        $this->assertStringNotContainsString('Secret plan', $body);
+        $this->assertStringNotContainsString('Vault', $body);
+    }
+
     public function test_follow_details_needs_a_link_and_a_boolean(): void
     {
         $this->withBearer($this->token)->patchJson(self::LINK, ['followDetails' => true])->assertStatus(409);
