@@ -169,6 +169,7 @@ final class OwnershipRegistry
             'GET /calendars/availability/public-link' => "Returns only the caller's own link row, keyed by their principal (AvailabilityPublicLinkTest::test_people_have_their_own_link).",
             'POST /calendars/availability/public-link' => "Creates or returns only the caller's own link row; never rotates a live token (AvailabilityPublicLinkTest::test_turning_on_twice_returns_the_same_link).",
             'PUT /calendars/availability/public-link' => "Replaces only the caller's own token; the old one is gone at once (AvailabilityPublicLinkTest::test_regenerate_ends_old_url).",
+            'PATCH /calendars/availability/public-link' => "Changes only the caller's own link row (AvailabilityPublicLinkTest::test_busy_only_can_be_turned_off_and_back_on).",
             'DELETE /calendars/availability/public-link' => "Deletes only the caller's own link row (AvailabilityPublicLinkTest::test_turning_off_ends_the_url_and_is_idempotent).",
             'GET /calendars/reply-mailbox' => "Returns the caller's own reply mailbox row (CalendarReplyMailboxApiTest).",
             'PUT /calendars/reply-mailbox' => "Writes only the caller's own reply mailbox row (CalendarReplyMailboxApiTest).",

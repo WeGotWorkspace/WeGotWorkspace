@@ -5,6 +5,8 @@ import { defaultCalendarLabels } from "@/calendar-core/src/calendar-labels";
 import { CalendarAvailabilitySidebar } from "@/calendar-core/src/calendar-availability-sidebar";
 import { createTeamAvailabilityFixture } from "@/calendar-core/src/calendar-availability-fixture";
 import { orderTeamMembers } from "@/calendar-core/src/use-team-availability";
+import { calendarAvailabilityLinkLabels } from "@/calendar-core/src/calendar-availability-link-labels";
+import { createMockCalendarAvailabilityPublicLinkOperations } from "@/lib/api/mock/calendar-availability-public-link";
 
 function renderSidebar({
   count,
@@ -34,6 +36,7 @@ function renderSidebar({
           setShown,
           toggleCollapsed,
         }}
+        publicLinkOperations={createMockCalendarAvailabilityPublicLinkOperations()}
       />
     </TooltipProvider>,
   );
@@ -59,6 +62,22 @@ describe("CalendarAvailabilitySidebar", () => {
     expect(boxes.every((box) => box.getAttribute("aria-checked") === "false")).toBe(true);
     expect(within(section).getByText("Morgan Reed (you)")).toBeTruthy();
     expect(within(section).queryByRole("searchbox")).toBeNull();
+  });
+
+  it("puts a pencil on the own row only, which opens Edit availability with the public link", async () => {
+    renderSidebar({ count: 3 });
+    const pencils = screen.getAllByRole("button", {
+      name: calendarAvailabilityLinkLabels.editSelf,
+    });
+    expect(pencils).toHaveLength(1);
+
+    fireEvent.click(pencils[0]);
+    expect(
+      await screen.findByRole("heading", { name: calendarAvailabilityLinkLabels.dialogTitle }),
+    ).toBeTruthy();
+    expect(
+      await screen.findByRole("switch", { name: calendarAvailabilityLinkLabels.publicLink }),
+    ).toBeTruthy();
   });
 
   it("toggles a teammate and names the action", () => {
