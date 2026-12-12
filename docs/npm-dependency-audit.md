@@ -23,15 +23,25 @@ Sizes below come from `pnpm list --depth Infinity` and count unique package vers
 2. **Install scripts only from an allowlist.** pnpm 10 does not run dependency `preinstall`, `install`, or `postinstall` scripts unless the package is in `onlyBuiltDependencies` (`pnpm-workspace.yaml`). On today's lockfile exactly one package ships such a script: `esbuild` (`node install.js`, which checks its platform binary). Playwright downloads browsers through `playwright install`, not an install script, and `fsevents` ships prebuilt. `strictDepBuilds: true` makes an install fail when a new dependency brings an unlisted script, so the script gets a review and an entry instead of being silently skipped. The repo's own `prepare` (Husky) still runs.
 3. **Release age.** `minimumReleaseAge: 4320` (3 days, in minutes) keeps pnpm from resolving any version published less than 3 days ago. Most malicious npm releases are found and pulled within hours to days. The rule applies when pnpm resolves (`pnpm add`, `pnpm update`, `pnpm install` without a lockfile match). A `--frozen-lockfile` install does not re-resolve, so it never blocks CI on an existing lockfile.
 4. **Dependabot cooldown.** The npm entry in `.github/dependabot.yml` gets `cooldown: default-days: 3`, so version updates never propose a release pnpm would refuse. Cooldown does not delay security updates. When a security fix is younger than 3 days, add the package to `minimumReleaseAgeExclude` in that PR and drop it again afterwards.
-5. **Lockfile integrity for `xlsx`.** `xlsx` comes from the SheetJS CDN (`cdn.sheetjs.com`), not from npm, and its lockfile entry had no `integrity` hash, so the tarball was never verified. pnpm 10 refuses such an entry. The lockfile now carries the `sha512` of the tarball; it matches the copy already installed on `main`.
+5. **`xlsx` vendored, with an integrity hash.** SheetJS no longer publishes `xlsx` to npm; the dependency pointed at a tarball on `cdn.sheetjs.com`, and its lockfile entry had no `integrity` hash, so every install trusted whatever the CDN served (pnpm 10 refuses such an entry). The tarball now lives in the repo at `packages/apps/vendor/xlsx-0.20.3.tgz` (`file:` dependency, as SheetJS recommends), and the lockfile carries its `sha512`. Nothing is downloaded from outside the npm registry any more. SheetJS publishes no checksum for the tarball, so the hash was checked against the copy installed from `main` since the dependency was added (same bytes; sha256 `8dc73fc3…99fe8`). 0.20.3 is the newest release on the CDN and the version the SheetJS docs point to. It is past both reading-side advisories (CVE-2023-30533, fixed in 0.19.3; CVE-2024-22363, fixed in 0.20.2). The advisory records list the npm range as open-ended because the fix never reached npm, so a scanner that matches on the npm name can still flag it. `.dockerignore` excludes `**/vendor` and now has an exception for this folder.
 6. **Frozen lockfile in CI.** Every `pnpm install` in `.github/workflows/`, `.github/review-loop/`, and `docker/install/Dockerfile` already uses `--frozen-lockfile`. Three installs bypass the lockfile:
    - `tools/install-api-test-yjs.sh` installed `yjs` from the `package.json` range. It now installs the exact lockfile version, with `--ignore-scripts` and an npm `--before` date 3 days back for `yjs`'s own dependency (`lib0`).
    - `.github/review-loop/agent/action.yml` installs `@anthropic-ai/claude-code@2.1.296` and `.github/review-loop/second-agent/action.yml` installs `ajv@8.17.1`. Both pin the top package but not its dependencies. Left as is; see the open questions.
 
+### Moving to pnpm 10
+
+The bump is mostly the `packageManager` line. What else changes, and how it was checked:
+
+- **CI.** `pnpm/action-setup` reads the version from `packageManager`, so every workflow and the review loop move with it. No workflow pins its own pnpm version.
+- **Docker and release builds.** `docker/install/Dockerfile` runs `corepack enable` and then `pnpm install --frozen-lockfile`; Corepack reads `packageManager` and checks the `sha512`. The release zip is built from the same install.
+- **Lockfile.** Still format v9. The first write by pnpm 10 adds `libc:` fields to platform-specific packages (Rollup, esbuild, lightningcss, Tailwind oxide binaries). No versions change.
+- **Install scripts.** Off by default for dependencies; see the allowlist above. The repo's own `prepare` (Husky) still runs.
+- **Hoisting.** pnpm 10 no longer hoists `eslint` and `prettier` packages to the root `node_modules` by default. ESLint config and plugins resolve from `packages/apps`, and `pnpm run lint` passes.
+- **Checked locally on 10.34.9:** `pnpm install --frozen-lockfile`, `pnpm run lint`, `pnpm run typecheck`, `pnpm --filter @wgw/apps run build`, `pnpm run check:licenses`, `pnpm run check:agent-docs`.
+
 ### What changes for developers
 
 - Use pnpm 10. A global pnpm 10 (Homebrew, standalone) switches to the pinned version on its own (`manage-package-manager-versions` is on by default in pnpm 10). A global pnpm 9 runs as 9 and ignores the guards in `pnpm-workspace.yaml`, so upgrade the global pnpm.
-- The lockfile format stays v9; `pnpm install --frozen-lockfile` on pnpm 10 accepts the existing lockfile with no rewrite.
 - `pnpm add some-package` picks the newest version that is at least 3 days old. To take a younger release on purpose, add it to `minimumReleaseAgeExclude`.
 - A dependency that gains an install script makes `pnpm install` fail and name the package. Review the script, then add the package to `onlyBuiltDependencies` (it needs the script) or `ignoredBuiltDependencies` (it works without it).
 
@@ -45,14 +55,14 @@ Effort is small, medium, or large. Every replace or remove row is a proposal for
 
 | Package | Used for | Import sites | Transitive | Last release (past year) | Maint. | Proposal | Effort |
 |---------|----------|--------------|------------|--------------------------|--------|----------|--------|
-| `prop-types` | nothing: no import, and no installed package lists it as a peer | 0 | 0 | 2022-01 (0) | 6 | **Remove** (PR open) | small |
+| `prop-types` | no import of ours, but `react-swipeable-list` imports it without declaring it; the build fails without it | 0 | 3 | 2022-01 (0) | 6 | **Keep** while `react-swipeable-list` stays; goes with it | — |
 | `exceljs` | Sheets `.xlsx` export (styles, validation, conditional formats) and part of import (layout, notes) | 12 (6) | 60, the largest runtime tree: `archiver`, `unzipper`, `jszip`, `fast-csv`, `tmp`, `fs-extra`, a dozen `lodash.*` | 2023-10 (0) | 2 | **Replace.** Unmaintained, built for Node streams, and the reason for the `unzipper@0.10` override. Writing OOXML with `fflate` (already a dependency) or moving all import to SheetJS removes about 60 packages | large |
-| `xlsx` (SheetJS, CDN tarball) | Sheets `.xlsx` import | 2 (1) | 0 | not on npm | — | **Keep, decide together with `exceljs`.** Two spreadsheet libraries do overlapping import work; one should own import | medium |
+| `xlsx` (SheetJS, vendored tarball) | Sheets `.xlsx` import | 2 (1) | 0 | not on npm; 0.20.3 is the newest | — | **Keep, decide together with `exceljs`.** Two spreadsheet libraries do overlapping import work; one should own import | medium |
 | `tiptap-markdown` | Markdown in and out of the editor | 1 (1) | 17: `markdown-it`, `linkify-it`, `markdown-it-task-lists`, types | 2025-09 (0) | 1 | **Replace** with the official `@tiptap/markdown` (same Tiptap release train, one dependency: `marked`). Also lets the `markdown-it@14` and `linkify-it` overrides go | medium |
 | `mammoth` | Docs `.docx` import | 1 (1) | 11: `jszip`, `underscore`, `@xmldom/xmldom`, `xmlbuilder`, `lop`, and small helpers | 2026-12 (6) | 1 | **Keep for now.** Maintained, one call site. A reader on `fflate` plus `DOMParser` would drop 11 packages, but `.docx` parsing is a large surface to own | large |
 | `remove-markdown` | plain-text preview of a note body | 1 (1) | 0 | 2026-11 (10) | 2 | **Replace** with a small function in `src/lib/models/note-body-markdown.ts`, which already pre-strips task markers and hard breaks | small |
 | `class-variance-authority` | variant classes in `ui/badge`, `ui/label`, `ui/sheet` | 3 (3) | 1 | 2024-11 (0) | 1 | **Replace** with a plain variant-to-class map. Visible UI must stay identical; Storybook proves it | small |
-| `react-swipeable-list` | swipe actions in list rows | 2 (2) | 0 | 2024-10 (0) | 1 | **Replace** with own pointer handling, or keep. Unmaintained, single maintainer. Touch behavior is visible UI, so this waits for Wouter | medium |
+| `react-swipeable-list` | swipe actions in list rows | 2 (2) | 0 (plus `prop-types`, which it imports without declaring) | 2024-10 (0) | 1 | **Replace** with own pointer handling, or keep. Unmaintained, single maintainer, and the only reason `prop-types` is installed. Touch behavior is visible UI, so this waits for Wouter | medium |
 | `scroll-timeline-polyfill` | `animation-timeline: view()` for Docs comments where the browser lacks it | 1 (1) | 0 | 2024-05 (0) | 1 | **Remove when** every supported browser ships scroll-driven animations natively. It is already loaded only on demand | small |
 | `@js-temporal/polyfill` | Temporal in calendar code | 128 (72) | 1 | 2025-03 (0) | 3 | **Remove when** every supported browser ships `Temporal`. The 72 production imports would move to a single shim in `src/lib` first | medium |
 | `tiptap-pagination-plus` | page layout in Docs | 1 (1) | 2 | 2026-04 (15) | 1 | **Keep, watch.** Community package with one maintainer, running inside the editor with document content. Vendoring it into `src/lib` is the fallback | medium |
@@ -106,8 +116,8 @@ Effort is small, medium, or large. Every replace or remove row is a proposal for
 
 | Package | Workspace | Finding |
 |---------|-----------|---------|
-| `prop-types` | `packages/apps` dependencies | unused. Removal PR open |
-| `@types/mdast` | `packages/apps` devDependencies | unused. Added for the Milkdown editor, which is gone. Removal PR open |
+| `prop-types` | `packages/apps` dependencies | false positive: `react-swipeable-list` imports it without declaring it, and the production build fails without it |
+| `@types/mdast` | `packages/apps` devDependencies | unused. Added for the Milkdown editor, which is gone. Removed in a separate PR |
 | `concurrently` | root | false positive: the `dev` and `preview` scripts call it inside a quoted shell string |
 | `estree` (unlisted) | `packages/apps/scripts/eslint-import-boundaries.mjs` | JSDoc type import only; comes in through `@types/estree` from ESLint |
 
@@ -122,7 +132,7 @@ No changes here. `composer.json` has 10 direct requirements and 6 dev requiremen
 1. `exceljs` plus `xlsx`: one spreadsheet library for import and export, or both? Replacing `exceljs` is the largest single runtime cut (about 60 packages).
 2. `tiptap-markdown` to `@tiptap/markdown`: Markdown round-trips in Notes and Docs would need a check, so it touches visible behavior.
 3. Is Chromatic in use? If not, `@chromatic-com/storybook` (about 137 packages) can go.
-4. `class-variance-authority`, `remove-markdown`, `react-swipeable-list`: small replacements; the first and last touch visible UI.
+4. `class-variance-authority`, `remove-markdown`, `react-swipeable-list` (with `prop-types`): small to medium replacements; the first and last touch visible UI.
 5. `cooldown` for the Composer, GitHub Actions, and Docker entries in Dependabot as well.
 6. Pin the dependencies of the two review-loop npm installs (`@anthropic-ai/claude-code`, `ajv`), for example with `--before` as `tools/install-api-test-yjs.sh` does.
 7. pnpm 11 and 12 exist. This change stays on pnpm 10 because the lockfile format and settings are unchanged from 9; a later major is its own change.
