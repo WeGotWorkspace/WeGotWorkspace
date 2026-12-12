@@ -18,6 +18,7 @@ use App\Services\Calendars\CalendarShareInvites;
 use App\Services\Calendars\CollectionKind;
 use App\Services\Calendars\UserCalendarCollectionsProvisioner;
 use App\Services\Drive\DriveGroupResolver;
+use App\Services\Guest\ExternalUserGate;
 use App\Services\Teams\TeamColleagues;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
@@ -54,6 +55,7 @@ final class ChatChannelRepository
         private readonly CalDavCollections $collections,
         private readonly TeamColleagues $colleagues,
         private readonly ChatAttachmentFolders $attachmentFolders,
+        private readonly ExternalUserGate $external,
         private readonly ChatChannelIdAllocator $channelIds = new ChatChannelIdAllocator,
     ) {}
 
@@ -110,6 +112,8 @@ final class ChatChannelRepository
         $groupSlug = isset($payload['groupSlug']) && is_string($payload['groupSlug'])
             ? (trim($payload['groupSlug']) ?: null)
             : null;
+        // A personal channel or ad-hoc meeting: never for an invited guest (Epic #2840).
+        $this->external->assertMayCreatePersonal($username, $groupSlug);
 
         $principalUri = $groupSlug !== null
             ? $this->teamPrincipalUri($username, $groupSlug, $kind)

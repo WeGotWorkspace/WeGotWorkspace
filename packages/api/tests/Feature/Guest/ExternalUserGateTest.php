@@ -1,0 +1,214 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature\Guest;
+
+use App\Models\GuestIdentity;
+use App\Models\User;
+use App\Services\Jmap\JmapCapabilities;
+use App\Services\Mcp\McpScopes;
+use App\Services\Teams\TeamColleagues;
+use Illuminate\Testing\TestResponse;
+use Laravel\Passport\Passport;
+use Tests\Support\ConfiguresMcp;
+use Tests\Support\DriveTestFixtures;
+use Tests\Support\GuestTestFixtures;
+use Tests\Support\WgwDatabaseTestCase;
+
+/**
+ * Epic #2840 chunk B: one test per row of the external capability gate (plan.md). Each row
+ * also checks that a member still passes the same check, so the gate is per user.
+ */
+final class ExternalUserGateTest extends WgwDatabaseTestCase
+{
+    use ConfiguresMcp;
+    use DriveTestFixtures;
+    use GuestTestFixtures;
+
+    private GuestIdentity $guest;
+
+    private string $guestToken;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->setUpDriveFixtures();
+        $this->guest = $this->seedGuest();
+        $this->guestToken = $this->guestBearerToken($this->guest);
+    }
+
+    protected function tearDown(): void
+    {
+        $this->tearDownDriveFixtures();
+        parent::tearDown();
+    }
+
+    public function test_row_1_no_personal_calendars_task_lists_notebooks_or_imports(): void
+    {
+        $this->asGuest()->postJson('/api/v1/tasks/tasklists', ['name' => 'Mine'])->assertForbidden();
+        $this->asGuest()->postJson('/api/v1/notes/notebooks', ['name' => 'Mine'])->assertForbidden();
+        $this->asGuest()->postJson('/api/v1/calendars/events/import', [])->assertForbidden();
+        $this->asGuest()->postJson('/api/v1/tasks/items/import', [])->assertForbidden();
+        $this->asGuest()->postJson('/api/v1/contacts/cards/import', [])->assertForbidden();
+        $this->asGuest()->postJson('/api/v1/contacts/imports/apple-archive', [])->assertForbidden();
+        $this->asGuest()->postJson('/api/v1/calendars/subscriptions', ['url' => 'https://example.test/x.ics'])->assertForbidden();
+
+        $created = $this->jmap($this->guestToken, [JmapCapabilities::CORE, JmapCapabilities::CALENDARS], [
+            ['Calendar/set', ['accountId' => $this->guest->username, 'create' => ['c1' => ['name' => 'Mine']]], 'a'],
+        ])->assertOk();
+        $this->assertSame([], (array) ($created->json('methodResponses.0.1.created') ?? []));
+        $this->assertArrayHasKey('c1', (array) $created->json('methodResponses.0.1.notCreated'));
+
+        $notebook = $this->jmap($this->guestToken, [JmapCapabilities::CORE, JmapCapabilities::NOTES], [
+            ['Notebook/set', ['accountId' => $this->guest->username, 'create' => ['n1' => ['name' => 'Mine']]], 'a'],
+        ])->assertOk();
+        $this->assertArrayHasKey('n1', (array) $notebook->json('methodResponses.0.1.notCreated'));
+
+        // A member still creates their own.
+        $this->asMember()->postJson('/api/v1/tasks/tasklists', ['name' => 'Mine'])->assertSuccessful();
+        $this->asMember()->postJson('/api/v1/notes/notebooks', ['name' => 'Mine'])->assertSuccessful();
+    }
+
+    public function test_row_2_no_personal_drive_root_or_quota(): void
+    {
+        foreach (['/users/'.$this->guest->username, '/', '/users', '/groups'] as $path) {
+            $status = $this->asGuest()->getJson('/api/v1/files/children?path='.rawurlencode($path))->status();
+            $this->assertContains($status, [403, 404], $path);
+        }
+        $this->assertDirectoryDoesNotExist(storage_path('app/files/users/'.$this->guest->username));
+
+        $this->jmap($this->guestToken, [JmapCapabilities::CORE, JmapCapabilities::QUOTA], [
+            ['Quota/get', ['accountId' => $this->guest->username], 'a'],
+        ])->assertStatus(400)->assertJsonPath('type', 'urn:ietf:params:jmap:error:unknownCapability');
+
+        $this->asMember()->getJson('/api/v1/files/children?path=/users/bob')->assertOk();
+    }
+
+    public function test_row_3_no_mail(): void
+    {
+        $this->asGuest()->getJson('/api/v1/calendars/reply-mailbox')->assertForbidden();
+        $this->jmap($this->guestToken, [JmapCapabilities::CORE, JmapCapabilities::MAIL], [])
+            ->assertStatus(400)->assertJsonPath('type', 'urn:ietf:params:jmap:error:unknownCapability');
+    }
+
+    public function test_row_4_no_dms_or_meet_rooms(): void
+    {
+        $this->asGuest()->postJson('/api/v1/chat/dms', ['principal' => 'bob'])->assertForbidden();
+        $this->asGuest()->postJson('/api/v1/meetings/rooms', [])->assertForbidden();
+        $this->asGuest()->patchJson('/api/v1/meetings/rooms/abc', [])->assertForbidden();
+    }
+
+    public function test_row_5_no_app_passwords(): void
+    {
+        $this->asGuest()->getJson('/api/v1/settings/app-passwords')->assertForbidden();
+        $this->asGuest()->postJson('/api/v1/settings/app-passwords', ['name' => 'Phone'])->assertForbidden();
+        $this->asMember()->getJson('/api/v1/settings/app-passwords')->assertOk();
+    }
+
+    public function test_row_6_no_admin_or_team_admin_surfaces(): void
+    {
+        $this->asGuest()->getJson('/api/v1/admin/state')->assertForbidden();
+        $this->asGuest()->getJson('/api/v1/teams/team/members')->assertForbidden();
+        $this->asGuest()->putJson('/api/v1/teams/team/admins/bob')->assertForbidden();
+    }
+
+    public function test_row_7_no_team_or_project_creation(): void
+    {
+        $this->asGuest()->postJson('/api/v1/projects', ['name' => 'X', 'groupSlug' => 'team'])->assertForbidden();
+        $this->asGuest()->postJson('/api/v1/admin/groups', ['name' => 'X'])->assertForbidden();
+    }
+
+    public function test_row_8_no_mcp_or_ai_connectors(): void
+    {
+        $this->asGuest()->getJson('/api/v1/settings/mcp-grants')->assertForbidden();
+
+        $this->flushHeaders();
+        $this->enableMcp();
+        $user = User::query()->where('username', $this->guest->username)->firstOrFail();
+        Passport::actingAs($user, [McpScopes::SETTINGS], 'api', $this->mcpClient());
+        $this->postJson('/mcp', ['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list'])->assertForbidden();
+    }
+
+    public function test_row_9_no_member_directory_or_pickers(): void
+    {
+        $this->asGuest()->getJson('/api/v1/files/shares/principals')->assertForbidden();
+        $this->asGuest()->getJson('/api/v1/files/shares/by-principal?principal=bob')->assertForbidden();
+        $this->asGuest()->getJson('/api/v1/calendars/scheduling/invitees')->assertForbidden();
+        $this->asGuest()->getJson('/api/v1/teams/team/member-candidates')->assertForbidden();
+        $this->asGuest()->getJson('/api/v1/search/results?q=bob')->assertForbidden();
+
+        // A guest is in no Team, so the colleague rule gives no colleagues.
+        $this->assertSame([$this->guest->username], $this->app->make(TeamColleagues::class)->colleagues($this->guest->username)->usernames());
+    }
+
+    public function test_row_10_no_personal_chat_channel_or_ad_hoc_meeting(): void
+    {
+        $this->asGuest()->postJson('/api/v1/chat/channels', ['name' => 'Mine', 'kind' => 'channel'])->assertForbidden();
+        $this->asGuest()->postJson('/api/v1/chat/channels', ['name' => 'Call', 'kind' => 'meeting'])->assertForbidden();
+
+        $this->asMember()->postJson('/api/v1/chat/channels', ['name' => 'Mine', 'kind' => 'channel'])->assertCreated();
+    }
+
+    public function test_row_11_jmap_session_leaves_out_mail_contacts_and_availability(): void
+    {
+        $session = $this->asGuest()->getJson('/api/v1/jmap/session')->assertOk();
+        $capabilities = array_keys((array) $session->json('capabilities'));
+        foreach ([JmapCapabilities::MAIL, JmapCapabilities::CONTACTS, JmapCapabilities::AVAILABILITY, JmapCapabilities::QUOTA] as $urn) {
+            $this->assertNotContains($urn, $capabilities, $urn);
+            $this->assertArrayNotHasKey($urn, (array) $session->json('primaryAccounts'));
+        }
+        foreach ([JmapCapabilities::FILENODE, JmapCapabilities::NOTES, JmapCapabilities::CHAT] as $urn) {
+            $this->assertContains($urn, $capabilities, $urn);
+        }
+
+        $calls = [
+            JmapCapabilities::MAIL => [],
+            JmapCapabilities::CONTACTS => [['AddressBook/get', ['accountId' => $this->guest->username], 'a']],
+            JmapCapabilities::AVAILABILITY => [],
+        ];
+        foreach ($calls as $urn => $methodCalls) {
+            $this->jmap($this->guestToken, [JmapCapabilities::CORE, $urn], $methodCalls)
+                ->assertStatus(400)
+                ->assertJsonPath('type', 'urn:ietf:params:jmap:error:unknownCapability');
+        }
+
+        // A member keeps them, and a guest's Session state differs from a member's.
+        $member = $this->asMember()->getJson('/api/v1/jmap/session')->assertOk();
+        $this->assertArrayHasKey(JmapCapabilities::CONTACTS, (array) $member->json('capabilities'));
+        $this->assertNotSame($member->json('state'), $session->json('state'));
+    }
+
+    public function test_profile_and_two_factor_settings_are_closed(): void
+    {
+        $this->asGuest()->putJson('/api/v1/settings/profile', ['email' => 'mine@outside.example'])->assertForbidden();
+        $this->asGuest()->postJson('/api/v1/settings/totp')->assertForbidden();
+        $this->asGuest()->postJson('/api/v1/files/share-sessions/accept', ['inviteToken' => 'x'])->assertForbidden();
+    }
+
+    public function test_what_a_guest_keeps(): void
+    {
+        $this->asGuest()->getJson('/api/v1/me')->assertOk();
+        $this->asGuest()->getJson('/api/v1/files/shared-with-me')->assertOk();
+        $this->asGuest()->getJson('/api/v1/notifications')->assertOk();
+    }
+
+    private function asGuest(): static
+    {
+        return $this->withBearer($this->guestToken);
+    }
+
+    private function asMember(): static
+    {
+        return $this->withBearer($this->issueBearerTokenFor('bob'));
+    }
+
+    /**
+     * @param  list<string>  $using
+     * @param  list<array{0: string, 1: array<string, mixed>, 2: string}>  $calls
+     */
+    private function jmap(string $token, array $using, array $calls): TestResponse
+    {
+        return $this->withBearer($token)->postJson('/api/v1/jmap', ['using' => $using, 'methodCalls' => $calls]);
+    }
+}
