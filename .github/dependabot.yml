@@ -38,6 +38,12 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 10
+    # Match minimumReleaseAge in pnpm-workspace.yaml (3 days), so version
+    # updates never propose a release pnpm would refuse to resolve. Cooldown
+    # does not apply to security updates: when one is younger than 3 days,
+    # add it to minimumReleaseAgeExclude in that PR.
+    cooldown:
+      default-days: 3
     # Keep vitest and @vitest/* on the same major. The vitest group must come
     # first, otherwise the npm group (pattern "*") catches those packages.
     # tools/check-vitest-versions.mjs enforces the same constraint in CI.
