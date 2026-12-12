@@ -25,7 +25,7 @@ A team admin adds an outsider to one Project as a **Project collaborator**. The 
 
 ### Grant
 
-- New table `project_collaborators`: `project_id`, `username`, `added_by`, `added_at`, unique (`project_id`, `username`). Only `origin = guest` or `origin = federated` users can be added; a local user is refused (they join the Team instead).
+- New table `project_collaborators`: `project_id`, `username`, `added_by`, `added_at`, unique (`project_id`, `username`). Only `origin = guest` or `origin = federated` users can be added. A local user is refused, and so is an email address that belongs to a local account. The answer tells the team admin to add that person to the Team instead. This reveals no more than team admins already see: they can find everyone when adding Team members (decided 2026-11-19). It differs from #2840 document invitations on purpose, because any member can send those.
 - Only a team admin of the Project's Team adds or removes (`TeamRoles::mayManageProjects`, `path: packages/api/app/Services/Teams/TeamRoles.php:61`). The add flow takes an email (it creates a guest invitation from #2840) or a federated home address (it creates a federation invitation with a Project target).
 - Rights: the same as a Team member on the Project's items (read, write, comment, attend), minus management. A collaborator cannot rename, delete, recolor for others, add or remove resources, or change the Project.
 - Deleting or archiving the Project, or removing the resource from it, ends access at once. An archived Project answers not found, as today (`.agents/specs/810-projects-on-teams/spec.md`).

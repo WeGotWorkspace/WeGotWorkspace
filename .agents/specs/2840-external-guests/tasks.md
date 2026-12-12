@@ -24,5 +24,5 @@ Source: #2840. Tracks which chunk implements which technical piece. Not a copy o
 
 ## Notes
 
-- #2841 (Project collaborators) depends on A and B and widens "external" in B.
+- #2841 (Project collaborators) depends on A and B. It limits collaborator grants per resource, and never widens the per-user gate of B.
 - Federation (#2569) is in progress in other sessions. Chunk A touches the same username checks; rebase on its latest main before starting.

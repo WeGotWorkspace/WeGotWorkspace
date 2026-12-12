@@ -69,7 +69,7 @@ None. There are no pricing tiers yet, so whether guests count is not a question 
 
 - **Skill:** api, security
 - **Inputs:** `users.origin` `path: packages/api/app/Models/User.php:49`; `fed-` namespace `path: packages/api/app/Services/Federation/Host/FederatedUsername.php:10`; password refusal `path: packages/api/app/Services/Auth/SabreCredentialValidator.php:19`
-- **Done when:** `origin = guest` and the `gst-` namespace exist, and every username check refuses `gst-`. The `guest_identities` table exists with a unique normalized email. `GuestIdentities::findOrCreateForInvite` and `GuestSignInLinks` work: request, consume, single-use, 15 min, the same answer for known and unknown addresses, and rate-limited by hashed keys. Password, app-password and DAV paths refuse guests. Revoking a guest revokes refresh tokens. OpenAPI updated for the guest sign-in routes. Feature tests cover each rule.
+- **Done when:** `origin = guest` and the `gst-` namespace exist, and every username check refuses `gst-`. The `guest_identities` table exists with a unique normalized email. `GuestIdentities::findOrCreateForInvite` and `GuestSignInLinks` work: request, consume, single-use, 15 min, the same answer for known and unknown addresses, and rate-limited by hashed keys. Password, app-password and DAV paths refuse guests: an empty digest, `LoginIdentifierResolver::localOnly` and `SabreUiAuthGate` (no UI cookie). The guest case PROPFINDs with Basic and with a UI cookie, and both are refused. Guest creation never provisions home collections. The per-address limit applies to issuing a sign-in link; consuming an issued link only checks that it is single-use and unexpired. Revoking a guest revokes refresh tokens. OpenAPI updated for the guest sign-in routes. Feature tests cover each rule.
 - **Verify with:** `php scripts/done-gate.php`; new `tests/Feature/Guest/GuestIdentityNamespaceTest.php`, `GuestSignInLinkTest.php`
 - **Parallel with:** none
 
@@ -87,8 +87,10 @@ None. There are no pricing tiers yet, so whether guests count is not a question 
   7. Team and Project create
   8. MCP and AI connector routes
   9. member directory, pickers and `principals/groups/` listing
+  10. personal chat channel and ad-hoc meeting create: `POST chat/channels` without `groupSlug`, for both `kind: channel` and `kind: meeting` (`path: packages/api/routes/api.php:401`)
+  11. JMAP for guests: `GET jmap/session` leaves out Mail, Contacts and Availability, and method calls that name them in `using` get `unknownCapability` (`path: packages/api/app/Services/Jmap/Capabilities/JmapCapabilitySet.php`). A feature test makes a Mail, a Contacts and an Availability call as a guest.
   
-  A route-inventory test lists every route in the `wgw.role:user` groups and fails when a new route is neither gated nor on an explicit allow list for externals.
+  A route-inventory test lists every route in the `wgw.role:user` groups, plus `GET jmap/session`, and fails when a new route is neither gated nor on an explicit allow list for externals.
 - **Verify with:** `php scripts/done-gate.php`; `tests/Feature/Guest/ExternalUserGateTest.php`, `ExternalRouteInventoryTest.php`
 - **Parallel with:** none
 
@@ -96,7 +98,11 @@ None. There are no pricing tiers yet, so whether guests count is not a question 
 
 - **Skill:** api, security
 - **Inputs:** `createInvite` `path: packages/api/app/Services/Drive/DriveShareService.php:310`; `acceptInvite` `:586`; team admin `path: packages/api/app/Services/Teams/TeamRoles.php:46`
-- **Done when:** Inviting by email to a file or folder with view, comment or edit works. A Team item needs a team admin; a personal item needs its owner. `full` is refused for externals. The guest accept route outside `wgw.role:user` consumes the token, finds or creates the guest identity, turns the pending grant into a user grant, and starts a session. The invitation mail is sent, or the link is returned when mail is off. Revoking the share revokes a pending invitation. OpenAPI updated.
+- **Done when:** Inviting by email to a file or folder with view, comment or edit works. A Team item needs a team admin; a personal item needs its owner. `full` is refused for externals. The guest accept route outside `wgw.role:user` consumes the token, finds or creates the guest identity, turns the pending grant into a user grant, and starts a session. The invitation mail is sent, or the link is returned when mail is off. Pending invitations can be listed, resent and revoked:
+  - Resend rotates the token and the expiry, like federation `reissue()` (`path: packages/api/app/Services/Federation/Host/FederationInvites.php:111`). It never returns the stored secret.
+  - Revoking a pending invitation is its own operation. Revoking the share also revokes its pending invitation.
+  
+  The OpenAPI is updated.
 - **Verify with:** `php scripts/done-gate.php`; `tests/Feature/Guest/GuestDocumentInviteTest.php`
 - **Parallel with:** D, F
 

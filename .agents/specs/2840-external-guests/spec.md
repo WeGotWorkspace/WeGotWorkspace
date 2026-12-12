@@ -1,4 +1,4 @@
-Source: #2840 (body-hash: d3127e4a)
+Source: #2840 (body-hash: c202a309)
 Goal: WeGotWorkspace/Product#52
 
 # Invited external guests edit shared Docs, Sheets and files
@@ -29,8 +29,15 @@ A person outside the organization, invited by email to a Drive file or folder (D
 
 - `users.origin` gains a third value, `guest`, next to `local` and `federated` (`path: packages/api/app/Models/User.php:49`). The role stays `user`, so JMAP, push, collab and Drive work without a parallel stack. What a guest may reach comes only from grants.
 - Username namespace `gst-` plus 16 random lowercase base32 characters, the same shape as `fed-` (`path: packages/api/app/Services/Federation/Host/FederatedUsername.php:10`). Every username check that refuses `fed-` also refuses `gst-`: admin create, the installer wizard and the install env.
-- Email lives in a new `guest_identities` table: `username`, `email_normalized` (unique), `display_name`, `invited_by`, `state` (`active`, `blocked`), `created_at`, `last_sign_in_at`. `principals.email` stays `NULL`, so a guest never takes a local email slot, and email never links a guest to a local or federated account (same rule as `.agents/specs/2508-email-login/spec.md` and `.agents/specs/2569-federation/spec.md`). An address that also belongs to a local account still gets its own guest identity. The two never merge, and the inviter learns nothing about the local account.
-- No password verifies for a guest. `SabreCredentialValidator` treats `origin = guest` like `federated` (`path: packages/api/app/Services/Auth/SabreCredentialValidator.php:19`). App-password creation is refused for guests, so DAV is closed.
+- Email lives in a new `guest_identities` table: `username`, `email_normalized` (unique), `display_name`, `invited_by`, `state` (`active`, `blocked`), `created_at`, `last_sign_in_at`. `principals.email` stays `NULL`, so a guest never takes a local email slot, and email never links a guest to a local or federated account (same rule as `.agents/specs/2508-email-login/spec.md` and `.agents/specs/2569-federation/spec.md`). For a document invitation, an address that also belongs to a local account still gets its own guest identity. The two never merge, and the inviter, who may be any member, learns nothing about the local account. Project collaborators (#2841) differ: only team admins add them, and team admins can already find everyone, so #2841 refuses a local address there and points to Team membership.
+- No password verifies for a guest, on every path:
+  - A guest row stores an empty digest, as `InstallerSeeder::seedFederated` does for federated rows (`path: packages/api/app/Services/Installer/InstallerSeeder.php:76`).
+  - `LoginIdentifierResolver::localOnly` returns null for `origin = guest` as it does for `federated` (`path: packages/api/app/Services/Auth/LoginIdentifierResolver.php:63`). This is the resolver DAV Basic uses before `SabrePdoBasicAndCookieAuth` checks the password (`path: packages/api/app/Dav/Auth/SabrePdoBasicAndCookieAuth.php:16`).
+  - `SabreCredentialValidator` refuses `origin = guest` too (`path: packages/api/app/Services/Auth/SabreCredentialValidator.php:19`).
+- The DAV UI cookie is never issued for a guest, and `SabreUiAuthGate` refuses `origin = guest` (`path: packages/api/app/Dav/Auth/SabreUiAuthGate.php:12`).
+- App-password creation is refused for guests.
+- Together these close DAV. The test makes a PROPFIND with Basic and with a UI cookie, and both fail.
+- Creating a guest never calls `InstallerSeeder::provisionHomes` (`path: packages/api/app/Services/Installer/InstallerSeeder.php:98`). A guest has no personal calendar, address book or other home collection, so `CalendarCollectionAccess` lists nothing of their own.
 - Invitation token: 256 bits, stored as a hash, single-use, valid 14 days (same as federation invitations, `path: packages/api/app/Services/Federation/Host/FederationInvites.php:34`). Accepting it creates the guest identity if none exists for that address, applies the pending grant, and starts a session.
 - Sign-in link: on a separate guest page, the guest enters their address. The page always answers the same, whether or not the address is known. A known, active guest gets a link that is single-use and expires after 15 minutes. Links are rate-limited per address and per IP, and no limiter key is the raw address. The page looks up `guest_identities` only, never local accounts.
 - Sessions use the normal access and refresh tokens with `role: user`. Blocking a guest or removing their last grant revokes their refresh tokens.
@@ -38,8 +45,8 @@ A person outside the organization, invited by email to a Drive file or folder (D
 
 ### External capability gate
 
-- `ExternalUserGate`: one service and one middleware, `wgw.not-external`, that answers "may this user reach this surface?" A user is external when `origin = guest`. Federated users are *not* external by origin; #2841 widens "external" to any user whose access to a Project comes only from a collaborator grant.
-- The gate refuses: creating or importing personal calendars, task lists, notebooks, address books and chat channels; the personal Drive root (`Users/<name>`) and quota; Mail; DMs; app passwords; DAV; admin and Team-admin surfaces; Team and Project creation; MCP and AI connectors; the member directory and pickers (a guest has no colleagues). Each surface gets its insertion point and a test. The list in `plan.md` chunk B is complete; a surface not on it is a bug.
+- `ExternalUserGate`: one service and one middleware, `wgw.not-external`, that answers "may this user reach this surface?" The middleware predicate is `origin = guest`, and it stays per user. Federated users are not gated by it. #2841 limits what a collaborator grant opens per resource (web only, no offline copy), never per user, so a federated Team member who also collaborates on another Project keeps their own Team as today.
+- The gate refuses: creating or importing personal calendars, task lists, notebooks, address books and chat channels; the personal Drive root (`Users/<name>`) and quota; Mail; DMs; app passwords; DAV; admin and Team-admin surfaces; Team and Project creation; MCP and AI connectors; the member directory and pickers (a guest has no colleagues). JMAP is one route for every method, so for a guest the session (`GET jmap/session`) leaves out the Mail, Contacts and Availability capabilities, and a request that names them in `using` gets `unknownCapability`. Calendars, Notes, Chat and Files stay, so #2841 can scope a collaborator to the Project. Each surface gets its insertion point and a test. The list in `plan.md` chunk B is complete; a surface not on it is a bug.
 - `TeamColleagues`: a guest is in no Team, so they already have no colleagues (`path: packages/api/app/Services/Teams/TeamColleagues.php:1`, test `test_a_user_in_no_team_has_no_colleagues_but_themself`). Inside an item they may open, they see names (the #1915 rule).
 
 ### Inviting to a document
@@ -67,7 +74,7 @@ A person outside the organization, invited by email to a Drive file or folder (D
 - The guest opens the invitation while signed in as a member in the same browser: the invitation does not attach to the member account. They must sign out first, and the page says who is signed in (same as federation).
 - Two invitations to the same address from different owners: one guest identity, two grants.
 - An invite to an address with a different case or whitespace: it is normalized before lookup.
-- A guest whose last grant is removed: the account stays (history and authorship survive), sessions are revoked, and sign-in shows an empty landing page.
+- A guest whose last grant is removed (a share grant, or once #2841 lands, a Project collaborator grant): the account stays (history and authorship survive), sessions are revoked, and sign-in shows an empty landing page.
 - A share to a folder: the guest reaches the subtree. Moving an item out of the folder removes access (existing Drive rule).
 - A Team admin leaves the Team: invitations they sent stay valid, because the grant is the Team's item, not theirs.
 - An instance without mail: the inviter copies the link. Sign-in links for guests then do not work, and the guest page says to ask the inviter for a new invitation.
