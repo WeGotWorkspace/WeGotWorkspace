@@ -1,0 +1,317 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature\Projects;
+
+use App\Events\ProjectCollaboratorRemoved;
+use App\Models\GuestIdentity;
+use App\Models\ProjectCollaborator;
+use App\Models\ProjectMarker;
+use App\Models\User;
+use App\Services\MailDelivery\MailDeliveryConfig;
+use App\Services\MailDelivery\OutboundMessageMail;
+use App\Services\Projects\ProjectCollaborators;
+use App\Services\Settings\SettingKeys;
+use App\Services\Teams\TeamColleagues;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Testing\TestResponse;
+use Symfony\Component\HttpFoundation\Response;
+use Tests\Support\FederationHostFixtures;
+use Tests\Support\GuestTestFixtures;
+use Tests\Support\WgwDatabaseTestCase;
+
+/**
+ * Epic #2841 chunk A: a team admin adds outsiders to one Project, lists and removes them.
+ * No access check reads the grant yet (chunk B); these tests cover the grant itself.
+ *
+ * World: {@see ProjectsWorld}. bob is team admin of T1, dave a plain member of T1, carol team
+ * admin of T2, alice organization admin in no Team.
+ */
+final class ProjectCollaboratorsTest extends WgwDatabaseTestCase
+{
+    use FederationHostFixtures;
+    use GuestTestFixtures;
+    use ProjectsWorld;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->setUpFederationHost();
+        config(['app.url' => 'https://wgw.example.test']);
+        $this->setAppSettings([
+            SettingKeys::MAIL_DELIVERY_FROM => 'ops@example.test',
+            SettingKeys::MAIL_DELIVERY_TRANSPORT => MailDeliveryConfig::TRANSPORT_PHP,
+        ]);
+        Mail::fake();
+    }
+
+    protected function tearDown(): void
+    {
+        $this->tearDownAdminFixtures();
+        parent::tearDown();
+    }
+
+    public function test_a_team_admin_adds_a_guest_by_email_and_the_guest_gets_a_sign_in_link(): void
+    {
+        $project = $this->createProject('bob', 't1', 'Launch');
+
+        $response = $this->addCollaborator('bob', $project['id'], ['email' => 'Gina@Outside.example', 'displayName' => 'Gina']);
+
+        $response->assertCreated()
+            ->assertJsonPath('collaborator.origin', 'guest')
+            ->assertJsonPath('collaborator.displayName', 'Gina')
+            ->assertJsonPath('collaborator.addedBy', 'bob')
+            ->assertJsonPath('invitationMailed', true);
+        $guest = GuestIdentity::query()->where('email_normalized', 'gina@outside.example')->firstOrFail();
+        $this->assertSame($guest->username, $response->json('collaborator.username'));
+        $this->assertTrue(ProjectCollaborator::query()->where('project_id', $project['id'])->where('username', $guest->username)->exists());
+
+        $sent = '';
+        Mail::assertSent(OutboundMessageMail::class, function (OutboundMessageMail $mail) use (&$sent): bool {
+            $sent = $mail->outbound->textBody;
+
+            return $mail->outbound->to === ['gina@outside.example'];
+        });
+        $this->assertStringContainsString('Launch', $sent);
+        $this->assertMatchesRegularExpression('~https://wgw\.example\.test/guest/sign-in#token=[0-9a-f]{64}~', $sent);
+    }
+
+    public function test_an_existing_guest_keeps_their_identity_and_display_name(): void
+    {
+        $guest = $this->seedGuest('gina@outside.example', 'Gina Outside');
+        $project = $this->createProject('bob', 't1', 'Launch');
+
+        $this->addCollaborator('bob', $project['id'], ['email' => 'gina@outside.example', 'displayName' => 'Someone else'])
+            ->assertCreated()
+            ->assertJsonPath('collaborator.username', $guest->username)
+            ->assertJsonPath('collaborator.displayName', 'Gina Outside');
+        $this->assertSame(1, GuestIdentity::query()->count());
+    }
+
+    public function test_a_team_admin_adds_an_existing_guest_or_federated_user_by_username(): void
+    {
+        $guest = $this->seedGuest();
+        $federated = $this->federatedPerson($this->approvedPartner());
+        $project = $this->createProject('bob', 't1', 'Launch');
+
+        $this->addCollaborator('bob', $project['id'], ['username' => $guest->username])
+            ->assertCreated()->assertJsonPath('collaborator.origin', 'guest');
+        $this->addCollaborator('bob', $project['id'], ['username' => strtoupper($federated->username)])
+            ->assertCreated()
+            ->assertJsonPath('collaborator.origin', 'federated')
+            ->assertJsonPath('collaborator.username', $federated->username)
+            ->assertJsonPath('invitationMailed', false);
+
+        $list = $this->asUser('bob')->getJson('/api/v1/projects/'.$project['id'].'/collaborators')->assertOk();
+        $this->assertEqualsCanonicalizing([$guest->username, $federated->username], array_column($list->json('list'), 'username'));
+    }
+
+    public function test_a_local_user_is_refused_by_username_and_by_email(): void
+    {
+        $project = $this->createProject('bob', 't1', 'Launch');
+
+        foreach ([['username' => 'erin'], ['email' => 'ERIN@example.org'], ['username' => 'dave']] as $payload) {
+            $this->addCollaborator('bob', $project['id'], $payload)
+                ->assertStatus(409)
+                ->assertJsonPath('code', 'local_user')
+                ->assertJsonPath('error', fn (string $message): bool => str_contains($message, 'Team'));
+        }
+        $this->assertSame(0, ProjectCollaborator::query()->count());
+        $this->assertSame(0, GuestIdentity::query()->count());
+        Mail::assertNothingSent();
+    }
+
+    public function test_an_unknown_username_and_a_bad_payload_are_refused(): void
+    {
+        $project = $this->createProject('bob', 't1', 'Launch');
+
+        $this->addCollaborator('bob', $project['id'], ['username' => 'gst-aaaaaaaaaaaaaaaa'])->assertNotFound();
+        $this->addCollaborator('bob', $project['id'], ['email' => 'not-an-address'])->assertStatus(400);
+        $this->addCollaborator('bob', $project['id'], [])->assertStatus(400);
+        $this->addCollaborator('bob', $project['id'], ['email' => 'a@b.example', 'username' => 'x'])->assertStatus(400);
+    }
+
+    public function test_adding_twice_is_a_conflict_and_a_federated_team_member_is_refused(): void
+    {
+        $partner = $this->approvedPartner();
+        $member = $this->federatedPerson($partner, 'mia', 'sub-mia', ['t1']);
+        $project = $this->createProject('bob', 't1', 'Launch');
+        $this->addCollaborator('bob', $project['id'], ['email' => 'gina@outside.example'])->assertCreated();
+
+        $this->addCollaborator('bob', $project['id'], ['email' => 'gina@outside.example'])
+            ->assertStatus(409)->assertJsonPath('code', 'already_collaborator');
+        $this->addCollaborator('bob', $project['id'], ['username' => $member->username])
+            ->assertStatus(409)->assertJsonPath('code', 'already_member');
+    }
+
+    public function test_only_a_team_admin_of_the_projects_team_adds_or_removes(): void
+    {
+        $guest = $this->seedGuest();
+        $project = $this->createProject('bob', 't1', 'Launch');
+
+        $this->addCollaborator('dave', $project['id'], ['username' => $guest->username])
+            ->assertForbidden()->assertJsonPath('code', 'team_admin_only');
+        // Outside the Team, an organization admin included: like an unknown Project.
+        $this->addCollaborator('carol', $project['id'], ['username' => $guest->username])->assertNotFound();
+        $this->addCollaborator('alice', $project['id'], ['username' => $guest->username])->assertNotFound();
+
+        $this->addCollaborator('bob', $project['id'], ['username' => $guest->username])->assertCreated();
+        $this->asUser('dave')->deleteJson($this->collaboratorUrl($project['id'], $guest->username))
+            ->assertForbidden()->assertJsonPath('code', 'team_admin_only');
+        $this->asUser('carol')->deleteJson($this->collaboratorUrl($project['id'], $guest->username))->assertNotFound();
+        $this->assertTrue(ProjectCollaborator::query()->where('username', $guest->username)->exists());
+    }
+
+    public function test_members_list_and_outsiders_get_not_found(): void
+    {
+        $guest = $this->seedGuest();
+        $project = $this->createProject('bob', 't1', 'Launch');
+        $this->addCollaborator('bob', $project['id'], ['username' => $guest->username])->assertCreated();
+
+        $this->asUser('dave')->getJson('/api/v1/projects/'.$project['id'].'/collaborators')
+            ->assertOk()
+            ->assertJsonPath('list.0.username', $guest->username)
+            ->assertJsonPath('list.0.displayName', 'Gina Outside');
+        $this->asUser('carol')->getJson('/api/v1/projects/'.$project['id'].'/collaborators')->assertNotFound();
+        $this->asUser('alice')->getJson('/api/v1/projects/'.$project['id'].'/collaborators')->assertNotFound();
+    }
+
+    public function test_removing_a_collaborator_deletes_the_grant_and_announces_it(): void
+    {
+        Event::fake([ProjectCollaboratorRemoved::class]);
+        $guest = $this->seedGuest();
+        $project = $this->createProject('bob', 't1', 'Launch');
+        $this->addCollaborator('bob', $project['id'], ['username' => $guest->username])->assertCreated();
+
+        $this->asUser('bob')->deleteJson($this->collaboratorUrl($project['id'], $guest->username))->assertOk();
+
+        $this->assertFalse(ProjectCollaborator::query()->where('username', $guest->username)->exists());
+        Event::assertDispatched(
+            ProjectCollaboratorRemoved::class,
+            fn (ProjectCollaboratorRemoved $event): bool => $event->projectId === $project['id'] && $event->username === $guest->username,
+        );
+        $this->asUser('bob')->deleteJson($this->collaboratorUrl($project['id'], $guest->username))->assertNotFound();
+    }
+
+    public function test_adding_and_removing_move_the_teams_project_marker(): void
+    {
+        $guest = $this->seedGuest();
+        $project = $this->createProject('bob', 't1', 'Launch');
+        $before = $this->marker('t1');
+
+        $this->addCollaborator('bob', $project['id'], ['username' => $guest->username])->assertCreated();
+        $afterAdd = $this->marker('t1');
+        $this->asUser('bob')->deleteJson($this->collaboratorUrl($project['id'], $guest->username))->assertOk();
+
+        $this->assertGreaterThan($before, $afterAdd);
+        $this->assertGreaterThan($afterAdd, $this->marker('t1'));
+    }
+
+    public function test_archiving_removes_the_collaborators_and_an_archived_project_takes_none(): void
+    {
+        Event::fake([ProjectCollaboratorRemoved::class]);
+        $guest = $this->seedGuest();
+        $project = $this->createProject('bob', 't1', 'Launch');
+        $this->addCollaborator('bob', $project['id'], ['username' => $guest->username])->assertCreated();
+
+        $this->asUser('bob')->postJson('/api/v1/projects/'.$project['id'].'/archive')->assertOk();
+
+        $this->assertSame(0, ProjectCollaborator::query()->count());
+        Event::assertDispatched(ProjectCollaboratorRemoved::class);
+        $this->addCollaborator('bob', $project['id'], ['username' => $guest->username])
+            ->assertStatus(409)->assertJsonPath('code', 'archived');
+
+        // Unarchive brings nobody back.
+        $this->asUser('bob')->postJson('/api/v1/projects/'.$project['id'].'/unarchive')->assertOk();
+        $this->assertFalse(ProjectCollaborator::query()->where('project_id', $project['id'])->exists());
+    }
+
+    public function test_the_default_project_takes_no_collaborators(): void
+    {
+        $guest = $this->seedGuest();
+        $default = collect($this->listProjects('bob')->assertOk()->json('list'))->firstWhere('isDefault', true);
+        $this->assertIsArray($default);
+
+        $this->addCollaborator('bob', (string) $default['id'], ['username' => $guest->username])
+            ->assertStatus(409)->assertJsonPath('code', 'default_project');
+    }
+
+    public function test_a_guest_reaches_none_of_the_collaborator_routes(): void
+    {
+        $guest = $this->seedGuest();
+        $project = $this->createProject('bob', 't1', 'Launch');
+        $this->addCollaborator('bob', $project['id'], ['username' => $guest->username])->assertCreated();
+        $this->withBearer($this->guestBearerToken($guest));
+
+        $this->getJson('/api/v1/projects/'.$project['id'].'/collaborators')->assertForbidden();
+        $this->postJson('/api/v1/projects/'.$project['id'].'/collaborators', ['email' => 'x@outside.example'])->assertForbidden();
+        $this->deleteJson($this->collaboratorUrl($project['id'], $guest->username))->assertForbidden();
+    }
+
+    public function test_deleting_the_team_removes_the_collaborators(): void
+    {
+        $guest = $this->seedGuest();
+        $project = $this->createProject('bob', 't1', 'Launch');
+        $this->addCollaborator('bob', $project['id'], ['username' => $guest->username])->assertCreated();
+
+        $this->asUser('alice')->deleteJson('/api/v1/admin/groups/t1')->assertOk();
+
+        $this->assertSame(0, ProjectCollaborator::query()->count());
+    }
+
+    public function test_the_guest_is_not_put_in_any_team_or_given_a_dav_password(): void
+    {
+        $project = $this->createProject('bob', 't1', 'Launch');
+        $username = (string) $this->addCollaborator('bob', $project['id'], ['email' => 'gina@outside.example'])->json('collaborator.username');
+
+        $user = User::query()->where('username', $username)->firstOrFail();
+        $this->assertTrue($user->isGuest());
+        $this->assertFalse($user->hasLocalCredentials());
+        $this->assertSame([], $this->app->make(TeamColleagues::class)->teamSlugsOf($username));
+    }
+
+    public function test_without_mail_the_guest_is_added_and_no_link_reaches_the_team_admin(): void
+    {
+        config(['app.url' => 'http://localhost']);
+        $project = $this->createProject('bob', 't1', 'Launch');
+
+        $response = $this->addCollaborator('bob', $project['id'], ['email' => 'gina@outside.example'])->assertCreated();
+
+        $response->assertJsonPath('invitationMailed', false);
+        $this->assertStringNotContainsString('token', (string) $response->getContent());
+        Mail::assertNothingSent();
+    }
+
+    public function test_invitation_mails_are_limited_per_team_admin(): void
+    {
+        $project = $this->createProject('bob', 't1', 'Launch');
+        for ($i = 0; $i < ProjectCollaborators::INVITE_MAILS_PER_HOUR; $i++) {
+            $this->addCollaborator('bob', $project['id'], ['email' => "g{$i}@outside.example"])->assertCreated();
+        }
+
+        $this->addCollaborator('bob', $project['id'], ['email' => 'one-more@outside.example'])
+            ->assertStatus(429);
+        $this->assertNull(GuestIdentity::query()->where('email_normalized', 'one-more@outside.example')->first());
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @return TestResponse<Response>
+     */
+    private function addCollaborator(string $caller, string $projectId, array $payload): TestResponse
+    {
+        return $this->asUser($caller)->postJson('/api/v1/projects/'.$projectId.'/collaborators', $payload);
+    }
+
+    private function collaboratorUrl(string $projectId, string $username): string
+    {
+        return '/api/v1/projects/'.$projectId.'/collaborators/'.$username;
+    }
+
+    private function marker(string $team): int
+    {
+        return (int) ProjectMarker::query()->where('group_slug', $team)->value('marker');
+    }
+}

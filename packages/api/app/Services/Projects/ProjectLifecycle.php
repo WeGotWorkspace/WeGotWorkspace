@@ -18,6 +18,7 @@ use Illuminate\Support\Facades\DB;
  * - Archive sets `archived_at`. The four collections disappear for everyone, sharees
  *   included ({@see ProjectRegistry::isArchived()} on every read path). The folder moves
  *   to the server-owned `.project-archive` tree with its node ids.
+ *   Its collaborators from outside (#2841) are removed.
  * - Unarchive clears it and moves the folder back, with a suffix when the name is taken.
  * - Purge (a team admin of the Team) works on an archived Project only. It deletes the four collections, moves the
  *   folder to the purging team admin's Drive trash and deletes the rows. Each step is skipped
@@ -38,6 +39,7 @@ final class ProjectLifecycle
         private readonly ProjectCollections $collections,
         private readonly ProjectFolder $folders,
         private readonly ProjectRegistry $registry,
+        private readonly ProjectCollaborators $collaborators,
     ) {}
 
     /** @return array<string, mixed> */
@@ -149,6 +151,10 @@ final class ProjectLifecycle
             if (($locked->archived_at !== null) !== $archived) {
                 $locked->archived_at = $archived ? now() : null;
                 $locked->save();
+                if ($archived) {
+                    // Archive ends outside access for good: unarchive brings nobody back (#2841).
+                    $this->collaborators->removeAllOf([(string) $locked->id]);
+                }
                 $this->markers->bump((string) $locked->group_slug);
             }
 

@@ -4311,6 +4311,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/files/share-sessions/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Accept invited guest share */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["DriveShareAcceptRequest"];
+                };
+            };
+            responses: {
+                /** @description Invite accepted */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DriveShareAcceptDataResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/files/shared-with-me": {
         parameters: {
             query?: never;
@@ -13325,6 +13365,134 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/projects/{project}/collaborators": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the Project's collaborators from outside
+         * @description People from outside the organization (invited guests and federated users) who work on this Project only (#2841). Any member of the Project's Team may list them. 404 when the caller is not a member of the Team, an organization admin included.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    project: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ProjectCollaboratorList"];
+                    };
+                };
+                404: components["responses"]["JmapNotFound"];
+            };
+        };
+        put?: never;
+        /**
+         * Add a collaborator from outside
+         * @description A team admin of the Project's Team adds one outsider to this Project (#2841). Send `email` to invite a guest: the guest identity is found or created (#2840) and, when this instance can send mail, a sign-in link is mailed after the response (`invitationMailed`); the link is never returned. Or send `username` of an existing guest (`gst-`) or federated user (`fed-`). 409 `local_user` when the person has an account in this organization (add them to the Team instead), `already_member` for a member of the Team, `already_collaborator`, `blocked`, `archived`, or `default_project` (the default Project is the whole Team and takes no collaborators). 403 `team_admin_only` for a member who is not a team admin; 404 outside the Team or for an unknown username. 429 `throttled` after 30 invitation mails by one team admin in an hour.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    project: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ProjectCollaboratorAddRequest"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ProjectCollaboratorAdded"];
+                    };
+                };
+                400: components["responses"]["JmapBadRequest"];
+                403: components["responses"]["JmapForbidden"];
+                404: components["responses"]["JmapNotFound"];
+                409: components["responses"]["JmapConflict"];
+                /** @description Too many invitation mails (`throttled`). */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{project}/collaborators/{username}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove a collaborator from outside
+         * @description A team admin of the Project's Team removes the outsider's grant (#2841). Live surfaces drop the person's peers at once or at their next round. 404 for someone who is no collaborator of this Project, or outside the Team; 403 `team_admin_only` for a member who is not a team admin.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    project: string;
+                    username: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["OkResponse"];
+                    };
+                };
+                403: components["responses"]["JmapForbidden"];
+                404: components["responses"]["JmapNotFound"];
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/guest-invitations/accept": {
         parameters: {
             query?: never;
@@ -16274,6 +16442,18 @@ export interface components {
             username: string;
             share: components["schemas"]["DriveShareSessionShareSummary"];
         };
+        DriveShareAcceptRequest: {
+            inviteToken: string;
+        };
+        DriveShareAcceptResult: {
+            /** Format: uuid */
+            shareId: string;
+            /** @constant */
+            accepted: true;
+        };
+        DriveShareAcceptDataResponse: {
+            data: components["schemas"]["DriveShareAcceptResult"];
+        };
         DriveSharedWithMeEntry: {
             share: components["schemas"]["DriveShare"];
             /** @description Resolved filesystem metadata for the share path when it still exists. Clients should prefer this over listing the parent directory — grantees often cannot list ancestors outside the share root. */
@@ -18414,6 +18594,38 @@ export interface components {
                 [key: string]: number;
             };
             report: components["schemas"]["ContactArchiveReport"];
+        };
+        /** @description A person from outside the organization who works on one Project (#2841). The app shows the external marker on this name. */
+        ProjectCollaborator: {
+            /** @description The `gst-` or `fed-` username. */
+            username: string;
+            displayName: string;
+            /** @enum {string} */
+            origin: "guest" | "federated";
+            /** @description The team admin who added them. */
+            addedBy: string;
+            /** Format: date-time */
+            addedAt: string | null;
+        };
+        ProjectCollaboratorList: {
+            list: components["schemas"]["ProjectCollaborator"][];
+        };
+        /** @description Exactly one of `email` and `username`. */
+        ProjectCollaboratorAddRequest: {
+            /**
+             * Format: email
+             * @description Invite a guest by address. A local account's address is refused (`local_user`).
+             */
+            email?: string;
+            /** @description Name for a guest created by this call. An existing guest keeps theirs. */
+            displayName?: string;
+            /** @description An existing guest (`gst-`) or federated user (`fed-`). */
+            username?: string;
+        };
+        ProjectCollaboratorAdded: {
+            collaborator: components["schemas"]["ProjectCollaborator"];
+            /** @description True when a sign-in link mail will go out after the response. False for a username add and when this instance cannot send mail. */
+            invitationMailed: boolean;
         };
         GuestInvitationAcceptRequest: {
             /** @description The token from the invitation link fragment */
