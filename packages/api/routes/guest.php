@@ -16,6 +16,6 @@ use Illuminate\Support\Facades\Route;
 */
 
 Route::middleware(['api'])->prefix('api/v1')->group(function (): void {
-    Route::post('auth/guest-sign-in-links', GuestSignInLinkController::class)->middleware('throttle:30,1');
-    Route::post('auth/guest-sessions', GuestSessionController::class)->middleware('throttle:30,1');
+    Route::post('auth/guest-sign-in-links', GuestSignInLinkController::class)->middleware('throttle:30,1,guest-sign-in');
+    Route::post('auth/guest-sessions', GuestSessionController::class)->middleware('throttle:30,1,guest-session');
 });

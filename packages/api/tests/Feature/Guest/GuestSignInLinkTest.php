@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\Guest;
 
 use App\Models\GuestSignInLink;
+use App\Models\User;
 use App\Services\Auth\RefreshCookie;
 use App\Services\Guest\GuestIdentities;
 use App\Services\Guest\GuestSignInLinks;
@@ -122,6 +123,17 @@ final class GuestSignInLinkTest extends WgwDatabaseTestCase
         $this->postJson('/api/v1/auth/guest-sessions', ['token' => $token])->assertStatus(400);
         $this->requestLink('gina@outside.example')->assertOk();
         Mail::assertNothingSent();
+    }
+
+    public function test_a_disabled_user_gets_no_link(): void
+    {
+        $guest = $this->seedGuest();
+        User::query()->where('username', $guest->username)->update(['enabled' => false]);
+
+        $this->requestLink('gina@outside.example')->assertOk();
+
+        Mail::assertNothingSent();
+        $this->assertSame(0, GuestSignInLink::query()->count());
     }
 
     public function test_a_new_link_replaces_the_earlier_one(): void
