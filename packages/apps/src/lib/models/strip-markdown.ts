@@ -10,16 +10,16 @@
 const HORIZONTAL_RULE = /^ {0,3}((?:-[\t ]*){3,}|(?:_[ \t]*){3,}|(?:\*[ \t]*){3,})(?:\n+|$)/gm;
 // eslint-disable-next-line no-control-regex -- control characters end a URL, as in remove-markdown
 const AUTOLINK = /<(https?:\/\/[^\s<>\x00-\x1f\x7f]+)>/gi;
-const PLACEHOLDER = /(\d+)/g;
+const PLACEHOLDER = /\ue000(\d+)\ue001/g;
 const HTML_TAG = /<[^>]*>/g;
 const SPACED_COMPARISON = /[ \t]<=?(?=\s)/;
 
 /** Replaces autolinks with placeholders so the HTML and emphasis rules leave the URL alone. */
 function protectAutolinks(text: string, urls: string[]): string {
-  if (text.includes("") || text.includes("")) return text;
+  if (text.includes("\ue000") || text.includes("\ue001")) return text;
   return text.replace(AUTOLINK, (_match, url: string) => {
     urls.push(url);
-    return `${urls.length - 1}`;
+    return `\ue000${urls.length - 1}\ue001`;
   });
 }
 
@@ -68,8 +68,8 @@ export function stripMarkdown(markdown: string): string {
     .replace(/\s{0,2}\[.*?\]: .*?$/g, "")
     // Images keep their alt text.
     .replace(/!\[(.*?)\][[(].*?[\])]/g, "$1")
-    // Inline and reference links keep their text.
-    .replace(/\[([\s\S]*?)\]\s*[([](.*?)[)\]]/g, "$1")
+    // Inline and reference links keep their text; `]` must be followed directly by `(` or `[`.
+    .replace(/\[([\s\S]*?)\][([](.*?)[)\]]/g, "$1")
     // Blockquote markers.
     .replace(/^(\n)?\s{0,3}>\s?/gm, "$1")
     .replace(/^\s{1,2}\[(.*?)\]: (\S+)( ".*?")?\s*$/g, "")

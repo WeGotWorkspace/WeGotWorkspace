@@ -28,6 +28,8 @@ const FIXTURES: ReadonlyArray<readonly [name: string, markdown: string, preview:
   ["link with title", '[text](https://example.com "Title")', "text"],
   ["reference link", "Read [this][ref].\n\n[ref]: https://example.com", "Read this."],
   ["autolink", "Go to <https://example.com/path> today", "Go to https://example.com/path today"],
+  ["bracket then parenthetical", "See [Save] (the button)", "See [Save] (the button)"],
+  ["bracket, blank line, parenthetical", "[label]\n\n(detail)", "[label] (detail)"],
   ["bare url", "Visit https://example.com/x_y_z today", "Visit https://example.com/x_y_z today"],
   ["image with alt", "![Alt text](https://example.com/a.png)", "Alt text"],
   ["image without alt", "Before ![](img.png) after", "Before after"],
