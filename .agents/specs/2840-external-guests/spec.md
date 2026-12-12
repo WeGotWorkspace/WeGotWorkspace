@@ -1,0 +1,74 @@
+Source: #2840 (body-hash: d3127e4a)
+Goal: WeGotWorkspace/Product#52
+
+# Invited external guests edit shared Docs, Sheets and files
+
+## Goal
+
+A person outside the organization, invited by email to a Drive file or folder (Docs and Sheets included), becomes a real but limited user of the workspace: a `users` row with `origin = guest`. Because they are a user, the existing live-editing stack works for them unchanged: the collab mesh, the signed collab ticket, and the per-peer update guard. This Epic separates **identity** (who you are: local, federated, guest) from **access** (what you may reach: Team membership, shares, and later Project collaborator grants, #2841). Access code never branches on how someone signed in. One server-side gate refuses the surfaces an external user must not reach.
+
+## Non-goals
+
+- Anonymous editing through a public link. Public links stay as they are (view, or add files to a folder). The `role === 'guest'` share-session JWT keeps its current limits.
+- Project collaborators (#2841). This Epic only builds the identity and the gate that #2841 reuses.
+- Moving Meet lobby guests or public-link sessions onto this identity. That comes later; the Meet guest key hardening is a separate task.
+- Passwords, two-factor, app passwords or DAV for guests.
+- A guest's own Drive, calendars, task lists, notebooks, contacts, Mail or chat DMs.
+- Billing: whether guests count as users for plans.
+- Sign-in links for local accounts (WeGotWorkspace/Product#169). The link mechanism here is built so #169 can reuse it, but the local sign-in page is unchanged.
+
+## Affected packages
+
+- packages/api
+- packages/apps
+- packages/openapi-types
+
+## Technical constraints
+
+### Identity
+
+- `users.origin` gains a third value, `guest`, next to `local` and `federated` (`path: packages/api/app/Models/User.php:49`). The role stays `user`, so JMAP, push, collab and Drive work without a parallel stack. What a guest may reach comes only from grants.
+- Username namespace `gst-` plus 16 random lowercase base32 characters, the same shape as `fed-` (`path: packages/api/app/Services/Federation/Host/FederatedUsername.php:10`). Every username check that refuses `fed-` also refuses `gst-`: admin create, the installer wizard and the install env.
+- Email lives in a new `guest_identities` table: `username`, `email_normalized` (unique), `display_name`, `invited_by`, `state` (`active`, `blocked`), `created_at`, `last_sign_in_at`. `principals.email` stays `NULL`, so a guest never takes a local email slot, and email never links a guest to a local or federated account (same rule as `.agents/specs/2508-email-login/spec.md` and `.agents/specs/2569-federation/spec.md`). An address that also belongs to a local account still gets its own guest identity. The two never merge, and the inviter learns nothing about the local account.
+- No password verifies for a guest. `SabreCredentialValidator` treats `origin = guest` like `federated` (`path: packages/api/app/Services/Auth/SabreCredentialValidator.php:19`). App-password creation is refused for guests, so DAV is closed.
+- Invitation token: 256 bits, stored as a hash, single-use, valid 14 days (same as federation invitations, `path: packages/api/app/Services/Federation/Host/FederationInvites.php:34`). Accepting it creates the guest identity if none exists for that address, applies the pending grant, and starts a session.
+- Sign-in link: on a separate guest page, the guest enters their address. The page always answers the same, whether or not the address is known. A known, active guest gets a link that is single-use and expires after 15 minutes. Links are rate-limited per address and per IP, and no limiter key is the raw address. The page looks up `guest_identities` only, never local accounts.
+- Sessions use the normal access and refresh tokens with `role: user`. Blocking a guest or removing their last grant revokes their refresh tokens.
+- Display name: chosen by the guest on first accept, at most 64 characters. Everywhere their name shows, it carries an "external" marker the client cannot remove (`origin` is in the profile payload).
+
+### External capability gate
+
+- `ExternalUserGate`: one service and one middleware, `wgw.not-external`, that answers "may this user reach this surface?" A user is external when `origin = guest`. Federated users are *not* external by origin; #2841 widens "external" to any user whose access to a Project comes only from a collaborator grant.
+- The gate refuses: creating or importing personal calendars, task lists, notebooks, address books and chat channels; the personal Drive root (`Users/<name>`) and quota; Mail; DMs; app passwords; DAV; admin and Team-admin surfaces; Team and Project creation; MCP and AI connectors; the member directory and pickers (a guest has no colleagues). Each surface gets its insertion point and a test. The list in `plan.md` chunk B is complete; a surface not on it is a bug.
+- `TeamColleagues`: a guest is in no Team, so they already have no colleagues (`path: packages/api/app/Services/Teams/TeamColleagues.php:1`, test `test_a_user_in_no_team_has_no_colleagues_but_themself`). Inside an item they may open, they see names (the #1915 rule).
+
+### Inviting to a document
+
+- The share dialog invites by email to a Drive file or folder with `view`, `comment` or `edit`. `full` (re-share) is never offered to or held by an external user.
+- Team-owned item: only a team admin of the owning Team may invite (`TeamRoles::isTeamAdmin`, `path: packages/api/app/Services/Teams/TeamRoles.php:46`). Personal item: its owner.
+- This reuses the pending `email` grant of `DriveShareService::createInvite` (`path: packages/api/app/Services/Drive/DriveShareService.php:310`). Accepting moves from `acceptInvite` for members (`path: packages/api/app/Services/Drive/DriveShareService.php:586`, member-only route `path: packages/api/routes/api.php:229`) to a guest accept route outside `wgw.role:user`, which creates or finds the guest identity and then grants as a `user` grant to the `gst-` user.
+- The unused guest section of the share dialog (`path: packages/apps/src/share-ui/share-guest-section.tsx`, no importer) is the starting point.
+- Mail: one invitation email per invite, from the instance mailer, in the inviter's name. Instances without mail show the link to copy instead, as federation does.
+
+### Live editing
+
+- `DocCollabDocumentService` keeps refusing `role === 'guest'` (`path: packages/api/app/Services/Collab/DocCollabDocumentService.php:533`). That role is the anonymous share-session JWT. Invited guests have `role: user` and pass through the normal read and write checks.
+- `CollabJoinAuthorizer` decides read, comment or write from the share grant as today (`path: packages/api/app/Services/Collab/CollabJoinAuthorizer.php:45`). The ticket carries `access`. Receivers drop updates beyond a peer's access (`path: packages/apps/src/text-editor-core/docs-collab/docs-collab-update-guard.ts:12`).
+- Docs and Sheets stop branching on `wgwIsGuestSession()` for invited guests (`path: packages/apps/src/docs-core/src/docs-app.tsx:159`, `path: packages/apps/src/sheets-core/src/sheets-app.tsx:73`). That helper stays true only for share-session JWTs.
+- Revocation: losing the grant removes the guest's peers at the next poll, send or push heartbeat, and their data channels close on roster removal. No change is needed; a test pins it for a `gst-` user.
+
+### Offline
+
+- External users keep no offline copy by default: no Dexie bodies, no y-indexeddb rooms, no Drive offline copies. Collab runs in memory only.
+- On a 403 or 404 for a previously open item, and on sign-out, the client runs the existing wipe (`path: packages/apps/src/lib/offline/core/offline-wipe.ts:103`) for that account.
+
+## Edge cases
+
+- The guest opens the invitation while signed in as a member in the same browser: the invitation does not attach to the member account. They must sign out first, and the page says who is signed in (same as federation).
+- Two invitations to the same address from different owners: one guest identity, two grants.
+- An invite to an address with a different case or whitespace: it is normalized before lookup.
+- A guest whose last grant is removed: the account stays (history and authorship survive), sessions are revoked, and sign-in shows an empty landing page.
+- A share to a folder: the guest reaches the subtree. Moving an item out of the folder removes access (existing Drive rule).
+- A Team admin leaves the Team: invitations they sent stay valid, because the grant is the Team's item, not theirs.
+- An instance without mail: the inviter copies the link. Sign-in links for guests then do not work, and the guest page says to ask the inviter for a new invitation.
+- An external user opens a Sheet that embeds a reference to another file they cannot read: the existing access check of the referencing feature applies, and the gate adds nothing.

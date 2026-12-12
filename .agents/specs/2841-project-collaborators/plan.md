@@ -1,0 +1,156 @@
+# Project collaborators from outside the organization
+
+## Goal
+
+Add a Project collaborator grant for external identities (invited guests and federated users). The grant opens the Project's resources through the web API only. Its live traffic runs in a separate Project presence room, so Team-room data never reaches an outsider.
+
+## Budget
+
+Draws from the realtime budget: one extra principal room per open Project with collaborators, and extra data channels to colleagues who are in both rooms. Draws from the security budget: it is the first exception to "Teams are the ACL". It displaces nothing on DAV.
+
+## Non-goals
+
+See `spec.md`.
+
+## What exists
+
+- Projects bundle resources by kind and locator. `path: packages/api/app/Models/ProjectResource.php:1`, `path: packages/api/app/Services/Projects/ProjectKind.php:1`
+- Team admins manage Projects. `path: packages/api/app/Services/Teams/TeamRoles.php:61`
+- One web-side ACL for calendars, task lists, notebooks and chat channels. `path: packages/api/app/Services/Calendars/CalendarCollectionAccess.php:1` (header: notebooks, chat channels and thread pools share it). No reference from `packages/api/app/Dav` (`grep -rln CalendarCollectionAccess packages/api/app/Dav` is empty).
+- Drive authorizer. `path: packages/api/app/Services/Drive/DriveShareAuthorizer.php:35`
+- Collab join resolves through Drive. `path: packages/api/app/Services/Collab/CollabJoinAuthorizer.php:45`
+- Meet channel membership. `path: packages/api/app/Services/Meet/MeetChannelJoinPolicy.php:143`
+- Principal rooms are only `groups.{slug}`, and only members join. `path: packages/api/app/Services/Principal/PrincipalRoomAuthorizer.php:21`, `:34`; test `path: packages/api/tests/Feature/Principal/PrincipalRoomAccessTest.php:48`
+- Principal room cap is 32. `path: packages/api/app/Services/Principal/PrincipalSignalingService.php:30`
+- Rooms behind the push doorbell do not poll. `path: docs/realtime-capacity.md:5`
+- Team presence is one session per Team room, with cadence stretching. `path: packages/apps/src/presence-core/src/team-presence-session.ts:34`
+- Push state reads the collection ACL. `path: packages/api/app/Services/Jmap/Push/JmapPushStateResolver.php`
+- Colleague rule. `path: packages/api/app/Services/Teams/TeamColleagues.php:1`
+- Federation invitation with Team targets. `path: packages/api/app/Services/Federation/Host/FederationInvites.php:34`
+- Guest identity and the external gate are designed in #2840 chunks A and B, and are not on main yet. `path: .agents/specs/2840-external-guests/plan.md`
+
+## Considered
+
+- Considered: **making outsiders Team members**. Rejected: Team membership is the ACL and opens every Team collection, also over DAV (`groupmembers` drives the principal ACL). The product lead decided Projects, not Teams (2026-12-12).
+- Considered: **Project-level rights for everyone** (Projects become an ACL). Rejected: this breaks the #1915 and #810 decisions for internals, for a need only externals have.
+- Considered: **copying share rows per resource** (`calendarinstances` sharee rows, Drive user grants). Rejected: DAV would see them, resources added later would be missed, and removal would need a sweep. Computing on read from `project_resources` avoids all three.
+- Considered: **multiplexing Project events over Team-room data channels**. Rejected: it needs send-side filtering in every producer, and one miss leaks Team data silently. A separate room isolates by construction (decided 2026-12-12).
+- Considered: **a Project room for every Project**. Rejected: it adds links for every member and every Project. Rooms exist only for Projects with collaborators, and members join only while the Project is open.
+- Existing components reused: `CalendarCollectionAccess`, `DriveShareAuthorizer`, `PrincipalRoomAuthorizer` and the principal mesh, the federation invitation, and #2840's guest identity and gate.
+
+## Affected packages
+
+- packages/api
+- packages/apps
+- packages/openapi-types
+
+## Dependencies
+
+1. #2840 chunks A and B are on main.
+2. Chunk A (grant and API) first.
+3. Chunk B (access, web only) after A.
+4. Chunks C (colleague rule) and D-api (Project room server) after B, in parallel.
+5. D-apps after D-api. Chunk E (Meet) after B and D-api.
+6. Chunk F (federation target) after A. It also needs federation chunks C and D on main (#2569).
+7. Chunk G (UI) after A, B and C.
+8. V last.
+
+## Open decisions
+
+- [ ] Chunk C: whom a collaborator sees in pickers inside the Project. (a) Every member of the Project's Team plus the other collaborators. (b) Only people who already appear in the Project's items (channel participants, assignees, attendees). The spec assumes (a). Chunk C does not start until the product lead picks.
+- [ ] Billing: do collaborators count as users? Not tied to a chunk.
+
+## Invariants
+
+- A Team room admits only that Team's members. A wrong change lets a collaborator into the Team room and leaks every channel hint. Proof: `path: packages/api/tests/Feature/Principal/PrincipalRoomAccessTest.php` `test_a_removed_member_can_no_longer_poll_the_group_room`, plus a collaborator case added in chunk D-api.
+- `p_workspace` stays refused. A wrong change puts everyone in one room. Proof: `path: packages/api/tests/Feature/Principal/PrincipalRoomTest.php`.
+- Users without a shared Team are not colleagues. A wrong change makes a collaborator a colleague Team-wide. Proof: `path: packages/api/tests/Feature/Teams/TeamColleaguesTest.php` `test_users_without_a_shared_team_are_not_colleagues`.
+- Guests stay out of Team and DM Meet rooms. A wrong change lets a collaborator into a Team channel call outside the Project. Proof: `path: packages/api/tests/Feature/Meet/MeetChannelJoinPolicyTest.php` `test_guest_cannot_join_or_read_chat_on_a_channel_room`, `test_guest_is_always_rejected_on_dm_rooms`.
+- The push state changes when the visible set changes. A wrong change leaves a removed collaborator on a stale state. Proof: `path: packages/api/tests/Feature/Jmap/JmapPushStateGoldenTest.php`, extended in chunk B.
+- After chunk A, main works without the rest: the grant table exists, but no access check reads it yet. Proof: `cmd: php scripts/done-gate.php`.
+
+## Chunks
+
+### Chunk A: collaborator grant and team-admin API
+
+- **Skill:** api, security
+- **Inputs:** `path: packages/api/app/Models/ProjectResource.php:1`; `path: packages/api/app/Services/Teams/TeamRoles.php:61`; #2840 guest invitation
+- **Done when:** The `project_collaborators` table exists. A team admin can add (by email, which creates a guest invitation with a Project target, or by an existing external username), list and remove collaborators. Local users are refused. Removing a collaborator revokes that user's live peers in the Project's rooms. Deleting or archiving the Project, or moving it to another Team, removes its collaborators. OpenAPI updated.
+- **Verify with:** `php scripts/done-gate.php`; `tests/Feature/Projects/ProjectCollaboratorsTest.php`
+- **Parallel with:** F
+
+### Chunk B: access per resource kind, web only
+
+- **Skill:** api, security
+- **Inputs:** `path: packages/api/app/Services/Calendars/CalendarCollectionAccess.php:48`, `:147`, `:163`; `path: packages/api/app/Services/Drive/DriveShareAuthorizer.php:35`, `:56`, `:78`; `path: packages/api/app/Services/Jmap/Push/JmapPushStateResolver.php`
+- **Done when:** A collaborator reads and writes the Project's calendar, task list, notebook, channel messages and Drive folder subtree, and is refused management (rename, delete, recolor, add or remove resources, folder root structure). A resource added later is reachable at once; one removed is refused at once. Loose Team items and other Projects are refused. Over DAV, a federated collaborator's app password lists none of the Project's resources (test). The push state changes on add and remove (golden test).
+- **Verify with:** `php scripts/done-gate.php`; `tests/Feature/Projects/ProjectCollaboratorAccessTest.php`, `ProjectCollaboratorDavInvisibleTest.php`
+- **Parallel with:** none
+
+### Chunk C: colleague rule and pickers
+
+- **Skill:** api, apps-ui
+- **Inputs:** `path: packages/api/app/Services/Teams/TeamColleagues.php:1`
+- **Done when:** `TeamColleagues` has a Project audience method with a value object return (review finding 2026-11-04: no `null` meaning everyone). Pickers inside Project items use it for both sides. Collaborators never appear in Team-wide surfaces (member list, DM rail, availability, presence of the Team room). The external marker shows on collaborators' names. One test per surface.
+- **Verify with:** `php scripts/done-gate.php`; Vitest for the pickers
+- **Parallel with:** D-api
+
+### Chunk D-api: Project room on the server
+
+- **Skill:** api, security
+- **Inputs:** `path: packages/api/app/Services/Principal/PrincipalRoomAuthorizer.php:21`; `path: packages/api/app/Services/Principal/PrincipalSignalingService.php:30`; `path: packages/api/app/Services/Rtc/RoomIdCodec.php:14`
+- **Done when:** Room `projects.{id}` admits the Team's members and the Project's collaborators while the Project has at least one collaborator. It refuses otherwise with the same error as an unknown room. Losing access drops the peer at the next poll, send or push heartbeat. TURN credentials for collaborators work as for members.
+- **Verify with:** `php scripts/done-gate.php`; `tests/Feature/Principal/ProjectRoomAccessTest.php`
+- **Parallel with:** C
+
+### Chunk D-apps: Project room in the client
+
+- **Skill:** workspace, testing
+- **Inputs:** `path: packages/apps/src/presence-core/src/team-presence-session.ts:34`
+- **Done when:** A collaborator joins their Project rooms when signed in. A member joins `projects.{id}` while a view filtered on that Project, or its channel, is open, and leaves it 30 s after the last view closes. A member's Project-channel events go to the Team room and the Project room, with dedupe on receipt. A collaborator's events go to the Project room only. Nothing else is sent to a Project room (a test sends every presence event type and asserts the room set). Cadence stretching counts Project rooms. A traffic budget run (`packages/apps/e2e/traffic-budget.spec.ts`) shows no change while no Project with collaborators is open, and one extra room while one is.
+- **Verify with:** `pnpm --dir packages/apps exec vitest run src/presence-core`; traffic budget scenario; Playwright with a collaborator and a member
+- **Parallel with:** E
+
+### Chunk E: Meet in the Project channel
+
+- **Skill:** api, workspace
+- **Inputs:** `path: packages/api/app/Services/Meet/MeetChannelJoinPolicy.php:143`
+- **Done when:** Collaborators join the Project channel's calls as signed-in users, with no knock and with TURN, and they chat over the call data channel and the Project room. Every other channel and DM room refuses them. Tests cover the Project channel and a Team channel outside the Project.
+- **Verify with:** `php scripts/done-gate.php`; Playwright call with a collaborator
+- **Parallel with:** D-apps
+
+### Chunk F: federation invitation can target a Project
+
+- **Skill:** api, security
+- **Inputs:** `path: packages/api/app/Services/Federation/Host/FederationInvites.php:34`; `path: packages/api/app/Services/Federation/Host/FederatedIdentityAcceptance.php:148`
+- **Done when:** An invitation holds Teams, Projects or both. Acceptance adds the collaborator rows. The admin "Other workspaces" UI (federation chunk F) can pick Projects; if that UI is not built yet, this chunk is API only and the UI goes into federation chunk F.
+- **Verify with:** `php scripts/done-gate.php`; federation feature tests
+- **Parallel with:** B
+
+### Chunk G: collaborators UI
+
+- **Skill:** apps-ui, accessibility, storybook
+- **Inputs:** Projects UI `packages/apps/src/projects-ui/`, `packages/apps/src/project-dialog/`
+- **Done when:** A team admin sees a "People from outside" section in the Project dialog: add by email or address, list, remove, and pending invitations. Members see an external marker on collaborators everywhere in the Project. A collaborator's shell shows only their Projects and what is shared with them (extends #2840 chunk E). **Visible UI: designed with and reviewed by the product lead before merge.**
+- **Verify with:** Storybook; Playwright in the real app
+- **Parallel with:** E
+
+### Chunk V: cross-chunk verify
+
+- **Skill:** testing, security
+- **Inputs:** all chunks
+- **Done when:** The verifier returns `PASS` or `PASS_WITH_NITS`, and the done-checklist ran. E2E with three browsers (member A in the Project, member B not in it, collaborator C): C edits a Doc live with A, chats and calls in the Project channel at member latency, and sees no other channel, Project or Team presence. B's Team-room traffic is unchanged. Removing C ends C's sessions within one poll round and wipes C's local data. A DAV client for a federated C lists no Project resources.
+- **Verify with:** verifier report; e2e run; traffic budget run
+- **Parallel with:** none
+
+## Test plan
+
+- [ ] API: OpenAPI → failing feature test → implement → done gate, for A, B, C, D-api, E and F
+- [ ] Security review: the room authorizer, the access insertion points, and the DAV invisibility
+- [ ] Traffic budget scenario with and without an open Project that has collaborators
+- [ ] Playwright with three browsers; a cold browser for the collaborator
+
+## Doc updates (only if user wants)
+
+- `docs/realtime-capacity.md`: Project rooms
+- `.agents/specs/1915-teams-visibility/spec.md`: a pointer to the collaborator exception
