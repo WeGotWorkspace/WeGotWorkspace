@@ -64,7 +64,7 @@ final class GuestSignInLinks
     public function issue(string $username): string
     {
         $token = bin2hex(random_bytes(32));
-        DB::transaction(function () use ($username, $token): void {
+        DB::connection('wgw')->transaction(function () use ($username, $token): void {
             GuestSignInLink::query()->where('username', $username)->delete();
             GuestSignInLink::query()->create([
                 'token_hash' => hash('sha256', $token),
