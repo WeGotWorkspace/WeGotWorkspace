@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Drive;
 
+use App\Models\DriveShareGrant;
 use App\Storage\WgwStorage;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
@@ -449,9 +450,10 @@ final class DriveAclMatrixTest extends WgwDatabaseTestCase
 
         $invite = $this->withBearer($this->token('owner'))->postJson('/api/v1/files/shares/'.$this->shareId.'/invites', [
             'email' => 'dave@example.com',
-            'access' => self::EDITOR_ACCESS,
+            // Invited people never get `full` (Epic #2840); `edit` still writes but never re-shares.
+            'access' => 'edit',
         ])->assertOk();
-        $inviteToken = (string) $invite->json('data.inviteToken');
+        $inviteToken = (string) DriveShareGrant::query()->findOrFail((string) $invite->json('data.id'))->invite_token_cipher;
         $this->assertNotSame('', $inviteToken);
 
         $this->assertRevoked('dave');

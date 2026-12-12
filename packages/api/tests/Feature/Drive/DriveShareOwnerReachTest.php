@@ -36,6 +36,8 @@ final class DriveShareOwnerReachTest extends WgwDatabaseTestCase
         $this->seedGroupFile('box/doc.md', 'team body');
         // Users here share with each other; Epic #1915 only lets colleagues share.
         $this->seedSharedTeamForEveryone();
+        // Email invites on a Team item need a team admin (Epic #2840).
+        $this->appointTeamAdmin('team', 'bob');
     }
 
     protected function tearDown(): void

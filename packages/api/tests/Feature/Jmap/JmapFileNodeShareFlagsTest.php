@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Jmap;
 
+use App\Models\DriveShareGrant;
 use App\Models\JmapFileNode;
 use App\Services\Drive\DriveShareRevoker;
 use App\Services\Jmap\FileNodes\FileNodeIndexService;
@@ -202,7 +203,7 @@ final class JmapFileNodeShareFlagsTest extends WgwDatabaseTestCase
         $state = app(FileNodeSyncState::class)->current('bob');
 
         $this->withBearer($this->aliceToken())->postJson('/api/v1/files/share-sessions/accept', [
-            'inviteToken' => (string) $invite->json('data.inviteToken'),
+            'inviteToken' => (string) DriveShareGrant::query()->findOrFail((string) $invite->json('data.id'))->invite_token_cipher,
         ])->assertOk();
 
         $this->assertSame([$id], $this->changes($state)['updated']);

@@ -20,4 +20,5 @@ Route::middleware(['api'])->prefix('api/v1')->group(function (): void {
     Route::post('auth/guest-sign-in-links', GuestSignInLinkController::class)->middleware('throttle:30,1,guest-sign-in');
     Route::post('auth/guest-sessions', GuestSessionController::class)->middleware('throttle:30,1,guest-session');
     Route::post('auth/guest-invitations/accept', GuestInvitationController::class)->middleware('throttle:30,1,guest-invitation');
+    Route::post('auth/guest-invitations/accept', GuestInvitationController::class)->middleware('throttle:30,1,guest-invitation');
 });
