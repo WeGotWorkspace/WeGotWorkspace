@@ -624,7 +624,7 @@ final class CalendarEventMutationSupport
     public function findOwnedEvent(string $username, string $eventId, bool $lock = false): ?array
     {
         $principalUris = $this->calendars->accessiblePrincipalUris($username);
-        $query = $this->accessibleObjects([CalendarEventMapper::eventUriFromId($eventId)], $principalUris);
+        $query = $this->accessibleObjects($username, [CalendarEventMapper::eventUriFromId($eventId)], $principalUris);
         if ($lock) {
             $query->lockForUpdate();
         }
@@ -645,7 +645,7 @@ final class CalendarEventMutationSupport
     public function ownedEventLocator(string $username, array $eventIds): Closure
     {
         $principalUris = $this->calendars->accessiblePrincipalUris($username);
-        $objects = $this->accessibleObjects(array_map(CalendarEventMapper::eventUriFromId(...), $eventIds), $principalUris)
+        $objects = $this->accessibleObjects($username, array_map(CalendarEventMapper::eventUriFromId(...), $eventIds), $principalUris)
             ->orderBy('id')->get()->unique('uri')->keyBy('uri');
         $listed = $objects->isEmpty() ? new Collection : $this->calendars->accessibleVeventInstances($username);
 
@@ -662,12 +662,13 @@ final class CalendarEventMutationSupport
      * @param  list<string>  $principalUris
      * @return Builder<CalendarObject>
      */
-    private function accessibleObjects(array $eventUris, array $principalUris): Builder
+    private function accessibleObjects(string $username, array $eventUris, array $principalUris): Builder
     {
         return CalendarObject::query()
             ->whereIn('uri', $eventUris)
-            ->whereHas('calendar.instances', function ($query) use ($principalUris): void {
-                $query->whereIn('principaluri', $principalUris);
+            ->whereHas('calendar.instances', function ($query) use ($username, $principalUris): void {
+                // Own and Team instances, or a Project calendar a collaborator grant opens (#2841).
+                $this->collectionAccess->whereReachable($query, $username, $principalUris);
             });
     }
 
@@ -691,7 +692,7 @@ final class CalendarEventMutationSupport
                 $username,
                 CalendarInstance::query()
                     ->where('calendarid', $calendarId)
-                    ->whereIn('principaluri', $principalUris)
+                    ->where(fn ($reachable) => $this->collectionAccess->whereReachable($reachable, $username, $principalUris))
                     ->orderBy('id')
                     ->get(),
             )->first();

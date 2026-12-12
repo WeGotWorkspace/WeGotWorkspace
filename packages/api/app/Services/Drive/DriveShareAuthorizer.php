@@ -11,6 +11,7 @@ use App\Services\Chat\ChatAttachmentFolders;
 use App\Services\Chat\ChatChannelRepository;
 use App\Services\Guest\GuestUsername;
 use App\Services\Jmap\FileNodes\FileNodeIndexService;
+use App\Services\Projects\ProjectCollaboratorGrants;
 use App\Services\Projects\ProjectFolderRegistry;
 use App\Storage\StoragePaths;
 use Illuminate\Support\Carbon;
@@ -28,6 +29,7 @@ final class DriveShareAuthorizer
         private ProjectFolderRegistry $projectFolders,
         private ChatAttachmentFolders $chatFolders,
         private ChatChannelRepository $chatChannels,
+        private ProjectCollaboratorGrants $collaborators,
     ) {}
 
     /**
@@ -284,7 +286,8 @@ final class DriveShareAuthorizer
                 return $inherited;
             }
 
-            $grant = $this->grantResolver->resolveMemberGrant($username, $path, $groupSlugs);
+            $grant = $this->grantResolver->resolveMemberGrant($username, $path, $groupSlugs)
+                ?? $this->collaboratorFolderGrant($username, $path);
             if ($grant !== null) {
                 $isCollabDoc = $this->collabDocFormats->isCollabDocPath($path);
                 $isNotePath = $this->paths->isNotePath($path);
@@ -334,6 +337,20 @@ final class DriveShareAuthorizer
         }
 
         $this->deny();
+    }
+
+    /**
+     * A Project folder the user collaborates on (#2841), as a member grant would: the folder is the
+     * scope root, everything in it is the Team's own content (full, never shareable). The folder
+     * itself stays guarded against delete, rename and move by the Project folder guards.
+     *
+     * @return array{rootPath: string, access: string}|null
+     */
+    private function collaboratorFolderGrant(string $username, string $path): ?array
+    {
+        $folderKey = $this->collaborators->folderKeyContaining($username, ltrim($path, '/'));
+
+        return $folderKey === null ? null : ['rootPath' => '/'.$folderKey, 'access' => DriveShareAccess::FULL];
     }
 
     /**

@@ -337,7 +337,7 @@ final class CalendarRepository
         if ($ownedCalendarIds === []) {
             return $isGroupMember;
         }
-        if ($isGroupMember) {
+        if ($isGroupMember || $this->collectionAccess->collaboratorWritesAny($username, $ownedCalendarIds)) {
             return true;
         }
 

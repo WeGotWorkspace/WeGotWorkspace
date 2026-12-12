@@ -361,7 +361,7 @@ final class ChatChannelRepository
             }
         }
 
-        return null;
+        return $this->collectionAccess->findThroughCollaboration($username, fn (string $uri): ?CalendarInstance => $this->findChannelInstance($uri, $channelId));
     }
 
     public function findAccessibleInstanceForCalendar(string $username, int $calendarId): ?CalendarInstance

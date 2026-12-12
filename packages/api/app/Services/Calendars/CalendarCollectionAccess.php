@@ -12,9 +12,12 @@ use App\Models\ChatChannelMeta;
 use App\Services\Admin\AdminConstants;
 use App\Services\Auth\AdminRoleResolver;
 use App\Services\Drive\DriveGroupResolver;
+use App\Services\Projects\ProjectCollaboratorGrants;
 use App\Services\Projects\ProjectRegistry;
 use App\Services\Teams\TeamRoles;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Sabre\CalDAV\Plugin as CalDAVPlugin;
 use Sabre\DAV\Sharing\Plugin as SharingPlugin;
 
@@ -37,6 +40,7 @@ final class CalendarCollectionAccess
         private readonly TeamRoles $teamRoles,
         private readonly AdminRoleResolver $admins,
         private readonly ProjectRegistry $projects,
+        private readonly ProjectCollaboratorGrants $collaborators,
     ) {}
 
     /**
@@ -76,6 +80,12 @@ final class CalendarCollectionAccess
             ->orderBy('id')
             ->get()
             ->all();
+        // Project collaborators (#2841): the Team-owned instances of the Projects' collections,
+        // after the user's own and their Teams'. Web only: no DAV path reads this class.
+        foreach ($this->collaboratorInstances($username, $kinds, $owners) as $instance) {
+            $ownerRank[strtolower((string) $instance->principaluri)] ??= count($ownerRank);
+            $fetched[] = $instance;
+        }
         // usort is stable: inside one owner the calendarorder, id order of the query stays.
         usort($fetched, static fn (CalendarInstance $a, CalendarInstance $b): int => ($ownerRank[strtolower((string) $a->principaluri)] ?? PHP_INT_MAX)
             <=> ($ownerRank[strtolower((string) $b->principaluri)] ?? PHP_INT_MAX));
@@ -349,6 +359,7 @@ final class CalendarCollectionAccess
                 break;
             }
         }
+        $instance ??= $this->findThroughCollaboration($username, $findIn);
 
         return $instance === null
             ? null
@@ -467,6 +478,105 @@ final class CalendarCollectionAccess
         }
 
         return $payload['isSubscribed'];
+    }
+
+    /**
+     * Lookup by id through a collaborator grant (#2841): a Team-owned instance, only when the
+     * grant opens its collection. For lookups that walk the owners themselves.
+     *
+     * @param  callable(string): ?CalendarInstance  $findIn  the instance with the id under a principal uri
+     */
+    public function findThroughCollaboration(string $username, callable $findIn): ?CalendarInstance
+    {
+        foreach ($this->collaborators->ownerPrincipalUrisOf($username) as $ownerUri) {
+            $candidate = $findIn($ownerUri);
+            if ($candidate !== null && $this->collaborators->opensCalendar($username, (int) $candidate->calendarid)) {
+                return $this->withoutArchivedProjects(new Collection([$candidate]))->first();
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Limits an instance query to what the user reaches: instances under these principal uris
+     * (their own and their Teams'), or a Team-owned instance of a collection a collaborator grant
+     * opens (#2841). For item lookups that join `calendarinstances` themselves.
+     *
+     * @param  Builder<*>|QueryBuilder  $query  narrowed in place
+     * @param  list<string>  $principalUris
+     */
+    public function whereReachable(Builder|QueryBuilder $query, string $username, array $principalUris, string $principalColumn = 'principaluri', string $calendarColumn = 'calendarid'): void
+    {
+        $calendarIds = array_keys($this->collaborators->calendarIdsOf($username));
+        if ($calendarIds === []) {
+            $query->whereIn($principalColumn, $principalUris);
+
+            return;
+        }
+        $owners = $this->collaborators->ownerPrincipalUrisOf($username);
+        $query->where(static fn ($where) => $where
+            ->whereIn($principalColumn, $principalUris)
+            ->orWhere(static fn ($collab) => $collab->whereIn($principalColumn, $owners)->whereIn($calendarColumn, $calendarIds)));
+    }
+
+    /**
+     * Whether a collaborator grant (#2841), and no Team membership, is how the user reaches this
+     * instance. Such a user has a member's item rights and no management.
+     */
+    public function isCollaboratorInstance(string $username, CalendarInstance $instance): bool
+    {
+        $principalUri = (string) $instance->principaluri;
+
+        return str_starts_with($principalUri, AdminConstants::GROUP_PREFIX)
+            && ! in_array(substr($principalUri, strlen(AdminConstants::GROUP_PREFIX)), $this->groups->allowedGroupSlugs($username), true)
+            && $this->collaborators->opensCalendar($username, (int) $instance->calendarid);
+    }
+
+    /**
+     * The collaborator write rule (#2841): whether a grant opens any of these collections. A
+     * collaborator writes items in every collection of their Projects, so this is the same
+     * predicate as reaching one.
+     *
+     * @param  list<int>  $calendarIds
+     */
+    public function collaboratorWritesAny(string $username, array $calendarIds): bool
+    {
+        foreach ($calendarIds as $calendarId) {
+            if ($this->collaborators->opensCalendar($username, $calendarId)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * The Team-owned instances of the collections a collaborator grant opens, of these kinds,
+     * leaving out owners the user already reaches as a member.
+     *
+     * @param  non-empty-list<CollectionKind>  $kinds
+     * @param  list<string>  $memberOwners
+     * @return list<CalendarInstance>
+     */
+    private function collaboratorInstances(string $username, array $kinds, array $memberOwners): array
+    {
+        $calendarIds = array_keys($this->collaborators->calendarIdsOf($username));
+        $ownerUris = array_values(array_diff($this->collaborators->ownerPrincipalUrisOf($username), $memberOwners));
+        if ($calendarIds === [] || $ownerUris === []) {
+            return [];
+        }
+
+        return array_values(CalendarInstance::query()
+            ->with('calendar')
+            ->whereIn('principaluri', $ownerUris)
+            ->whereIn('calendarid', $calendarIds)
+            ->where('access', SharingPlugin::ACCESS_SHAREDOWNER)
+            ->whereHas('calendar', fn ($query) => $query->ofKinds($kinds))
+            ->orderBy('calendarorder')
+            ->orderBy('id')
+            ->get()
+            ->all());
     }
 
     /**
