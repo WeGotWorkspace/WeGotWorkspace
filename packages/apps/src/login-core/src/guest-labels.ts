@@ -1,7 +1,8 @@
 /** Copy for the pages a person from outside sees (Epic #2840). */
 export const guestLabels = {
   acceptTitle: "You're invited",
-  accepting: "Opening your invitation…",
+  openLead: "Someone shared something with you. Open the invitation to see it.",
+  openAction: "Open invitation",
   nameLead: "Choose the name others will see next to your edits.",
   nameLabel: "Your name",
   namePlaceholder: "First and last name",
@@ -33,7 +34,9 @@ export const guestLabels = {
   linkSent: (email: string) =>
     `If ${email} was invited, a sign-in link is on its way. It works once, for 15 minutes.`,
   noMailHint: "No email? Ask the person who invited you for a new invitation.",
-  signingIn: "Signing you in…",
+  signInLinkLead: "Use the button to sign in. The link works once.",
+  signInAction: "Sign in",
+  signingInAction: "Signing in…",
   linkInvalidTitle: "Link expired",
   linkInvalidBody: "A sign-in link works once, for 15 minutes. Ask for a new one.",
   askNewLink: "Send a new link",

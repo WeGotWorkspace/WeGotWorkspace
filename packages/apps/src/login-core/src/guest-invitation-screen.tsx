@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { AuthenticationPage } from "@/authentication-page/src/authentication-page";
 import { Button } from "@/button/src/button";
 import {
@@ -17,7 +17,7 @@ import { Input } from "@/ui/input";
 const DISPLAY_NAME_MAX = 64;
 
 type Phase =
-  | { kind: "accepting" }
+  | { kind: "open" }
   | { kind: "name" }
   | { kind: "ended"; reason: Exclude<GuestAuthFailure, "name_required"> | "incomplete" };
 
@@ -34,9 +34,10 @@ function failureOf(cause: unknown): GuestAuthFailure {
 }
 
 /**
- * The page an invitation email opens (`/guest/invitation#token=…`). A returning guest is
- * signed in at once and lands on the shared item; a first-time guest picks the name others
- * will see, then lands there.
+ * The page an invitation email opens (`/guest/invitation#token=…`). Nothing happens until the
+ * guest presses Open: mail scanners that load links (and run their scripts) must never spend
+ * the single-use token. A returning guest then lands on the shared item; a first-time guest
+ * first picks the name others will see.
  */
 export function GuestInvitationScreen({
   hash = typeof window === "undefined" ? "" : window.location.hash,
@@ -45,13 +46,11 @@ export function GuestInvitationScreen({
 }: GuestInvitationScreenProps) {
   const token = guestTokenFromHash(hash);
   const [phase, setPhase] = useState<Phase>(() =>
-    token ? { kind: "accepting" } : { kind: "ended", reason: "incomplete" },
+    token ? { kind: "open" } : { kind: "ended", reason: "incomplete" },
   );
   const [name, setName] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
-  // The token works once: never post it twice (Strict Mode runs effects twice).
-  const triedRef = useRef(false);
 
   const accept = async (displayName?: string) => {
     if (!token) return;
@@ -63,22 +62,13 @@ export function GuestInvitationScreen({
       if (reason === "name_required") {
         setPhase({ kind: "name" });
       } else if (reason === "throttled" || reason === "failed") {
-        // The token was not spent: the guest can try again from the name step.
+        // The token was not spent: the guest can try again from the same step.
         setError(reason === "throttled" ? labels.throttled : labels.failed);
-        setPhase({ kind: "name" });
       } else {
         setPhase({ kind: "ended", reason });
       }
     }
   };
-
-  useEffect(() => {
-    if (!token || triedRef.current) return;
-    triedRef.current = true;
-    void accept();
-    // Runs once per page load, for the token in the link.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [token]);
 
   const submitName = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -93,12 +83,36 @@ export function GuestInvitationScreen({
     setSubmitting(false);
   };
 
-  if (phase.kind === "accepting") {
+  if (phase.kind === "open") {
+    const open = async () => {
+      setError("");
+      setSubmitting(true);
+      await accept();
+      setSubmitting(false);
+    };
     return (
       <AuthenticationPage title={labels.acceptTitle}>
-        <p className="login-screen__hint" role="status">
-          {labels.accepting}
-        </p>
+        {error ? (
+          <p className="login-screen__error" role="alert">
+            {error}
+          </p>
+        ) : null}
+        <div className="login-screen__form">
+          <p className="login-screen__hint">{labels.openLead}</p>
+          <div className="login-screen__actions">
+            <Button
+              type="button"
+              label={submitting ? labels.acceptingAction : labels.openAction}
+              variant="primary"
+              size="xl"
+              pill
+              disabled={submitting}
+              className="login-screen__submit"
+              onClick={() => void open()}
+            />
+          </div>
+          <p className="login-screen__hint">{labels.noAccountHint}</p>
+        </div>
       </AuthenticationPage>
     );
   }

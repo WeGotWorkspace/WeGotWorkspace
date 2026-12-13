@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { AuthenticationPage } from "@/authentication-page/src/authentication-page";
 import { Button } from "@/button/src/button";
 import {
@@ -11,7 +11,7 @@ import { guestLabels as labels } from "@/login-core/src/guest-labels";
 import { FieldLabelRow } from "@/ui/field-label-row";
 import { Input } from "@/ui/input";
 
-type Phase = "email" | "sent" | "redeeming" | "link-invalid";
+type Phase = "email" | "sent" | "link" | "link-invalid";
 
 export type GuestSignInScreenProps = {
   /** The link's fragment; `#token=…` signs in with an emailed link. */
@@ -23,7 +23,8 @@ export type GuestSignInScreenProps = {
 
 /**
  * Sign-in for people from outside (`/guest/sign-in`). They have no password: they ask for a
- * link sent to the invited address, and the link (`#token=…`) signs them in once. The answer
+ * link sent to the invited address, and the link (`#token=…`) signs them in once, when they
+ * press Sign in (never on load: mail scanners that open links must not spend it). The answer
  * to a request is the same whether or not the address was invited.
  */
 export function GuestSignInScreen({
@@ -32,30 +33,28 @@ export function GuestSignInScreen({
   onSignedIn = (href) => window.location.replace(href),
 }: GuestSignInScreenProps) {
   const token = guestTokenFromHash(hash);
-  const [phase, setPhase] = useState<Phase>(token ? "redeeming" : "email");
+  const [phase, setPhase] = useState<Phase>(token ? "link" : "email");
   const [email, setEmail] = useState("");
   const [sentTo, setSentTo] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
-  const triedRef = useRef(false);
-
-  useEffect(() => {
-    if (!token || triedRef.current) return;
-    triedRef.current = true;
-    void (async () => {
-      try {
-        await operations.signInWithLink(token);
-        onSignedIn("/");
-      } catch (cause) {
-        if (cause instanceof GuestAuthError && cause.reason === "throttled") {
-          setError(labels.throttled);
-        }
+  const signIn = async () => {
+    if (!token) return;
+    setError("");
+    setSubmitting(true);
+    try {
+      await operations.signInWithLink(token);
+      onSignedIn("/");
+    } catch (cause) {
+      if (cause instanceof GuestAuthError && cause.reason === "throttled") {
+        setError(labels.throttled);
+      } else {
         setPhase("link-invalid");
       }
-    })();
-    // Runs once per page load, for the token in the link.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [token]);
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -78,12 +77,29 @@ export function GuestSignInScreen({
     }
   };
 
-  if (phase === "redeeming") {
+  if (phase === "link") {
     return (
       <AuthenticationPage title={labels.signInTitle}>
-        <p className="login-screen__hint" role="status">
-          {labels.signingIn}
-        </p>
+        {error ? (
+          <p className="login-screen__error" role="alert">
+            {error}
+          </p>
+        ) : null}
+        <div className="login-screen__form">
+          <p className="login-screen__hint">{labels.signInLinkLead}</p>
+          <div className="login-screen__actions">
+            <Button
+              type="button"
+              label={submitting ? labels.signingInAction : labels.signInAction}
+              variant="primary"
+              size="xl"
+              pill
+              disabled={submitting}
+              className="login-screen__submit"
+              onClick={() => void signIn()}
+            />
+          </div>
+        </div>
       </AuthenticationPage>
     );
   }

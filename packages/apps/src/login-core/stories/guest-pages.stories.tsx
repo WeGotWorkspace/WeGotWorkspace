@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, userEvent, within } from "storybook/test";
+import { expect, fn, userEvent, within } from "storybook/test";
 import { GuestAuthError, type GuestAuthOperations } from "@/lib/api/wgw/guest-auth";
 import { GuestInvitationScreen } from "@/login-core/src/guest-invitation-screen";
 import { guestLabels } from "@/login-core/src/guest-labels";
@@ -39,6 +39,11 @@ function firstVisitOperations(): GuestAuthOperations {
   });
 }
 
+/** Press the page's one button, as the guest does: nothing is posted before that. */
+async function press(canvasElement: HTMLElement, name: string) {
+  await userEvent.click(await within(canvasElement).findByRole("button", { name }));
+}
+
 const meta = {
   title: "Features/Guests/Guest pages",
   parameters: { layout: "fullscreen" },
@@ -54,20 +59,31 @@ export const InvitationFirstVisit: Story = {
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
+    await press(canvasElement, guestLabels.openAction);
     const name = await canvas.findByLabelText(guestLabels.nameLabel);
     await userEvent.type(name, "Noor de Vries");
     await expect(canvas.getByRole("button", { name: guestLabels.acceptAction })).toBeEnabled();
   },
 };
 
-export const InvitationOpening: Story = {
-  render: () => (
-    <GuestInvitationScreen
-      hash={TOKEN}
-      operations={operations({ acceptInvitation: () => new Promise(() => undefined) })}
-      onSignedIn={stay}
-    />
-  ),
+/** Loading the link spends nothing: a mail scanner that opens it leaves the token intact. */
+export const Invitation: Story = {
+  tags: ["vitest-ci"],
+  render: () => {
+    const acceptInvitation = fn(async () => ({ sharePath: "/Users/alice/Proposal.md" }));
+    return (
+      <GuestInvitationScreen
+        hash={TOKEN}
+        operations={operations({ acceptInvitation })}
+        onSignedIn={stay}
+      />
+    );
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByRole("button", { name: guestLabels.openAction });
+    await expect(canvas.queryByText(guestLabels.expiredTitle)).toBeNull();
+  },
 };
 
 export const InvitationExpired: Story = {
@@ -78,6 +94,7 @@ export const InvitationExpired: Story = {
       onSignedIn={stay}
     />
   ),
+  play: async ({ canvasElement }) => press(canvasElement, guestLabels.openAction),
 };
 
 export const InvitationDormant: Story = {
@@ -88,6 +105,7 @@ export const InvitationDormant: Story = {
       onSignedIn={stay}
     />
   ),
+  play: async ({ canvasElement }) => press(canvasElement, guestLabels.openAction),
 };
 
 export const InvitationUsed: Story = {
@@ -98,6 +116,7 @@ export const InvitationUsed: Story = {
       onSignedIn={stay}
     />
   ),
+  play: async ({ canvasElement }) => press(canvasElement, guestLabels.openAction),
 };
 
 export const InvitationIncomplete: Story = {
@@ -123,4 +142,5 @@ export const SignInLinkExpired: Story = {
       onSignedIn={stay}
     />
   ),
+  play: async ({ canvasElement }) => press(canvasElement, guestLabels.signInAction),
 };
