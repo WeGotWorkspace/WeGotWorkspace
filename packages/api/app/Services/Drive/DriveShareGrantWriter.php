@@ -106,7 +106,7 @@ final class DriveShareGrantWriter
                 continue;
             }
 
-            if (GuestUsername::isGuest($principalId) && $this->updateGuestGrant($share, strtolower($principalId), $access)) {
+            if (GuestUsername::isGuest($principalId) && $this->updateGuestGrant($caller, $share, strtolower($principalId), $access)) {
                 continue;
             }
 
@@ -206,9 +206,10 @@ final class DriveShareGrantWriter
 
     /**
      * A guest is no colleague, so only a guest who already accepted an invitation to this share
-     * can have their access changed here, and never to `full` (Epic #2840).
+     * can have their access changed here. The caller needs the same right as to invite: never
+     * `full`, and on a Team item only a team admin of that Team (Epic #2840).
      */
-    private function updateGuestGrant(DriveShare $share, string $username, string $access): bool
+    private function updateGuestGrant(string $caller, DriveShare $share, string $username, string $access): bool
     {
         /** @var DriveShareGrant|null $grant */
         $grant = DriveShareGrant::query()
@@ -220,7 +221,7 @@ final class DriveShareGrantWriter
         if ($grant === null) {
             return false;
         }
-        $this->guestInvites->assertAccess($access);
+        $this->guestInvites->assertMayInvite($caller, (string) $share->path, $access);
         $grant->access = $access;
         $grant->save();
 

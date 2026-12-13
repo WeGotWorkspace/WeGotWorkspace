@@ -13,11 +13,13 @@ use App\Services\Guest\GuestIdentities;
 use App\Services\MailDelivery\MailDeliveryConfig;
 use App\Services\MailDelivery\OutboundMessageMail;
 use App\Services\Settings\SettingKeys;
+use App\Services\Teams\TeamRoles;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\DriveTestFixtures;
 use Tests\Support\GuestTestFixtures;
+use Tests\Support\SendsFramedCollaboration;
 use Tests\Support\WgwDatabaseTestCase;
 
 /**
@@ -30,6 +32,7 @@ final class GuestDocumentInviteTest extends WgwDatabaseTestCase
 {
     use DriveTestFixtures;
     use GuestTestFixtures;
+    use SendsFramedCollaboration;
 
     private const LINK = '~https://wgw\.example\.test/guest/invitation#token=([a-f0-9]{64})~';
 
@@ -148,6 +151,32 @@ final class GuestDocumentInviteTest extends WgwDatabaseTestCase
             ->assertOk();
         $this->withBearer($bearer)->getJson('/api/v1/files/children?path=/users/bob')
             ->assertNotFound();
+    }
+
+    /**
+     * Moved from the old member-route rows of PublicAccessOwnershipTest: a token opens only the
+     * item it was sent for, and a view invitation never writes.
+     */
+    public function test_a_token_opens_only_its_own_item_and_view_never_writes(): void
+    {
+        $this->seedPrivateFile('bob', 'other.md', '# Other');
+        $planShare = $this->shareOf('bob', '/users/bob/plan.md');
+        $otherShare = $this->shareOf('bob', '/users/bob/other.md');
+        $this->invite('bob', $planShare, 'first@outside.example', 'view')->assertOk();
+        $this->invite('bob', $otherShare, 'second@outside.example', 'view')->assertOk();
+
+        $accepted = $this->accept($this->mailedToken('second@outside.example', 'Bob'), 'Second')
+            ->assertOk()
+            ->assertJsonPath('share.id', $otherShare);
+        $bearer = (string) $accepted->json('access_token');
+        $this->flushHeaders();
+
+        $this->withBearer($bearer)->get('/api/v1/files/content?path=/users/bob/other.md')->assertOk();
+        $this->withBearer($bearer)->get('/api/v1/files/content?path=/users/bob/plan.md')->assertNotFound();
+        $this->withBearer($bearer)
+            ->putCollaboration('/api/v1/files/collaboration?path='.rawurlencode('/users/bob/other.md'), "# Written\n")
+            ->assertForbidden();
+        $this->assertSame('pending', DriveShareGrant::query()->where('share_id', $planShare)->sole()->status);
     }
 
     public function test_a_new_guest_must_choose_a_display_name(): void
@@ -333,6 +362,24 @@ final class GuestDocumentInviteTest extends WgwDatabaseTestCase
         $other = $this->seedGuest('hugo@outside.example', 'Hugo');
         $this->patchShare('bob', $shareId, [$other->username => ['access' => 'view']])
             ->assertStatus(400)->assertJsonPath('error', 'Unknown user.');
+    }
+
+    /**
+     * Changing a guest's access asks the same rule as inviting: on a Team item only a team admin
+     * of that Team may do it, so an owner who lost team admin cannot raise a guest.
+     */
+    public function test_a_former_team_admin_cannot_change_a_guests_access_on_a_team_item(): void
+    {
+        $shareId = $this->shareOf('alice', '/groups/team/budget.md');
+        $this->invite('alice', $shareId, 'gina@outside.example', 'view')->assertOk();
+        $username = (string) $this->accept($this->mailedToken('gina@outside.example', 'Alice'), 'Gina')->json('username');
+        $this->flushHeaders();
+
+        $this->app->make(TeamRoles::class)->dismiss('team', 'alice');
+
+        $this->patchShare('alice', $shareId, [$username => ['access' => 'edit']])
+            ->assertForbidden()->assertJsonPath('code', 'team_admin_only');
+        $this->assertSame('view', DriveShareGrant::query()->sole()->access);
     }
 
     private function mailOn(): void
