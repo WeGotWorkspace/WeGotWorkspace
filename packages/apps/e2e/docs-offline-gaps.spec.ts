@@ -131,6 +131,24 @@ async function openEditor(page: Page, apiPath: string): Promise<void> {
   await page.waitForTimeout(3000);
 }
 
+/**
+ * New document in Personal, from Docs home. The location picker opens inside
+ * Personal (the home's own drive); on Drives, pick Personal first.
+ */
+async function createDocInPersonal(page: Page, base: string): Promise<void> {
+  await page.getByRole("button", { name: "New document" }).first().click();
+  const dialog = page.getByRole("dialog", { name: "New document" });
+  await expect(dialog.getByText("Personal").first()).toBeVisible();
+  const personalRow = dialog.getByRole("row", { name: "Personal" });
+  if (await personalRow.count()) await personalRow.click();
+  await dialog.getByRole("textbox").first().fill(base);
+  await dialog
+    .getByRole("button", { name: /create/i })
+    .last()
+    .click();
+  await expect(page.locator(".ProseMirror")).toBeVisible({ timeout: 30_000 });
+}
+
 test("gap 1: an offline create whose name was taken on the server keeps both", async ({
   page,
   context,
@@ -143,15 +161,7 @@ test("gap 1: an offline create whose name was taken on the server keeps both", a
   await page.waitForTimeout(2000);
   await goOffline(context, page);
 
-  await page.getByRole("button", { name: "New document" }).first().click();
-  const dialog = page.getByRole("dialog");
-  await dialog.getByRole("row", { name: "Personal" }).click();
-  await dialog.getByRole("textbox").first().fill(base);
-  await dialog
-    .getByRole("button", { name: /create/i })
-    .last()
-    .click();
-  await expect(page.locator(".ProseMirror")).toBeVisible({ timeout: 30_000 });
+  await createDocInPersonal(page, base);
   await appendToActiveDocBody(page, token);
   await page.waitForTimeout(2000);
 
@@ -180,15 +190,7 @@ test("gap 1: a reload while the offline create is still queued keeps both", asyn
   await page.waitForTimeout(2000);
   await goOffline(context, page);
 
-  await page.getByRole("button", { name: "New document" }).first().click();
-  const dialog = page.getByRole("dialog");
-  await dialog.getByRole("row", { name: "Personal" }).click();
-  await dialog.getByRole("textbox").first().fill(base);
-  await dialog
-    .getByRole("button", { name: /create/i })
-    .last()
-    .click();
-  await expect(page.locator(".ProseMirror")).toBeVisible({ timeout: 30_000 });
+  await createDocInPersonal(page, base);
   await appendToActiveDocBody(page, token);
   await page.waitForTimeout(2000);
 
@@ -497,18 +499,7 @@ test("gap 6: text typed while reconnect moves an offline-created Doc onto its id
   await page.waitForTimeout(2000);
   await goOffline(context, page);
 
-  await page.getByRole("button", { name: "New document" }).first().click();
-  const dialog = page.getByRole("dialog");
-  // The picker opens on Drives, or already inside Personal on a fresh account.
-  await expect(dialog.getByText("Personal").first()).toBeVisible();
-  const personalRow = dialog.getByRole("row", { name: "Personal" });
-  if (await personalRow.count()) await personalRow.click();
-  await dialog.getByRole("textbox").first().fill(base);
-  await dialog
-    .getByRole("button", { name: /create/i })
-    .last()
-    .click();
-  await expect(page.locator(".ProseMirror")).toBeVisible({ timeout: 30_000 });
+  await createDocInPersonal(page, base);
   await appendToActiveDocBody(page, typedOffline);
   await page.waitForTimeout(2000);
   const pathDb = `${apiPath.replace(/^\/+/, "")}:v2`;
