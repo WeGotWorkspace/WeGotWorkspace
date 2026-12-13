@@ -6,6 +6,8 @@ namespace App\Http\Controllers\Api\V1\Rooms;
 
 use App\Exceptions\ApiHttpException;
 use App\Services\Collab\DocCollabSignalingService;
+use App\Services\Guest\GuestMeetRoomGate;
+use App\Services\Meet\MeetActorResolver;
 use App\Services\Meet\MeetSignalingService;
 use App\Services\Principal\PrincipalSignalingService;
 use App\Services\Rtc\RoomIdCodec;
@@ -20,11 +22,13 @@ final class RoomSessionController
         private MeetSignalingService $meet,
         private DocCollabSignalingService $collab,
         private PrincipalSignalingService $principal,
+        private GuestMeetRoomGate $guests,
+        private MeetActorResolver $actors,
     ) {}
 
     public function storeParticipant(Request $request, string $roomId): JsonResponse
     {
-        $decoded = $this->decodeRoom($roomId);
+        $decoded = $this->decodeRoom($roomId, $request);
         $body = $this->bodyWithRoom($request, $decoded['room']);
 
         return match ($decoded['channel']) {
@@ -36,7 +40,7 @@ final class RoomSessionController
 
     public function indexEvents(Request $request, string $roomId): JsonResponse|Response
     {
-        $decoded = $this->decodeRoom($roomId);
+        $decoded = $this->decodeRoom($roomId, $request);
         $body = $this->bodyWithRoom($request, $decoded['room']);
         $body['peerId'] = $body['peerId'] ?? $request->query('peerId');
         $body['since'] = $body['since'] ?? $request->query('since', 0);
@@ -80,7 +84,7 @@ final class RoomSessionController
 
     public function storeEvent(Request $request, string $roomId): JsonResponse
     {
-        $decoded = $this->decodeRoom($roomId);
+        $decoded = $this->decodeRoom($roomId, $request);
         $body = $this->bodyWithRoom($request, $decoded['room']);
 
         return match ($decoded['channel']) {
@@ -92,7 +96,7 @@ final class RoomSessionController
 
     public function destroyParticipant(Request $request, string $roomId, string $participantId): JsonResponse
     {
-        $decoded = $this->decodeRoom($roomId);
+        $decoded = $this->decodeRoom($roomId, $request);
         $body = $this->bodyWithRoom($request, $decoded['room']);
         $body['peerId'] = $participantId === 'me'
             ? ($body['peerId'] ?? $request->query('peerId'))
@@ -107,7 +111,7 @@ final class RoomSessionController
 
     public function configuration(Request $request, string $roomId): JsonResponse
     {
-        $decoded = $this->decodeRoom($roomId);
+        $decoded = $this->decodeRoom($roomId, $request);
         $body = $this->bodyWithRoom($request, $decoded['room']);
         if ($request->query('sessionKey') !== null) {
             $body['sessionKey'] = $request->query('sessionKey');
@@ -122,7 +126,7 @@ final class RoomSessionController
 
     public function storeRelay(Request $request, string $roomId): JsonResponse
     {
-        $decoded = $this->decodeRoom($roomId);
+        $decoded = $this->decodeRoom($roomId, $request);
         $body = $this->bodyWithRoom($request, $decoded['room']);
 
         return match ($decoded['channel']) {
@@ -134,7 +138,7 @@ final class RoomSessionController
 
     public function storeMessage(Request $request, string $roomId): JsonResponse
     {
-        $decoded = $this->decodeRoom($roomId);
+        $decoded = $this->decodeRoom($roomId, $request);
         if ($decoded['channel'] !== 'meet') {
             throw new ApiHttpException(405, 'Chat is only supported in meeting rooms.', 'method_not_allowed');
         }
@@ -147,13 +151,19 @@ final class RoomSessionController
     /**
      * @return array{channel: 'meet'|'collab'|'principal', room: string}
      */
-    private function decodeRoom(string $roomId): array
+    private function decodeRoom(string $roomId, Request $request): array
     {
         try {
-            return $this->roomIds->decode($roomId);
+            $decoded = $this->roomIds->decode($roomId);
         } catch (\InvalidArgumentException $e) {
             throw new ApiHttpException(400, $e->getMessage(), 'bad_request');
         }
+        // Epic #2840: an invited guest stops here, before any peer row, on a meet room they may not enter.
+        if ($decoded['channel'] === 'meet') {
+            $this->guests->assertMayEnter($this->actors->tryAuthenticatedUsername($request), $decoded['room']);
+        }
+
+        return $decoded;
     }
 
     /**

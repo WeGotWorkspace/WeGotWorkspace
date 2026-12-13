@@ -96,11 +96,10 @@ final class ExternalUserGateTest extends WgwDatabaseTestCase
             ->assertStatus(400)->assertJsonPath('type', 'urn:ietf:params:jmap:error:unknownCapability');
     }
 
-    public function test_row_4_no_dms_or_meet_rooms(): void
+    /** Meet rooms of their own: row 12, {@see ExternalMeetRoomGateTest}. */
+    public function test_row_4_no_dms(): void
     {
         $this->asGuest()->postJson('/api/v1/chat/dms', ['principal' => 'bob'])->assertForbidden();
-        $this->asGuest()->postJson('/api/v1/meetings/rooms', [])->assertForbidden();
-        $this->asGuest()->patchJson('/api/v1/meetings/rooms/abc', [])->assertForbidden();
     }
 
     public function test_row_5_no_app_passwords(): void

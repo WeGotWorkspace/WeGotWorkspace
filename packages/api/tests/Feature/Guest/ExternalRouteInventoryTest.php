@@ -12,8 +12,8 @@ use Illuminate\Routing\Router;
 use Tests\TestCase;
 
 /**
- * Epic #2840 chunk B: every route a signed-in member reaches (`wgw.role:user`, plus
- * `GET jmap/session`) is either gated by `wgw.not-external` or on the allow list below with
+ * Epic #2840 chunk B: every route a signed-in member reaches (`wgw.role:user` on a group or a
+ * single route, plus `GET jmap/session` and the signaling group `rooms/{roomId}/*`) is either gated by `wgw.not-external` or on the allow list below with
  * its reason. A new member route fails here until someone decides which.
  */
 final class ExternalRouteInventoryTest extends TestCase
@@ -26,6 +26,18 @@ final class ExternalRouteInventoryTest extends TestCase
      */
     private const ALLOWED = [
         'GET me' => 'own profile',
+        // Row 12: GuestMeetRoomGate refuses the guest's own principal; a Team or Project room stays open.
+        'POST meetings/rooms' => 'own principal refused by GuestMeetRoomGate',
+        'PATCH meetings/rooms/{roomId}' => 'stored own principal refused by GuestMeetRoomGate',
+        // Signaling has no wgw.role:user. RoomSessionController runs GuestMeetRoomGate on every
+        // meet room before any peer row; doc collab rooms check the file grant (chunk D).
+        'POST rooms/{roomId}/participants' => 'GuestMeetRoomGate on meet rooms',
+        'GET rooms/{roomId}/events' => 'GuestMeetRoomGate on meet rooms',
+        'POST rooms/{roomId}/events' => 'GuestMeetRoomGate on meet rooms',
+        'DELETE rooms/{roomId}/participants/{participantId}' => 'GuestMeetRoomGate on meet rooms',
+        'GET rooms/{roomId}/configuration' => 'GuestMeetRoomGate on meet rooms',
+        'POST rooms/{roomId}/messages' => 'GuestMeetRoomGate on meet rooms',
+        'POST rooms/{roomId}/relay' => 'GuestMeetRoomGate on meet rooms',
         'GET workspace/state' => 'own home state; lists only what grants reach',
         'GET settings/state' => 'own settings; nothing personal is created by reading it',
         'GET dav/capabilities' => 'static capability flags; DAV itself refuses guests (chunk A)',
@@ -195,7 +207,7 @@ final class ExternalRouteInventoryTest extends TestCase
             }
             $path = substr($uri, strlen('api/v1/'));
             $middleware = $route->gatherMiddleware();
-            if (! in_array('wgw.role:user', $middleware, true) && $path !== 'jmap/session') {
+            if (! in_array('wgw.role:user', $middleware, true) && $path !== 'jmap/session' && ! str_starts_with($path, 'rooms/{roomId}/')) {
                 continue;
             }
             foreach ($route->methods() as $method) {
