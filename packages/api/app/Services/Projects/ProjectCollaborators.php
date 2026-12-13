@@ -177,6 +177,29 @@ final class ProjectCollaborators
         }
     }
 
+    /**
+     * Remove every grant of a deleted account. Runs inside the caller's transaction, like
+     * `removeAllOf`.
+     */
+    public function removeUser(string $username): void
+    {
+        $username = strtolower(trim($username));
+        $rows = ProjectCollaborator::query()
+            ->join('projects', 'projects.id', '=', 'project_collaborators.project_id')
+            ->where('project_collaborators.username', $username)
+            ->get(['project_collaborators.project_id', 'projects.group_slug']);
+        if ($rows->isEmpty()) {
+            return;
+        }
+        ProjectCollaborator::query()->where('username', $username)->delete();
+        foreach ($rows->pluck('group_slug')->unique() as $slug) {
+            $this->markers->bump((string) $slug);
+        }
+        foreach ($rows as $row) {
+            event(new ProjectCollaboratorRemoved((string) $row->project_id, (string) $row->getAttribute('group_slug'), $username));
+        }
+    }
+
     private function manageable(string $viewer, string $projectId): Project
     {
         $project = $this->projects->findVisible($viewer, $projectId);

@@ -78,6 +78,34 @@ final class GuestSignInLinks
     }
 
     /**
+     * A fresh link that leaves the guest's earlier links working until the mail is accepted: then
+     * `supersede` retires them, otherwise `discard` drops only this one. Returns the token once.
+     */
+    public function issuePending(string $username): string
+    {
+        $token = bin2hex(random_bytes(32));
+        GuestSignInLink::query()->create([
+            'token_hash' => hash('sha256', $token),
+            'username' => $username,
+            'created_at' => Carbon::now(),
+            'expires_at' => Carbon::now()->addSeconds(self::TTL_SECONDS),
+        ]);
+
+        return $token;
+    }
+
+    /** Retires the guest's links other than this one (the replace rule of `issue`). */
+    public function supersede(string $username, string $token): void
+    {
+        GuestSignInLink::query()->where('username', $username)->where('token_hash', '!=', hash('sha256', $token))->delete();
+    }
+
+    public function discard(string $token): void
+    {
+        GuestSignInLink::query()->where('token_hash', hash('sha256', $token))->delete();
+    }
+
+    /**
      * Signs in with a link: single use, unexpired, and only for an active guest.
      *
      * @return array{access_token: string, refresh_token: string, token_type: string, expires_in: int, refresh_expires_in: int, role: 'guest'|'user'|'admin', username: string}

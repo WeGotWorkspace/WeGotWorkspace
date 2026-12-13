@@ -6,9 +6,11 @@ namespace Tests\Feature\Projects;
 
 use App\Events\ProjectCollaboratorRemoved;
 use App\Models\GuestIdentity;
+use App\Models\GuestSignInLink;
 use App\Models\ProjectCollaborator;
 use App\Models\ProjectMarker;
 use App\Models\User;
+use App\Services\Guest\GuestSignInLinks;
 use App\Services\MailDelivery\MailDeliveryConfig;
 use App\Services\MailDelivery\OutboundMessageMail;
 use App\Services\Projects\ProjectCollaborators;
@@ -294,6 +296,36 @@ final class ProjectCollaboratorsTest extends WgwDatabaseTestCase
         $this->addCollaborator('bob', $project['id'], ['email' => 'one-more@outside.example'])
             ->assertStatus(429);
         $this->assertNull(GuestIdentity::query()->where('email_normalized', 'one-more@outside.example')->first());
+    }
+
+    public function test_deleting_a_collaborators_account_removes_the_grant(): void
+    {
+        $guest = $this->seedGuest();
+        $project = $this->createProject('bob', 't1', 'Launch');
+        $this->addCollaborator('bob', $project['id'], ['username' => $guest->username])->assertCreated();
+        $before = $this->marker('t1');
+        Event::fake([ProjectCollaboratorRemoved::class]);
+
+        $this->asUser('alice')->deleteJson('/api/v1/admin/users/'.$guest->username)->assertOk();
+
+        $this->assertSame(0, ProjectCollaborator::query()->count());
+        $this->assertGreaterThan($before, $this->marker('t1'));
+        Event::assertDispatched(ProjectCollaboratorRemoved::class, fn (ProjectCollaboratorRemoved $e): bool => $e->username === $guest->username);
+        $this->asUser('bob')->getJson('/api/v1/projects/'.$project['id'].'/collaborators')->assertOk()->assertJson([]);
+    }
+
+    public function test_a_failed_invitation_mail_keeps_the_guests_earlier_link_and_drops_the_new_one(): void
+    {
+        $guest = $this->seedGuest();
+        $project = $this->createProject('bob', 't1', 'Launch');
+        $links = $this->app->make(GuestSignInLinks::class);
+        $old = $links->issue($guest->username);
+        Mail::shouldReceive('mailer')->andThrow(new \RuntimeException('connection refused'));
+
+        $this->addCollaborator('bob', $project['id'], ['email' => $guest->email_normalized])->assertCreated();
+
+        $this->assertSame(1, GuestSignInLink::query()->where('username', $guest->username)->count());
+        $this->assertSame($guest->username, $links->consume($old, '198.51.100.7')['username']);
     }
 
     /**

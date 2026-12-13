@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Services\Projects;
 
-use App\Models\GuestSignInLink;
 use App\Services\Guest\GuestSignInLinks;
 use App\Services\MailDelivery\InvalidOutboundMessageException;
 use App\Services\MailDelivery\MailDeliveryService;
@@ -43,7 +42,7 @@ final class ProjectCollaboratorInviteMail
     private function send(string $email, string $username, string $projectName, string $invitedByName): void
     {
         $config = $this->mailDelivery->loadConfig();
-        $token = $this->links->issue($username);
+        $token = $this->links->issuePending($username);
         $link = PublicAppUrl::to('guest/sign-in').'#token='.$token;
         try {
             $result = $this->mailDelivery->send(new OutboundMessage(
@@ -60,10 +59,16 @@ final class ProjectCollaboratorInviteMail
                 ]),
             ), $config);
         } catch (InvalidOutboundMessageException) {
-            GuestSignInLink::query()->where('token_hash', hash('sha256', $token))->delete();
+            $this->links->discard($token);
             Log::warning('project-collaborator-invite.skipped', ['reason' => 'invalid_recipient']);
 
             return;
+        }
+
+        if ($result->accepted) {
+            $this->links->supersede($username, $token);
+        } else {
+            $this->links->discard($token);
         }
 
         Log::info('project-collaborator-invite.delivery', $result->toArray());
