@@ -152,6 +152,25 @@ final class DriveShareOwnerReachTest extends WgwDatabaseTestCase
         $this->acceptGuestInvite($inviteToken)->assertOk();
     }
 
+    public function test_an_expired_invitation_on_a_dormant_share_says_expired(): void
+    {
+        $member = $this->createBoxShare(['guest@example.com' => ['access' => 'view']]);
+        $grant = DriveShareGrant::query()
+            ->where('share_id', (string) $member['id'])
+            ->where('grantee_type', 'email')
+            ->firstOrFail();
+        $inviteToken = (string) $grant->displayedInviteToken();
+        $grant->invite_expires_at = now()->subMinute();
+        $grant->save();
+
+        $this->removeBobFromTeam();
+
+        // 409 promises the token works again later; an expired one never will, so 410 wins.
+        $this->acceptGuestInvite($inviteToken)
+            ->assertStatus(410)
+            ->assertJsonPath('code', 'invite_expired');
+    }
+
     public function test_a_dormant_share_works_again_when_the_owner_regains_access(): void
     {
         $share = $this->createBoxShare(['carol' => ['access' => 'view']]);
