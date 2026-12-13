@@ -7959,6 +7959,48 @@
                 },
                 "additionalProperties": false
             },
+            "DriveShareAcceptRequest": {
+                "type": "object",
+                "required": [
+                    "inviteToken"
+                ],
+                "properties": {
+                    "inviteToken": {
+                        "type": "string"
+                    }
+                },
+                "additionalProperties": false
+            },
+            "DriveShareAcceptResult": {
+                "type": "object",
+                "required": [
+                    "shareId",
+                    "accepted"
+                ],
+                "properties": {
+                    "shareId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "accepted": {
+                        "type": "boolean",
+                        "const": true
+                    }
+                },
+                "additionalProperties": false
+            },
+            "DriveShareAcceptDataResponse": {
+                "type": "object",
+                "required": [
+                    "data"
+                ],
+                "properties": {
+                    "data": {
+                        "$ref": "#/components/schemas/DriveShareAcceptResult"
+                    }
+                },
+                "additionalProperties": false
+            },
             "DriveSharedWithMeEntry": {
                 "type": "object",
                 "required": [
@@ -15273,6 +15315,94 @@
                     }
                 }
             },
+            "ProjectCollaborator": {
+                "type": "object",
+                "description": "A person from outside the organization who works on one Project (#2841). The app shows the external marker on this name.",
+                "properties": {
+                    "username": {
+                        "type": "string",
+                        "description": "The `gst-` or `fed-` username."
+                    },
+                    "displayName": {
+                        "type": "string"
+                    },
+                    "origin": {
+                        "type": "string",
+                        "enum": [
+                            "guest",
+                            "federated"
+                        ]
+                    },
+                    "addedBy": {
+                        "type": "string",
+                        "description": "The team admin who added them."
+                    },
+                    "addedAt": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "date-time"
+                    }
+                },
+                "required": [
+                    "username",
+                    "displayName",
+                    "origin",
+                    "addedBy",
+                    "addedAt"
+                ]
+            },
+            "ProjectCollaboratorList": {
+                "type": "object",
+                "properties": {
+                    "list": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ProjectCollaborator"
+                        }
+                    }
+                },
+                "required": [
+                    "list"
+                ]
+            },
+            "ProjectCollaboratorAddRequest": {
+                "type": "object",
+                "description": "Exactly one of `email` and `username`.",
+                "properties": {
+                    "email": {
+                        "type": "string",
+                        "format": "email",
+                        "description": "Invite a guest by address. A local account's address is refused (`local_user`)."
+                    },
+                    "displayName": {
+                        "type": "string",
+                        "maxLength": 64,
+                        "description": "Name for a guest created by this call. An existing guest keeps theirs."
+                    },
+                    "username": {
+                        "type": "string",
+                        "description": "An existing guest (`gst-`) or federated user (`fed-`)."
+                    }
+                }
+            },
+            "ProjectCollaboratorAdded": {
+                "type": "object",
+                "properties": {
+                    "collaborator": {
+                        "$ref": "#/components/schemas/ProjectCollaborator"
+                    },
+                    "invitationMailed": {
+                        "type": "boolean",
+                        "description": "True when a sign-in link mail will go out after the response. False for a username add and when this instance cannot send mail."
+                    }
+                },
+                "required": [
+                    "collaborator",
+                    "invitationMailed"
+                ]
+            },
             "GuestInvitationAcceptRequest": {
                 "type": "object",
                 "required": [
@@ -19604,6 +19734,42 @@
                     }
                 },
                 "x-wgw-access": "guest"
+            }
+        },
+        "/files/share-sessions/accept": {
+            "post": {
+                "tags": [
+                    "Files"
+                ],
+                "summary": "Accept invited guest share",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/DriveShareAcceptRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Invite accepted",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DriveShareAcceptDataResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "x-wgw-access": "user"
             }
         },
         "/files/shared-with-me": {
@@ -30117,6 +30283,167 @@
                     }
                 },
                 "x-wgw-access": "guest"
+            }
+        },
+        "/projects/{project}/collaborators": {
+            "get": {
+                "tags": [
+                    "Projects"
+                ],
+                "summary": "List the Project's collaborators from outside",
+                "description": "People from outside the organization (invited guests and federated users) who work on this Project only (#2841). Any member of the Project's Team may list them. 404 when the caller is not a member of the Team, an organization admin included.",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "x-wgw-access": "user",
+                "parameters": [
+                    {
+                        "name": "project",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-z]{26}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProjectCollaboratorList"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/JmapNotFound"
+                    }
+                }
+            },
+            "post": {
+                "tags": [
+                    "Projects"
+                ],
+                "summary": "Add a collaborator from outside",
+                "description": "A team admin of the Project's Team adds one outsider to this Project (#2841). Send `email` to invite a guest: the guest identity is found or created (#2840) and, when this instance can send mail, a sign-in link is mailed after the response (`invitationMailed`); the link is never returned. Or send `username` of an existing guest (`gst-`) or federated user (`fed-`). 409 `local_user` when the person has an account in this organization (add them to the Team instead), `already_member` for a member of the Team, `already_collaborator`, `blocked`, `archived`, or `default_project` (the default Project is the whole Team and takes no collaborators). 403 `team_admin_only` for a member who is not a team admin; 404 outside the Team or for an unknown username. 429 `throttled` after 30 invitation mails by one team admin in an hour.",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "x-wgw-access": "user",
+                "parameters": [
+                    {
+                        "name": "project",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-z]{26}$"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ProjectCollaboratorAddRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProjectCollaboratorAdded"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/JmapBadRequest"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/JmapForbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/JmapNotFound"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/JmapConflict"
+                    },
+                    "429": {
+                        "description": "Too many invitation mails (`throttled`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/projects/{project}/collaborators/{username}": {
+            "delete": {
+                "tags": [
+                    "Projects"
+                ],
+                "summary": "Remove a collaborator from outside",
+                "description": "A team admin of the Project's Team removes the outsider's grant (#2841). Live surfaces drop the person's peers at once or at their next round. 404 for someone who is no collaborator of this Project, or outside the Team; 403 `team_admin_only` for a member who is not a team admin.",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "x-wgw-access": "user",
+                "parameters": [
+                    {
+                        "name": "project",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-z]{26}$"
+                        }
+                    },
+                    {
+                        "name": "username",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/OkResponse"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/JmapForbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/JmapNotFound"
+                    }
+                }
             }
         },
         "/auth/guest-invitations/accept": {

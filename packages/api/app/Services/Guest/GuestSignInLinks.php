@@ -11,7 +11,9 @@ use App\Models\User;
 use App\Services\Auth\AuthTokenService;
 use App\Services\Identity\EmailAddress;
 use App\Services\MailDelivery\InvalidOutboundMessageException;
+use App\Services\MailDelivery\MailDeliveryConfig;
 use App\Services\MailDelivery\MailDeliveryService;
+use App\Services\MailDelivery\OutboundMessage;
 use App\Support\PublicAppUrl;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -63,18 +65,11 @@ final class GuestSignInLinks
      */
     public function issue(string $username): string
     {
-        $token = bin2hex(random_bytes(32));
-        DB::connection('wgw')->transaction(function () use ($username, $token): void {
+        return DB::connection('wgw')->transaction(function () use ($username): string {
             GuestSignInLink::query()->where('username', $username)->delete();
-            GuestSignInLink::query()->create([
-                'token_hash' => hash('sha256', $token),
-                'username' => $username,
-                'created_at' => Carbon::now(),
-                'expires_at' => Carbon::now()->addSeconds(self::TTL_SECONDS),
-            ]);
-        });
 
-        return $token;
+            return $this->insertLink($username)[0];
+        });
     }
 
     /**
@@ -133,17 +128,67 @@ final class GuestSignInLinks
             return;
         }
 
-        $token = $this->issue($identity->username);
-        try {
-            $result = $this->mailDelivery->send($this->mail->message($config->effectiveFrom(), $identity->email_normalized, $token), $config);
-        } catch (InvalidOutboundMessageException) {
-            GuestSignInLink::query()->where('token_hash', hash('sha256', $token))->delete();
-            $this->logSkipped('invalid_recipient');
+        $from = $config->effectiveFrom();
+        $to = $identity->email_normalized;
+        $this->mailNewLink(
+            $identity->username,
+            $config,
+            fn (string $token): OutboundMessage => $this->mail->message($from, $to, $token),
+            'guest-sign-in',
+        );
+    }
 
-            return;
+    /**
+     * Mails a fresh link and returns whether the mail was accepted. The guest's earlier links stay
+     * valid until then: an accepted mail replaces them (as {@see issue()} does), while a refused
+     * recipient or a failed transport removes only the new link, so a guest who still holds a
+     * working link keeps it. Logs `{event}.delivery`, or `{event}.skipped` for a bad recipient.
+     *
+     * @param  \Closure(string): OutboundMessage  $message  builds the mail around the token
+     */
+    public function mailNewLink(string $username, MailDeliveryConfig $config, \Closure $message, string $event): bool
+    {
+        [$token, $hash] = $this->insertLink($username);
+        try {
+            $result = $this->mailDelivery->send($message($token), $config);
+        } catch (InvalidOutboundMessageException) {
+            GuestSignInLink::query()->where('token_hash', $hash)->delete();
+            Log::warning($event.'.skipped', ['reason' => 'invalid_recipient']);
+
+            return false;
         }
 
-        Log::info('guest-sign-in.delivery', $result->toArray());
+        Log::info($event.'.delivery', $result->toArray());
+        if (! $result->accepted) {
+            GuestSignInLink::query()->where('token_hash', $hash)->delete();
+
+            return false;
+        }
+        // Retire the earlier links only while this one is still there: when an overlapping accepted
+        // send already replaced it, that send's link is the survivor and must not be deleted.
+        DB::connection('wgw')->transaction(function () use ($username, $hash): void {
+            $rows = GuestSignInLink::query()->where('username', $username)->lockForUpdate()->pluck('token_hash');
+            if ($rows->contains($hash)) {
+                GuestSignInLink::query()->where('username', $username)->where('token_hash', '!=', $hash)->delete();
+            }
+        });
+
+        return true;
+    }
+
+    /** @return array{string, string} the token and its hash */
+    private function insertLink(string $username): array
+    {
+        $token = bin2hex(random_bytes(32));
+        $hash = hash('sha256', $token);
+        GuestSignInLink::query()->create([
+            'token_hash' => $hash,
+            'username' => $username,
+            'created_at' => Carbon::now(),
+            'expires_at' => Carbon::now()->addSeconds(self::TTL_SECONDS),
+        ]);
+
+        return [$token, $hash];
     }
 
     private function logSkipped(string $reason): void

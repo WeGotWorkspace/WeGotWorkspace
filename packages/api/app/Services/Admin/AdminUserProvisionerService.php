@@ -20,6 +20,7 @@ use App\Services\Identity\EmailAddress;
 use App\Services\Identity\PrincipalEmailGuard;
 use App\Services\Identity\ReservedUsername;
 use App\Services\Installer\InstallerSeeder;
+use App\Services\Projects\ProjectCollaborators;
 use App\Services\Settings\GroupDirectoryService;
 use App\Services\Teams\TeamMembershipReader;
 use App\Services\Teams\TeamRoles;
@@ -207,6 +208,7 @@ final class AdminUserProvisionerService
             }
 
             app(TeamRoles::class)->removeUser($username);
+            app(ProjectCollaborators::class)->removeUser($username);
             $this->driveShares->revokeAllUnderPath('/users/'.$username);
             $this->driveShares->revokeAllOwnedBy($username);
             $this->driveShares->removeGrantsToUser($username);
