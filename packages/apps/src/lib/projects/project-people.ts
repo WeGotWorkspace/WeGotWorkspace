@@ -27,7 +27,7 @@ export function isExternalPerson(person: Pick<ProjectPerson, "origin">): boolean
  * The invitee directory for an event in a Project calendar: the account's directory plus the
  * Project's people who have a calendar address and are not listed yet. A person added here
  * shares no Team with the viewer (`sharesTeam: false`): invitable, never offered for DMs or
- * shares. A guest has no address and cannot be an attendee, so they are left out.
+ * shares. An external one is tagged `projectCollaborator`, also when the directory lists them. A guest has no address and cannot be an attendee, so they are left out.
  */
 export function inviteesWithProjectPeople(
   invitees: readonly CalendarInvitee[],
@@ -35,14 +35,29 @@ export function inviteesWithProjectPeople(
 ): CalendarInvitee[] {
   const usernames = new Set(invitees.map((invitee) => invitee.username.toLowerCase()));
   const emails = new Set(invitees.map((invitee) => invitee.email.toLowerCase()));
+  const external = new Set(
+    people.filter(isExternalPerson).map((person) => person.username.toLowerCase()),
+  );
   const added: CalendarInvitee[] = [];
   for (const person of people) {
     const email = person.email?.trim() ?? "";
     const username = person.username.toLowerCase();
     if (email === "" || usernames.has(username) || emails.has(email.toLowerCase())) continue;
+    const collaborator = external.has(username);
     usernames.add(username);
     emails.add(email.toLowerCase());
-    added.push({ username: person.username, email, name: person.displayName, sharesTeam: false });
+    added.push({
+      username: person.username,
+      email,
+      name: person.displayName,
+      sharesTeam: false,
+      ...(collaborator ? { projectCollaborator: true } : {}),
+    });
   }
-  return added.length === 0 ? [...invitees] : [...invitees, ...added];
+  const listed = invitees.map((invitee) =>
+    external.has(invitee.username.toLowerCase())
+      ? { ...invitee, projectCollaborator: true }
+      : invitee,
+  );
+  return [...listed, ...added];
 }

@@ -22,7 +22,27 @@ describe("inviteesWithProjectPeople", () => {
   it("adds a collaborator with an address for a member, never for DMs or shares", () => {
     expect(inviteesWithProjectPeople(directory, people)).toEqual([
       ...directory,
+      {
+        username: "fed-ann",
+        email: "ann@partner.test",
+        name: "Ann",
+        sharesTeam: false,
+        projectCollaborator: true,
+      },
+    ]);
+  });
+
+  it("tags only external people, not Team members added for a collaborator", () => {
+    const tagged = inviteesWithProjectPeople([], people).filter((i) => i.projectCollaborator);
+    expect(tagged.map((invitee) => invitee.username)).toEqual(["fed-ann"]);
+  });
+
+  it("tags an external person the directory already lists", () => {
+    const listed: CalendarInvitee[] = [
       { username: "fed-ann", email: "ann@partner.test", name: "Ann", sharesTeam: false },
+    ];
+    expect(inviteesWithProjectPeople(listed, [people[2]])).toEqual([
+      { ...listed[0], projectCollaborator: true },
     ]);
   });
 

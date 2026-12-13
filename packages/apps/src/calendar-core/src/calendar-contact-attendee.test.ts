@@ -160,9 +160,16 @@ describe("calendar-contact-attendee", () => {
       username: "fed-anna",
       email: "anna@home.example",
       name: "Anna",
+      projectCollaborator: true,
+    });
+    const adminOutsider = teammateSearchRow({
+      username: "carl",
+      email: "carl@host",
+      name: "Carl",
       sharesTeam: false,
     });
     expect(inside.outsideTeam).toBeUndefined();
+    expect(adminOutsider.outsideTeam).toBeUndefined();
     expect(outside.outsideTeam).toBe(true);
   });
 
