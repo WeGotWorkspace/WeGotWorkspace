@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { chooseRowMenuItem } from "@/share-ui/share-row-menu.testing";
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createMockTeamMembersOperations } from "@/lib/api/mock/team-members";
@@ -82,7 +83,7 @@ describe("Settings Teams pane for a team admin (#2278)", () => {
     const operations = renderPane();
     const dialog = await openDialog();
 
-    fireEvent.click(within(dialog).getByRole("button", { name: "Remove Katherine Johnson" }));
+    await chooseRowMenuItem("Katherine Johnson", "Remove Katherine Johnson");
     const confirm = await screen.findByRole("alertdialog", {
       name: "Remove Katherine Johnson from Editorial Team?",
     });
@@ -96,9 +97,9 @@ describe("Settings Teams pane for a team admin (#2278)", () => {
 
   it("drops the Team from the list when the user leaves it", async () => {
     renderPane();
-    const dialog = await openDialog();
+    await openDialog();
 
-    fireEvent.click(within(dialog).getByRole("button", { name: "Remove Demo User" }));
+    await chooseRowMenuItem("Demo User", "Remove Demo User");
     const confirm = await screen.findByRole("alertdialog", { name: "Leave Editorial Team?" });
     fireEvent.click(within(confirm).getByRole("button", { name: "Leave" }));
 
@@ -138,7 +139,7 @@ describe("Settings Teams pane for a team admin (#2278)", () => {
     );
     const dialog = await openDialog();
 
-    fireEvent.click(within(dialog).getByRole("button", { name: "Remove Grace Hopper" }));
+    await chooseRowMenuItem("Grace Hopper", "Remove Grace Hopper");
     fireEvent.click(
       within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Remove" }),
     );

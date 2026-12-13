@@ -1,8 +1,7 @@
 import type { ReactNode } from "react";
-import { Trash2 } from "lucide-react";
-import { IconButton } from "@/button/src/icon-button";
 import { CardRow } from "@/card/src/card-row";
 import { shareLabels } from "@/share-ui/share-labels";
+import { ShareRowMenu, type ShareRowAction } from "@/share-ui/share-row-menu";
 
 export type ShareAccessRowProps = {
   mark?: ReactNode;
@@ -20,6 +19,10 @@ export type ShareAccessRowProps = {
   removeTitle?: string;
   /** Show a disabled remove control (inherited Drive rows). */
   showRemove?: boolean;
+  /** Row actions before Remove in the ⋮ menu (e.g. send an invitation again). */
+  actions?: readonly ShareRowAction[];
+  /** Who the row is about, for the ⋮ menu's name; defaults to the title. */
+  menuName?: string;
 };
 
 export function ShareAccessRow({
@@ -35,9 +38,17 @@ export function ShareAccessRow({
   removeDisabled = false,
   removeTitle,
   showRemove,
+  actions = [],
+  menuName,
 }: ShareAccessRowProps) {
   const canRemove = Boolean(onRemove) && !removeDisabled;
   const renderRemove = showRemove ?? Boolean(onRemove);
+  const menuActions: ShareRowAction[] = [
+    ...actions,
+    ...(renderRemove
+      ? [{ label: removeLabel, onSelect: () => onRemove?.(), disabled: !canRemove, danger: true }]
+      : []),
+  ];
 
   return (
     <CardRow
@@ -49,16 +60,11 @@ export function ShareAccessRow({
       fill={fill}
     >
       {trailing}
-      {renderRemove ? (
-        <IconButton
-          label={removeLabel}
-          icon={<Trash2 className="size-3.5" aria-hidden />}
-          size="sm"
-          variant="outline"
-          className="share-access-row__remove"
-          disabled={!canRemove}
-          title={removeTitle}
-          onClick={canRemove ? onRemove : undefined}
+      {menuActions.length > 0 ? (
+        <ShareRowMenu
+          label={shareLabels.moreOptions(menuName ?? title ?? removeLabel)}
+          actions={menuActions}
+          disabledHint={removeTitle}
         />
       ) : null}
     </CardRow>

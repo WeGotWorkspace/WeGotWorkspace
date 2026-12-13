@@ -94,6 +94,7 @@ export function SharePrincipalRow({
         />
       }
       trailing={trailing}
+      menuName={displayName}
       showRemove={showRemove}
       removeDisabled={!canRemove}
       removeTitle={inherited ? (editHint ?? inheritedRemoveHint) : canRemove ? undefined : editHint}

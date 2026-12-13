@@ -20,6 +20,7 @@ import {
 } from "@/share-ui/share-principal-search-dropdown";
 import { SHARE_UI_PERMISSIONS, type ShareUIPermission } from "@/lib/sharing/share-access-map";
 import { formatSharePathLabel, noTeamYetCopy, shareLabels } from "@/share-ui/share-labels";
+import { externalUsernames } from "@/share-ui/share-path-utils";
 import { SharePrincipalRow } from "@/share-ui/share-principal-row";
 import type { ShareMutations } from "@/share-ui/use-share-mutations";
 
@@ -45,10 +46,13 @@ export function ShareTeamSection({
     () => atPath.effectiveGrants.filter((grant) => grant.principalType === "group"),
     [atPath.effectiveGrants],
   );
-  const directMemberAccess = useMemo(
-    () => atPath.memberAccess.filter((member) => member.viaGroup === null),
-    [atPath.memberAccess],
-  );
+  // People from outside have their own section (#2840); the Team list leaves them out.
+  const directMemberAccess = useMemo(() => {
+    const external = externalUsernames(atPath);
+    return atPath.memberAccess.filter(
+      (member) => member.viaGroup === null && !external.has(member.username),
+    );
+  }, [atPath]);
   const [query, setQuery] = useState("");
   const addFieldId = useId();
   const [results, setResults] = useState<DriveSharePrincipalEntry[]>([]);

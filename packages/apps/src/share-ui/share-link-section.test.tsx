@@ -5,6 +5,7 @@ import type { DriveShareAtPath } from "@wgw/openapi-types/drive-types";
 import { mockDriveShareAtPath } from "@/lib/api/mock/drive-share-fixtures";
 import { SHARE_PASSWORD_MASK, ShareLinkSection } from "@/share-ui/share-link-section";
 import { shareLabels } from "@/share-ui/share-labels";
+import { chooseRowMenuItem, rowMenuItem } from "@/share-ui/share-row-menu.testing";
 import type { ShareMutations } from "@/share-ui/use-share-mutations";
 import { TooltipProvider } from "@/ui/tooltip";
 
@@ -72,12 +73,16 @@ describe("ShareLinkSection password show-once", () => {
     cleanup();
   });
 
-  it("shows an inert mask when password is set but not freshly revealed", () => {
+  it("shows an inert mask when password is set but not freshly revealed", async () => {
     renderLinkSection(atPathWithPassword(true));
 
     expect(passwordInput().value).toBe(SHARE_PASSWORD_MASK);
     expect(passwordInput().getAttribute("aria-description")).toBe(shareLabels.passwordHiddenLabel);
-    expect(screen.queryByRole("button", { name: shareLabels.copyPassword })).toBeNull();
+    expect(
+      (await rowMenuItem(shareLabels.passwordLabel, shareLabels.copyPassword)).getAttribute(
+        "aria-disabled",
+      ),
+    ).toBe("true");
   });
 
   it("reveals plaintext after enabling protection and shows copy", async () => {
@@ -91,7 +96,11 @@ describe("ShareLinkSection password show-once", () => {
 
     expect(updatePublicPassword).toHaveBeenCalled();
     expect(passwordInput().value).toBe("river-maple-42");
-    expect(screen.getByRole("button", { name: shareLabels.copyPassword })).toBeTruthy();
+    expect(
+      (await rowMenuItem(shareLabels.passwordLabel, shareLabels.copyPassword)).getAttribute(
+        "aria-disabled",
+      ),
+    ).toBeNull();
   });
 
   it("does not restore plaintext after remount — shows mask again", async () => {
@@ -112,7 +121,11 @@ describe("ShareLinkSection password show-once", () => {
 
     expect(passwordInput().value).toBe(SHARE_PASSWORD_MASK);
     expect(passwordInput().value).not.toBe("river-maple-42");
-    expect(screen.queryByRole("button", { name: shareLabels.copyPassword })).toBeNull();
+    expect(
+      (await rowMenuItem(shareLabels.passwordLabel, shareLabels.copyPassword)).getAttribute(
+        "aria-disabled",
+      ),
+    ).toBe("true");
   });
 
   it("reveals a new password after regenerate confirm", async () => {
@@ -121,16 +134,18 @@ describe("ShareLinkSection password show-once", () => {
 
     expect(passwordInput().value).toBe(SHARE_PASSWORD_MASK);
 
-    await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: shareLabels.regeneratePassword }));
-    });
+    await chooseRowMenuItem(shareLabels.passwordLabel, shareLabels.regeneratePassword);
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: shareLabels.confirmContinue }));
     });
 
     expect(regeneratePublicPassword).toHaveBeenCalledTimes(1);
     expect(passwordInput().value).toBe("cloud-sage-918");
-    expect(screen.getByRole("button", { name: shareLabels.copyPassword })).toBeTruthy();
+    expect(
+      (await rowMenuItem(shareLabels.passwordLabel, shareLabels.copyPassword)).getAttribute(
+        "aria-disabled",
+      ),
+    ).toBeNull();
   });
 });
 

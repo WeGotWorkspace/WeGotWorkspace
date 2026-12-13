@@ -4,6 +4,7 @@ import { cn } from "@/lib/utils";
 import { workspaceLabels } from "@/lib/workspace/workspace-labels";
 import type { DriveShareOperations } from "@/lib/files/drive-types";
 import { NOTES_SHARE_UI_PERMISSIONS, SHARE_UI_PERMISSIONS } from "@/lib/sharing/share-access-map";
+import { ShareGuestSection } from "@/share-ui/share-guest-section";
 import { ShareLinkSection } from "@/share-ui/share-link-section";
 import { shareLabels } from "@/share-ui/share-labels";
 import { ShareTeamSection } from "@/share-ui/share-team-section";
@@ -86,6 +87,9 @@ export function ShareDialog({
               disabled={!canManage}
               permissions={permissions}
             />
+            {isNotesMode ? null : (
+              <ShareGuestSection atPath={data} mutations={mutations} disabled={!canManage} />
+            )}
             {isNotesMode ? null : (
               <ShareLinkSection
                 atPath={data}

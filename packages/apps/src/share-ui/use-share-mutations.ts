@@ -2,6 +2,7 @@ import { useCallback, useState } from "react";
 import type {
   DriveShareAccess,
   DriveShareAtPath,
+  DriveShareInvite,
   DriveSharePrincipalEntry,
 } from "@wgw/openapi-types/drive-types";
 import { useAppToast } from "@/hooks/use-app-toast";
@@ -175,22 +176,43 @@ export function useShareMutations({ path, operations, atPath, refetch }: UseShar
     [operations, runMutation],
   );
 
+  /**
+   * Invite someone from outside by email (#2840). Returns the invitation, so the
+   * dialog can show its accept link when this instance could not send the mail.
+   */
   const inviteGuest = useCallback(
-    async (email: string, permission: ShareUIPermission) => {
-      if (!atPath) return;
-      const memberShare = findDirectMemberShare(atPath);
-      if (!memberShare) {
-        showError(shareLabels.mutationError, { description: "No member share on this path." });
-        return;
-      }
+    async (email: string, permission: ShareUIPermission): Promise<DriveShareInvite | null> => {
+      if (!atPath) return null;
+      let invite: DriveShareInvite | null = null;
       await runMutation(`invite-create-${email}`, async () => {
-        await operations.createInvite(memberShare.id, {
+        let memberShare = findDirectMemberShare(atPath);
+        if (!memberShare) {
+          memberShare = await operations.createShare({
+            path,
+            kind: "member",
+            defaultAccess: "view",
+          });
+        }
+        invite = await operations.createInvite(memberShare.id, {
           email,
           access: uiPermissionToAccess(permission),
         });
       });
+      return invite;
     },
-    [atPath, operations, runMutation, showError],
+    [atPath, operations, path, runMutation],
+  );
+
+  /** Send a pending invitation again; the previous link stops working. */
+  const resendGuestInvite = useCallback(
+    async (shareId: string, inviteId: string): Promise<DriveShareInvite | null> => {
+      let invite: DriveShareInvite | null = null;
+      await runMutation(`invite-resend-${inviteId}`, async () => {
+        invite = await operations.resendInvite(shareId, inviteId);
+      });
+      return invite;
+    },
+    [operations, runMutation],
   );
 
   const addTeamGrant = useCallback(
@@ -245,6 +267,7 @@ export function useShareMutations({ path, operations, atPath, refetch }: UseShar
     updateGrantAccess,
     removeGuestInvite,
     inviteGuest,
+    resendGuestInvite,
     addTeamGrant,
     searchPrincipals,
     copyPublicLink,
