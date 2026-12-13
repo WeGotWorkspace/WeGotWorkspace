@@ -119,7 +119,7 @@ final class AvailabilityWeekCache
 
     private function key(string $owner, int $weekStart, string $fingerprint): string
     {
-        return 'availability:'.hash('sha256', $owner).':'.$weekStart.':'.$fingerprint;
+        return 'availability:v2:'.hash('sha256', $owner).':'.$weekStart.':'.$fingerprint;
     }
 
     private function appKeyId(): string

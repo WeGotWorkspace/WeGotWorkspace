@@ -11001,7 +11001,7 @@ export interface paths {
         };
         /**
          * Turn on my public availability link
-         * @description Creates the link, or returns the existing one unchanged (200). Never replaces a live token; use PUT for that. Independent of the Team switch.
+         * @description Creates the link, or returns the existing one unchanged (200). Never replaces a live token; use PUT for that. 409 while the caller does not share their availability (the Team switch is off); turning that switch off removes the link.
          */
         post: {
             parameters: {
@@ -11032,6 +11032,7 @@ export interface paths {
                 };
                 400: components["responses"]["JmapBadRequest"];
                 403: components["responses"]["JmapForbidden"];
+                409: components["responses"]["JmapConflict"];
             };
         };
         /**
@@ -11060,7 +11061,48 @@ export interface paths {
         };
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Choose Busy only or follow my detail choices
+         * @description Sets followDetails. False (the default) shows only busy start and end; true follows the owner's per-calendar detail choices, as Teammates see them. Keeps the token. 409 while the link is off; 422 when followDetails is not a boolean.
+         */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        followDetails: boolean;
+                    };
+                };
+            };
+            responses: {
+                /** @description The link */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CalendarAvailabilityPublicLink"];
+                    };
+                };
+                400: components["responses"]["JmapBadRequest"];
+                403: components["responses"]["JmapForbidden"];
+                409: components["responses"]["JmapConflict"];
+                /** @description followDetails is not a boolean */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
         trace?: never;
     };
     "/calendars/availability/feeds/{token}": {
@@ -18128,9 +18170,11 @@ export interface components {
             currentPassword: string;
             code: string;
         };
-        /** @description The caller's public availability link (#2405). `enabled: false` carries no URLs. The link shows only busy start and end. */
+        /** @description The caller's public availability link (#2405). `enabled: false` carries no URLs. With `followDetails: false` (Busy only, the default) the link shows only busy start and end; with `true` it follows the owner's per-calendar detail choices, as Teammates see them. The link exists only while the owner shares their availability. */
         CalendarAvailabilityPublicLink: {
             enabled: boolean;
+            /** @description False: Busy only. True: calendars set to Title and location show title and location. Present when enabled. */
+            followDetails?: boolean;
             /** @description Public feed URL, secret token included. Anyone holding it can read the person's busy times. */
             httpsUrl?: string;
             /** @description The same URL with the webcal scheme, for Apple, Google and Outlook subscribe flows. */
