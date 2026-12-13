@@ -201,6 +201,51 @@
       "addedAt"
     ]
   },
+  "ProjectPerson": {
+    "type": "object",
+    "properties": {
+      "username": {
+        "type": "string"
+      },
+      "displayName": {
+        "type": "string"
+      },
+      "email": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "origin": {
+        "type": "string",
+        "enum": [
+          "local",
+          "guest",
+          "federated"
+        ]
+      }
+    },
+    "required": [
+      "username",
+      "displayName",
+      "email",
+      "origin"
+    ]
+  },
+  "ProjectPeopleList": {
+    "type": "object",
+    "properties": {
+      "list": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/ProjectPerson"
+        }
+      }
+    },
+    "required": [
+      "list"
+    ]
+  },
   "ProjectCollaboratorList": {
     "type": "object",
     "properties": {

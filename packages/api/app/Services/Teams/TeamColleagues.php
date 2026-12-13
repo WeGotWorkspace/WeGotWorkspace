@@ -6,7 +6,11 @@ namespace App\Services\Teams;
 
 use App\Exceptions\ApiHttpException;
 use App\Services\Admin\AdminConstants;
+use App\Models\Project;
+use App\Models\ProjectCollaborator;
+use App\Models\ProjectResource;
 use App\Services\Auth\AdminRoleResolver;
+use App\Services\Projects\ProjectKind;
 use Closure;
 
 /**
@@ -28,6 +32,9 @@ use Closure;
  * | `principals/groups/`, `group-member-set`, `principals/{user}`   | `isColleague` / own Teams (admins: all)                                                  |
  * | iTIP: JMAP → iMIP; DAV → same result as an external address     | `isColleague`                                                                            |
  * | VFREEBUSY, availability, #1614                                  | `sharesTeamIgnoringAdminRole`                                                            |
+ * | Pickers inside a Project's items (#2841): assignees, mentions   | `projectAudienceForCalendar` / `projectAudience` (Team members + collaborators)          |
+ *
+ * Project collaborators (#2841) are in no Team, so every Team-wide row above leaves them out.
  *
  * No other variant exists. The set comes from one self-join on `groupmembers` and is memoised
  * for one request only (scoped binding, cleared in place when a request starts); nothing is
@@ -43,6 +50,12 @@ final class TeamColleagues
 
     /** @var array<string, bool> */
     private array $admins = [];
+
+    /** @var array<string, ProjectAudience> */
+    private array $projectAudiences = [];
+
+    /** @var array<int, ProjectAudience> */
+    private array $calendarAudiences = [];
 
     /**
      * @param  Closure(): AdminRoleResolver  $adminRoles  a fresh resolver per lookup, so its own cache never outlives a request
@@ -152,6 +165,48 @@ final class TeamColleagues
         $this->teamMates = [];
         $this->teamSlugs = [];
         $this->admins = [];
+        $this->projectAudiences = [];
+        $this->calendarAudiences = [];
+    }
+
+    /**
+     * The people inside a live Project: its Team's members and its collaborators. An unknown or
+     * archived Project gets {@see ProjectAudience::none()}.
+     */
+    public function projectAudience(string $projectId): ProjectAudience
+    {
+        $projectId = strtolower(trim($projectId));
+        if (isset($this->projectAudiences[$projectId])) {
+            return $this->projectAudiences[$projectId];
+        }
+        $project = Project::query()->whereKey($projectId)->whereNull('archived_at')->first(['id', 'group_slug']);
+
+        return $this->projectAudiences[$projectId] = $project === null
+            ? ProjectAudience::none()
+            : ProjectAudience::of(
+                $projectId,
+                $this->membership->memberUsernamesOf((string) $project->group_slug),
+                array_values(array_map('strval', ProjectCollaborator::query()->where('project_id', $projectId)->orderBy('username')->pluck('username')->all())),
+            );
+    }
+
+    /**
+     * The Project audience of a CalDAV-backed collection (calendar, task list, notebook,
+     * channel), or {@see ProjectAudience::none()} when no live Project bundles it.
+     */
+    public function projectAudienceForCalendar(int $calendarId): ProjectAudience
+    {
+        if (isset($this->calendarAudiences[$calendarId])) {
+            return $this->calendarAudiences[$calendarId];
+        }
+        $projectId = ProjectResource::query()
+            ->where('locator', (string) $calendarId)
+            ->whereIn('kind', array_map(static fn (ProjectKind $kind): string => $kind->value, ProjectKind::collections()))
+            ->value('project_id');
+
+        return $this->calendarAudiences[$calendarId] = is_string($projectId)
+            ? $this->projectAudience($projectId)
+            : ProjectAudience::none();
     }
 
     /**
