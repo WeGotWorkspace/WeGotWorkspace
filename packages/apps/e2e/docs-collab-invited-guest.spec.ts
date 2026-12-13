@@ -1,6 +1,7 @@
 // Docs collab for an invited guest (Epic #2840 chunk D): a person from outside, invited by
 // email with edit access, edits a Doc live next to its owner in a second browser. When the
-// owner removes the grant, the guest leaves the room and gets no further edits. The same
+// owner removes the grant, or revokes the whole share, the guest leaves the room and gets no
+// further edits. The same
 // guest edits a spreadsheet live in Sheets.
 import { expect, test, type Browser, type BrowserContext, type Page } from "./helpers/live-test";
 import { docsUrlForFile, myDriveDocSearchPath, seedDocAtPath } from "./helpers/docs-live";
@@ -87,103 +88,114 @@ async function typeAtEnd(page: Page, text: string): Promise<void> {
 test.describe("Docs collab for an invited guest (live app)", () => {
   test.describe.configure({ timeout: 180_000 });
 
-  test("an invited guest edits live next to the owner and leaves when the grant goes", async ({
-    browser,
-  }) => {
-    const fileName = `e2e-guest-${Date.now()}.md`;
-    const apiPath = `/${myDriveDocSearchPath(fileName)}`;
-    const owner = await openAsMember(browser, "admin");
-    let guest: Session | null = null;
+  for (const removal of ["grant", "share"] as const) {
+    test(`an invited guest edits live next to the owner and leaves when the ${removal} goes`, async ({
+      browser,
+    }) => {
+      const fileName = `e2e-guest-${Date.now()}.md`;
+      const apiPath = `/${myDriveDocSearchPath(fileName)}`;
+      const owner = await openAsMember(browser, "admin");
+      let guest: Session | null = null;
 
-    try {
-      await seedDocAtPath(apiPath, "# Guest\n\nStart\n");
-      const headers = { Authorization: `Bearer ${owner.accessToken}` };
-      const created = await owner.page.request.post(`${API}/api/v1/files/shares`, {
-        headers,
-        data: { path: apiPath, kind: "member", defaultAccess: "view" },
-      });
-      expect(created.ok(), await created.text()).toBeTruthy();
-      const shareId = ((await created.json()) as { data: { id: string } }).data.id;
+      try {
+        await seedDocAtPath(apiPath, "# Guest\n\nStart\n");
+        const headers = { Authorization: `Bearer ${owner.accessToken}` };
+        const created = await owner.page.request.post(`${API}/api/v1/files/shares`, {
+          headers,
+          data: { path: apiPath, kind: "member", defaultAccess: "view" },
+        });
+        expect(created.ok(), await created.text()).toBeTruthy();
+        const shareId = ((await created.json()) as { data: { id: string } }).data.id;
 
-      const invited = await inviteAndAccept(
-        owner,
-        shareId,
-        `guest-${Date.now()}@outside.example`,
-        "Gina Outside",
-      );
-      guest = await contextWithToken(browser, invited.accessToken);
+        const invited = await inviteAndAccept(
+          owner,
+          shareId,
+          `guest-${Date.now()}@outside.example`,
+          "Gina Outside",
+        );
+        guest = await contextWithToken(browser, invited.accessToken);
 
-      await owner.page.goto(docsUrlForFile(apiPath));
-      await guest.page.goto(docsUrlForFile(apiPath));
-      await expect(owner.page.locator(".ProseMirror")).toBeVisible({ timeout: 30_000 });
-      await expect(guest.page.locator(".ProseMirror")).toBeVisible({ timeout: 30_000 });
-      // The guest edits: the editor is writable, not a read-only view.
-      await expect(guest.page.locator(".ProseMirror")).toHaveAttribute("contenteditable", "true");
+        await owner.page.goto(docsUrlForFile(apiPath));
+        await guest.page.goto(docsUrlForFile(apiPath));
+        await expect(owner.page.locator(".ProseMirror")).toBeVisible({ timeout: 30_000 });
+        await expect(guest.page.locator(".ProseMirror")).toBeVisible({ timeout: 30_000 });
+        // The guest edits: the editor is writable, not a read-only view.
+        await expect(guest.page.locator(".ProseMirror")).toHaveAttribute("contenteditable", "true");
 
-      await typeAtEnd(guest.page, " guest typed");
-      await expect(owner.page.locator(".ProseMirror")).toContainText("guest typed", {
-        timeout: 20_000,
-      });
-      await typeAtEnd(owner.page, " owner typed");
-      await expect(guest.page.locator(".ProseMirror")).toContainText("owner typed", {
-        timeout: 20_000,
-      });
+        await typeAtEnd(guest.page, " guest typed");
+        await expect(owner.page.locator(".ProseMirror")).toContainText("guest typed", {
+          timeout: 20_000,
+        });
+        await typeAtEnd(owner.page, " owner typed");
+        await expect(guest.page.locator(".ProseMirror")).toContainText("owner typed", {
+          timeout: 20_000,
+        });
 
-      // The guest's edit reaches the stored file.
-      await expect
-        .poll(
-          async () => {
-            const content = await owner.page.request.get(
-              `${API}/api/v1/files/content?path=${encodeURIComponent(apiPath)}`,
-              { headers },
-            );
-            return content.ok() && (await content.text()).includes("guest typed");
-          },
-          { timeout: 30_000 },
-        )
-        .toBe(true);
+        // The guest's edit reaches the stored file.
+        await expect
+          .poll(
+            async () => {
+              const content = await owner.page.request.get(
+                `${API}/api/v1/files/content?path=${encodeURIComponent(apiPath)}`,
+                { headers },
+              );
+              return content.ok() && (await content.text()).includes("guest typed");
+            },
+            { timeout: 30_000 },
+          )
+          .toBe(true);
 
-      const share = await owner.page.request.get(`${API}/api/v1/files/shares/${shareId}`, {
-        headers,
-      });
-      const updatedAt = ((await share.json()) as { data: { updatedAt: string } }).data.updatedAt;
-      const removed = await owner.page.request.patch(`${API}/api/v1/files/shares/${shareId}`, {
-        headers,
-        data: { shareWith: { [invited.username]: null }, updatedAt },
-      });
-      expect(removed.ok(), await removed.text()).toBeTruthy();
+        if (removal === "grant") {
+          const share = await owner.page.request.get(`${API}/api/v1/files/shares/${shareId}`, {
+            headers,
+          });
+          const updatedAt = ((await share.json()) as { data: { updatedAt: string } }).data
+            .updatedAt;
+          const removed = await owner.page.request.patch(`${API}/api/v1/files/shares/${shareId}`, {
+            headers,
+            data: { shareWith: { [invited.username]: null }, updatedAt },
+          });
+          expect(removed.ok(), await removed.text()).toBeTruthy();
+        } else {
+          // The owner revokes the whole share, not only the guest's grant.
+          const revoked = await owner.page.request.delete(`${API}/api/v1/files/shares/${shareId}`, {
+            headers,
+          });
+          expect(revoked.ok(), await revoked.text()).toBeTruthy();
+        }
 
-      // The guest's session ended with their last grant: their next request is refused.
-      await expect
-        .poll(
-          async () =>
-            (
-              await guest!.page.request.get(`${API}/api/v1/me`, {
-                headers: { Authorization: `Bearer ${invited.accessToken}` },
-              })
-            ).status(),
-          { timeout: 15_000 },
-        )
-        .toBe(401);
+        // The guest's session ended with their last grant: their next request is refused.
+        await expect
+          .poll(
+            async () =>
+              (
+                await guest!.page.request.get(`${API}/api/v1/me`, {
+                  headers: { Authorization: `Bearer ${invited.accessToken}` },
+                })
+              ).status(),
+            { timeout: 15_000 },
+          )
+          .toBe(401);
 
-      // Within one poll the owner's roster drops the guest and the data channel closes: a fresh
-      // edit of the owner stops reaching the guest's page, and stays stopped.
-      let marker = 0;
-      const ownerEditReachesGuest = async (): Promise<boolean> => {
-        marker += 1;
-        const text = ` m${marker}x`;
-        await typeAtEnd(owner.page, text);
-        await guest!.page.waitForTimeout(3_000);
-        return ((await guest!.page.locator("body").textContent()) ?? "").includes(text);
-      };
-      await expect.poll(ownerEditReachesGuest, { timeout: 20_000, intervals: [0] }).toBe(false);
-      expect(await ownerEditReachesGuest()).toBe(false);
-      expect(await ownerEditReachesGuest()).toBe(false);
-    } finally {
-      await owner.context.close();
-      await guest?.context.close();
-    }
-  });
+        // Within one poll the owner's roster drops the guest and the data channel closes: a fresh
+        // edit of the owner stops reaching the guest's page, and stays stopped.
+        let marker = 0;
+        const ownerEditReachesGuest = async (): Promise<boolean> => {
+          marker += 1;
+          const text = ` m${marker}x`;
+          await typeAtEnd(owner.page, text);
+          await guest!.page.waitForTimeout(3_000);
+          return ((await guest!.page.locator("body").textContent()) ?? "").includes(text);
+        };
+        await expect.poll(ownerEditReachesGuest, { timeout: 20_000, intervals: [0] }).toBe(false);
+        expect(await ownerEditReachesGuest()).toBe(false);
+        expect(await ownerEditReachesGuest()).toBe(false);
+      } finally {
+        await owner.context.close();
+        await guest?.context.close();
+      }
+    });
+  }
 
   test("an invited guest edits a spreadsheet live next to the owner", async ({ browser }) => {
     const apiPath = `/users/admin/e2e-guest-sheet-${Date.now()}.ycsv`;

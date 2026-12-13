@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { IndexeddbPersistence } from "y-indexeddb";
 import * as awarenessProtocol from "y-protocols/awareness";
 import * as Y from "yjs";
 import { docsCollabLabels } from "@/text-editor-core/docs-collab/docs-collab-labels";
@@ -7,10 +6,10 @@ import { getConnectivitySnapshot, isFetchNetworkError } from "@/lib/offline/core
 import { expectsServerContent, useDocsCollabContentGate } from "./use-docs-collab-content-gate";
 import { clearDocsCollabSyncState } from "./docs-collab-sync-registry";
 import {
-  migrateDocsCollabPathDatabaseToIdentity,
-  migrateDocsCollabPendingSaveFromLegacy,
-  resolveDocsCollabEditorDatabase,
-} from "@/lib/collab/docs-collab-persistence";
+  migrateCollabRoomCopy,
+  openCollabRoomPersistence,
+  resolveCollabRoomDatabase,
+} from "@/lib/collab/collab-room-persistence";
 import { isJoinGenerationCurrent, resetSessionRefsForTeardown } from "./docs-collab-join-lifecycle";
 import { leaveCollabRoom, rememberCollabRoomJoin } from "./docs-collab-joined-room";
 import { lingerDocsCollabMeshSession } from "./docs-collab-mesh-linger";
@@ -543,14 +542,14 @@ export function useDocsCollabJoin({
     const ydoc = new Y.Doc();
     refs.ydocRef.current = ydoc;
     shape.prepareDoc(ydoc);
-    const database = await resolveDocsCollabEditorDatabase(room, urls.nodeId);
+    const database = await resolveCollabRoomDatabase(room, urls.nodeId);
     if (!isJoinGenerationCurrent(generation, refs.joinGenerationRef)) {
       database.release();
       if (refs.ydocRef.current === ydoc) refs.ydocRef.current = null;
       ydoc.destroy();
       return;
     }
-    const persistence = new IndexeddbPersistence(database.name, ydoc);
+    const persistence = openCollabRoomPersistence(database.name, ydoc);
     refs.persistenceRef.current = persistence;
     rememberCollabRoomJoin(persistence, { room, urls }, database.release);
 
@@ -573,9 +572,7 @@ export function useDocsCollabJoin({
     await persistence.whenSynced;
     if (!isJoinGenerationCurrent(generation, refs.joinGenerationRef)) return;
 
-    // By id, the path-keyed copy moves over unless another tab still has it open.
-    if (database.nodeId) await migrateDocsCollabPathDatabaseToIdentity(room, persistence);
-    else await migrateDocsCollabPendingSaveFromLegacy(room, persistence);
+    await migrateCollabRoomCopy(room, database, persistence);
 
     loadedStateRef.current = {
       ydoc,

@@ -62,57 +62,93 @@ async function uploadPendingCollabRoom({
   // An open editor holds this lock for as long as it has the room.
   await withCrossTabLockIfFree(collabUploadLockName(databaseName), async () => {
     if (!(await collabDatabaseHasPendingSave(databaseName))) return;
-    const urls = await buildUrls();
-    const authToken = urls.authToken ?? (await wgwEnsureFreshAccessToken()) ?? undefined;
     const ydoc = new Y.Doc();
     const persistence = new IndexeddbPersistence(databaseName, ydoc);
     try {
       await persistence.whenSynced;
-      const snapshot = await fetchYjsSnapshot(urls.yjsUrl, authToken);
-      rememberSidecarEtag(room, snapshot.etag);
-      if (snapshot.externalWrite) return;
-      if (snapshot.update) Y.applyUpdate(ydoc, snapshot.update, SERVER_ORIGIN);
-
-      // A text-fields room (#2208) keeps its body in `plain-body`, not in the
-      // editor fragment: reading the fragment would save empty notes.
-      const textFields = urls.documentShape === TEXT_FIELDS_SHAPE || isTextFieldsDoc(ydoc);
-      // A registered shape (Sheets: YCSV) reads its own file text.
-      // Asked by path too: Sheets may not be loaded in this tab, and a spreadsheet read as
-      // editor text would save an empty file.
-      // A room from before the file had a shape (a `.csv` Docs edited) reads as editor text.
-      const shape = shapeHolding(
-        collabDocumentShapeById(urls.documentShape) ??
-          (await loadCollabShapeForPath(room)) ??
-          collabShapeOf(ydoc),
-        ydoc,
-      );
-      const read = () =>
-        textFields
-          ? readTextFields(ydoc).description
-          : shape
-            ? shape.read(ydoc)
-            : readContentFromYDoc(ydoc, format);
-      const saved = await persistCollabSave({
-        urls,
-        room,
-        ydoc,
-        markdown: read(),
-        authToken,
-        remergeAttempted: { current: false },
-        markdownAfterMerge: read,
-      }).catch(async (error: unknown) => {
-        if (!isArchivedRefusal(error)) throw error;
-        // Archive wins (#1535): the edit is not retried. The app is told.
-        urls.onPersistArchived?.();
-        return { status: "archived" as const };
-      });
-      if (saved.status === "skipped") return;
+      if (!(await saveCollabRoomDoc(ydoc, room, await buildUrls(), format))) return;
       await persistence.del(PENDING_SERVER_SAVE_KEY);
-      setCollabRoomPendingServerSave(room, false);
-      setDocsCollabSyncState(room, { pendingServerSave: false, failedSync: false });
     } finally {
       await persistence.destroy();
       ydoc.destroy();
     }
   });
+}
+
+/**
+ * Saves a room kept only in memory (an external account, #2840 chunk F) that was left within
+ * the save delay: its text is in `source` and nowhere else. The doc is copied first, since the
+ * editor destroys its own once the room is closed.
+ */
+export async function uploadMemoryCollabRoom(
+  source: Y.Doc,
+  room: string,
+  urls: DocsCollabUrls,
+  format: TextEditorContentFormat,
+): Promise<void> {
+  const ydoc = new Y.Doc();
+  Y.applyUpdate(ydoc, Y.encodeStateAsUpdate(source));
+  try {
+    await saveCollabRoomDoc(ydoc, room, urls, format);
+  } catch (error) {
+    console.warn("[docs-collab] background save failed", { room, error });
+  } finally {
+    ydoc.destroy();
+  }
+}
+
+/**
+ * Merges the server snapshot into `ydoc` and saves it with its entity tag, the same save the
+ * editor runs. False when nothing was saved (text changed outside the app, or a save the
+ * editor must settle): the room then stays marked unsaved.
+ */
+async function saveCollabRoomDoc(
+  ydoc: Y.Doc,
+  room: string,
+  urls: DocsCollabUrls,
+  format: TextEditorContentFormat,
+): Promise<boolean> {
+  const authToken = urls.authToken ?? (await wgwEnsureFreshAccessToken()) ?? undefined;
+  const snapshot = await fetchYjsSnapshot(urls.yjsUrl, authToken);
+  rememberSidecarEtag(room, snapshot.etag);
+  if (snapshot.externalWrite) return false;
+  if (snapshot.update) Y.applyUpdate(ydoc, snapshot.update, SERVER_ORIGIN);
+
+  // A text-fields room (#2208) keeps its body in `plain-body`, not in the
+  // editor fragment: reading the fragment would save empty notes.
+  const textFields = urls.documentShape === TEXT_FIELDS_SHAPE || isTextFieldsDoc(ydoc);
+  // A registered shape (Sheets: YCSV) reads its own file text.
+  // Asked by path too: Sheets may not be loaded in this tab, and a spreadsheet read as
+  // editor text would save an empty file.
+  // A room from before the file had a shape (a `.csv` Docs edited) reads as editor text.
+  const shape = shapeHolding(
+    collabDocumentShapeById(urls.documentShape) ??
+      (await loadCollabShapeForPath(room)) ??
+      collabShapeOf(ydoc),
+    ydoc,
+  );
+  const read = () =>
+    textFields
+      ? readTextFields(ydoc).description
+      : shape
+        ? shape.read(ydoc)
+        : readContentFromYDoc(ydoc, format);
+  const saved = await persistCollabSave({
+    urls,
+    room,
+    ydoc,
+    markdown: read(),
+    authToken,
+    remergeAttempted: { current: false },
+    markdownAfterMerge: read,
+  }).catch(async (error: unknown) => {
+    if (!isArchivedRefusal(error)) throw error;
+    // Archive wins (#1535): the edit is not retried. The app is told.
+    urls.onPersistArchived?.();
+    return { status: "archived" as const };
+  });
+  if (saved.status === "skipped") return false;
+  setCollabRoomPendingServerSave(room, false);
+  setDocsCollabSyncState(room, { pendingServerSave: false, failedSync: false });
+  return true;
 }

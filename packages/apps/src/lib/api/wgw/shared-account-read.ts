@@ -1,3 +1,4 @@
+import { settleAccountOrigin } from "@/lib/api/wgw/external-account";
 import { withCrossTabLock } from "@/lib/cross-tab/cross-tab-lock";
 import { crossTabTopic } from "@/lib/offline/core/cross-tab-topic";
 
@@ -312,7 +313,13 @@ export function createAccountReads(deps: {
     load: load("/settings/state"),
     identity: deps.identity,
   });
-  const me = createSharedAccountRead({ name: "me", load: load("/me"), identity: deps.identity });
+  const loadMe = load("/me");
+  // Every `/me` answer carries the account's origin (Epic #2840): the device-copy rules read it.
+  const me = createSharedAccountRead({
+    name: "me",
+    load: () => settleAccountOrigin(loadMe()),
+    identity: deps.identity,
+  });
   const projects = createSharedAccountRead({
     name: "projects",
     load: load("/projects"),
