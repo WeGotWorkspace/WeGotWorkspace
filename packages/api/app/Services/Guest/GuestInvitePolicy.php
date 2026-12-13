@@ -21,7 +21,7 @@ final class GuestInvitePolicy
     {
         $this->assertAccess($access);
         $segments = explode('/', ltrim($sharePath, '/'));
-        if (($segments[0] ?? '') === 'groups' && ! $this->roles->isTeamAdmin($caller, (string) ($segments[1] ?? ''))) {
+        if ($segments[0] === 'groups' && ! $this->roles->isTeamAdmin($caller, (string) ($segments[1] ?? ''))) {
             throw new ApiHttpException(403, 'Only a team admin can invite people from outside to a Team item.', 'team_admin_only');
         }
     }

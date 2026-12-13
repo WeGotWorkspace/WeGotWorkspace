@@ -21,15 +21,15 @@ final class GuestGrantLoss
      */
     public function guestsOnShare(string $shareId): array
     {
-        return DriveShareGrant::query()
+        $usernames = DriveShareGrant::query()
             ->where('share_id', $shareId)
             ->where('grantee_type', 'user')
             ->where('status', 'active')
             ->where('grantee_user', 'like', GuestUsername::PREFIX.'%')
             ->pluck('grantee_user')
-            ->map(static fn (mixed $username): string => (string) $username)
-            ->values()
             ->all();
+
+        return array_values(array_map(static fn (mixed $username): string => (string) $username, $usernames));
     }
 
     /** @param  list<string>  $usernames */

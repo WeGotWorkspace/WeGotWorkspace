@@ -93,7 +93,7 @@ final class GuestDocumentInvites
         $share = $this->ownedShare($caller, $shareId, lock: false);
         $now = Carbon::now();
 
-        return DriveShareGrant::query()
+        return array_values(DriveShareGrant::query()
             ->where('share_id', $share->id)
             ->where('grantee_type', 'email')
             ->where('status', 'pending')
@@ -106,8 +106,7 @@ final class GuestDocumentInvites
                 'expiresAt' => $grant->invite_expires_at?->toISOString(),
                 'expired' => $grant->invite_expires_at !== null && $grant->invite_expires_at->lessThanOrEqualTo($now),
             ])
-            ->values()
-            ->all();
+            ->all());
     }
 
     private function ownedShare(string $caller, string $shareId, bool $lock = true): DriveShare
@@ -179,7 +178,7 @@ final class GuestDocumentInvites
             return false;
         }
         $config = $this->mailDelivery->loadConfig();
-        $inviter = trim((string) (Principal::forUsername($caller)?->displayname ?? ''));
+        $inviter = trim((string) (Principal::forUsername($caller)->displayname ?? ''));
         $itemName = basename((string) $share->path);
         try {
             $result = $this->mailDelivery->send(
