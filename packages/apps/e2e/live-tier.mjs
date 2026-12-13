@@ -40,6 +40,7 @@ export const liveTierSpecs = [
   "docs-collab-access-revoked",
   "docs-collab-doorbell",
   "docs-collab-external-write",
+  "docs-collab-invited-guest",
   "docs-collab-push-heartbeat",
   "docs-collab-racing-open",
   "docs-collab-signaling-lane",

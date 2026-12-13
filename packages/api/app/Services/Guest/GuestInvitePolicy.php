@@ -26,7 +26,7 @@ final class GuestInvitePolicy
         }
     }
 
-    public function assertAccess(string $access): void
+    private function assertAccess(string $access): void
     {
         if ($access === DriveShareAccess::FULL) {
             throw new ApiHttpException(400, 'People from outside get view, comment or edit access, never full.', 'bad_request');
