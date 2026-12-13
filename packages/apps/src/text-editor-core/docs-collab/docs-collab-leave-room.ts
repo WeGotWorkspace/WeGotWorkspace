@@ -1,8 +1,7 @@
 import type { IndexeddbPersistence } from "y-indexeddb";
 import { getConnectivitySnapshot } from "@/lib/offline/core/browser-online";
 import { setCollabRoomPendingServerSave } from "@/lib/collab/docs-collab-pending-registry";
-import { saveCollabYDoc, uploadPendingCollabRooms } from "./docs-collab-pending-upload";
-import { wgwEnsureFreshAccessToken } from "@/lib/api/wgw/http";
+import { uploadMemoryCollabRoom, uploadPendingCollabRooms } from "./docs-collab-pending-upload";
 import type { DocsCollabUrls } from "./docs-collab-types";
 import { collabFormatForUrls } from "@/lib/collab/docs-collab-utils";
 import { PENDING_SERVER_SAVE_KEY } from "@/lib/collab/pending-server-save-key";
@@ -32,17 +31,24 @@ export async function closeCollabRoomStore(
   } = {},
 ): Promise<void> {
   // A room kept in memory (an external account, #2840 chunk F) has no store a background save
-  // could read back by name, and the editor's save timer is already cancelled: save from the
-  // room's own `Y.Doc` before it goes. Offline, the edit is dropped: no offline copy.
+  // could read back by name, so text left within the save delay is saved from the doc itself.
+  // Offline it is dropped: such an account keeps no copy on the device.
   if (isMemoryCollabPersistence(persistence)) {
-    try {
-      if (unsaved && upload && getConnectivitySnapshot())
-        await saveMemoryRoom(persistence, unsaved);
-    } catch (error) {
-      console.warn("[docs-collab] save on leaving a room failed", { room: unsaved?.room, error });
-    } finally {
-      await persistence.destroy().finally(afterClose);
-    }
+    const doc = persistence.doc;
+    const save =
+      unsaved && upload && getConnectivitySnapshot()
+        ? uploadMemoryCollabRoom(
+            doc,
+            unsaved.room,
+            { ...unsaved.urls, authToken: undefined },
+            collabFormatForUrls({
+              room: unsaved.room,
+              documentFormat: unsaved.urls.documentFormat,
+            }),
+          )
+        : null;
+    await persistence.destroy().finally(afterClose);
+    await save;
     return;
   }
   try {
@@ -66,18 +72,4 @@ export async function closeCollabRoomStore(
       format: collabFormatForUrls({ room, documentFormat: urls.documentFormat }),
     },
   ]);
-}
-
-async function saveMemoryRoom(
-  persistence: IndexeddbPersistence,
-  { room, urls }: CollabRoomLeftUnsaved,
-): Promise<void> {
-  const authToken = (await wgwEnsureFreshAccessToken()) ?? undefined;
-  await saveCollabYDoc({
-    room,
-    urls,
-    ydoc: persistence.doc,
-    format: collabFormatForUrls({ room, documentFormat: urls.documentFormat }),
-    authToken,
-  });
 }

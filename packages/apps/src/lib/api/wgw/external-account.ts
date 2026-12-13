@@ -71,3 +71,21 @@ export function isExternalAccount(): boolean {
     return false;
   }
 }
+
+/**
+ * Wraps a `GET /me` load: an answer stores the origin, and a failure settles it as unknown, so
+ * a missing origin then means a local account (an offline member keeps their copy).
+ */
+export async function settleAccountOrigin<
+  T extends { ok: boolean; json?: Record<string, unknown> },
+>(read: Promise<T>): Promise<T> {
+  try {
+    const answer = await read;
+    if (answer.ok) rememberAccountOrigin(answer.json?.origin);
+    else noteAccountOriginLookupFailed();
+    return answer;
+  } catch (error) {
+    noteAccountOriginLookupFailed();
+    throw error;
+  }
+}

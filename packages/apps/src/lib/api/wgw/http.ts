@@ -6,7 +6,6 @@ import { mocksInBuild } from "@/lib/api/create-workspace-source";
 import { withAuthRefreshLock } from "@/lib/api/wgw/auth-refresh-lock";
 import { decodeJwtExp, decodeJwtPayload } from "@/lib/api/wgw/jwt-exp";
 import { readLoggedOutMarker, setLoggedOutMarker } from "@/lib/api/wgw/logged-out-marker";
-import { noteAccountOriginLookupFailed } from "@/lib/api/wgw/external-account";
 import { appendRefreshFailure } from "@/lib/api/wgw/session-debug";
 import { isFetchNetworkError, readBrowserOnline } from "@/lib/offline/core/browser-online";
 import * as offlineWipe from "@/lib/offline/core/offline-wipe";
@@ -206,12 +205,7 @@ function noteRefreshFailure(): void {
 }
 
 export function clearWgwSession(reason: WgwSessionClearReason): void {
-  offlineWipe.onSessionCleared(
-    reason,
-    readBrowserOnline(),
-    refreshExpiresAt !== null,
-    wgwSignedInUsername(),
-  );
+  offlineWipe.onSessionCleared(reason, refreshExpiresAt !== null, wgwSignedInUsername());
   accessToken = null;
   sessionKind = null;
   accessExpiresAt = null;
@@ -857,14 +851,8 @@ export async function wgwFetchPrincipal(): Promise<WorkspaceSession> {
     return wgwGuestPrincipalFromAccessToken(accessToken);
   }
 
-  const meRead = await wgwMeRead.read().catch((error: unknown) => {
-    noteAccountOriginLookupFailed();
-    throw error;
-  });
-  if (!meRead.ok) {
-    noteAccountOriginLookupFailed();
-    throw new WgwRequestError(`GET /me failed (${meRead.status})`, meRead.status);
-  }
+  const meRead = await wgwMeRead.read();
+  if (!meRead.ok) throw new WgwRequestError(`GET /me failed (${meRead.status})`, meRead.status);
   // Keep identity consistent with Settings when available; /me is the fallback.
   const settingsRead = await wgwSettingsStateRead.read().catch(() => undefined);
   return workspaceSessionFromAccountReads(

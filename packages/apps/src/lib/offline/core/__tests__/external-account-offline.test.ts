@@ -8,6 +8,10 @@ import * as Y from "yjs";
 import {
   ACCOUNT_ORIGIN_KEY,
   isExternalAccount,
+  forgetAccountOrigin,
+  isAccountOriginPending,
+  noteAccountOriginLookupFailed,
+  settleAccountOrigin,
   rememberAccountOrigin,
 } from "@/lib/api/wgw/external-account";
 import {
@@ -56,6 +60,7 @@ function installMemberSession(): void {
 describe("external account keeps no offline copy", () => {
   beforeEach(async () => {
     localStorage.clear();
+    forgetAccountOrigin();
     resetWgwSessionStateForTests();
     resetOfflineDatabaseCache();
     for (const name of await indexedDbNames()) await Dexie.delete(name);
@@ -122,6 +127,30 @@ describe("external account keeps no offline copy", () => {
     ydoc.destroy();
   });
 
+  it("holds the origin as pending until /me answers or fails, online with a session only", async () => {
+    expect(isAccountOriginPending()).toBe(false);
+    installMemberSession();
+    expect(isAccountOriginPending()).toBe(true);
+
+    // Offline, a missing origin means a local account: an offline member keeps their copy.
+    const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    expect(isAccountOriginPending()).toBe(false);
+    online.mockRestore();
+
+    await settleAccountOrigin(Promise.resolve({ ok: true, json: { origin: "guest" } }));
+    expect(isAccountOriginPending()).toBe(false);
+    expect(isExternalAccount()).toBe(true);
+  });
+
+  it("settles a failed /me as a local account", async () => {
+    installMemberSession();
+    await settleAccountOrigin(Promise.resolve({ ok: false }));
+    expect(isAccountOriginPending()).toBe(false);
+    expect(isExternalAccount()).toBe(false);
+    await expect(settleAccountOrigin(Promise.reject(new Error("offline")))).rejects.toThrow();
+    noteAccountOriginLookupFailed();
+  });
+
   it("still stores a local account's collab room", async () => {
     rememberAccountOrigin("local");
     const ydoc = new Y.Doc();
@@ -133,25 +162,31 @@ describe("external account keeps no offline copy", () => {
     ydoc.destroy();
   });
 
-  it("wipes only the guest's copy on access loss for an external account", async () => {
+  it("on access loss wipes only the external account's own copies", async () => {
     installMemberSession();
     rememberAccountOrigin("local");
     const memberDb = await seedAccountDatabase("alice");
     const guestDb = await seedAccountDatabase("gst-abc");
+    localStorage.setItem("wgw.offline.docs.username", "gst-abc");
+    localStorage.setItem("wgw.offline.notes.username", "alice");
     await wipeExternalAccountCopies();
     expect(await indexedDbNames()).toContain(guestDb);
 
     rememberAccountOrigin("guest");
     await wipeExternalAccountCopies();
-    expect(await indexedDbNames()).toContain(memberDb);
-    expect(await indexedDbNames()).not.toContain(guestDb);
+    const left = await indexedDbNames();
+    expect(left).not.toContain(guestDb);
+    // Another account's copy on this browser is not the guest's to delete.
+    expect(left).toContain(memberDb);
+    expect(localStorage.getItem("wgw.offline.docs.username")).toBeNull();
+    expect(localStorage.getItem("wgw.offline.notes.username")).toBe("alice");
   });
 
-  it("wipes and forgets the origin when an external account's session is cleared", async () => {
+  it("wipes the guest's copies and forgets the origin when its session is cleared", async () => {
     installMemberSession();
     rememberAccountOrigin("guest");
-    const memberDb = await seedAccountDatabase("alice");
     const leftover = await seedAccountDatabase("gst-abc");
+    const memberDb = await seedAccountDatabase("alice");
 
     clearWgwSession("401_online");
 

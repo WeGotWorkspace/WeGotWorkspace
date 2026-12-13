@@ -174,22 +174,31 @@ test.describe("Invited guest keeps no offline copy (live app, cold browser)", ()
       ).toEqual([]);
       expect(stored.offlineKeys).toEqual([]);
 
-      // Access loss: plant what an older client could have left, then take the grant away. The
-      // session ends with the last grant, and the client wipes the device.
-      await guest.page.evaluate(async (username) => {
-        localStorage.setItem("wgw.offline.docs.username", username);
-        await new Promise<void>((resolve, reject) => {
-          const open = indexedDB.open(`wgw-offline-${username}`, 1);
-          open.onupgradeneeded = () => open.result.createObjectStore("meta");
-          open.onsuccess = () => {
-            open.result.close();
-            resolve();
-          };
-          open.onerror = () => reject(open.error);
-        });
-      }, guestBody.username);
-      expect((await storedForAccount(guest.page)).offlineKeys).toEqual([
+      // Access loss: plant what an older client could have left for the guest, and a member's
+      // copy on the same browser, then take the grant away. The session ends with the last
+      // grant, and the client wipes the guest's copies only.
+      const memberDb = "wgw-offline-someone-else";
+      await guest.page.evaluate(
+        async ({ username, member }) => {
+          localStorage.setItem("wgw.offline.docs.username", username);
+          localStorage.setItem("wgw.offline.notes.username", "someone-else");
+          for (const name of [`wgw-offline-${username}`, member]) {
+            await new Promise<void>((resolve, reject) => {
+              const open = indexedDB.open(name, 1);
+              open.onupgradeneeded = () => open.result.createObjectStore("meta");
+              open.onsuccess = () => {
+                open.result.close();
+                resolve();
+              };
+              open.onerror = () => reject(open.error);
+            });
+          }
+        },
+        { username: guestBody.username, member: memberDb },
+      );
+      expect((await storedForAccount(guest.page)).offlineKeys.sort()).toEqual([
         "wgw.offline.docs.username",
+        "wgw.offline.notes.username",
       ]);
 
       const share = await ownerRequest.request.get(`${API}/api/v1/files/shares/${shareId}`, {
@@ -204,7 +213,7 @@ test.describe("Invited guest keeps no offline copy (live app, cold browser)", ()
 
       await expect
         .poll(async () => storedForAccount(guest!.page), { timeout: 45_000 })
-        .toEqual({ databases: [], offlineKeys: [] });
+        .toEqual({ databases: [memberDb], offlineKeys: ["wgw.offline.notes.username"] });
       expect(
         await guest.page.evaluate(() => localStorage.getItem("wgw.api.account_origin")),
       ).toBeNull();
