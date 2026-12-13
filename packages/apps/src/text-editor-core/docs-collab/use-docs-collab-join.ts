@@ -6,13 +6,10 @@ import { getConnectivitySnapshot, isFetchNetworkError } from "@/lib/offline/core
 import { expectsServerContent, useDocsCollabContentGate } from "./use-docs-collab-content-gate";
 import { clearDocsCollabSyncState } from "./docs-collab-sync-registry";
 import {
-  migrateDocsCollabPathDatabaseToIdentity,
-  migrateDocsCollabPendingSaveFromLegacy,
-  resolveDocsCollabEditorDatabase,
-  type DocsCollabEditorDatabase,
-} from "@/lib/collab/docs-collab-persistence";
-import { openCollabRoomPersistence } from "@/lib/collab/collab-room-persistence";
-import { isExternalAccount } from "@/lib/api/wgw/external-account";
+  migrateCollabRoomCopy,
+  openCollabRoomPersistence,
+  resolveCollabRoomDatabase,
+} from "@/lib/collab/collab-room-persistence";
 import { isJoinGenerationCurrent, resetSessionRefsForTeardown } from "./docs-collab-join-lifecycle";
 import { leaveCollabRoom, rememberCollabRoomJoin } from "./docs-collab-joined-room";
 import { lingerDocsCollabMeshSession } from "./docs-collab-mesh-linger";
@@ -545,11 +542,7 @@ export function useDocsCollabJoin({
     const ydoc = new Y.Doc();
     refs.ydocRef.current = ydoc;
     shape.prepareDoc(ydoc);
-    // An external account keeps no copy on the device: its room lives in memory (#2840 chunk F).
-    const inMemory = isExternalAccount();
-    const database: DocsCollabEditorDatabase = inMemory
-      ? { name: `memory:${room}`, room, nodeId: urls.nodeId, release: () => undefined }
-      : await resolveDocsCollabEditorDatabase(room, urls.nodeId);
+    const database = await resolveCollabRoomDatabase(room, urls.nodeId);
     if (!isJoinGenerationCurrent(generation, refs.joinGenerationRef)) {
       database.release();
       if (refs.ydocRef.current === ydoc) refs.ydocRef.current = null;
@@ -579,11 +572,7 @@ export function useDocsCollabJoin({
     await persistence.whenSynced;
     if (!isJoinGenerationCurrent(generation, refs.joinGenerationRef)) return;
 
-    // By id, the path-keyed copy moves over unless another tab still has it open.
-    if (inMemory) {
-      // Nothing on the device to migrate from.
-    } else if (database.nodeId) await migrateDocsCollabPathDatabaseToIdentity(room, persistence);
-    else await migrateDocsCollabPendingSaveFromLegacy(room, persistence);
+    await migrateCollabRoomCopy(room, database, persistence);
 
     loadedStateRef.current = {
       ydoc,

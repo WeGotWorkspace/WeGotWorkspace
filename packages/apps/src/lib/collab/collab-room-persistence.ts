@@ -2,6 +2,12 @@ import { Observable } from "lib0/observable";
 import { IndexeddbPersistence } from "y-indexeddb";
 import type * as Y from "yjs";
 import { isExternalAccount } from "@/lib/api/wgw/external-account";
+import {
+  type DocsCollabEditorDatabase,
+  migrateDocsCollabPathDatabaseToIdentity,
+  migrateDocsCollabPendingSaveFromLegacy,
+  resolveDocsCollabEditorDatabase,
+} from "./docs-collab-persistence";
 
 /**
  * A collab room's store that lives in memory only, for an external account (Epic #2840 chunk F):
@@ -55,4 +61,30 @@ export function openCollabRoomPersistence(name: string, doc: Y.Doc): IndexeddbPe
 /** True for a store that never reached IndexedDB, so nothing can be read back from it by name. */
 export function isMemoryCollabPersistence(persistence: unknown): boolean {
   return persistence instanceof MemoryCollabPersistence;
+}
+
+/**
+ * The room's device database, or an in-memory stand-in for an external account, which keeps no
+ * copy on the device (#2840 chunk F).
+ */
+export async function resolveCollabRoomDatabase(
+  room: string,
+  nodeId?: string,
+): Promise<DocsCollabEditorDatabase> {
+  if (!isExternalAccount()) return resolveDocsCollabEditorDatabase(room, nodeId);
+  return { name: `memory:${room}`, room, nodeId, release: () => undefined };
+}
+
+/**
+ * Moves an older device copy into the room's store: by id, the path-keyed copy (unless another
+ * tab still has it open); by path, a legacy pending save. An in-memory room has nothing to move.
+ */
+export async function migrateCollabRoomCopy(
+  room: string,
+  database: DocsCollabEditorDatabase,
+  persistence: IndexeddbPersistence,
+): Promise<void> {
+  if (isMemoryCollabPersistence(persistence)) return;
+  if (database.nodeId) await migrateDocsCollabPathDatabaseToIdentity(room, persistence);
+  else await migrateDocsCollabPendingSaveFromLegacy(room, persistence);
 }

@@ -1,4 +1,5 @@
-import { appendLogoutStepFailure } from "@/lib/api/wgw/session-debug";
+import { forgetAccountOrigin, isExternalAccount } from "@/lib/api/wgw/external-account";
+import { appendLogoutStepFailure, appendSessionCleared } from "@/lib/api/wgw/session-debug";
 import { isCrossTabLockTimeout, withCrossTabLock } from "@/lib/offline/core/cross-tab-lock";
 import { forgetPushScopes } from "@/lib/notifications/push-scope";
 import { PUSH_SUBSCRIBE_LOCK } from "@/lib/api/wgw/push-subscribe-lock";
@@ -499,4 +500,16 @@ function offlineStorageKeys(): string[] {
     if (key?.startsWith(OFFLINE_STORAGE_PREFIX)) keys.push(key);
   }
   return keys;
+}
+
+/**
+ * The session was cleared: records it, and drops what an external account may hold on this
+ * device. An external account's session ends when its last grant goes (Epic #2840), so whatever
+ * it kept goes with it. Sign-out (`user_initiated`) wipes on its own path first.
+ */
+export function onSessionCleared(reason: string, online: boolean, hadRefreshExpiry: boolean): void {
+  appendSessionCleared(reason, online, hadRefreshExpiry);
+  if (reason !== "user_initiated" && isExternalAccount())
+    void wipeOfflineAccountData().catch(() => undefined);
+  forgetAccountOrigin();
 }
