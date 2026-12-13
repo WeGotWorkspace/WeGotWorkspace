@@ -12,6 +12,7 @@ use App\Services\Jmap\JmapCapabilities;
 use App\Services\Mcp\McpScopes;
 use App\Services\Tasks\InboxTaskListProvisioner;
 use App\Services\Teams\TeamColleagues;
+use App\Models\DriveShareGrant;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
@@ -116,6 +117,48 @@ final class ExternalUserGateTest extends WgwDatabaseTestCase
         $this->jmap($this->issueBearerTokenFor('bob'), [JmapCapabilities::CORE, JmapCapabilities::FILENODE], [
             ['FileNode/get', ['accountId' => 'bob', 'ids' => null], 'a'],
         ])->assertOk();
+    }
+
+    /**
+     * No personal root must not hide what is shared: a guest with one grant sees exactly that
+     * item through FileNode, and none of the owner's other files (Epic #2840; C, D and F rely on it).
+     */
+    public function test_row_2_a_guest_still_sees_exactly_what_is_shared(): void
+    {
+        $disk = Storage::disk('wgw_files');
+        $disk->put('users/bob/shared/plan.md', 'shared');
+        $disk->put('users/bob/shared/notes.md', 'shared too');
+        $disk->put('users/bob/private.md', 'private');
+        $this->asMember()->postJson('/api/v1/files/shares', [
+            'path' => '/users/bob/shared',
+            'kind' => 'member',
+            'defaultAccess' => 'view',
+            'shareWith' => ['alice' => ['access' => 'view']],
+        ])->assertOk();
+        // Before chunk C a grant cannot name a guest; accepting an invite turns a grant into
+        // exactly this user grant (GuestInvitationAccept), so hand alice's over to the guest.
+        $this->assertSame(1, DriveShareGrant::query()->where('grantee_user', 'alice')
+            ->update(['grantee_user' => $this->guest->username]));
+        $bobNodes = $this->jmap($this->issueBearerTokenFor('bob'), [JmapCapabilities::CORE, JmapCapabilities::FILENODE], [
+            ['FileNode/get', ['accountId' => 'bob', 'ids' => null], 'a'],
+        ])->assertOk()->json('methodResponses.0.1.list');
+
+        $calls = $this->jmap($this->guestToken, [JmapCapabilities::CORE, JmapCapabilities::FILENODE], [
+            ['FileNode/get', ['accountId' => $this->guest->username, 'ids' => null], 'a'],
+            ['FileNode/query', ['accountId' => $this->guest->username], 'b'],
+        ])->assertOk()->json('methodResponses');
+
+        $names = array_map(static fn (array $node): string => (string) $node['name'], $calls[0][1]['list']);
+        sort($names);
+        $this->assertSame(['notes.md', 'plan.md', 'shared'], $names);
+        $this->assertCount(3, $calls[1][1]['ids']);
+        $seen = array_column($calls[0][1]['list'], 'id');
+        foreach ($bobNodes as $node) {
+            if (! in_array($node['name'], ['shared', 'plan.md', 'notes.md'], true)) {
+                $this->assertNotContains($node['id'], $seen, (string) $node['name']);
+            }
+        }
+        $this->assertFalse($disk->directoryExists('users/'.$this->guest->username));
     }
 
     public function test_a_guest_owns_no_share_path_under_their_own_username(): void
