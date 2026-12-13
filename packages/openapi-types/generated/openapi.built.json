@@ -7813,11 +7813,14 @@
             },
             "DriveShareInvite": {
                 "type": "object",
+                "description": "An invitation to a person from outside (Epic #2840). The token goes out once: in the mail, or as `inviteLink` when this instance cannot send mail. It is never returned again; resend rotates it.",
                 "required": [
                     "id",
                     "email",
                     "access",
-                    "inviteToken"
+                    "expiresAt",
+                    "mailed",
+                    "inviteLink"
                 ],
                 "properties": {
                     "id": {
@@ -7831,8 +7834,23 @@
                     "access": {
                         "$ref": "#/components/schemas/DriveShareAccess"
                     },
-                    "inviteToken": {
-                        "type": "string"
+                    "expiresAt": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "date-time"
+                    },
+                    "mailed": {
+                        "type": "boolean",
+                        "description": "The invitation mail was handed to the mail transport."
+                    },
+                    "inviteLink": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "The accept link for the inviter to pass on; only when `mailed` is false."
                     }
                 },
                 "additionalProperties": false
@@ -15300,6 +15318,197 @@
                         "$ref": "#/components/schemas/ContactArchiveReport"
                     }
                 }
+            },
+            "ProjectCollaborator": {
+                "type": "object",
+                "description": "A person from outside the organization who works on one Project (#2841). The app shows the external marker on this name.",
+                "properties": {
+                    "username": {
+                        "type": "string",
+                        "description": "The `gst-` or `fed-` username."
+                    },
+                    "displayName": {
+                        "type": "string"
+                    },
+                    "origin": {
+                        "type": "string",
+                        "enum": [
+                            "guest",
+                            "federated"
+                        ]
+                    },
+                    "addedBy": {
+                        "type": "string",
+                        "description": "The team admin who added them."
+                    },
+                    "addedAt": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "date-time"
+                    }
+                },
+                "required": [
+                    "username",
+                    "displayName",
+                    "origin",
+                    "addedBy",
+                    "addedAt"
+                ]
+            },
+            "ProjectCollaboratorList": {
+                "type": "object",
+                "properties": {
+                    "list": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ProjectCollaborator"
+                        }
+                    }
+                },
+                "required": [
+                    "list"
+                ]
+            },
+            "ProjectCollaboratorAddRequest": {
+                "type": "object",
+                "description": "Exactly one of `email` and `username`.",
+                "properties": {
+                    "email": {
+                        "type": "string",
+                        "format": "email",
+                        "description": "Invite a guest by address. A local account's address is refused (`local_user`)."
+                    },
+                    "displayName": {
+                        "type": "string",
+                        "maxLength": 64,
+                        "description": "Name for a guest created by this call. An existing guest keeps theirs."
+                    },
+                    "username": {
+                        "type": "string",
+                        "description": "An existing guest (`gst-`) or federated user (`fed-`)."
+                    }
+                }
+            },
+            "ProjectCollaboratorAdded": {
+                "type": "object",
+                "properties": {
+                    "collaborator": {
+                        "$ref": "#/components/schemas/ProjectCollaborator"
+                    },
+                    "invitationMailed": {
+                        "type": "boolean",
+                        "description": "True when a sign-in link mail will go out after the response. False for a username add and when this instance cannot send mail."
+                    }
+                },
+                "required": [
+                    "collaborator",
+                    "invitationMailed"
+                ]
+            },
+            "GuestInvitationAcceptRequest": {
+                "type": "object",
+                "required": [
+                    "token"
+                ],
+                "properties": {
+                    "token": {
+                        "type": "string",
+                        "pattern": "^[a-f0-9]{64}$",
+                        "description": "The token from the invitation link fragment"
+                    },
+                    "displayName": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "maxLength": 64,
+                        "description": "The name others will see. Required when no guest exists yet for the invited address; ignored otherwise."
+                    }
+                },
+                "additionalProperties": false
+            },
+            "GuestInvitationAcceptResponse": {
+                "allOf": [
+                    {
+                        "$ref": "#/components/schemas/AuthTokenResponse"
+                    },
+                    {
+                        "type": "object",
+                        "required": [
+                            "share"
+                        ],
+                        "properties": {
+                            "share": {
+                                "type": "object",
+                                "required": [
+                                    "id",
+                                    "path"
+                                ],
+                                "properties": {
+                                    "id": {
+                                        "type": "string",
+                                        "format": "uuid"
+                                    },
+                                    "path": {
+                                        "type": "string"
+                                    }
+                                },
+                                "additionalProperties": false
+                            }
+                        }
+                    }
+                ]
+            },
+            "DriveSharePendingInvite": {
+                "type": "object",
+                "required": [
+                    "id",
+                    "email",
+                    "access",
+                    "expiresAt",
+                    "expired"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "email": {
+                        "type": "string",
+                        "format": "email"
+                    },
+                    "access": {
+                        "$ref": "#/components/schemas/DriveShareAccess"
+                    },
+                    "expiresAt": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "date-time"
+                    },
+                    "expired": {
+                        "type": "boolean"
+                    }
+                },
+                "additionalProperties": false
+            },
+            "DriveSharePendingInviteListResponse": {
+                "type": "object",
+                "required": [
+                    "data"
+                ],
+                "properties": {
+                    "data": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/DriveSharePendingInvite"
+                        }
+                    }
+                },
+                "additionalProperties": false
             }
         },
         "responses": {
@@ -17918,7 +18127,7 @@
                         "description": "Authentication required"
                     },
                     "403": {
-                        "description": "ownerPrincipal is not the authenticated user or a group calendar they can write, the room code is reserved by someone else, or the caller is a guest"
+                        "description": "ownerPrincipal is not the authenticated user or a group calendar they can write, the room code is reserved by someone else, or the caller is a guest. An invited external user (origin guest) never reserves for their own principal."
                     },
                     "422": {
                         "description": "expiresAt is not in the future"
@@ -18021,7 +18230,7 @@
                         "description": "Authentication required"
                     },
                     "403": {
-                        "description": "Not createdBy or an ownerPrincipal member, or the caller is a guest"
+                        "description": "Not createdBy or an ownerPrincipal member, or the caller is a guest. An invited external user (origin guest) is refused when the stored ownerPrincipal is their own."
                     },
                     "404": {
                         "description": "Not reserved"
@@ -18472,7 +18681,7 @@
                         }
                     },
                     "403": {
-                        "description": "Guest or non-member refused",
+                        "description": "Guest or non-member refused. An invited external user (origin guest) enters a meet room outside a chat channel only on a reservation for a Team or Project principal they may claim.",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -19864,11 +20073,68 @@
             }
         },
         "/files/shares/{shareId}/invites": {
+            "get": {
+                "tags": [
+                    "Files"
+                ],
+                "summary": "List pending invitations of a share",
+                "description": "Pending email invitations to people from outside (Epic #2840), expired ones included so they can be resent. Owner only.",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "shareId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Pending invitations",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DriveSharePendingInviteListResponse"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The caller holds a grant on this share but does not own it. Only the owner manages a share.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Unknown share, or one the caller neither owns nor holds a grant on.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "x-wgw-access": "user"
+            },
             "post": {
                 "tags": [
                     "Files"
                 ],
-                "summary": "Create guest invite for a share",
+                "summary": "Invite a person from outside to a share by email",
+                "description": "Invites by email with view, comment or edit access (Epic #2840); `full` is refused. A Team item needs a team admin of that Team; a personal item its owner. The invitation is mailed; when this instance cannot send mail, `inviteLink` carries the link to pass on. Inviting the same address again rotates the token and the expiry.",
                 "security": [
                     {
                         "bearerAuth": []
@@ -19911,8 +20177,18 @@
                             }
                         }
                     },
+                    "400": {
+                        "description": "Invalid email or access, `full` access, or a note path.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
                     "403": {
-                        "description": "The caller holds a grant on this share but does not own it. Only the owner manages a share.",
+                        "description": "The caller holds a grant on this share but does not own it, or (`team_admin_only`) the item belongs to a Team the caller is not a team admin of.",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -29953,6 +30229,445 @@
                     },
                     "404": {
                         "$ref": "#/components/responses/JmapNotFound"
+                    }
+                },
+                "x-wgw-access": "user"
+            }
+        },
+        "/auth/guest-sign-in-links": {
+            "post": {
+                "tags": [
+                    "Auth"
+                ],
+                "summary": "Request a sign-in link as an invited guest",
+                "description": "Invited external guests (Epic #2840) have no password. Always returns the same body when not throttled, whether or not the address belongs to a guest; only `guest_identities` is looked up, never local accounts. An active guest gets an email with a link that signs in once, within 15 minutes. Limited per client address and per email address (the address a guest last signed in from is exempt from the per-email limit).",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": [
+                                    "email"
+                                ],
+                                "properties": {
+                                    "email": {
+                                        "type": "string",
+                                        "maxLength": 320,
+                                        "description": "The address the invitation was sent to"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Generic acknowledgement (no enumeration)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/OkResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many sign-in link requests"
+                    }
+                },
+                "x-wgw-access": "guest"
+            }
+        },
+        "/auth/guest-sessions": {
+            "post": {
+                "tags": [
+                    "Auth"
+                ],
+                "summary": "Sign in as an invited guest with a sign-in link",
+                "description": "Redeems a guest sign-in link (Epic #2840). The link works once and for 15 minutes, and only for an active guest. Returns the normal access token with `role: user`; the refresh token is the HttpOnly cookie. No DAV cookie is issued for a guest.",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": [
+                                    "token"
+                                ],
+                                "properties": {
+                                    "token": {
+                                        "type": "string",
+                                        "pattern": "^[a-f0-9]{64}$",
+                                        "description": "The token from the link fragment"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Signed in. The refresh token is Set-Cookie.",
+                        "headers": {
+                            "Set-Cookie": {
+                                "description": "HttpOnly wgw_refresh cookie, as for `POST /auth/token`.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthTokenResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "The link is invalid, used or expired, or the guest is blocked",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many requests"
+                    },
+                    "503": {
+                        "description": "JWT not configured"
+                    }
+                },
+                "x-wgw-access": "guest"
+            }
+        },
+        "/projects/{project}/collaborators": {
+            "get": {
+                "tags": [
+                    "Projects"
+                ],
+                "summary": "List the Project's collaborators from outside",
+                "description": "People from outside the organization (invited guests and federated users) who work on this Project only (#2841). Any member of the Project's Team may list them. 404 when the caller is not a member of the Team, an organization admin included.",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "x-wgw-access": "user",
+                "parameters": [
+                    {
+                        "name": "project",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-z]{26}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProjectCollaboratorList"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/JmapNotFound"
+                    }
+                }
+            },
+            "post": {
+                "tags": [
+                    "Projects"
+                ],
+                "summary": "Add a collaborator from outside",
+                "description": "A team admin of the Project's Team adds one outsider to this Project (#2841). Send `email` to invite a guest: the guest identity is found or created (#2840) and, when this instance can send mail, a sign-in link is mailed after the response (`invitationMailed`); the link is never returned. Or send `username` of an existing guest (`gst-`) or federated user (`fed-`). 409 `local_user` when the person has an account in this organization (add them to the Team instead), `already_member` for a member of the Team, `already_collaborator`, `blocked`, `archived`, or `default_project` (the default Project is the whole Team and takes no collaborators). 403 `team_admin_only` for a member who is not a team admin; 404 outside the Team or for an unknown username. 429 `throttled` after 30 invitation mails by one team admin in an hour.",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "x-wgw-access": "user",
+                "parameters": [
+                    {
+                        "name": "project",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-z]{26}$"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ProjectCollaboratorAddRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProjectCollaboratorAdded"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/JmapBadRequest"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/JmapForbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/JmapNotFound"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/JmapConflict"
+                    },
+                    "429": {
+                        "description": "Too many invitation mails (`throttled`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/projects/{project}/collaborators/{username}": {
+            "delete": {
+                "tags": [
+                    "Projects"
+                ],
+                "summary": "Remove a collaborator from outside",
+                "description": "A team admin of the Project's Team removes the outsider's grant (#2841). Live surfaces drop the person's peers at once or at their next round. 404 for someone who is no collaborator of this Project, or outside the Team; 403 `team_admin_only` for a member who is not a team admin.",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "x-wgw-access": "user",
+                "parameters": [
+                    {
+                        "name": "project",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-z]{26}$"
+                        }
+                    },
+                    {
+                        "name": "username",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/OkResponse"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/JmapForbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/JmapNotFound"
+                    }
+                }
+            }
+        },
+        "/auth/guest-invitations/accept": {
+            "post": {
+                "tags": [
+                    "Auth"
+                ],
+                "summary": "Accept an invitation to a document as a guest",
+                "description": "Public (Epic #2840): whoever holds the token is the invited address. Finds or creates the guest for that address, turns the pending invitation into a grant, and signs the guest in with `role: user`; the refresh token is the HttpOnly cookie. A bearer token on the request is ignored: the grant never goes to a signed-in member.",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/GuestInvitationAcceptRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Accepted and signed in. The refresh token is Set-Cookie.",
+                        "headers": {
+                            "Set-Cookie": {
+                                "description": "HttpOnly wgw_refresh cookie, as for `POST /auth/token`.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/GuestInvitationAcceptResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Malformed token, or (`display_name_required`) no guest exists yet for this address and no name was given.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Unknown, used or revoked invitation, or a blocked guest.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "(`invite_dormant`) The share is dormant: its owner can no longer reach the item (for example after leaving the Team). The invitation is kept and works again once the owner can reach the item.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "410": {
+                        "description": "(`invite_expired`) The invitation expired; the inviter can resend it.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many requests from this client.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "x-wgw-access": "guest"
+            }
+        },
+        "/files/shares/{shareId}/invites/{inviteId}/resend": {
+            "post": {
+                "tags": [
+                    "Files"
+                ],
+                "summary": "Resend a pending invitation",
+                "description": "Rotates the token and the expiry of a pending invitation (also an expired one) and mails it again, or returns `inviteLink` when this instance cannot send mail. The old link stops working. Owner only, with the same team admin rule as inviting.",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "shareId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    },
+                    {
+                        "name": "inviteId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Invitation sent again",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DriveShareInviteDataResponse"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The caller holds a grant on this share but does not own it. Only the owner manages a share. Or (`team_admin_only`) the caller is not a team admin of the Team that owns the item.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Unknown share or pending invitation.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
                     }
                 },
                 "x-wgw-access": "user"

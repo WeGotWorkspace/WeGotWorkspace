@@ -9,6 +9,7 @@ use App\Models\DriveShare;
 use App\Models\DriveShareSession;
 use App\Services\Chat\ChatAttachmentFolders;
 use App\Services\Chat\ChatChannelRepository;
+use App\Services\Guest\GuestUsername;
 use App\Services\Jmap\FileNodes\FileNodeIndexService;
 use App\Services\Projects\ProjectFolderRegistry;
 use App\Storage\StoragePaths;
@@ -257,8 +258,9 @@ final class DriveShareAuthorizer
 
         if ($role !== 'guest') {
             $groupSlugs = $this->groups->allowedGroupSlugs($username);
-            if (in_array($path, ['/', '/users', '/groups'], true)) {
+            if (in_array($path, ['/', '/users', '/groups'], true) && ! GuestUsername::isGuest($username)) {
                 // The drive roots are a directory to browse: nobody writes or shares there.
+                // An invited guest (Epic #2840) browses no directory of members.
                 return [
                     'scopeRoot' => null,
                     'access' => DriveShareAccess::VIEW,

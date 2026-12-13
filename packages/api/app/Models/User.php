@@ -35,7 +35,7 @@ use Laravel\Passport\HasApiTokens;
  * @property string|null $federation_uid
  * @property int $ui_session_epoch
  * @property int $access_token_epoch
- * @property string $origin `local`, or `federated` for a person who signs in from another workspace
+ * @property string $origin `local`, `federated` for a person who signs in from another workspace, or `guest` for an invited external guest
  */
 final class User extends Model implements AuthenticatableContract, OAuthenticatable
 {
@@ -49,6 +49,9 @@ final class User extends Model implements AuthenticatableContract, OAuthenticata
     public const ORIGIN_LOCAL = 'local';
 
     public const ORIGIN_FEDERATED = 'federated';
+
+    /** An invited external guest (Epic #2840): a `gst-` user who signs in with an email link. */
+    public const ORIGIN_GUEST = 'guest';
 
     protected $table = 'users';
 
@@ -87,6 +90,21 @@ final class User extends Model implements AuthenticatableContract, OAuthenticata
     public function isFederated(): bool
     {
         return $this->origin === self::ORIGIN_FEDERATED;
+    }
+
+    /** An invited external guest (Epic #2840): no password, no DAV, no local email slot. */
+    public function isGuest(): bool
+    {
+        return $this->origin === self::ORIGIN_GUEST;
+    }
+
+    /**
+     * True only for a local account. Federated people and guests have no password, app password
+     * or DAV sign-in here, whatever the row stores.
+     */
+    public function hasLocalCredentials(): bool
+    {
+        return ($this->origin ?? self::ORIGIN_LOCAL) === self::ORIGIN_LOCAL;
     }
 
     public function isEnabled(): bool

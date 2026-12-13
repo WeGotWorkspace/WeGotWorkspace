@@ -2903,7 +2903,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description ownerPrincipal is not the authenticated user or a group calendar they can write, the room code is reserved by someone else, or the caller is a guest */
+                /** @description ownerPrincipal is not the authenticated user or a group calendar they can write, the room code is reserved by someone else, or the caller is a guest. An invited external user (origin guest) never reserves for their own principal. */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -3007,7 +3007,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Not createdBy or an ownerPrincipal member, or the caller is a guest */
+                /** @description Not createdBy or an ownerPrincipal member, or the caller is a guest. An invited external user (origin guest) is refused when the stored ownerPrincipal is their own. */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -3420,7 +3420,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Guest or non-member refused */
+                /** @description Guest or non-member refused. An invited external user (origin guest) enters a meet room outside a chat channel only on a reservation for a Team or Project principal they may claim. */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -4616,9 +4616,55 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * List pending invitations of a share
+         * @description Pending email invitations to people from outside (Epic #2840), expired ones included so they can be resent. Owner only.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    shareId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Pending invitations */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DriveSharePendingInviteListResponse"];
+                    };
+                };
+                /** @description The caller holds a grant on this share but does not own it. Only the owner manages a share. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Unknown share, or one the caller neither owns nor holds a grant on. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
         put?: never;
-        /** Create guest invite for a share */
+        /**
+         * Invite a person from outside to a share by email
+         * @description Invites by email with view, comment or edit access (Epic #2840); `full` is refused. A Team item needs a team admin of that Team; a personal item its owner. The invitation is mailed; when this instance cannot send mail, `inviteLink` carries the link to pass on. Inviting the same address again rotates the token and the expiry.
+         */
         post: {
             parameters: {
                 query?: never;
@@ -4644,7 +4690,16 @@ export interface paths {
                         "application/json": components["schemas"]["DriveShareInviteDataResponse"];
                     };
                 };
-                /** @description The caller holds a grant on this share but does not own it. Only the owner manages a share. */
+                /** @description Invalid email or access, `full` access, or a note path. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description The caller holds a grant on this share but does not own it, or (`team_admin_only`) the item belongs to a Team the caller is not a team admin of. */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -13219,6 +13274,417 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/guest-sign-in-links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Request a sign-in link as an invited guest
+         * @description Invited external guests (Epic #2840) have no password. Always returns the same body when not throttled, whether or not the address belongs to a guest; only `guest_identities` is looked up, never local accounts. An active guest gets an email with a link that signs in once, within 15 minutes. Limited per client address and per email address (the address a guest last signed in from is exempt from the per-email limit).
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @description The address the invitation was sent to */
+                        email: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Generic acknowledgement (no enumeration) */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["OkResponse"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Too many sign-in link requests */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/guest-sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sign in as an invited guest with a sign-in link
+         * @description Redeems a guest sign-in link (Epic #2840). The link works once and for 15 minutes, and only for an active guest. Returns the normal access token with `role: user`; the refresh token is the HttpOnly cookie. No DAV cookie is issued for a guest.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @description The token from the link fragment */
+                        token: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Signed in. The refresh token is Set-Cookie. */
+                200: {
+                    headers: {
+                        /** @description HttpOnly wgw_refresh cookie, as for `POST /auth/token`. */
+                        "Set-Cookie"?: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AuthTokenResponse"];
+                    };
+                };
+                /** @description The link is invalid, used or expired, or the guest is blocked */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Too many requests */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description JWT not configured */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{project}/collaborators": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the Project's collaborators from outside
+         * @description People from outside the organization (invited guests and federated users) who work on this Project only (#2841). Any member of the Project's Team may list them. 404 when the caller is not a member of the Team, an organization admin included.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    project: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ProjectCollaboratorList"];
+                    };
+                };
+                404: components["responses"]["JmapNotFound"];
+            };
+        };
+        put?: never;
+        /**
+         * Add a collaborator from outside
+         * @description A team admin of the Project's Team adds one outsider to this Project (#2841). Send `email` to invite a guest: the guest identity is found or created (#2840) and, when this instance can send mail, a sign-in link is mailed after the response (`invitationMailed`); the link is never returned. Or send `username` of an existing guest (`gst-`) or federated user (`fed-`). 409 `local_user` when the person has an account in this organization (add them to the Team instead), `already_member` for a member of the Team, `already_collaborator`, `blocked`, `archived`, or `default_project` (the default Project is the whole Team and takes no collaborators). 403 `team_admin_only` for a member who is not a team admin; 404 outside the Team or for an unknown username. 429 `throttled` after 30 invitation mails by one team admin in an hour.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    project: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ProjectCollaboratorAddRequest"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ProjectCollaboratorAdded"];
+                    };
+                };
+                400: components["responses"]["JmapBadRequest"];
+                403: components["responses"]["JmapForbidden"];
+                404: components["responses"]["JmapNotFound"];
+                409: components["responses"]["JmapConflict"];
+                /** @description Too many invitation mails (`throttled`). */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{project}/collaborators/{username}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove a collaborator from outside
+         * @description A team admin of the Project's Team removes the outsider's grant (#2841). Live surfaces drop the person's peers at once or at their next round. 404 for someone who is no collaborator of this Project, or outside the Team; 403 `team_admin_only` for a member who is not a team admin.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    project: string;
+                    username: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["OkResponse"];
+                    };
+                };
+                403: components["responses"]["JmapForbidden"];
+                404: components["responses"]["JmapNotFound"];
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/guest-invitations/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accept an invitation to a document as a guest
+         * @description Public (Epic #2840): whoever holds the token is the invited address. Finds or creates the guest for that address, turns the pending invitation into a grant, and signs the guest in with `role: user`; the refresh token is the HttpOnly cookie. A bearer token on the request is ignored: the grant never goes to a signed-in member.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["GuestInvitationAcceptRequest"];
+                };
+            };
+            responses: {
+                /** @description Accepted and signed in. The refresh token is Set-Cookie. */
+                200: {
+                    headers: {
+                        /** @description HttpOnly wgw_refresh cookie, as for `POST /auth/token`. */
+                        "Set-Cookie"?: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["GuestInvitationAcceptResponse"];
+                    };
+                };
+                /** @description Malformed token, or (`display_name_required`) no guest exists yet for this address and no name was given. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Unknown, used or revoked invitation, or a blocked guest. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description (`invite_dormant`) The share is dormant: its owner can no longer reach the item (for example after leaving the Team). The invitation is kept and works again once the owner can reach the item. */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description (`invite_expired`) The invitation expired; the inviter can resend it. */
+                410: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Too many requests from this client. */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/files/shares/{shareId}/invites/{inviteId}/resend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resend a pending invitation
+         * @description Rotates the token and the expiry of a pending invitation (also an expired one) and mails it again, or returns `inviteLink` when this instance cannot send mail. The old link stops working. Owner only, with the same team admin rule as inviting.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    shareId: string;
+                    inviteId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Invitation sent again */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DriveShareInviteDataResponse"];
+                    };
+                };
+                /** @description The caller holds a grant on this share but does not own it. Only the owner manages a share. Or (`team_admin_only`) the caller is not a team admin of the Team that owns the item. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Unknown share or pending invitation. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -15976,13 +16442,19 @@ export interface components {
             /** @constant */
             data: "Deleted";
         };
+        /** @description An invitation to a person from outside (Epic #2840). The token goes out once: in the mail, or as `inviteLink` when this instance cannot send mail. It is never returned again; resend rotates it. */
         DriveShareInvite: {
             /** Format: uuid */
             id: string;
             /** Format: email */
             email: string;
             access: components["schemas"]["DriveShareAccess"];
-            inviteToken: string;
+            /** Format: date-time */
+            expiresAt: string | null;
+            /** @description The invitation mail was handed to the mail transport. */
+            mailed: boolean;
+            /** @description The accept link for the inviter to pass on; only when `mailed` is false. */
+            inviteLink: string | null;
         };
         DriveShareInviteDataResponse: {
             data: components["schemas"]["DriveShareInvite"];
@@ -18166,6 +18638,64 @@ export interface components {
                 [key: string]: number;
             };
             report: components["schemas"]["ContactArchiveReport"];
+        };
+        /** @description A person from outside the organization who works on one Project (#2841). The app shows the external marker on this name. */
+        ProjectCollaborator: {
+            /** @description The `gst-` or `fed-` username. */
+            username: string;
+            displayName: string;
+            /** @enum {string} */
+            origin: "guest" | "federated";
+            /** @description The team admin who added them. */
+            addedBy: string;
+            /** Format: date-time */
+            addedAt: string | null;
+        };
+        ProjectCollaboratorList: {
+            list: components["schemas"]["ProjectCollaborator"][];
+        };
+        /** @description Exactly one of `email` and `username`. */
+        ProjectCollaboratorAddRequest: {
+            /**
+             * Format: email
+             * @description Invite a guest by address. A local account's address is refused (`local_user`).
+             */
+            email?: string;
+            /** @description Name for a guest created by this call. An existing guest keeps theirs. */
+            displayName?: string;
+            /** @description An existing guest (`gst-`) or federated user (`fed-`). */
+            username?: string;
+        };
+        ProjectCollaboratorAdded: {
+            collaborator: components["schemas"]["ProjectCollaborator"];
+            /** @description True when a sign-in link mail will go out after the response. False for a username add and when this instance cannot send mail. */
+            invitationMailed: boolean;
+        };
+        GuestInvitationAcceptRequest: {
+            /** @description The token from the invitation link fragment */
+            token: string;
+            /** @description The name others will see. Required when no guest exists yet for the invited address; ignored otherwise. */
+            displayName?: string | null;
+        };
+        GuestInvitationAcceptResponse: components["schemas"]["AuthTokenResponse"] & {
+            share: {
+                /** Format: uuid */
+                id: string;
+                path: string;
+            };
+        };
+        DriveSharePendingInvite: {
+            /** Format: uuid */
+            id: string;
+            /** Format: email */
+            email: string;
+            access: components["schemas"]["DriveShareAccess"];
+            /** Format: date-time */
+            expiresAt: string | null;
+            expired: boolean;
+        };
+        DriveSharePendingInviteListResponse: {
+            data: components["schemas"]["DriveSharePendingInvite"][];
         };
     };
     responses: {

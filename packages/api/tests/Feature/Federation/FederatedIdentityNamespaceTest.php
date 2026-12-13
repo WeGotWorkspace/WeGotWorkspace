@@ -13,6 +13,7 @@ use App\Services\Federation\Host\FederatedUsername;
 use App\Services\Installer\WgwInstallEnv;
 use Tests\Support\AdminTestFixtures;
 use Tests\Support\FederationHostFixtures;
+use Tests\Support\GuestTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
 
 /**
@@ -22,6 +23,7 @@ final class FederatedIdentityNamespaceTest extends WgwDatabaseTestCase
 {
     use AdminTestFixtures;
     use FederationHostFixtures;
+    use GuestTestFixtures;
 
     protected function setUp(): void
     {
@@ -61,6 +63,14 @@ final class FederatedIdentityNamespaceTest extends WgwDatabaseTestCase
             ->assertJson(['error' => 'Invalid credentials.']);
         // So does password recovery: it does not even find the account.
         $this->assertNull($resolver->resolveUser('anna@home.example'));
+
+        // An invited guest (Epic #2840) has no password path either.
+        $guest = $this->seedGuest('gina@outside.example')->username;
+        User::query()->where('username', $guest)->update(['digest' => password_hash('guess', PASSWORD_DEFAULT)]);
+        $this->assertFalse(app(SabreCredentialValidator::class)->validate($guest, 'guess', 'SabreDAV'), 'guest');
+        $this->assertNull($resolver->resolveUser($guest));
+        $this->assertNull($resolver->resolveUser('gina@outside.example'));
+        $this->postJson('/api/v1/auth/token', ['username' => $guest, 'password' => 'guess'])->assertUnauthorized();
     }
 
     public function test_principal_email_stays_null(): void
@@ -81,6 +91,15 @@ final class FederatedIdentityNamespaceTest extends WgwDatabaseTestCase
         $this->seedWgwUser('dave', email: 'anna@home.example');
         $this->assertSame('anna@home.example', Principal::forUsername('dave')?->email);
         $this->assertSame(0, Principal::query()->whereIn('uri', Principal::query()->pluck('uri'))->whereNotNull('email')->where('uri', 'like', 'principals/fed-%')->count());
+    }
+
+    public function test_a_guest_identity_does_not_occupy_a_local_email_slot(): void
+    {
+        $guest = $this->seedGuest('erin@outside.example');
+
+        $this->assertNull(Principal::forUsername($guest->username)?->email);
+        $this->seedWgwUser('erin', email: 'erin@outside.example');
+        $this->assertSame('erin@outside.example', Principal::forUsername('erin')?->email);
     }
 
     public function test_federated_username_has_the_reserved_shape(): void
@@ -122,7 +141,7 @@ final class FederatedIdentityNamespaceTest extends WgwDatabaseTestCase
     {
         $reflection = new \ReflectionClass(WgwInstallEnv::class);
         $source = (string) file_get_contents((string) $reflection->getFileName());
-        $this->assertStringContainsString('FederatedUsername::isReserved($username)', $source);
+        $this->assertStringContainsString('ReservedUsername::isReserved($username)', $source);
         $this->assertTrue(FederatedUsername::isReserved('fed-xyz'));
     }
 

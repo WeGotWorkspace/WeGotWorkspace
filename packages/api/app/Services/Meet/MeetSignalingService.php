@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Meet;
 
 use App\Exceptions\RealtimeApiException;
+use App\Services\Guest\GuestMeetRoomGate;
 use App\Services\Rtc\RtcRelayService;
 use App\Services\Rtc\RtcSettingsService;
 use App\Services\Rtc\Signaling\HttpSignalingStore;
@@ -43,6 +44,7 @@ final class MeetSignalingService
         private MeetReservationService $reservations,
         private MeetChannelJoinPolicy $channelJoinPolicy,
         private RtcRelayService $relays,
+        private GuestMeetRoomGate $invitedGuests,
     ) {
         $this->store = new HttpSignalingStore(RtcSignalingPolicy::meet());
         $this->recentLeaves = new MeetRecentLeaves($this->store->policy()->peerTimeoutSeconds);
@@ -566,6 +568,9 @@ final class MeetSignalingService
     private function assertGuestMayEnter(?string $username, string $room): void
     {
         if ($username !== null && $username !== '') {
+            // Epic #2840: a signed-in invited guest enters an ad-hoc room only on a reservation they may claim.
+            $this->invitedGuests->assertMayEnter($username, $room);
+
             return;
         }
         if (! $this->channelJoinPolicy->isGuestClosedRoom($room)) {

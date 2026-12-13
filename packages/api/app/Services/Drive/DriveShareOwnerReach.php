@@ -15,6 +15,8 @@ use App\Models\User;
  * and public links resolve to nothing. Nothing is deleted, so the share works again as soon as
  * the owner regains access.
  *
+ * An invited guest (`origin = guest`) reaches nothing: a guest owns no tree.
+ *
  * Reach is decided per group (the group named in the path), not per folder inside it.
  *
  * A disabled account reaches nothing, so its shares are dormant while it is disabled and work
@@ -73,10 +75,15 @@ final class DriveShareOwnerReach
     {
         $key = strtolower($principal);
 
-        return $this->enabledByPrincipal[$key] ??= User::query()
-            ->where('username', $key)
-            ->first(['enabled'])
-            ?->isEnabled() ?? false;
+        if (! isset($this->enabledByPrincipal[$key])) {
+            $user = User::query()->where('username', $key)->first(['enabled', 'origin']);
+            // An invited guest owns no tree, so reaches no share path (external gate, Epic #2840).
+            $this->enabledByPrincipal[$key] = $user !== null
+                && $user->isEnabled()
+                && $user->origin !== User::ORIGIN_GUEST;
+        }
+
+        return $this->enabledByPrincipal[$key];
     }
 
     /**

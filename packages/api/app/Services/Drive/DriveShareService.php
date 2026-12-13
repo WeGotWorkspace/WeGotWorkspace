@@ -303,40 +303,6 @@ final class DriveShareService
         return $this->byPrincipalQuery->byPrincipal($ownerUsername, $principal, $scope);
     }
 
-    /**
-     * @param  array<string, mixed>  $input
-     * @return array<string, mixed>
-     */
-    public function createInvite(string $username, string $shareId, array $input): array
-    {
-        $email = strtolower(trim((string) ($input['email'] ?? '')));
-        if ($email === '' || ! filter_var($email, FILTER_VALIDATE_EMAIL)) {
-            throw new ApiHttpException(400, 'Valid email is required.', 'bad_request');
-        }
-        $access = $this->rules->normalizeAccess((string) ($input['access'] ?? ''));
-
-        return DB::connection('wgw')->transaction(function () use ($username, $shareId, $email, $access): array {
-            $share = $this->ownerShareOrFail($username, $shareId, lockForUpdate: true);
-            if ($this->paths->isNotePath((string) $share->path)) {
-                throw new ApiHttpException(400, 'Email invites are not supported for note paths.', 'bad_request');
-            }
-            $this->rules->assertCommentReviewApplicable($share->path, $access);
-
-            $grant = $this->grantWriter->upsertEmailInviteGrant($share, $email, $access, rotatePending: true);
-            $inviteToken = $grant->displayedInviteToken();
-            if (! is_string($inviteToken) || $inviteToken === '') {
-                throw new ApiHttpException(500, 'Invite token could not be issued.', 'server_error');
-            }
-
-            return [
-                'id' => (string) $grant->id,
-                'email' => $email,
-                'access' => $access,
-                'inviteToken' => $inviteToken,
-            ];
-        });
-    }
-
     public function revokeInvite(string $username, string $shareId, string $inviteId): void
     {
         DB::connection('wgw')->transaction(function () use ($username, $shareId, $inviteId): void {
@@ -578,60 +544,6 @@ final class DriveShareService
                 'defaultAccess' => (string) $share->default_access,
             ],
         ];
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    public function acceptInvite(string $username, string $inviteToken): array
-    {
-        $inviteToken = trim($inviteToken);
-        if ($inviteToken === '') {
-            throw new ApiHttpException(400, 'inviteToken is required.', 'bad_request');
-        }
-
-        return DB::connection('wgw')->transaction(function () use ($username, $inviteToken): array {
-            $expectedHash = DriveShareGrant::hashInviteToken($inviteToken);
-            /** @var DriveShareGrant|null $grant */
-            $grant = DriveShareGrant::query()
-                ->with('share')
-                ->where('invite_token_hash', $expectedHash)
-                ->where('grantee_type', 'email')
-                ->where('status', 'pending')
-                ->lockForUpdate()
-                ->first();
-
-            // Same shape as CalendarFeedToken::findByRawToken(). The index lookup already
-            // compared the hash; hash_equals is that form, not a timing defense.
-            $storedHash = $grant?->invite_token_hash;
-            if (
-                $grant === null
-                || ! is_string($storedHash)
-                || ! hash_equals($storedHash, $expectedHash)
-                || $grant->share === null
-                || $grant->share->revoked_at !== null
-                || ! $this->ownerReach->ownerReachesShare($grant->share)
-            ) {
-                throw new ApiHttpException(404, 'Invite not found.', 'not_found');
-            }
-
-            if ($grant->invite_expires_at !== null && $grant->invite_expires_at->lessThanOrEqualTo(Carbon::now())) {
-                throw new ApiHttpException(410, 'This invite has expired.', 'invite_expired');
-            }
-
-            $grant->grantee_type = 'user';
-            $grant->grantee_user = strtolower($username);
-            $grant->status = 'active';
-            $grant->invite_token = null;
-            $grant->invite_token_hash = null;
-            $grant->invite_token_cipher = null;
-            $grant->invite_expires_at = null;
-            $grant->save();
-            // A pending invite shows no badge; the accepted grant does.
-            $this->shareChanges->record((string) $grant->share->path);
-
-            return ['shareId' => (string) $grant->share_id, 'accepted' => true];
-        });
     }
 
     /**
