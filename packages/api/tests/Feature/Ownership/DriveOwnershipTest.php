@@ -702,6 +702,12 @@ final class DriveOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
             $target['grantee'] = $grantee;
         }
 
+        // Epic #2840: inviting someone from outside to a Team item needs a team admin. This matrix
+        // checks who owns the share; GuestDocumentInviteTest checks the team admin rule itself.
+        if (self::needsShare($case) && str_contains($case->operation, '/invites') && str_starts_with($sharePath, '/groups/')) {
+            $this->appointTeamAdmin(explode('/', $sharePath)[2], (string) $target['shareCreator']);
+        }
+
         if (in_array($case->operation, ['GET /files/shares/{shareId}/invites', 'DELETE /files/shares/{shareId}/invites/{inviteId}', 'POST /files/shares/{shareId}/invites/{inviteId}/resend'], true)) {
             $target['inviteId'] = (string) $this->requestAsUsername((string) $target['shareCreator'], 'POST', '/files/shares/'.$target['shareId'].'/invites', [
                 'email' => 'guest@example.com',
