@@ -7,7 +7,7 @@ Source: #2841. Tracks which chunk implements which technical piece. Not a copy o
 | id | owner / agent | skill | key paths | verify command |
 |----|---------------|-------|-----------|----------------|
 | `chunk-a-grant` | builder | api, security | `packages/api/app/Services/Projects/` (new `ProjectCollaborators.php`), migration `project_collaborators`, Projects controllers, `packages/api/openapi/openapi.json` | `php scripts/done-gate.php` |
-| `chunk-b-access` | builder | api, security | `packages/api/app/Services/Calendars/CalendarCollectionAccess.php`, `packages/api/app/Services/Drive/DriveShareAuthorizer.php`, `packages/api/app/Services/Jmap/Push/JmapPushStateResolver.php` | `php scripts/done-gate.php` |
+| `chunk-b-access` | builder | api, security | `packages/api/app/Services/Calendars/CalendarCollectionAccess.php`, `packages/api/app/Services/Drive/DriveShareAuthorizer.php`, `packages/api/app/Services/Jmap/Push/JmapPushStateResolver.php`, `packages/api/app/Services/Meet/MeetReservationService.php` | `php scripts/done-gate.php` |
 | `chunk-c-audience` | builder | api, apps-ui | `packages/api/app/Services/Teams/TeamColleagues.php`, picker sources in `packages/apps/src/` | `php scripts/done-gate.php`; Vitest |
 | `chunk-d-api-room` | builder | api, security | `packages/api/app/Services/Principal/PrincipalRoomAuthorizer.php`, `packages/api/app/Services/Principal/PrincipalSignalingService.php` | `php scripts/done-gate.php` |
 | `chunk-d-apps-room` | builder | workspace, testing | `packages/apps/src/presence-core/` | `pnpm --dir packages/apps exec vitest run src/presence-core`; traffic budget |
