@@ -1,3 +1,4 @@
+import { isExternalAccount } from "@/lib/api/wgw/external-account";
 import { useCallback, useEffect, useMemo } from "react";
 import { useOnReconnect } from "@/hooks/use-connectivity";
 import { mockWorkspaceSession } from "@/lib/api/mock/workspace-session-mock";
@@ -65,7 +66,8 @@ async function sendQueuedThenSyncBodies(username: string, signal?: AbortSignal):
 }
 
 function cacheDocsBootstrap(bootstrap: DocsAppBootstrap): void {
-  if (typeof window === "undefined") return;
+  // An external account keeps no offline copy (Epic #2840 chunk F).
+  if (typeof window === "undefined" || isExternalAccount()) return;
   try {
     localStorage.setItem(DOCS_BOOTSTRAP_CACHE_KEY, JSON.stringify(bootstrap.session));
   } catch {

@@ -5,6 +5,7 @@ import { uploadPendingCollabRooms } from "./docs-collab-pending-upload";
 import type { DocsCollabUrls } from "./docs-collab-types";
 import { collabFormatForUrls } from "@/lib/collab/docs-collab-utils";
 import { PENDING_SERVER_SAVE_KEY } from "@/lib/collab/pending-server-save-key";
+import { isMemoryCollabPersistence } from "@/lib/collab/collab-room-persistence";
 
 /** A room left while its save was still waiting on the save delay. */
 export type CollabRoomLeftUnsaved = { room: string; urls: DocsCollabUrls };
@@ -29,6 +30,12 @@ export async function closeCollabRoomStore(
     afterClose?: () => void;
   } = {},
 ): Promise<void> {
+  // A room kept in memory (an external account, #2840 chunk F) has no store a background save
+  // could read back by name; its peers and the editor's own save timer carry the text.
+  if (isMemoryCollabPersistence(persistence)) {
+    await persistence.destroy().finally(afterClose);
+    return;
+  }
   try {
     if (unsaved) {
       await persistence.set(PENDING_SERVER_SAVE_KEY, 1);

@@ -9,6 +9,8 @@ import { readLoggedOutMarker, setLoggedOutMarker } from "@/lib/api/wgw/logged-ou
 import { appendRefreshFailure, appendSessionCleared } from "@/lib/api/wgw/session-debug";
 import { isFetchNetworkError, readBrowserOnline } from "@/lib/offline/core/browser-online";
 import * as offlineWipe from "@/lib/offline/core/offline-wipe";
+import { wipeExternalAccountCopies } from "@/lib/offline/core/external-account-wipe";
+import { forgetAccountOrigin, rememberAccountOrigin } from "./external-account";
 import { tunnelMutatingHttpMethod } from "@/lib/api/wgw/http-method-tunnel";
 import { sendWgwRequest, type WgwRequestInit } from "@/lib/api/wgw/send-with-upload-progress";
 import { WgwSessionRenewalError } from "@/lib/api/wgw/session-renewal-error";
@@ -206,6 +208,10 @@ function noteRefreshFailure(): void {
 
 export function clearWgwSession(reason: WgwSessionClearReason): void {
   appendSessionCleared(reason, readBrowserOnline(), refreshExpiresAt !== null);
+  // An external account's session ends when its last grant goes (Epic #2840): whatever it
+  // might hold on this device goes with it. Sign-out wipes on its own path first.
+  if (reason !== "user_initiated") void wipeExternalAccountCopies();
+  forgetAccountOrigin();
   accessToken = null;
   sessionKind = null;
   accessExpiresAt = null;
@@ -853,6 +859,7 @@ export async function wgwFetchPrincipal(): Promise<WorkspaceSession> {
 
   const meRead = await wgwMeRead.read();
   if (!meRead.ok) throw new WgwRequestError(`GET /me failed (${meRead.status})`, meRead.status);
+  rememberAccountOrigin(meRead.json.origin);
   // Keep identity consistent with Settings when available; /me is the fallback.
   const settingsRead = await wgwSettingsStateRead.read().catch(() => undefined);
   return workspaceSessionFromAccountReads(

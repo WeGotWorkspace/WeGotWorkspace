@@ -1,0 +1,43 @@
+/**
+ * Whether the signed-in account is external: an invited guest, `origin = guest` (Epic #2840).
+ *
+ * The answer comes from `origin` in `GET /me` (spec 2840, Identity), never from the username.
+ * #2841 widens "no offline copy" to a per-resource rule for Project collaborators (federated
+ * `fed-` users included); that change belongs here, in this one helper.
+ *
+ * An external account keeps no offline copy on the device: no Dexie account database, no
+ * y-indexeddb rooms (collab runs in memory) and no Drive offline copies. The origin is kept
+ * next to the session tokens, so it is known on a reload before `/me` answers again.
+ */
+export const ACCOUNT_ORIGIN_KEY = "wgw.api.account_origin";
+
+/** The `origin` values that mean "keep nothing on this device". */
+const EXTERNAL_ORIGINS: ReadonlySet<string> = new Set(["guest"]);
+
+/** Stores the account's origin from `GET /me`; anything else than a string forgets it. */
+export function rememberAccountOrigin(origin: unknown): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (typeof origin === "string" && origin) {
+      window.localStorage.setItem(ACCOUNT_ORIGIN_KEY, origin);
+    } else {
+      window.localStorage.removeItem(ACCOUNT_ORIGIN_KEY);
+    }
+  } catch {
+    // Blocked storage: the value stays unknown and the app treats the account as local.
+  }
+}
+
+export function forgetAccountOrigin(): void {
+  rememberAccountOrigin(null);
+}
+
+export function isExternalAccount(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    const origin = window.localStorage.getItem(ACCOUNT_ORIGIN_KEY);
+    return origin !== null && EXTERNAL_ORIGINS.has(origin);
+  } catch {
+    return false;
+  }
+}
