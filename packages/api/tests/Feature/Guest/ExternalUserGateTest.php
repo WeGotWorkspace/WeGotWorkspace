@@ -285,7 +285,6 @@ final class ExternalUserGateTest extends WgwDatabaseTestCase
     {
         $this->asGuest()->putJson('/api/v1/settings/profile', ['email' => 'mine@outside.example'])->assertForbidden();
         $this->asGuest()->postJson('/api/v1/settings/totp')->assertForbidden();
-        $this->asGuest()->postJson('/api/v1/files/share-sessions/accept', ['inviteToken' => 'x'])->assertForbidden();
     }
 
     public function test_reading_lists_provisions_no_home_collections_for_a_guest(): void

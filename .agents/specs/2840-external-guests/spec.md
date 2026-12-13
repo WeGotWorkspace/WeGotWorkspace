@@ -85,5 +85,6 @@ A person outside the organization, invited by email to a Drive file or folder (D
 - A guest whose last grant is removed (a share grant, or once #2841 lands, a Project collaborator grant): the account stays (history and authorship survive), sessions are revoked, and sign-in shows an empty landing page.
 - A share to a folder: the guest reaches the subtree. Moving an item out of the folder removes access (existing Drive rule).
 - A Team admin leaves the Team: invitations they sent stay valid, because the grant is the Team's item, not theirs.
+  - **Interim (2026-12-13):** today's share model makes a share dormant while its owner cannot reach the item, so its invitation is kept but answers 409 `invite_dormant` until the owner can reach it again. Open question for the product lead: should Team items outlive the person who shared them?
 - An instance without mail: the inviter copies the link. Sign-in links for guests then do not work, and the guest page says to ask the inviter for a new invitation.
 - An external user opens a Sheet that embeds a reference to another file they cannot read: the existing access check of the referencing feature applies, and the gate adds nothing.

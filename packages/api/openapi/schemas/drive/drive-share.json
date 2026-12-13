@@ -143,12 +143,35 @@
   },
   "DriveShareInvite": {
     "type": "object",
-    "required": ["id", "email", "access", "inviteToken"],
+    "description": "An invitation to a person from outside (Epic #2840). The token goes out once: in the mail, or as `inviteLink` when this instance cannot send mail. It is never returned again; resend rotates it.",
+    "required": ["id", "email", "access", "expiresAt", "mailed", "inviteLink"],
     "properties": {
       "id": { "type": "string", "format": "uuid" },
       "email": { "type": "string", "format": "email" },
       "access": { "$ref": "#/components/schemas/DriveShareAccess" },
-      "inviteToken": { "type": "string" }
+      "expiresAt": { "type": ["string", "null"], "format": "date-time" },
+      "mailed": { "type": "boolean", "description": "The invitation mail was handed to the mail transport." },
+      "inviteLink": { "type": ["string", "null"], "description": "The accept link for the inviter to pass on; only when `mailed` is false." }
+    },
+    "additionalProperties": false
+  },
+  "DriveSharePendingInvite": {
+    "type": "object",
+    "required": ["id", "email", "access", "expiresAt", "expired"],
+    "properties": {
+      "id": { "type": "string", "format": "uuid" },
+      "email": { "type": "string", "format": "email" },
+      "access": { "$ref": "#/components/schemas/DriveShareAccess" },
+      "expiresAt": { "type": ["string", "null"], "format": "date-time" },
+      "expired": { "type": "boolean" }
+    },
+    "additionalProperties": false
+  },
+  "DriveSharePendingInviteListResponse": {
+    "type": "object",
+    "required": ["data"],
+    "properties": {
+      "data": { "type": "array", "items": { "$ref": "#/components/schemas/DriveSharePendingInvite" } }
     },
     "additionalProperties": false
   },
@@ -208,31 +231,6 @@
         "description": "Opaque share session subject (share:{sessionKey})."
       },
       "share": { "$ref": "#/components/schemas/DriveShareSessionShareSummary" }
-    },
-    "additionalProperties": false
-  },
-  "DriveShareAcceptRequest": {
-    "type": "object",
-    "required": ["inviteToken"],
-    "properties": {
-      "inviteToken": { "type": "string" }
-    },
-    "additionalProperties": false
-  },
-  "DriveShareAcceptResult": {
-    "type": "object",
-    "required": ["shareId", "accepted"],
-    "properties": {
-      "shareId": { "type": "string", "format": "uuid" },
-      "accepted": { "type": "boolean", "const": true }
-    },
-    "additionalProperties": false
-  },
-  "DriveShareAcceptDataResponse": {
-    "type": "object",
-    "required": ["data"],
-    "properties": {
-      "data": { "$ref": "#/components/schemas/DriveShareAcceptResult" }
     },
     "additionalProperties": false
   },

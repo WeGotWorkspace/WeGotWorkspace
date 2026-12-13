@@ -67,7 +67,7 @@ Each grant scope applies to every collection type that supports sharing: calenda
 | `link-password` | Drive public link with a password. Cases: correct, wrong, and missing password |
 | `link-expired` | Drive public link past `expiresAt` |
 | `link-revoked` | Drive public link that was revoked, or whose password changed after the session was issued |
-| `email-invite` | Pending drive invite token for an external address (`POST /files/share-sessions/accept`) |
+| ~~`email-invite`~~ | Retired with Epic #2840: email invitations are accepted on `POST /auth/guest-invitations/accept` only, as a new `gst-` guest. `GuestDocumentInviteTest` covers those rows (see `OwnershipRegistry`). |
 | `rsvp` | iTIP RSVP token (`/calendar/rsvp/{token}`) |
 
 ### Default outcomes: ownership and grants

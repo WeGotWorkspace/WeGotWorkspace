@@ -86,7 +86,9 @@ final class DriveOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
         'GET /files/shares/{shareId}',
         'PATCH /files/shares/{shareId}',
         'DELETE /files/shares/{shareId}',
+        'GET /files/shares/{shareId}/invites',
         'POST /files/shares/{shareId}/invites',
+        'POST /files/shares/{shareId}/invites/{inviteId}/resend',
         'DELETE /files/shares/{shareId}/invites/{inviteId}',
     ];
 
@@ -139,7 +141,9 @@ final class DriveOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
         'GET /files/shares/{shareId}',
         'PATCH /files/shares/{shareId}',
         'DELETE /files/shares/{shareId}',
+        'GET /files/shares/{shareId}/invites',
         'POST /files/shares/{shareId}/invites',
+        'POST /files/shares/{shareId}/invites/{inviteId}/resend',
         'DELETE /files/shares/{shareId}/invites/{inviteId}',
         'POST /files/star',
         'DELETE /files/star',
@@ -600,6 +604,8 @@ final class DriveOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
             'DELETE /files/shares/{shareId}' => $this->runShareDelete($case, $target),
             'POST /files/shares/{shareId}/invites' => $this->runInviteCreate($case, $target),
             'DELETE /files/shares/{shareId}/invites/{inviteId}' => $this->runInviteDelete($case, $target),
+            'GET /files/shares/{shareId}/invites' => $this->runInviteIndex($case, $target),
+            'POST /files/shares/{shareId}/invites/{inviteId}/resend' => $this->runInviteResend($case, $target),
             'GET /jmap/download/{accountId}/{blobId}/{name}' => $this->runDownload($case, $target),
             'JMAP FileNode/get' => $this->runNodeGet($case, $target),
             'JMAP FileNode/query' => $this->runNodeQuery($case, $target),
@@ -696,7 +702,13 @@ final class DriveOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
             $target['grantee'] = $grantee;
         }
 
-        if ($case->operation === 'DELETE /files/shares/{shareId}/invites/{inviteId}') {
+        // Epic #2840: inviting someone from outside to a Team item needs a team admin. This matrix
+        // checks who owns the share; GuestDocumentInviteTest checks the team admin rule itself.
+        if (self::needsShare($case) && str_contains($case->operation, '/invites') && str_starts_with($sharePath, '/groups/')) {
+            $this->appointTeamAdmin(explode('/', $sharePath)[2], (string) $target['shareCreator']);
+        }
+
+        if (in_array($case->operation, ['GET /files/shares/{shareId}/invites', 'DELETE /files/shares/{shareId}/invites/{inviteId}', 'POST /files/shares/{shareId}/invites/{inviteId}/resend'], true)) {
             $target['inviteId'] = (string) $this->requestAsUsername((string) $target['shareCreator'], 'POST', '/files/shares/'.$target['shareId'].'/invites', [
                 'email' => 'guest@example.com',
                 'access' => 'view',
@@ -856,7 +868,7 @@ final class DriveOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
         $grants = DriveShareGrant::query()
             ->where('share_id', $shareId)
             ->orderBy('id')
-            ->get(['grantee_type', 'grantee_user', 'grantee_group', 'grantee_email', 'access', 'status'])
+            ->get(['grantee_type', 'grantee_user', 'grantee_group', 'grantee_email', 'access', 'status', 'invite_token_hash', 'invite_expires_at'])
             ->toArray();
 
         return [
@@ -1611,7 +1623,35 @@ final class DriveOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
         }
         $response = $this->assertUnchanged(fn () => $this->shareRecord((string) $target['shareId']), $send, $case->key());
         $this->assertRestOutcome($response, $case);
-        $this->assertNull($response->json('data.inviteToken'), $case->key());
+        $this->assertNull($response->json('data.inviteLink'), $case->key());
+    }
+
+    /**
+     * @param  array<string, mixed>  $target
+     */
+    private function runInviteIndex(OwnershipCase $case, array $target): void
+    {
+        $response = $this->requestAs($case->actor, 'GET', '/files/shares/'.$target['shareId'].'/invites');
+        $this->assertRestOutcome($response, $case);
+        if ($case->outcome !== Outcome::Allowed) {
+            $this->assertStringNotContainsString('guest@example.com', (string) $response->getContent(), $case->key());
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $target
+     */
+    private function runInviteResend(OwnershipCase $case, array $target): void
+    {
+        $send = fn (): TestResponse => $this->requestAs($case->actor, 'POST', '/files/shares/'.$target['shareId'].'/invites/'.$target['inviteId'].'/resend');
+        if ($case->outcome === Outcome::Allowed) {
+            $this->assertRestOutcome($send(), $case);
+
+            return;
+        }
+        $response = $this->assertUnchanged(fn () => $this->shareRecord((string) $target['shareId']), $send, $case->key());
+        $this->assertRestOutcome($response, $case);
+        $this->assertNull($response->json('data.inviteLink'), $case->key());
     }
 
     /**

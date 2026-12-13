@@ -53,6 +53,7 @@ export const liveTierSpecs = [
   "docs-home-browse",
   "docs-import-word-file",
   "docs-inbound-sync",
+  "docs-invited-guest-open",
   "docs-offline-gaps",
   "docs-offline-sync",
   "docs-open-by-id",

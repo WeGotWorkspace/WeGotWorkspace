@@ -4311,46 +4311,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/files/share-sessions/accept": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Accept invited guest share */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["DriveShareAcceptRequest"];
-                };
-            };
-            responses: {
-                /** @description Invite accepted */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["DriveShareAcceptDataResponse"];
-                    };
-                };
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/files/shared-with-me": {
         parameters: {
             query?: never;
@@ -4616,9 +4576,55 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * List pending invitations of a share
+         * @description Pending email invitations to people from outside (Epic #2840), expired ones included so they can be resent. Owner only.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    shareId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Pending invitations */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DriveSharePendingInviteListResponse"];
+                    };
+                };
+                /** @description The caller holds a grant on this share but does not own it. Only the owner manages a share. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Unknown share, or one the caller neither owns nor holds a grant on. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
         put?: never;
-        /** Create guest invite for a share */
+        /**
+         * Invite a person from outside to a share by email
+         * @description Invites by email with view, comment or edit access (Epic #2840); `full` is refused. A Team item needs a team admin of that Team; a personal item its owner. The invitation is mailed; when this instance cannot send mail, `inviteLink` carries the link to pass on. Inviting the same address again rotates the token and the expiry.
+         */
         post: {
             parameters: {
                 query?: never;
@@ -4644,7 +4650,16 @@ export interface paths {
                         "application/json": components["schemas"]["DriveShareInviteDataResponse"];
                     };
                 };
-                /** @description The caller holds a grant on this share but does not own it. Only the owner manages a share. */
+                /** @description Invalid email or access, `full` access, or a note path. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description The caller holds a grant on this share but does not own it, or (`team_admin_only`) the item belongs to a Team the caller is not a team admin of. */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -13310,6 +13325,156 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/guest-invitations/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accept an invitation to a document as a guest
+         * @description Public (Epic #2840): whoever holds the token is the invited address. Finds or creates the guest for that address, turns the pending invitation into a grant, and signs the guest in with `role: user`; the refresh token is the HttpOnly cookie. A bearer token on the request is ignored: the grant never goes to a signed-in member.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["GuestInvitationAcceptRequest"];
+                };
+            };
+            responses: {
+                /** @description Accepted and signed in. The refresh token is Set-Cookie. */
+                200: {
+                    headers: {
+                        /** @description HttpOnly wgw_refresh cookie, as for `POST /auth/token`. */
+                        "Set-Cookie"?: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["GuestInvitationAcceptResponse"];
+                    };
+                };
+                /** @description Malformed token, or (`display_name_required`) no guest exists yet for this address and no name was given. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Unknown, used or revoked invitation, or a blocked guest. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description (`invite_dormant`) The share is dormant: its owner can no longer reach the item (for example after leaving the Team). The invitation is kept and works again once the owner can reach the item. */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description (`invite_expired`) The invitation expired; the inviter can resend it. */
+                410: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Too many requests from this client. */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/files/shares/{shareId}/invites/{inviteId}/resend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resend a pending invitation
+         * @description Rotates the token and the expiry of a pending invitation (also an expired one) and mails it again, or returns `inviteLink` when this instance cannot send mail. The old link stops working. Owner only, with the same team admin rule as inviting.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    shareId: string;
+                    inviteId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Invitation sent again */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DriveShareInviteDataResponse"];
+                    };
+                };
+                /** @description The caller holds a grant on this share but does not own it. Only the owner manages a share. Or (`team_admin_only`) the caller is not a team admin of the Team that owns the item. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Unknown share or pending invitation. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -16067,13 +16232,19 @@ export interface components {
             /** @constant */
             data: "Deleted";
         };
+        /** @description An invitation to a person from outside (Epic #2840). The token goes out once: in the mail, or as `inviteLink` when this instance cannot send mail. It is never returned again; resend rotates it. */
         DriveShareInvite: {
             /** Format: uuid */
             id: string;
             /** Format: email */
             email: string;
             access: components["schemas"]["DriveShareAccess"];
-            inviteToken: string;
+            /** Format: date-time */
+            expiresAt: string | null;
+            /** @description The invitation mail was handed to the mail transport. */
+            mailed: boolean;
+            /** @description The accept link for the inviter to pass on; only when `mailed` is false. */
+            inviteLink: string | null;
         };
         DriveShareInviteDataResponse: {
             data: components["schemas"]["DriveShareInvite"];
@@ -16102,18 +16273,6 @@ export interface components {
             /** @description Opaque share session subject (share:{sessionKey}). */
             username: string;
             share: components["schemas"]["DriveShareSessionShareSummary"];
-        };
-        DriveShareAcceptRequest: {
-            inviteToken: string;
-        };
-        DriveShareAcceptResult: {
-            /** Format: uuid */
-            shareId: string;
-            /** @constant */
-            accepted: true;
-        };
-        DriveShareAcceptDataResponse: {
-            data: components["schemas"]["DriveShareAcceptResult"];
         };
         DriveSharedWithMeEntry: {
             share: components["schemas"]["DriveShare"];
@@ -18255,6 +18414,32 @@ export interface components {
                 [key: string]: number;
             };
             report: components["schemas"]["ContactArchiveReport"];
+        };
+        GuestInvitationAcceptRequest: {
+            /** @description The token from the invitation link fragment */
+            token: string;
+            /** @description The name others will see. Required when no guest exists yet for the invited address; ignored otherwise. */
+            displayName?: string | null;
+        };
+        GuestInvitationAcceptResponse: components["schemas"]["AuthTokenResponse"] & {
+            share: {
+                /** Format: uuid */
+                id: string;
+                path: string;
+            };
+        };
+        DriveSharePendingInvite: {
+            /** Format: uuid */
+            id: string;
+            /** Format: email */
+            email: string;
+            access: components["schemas"]["DriveShareAccess"];
+            /** Format: date-time */
+            expiresAt: string | null;
+            expired: boolean;
+        };
+        DriveSharePendingInviteListResponse: {
+            data: components["schemas"]["DriveSharePendingInvite"][];
         };
     };
     responses: {
