@@ -1,5 +1,5 @@
 import { useId, useState } from "react";
-import { Copy, Globe2 } from "lucide-react";
+import { Copy, Globe2, RefreshCw } from "lucide-react";
 import { Button, buttonVariants } from "@/button/src/button";
 import { IconButton } from "@/button/src/icon-button";
 import { LoadingSpinner } from "@/loading-spinner/src/loading-spinner";
@@ -24,7 +24,7 @@ type Confirm = "turn-off" | "new-link" | null;
 
 /**
  * The public availability link (#2406) in the "Edit availability" dialog, built like a calendar's
- * Publish section: a switch, the read-only address with copy and "Regenerate URL", and a "Busy
+ * Publish section: a switch, the read-only address with copy and regenerate icon buttons, and a "Busy
  * only" switch (on by default; off follows the per-calendar detail choices). Turning off and a new
  * link both end the old address at once, so both ask first.
  */
@@ -99,10 +99,10 @@ export function CalendarAvailabilityLinkSection({
                 variant="outline"
                 onClick={() => void copy()}
               />
-              <Button
-                type="button"
-                variant="outline"
+              <IconButton
                 label={labels.publicLinkNew}
+                icon={<RefreshCw aria-hidden />}
+                variant="outline"
                 disabled={busy}
                 onClick={() => setConfirm("new-link")}
               />
