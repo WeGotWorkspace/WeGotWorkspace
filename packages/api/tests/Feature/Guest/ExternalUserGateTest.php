@@ -13,6 +13,7 @@ use App\Services\Mcp\McpScopes;
 use App\Services\Tasks\InboxTaskListProvisioner;
 use App\Services\Teams\TeamColleagues;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
 use Laravel\Passport\Passport;
 use Tests\Support\ConfiguresMcp;
@@ -82,11 +83,22 @@ final class ExternalUserGateTest extends WgwDatabaseTestCase
         }
         $this->assertDirectoryDoesNotExist(storage_path('app/files/users/'.$this->guest->username));
 
+        // FileNode calls index missing roots: they must not mint a guest home either.
+        $this->jmap($this->guestToken, [JmapCapabilities::CORE, JmapCapabilities::FILENODE], [
+            ['FileNode/get', ['accountId' => $this->guest->username, 'ids' => null], 'a'],
+        ])->assertOk();
+        $this->assertFalse(Storage::disk('wgw_files')->directoryExists('users/'.$this->guest->username));
+        $this->assertFalse(DB::connection('wgw')->table('jmap_file_nodes')
+            ->where('storage_key', 'users/'.$this->guest->username)->exists());
+
         $this->jmap($this->guestToken, [JmapCapabilities::CORE, JmapCapabilities::QUOTA], [
             ['Quota/get', ['accountId' => $this->guest->username], 'a'],
         ])->assertStatus(400)->assertJsonPath('type', 'urn:ietf:params:jmap:error:unknownCapability');
 
         $this->asMember()->getJson('/api/v1/files/children?path=/users/bob')->assertOk();
+        $this->jmap($this->issueBearerTokenFor('bob'), [JmapCapabilities::CORE, JmapCapabilities::FILENODE], [
+            ['FileNode/get', ['accountId' => 'bob', 'ids' => null], 'a'],
+        ])->assertOk();
     }
 
     public function test_a_guest_owns_no_share_path_under_their_own_username(): void
