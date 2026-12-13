@@ -82,6 +82,7 @@
                 "required": [
                     "username",
                     "role",
+                    "origin",
                     "mfa"
                 ],
                 "properties": {
@@ -95,6 +96,19 @@
                             "user",
                             "admin"
                         ]
+                    },
+                    "origin": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "enum": [
+                            "local",
+                            "federated",
+                            "guest",
+                            null
+                        ],
+                        "description": "How the account came to be: `local`, `federated` (another workspace), or `guest` (invited from outside by email, Epic #2840). `null` for a share-link session, which has no account. The client keeps no offline copy for `guest` and marks the name as external; the server never grants access on it."
                     },
                     "mfa": {
                         "$ref": "#/components/schemas/MfaStatus"

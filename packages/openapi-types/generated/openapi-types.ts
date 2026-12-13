@@ -13669,6 +13669,11 @@ export interface components {
             username: string;
             /** @enum {string} */
             role: "guest" | "user" | "admin";
+            /**
+             * @description How the account came to be: `local`, `federated` (another workspace), or `guest` (invited from outside by email, Epic #2840). `null` for a share-link session, which has no account. The client keeps no offline copy for `guest` and marks the name as external; the server never grants access on it.
+             * @enum {string|null}
+             */
+            origin: "local" | "federated" | "guest" | null;
             mfa: components["schemas"]["MfaStatus"];
         };
         GenericObject: Record<string, never>;
