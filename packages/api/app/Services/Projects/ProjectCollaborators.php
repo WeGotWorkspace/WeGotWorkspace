@@ -178,12 +178,11 @@ final class ProjectCollaborators
     }
 
     /**
-     * Remove every grant of a deleted account. Runs inside the caller's transaction, like
-     * `removeAllOf`.
+     * Removes every grant of one user, when their account is deleted: a later account with the
+     * same username starts without them. Bumps each affected Team's marker and announces each row.
      */
     public function removeUser(string $username): void
     {
-        $username = strtolower(trim($username));
         $rows = ProjectCollaborator::query()
             ->join('projects', 'projects.id', '=', 'project_collaborators.project_id')
             ->where('project_collaborators.username', $username)
@@ -192,8 +191,8 @@ final class ProjectCollaborators
             return;
         }
         ProjectCollaborator::query()->where('username', $username)->delete();
-        foreach ($rows->pluck('group_slug')->unique() as $slug) {
-            $this->markers->bump((string) $slug);
+        foreach (array_unique($rows->map(static fn ($row): string => (string) $row->getAttribute('group_slug'))->all()) as $slug) {
+            $this->markers->bump($slug);
         }
         foreach ($rows as $row) {
             event(new ProjectCollaboratorRemoved((string) $row->project_id, (string) $row->getAttribute('group_slug'), $username));

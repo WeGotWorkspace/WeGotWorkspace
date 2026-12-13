@@ -5,11 +5,9 @@ declare(strict_types=1);
 namespace App\Services\Projects;
 
 use App\Services\Guest\GuestSignInLinks;
-use App\Services\MailDelivery\InvalidOutboundMessageException;
 use App\Services\MailDelivery\MailDeliveryService;
 use App\Services\MailDelivery\OutboundMessage;
 use App\Support\PublicAppUrl;
-use Illuminate\Support\Facades\Log;
 
 use function Illuminate\Support\defer;
 
@@ -42,35 +40,19 @@ final class ProjectCollaboratorInviteMail
     private function send(string $email, string $username, string $projectName, string $invitedByName): void
     {
         $config = $this->mailDelivery->loadConfig();
-        $token = $this->links->issuePending($username);
-        $link = PublicAppUrl::to('guest/sign-in').'#token='.$token;
-        try {
-            $result = $this->mailDelivery->send(new OutboundMessage(
-                from: $config->effectiveFrom(),
-                to: [$email],
-                subject: $invitedByName.' added you to "'.$projectName.'"',
-                textBody: implode("\n", [
-                    $invitedByName.' added you to the project "'.$projectName.'" as a collaborator from outside the organization.',
-                    '',
-                    'Open this link to sign in (it works once, for 15 minutes):',
-                    $link,
-                    '',
-                    'When it has expired, ask for a new link on the sign-in page with this email address.',
-                ]),
-            ), $config);
-        } catch (InvalidOutboundMessageException) {
-            $this->links->discard($token);
-            Log::warning('project-collaborator-invite.skipped', ['reason' => 'invalid_recipient']);
-
-            return;
-        }
-
-        if ($result->accepted) {
-            $this->links->supersede($username, $token);
-        } else {
-            $this->links->discard($token);
-        }
-
-        Log::info('project-collaborator-invite.delivery', $result->toArray());
+        $from = $config->effectiveFrom();
+        $this->links->mailNewLink($username, $config, static fn (string $token): OutboundMessage => new OutboundMessage(
+            from: $from,
+            to: [$email],
+            subject: $invitedByName.' added you to "'.$projectName.'"',
+            textBody: implode("\n", [
+                $invitedByName.' added you to the project "'.$projectName.'" as a collaborator from outside the organization.',
+                '',
+                'Open this link to sign in (it works once, for 15 minutes):',
+                PublicAppUrl::to('guest/sign-in').'#token='.$token,
+                '',
+                'When it has expired, ask for a new link on the sign-in page with this email address.',
+            ]),
+        ), 'project-collaborator-invite');
     }
 }

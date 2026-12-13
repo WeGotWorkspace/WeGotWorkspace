@@ -11,7 +11,9 @@ use App\Models\User;
 use App\Services\Auth\AuthTokenService;
 use App\Services\Identity\EmailAddress;
 use App\Services\MailDelivery\InvalidOutboundMessageException;
+use App\Services\MailDelivery\MailDeliveryConfig;
 use App\Services\MailDelivery\MailDeliveryService;
+use App\Services\MailDelivery\OutboundMessage;
 use App\Support\PublicAppUrl;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -78,34 +80,6 @@ final class GuestSignInLinks
     }
 
     /**
-     * A fresh link that leaves the guest's earlier links working until the mail is accepted: then
-     * `supersede` retires them, otherwise `discard` drops only this one. Returns the token once.
-     */
-    public function issuePending(string $username): string
-    {
-        $token = bin2hex(random_bytes(32));
-        GuestSignInLink::query()->create([
-            'token_hash' => hash('sha256', $token),
-            'username' => $username,
-            'created_at' => Carbon::now(),
-            'expires_at' => Carbon::now()->addSeconds(self::TTL_SECONDS),
-        ]);
-
-        return $token;
-    }
-
-    /** Retires the guest's links other than this one (the replace rule of `issue`). */
-    public function supersede(string $username, string $token): void
-    {
-        GuestSignInLink::query()->where('username', $username)->where('token_hash', '!=', hash('sha256', $token))->delete();
-    }
-
-    public function discard(string $token): void
-    {
-        GuestSignInLink::query()->where('token_hash', hash('sha256', $token))->delete();
-    }
-
-    /**
      * Signs in with a link: single use, unexpired, and only for an active guest.
      *
      * @return array{access_token: string, refresh_token: string, token_type: string, expires_in: int, refresh_expires_in: int, role: 'guest'|'user'|'admin', username: string}
@@ -161,17 +135,52 @@ final class GuestSignInLinks
             return;
         }
 
-        $token = $this->issue($identity->username);
-        try {
-            $result = $this->mailDelivery->send($this->mail->message($config->effectiveFrom(), $identity->email_normalized, $token), $config);
-        } catch (InvalidOutboundMessageException) {
-            GuestSignInLink::query()->where('token_hash', hash('sha256', $token))->delete();
-            $this->logSkipped('invalid_recipient');
+        $from = $config->effectiveFrom();
+        $to = $identity->email_normalized;
+        $this->mailNewLink(
+            $identity->username,
+            $config,
+            fn (string $token): OutboundMessage => $this->mail->message($from, $to, $token),
+            'guest-sign-in',
+        );
+    }
 
-            return;
+    /**
+     * Mails a fresh link and returns whether the mail was accepted. The guest's earlier links stay
+     * valid until then: an accepted mail replaces them (as {@see issue()} does), while a refused
+     * recipient or a failed transport removes only the new link, so a guest who still holds a
+     * working link keeps it. Logs `{event}.delivery`, or `{event}.skipped` for a bad recipient.
+     *
+     * @param  \Closure(string): OutboundMessage  $message  builds the mail around the token
+     */
+    public function mailNewLink(string $username, MailDeliveryConfig $config, \Closure $message, string $event): bool
+    {
+        $token = bin2hex(random_bytes(32));
+        $hash = hash('sha256', $token);
+        GuestSignInLink::query()->create([
+            'token_hash' => $hash,
+            'username' => $username,
+            'created_at' => Carbon::now(),
+            'expires_at' => Carbon::now()->addSeconds(self::TTL_SECONDS),
+        ]);
+        try {
+            $result = $this->mailDelivery->send($message($token), $config);
+        } catch (InvalidOutboundMessageException) {
+            GuestSignInLink::query()->where('token_hash', $hash)->delete();
+            Log::warning($event.'.skipped', ['reason' => 'invalid_recipient']);
+
+            return false;
         }
 
-        Log::info('guest-sign-in.delivery', $result->toArray());
+        Log::info($event.'.delivery', $result->toArray());
+        if (! $result->accepted) {
+            GuestSignInLink::query()->where('token_hash', $hash)->delete();
+
+            return false;
+        }
+        GuestSignInLink::query()->where('username', $username)->where('token_hash', '!=', $hash)->delete();
+
+        return true;
     }
 
     private function logSkipped(string $reason): void
