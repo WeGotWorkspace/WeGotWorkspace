@@ -5500,6 +5500,127 @@
         "x-wgw-access": "guest"
       }
     },
+    "/auth/guest-sign-in-links": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Request a sign-in link as an invited guest",
+        "description": "Invited external guests (Epic #2840) have no password. Always returns the same body when not throttled, whether or not the address belongs to a guest; only `guest_identities` is looked up, never local accounts. An active guest gets an email with a link that signs in once, within 15 minutes. Limited per client address and per email address (the address a guest last signed in from is exempt from the per-email limit).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "email"
+                ],
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "maxLength": 320,
+                    "description": "The address the invitation was sent to"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Generic acknowledgement (no enumeration)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many sign-in link requests"
+          }
+        },
+        "x-wgw-access": "guest"
+      }
+    },
+    "/auth/guest-sessions": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Sign in as an invited guest with a sign-in link",
+        "description": "Redeems a guest sign-in link (Epic #2840). The link works once and for 15 minutes, and only for an active guest. Returns the normal access token with `role: user`; the refresh token is the HttpOnly cookie. No DAV cookie is issued for a guest.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "token"
+                ],
+                "properties": {
+                  "token": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$",
+                    "description": "The token from the link fragment"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Signed in. The refresh token is Set-Cookie.",
+            "headers": {
+              "Set-Cookie": {
+                "description": "HttpOnly wgw_refresh cookie, as for `POST /auth/token`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthTokenResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The link is invalid, used or expired, or the guest is blocked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "503": {
+            "description": "JWT not configured"
+          }
+        },
+        "x-wgw-access": "guest"
+      }
+    },
     "/auth/password-resets": {
       "post": {
         "tags": [

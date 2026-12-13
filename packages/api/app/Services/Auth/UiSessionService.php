@@ -54,9 +54,13 @@ final class UiSessionService
 
         $ttl = $this->refreshTokens->refreshTtl();
         $exp = time() + $ttl;
-        $user = User::query()->where('username', strtolower(trim($username)))->first(['id', 'ui_session_epoch']);
+        $user = User::query()->where('username', strtolower(trim($username)))->first(['id', 'ui_session_epoch', 'origin']);
         if ($user === null) {
             throw new \RuntimeException('User does not exist.');
+        }
+        // The cookie opens DAV; an invited guest (Epic #2840) never gets one.
+        if ($user->isGuest()) {
+            throw new \RuntimeException('Invited guests have no browser DAV session.');
         }
         $payload = json_encode([
             'v' => self::COOKIE_VERSION,

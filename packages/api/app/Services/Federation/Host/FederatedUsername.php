@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Federation\Host;
 
-use App\Models\User;
+use App\Services\Identity\ReservedUsername;
 
 /**
  * The `fed-` namespace of local usernames (Epic #2569). The host gives every person who signs in
@@ -19,10 +19,6 @@ final class FederatedUsername
     /** The rule every username follows, at the home as at the host. */
     public const RULE = '/^[a-z0-9][a-z0-9_-]{1,62}$/';
 
-    private const ALPHABET = 'abcdefghijklmnopqrstuvwxyz234567';
-
-    private const RANDOM_CHARS = 16;
-
     /** True for a name in the reserved namespace, whatever its case or padding. */
     public static function isReserved(string $username): bool
     {
@@ -35,16 +31,9 @@ final class FederatedUsername
         return preg_match(self::RULE, $username) === 1;
     }
 
-    /** A fresh name nobody has. 16 chars of 5 random bits each (80 bits), so a clash is not expected; the loop is for certainty. */
+    /** A fresh name nobody has. */
     public static function generate(): string
     {
-        do {
-            $name = self::PREFIX;
-            for ($i = 0; $i < self::RANDOM_CHARS; $i++) {
-                $name .= self::ALPHABET[random_int(0, 31)];
-            }
-        } while (User::query()->where('username', $name)->exists());
-
-        return $name;
+        return ReservedUsername::generate(self::PREFIX);
     }
 }
