@@ -67,6 +67,19 @@ final class ProjectRoomAccessTest extends WgwDatabaseTestCase
         $this->send($this->guest, $guestPeer, $davePeer)->assertOk();
     }
 
+    public function test_the_project_tells_members_and_collaborators_whether_it_has_a_room(): void
+    {
+        $other = $this->createProject('bob', 't1', 'Inside only');
+
+        foreach (['dave', $this->guest] as $username) {
+            $this->as($username)->getJson('/api/v1/projects/'.$this->project['id'])->assertOk()->assertJsonPath('hasCollaborators', true);
+        }
+        $this->as('dave')->getJson('/api/v1/projects/'.$other['id'])->assertOk()->assertJsonPath('hasCollaborators', false);
+
+        $this->asUser('bob')->deleteJson('/api/v1/projects/'.$this->project['id'].'/collaborators/'.$this->guest)->assertSuccessful();
+        $this->as('dave')->getJson('/api/v1/projects/'.$this->project['id'])->assertOk()->assertJsonPath('hasCollaborators', false);
+    }
+
     public function test_outsiders_get_the_unknown_room_answer(): void
     {
         $this->joinResponse('carol')->assertForbidden()->assertExactJson(self::REFUSED);

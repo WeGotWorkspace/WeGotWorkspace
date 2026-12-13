@@ -13417,6 +13417,10 @@
                         "type": "boolean",
                         "description": "Whether the caller may rename, recolor, archive and purge it (team admin of the Team)."
                     },
+                    "hasCollaborators": {
+                        "type": "boolean",
+                        "description": "Whether the Project has Project collaborators from outside (#2841). Only then does it have its own presence room `projects.{id}`."
+                    },
                     "resources": {
                         "$ref": "#/components/schemas/ProjectResources"
                     }
@@ -13431,6 +13435,7 @@
                     "archived",
                     "archivedAt",
                     "mayManage",
+                    "hasCollaborators",
                     "resources"
                 ]
             },

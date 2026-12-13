@@ -18116,6 +18116,8 @@ export interface components {
             archivedAt: string | null;
             /** @description Whether the caller may rename, recolor, archive and purge it (team admin of the Team). */
             mayManage: boolean;
+            /** @description Whether the Project has Project collaborators from outside (#2841). Only then does it have its own presence room `projects.{id}`. */
+            hasCollaborators: boolean;
             resources: components["schemas"]["ProjectResources"];
         };
         ProjectListResponse: {
