@@ -12,7 +12,7 @@ on:
   merge_group:
 
 # Two tiers. Pull requests run the fast checks: mcp-server, api-quality,
-# apps-quality, build, chromatic. The heavy jobs (apps-e2e, api-mysql,
+# apps-quality, build. The heavy jobs (apps-e2e, api-mysql,
 # upgrade-e2e, install-zip-sqlite) run in the merge queue. apps-e2e and
 # api-mysql also run on pushes to main; upgrade-e2e and install-zip-sqlite
 # do not (the install workflow covers main). The queue only waits for
@@ -260,10 +260,8 @@ jobs:
             gh pr comment "$PR" --body-file pr-line-delta.md
           fi
 
-  # Mock-tier Playwright against a Storybook build. The Chromatic job also
-  # builds storybook-static, but only when CHROMATIC_ENABLED is set, and it
-  # skips merge_group. Building here keeps apps-e2e independent so it can be
-  # a required check. Live-app specs stay on playwright.live.config.mjs
+  # Mock-tier Playwright against a Storybook build. Building here keeps
+  # apps-e2e independent so it can be a required check. Live-app specs stay on playwright.live.config.mjs
   # and run from nightly-live-e2e.yml (not this pull-request workflow).
   # Heavy tier (see the top of this file): on a pull request every step but
   # the first is skipped, so the required check reports without work.
@@ -564,71 +562,6 @@ jobs:
           path: tools/api-e2e/test-results
           retention-days: 3
           if-no-files-found: ignore
-
-  chromatic:
-    needs: gate
-    if: >-
-      needs.gate.outputs.run == 'true' &&
-      vars.CHROMATIC_ENABLED == 'true' &&
-      github.event_name != 'merge_group' &&
-      (github.event_name != 'push' ||
-      !startsWith(github.event.head_commit.message, 'chore(release):'))
-    runs-on: ubuntu-latest
-    steps:
-      # Actions secrets are hidden from dependabot[bot]. The Chromatic CLI
-      # exits "Missing project token" when CHROMATIC_PROJECT_TOKEN is empty,
-      # which failed this job after a full Storybook build. Skip publish then.
-      - name: Detect Chromatic project token
-        id: chromatic-token
-        env:
-          CHROMATIC_PROJECT_TOKEN: ${{ secrets.CHROMATIC_PROJECT_TOKEN }}
-        run: |
-          if [ -n "$CHROMATIC_PROJECT_TOKEN" ]; then
-            echo "present=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "present=false" >> "$GITHUB_OUTPUT"
-            echo "CHROMATIC_PROJECT_TOKEN is unset. Skipping Storybook publish."
-          fi
-
-      - uses: actions/checkout@v7
-        if: steps.chromatic-token.outputs.present == 'true'
-        with:
-          fetch-depth: 0
-
-      - uses: pnpm/action-setup@v6.1.1
-        if: steps.chromatic-token.outputs.present == 'true'
-
-      - uses: actions/setup-node@v7
-        if: steps.chromatic-token.outputs.present == 'true'
-        with:
-          node-version: "24"
-          cache: "pnpm"
-
-      - name: Install JS workspace
-        if: steps.chromatic-token.outputs.present == 'true'
-        run: pnpm install --frozen-lockfile
-
-      # Build with pnpm and upload that directory so the action does not spawn
-      # its own Storybook build through a different package manager.
-      # --stats-json writes preview-stats.json. TurboSnap (onlyChanged) traces
-      # changed files from that manifest; without it the publish step fails.
-      - name: Build Storybook
-        if: steps.chromatic-token.outputs.present == 'true'
-        working-directory: packages/apps
-        run: pnpm exec storybook build --output-dir storybook-static --stats-json
-
-      - name: Publish to Chromatic
-        if: steps.chromatic-token.outputs.present == 'true'
-        uses: chromaui/action@v18
-        with:
-          projectToken: ${{ secrets.CHROMATIC_PROJECT_TOKEN }}
-          workingDir: packages/apps
-          storybookBuildDir: storybook-static
-          onlyChanged: true
-          # Publish succeeded. Unaccepted visual diffs stay in the Chromatic UI
-          # and must not fail this job. main still accepts new baselines.
-          exitZeroOnChanges: true
-          autoAcceptChanges: "main"
 
   # Heavy tier: the merge queue, pushes to main, and pull requests labeled
   # run-full-ci.

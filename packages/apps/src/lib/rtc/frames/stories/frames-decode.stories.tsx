@@ -28,7 +28,6 @@ const meta = {
   title: "Lib/RTC/Frames decode",
   component: DecodedVideo,
   tags: ["vitest-ci", "!autodocs"],
-  parameters: { chromatic: { disableSnapshot: true } },
 } satisfies Meta<typeof DecodedVideo>;
 
 export default meta;

@@ -10,7 +10,7 @@ paths:
 
 Config: `packages/apps/.storybook/main.ts`, `preview.ts`.
 
-Addons in use: `@storybook/addon-a11y`, `@ljcl/storybook-addon-cssprops`, `@storybook/addon-docs`, `@chromatic-com/storybook`.
+Addons in use: `@storybook/addon-a11y`, `@ljcl/storybook-addon-cssprops`, `@storybook/addon-docs`.
 
 ## Quick decision matrix
 
@@ -21,7 +21,6 @@ Addons in use: `@storybook/addon-a11y`, `@ljcl/storybook-addon-cssprops`, `@stor
 | CSS variable knobs | [cssprops.md](cssprops.md) |
 | Harnesses / fixtures / router | [fixtures.md](fixtures.md) |
 | Accessibility testing | [a11y-testing.md](a11y-testing.md) → [accessibility](../accessibility/SKILL.md) |
-| Chromatic / visual regression (opt-in) | [chromatic.md](chromatic.md) |
 
 ## CSF3 baseline
 
