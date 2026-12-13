@@ -1,8 +1,17 @@
 // Docs collab for an invited guest (Epic #2840 chunk D): a person from outside, invited by
 // email with edit access, edits a Doc live next to its owner in a second browser. When the
-// owner removes the grant, the guest leaves the room and gets no further edits.
+// owner removes the grant, the guest leaves the room and gets no further edits. The same
+// guest edits a spreadsheet live in Sheets.
 import { expect, test, type Browser, type BrowserContext, type Page } from "./helpers/live-test";
 import { docsUrlForFile, myDriveDocSearchPath, seedDocAtPath } from "./helpers/docs-live";
+import {
+  expectShown,
+  openSheet,
+  putSheet,
+  removeSheet,
+  typeInto,
+  ycsv,
+} from "./helpers/sheets-live";
 
 const API = process.env.WGW_E2E_API_URL ?? "http://127.0.0.1:9080";
 const APP = process.env.WGW_APPS_E2E_BASE_URL ?? "http://127.0.0.1:5173";
@@ -13,7 +22,10 @@ test.use({ storageState: { cookies: [], origins: [] } });
 type Session = { context: BrowserContext; page: Page; accessToken: string };
 
 async function contextWithToken(browser: Browser, accessToken: string): Promise<Session> {
-  const context = await browser.newContext({ baseURL: APP, storageState: { cookies: [], origins: [] } });
+  const context = await browser.newContext({
+    baseURL: APP,
+    storageState: { cookies: [], origins: [] },
+  });
   await context.addInitScript(
     ({ access }) => {
       localStorage.setItem("wgw.api.access_token", access);
@@ -93,7 +105,12 @@ test.describe("Docs collab for an invited guest (live app)", () => {
       expect(created.ok(), await created.text()).toBeTruthy();
       const shareId = ((await created.json()) as { data: { id: string } }).data.id;
 
-      const invited = await inviteAndAccept(owner, shareId, `guest-${Date.now()}@outside.example`, "Gina Outside");
+      const invited = await inviteAndAccept(
+        owner,
+        shareId,
+        `guest-${Date.now()}@outside.example`,
+        "Gina Outside",
+      );
       guest = await contextWithToken(browser, invited.accessToken);
 
       await owner.page.goto(docsUrlForFile(apiPath));
@@ -104,9 +121,13 @@ test.describe("Docs collab for an invited guest (live app)", () => {
       await expect(guest.page.locator(".ProseMirror")).toHaveAttribute("contenteditable", "true");
 
       await typeAtEnd(guest.page, " guest typed");
-      await expect(owner.page.locator(".ProseMirror")).toContainText("guest typed", { timeout: 20_000 });
+      await expect(owner.page.locator(".ProseMirror")).toContainText("guest typed", {
+        timeout: 20_000,
+      });
       await typeAtEnd(owner.page, " owner typed");
-      await expect(guest.page.locator(".ProseMirror")).toContainText("owner typed", { timeout: 20_000 });
+      await expect(guest.page.locator(".ProseMirror")).toContainText("owner typed", {
+        timeout: 20_000,
+      });
 
       // The guest's edit reaches the stored file.
       await expect
@@ -122,7 +143,9 @@ test.describe("Docs collab for an invited guest (live app)", () => {
         )
         .toBe(true);
 
-      const share = await owner.page.request.get(`${API}/api/v1/files/shares/${shareId}`, { headers });
+      const share = await owner.page.request.get(`${API}/api/v1/files/shares/${shareId}`, {
+        headers,
+      });
       const updatedAt = ((await share.json()) as { data: { updatedAt: string } }).data.updatedAt;
       const removed = await owner.page.request.patch(`${API}/api/v1/files/shares/${shareId}`, {
         headers,
@@ -159,6 +182,54 @@ test.describe("Docs collab for an invited guest (live app)", () => {
     } finally {
       await owner.context.close();
       await guest?.context.close();
+    }
+  });
+
+  test("an invited guest edits a spreadsheet live next to the owner", async ({ browser }) => {
+    const apiPath = `/users/admin/e2e-guest-sheet-${Date.now()}.ycsv`;
+    const owner = await openAsMember(browser, "admin");
+    let guest: Session | null = null;
+
+    try {
+      await putSheet(
+        "admin",
+        apiPath,
+        ycsv(
+          "blad",
+          [{ ref: "naam" }, { ref: "aantal" }],
+          [
+            ["appel", "3"],
+            ["peer", ""],
+          ],
+        ),
+      );
+      const created = await owner.page.request.post(`${API}/api/v1/files/shares`, {
+        headers: { Authorization: `Bearer ${owner.accessToken}` },
+        data: { path: apiPath, kind: "member", defaultAccess: "view" },
+      });
+      expect(created.ok(), await created.text()).toBeTruthy();
+      const shareId = ((await created.json()) as { data: { id: string } }).data.id;
+      const invited = await inviteAndAccept(
+        owner,
+        shareId,
+        `sheet-guest-${Date.now()}@outside.example`,
+        "Sam Outside",
+      );
+      guest = await contextWithToken(browser, invited.accessToken);
+
+      await openSheet(owner.page, apiPath);
+      await openSheet(guest.page, apiPath);
+
+      // The guest's edit and a formula on it reach the owner; the owner's edit reaches the guest.
+      await typeInto(guest.page, "aantal2", "=aantal1*10");
+      await expectShown(owner.page, 2, 2, "30", 15_000);
+      await typeInto(owner.page, "aantal1", "7");
+      await expectShown(guest.page, 1, 2, "7", 15_000);
+      await expectShown(guest.page, 2, 2, "70", 15_000);
+    } finally {
+      await owner.context.close();
+      await guest?.context.close();
+      await removeSheet("admin", apiPath);
     }
   });
 });
