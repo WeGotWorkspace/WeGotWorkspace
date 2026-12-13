@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Tests\Feature\Projects;
 
 use App\Models\CalendarInstance;
+use App\Models\DriveShare;
+use App\Models\DriveShareGrant;
 use App\Models\GroupMember;
 use App\Models\MeetReservation;
 use App\Models\ProjectResource;
@@ -13,6 +15,7 @@ use App\Services\Drive\DriveShareAuthorizer;
 use App\Services\Jmap\FileNodes\FileNodeAccountSupport;
 use App\Services\Jmap\JmapCapabilities;
 use App\Services\Projects\ProjectKind;
+use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\FederationHostFixtures;
@@ -129,6 +132,46 @@ final class ProjectCollaboratorAccessTest extends WgwDatabaseTestCase
         $this->assertSame('forbidden', $calendar->json('methodResponses.0.1.notDestroyed.'.$ids['calendarId'].'.type'));
     }
 
+    public function test_the_collaborator_changes_no_sharing_and_publishes_no_feed(): void
+    {
+        $ids = $this->resources();
+
+        // Revoke-all on each Project collection is refused.
+        $this->as($this->guest)->patchJson('/api/v1/tasks/tasklists/'.$ids['taskListId'], ['shareWith' => null])->assertForbidden();
+        $this->as($this->guest)->patchJson('/api/v1/notes/notebooks/'.$ids['notebookId'], ['shareWith' => null])->assertForbidden();
+        $this->as($this->guest)->patchJson('/api/v1/chat/channels/'.$ids['channelId'], ['shareWith' => null])->assertForbidden();
+        $revoke = $this->jmap($this->guest, JmapCapabilities::CALENDARS, [
+            ['Calendar/set', ['accountId' => $this->guest, 'update' => [$ids['calendarId'] => ['shareWith' => null]]], 'u'],
+        ]);
+        $this->assertSame('forbidden', $revoke->json('methodResponses.0.1.notUpdated.'.$ids['calendarId'].'.type'));
+
+        // A federated collaborator in their own Team t2 cannot share the Project calendar with it.
+        $federated = $this->federatedPerson($this->approvedPartner(), teams: ['t2'])->username;
+        $this->asUser('bob')->postJson('/api/v1/projects/'.$this->project['id'].'/collaborators', ['username' => $federated])->assertCreated();
+        $projectRows = fn (): int => CalendarInstance::query()->whereIn('calendarid', CalendarInstance::query()
+            ->where('principaluri', 'principals/groups/t1')->pluck('calendarid'))->count();
+        $before = $projectRows();
+        $shared = $this->jmap($federated, JmapCapabilities::CALENDARS, [
+            ['Calendar/set', ['accountId' => $federated, 'update' => [$ids['calendarId'] => ['shareWith' => ['groups/t2' => ['mayReadItems' => true]]]]], 's'],
+        ]);
+        $this->assertSame('forbidden', $shared->json('methodResponses.0.1.notUpdated.'.$ids['calendarId'].'.type'), (string) $shared->getContent());
+        $this->as($federated)->patchJson('/api/v1/tasks/tasklists/'.$ids['taskListId'], ['shareWith' => ['groups/t2' => ['mayReadItems' => true]]])->assertForbidden();
+        // No sharee row was written on any of the Team's collections, so nothing reaches t2 over DAV.
+        $this->assertSame($before, $projectRows());
+
+        // Nor publish or remove the calendar's public feed.
+        $this->as($federated)->postJson('/api/v1/calendars/'.$ids['calendarId'].'/feed')->assertForbidden();
+        $this->as($federated)->deleteJson('/api/v1/calendars/'.$ids['calendarId'].'/feed')->assertForbidden();
+
+        // The collection says so, and shows no sharee list.
+        $list = $this->as($this->guest)->getJson('/api/v1/tasks/tasklists/'.$ids['taskListId'])->assertOk();
+        $this->assertFalse($list->json('myRights.mayShare'));
+        $this->assertNull($list->json('shareWith'));
+        $calendar = $this->jmap($federated, JmapCapabilities::CALENDARS, [['Calendar/get', ['accountId' => $federated, 'ids' => [$ids['calendarId']]], 'g']]);
+        $this->assertFalse($calendar->json('methodResponses.0.1.list.0.myRights.mayShare'), (string) $calendar->getContent());
+        $this->assertNull($calendar->json('methodResponses.0.1.list.0.shareWith'));
+    }
+
     public function test_loose_team_items_and_other_projects_are_refused(): void
     {
         $other = $this->createProject('bob', 't1', 'Other')['resources'];
@@ -202,6 +245,17 @@ final class ProjectCollaboratorAccessTest extends WgwDatabaseTestCase
         $roots = $this->app->make(FileNodeAccountSupport::class)->rootsFor($this->guest);
         $this->assertContains(ltrim($folder, '/'), $roots);
         $this->assertNotContains('groups/t1', $roots);
+    }
+
+    public function test_an_earlier_view_share_does_not_cap_the_collaborator(): void
+    {
+        $folder = (string) $this->asUser('bob')->getJson('/api/v1/projects/'.$this->project['id'])->json('resources.driveFolderPath');
+        $share = DriveShare::query()->create(['id' => (string) Str::uuid(), 'path' => $folder.'/brief.md', 'owner_username' => 'bob', 'kind' => 'member', 'default_access' => 'view']);
+        DriveShareGrant::query()->create(['id' => (string) Str::uuid(), 'share_id' => $share->id, 'grantee_type' => 'user', 'grantee_user' => $this->guest, 'access' => 'view', 'status' => 'active']);
+
+        $rights = $this->app->make(DriveShareAuthorizer::class)->effectiveRights($folder.'/brief.md', ['username' => $this->guest, 'role' => 'user']);
+        $this->assertTrue($rights['mayEditContent']);
+        $this->assertFalse($rights['mayShare']);
     }
 
     public function test_a_federated_collaborator_gets_the_same_access(): void

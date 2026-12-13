@@ -310,7 +310,7 @@ final class CalendarRepository
             throw new ApiHttpException(404, 'Calendar not found.', 'not_found');
         }
         [$instance, $groupSlug] = $resolved;
-        if (! $this->shareInvites->canShare($instance, $groupSlug)) {
+        if (! $this->shareInvites->canShareAs($username, $instance, $groupSlug)) {
             throw new ApiHttpException(403, 'Only calendar administrators can publish a feed.', 'forbidden');
         }
 
@@ -448,7 +448,7 @@ final class CalendarRepository
         ?string $currentGroupSlug,
         mixed $requested,
     ): void {
-        $this->assertOwnerTransferAllowed($instance, $currentGroupSlug);
+        $this->assertOwnerTransferAllowed($username, $instance, $currentGroupSlug);
         $newGroupSlug = $this->collections->normalizePatchGroupSlug($requested);
         if ($newGroupSlug === $currentGroupSlug) {
             return;
@@ -464,12 +464,12 @@ final class CalendarRepository
         $instance->save();
     }
 
-    private function assertOwnerTransferAllowed(CalendarInstance $instance, ?string $currentGroupSlug): void
+    private function assertOwnerTransferAllowed(string $username, CalendarInstance $instance, ?string $currentGroupSlug): void
     {
         if ($this->shareInvites->isSharee($instance)) {
             throw new ApiHttpException(403, 'Sharees cannot change calendar owner.', 'forbidden');
         }
-        if (! $this->shareInvites->canShare($instance, $currentGroupSlug)) {
+        if (! $this->shareInvites->canShareAs($username, $instance, $currentGroupSlug)) {
             throw new ApiHttpException(403, 'Only calendar administrators can change owner.', 'forbidden');
         }
         $this->subscriptionIdsByPrincipal = [];
@@ -582,7 +582,7 @@ final class CalendarRepository
         $isGroup = $groupSlug !== null;
         $isProvisionedGroup = $this->isProvisionedGroupCalendar($instance, $groupSlug);
         $subscriptionId = $this->subscriptionIdForInstance($instance);
-        $mayShare = $this->shareInvites->canShare($instance, $groupSlug);
+        $mayShare = $this->shareInvites->canShareAs($username, $instance, $groupSlug);
         $groupMayDelete = $this->collectionAccess->mayDeleteGroupOwned($username, $instance);
         $rights = match ((int) ($instance->access ?? SharingPlugin::ACCESS_SHAREDOWNER)) {
             SharingPlugin::ACCESS_READ => ['mayRead' => true, 'mayWrite' => false, 'mayShare' => false, 'mayDelete' => true],
@@ -617,7 +617,7 @@ final class CalendarRepository
             'publicFeed' => $rights['mayWrite'] ? $this->feedModeForInstance($instance) : null,
             'scope' => $isGroup ? 'group' : 'personal',
             'groupSlug' => $isGroup ? $groupSlug : null,
-            'shareWith' => $this->shareInvites->shareWithForOwner($instance, $groupSlug),
+            'shareWith' => $this->shareInvites->shareWithFor($username, $instance, $groupSlug),
             ...$this->collectionAccess->projectFields($instance, $rights),
         ];
     }

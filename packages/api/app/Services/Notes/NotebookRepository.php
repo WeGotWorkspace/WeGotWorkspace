@@ -396,7 +396,7 @@ final class NotebookRepository
         ?string $currentGroupSlug,
         mixed $requested,
     ): void {
-        $this->assertOwnerTransferAllowed($instance, $currentGroupSlug);
+        $this->assertOwnerTransferAllowed($username, $instance, $currentGroupSlug);
         $newGroupSlug = $this->collections->normalizePatchGroupSlug($requested);
         if ($newGroupSlug === $currentGroupSlug) {
             return;
@@ -412,12 +412,12 @@ final class NotebookRepository
         $instance->save();
     }
 
-    private function assertOwnerTransferAllowed(CalendarInstance $instance, ?string $currentGroupSlug): void
+    private function assertOwnerTransferAllowed(string $username, CalendarInstance $instance, ?string $currentGroupSlug): void
     {
         if ($this->shareInvites->isSharee($instance)) {
             throw new ApiHttpException(403, 'Sharees cannot change notebook owner.', 'forbidden');
         }
-        if (! $this->shareInvites->canShare($instance, $currentGroupSlug)) {
+        if (! $this->shareInvites->canShareAs($username, $instance, $currentGroupSlug)) {
             throw new ApiHttpException(403, 'Only notebook administrators can change owner.', 'forbidden');
         }
         $uri = (string) $instance->uri;
@@ -530,7 +530,7 @@ final class NotebookRepository
         $isSharedGroupList = $this->isProvisionedGroupNotebook($instance, $groupSlug);
         $isSharee = $this->shareInvites->isSharee($instance);
         $isOwnedGeneral = ! $isSharee && ! $isGroup && $uri === CalendarCollectionUris::NOTE_GENERAL;
-        $mayShare = $this->shareInvites->canShare($instance, $groupSlug);
+        $mayShare = $this->shareInvites->canShareAs($username, $instance, $groupSlug);
         $mayWrite = ! $this->shareInvites->isReadOnly($instance);
         $groupMayDelete = $this->collectionAccess->mayDeleteGroupOwned($username, $instance);
         $rights = match ((int) ($instance->access ?? SharingPlugin::ACCESS_SHAREDOWNER)) {
@@ -582,7 +582,7 @@ final class NotebookRepository
             'isSubscribed' => true,
             'scope' => $isGroup ? 'group' : 'personal',
             'groupSlug' => $isGroup ? $groupSlug : null,
-            'shareWith' => $this->shareInvites->shareWithForOwner($instance, $groupSlug),
+            'shareWith' => $this->shareInvites->shareWithFor($username, $instance, $groupSlug),
             'isSharee' => $isSharee,
             ...$this->collectionAccess->projectFields($instance, $rights),
         ];

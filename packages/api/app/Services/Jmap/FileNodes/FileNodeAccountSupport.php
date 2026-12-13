@@ -156,13 +156,13 @@ final class FileNodeAccountSupport
      *
      * @param  list<DriveShareGrant>  $grants
      */
-    private function grantPairsOf(array $grants, string $username = ''): string
+    private function grantPairsOf(array $grants, string $username): string
     {
         $pairs = [];
         foreach ($grants as $grant) {
             $pairs[] = $grant->id.':'.$grant->access;
         }
-        $fingerprint = $username === '' ? '' : $this->collaborators->fingerprintOf($username);
+        $fingerprint = $this->collaborators->fingerprintOf($username);
         foreach ($fingerprint === '' ? [] : explode("\n", $fingerprint) as $line) {
             $pairs[] = 'project:'.$line;
         }

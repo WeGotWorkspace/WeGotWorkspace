@@ -286,8 +286,10 @@ final class DriveShareAuthorizer
                 return $inherited;
             }
 
-            $grant = $this->grantResolver->resolveMemberGrant($username, $path, $groupSlugs)
-                ?? $this->collaboratorFolderGrant($username, $path);
+            // A collaborator's Project folder grant (#2841) is full, so it goes before any share the
+            // same person holds inside it: an earlier view share must not cap them.
+            $grant = $this->collaboratorFolderGrant($username, $path)
+                ?? $this->grantResolver->resolveMemberGrant($username, $path, $groupSlugs);
             if ($grant !== null) {
                 $isCollabDoc = $this->collabDocFormats->isCollabDocPath($path);
                 $isNotePath = $this->paths->isNotePath($path);

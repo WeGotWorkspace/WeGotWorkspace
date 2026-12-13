@@ -521,19 +521,6 @@ final class CalendarCollectionAccess
     }
 
     /**
-     * Whether a collaborator grant (#2841), and no Team membership, is how the user reaches this
-     * instance. Such a user has a member's item rights and no management.
-     */
-    public function isCollaboratorInstance(string $username, CalendarInstance $instance): bool
-    {
-        $principalUri = (string) $instance->principaluri;
-
-        return str_starts_with($principalUri, AdminConstants::GROUP_PREFIX)
-            && ! in_array(substr($principalUri, strlen(AdminConstants::GROUP_PREFIX)), $this->groups->allowedGroupSlugs($username), true)
-            && $this->collaborators->opensCalendar($username, (int) $instance->calendarid);
-    }
-
-    /**
      * The collaborator write rule (#2841): whether a grant opens any of these collections. A
      * collaborator writes items in every collection of their Projects, so this is the same
      * predicate as reaching one.
