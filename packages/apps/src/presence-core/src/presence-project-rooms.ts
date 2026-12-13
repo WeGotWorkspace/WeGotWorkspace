@@ -158,10 +158,13 @@ export class ProjectRoomLinger {
 
   /** A collaborator who lost a Project leaves at once: no linger for a room that refused us. */
   dropNow(room: string): void {
+    const before = this.rooms();
     this.planned = this.planned.filter((planned) => planned !== room);
     const timer = this.leaving.get(room);
     if (timer !== undefined) clearTimeout(timer);
     this.leaving.delete(room);
+    const after = this.rooms();
+    if (after.join("\n") !== before.join("\n")) this.onChange(after);
   }
 
   stop(): void {

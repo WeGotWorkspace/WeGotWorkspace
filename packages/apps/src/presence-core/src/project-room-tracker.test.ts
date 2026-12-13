@@ -111,13 +111,16 @@ describe("ProjectRoomTracker", () => {
 
   it("drops a refused room at once and reads the Projects again", () => {
     const fake = fakeStore([project("away", "t2")]);
-    const { instance } = tracker(fake.store, { filteredProjectId: null, open: [] });
+    const { instance, changes } = tracker(fake.store, { filteredProjectId: null, open: [] });
     instance.start();
+    changes.length = 0;
 
     instance.refused("projects.away");
-    fake.set([]);
 
+    // The session is told to leave at once, before the Projects list is read again.
+    expect(changes).toEqual([[]]);
     expect(fake.load).toHaveBeenCalled();
+    fake.set([]);
     expect(instance.rooms()).toEqual([]);
   });
 

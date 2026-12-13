@@ -138,13 +138,19 @@ export function PresenceProvider({ children }: { children: ReactNode }) {
       }
     };
 
-    const projectRooms = new ProjectRoomTracker({
-      onChange: () => {
-        void ensureRtcSettings().then(() => {
-          if (!cancelled && activeStore?.meshLeader) currentSession?.setRooms(allRooms());
-        });
-      },
-    });
+    /**
+     * Hands the rooms to the session once RTC settings exist. A collaborator's only rooms arrive
+     * with the Projects list, which can land before the settings or before this tab holds the
+     * mesh; each of those paths ends here, so none of them drops the room.
+     */
+    const applyRooms = () => {
+      void ensureRtcSettings().then(() => {
+        if (cancelled || rtcSettings === null || !activeStore?.meshLeader) return;
+        currentSession?.setRooms(allRooms());
+      });
+    };
+
+    const projectRooms = new ProjectRoomTracker({ onChange: applyRooms });
 
     /** Reads the Team list; fetches RTC settings the first time a room exists. */
     const loadTeamRooms = async (): Promise<string[]> => {
@@ -198,8 +204,9 @@ export function PresenceProvider({ children }: { children: ReactNode }) {
         route: projectRooms.route,
         acceptEnvelope: projectRooms.acceptEnvelope,
       });
-      session.setRooms(allRooms());
+      session.setRooms(rtcSettings === null ? [] : allRooms());
       currentSession = session;
+      setTimeout(applyRooms, 0);
       // A window that takes over the mesh may hold an old list: read it again soon.
       setTimeout(() => void checkTeams(), 0);
       return session;
