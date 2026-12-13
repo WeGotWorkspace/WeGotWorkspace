@@ -49,8 +49,20 @@ function outboxLockName(domain: string, username: string): string {
 export class ConnectivitySyncRunner<T = void> {
   private inFlight: Promise<T | undefined> | undefined;
   private next: Promise<T | undefined> | undefined;
+  private readonly settledListeners = new Set<(result: T | undefined) => void>();
 
   constructor(private readonly flushTask: FlushTask<T>) {}
+
+  /**
+   * Calls `listener` with the result of every flush run that ends, whoever
+   * started it. A caller that joined a run sees that run once here, not twice.
+   */
+  onSettled(listener: (result: T | undefined) => void): () => void {
+    this.settledListeners.add(listener);
+    return () => {
+      this.settledListeners.delete(listener);
+    };
+  }
 
   /** Starts a flush, or joins the one that runs. */
   flush(): Promise<T | undefined> {
@@ -75,6 +87,16 @@ export class ConnectivitySyncRunner<T = void> {
   private start(): Promise<T | undefined> {
     const run: Promise<T | undefined> = this.flushTask()
       .catch(() => undefined)
+      .then((result) => {
+        for (const listener of this.settledListeners) {
+          try {
+            listener(result);
+          } catch {
+            // A listener's own failure must not fail the flush for its callers.
+          }
+        }
+        return result;
+      })
       .finally(() => {
         if (this.inFlight === run) this.inFlight = undefined;
       });
