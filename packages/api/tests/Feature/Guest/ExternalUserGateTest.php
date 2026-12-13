@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Guest;
 
+use App\Models\DriveShareGrant;
 use App\Models\GuestIdentity;
 use App\Models\User;
 use App\Services\Calendars\UserCalendarCollectionsProvisioner;
@@ -12,7 +13,6 @@ use App\Services\Jmap\JmapCapabilities;
 use App\Services\Mcp\McpScopes;
 use App\Services\Tasks\InboxTaskListProvisioner;
 use App\Services\Teams\TeamColleagues;
-use App\Models\DriveShareGrant;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
