@@ -6,6 +6,14 @@ import { getDriveSyncRunner } from "@/lib/offline/drive/drive-hybrid-operations"
 
 type FlushTally = { flushed: number; failed: number };
 
+/** Rows sent since the reconnect, and whether each runner's latest run was clean (unset: not run yet). */
+type ReconnectTally = {
+  flushed: number;
+  clean: { docs?: boolean; drive?: boolean };
+};
+
+const emptyTally = (): ReconnectTally => ({ flushed: 0, clean: {} });
+
 type DocsHomeReconnectSync = {
   /** True while this home's reconnect flush runs. */
   syncing: boolean;
@@ -26,17 +34,20 @@ export function useDocsHomeReconnectSync(
   offlineUsername: string | null | undefined,
   afterFlush: () => Promise<void>,
 ): DocsHomeReconnectSync {
-  const tallyRef = useRef<FlushTally>({ flushed: 0, failed: 0 });
+  const tallyRef = useRef<ReconnectTally>(emptyTally());
 
   useEffect(() => {
     if (!offlineUsername) return undefined;
-    const add = (result: FlushTally | undefined) => {
-      if (!result) return;
-      tallyRef.current.flushed += result.flushed;
-      tallyRef.current.failed += result.failed;
+    const add = (runner: "docs" | "drive") => (result: FlushTally | undefined) => {
+      const tally = tallyRef.current;
+      // Only a runner's latest run counts as clean or not: a later run that
+      // sent the rows an earlier one failed on clears that failure. No result
+      // (the task threw, or the cross-tab lock timed out) is not clean.
+      tally.clean[runner] = result ? result.failed === 0 : false;
+      if (result) tally.flushed += result.flushed;
     };
-    const stopDocs = getDocsSyncRunner(offlineUsername).onSettled(add);
-    const stopDrive = getDriveSyncRunner(offlineUsername).onSettled(add);
+    const stopDocs = getDocsSyncRunner(offlineUsername).onSettled(add("docs"));
+    const stopDrive = getDriveSyncRunner(offlineUsername).onSettled(add("drive"));
     return () => {
       stopDocs();
       stopDrive();
@@ -47,7 +58,7 @@ export function useDocsHomeReconnectSync(
   // starts can end, so no run of this reconnect is missed.
   useOnReconnect(
     useCallback(() => {
-      tallyRef.current = { flushed: 0, failed: 0 };
+      tallyRef.current = emptyTally();
     }, []),
   );
 
@@ -63,10 +74,10 @@ export function useDocsHomeReconnectSync(
     afterFlush,
   });
 
-  const landed = useCallback(
-    () => tallyRef.current.flushed > 0 && tallyRef.current.failed === 0,
-    [],
-  );
+  const landed = useCallback(() => {
+    const { flushed, clean } = tallyRef.current;
+    return flushed > 0 && clean.docs !== false && clean.drive !== false;
+  }, []);
 
   return { syncing, landed };
 }

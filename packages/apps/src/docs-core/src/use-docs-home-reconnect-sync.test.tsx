@@ -82,6 +82,16 @@ describe("useDocsHomeReconnectSync", () => {
     expect(result.current.landed()).toBe(false);
   });
 
+  it("says changes landed when a later run sent the rows an earlier run failed on", async () => {
+    const { result } = renderHook(() => useDocsHomeReconnectSync("admin", async () => undefined));
+    reconnect();
+    queues.drive.push({ flushed: 0, failed: 1 }, { flushed: 1, failed: 0 });
+    await runners.drive!.flush();
+    expect(result.current.landed()).toBe(false);
+    await runners.drive!.flush();
+    expect(result.current.landed()).toBe(true);
+  });
+
   it("starts a new count on each reconnect", async () => {
     const { result } = renderHook(() => useDocsHomeReconnectSync("admin", async () => undefined));
     reconnect();
