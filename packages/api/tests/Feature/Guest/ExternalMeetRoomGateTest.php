@@ -11,6 +11,7 @@ use App\Models\MeetReservation;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
 use Tests\Support\GuestTestFixtures;
 use Tests\Support\MeetTestFixtures;
 use Tests\Support\RoomTestHelper;
@@ -131,7 +132,7 @@ final class ExternalMeetRoomGateTest extends WgwDatabaseTestCase
             ->assertOk();
     }
 
-    private function guestJoinsAs(string $peerId): \Illuminate\Testing\TestResponse
+    private function guestJoinsAs(string $peerId): TestResponse
     {
         return $this->withBearer($this->guestToken)
             ->postJson($this->meetRoomPath('/participants'), ['peerId' => $peerId, 'name' => 'Gina']);
