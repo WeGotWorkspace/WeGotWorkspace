@@ -9,6 +9,12 @@ export const guestLabels = {
   nameRequired: "Enter the name others will see.",
   acceptAction: "Accept and open",
   acceptingAction: "Opening…",
+  signedInAs: (username: string | null) =>
+    username
+      ? `You're signed in as ${username}. Sign out first to use this link.`
+      : "A share link is open in this browser. Sign out of it first to use this link.",
+  signOutAction: "Sign out",
+  signingOutAction: "Signing out…",
   noAccountHint: "You don't need an account or a password.",
 
   expiredTitle: "Invitation expired",

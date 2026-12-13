@@ -1,12 +1,18 @@
 import { useState, type FormEvent } from "react";
 import { AuthenticationPage } from "@/authentication-page/src/authentication-page";
 import { Button } from "@/button/src/button";
+import { EXTERNAL_HOME_PATH } from "@/lib/api/wgw/external-account";
 import {
   GuestAuthError,
   guestTokenFromHash,
   liveGuestAuthOperations,
   type GuestAuthOperations,
 } from "@/lib/api/wgw/guest-auth";
+import {
+  liveGuestExistingSession,
+  useGuestExistingSession,
+  type GuestExistingSession,
+} from "@/login-core/src/use-guest-existing-session";
 import { guestLabels as labels } from "@/login-core/src/guest-labels";
 import { FieldLabelRow } from "@/ui/field-label-row";
 import { Input } from "@/ui/input";
@@ -19,6 +25,8 @@ export type GuestSignInScreenProps = {
   operations?: GuestAuthOperations;
   /** Where to go once signed in; a full load, so the app starts as the guest. */
   onSignedIn?: (href: string) => void;
+  /** The session already open in this browser, if any. */
+  session?: GuestExistingSession;
 };
 
 /**
@@ -31,8 +39,10 @@ export function GuestSignInScreen({
   hash = typeof window === "undefined" ? "" : window.location.hash,
   operations = liveGuestAuthOperations,
   onSignedIn = (href) => window.location.replace(href),
+  session = liveGuestExistingSession,
 }: GuestSignInScreenProps) {
   const token = guestTokenFromHash(hash);
+  const existing = useGuestExistingSession(session);
   const [phase, setPhase] = useState<Phase>(token ? "link" : "email");
   const [email, setEmail] = useState("");
   const [sentTo, setSentTo] = useState("");
@@ -44,7 +54,7 @@ export function GuestSignInScreen({
     setSubmitting(true);
     try {
       await operations.signInWithLink(token);
-      onSignedIn("/");
+      onSignedIn(EXTERNAL_HOME_PATH);
     } catch (cause) {
       if (cause instanceof GuestAuthError && cause.reason === "throttled") {
         setError(labels.throttled);
@@ -86,17 +96,27 @@ export function GuestSignInScreen({
           </p>
         ) : null}
         <div className="login-screen__form">
-          <p className="login-screen__hint">{labels.signInLinkLead}</p>
+          <p className="login-screen__hint">
+            {existing.signedIn ? labels.signedInAs(existing.who) : labels.signInLinkLead}
+          </p>
           <div className="login-screen__actions">
             <Button
               type="button"
-              label={submitting ? labels.signingInAction : labels.signInAction}
+              label={
+                existing.signedIn
+                  ? existing.signingOut
+                    ? labels.signingOutAction
+                    : labels.signOutAction
+                  : submitting
+                    ? labels.signingInAction
+                    : labels.signInAction
+              }
               variant="primary"
               size="xl"
               pill
-              disabled={submitting}
+              disabled={submitting || existing.signingOut}
               className="login-screen__submit"
-              onClick={() => void signIn()}
+              onClick={() => void (existing.signedIn ? existing.signOut() : signIn())}
             />
           </div>
         </div>

@@ -9,6 +9,11 @@ import {
   type GuestAuthOperations,
 } from "@/lib/api/wgw/guest-auth";
 import { guestLandingHref } from "@/login-core/src/guest-landing-href";
+import {
+  liveGuestExistingSession,
+  useGuestExistingSession,
+  type GuestExistingSession,
+} from "@/login-core/src/use-guest-existing-session";
 import { guestLabels as labels } from "@/login-core/src/guest-labels";
 import { FieldLabelRow } from "@/ui/field-label-row";
 import { Input } from "@/ui/input";
@@ -27,6 +32,8 @@ export type GuestInvitationScreenProps = {
   operations?: GuestAuthOperations;
   /** Where to go once signed in; a full load, so the app starts as the guest. */
   onSignedIn?: (href: string) => void;
+  /** The session already open in this browser, if any. */
+  session?: GuestExistingSession;
 };
 
 function failureOf(cause: unknown): GuestAuthFailure {
@@ -43,8 +50,10 @@ export function GuestInvitationScreen({
   hash = typeof window === "undefined" ? "" : window.location.hash,
   operations = liveGuestAuthOperations,
   onSignedIn = (href) => window.location.replace(href),
+  session = liveGuestExistingSession,
 }: GuestInvitationScreenProps) {
   const token = guestTokenFromHash(hash);
+  const existing = useGuestExistingSession(session);
   const [phase, setPhase] = useState<Phase>(() =>
     token ? { kind: "open" } : { kind: "ended", reason: "incomplete" },
   );
@@ -98,17 +107,27 @@ export function GuestInvitationScreen({
           </p>
         ) : null}
         <div className="login-screen__form">
-          <p className="login-screen__hint">{labels.openLead}</p>
+          <p className="login-screen__hint">
+            {existing.signedIn ? labels.signedInAs(existing.who) : labels.openLead}
+          </p>
           <div className="login-screen__actions">
             <Button
               type="button"
-              label={submitting ? labels.acceptingAction : labels.openAction}
+              label={
+                existing.signedIn
+                  ? existing.signingOut
+                    ? labels.signingOutAction
+                    : labels.signOutAction
+                  : submitting
+                    ? labels.acceptingAction
+                    : labels.openAction
+              }
               variant="primary"
               size="xl"
               pill
-              disabled={submitting}
+              disabled={submitting || existing.signingOut}
               className="login-screen__submit"
-              onClick={() => void open()}
+              onClick={() => void (existing.signedIn ? existing.signOut() : open())}
             />
           </div>
           <p className="login-screen__hint">{labels.noAccountHint}</p>

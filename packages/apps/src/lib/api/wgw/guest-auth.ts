@@ -1,3 +1,4 @@
+import { rememberAccountOrigin } from "@/lib/api/wgw/external-account";
 import {
   parseApiErrorJson,
   wgwApiBaseUrl,
@@ -78,6 +79,8 @@ export const liveGuestAuthOperations: GuestAuthOperations = {
       ...(displayName ? { displayName } : {}),
     });
     wgwApplyMemberTokens(body);
+    // Only guests come in here; the full load that follows must start knowing that.
+    rememberAccountOrigin("guest");
     const share = (body as { share?: { path?: unknown } }).share;
     return { sharePath: typeof share?.path === "string" ? share.path : "/" };
   },
@@ -88,5 +91,6 @@ export const liveGuestAuthOperations: GuestAuthOperations = {
   async signInWithLink(token) {
     if (!wgwLiveApiEnabled()) return;
     wgwApplyMemberTokens(await postGuest("/auth/guest-sessions", { token }));
+    rememberAccountOrigin("guest");
   },
 };

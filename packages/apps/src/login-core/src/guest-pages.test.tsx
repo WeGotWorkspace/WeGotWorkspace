@@ -17,13 +17,30 @@ function ops(overrides: Partial<GuestAuthOperations> = {}): GuestAuthOperations 
   };
 }
 
+const noSession = { hasSession: () => false, username: () => null, signOut: async () => {} };
+
+function withSession() {
+  let open = true;
+  const signOut = vi.fn(async () => {
+    open = false;
+  });
+  return { hasSession: () => open, username: () => "alice", signOut };
+}
+
 afterEach(() => cleanup());
 
 describe("GuestInvitationScreen", () => {
   it("spends nothing on load; Open accepts and opens the shared Doc", async () => {
     const operations = ops();
     const onSignedIn = vi.fn();
-    render(<GuestInvitationScreen hash={TOKEN} operations={operations} onSignedIn={onSignedIn} />);
+    render(
+      <GuestInvitationScreen
+        hash={TOKEN}
+        operations={operations}
+        onSignedIn={onSignedIn}
+        session={noSession}
+      />,
+    );
     expect(operations.acceptInvitation).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole("button", { name: guestLabels.openAction }));
@@ -44,6 +61,7 @@ describe("GuestInvitationScreen", () => {
         hash={TOKEN}
         operations={ops({ acceptInvitation })}
         onSignedIn={onSignedIn}
+        session={noSession}
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: guestLabels.openAction }));
@@ -70,14 +88,35 @@ describe("GuestInvitationScreen", () => {
         hash={TOKEN}
         operations={ops({ acceptInvitation })}
         onSignedIn={vi.fn()}
+        session={noSession}
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: guestLabels.openAction }));
     expect(await screen.findByRole("heading", { name: title })).toBeTruthy();
   });
 
+  it("leaves the invitation unspent until the signed-in member signed out", async () => {
+    const operations = ops();
+    const session = withSession();
+    render(
+      <GuestInvitationScreen
+        hash={TOKEN}
+        operations={operations}
+        onSignedIn={vi.fn()}
+        session={session}
+      />,
+    );
+    expect(screen.getByText(guestLabels.signedInAs("alice"))).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: guestLabels.signOutAction }));
+    fireEvent.click(await screen.findByRole("button", { name: guestLabels.openAction }));
+    await waitFor(() => expect(operations.acceptInvitation).toHaveBeenCalledTimes(1));
+    expect(session.signOut).toHaveBeenCalledTimes(1);
+  });
+
   it("explains a link without a token", () => {
-    render(<GuestInvitationScreen hash="" operations={ops()} onSignedIn={vi.fn()} />);
+    render(
+      <GuestInvitationScreen hash="" operations={ops()} onSignedIn={vi.fn()} session={noSession} />,
+    );
     expect(screen.getByRole("heading", { name: guestLabels.incompleteTitle })).toBeTruthy();
   });
 });
@@ -86,14 +125,40 @@ describe("GuestSignInScreen", () => {
   it("spends a sign-in link only on Sign in", async () => {
     const operations = ops();
     const onSignedIn = vi.fn();
-    render(<GuestSignInScreen hash={TOKEN} operations={operations} onSignedIn={onSignedIn} />);
+    render(
+      <GuestSignInScreen
+        hash={TOKEN}
+        operations={operations}
+        onSignedIn={onSignedIn}
+        session={noSession}
+      />,
+    );
     expect(operations.signInWithLink).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: guestLabels.signInAction }));
-    await waitFor(() => expect(onSignedIn).toHaveBeenCalledWith("/"));
+    await waitFor(() => expect(onSignedIn).toHaveBeenCalledWith("/drive"));
+  });
+
+  it("leaves the sign-in link unspent until the signed-in member signed out", async () => {
+    const operations = ops();
+    const session = withSession();
+    render(
+      <GuestSignInScreen
+        hash={TOKEN}
+        operations={operations}
+        onSignedIn={vi.fn()}
+        session={session}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: guestLabels.signOutAction }));
+    fireEvent.click(await screen.findByRole("button", { name: guestLabels.signInAction }));
+    await waitFor(() => expect(operations.signInWithLink).toHaveBeenCalledTimes(1));
+    expect(session.signOut).toHaveBeenCalledTimes(1);
   });
 
   it("answers the same for any address", async () => {
-    render(<GuestSignInScreen hash="" operations={ops()} onSignedIn={vi.fn()} />);
+    render(
+      <GuestSignInScreen hash="" operations={ops()} onSignedIn={vi.fn()} session={noSession} />,
+    );
     fireEvent.change(screen.getByLabelText(guestLabels.emailLabel), {
       target: { value: "noor@bureau-west.nl" },
     });
