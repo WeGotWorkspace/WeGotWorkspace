@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 import { Copy } from "lucide-react";
 import type { DriveShareAtPath, DriveShareInvite } from "@wgw/openapi-types/drive-types";
 import { Button } from "@/button/src/button";
@@ -51,7 +51,23 @@ export function ShareGuestSection({ atPath, mutations, disabled = false }: Share
   const [email, setEmail] = useState("");
   const [permission, setPermission] = useState<ShareUIPermission>("edit");
   const [linkNotice, setLinkNotice] = useState<InviteLinkNotice | null>(null);
-  const canInvite = !disabled && isValidGuestEmail(email);
+  // Set synchronously: a second invite or resend would rotate the token and
+  // make the first link stop working.
+  const inFlight = useRef(false);
+  const [sending, setSending] = useState(false);
+  const canInvite = !disabled && !sending && isValidGuestEmail(email);
+
+  const exclusive = async (run: () => Promise<void>) => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setSending(true);
+    try {
+      await run();
+    } finally {
+      inFlight.current = false;
+      setSending(false);
+    }
+  };
 
   const guestGrants = useMemo(
     () => atPath.effectiveGrants.filter((grant) => isExternalGrant(grant)),
@@ -78,9 +94,11 @@ export function ShareGuestSection({ atPath, mutations, disabled = false }: Share
   const invite = async () => {
     const address = email.trim();
     if (!canInvite) return;
-    const created = await mutations.inviteGuest(address, permission);
-    if (created) setEmail("");
-    afterInvite(created, false);
+    await exclusive(async () => {
+      const created = await mutations.inviteGuest(address, permission);
+      if (created) setEmail("");
+      afterInvite(created, false);
+    });
   };
 
   const copyInviteLink = async () => {
@@ -203,11 +221,15 @@ export function ShareGuestSection({ atPath, mutations, disabled = false }: Share
                 ? [
                     {
                       label: shareLabels.resendInvite,
-                      disabled,
+                      disabled: disabled || sending,
                       onSelect: () => {
-                        void mutations
-                          .resendGuestInvite(removal.shareId, grant.inviteId!)
-                          .then((sent) => afterInvite(sent, true));
+                        void exclusive(async () => {
+                          const sent = await mutations.resendGuestInvite(
+                            removal.shareId,
+                            grant.inviteId!,
+                          );
+                          afterInvite(sent, true);
+                        });
                       },
                     },
                   ]
@@ -220,7 +242,15 @@ export function ShareGuestSection({ atPath, mutations, disabled = false }: Share
               removal && !disabled
                 ? () => {
                     if (pending && grant.inviteId) {
-                      void mutations.removeGuestInvite(removal.shareId, grant.inviteId);
+                      const address = (grant.invitedEmail ?? grant.principal).toLowerCase();
+                      void mutations
+                        .removeGuestInvite(removal.shareId, grant.inviteId)
+                        .then((removed) => {
+                          if (!removed) return;
+                          setLinkNotice((current) =>
+                            current && current.email.toLowerCase() === address ? null : current,
+                          );
+                        });
                       return;
                     }
                     if (removal.principal) {

@@ -173,8 +173,8 @@ export function useShareMutations({ path, operations, atPath, refetch }: UseShar
   );
 
   const removeGuestInvite = useCallback(
-    async (shareId: string, inviteId: string) => {
-      await runMutation(`invite-remove-${inviteId}`, async () => {
+    async (shareId: string, inviteId: string): Promise<boolean> => {
+      return runMutation(`invite-remove-${inviteId}`, async () => {
         await operations.deleteInvite(shareId, inviteId);
       });
     },
@@ -191,6 +191,7 @@ export function useShareMutations({ path, operations, atPath, refetch }: UseShar
       let invite: DriveShareInvite | null = null;
       await runMutation(`invite-create-${email}`, async () => {
         let memberShare = findDirectMemberShare(atPath);
+        const created = !memberShare;
         if (!memberShare) {
           memberShare = await operations.createShare({
             path,
@@ -198,14 +199,20 @@ export function useShareMutations({ path, operations, atPath, refetch }: UseShar
             defaultAccess: "view",
           });
         }
-        invite = await operations.createInvite(memberShare.id, {
-          email,
-          access: uiPermissionToAccess(permission),
-        });
+        try {
+          invite = await operations.createInvite(memberShare.id, {
+            email,
+            access: uiPermissionToAccess(permission),
+          });
+        } catch (cause) {
+          // The member share exists now; reload so a retry reuses it.
+          if (created) await refetch().catch(() => undefined);
+          throw cause;
+        }
       });
       return invite;
     },
-    [atPath, operations, path, runMutation],
+    [atPath, operations, path, refetch, runMutation],
   );
 
   /** Send a pending invitation again; the previous link stops working. */

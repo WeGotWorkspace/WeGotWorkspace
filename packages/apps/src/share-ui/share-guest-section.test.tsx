@@ -30,7 +30,7 @@ function mutationsStub(overrides: Partial<ShareMutations> = {}): ShareMutations 
   return {
     busyKey: null,
     updateGrantAccess: vi.fn(async () => undefined),
-    removeGuestInvite: vi.fn(async () => undefined),
+    removeGuestInvite: vi.fn(async () => true),
     inviteGuest: vi.fn(async () => invite()),
     resendGuestInvite: vi.fn(async () => invite()),
     addTeamGrant: vi.fn(async () => undefined),
