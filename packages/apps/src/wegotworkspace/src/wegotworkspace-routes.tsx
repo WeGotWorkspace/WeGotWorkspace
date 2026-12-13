@@ -9,6 +9,7 @@ import {
   type RouteComponent,
   type RouterHistory,
 } from "@tanstack/react-router";
+import { EXTERNAL_HOME_PATH, isExternalAccount } from "@/lib/api/wgw/external-account";
 import { validateCalendarRouteSearch } from "@/calendar-core/src/calendar-route-search";
 import { validateDocsRouteSearch } from "@/lib/files/docs-route-search";
 import { validateDriveRouteSearch } from "@/drive-core/src/drive-route-search";
@@ -151,6 +152,8 @@ function buildRouteTree(mode: WeGotWorkspaceRouteMode, mockRoutes?: WeGotWorkspa
     path: "/",
     head: homePwaHead,
     beforeLoad: () => {
+      // Someone from outside has no dashboard: they start in Drive (Epic #2840).
+      if (isExternalAccount()) throw redirect({ to: EXTERNAL_HOME_PATH, replace: true });
       throw redirect({ to: `/${DEFAULT_DASHBOARD_VIEW}`, replace: true });
     },
   });
@@ -160,6 +163,9 @@ function buildRouteTree(mode: WeGotWorkspaceRouteMode, mockRoutes?: WeGotWorkspa
       getParentRoute: () => wegotworkspaceRootRoute,
       path: `/${view}`,
       head: homePwaHead,
+      beforeLoad: () => {
+        if (isExternalAccount()) throw redirect({ to: EXTERNAL_HOME_PATH, replace: true });
+      },
       validateSearch: validateDashboardRouteSearch,
       component: HomeComponent,
     }),

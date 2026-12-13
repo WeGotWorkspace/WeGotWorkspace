@@ -159,3 +159,19 @@ describe("useDocsHomeSidebarModel", () => {
     });
   });
 });
+
+describe("useDocsHomeSidebarModel for someone from outside (Epic #2840)", () => {
+  it("lists Shared with me only: no drives", () => {
+    const { result } = renderHook(() =>
+      useDocsHomeSidebarModel({
+        labels: docsLabels,
+        drives: [{ key: "users/alice", label: "Personal", pathPrefix: "users/alice" }],
+        view: { type: "shared" },
+        selectView: vi.fn(),
+        sharedOnly: true,
+      }),
+    );
+    expect(result.current.primaryItems.map((item) => item.label)).toEqual(["Shared with me"]);
+    expect(result.current.driveItems).toEqual([]);
+  });
+});

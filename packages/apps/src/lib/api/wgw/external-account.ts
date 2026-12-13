@@ -89,3 +89,16 @@ export async function settleAccountOrigin<
     throw error;
   }
 }
+
+/**
+ * Someone from outside opens files shared with them: Drive lists them, Docs and Sheets edit
+ * them. Nothing else in the suite is theirs (no dashboard, mail, calendar or settings).
+ */
+const EXTERNAL_APP_PATHS = ["/drive", "/docs", "/sheets"] as const;
+
+/** Where someone from outside starts, and lands from a page that is not theirs. */
+export const EXTERNAL_HOME_PATH = "/drive";
+
+export function externalAccountMayOpen(pathname: string): boolean {
+  return EXTERNAL_APP_PATHS.some((app) => pathname === app || pathname.startsWith(`${app}/`));
+}

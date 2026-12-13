@@ -70,7 +70,7 @@ import { useDriveFileNodeInbound } from "./use-drive-file-node-inbound";
 import { useOfflineReconnectFlush } from "@/hooks/use-offline-reconnect-flush";
 import { useOfflineSyncToast } from "@/hooks/use-offline-sync-toast";
 import type { DriveFile } from "@/lib/files/drive-models";
-import { isTopLevelDriveApiPath } from "@/lib/files/drive-path-utils";
+import { isTopLevelDriveApiPath, SHARED_WITH_ME_UI_ROOT } from "@/lib/files/drive-path-utils";
 import { isProjectFolderUiPath, useProjectFolders } from "@/drive-core/src/drive-project-folder";
 import { resolveDriveFileCanManageStructure } from "@/drive-core/src/drive-file-structure-rights";
 import { resolveDetailFilePreview } from "@/lib/file-preview/file-preview-utils";
@@ -281,7 +281,8 @@ export function DriveWorkspace({
   );
   const selectedProjectIds = useSelectedProjectIds();
   const { primarySidebarItems, groupSidebarItems, projectSidebarItems } = useDriveSidebarModel({
-    projects,
+    projects: controller.sharedOnly ? [] : projects,
+    sharedOnly: controller.sharedOnly,
     selectedProjectIds,
     labels: controller.labels,
     view: controller.view,
@@ -626,7 +627,7 @@ function DriveSidebar({
       {projectSidebarItems.length > 0 ? (
         <SidebarSection title={labels.sidebarProjects} items={projectSidebarItems} />
       ) : null}
-      {wgwIsGuestSession() ? null : (
+      {wgwIsGuestSession() || controller.sharedOnly ? null : (
         <DriveSidebarTags
           username={controller.currentUsername}
           labels={labels}
@@ -683,7 +684,11 @@ function DriveMainHeader({ controller }: { controller: DriveController }) {
             <PathBreadcrumb
               items={withDriveRootIcons(trail, projectFolders.isProjectFolderUiPath)}
               currentPath={view.type === "folder" ? view.path : undefined}
-              onNavigate={(path) => selectView({ type: "folder", path })}
+              onNavigate={(path) =>
+                selectView(
+                  path === SHARED_WITH_ME_UI_ROOT ? { type: "shared" } : { type: "folder", path },
+                )
+              }
             />
             <ChevronRight className="drive-main-header__trail-separator" aria-hidden />
           </span>

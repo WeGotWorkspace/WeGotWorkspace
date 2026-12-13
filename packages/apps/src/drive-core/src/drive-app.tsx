@@ -2,6 +2,7 @@ import { useCallback, useMemo } from "react";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { WorkspaceLiveAppShell } from "@/lib/live/workspace-live-app-shell";
 import { wgwCompleteLogoutNavigation, wgwIsGuestSession } from "@/lib/api/wgw/http";
+import { isExternalAccount } from "@/lib/api/wgw/external-account";
 import {
   driveSearchFromView,
   driveViewFromSearch,
@@ -30,10 +31,12 @@ export function DriveApp({ apiSource, useDocsHandoff = useNoDocsHandoff }: Drive
     offlineUsername,
   } = useDriveAPI(apiSource);
 
-  const routeView = useMemo(
-    () => driveViewFromSearch(parseDriveRouteSearch(search as Record<string, unknown>)),
-    [search],
-  );
+  const routeView = useMemo(() => {
+    const view = driveViewFromSearch(parseDriveRouteSearch(search as Record<string, unknown>));
+    // Someone from outside has only Shared with me and the folders in it (Epic #2840).
+    if (isExternalAccount() && view.type !== "folder") return { type: "shared" } as const;
+    return view;
+  }, [search]);
 
   const handleViewChange = useCallback(
     (view: ViewKey) => {

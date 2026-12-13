@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAppToast } from "@/hooks/use-app-toast";
-import { buildDriveViewBreadcrumbs } from "@/drive-core/src/drive-breadcrumbs";
+import {
+  buildDriveShellBreadcrumbs,
+  useDriveSharedOnly,
+} from "@/drive-core/src/use-drive-shared-only";
+import { useDriveStarred } from "@/drive-core/src/use-drive-starred";
 import {
   applyDriveGroupDisplayNames,
   buildDriveFolderPickerRootLabels,
@@ -24,7 +28,6 @@ import {
 import { isDriveUnderTrash } from "@/drive-core/src/drive-visible-items";
 import { mapDriveListingEntries } from "@/drive-core/src/drive-batch-utils";
 import { driveFileFromEntry } from "@/drive-core/src/drive-file-utils";
-import { driveStarredPathMap } from "@/drive-core/src/drive-starred-listing";
 import { useConnectivity } from "@/hooks/use-connectivity";
 import type {
   DriveAPIOperations,
@@ -70,6 +73,7 @@ export function useDriveShell({
   data,
   session,
   operations,
+  shareOperations,
   listLoading = false,
   offlineUsername = null,
   view: controlledView,
@@ -97,23 +101,24 @@ export function useDriveShell({
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [liveSearchResults, setLiveSearchResults] = useState<DriveFile[] | null>(null);
-  const [starred, setStarred] = useState<Record<string, boolean>>({});
   const [knownGroupRoots, setKnownGroupRoots] = useState<DriveGroupRoot[]>([]);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
-  const starredLoadVersionRef = useRef(0);
   const { online } = useConnectivity();
 
   const folderViewPath = view.type === "folder" ? view.path : null;
+  const shared = useDriveSharedOnly(operations, shareOperations, currentUsername, view);
+  const noStars = (data.user.role as string) === "guest" || shared.only;
+  const stars = useDriveStarred(operations, noStars, currentUsername, showError);
 
   useEffect(() => {
-    if (!operations) return;
+    if (!operations || shared.only) return;
     const controller = new AbortController();
     void fetchDriveGroupRoots(operations, { signal: controller.signal }).then((discovered) => {
       if (discovered.length === 0) return;
       setKnownGroupRoots((prev) => mergeDriveGroupRoots(prev, discovered));
     });
     return () => controller.abort();
-  }, [operations]);
+  }, [operations, shared.only]);
 
   // Cached in the meta store, so team drives keep their name offline (#2063).
   const groupDirectory = useTeamDisplayNames(treeEnabled ? currentUsername : null, online);
@@ -211,24 +216,6 @@ export function useDriveShell({
     [commitView],
   );
 
-  const reloadStarredFromServer = useCallback(() => {
-    if (!operations) return;
-    const requestVersion = starredLoadVersionRef.current + 1;
-    starredLoadVersionRef.current = requestVersion;
-    // The hybrid operations store the star set on the device; the Starred view reads it there.
-    void operations
-      .listStars()
-      .then((paths) => {
-        if (requestVersion !== starredLoadVersionRef.current) return;
-        setStarred(driveStarredPathMap(paths));
-      })
-      .catch((error: unknown) => {
-        if (requestVersion !== starredLoadVersionRef.current) return;
-        const message = error instanceof Error ? error.message : String(error);
-        showError(message);
-      });
-  }, [operations, showError]);
-
   const viewKey = JSON.stringify(view);
   // Online search stays a server call (content search); offline the tree filters names.
   const serverSearch = Boolean(operations) && !(treeEnabled && !online);
@@ -267,25 +254,18 @@ export function useDriveShell({
     // A view change clears the results: search again so the new view settles.
   }, [operations, serverSearch, searchText, currentUsername, showError, viewKey]);
 
-  useEffect(() => {
-    if (!operations) return;
-    if ((data.user.role as string) === "guest") {
-      setStarred((previous) => (Object.keys(previous).length === 0 ? previous : {}));
-      return;
-    }
-    reloadStarredFromServer();
-  }, [data.user.role, operations, currentUsername, reloadStarredFromServer]);
-
   const inTrashView = view.type === "folder" && view.path === DRIVE_TRASH_UI_PATH;
   const isUnderTrash = isDriveUnderTrash;
 
   // What the pane shows instead of rows (`DriveViewState`); null shows the empty
   // state. A search that is not ready never reads as "no hits".
-  const serverFolderState: DriveViewState = serverFolder.failed
-    ? "error"
-    : (listLoading && view.type === "folder") || serverFolder.pending
-      ? "first-sync"
-      : null;
+  const serverFolderState: DriveViewState = shared.active
+    ? shared.state
+    : serverFolder.failed
+      ? "error"
+      : (listLoading && view.type === "folder") || serverFolder.pending
+        ? "first-sync"
+        : null;
   // A tree view keeps its own state, never the server listing's loading pane.
   const ownState: DriveViewState = treeRows.treeActive ? treeRows.viewState : serverFolderState;
   // An online search shows the view's own state until the server answers: a
@@ -298,8 +278,8 @@ export function useDriveShell({
   const viewState: DriveViewState = searchText ? searchState : ownState;
 
   const breadcrumbs = useMemo(
-    () => buildDriveViewBreadcrumbs(view, driveLabels, folderPickerRootLabels),
-    [folderPickerRootLabels, view],
+    () => buildDriveShellBreadcrumbs(view, folderPickerRootLabels, shared.roots),
+    [folderPickerRootLabels, shared.roots, view],
   );
 
   const viewLabel = breadcrumbs[breadcrumbs.length - 1].label;
@@ -325,10 +305,10 @@ export function useDriveShell({
     setSearchQuery,
     searchInputRef,
     liveSearchResults: treeRows.offlineSearchResults ?? liveSearchResults,
-    starred,
-    setStarred,
+    starred: stars.starred,
+    setStarred: stars.setStarred,
     /** Rows of the flat views (All Files, Recent, Starred, Shared) from the tree; null otherwise. */
-    viewItems: treeRows.viewItems,
+    viewItems: shared.active ? shared.rows : treeRows.viewItems,
     /** A write shows on the flat views at once; the next read of the tree replaces it. */
     patchAllFiles: treeRows.patchViewItems,
     treeActive: treeRows.treeActive,
@@ -342,13 +322,15 @@ export function useDriveShell({
     viewResetKey,
     viewState,
     /** Try the failed server folder listing again (sessions without a local tree). */
-    retryFolder: serverFolder.retry,
+    retryFolder: shared.active ? shared.retry : serverFolder.retry,
+    sharedOnly: shared.only,
+    sharedRoots: shared.roots ?? [],
     inTrashView,
     isUnderTrash,
     listLoading,
     operations,
     data,
-    reloadStarredFromServer,
+    reloadStarredFromServer: stars.reload,
   };
 }
 

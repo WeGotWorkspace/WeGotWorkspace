@@ -20,6 +20,8 @@ type UseDocsHomeSidebarModelArgs = {
   projects?: readonly WorkspaceProject[];
   /** The Project ids the filter keeps; null for "All Teams". */
   selectedProjectIds?: readonly string[] | null;
+  /** Someone from outside: only Shared with me, no drives or Projects (Epic #2840). */
+  sharedOnly?: boolean;
 };
 
 function samePath(a: string, b: string) {
@@ -49,6 +51,7 @@ export function useDocsHomeSidebarModel({
   selectView,
   projects = [],
   selectedProjectIds = null,
+  sharedOnly = false,
 }: UseDocsHomeSidebarModelArgs) {
   const primaryItems = useMemo<MenuItemProps[]>(() => {
     const byId = {
@@ -86,8 +89,10 @@ export function useDocsHomeSidebarModel({
       },
     } satisfies Record<(typeof FILES_BROWSER_SIDEBAR_PRIMARY_ORDER)[number], MenuItemProps | null>;
 
+    if (sharedOnly) return [byId.shared];
     return FILES_BROWSER_SIDEBAR_PRIMARY_ORDER.flatMap((id) => byId[id] ?? []);
   }, [
+    sharedOnly,
     labels.homeAllDocs,
     labels.homeRecent,
     labels.homeSharedWithMe,
@@ -137,7 +142,7 @@ export function useDocsHomeSidebarModel({
   // A Project folder lives inside its Team drive, which lists only its root: no duplicates.
   const driveItems = useMemo<MenuItemProps[]>(
     () =>
-      drives
+      (sharedOnly ? [] : drives)
         .filter(
           (drive) =>
             !projectEntries.some(
@@ -155,7 +160,7 @@ export function useDocsHomeSidebarModel({
             onClick: () => openRoot(drive.pathPrefix, selected),
           };
         }),
-    [drives, openRoot, projectEntries, selectedRoot],
+    [drives, openRoot, projectEntries, selectedRoot, sharedOnly],
   );
 
   const projectItems = useMemo<MenuItemProps[]>(

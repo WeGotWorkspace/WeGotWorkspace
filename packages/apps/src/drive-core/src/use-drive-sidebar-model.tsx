@@ -29,6 +29,8 @@ type UseDriveSidebarModelArgs = {
   commitMoveToFolder: (ids: string[], destinationPath: string) => void;
   /** A Project is selected: the sidebar lists only its folder (#818). */
   hidePersonalDrive?: boolean;
+  /** Someone from outside: only Shared with me, no drives or Projects (Epic #2840). */
+  sharedOnly?: boolean;
   /** The suite's active Projects; those with a Drive folder get their own section. */
   projects?: readonly WorkspaceProject[];
   /** Project ids the Project/Team filter keeps; null = all. */
@@ -95,6 +97,7 @@ export function useDriveSidebarModel({
   sidebarDropZoneProps,
   commitMoveToFolder,
   hidePersonalDrive = false,
+  sharedOnly = false,
   projects = [],
   selectedProjectIds = null,
 }: UseDriveSidebarModelArgs) {
@@ -157,8 +160,18 @@ export function useDriveSidebarModel({
       },
     } satisfies Record<(typeof FILES_BROWSER_SIDEBAR_PRIMARY_ORDER)[number], MenuItemProps | null>;
 
+    if (sharedOnly) return [byId.shared];
     return FILES_BROWSER_SIDEBAR_PRIMARY_ORDER.flatMap((id) => byId[id] ?? []);
-  }, [labels, commitMoveToFolder, openFolderRoot, selectView, sidebarDropZoneProps, uploads, view]);
+  }, [
+    labels,
+    commitMoveToFolder,
+    openFolderRoot,
+    selectView,
+    sharedOnly,
+    sidebarDropZoneProps,
+    uploads,
+    view,
+  ]);
 
   const groupSidebarItems = useMemo<MenuItemProps[]>(() => {
     const personal: MenuItemProps = {
@@ -183,9 +196,11 @@ export function useDriveSidebarModel({
           ...sidebarDropZoneProps(root.path, (ids) => commitMoveToFolder(ids, root.path)),
         };
       });
+    if (sharedOnly) return [];
     return hidePersonalDrive ? groups : [personal, ...groups];
   }, [
     hidePersonalDrive,
+    sharedOnly,
     commitMoveToFolder,
     labels.sidebarMyDrive,
     openFolderRoot,

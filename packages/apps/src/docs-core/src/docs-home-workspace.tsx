@@ -73,6 +73,10 @@ import { useImportWordFile } from "@/docs-core/src/docx-import/use-import-word-f
 import { WordFilePickerInput } from "@/docs-core/src/docx-import/word-file-picker-input";
 import { useSaveAsMarkdownAction } from "@/docs-core/src/docx-import/use-save-as-markdown-action";
 import { wgwIsGuestSession } from "@/lib/api/wgw/http";
+import { isExternalAccount } from "@/lib/api/wgw/external-account";
+
+/** Someone from outside starts on, and keeps to, what was shared with them (Epic #2840). */
+const SHARED_ONLY_VIEW: DocsHomeView = { type: "shared" };
 import type { DocxImportEntry } from "@/docs-core/src/docx-import/docx-import-entry";
 import type { DropdownMenuEntry, DropdownMenuItemProps } from "@/menu-dropdown/src/dropdown-menu";
 import type { ReactNode } from "react";
@@ -160,8 +164,10 @@ export function DocsHomeWorkspace({
   const labels = mergeDocsLabels(labelOverrides);
   const username = session.user.username ?? "";
   const { show, showError } = useAppToast();
+  // Someone from outside sees only what was shared with them, and keeps nothing on the device.
+  const sharedOnly = isExternalAccount();
   // A share guest's username is the owner's: it must not read or write the owner's offline data.
-  const offlineUsername = wgwIsGuestSession() ? null : offlineUsernameProp;
+  const offlineUsername = wgwIsGuestSession() || sharedOnly ? null : offlineUsernameProp;
 
   // One operations layer (#2063 C4): Drive's hybrid operations, with the Docs hooks.
   const driveOperations = useMemo(
@@ -188,13 +194,18 @@ export function DocsHomeWorkspace({
   });
   const [query, setQuery] = useState("");
   const [ownView, setOwnView] = useState<DocsHomeView>({ type: "all" });
-  const view = routeView ?? ownView;
+  const requestedView = routeView ?? ownView;
+  // Shared folders open as drive views; every other view is someone else's drive or their own.
+  const view =
+    sharedOnly && requestedView.type !== "shared" && requestedView.type !== "drive"
+      ? SHARED_ONLY_VIEW
+      : requestedView;
   const setView = onViewChange ?? setOwnView;
 
   const { labeledGroupRoots, drives, groupRootSlugs, discoverFromFiles } = useDocsHomeGroupRoots({
     username,
     personalDriveLabel: labels.homeMyDrive,
-    operations,
+    operations: sharedOnly ? undefined : operations,
     online,
   });
 
@@ -417,8 +428,9 @@ export function DocsHomeWorkspace({
     drives: projectDrives,
     view,
     selectView,
-    projects,
+    projects: sharedOnly ? [] : projects,
     selectedProjectIds,
+    sharedOnly,
   });
 
   const ownExtensions = config.entryFilter?.extensions;
@@ -537,7 +549,7 @@ export function DocsHomeWorkspace({
             appName={kind.appName}
             open={sidebarOpen}
             onCloseMobile={() => setSidebarOpen(false)}
-            showNewDocument={Boolean(onCreateDocument)}
+            showNewDocument={Boolean(onCreateDocument) && !sharedOnly}
             onNewDocument={handleNewDocument}
             newDocumentLabel={labels.homeNewDocument}
             newDocumentMenuLabel={labels.homeNewDocumentMenu}
@@ -550,7 +562,7 @@ export function DocsHomeWorkspace({
             projectItems={projectItems}
             projectsSectionLabel={labels.homeProjectsSection}
             tagsSection={
-              wgwIsGuestSession() ? null : (
+              wgwIsGuestSession() || sharedOnly ? null : (
                 <DocsSidebarTags
                   username={username}
                   title={labels.homeTagsSection}
