@@ -30175,6 +30175,16 @@
                             }
                         }
                     },
+                    "409": {
+                        "description": "(`invite_dormant`) The share is dormant: its owner can no longer reach the item (for example after leaving the Team). The invitation is kept and works again once the owner can reach the item.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
                     "410": {
                         "description": "(`invite_expired`) The invitation expired; the inviter can resend it.",
                         "content": {

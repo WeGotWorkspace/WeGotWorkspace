@@ -47,8 +47,14 @@ final class GuestInvitationAccept
                 ->lockForUpdate()
                 ->first();
             $share = $grant?->share;
-            if ($grant === null || $share === null || $share->revoked_at !== null || ! $this->ownerReach->ownerReachesShare($share)) {
+            if ($grant === null || $share === null || $share->revoked_at !== null) {
                 throw new ApiHttpException(404, self::NOT_FOUND, 'not_found');
+            }
+            // Interim (Epic #2840): while the share is dormant (its owner cannot reach the item,
+            // e.g. after leaving the Team) the invitation is kept but cannot be accepted; a grant
+            // would open nothing. It works again once the owner can reach the item.
+            if (! $this->ownerReach->ownerReachesShare($share)) {
+                throw new ApiHttpException(409, 'This invitation cannot be used right now. Ask the person who invited you.', 'invite_dormant');
             }
             if ($grant->invite_expires_at !== null && $grant->invite_expires_at->lessThanOrEqualTo(Carbon::now())) {
                 throw new ApiHttpException(410, 'This invite has expired.', 'invite_expired');

@@ -13380,6 +13380,15 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
+                /** @description (`invite_dormant`) The share is dormant: its owner can no longer reach the item (for example after leaving the Team). The invitation is kept and works again once the owner can reach the item. */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
                 /** @description (`invite_expired`) The invitation expired; the inviter can resend it. */
                 410: {
                     headers: {

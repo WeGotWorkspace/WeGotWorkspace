@@ -141,7 +141,15 @@ final class DriveShareOwnerReachTest extends WgwDatabaseTestCase
         $this->postJson('/api/v1/files/share-sessions', ['token' => $publicToken])
             ->assertStatus(410)
             ->assertJsonPath('code', 'share_unavailable');
-        $this->acceptGuestInvite($inviteToken)->assertNotFound();
+        // A dormant share keeps its invitation (Epic #2840, interim): accepting says why it
+        // cannot be used now instead of a bare 404, and works again once the owner is back.
+        $this->acceptGuestInvite($inviteToken)
+            ->assertStatus(409)
+            ->assertJsonPath('code', 'invite_dormant');
+        $this->assertSame('pending', DriveShareGrant::query()->findOrFail($grant->id)->status);
+
+        $this->addBobToTeam();
+        $this->acceptGuestInvite($inviteToken)->assertOk();
     }
 
     public function test_a_dormant_share_works_again_when_the_owner_regains_access(): void
