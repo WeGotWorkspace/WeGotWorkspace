@@ -9,6 +9,7 @@ use App\Models\GuestIdentity;
 use App\Models\Notification;
 use App\Services\Notify\DocsThreadActivityNotify;
 use App\Services\Notify\ExternalNotifications;
+use App\Services\Notify\NotificationInboxMarkers;
 use Tests\Support\DocsTestFixtures;
 use Tests\Support\GuestTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
@@ -48,6 +49,7 @@ final class GuestBellTest extends WgwDatabaseTestCase
         $this->commentAs($this->issueBearerTokenFor('alice'), $rootId, 'from alice');
         $this->replyAsBob($rootId, 'BB', 'first answer');
         $this->assertSame(1, $this->rowsFor('alice'));
+        $marker = app(NotificationInboxMarkers::class)->markerFor('alice');
 
         $updatedAt = $this->asBob()->getJson('/api/v1/files/shares/'.$shareId)->assertOk()->json('data.updatedAt');
         $this->asBob()->patchJson('/api/v1/files/shares/'.$shareId, [
@@ -55,9 +57,32 @@ final class GuestBellTest extends WgwDatabaseTestCase
             'updatedAt' => $updatedAt,
         ])->assertOk();
         $this->assertSame(0, $this->rowsFor('alice'), 'old rows leave the bell');
+        $this->assertGreaterThan($marker, app(NotificationInboxMarkers::class)->markerFor('alice'), 'an open bell refetches');
 
         $this->replyAsBob($rootId, 'BC', 'secret plans');
         $this->assertSame(0, $this->rowsFor('alice'), 'no new rows');
+    }
+
+    public function test_a_removed_reader_loses_the_mention_row(): void
+    {
+        $shareId = $this->shareWithAliceComment();
+        $this->asBob()->postJson($this->threadUrl(null), [
+            'id' => $this->ulid('FA'),
+            'kind' => 'comment',
+            'body' => 'hey @alice look',
+            'anchorText' => 'Plan',
+        ])->assertCreated();
+        $mentions = fn (): int => Notification::query()
+            ->where('principal', 'alice')->where('action', 'mentioned')->count();
+        $this->assertSame(1, $mentions());
+
+        $updatedAt = $this->asBob()->getJson('/api/v1/files/shares/'.$shareId)->assertOk()->json('data.updatedAt');
+        $this->asBob()->patchJson('/api/v1/files/shares/'.$shareId, [
+            'shareWith' => ['alice' => null],
+            'updatedAt' => $updatedAt,
+        ])->assertOk();
+
+        $this->assertSame(0, $mentions());
     }
 
     public function test_revoking_the_share_clears_the_rows_about_it(): void

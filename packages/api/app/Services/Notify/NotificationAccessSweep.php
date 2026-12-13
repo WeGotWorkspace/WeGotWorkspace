@@ -18,7 +18,10 @@ final class NotificationAccessSweep
     /** Domains whose rows are about a file, with its path in `data.path`. */
     private const FILE_DOMAINS = ['docs', 'sheets'];
 
-    public function __construct(private readonly DriveShareAuthorizer $authorizer) {}
+    public function __construct(
+        private readonly DriveShareAuthorizer $authorizer,
+        private readonly NotificationInboxMarkers $markers,
+    ) {}
 
     /**
      * Deletes the rows about $virtualPath, or a file below it, whose reader may no longer view
@@ -40,6 +43,7 @@ final class NotificationAccessSweep
             ->get(['id', 'principal', 'data']);
 
         $gone = [];
+        $principals = [];
         foreach ($rows as $row) {
             $path = is_array($row->data) ? ($row->data['path'] ?? null) : null;
             if (! is_string($path) || ($path !== $root && ! str_starts_with($path, $root.'/'))) {
@@ -48,6 +52,7 @@ final class NotificationAccessSweep
             $reader = ['username' => strtolower((string) $row->principal), 'role' => 'user'];
             if (! $this->authorizer->mayView($path, $reader)) {
                 $gone[] = (string) $row->id;
+                $principals[strtolower((string) $row->principal)] = true;
             }
         }
         if ($gone === []) {
@@ -55,6 +60,12 @@ final class NotificationAccessSweep
         }
         NotificationDelivery::query()->whereIn('notification_id', $gone)->delete();
 
-        return Notification::query()->whereIn('id', $gone)->delete();
+        $deleted = Notification::query()->whereIn('id', $gone)->delete();
+        // A mass delete skips the model event that moves the marker; an open bell refetches on it.
+        foreach (array_keys($principals) as $principal) {
+            $this->markers->bump((string) $principal);
+        }
+
+        return $deleted;
     }
 }

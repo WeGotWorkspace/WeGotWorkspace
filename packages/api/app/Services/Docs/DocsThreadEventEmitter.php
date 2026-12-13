@@ -108,6 +108,7 @@ final class DocsThreadEventEmitter
             'summary' => basename($path) ?: $path,
             'subjectId' => $threadId,
             'kind' => $kind,
+            'path' => $path,
             'snippet' => $preview === '' ? null : $preview,
             'navigate' => $domain === 'sheets' ? preg_replace('#^/docs#', '/sheets', $navigate) : $navigate,
             'tag' => $dedupe,
