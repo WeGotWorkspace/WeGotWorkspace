@@ -1,3 +1,4 @@
+import { isExternalAccount } from "@/lib/api/wgw/external-account";
 import {
   createWorkspaceSource,
   mocksInBuild,
@@ -22,6 +23,10 @@ export function createHybridMeetChatApiSource(): MeetChatApiSource {
   return {
     loadBootstrap: loadMeetChatBootstrapHybrid,
     createOperations: (bootstrap) => {
+      // An external account keeps no device copy (#2840 chunk F): no outbox, no cached history.
+      // Empty operations still let the call layer add startCall, so a Project collaborator calls
+      // in the Project channel (#2841 chunk E); channel chat for them needs a server-only source.
+      if (isExternalAccount()) return bootstrap?.session.user.username ? {} : undefined;
       const username = resolveMeetChatOfflineUsername(bootstrap?.session.user.username);
       if (!username) return undefined;
       return createHybridMeetChatOperations(username, {

@@ -23,6 +23,7 @@ import {
   deleteChatChannel,
   deleteChatMessage,
   isMeetChatGone,
+  listChatChannels,
   meetChannelFromWire,
   meetChatHttpStatus,
   openChatDm,
@@ -35,6 +36,7 @@ import {
   type WgwChatMessage,
 } from "@/lib/api/wgw/meet-chat";
 import { createWgwDriveOperations } from "@/lib/api/wgw/drive";
+import { isExternalAccount } from "@/lib/api/wgw/external-account";
 import { fetchMeetLiveBootstrap } from "@/lib/api/wgw/meet";
 import { fetchMeetChatDirectory, type MeetChatDirectory } from "@/lib/api/wgw/meet-chat-directory";
 import { isFetchNetworkError, readBrowserOnline } from "@/lib/offline/core/browser-online";
@@ -578,12 +580,29 @@ function cachedDirectorySnapshot(cached: MeetChatCachedBootstrap | null): MeetCh
  * directory fetch has them. Do not wait on inbound history backfill; flush +
  * REST inbound run after first paint from `useMeetChatAPI`.
  */
+/**
+ * An external account keeps no device copy (#2840 chunk F), so its channels come from the
+ * server on every load and nothing is written locally. A Project collaborator (#2841) sees
+ * the Project channel and calls in it; channel history needs a server-only chat source (follow-up).
+ */
+async function fetchMeetChatServerBootstrap(base: MeetAppBootstrap): Promise<MeetAppBootstrap> {
+  const [channels, { directory, groups }] = await Promise.all([
+    listChatChannels(),
+    fetchMeetChatDirectory(),
+  ]);
+  return {
+    ...base,
+    data: { ...base.data, channels: channels.map(meetChannelFromWire), directory, groups },
+  };
+}
+
 export async function fetchMeetChatHybridBootstrap(): Promise<MeetAppBootstrap> {
   const base = await fetchMeetLiveBootstrap();
   const username = base.session.user.username;
   if (!username) {
     throw new Error("Meet chat bootstrap missing username");
   }
+  if (isExternalAccount()) return fetchMeetChatServerBootstrap(base);
   const directoryPromise = fetchMeetChatDirectory().then(async (result) => {
     await writeMeetChatDirectoryToCache(username, result.directory, result.groups);
     return result;
