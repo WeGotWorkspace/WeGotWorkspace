@@ -36,6 +36,114 @@ function shareMutationFailure(cause: unknown): { description: string; reload: bo
   return { description: detail, reload: false };
 }
 
+type RunMutation = (key: string, action: () => Promise<void>) => Promise<boolean>;
+
+/** The invitation changes for guests from outside, run through the shared `runMutation`. */
+function useGuestInviteMutations({
+  path,
+  operations,
+  atPath,
+  refetch,
+  runMutation,
+}: UseShareMutationsArgs & { runMutation: RunMutation }) {
+  const removeGuestInvite = useCallback(
+    async (shareId: string, inviteId: string): Promise<boolean> => {
+      return runMutation(`invite-remove-${inviteId}`, async () => {
+        await operations.deleteInvite(shareId, inviteId);
+      });
+    },
+    [operations, runMutation],
+  );
+
+  /**
+   * Invite someone from outside by email (#2840). Returns the invitation, so the
+   * dialog can show its accept link when this instance could not send the mail.
+   */
+  const inviteGuest = useCallback(
+    async (email: string, permission: ShareUIPermission): Promise<DriveShareInvite | null> => {
+      if (!atPath) return null;
+      let invite: DriveShareInvite | null = null;
+      await runMutation(`invite-create-${email}`, async () => {
+        let memberShare = findDirectMemberShare(atPath);
+        const created = !memberShare;
+        if (!memberShare) {
+          memberShare = await operations.createShare({
+            path,
+            kind: "member",
+            defaultAccess: "view",
+          });
+        }
+        try {
+          invite = await operations.createInvite(memberShare.id, {
+            email,
+            access: uiPermissionToAccess(permission),
+          });
+        } catch (cause) {
+          // The member share exists now; reload so a retry reuses it.
+          if (created) await refetch().catch(() => undefined);
+          throw cause;
+        }
+      });
+      return invite;
+    },
+    [atPath, operations, path, refetch, runMutation],
+  );
+
+  /** Send a pending invitation again; the previous link stops working. */
+  const resendGuestInvite = useCallback(
+    async (shareId: string, inviteId: string): Promise<DriveShareInvite | null> => {
+      let invite: DriveShareInvite | null = null;
+      await runMutation(`invite-resend-${inviteId}`, async () => {
+        invite = await operations.resendInvite(shareId, inviteId);
+      });
+      return invite;
+    },
+    [operations, runMutation],
+  );
+
+  return { removeGuestInvite, inviteGuest, resendGuestInvite };
+}
+
+/** Grant a team member access, creating the member share when the path has none yet. */
+function useTeamGrantMutation({
+  path,
+  operations,
+  atPath,
+  refetch,
+  runMutation,
+}: UseShareMutationsArgs & { runMutation: RunMutation }) {
+  const addTeamGrant = useCallback(
+    async (entry: DriveSharePrincipalEntry, permission: ShareUIPermission) => {
+      if (!atPath) return;
+      let memberShare = findDirectMemberShare(atPath);
+      if (!memberShare) {
+        memberShare = await operations.createShare({
+          path,
+          kind: "member",
+          defaultAccess: "view",
+          shareWith: {
+            [entry.principal]: { access: uiPermissionToAccess(permission) },
+          },
+        });
+        await refetch();
+        return;
+      }
+      if (!memberShare.updatedAt) return;
+      await runMutation(`add-grant-${entry.principal}`, async () => {
+        await operations.patchShare(memberShare!.id, {
+          updatedAt: memberShare!.updatedAt!,
+          shareWith: {
+            [entry.principal]: { access: uiPermissionToAccess(permission) },
+          },
+        });
+      });
+    },
+    [atPath, operations, path, refetch, runMutation],
+  );
+
+  return addTeamGrant;
+}
+
 export function useShareMutations({ path, operations, atPath, refetch }: UseShareMutationsArgs) {
   const { showError, showSuccess } = useAppToast();
   const [busyKey, setBusyKey] = useState<string | null>(null);
@@ -172,89 +280,15 @@ export function useShareMutations({ path, operations, atPath, refetch }: UseShar
     [atPath, operations, runMutation],
   );
 
-  const removeGuestInvite = useCallback(
-    async (shareId: string, inviteId: string): Promise<boolean> => {
-      return runMutation(`invite-remove-${inviteId}`, async () => {
-        await operations.deleteInvite(shareId, inviteId);
-      });
-    },
-    [operations, runMutation],
-  );
+  const { removeGuestInvite, inviteGuest, resendGuestInvite } = useGuestInviteMutations({
+    path,
+    operations,
+    atPath,
+    refetch,
+    runMutation,
+  });
 
-  /**
-   * Invite someone from outside by email (#2840). Returns the invitation, so the
-   * dialog can show its accept link when this instance could not send the mail.
-   */
-  const inviteGuest = useCallback(
-    async (email: string, permission: ShareUIPermission): Promise<DriveShareInvite | null> => {
-      if (!atPath) return null;
-      let invite: DriveShareInvite | null = null;
-      await runMutation(`invite-create-${email}`, async () => {
-        let memberShare = findDirectMemberShare(atPath);
-        const created = !memberShare;
-        if (!memberShare) {
-          memberShare = await operations.createShare({
-            path,
-            kind: "member",
-            defaultAccess: "view",
-          });
-        }
-        try {
-          invite = await operations.createInvite(memberShare.id, {
-            email,
-            access: uiPermissionToAccess(permission),
-          });
-        } catch (cause) {
-          // The member share exists now; reload so a retry reuses it.
-          if (created) await refetch().catch(() => undefined);
-          throw cause;
-        }
-      });
-      return invite;
-    },
-    [atPath, operations, path, refetch, runMutation],
-  );
-
-  /** Send a pending invitation again; the previous link stops working. */
-  const resendGuestInvite = useCallback(
-    async (shareId: string, inviteId: string): Promise<DriveShareInvite | null> => {
-      let invite: DriveShareInvite | null = null;
-      await runMutation(`invite-resend-${inviteId}`, async () => {
-        invite = await operations.resendInvite(shareId, inviteId);
-      });
-      return invite;
-    },
-    [operations, runMutation],
-  );
-
-  const addTeamGrant = useCallback(
-    async (entry: DriveSharePrincipalEntry, permission: ShareUIPermission) => {
-      if (!atPath) return;
-      let memberShare = findDirectMemberShare(atPath);
-      if (!memberShare) {
-        memberShare = await operations.createShare({
-          path,
-          kind: "member",
-          defaultAccess: "view",
-          shareWith: {
-            [entry.principal]: { access: uiPermissionToAccess(permission) },
-          },
-        });
-        await refetch();
-        return;
-      }
-      if (!memberShare.updatedAt) return;
-      await runMutation(`add-grant-${entry.principal}`, async () => {
-        await operations.patchShare(memberShare!.id, {
-          updatedAt: memberShare!.updatedAt!,
-          shareWith: {
-            [entry.principal]: { access: uiPermissionToAccess(permission) },
-          },
-        });
-      });
-    },
-    [atPath, operations, path, refetch, runMutation],
-  );
+  const addTeamGrant = useTeamGrantMutation({ path, operations, atPath, refetch, runMutation });
 
   const searchPrincipals = useCallback(
     (query: string) => operations.searchPrincipals(query),
