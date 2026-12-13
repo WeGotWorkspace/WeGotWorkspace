@@ -1,4 +1,5 @@
 import { serverRefusalReason, withRefusalReason } from "@/lib/api/refusal-reason";
+import { holdOpenChannel } from "@/lib/presence/project-room-views";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAppToast } from "@/hooks/use-app-toast";
 import { TooltipProvider } from "@/ui/tooltip";
@@ -212,6 +213,8 @@ export function MeetWorkspace({
   useEffect(() => {
     onSelectedChannelChange?.(selectedId);
   }, [onSelectedChannelChange, selectedId]);
+  // #2841: an open Project channel keeps its Project presence room joined.
+  useEffect(() => (selectedId ? holdOpenChannel(selectedId) : undefined), [selectedId]);
 
   // Follow route changes (deep link, back/forward). Selection → URL runs the
   // other way via onSelectedChannelChange, so equal values settle immediately.

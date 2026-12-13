@@ -20,7 +20,9 @@ import {
   TEAM_CHECK_INTERVAL_MS,
   TEAM_CHECK_MIN_GAP_MS,
 } from "@/presence-core/src/presence-team-rooms";
+import { isProjectRoom } from "@/presence-core/src/presence-project-rooms";
 import { PRESENCE_BOOT_RETRY_DELAYS_MS } from "@/presence-core/src/presence-types";
+import { ProjectRoomTracker } from "@/presence-core/src/project-room-tracker";
 import { TeamPresenceSession } from "@/presence-core/src/team-presence-session";
 import { TeamPrincipalLinks } from "@/presence-core/src/team-principal-links";
 
@@ -125,12 +127,31 @@ export function PresenceProvider({ children }: { children: ReactNode }) {
     let teamCheckTimer: ReturnType<typeof setInterval> | null = null;
     const links = new TeamPrincipalLinks(getPrincipalLinkRegistry());
 
-    /** Reads the Team list; fetches RTC settings the first time a Team exists. */
-    const loadTeamRooms = async (): Promise<string[]> => {
-      const rooms = await fetchOwnTeamRooms();
+    /** Team rooms plus the Project rooms held now (#2841), sorted. */
+    const allRooms = () => [...new Set([...latestRooms, ...projectRooms.rooms()])].sort();
+
+    /** RTC settings the first time any room exists, asked through that room. */
+    const ensureRtcSettings = async () => {
+      const rooms = allRooms();
       if (rooms.length > 0 && rtcSettings === null) {
         rtcSettings = await fetchTeamRoomRtcSettings(rooms[0]);
       }
+    };
+
+    const projectRooms = new ProjectRoomTracker({
+      onChange: () => {
+        void ensureRtcSettings().then(() => {
+          if (!cancelled && activeStore?.meshLeader) currentSession?.setRooms(allRooms());
+        });
+      },
+    });
+
+    /** Reads the Team list; fetches RTC settings the first time a room exists. */
+    const loadTeamRooms = async (): Promise<string[]> => {
+      const rooms = await fetchOwnTeamRooms();
+      projectRooms.setTeamRooms(rooms);
+      latestRooms = rooms;
+      await ensureRtcSettings();
       return rooms;
     };
 
@@ -146,7 +167,7 @@ export function PresenceProvider({ children }: { children: ReactNode }) {
         const rooms = await loadTeamRooms();
         if (cancelled) return;
         latestRooms = rooms;
-        currentSession?.setRooms(rooms);
+        currentSession?.setRooms(allRooms());
       } catch {
         // Keep the rooms we have; the next trigger tries again.
       } finally {
@@ -170,12 +191,14 @@ export function PresenceProvider({ children }: { children: ReactNode }) {
             room,
             rtcSettings,
             linkRegistry: links.sinkFor(room),
-            onRefused: () => void checkTeams(),
+            onRefused: () => (isProjectRoom(room) ? projectRooms.refused(room) : void checkTeams()),
           });
         },
         onRoomRemoved: (room) => links.removeRoom(room),
+        route: projectRooms.route,
+        acceptEnvelope: projectRooms.acceptEnvelope,
       });
-      session.setRooms(latestRooms);
+      session.setRooms(allRooms());
       currentSession = session;
       // A window that takes over the mesh may hold an old list: read it again soon.
       setTimeout(() => void checkTeams(), 0);
@@ -196,6 +219,8 @@ export function PresenceProvider({ children }: { children: ReactNode }) {
       }
       booting = false;
       if (cancelled) return;
+      // After the Team list: a Project of an own Team is never taken for a collaborator's.
+      projectRooms.start();
       window.removeEventListener("online", onOnline);
       const presenceStore = createPresenceStore({
         createSession: createTeamSession,
@@ -253,6 +278,7 @@ export function PresenceProvider({ children }: { children: ReactNode }) {
       clearRetryTimer();
       if (recheckTimer !== null) clearInterval(recheckTimer);
       unregisterCheckNow?.();
+      projectRooms.stop();
       if (activeStore) void activeStore.stop();
     };
   }, []);
