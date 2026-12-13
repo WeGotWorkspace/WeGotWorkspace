@@ -89,13 +89,13 @@ test.describe("Public availability link", () => {
     await pencil.hover();
     await pencil.click();
     await expect(page.getByRole("heading", { name: "Edit availability" })).toBeVisible();
-    const toggle = page.getByRole("switch", { name: "Public link" });
+    const toggle = page.getByRole("switch", { name: "Public feed" });
     await expect(toggle).toHaveAttribute("aria-checked", "false");
     expect((await api(OWNER, "GET", LINK)).json).toEqual({ enabled: false });
 
     // Turn on: the address shows and works for a stranger.
     await toggle.click();
-    const address = page.getByRole("textbox", { name: "Public link address" });
+    const address = page.getByRole("textbox", { name: "Web address" });
     await expect(address).toBeVisible();
     const first = await address.inputValue();
     expect(first).toMatch(/\/calendars\/availability\/feeds\/[a-z0-9]{48}$/);
@@ -122,7 +122,7 @@ test.describe("Public availability link", () => {
     await page.reload();
     await pencil.hover();
     await pencil.click();
-    await expect(page.getByRole("textbox", { name: "Public link address" })).toHaveValue(first);
+    await expect(page.getByRole("textbox", { name: "Web address" })).toHaveValue(first);
 
     // A new link: confirm, then the old address shows nothing.
     await page.getByRole("button", { name: "Regenerate URL" }).click();
@@ -134,7 +134,7 @@ test.describe("Public availability link", () => {
 
     // Off: confirm, then neither address works and the API says off.
     await toggle.click();
-    await page.getByRole("button", { name: "Turn off", exact: true }).click();
+    await page.getByRole("button", { name: "Stop publishing", exact: true }).click();
     await expect(toggle).toHaveAttribute("aria-checked", "false");
     expect((await stranger(second)).status).toBe(404);
     expect((await api(OWNER, "GET", LINK)).json as PublicLink).toEqual({ enabled: false });

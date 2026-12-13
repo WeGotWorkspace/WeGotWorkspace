@@ -2,6 +2,7 @@ import type { CalendarAvailabilityPublicLinkOperations } from "@/lib/api/wgw/cal
 import { CalendarAvailabilityLinkSection } from "@/calendar-core/src/calendar-availability-link-section";
 import { calendarAvailabilityLinkLabels as labels } from "@/calendar-core/src/calendar-availability-link-labels";
 import { useAvailabilityPublicLink } from "@/calendar-core/src/use-availability-public-link";
+import { publicFeedLabels } from "@/calendar-core/src/calendar-public-feed-labels";
 import { CollectionDialogActions } from "@/share-ui/collection-dialog-actions";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/ui/dialog";
 import "./calendar-availability-dialog.css";
@@ -39,7 +40,7 @@ export function CalendarAvailabilityDialog({
           <CollectionDialogActions
             doneOnly
             doneLabel={labels.done}
-            cancelLabel={labels.cancel}
+            cancelLabel={publicFeedLabels.cancel}
             submitLabel={labels.done}
             canSubmit={false}
             onClose={onClose}

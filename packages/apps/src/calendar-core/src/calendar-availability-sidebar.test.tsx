@@ -5,6 +5,7 @@ import { defaultCalendarLabels } from "@/calendar-core/src/calendar-labels";
 import { CalendarAvailabilitySidebar } from "@/calendar-core/src/calendar-availability-sidebar";
 import { createTeamAvailabilityFixture } from "@/calendar-core/src/calendar-availability-fixture";
 import { orderTeamMembers } from "@/calendar-core/src/use-team-availability";
+import { publicFeedLabels } from "@/calendar-core/src/calendar-public-feed-labels";
 import { calendarAvailabilityLinkLabels } from "@/calendar-core/src/calendar-availability-link-labels";
 import { createMockCalendarAvailabilityPublicLinkOperations } from "@/lib/api/mock/calendar-availability-public-link";
 
@@ -75,9 +76,7 @@ describe("CalendarAvailabilitySidebar", () => {
     expect(
       await screen.findByRole("heading", { name: calendarAvailabilityLinkLabels.dialogTitle }),
     ).toBeTruthy();
-    expect(
-      await screen.findByRole("switch", { name: calendarAvailabilityLinkLabels.publicLink }),
-    ).toBeTruthy();
+    expect(await screen.findByRole("switch", { name: publicFeedLabels.title })).toBeTruthy();
   });
 
   it("toggles a teammate and names the action", () => {

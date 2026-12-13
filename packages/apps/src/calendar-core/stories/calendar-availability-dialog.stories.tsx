@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, userEvent, within } from "storybook/test";
 import { CalendarAvailabilityDialog } from "@/calendar-core/src/calendar-availability-dialog";
-import { calendarAvailabilityLinkLabels as labels } from "@/calendar-core/src/calendar-availability-link-labels";
+import { publicFeedLabels as feedLabels } from "@/calendar-core/src/calendar-public-feed-labels";
 import { createMockCalendarAvailabilityPublicLinkOperations } from "@/lib/api/mock/calendar-availability-public-link";
 import { TooltipProvider } from "@/ui/tooltip";
 import "@/calendar-core/src/calendar-workspace.css";
@@ -35,11 +35,11 @@ export const LinkOff: Story = {
   args: { publicLinkOperations: createMockCalendarAvailabilityPublicLinkOperations() },
   play: async () => {
     const body = within(document.body);
-    await expect(await body.findByRole("switch", { name: labels.publicLink })).toHaveAttribute(
+    await expect(await body.findByRole("switch", { name: feedLabels.title })).toHaveAttribute(
       "aria-checked",
       "false",
     );
-    await expect(body.queryByRole("switch", { name: labels.busyOnly })).toBeNull();
+    await expect(body.queryByRole("switch", { name: feedLabels.busyOnly })).toBeNull();
   },
 };
 
@@ -49,10 +49,10 @@ export const LinkOnBusyOnly: Story = {
   args: { publicLinkOperations: createMockCalendarAvailabilityPublicLinkOperations(linkOn) },
   play: async () => {
     const body = within(document.body);
-    await expect(await body.findByRole("textbox", { name: labels.publicLinkAddress })).toHaveValue(
+    await expect(await body.findByRole("textbox", { name: feedLabels.address })).toHaveValue(
       linkOn.httpsUrl,
     );
-    await expect(body.getByRole("switch", { name: labels.busyOnly })).toHaveAttribute(
+    await expect(body.getByRole("switch", { name: feedLabels.busyOnly })).toHaveAttribute(
       "aria-checked",
       "true",
     );
@@ -74,7 +74,7 @@ export const TurnOffAsksFirst: Story = {
   args: { publicLinkOperations: createMockCalendarAvailabilityPublicLinkOperations(linkOn) },
   play: async () => {
     const body = within(document.body);
-    await userEvent.click(await body.findByRole("switch", { name: labels.publicLink }));
-    await expect(await body.findByText(labels.turnOffTitle)).toBeInTheDocument();
+    await userEvent.click(await body.findByRole("switch", { name: feedLabels.title }));
+    await expect(await body.findByText(feedLabels.stopTitle)).toBeInTheDocument();
   },
 };
