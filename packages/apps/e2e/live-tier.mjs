@@ -150,6 +150,7 @@ export const liveTierSpecs = [
   "presence-second-tab-keeps-mesh",
   "presence-team-rooms",
   "project-collaborator-call",
+  "project-collaborator-chat",
   "projects-filter-two-apps",
   "projects-room-reads-shared",
   "push-mesh-interval",

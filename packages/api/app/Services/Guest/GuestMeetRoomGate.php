@@ -15,8 +15,7 @@ use App\Services\Meet\MeetReservationService;
  * channel only on a reservation whose owner principal they may claim (a Team or Project they
  * can write). Members and anonymous lobby guests are not touched here.
  *
- * Epic #2841 chunk E: in a channel room the invited guest or federated user is a signed-in
- * member only where they read the channel (the Project channel of a Project they collaborate
+ * Epic #2841 chunk E: in a channel room the invited guest is a signed-in member only where they read the channel (the Project channel of a Project they collaborate
  * on). Every other named channel, Team channel and DM refuses them outright, the knock
  * included, so no member admits them into a Team conversation by accident. A meeting
  * channel's ad-hoc room code keeps the knock path it has for anonymous visitors.

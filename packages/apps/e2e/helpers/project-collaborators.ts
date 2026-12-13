@@ -58,8 +58,8 @@ export async function collaboratorWorld(): Promise<CollaboratorWorld> {
   return { run, lead, mate, team, project, guest: added.collaborator.username };
 }
 
-export /** Signs the guest in with a sign-in link issued on the server, as the link mail would. */
-async function openGuest(browser: Browser, username: string): Promise<BrowserContext> {
+/** Signs the guest in with a sign-in link issued on the server, as the link mail would. */
+export async function openGuest(browser: Browser, username: string): Promise<BrowserContext> {
   const boot =
     '$app = require "bootstrap/app.php"; $app->make(Illuminate\\Contracts\\Console\\Kernel::class)->bootstrap();';
   const token = execFileSync(

@@ -55,10 +55,12 @@ vi.mock("@/lib/api/wgw/meet-chat-directory", () => ({
 vi.mock("@/lib/api/wgw/meet-chat", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/api/wgw/meet-chat")>()),
   listChatChannels: vi.fn(),
+  listChatMessages: vi.fn(),
+  sendChatMessage: vi.fn(),
 }));
 
 import { fetchMeetLiveBootstrap } from "@/lib/api/wgw/meet";
-import { listChatChannels } from "@/lib/api/wgw/meet-chat";
+import { listChatChannels, listChatMessages, sendChatMessage } from "@/lib/api/wgw/meet-chat";
 import { fetchMeetChatDirectory } from "@/lib/api/wgw/meet-chat-directory";
 import { loadMeetChatBootstrapHybrid } from "@/lib/offline/meet-chat/meet-chat-hybrid-operations";
 
@@ -75,6 +77,21 @@ describe("Meet bootstrap for an external account", () => {
       data: { defaultDisplayName: "Anna", rtc: DEFAULT_RTC_SETTINGS },
     });
     vi.mocked(listChatChannels).mockResolvedValue([projectChannel]);
+    vi.mocked(listChatMessages).mockResolvedValue({
+      list: [
+        {
+          id: "01HZZZZZZZZZZZZZZZZZZZZZZY",
+          channelId: "chat-launch",
+          authorId: "lead",
+          authorName: "Lead",
+          body: "kick-off at ten",
+          createdAt: "2026-01-01T09:00:00Z",
+          reactions: [],
+          mentions: [],
+        } as never,
+      ],
+      hasMore: false,
+    });
     vi.mocked(fetchMeetChatDirectory).mockResolvedValue({
       directory: [{ id: "lead", displayName: "Lead", principalType: "user" }],
       groups: [],
@@ -92,6 +109,7 @@ describe("Meet bootstrap for an external account", () => {
     const result = await loadMeetChatBootstrapHybrid();
 
     expect(result.data.channels?.map((row) => row.id)).toEqual(["chat-launch"]);
+    expect(result.data.messages?.map((row) => row.body)).toEqual(["kick-off at ten"]);
     expect(result.data.directory?.map((row) => row.id)).toEqual(["lead"]);
     expect(await indexedDbNames()).toEqual(before);
   });
@@ -112,7 +130,38 @@ describe("Meet operations for an external account", () => {
       data: { defaultDisplayName: "Anna", rtc: DEFAULT_RTC_SETTINGS },
     });
 
-    expect(operations).toEqual({});
+    expect(operations?.sendMessage).toBeTypeOf("function");
+    expect(operations?.newMessageId).toBeTypeOf("function");
+    expect(await indexedDbNames()).toEqual(before);
+  });
+
+  it("send a channel message to the server and write nothing locally", async () => {
+    rememberAccountOrigin("guest");
+    const before = await indexedDbNames();
+    vi.mocked(sendChatMessage).mockResolvedValue({
+      id: "01HZZZZZZZZZZZZZZZZZZZZZZZ",
+      channelId: "chat-launch",
+      authorId: username,
+      authorName: "Anna",
+      body: "see you there",
+      createdAt: "2026-01-01T10:00:00Z",
+      reactions: [],
+      mentions: [],
+    } as never);
+    const { createHybridMeetChatApiSource } = await import("@/meet-core/src/meet-chat-api-source");
+    const operations = createHybridMeetChatApiSource().createOperations({
+      session,
+      data: { defaultDisplayName: "Anna", rtc: DEFAULT_RTC_SETTINGS },
+    });
+    const messageId = operations!.newMessageId!();
+
+    const saved = await operations!.sendMessage!("chat-launch", " see you there ", { messageId });
+
+    expect(sendChatMessage).toHaveBeenCalledWith("chat-launch", {
+      id: messageId,
+      body: "see you there",
+    });
+    expect(saved.body).toBe("see you there");
     expect(await indexedDbNames()).toEqual(before);
   });
 });

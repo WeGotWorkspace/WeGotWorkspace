@@ -24,6 +24,7 @@ import {
   deleteChatMessage,
   isMeetChatGone,
   listChatChannels,
+  listChatMessages,
   meetChannelFromWire,
   meetChatHttpStatus,
   openChatDm,
@@ -575,27 +576,67 @@ function cachedDirectorySnapshot(cached: MeetChatCachedBootstrap | null): MeetCh
 }
 
 /**
- * Live bootstrap: session + RTC from Meet REST, chat rows from Dexie.
- * The DM rail is directory principals — return those as soon as cache or the
- * directory fetch has them. Do not wait on inbound history backfill; flush +
- * REST inbound run after first paint from `useMeetChatAPI`.
- */
-/**
- * An external account keeps no device copy (#2840 chunk F), so its channels come from the
- * server on every load and nothing is written locally. A Project collaborator (#2841) sees
- * the Project channel and calls in it; channel history needs a server-only chat source (follow-up).
+ * An external account keeps no device copy (#2840 chunk F), so its channels and their
+ * messages come from the server on every load and nothing is written locally. A Project
+ * collaborator (#2841) reads and posts in the Project channel; a channel whose history
+ * fails to load opens empty rather than failing the whole page.
  */
 async function fetchMeetChatServerBootstrap(base: MeetAppBootstrap): Promise<MeetAppBootstrap> {
   const [channels, { directory, groups }] = await Promise.all([
     listChatChannels(),
     fetchMeetChatDirectory(),
   ]);
+  const histories = await Promise.all(
+    channels.map((channel) =>
+      listChatMessages(channel.id)
+        .then((result) => result.list.map(chatMessageFromWire))
+        .catch(() => [] as ChatMessage[]),
+    ),
+  );
   return {
     ...base,
-    data: { ...base.data, channels: channels.map(meetChannelFromWire), directory, groups },
+    data: {
+      ...base.data,
+      channels: channels.map(meetChannelFromWire),
+      messages: histories.flat(),
+      directory,
+      groups,
+    },
   };
 }
 
+/**
+ * Chat writes for an external account: straight to the server, never queued, nothing in
+ * IndexedDB. A send that fails throws, so the composer shows it instead of a row nobody got.
+ */
+export function createExternalMeetChatOperations(author: MeetChatAuthor): MeetChatOperations {
+  return {
+    newMessageId: () => createChatMessageUlid(),
+    sendMessage: async (channelId, body, opts) => {
+      const id =
+        opts?.messageId && isChatMessageUlid(opts.messageId)
+          ? opts.messageId
+          : createChatMessageUlid();
+      const mentions = opts?.mentions ?? [];
+      const saved = chatMessageFromWire(
+        await sendChatMessage(channelId, {
+          id,
+          body: body.trim(),
+          ...(opts?.parentId ? { parentId: opts.parentId } : {}),
+          ...(mentions.length ? { mentions } : {}),
+        }),
+      );
+      return { ...saved, authorName: saved.authorName || author.displayName };
+    },
+  };
+}
+
+/**
+ * Live bootstrap: session + RTC from Meet REST, chat rows from Dexie.
+ * The DM rail is directory principals — return those as soon as cache or the
+ * directory fetch has them. Do not wait on inbound history backfill; flush +
+ * REST inbound run after first paint from `useMeetChatAPI`.
+ */
 export async function fetchMeetChatHybridBootstrap(): Promise<MeetAppBootstrap> {
   const base = await fetchMeetLiveBootstrap();
   const username = base.session.user.username;
