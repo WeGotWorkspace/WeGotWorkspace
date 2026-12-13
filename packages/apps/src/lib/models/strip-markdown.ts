@@ -23,23 +23,21 @@ function protectAutolinks(text: string, urls: string[]): string {
   });
 }
 
-/** Removes HTML tags but keeps a spaced `<` or `<=` that reads as a comparison. */
-function stripHtmlOnce(text: string): string {
-  if (!SPACED_COMPARISON.test(text)) return text.replace(HTML_TAG, "");
-  const htmlOrComparison = new RegExp(`${SPACED_COMPARISON.source}|${HTML_TAG.source}`, "g");
-  return text.replace(htmlOrComparison, (match) => (match.startsWith("<") ? "" : match));
-}
+const HTML_OR_COMPARISON = new RegExp(`${SPACED_COMPARISON.source}|${HTML_TAG.source}`, "g");
 
 /**
- * Repeats until no tag is left, so nested input such as `<scr<b>ipt>` cannot
+ * Removes HTML tags but keeps a spaced `<` or `<=` that reads as a comparison.
+ * Repeats until nothing changes, so nested input such as `<scr<b>ipt>` cannot
  * leave a tag behind. remove-markdown made a single pass.
  */
 function stripHtml(text: string): string {
-  let previous: string;
   let output = text;
+  let previous: string;
   do {
     previous = output;
-    output = stripHtmlOnce(output);
+    output = SPACED_COMPARISON.test(output)
+      ? output.replace(HTML_OR_COMPARISON, (match) => (match.startsWith("<") ? "" : match))
+      : output.replace(HTML_TAG, "");
   } while (output !== previous);
   return output;
 }
