@@ -17,7 +17,7 @@ import {
   collabUploadLockName,
   setCollabRoomPendingServerSave,
 } from "@/lib/collab/docs-collab-pending-registry";
-import { persistCollabSave } from "./docs-collab-save-attempt";
+import { type CollabSaveAttemptResult, persistCollabSave } from "./docs-collab-save-attempt";
 import { fetchYjsSnapshot } from "@/lib/collab/docs-collab-server-io";
 import { setDocsCollabSyncState } from "./docs-collab-sync-registry";
 import type { DocsCollabUrls } from "./docs-collab-types";
@@ -73,39 +73,7 @@ async function uploadPendingCollabRoom({
       if (snapshot.externalWrite) return;
       if (snapshot.update) Y.applyUpdate(ydoc, snapshot.update, SERVER_ORIGIN);
 
-      // A text-fields room (#2208) keeps its body in `plain-body`, not in the
-      // editor fragment: reading the fragment would save empty notes.
-      const textFields = urls.documentShape === TEXT_FIELDS_SHAPE || isTextFieldsDoc(ydoc);
-      // A registered shape (Sheets: YCSV) reads its own file text.
-      // Asked by path too: Sheets may not be loaded in this tab, and a spreadsheet read as
-      // editor text would save an empty file.
-      // A room from before the file had a shape (a `.csv` Docs edited) reads as editor text.
-      const shape = shapeHolding(
-        collabDocumentShapeById(urls.documentShape) ??
-          (await loadCollabShapeForPath(room)) ??
-          collabShapeOf(ydoc),
-        ydoc,
-      );
-      const read = () =>
-        textFields
-          ? readTextFields(ydoc).description
-          : shape
-            ? shape.read(ydoc)
-            : readContentFromYDoc(ydoc, format);
-      const saved = await persistCollabSave({
-        urls,
-        room,
-        ydoc,
-        markdown: read(),
-        authToken,
-        remergeAttempted: { current: false },
-        markdownAfterMerge: read,
-      }).catch(async (error: unknown) => {
-        if (!isArchivedRefusal(error)) throw error;
-        // Archive wins (#1535): the edit is not retried. The app is told.
-        urls.onPersistArchived?.();
-        return { status: "archived" as const };
-      });
+      const saved = await saveCollabYDoc({ room, urls, ydoc, format, authToken });
       if (saved.status === "skipped") return;
       await persistence.del(PENDING_SERVER_SAVE_KEY);
       setCollabRoomPendingServerSave(room, false);
@@ -114,5 +82,57 @@ async function uploadPendingCollabRoom({
       await persistence.destroy();
       ydoc.destroy();
     }
+  });
+}
+
+/**
+ * Reads a room's body from its `Y.Doc` and saves it, the way the editor does: text-fields rooms
+ * and registered shapes read their own text. An archived refusal is reported, not retried.
+ */
+export async function saveCollabYDoc({
+  room,
+  urls,
+  ydoc,
+  format,
+  authToken,
+}: {
+  room: string;
+  urls: DocsCollabUrls;
+  ydoc: Y.Doc;
+  format: TextEditorContentFormat;
+  authToken?: string;
+}): Promise<CollabSaveAttemptResult | { status: "archived" }> {
+  // A text-fields room (#2208) keeps its body in `plain-body`, not in the
+  // editor fragment: reading the fragment would save empty notes.
+  const textFields = urls.documentShape === TEXT_FIELDS_SHAPE || isTextFieldsDoc(ydoc);
+  // A registered shape (Sheets: YCSV) reads its own file text.
+  // Asked by path too: Sheets may not be loaded in this tab, and a spreadsheet read as
+  // editor text would save an empty file.
+  // A room from before the file had a shape (a `.csv` Docs edited) reads as editor text.
+  const shape = shapeHolding(
+    collabDocumentShapeById(urls.documentShape) ??
+      (await loadCollabShapeForPath(room)) ??
+      collabShapeOf(ydoc),
+    ydoc,
+  );
+  const read = () =>
+    textFields
+      ? readTextFields(ydoc).description
+      : shape
+        ? shape.read(ydoc)
+        : readContentFromYDoc(ydoc, format);
+  return persistCollabSave({
+    urls,
+    room,
+    ydoc,
+    markdown: read(),
+    authToken,
+    remergeAttempted: { current: false },
+    markdownAfterMerge: read,
+  }).catch(async (error: unknown) => {
+    if (!isArchivedRefusal(error)) throw error;
+    // Archive wins (#1535): the edit is not retried. The app is told.
+    urls.onPersistArchived?.();
+    return { status: "archived" as const };
   });
 }

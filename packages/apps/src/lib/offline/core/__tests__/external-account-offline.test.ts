@@ -133,26 +133,31 @@ describe("external account keeps no offline copy", () => {
     ydoc.destroy();
   });
 
-  it("wipes the device on access loss for an external account only", async () => {
+  it("wipes only the guest's copy on access loss for an external account", async () => {
+    installMemberSession();
     rememberAccountOrigin("local");
     const memberDb = await seedAccountDatabase("alice");
+    const guestDb = await seedAccountDatabase("gst-abc");
     await wipeExternalAccountCopies();
-    expect(await indexedDbNames()).toContain(memberDb);
+    expect(await indexedDbNames()).toContain(guestDb);
 
     rememberAccountOrigin("guest");
     await wipeExternalAccountCopies();
-    expect(await indexedDbNames()).not.toContain(memberDb);
+    expect(await indexedDbNames()).toContain(memberDb);
+    expect(await indexedDbNames()).not.toContain(guestDb);
   });
 
   it("wipes and forgets the origin when an external account's session is cleared", async () => {
     installMemberSession();
     rememberAccountOrigin("guest");
+    const memberDb = await seedAccountDatabase("alice");
     const leftover = await seedAccountDatabase("gst-abc");
 
     clearWgwSession("401_online");
 
     expect(isExternalAccount()).toBe(false);
     await vi.waitFor(async () => expect(await indexedDbNames()).not.toContain(leftover));
+    expect(await indexedDbNames()).toContain(memberDb);
   });
 
   it("leaves a local account's copy when its session is cleared", async () => {

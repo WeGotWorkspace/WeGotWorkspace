@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useOnReconnect } from "@/hooks/use-connectivity";
 import { mockWorkspaceSession } from "@/lib/api/mock/workspace-session-mock";
+import { isAccountOriginPending, isExternalAccount } from "@/lib/api/wgw/external-account";
 import { wgwIsGuestSession, wgwLiveApiEnabled } from "@/lib/api/wgw/http";
 import { useHybridBootstrap } from "@/lib/live/use-hybrid-bootstrap";
 import {
@@ -87,8 +88,10 @@ export function useDriveAPI(source?: DriveApiSource) {
   const runBootstrap = useCallback(async () => {
     const bootstrap = await resolvedSource.loadBootstrap();
     bootstrapRef.current = bootstrap;
-    cacheDriveSession(bootstrap.session);
-    if (liveEnabled && !wgwIsGuestSession()) {
+    // An external account keeps no offline copy (Epic #2840 chunk F).
+    const external = isExternalAccount();
+    if (!external) cacheDriveSession(bootstrap.session);
+    if (liveEnabled && !wgwIsGuestSession() && !external) {
       const accountUsername = bootstrap.session.user.username;
       if (accountUsername) {
         await writeDriveBootstrapToCache(accountUsername, bootstrap);
@@ -99,6 +102,7 @@ export function useDriveAPI(source?: DriveApiSource) {
   }, [liveEnabled, resolvedSource]);
 
   const readCache = useCallback(async (): Promise<DriveAppBootstrap | null> => {
+    if (isExternalAccount() || isAccountOriginPending()) return null;
     const session = readCachedDriveSession();
     if (!session) return null;
     const accountUsername = session.user.username;

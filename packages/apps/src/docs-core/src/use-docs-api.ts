@@ -1,4 +1,4 @@
-import { isExternalAccount } from "@/lib/api/wgw/external-account";
+import { isAccountOriginPending, isExternalAccount } from "@/lib/api/wgw/external-account";
 import { useCallback, useEffect, useMemo } from "react";
 import { useOnReconnect } from "@/hooks/use-connectivity";
 import { mockWorkspaceSession } from "@/lib/api/mock/workspace-session-mock";
@@ -25,7 +25,8 @@ import { uploadPendingDocBodies } from "@/docs-core/src/docs-pending-bodies";
 const DOCS_BOOTSTRAP_CACHE_KEY = "wgw.docs.bootstrap.session";
 
 function readCachedDocsBootstrap(): DocsAppBootstrap | null {
-  if (typeof window === "undefined") return null;
+  // A previous account's cache is not used before `GET /me` has stored this one's origin.
+  if (typeof window === "undefined" || isAccountOriginPending() || isExternalAccount()) return null;
   try {
     const raw = localStorage.getItem(DOCS_BOOTSTRAP_CACHE_KEY);
     if (!raw) return null;

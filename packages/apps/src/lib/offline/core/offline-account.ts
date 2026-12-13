@@ -26,9 +26,9 @@ export function readOfflineUsername(domain: string): string | null {
 
 /**
  * `null` for an external account: it keeps no offline copy, so no domain gets an offline
- * account database for it (Epic #2840 chunk F). Otherwise the session username first. The remembered account is used only when this device
- * has not been explicitly logged out, so a shared computer cannot reopen the
- * previous user's cache after sign-out.
+ * account database for it (Epic #2840 chunk F). Otherwise the session username first.
+ * The remembered account is used only when this device has not been explicitly
+ * logged out, so a shared computer cannot reopen the previous user's cache after sign-out.
  */
 export function resolveOfflineUsername(
   domain: string,

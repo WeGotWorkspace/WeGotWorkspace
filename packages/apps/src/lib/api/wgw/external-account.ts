@@ -11,11 +11,17 @@
  */
 export const ACCOUNT_ORIGIN_KEY = "wgw.api.account_origin";
 
+const ACCESS_TOKEN_KEY = "wgw.api.access_token";
+
+/** Set once `GET /me` has answered, or failed, in this page load. */
+let originSettled = false;
+
 /** The `origin` values that mean "keep nothing on this device". */
 const EXTERNAL_ORIGINS: ReadonlySet<string> = new Set(["guest"]);
 
 /** Stores the account's origin from `GET /me`; anything else than a string forgets it. */
 export function rememberAccountOrigin(origin: unknown): void {
+  originSettled = true;
   if (typeof window === "undefined") return;
   try {
     if (typeof origin === "string" && origin) {
@@ -30,6 +36,30 @@ export function rememberAccountOrigin(origin: unknown): void {
 
 export function forgetAccountOrigin(): void {
   rememberAccountOrigin(null);
+  originSettled = false;
+}
+
+/** `GET /me` failed: a missing origin now means a local account, so offline members keep their copy. */
+export function noteAccountOriginLookupFailed(): void {
+  originSettled = true;
+}
+
+/**
+ * A session is present and online but `GET /me` has not stored the origin yet (a sign-out left
+ * the previous account's caches behind). Until it does, nothing may be read from those caches or
+ * opened as an on-device store: the account could be external.
+ */
+export function isAccountOriginPending(): boolean {
+  if (typeof window === "undefined" || originSettled) return false;
+  try {
+    if (typeof navigator !== "undefined" && navigator.onLine === false) return false;
+    return (
+      window.localStorage.getItem(ACCOUNT_ORIGIN_KEY) === null &&
+      Boolean(window.localStorage.getItem(ACCESS_TOKEN_KEY))
+    );
+  } catch {
+    return false;
+  }
 }
 
 export function isExternalAccount(): boolean {
