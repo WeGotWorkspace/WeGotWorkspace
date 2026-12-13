@@ -61,3 +61,20 @@ export function inviteesWithProjectPeople(
   );
   return [...listed, ...added];
 }
+
+/**
+ * Who the @ menu of a channel offers. Inside a Project's channel (#2841) it is the Project's
+ * people, Team members and collaborators alike, guests included (a mention needs no calendar
+ * address); a collaborator has no directory, so this is their only list. A channel outside a
+ * Project keeps the scheduling directory, which never lists a collaborator.
+ */
+export function mentionPrincipalsFor(
+  directory: readonly { id: string; displayName: string }[],
+  projectId: string | null | undefined,
+  people: readonly ProjectPerson[],
+): { id: string; displayName: string }[] {
+  const source = projectId
+    ? people.map((person) => ({ id: person.username, displayName: person.displayName }))
+    : directory;
+  return source.map((principal) => ({ id: principal.id, displayName: principal.displayName }));
+}

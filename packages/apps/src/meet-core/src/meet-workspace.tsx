@@ -22,6 +22,8 @@ import {
   partitionMeetChannels,
 } from "@/meet-core/src/meet-channel-partition";
 import { isPersonalScope } from "@/lib/projects/project-filter";
+import { mentionPrincipalsFor } from "@/lib/projects/project-people";
+import { useProjectPeople } from "@/lib/projects/use-project-people";
 import {
   useSelectedProjectIds,
   useSelectedProjectTeamSlug,
@@ -340,13 +342,10 @@ export function MeetWorkspace({
   useDocumentTitle(headerTitle);
 
   const currentUserId = session.user.username ?? "demo.user";
+  const projectPeople = useProjectPeople(selected?.projectId);
   const mentionPrincipals = useMemo(
-    () =>
-      (data.directory ?? []).map((principal) => ({
-        id: principal.id,
-        displayName: principal.displayName,
-      })),
-    [data.directory],
+    () => mentionPrincipalsFor(data.directory ?? [], selected?.projectId, projectPeople),
+    [data.directory, selected?.projectId, projectPeople],
   );
   const bootstrapMessages = useMemo(() => data.messages ?? [], [data.messages]);
   const chat = useMeetChatSession({

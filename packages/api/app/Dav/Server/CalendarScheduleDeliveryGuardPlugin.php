@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Dav\Server;
 
+use App\Models\CalendarInstance;
 use App\Services\Calendars\CalendarDavImipDelivery;
 use App\Services\Calendars\CalendarSchedulingDeliveryPolicy;
 use App\Services\Calendars\CalendarSchedulingObjects;
@@ -106,6 +107,22 @@ final class CalendarScheduleDeliveryGuardPlugin extends ServerPlugin
             $sender,
             substr($recipientUri, strlen('principals/')),
             (string) $message->method,
+            $this->calendarIdOfRequest(),
         );
+    }
+
+    /** The calendar a calendar object write targets (`calendars/{user}/{calendar}/{object}`), else none. */
+    private function calendarIdOfRequest(): ?int
+    {
+        $parts = explode('/', trim((string) $this->server?->getRequestUri(), '/'));
+        if (count($parts) !== 4 || $parts[0] !== 'calendars') {
+            return null;
+        }
+        $id = CalendarInstance::query()
+            ->where('principaluri', 'principals/'.rawurldecode($parts[1]))
+            ->where('uri', rawurldecode($parts[2]))
+            ->value('calendarid');
+
+        return $id === null ? null : (int) $id;
     }
 }

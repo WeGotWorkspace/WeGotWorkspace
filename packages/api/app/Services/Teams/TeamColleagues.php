@@ -30,7 +30,7 @@ use Closure;
  * | Hidden shares, owner share lists                                | `grantIsVisible`: user grant `sharesTeamIgnoringAdminRole`, Team grant owner `isOwnTeam` |
  * | Presence rooms                                                  | own Teams only (admins too)                                                              |
  * | `principals/groups/`, `group-member-set`, `principals/{user}`   | `isColleague` / own Teams (admins: all)                                                  |
- * | iTIP: JMAP → iMIP; DAV → same result as an external address     | `isColleague`                                                                            |
+ * | iTIP: JMAP → iMIP; DAV → same result as an external address     | `isColleague`, or both in `projectAudienceForCalendar` of the event's calendar (#2841)   |
  * | VFREEBUSY, availability, #1614                                  | `sharesTeamIgnoringAdminRole`                                                            |
  * | Pickers inside a Project's items (#2841): assignees, mentions   | `projectAudienceForCalendar` / `projectAudience` (Team members + collaborators)          |
  *

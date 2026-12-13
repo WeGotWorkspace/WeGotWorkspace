@@ -5,9 +5,12 @@ declare(strict_types=1);
 namespace Tests\Feature\Projects;
 
 use App\Models\Notification;
+use App\Models\ProjectResource;
 use App\Services\Auth\AuthTokenService;
+use App\Services\Calendars\CalendarSchedulingReach;
 use App\Services\Jmap\JmapCapabilities;
 use App\Services\Notify\ChatMentionedNotify;
+use App\Services\Projects\ProjectKind;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\FederationHostFixtures;
@@ -130,6 +133,25 @@ final class ProjectCollaboratorAudienceTest extends WgwDatabaseTestCase
             'utcEnd' => '2030-03-11T00:00:00Z',
         ]);
         $this->assertSame([$this->guest], $result['notFound'] ?? []);
+    }
+
+    public function test_itip_between_a_member_and_a_collaborator_is_local_on_the_project_calendar_only(): void
+    {
+        $reach = $this->app->make(CalendarSchedulingReach::class);
+        $calendarId = (int) ProjectResource::query()
+            ->where('project_id', $this->project['id'])
+            ->where('kind', ProjectKind::Calendar->value)
+            ->value('locator');
+
+        foreach (['REQUEST', 'CANCEL', 'REPLY'] as $method) {
+            $this->assertTrue($reach->deliversLocally($this->guest, 'dave', $method, $calendarId), 'collaborator to member: '.$method);
+            $this->assertTrue($reach->deliversLocally('dave', $this->guest, $method, $calendarId), 'member to collaborator: '.$method);
+            $this->assertFalse($reach->deliversLocally($this->guest, 'dave', $method), 'no calendar: '.$method);
+            $this->assertFalse($reach->deliversLocally($this->guest, 'dave', $method, $calendarId + 1000), 'another calendar: '.$method);
+            $this->assertFalse($reach->deliversLocally($this->guest, 'carol', $method, $calendarId), 'carol is not in the Project: '.$method);
+        }
+        $this->assertTrue($reach->mayCanonicalise($this->guest, 'dave', $calendarId));
+        $this->assertFalse($reach->mayCanonicalise($this->guest, 'dave'));
     }
 
     public function test_the_team_presence_room_refuses_the_collaborator(): void

@@ -3,6 +3,7 @@ import type { CalendarInvitee } from "@/lib/models/calendar-attendees";
 import {
   inviteesWithProjectPeople,
   isExternalPerson,
+  mentionPrincipalsFor,
   type ProjectPerson,
 } from "@/lib/projects/project-people";
 
@@ -73,5 +74,29 @@ describe("inviteesWithProjectPeople", () => {
 describe("isExternalPerson", () => {
   it("marks guests and federated users, not local people", () => {
     expect(people.map(isExternalPerson)).toEqual([false, false, true, true]);
+  });
+});
+
+describe("mentionPrincipalsFor", () => {
+  const dir = [{ id: "dave", displayName: "Dave" }];
+
+  it("offers a Project channel's people, collaborators and guests included", () => {
+    expect(mentionPrincipalsFor(dir, "p1", people)).toEqual([
+      { id: "bob", displayName: "Bob" },
+      { id: "dave", displayName: "Dave" },
+      { id: "fed-ann", displayName: "Ann" },
+      { id: "gst-abc", displayName: "Gus" },
+    ]);
+  });
+
+  it("gives a collaborator the Team's members although their directory is empty", () => {
+    const names = mentionPrincipalsFor([], "p1", people).map((principal) => principal.id);
+    expect(names).toContain("bob");
+    expect(names).toContain("dave");
+  });
+
+  it("keeps the directory outside a Project, so no collaborator is offered", () => {
+    expect(mentionPrincipalsFor(dir, null, people)).toEqual(dir);
+    expect(mentionPrincipalsFor(dir, undefined, people)).toEqual(dir);
   });
 });
