@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Guest;
 
-use App\Services\Jmap\FileNodes\FileNodeAccountSupport;
-use App\Services\Jmap\FileNodes\FileNodeIndexService;
 use App\Models\CollabPeer;
 use App\Models\FileVersion;
 use App\Services\Collab\CollabTicketCodec;
+use App\Services\Jmap\FileNodes\FileNodeAccountSupport;
+use App\Services\Jmap\FileNodes\FileNodeIndexService;
 use App\Services\MailDelivery\MailDeliveryConfig;
 use App\Services\MailDelivery\OutboundMessageMail;
 use App\Services\Settings\SettingKeys;
