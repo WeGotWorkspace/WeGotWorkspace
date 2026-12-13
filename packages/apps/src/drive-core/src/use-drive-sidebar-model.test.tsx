@@ -189,7 +189,7 @@ describe("useDriveSidebarModel", () => {
 });
 
 describe("useDriveSidebarModel for someone from outside (Epic #2840)", () => {
-  it("lists Shared with me only: no drives, Teams or Projects", () => {
+  it("lists Shared with me and Starred only: no drives, Teams or Projects", () => {
     const { result } = renderHook(() =>
       useDriveSidebarModel({
         labels: driveLabels,
@@ -204,6 +204,7 @@ describe("useDriveSidebarModel for someone from outside (Epic #2840)", () => {
     );
     expect(result.current.primarySidebarItems.map((item) => item.label)).toEqual([
       "Shared with me",
+      "Starred",
     ]);
     expect(result.current.primarySidebarItems[0]?.selected).toBe(true);
     expect(result.current.groupSidebarItems).toEqual([]);

@@ -160,7 +160,7 @@ export function useDriveSidebarModel({
       },
     } satisfies Record<(typeof FILES_BROWSER_SIDEBAR_PRIMARY_ORDER)[number], MenuItemProps | null>;
 
-    if (sharedOnly) return [byId.shared];
+    if (sharedOnly) return [byId.shared, byId.starred];
     return FILES_BROWSER_SIDEBAR_PRIMARY_ORDER.flatMap((id) => byId[id] ?? []);
   }, [
     labels,

@@ -107,7 +107,7 @@ export function useDriveShell({
 
   const folderViewPath = view.type === "folder" ? view.path : null;
   const shared = useDriveSharedOnly(operations, shareOperations, currentUsername, view);
-  const noStars = (data.user.role as string) === "guest" || shared.only;
+  const noStars = (data.user.role as string) === "guest";
   const stars = useDriveStarred(operations, noStars, currentUsername, showError);
 
   useEffect(() => {

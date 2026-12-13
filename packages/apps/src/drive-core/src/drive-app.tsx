@@ -33,8 +33,9 @@ export function DriveApp({ apiSource, useDocsHandoff = useNoDocsHandoff }: Drive
 
   const routeView = useMemo(() => {
     const view = driveViewFromSearch(parseDriveRouteSearch(search as Record<string, unknown>));
-    // Someone from outside has only Shared with me and the folders in it (Epic #2840).
-    if (isExternalAccount() && view.type !== "folder") return { type: "shared" } as const;
+    // Someone from outside has Shared with me, Starred and the shared folders (Epic #2840).
+    const theirs = view.type === "folder" || view.type === "shared" || view.type === "starred";
+    if (isExternalAccount() && !theirs) return { type: "shared" } as const;
     return view;
   }, [search]);
 

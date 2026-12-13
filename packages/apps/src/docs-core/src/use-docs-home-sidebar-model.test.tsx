@@ -161,7 +161,7 @@ describe("useDocsHomeSidebarModel", () => {
 });
 
 describe("useDocsHomeSidebarModel for someone from outside (Epic #2840)", () => {
-  it("lists Shared with me only: no drives", () => {
+  it("lists Shared with me and Starred only: no drives", () => {
     const { result } = renderHook(() =>
       useDocsHomeSidebarModel({
         labels: docsLabels,
@@ -171,7 +171,10 @@ describe("useDocsHomeSidebarModel for someone from outside (Epic #2840)", () => 
         sharedOnly: true,
       }),
     );
-    expect(result.current.primaryItems.map((item) => item.label)).toEqual(["Shared with me"]);
+    expect(result.current.primaryItems.map((item) => item.label)).toEqual([
+      "Shared with me",
+      "Starred",
+    ]);
     expect(result.current.driveItems).toEqual([]);
   });
 });

@@ -195,9 +195,9 @@ export function DocsHomeWorkspace({
   const [query, setQuery] = useState("");
   const [ownView, setOwnView] = useState<DocsHomeView>({ type: "all" });
   const requestedView = routeView ?? ownView;
-  // Shared folders open as drive views; every other view is someone else's drive or their own.
+  // Shared with me, Starred and the shared folders (drive views); the rest is not theirs.
   const view =
-    sharedOnly && requestedView.type !== "shared" && requestedView.type !== "drive"
+    sharedOnly && !["shared", "starred", "drive"].includes(requestedView.type)
       ? SHARED_ONLY_VIEW
       : requestedView;
   const setView = onViewChange ?? setOwnView;
@@ -488,7 +488,8 @@ export function DocsHomeWorkspace({
   });
 
   const tagEditor = useDocsTagEditor({
-    operations: listingOperations,
+    // Someone from outside tags nothing: no editor, row action or selection Tag.
+    operations: sharedOnly ? undefined : listingOperations,
     files,
     inTrash: isTrashView,
     queueMutation: actions.queueMutation,
@@ -669,6 +670,7 @@ export function DocsHomeWorkspace({
             shareOperations={shareOperations}
             username={username}
             rowTagEditor={tagEditor.rowEditor}
+            showTagsColumn={!sharedOnly}
             extraFileActions={(file) => [
               ...saveAsMarkdown.actionsFor(file),
               ...tagEditor.actionsFor(file),

@@ -175,10 +175,15 @@ export function useDocsHomeServerRows(args: DocsHomeServerRowsArgs) {
       args.operations,
       args.shareOperations,
       args.kind,
+      args.username,
     ],
   );
   const kindId = (args.kind ?? DOCS_HOME_KIND).id;
-  const sourceKey = source ? `${kindId}:${searchOnly ? "search" : "view"}:${source.key}` : null;
+  // The username is in the key: rows read before the session settled name the wrong owner
+  // ("Personal" for a file someone shared), so they are read again once it has.
+  const sourceKey = source
+    ? `${kindId}:${args.username}:${searchOnly ? "search" : "view"}:${source.key}`
+    : null;
   const sourceRef = useRef(source);
   sourceRef.current = source;
 

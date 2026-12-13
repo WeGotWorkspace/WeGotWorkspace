@@ -5,6 +5,7 @@ import {
 } from "@/drive-core/src/drive-breadcrumbs";
 import { driveLabels } from "@/drive-core/src/drive-labels";
 import { fetchDriveSharedWithMeListing } from "@/drive-core/src/drive-shared-listing";
+import { fetchDriveStarredListing } from "@/drive-core/src/drive-starred-listing";
 import type { DriveViewState } from "@/drive-core/src/use-drive-tree-rows";
 import { isExternalAccount } from "@/lib/api/wgw/external-account";
 import type { DriveFile, ViewKey } from "@/lib/files/drive-models";
@@ -14,9 +15,9 @@ import type { DriveAPIOperations, DriveShareOperations } from "@/lib/files/drive
 export type DriveSharedOnly = {
   /** Someone from outside: Drive shows only Shared with me (Epic #2840). */
   only: boolean;
-  /** The Shared with me view is open for them: its rows and state come from here. */
+  /** Shared with me or Starred is open for them: its rows and state come from here. */
   active: boolean;
-  /** Shared with me, read from the server; null while loading. */
+  /** The open view's rows, read from the server; null while loading. */
   rows: DriveFile[] | null;
   state: DriveViewState;
   retry: () => void;
@@ -25,8 +26,9 @@ export type DriveSharedOnly = {
 };
 
 /**
- * Drive for someone from outside: Shared with me, read from the server each time Drive opens
- * (they keep no file tree on the device). A failure shows the retry pane, never "empty".
+ * Drive for someone from outside: Shared with me and Starred, read from the server each time
+ * the view opens (they keep no file tree on the device). A failure shows the retry pane.
+ * The shared folders are read for the breadcrumbs whatever view is open.
  */
 export function useDriveSharedOnly(
   operations: DriveAPIOperations | undefined,
@@ -36,19 +38,26 @@ export function useDriveSharedOnly(
 ): DriveSharedOnly {
   const only = Boolean(operations) && isExternalAccount();
   const [rows, setRows] = useState<DriveFile[] | null>(null);
+  const [starredRows, setStarredRows] = useState<DriveFile[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const starredOpen = only && view.type === "starred";
   useEffect(() => {
-    if (!only || !shareOperations || !username.trim()) return;
+    if (!only || !shareOperations || !operations || !username.trim()) return;
     const controller = new AbortController();
+    const signal = controller.signal;
     setFailed(false);
-    void fetchDriveSharedWithMeListing(shareOperations, username, { signal: controller.signal })
-      .then((next) => setRows(next))
-      .catch(() => {
-        if (!controller.signal.aborted) setFailed(true);
-      });
+    if (starredOpen) setStarredRows(null);
+    const read = starredOpen
+      ? fetchDriveStarredListing(operations, username, { signal }).then((next) =>
+          setStarredRows(next.files),
+        )
+      : fetchDriveSharedWithMeListing(shareOperations, username, { signal }).then(setRows);
+    read.catch(() => {
+      if (!signal.aborted) setFailed(true);
+    });
     return () => controller.abort();
-  }, [attempt, only, shareOperations, username]);
+  }, [attempt, only, operations, shareOperations, starredOpen, username]);
   const retry = useCallback(() => setAttempt((value) => value + 1), []);
   const roots = useMemo(
     () =>
@@ -61,8 +70,10 @@ export function useDriveSharedOnly(
         : null,
     [only, rows, username],
   );
-  const state: DriveViewState = failed ? "error" : rows === null ? "first-sync" : null;
-  return { only, active: only && view.type === "shared", rows, state, retry, roots };
+  const openRows = starredOpen ? starredRows : rows;
+  const state: DriveViewState = failed ? "error" : openRows === null ? "first-sync" : null;
+  const active = starredOpen || (only && view.type === "shared");
+  return { only, active, rows: openRows, state, retry, roots };
 }
 
 /** Drive's breadcrumbs; someone from outside starts their folder views at Shared with me. */
