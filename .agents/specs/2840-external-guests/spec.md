@@ -72,6 +72,17 @@ A person outside the organization, invited by email to a Drive file or folder (D
 - Docs and Sheets stop branching on `wgwIsGuestSession()` for invited guests (`path: packages/apps/src/docs-core/src/docs-app.tsx:159`, `path: packages/apps/src/sheets-core/src/sheets-app.tsx:73`). That helper stays true only for share-session JWTs.
 - Revocation: losing the grant removes the guest's peers at the next poll, send or push heartbeat, and their data channels close on roster removal. No change is needed; a test pins it for a `gst-` user.
 
+### Notifications
+
+Decided with the product lead on 2026-12-13.
+
+- The bell of an external user holds only replies and mentions on files they can still read: `docs.thread_activity`, `docs.mentioned` and `sheets.mentioned`. `NotifyListener` skips every other action for them (`path: packages/api/app/Services/Notify/ExternalNotifications.php`). They already get an email when something is shared with them, so there is no `docs.shared` row.
+- Push works as for colleagues: the app asks for permission on its own, and the rows above are pushed.
+- A row never shows an external user a storage path, because it names the owner, a Team and the folders above what was shared. The bell and the push payload leave `data.path` out, `groupSlug` and `projectId` are null, and a `?file=<path>` link becomes the app's home. The stored row keeps the path so that access checks can find it.
+- Thread replies reach earlier commenters only while they can read the file. This applies to colleagues and external users alike (`path: packages/api/app/Services/Docs/DocsThreadEventEmitter.php`).
+- When access is taken away (a share revoked, a grantee removed, access lowered), the Docs and Sheets rows about that path leave the bell of every reader who can no longer view the file (`path: packages/api/app/Services/Notify/NotificationAccessSweep.php`). This covers colleagues as well as external users.
+- Not covered yet: a share that only expires, and a member who leaves a Team. Their old rows stay in the bell; no new ones arrive.
+
 ### Offline
 
 - External users keep no offline copy by default: no Dexie bodies, no y-indexeddb rooms, no Drive offline copies. Collab runs in memory only.

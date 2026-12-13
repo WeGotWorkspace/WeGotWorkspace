@@ -8,6 +8,7 @@ use App\Models\DriveShare;
 use App\Models\DriveShareGrant;
 use App\Models\DriveShareSession;
 use App\Services\Guest\GuestGrantLoss;
+use App\Services\Notify\NotificationAccessSweep;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -26,6 +27,7 @@ final class DriveShareRevoker
         private DriveSharePathScope $scope,
         private DriveShareChangeRecorder $changes,
         private GuestGrantLoss $guestGrantLoss,
+        private NotificationAccessSweep $notifications,
     ) {}
 
     public function revoke(DriveShare $share): void
@@ -49,6 +51,7 @@ final class DriveShareRevoker
             ->update(['revoked_at' => $now]);
 
         $this->changes->record((string) $share->path);
+        $this->notifications->afterAccessLoss((string) $share->path);
     }
 
     /**

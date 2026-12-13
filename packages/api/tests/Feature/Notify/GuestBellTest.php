@@ -1,0 +1,189 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature\Notify;
+
+use App\Models\DriveShareGrant;
+use App\Models\GuestIdentity;
+use App\Models\Notification;
+use App\Services\Notify\DocsThreadActivityNotify;
+use App\Services\Notify\ExternalNotifications;
+use Tests\Support\DocsTestFixtures;
+use Tests\Support\GuestTestFixtures;
+use Tests\Support\WgwDatabaseTestCase;
+
+/**
+ * The bell after access ends, and the bell of someone from outside (Epic #2840): replies and
+ * mentions on files they can still read, never a storage path, and nothing about a file once
+ * its share is gone.
+ */
+final class GuestBellTest extends WgwDatabaseTestCase
+{
+    use DocsTestFixtures;
+    use GuestTestFixtures;
+
+    private const ULID_PREFIX = '01J6Y6M0R2V9GKJ4W1T8Q3ZC';
+
+    private const PATH = '/users/bob/docs/plan.md';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->setUpDocsFixtures();
+        $this->seedDocFile('bob', 'plan.md', "# Plan\n\nInitial");
+        $this->seedSharedTeamForEveryone();
+    }
+
+    protected function tearDown(): void
+    {
+        $this->tearDownDocsFixtures();
+        parent::tearDown();
+    }
+
+    public function test_a_removed_commenter_hears_nothing_more_and_loses_the_old_rows(): void
+    {
+        $shareId = $this->shareWithAliceComment();
+        $rootId = $this->ulid('BA');
+        $this->commentAs($this->issueBearerTokenFor('alice'), $rootId, 'from alice');
+        $this->replyAsBob($rootId, 'BB', 'first answer');
+        $this->assertSame(1, $this->rowsFor('alice'));
+
+        $updatedAt = $this->asBob()->getJson('/api/v1/files/shares/'.$shareId)->assertOk()->json('data.updatedAt');
+        $this->asBob()->patchJson('/api/v1/files/shares/'.$shareId, [
+            'shareWith' => ['alice' => null],
+            'updatedAt' => $updatedAt,
+        ])->assertOk();
+        $this->assertSame(0, $this->rowsFor('alice'), 'old rows leave the bell');
+
+        $this->replyAsBob($rootId, 'BC', 'secret plans');
+        $this->assertSame(0, $this->rowsFor('alice'), 'no new rows');
+    }
+
+    public function test_revoking_the_share_clears_the_rows_about_it(): void
+    {
+        $shareId = $this->shareWithAliceComment();
+        $rootId = $this->ulid('CA');
+        $this->commentAs($this->issueBearerTokenFor('alice'), $rootId, 'from alice');
+        $this->replyAsBob($rootId, 'CB', 'answer');
+        $this->assertSame(1, $this->rowsFor('alice'));
+
+        $this->asBob()->deleteJson('/api/v1/files/shares/'.$shareId)->assertSuccessful();
+
+        $this->assertSame(0, $this->rowsFor('alice'));
+    }
+
+    public function test_a_guest_reply_row_carries_no_path(): void
+    {
+        $guest = $this->guestOnShare();
+        $token = $this->guestBearerToken($guest);
+        $rootId = $this->ulid('DA');
+        $this->commentAs($token, $rootId, 'from outside');
+        $this->replyAsBob($rootId, 'DB', 'thanks');
+
+        $rows = $this->withBearer($token)->getJson('/api/v1/notifications')->assertOk()->json('list');
+        $this->assertCount(1, $rows);
+        $row = $rows[0];
+        $this->assertSame('Bob replied on plan.md', $row['title']);
+        $this->assertSame('plan.md', $row['data']['fileName'] ?? null);
+        $this->assertArrayNotHasKey('path', $row['data']);
+        $this->assertNull($row['groupSlug']);
+        $this->assertNull($row['projectId']);
+        $this->assertStringNotContainsString('bob', (string) $row['navigate']);
+        $this->assertStringNotContainsString('file=', (string) $row['navigate']);
+
+        // The stored row keeps the path, so revoking still finds it.
+        $stored = Notification::query()->where('principal', $guest->username)->firstOrFail();
+        $this->assertSame(self::PATH, $stored->data['path'] ?? null);
+    }
+
+    public function test_a_colleague_row_keeps_its_path(): void
+    {
+        $this->shareWithAliceComment();
+        $rootId = $this->ulid('EA');
+        $this->commentAs($this->issueBearerTokenFor('alice'), $rootId, 'from alice');
+        $this->replyAsBob($rootId, 'EB', 'answer');
+
+        $rows = $this->withBearer($this->issueBearerTokenFor('alice'))
+            ->getJson('/api/v1/notifications')->assertOk()->json('list');
+        $this->assertSame(self::PATH, $rows[0]['data']['path'] ?? null);
+    }
+
+    public function test_a_guest_gets_only_replies_and_mentions(): void
+    {
+        $guest = $this->guestOnShare();
+        $bell = app(ExternalNotifications::class);
+
+        $this->assertTrue($bell->allows($guest->username, 'docs', 'thread_activity'));
+        $this->assertTrue($bell->allows($guest->username, 'docs', 'mentioned'));
+        $this->assertTrue($bell->allows($guest->username, 'sheets', 'mentioned'));
+        foreach ([['docs', 'shared'], ['calendar', 'invite'], ['tasks', 'assigned'], ['chat', 'mentioned'], ['meet', 'started']] as [$domain, $action]) {
+            $this->assertFalse($bell->allows($guest->username, $domain, $action), $domain.'.'.$action);
+            $this->assertTrue($bell->allows('alice', $domain, $action), 'a colleague: '.$domain.'.'.$action);
+        }
+    }
+
+    private function guestOnShare(): GuestIdentity
+    {
+        $guest = $this->seedGuest();
+        $this->shareWithAliceComment();
+        // Accepting an invite turns its grant into exactly this user grant (GuestInvitationAccept).
+        $this->assertSame(1, DriveShareGrant::query()->where('grantee_user', 'alice')
+            ->update(['grantee_user' => $guest->username]));
+
+        return $guest;
+    }
+
+    private function shareWithAliceComment(): string
+    {
+        return (string) $this->asBob()->postJson('/api/v1/files/shares', [
+            'path' => self::PATH,
+            'kind' => 'member',
+            'defaultAccess' => 'view',
+            'shareWith' => ['alice' => ['access' => 'comment']],
+        ])->assertOk()->json('data.id');
+    }
+
+    private function commentAs(string $token, string $rootId, string $body): void
+    {
+        $this->withBearer($token)->postJson($this->threadUrl(null), [
+            'id' => $rootId,
+            'kind' => 'comment',
+            'body' => $body,
+            'anchorText' => 'Plan',
+        ])->assertCreated();
+    }
+
+    private function replyAsBob(string $rootId, string $suffix, string $body): void
+    {
+        $this->asBob()->postJson($this->threadUrl($rootId.'/replies'), [
+            'id' => $this->ulid($suffix),
+            'body' => $body,
+        ])->assertOk();
+    }
+
+    private function rowsFor(string $principal): int
+    {
+        return Notification::query()
+            ->where('principal', $principal)
+            ->where('action', DocsThreadActivityNotify::ACTION)
+            ->count();
+    }
+
+    private function threadUrl(?string $suffix): string
+    {
+        $base = '/api/v1/files/threads'.($suffix !== null && $suffix !== '' ? '/'.$suffix : '');
+
+        return $base.'?path='.urlencode(self::PATH);
+    }
+
+    private function ulid(string $suffix): string
+    {
+        return self::ULID_PREFIX.$suffix;
+    }
+
+    private function asBob(): static
+    {
+        return $this->withBearer($this->userBearerToken());
+    }
+}
