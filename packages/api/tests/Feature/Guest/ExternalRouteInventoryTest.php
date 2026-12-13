@@ -29,15 +29,16 @@ final class ExternalRouteInventoryTest extends TestCase
         // Row 12: GuestMeetRoomGate refuses the guest's own principal; a Team or Project room stays open.
         'POST meetings/rooms' => 'own principal refused by GuestMeetRoomGate',
         'PATCH meetings/rooms/{roomId}' => 'stored own principal refused by GuestMeetRoomGate',
-        // Signaling has no wgw.role:user. RoomSessionController runs GuestMeetRoomGate on every
-        // meet room before any peer row; doc collab rooms check the file grant (chunk D).
-        'POST rooms/{roomId}/participants' => 'GuestMeetRoomGate on meet rooms',
-        'GET rooms/{roomId}/events' => 'GuestMeetRoomGate on meet rooms',
-        'POST rooms/{roomId}/events' => 'GuestMeetRoomGate on meet rooms',
-        'DELETE rooms/{roomId}/participants/{participantId}' => 'GuestMeetRoomGate on meet rooms',
-        'GET rooms/{roomId}/configuration' => 'GuestMeetRoomGate on meet rooms',
-        'POST rooms/{roomId}/messages' => 'GuestMeetRoomGate on meet rooms',
-        'POST rooms/{roomId}/relay' => 'GuestMeetRoomGate on meet rooms',
+        // Signaling has no wgw.role:user and is shared by Meet, collab (f_) and principal (p_)
+        // rooms. MeetSignalingService runs GuestMeetRoomGate on join, poll, send, chat and relay
+        // of an ad-hoc Meet room (row 12); collab and principal rooms keep their own checks.
+        'POST rooms/{roomId}/participants' => 'shared by Meet, collab and principal rooms; row 12 inside MeetSignalingService',
+        'GET rooms/{roomId}/events' => 'shared by Meet, collab and principal rooms; row 12 inside MeetSignalingService',
+        'POST rooms/{roomId}/events' => 'shared by Meet, collab and principal rooms; row 12 inside MeetSignalingService',
+        'DELETE rooms/{roomId}/participants/{participantId}' => 'shared by Meet, collab and principal rooms; row 12 inside MeetSignalingService',
+        'GET rooms/{roomId}/configuration' => 'shared by Meet, collab and principal rooms; row 12 inside MeetSignalingService',
+        'POST rooms/{roomId}/messages' => 'shared by Meet, collab and principal rooms; row 12 inside MeetSignalingService',
+        'POST rooms/{roomId}/relay' => 'shared by Meet, collab and principal rooms; row 12 inside MeetSignalingService',
         'GET workspace/state' => 'own home state; lists only what grants reach',
         'GET settings/state' => 'own settings; nothing personal is created by reading it',
         'GET dav/capabilities' => 'static capability flags; DAV itself refuses guests (chunk A)',

@@ -4,12 +4,16 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Guest;
 
+use App\Models\DriveShare;
+use App\Models\DriveShareGrant;
 use App\Models\GuestIdentity;
 use App\Models\MeetReservation;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Tests\Support\GuestTestFixtures;
 use Tests\Support\MeetTestFixtures;
+use Tests\Support\RoomTestHelper;
 use Tests\Support\WgwDatabaseTestCase;
 
 /**
@@ -68,7 +72,6 @@ final class ExternalMeetRoomGateTest extends WgwDatabaseTestCase
     {
         $this->guestJoinsAs('gina-peer')->assertForbidden();
         $this->withBearer($this->guestToken)->getJson($this->meetRoomPath('/events?peerId=gina-peer'))->assertForbidden();
-        $this->withBearer($this->guestToken)->getJson($this->meetRoomPath('/configuration'))->assertForbidden();
         $this->withBearer($this->guestToken)->postJson($this->meetRoomPath('/relay'), ['peerId' => 'gina-peer'])->assertForbidden();
         $this->withBearer($this->guestToken)->postJson($this->meetRoomPath('/messages'), ['from' => 'gina-peer', 'text' => 'hi'])->assertForbidden();
 
@@ -113,6 +116,19 @@ final class ExternalMeetRoomGateTest extends WgwDatabaseTestCase
 
         $this->guestJoinsAs('gina-peer')->assertForbidden();
         $this->assertSame(0, DB::connection('wgw')->table('meet_peers')->count());
+    }
+
+    public function test_the_gate_leaves_a_doc_collab_room_alone(): void
+    {
+        $path = '/users/bob/docs/plan.md';
+        // Until chunk C shows grants to guests (#1915), a Team keeps the grant visible here.
+        $this->seedSharedTeam('collab', 'bob', $this->guest->username);
+        $share = DriveShare::query()->create(['id' => (string) Str::uuid(), 'path' => $path, 'owner_username' => 'bob', 'kind' => 'member', 'default_access' => 'edit']);
+        DriveShareGrant::query()->create(['id' => (string) Str::uuid(), 'share_id' => $share->id, 'grantee_type' => 'user', 'grantee_user' => $this->guest->username, 'access' => 'edit', 'status' => 'active']);
+
+        $this->withBearer($this->guestToken)
+            ->postJson('/api/v1/rooms/'.RoomTestHelper::fileRoomId($path).'/participants', ['name' => 'Gina'])
+            ->assertOk();
     }
 
     private function guestJoinsAs(string $peerId): \Illuminate\Testing\TestResponse
