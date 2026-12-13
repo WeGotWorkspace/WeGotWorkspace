@@ -211,9 +211,9 @@ Route::middleware(['wgw.auth', 'throttle:wgw-api', 'wgw.role:user'])->group(func
     Route::get('files/shares', [DriveSharesController::class, 'index']);
     Route::post('files/shares', [DriveSharesController::class, 'store']);
     Route::get('files/shares/at-path', [DriveSharesController::class, 'atPath']);
-    Route::get('files/shares/principals', [DriveSharesController::class, 'principals']);
+    Route::get('files/shares/principals', [DriveSharesController::class, 'principals'])->middleware('wgw.not-external');
     Route::post('files/shares/public/revoke-all', [DriveSharesController::class, 'revokeAllPublic']);
-    Route::get('files/shares/by-principal', [DriveSharesController::class, 'byPrincipal']);
+    Route::get('files/shares/by-principal', [DriveSharesController::class, 'byPrincipal'])->middleware('wgw.not-external');
     Route::get('files/shares/{shareId}', [DriveSharesController::class, 'show'])
         ->where('shareId', '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}');
     Route::patch('files/shares/{shareId}', [DriveSharesController::class, 'update'])
@@ -226,7 +226,7 @@ Route::middleware(['wgw.auth', 'throttle:wgw-api', 'wgw.role:user'])->group(func
         ->where('shareId', '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}')
         ->where('inviteId', '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}');
     Route::get('files/shared-with-me', [DriveSharesController::class, 'sharedWithMe']);
-    Route::post('files/share-sessions/accept', [DriveShareSessionsController::class, 'accept']);
+    Route::post('files/share-sessions/accept', [DriveShareSessionsController::class, 'accept'])->middleware('wgw.not-external');
 
     // FileNode id <-> current path for a readable file; Docs opens by id (#1751).
     Route::get('files/node', FileNodeLocateController::class);
@@ -265,14 +265,14 @@ Route::middleware(['wgw.auth', 'throttle:wgw-api', 'wgw.role:user'])->group(func
         Route::post('files/rooms', [FilesController::class, 'resolveRoom']);
     });
 
-    Route::get('search/results', UnifiedSearchController::class);
+    Route::get('search/results', UnifiedSearchController::class)->middleware('wgw.not-external');
     Route::get('search/results/{resultId}/content', [UnifiedSearchDownloadController::class, 'contentByResultId'])
-        ->where('resultId', '.+');
+        ->where('resultId', '.+')->middleware('wgw.not-external');
 
     Route::get('settings/state', SettingsStateController::class);
     // Member management by a team admin of the Team or an organization admin (#2278).
     // The controller answers a Team the caller may not manage like an unknown Team.
-    Route::prefix('teams/{team}')->where(['team' => '[a-z0-9_-]+', 'username' => '[a-z0-9_-]+'])
+    Route::prefix('teams/{team}')->middleware('wgw.not-external')->where(['team' => '[a-z0-9_-]+', 'username' => '[a-z0-9_-]+'])
         ->group(function (): void {
             Route::get('members', [TeamMembersController::class, 'index']);
             Route::get('member-candidates', [TeamMembersController::class, 'candidates']);
@@ -283,59 +283,59 @@ Route::middleware(['wgw.auth', 'throttle:wgw-api', 'wgw.role:user'])->group(func
         });
     // Projects of the caller's Teams (#817): membership reads, the team-admin role writes.
     Route::get('projects', [ProjectsController::class, 'index']);
-    Route::post('projects', [ProjectsController::class, 'store']);
+    Route::post('projects', [ProjectsController::class, 'store'])->middleware('wgw.not-external');
     Route::get('projects/{project}', [ProjectsController::class, 'show'])->where('project', '[0-9a-z]{26}');
-    Route::patch('projects/{project}', [ProjectsController::class, 'update'])->where('project', '[0-9a-z]{26}');
-    Route::post('projects/{project}/archive', [ProjectsController::class, 'archive'])->where('project', '[0-9a-z]{26}');
-    Route::post('projects/{project}/unarchive', [ProjectsController::class, 'unarchive'])->where('project', '[0-9a-z]{26}');
-    Route::delete('projects/{project}', [ProjectsController::class, 'destroy'])->where('project', '[0-9a-z]{26}');
-    Route::put('settings/profile', SettingsProfileController::class);
-    Route::post('settings/totp', [SettingsTotpController::class, 'start']);
-    Route::delete('settings/totp', [SettingsTotpController::class, 'disable']);
-    Route::post('settings/totp/confirmation', [SettingsTotpController::class, 'confirm']);
-    Route::post('settings/totp/recovery-codes', [SettingsTotpController::class, 'recoveryCodes']);
-    Route::get('settings/app-passwords', [SettingsAppPasswordsController::class, 'index']);
-    Route::post('settings/app-passwords', [SettingsAppPasswordsController::class, 'store']);
-    Route::post('settings/app-passwords/revocations', [SettingsAppPasswordsController::class, 'revokeAll']);
+    Route::patch('projects/{project}', [ProjectsController::class, 'update'])->where('project', '[0-9a-z]{26}')->middleware('wgw.not-external');
+    Route::post('projects/{project}/archive', [ProjectsController::class, 'archive'])->where('project', '[0-9a-z]{26}')->middleware('wgw.not-external');
+    Route::post('projects/{project}/unarchive', [ProjectsController::class, 'unarchive'])->where('project', '[0-9a-z]{26}')->middleware('wgw.not-external');
+    Route::delete('projects/{project}', [ProjectsController::class, 'destroy'])->where('project', '[0-9a-z]{26}')->middleware('wgw.not-external');
+    Route::put('settings/profile', SettingsProfileController::class)->middleware('wgw.not-external');
+    Route::post('settings/totp', [SettingsTotpController::class, 'start'])->middleware('wgw.not-external');
+    Route::delete('settings/totp', [SettingsTotpController::class, 'disable'])->middleware('wgw.not-external');
+    Route::post('settings/totp/confirmation', [SettingsTotpController::class, 'confirm'])->middleware('wgw.not-external');
+    Route::post('settings/totp/recovery-codes', [SettingsTotpController::class, 'recoveryCodes'])->middleware('wgw.not-external');
+    Route::get('settings/app-passwords', [SettingsAppPasswordsController::class, 'index'])->middleware('wgw.not-external');
+    Route::post('settings/app-passwords', [SettingsAppPasswordsController::class, 'store'])->middleware('wgw.not-external');
+    Route::post('settings/app-passwords/revocations', [SettingsAppPasswordsController::class, 'revokeAll'])->middleware('wgw.not-external');
     Route::delete('settings/app-passwords/{appPasswordId}', [SettingsAppPasswordsController::class, 'destroy'])
-        ->whereNumber('appPasswordId');
-    Route::get('settings/mcp-grants', [SettingsMcpGrantsController::class, 'index']);
+        ->whereNumber('appPasswordId')->middleware('wgw.not-external');
+    Route::get('settings/mcp-grants', [SettingsMcpGrantsController::class, 'index'])->middleware('wgw.not-external');
     Route::delete('settings/mcp-grants/{clientId}', [SettingsMcpGrantsController::class, 'destroy'])
-        ->where('clientId', '[A-Za-z0-9-]+');
+        ->where('clientId', '[A-Za-z0-9-]+')->middleware('wgw.not-external');
 
     Route::middleware('wgw.calendars')->group(function (): void {
-        Route::post('calendars/events/import', CalendarEventImportController::class);
-        Route::get('calendars/scheduling/invitees', [CalendarSchedulingNotificationsController::class, 'invitees']);
+        Route::post('calendars/events/import', CalendarEventImportController::class)->middleware('wgw.not-external');
+        Route::get('calendars/scheduling/invitees', [CalendarSchedulingNotificationsController::class, 'invitees'])->middleware('wgw.not-external');
         Route::get('calendars/scheduling/notifications', [CalendarSchedulingNotificationsController::class, 'index']);
         Route::post('calendars/scheduling/notifications/{notificationId}/respond', [CalendarSchedulingNotificationsController::class, 'respond'])
             ->where('notificationId', '[^/]+');
         Route::delete('calendars/scheduling/notifications/{notificationId}', [CalendarSchedulingNotificationsController::class, 'destroy'])
             ->where('notificationId', '[^/]+');
 
-        Route::get('calendars/subscriptions', [CalendarSubscriptionsController::class, 'index']);
-        Route::post('calendars/subscriptions', [CalendarSubscriptionsController::class, 'store']);
+        Route::get('calendars/subscriptions', [CalendarSubscriptionsController::class, 'index'])->middleware('wgw.not-external');
+        Route::post('calendars/subscriptions', [CalendarSubscriptionsController::class, 'store'])->middleware('wgw.not-external');
         Route::get('calendars/subscriptions/{id}', [CalendarSubscriptionsController::class, 'show'])
-            ->where('id', '[A-Za-z0-9-]+');
+            ->where('id', '[A-Za-z0-9-]+')->middleware('wgw.not-external');
         Route::delete('calendars/subscriptions/{id}', [CalendarSubscriptionsController::class, 'destroy'])
-            ->where('id', '[A-Za-z0-9-]+');
+            ->where('id', '[A-Za-z0-9-]+')->middleware('wgw.not-external');
         Route::post('calendars/subscriptions/{id}/refresh', [CalendarSubscriptionsController::class, 'refresh'])
-            ->where('id', '[A-Za-z0-9-]+');
-        Route::get('calendars/availability', [CalendarAvailabilityController::class, 'show']);
-        Route::put('calendars/availability', [CalendarAvailabilityController::class, 'update']);
-        Route::get('calendars/availability/public-link', [AvailabilityPublicLinkController::class, 'show']);
-        Route::post('calendars/availability/public-link', [AvailabilityPublicLinkController::class, 'store']);
-        Route::put('calendars/availability/public-link', [AvailabilityPublicLinkController::class, 'regenerate']);
-        Route::delete('calendars/availability/public-link', [AvailabilityPublicLinkController::class, 'destroy']);
-        Route::get('calendars/reply-mailbox', [CalendarReplyMailboxController::class, 'show']);
-        Route::put('calendars/reply-mailbox', [CalendarReplyMailboxController::class, 'update']);
-        Route::post('calendars/reply-mailbox/test', [CalendarReplyMailboxController::class, 'test']);
-        Route::delete('calendars/reply-mailbox', [CalendarReplyMailboxController::class, 'destroy']);
+            ->where('id', '[A-Za-z0-9-]+')->middleware('wgw.not-external');
+        Route::get('calendars/availability', [CalendarAvailabilityController::class, 'show'])->middleware('wgw.not-external');
+        Route::put('calendars/availability', [CalendarAvailabilityController::class, 'update'])->middleware('wgw.not-external');
+        Route::get('calendars/availability/public-link', [AvailabilityPublicLinkController::class, 'show'])->middleware('wgw.not-external');
+        Route::post('calendars/availability/public-link', [AvailabilityPublicLinkController::class, 'store'])->middleware('wgw.not-external');
+        Route::put('calendars/availability/public-link', [AvailabilityPublicLinkController::class, 'regenerate'])->middleware('wgw.not-external');
+        Route::delete('calendars/availability/public-link', [AvailabilityPublicLinkController::class, 'destroy'])->middleware('wgw.not-external');
+        Route::get('calendars/reply-mailbox', [CalendarReplyMailboxController::class, 'show'])->middleware('wgw.not-external');
+        Route::put('calendars/reply-mailbox', [CalendarReplyMailboxController::class, 'update'])->middleware('wgw.not-external');
+        Route::post('calendars/reply-mailbox/test', [CalendarReplyMailboxController::class, 'test'])->middleware('wgw.not-external');
+        Route::delete('calendars/reply-mailbox', [CalendarReplyMailboxController::class, 'destroy'])->middleware('wgw.not-external');
         Route::get('calendars/{calendarId}/feed', [CalendarFeedsController::class, 'show'])
-            ->where('calendarId', '[A-Za-z0-9_-]+');
+            ->where('calendarId', '[A-Za-z0-9_-]+')->middleware('wgw.not-external');
         Route::post('calendars/{calendarId}/feed', [CalendarFeedsController::class, 'store'])
-            ->where('calendarId', '[A-Za-z0-9_-]+');
+            ->where('calendarId', '[A-Za-z0-9_-]+')->middleware('wgw.not-external');
         Route::delete('calendars/{calendarId}/feed', [CalendarFeedsController::class, 'destroy'])
-            ->where('calendarId', '[A-Za-z0-9_-]+');
+            ->where('calendarId', '[A-Za-z0-9_-]+')->middleware('wgw.not-external');
     });
 
     Route::middleware('wgw.tasks')->group(function (): void {
@@ -352,7 +352,7 @@ Route::middleware(['wgw.auth', 'throttle:wgw-api', 'wgw.role:user'])->group(func
         Route::get('tasks/tasklists/{taskListId}/members', TaskListMembersController::class)
             ->where('taskListId', '[a-z0-9_-]+');
         Route::post('tasks/items/query', [TasksController::class, 'query']);
-        Route::post('tasks/items/import', TaskImportController::class);
+        Route::post('tasks/items/import', TaskImportController::class)->middleware('wgw.not-external');
         Route::get('tasks/items', [TasksController::class, 'index']);
         Route::post('tasks/items', [TasksController::class, 'store']);
         Route::get('tasks/items/{taskId}', [TasksController::class, 'show'])
@@ -407,7 +407,7 @@ Route::middleware(['wgw.auth', 'throttle:wgw-api', 'wgw.role:user'])->group(func
         ->where('channelId', '[A-Za-z0-9._-]+');
     // DM provisioning (Epic #701, chunk G): find-or-create the deterministic
     // 2-person dm- collection; DM channels are immutable via the routes above.
-    Route::post('chat/dms', [ChatChannelsController::class, 'openDm']);
+    Route::post('chat/dms', [ChatChannelsController::class, 'openDm'])->middleware('wgw.not-external');
     // Chat messages (Epic #701, chunk C): VJOURNAL objects, ULID ids, author-only
     // edit/delete, transactional reaction toggles, sync-token changes feed.
     Route::get('chat/channels/{channelId}/messages', [ChatMessagesController::class, 'index'])
@@ -434,7 +434,7 @@ Route::middleware(['wgw.auth', 'throttle:wgw-api', 'wgw.role:user'])->group(func
     Route::get('link-previews/images/{imageId}', [LinkPreviewsController::class, 'image'])
         ->where('imageId', '[0-9a-f]{64}');
 
-    Route::middleware('wgw.contacts')->group(function (): void {
+    Route::middleware(['wgw.contacts', 'wgw.not-external'])->group(function (): void {
         Route::post('contacts/cards/import', ContactCardImportController::class);
         // Apple Contacts archive (.abbu zip): unpack, list sources, convert one source in steps.
         Route::post('contacts/imports/apple-archive', [ContactArchiveImportController::class, 'prepare']);
@@ -505,7 +505,7 @@ Route::middleware(['wgw.auth', 'throttle:wgw-api'])->group(function () use ($fil
 
 Route::post('files/share-sessions', [DriveShareSessionsController::class, 'store']);
 
-Route::middleware(['wgw.auth', 'throttle:wgw-api', 'wgw.role:admin'])->prefix('admin')->group(function (): void {
+Route::middleware(['wgw.auth', 'throttle:wgw-api', 'wgw.role:admin', 'wgw.not-external'])->prefix('admin')->group(function (): void {
     Route::get('state', AdminStateController::class);
     Route::get('storage', AdminStorageController::class);
     Route::post('users', [AdminUsersController::class, 'store']);

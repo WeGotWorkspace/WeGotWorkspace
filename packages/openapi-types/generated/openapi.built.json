@@ -17914,7 +17914,7 @@
                         "description": "Authentication required"
                     },
                     "403": {
-                        "description": "ownerPrincipal is not the authenticated user or a group calendar they can write, the room code is reserved by someone else, or the caller is a guest"
+                        "description": "ownerPrincipal is not the authenticated user or a group calendar they can write, the room code is reserved by someone else, or the caller is a guest. An invited external user (origin guest) never reserves for their own principal."
                     },
                     "422": {
                         "description": "expiresAt is not in the future"
@@ -18017,7 +18017,7 @@
                         "description": "Authentication required"
                     },
                     "403": {
-                        "description": "Not createdBy or an ownerPrincipal member, or the caller is a guest"
+                        "description": "Not createdBy or an ownerPrincipal member, or the caller is a guest. An invited external user (origin guest) is refused when the stored ownerPrincipal is their own."
                     },
                     "404": {
                         "description": "Not reserved"
@@ -18468,7 +18468,7 @@
                         }
                     },
                     "403": {
-                        "description": "Guest or non-member refused",
+                        "description": "Guest or non-member refused. An invited external user (origin guest) enters a meet room outside a chat channel only on a reservation for a Team or Project principal they may claim.",
                         "content": {
                             "application/json": {
                                 "schema": {

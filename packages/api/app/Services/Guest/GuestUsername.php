@@ -19,6 +19,12 @@ final class GuestUsername
         return str_starts_with(strtolower(trim($username)), self::PREFIX);
     }
 
+    /** `principals/gst-…`: a guest has no home collections, so provisioners skip it. */
+    public static function isGuestPrincipal(string $principalUri): bool
+    {
+        return str_starts_with(strtolower(trim($principalUri)), 'principals/'.self::PREFIX);
+    }
+
     public static function generate(): string
     {
         return ReservedUsername::generate(self::PREFIX);
