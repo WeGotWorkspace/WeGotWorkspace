@@ -237,20 +237,22 @@ export function ShareGuestSection({ atPath, mutations, disabled = false }: Share
             }
             showRemove
             removeLabel={shareLabels.removeGuest}
-            removeDisabled={disabled || !removal}
+            removeDisabled={disabled || !removal || (pending && sending)}
             onRemove={
               removal && !disabled
                 ? () => {
                     if (pending && grant.inviteId) {
                       const address = (grant.invitedEmail ?? grant.principal).toLowerCase();
-                      void mutations
-                        .removeGuestInvite(removal.shareId, grant.inviteId)
-                        .then((removed) => {
-                          if (!removed) return;
-                          setLinkNotice((current) =>
-                            current && current.email.toLowerCase() === address ? null : current,
-                          );
-                        });
+                      void exclusive(async () => {
+                        const removed = await mutations.removeGuestInvite(
+                          removal.shareId,
+                          grant.inviteId!,
+                        );
+                        if (!removed) return;
+                        setLinkNotice((current) =>
+                          current && current.email.toLowerCase() === address ? null : current,
+                        );
+                      });
                       return;
                     }
                     if (removal.principal) {
