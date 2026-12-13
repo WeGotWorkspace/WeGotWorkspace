@@ -26,6 +26,8 @@ type SharePrincipalRowProps = {
   onAccessChange?: (permission: ShareUIPermission) => void;
   onRemove?: () => void;
   permissions?: readonly ShareUIPermission[];
+  /** Keep a (disabled) remove button so every row in the list lines up. */
+  reserveRemove?: boolean;
 };
 
 export function SharePrincipalRow({
@@ -41,11 +43,12 @@ export function SharePrincipalRow({
   onAccessChange,
   onRemove,
   permissions = SHARE_UI_PERMISSIONS,
+  reserveRemove = false,
 }: SharePrincipalRowProps) {
   const inherited = Boolean(inheritedFromPath);
   const uiPermission = accessToSelectableUIPermission(access, permissions);
   const canEdit = editable && !inherited && Boolean(onAccessChange) && uiPermission !== null;
-  const showRemove = inherited || Boolean(onRemove);
+  const showRemove = reserveRemove || inherited || Boolean(onRemove);
   const canRemove = Boolean(onRemove) && !inherited && !removeDisabled;
   const inheritedRemoveHint = inheritedFromPath
     ? shareLabels.inheritedFrom(formatSharePathLabel(inheritedFromPath))
@@ -93,7 +96,7 @@ export function SharePrincipalRow({
       trailing={trailing}
       showRemove={showRemove}
       removeDisabled={!canRemove}
-      removeTitle={inherited ? (editHint ?? inheritedRemoveHint) : undefined}
+      removeTitle={inherited ? (editHint ?? inheritedRemoveHint) : canRemove ? undefined : editHint}
       onRemove={canRemove ? onRemove : undefined}
     />
   );

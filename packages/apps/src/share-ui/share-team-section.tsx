@@ -1,7 +1,6 @@
 import { useEffect, useId, useMemo, useState } from "react";
 import { Users } from "lucide-react";
 import type { DriveShareAtPath, DriveSharePrincipalEntry } from "@wgw/openapi-types/drive-types";
-import { CardRowDivider } from "@/card/src/card-panel";
 import { buttonVariants } from "@/button/src/button";
 import {
   AlertDialog,
@@ -106,6 +105,14 @@ export function ShareTeamSection({
     meta: entry.memberCount != null ? shareLabels.membersSuffix(entry.memberCount) : undefined,
   }));
 
+  // One remove column for the whole list: rows that cannot be removed show it disabled.
+  const reserveRemove =
+    groupGrants.some((grant) => grant.source.inherited || Boolean(grant.removal)) ||
+    directMemberAccess.some(
+      (member) =>
+        member.source.inherited || (Boolean(member.removal?.principal) && member.editable),
+    );
+
   return (
     <>
       <ShareAccessCard
@@ -148,6 +155,7 @@ export function ShareTeamSection({
               access={grant.access}
               editable={Boolean(grant.removal) && !inherited}
               removeDisabled={disabled}
+              reserveRemove={reserveRemove}
               permissions={permissions}
               onAccessChange={(next) => {
                 if (!grant.removal) return;
@@ -171,8 +179,6 @@ export function ShareTeamSection({
           );
         })}
 
-        {groupGrants.length > 0 && directMemberAccess.length > 0 ? <CardRowDivider /> : null}
-
         {directMemberAccess.map((member) => {
           const inherited = member.source.inherited;
           const subtitle = inherited
@@ -192,6 +198,7 @@ export function ShareTeamSection({
               editable={member.editable && !inherited}
               editHint={member.editHint}
               removeDisabled={disabled}
+              reserveRemove={reserveRemove}
               permissions={permissions}
               onAccessChange={(next) => {
                 if (!member.removal?.principal) return;

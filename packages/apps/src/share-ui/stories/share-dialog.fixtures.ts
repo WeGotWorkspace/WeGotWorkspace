@@ -57,6 +57,7 @@ export function createShareStoryOperations(
   atPath: DriveShareAtPath = shareStoryAtPathPublicOn,
 ): DriveShareOperations {
   let currentAtPath = cloneAtPath(atPath);
+  let nextStoryShareId = currentAtPath.directShares.length;
   const base = createMockDriveShareOperations();
   return {
     ...base,
@@ -68,11 +69,11 @@ export function createShareStoryOperations(
       const hasPassword =
         body.password !== null && body.password !== undefined && body.password.trim() !== "";
       const created: DriveShare = {
-        id: `story-share-${currentAtPath.directShares.length + 1}`,
+        id: `story-share-${(nextStoryShareId += 1)}`,
         path: body.path,
         kind: body.kind,
         defaultAccess: body.defaultAccess,
-        publicToken: body.kind === "public" ? "story-public-token" : null,
+        publicToken: body.kind === "public" ? `story-public-token-${nextStoryShareId}` : null,
         hasPassword,
         expiresAt: body.expiresAt ?? null,
         updatedAt: "2026-07-02T10:00:00.000Z",
@@ -104,7 +105,22 @@ export function createShareStoryOperations(
       return created;
     },
     patchShare: async (shareId, body) => {
-      const updated = await base.patchShare(shareId, body);
+      // Patch the story's own state: shares created here are unknown to the base mock.
+      const current = currentAtPath.directShares.find((entry) => entry.share.id === shareId)?.share;
+      if (!current) {
+        throw new Error(`Share not found: ${shareId}`);
+      }
+      const passwordProvided = Object.prototype.hasOwnProperty.call(body, "password");
+      const updated: DriveShare = {
+        ...current,
+        defaultAccess: body.defaultAccess ?? current.defaultAccess,
+        expiresAt: body.expiresAt === undefined ? current.expiresAt : body.expiresAt,
+        shareWith: body.shareWith === undefined ? current.shareWith : body.shareWith,
+        hasPassword: passwordProvided
+          ? body.password !== null && body.password !== undefined && body.password !== ""
+          : current.hasPassword,
+        updatedAt: body.updatedAt ?? new Date().toISOString(),
+      };
       currentAtPath = {
         ...currentAtPath,
         directShares: currentAtPath.directShares.map((entry) =>
@@ -117,6 +133,13 @@ export function createShareStoryOperations(
         ),
       };
       return updated;
+    },
+    deleteShare: async (shareId) => {
+      currentAtPath = {
+        ...currentAtPath,
+        directShares: currentAtPath.directShares.filter((entry) => entry.share.id !== shareId),
+        publicShares: currentAtPath.publicShares.filter((entry) => entry.shareId !== shareId),
+      };
     },
   };
 }
