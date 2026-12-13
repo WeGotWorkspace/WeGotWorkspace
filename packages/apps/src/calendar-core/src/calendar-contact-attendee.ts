@@ -25,6 +25,8 @@ export type CalendarInviteeSearchRow = {
   source: CalendarInviteeSearchSource;
   contactContext?: CalendarInviteeContactContext;
   username?: string;
+  /** A directory person who shares no Team with the viewer: a Project collaborator (#2841). */
+  outsideTeam?: boolean;
 };
 
 export type ContactInviteEmail = {
@@ -67,6 +69,7 @@ export function teammateSearchRow(invitee: CalendarInvitee): CalendarInviteeSear
     rawEmail,
     source: "teammate",
     username: invitee.username,
+    ...(invitee.sharesTeam === false ? { outsideTeam: true } : {}),
   };
 }
 

@@ -87,7 +87,11 @@ export function inviteeSearchRowMeta(
   row: CalendarInviteeSearchRow,
   labels: CalendarUILabels,
 ): string {
-  if (row.source === "teammate") return labels.eventAttendeesTeammate;
+  if (row.source === "teammate") {
+    return row.outsideTeam
+      ? labels.eventAttendeesProjectCollaborator
+      : labels.eventAttendeesTeammate;
+  }
   if (row.source === "typed-email") return labels.eventAttendeesEmailAdd;
   const context = contactContextLabel(row.contactContext, labels);
   return context ? `${row.rawEmail} · ${context}` : row.rawEmail;

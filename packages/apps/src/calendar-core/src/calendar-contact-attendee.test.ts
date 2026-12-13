@@ -154,6 +154,18 @@ describe("calendar-contact-attendee", () => {
     ).toEqual([]);
   });
 
+  it("marks a directory person who shares no Team (#2841)", () => {
+    const inside = teammateSearchRow({ username: "jane", email: "jane@host", name: "Jane" });
+    const outside = teammateSearchRow({
+      username: "fed-anna",
+      email: "anna@home.example",
+      name: "Anna",
+      sharesTeam: false,
+    });
+    expect(inside.outsideTeam).toBeUndefined();
+    expect(outside.outsideTeam).toBe(true);
+  });
+
   it("namespaces ids so teammate, contact, and typed-email stay unique before omit", () => {
     const email = "jane@host";
     const teammate = teammateSearchRow({
