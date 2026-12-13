@@ -15,7 +15,10 @@ import {
   driveFileFromSearchResult,
   driveLocationLabel,
 } from "@/drive-core/src/drive-search-utils";
-import { fetchDriveSharedWithMeListing } from "@/drive-core/src/drive-shared-listing";
+import {
+  fetchDriveSharedWithMeFiles,
+  fetchDriveSharedWithMeListing,
+} from "@/drive-core/src/drive-shared-listing";
 import { fetchDriveStarredListing } from "@/drive-core/src/drive-starred-listing";
 import { fetchDriveTrashListing } from "@/drive-core/src/drive-trash-listing";
 import { isDriveUnderTrash } from "@/drive-core/src/drive-visible-items";
@@ -141,9 +144,13 @@ function viewSource(args: DocsHomeServerRowsArgs): ServerSource | null {
           )
         : null;
     case "shared":
-      return shareOperations?.listSharedWithMe
-        ? whole((signal) => fetchDriveSharedWithMeListing(shareOperations, username, { signal }))
-        : null;
+      if (!shareOperations?.listSharedWithMe) return null;
+      // Without a file tree, the files inside shared folders are listed too (Epic #2840).
+      return operations?.listDirectory
+        ? whole((signal) =>
+            fetchDriveSharedWithMeFiles(shareOperations, operations, username, { signal }),
+          )
+        : whole((signal) => fetchDriveSharedWithMeListing(shareOperations, username, { signal }));
     case "trash":
       return operations?.listDirectory && username.trim()
         ? whole((signal) => fetchDriveTrashListing(operations, username, { signal }))

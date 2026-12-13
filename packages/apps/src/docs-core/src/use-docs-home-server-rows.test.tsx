@@ -1,6 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import { renderHook, waitFor } from "@testing-library/react";
 import { useDocsHomeServerRows } from "@/docs-core/src/use-docs-home-server-rows";
+import type { DriveAPIOperations } from "@/lib/files/drive-types";
+
+type DocsHomeServerRowsOperations = Pick<
+  DriveAPIOperations,
+  "listStars" | "listEntriesByPaths" | "listDirectory"
+>;
 
 const entry = {
   type: "file" as const,
@@ -26,7 +32,7 @@ describe("useDocsHomeServerRows", () => {
           username,
           view: { type: "starred" },
           query: "",
-          operations,
+          operations: operations as unknown as DocsHomeServerRowsOperations,
           personalDriveLabel: "Personal",
         }),
       { initialProps: { username: "" } },
