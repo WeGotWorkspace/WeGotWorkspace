@@ -13,6 +13,7 @@ export const guestLabels = {
     username
       ? `You're signed in as ${username}. Sign out first to use this link.`
       : "A share link is open in this browser. Sign out of it first to use this link.",
+  signedInHere: "You're signed in in this browser. Sign out first to use this link.",
   signOutAction: "Sign out",
   signingOutAction: "Signing out…",
   noAccountHint: "You don't need an account or a password.",

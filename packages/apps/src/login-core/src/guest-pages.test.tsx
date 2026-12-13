@@ -113,6 +113,25 @@ describe("GuestInvitationScreen", () => {
     expect(session.signOut).toHaveBeenCalledTimes(1);
   });
 
+  it("names a signed-in guest by the name they go by, never their internal id", async () => {
+    const session = {
+      ...withSession(),
+      username: () => "gst-q7yojetio5qgkxhw",
+      displayName: async () => "Noor de Vries",
+    };
+    render(
+      <GuestInvitationScreen
+        hash={TOKEN}
+        operations={ops()}
+        onSignedIn={vi.fn()}
+        session={session}
+      />,
+    );
+    expect(screen.getByText(guestLabels.signedInHere)).toBeTruthy();
+    expect(await screen.findByText(guestLabels.signedInAs("Noor de Vries"))).toBeTruthy();
+    expect(screen.queryByText(/gst-/)).toBeNull();
+  });
+
   it("explains a link without a token", () => {
     render(
       <GuestInvitationScreen hash="" operations={ops()} onSignedIn={vi.fn()} session={noSession} />,

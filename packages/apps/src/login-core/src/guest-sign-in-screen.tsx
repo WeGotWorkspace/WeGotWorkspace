@@ -97,7 +97,7 @@ export function GuestSignInScreen({
         ) : null}
         <div className="login-screen__form">
           <p className="login-screen__hint">
-            {existing.signedIn ? labels.signedInAs(existing.who) : labels.signInLinkLead}
+            {existing.signedIn ? existing.notice : labels.signInLinkLead}
           </p>
           <div className="login-screen__actions">
             <Button
