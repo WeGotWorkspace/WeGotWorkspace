@@ -49,7 +49,7 @@ final class JmapPushStateResolver
      * @param  list<string>|null  $requested
      * @return list<string>
      */
-    public function enabledTypes(?array $requested, string $username = ''): array
+    public function enabledTypes(?array $requested, string $username): array
     {
         $urns = $this->capabilities->without($this->external->excludedJmapCapabilities($username))->supportedUrns();
 

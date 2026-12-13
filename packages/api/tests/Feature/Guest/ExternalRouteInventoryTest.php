@@ -58,6 +58,20 @@ final class ExternalRouteInventoryTest extends TestCase
         'GET files/node' => 'grant-checked; Docs opens by id',
         'POST files/rooms' => 'collab room of a readable file',
         'GET files/shared-with-me' => 'the guest landing lists this',
+        // The bearer-only files group, shared with link sessions: every route checks the path's grant.
+        'GET files/children' => 'grant-checked; a guest has no personal root (row 2)',
+        'GET files/content' => 'grant-checked',
+        'GET files/collaboration' => 'grant-checked',
+        'PUT files/collaboration' => 'grant-checked; edit needs an edit grant',
+        'GET files/versions' => 'grant-checked; viewers get 404',
+        'GET files/versions/{versionId}/content' => 'grant-checked; viewers get 404',
+        'POST files/versions' => 'grant-checked; edit needs an edit grant',
+        'POST files/versions/checkpoints' => 'grant-checked; edit needs an edit grant',
+        'PATCH files/versions/{versionId}' => 'grant-checked; edit needs an edit grant',
+        'POST files/versions/{versionId}/restore' => 'grant-checked; edit needs an edit grant',
+        'POST files/download-tickets' => 'grant-checked per path',
+        'POST jmap/guest' => 'link sessions only: GuestUploadGate refuses a token without a share session',
+        'POST jmap/guest/upload/{accountId}' => 'link sessions only: GuestUploadGate refuses a token without a share session',
         'GET files/shares' => 'shares the caller owns or reaches; a guest owns none',
         'POST files/shares' => 'needs ownership of the path, and DriveShareOwnerReach gives a guest none',
         'GET files/shares/at-path' => 'grant-checked',
@@ -208,7 +222,12 @@ final class ExternalRouteInventoryTest extends TestCase
             }
             $path = substr($uri, strlen('api/v1/'));
             $middleware = $route->gatherMiddleware();
-            if (! in_array('wgw.role:user', $middleware, true) && $path !== 'jmap/session' && ! str_starts_with($path, 'rooms/{roomId}/')) {
+            // Every route a signed-in guest reaches: the member group, the routes that need only a
+            // bearer (`wgw.auth`, such as the files group shared with link sessions), `jmap/session`
+            // and the shared `rooms/*` group. Admin routes are refused by role already.
+            $signedIn = in_array('wgw.role:user', $middleware, true) || in_array('wgw.auth', $middleware, true);
+            if (in_array('wgw.role:admin', $middleware, true)
+                || (! $signedIn && $path !== 'jmap/session' && ! str_starts_with($path, 'rooms/{roomId}/'))) {
                 continue;
             }
             foreach ($route->methods() as $method) {

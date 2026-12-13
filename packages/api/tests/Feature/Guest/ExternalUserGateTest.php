@@ -99,6 +99,17 @@ final class ExternalUserGateTest extends WgwDatabaseTestCase
         $this->assertSame(0, DB::table('drive_shares')->count());
         $this->asGuest()->getJson('/api/v1/files/shares/at-path?path='.rawurlencode($path))->assertForbidden();
 
+        // Nor a group path, of either kind: a guest belongs to no group.
+        foreach ([$path, '/groups/team/plan.md'] as $anyPath) {
+            $this->asGuest()->postJson('/api/v1/files/shares', [
+                'path' => $anyPath, 'kind' => 'member', 'defaultAccess' => 'view',
+            ])->assertForbidden();
+        }
+        $this->asGuest()->postJson('/api/v1/files/shares', [
+            'path' => '/groups/team/plan.md', 'kind' => 'public', 'defaultAccess' => 'view',
+        ])->assertForbidden();
+        $this->assertSame(0, DB::table('drive_shares')->count());
+
         // A member still shares their own file.
         $this->asMember()->postJson('/api/v1/files/shares', [
             'path' => '/users/bob/plan.md', 'kind' => 'public', 'defaultAccess' => 'view',

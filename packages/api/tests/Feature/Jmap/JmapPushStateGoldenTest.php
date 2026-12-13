@@ -168,7 +168,7 @@ final class JmapPushStateGoldenTest extends WgwDatabaseTestCase
         $dump = [];
         foreach (['bob', 'alice', 'carol'] as $user) {
             $resolver = app()->make(JmapPushStateResolver::class);
-            $types = $resolver->enabledTypes(null);
+            $types = $resolver->enabledTypes(null, $user);
             $types = array_values(array_diff($types, $this->leftOut));
             $states = $resolver->resolve($user, $types)['states'];
             if (isset($states['FileNode'])) {
