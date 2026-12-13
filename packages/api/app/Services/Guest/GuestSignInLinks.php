@@ -65,18 +65,11 @@ final class GuestSignInLinks
      */
     public function issue(string $username): string
     {
-        $token = bin2hex(random_bytes(32));
-        DB::connection('wgw')->transaction(function () use ($username, $token): void {
+        return DB::connection('wgw')->transaction(function () use ($username): string {
             GuestSignInLink::query()->where('username', $username)->delete();
-            GuestSignInLink::query()->create([
-                'token_hash' => hash('sha256', $token),
-                'username' => $username,
-                'created_at' => Carbon::now(),
-                'expires_at' => Carbon::now()->addSeconds(self::TTL_SECONDS),
-            ]);
-        });
 
-        return $token;
+            return $this->insertLink($username)[0];
+        });
     }
 
     /**
@@ -155,14 +148,7 @@ final class GuestSignInLinks
      */
     public function mailNewLink(string $username, MailDeliveryConfig $config, \Closure $message, string $event): bool
     {
-        $token = bin2hex(random_bytes(32));
-        $hash = hash('sha256', $token);
-        GuestSignInLink::query()->create([
-            'token_hash' => $hash,
-            'username' => $username,
-            'created_at' => Carbon::now(),
-            'expires_at' => Carbon::now()->addSeconds(self::TTL_SECONDS),
-        ]);
+        [$token, $hash] = $this->insertLink($username);
         try {
             $result = $this->mailDelivery->send($message($token), $config);
         } catch (InvalidOutboundMessageException) {
@@ -178,9 +164,31 @@ final class GuestSignInLinks
 
             return false;
         }
-        GuestSignInLink::query()->where('username', $username)->where('token_hash', '!=', $hash)->delete();
+        // Retire the earlier links only while this one is still there: when an overlapping accepted
+        // send already replaced it, that send's link is the survivor and must not be deleted.
+        DB::connection('wgw')->transaction(function () use ($username, $hash): void {
+            $rows = GuestSignInLink::query()->where('username', $username)->lockForUpdate()->pluck('token_hash');
+            if ($rows->contains($hash)) {
+                GuestSignInLink::query()->where('username', $username)->where('token_hash', '!=', $hash)->delete();
+            }
+        });
 
         return true;
+    }
+
+    /** @return array{string, string} the token and its hash */
+    private function insertLink(string $username): array
+    {
+        $token = bin2hex(random_bytes(32));
+        $hash = hash('sha256', $token);
+        GuestSignInLink::query()->create([
+            'token_hash' => $hash,
+            'username' => $username,
+            'created_at' => Carbon::now(),
+            'expires_at' => Carbon::now()->addSeconds(self::TTL_SECONDS),
+        ]);
+
+        return [$token, $hash];
     }
 
     private function logSkipped(string $reason): void

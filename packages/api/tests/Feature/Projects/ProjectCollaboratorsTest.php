@@ -12,6 +12,8 @@ use App\Models\ProjectMarker;
 use App\Models\User;
 use App\Services\Guest\GuestSignInLinks;
 use App\Services\MailDelivery\MailDeliveryConfig;
+use App\Services\MailDelivery\MailDeliveryService;
+use App\Services\MailDelivery\OutboundMessage;
 use App\Services\MailDelivery\OutboundMessageMail;
 use App\Services\Projects\ProjectCollaborators;
 use App\Services\Settings\SettingKeys;
@@ -280,6 +282,41 @@ final class ProjectCollaboratorsTest extends WgwDatabaseTestCase
 
         $this->assertSame(1, GuestSignInLink::query()->where('username', $guest->username)->count());
         $this->flushHeaders()->postJson('/api/v1/auth/guest-sessions', ['token' => $earlier])->assertOk();
+    }
+
+    public function test_overlapping_accepted_link_mails_leave_one_working_link(): void
+    {
+        $guest = $this->seedGuest('gina@outside.example', 'Gina Outside');
+        $links = $this->app->make(GuestSignInLinks::class);
+        $config = $this->app->make(MailDeliveryService::class)->loadConfig();
+        $mail = static fn (string $token): OutboundMessage => new OutboundMessage(
+            from: 'ops@example.test',
+            to: ['gina@outside.example'],
+            subject: 'Link',
+            textBody: $token,
+        );
+        $inner = '';
+        $outer = '';
+
+        $links->mailNewLink($guest->username, $config, function (string $token) use ($links, $config, $mail, $guest, &$inner, &$outer): OutboundMessage {
+            $outer = $token;
+            // A second accepted send runs while this one is still in flight.
+            $links->mailNewLink($guest->username, $config, function (string $other) use ($mail, &$inner): OutboundMessage {
+                $inner = $other;
+
+                return $mail($other);
+            }, 'guest-sign-in');
+
+            return $mail($token);
+        }, 'guest-sign-in');
+
+        $this->assertSame(1, GuestSignInLink::query()->where('username', $guest->username)->count());
+        $statuses = [
+            $this->flushHeaders()->postJson('/api/v1/auth/guest-sessions', ['token' => $outer])->getStatusCode(),
+            $this->flushHeaders()->postJson('/api/v1/auth/guest-sessions', ['token' => $inner])->getStatusCode(),
+        ];
+        sort($statuses);
+        $this->assertSame([200, 400], $statuses);
     }
 
     public function test_the_default_project_takes_no_collaborators(): void
