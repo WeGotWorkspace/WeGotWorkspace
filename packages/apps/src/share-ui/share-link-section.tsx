@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from "react";
-import { Globe2 } from "lucide-react";
+
 import { buttonVariants } from "@/button/src/button";
 import { FieldLabelRow } from "@/ui/field-label-row";
 import { Switch } from "@/ui/switch";
@@ -167,7 +167,6 @@ export function ShareLinkSection({
       <FieldLabelRow
         layout="inline"
         section
-        icon={<Globe2 aria-hidden />}
         label={shareLabels.publicSectionTitle}
         htmlFor={publicSwitchId}
         description={

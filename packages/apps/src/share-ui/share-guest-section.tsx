@@ -1,5 +1,5 @@
 import { useId, useMemo, useState } from "react";
-import { Copy, Globe } from "lucide-react";
+import { Copy } from "lucide-react";
 import type { DriveShareAtPath, DriveShareInvite } from "@wgw/openapi-types/drive-types";
 import { Button } from "@/button/src/button";
 import { IconButton } from "@/button/src/icon-button";
@@ -91,7 +91,6 @@ export function ShareGuestSection({ atPath, mutations, disabled = false }: Share
   return (
     <ShareAccessCard
       htmlFor={disabled ? undefined : addFieldId}
-      icon={<Globe aria-hidden />}
       title={shareLabels.guestSectionTitle}
       description={shareLabels.guestSectionHint}
       addControl={
@@ -119,7 +118,7 @@ export function ShareGuestSection({ atPath, mutations, disabled = false }: Share
               }}
             />
             <Button
-              variant="primary"
+              variant="ghost"
               size="sm"
               label={shareLabels.inviteAction}
               disabled={!canInvite}

@@ -1,4 +1,5 @@
 import { useCallback, useState } from "react";
+import { useTrackAutosave } from "@/ui/autosave-status";
 import type {
   DriveShareAccess,
   DriveShareAtPath,
@@ -38,14 +39,18 @@ function shareMutationFailure(cause: unknown): { description: string; reload: bo
 export function useShareMutations({ path, operations, atPath, refetch }: UseShareMutationsArgs) {
   const { showError, showSuccess } = useAppToast();
   const [busyKey, setBusyKey] = useState<string | null>(null);
+  // The dialog header's Saving / Saved tag follows every change made here.
+  const trackAutosave = useTrackAutosave();
 
   const runMutation = useCallback(
     /** True when the change was stored (errors show their own toast). */
     async (key: string, action: () => Promise<void>): Promise<boolean> => {
       setBusyKey(key);
       try {
-        await action();
-        await refetch();
+        await trackAutosave(async () => {
+          await action();
+          await refetch();
+        });
         return true;
       } catch (cause) {
         const { description, reload } = shareMutationFailure(cause);
@@ -56,7 +61,7 @@ export function useShareMutations({ path, operations, atPath, refetch }: UseShar
         setBusyKey((current) => (current === key ? null : current));
       }
     },
-    [refetch, showError],
+    [refetch, showError, trackAutosave],
   );
 
   const setPublicEnabled = useCallback(

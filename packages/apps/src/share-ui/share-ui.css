@@ -240,3 +240,10 @@
   min-height: var(--input-height);
   color: var(--share-dialog-muted);
 }
+
+/* Share dialog sections (Team access, People from outside, Public link): the caption
+ * at control size, no icon, so the rows under it carry the weight. */
+.share-dialog .field-label-row--section .field-label-row__label {
+  font-size: var(--input-font-size-md, 0.875rem);
+  line-height: 1.25rem;
+}

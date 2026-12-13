@@ -22,9 +22,8 @@ export const shareLabels = {
   publicSectionTitle: "Public link",
   turnOnPublicLink: "Turn on the public link",
   turnOffPublicLink: "Turn off the public link",
-  publicEnabledHint: "No sign-in required — anyone with the URL can view this doc.",
-  publicEnabledAddFilesHint:
-    "No sign-in required — anyone with the URL can view this folder and add files to it.",
+  publicEnabledHint: "Anyone with the URL can view this doc.",
+  publicEnabledAddFilesHint: "Anyone with the URL can view this folder and add files to it.",
   linkLabel: "Link",
   publicLevelLabel: "People with the link",
   publicLevelView: "Can view",
