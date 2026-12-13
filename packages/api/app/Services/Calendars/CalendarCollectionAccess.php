@@ -285,6 +285,24 @@ final class CalendarCollectionAccess
     }
 
     /**
+     * The owner and sharing fields a task list or notebook ends with: scope, Team, the sharee list
+     * (none for a sharee or a Project collaborator, #2841) and the Project fields.
+     *
+     * @param  array<string, bool>  $rights
+     * @return array<string, mixed>
+     */
+    public function ownerFields(string $username, CalendarInstance $instance, ?string $groupSlug, array $rights): array
+    {
+        return [
+            'scope' => $groupSlug !== null ? 'group' : 'personal',
+            'groupSlug' => $groupSlug,
+            'shareWith' => $this->shareInvites->shareWithFor($username, $instance, $groupSlug),
+            'isSharee' => $this->shareInvites->isSharee($instance),
+            ...$this->projectFields($instance, $rights),
+        ];
+    }
+
+    /**
      * The Project fields of a collection response: `projectId`, and `myRights` with `mayRename`.
      *
      * @param  array<string, bool>  $rights

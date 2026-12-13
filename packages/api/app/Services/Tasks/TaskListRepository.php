@@ -488,11 +488,7 @@ final class TaskListRepository
             'sortOrder' => (int) ($instance->calendarorder ?? $instance->id ?? 0),
             'isDefault' => $isOwnedInbox,
             'isSubscribed' => true,
-            'scope' => $isGroup ? 'group' : 'personal',
-            'groupSlug' => $isGroup ? $groupSlug : null,
-            'shareWith' => $this->shareInvites->shareWithFor($username, $instance, $groupSlug),
-            'isSharee' => $isSharee,
-            ...$this->collectionAccess->projectFields($instance, $rights),
+            ...$this->collectionAccess->ownerFields($username, $instance, $groupSlug, $rights),
         ];
     }
 
