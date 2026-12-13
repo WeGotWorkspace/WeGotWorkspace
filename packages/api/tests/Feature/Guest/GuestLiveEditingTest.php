@@ -26,8 +26,8 @@ use Tests\Support\WgwDatabaseTestCase;
  */
 final class GuestLiveEditingTest extends WgwDatabaseTestCase
 {
-    use SendsFramedCollaboration;
     use DriveTestFixtures;
+    use SendsFramedCollaboration;
 
     private const DOC_PATH = '/users/bob/workspace/plan.md';
 
