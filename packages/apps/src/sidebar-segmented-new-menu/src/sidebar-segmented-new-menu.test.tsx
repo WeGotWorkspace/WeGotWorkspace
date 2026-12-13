@@ -59,4 +59,23 @@ describe("SidebarSegmentedNewMenu", () => {
     expect(main.className).toMatch(/button--size-md/);
     expect(screen.getByTestId("custom-icon")).toBeTruthy();
   });
+
+  it("lists the main action first in the menu", () => {
+    const onMainAction = vi.fn();
+    render(
+      <SidebarSegmentedNewMenu
+        mainLabel="New document"
+        menuLabel="More create actions"
+        onMainAction={onMainAction}
+        items={[{ id: "new-folder", label: "New folder", onClick: vi.fn() }]}
+      />,
+    );
+    const trigger = screen.getByRole("button", { name: "More create actions" });
+    fireEvent.pointerDown(trigger);
+    fireEvent.click(trigger);
+    const rows = screen.getAllByRole("menuitem");
+    expect(rows.map((row) => row.textContent)).toEqual(["New document", "New folder"]);
+    fireEvent.click(rows[0]!);
+    expect(onMainAction).toHaveBeenCalledOnce();
+  });
 });
