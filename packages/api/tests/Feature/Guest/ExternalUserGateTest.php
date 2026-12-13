@@ -89,6 +89,22 @@ final class ExternalUserGateTest extends WgwDatabaseTestCase
         $this->asMember()->getJson('/api/v1/files/children?path=/users/bob')->assertOk();
     }
 
+    public function test_a_guest_owns_no_share_path_under_their_own_username(): void
+    {
+        $path = '/users/'.$this->guest->username.'/plan.md';
+
+        $this->asGuest()->postJson('/api/v1/files/shares', [
+            'path' => $path, 'kind' => 'public', 'defaultAccess' => 'view',
+        ])->assertForbidden();
+        $this->assertSame(0, DB::table('drive_shares')->count());
+        $this->asGuest()->getJson('/api/v1/files/shares/at-path?path='.rawurlencode($path))->assertForbidden();
+
+        // A member still shares their own file.
+        $this->asMember()->postJson('/api/v1/files/shares', [
+            'path' => '/users/bob/plan.md', 'kind' => 'public', 'defaultAccess' => 'view',
+        ])->assertSuccessful();
+    }
+
     public function test_row_3_no_mail(): void
     {
         $this->asGuest()->getJson('/api/v1/calendars/reply-mailbox')->assertForbidden();

@@ -59,7 +59,7 @@ final class ExternalRouteInventoryTest extends TestCase
         'POST files/rooms' => 'collab room of a readable file',
         'GET files/shared-with-me' => 'the guest landing lists this',
         'GET files/shares' => 'shares the caller owns or reaches; a guest owns none',
-        'POST files/shares' => 'needs the full grant, which a guest never holds',
+        'POST files/shares' => 'needs ownership of the path, and DriveShareOwnerReach gives a guest none',
         'GET files/shares/at-path' => 'grant-checked',
         'POST files/shares/public/revoke-all' => 'own public links only',
         'GET files/shares/{shareId}' => 'grant-checked',
