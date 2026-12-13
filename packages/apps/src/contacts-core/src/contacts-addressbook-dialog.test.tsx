@@ -1,4 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { chooseRowMenuItem } from "@/share-ui/share-row-menu.testing";
+import { shareLabels } from "@/share-ui/share-labels";
 import type { ReactElement } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -180,7 +182,7 @@ describe("ContactsAddressBookDialog", () => {
         />,
       );
     const removeAlice = async () => {
-      fireEvent.click(await screen.findByRole("button", { name: /remove/i }));
+      await chooseRowMenuItem("Alice", shareLabels.removeGrant);
       fireEvent.click(await screen.findByRole("button", { name: "Continue" }));
     };
 

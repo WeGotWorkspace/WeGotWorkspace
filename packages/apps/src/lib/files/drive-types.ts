@@ -76,6 +76,12 @@ export type DriveShareOperations = {
     opts?: DriveShareMutationOpts,
   ) => Promise<DriveShareInvite>;
   deleteInvite: (shareId: string, inviteId: string, opts?: DriveShareMutationOpts) => Promise<void>;
+  /** Send a pending invitation again; the old link stops working. */
+  resendInvite: (
+    shareId: string,
+    inviteId: string,
+    opts?: DriveShareMutationOpts,
+  ) => Promise<DriveShareInvite>;
   revokeAllPublic: (
     path: string,
     opts?: DriveShareMutationOpts,
