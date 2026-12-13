@@ -5,7 +5,7 @@ export const guestLabels = {
   openAction: "Open invitation",
   nameLead: "Choose the name others will see next to your edits.",
   nameLabel: "Your name",
-  namePlaceholder: "First and last name",
+  namePlaceholder: "The name you go by",
   nameRequired: "Enter the name others will see.",
   acceptAction: "Accept and open",
   acceptingAction: "Opening…",
