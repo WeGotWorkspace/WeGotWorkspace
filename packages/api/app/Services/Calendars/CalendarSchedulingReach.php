@@ -24,7 +24,25 @@ final class CalendarSchedulingReach
 {
     private const ATTENDEE_METHODS = ['REPLY', 'REFRESH', 'COUNTER'];
 
-    public function __construct(private readonly TeamColleagues $colleagues) {}
+    public function __construct(
+        private readonly TeamColleagues $colleagues,
+        private readonly CalendarSchedulingObjects $objects,
+    ) {}
+
+    /**
+     * The calendar to judge a message on. An invite, update or cancel is judged on the calendar
+     * the event is written to. An answer from an attendee is written to the attendee's own copy,
+     * so it is judged on the calendar of the organizer's event (the recipient's), when there is one.
+     */
+    public function calendarFor(string $recipient, string $method, string $uid, ?int $writeCalendarId): ?int
+    {
+        if (! in_array(strtoupper(trim($method)), self::ATTENDEE_METHODS, true)) {
+            return $writeCalendarId;
+        }
+        $event = $this->objects->organizerEvent($recipient, $uid);
+
+        return $event === null ? $writeCalendarId : (int) $event['instance']->calendarid;
+    }
 
     public function deliversLocally(string $sender, string $recipient, string $method, ?int $calendarId = null): bool
     {

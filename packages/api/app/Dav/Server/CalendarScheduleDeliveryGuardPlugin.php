@@ -103,24 +103,37 @@ final class CalendarScheduleDeliveryGuardPlugin extends ServerPlugin
             return true;
         }
 
+        $recipient = substr($recipientUri, strlen('principals/'));
+        $method = (string) $message->method;
+
         return $this->reach->deliversLocally(
             $sender,
-            substr($recipientUri, strlen('principals/')),
-            (string) $message->method,
-            $this->calendarIdOfRequest(),
+            $recipient,
+            $method,
+            $this->reach->calendarFor($recipient, $method, (string) $message->uid, $this->calendarIdOfRequest()),
         );
     }
 
-    /** The calendar a calendar object write targets (`calendars/{user}/{calendar}/{object}`), else none. */
+    /**
+     * The calendar a calendar object write targets, else none. The path is canonical
+     * (`calendars/{user}/{calendar}/{object}` or `calendars/groups/{slug}/{calendar}/{object}`),
+     * so a Team member's `team~` path resolves to the Team's calendar.
+     */
     private function calendarIdOfRequest(): ?int
     {
-        $parts = explode('/', trim((string) $this->server?->getRequestUri(), '/'));
-        if (count($parts) !== 4 || $parts[0] !== 'calendars') {
+        $path = TeamCollectionName::canonicalPath(trim((string) $this->server?->getRequestUri(), '/'));
+        if (! str_starts_with($path, 'calendars/')) {
             return null;
         }
+        $segments = explode('/', substr($path, strlen('calendars/')));
+        if (count($segments) < 3 || in_array('inbox', $segments, true) || in_array('', $segments, true)) {
+            return null;
+        }
+        array_pop($segments);
+        $calendarUri = array_pop($segments);
         $id = CalendarInstance::query()
-            ->where('principaluri', 'principals/'.rawurldecode($parts[1]))
-            ->where('uri', rawurldecode($parts[2]))
+            ->where('principaluri', 'principals/'.rawurldecode(implode('/', $segments)))
+            ->where('uri', rawurldecode($calendarUri))
             ->value('calendarid');
 
         return $id === null ? null : (int) $id;

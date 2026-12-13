@@ -5,13 +5,16 @@ declare(strict_types=1);
 namespace Tests\Feature\Projects;
 
 use App\Models\Notification;
-use App\Models\ProjectResource;
 use App\Services\Auth\AuthTokenService;
-use App\Services\Calendars\CalendarSchedulingReach;
+use App\Dav\Server\WgwCalendarBackendFactory;
+use App\Services\Calendars\CollectionKind;
 use App\Services\Jmap\JmapCapabilities;
+use App\Services\MailDelivery\OutboundMessageMail;
 use App\Services\Notify\ChatMentionedNotify;
-use App\Services\Projects\ProjectKind;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Testing\TestResponse;
+use Sabre\CalDAV\Xml\Property\SupportedCalendarComponentSet;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\FederationHostFixtures;
 use Tests\Support\GuestTestFixtures;
@@ -110,7 +113,7 @@ final class ProjectCollaboratorAudienceTest extends WgwDatabaseTestCase
 
     public function test_the_team_member_list_leaves_the_collaborator_out(): void
     {
-        $this->assertNotContains($this->guest, $this->usernames($this->jmap('dave', 'TeamMember/get', ['ids' => null])['list'] ?? []));
+        $this->assertNotContains($this->guest, $this->usernames($this->jmapAvailability('dave', 'TeamMember/get', ['ids' => null])['list'] ?? []));
         // Externals do not get the Team capability at all.
         $this->as($this->guest)->postJson('/api/v1/jmap', [
             'using' => [JmapCapabilities::CORE, JmapCapabilities::AVAILABILITY],
@@ -127,7 +130,7 @@ final class ProjectCollaboratorAudienceTest extends WgwDatabaseTestCase
 
     public function test_availability_leaves_the_collaborator_out(): void
     {
-        $result = $this->jmap('dave', 'TeamMember/getAvailability', [
+        $result = $this->jmapAvailability('dave', 'TeamMember/getAvailability', [
             'ids' => [$this->guest],
             'utcStart' => '2030-03-04T00:00:00Z',
             'utcEnd' => '2030-03-11T00:00:00Z',
@@ -135,28 +138,98 @@ final class ProjectCollaboratorAudienceTest extends WgwDatabaseTestCase
         $this->assertSame([$this->guest], $result['notFound'] ?? []);
     }
 
-    public function test_itip_between_a_member_and_a_collaborator_is_local_on_the_project_calendar_only(): void
+    public function test_an_invite_and_its_rsvp_between_a_member_and_a_collaborator_stay_local_on_the_project_calendar_only(): void
     {
-        $reach = $this->app->make(CalendarSchedulingReach::class);
-        $calendarId = (int) ProjectResource::query()
-            ->where('project_id', $this->project['id'])
-            ->where('kind', ProjectKind::Calendar->value)
-            ->value('locator');
-
-        foreach (['REQUEST', 'CANCEL', 'REPLY'] as $method) {
-            $this->assertTrue($reach->deliversLocally($this->guest, 'dave', $method, $calendarId), 'collaborator to member: '.$method);
-            $this->assertTrue($reach->deliversLocally('dave', $this->guest, $method, $calendarId), 'member to collaborator: '.$method);
-            $this->assertFalse($reach->deliversLocally($this->guest, 'dave', $method), 'no calendar: '.$method);
-            $this->assertFalse($reach->deliversLocally($this->guest, 'dave', $method, $calendarId + 1000), 'another calendar: '.$method);
-            $this->assertFalse($reach->deliversLocally($this->guest, 'carol', $method, $calendarId), 'carol is not in the Project: '.$method);
+        Mail::fake();
+        foreach (['dave', $this->guest] as $username) {
+            $this->app->make(WgwCalendarBackendFactory::class)->make()->createCollection(
+                CollectionKind::EventCalendar,
+                'principals/'.$username,
+                'default',
+                ['{DAV:}displayname' => 'Calendar', '{urn:ietf:params:xml:ns:caldav}supported-calendar-component-set' => new SupportedCalendarComponentSet(['VEVENT'])],
+            );
         }
-        $this->assertTrue($reach->mayCanonicalise($this->guest, 'dave', $calendarId));
-        $this->assertFalse($reach->mayCanonicalise($this->guest, 'dave'));
+        $projectCalendar = $this->resources()['calendarId'];
+
+        // Outside the Project the pair is not colleagues: the invite goes out by mail, not to the inbox.
+        $this->inviteGuest('dave', 'default', 'Outside');
+        $this->assertSame([], $this->inboxRows($this->guest));
+
+        // On the Project calendar the invite lands in the collaborator's scheduling inbox.
+        $eventId = $this->inviteGuest('dave', $projectCalendar, 'Inside');
+        $inbox = $this->inboxRows($this->guest);
+        $this->assertCount(1, $inbox);
+        $this->assertStringContainsString('METHOD:REQUEST', $inbox[0]);
+        $this->assertSame([], $this->imipMethods('REQUEST', 'Inside'));
+
+        // The collaborator accepts on their own copy: the reply travels back locally.
+        $notificationId = (string) $this->as($this->guest)->getJson('/api/v1/calendars/scheduling/notifications')->assertOk()->json('list.0.id');
+        $this->as($this->guest)->postJson('/api/v1/calendars/scheduling/notifications/'.$notificationId.'/respond', ['participationStatus' => 'accepted'])->assertOk();
+
+        $this->assertSame(['accepted'], $this->partstatsOf('dave', $eventId));
+        $this->assertSame([], $this->imipMethods('REPLY', 'Inside'));
     }
 
     public function test_the_team_presence_room_refuses_the_collaborator(): void
     {
         $this->as($this->guest)->postJson('/api/v1/rooms/p_groups.t1/participants', ['name' => 'Guest'])->assertForbidden();
+    }
+
+    /** Dave invites the collaborator, by username, to a new event on the given calendar. */
+    private function inviteGuest(string $organizer, string $calendarId, string $title): string
+    {
+        $created = $this->jmap($organizer, JmapCapabilities::CALENDARS, [['CalendarEvent/set', ['accountId' => $organizer, 'create' => ['e' => [
+            'calendarIds' => [$calendarId => true],
+            'title' => $title,
+            'start' => '2030-03-04T10:00:00Z',
+            'end' => '2030-03-04T11:00:00Z',
+            'participants' => [
+                'org' => ['@type' => 'Participant', 'email' => $organizer.'@example.org', 'roles' => ['owner' => true]],
+                'att' => ['@type' => 'Participant', 'email' => $this->guest, 'roles' => ['attendee' => true], 'expectReply' => true, 'participationStatus' => 'needs-action'],
+            ],
+        ]]], 'c']]);
+        $id = $created->json('methodResponses.0.1.created.e.id');
+        $this->assertIsString($id, (string) $created->getContent());
+
+        return $id;
+    }
+
+    /** @return list<string> */
+    private function inboxRows(string $username): array
+    {
+        return array_values(DB::connection('wgw')->table('schedulingobjects')
+            ->where('principaluri', 'principals/'.$username)
+            ->pluck('calendardata')
+            ->map(static fn (mixed $data): string => (string) $data)
+            ->all());
+    }
+
+    /** @return list<string> subjects of the iMIP mails of a method that mention the event title */
+    private function imipMethods(string $method, string $title): array
+    {
+        $out = [];
+        foreach (Mail::sent(OutboundMessageMail::class) as $mail) {
+            if ($mail->outbound->calendarMethod === $method && str_contains(json_encode($mail->outbound->to) ?: '', $this->guest)) {
+                $out[] = $title;
+            }
+        }
+
+        return $out;
+    }
+
+    /** @return list<string> */
+    private function partstatsOf(string $username, string $eventId): array
+    {
+        $event = $this->jmap($username, JmapCapabilities::CALENDARS, [['CalendarEvent/get', ['accountId' => $username, 'ids' => [$eventId]], 'c']])
+            ->json('methodResponses.0.1.list.0');
+        $partstats = [];
+        foreach ((array) ($event['participants'] ?? []) as $participant) {
+            if (in_array('attendee', array_keys((array) ($participant['roles'] ?? [])), true)) {
+                $partstats[] = strtolower((string) ($participant['participationStatus'] ?? ''));
+            }
+        }
+
+        return $partstats;
     }
 
     /** @return array<string, string> */
@@ -198,10 +271,21 @@ final class ProjectCollaboratorAudienceTest extends WgwDatabaseTestCase
     }
 
     /**
+     * @param  list<array<int|string, mixed>>  $calls
+     */
+    private function jmap(string $username, string $capability, array $calls): TestResponse
+    {
+        return $this->as($username)->postJson('/api/v1/jmap', [
+            'using' => [JmapCapabilities::CORE, $capability],
+            'methodCalls' => $calls,
+        ])->assertOk();
+    }
+
+    /**
      * @param  array<string, mixed>  $args
      * @return array<string, mixed>
      */
-    private function jmap(string $username, string $method, array $args): array
+    private function jmapAvailability(string $username, string $method, array $args): array
     {
         /** @var TestResponse<Response> $response */
         $response = $this->as($username)->postJson('/api/v1/jmap', [

@@ -314,8 +314,15 @@ final class CalendarSchedulingService
     private function deliver(string $username, Message $message, ?int $calendarId): void
     {
         $recipient = $this->addresses->principalForMailto((string) $message->recipient);
+        $recipientName = $recipient === null ? '' : $this->usernameOf($recipient);
+        $method = (string) $message->method;
         if ($recipient === null
-            || ! $this->reach->deliversLocally($username, $this->usernameOf($recipient), (string) $message->method, $calendarId)) {
+            || ! $this->reach->deliversLocally(
+                $username,
+                $recipientName,
+                $method,
+                $this->reach->calendarFor($recipientName, $method, (string) $message->uid, $calendarId),
+            )) {
             $this->imip->deliver($username, $message);
 
             return;
