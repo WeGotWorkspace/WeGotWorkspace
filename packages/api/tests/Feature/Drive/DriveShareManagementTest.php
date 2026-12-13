@@ -12,12 +12,14 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\Group;
 use Tests\Support\DriveTestFixtures;
+use Tests\Support\GuestTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
 
 #[Group('MySQLParity')]
 final class DriveShareManagementTest extends WgwDatabaseTestCase
 {
     use DriveTestFixtures;
+    use GuestTestFixtures;
 
     protected function setUp(): void
     {
@@ -263,7 +265,6 @@ final class DriveShareManagementTest extends WgwDatabaseTestCase
     public function test_duplicate_active_guest_email_invite_returns_share_conflict(): void
     {
         $ownerToken = $this->userBearerToken();
-        $guestToken = $this->carolBearerToken();
 
         $shareId = (string) $this->withBearer($ownerToken)->postJson('/api/v1/files/shares', [
             'path' => '/users/bob/shared.md',
@@ -279,9 +280,7 @@ final class DriveShareManagementTest extends WgwDatabaseTestCase
             ->first();
         $this->assertNotNull($grant);
 
-        $this->withBearer($guestToken)->postJson('/api/v1/files/share-sessions/accept', [
-            'inviteToken' => (string) $grant->invite_token_cipher,
-        ])->assertOk();
+        $this->acceptGuestInvite((string) $grant->invite_token_cipher)->assertOk();
 
         $duplicate = $this->withBearer($ownerToken)->postJson('/api/v1/files/shares/'.$shareId.'/invites', [
             'email' => 'carol@example.com',
@@ -387,9 +386,7 @@ final class DriveShareManagementTest extends WgwDatabaseTestCase
         $grant->invite_expires_at = Carbon::now()->subMinute();
         $grant->save();
 
-        $this->withBearer($this->carolBearerToken())->postJson('/api/v1/files/share-sessions/accept', [
-            'inviteToken' => $inviteToken,
-        ])->assertStatus(410)
+        $this->acceptGuestInvite($inviteToken)->assertStatus(410)
             ->assertJsonPath('code', 'invite_expired');
     }
 
@@ -425,9 +422,7 @@ final class DriveShareManagementTest extends WgwDatabaseTestCase
         $this->assertNotNull($grant->invite_expires_at);
         $this->assertTrue($grant->invite_expires_at->greaterThan(Carbon::now()->addDays(13)));
 
-        $this->withBearer($this->carolBearerToken())->postJson('/api/v1/files/share-sessions/accept', [
-            'inviteToken' => $freshToken,
-        ])->assertOk();
+        $this->acceptGuestInvite($freshToken)->assertOk();
     }
 
     public function test_patching_pending_invite_access_keeps_the_token(): void
@@ -459,9 +454,7 @@ final class DriveShareManagementTest extends WgwDatabaseTestCase
         $this->assertSame('edit', (string) $grant->access);
         $this->assertSame($inviteToken, (string) $grant->invite_token_cipher);
 
-        $this->withBearer($this->carolBearerToken())->postJson('/api/v1/files/share-sessions/accept', [
-            'inviteToken' => $inviteToken,
-        ])->assertOk();
+        $this->acceptGuestInvite($inviteToken)->assertOk();
     }
 
     public function test_patching_expired_pending_invite_rotates_the_dead_token(): void
@@ -500,13 +493,9 @@ final class DriveShareManagementTest extends WgwDatabaseTestCase
         $this->assertNotNull($grant->invite_expires_at);
         $this->assertTrue($grant->invite_expires_at->greaterThan(Carbon::now()->addDays(13)));
 
-        $this->withBearer($this->carolBearerToken())->postJson('/api/v1/files/share-sessions/accept', [
-            'inviteToken' => $expiredToken,
-        ])->assertNotFound();
+        $this->acceptGuestInvite($expiredToken)->assertNotFound();
 
-        $this->withBearer($this->carolBearerToken())->postJson('/api/v1/files/share-sessions/accept', [
-            'inviteToken' => $freshToken,
-        ])->assertOk();
+        $this->acceptGuestInvite($freshToken)->assertOk();
     }
 
     public function test_undecryptable_public_token_omits_the_link(): void
@@ -551,7 +540,7 @@ final class DriveShareManagementTest extends WgwDatabaseTestCase
             'updated_at' => $now,
         ]);
 
-        $inviteToken = 'example-invite-token';
+        $inviteToken = str_repeat('ab', 32);
         $inviteId = (string) Str::uuid();
         DB::connection('wgw')->table('drive_share_grants')->insert([
             'id' => $inviteId,
@@ -576,9 +565,7 @@ final class DriveShareManagementTest extends WgwDatabaseTestCase
         $this->assertNull($publicRow->getRawOriginal('public_token'));
         $this->assertSame(DriveShare::hashPublicToken($publicToken), (string) $publicRow->public_token_hash);
 
-        $this->withBearer($this->carolBearerToken())->postJson('/api/v1/files/share-sessions/accept', [
-            'inviteToken' => $inviteToken,
-        ])->assertOk();
+        $this->acceptGuestInvite($inviteToken)->assertOk();
 
         $inviteRow = DriveShareGrant::query()->find($inviteId);
         $this->assertNotNull($inviteRow);

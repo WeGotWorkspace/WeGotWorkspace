@@ -4311,46 +4311,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/files/share-sessions/accept": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Accept invited guest share */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["DriveShareAcceptRequest"];
-                };
-            };
-            responses: {
-                /** @description Invite accepted */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["DriveShareAcceptDataResponse"];
-                    };
-                };
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/files/shared-with-me": {
         parameters: {
             query?: never;
@@ -16304,18 +16264,6 @@ export interface components {
             /** @description Opaque share session subject (share:{sessionKey}). */
             username: string;
             share: components["schemas"]["DriveShareSessionShareSummary"];
-        };
-        DriveShareAcceptRequest: {
-            inviteToken: string;
-        };
-        DriveShareAcceptResult: {
-            /** Format: uuid */
-            shareId: string;
-            /** @constant */
-            accepted: true;
-        };
-        DriveShareAcceptDataResponse: {
-            data: components["schemas"]["DriveShareAcceptResult"];
         };
         DriveSharedWithMeEntry: {
             share: components["schemas"]["DriveShare"];

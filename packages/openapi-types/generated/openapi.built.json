@@ -7959,48 +7959,6 @@
                 },
                 "additionalProperties": false
             },
-            "DriveShareAcceptRequest": {
-                "type": "object",
-                "required": [
-                    "inviteToken"
-                ],
-                "properties": {
-                    "inviteToken": {
-                        "type": "string"
-                    }
-                },
-                "additionalProperties": false
-            },
-            "DriveShareAcceptResult": {
-                "type": "object",
-                "required": [
-                    "shareId",
-                    "accepted"
-                ],
-                "properties": {
-                    "shareId": {
-                        "type": "string",
-                        "format": "uuid"
-                    },
-                    "accepted": {
-                        "type": "boolean",
-                        "const": true
-                    }
-                },
-                "additionalProperties": false
-            },
-            "DriveShareAcceptDataResponse": {
-                "type": "object",
-                "required": [
-                    "data"
-                ],
-                "properties": {
-                    "data": {
-                        "$ref": "#/components/schemas/DriveShareAcceptResult"
-                    }
-                },
-                "additionalProperties": false
-            },
             "DriveSharedWithMeEntry": {
                 "type": "object",
                 "required": [
@@ -19646,42 +19604,6 @@
                     }
                 },
                 "x-wgw-access": "guest"
-            }
-        },
-        "/files/share-sessions/accept": {
-            "post": {
-                "tags": [
-                    "Files"
-                ],
-                "summary": "Accept invited guest share",
-                "security": [
-                    {
-                        "bearerAuth": []
-                    }
-                ],
-                "requestBody": {
-                    "required": true,
-                    "content": {
-                        "application/json": {
-                            "schema": {
-                                "$ref": "#/components/schemas/DriveShareAcceptRequest"
-                            }
-                        }
-                    }
-                },
-                "responses": {
-                    "200": {
-                        "description": "Invite accepted",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/DriveShareAcceptDataResponse"
-                                }
-                            }
-                        }
-                    }
-                },
-                "x-wgw-access": "user"
             }
         },
         "/files/shared-with-me": {

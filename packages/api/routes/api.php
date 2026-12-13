@@ -231,7 +231,6 @@ Route::middleware(['wgw.auth', 'throttle:wgw-api', 'wgw.role:user'])->group(func
         ->where('shareId', '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}')
         ->where('inviteId', '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}');
     Route::get('files/shared-with-me', [DriveSharesController::class, 'sharedWithMe']);
-    Route::post('files/share-sessions/accept', [DriveShareSessionsController::class, 'accept'])->middleware('wgw.not-external');
 
     // FileNode id <-> current path for a readable file; Docs opens by id (#1751).
     Route::get('files/node', FileNodeLocateController::class);

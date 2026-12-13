@@ -216,6 +216,24 @@ final class GuestDocumentInviteTest extends WgwDatabaseTestCase
         $this->assertSame(0, DriveShareGrant::query()->where('grantee_user', 'carol')->count());
     }
 
+    public function test_a_member_cannot_claim_a_mailed_invitation_through_the_member_route(): void
+    {
+        $shareId = $this->shareOf('bob', '/users/bob/plan.md');
+        $this->invite('bob', $shareId, 'gina@outside.example', 'edit')->assertOk();
+        $token = $this->mailedToken('gina@outside.example', 'Bob');
+
+        $this->withBearer($this->carolBearerToken())
+            ->postJson('/api/v1/files/share-sessions/accept', ['inviteToken' => $token])
+            ->assertStatus(404);
+
+        $grant = DriveShareGrant::query()->sole();
+        $this->assertSame('email', $grant->grantee_type);
+        $this->assertSame('pending', $grant->status);
+        $this->assertNull($grant->grantee_user);
+        $this->assertSame(0, DriveShareGrant::query()->where('grantee_user', 'carol')->count());
+        $this->accept($token, 'Gina Outside')->assertOk();
+    }
+
     public function test_a_blocked_guest_cannot_accept(): void
     {
         $guest = $this->seedGuest();

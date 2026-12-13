@@ -34,4 +34,10 @@ trait GuestTestFixtures
     {
         return (string) $this->signInGuest($guest)->assertOk()->json('access_token');
     }
+
+    /** Redeems an invitation token through the public guest route; the guest `username` is in the response. */
+    protected function acceptGuestInvite(string $token, string $displayName = 'Invited Guest'): TestResponse
+    {
+        return $this->postJson('/api/v1/auth/guest-invitations/accept', ['token' => $token, 'displayName' => $displayName]);
+    }
 }

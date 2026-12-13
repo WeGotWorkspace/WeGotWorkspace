@@ -234,31 +234,6 @@
     },
     "additionalProperties": false
   },
-  "DriveShareAcceptRequest": {
-    "type": "object",
-    "required": ["inviteToken"],
-    "properties": {
-      "inviteToken": { "type": "string" }
-    },
-    "additionalProperties": false
-  },
-  "DriveShareAcceptResult": {
-    "type": "object",
-    "required": ["shareId", "accepted"],
-    "properties": {
-      "shareId": { "type": "string", "format": "uuid" },
-      "accepted": { "type": "boolean", "const": true }
-    },
-    "additionalProperties": false
-  },
-  "DriveShareAcceptDataResponse": {
-    "type": "object",
-    "required": ["data"],
-    "properties": {
-      "data": { "$ref": "#/components/schemas/DriveShareAcceptResult" }
-    },
-    "additionalProperties": false
-  },
   "DriveSharedWithMeEntry": {
     "type": "object",
     "required": ["share"],

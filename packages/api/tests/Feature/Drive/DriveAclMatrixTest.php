@@ -10,6 +10,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use Tests\Feature\Drive\Concerns\SharedWorkspaceFixture;
 use Tests\Support\DriveTestFixtures;
+use Tests\Support\GuestTestFixtures;
 use Tests\Support\InteractsWithFileNodeJmap;
 use Tests\Support\WgwDatabaseTestCase;
 
@@ -32,6 +33,7 @@ use Tests\Support\WgwDatabaseTestCase;
 final class DriveAclMatrixTest extends WgwDatabaseTestCase
 {
     use DriveTestFixtures;
+    use GuestTestFixtures;
     use InteractsWithFileNodeJmap;
     use SharedWorkspaceFixture;
 
@@ -445,8 +447,6 @@ final class DriveAclMatrixTest extends WgwDatabaseTestCase
     public function test_pending_email_invite_does_not_grant_access_until_accepted_then_revoked(): void
     {
         $this->seedDave();
-        // Epic #1915: an accepted invite is a member grant, so dave must share a Team with alice.
-        $this->seedSharedTeam('workspace', 'dave');
 
         $invite = $this->withBearer($this->token('owner'))->postJson('/api/v1/files/shares/'.$this->shareId.'/invites', [
             'email' => 'dave@example.com',
@@ -458,23 +458,28 @@ final class DriveAclMatrixTest extends WgwDatabaseTestCase
 
         $this->assertRevoked('dave');
 
-        $this->withBearer($this->token('dave'))->postJson('/api/v1/files/share-sessions/accept', [
-            'inviteToken' => $inviteToken,
-        ])->assertOk();
+        // The invitation belongs to the invited address, not to the member account that has it.
+        $accepted = $this->acceptGuestInvite($inviteToken)->assertOk();
+        $this->invitedGuestUsername = (string) $accepted->json('username');
+        $this->invitedGuestBearer = (string) $accepted->json('access_token');
+        $this->assertStringStartsWith('gst-', $this->invitedGuestUsername);
+        $this->assertSame(0, DriveShareGrant::query()->where('grantee_user', 'dave')->count());
+        $this->assertRevoked('dave');
 
-        $this->listWorkspace('dave')
+        $this->listWorkspace('guest')
             ->assertOk()
             ->assertJsonFragment(['name' => 'plan.md', 'type' => 'file']);
-        $this->writeCollab(self::PLAN, 'dave', 'invited editor')->assertOk();
-        $this->assertSame('invited editor', $this->readCollab(self::PLAN, 'dave')->assertOk()->getContent());
-        $this->withBearer($this->token('dave'))->postJson('/api/v1/files/shares', [
+        $this->writeCollab(self::PLAN, 'guest', 'invited editor')->assertOk();
+        $this->assertSame('invited editor', $this->readCollab(self::PLAN, 'guest')->assertOk()->getContent());
+        $this->withBearer($this->token('guest'))->postJson('/api/v1/files/shares', [
             'path' => self::WORKSPACE,
             'kind' => 'member',
             'defaultAccess' => self::VIEWER_ACCESS,
         ])->assertForbidden();
 
-        $this->patchGrant('dave', null);
-        $this->assertRevoked('dave');
+        // Losing the last grant ends the guest's session.
+        $this->patchGrant($this->invitedGuestUsername, null);
+        $this->listWorkspace('guest')->assertUnauthorized();
         $this->assertSame('invited editor', $this->readCollab(self::PLAN, 'owner')->assertOk()->getContent());
     }
 

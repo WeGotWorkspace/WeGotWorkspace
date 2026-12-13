@@ -32,7 +32,6 @@ enum Scope: string
     case LinkPassword = 'link-password';
     case LinkExpired = 'link-expired';
     case LinkRevoked = 'link-revoked';
-    case EmailInvite = 'email-invite';
     case Rsvp = 'rsvp';
 
     // No target object (role-only cases such as a guest JWT on a user route)

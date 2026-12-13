@@ -7798,42 +7798,6 @@
         "x-wgw-access": "guest"
       }
     },
-    "/files/share-sessions/accept": {
-      "post": {
-        "tags": [
-          "Files"
-        ],
-        "summary": "Accept invited guest share",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/DriveShareAcceptRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Invite accepted",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DriveShareAcceptDataResponse"
-                }
-              }
-            }
-          }
-        },
-        "x-wgw-access": "user"
-      }
-    },
     "/files/shared-with-me": {
       "get": {
         "tags": [

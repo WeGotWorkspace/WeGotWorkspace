@@ -12,6 +12,7 @@ use App\Storage\WgwStorage;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\DriveTestFixtures;
+use Tests\Support\GuestTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
 
 /**
@@ -24,6 +25,7 @@ use Tests\Support\WgwDatabaseTestCase;
 final class DriveShareOwnerReachTest extends WgwDatabaseTestCase
 {
     use DriveTestFixtures;
+    use GuestTestFixtures;
 
     private const BOX = '/groups/team/box';
 
@@ -139,9 +141,7 @@ final class DriveShareOwnerReachTest extends WgwDatabaseTestCase
         $this->postJson('/api/v1/files/share-sessions', ['token' => $publicToken])
             ->assertStatus(410)
             ->assertJsonPath('code', 'share_unavailable');
-        $this->withBearer($this->carolBearerToken())->postJson('/api/v1/files/share-sessions/accept', [
-            'inviteToken' => $inviteToken,
-        ])->assertNotFound();
+        $this->acceptGuestInvite($inviteToken)->assertNotFound();
     }
 
     public function test_a_dormant_share_works_again_when_the_owner_regains_access(): void
@@ -223,9 +223,7 @@ final class DriveShareOwnerReachTest extends WgwDatabaseTestCase
             ->assertStatus(410)
             ->assertJsonPath('code', 'share_unavailable');
         $this->assertAccessDenied($this->withBearer($guestJwt)->get('/api/v1/files/content?path='.urlencode(self::DOC)));
-        $this->withBearer($this->carolBearerToken())->postJson('/api/v1/files/share-sessions/accept', [
-            'inviteToken' => $inviteToken,
-        ])->assertNotFound();
+        $this->acceptGuestInvite($inviteToken)->assertNotFound();
 
         $freshShareId = (string) $this->createBoxShare(['carol' => ['access' => 'view']])['id'];
         $this->withBearer($this->carolBearerToken())->get('/api/v1/files/content?path='.urlencode(self::DOC))
