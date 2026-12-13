@@ -1,0 +1,42 @@
+/** Copy for the pages a person from outside sees (Epic #2840). */
+export const guestLabels = {
+  acceptTitle: "You're invited",
+  accepting: "Opening your invitation…",
+  nameLead: "Choose the name others will see next to your edits.",
+  nameLabel: "Your name",
+  namePlaceholder: "First and last name",
+  nameRequired: "Enter the name others will see.",
+  acceptAction: "Accept and open",
+  acceptingAction: "Opening…",
+  noAccountHint: "You don't need an account or a password.",
+
+  expiredTitle: "Invitation expired",
+  expiredBody: "Ask the person who invited you to send it again.",
+  dormantTitle: "Invitation on hold",
+  dormantBody: "Ask the person who invited you. The invitation works again once they can share it.",
+  invalidTitle: "Invitation already used",
+  invalidBody:
+    "An invitation opens once. If you accepted it before, sign in with the email address it was sent to.",
+  incompleteTitle: "Link incomplete",
+  incompleteBody: "Open the link from the email again, or sign in with your email address.",
+  throttled: "Too many tries. Wait a few minutes and try again.",
+  failed: "Something went wrong. Try again in a moment.",
+
+  signInTitle: "Sign in as a guest",
+  signInLead:
+    "Enter the email address your invitation was sent to. We'll send you a link that signs you in.",
+  emailLabel: "Email address",
+  emailPlaceholder: "you@company.com",
+  emailRequired: "Enter the email address your invitation was sent to.",
+  sendLink: "Send sign-in link",
+  sendingLink: "Sending…",
+  linkSent: (email: string) =>
+    `If ${email} was invited, a sign-in link is on its way. It works once, for 15 minutes.`,
+  noMailHint: "No email? Ask the person who invited you for a new invitation.",
+  signingIn: "Signing you in…",
+  linkInvalidTitle: "Link expired",
+  linkInvalidBody: "A sign-in link works once, for 15 minutes. Ask for a new one.",
+  askNewLink: "Send a new link",
+  signInWithEmail: "Sign in with your email",
+  memberSignIn: "Have an account here? Sign in",
+} as const;

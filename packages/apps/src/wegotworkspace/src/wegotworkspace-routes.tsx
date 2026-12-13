@@ -33,6 +33,8 @@ import {
   type LoginSearch,
   type ResetPasswordSearch,
 } from "@/wegotworkspace/src/wegotworkspace-login-route";
+import { GuestInvitationScreen } from "@/login-core/src/guest-invitation-screen";
+import { GuestSignInScreen } from "@/login-core/src/guest-sign-in-screen";
 import { WeGotWorkspaceLogout } from "@/wegotworkspace/src/wegotworkspace-logout";
 import { withWeGotWorkspaceAuth } from "@/wegotworkspace/src/wegotworkspace-require-auth";
 import { wegotworkspaceRootRoute } from "@/wegotworkspace/src/wegotworkspace-router-shared";
@@ -104,6 +106,11 @@ export type WeGotWorkspaceMockRoutes = Record<
 >;
 
 const homePwaHead = () => createWorkspacePwaHead("home");
+const guestPwaHead = () =>
+  createWorkspacePwaHead("home", {
+    title: "Invitation — WeGotWorkspace",
+    description: "Open what was shared with you.",
+  });
 const loginPwaHead = () =>
   createWorkspacePwaHead("home", {
     title: "Sign in — WeGotWorkspace",
@@ -190,6 +197,22 @@ function buildRouteTree(mode: WeGotWorkspaceRouteMode, mockRoutes?: WeGotWorkspa
       token: typeof search.token === "string" ? search.token : undefined,
     }),
     component: WeGotWorkspaceResetPasswordRoute,
+  });
+
+  // People from outside (Epic #2840): the invitation email and the sign-in link open these.
+  // Both are public; the token is in the fragment, so it never reaches a server log.
+  const guestInvitationRoute = createRoute({
+    getParentRoute: () => wegotworkspaceRootRoute,
+    path: "/guest/invitation",
+    head: guestPwaHead,
+    component: GuestInvitationScreen,
+  });
+
+  const guestSignInRoute = createRoute({
+    getParentRoute: () => wegotworkspaceRootRoute,
+    path: "/guest/sign-in",
+    head: guestPwaHead,
+    component: GuestSignInScreen,
   });
 
   const logoutRoute = createRoute({
@@ -660,6 +683,8 @@ function buildRouteTree(mode: WeGotWorkspaceRouteMode, mockRoutes?: WeGotWorkspa
     indexRoute,
     ...dashboardRoutes,
     loginRoute.addChildren([loginIndexRoute, loginForgotRoute, loginResetRoute]),
+    guestInvitationRoute,
+    guestSignInRoute,
     logoutRoute,
     mailRoute,
     mailSplatRoute,
