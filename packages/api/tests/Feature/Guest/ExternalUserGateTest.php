@@ -83,10 +83,27 @@ final class ExternalUserGateTest extends WgwDatabaseTestCase
         }
         $this->assertDirectoryDoesNotExist(storage_path('app/files/users/'.$this->guest->username));
 
+        // A member's indexed home must stay invisible to a grant-less guest.
+        Storage::disk('wgw_files')->put('users/bob/secret.md', 'private');
+        $bobNodes = $this->jmap($this->issueBearerTokenFor('bob'), [JmapCapabilities::CORE, JmapCapabilities::FILENODE], [
+            ['FileNode/get', ['accountId' => 'bob', 'ids' => null], 'a'],
+        ])->assertOk()->json('methodResponses.0.1.list');
+        $this->assertNotEmpty($bobNodes);
+
         // FileNode calls index missing roots: they must not mint a guest home either.
-        $this->jmap($this->guestToken, [JmapCapabilities::CORE, JmapCapabilities::FILENODE], [
+        $guestCalls = $this->jmap($this->guestToken, [JmapCapabilities::CORE, JmapCapabilities::FILENODE], [
             ['FileNode/get', ['accountId' => $this->guest->username, 'ids' => null], 'a'],
-        ])->assertOk();
+            ['FileNode/query', ['accountId' => $this->guest->username], 'b'],
+            ['FileNode/tags', ['accountId' => $this->guest->username], 'c'],
+        ])->assertOk()->json('methodResponses');
+        $this->assertSame('FileNode/get', $guestCalls[0][0]);
+        $this->assertSame([], $guestCalls[0][1]['list']);
+        $this->assertSame('FileNode/query', $guestCalls[1][0]);
+        $this->assertSame([], $guestCalls[1][1]['ids']);
+        $guestJson = json_encode($guestCalls, JSON_THROW_ON_ERROR);
+        foreach (array_column($bobNodes, 'id') as $bobId) {
+            $this->assertStringNotContainsString('"'.$bobId.'"', $guestJson);
+        }
         $this->assertFalse(Storage::disk('wgw_files')->directoryExists('users/'.$this->guest->username));
         $this->assertFalse(DB::connection('wgw')->table('jmap_file_nodes')
             ->where('storage_key', 'users/'.$this->guest->username)->exists());
