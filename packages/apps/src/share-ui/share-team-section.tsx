@@ -1,7 +1,6 @@
 import { useEffect, useId, useMemo, useState } from "react";
-import { Users } from "lucide-react";
+
 import type { DriveShareAtPath, DriveSharePrincipalEntry } from "@wgw/openapi-types/drive-types";
-import { CardRowDivider } from "@/card/src/card-panel";
 import { buttonVariants } from "@/button/src/button";
 import {
   AlertDialog,
@@ -21,6 +20,7 @@ import {
 } from "@/share-ui/share-principal-search-dropdown";
 import { SHARE_UI_PERMISSIONS, type ShareUIPermission } from "@/lib/sharing/share-access-map";
 import { formatSharePathLabel, noTeamYetCopy, shareLabels } from "@/share-ui/share-labels";
+import { externalUsernames } from "@/share-ui/share-path-utils";
 import { SharePrincipalRow } from "@/share-ui/share-principal-row";
 import type { ShareMutations } from "@/share-ui/use-share-mutations";
 
@@ -46,10 +46,13 @@ export function ShareTeamSection({
     () => atPath.effectiveGrants.filter((grant) => grant.principalType === "group"),
     [atPath.effectiveGrants],
   );
-  const directMemberAccess = useMemo(
-    () => atPath.memberAccess.filter((member) => member.viaGroup === null),
-    [atPath.memberAccess],
-  );
+  // People from outside have their own section (#2840); the Team list leaves them out.
+  const directMemberAccess = useMemo(() => {
+    const external = externalUsernames(atPath);
+    return atPath.memberAccess.filter(
+      (member) => member.viaGroup === null && !external.has(member.username),
+    );
+  }, [atPath]);
   const [query, setQuery] = useState("");
   const addFieldId = useId();
   const [results, setResults] = useState<DriveSharePrincipalEntry[]>([]);
@@ -106,11 +109,18 @@ export function ShareTeamSection({
     meta: entry.memberCount != null ? shareLabels.membersSuffix(entry.memberCount) : undefined,
   }));
 
+  // One remove column for the whole list: rows that cannot be removed show it disabled.
+  const reserveRemove =
+    groupGrants.some((grant) => grant.source.inherited || Boolean(grant.removal)) ||
+    directMemberAccess.some(
+      (member) =>
+        member.source.inherited || (Boolean(member.removal?.principal) && member.editable),
+    );
+
   return (
     <>
       <ShareAccessCard
         htmlFor={addFieldId}
-        icon={<Users aria-hidden />}
         title={shareLabels.teamSectionTitle}
         description={noTeam ? noTeamYetCopy : shareLabels.teamSectionHint}
         addControl={
@@ -148,6 +158,7 @@ export function ShareTeamSection({
               access={grant.access}
               editable={Boolean(grant.removal) && !inherited}
               removeDisabled={disabled}
+              reserveRemove={reserveRemove}
               permissions={permissions}
               onAccessChange={(next) => {
                 if (!grant.removal) return;
@@ -171,8 +182,6 @@ export function ShareTeamSection({
           );
         })}
 
-        {groupGrants.length > 0 && directMemberAccess.length > 0 ? <CardRowDivider /> : null}
-
         {directMemberAccess.map((member) => {
           const inherited = member.source.inherited;
           const subtitle = inherited
@@ -192,6 +201,7 @@ export function ShareTeamSection({
               editable={member.editable && !inherited}
               editHint={member.editHint}
               removeDisabled={disabled}
+              reserveRemove={reserveRemove}
               permissions={permissions}
               onAccessChange={(next) => {
                 if (!member.removal?.principal) return;
