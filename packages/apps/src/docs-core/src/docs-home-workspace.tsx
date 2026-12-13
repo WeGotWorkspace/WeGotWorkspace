@@ -74,14 +74,14 @@ import { WordFilePickerInput } from "@/docs-core/src/docx-import/word-file-picke
 import { useSaveAsMarkdownAction } from "@/docs-core/src/docx-import/use-save-as-markdown-action";
 import { wgwIsGuestSession } from "@/lib/api/wgw/http";
 import { isExternalAccount } from "@/lib/api/wgw/external-account";
-
-/** Someone from outside starts on, and keeps to, what was shared with them (Epic #2840). */
-const SHARED_ONLY_VIEW: DocsHomeView = { type: "shared" };
 import type { DocxImportEntry } from "@/docs-core/src/docx-import/docx-import-entry";
 import type { DropdownMenuEntry, DropdownMenuItemProps } from "@/menu-dropdown/src/dropdown-menu";
 import type { ReactNode } from "react";
 import "@/docs-core/src/docs-workspace.css";
 import "@/docs-core/src/docs-home-workspace.css";
+
+/** Someone from outside starts on, and keeps to, what was shared with them (Epic #2840). */
+const SHARED_ONLY_VIEW: DocsHomeView = { type: "shared" };
 
 export type DocsHomeWorkspaceProps = {
   session: WorkspaceSession;
