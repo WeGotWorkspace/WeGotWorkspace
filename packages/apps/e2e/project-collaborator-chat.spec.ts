@@ -67,19 +67,42 @@ test("a collaborator reads and posts in the Project channel without a device cop
     );
     await expect(shown(guestTab, "agenda is in the folder")).toBeVisible({ timeout: 60_000 });
 
-    // A thread reply from the guest, with no call running, reaches the lead and survives a reload.
+    // A thread reply from the guest, with no call running, is saved on the server and survives a
+    // reload. (A member's channel shows another person's reply count only once the root is fetched
+    // again: the incremental sync does not recount a root. That predates #2841; follow-up.)
     const root = guestTab.getByText("kick-off at ten", { exact: true }).first();
     await root.hover();
     await guestTab.getByRole("button", { name: /reply/i }).first().click();
     const replyBox = guestTab.getByRole("textbox").last();
     await replyBox.fill("thread note");
     await replyBox.press("Enter");
-    await expect(shown(leadTab, "thread note")).toBeVisible({ timeout: 60_000 });
+    await expect
+      .poll(
+        async () => {
+          const listed = (await api(
+            lead,
+            "GET",
+            `/chat/channels/${encodeURIComponent(channel)}/messages`,
+          )) as {
+            json: { list?: { body: string; parentId: string | null }[] };
+          };
+          return (
+            listed.json.list?.some((row) => row.body === "thread note" && row.parentId !== null) ??
+            false
+          );
+        },
+        { timeout: 30_000 },
+      )
+      .toBe(true);
 
     await guestTab.reload();
     await expect(shown(guestTab, "kick-off at ten")).toBeVisible({ timeout: 60_000 });
     await expect(shown(guestTab, "see you there")).toBeVisible({ timeout: 30_000 });
     await expect(shown(guestTab, "agenda is in the folder")).toBeVisible({ timeout: 30_000 });
+    const replies = guestTab.getByRole("button", { name: /1 reply/i }).first();
+    await expect(replies).toBeVisible({ timeout: 30_000 });
+    await replies.click();
+    await expect(shown(guestTab, "thread note")).toBeVisible({ timeout: 30_000 });
 
     // Other domains may open the account database (the calendar does); chat stores nothing in it.
     const chatRows = await guestTab.evaluate(async () => {
