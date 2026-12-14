@@ -31,9 +31,6 @@ const defaultRoot = path.resolve(
 
 const OWN_PREFIXES = ["WeGotWorkspace/WeGotWorkspace/"];
 
-// Temporary: the Chromatic job leaves with #2845. Drop this entry when it lands.
-const PENDING_REMOVAL = ["chromaui/action@"];
-
 /**
  * Check one file's text. Returns a list of "line: message" strings.
  */
@@ -48,7 +45,6 @@ export function checkActionPins(text) {
     const [, ref, comment] = match;
     if (ref.startsWith("./") || ref.startsWith("docker://")) return;
     if (OWN_PREFIXES.some((prefix) => ref.startsWith(prefix))) return;
-    if (PENDING_REMOVAL.some((prefix) => ref.startsWith(prefix))) return;
     const at = ref.lastIndexOf("@");
     const version = at === -1 ? "" : ref.slice(at + 1);
     if (!/^[0-9a-f]{40}$/.test(version)) {
