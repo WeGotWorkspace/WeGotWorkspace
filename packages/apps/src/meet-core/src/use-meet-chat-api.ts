@@ -31,6 +31,7 @@ import {
   useMeetChatExternalRefresh,
   withOwnWritesInMemory,
 } from "@/meet-core/src/use-meet-chat-external-inbound";
+import { useLivePull } from "@/lib/live/use-live-pull";
 import { keepsNoOfflineCopy } from "@/lib/api/wgw/external-account";
 
 type CachedList = NonNullable<Awaited<ReturnType<typeof readMeetChatBootstrapFromCache>>>;
@@ -232,6 +233,25 @@ export function useMeetChatAPI(source?: MeetChatApiSource) {
       await patchFromCache();
     },
   });
+
+  // Removing a collaborator bumps the Team marker and deletes no member DM collection, so a member
+  // gets no destroyed channel: the Projects push is what tells the rail to re-read the directory.
+  useLivePull(
+    "Projects",
+    async () => {
+      if (!offlineUsername) return;
+      await refreshMeetChatDirectoryCache(offlineUsername);
+      await patchFromCache();
+    },
+    {
+      enabled:
+        Boolean(offlineUsername) &&
+        online &&
+        phase === "ready" &&
+        wgwLiveApiEnabled() &&
+        !keepsNoOfflineCopy(),
+    },
+  );
 
   useMeetChatExternalInbound({
     enabled: online && phase === "ready" && wgwLiveApiEnabled() && keepsNoOfflineCopy(),

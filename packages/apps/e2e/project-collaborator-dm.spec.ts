@@ -1,3 +1,4 @@
+import type { Page } from "@playwright/test";
 import { expect, test } from "./helpers/live-test";
 import { api, openUser } from "./helpers/live-matrix";
 import { collaboratorWorld, ok, openGuest } from "./helpers/project-collaborators";
@@ -35,10 +36,14 @@ test("a member and a collaborator message each other, and the DM closes on remov
   expect(people.list.map((person) => person.username)).toContain(guest);
 
   const mateContext = await openUser(browser, mate);
+  const leadContext = await openUser(browser, lead);
   const guestContext = await openGuest(browser, guest);
   try {
     const b = await mateContext.newPage();
     const c = await guestContext.newPage();
+    // The lead is a second member who never opens a DM with C.
+    const l = await leadContext.newPage();
+    await l.goto("/meet");
     await c.goto("/meet");
     await b.goto(`/meet/dms/${encodeURIComponent(guest)}`);
 
@@ -58,6 +63,13 @@ test("a member and a collaborator message each other, and the DM closes on remov
     await reply.press("Enter");
     await expect(c.getByText(answer, { exact: true }).first()).toBeVisible({ timeout: 30_000 });
     await expect(b.getByText(answer, { exact: true }).first()).toBeVisible({ timeout: 60_000 });
+
+    // The rails list each other before the removal.
+    const row = (page: Page, name: string) =>
+      page.locator(".meet-direct-message-row").filter({ hasText: name });
+    await expect(row(b, `Gina ${run}`)).toBeVisible({ timeout: 60_000 });
+    await expect(row(l, `Gina ${run}`)).toBeVisible({ timeout: 60_000 });
+    await expect(row(c, mate)).toBeVisible({ timeout: 60_000 });
 
     // A removes C: the DM leaves C's rail and a send answers not found.
     const dm = (await ok(api(mate, "POST", "/chat/dms", { principal: guest }))) as { id: string };
@@ -94,15 +106,15 @@ test("a member and a collaborator message each other, and the DM closes on remov
     });
     expect(sent.status).toBe(404);
 
-    // Without a reload, neither rail lists the other person any more.
-    await expect(c.locator(`a[href*="/meet/dms/${encodeURIComponent(mate)}"]`)).toHaveCount(0, {
-      timeout: 60_000,
-    });
-    await expect(b.locator(`a[href*="/meet/dms/${encodeURIComponent(guest)}"]`)).toHaveCount(0, {
-      timeout: 60_000,
-    });
+    // Without a reload, no rail lists the other person any more.
+    for (const page of [c, b, l]) {
+      await expect(row(page, page === c ? mate : `Gina ${run}`)).toHaveCount(0, {
+        timeout: 60_000,
+      });
+    }
   } finally {
     await mateContext.close();
+    await leadContext.close();
     await guestContext.close();
   }
 });
