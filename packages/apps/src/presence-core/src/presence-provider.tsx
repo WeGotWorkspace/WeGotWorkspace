@@ -144,10 +144,14 @@ export function PresenceProvider({ children }: { children: ReactNode }) {
      * mesh; each of those paths ends here, so none of them drops the room.
      */
     const applyRooms = () => {
-      void ensureRtcSettings().then(() => {
-        if (cancelled || rtcSettings === null || !activeStore?.meshLeader) return;
-        currentSession?.setRooms(allRooms());
-      });
+      void ensureRtcSettings()
+        .then(() => {
+          if (cancelled || rtcSettings === null || !activeStore?.meshLeader) return;
+          currentSession?.setRooms(allRooms());
+        })
+        .catch(() => {
+          // The periodic Team check retries the settings fetch.
+        });
     };
 
     const projectRooms = new ProjectRoomTracker({ onChange: applyRooms });

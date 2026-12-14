@@ -104,6 +104,8 @@ export class PresenceEnvelopeDedupe {
 
   /** True when this envelope should be applied. */
   accept(sender: string, room: string, envelope: PresenceEnvelope): boolean {
+    // Presence copies belong to different peer ids (one per room); each must be applied.
+    if (envelope.kind === "presence") return true;
     const at = this.now();
     for (const [key, entry] of this.seen) {
       if (at - entry.at > PRESENCE_DEDUPE_WINDOW_MS) this.seen.delete(key);

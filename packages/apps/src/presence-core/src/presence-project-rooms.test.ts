@@ -141,6 +141,14 @@ describe("PresenceEnvelopeDedupe", () => {
     now += PRESENCE_DEDUPE_WINDOW_MS + 1;
     expect(dedupe.accept("dave", LAUNCH, typing)).toBe(true);
   });
+
+  it("applies a presence copy from every room: each room has its own peer id", () => {
+    const dedupe = new PresenceEnvelopeDedupe(() => 1_000);
+    const away: PresenceEnvelope = { v: 1, kind: "presence", status: "away" };
+
+    expect(dedupe.accept("dave", TEAM, away)).toBe(true);
+    expect(dedupe.accept("dave", LAUNCH, away)).toBe(true);
+  });
 });
 
 describe("ProjectRoomLinger", () => {

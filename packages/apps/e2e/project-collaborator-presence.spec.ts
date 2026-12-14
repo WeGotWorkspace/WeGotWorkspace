@@ -2,6 +2,7 @@ import { expect, test, type BrowserContext } from "./helpers/live-test";
 import { api, openUser } from "./helpers/live-matrix";
 import type { Tab } from "./helpers/live-matrix";
 import { meshOpen, spyOnMesh } from "./helpers/mesh-spy";
+import { PROJECT_ROOM_LINGER_MS } from "../src/presence-core/src/presence-project-rooms";
 import { collaboratorWorld, ok, openGuest } from "./helpers/project-collaborators";
 
 /**
@@ -32,18 +33,6 @@ test("a collaborator meets the Project's members in the Project room and nobody 
     const page = (await context.newPage()) as Tab;
     joined[who] = [];
     page.on("response", (response) => {
-      if (
-        process.env.WGW_E2E_DEBUG &&
-        who === "guest" &&
-        /api\/v1\/(rooms|projects|settings)/.test(response.url())
-      ) {
-        console.log(
-          "GUEST",
-          response.request().method(),
-          response.status(),
-          decodeURIComponent(response.url()).replace(/^.*\/api\/v1/, ""),
-        );
-      }
       const match = /\/rooms\/([^/]+)\/participants/.exec(decodeURIComponent(response.url()));
       if (match && response.request().method() === "POST" && response.status() < 300) {
         joined[who].push(match[1]);
@@ -88,6 +77,61 @@ test("a collaborator meets the Project's members in the Project room and nobody 
     await ok(api(lead, "DELETE", `/projects/${project.id}/collaborators/${guest}`));
     await expect.poll(() => openNow(guestTab), { timeout: 90_000 }).toBe(0);
     await expect.poll(() => openNow(leadTab), { timeout: 90_000 }).toBe(1);
+  } finally {
+    for (const context of contexts) await context.close();
+  }
+});
+
+test("a member's second tab with the Project channel open puts the mesh tab in the Project room, until it closes", async ({
+  browser,
+}) => {
+  test.setTimeout(300_000);
+  const { team, lead, mate, project, guest } = await collaboratorWorld();
+  const projectRoom = `p_projects.${project.id}`;
+  const channelPath = `/meet/channels/${encodeURIComponent(project.resources.channelId)}`;
+  const contexts: BrowserContext[] = [];
+  const track = async (context: BrowserContext): Promise<BrowserContext> => {
+    contexts.push(context);
+    await context.addInitScript(spyOnMesh);
+    return context;
+  };
+
+  try {
+    const guestContext = await track(await openGuest(browser, guest));
+    const guestTab = (await guestContext.newPage()) as Tab;
+    await guestTab.goto(channelPath);
+
+    const leadContext = await track(await openUser(browser, lead));
+    const joined: string[] = [];
+    leadContext.on("response", (response) => {
+      const match = /\/rooms\/([^/]+)\/participants/.exec(decodeURIComponent(response.url()));
+      if (match && response.request().method() === "POST" && response.status() < 300) {
+        joined.push(match[1]);
+      }
+    });
+
+    // Tab A holds the mesh (it joins the Team room); no Project view is open yet.
+    const tabA = (await leadContext.newPage()) as Tab;
+    await tabA.goto("/meet");
+    await expect.poll(() => joined, { timeout: 90_000 }).toContain(`p_groups.${team}`);
+    expect(joined, "no Project room without a Project view").not.toContain(projectRoom);
+    const mateTab = (await (await track(await openUser(browser, mate))).newPage()) as Tab;
+    await mateTab.goto("/meet");
+    await expect.poll(() => openNow(tabA), { timeout: 90_000 }).toBeGreaterThanOrEqual(1);
+
+    // Tab B opens the Project channel: tab A joins the Project room and the guest links to it.
+    const tabB = (await leadContext.newPage()) as Tab;
+    await tabB.goto(channelPath);
+    await expect.poll(() => joined, { timeout: 90_000 }).toContain(projectRoom);
+    await expect.poll(() => meshOpen(guestTab), { timeout: 90_000 }).toBe(1);
+    await expect.poll(() => openNow(guestTab), { timeout: 30_000 }).toBe(1);
+
+    // Tab B closes: after the linger the guest's link is gone, tab A keeps its Team room.
+    await tabB.close();
+    await expect
+      .poll(() => openNow(guestTab), { timeout: PROJECT_ROOM_LINGER_MS + 60_000 })
+      .toBe(0);
+    expect(await openNow(tabA), "tab A keeps its link to the mate").toBeGreaterThanOrEqual(1);
   } finally {
     for (const context of contexts) await context.close();
   }
