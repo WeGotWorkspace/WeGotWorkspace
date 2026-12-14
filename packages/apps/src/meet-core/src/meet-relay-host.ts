@@ -35,6 +35,13 @@ export type MeetRelayTreeHost = {
   rebind: (stream: MediaStream) => void;
   /** This browser may relay (desktop, 8 cores; or the development override). */
   mayRelay: () => boolean;
+  /**
+   * A phone or coarse-pointer device (#2816), whatever the development
+   * override says: it never relays, and asks for relays first.
+   */
+  weakDevice?: () => boolean;
+  /** The microphone is on: only then can this tab count as speaking. */
+  micOn?: () => boolean;
   /** An injected outgoing budget (development override), else null: measure it. */
   fixedBudgetBps: () => number | null;
   /** Development builds' small e2e: the tree's kick-in threshold, or null for K. */
