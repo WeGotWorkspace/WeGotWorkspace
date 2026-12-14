@@ -5,7 +5,12 @@ import type { DriveShareAtPath, DriveShareInvite } from "@wgw/openapi-types/driv
 import { ShareGuestSection } from "@/share-ui/share-guest-section";
 import { shareLabels } from "@/share-ui/share-labels";
 import { isValidGuestEmail } from "@/share-ui/share-path-utils";
-import { openRowMenu, rowMenuItem, rowMenuTrigger } from "@/share-ui/share-row-menu.testing";
+import {
+  chooseRowMenuItem,
+  openRowMenu,
+  rowMenuItem,
+  rowMenuTrigger,
+} from "@/share-ui/share-row-menu.testing";
 import { ShareTeamSection } from "@/share-ui/share-team-section";
 import {
   shareStoryAtPathNoGuests,
@@ -30,7 +35,7 @@ function invite(overrides: Partial<DriveShareInvite> = {}): DriveShareInvite {
 function mutationsStub(overrides: Partial<ShareMutations> = {}): ShareMutations {
   return {
     busyKey: null,
-    updateGrantAccess: vi.fn(async () => undefined),
+    updateGrantAccess: vi.fn(async () => true),
     removeGuestInvite: vi.fn(async () => true),
     inviteGuest: vi.fn(async () => invite()),
     resendGuestInvite: vi.fn(async () => invite()),
@@ -112,6 +117,32 @@ describe("ShareGuestSection", () => {
       await screen.findByText(shareLabels.inviteExistingAccount("noor@bureau-west.nl")),
     ).toBeTruthy();
     expect(screen.queryByRole("textbox", { name: shareLabels.inviteLinkTitle })).toBeNull();
+  });
+
+  it.each([
+    [true, false],
+    [false, true],
+  ])("clears the existing-account notice after a remove that stored: %s", async (stored, shown) => {
+    const updateGrantAccess = vi.fn(async () => stored);
+    renderGuests(
+      shareStoryAtPathWithGuests,
+      mutationsStub({
+        inviteGuest: vi.fn(async () =>
+          invite({ email: "Sam@studio-noord.nl", existingAccount: true }),
+        ),
+        updateGrantAccess,
+      }),
+    );
+    fireEvent.change(screen.getByPlaceholderText(shareLabels.invitePlaceholder), {
+      target: { value: "sam@studio-noord.nl" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: shareLabels.inviteAction }));
+    const notice = shareLabels.inviteExistingAccount("Sam@studio-noord.nl");
+    expect(await screen.findByText(notice)).toBeTruthy();
+
+    await chooseRowMenuItem("Sam Rivera", shareLabels.removeGuest);
+    await waitFor(() => expect(updateGrantAccess).toHaveBeenCalled());
+    await waitFor(() => expect(Boolean(screen.queryByText(notice))).toBe(shown));
   });
 
   it("is read-only without the right to share", () => {

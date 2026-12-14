@@ -100,6 +100,20 @@ final class DriveShareGrant extends Model
     }
 
     /** @return BelongsTo<DriveShare, $this> */
+    /** Turns the pending email grant into an active grant to this user; the invite token is spent. */
+    public function activateFor(string $username): void
+    {
+        $this->grantee_type = 'user';
+        $this->grantee_user = $username;
+        $this->status = 'active';
+        $this->invite_token = null;
+        $this->invite_token_hash = null;
+        $this->invite_token_cipher = null;
+        $this->invite_expires_at = null;
+        $this->invite_link_handed = false;
+        $this->save();
+    }
+
     public function share(): BelongsTo
     {
         return $this->belongsTo(DriveShare::class, 'share_id');

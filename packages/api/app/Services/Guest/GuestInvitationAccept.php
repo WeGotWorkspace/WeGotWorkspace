@@ -62,11 +62,9 @@ final class GuestInvitationAccept
 
             $email = (string) $grant->grantee_email;
             $identity = $this->guests->findByEmail($email);
-            if ($identity !== null && $grant->invite_link_handed) {
-                // The link went to the inviter, who is not the invited person. The guest already
-                // exists, so the share is theirs after they sign in the way they always do.
-                throw new ApiHttpException(409, 'This address already has an account here. Sign in to open the item.', 'existing_account');
-            }
+            // The link went to the inviter, who is not the invited person. A guest that already
+            // exists gets the share, but is never signed in by this link.
+            $existing = $identity !== null && $grant->invite_link_handed;
             if ($identity === null) {
                 $name = trim((string) $displayName);
                 if ($name === '') {
@@ -79,19 +77,15 @@ final class GuestInvitationAccept
                 throw new ApiHttpException(404, self::NOT_FOUND, 'not_found');
             }
 
-            $grant->grantee_type = 'user';
-            $grant->grantee_user = $identity->username;
-            $grant->status = 'active';
-            $grant->invite_token = null;
-            $grant->invite_token_hash = null;
-            $grant->invite_token_cipher = null;
-            $grant->invite_expires_at = null;
-            $grant->invite_link_handed = false;
-            $grant->save();
+            $grant->activateFor($identity->username);
             $this->shareChanges->record((string) $share->path);
 
-            return ['username' => $identity->username, 'share' => ['id' => (string) $share->id, 'path' => (string) $share->path]];
+            return ['existing' => $existing, 'username' => $identity->username, 'share' => ['id' => (string) $share->id, 'path' => (string) $share->path]];
         });
+
+        if ($result['existing']) {
+            throw new ApiHttpException(409, 'This address already has an account here. Sign in to open the item.', 'existing_account');
+        }
 
         return [
             'tokens' => $this->tokens->issueForUsername($result['username']),

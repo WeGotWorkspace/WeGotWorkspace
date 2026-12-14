@@ -98,6 +98,9 @@ export function ShareGuestSection({ atPath, mutations, disabled = false }: Share
     );
   };
 
+  const clearExistingNotice = (address: string) =>
+    setExistingNotice((current) => (current && current.toLowerCase() === address ? null : current));
+
   const invite = async () => {
     const address = email.trim();
     if (!canInvite) return;
@@ -260,6 +263,7 @@ export function ShareGuestSection({ atPath, mutations, disabled = false }: Share
                           grant.inviteId!,
                         );
                         if (!removed) return;
+                        clearExistingNotice(address);
                         setLinkNotice((current) =>
                           current && current.email.toLowerCase() === address ? null : current,
                         );
@@ -267,7 +271,12 @@ export function ShareGuestSection({ atPath, mutations, disabled = false }: Share
                       return;
                     }
                     if (removal.principal) {
-                      void mutations.updateGrantAccess(removal.shareId, removal.principal, null);
+                      const address = (grant.invitedEmail ?? grant.principal).toLowerCase();
+                      void mutations
+                        .updateGrantAccess(removal.shareId, removal.principal, null)
+                        .then((removed) => {
+                          if (removed) clearExistingNotice(address);
+                        });
                     }
                   }
                 : undefined

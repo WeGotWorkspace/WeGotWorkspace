@@ -149,14 +149,48 @@ final class GuestDocumentInviteTest extends WgwDatabaseTestCase
         $this->mailOn();
         $other = $this->shareOf('alice', '/groups/team/budget.md');
         $this->invite('alice', $other, 'gina@outside.example', 'view')->assertOk();
-        $this->accept($this->mailedToken('gina@outside.example', 'Alice'), 'Gina')->assertOk();
+        $username = (string) $this->accept($this->mailedToken('gina@outside.example', 'Alice'), 'Gina')->assertOk()->json('username');
 
         $this->accept($m[1], null)
             ->assertStatus(409)
             ->assertJsonPath('code', 'existing_account')
             ->assertJsonMissingPath('access_token')
             ->assertJsonMissingPath('data.access_token');
+        $grant = DriveShareGrant::query()->where('share_id', $shareId)->sole();
+        $this->assertSame('active', $grant->status);
+        $this->assertSame($username, $grant->grantee_user);
+        $this->accept($m[1], null)->assertNotFound();
+    }
+
+    public function test_a_link_handed_to_the_inviter_for_a_blocked_guest_stays_pending(): void
+    {
+        $this->mailOff();
+        $shareId = $this->shareOf('bob', '/users/bob/plan.md');
+        $link = (string) $this->invite('bob', $shareId, 'gina@outside.example', 'view')->json('data.inviteLink');
+        preg_match(self::LINK, $link, $m);
+        $guest = $this->seedGuest();
+        $this->app->make(GuestIdentities::class)->block($guest->username);
+
+        $this->accept($m[1], null)->assertNotFound();
         $this->assertSame('pending', DriveShareGrant::query()->where('share_id', $shareId)->sole()->status);
+    }
+
+    public function test_the_migration_marks_legacy_pending_invitations_as_handed(): void
+    {
+        $shareId = $this->shareOf('bob', '/users/bob/plan.md');
+        $this->invite('bob', $shareId, 'gina@outside.example', 'view')->assertOk();
+        $token = $this->mailedToken('gina@outside.example', 'Bob');
+        DriveShareGrant::query()->where('share_id', $shareId)->update(['invite_link_handed' => false]);
+        Mail::fake();
+        $other = $this->shareOf('alice', '/groups/team/budget.md');
+        $this->invite('alice', $other, 'gina@outside.example', 'view')->assertOk();
+        $this->accept($this->mailedToken('gina@outside.example', 'Alice'), 'Gina')->assertOk();
+
+        $migration = require base_path('database/migrations/wgw/2026_12_14_001100_wgw_drive_share_grants_invite_link_handed.php');
+        $migration->up();
+
+        $this->assertTrue((bool) DriveShareGrant::query()->where('share_id', $shareId)->sole()->invite_link_handed);
+        $this->accept($token, null)->assertStatus(409)->assertJsonPath('code', 'existing_account');
     }
 
     public function test_a_mailed_invitation_still_signs_an_existing_guest_in(): void

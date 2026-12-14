@@ -2957,6 +2957,15 @@ exports[`workspace label snapshot > resolved labels match the snapshot: share 1`
     "Inherited from Alpha",
   ],
   "inviteAction": "Invite",
+  "inviteExistingAccount": [
+    "0 already has an account here and can now open this item. Ask them to sign in.",
+    "1 already has an account here and can now open this item. Ask them to sign in.",
+    "2 already has an account here and can now open this item. Ask them to sign in.",
+    "Alpha already has an account here and can now open this item. Ask them to sign in.",
+    "Alpha already has an account here and can now open this item. Ask them to sign in.",
+    "Alpha already has an account here and can now open this item. Ask them to sign in.",
+    "Alpha already has an account here and can now open this item. Ask them to sign in.",
+  ],
   "inviteGuest": "Invite guest",
   "inviteLinkHint": [
     "Email could not be sent from this workspace. Send this link to 0 yourself; it works once.",

@@ -183,15 +183,7 @@ final class GuestDocumentInvites
     private function activateForExistingGuest(DriveShare $share, DriveShareGrant $grant, string $username): void
     {
         DB::connection('wgw')->transaction(function () use ($share, $grant, $username): void {
-            $grant->grantee_type = 'user';
-            $grant->grantee_user = $username;
-            $grant->status = 'active';
-            $grant->invite_token = null;
-            $grant->invite_token_hash = null;
-            $grant->invite_token_cipher = null;
-            $grant->invite_expires_at = null;
-            $grant->invite_link_handed = false;
-            $grant->save();
+            $grant->activateFor($username);
             $this->shareChanges->record((string) $share->path);
         });
     }
