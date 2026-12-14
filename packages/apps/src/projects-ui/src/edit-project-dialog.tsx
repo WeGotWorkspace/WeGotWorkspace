@@ -3,6 +3,7 @@ import { Button } from "@/button/src/button";
 import { TASK_LIST_DOT_COLORS } from "@/lib/models/task-lists";
 import type { WorkspaceProject } from "@/lib/projects/projects-store";
 import { projectsLabels as labels } from "@/projects-ui/src/projects-labels";
+import { ProjectCollaboratorsSection } from "@/projects-ui/src/project-collaborators-section";
 import { ProjectNameColorField } from "@/projects-ui/src/project-name-color-field";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/ui/dialog";
 
@@ -18,7 +19,11 @@ export type EditProjectDialogProps = {
 
 const DEFAULT_COLOR = TASK_LIST_DOT_COLORS[0] ?? "#3b82f6";
 
-/** Name and color of one Project: Save and Cancel, nothing is stored before Save. */
+/**
+ * Name and color of one Project: Save and Cancel, nothing is stored before Save. A team admin
+ * also sees who from outside works on it (#2841); those changes take effect at once, as in the
+ * share dialog. The default Project is the whole Team and takes no one from outside.
+ */
 export function EditProjectDialog({ project, onOpenChange, onSave }: EditProjectDialogProps) {
   const nameId = useId();
   const [name, setName] = useState("");
@@ -62,6 +67,9 @@ export function EditProjectDialog({ project, onOpenChange, onSave }: EditProject
             onNameChange={setName}
             onColorChange={setColor}
           />
+          {project?.mayManage && !project.isDefault ? (
+            <ProjectCollaboratorsSection projectId={project.id} />
+          ) : null}
           <DialogFooter>
             <Button
               type="button"
