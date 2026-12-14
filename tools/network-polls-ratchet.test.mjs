@@ -288,6 +288,10 @@ const ALLOWED = {
     "local-ui",
     "no network: while the grid has pages, moves the speaker onto the current page on each 100 ms level sample",
   ],
+  "lib/presence/project-room-views.ts::setInterval": [
+    "no-network",
+    "refreshes this tab's open-channel stamp in localStorage so other tabs see it as live, no network",
+  ],
   "meet-core/src/use-peer-stream-presence.ts::setInterval": [
     "local-ui",
     "no network: stream presence check",
