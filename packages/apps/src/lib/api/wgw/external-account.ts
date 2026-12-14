@@ -92,16 +92,33 @@ export async function settleAccountOrigin<
 
 /**
  * Someone from outside opens files shared with them: Drive lists them, Docs and Sheets edit
- * them. A Project collaborator (Epic #2841) also calls and chats in the Project's channel, so
- * Meet pages open; the server decides which channels. Nothing else in the suite is theirs (no
- * dashboard, mail, calendar or settings). The app rail stays Docs, Drive and Sheets: a
- * collaborator's shell is #2841 chunk G (visible UI).
+ * them. Meet pages open too, for a Project collaborator's channel (Epic #2841); the server
+ * decides which channels. Nothing else in the suite is theirs.
  */
 const EXTERNAL_APP_PATHS = ["/drive", "/docs", "/sheets", "/meet"] as const;
+
+/**
+ * A Project collaborator (#2841 chunk G) works in the Project: its calendar, tasks and notes,
+ * and the Settings rows that are theirs. Never Contacts, Mail or the dashboard.
+ */
+const COLLABORATOR_APP_PATHS = [
+  ...EXTERNAL_APP_PATHS,
+  "/calendar",
+  "/tasks",
+  "/notes",
+  "/settings",
+] as const;
 
 /** Where someone from outside starts, and lands from a page that is not theirs. */
 export const EXTERNAL_HOME_PATH = "/drive";
 
-export function externalAccountMayOpen(pathname: string): boolean {
-  return EXTERNAL_APP_PATHS.some((app) => pathname === app || pathname.startsWith(`${app}/`));
+/** Pages someone from outside opens; `collaborator` when they work on at least one Project. */
+export function externalAccountMayOpen(pathname: string, collaborator = false): boolean {
+  const paths: readonly string[] = collaborator ? COLLABORATOR_APP_PATHS : EXTERNAL_APP_PATHS;
+  return paths.some((app) => pathname === app || pathname.startsWith(`${app}/`));
+}
+
+/** A page only a collaborator opens: wait for the Projects before sending a guest away from it. */
+export function isCollaboratorOnlyPath(pathname: string): boolean {
+  return externalAccountMayOpen(pathname, true) && !externalAccountMayOpen(pathname);
 }

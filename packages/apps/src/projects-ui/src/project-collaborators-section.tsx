@@ -45,7 +45,11 @@ export function ProjectCollaboratorsSection({ projectId }: ProjectCollaboratorsS
       list.map((person) => ({
         key: person.username,
         name: person.displayName,
-        subtitle: person.email ?? undefined,
+        // Until they sign in, an invited guest's name is the address they were invited at.
+        subtitle:
+          person.email && person.email.toLowerCase() !== person.displayName.toLowerCase()
+            ? person.email
+            : undefined,
         pending: person.status === "invited",
         email: person.email ?? undefined,
         onRemove: async () => {

@@ -2,6 +2,8 @@
 export const projectsLabels = {
   filterLabel: "Project",
   allProjects: "All Teams",
+  /** A Project collaborator (#2841) is in no Team: the filter lists only their Projects. */
+  allMyProjects: "All my Projects",
   personal: "Personal",
   allOfTeam: (team: string) => `All in ${team}`,
   teamAll: (team: string) => `${team} · All`,
@@ -23,6 +25,8 @@ export const projectsLabels = {
   editTitle: "Edit Project",
   collaboratorsHint: "They reach this Project's calendar, tasks, notes, channel and folder.",
   removeCollaborator: "Remove from Project",
+  collaboratorProjectsTitle: "Your Projects",
+  collaboratorProjectTeam: (team: string) => `${team} · You work on it as someone from outside`,
   collaboratorsFailed: "Could not change who works on this Project",
   save: "Save",
   done: "Done",

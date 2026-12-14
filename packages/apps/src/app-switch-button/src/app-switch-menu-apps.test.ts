@@ -62,3 +62,21 @@ describe("someone from outside (Epic #2840)", () => {
     expect(appSwitchUtilityAppsFor(false, false).map((app) => app.id)).toEqual(["settings"]);
   });
 });
+
+describe("a Project collaborator (#2841 chunk G)", () => {
+  it("has every app but Contacts and Mail", () => {
+    expect(appSwitchProductApps(true, true).map((app) => app.id)).toEqual([
+      "calendar",
+      "docs",
+      "drive",
+      "meet",
+      "notes",
+      "sheets",
+      "tasks",
+    ]);
+  });
+
+  it("keeps Settings, never Admin", () => {
+    expect(appSwitchUtilityAppsFor(true, true, true).map((app) => app.id)).toEqual(["settings"]);
+  });
+});
