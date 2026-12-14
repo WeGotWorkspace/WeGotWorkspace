@@ -628,6 +628,11 @@ export function createExternalMeetChatOperations(author: MeetChatAuthor): MeetCh
       );
       return { ...saved, authorName: saved.authorName || author.displayName };
     },
+    editMessage: async (messageId, body) =>
+      chatMessageFromWire(await patchChatMessage(messageId, { body })),
+    deleteMessage: async (messageId, opts) => deleteChatMessage(messageId, opts),
+    react: async (messageId, emoji) =>
+      chatMessageFromWire(await toggleChatReaction(messageId, emoji)),
   };
 }
 

@@ -68,7 +68,8 @@ export class WgwOfflineDatabase extends Dexie {
   outbox!: EntityTable<OfflineOutboxRow, "id">;
 
   constructor(accountKey: string) {
-    super(`wgw-offline-${accountKey}`);    this.applyVersions();
+    super(`wgw-offline-${accountKey}`);
+    this.applyVersions();
   }
 
   private applyVersions(): void {

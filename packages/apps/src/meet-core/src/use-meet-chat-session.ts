@@ -148,6 +148,20 @@ export function useMeetChatSession({
         });
         return;
       }
+      // An external account has no cached parent for `reply`: send to the thread root's channel.
+      if (operations?.sendMessage) {
+        const next = await operations.sendMessage(parent.channelId, payload.body, {
+          parentId: parent.id,
+          mentions: payload.mentions,
+        });
+        setMessages((current) => {
+          const withReply = upsertMeetChatMessage(current, next);
+          return withReply.map((row) =>
+            row.id === parent.id ? { ...row, replyCount: (row.replyCount ?? 0) + 1 } : row,
+          );
+        });
+        return;
+      }
       applyMessage({
         id: `local-reply-${Date.now()}`,
         channelId: parent.channelId,

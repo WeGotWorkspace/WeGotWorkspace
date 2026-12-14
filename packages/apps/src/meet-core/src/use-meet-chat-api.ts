@@ -25,6 +25,8 @@ import {
 } from "@/meet-core/src/meet-chat-api-source";
 import { useMeetChatHistoryCatchUp } from "@/meet-core/src/use-meet-chat-history-catch-up";
 import { useMeetChatLiveInbound } from "@/meet-core/src/use-meet-chat-live-inbound";
+import { useMeetChatExternalInbound } from "@/meet-core/src/use-meet-chat-external-inbound";
+import { isExternalAccount } from "@/lib/api/wgw/external-account";
 
 export function useMeetChatAPI(source?: MeetChatApiSource) {
   const { online } = useConnectivity();
@@ -109,7 +111,15 @@ export function useMeetChatAPI(source?: MeetChatApiSource) {
     };
   }, [patchFromCache, rawOperations]);
 
+  // An external account keeps no device copy: the list is re-read from the server into memory.
   const applyInboundRefresh = useCallback(async () => {
+    if (wgwLiveApiEnabled() && isExternalAccount()) {
+      const fresh = await resolvedSource.loadBootstrap();
+      patchBootstrap((prev) =>
+        prev ? { ...prev, data: { ...prev.data, ...fresh.data, rtc: prev.data.rtc } } : prev,
+      );
+      return;
+    }
     if (!offlineUsername) return;
     try {
       // Show the channels as soon as they are known; history follows per channel.
@@ -121,7 +131,7 @@ export function useMeetChatAPI(source?: MeetChatApiSource) {
       // A failed pull still applied the channels before it: show them.
       await patchFromCache();
     }
-  }, [offlineUsername, patchFromCache]);
+  }, [offlineUsername, patchBootstrap, patchFromCache, resolvedSource]);
 
   // Another tab wrote, flushed or pulled into the shared chat cache.
   useEffect(() => {
@@ -200,6 +210,11 @@ export function useMeetChatAPI(source?: MeetChatApiSource) {
     enabled: online && phase === "ready",
     patchFromCache,
     onPush: nudgeHistoryCatchUp,
+  });
+
+  useMeetChatExternalInbound({
+    enabled: online && phase === "ready" && wgwLiveApiEnabled() && isExternalAccount(),
+    patchBootstrap,
   });
 
   return {

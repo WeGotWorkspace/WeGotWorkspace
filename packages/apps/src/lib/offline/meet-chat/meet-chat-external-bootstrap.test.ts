@@ -57,10 +57,27 @@ vi.mock("@/lib/api/wgw/meet-chat", async (importOriginal) => ({
   listChatChannels: vi.fn(),
   listChatMessages: vi.fn(),
   sendChatMessage: vi.fn(),
+  patchChatMessage: vi.fn(),
+  toggleChatReaction: vi.fn(),
+  deleteChatMessage: vi.fn(),
 }));
 
 import { fetchMeetLiveBootstrap } from "@/lib/api/wgw/meet";
-import { listChatChannels, listChatMessages, sendChatMessage } from "@/lib/api/wgw/meet-chat";
+import {
+  deleteChatMessage,
+  listChatChannels,
+  listChatMessages,
+  patchChatMessage,
+  sendChatMessage,
+  toggleChatReaction,
+} from "@/lib/api/wgw/meet-chat";
+import type { MeetAppBootstrap } from "@/lib/models/meet-types";
+import {
+  mergeRemoteMessage,
+  removeRemoteChannel,
+  removeRemoteMessage,
+  replaceRemoteSnapshot,
+} from "@/meet-core/src/use-meet-chat-external-inbound";
 import { fetchMeetChatDirectory } from "@/lib/api/wgw/meet-chat-directory";
 import { loadMeetChatBootstrapHybrid } from "@/lib/offline/meet-chat/meet-chat-hybrid-operations";
 
@@ -162,6 +179,90 @@ describe("Meet operations for an external account", () => {
       body: "see you there",
     });
     expect(saved.body).toBe("see you there");
+    expect(await indexedDbNames()).toEqual(before);
+  });
+
+  it("send a thread reply, edit, reaction and delete to the server and write nothing locally", async () => {
+    rememberAccountOrigin("guest");
+    const before = await indexedDbNames();
+    const wire = {
+      id: "01HZZZZZZZZZZZZZZZZZZZZZZZ",
+      channelId: "chat-launch",
+      authorId: username,
+      authorName: "Anna",
+      body: "thread note",
+      createdAt: "2026-01-01T10:00:00Z",
+      reactions: [],
+      mentions: [],
+    } as never;
+    vi.mocked(sendChatMessage).mockResolvedValue(wire);
+    vi.mocked(patchChatMessage).mockResolvedValue(wire);
+    vi.mocked(toggleChatReaction).mockResolvedValue(wire);
+    vi.mocked(deleteChatMessage).mockResolvedValue(undefined);
+    const { createHybridMeetChatApiSource } = await import("@/meet-core/src/meet-chat-api-source");
+    const operations = createHybridMeetChatApiSource().createOperations({
+      session,
+      data: { defaultDisplayName: "Anna", rtc: DEFAULT_RTC_SETTINGS },
+    })!;
+    const messageId = operations.newMessageId!();
+
+    await operations.sendMessage!("chat-launch", "thread note", { messageId, parentId: "root-1" });
+    await operations.editMessage!("m1", "edited");
+    await operations.react!("m1", "👍");
+    await operations.deleteMessage!("m1");
+
+    expect(sendChatMessage).toHaveBeenCalledWith("chat-launch", {
+      id: messageId,
+      body: "thread note",
+      parentId: "root-1",
+    });
+    expect(patchChatMessage).toHaveBeenCalledWith("m1", { body: "edited" });
+    expect(toggleChatReaction).toHaveBeenCalledWith("m1", "👍");
+    expect(deleteChatMessage).toHaveBeenCalledWith("m1", undefined);
+    expect(await indexedDbNames()).toEqual(before);
+  });
+});
+
+describe("in-memory inbound merge for an external account", () => {
+  const base: MeetAppBootstrap = {
+    session,
+    data: {
+      defaultDisplayName: "Anna",
+      rtc: DEFAULT_RTC_SETTINGS,
+      channels: [],
+      messages: [],
+    },
+  };
+  const wireMessage = (id: string, body: string) =>
+    ({
+      id,
+      channelId: "chat-launch",
+      authorId: "lead",
+      authorName: "Lead",
+      body,
+      createdAt: "2026-01-01T11:00:00Z",
+      reactions: [],
+      mentions: [],
+    }) as never;
+
+  it("adds, replaces and removes messages without opening a database", async () => {
+    const before = await indexedDbNames();
+
+    const added = mergeRemoteMessage(base, wireMessage("m1", "agenda is in the folder"));
+    expect(added?.data.messages?.map((row) => row.body)).toEqual(["agenda is in the folder"]);
+
+    const replaced = mergeRemoteMessage(added, wireMessage("m1", "agenda moved"));
+    expect(replaced?.data.messages?.map((row) => row.body)).toEqual(["agenda moved"]);
+
+    const snapshot = replaceRemoteSnapshot(replaced, {
+      channels: [projectChannel as never],
+      messages: [wireMessage("m2", "fresh")],
+    });
+    expect(snapshot?.data.channels?.map((row) => row.id)).toEqual(["chat-launch"]);
+    expect(snapshot?.data.messages?.map((row) => row.id)).toEqual(["m2"]);
+
+    expect(removeRemoteMessage(snapshot, "m2")?.data.messages).toEqual([]);
+    expect(removeRemoteChannel(snapshot, "chat-launch")?.data.messages).toEqual([]);
     expect(await indexedDbNames()).toEqual(before);
   });
 });

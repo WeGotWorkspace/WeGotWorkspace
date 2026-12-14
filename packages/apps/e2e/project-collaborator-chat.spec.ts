@@ -58,9 +58,28 @@ test("a collaborator reads and posts in the Project channel without a device cop
     await expect(shown(guestTab, "see you there")).toBeVisible({ timeout: 30_000 });
     await expect(shown(leadTab, "see you there")).toBeVisible({ timeout: 60_000 });
 
+    // The lead posts while the guest's tab is open: it arrives without a reload.
+    await ok(
+      api(lead, "POST", `/chat/channels/${encodeURIComponent(channel)}/messages`, {
+        id: ulid(),
+        body: "agenda is in the folder",
+      }),
+    );
+    await expect(shown(guestTab, "agenda is in the folder")).toBeVisible({ timeout: 60_000 });
+
+    // A thread reply from the guest, with no call running, reaches the lead and survives a reload.
+    const root = guestTab.getByText("kick-off at ten", { exact: true }).first();
+    await root.hover();
+    await guestTab.getByRole("button", { name: /reply/i }).first().click();
+    const replyBox = guestTab.getByRole("textbox").last();
+    await replyBox.fill("thread note");
+    await replyBox.press("Enter");
+    await expect(shown(leadTab, "thread note")).toBeVisible({ timeout: 60_000 });
+
     await guestTab.reload();
     await expect(shown(guestTab, "kick-off at ten")).toBeVisible({ timeout: 60_000 });
     await expect(shown(guestTab, "see you there")).toBeVisible({ timeout: 30_000 });
+    await expect(shown(guestTab, "agenda is in the folder")).toBeVisible({ timeout: 30_000 });
 
     // Other domains may open the account database (the calendar does); chat stores nothing in it.
     const chatRows = await guestTab.evaluate(async () => {
