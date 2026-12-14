@@ -124,6 +124,7 @@ export function createShareStoryOperations(
     expiresAt: new Date(Date.now() + INVITE_TTL_MS).toISOString(),
     mailed: !mailDisabled,
     inviteLink: mailDisabled ? `http://localhost:6016/invite/${id}` : null,
+    existingAccount: false,
   });
   const base = createMockDriveShareOperations();
   return {

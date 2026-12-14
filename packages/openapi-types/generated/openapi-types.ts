@@ -4663,7 +4663,7 @@ export interface paths {
         put?: never;
         /**
          * Invite a person from outside to a share by email
-         * @description Invites by email with view, comment or edit access (Epic #2840); `full` is refused. A Team item needs a team admin of that Team; a personal item its owner. The invitation is mailed; when this instance cannot send mail, `inviteLink` carries the link to pass on. Inviting the same address again rotates the token and the expiry.
+         * @description Invites by email with view, comment or edit access (Epic #2840); `full` is refused. A Team item needs a team admin of that Team; a personal item its owner. The invitation is mailed; when this instance cannot send mail, `inviteLink` carries the link to pass on, unless the address already has a guest account here: then the item is shared with it and `existingAccount` is true. Inviting the same address again rotates the token and the expiry.
          */
         post: {
             parameters: {
@@ -13636,7 +13636,7 @@ export interface paths {
         put?: never;
         /**
          * Resend a pending invitation
-         * @description Rotates the token and the expiry of a pending invitation (also an expired one) and mails it again, or returns `inviteLink` when this instance cannot send mail. The old link stops working. Owner only, with the same team admin rule as inviting.
+         * @description Rotates the token and the expiry of a pending invitation (also an expired one) and mails it again, or returns `inviteLink` when this instance cannot send mail (an address that already has a guest account here is given the share instead and `existingAccount` is true). The old link stops working. Owner only, with the same team admin rule as inviting.
          */
         post: {
             parameters: {
@@ -16458,8 +16458,10 @@ export interface components {
             expiresAt: string | null;
             /** @description The invitation mail was handed to the mail transport. */
             mailed: boolean;
-            /** @description The accept link for the inviter to pass on; only when `mailed` is false. */
+            /** @description The accept link for the inviter to pass on; only when `mailed` is false and the address has no account here. */
             inviteLink: string | null;
+            /** @description No mail could be sent and the address already has a guest account here: the item is shared with that account and no link is returned. The person signs in the way they always do. */
+            existingAccount: boolean;
         };
         DriveShareInviteDataResponse: {
             data: components["schemas"]["DriveShareInvite"];

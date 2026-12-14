@@ -62,6 +62,11 @@ final class GuestInvitationAccept
 
             $email = (string) $grant->grantee_email;
             $identity = $this->guests->findByEmail($email);
+            if ($identity !== null && $grant->invite_link_handed) {
+                // The link went to the inviter, who is not the invited person. The guest already
+                // exists, so the share is theirs after they sign in the way they always do.
+                throw new ApiHttpException(409, 'This address already has an account here. Sign in to open the item.', 'existing_account');
+            }
             if ($identity === null) {
                 $name = trim((string) $displayName);
                 if ($name === '') {
@@ -81,6 +86,7 @@ final class GuestInvitationAccept
             $grant->invite_token_hash = null;
             $grant->invite_token_cipher = null;
             $grant->invite_expires_at = null;
+            $grant->invite_link_handed = false;
             $grant->save();
             $this->shareChanges->record((string) $share->path);
 

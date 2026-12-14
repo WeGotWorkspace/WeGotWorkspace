@@ -41,6 +41,8 @@ export const shareLabels = {
   inviteLinkTitle: "Share this link with them",
   inviteLinkHint: (email: string) =>
     `Email could not be sent from this workspace. Send this link to ${email} yourself; it works once.`,
+  inviteExistingAccount: (email: string) =>
+    `${email} already has an account here and can now open this item. Ask them to sign in.`,
   copyInviteLink: "Copy invitation link",
   copiedInviteLink: "Invitation link copied",
   dismissInviteLink: "Hide",

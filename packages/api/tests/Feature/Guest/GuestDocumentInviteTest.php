@@ -96,7 +96,7 @@ final class GuestDocumentInviteTest extends WgwDatabaseTestCase
 
     public function test_without_mail_an_existing_guest_gets_the_share_and_no_link(): void
     {
-        $username = (string) $this->accept($this->mailedToken('gina@outside.example', 'Bob'), 'Gina')->json('username');
+        $username = $this->guestGina();
         $this->mailOff();
         $shareId = $this->shareOf('alice', '/groups/team/budget.md');
 
@@ -161,8 +161,7 @@ final class GuestDocumentInviteTest extends WgwDatabaseTestCase
 
     public function test_a_mailed_invitation_still_signs_an_existing_guest_in(): void
     {
-        $this->accept($this->mailedToken('gina@outside.example', 'Bob'), 'Gina')->assertOk();
-        Mail::fake();
+        $this->guestGina();
         $shareId = $this->shareOf('alice', '/groups/team/budget.md');
         $this->invite('alice', $shareId, 'gina@outside.example', 'view')
             ->assertOk()
@@ -457,6 +456,17 @@ final class GuestDocumentInviteTest extends WgwDatabaseTestCase
         $this->patchShare('alice', $shareId, [$username => ['access' => 'edit']])
             ->assertForbidden()->assertJsonPath('code', 'team_admin_only');
         $this->assertSame('view', DriveShareGrant::query()->sole()->access);
+    }
+
+    /** Gina joins through a mailed invitation from bob; returns her guest username. Mail is reset after. */
+    private function guestGina(): string
+    {
+        $shareId = $this->shareOf('bob', '/users/bob/plan.md');
+        $this->invite('bob', $shareId, 'gina@outside.example', 'view')->assertOk();
+        $username = (string) $this->accept($this->mailedToken('gina@outside.example', 'Bob'), 'Gina')->assertOk()->json('username');
+        Mail::fake();
+
+        return $username;
     }
 
     private function mailOff(): void

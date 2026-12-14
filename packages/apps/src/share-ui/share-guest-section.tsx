@@ -51,6 +51,7 @@ export function ShareGuestSection({ atPath, mutations, disabled = false }: Share
   const [email, setEmail] = useState("");
   const [permission, setPermission] = useState<ShareUIPermission>("edit");
   const [linkNotice, setLinkNotice] = useState<InviteLinkNotice | null>(null);
+  const [existingNotice, setExistingNotice] = useState<string | null>(null);
   // Set synchronously: a second invite or resend would rotate the token and
   // make the first link stop working.
   const inFlight = useRef(false);
@@ -81,6 +82,12 @@ export function ShareGuestSection({ atPath, mutations, disabled = false }: Share
   /** A sent invitation says so; one this workspace could not mail shows its link. */
   const afterInvite = (invite: DriveShareInvite | null, sentAgain: boolean) => {
     if (!invite) return;
+    if (invite.existingAccount) {
+      setLinkNotice(null);
+      setExistingNotice(invite.email);
+      return;
+    }
+    setExistingNotice(null);
     if (!invite.mailed && invite.inviteLink) {
       setLinkNotice({ email: invite.email, link: invite.inviteLink });
       return;
@@ -146,7 +153,11 @@ export function ShareGuestSection({ atPath, mutations, disabled = false }: Share
         )
       }
       footer={
-        linkNotice ? (
+        existingNotice ? (
+          <p className="share-dialog__invite-link-hint" role="status">
+            {shareLabels.inviteExistingAccount(existingNotice)}
+          </p>
+        ) : linkNotice ? (
           <div className="share-dialog__invite-link" role="status">
             <p className="share-dialog__invite-link-hint">
               <strong>{shareLabels.inviteLinkTitle}.</strong>{" "}

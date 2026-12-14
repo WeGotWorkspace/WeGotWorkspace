@@ -22,6 +22,7 @@ function invite(overrides: Partial<DriveShareInvite> = {}): DriveShareInvite {
     expiresAt: null,
     mailed: true,
     inviteLink: null,
+    existingAccount: false,
     ...overrides,
   };
 }
@@ -94,6 +95,23 @@ describe("ShareGuestSection", () => {
     fireEvent.click(screen.getByRole("button", { name: shareLabels.inviteAction }));
     const field = await screen.findByRole("textbox", { name: shareLabels.inviteLinkTitle });
     expect((field as HTMLInputElement).value).toBe(link);
+  });
+
+  it("tells the inviter an existing account has the item, with no link", async () => {
+    renderGuests(
+      shareStoryAtPathNoGuests,
+      mutationsStub({
+        inviteGuest: vi.fn(async () => invite({ mailed: false, existingAccount: true })),
+      }),
+    );
+    fireEvent.change(screen.getByPlaceholderText(shareLabels.invitePlaceholder), {
+      target: { value: "noor@bureau-west.nl" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: shareLabels.inviteAction }));
+    expect(
+      await screen.findByText(shareLabels.inviteExistingAccount("noor@bureau-west.nl")),
+    ).toBeTruthy();
+    expect(screen.queryByRole("textbox", { name: shareLabels.inviteLinkTitle })).toBeNull();
   });
 
   it("is read-only without the right to share", () => {

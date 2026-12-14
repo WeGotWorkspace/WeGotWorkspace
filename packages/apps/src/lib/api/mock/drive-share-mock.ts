@@ -246,6 +246,7 @@ export function createMockDriveShareOperations(): DriveShareOperations {
         expiresAt: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString(),
         mailed: true,
         inviteLink: null,
+        existingAccount: false,
       };
       void shareId;
       return invite;
@@ -262,6 +263,7 @@ export function createMockDriveShareOperations(): DriveShareOperations {
         expiresAt: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString(),
         mailed: true,
         inviteLink: null,
+        existingAccount: false,
       };
     },
     async revokeAllPublic() {
