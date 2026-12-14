@@ -87,7 +87,12 @@ import {
 } from "@/text-editor-core/docs-collab/use-docs-external-write-prompt";
 import { WorkspaceAppLayout } from "@/workspace-shell/src/workspace-app-layout";
 import { useDocsDownload } from "@/docs-core/src/use-docs-download";
-import { countWords, defaultTitleFromRoom } from "./docs-collab-workspace-utils";
+import {
+  conflictDialogLabels,
+  countWords,
+  defaultTitleFromRoom,
+} from "./docs-collab-workspace-utils";
+import { useDocsVersionHistory } from "./use-docs-version-history";
 
 import "@/docs-core/src/docs-workspace.css";
 import "@/docs-core/src/collab/docs-collab-review/docs-collab-review-panel.css";
@@ -239,6 +244,7 @@ function DocsCollabWorkspaceInner({
     resolveExternalWrite,
     onMarkdownChange,
     registerMarkdownGetter,
+    versions,
   } = useDocsCollab({
     userName,
     username: driveUsername,
@@ -573,15 +579,7 @@ function DocsCollabWorkspaceInner({
   useEffect(() => {
     reportDocumentGoneRef.current = conflict.reportDocumentGone;
   }, [conflict.reportDocumentGone]);
-  const dialogLabels =
-    conflict.mode === "gone"
-      ? {
-          conflictTitle: labels.documentGoneTitle,
-          conflictDescription: () => labels.documentGoneDescription,
-          conflictKeepMine: labels.documentGoneKeep,
-          conflictUseServer: labels.documentGoneClose,
-        }
-      : labels;
+  const dialogLabels = conflictDialogLabels(conflict.mode, labels);
 
   useEffect(() => {
     if (!sourceLockedByCollab || !viewSource) return;
@@ -598,7 +596,9 @@ function DocsCollabWorkspaceInner({
   // Phones: Edit and Suggest sit in the ⋯ menu instead of the toggle button.
   const suggestModeMenuItems = useDocsSuggestModeMenuItems(editor, viewSource);
 
+  const history = useDocsVersionHistory({ versions, editor, urls, permissions, docApiPath });
   const headerActionsInput = {
+    history: history.toggle,
     labels,
     editor,
     viewSource,
@@ -618,7 +618,7 @@ function DocsCollabWorkspaceInner({
       <>
         <WorkspaceAppLayout
           className={cn("docs-workspace", "min-h-screen")}
-          panel={reviewSidebar}
+          panel={history.panel ?? reviewSidebar}
           sidebar={
             <AppSidebar
               settingsAppId="docs"
@@ -678,43 +678,47 @@ function DocsCollabWorkspaceInner({
               data-body-font={docFonts.fonts.body}
               data-body-leading={docFonts.fonts.bodyLineHeight}
             >
-              {collabSession && snapshotPreview ? (
-                <DocsFilePreview fileName={resolvedDocumentTitle} content={snapshotPreview} />
-              ) : collabSession && !awaitingContent ? (
-                <DocsCollabEditor
-                  ydoc={collabSession.ydoc}
-                  awareness={collabSession.awareness}
-                  user={collabSession.user}
-                  trackChangesUserKey={`${driveUsername?.trim() || session.user.username || ""}:${urls?.room ?? ""}`}
-                  format={editorFormat}
-                  sheetFill
-                  viewSource={viewSource}
-                  editable={permissions.editable}
-                  ariaLabel={labels.editor}
-                  formattingDisabled={formatBarMode === "commentOnly"}
-                  formatBar={formatBarConfig}
-                  onContentChange={handleMarkdownChange}
-                  onEditorReady={handleEditorReady}
-                  onCommentActivated={handleCommentActivated}
-                  onSuggestionActivated={handleSuggestionActivated}
-                  onAddCommentFromSelection={handleAddCommentFromSelection}
-                  canAddCommentFromSelection={
-                    permissions.canComment && selectionQualifiesForComment
-                  }
-                  commentsOverlay={reviewMarkers}
-                  commentsDisabled={viewSource || !permissions.canComment}
-                  commentsDisabledTitle={
-                    viewSource
-                      ? labels.commentsAddFromSelectionDisabledViewSource
-                      : labels.commentsAddFromSelectionDisabledReadOnly
-                  }
-                  commentControlLabels={labels}
-                  {...imageInsert.editorProps}
-                  pageSetup={pageSetup.pageSetup}
-                />
-              ) : (
-                <DocsOpening />
-              )}
+              {history.view}
+              {/* The live editor stays laid out under a shown version (it is "now"), inert. */}
+              <div className="contents" inert={Boolean(history.view) || undefined}>
+                {collabSession && snapshotPreview ? (
+                  <DocsFilePreview fileName={resolvedDocumentTitle} content={snapshotPreview} />
+                ) : collabSession && !awaitingContent ? (
+                  <DocsCollabEditor
+                    ydoc={collabSession.ydoc}
+                    awareness={collabSession.awareness}
+                    user={collabSession.user}
+                    trackChangesUserKey={`${driveUsername?.trim() || session.user.username || ""}:${urls?.room ?? ""}`}
+                    format={editorFormat}
+                    sheetFill
+                    viewSource={viewSource}
+                    editable={permissions.editable}
+                    ariaLabel={labels.editor}
+                    formattingDisabled={formatBarMode === "commentOnly"}
+                    formatBar={formatBarConfig}
+                    onContentChange={handleMarkdownChange}
+                    onEditorReady={handleEditorReady}
+                    onCommentActivated={handleCommentActivated}
+                    onSuggestionActivated={handleSuggestionActivated}
+                    onAddCommentFromSelection={handleAddCommentFromSelection}
+                    canAddCommentFromSelection={
+                      permissions.canComment && selectionQualifiesForComment
+                    }
+                    commentsOverlay={reviewMarkers}
+                    commentsDisabled={viewSource || !permissions.canComment}
+                    commentsDisabledTitle={
+                      viewSource
+                        ? labels.commentsAddFromSelectionDisabledViewSource
+                        : labels.commentsAddFromSelectionDisabledReadOnly
+                    }
+                    commentControlLabels={labels}
+                    {...imageInsert.editorProps}
+                    pageSetup={pageSetup.pageSetup}
+                  />
+                ) : (
+                  <DocsOpening />
+                )}
+              </div>
               <WorkspaceDetailFooter
                 className="docs-workspace__stats-footer"
                 start={

@@ -1,0 +1,107 @@
+@import "../styles.css" reference;
+
+/*
+ * The history panel (Epic #2399): SidebarPanel frame, MenuItem rows, PeopleStack.
+ * Only layout and muted text here; rows, selection and buttons keep their own look.
+ */
+.version-history-panel__list {
+  @apply flex flex-col gap-1 py-3;
+  padding-inline: calc(var(--docs-collab-sidebar-panel-padding-x) - 0.5rem);
+}
+
+.version-history-panel__file,
+.version-history-panel__note,
+.version-history-panel__gap,
+.version-history-row__muted,
+.version-history-row__reason {
+  color: var(--muted-foreground);
+  @apply text-sm;
+}
+
+.version-history-panel__file {
+  @apply truncate;
+}
+
+.version-history-panel__note,
+.version-history-panel__gap {
+  @apply px-2 py-2;
+}
+
+.version-history-panel__current,
+.version-history-row__line {
+  @apply flex min-w-0 items-center gap-1;
+}
+
+.version-history-panel__current > .menu-item,
+.version-history-row__item {
+  @apply min-w-0 flex-1;
+}
+
+.version-history-panel__group {
+  @apply flex flex-col pt-3;
+}
+
+.version-history-panel__group-header {
+  @apply flex items-center justify-between gap-2 px-2 pb-1 text-sm;
+  color: var(--muted-foreground);
+}
+
+.version-history-panel__group-meta {
+  @apply flex items-center gap-2;
+}
+
+.version-history-panel__more {
+  @apply self-start;
+}
+
+/* A named version: medium weight next to its tag icon (never amber). */
+.version-history-row[data-named] .menu-item__label {
+  @apply font-medium;
+}
+
+.version-history-row[data-unavailable] .menu-item__badge {
+  color: var(--muted-foreground);
+  @apply text-xs;
+}
+
+.version-history-row__expanded {
+  @apply flex flex-col gap-2 px-2 pt-1 pb-3;
+}
+
+.version-history-row__preview {
+  @apply max-h-32 overflow-hidden font-mono text-xs leading-relaxed whitespace-pre-wrap;
+  color: var(--muted-foreground);
+  border-inline-start: 1px solid var(--workspace-divider-color);
+  padding-inline-start: 0.75rem;
+}
+
+.version-history-row__actions {
+  @apply flex flex-wrap items-center gap-1;
+}
+
+.version-history-row__spacer {
+  @apply flex-1;
+}
+
+.version-history-row__reason {
+  @apply text-end;
+}
+
+.version-history-row__confirm {
+  @apply flex flex-col gap-1 text-sm;
+}
+
+.version-history-row__confirm .version-history-row__actions {
+  @apply justify-end pt-1;
+}
+
+.version-history-panel__toolbar {
+  @apply flex flex-col items-start gap-2;
+}
+
+/* Phone: the panel is full screen (spec § Phone). */
+@media (max-width: 767px) {
+  .workspace-app-layout__panel.version-history-dock {
+    --workspace-panel-width: 100%;
+  }
+}

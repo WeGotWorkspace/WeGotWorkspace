@@ -10,6 +10,7 @@ import { SidebarSegmentedNewMenu } from "@/sidebar-segmented-new-menu/src/sideba
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getConnectivitySnapshot } from "@/lib/offline/core/browser-online";
 import { TooltipProvider } from "@/ui/tooltip";
+import { useListVersionHistory } from "@/version-history/use-list-version-history";
 import { WorkspaceAppLayout } from "@/workspace-shell/src/workspace-app-layout";
 import { cn } from "@/lib/utils";
 import { usePersistedViewMode } from "@/hooks/use-persisted-view-mode";
@@ -479,6 +480,10 @@ export function DocsHomeWorkspace({
       treePulled,
     ],
   );
+  const listHistory = useListVersionHistory({
+    openFile: handleOpenFile,
+    dialogSurfaceClassName: "docs-dialog-surface",
+  });
 
   const saveAsMarkdown = useSaveAsMarkdownAction({
     enabled: kind.wordImport && Boolean(onCreateDocument) && !isTrashView && !wgwIsGuestSession(),
@@ -544,6 +549,7 @@ export function DocsHomeWorkspace({
     <TooltipProvider delayDuration={200}>
       <WorkspaceAppLayout
         className={cn("docs-workspace docs-home-workspace", className)}
+        panel={listHistory.panel}
         sidebar={
           <DocsHomeSidebar
             appId={kind.id}
@@ -672,6 +678,7 @@ export function DocsHomeWorkspace({
             rowTagEditor={tagEditor.rowEditor}
             showTagsColumn={!sharedOnly}
             extraFileActions={(file) => [
+              ...listHistory.actionsFor(file),
               ...saveAsMarkdown.actionsFor(file),
               ...tagEditor.actionsFor(file),
             ]}

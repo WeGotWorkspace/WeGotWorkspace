@@ -46,6 +46,9 @@ import type { Awareness } from "y-protocols/awareness";
 import type * as Y from "yjs";
 import type { EngineMode } from "@/sheets-core/src/engine/host";
 import { SheetGrid, type SelectionStatus } from "@/sheets-core/src/grid/sheet-grid";
+import { EMPTY_SELECTION_STATUS } from "@/sheets-core/src/grid/grid-shared";
+import type { SheetsVersionHistory } from "@/sheets-core/src/version-diff/use-sheets-version-history";
+import { VersionHistoryToggle } from "@/version-history/version-history-toggle";
 import { single, type Selection } from "@/sheets-core/src/grid/selection";
 import type { TouchVariant } from "@/sheets-core/src/grid/touch";
 import {
@@ -160,6 +163,8 @@ export type SheetsWorkspaceProps = {
   importReportPath?: string | null;
   /** The document (its room): a person's filter of each sheet survives a refresh (#2654). */
   filterKey?: string;
+  /** Version history (Epic #2399): the header clock, its panel and the version view. */
+  versionHistory?: SheetsVersionHistory;
 };
 
 const text = (value: unknown): string | undefined =>
@@ -198,6 +203,7 @@ export function SheetsWorkspace({
   readOnly = false,
   importReportPath = null,
   filterKey,
+  versionHistory,
 }: SheetsWorkspaceProps) {
   const { book, values, undo, version } = useSheetsBook(doc, engine);
   const toast = useAppToast();
@@ -213,15 +219,7 @@ export function SheetsWorkspace({
   const activeId = mountIds.includes(active.id) ? active.id : (mountIds[0] ?? "");
   const view = book.view(activeId);
   const [selection, setSelection] = useState<Selection>(() => single({ r: 0, c: 0 }));
-  const [status, setStatus] = useState<SelectionStatus>({
-    count: 0,
-    nums: 0,
-    bools: 0,
-    checked: 0,
-    sum: 0,
-    min: 0,
-    max: 0,
-  });
+  const [status, setStatus] = useState<SelectionStatus>(EMPTY_SELECTION_STATUS);
   // Closed on a phone, as in Docs: there the sidebar is a drawer over the grid.
   const [sidebarOpen, setSidebarOpen] = useState(() => !isSidebarOverlayViewport());
   const [settingsOpenState, setSettingsOpenState] = useState(defaultSettingsOpen);
@@ -254,6 +252,7 @@ export function SheetsWorkspace({
   const [openThreadId, setOpenThreadId] = useState<string | null>(null);
   /** The main area shows the grid, or the definitions page (from the sidebar). */
   const [page, setPage] = useState<"sheet" | "names">("sheet");
+  const settingsShown = settingsOpen && page === "sheet" && !versionHistory?.open;
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const editorRef = useRef<HTMLDivElement>(null);
   const focusBeforeShortcuts = useRef<HTMLElement | null>(null);
@@ -508,8 +507,8 @@ export function SheetsWorkspace({
             <div
               ref={settingsRef}
               className="workspace-app-layout__panel sheets-workspace__settings"
-              data-open={settingsOpen && page === "sheet" ? "true" : "false"}
-              inert={!settingsOpen || page !== "sheet"}
+              data-open={settingsShown ? "true" : "false"}
+              inert={!settingsShown}
             >
               <SheetsRuleNoticeContext.Provider value={showAction}>
                 <SheetsSettingsPanel
@@ -527,6 +526,7 @@ export function SheetsWorkspace({
                 />
               </SheetsRuleNoticeContext.Provider>
             </div>
+            {versionHistory?.panel}
           </>
         }
         mainHeader={
@@ -552,6 +552,7 @@ export function SheetsWorkspace({
             }
             actions={
               <>
+                <VersionHistoryToggle history={versionHistory} />
                 {!isMobile ? (
                   <DropdownMenu
                     align="end"
@@ -612,7 +613,11 @@ export function SheetsWorkspace({
             >
               {notice}
               <NoticeBar label={labels.sizeNoticeRegion} notices={[sizeNotice]} />
-              <div className={cn("sheets-workspace__body", viewSource && "is-source")}>
+              {versionHistory?.view}
+              <div
+                className={cn("sheets-workspace__body", viewSource && "is-source")}
+                inert={Boolean(versionHistory?.view) || undefined}
+              >
                 {viewSource ? (
                   <SheetsSourcePane
                     doc={doc}

@@ -71,7 +71,8 @@
 
 /* Main column: chrome band, the paper with the grid, the stats footer. */
 .sheets-workspace__editor {
-  @apply flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden;
+  /* Relative: a shown version (version history) covers the grid, which stays laid out. */
+  @apply relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden;
   background-color: var(--sheets-surface);
 }
 

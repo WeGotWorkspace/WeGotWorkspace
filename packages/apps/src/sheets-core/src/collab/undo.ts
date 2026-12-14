@@ -2,6 +2,9 @@ import * as Y from "yjs";
 import { VERSION_RESTORE_ORIGIN } from "@/lib/versions/types";
 import { LOCAL, undoScope } from "../model/workbook";
 
+/** The person's manager per open doc: the version history's Undo toast steps it back. */
+const managers = new WeakMap<Y.Doc, Y.UndoManager>();
+
 /**
  * Per-user undo over the whole workbook (spike 5), one step per gesture (spike 6:
  * `captureTimeout: 0`, Yjs' 500 ms merge joined separate edits), with spike 9's guard.
@@ -11,10 +14,18 @@ import { LOCAL, undoScope } from "../model/workbook";
  * browser, so it is one undo step for that person and never on anyone else's stack.
  */
 export function createSheetUndoManager(doc: Y.Doc): Y.UndoManager {
-  return new Y.UndoManager(undoScope(doc), {
+  const manager = new Y.UndoManager(undoScope(doc), {
     trackedOrigins: new Set([LOCAL, VERSION_RESTORE_ORIGIN]),
     captureTimeout: 0,
   });
+  managers.set(doc, manager);
+  return manager;
+}
+
+/** Undoes the latest step of the open spreadsheet (a version restore's Undo toast). */
+export function undoSheetStep(doc: Y.Doc): void {
+  const manager = managers.get(doc);
+  if (manager) guardedUndo(doc, manager);
 }
 
 /** Every `Y.Array` in the layout is an order (rows, columns, sheets). */

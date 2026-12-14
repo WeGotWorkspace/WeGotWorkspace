@@ -1,0 +1,86 @@
+import { useId, useMemo, useState } from "react";
+import * as Y from "yjs";
+import { versionHistoryLabels as L } from "@/version-history/version-history-labels";
+import { MAX_VIEW_DIFF_CHARS } from "@/version-history/version-view-bodies";
+import { SegmentedControl } from "@/segmented-control/src/segmented-control";
+import { SheetGrid } from "@/sheets-core/src/grid/sheet-grid";
+import { textToDoc } from "@/sheets-core/src/model/file";
+import { useSheetsBook } from "@/sheets-core/src/use-sheets-book";
+import {
+  diffSpreadsheetVersions,
+  sheetChanged,
+  sheetVersionDiffCss,
+} from "@/sheets-core/src/version-diff/sheets-version-diff";
+import "./sheets-version-body.css";
+
+type Props = { newer: string; older: string | null; plainCsv?: boolean };
+
+/**
+ * A spreadsheet version (version history): the newer side as a read-only grid, its changed
+ * cells and added rows green, a summary ("3 cells changed · 1 row removed") and a dot on the
+ * sheets that changed. The grid is the editor's own `SheetGrid` on a scratch doc.
+ */
+export function SheetsVersionBody({ newer, older, plainCsv = false }: Props) {
+  const doc = useMemo(() => {
+    const scratch = new Y.Doc();
+    textToDoc(newer, scratch, {}, { plainCsv });
+    return scratch;
+  }, [newer, plainCsv]);
+  const { book, values, undo } = useSheetsBook(doc);
+  const diff = useMemo(
+    () =>
+      older === null || newer.length + older.length > MAX_VIEW_DIFF_CHARS
+        ? null
+        : diffSpreadsheetVersions(newer, older, plainCsv),
+    [newer, older, plainCsv],
+  );
+  const sheetIds = book.sheetIds();
+  const [picked, setPicked] = useState<string | null>(null);
+  const sheetId = picked && sheetIds.includes(picked) ? picked : (sheetIds[0] ?? "");
+  const refOf = (id: string) => book.view(id)?.ref ?? id;
+  const scope = `version-sheet-${useId().replace(/:/g, "")}`;
+  const summary = diff
+    ? [
+        diff.cells > 0 ? L.cellsChanged(diff.cells) : null,
+        diff.rowsAdded > 0 ? L.rowsAdded(diff.rowsAdded) : null,
+        diff.rowsRemoved > 0 ? L.rowsRemoved(diff.rowsRemoved) : null,
+      ].filter(Boolean)
+    : [];
+
+  return (
+    <div className={`sheets-version-body ${scope}`}>
+      <div className="sheets-version-body__bar">
+        {sheetIds.length > 1 ? (
+          <SegmentedControl
+            size="sm"
+            value={sheetId}
+            onChange={setPicked}
+            options={sheetIds.map((id) => ({
+              value: id,
+              label: book.view(id)?.name ?? id,
+              showLabel: true,
+              icon: sheetChanged(diff?.sheets.get(refOf(id))) ? (
+                <span className="sheets-version-body__dot" aria-label={L.sheetChanged} />
+              ) : undefined,
+            }))}
+          />
+        ) : null}
+        {summary.length > 0 ? (
+          <span className="sheets-version-body__summary">{summary.join(" · ")}</span>
+        ) : null}
+      </div>
+      <style>{sheetVersionDiffCss(diff?.sheets.get(refOf(sheetId)), `.${scope}`)}</style>
+      {sheetId ? (
+        <SheetGrid
+          key={sheetId}
+          book={book}
+          sheetId={sheetId}
+          values={values}
+          undo={undo}
+          readOnly
+          showStatus={false}
+        />
+      ) : null}
+    </div>
+  );
+}

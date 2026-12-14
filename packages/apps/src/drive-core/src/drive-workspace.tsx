@@ -16,6 +16,7 @@ import { useSyncRetryNotice } from "@/notice-bar/src/use-sync-retry-notice";
 import { AppSidebar } from "@/app-sidebar/src/app-sidebar";
 import { SidebarSection } from "@/sidebar-section/src/sidebar-section";
 import { DriveSidebarTags } from "@/drive-core/src/drive-sidebar-tags";
+import { useListVersionHistory } from "@/version-history/use-list-version-history";
 import { WorkspaceAppLayout } from "@/workspace-shell/src/workspace-app-layout";
 import {
   workspaceUserFooterDetailLine,
@@ -181,23 +182,6 @@ export function DriveWorkspace({
   const saveAsMarkdownActionsFor =
     controller.structureEnabled && controller.uploadEnabled ? saveAsMarkdown?.actionsFor : null;
   const tagActionsFor = controller.tags.actionsFor;
-  const fileExtraActions = useCallback(
-    (file: DriveFile) =>
-      file.upload
-        ? uploadPlaceholderActions(file)
-        : [
-            ...(offlineEnabled ? extraFileActions(file) : []),
-            ...(saveAsMarkdownActionsFor?.(file) ?? []),
-            ...tagActionsFor(file),
-          ],
-    [
-      extraFileActions,
-      offlineEnabled,
-      saveAsMarkdownActionsFor,
-      tagActionsFor,
-      uploadPlaceholderActions,
-    ],
-  );
 
   const handleMakeOfflineAvailable = useCallback(
     (file: DriveFile) => {
@@ -221,6 +205,30 @@ export function DriveWorkspace({
       controller.openFile(file);
     },
     [canOpenOffline, controller, show, showError],
+  );
+  const listHistory = useListVersionHistory({
+    openFile: guardedOpenFile,
+    dialogSurfaceClassName: "drive-dialog-surface",
+  });
+  const historyActionsFor = listHistory.actionsFor;
+  const fileExtraActions = useCallback(
+    (file: DriveFile) =>
+      file.upload
+        ? uploadPlaceholderActions(file)
+        : [
+            ...historyActionsFor(file),
+            ...(offlineEnabled ? extraFileActions(file) : []),
+            ...(saveAsMarkdownActionsFor?.(file) ?? []),
+            ...tagActionsFor(file),
+          ],
+    [
+      extraFileActions,
+      historyActionsFor,
+      offlineEnabled,
+      saveAsMarkdownActionsFor,
+      tagActionsFor,
+      uploadPlaceholderActions,
+    ],
   );
 
   const [outboxNoticeKey, setOutboxNoticeKey] = useState(0);
@@ -479,7 +487,8 @@ export function DriveWorkspace({
               />
             }
             panel={
-              useDetailDrawer ? undefined : (
+              listHistory.panel ??
+              (useDetailDrawer ? undefined : (
                 <div
                   className="workspace-app-layout__panel drive-workspace__detail-panel"
                   data-open={detailPanelOpen ? "true" : "false"}
@@ -488,7 +497,7 @@ export function DriveWorkspace({
                 >
                   {detailPanel}
                 </div>
-              )
+              ))
             }
           />
           {useDetailDrawer ? (
