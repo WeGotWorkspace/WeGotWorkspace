@@ -111,7 +111,8 @@ export function useGridLayoutPart1(
     !!a && a.r1 === b.r1 && a.r2 === b.r2 && a.c1 === b.c1 && a.c2 === b.c2;
   const fillMode = sameRange(fillFor, hRange) && sel.ranges.length === 1;
   const showCallout = sameRange(callout, hRange) && sel.ranges.length === 1;
-  const needExact = !!edit || !!menu || showCallout;
+  // Peer name tags flip on the live scroll position, so a peer needs it exact too.
+  const needExact = !!edit || !!menu || showCallout || g.peers.length > 0;
   exactScroll.current = needExact;
   useLayoutEffect(() => {
     if (needExact) readScroll.current();
@@ -202,7 +203,9 @@ export function useGridLayoutPart2(
     edit,
     fillMode,
     fillPreview,
+    frozen,
     frozenCols,
+    frozenH,
     geo,
     highlights,
     lefts,
@@ -293,7 +296,7 @@ export function useGridLayoutPart2(
           >
             <span
               className={
-                rowTopInView(p.active.r) < HEAD + PEER_LABEL_H
+                rowTopInView(p.active.r) < HEAD + (p.active.r < frozen ? 0 : frozenH) + PEER_LABEL_H
                   ? "sx-o-peer-label sx-o-peer-label--below"
                   : "sx-o-peer-label"
               }

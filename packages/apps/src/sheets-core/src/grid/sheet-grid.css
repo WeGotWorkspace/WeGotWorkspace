@@ -427,7 +427,9 @@
 
 .sx-overlay--frozen-cols {
   position: sticky;
-  overflow: hidden;
+  /* Clip sideways only: a co-editor's name tag may hang above or below the strip. */
+  overflow-x: clip;
+  overflow-y: visible;
 }
 
 .sx-cell {
