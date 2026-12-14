@@ -281,7 +281,7 @@ export function DriveWorkspace({
   );
   const selectedProjectIds = useSelectedProjectIds();
   const { primarySidebarItems, groupSidebarItems, projectSidebarItems } = useDriveSidebarModel({
-    projects: controller.sharedOnly ? [] : projects,
+    projects: controller.sharedOnly && !controller.projectCollaborator ? [] : projects,
     sharedOnly: controller.sharedOnly,
     selectedProjectIds,
     labels: controller.labels,

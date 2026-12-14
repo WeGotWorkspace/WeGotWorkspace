@@ -1,8 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAppToast } from "@/hooks/use-app-toast";
+import { projectsWithFolder } from "@/drive-core/src/drive-project-folder";
+import { driveProjectFolderUiPath } from "@/drive-core/src/use-drive-project-scope";
+import { useProjectCollaborator } from "@/lib/projects/use-project-collaborator";
+import { useProjects } from "@/lib/projects/projects-store";
 import {
   buildDriveShellBreadcrumbs,
   useDriveSharedOnly,
+  type DriveProjectFolder,
 } from "@/drive-core/src/use-drive-shared-only";
 import { useDriveStarred } from "@/drive-core/src/use-drive-starred";
 import {
@@ -107,6 +112,19 @@ export function useDriveShell({
 
   const folderViewPath = view.type === "folder" ? view.path : null;
   const shared = useDriveSharedOnly(operations, shareOperations, currentUsername, view);
+  const { projects } = useProjects();
+  const { collaborator: projectCollaborator } = useProjectCollaborator();
+  // A Project collaborator opens the Project folders they work in, next to Shared with me.
+  const projectFolders = useMemo<DriveProjectFolder[]>(
+    () =>
+      projectCollaborator
+        ? projectsWithFolder(projects).flatMap((project) => {
+            const path = driveProjectFolderUiPath(project);
+            return path ? [{ path, label: project.name }] : [];
+          })
+        : [],
+    [projectCollaborator, projects],
+  );
   const noStars = (data.user.role as string) === "guest";
   const stars = useDriveStarred(operations, noStars, currentUsername, showError);
 
@@ -278,8 +296,8 @@ export function useDriveShell({
   const viewState: DriveViewState = searchText ? searchState : ownState;
 
   const breadcrumbs = useMemo(
-    () => buildDriveShellBreadcrumbs(view, folderPickerRootLabels, shared.roots),
-    [folderPickerRootLabels, shared.roots, view],
+    () => buildDriveShellBreadcrumbs(view, folderPickerRootLabels, shared.roots, projectFolders),
+    [folderPickerRootLabels, projectFolders, shared.roots, view],
   );
 
   const viewLabel = breadcrumbs[breadcrumbs.length - 1].label;
@@ -325,6 +343,8 @@ export function useDriveShell({
     retryFolder: shared.active ? shared.retry : serverFolder.retry,
     sharedOnly: shared.only,
     sharedRoots: shared.roots ?? [],
+    projectCollaborator,
+    projectFolders,
     inTrashView,
     isUnderTrash,
     listLoading,

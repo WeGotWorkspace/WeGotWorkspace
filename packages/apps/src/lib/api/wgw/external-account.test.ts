@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { externalAccountMayOpen, isCollaboratorOnlyPath } from "@/lib/api/wgw/external-account";
+import {
+  externalAccountMayOpen,
+  isCollaboratorOnlyPath,
+  keepsNoOfflineCopy,
+  rememberAccountOrigin,
+  rememberProjectCollaborator,
+} from "@/lib/api/wgw/external-account";
 
 describe("pages someone from outside may open (Epic #2840)", () => {
   it("opens Drive, Docs, Sheets and Meet, and nothing else", () => {
@@ -50,5 +56,27 @@ describe("pages a Project collaborator may open (#2841 chunk G)", () => {
     expect(isCollaboratorOnlyPath("/settings")).toBe(true);
     expect(isCollaboratorOnlyPath("/drive")).toBe(false);
     expect(isCollaboratorOnlyPath("/contacts")).toBe(false);
+  });
+});
+
+describe("the offline copy of someone from outside", () => {
+  it("is kept only for a guest who works on a Project (#2841)", () => {
+    localStorage.clear();
+    rememberAccountOrigin("local");
+    expect(keepsNoOfflineCopy()).toBe(false);
+
+    rememberAccountOrigin("guest");
+    expect(keepsNoOfflineCopy()).toBe(true);
+
+    rememberProjectCollaborator(true);
+    expect(keepsNoOfflineCopy()).toBe(false);
+
+    // A cached /me from before the field existed changes nothing.
+    rememberProjectCollaborator(undefined);
+    expect(keepsNoOfflineCopy()).toBe(false);
+
+    rememberProjectCollaborator(false);
+    expect(keepsNoOfflineCopy()).toBe(true);
+    localStorage.clear();
   });
 });

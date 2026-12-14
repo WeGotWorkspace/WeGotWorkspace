@@ -1,4 +1,4 @@
-import { forgetAccountOrigin, isExternalAccount } from "@/lib/api/wgw/external-account";
+import { forgetAccountOrigin, keepsNoOfflineCopy } from "@/lib/api/wgw/external-account";
 import { appendLogoutStepFailure, appendSessionCleared } from "@/lib/api/wgw/session-debug";
 import { readBrowserOnline } from "@/lib/offline/core/browser-online";
 import { isCrossTabLockTimeout, withCrossTabLock } from "@/lib/offline/core/cross-tab-lock";
@@ -515,7 +515,7 @@ export function onSessionCleared(
   username: string | null,
 ): void {
   appendSessionCleared(reason, readBrowserOnline(), hadRefreshExpiry);
-  if (reason !== "user_initiated" && username && isExternalAccount()) {
+  if (reason !== "user_initiated" && username && keepsNoOfflineCopy()) {
     void runLogoutStep(() => wipeOfflineAccountDataFor(username), "external-account-wipe");
   }
   forgetAccountOrigin();

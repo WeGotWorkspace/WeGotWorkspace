@@ -11,6 +11,9 @@
  */
 export const ACCOUNT_ORIGIN_KEY = "wgw.api.account_origin";
 
+/** `1` when the guest works on a Project (`projectCollaborator` in `GET /me`): that one keeps an offline copy. */
+export const PROJECT_COLLABORATOR_KEY = "wgw.api.project_collaborator";
+
 const ACCESS_TOKEN_KEY = "wgw.api.access_token";
 
 /** Set once `GET /me` has answered, or failed, in this page load. */
@@ -34,7 +37,20 @@ export function rememberAccountOrigin(origin: unknown): void {
   }
 }
 
+/** Stores whether the account works on a Project, from `GET /me`. */
+export function rememberProjectCollaborator(flag: unknown): void {
+  // A cached `/me` from before the field existed says nothing: keep what is stored.
+  if (typeof window === "undefined" || flag === undefined) return;
+  try {
+    if (flag === true) window.localStorage.setItem(PROJECT_COLLABORATOR_KEY, "1");
+    else window.localStorage.removeItem(PROJECT_COLLABORATOR_KEY);
+  } catch {
+    // Blocked storage: the account keeps no offline copy.
+  }
+}
+
 export function forgetAccountOrigin(): void {
+  rememberProjectCollaborator(false);
   rememberAccountOrigin(null);
   originSettled = false;
 }
@@ -73,6 +89,19 @@ export function isExternalAccount(): boolean {
 }
 
 /**
+ * Whether nothing of this account may be kept on the device: someone from outside with only
+ * file shares. A guest who works on a Project (#2841) keeps an offline copy like a member.
+ */
+export function keepsNoOfflineCopy(): boolean {
+  if (!isExternalAccount()) return false;
+  try {
+    return window.localStorage.getItem(PROJECT_COLLABORATOR_KEY) !== "1";
+  } catch {
+    return true;
+  }
+}
+
+/**
  * Wraps a `GET /me` load: an answer stores the origin, and a failure settles it as unknown, so
  * a missing origin then means a local account (an offline member keeps their copy).
  */
@@ -81,8 +110,10 @@ export async function settleAccountOrigin<
 >(read: Promise<T>): Promise<T> {
   try {
     const answer = await read;
-    if (answer.ok) rememberAccountOrigin(answer.json?.origin);
-    else noteAccountOriginLookupFailed();
+    if (answer.ok) {
+      rememberAccountOrigin(answer.json?.origin);
+      rememberProjectCollaborator(answer.json?.projectCollaborator);
+    } else noteAccountOriginLookupFailed();
     return answer;
   } catch (error) {
     noteAccountOriginLookupFailed();
