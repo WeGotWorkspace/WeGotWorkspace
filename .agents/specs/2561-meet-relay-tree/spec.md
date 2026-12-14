@@ -50,7 +50,7 @@ In the spike at 10 people (camera, one pinned speaker):
   - it sends no relay frames;
   - it ignores relay frames from others.
 - A local `localStorage` override exists only in development builds, for e2e tests. It does **not** turn the tree on: only the admin switch does, so the e2e can prove that the switch alone keeps the tree off. It:
-  - makes the browser eligible as a relay whatever its cores, pointer and user agent (CI runners have 4 vCPUs);
+  - makes the browser eligible as a relay whatever its cores and pointer (CI runners have 4 vCPUs). A mobile user agent still never relays (#2816), so an e2e can play a phone;
   - injects an outgoing budget that fits R = 2.
 
   Production keeps the 8-core rule and the missing-budget rule below.
@@ -66,9 +66,16 @@ In the spike at 10 people (camera, one pinned speaker):
 
 A person can be a relay for one sender and a child or direct viewer for another. One person relays for at most one sender at a time. This is enforced by the relay:
 
-- **Once it accepts a non-empty `relay-plan` from sender S,** it sends `relay-cap {ok: false}` to every other peer, and `{ok: true}` only to S (still subject to the other cap rules). It drops a `relay-plan` from anyone else.
+- **Once it accepts a non-empty `relay-plan` from sender S,** it sends `relay-cap {ok: false}` to every other peer, and `{ok: true}` only to S (still subject to the other cap rules). It drops a `relay-plan` from anyone else, except a sender of higher relay priority (below).
 - **When two plans arrive before that cap update,** it keeps the first and drops the rest. The other sender's children fall back through the start timeout.
 - **An empty plan from S** restores `{ok: true}` to every peer it qualifies for. `relay-cap` triggers a re-plan, so other senders pick it up again.
+
+**Relay priority (#2816).** Every sender announces `relay-prio {p}` (0–3) to every remote: 2 for the current speaker or a featured (pinned) sender, plus 1 for a sender that cannot fan out (a phone or coarse pointer, a budget below direct video to every viewer, a CPU-limited encoder). A priority goes up at once and down only after 5 s. Shared logic: `src/lib/rtc/session/relay-priority.ts`.
+
+- A relay that serves S also sends `{ok: true}` to a sender T of strictly higher priority, once it has served S for 5 s. Equal priorities never take a relay from each other.
+- A plan from such a T is taken, break before make: the relay ends S's plan first (its slots are emptied, S hears `{ok: false}` and moves those children direct or to its other relay), then starts T's.
+- A child that was in S's plan gets nothing on its RTP slot until S's empty plan arrives, at most 2 s: one slot carries one track per link, and the child shows it as the sender it last heard `relay-via` from.
+- A phone or coarse-pointer device never relays.
 
 ## Rules (decided, from the spike)
 
@@ -134,6 +141,7 @@ Each frame has a raw size limit, checked before `JSON.parse`.
 | `relay-ok`     | child → sender                                          | `{relay: <peerId>}`                                          | 128 B |
 | `relay-direct` | child → sender **and** child → its relay                | `{why: "stall" \| "link" \| "start", sender: <peerId>}`      | 128 B |
 | `relay-health` | relay → sender, every 2 s while relaying                | `{lim: "none" \| "cpu" \| "bandwidth" \| "other", enc}`      | 96 B  |
+| `relay-prio`   | sender → everyone, on channel open and on change        | `{p: 0..3}` (#2816)                                          | 64 B  |
 
 Notes:
 

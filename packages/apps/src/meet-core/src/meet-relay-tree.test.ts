@@ -5,6 +5,7 @@ import type { MeetRelayFrame } from "@/lib/rtc/session/meet-relay-frames";
 import { FRAMES_TUNING } from "@/lib/rtc/frames/frames-tuning";
 import { RELAY_PRIORITY_TUNING } from "@/lib/rtc/session/relay-priority";
 import { MEET_RELAY_FRAMES_TAIL_MS } from "@/meet-core/src/meet-relay-child";
+import { MEET_RELAY_HANDOVER_MS } from "@/meet-core/src/meet-relay-forward";
 import type { MeetFramesCarrier } from "@/meet-core/src/meet-relay-frames-carrier";
 import { MEET_RELAY_TUNING } from "@/meet-core/src/meet-relay-plan";
 import type { MeetRelayStats } from "@/meet-core/src/meet-relay-stats";
@@ -710,6 +711,52 @@ describe("MeetRelayTree relay priority (#2816)", () => {
     await fake.frame("s", { t: "relay-plan", kids: { c1: SHOWN }, up: 1_500_000 });
     await fake.frame("s", { t: "relay-plan", kids: {}, up: 1_500_000 });
     expect(fake.tree.state().relayingFor).toBe("t");
+  });
+
+  it("a child in both plans gets the new sender only once the old one let go (RTP)", async () => {
+    const fake = setup(["s", "t", "c1"]);
+    await fake.frame("s", { t: "relay-plan", kids: { c1: SHOWN }, up: 1_500_000 });
+    const slot = fake.links.get("c1")?.slot.sender;
+    const sCamera = fake.links.get("s")?.camera.receiver.track;
+    const tCamera = fake.links.get("t")?.camera.receiver.track;
+    await vi.waitFor(() => expect(slot?.track).toBe(sCamera));
+    // The slot's null swap stays in flight until released.
+    let release = () => {};
+    const original = slot!.replaceTrack.getMockImplementation()!;
+    slot!.replaceTrack.mockImplementation(async (track) => {
+      if (track === null) await new Promise<void>((resolve) => (release = resolve));
+      await original(track);
+    });
+    fake.advance(RELAY_PRIORITY_TUNING.yieldHoldMs);
+    await fake.frame("t", { t: "relay-prio", p: 2 });
+    await fake.frame("t", { t: "relay-plan", kids: { c1: SHOWN }, up: 1_500_000 });
+    expect(fake.tree.state().relayingFor).toBe("t");
+    // S has not moved C1 off this relay yet: C1 may still show the slot as S.
+    await fake.tick();
+    expect(slot?.replaceTrack).not.toHaveBeenCalledWith(tCamera);
+    // S lets go; the empty plan ends the handover, but the null swap is still in flight.
+    await fake.frame("s", { t: "relay-plan", kids: {}, up: 1_500_000 });
+    expect(fake.tree.state().relayingFor).toBe("t");
+    expect(slot?.replaceTrack).not.toHaveBeenCalledWith(tCamera);
+    release();
+    await vi.waitFor(() => expect(slot?.track).toBe(tCamera));
+    const calls = slot!.replaceTrack.mock.calls.map(([track]) => track);
+    expect(calls.lastIndexOf(null)).toBeLessThan(calls.indexOf(tCamera as MediaStreamTrack));
+  });
+
+  it("ends the handover after its timeout when the old sender never lets go", async () => {
+    const fake = setup(["s", "t", "c1"]);
+    await fake.frame("s", { t: "relay-plan", kids: { c1: SHOWN }, up: 1_500_000 });
+    const slot = fake.links.get("c1")?.slot.sender;
+    await vi.waitFor(() => expect(slot?.track).not.toBeNull());
+    fake.advance(RELAY_PRIORITY_TUNING.yieldHoldMs);
+    await fake.frame("t", { t: "relay-prio", p: 2 });
+    await fake.frame("t", { t: "relay-plan", kids: { c1: SHOWN }, up: 1_500_000 });
+    await fake.tick();
+    expect(slot?.track).toBeNull();
+    fake.advance(MEET_RELAY_HANDOVER_MS);
+    await fake.tick();
+    await vi.waitFor(() => expect(slot?.track).toBe(fake.links.get("t")?.camera.receiver.track));
   });
 
   it("keeps the new sender for the yield hold, so a third cannot pull it away at once", async () => {
