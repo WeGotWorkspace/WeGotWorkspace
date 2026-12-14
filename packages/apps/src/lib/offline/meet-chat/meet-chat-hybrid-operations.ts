@@ -673,6 +673,12 @@ export async function fetchMeetChatHybridBootstrap(): Promise<MeetAppBootstrap> 
   });
 }
 
+/** Re-reads who the caller may message and stores it, so a closed Project DM leaves the rail. */
+export async function refreshMeetChatDirectoryCache(username: string): Promise<void> {
+  const result = await fetchMeetChatDirectory();
+  await writeMeetChatDirectoryToCache(username, result.directory, result.groups);
+}
+
 export async function loadMeetChatBootstrapHybrid(): Promise<MeetAppBootstrap> {
   if (!readBrowserOnline()) {
     const username = readOfflineMeetChatUsername();

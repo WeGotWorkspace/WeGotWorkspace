@@ -92,7 +92,15 @@ test("a member and a collaborator message each other, and the DM closes on remov
       id: ulid(),
       body: "still there?",
     });
-    expect([401, 403, 404]).toContain(sent.status);
+    expect(sent.status).toBe(404);
+
+    // Without a reload, neither rail lists the other person any more.
+    await expect(c.locator(`a[href*="/meet/dms/${encodeURIComponent(mate)}"]`)).toHaveCount(0, {
+      timeout: 60_000,
+    });
+    await expect(b.locator(`a[href*="/meet/dms/${encodeURIComponent(guest)}"]`)).toHaveCount(0, {
+      timeout: 60_000,
+    });
   } finally {
     await mateContext.close();
     await guestContext.close();

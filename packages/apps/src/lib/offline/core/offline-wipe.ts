@@ -9,6 +9,7 @@ import { isCrossTabLockTimeout, withCrossTabLock } from "@/lib/offline/core/cros
 import { forgetPushScopes } from "@/lib/notifications/push-scope";
 import { PUSH_SUBSCRIBE_LOCK } from "@/lib/api/wgw/push-subscribe-lock";
 import { PENDING_SERVER_SAVE_KEY } from "@/lib/collab/pending-server-save-key";
+import { PROJECTS_CACHE_KEY } from "@/lib/projects/projects-store";
 import { PROJECT_FILTER_STORAGE_KEY } from "@/lib/projects/project-filter";
 import { ERROR_DIAGNOSTICS_DB_NAME } from "@/lib/diagnostics/error-diagnostics-store";
 
@@ -519,10 +520,18 @@ export function onSessionCleared(
   username: string | null,
 ): void {
   appendSessionCleared(reason, readBrowserOnline(), hadRefreshExpiry);
-  if (reason !== "user_initiated" && username && isExternalAccount()) {
+  // A collaborator's copy outlives a local expiry (`refresh_expired`, `retry_cap_exceeded`): the
+  // grant may be live and the outbox still unsynced. Only a server rejection wipes it.
+  if (
+    reason !== "user_initiated" &&
+    username &&
+    isExternalAccount() &&
+    (keepsNoOfflineCopy() || reason === "401_online")
+  ) {
     void runLogoutStep(() => wipeOfflineAccountDataFor(username), "external-account-wipe");
   }
-  forgetAccountOrigin();
+  // Keep the collaborator flag unless the user signed out: the next `/me` still sees "1" → false.
+  forgetAccountOrigin(reason !== "user_initiated");
 }
 
 /**
@@ -557,6 +566,18 @@ export async function wipeOfflineAccountDataFor(username: string): Promise<void>
     for (const key of offlineStorageKeys()) {
       if (window.localStorage.getItem(key) === owner) window.localStorage.removeItem(key);
     }
+    removeProjectsCacheOf(owner);
   }
   if (failure) throw failure;
+}
+
+function removeProjectsCacheOf(owner: string): void {
+  try {
+    const raw = window.localStorage.getItem(PROJECTS_CACHE_KEY);
+    if (!raw) return;
+    const cached = JSON.parse(raw) as { username?: unknown };
+    if (cached.username === owner) window.localStorage.removeItem(PROJECTS_CACHE_KEY);
+  } catch {
+    // Unreadable cache: nothing of it can be attributed to the owner.
+  }
 }

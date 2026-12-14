@@ -5,6 +5,7 @@ import { wgwLiveApiEnabled } from "@/lib/api/wgw/http";
 import { useHybridBootstrap } from "@/lib/live/use-hybrid-bootstrap";
 import {
   getMeetChatSyncRunner,
+  refreshMeetChatDirectoryCache,
   meetChatBootstrapFromCached,
 } from "@/lib/offline/meet-chat/meet-chat-hybrid-operations";
 import { syncMeetChatInboundFromRest } from "@/lib/offline/meet-chat/meet-chat-inbound-sync";
@@ -224,6 +225,12 @@ export function useMeetChatAPI(source?: MeetChatApiSource) {
     enabled: online && phase === "ready",
     patchFromCache,
     onPush: nudgeHistoryCatchUp,
+    onChannelDestroyed: async () => {
+      // The Project DM rail is the directory: re-read it so a removed person leaves it.
+      if (!offlineUsername || !wgwLiveApiEnabled() || keepsNoOfflineCopy()) return;
+      await refreshMeetChatDirectoryCache(offlineUsername);
+      await patchFromCache();
+    },
   });
 
   useMeetChatExternalInbound({

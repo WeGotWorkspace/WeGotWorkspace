@@ -69,8 +69,8 @@ function isProjectCollaboratorStored(): boolean {
   }
 }
 
-export function forgetAccountOrigin(): void {
-  storeProjectCollaborator(false);
+export function forgetAccountOrigin(keepCollaboratorFlag = false): void {
+  if (!keepCollaboratorFlag) storeProjectCollaborator(false);
   rememberAccountOrigin(null);
   originSettled = false;
 }

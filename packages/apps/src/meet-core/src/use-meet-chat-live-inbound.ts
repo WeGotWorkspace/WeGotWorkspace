@@ -43,6 +43,8 @@ type UseMeetChatLiveInboundArgs = {
   patchFromCache: () => Promise<void>;
   /** Every chat push (the doorbell rang), after its `/changes` round. */
   onPush?: () => void;
+  /** A channel was destroyed (a Project DM closes this way): who may be messaged can have changed. */
+  onChannelDestroyed?: () => Promise<void>;
 };
 
 /**
@@ -60,9 +62,12 @@ export function useMeetChatLiveInbound({
   enabled,
   patchFromCache,
   onPush,
+  onChannelDestroyed,
 }: UseMeetChatLiveInboundArgs): void {
   const [adapter, setAdapter] = useState<JmapChatAdapter | null>(null);
   const latestPatch = useRef(patchFromCache);
+  const latestDestroyed = useRef(onChannelDestroyed);
+  latestDestroyed.current = onChannelDestroyed;
   useEffect(() => {
     latestPatch.current = patchFromCache;
   }, [patchFromCache]);
@@ -99,7 +104,11 @@ export function useMeetChatLiveInbound({
           })(),
         ),
       onRemoteChannelDestroyed: (channelId) =>
-        ingested(ingestRemoteChatChannelDestroyed(username, channelId)),
+        ingested(
+          ingestRemoteChatChannelDestroyed(username, channelId).then(() =>
+            latestDestroyed.current?.().catch(() => undefined),
+          ),
+        ),
       onRefetchAll: ({ channels, messages }) =>
         ingested(
           reconcileMeetChatSnapshot(
