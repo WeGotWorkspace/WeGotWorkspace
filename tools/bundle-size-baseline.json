@@ -20,9 +20,9 @@
     "reason": "Seeded from the CI build of #2781 (2026-12-11)."
   },
   "route:docs": {
-    "gzip": 451103,
-    "brotli": 386204,
-    "reason": "Seeded from the CI build of #2781 (2026-12-11)."
+    "gzip": 455792,
+    "brotli": 390131,
+    "reason": "Rendering docs comments through the shared markdown view pulls in markdown-it (+4.7 KiB gzip, #2813, 2026-12-14)."
   },
   "route:drive": {
     "gzip": 122468,
