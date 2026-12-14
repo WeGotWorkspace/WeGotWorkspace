@@ -266,3 +266,85 @@ describe("in-memory inbound merge for an external account", () => {
     expect(await indexedDbNames()).toEqual(before);
   });
 });
+
+describe("the guest's own writes kept in memory", () => {
+  const row = (id: string, body: string, extra: Record<string, unknown> = {}) => ({
+    id,
+    channelId: "chat-launch",
+    authorId: username,
+    authorName: "Anna",
+    body,
+    createdAt: 1,
+    reactions: [],
+    mentions: [],
+    previews: [],
+    ...extra,
+  });
+  const wire = (id: string, body: string, extra: Record<string, unknown> = {}) =>
+    ({
+      id,
+      channelId: "chat-launch",
+      authorId: username,
+      authorName: "Anna",
+      body,
+      createdAt: "2026-01-01T10:00:00Z",
+      reactions: [],
+      mentions: [],
+      ...extra,
+    }) as never;
+
+  afterEach(() => {
+    forgetAccountOrigin();
+  });
+
+  it("survive a later member message, bump the reply count and tombstone a delete", async () => {
+    rememberAccountOrigin("guest");
+    const before = await indexedDbNames();
+    const { createExternalMeetChatOperations } =
+      await import("@/lib/offline/meet-chat/meet-chat-hybrid-operations");
+    const { withOwnWritesInMemory, mergeRemoteMessage } =
+      await import("@/meet-core/src/use-meet-chat-external-inbound");
+    let state: MeetAppBootstrap | null = {
+      session,
+      data: {
+        defaultDisplayName: "Anna",
+        rtc: DEFAULT_RTC_SETTINGS,
+        channels: [],
+        messages: [row("root-1", "kick-off", { replyCount: 0 })] as never,
+      },
+    };
+    const patch = (update: (prev: MeetAppBootstrap | null) => MeetAppBootstrap | null) => {
+      state = update(state);
+    };
+    const operations = withOwnWritesInMemory(
+      createExternalMeetChatOperations({ displayName: "Anna" } as never),
+      patch,
+    )!;
+
+    vi.mocked(sendChatMessage).mockResolvedValueOnce(wire("m1", "see you there"));
+    await operations.sendMessage!("chat-launch", "see you there");
+    vi.mocked(sendChatMessage).mockResolvedValueOnce(
+      wire("m2", "thread note", { parentId: "root-1" }),
+    );
+    await operations.sendMessage!("chat-launch", "thread note", { parentId: "root-1" });
+    vi.mocked(patchChatMessage).mockResolvedValueOnce(wire("m1", "see you at ten"));
+    await operations.editMessage!("m1", "see you at ten");
+
+    // A member's message merges in: the guest's rows stay.
+    state = mergeRemoteMessage(state, {
+      ...(wire("m3", "agenda") as object),
+      authorId: "lead",
+    } as never);
+    const rows = state!.data.messages!;
+    expect(rows.map((message) => message.id)).toEqual(["root-1", "m1", "m2", "m3"]);
+    expect(rows.find((message) => message.id === "m1")?.body).toBe("see you at ten");
+    expect(rows.find((message) => message.id === "root-1")?.replyCount).toBe(1);
+
+    vi.mocked(deleteChatMessage).mockResolvedValueOnce(undefined);
+    await operations.deleteMessage!("m1");
+    const tombstone = state!.data.messages!.find((message) => message.id === "m1");
+    expect(tombstone?.body).toBe("");
+    expect(tombstone?.deletedAt).toBeTypeOf("number");
+    expect(await indexedDbNames()).toEqual(before);
+  });
+});

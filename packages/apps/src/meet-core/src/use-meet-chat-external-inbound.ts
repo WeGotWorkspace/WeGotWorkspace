@@ -6,7 +6,7 @@ import { LIVE_ADAPTER_SOURCES } from "@/lib/live/sources";
 import { useLivePull } from "@/lib/live/use-live-pull";
 import { usePushBackupPoll } from "@/lib/live/use-push-backup-poll";
 import { JmapChatAdapter, type JmapChatChannel, type JmapChatMessage } from "@/lib/jmap-client";
-import type { MeetAppBootstrap } from "@/lib/models/meet-types";
+import type { ChatMessage, MeetAppBootstrap, MeetChatOperations } from "@/lib/models/meet-types";
 import { upsertMeetChatMessage } from "@/meet-core/src/meet-chat-thread";
 
 type PatchBootstrap = (update: (prev: MeetAppBootstrap | null) => MeetAppBootstrap | null) => void;
@@ -31,6 +31,86 @@ export function mergeRemoteMessage(
   return withData(prev, (data) => ({
     messages: upsertMeetChatMessage(data.messages ?? [], toMessage(message)),
   }));
+}
+
+/** The guest's own write, already converted: added or replaced by id. Memory only. */
+export function applyOwnMessage(
+  prev: MeetAppBootstrap | null,
+  saved: ChatMessage,
+): MeetAppBootstrap | null {
+  return withData(prev, (data) => {
+    const rows = data.messages ?? [];
+    const before = rows.find((row) => row.id === saved.id);
+    const next = {
+      ...saved,
+      replyCount: saved.replyCount ?? before?.replyCount,
+    };
+    const messages = upsertMeetChatMessage(rows, next);
+    return {
+      messages:
+        before || !saved.parentId
+          ? messages
+          : messages.map((row) =>
+              row.id === saved.parentId ? { ...row, replyCount: (row.replyCount ?? 0) + 1 } : row,
+            ),
+    };
+  });
+}
+
+/** The guest deleted a message: keep a tombstone so a later merge does not restore the body. */
+export function applyOwnDelete(
+  prev: MeetAppBootstrap | null,
+  messageId: string,
+  now: number = Date.now(),
+): MeetAppBootstrap | null {
+  return withData(prev, (data) => ({
+    messages: (data.messages ?? []).map((row) =>
+      row.id === messageId ? { ...row, body: "", deletedAt: now } : row,
+    ),
+  }));
+}
+
+/**
+ * Wraps an external account's chat writes so each successful one also lands in the in-memory
+ * bootstrap. The server's push does not echo it, and the session list is replaced from the
+ * bootstrap whenever a member's message merges in.
+ */
+export function withOwnWritesInMemory(
+  operations: MeetChatOperations | undefined,
+  patchBootstrap: PatchBootstrap,
+): MeetChatOperations | undefined {
+  if (!operations) return operations;
+  const { sendMessage, editMessage, deleteMessage, react } = operations;
+  const keep = (saved: ChatMessage) => {
+    patchBootstrap((prev) => applyOwnMessage(prev, saved));
+    return saved;
+  };
+  return {
+    ...operations,
+    ...(sendMessage
+      ? {
+          sendMessage: async (...args: Parameters<typeof sendMessage>) =>
+            keep(await sendMessage(...args)),
+        }
+      : {}),
+    ...(editMessage
+      ? {
+          editMessage: async (...args: Parameters<typeof editMessage>) =>
+            keep(await editMessage(...args)),
+        }
+      : {}),
+    ...(react
+      ? { react: async (...args: Parameters<typeof react>) => keep(await react(...args)) }
+      : {}),
+    ...(deleteMessage
+      ? {
+          deleteMessage: async (...args: Parameters<typeof deleteMessage>) => {
+            await deleteMessage(...args);
+            patchBootstrap((prev) => applyOwnDelete(prev, args[0]));
+          },
+        }
+      : {}),
+  };
 }
 
 export function removeRemoteMessage(
@@ -85,15 +165,20 @@ export function replaceRemoteSnapshot(
 export function useMeetChatExternalInbound({
   enabled,
   patchBootstrap,
+  onReady,
 }: {
   enabled: boolean;
   patchBootstrap: PatchBootstrap;
+  /** The adapter is primed: re-read the server list, as it missed what came before this point. */
+  onReady?: () => Promise<void>;
 }): void {
   const [adapter, setAdapter] = useState<JmapChatAdapter | null>(null);
   const latestPatch = useRef(patchBootstrap);
+  const latestReady = useRef(onReady);
   useEffect(() => {
     latestPatch.current = patchBootstrap;
-  }, [patchBootstrap]);
+    latestReady.current = onReady;
+  }, [patchBootstrap, onReady]);
 
   useEffect(() => {
     if (!enabled) return;
@@ -111,7 +196,9 @@ export function useMeetChatExternalInbound({
     void next
       .initialize()
       .then(() => {
-        if (!cancelled) setAdapter(next);
+        if (cancelled) return;
+        setAdapter(next);
+        void latestReady.current?.().catch(() => undefined);
       })
       .catch(() => {
         // No chat capability: refresh and reload still read from the server.

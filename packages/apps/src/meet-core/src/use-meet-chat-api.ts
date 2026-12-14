@@ -25,7 +25,10 @@ import {
 } from "@/meet-core/src/meet-chat-api-source";
 import { useMeetChatHistoryCatchUp } from "@/meet-core/src/use-meet-chat-history-catch-up";
 import { useMeetChatLiveInbound } from "@/meet-core/src/use-meet-chat-live-inbound";
-import { useMeetChatExternalInbound } from "@/meet-core/src/use-meet-chat-external-inbound";
+import {
+  useMeetChatExternalInbound,
+  withOwnWritesInMemory,
+} from "@/meet-core/src/use-meet-chat-external-inbound";
 import { isExternalAccount } from "@/lib/api/wgw/external-account";
 
 export function useMeetChatAPI(source?: MeetChatApiSource) {
@@ -100,7 +103,11 @@ export function useMeetChatAPI(source?: MeetChatApiSource) {
   );
 
   const operations = useMemo(() => {
-    if (!rawOperations?.markChannelRead) return rawOperations;
+    if (!rawOperations?.markChannelRead) {
+      return wgwLiveApiEnabled() && isExternalAccount()
+        ? withOwnWritesInMemory(rawOperations, patchBootstrap)
+        : rawOperations;
+    }
     const markChannelRead = rawOperations.markChannelRead;
     return {
       ...rawOperations,
@@ -109,7 +116,7 @@ export function useMeetChatAPI(source?: MeetChatApiSource) {
         await patchFromCache();
       },
     };
-  }, [patchFromCache, rawOperations]);
+  }, [patchBootstrap, patchFromCache, rawOperations]);
 
   // An external account keeps no device copy: the list is re-read from the server into memory.
   const applyInboundRefresh = useCallback(async () => {
@@ -215,6 +222,7 @@ export function useMeetChatAPI(source?: MeetChatApiSource) {
   useMeetChatExternalInbound({
     enabled: online && phase === "ready" && wgwLiveApiEnabled() && isExternalAccount(),
     patchBootstrap,
+    onReady: applyInboundRefresh,
   });
 
   return {
