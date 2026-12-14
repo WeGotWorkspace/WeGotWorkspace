@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Jmap;
 
+use App\Models\DriveShareGrant;
 use App\Models\JmapFileNode;
 use App\Services\Drive\DriveShareRevoker;
 use App\Services\Jmap\FileNodes\FileNodeIndexService;
@@ -13,6 +14,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\DriveTestFixtures;
+use Tests\Support\GuestTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
 
 /**
@@ -23,6 +25,7 @@ use Tests\Support\WgwDatabaseTestCase;
 final class JmapFileNodeShareFlagsTest extends WgwDatabaseTestCase
 {
     use DriveTestFixtures;
+    use GuestTestFixtures;
 
     private const NONE = ['hasShares' => false, 'hasPublicShare' => false, 'hasTeamShare' => false];
 
@@ -201,9 +204,7 @@ final class JmapFileNodeShareFlagsTest extends WgwDatabaseTestCase
         $this->assertSame(self::NONE, $this->getByName(['doc.md'], ['name', 'shareFlags'])['doc.md']['shareFlags'], 'a pending invite shows no badge');
         $state = app(FileNodeSyncState::class)->current('bob');
 
-        $this->withBearer($this->aliceToken())->postJson('/api/v1/files/share-sessions/accept', [
-            'inviteToken' => (string) $invite->json('data.inviteToken'),
-        ])->assertOk();
+        $this->acceptGuestInvite((string) DriveShareGrant::query()->findOrFail((string) $invite->json('data.id'))->invite_token_cipher)->assertOk();
 
         $this->assertSame([$id], $this->changes($state)['updated']);
         $this->assertTrue($this->getByName(['doc.md'], ['name', 'shareFlags'])['doc.md']['shareFlags']['hasTeamShare']);

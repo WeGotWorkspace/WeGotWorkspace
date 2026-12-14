@@ -34,7 +34,6 @@
     "test:e2e:chaos": "playwright test --config playwright.chaos.config.mjs",
     "test:e2e:matrix": "playwright test --config playwright.matrix.config.mjs",
     "test:e2e:ui": "playwright test --ui",
-    "chromatic": "chromatic --build-script-name build-storybook",
     "test:watch": "vitest --project unit --project jsdom",
     "check:storybook-coverage": "node scripts/check-storybook-coverage.mjs",
     "lint:boundaries": "node scripts/lint-boundaries.mjs"
@@ -88,6 +87,7 @@
     "lit": "^3.3.3",
     "lucide-react": "^1.86.0",
     "mammoth": "1.13.0",
+    "markdown-it": "^14.3.3",
     "prop-types": "^15.8.1",
     "react": "^19.3.1",
     "react-day-picker": "^9.14.0",
@@ -106,7 +106,7 @@
     "tw-animate-css": "^1.3.4",
     "uqr": "0.1.3",
     "vite-tsconfig-paths": "^6.0.2",
-    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
+    "xlsx": "file:vendor/xlsx-0.20.3.tgz",
     "y-indexeddb": "^9.0.12",
     "y-protocols": "^1.0.6",
     "yaml": "2.9.1",
@@ -114,7 +114,6 @@
     "zod": "catalog:"
   },
   "devDependencies": {
-    "@chromatic-com/storybook": "^5.6.1",
     "@eslint/js": "^9.39.5",
     "@ljcl/storybook-addon-cssprops": "^6.1.1",
     "@playwright/test": "^1.65.2",
@@ -123,7 +122,7 @@
     "@storybook/addon-vitest": "^10.6.6",
     "@storybook/react-vite": "^10.6.6",
     "@testing-library/react": "^16.3.3",
-    "@types/mdast": "^4.0.4",
+    "@types/markdown-it": "^14.1.2",
     "@types/node": "^24.19.4",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",

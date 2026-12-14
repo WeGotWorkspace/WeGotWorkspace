@@ -56,7 +56,7 @@ Different types of changes require different approaches to the "red" step in tes
 
 | Change type | Red step |
 |-------------|----------|
-| Visual/CSS bug | Create story for the broken state — Chromatic diff is the red |
+| Visual/CSS bug | Create a story with a `play` assertion for the broken state |
 | Structural rule | Write lint rule that fails before the fix |
 | Logic bug | Write behavior test that fails before the fix |
 | Refactor (no behavior change) | Existing tests stay green — no new test required |
@@ -92,7 +92,7 @@ For new behavior and bugfixes, the test commit comes before the fix commit. For 
 
 ## What we do not require (yet)
 
-Enforcement status for Storybook coverage, `play` functions, Vitest smoke, and e2e: [.agents/POLICY.md](../../POLICY.md). Apps measurable done criteria: [apps-done-gate.md](apps-done-gate.md). Coverage audit closed ([#72](https://github.com/WeGotWorkspace/wegotworkspace/issues/72) / [#76](https://github.com/WeGotWorkspace/wegotworkspace/pull/76)); expand `play` / WCAG / [Chromatic](../storybook/chromatic.md) over time.
+Enforcement status for Storybook coverage, `play` functions, Vitest smoke, and e2e: [.agents/POLICY.md](../../POLICY.md). Apps measurable done criteria: [apps-done-gate.md](apps-done-gate.md). Coverage audit closed ([#72](https://github.com/WeGotWorkspace/wegotworkspace/issues/72) / [#76](https://github.com/WeGotWorkspace/wegotworkspace/pull/76)); expand `play` / WCAG over time.
 
 ## When to skip test-first
 

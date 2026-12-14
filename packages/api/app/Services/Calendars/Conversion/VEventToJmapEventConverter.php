@@ -198,8 +198,11 @@ final class VEventToJmapEventConverter
 
         if (isset($vevent->CLASS)) {
             $class = strtolower(trim((string) $vevent->CLASS->getValue()));
-            if (in_array($class, ['public', 'private', 'confidential'], true)) {
-                $event['privacy'] = $class === 'confidential' ? 'secret' : $class;
+            if ($class !== '') {
+                // RFC 5545 §3.8.1.3: unknown CLASS values are treated as PRIVATE.
+                $event['privacy'] = $class === 'public' || $class === 'private'
+                    ? $class
+                    : 'secret';
             }
         }
 

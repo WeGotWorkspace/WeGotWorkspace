@@ -91,7 +91,7 @@ export default defineConfig({
           "import.meta.env.STORYBOOK_A11Y_GATE": JSON.stringify(
             process.env.STORYBOOK_A11Y_GATE ?? "",
           ),
-          // preview.ts sets html[data-chromatic-reduced-motion] so Radix Presence
+          // preview.ts sets html[data-storybook-reduced-motion] so Radix Presence
           // does not hang on paused animationend during story play functions.
           "import.meta.env.STORYBOOK_REDUCED_MOTION": JSON.stringify("1"),
         },
@@ -101,7 +101,7 @@ export default defineConfig({
           },
         },
         plugins: [
-          // Same CSS as Storybook dev and Chromatic: without it every `@apply`
+          // Same CSS as Storybook dev: without it every `@apply`
           // body is empty and the a11y gate checks half-styled components.
           tailwindcss(),
           storybookTest({

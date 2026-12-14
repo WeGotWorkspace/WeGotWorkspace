@@ -1,4 +1,6 @@
-import { appendLogoutStepFailure } from "@/lib/api/wgw/session-debug";
+import { forgetAccountOrigin, isExternalAccount } from "@/lib/api/wgw/external-account";
+import { appendLogoutStepFailure, appendSessionCleared } from "@/lib/api/wgw/session-debug";
+import { readBrowserOnline } from "@/lib/offline/core/browser-online";
 import { isCrossTabLockTimeout, withCrossTabLock } from "@/lib/offline/core/cross-tab-lock";
 import { forgetPushScopes } from "@/lib/notifications/push-scope";
 import { PUSH_SUBSCRIBE_LOCK } from "@/lib/api/wgw/push-subscribe-lock";
@@ -499,4 +501,58 @@ function offlineStorageKeys(): string[] {
     if (key?.startsWith(OFFLINE_STORAGE_PREFIX)) keys.push(key);
   }
   return keys;
+}
+
+/**
+ * The session was cleared: records it, and drops what an external account kept on this device.
+ * An external account's session ends when its last grant goes (Epic #2840), so its copies go
+ * with it; other accounts' copies on this browser stay. Sign-out (`user_initiated`) runs the
+ * confirmed device-wide wipe on its own path.
+ */
+export function onSessionCleared(
+  reason: string,
+  hadRefreshExpiry: boolean,
+  username: string | null,
+): void {
+  appendSessionCleared(reason, readBrowserOnline(), hadRefreshExpiry);
+  if (reason !== "user_initiated" && username && isExternalAccount()) {
+    void runLogoutStep(() => wipeOfflineAccountDataFor(username), "external-account-wipe");
+  }
+  forgetAccountOrigin();
+}
+
+/**
+ * Deletes only what one account kept on this device: its offline database, the collab rooms
+ * that database names, and the remembered `wgw.offline.*` keys that hold its username. For an
+ * external account that lost access (Epic #2840); sign-out keeps `wipeOfflineAccountData`.
+ */
+export async function wipeOfflineAccountDataFor(username: string): Promise<void> {
+  const owner = username.trim();
+  if (!owner) return;
+  const Dexie = (await import("dexie")).default;
+  const { offlineAccountKeyFromUsername, resetOfflineDatabaseCache } =
+    await import("@/lib/offline/core/offline-db");
+  const accountName = `${OFFLINE_DB_PREFIX}${offlineAccountKeyFromUsername(owner)}`;
+  const collabNames = new Set<string>();
+  for (const roomKey of await roomKeysFromAccountDatabases([accountName])) {
+    addCollabNames(collabNames, roomKey);
+  }
+  for (const nodeId of await nodeIdsFromAccountDatabases([accountName])) {
+    collabNames.add(`${nodeId}${DOCS_IDENTITY_DB_SUFFIX}`);
+  }
+  resetOfflineDatabaseCache();
+  let failure: unknown = null;
+  for (const name of [accountName, ...collabNames]) {
+    try {
+      await Dexie.delete(name);
+    } catch (error) {
+      failure = error;
+    }
+  }
+  if (typeof window !== "undefined") {
+    for (const key of offlineStorageKeys()) {
+      if (window.localStorage.getItem(key) === owner) window.localStorage.removeItem(key);
+    }
+  }
+  if (failure) throw failure;
 }

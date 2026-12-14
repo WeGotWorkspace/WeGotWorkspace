@@ -31,7 +31,6 @@ const meta = {
   title: "Lib/RTC/Frames lip sync",
   component: LipSyncVideo,
   tags: ["!autodocs"],
-  parameters: { chromatic: { disableSnapshot: true } },
 } satisfies Meta<typeof LipSyncVideo>;
 
 export default meta;

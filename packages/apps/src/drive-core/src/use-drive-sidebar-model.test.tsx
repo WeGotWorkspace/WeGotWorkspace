@@ -187,3 +187,26 @@ describe("useDriveSidebarModel", () => {
     });
   });
 });
+
+describe("useDriveSidebarModel for someone from outside (Epic #2840)", () => {
+  it("lists Shared with me and Starred only: no drives, Teams or Projects", () => {
+    const { result } = renderHook(() =>
+      useDriveSidebarModel({
+        labels: driveLabels,
+        view: { type: "shared" },
+        sidebarGroupRoots: [{ path: "Groups/eng", label: "Engineering" }],
+        selectView: vi.fn(),
+        sidebarDropZoneProps: () => ({}),
+        commitMoveToFolder: vi.fn(),
+        uploads: { count: 2, failed: 0 },
+        sharedOnly: true,
+      }),
+    );
+    expect(result.current.primarySidebarItems.map((item) => item.label)).toEqual([
+      "Shared with me",
+      "Starred",
+    ]);
+    expect(result.current.primarySidebarItems[0]?.selected).toBe(true);
+    expect(result.current.groupSidebarItems).toEqual([]);
+  });
+});

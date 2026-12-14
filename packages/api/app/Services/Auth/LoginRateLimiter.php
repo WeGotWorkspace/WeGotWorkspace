@@ -223,6 +223,12 @@ final class LoginRateLimiter
 
     private function isDisabled(): bool
     {
+        return self::throttleDisabled();
+    }
+
+    /** `WGW_DISABLE_LOGIN_THROTTLE`: every sign-in limiter (password, guest link) is off, for tests and local dev. */
+    public static function throttleDisabled(): bool
+    {
         $raw = strtolower(trim((string) env('WGW_DISABLE_LOGIN_THROTTLE', '')));
 
         return in_array($raw, ['1', 'true', 'yes', 'on'], true);

@@ -10,12 +10,14 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\Group;
 use Tests\Support\DriveTestFixtures;
+use Tests\Support\GuestTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
 
 #[Group('MySQLParity')]
 final class DriveShareAtPathTest extends WgwDatabaseTestCase
 {
     use DriveTestFixtures;
+    use GuestTestFixtures;
 
     private string $ownerToken;
 
@@ -455,23 +457,21 @@ final class DriveShareAtPathTest extends WgwDatabaseTestCase
             ->first();
         $this->assertNotNull($grant);
 
-        $this->withBearer($this->carolBearerToken())->postJson('/api/v1/files/share-sessions/accept', [
-            'inviteToken' => (string) $grant->invite_token_cipher,
-        ])->assertOk();
+        $guest = (string) $this->acceptGuestInvite((string) $grant->invite_token_cipher)->assertOk()->json('username');
 
         $response = $this->withBearer($this->ownerToken)->getJson(
             '/api/v1/files/shares/at-path?path='.urlencode('/users/bob/projects/q3/draft.md')
         );
         $response->assertOk();
 
-        $carolRow = collect((array) $response->json('data.effectiveGrants'))
-            ->firstWhere('principal', 'carol');
-        $this->assertNotNull($carolRow);
-        $this->assertSame('user', $carolRow['principalType']);
-        $this->assertSame('guest@example.com', $carolRow['invitedEmail']);
-        $this->assertSame('patchShareWith', $carolRow['removal']['method']);
-        $this->assertSame('carol', $carolRow['removal']['principal']);
-        $this->assertSame((string) $create->json('data.id'), $carolRow['removal']['shareId']);
+        $guestRow = collect((array) $response->json('data.effectiveGrants'))
+            ->firstWhere('principal', $guest);
+        $this->assertNotNull($guestRow);
+        $this->assertSame('user', $guestRow['principalType']);
+        $this->assertSame('guest@example.com', $guestRow['invitedEmail']);
+        $this->assertSame('patchShareWith', $guestRow['removal']['method']);
+        $this->assertSame($guest, $guestRow['removal']['principal']);
+        $this->assertSame((string) $create->json('data.id'), $guestRow['removal']['shareId']);
     }
 
     public function test_nested_grant_appears_in_grant_sources_not_effective_grants(): void

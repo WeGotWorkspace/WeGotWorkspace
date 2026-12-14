@@ -1,5 +1,6 @@
 import { createContext, useContext } from "react";
 import type { WorkspaceAppId } from "@/lib/workspace-app-icons";
+import { isExternalAccount } from "@/lib/api/wgw/external-account";
 
 /** An app's Settings entry: whether it shows, what it opens and its label. */
 export type WorkspaceAppSettingsEntry = {
@@ -34,5 +35,7 @@ export const AppSettingsEntryContext =
 /** The app's Settings entry from the nearest {@link AppSettingsEntryContext}. */
 export function useAppSettingsEntry(appId: WorkspaceAppId): WorkspaceAppSettingsEntry {
   const useEntry = useContext(AppSettingsEntryContext);
-  return useEntry(appId);
+  const entry = useEntry(appId);
+  // App settings are someone's own preferences: someone from outside has none (Epic #2840).
+  return isExternalAccount() ? NO_ENTRY : entry;
 }

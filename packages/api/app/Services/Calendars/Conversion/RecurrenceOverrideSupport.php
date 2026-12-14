@@ -220,11 +220,15 @@ final class RecurrenceOverrideSupport
 
         if (isset($override->CLASS)) {
             $class = strtolower(trim((string) $override->CLASS->getValue()));
-            if (in_array($class, ['public', 'private', 'confidential'], true)) {
-                $overridePrivacy = $class === 'confidential' ? 'secret' : $class;
-                $masterPrivacy = isset($master->CLASS)
-                    ? ((strtolower(trim((string) $master->CLASS->getValue())) === 'confidential') ? 'secret' : strtolower(trim((string) $master->CLASS->getValue())))
-                    : null;
+            if ($class !== '') {
+                // RFC 5545 §3.8.1.3: unknown CLASS values are treated as PRIVATE.
+                $overridePrivacy = in_array($class, ['public', 'private'], true) ? $class : 'secret';
+                $masterClass = isset($master->CLASS)
+                    ? strtolower(trim((string) $master->CLASS->getValue()))
+                    : '';
+                $masterPrivacy = $masterClass === ''
+                    ? null
+                    : (in_array($masterClass, ['public', 'private'], true) ? $masterClass : 'secret');
                 if ($overridePrivacy !== $masterPrivacy) {
                     $patch['privacy'] = $overridePrivacy;
                 }

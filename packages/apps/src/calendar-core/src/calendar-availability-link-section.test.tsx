@@ -1,11 +1,11 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMockCalendarAvailabilityPublicLinkOperations } from "@/lib/api/mock/calendar-availability-public-link";
-import { createMockCalendarAvailabilitySettingsOperations } from "@/lib/api/mock/calendar-availability-settings";
 import type { CalendarAvailabilityPublicLinkOperations } from "@/lib/api/wgw/calendar-availability-public-link";
 import { WgwRequestError } from "@/lib/api/wgw/request-error";
-import { calendarAvailabilityLabels as labels } from "@/settings-core/src/settings-calendar-availability-labels";
-import { SettingsCalendarAvailabilitySection } from "@/settings-core/src/settings-calendar-availability-section";
+import { calendarAvailabilityLinkLabels as labels } from "@/calendar-core/src/calendar-availability-link-labels";
+import { publicFeedLabels as feedLabels } from "@/calendar-core/src/calendar-public-feed-labels";
+import { CalendarAvailabilityDialog } from "@/calendar-core/src/calendar-availability-dialog";
 import { TooltipProvider } from "@/ui/tooltip";
 
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
@@ -24,17 +24,17 @@ function setOnline(online: boolean): void {
 function renderSection(publicLinkOperations: CalendarAvailabilityPublicLinkOperations) {
   return render(
     <TooltipProvider>
-      <SettingsCalendarAvailabilitySection
-        operations={createMockCalendarAvailabilitySettingsOperations()}
+      <CalendarAvailabilityDialog
+        open
+        onClose={() => {}}
         publicLinkOperations={publicLinkOperations}
       />
     </TooltipProvider>,
   );
 }
 
-const address = () =>
-  screen.getByRole<HTMLInputElement>("textbox", { name: labels.publicLinkAddress });
-const toggle = () => screen.findByRole("switch", { name: labels.publicLink });
+const address = () => screen.getByRole<HTMLInputElement>("textbox", { name: feedLabels.address });
+const toggle = () => screen.findByRole("switch", { name: feedLabels.title });
 
 beforeEach(() => {
   setOnline(true);
@@ -49,26 +49,44 @@ afterEach(() => {
   setOnline(true);
 });
 
-describe("public availability link in Settings → Calendar", () => {
-  it("is off until turned on, with no address and no calendar list", async () => {
+describe("public availability link in the Edit availability dialog", () => {
+  it("is off until turned on, with no address and no Busy only switch", async () => {
     renderSection(createMockCalendarAvailabilityPublicLinkOperations());
     expect((await toggle()).getAttribute("aria-checked")).toBe("false");
-    expect(screen.queryByRole("textbox", { name: labels.publicLinkAddress })).toBeNull();
-    expect(screen.queryByText(labels.calendarsHeading)).toBeNull();
+    expect(screen.getByRole("heading", { name: labels.dialogTitle })).toBeTruthy();
+    expect(screen.queryByRole("textbox", { name: feedLabels.address })).toBeNull();
+    expect(screen.queryByRole("switch", { name: feedLabels.busyOnly })).toBeNull();
   });
 
-  it("turns on, shows the address and the calendar choices even with Team sharing off", async () => {
+  it("turns on with the address and Busy only on", async () => {
     renderSection(createMockCalendarAvailabilityPublicLinkOperations());
     fireEvent.click(await toggle());
 
     await waitFor(() => expect(address().value).toMatch(/\/calendars\/availability\/feeds\/\w+$/));
     expect(address().readOnly).toBe(true);
-    expect(screen.getByText(labels.calendarsHeading)).toBeTruthy();
-    expect(screen.getByText(labels.calendarsHint)).toBeTruthy();
-    expect(screen.getByRole("switch", { name: labels.switch }).getAttribute("aria-checked")).toBe(
-      "false",
-    );
+    expect(
+      screen.getByRole("switch", { name: feedLabels.busyOnly }).getAttribute("aria-checked"),
+    ).toBe("true");
     expect(toast.success).toHaveBeenCalledWith(labels.publicLinkOn);
+  });
+
+  it("turns Busy only off to follow the per-calendar choices, and back on", async () => {
+    const operations = createMockCalendarAvailabilityPublicLinkOperations();
+    const setFollowDetails = vi.spyOn(operations, "setFollowDetails");
+    renderSection(operations);
+    fireEvent.click(await toggle());
+    const busyOnly = await screen.findByRole("switch", { name: feedLabels.busyOnly });
+    const before = address().value;
+
+    fireEvent.click(busyOnly);
+    await waitFor(() => expect(busyOnly.getAttribute("aria-checked")).toBe("false"));
+    expect(setFollowDetails).toHaveBeenLastCalledWith(true);
+    expect((await operations.load()).followDetails).toBe(true);
+    expect(address().value).toBe(before);
+
+    fireEvent.click(busyOnly);
+    await waitFor(() => expect(busyOnly.getAttribute("aria-checked")).toBe("true"));
+    expect(setFollowDetails).toHaveBeenLastCalledWith(false);
   });
 
   it("copies the address", async () => {
@@ -79,7 +97,7 @@ describe("public availability link in Settings → Calendar", () => {
         webcalUrl: "webcal://workspace.example/api/v1/calendars/availability/feeds/abc",
       }),
     );
-    fireEvent.click(await screen.findByRole("button", { name: labels.publicLinkCopy }));
+    fireEvent.click(await screen.findByRole("button", { name: feedLabels.copy }));
 
     await waitFor(() =>
       expect(clipboard.copy).toHaveBeenCalledWith(
@@ -97,11 +115,11 @@ describe("public availability link in Settings → Calendar", () => {
     await waitFor(() => address());
     const before = address().value;
 
-    fireEvent.click(screen.getByRole("switch", { name: labels.publicLink }));
-    expect(await screen.findByText(labels.turnOffTitle)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: labels.cancel }));
+    fireEvent.click(screen.getByRole("switch", { name: feedLabels.title }));
+    expect(await screen.findByText(feedLabels.stopTitle)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: feedLabels.cancel }));
 
-    await waitFor(() => expect(screen.queryByText(labels.turnOffTitle)).toBeNull());
+    await waitFor(() => expect(screen.queryByText(feedLabels.stopTitle)).toBeNull());
     expect(turnOff).not.toHaveBeenCalled();
     expect(address().value).toBe(before);
   });
@@ -112,11 +130,11 @@ describe("public availability link in Settings → Calendar", () => {
     fireEvent.click(await toggle());
     await waitFor(() => address());
 
-    fireEvent.click(screen.getByRole("switch", { name: labels.publicLink }));
-    fireEvent.click(await screen.findByRole("button", { name: labels.turnOffConfirm }));
+    fireEvent.click(screen.getByRole("switch", { name: feedLabels.title }));
+    fireEvent.click(await screen.findByRole("button", { name: feedLabels.stopConfirm }));
 
     await waitFor(() =>
-      expect(screen.queryByRole("textbox", { name: labels.publicLinkAddress })).toBeNull(),
+      expect(screen.queryByRole("textbox", { name: feedLabels.address })).toBeNull(),
     );
     expect(await operations.load()).toEqual({ enabled: false });
     expect(toast.success).toHaveBeenLastCalledWith(labels.publicLinkOff);
@@ -128,9 +146,9 @@ describe("public availability link in Settings → Calendar", () => {
     await waitFor(() => address());
     const before = address().value;
 
-    fireEvent.click(screen.getByRole("button", { name: labels.publicLinkNew }));
-    expect(await screen.findByText(labels.newLinkTitle)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: labels.newLinkConfirm }));
+    fireEvent.click(screen.getByRole("button", { name: feedLabels.regenerate }));
+    expect(await screen.findByText(feedLabels.regenerateTitle)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: feedLabels.regenerate }));
 
     await waitFor(() => expect(address().value).not.toBe(before));
     expect(toast.success).toHaveBeenLastCalledWith(labels.publicLinkRegenerated);
@@ -144,11 +162,11 @@ describe("public availability link in Settings → Calendar", () => {
     await waitFor(() => address());
     const before = address().value;
 
-    fireEvent.click(screen.getByRole("button", { name: labels.publicLinkNew }));
-    expect(await screen.findByText(labels.newLinkDescription)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: labels.cancel }));
+    fireEvent.click(screen.getByRole("button", { name: feedLabels.regenerate }));
+    expect(await screen.findByText(feedLabels.regenerateDescription)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: feedLabels.cancel }));
 
-    await waitFor(() => expect(screen.queryByText(labels.newLinkTitle)).toBeNull());
+    await waitFor(() => expect(screen.queryByText(feedLabels.regenerateTitle)).toBeNull());
     expect(regenerate).not.toHaveBeenCalled();
     expect(address().value).toBe(before);
   });
@@ -170,8 +188,8 @@ describe("public availability link in Settings → Calendar", () => {
     renderSection(operations);
     await waitFor(() => expect(address().value).toBe(link("old").httpsUrl));
 
-    fireEvent.click(screen.getByRole("button", { name: labels.publicLinkNew }));
-    fireEvent.click(await screen.findByRole("button", { name: labels.newLinkConfirm }));
+    fireEvent.click(screen.getByRole("button", { name: feedLabels.regenerate }));
+    fireEvent.click(await screen.findByRole("button", { name: feedLabels.regenerate }));
     const reads = load.mock.calls.length;
     fireEvent.focus(window);
     document.dispatchEvent(new Event("visibilitychange"));
@@ -180,17 +198,6 @@ describe("public availability link in Settings → Calendar", () => {
     finish(link("new"));
     await waitFor(() => expect(address().value).toBe(link("new").httpsUrl));
     expect(load.mock.calls.length).toBe(reads);
-  });
-
-  it("puts the public link below the calendar list", async () => {
-    renderSection(createMockCalendarAvailabilityPublicLinkOperations());
-    fireEvent.click(await toggle());
-    await waitFor(() => address());
-    const calendars = screen.getByRole("heading", { name: labels.calendarsHeading });
-    const publicLink = screen.getByRole("switch", { name: labels.publicLink });
-    expect(
-      calendars.compareDocumentPosition(publicLink) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
   });
 
   it("shows an error toast and keeps the state when the server refuses", async () => {
@@ -203,18 +210,18 @@ describe("public availability link in Settings → Calendar", () => {
     expect((await toggle()).getAttribute("aria-checked")).toBe("false");
   });
 
-  it("reads nothing offline: the card says it needs a connection", async () => {
+  it("reads nothing offline: the dialog says it needs a connection", async () => {
     setOnline(false);
     const operations = createMockCalendarAvailabilityPublicLinkOperations();
     const load = vi.spyOn(operations, "load");
     renderSection(operations);
 
-    expect(await screen.findByText(labels.offline)).toBeTruthy();
-    expect(screen.queryByRole("switch", { name: labels.publicLink })).toBeNull();
+    expect(await screen.findByText(labels.publicLinkOffline)).toBeTruthy();
+    expect(screen.queryByRole("switch", { name: feedLabels.title })).toBeNull();
     expect(load).not.toHaveBeenCalled();
   });
 
-  it("says it needs a connection when the connection drops after the card loaded", async () => {
+  it("says it needs a connection when the connection drops after the dialog loaded", async () => {
     const operations = createMockCalendarAvailabilityPublicLinkOperations();
     renderSection(operations);
     const link = await toggle();
@@ -231,7 +238,7 @@ describe("public availability link in Settings → Calendar", () => {
     renderSection(operations);
 
     expect(await screen.findByText(labels.publicLinkLoadError)).toBeTruthy();
-    fireEvent.click(screen.getAllByRole("button", { name: labels.retry })[0]);
+    fireEvent.click(screen.getByRole("button", { name: labels.retry }));
     expect(await toggle()).toBeTruthy();
   });
 });
