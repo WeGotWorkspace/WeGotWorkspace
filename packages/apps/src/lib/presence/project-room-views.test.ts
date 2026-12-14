@@ -4,7 +4,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 afterEach(() => {
   localStorage.clear();
   vi.resetModules();
-  vi.useRealTimers();
 });
 
 describe("open channels per tab", () => {
