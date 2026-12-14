@@ -175,6 +175,9 @@ export function useGridLayoutPart1(
   };
 }
 
+/** Height of the name tag hung above a co-editor's cell (see .sx-o-peer-label). */
+const PEER_LABEL_H = 16;
+
 export type GridLayoutPart1 = ReturnType<typeof useGridLayoutPart1>;
 
 export function useGridLayoutPart2(
@@ -193,6 +196,7 @@ export function useGridLayoutPart2(
     coarse,
     colCount,
     defs,
+    HEAD,
     ruleAt,
     drop,
     edit,
@@ -206,6 +210,7 @@ export function useGridLayoutPart2(
     peers,
     readOnly,
     rowHeadW,
+    rowTopInView,
     sel,
     showFillHandle,
     startEdit,
@@ -287,7 +292,11 @@ export function useGridLayoutPart2(
             style={{ ...b, color: p.user.color }}
           >
             <span
-              className="sx-o-peer-label"
+              className={
+                rowTopInView(p.active.r) < HEAD + PEER_LABEL_H
+                  ? "sx-o-peer-label sx-o-peer-label--below"
+                  : "sx-o-peer-label"
+              }
               style={{ background: p.user.color, color: readableOn(p.user.color) }}
             >
               {p.user.name}

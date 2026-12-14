@@ -588,6 +588,13 @@
   white-space: nowrap;
 }
 
+/* No room above the cell (it sits under the sticky column heads): hang the tag below it. */
+.sx-o-peer-label--below {
+  top: auto;
+  bottom: -16px;
+  border-radius: 0 0 3px 3px;
+}
+
 .sx-o-drop {
   background: var(--sx-brand);
 }
