@@ -58,7 +58,7 @@ See `spec.md`.
 ## Open decisions
 
 - [x] Chunk C: a collaborator sees every member of the Project's Team plus the other collaborators of that Project in pickers inside the Project (decided by the product lead, 2026-12-12).
-- [x] Chunk G: a collaborator's app rail shows every app except Contacts. No picker offers an address book: the attendee field of a calendar event, for example, lists only the Project audience. Most of Settings is hidden; which rows stay is decided in G's design session (decided by the product lead, 2026-12-14).
+- [x] Chunk G: a collaborator's app rail shows every app except Contacts. No picker offers an address book: the attendee field of a calendar event, for example, lists only the Project audience. Most of Settings is hidden (decided by the product lead, 2026-12-14). The full design (dialog section, rail, filter, Settings rows, marker) was approved the same day; see Chunk G.
 
 ## Invariants
 
@@ -131,7 +131,12 @@ See `spec.md`.
 
 - **Skill:** apps-ui, accessibility, storybook
 - **Inputs:** Projects UI `packages/apps/src/projects-ui/`, `packages/apps/src/project-dialog/`
-- **Done when:** A team admin sees a "People from outside" section in the Project dialog: add by email or address, list, remove, and pending invitations. Members see an external marker on collaborators everywhere in the Project. A collaborator's shell shows only their Projects and what is shared with them (extends #2840 chunk E). The rail shows every app except Contacts (decided 2026-12-14). No address book appears in any picker: the calendar event's attendee field and every other people picker list only the Project audience. Settings is mostly hidden; the rows that stay are decided with the product lead. **Visible UI: designed with and reviewed by the product lead before merge. Not built until that design session.**
+- **Done when:** A team admin sees a "People from outside" section in the Project dialog: add by email or address, list, remove, and pending invitations. Members see an external marker on collaborators everywhere in the Project. A collaborator's shell shows only their Projects and what is shared with them (extends #2840 chunk E). The rail shows every app except Contacts (decided 2026-12-14). No address book appears in any picker: the calendar event's attendee field and every other people picker list only the Project audience. Settings is mostly hidden. **Visible UI: reviewed by the product lead before merge.** Design approved 2026-12-14 ("akkoord, bouw G zo"):
+  1. **Adding collaborators.** The Edit Project dialog gets the same "People from outside" section as the Drive share dialog (#2860): one shared component, not a copy. Email and Invite; a list with name, status (Invited or Accepted) and a "…" menu to remove; pending invitations included. No permission choice: a collaborator always has member rights minus management. A hint says what they reach (the Project's calendar, tasks, notes, channel and folder). Only team admins of the Project's Team see the section. Without mail, the copy-link flow shows, as in the share dialog. A local address shows chunk A's refusal, which points to Team membership.
+  2. **Collaborator shell.** The rail shows every app except Contacts. A file-only guest (no Project grant) keeps the Docs, Drive and Sheets rail. No address book anywhere: the event attendee field and every other picker draw only from the Project audience; a typed address is an external guest (#1915 rule).
+  3. **More than one Project.** The members' Project filter sits in the sidebar footer, listing only the collaborator's Projects plus "All my Projects".
+  4. **Settings.** Kept: Profile (name and avatar, no password or security block), Appearance, the app settings of Calendar, Tasks, Notes, Docs and Meet, and Teams & Projects as a read-only list of their Projects. Hidden: Security and app passwords, Offline, Connected assistants, Incoming email, Contacts, Diagnostics, License. The server gate refuses the hidden ones too, where they reach the API.
+  5. **Marker.** Members see a small grey "External" tag after a collaborator's name: in pickers, attendees, comments and threads, and the channel. File guests get the same marker.
 - **Verify with:** Storybook; Playwright in the real app
 - **Parallel with:** E
 
