@@ -387,6 +387,19 @@ final class ProjectCollaboratorsTest extends WgwDatabaseTestCase
         $this->assertSame([], $this->app->make(TeamColleagues::class)->teamSlugsOf($username));
     }
 
+    public function test_without_mail_an_existing_guest_is_added_and_no_link_reaches_the_team_admin(): void
+    {
+        config(['app.url' => 'http://localhost']);
+        $guest = $this->seedGuest();
+        $project = $this->createProject('bob', 't1', 'Launch');
+
+        $response = $this->addCollaborator('bob', $project['id'], ['email' => (string) GuestIdentity::query()->where('username', $guest->username)->value('email_normalized')])->assertCreated();
+
+        $response->assertJsonPath('collaborator.username', $guest->username)->assertJsonPath('invitationMailed', false);
+        $this->assertDoesNotMatchRegularExpression('~[a-f0-9]{64}|guest/invitation|sign-?in~i', (string) $response->getContent());
+        Mail::assertNothingSent();
+    }
+
     public function test_without_mail_the_guest_is_added_and_no_link_reaches_the_team_admin(): void
     {
         config(['app.url' => 'http://localhost']);
