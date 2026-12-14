@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { chooseRowMenuItem, rowMenuTrigger } from "@/share-ui/share-row-menu.testing";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CalendarCalendarDialog } from "@/calendar-core/src/calendar-calendar-dialog";
@@ -687,7 +688,7 @@ describe("CalendarCalendarDialog", () => {
       });
     });
 
-    fireEvent.click(screen.getByRole("button", { name: shareLabels.removeGrant }));
+    await chooseRowMenuItem("Alice", shareLabels.removeGrant);
     fireEvent.click(screen.getByRole("button", { name: shareLabels.confirmContinue }));
     await waitFor(() => {
       expect(onPatchShareWith).toHaveBeenCalledWith("default", { alice: null });
@@ -735,7 +736,7 @@ describe("CalendarCalendarDialog", () => {
         ) as HTMLInputElement
       ).disabled,
     ).toBe(true);
-    fireEvent.click(screen.getByRole("button", { name: shareLabels.removeGrant }));
+    expect(rowMenuTrigger("Alice").disabled).toBe(true);
     expect(screen.queryByRole("button", { name: shareLabels.confirmContinue })).toBeNull();
     expect(onPatchShareWith).not.toHaveBeenCalled();
   });

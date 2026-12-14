@@ -126,7 +126,7 @@ export const WithAppSettings: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "More create actions" }));
     const menu = await within(document.body).findByRole("menu");
     const options = within(menu).getAllByRole("menuitem");
-    await expect(options.map((option) => option.textContent)).toEqual(["New notebook"]);
+    await expect(options.map((option) => option.textContent)).toEqual(["New note", "New notebook"]);
     await userEvent.keyboard("{Escape}");
     await expect(canvas.getByRole("button", { name: "Settings" })).toBeVisible();
   },
@@ -155,7 +155,7 @@ export const WithoutAppSettings: Story = {
       within(menu)
         .getAllByRole("menuitem")
         .map((o) => o.textContent),
-    ).toEqual(["New notebook"]);
+    ).toEqual(["New note", "New notebook"]);
     await userEvent.keyboard("{Escape}");
   },
 };

@@ -12,7 +12,7 @@ on:
   merge_group:
 
 # Two tiers. Pull requests run the fast checks: mcp-server, api-quality,
-# apps-quality, build, chromatic. The heavy jobs (apps-e2e, api-mysql,
+# apps-quality, build. The heavy jobs (apps-e2e, api-mysql,
 # upgrade-e2e, install-zip-sqlite) run in the merge queue. apps-e2e and
 # api-mysql also run on pushes to main; upgrade-e2e and install-zip-sqlite
 # do not (the install workflow covers main). The queue only waits for
@@ -53,11 +53,11 @@ jobs:
       !startsWith(github.event.head_commit.message, 'chore(release):'))
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: pnpm/action-setup@v6.1.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
           cache: "pnpm"
@@ -83,23 +83,23 @@ jobs:
       matrix:
         shard: [1, 2]
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: shivammathur/setup-php@v2
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
           php-version: "8.3"
           extensions: ctype, dom, iconv, json, mbstring, pdo, pdo_sqlite, simplexml, zip
           coverage: none
 
-      - uses: pnpm/action-setup@v6.1.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
           cache: "pnpm"
 
       - name: Cache Composer vendor
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: packages/api/vendor
           key: ${{ runner.os }}-composer-${{ hashFiles('packages/api/composer.lock') }}
@@ -107,7 +107,7 @@ jobs:
             ${{ runner.os }}-composer-
 
       - name: Cache Turbo
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .turbo
           key: ${{ runner.os }}-turbo-${{ github.job }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}
@@ -148,21 +148,21 @@ jobs:
       !startsWith(github.event.head_commit.message, 'chore(release):'))
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # Plan-structure lint diffs against origin/main. Depth 1 leaves
           # that ref missing and the check would pass on an empty diff.
           fetch-depth: 0
 
-      - uses: pnpm/action-setup@v6.1.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
           cache: "pnpm"
 
       - name: Cache Turbo
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .turbo
           key: ${{ runner.os }}-turbo-${{ github.job }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}
@@ -174,7 +174,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Cache Playwright browsers
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: playwright-cache
         with:
           path: ~/.cache/ms-playwright
@@ -224,12 +224,12 @@ jobs:
       contents: read
       pull-requests: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # The three-dot diff needs the merge base of base and head.
           fetch-depth: 0
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
 
@@ -260,10 +260,8 @@ jobs:
             gh pr comment "$PR" --body-file pr-line-delta.md
           fi
 
-  # Mock-tier Playwright against a Storybook build. The Chromatic job also
-  # builds storybook-static, but only when CHROMATIC_ENABLED is set, and it
-  # skips merge_group. Building here keeps apps-e2e independent so it can be
-  # a required check. Live-app specs stay on playwright.live.config.mjs
+  # Mock-tier Playwright against a Storybook build. Building here keeps
+  # apps-e2e independent so it can be a required check. Live-app specs stay on playwright.live.config.mjs
   # and run from nightly-live-e2e.yml (not this pull-request workflow).
   # Heavy tier (see the top of this file): on a pull request every step but
   # the first is skipped, so the required check reports without work.
@@ -287,13 +285,13 @@ jobs:
             echo "apps-e2e runs in the merge queue. Label the PR run-full-ci to run it here." | tee -a "$GITHUB_STEP_SUMMARY"
           fi
 
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: env.HEAVY == 'true'
 
-      - uses: pnpm/action-setup@v6.1.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         if: env.HEAVY == 'true'
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: env.HEAVY == 'true'
         with:
           node-version: "24"
@@ -305,7 +303,7 @@ jobs:
 
       - name: Cache Playwright browsers
         if: env.HEAVY == 'true'
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: playwright-cache
         with:
           path: ~/.cache/ms-playwright
@@ -336,7 +334,7 @@ jobs:
 
       - name: Upload Playwright traces
         if: failure() && env.HEAVY == 'true'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: apps-e2e-traces
           path: packages/apps/test-results
@@ -373,23 +371,23 @@ jobs:
             exit 1
           fi
 
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: shivammathur/setup-php@v2
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
           php-version: "8.3"
           extensions: ctype, dom, iconv, json, mbstring, pdo, pdo_sqlite, simplexml, zip
           coverage: none
 
-      - uses: pnpm/action-setup@v6.1.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
           cache: "pnpm"
 
       - name: Cache Composer vendor
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: packages/api/vendor
           key: ${{ runner.os }}-composer-${{ hashFiles('packages/api/composer.lock') }}
@@ -422,6 +420,10 @@ jobs:
       - name: No mock data in the app bundle
         run: node tools/check-dist-mock-markers.mjs
 
+      # #2781: gzip size of the entry, each app route and all JS may not grow past the baseline.
+      - name: JS bundle size ratchet
+        run: pnpm run check:bundle-size
+
   # v0.1.99 → this SHA with seeded users, calendars, notes, tasks, drive files, and contacts.
   # The merge queue (and pull requests labeled run-full-ci) only. Pushes to
   # main use the install workflow's upgrade job, which targets the candidate
@@ -439,23 +441,23 @@ jobs:
       packages: read
       actions: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
 
       - name: Cache Composer downloads
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.composer/cache
           key: upgrade-e2e-composer-${{ hashFiles('packages/api/composer.lock') }}
           restore-keys: |
             upgrade-e2e-composer-
 
-      - uses: docker/setup-buildx-action@v4
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
-      - uses: docker/login-action@v4
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -464,7 +466,7 @@ jobs:
       # buildx type=gha reads ACTIONS_RUNTIME_TOKEN and ACTIONS_CACHE_URL.
       # The runner injects those into action steps only, so export them
       # before the shell step that runs docker buildx.
-      - uses: crazy-max/ghaction-github-runtime@v4
+      - uses: crazy-max/ghaction-github-runtime@878d8b7a6623bf7103d29f99dc61bf060c1253a5 # v4.1.0
 
       - name: Upgrade v0.1.99 to this revision
         env:
@@ -490,23 +492,23 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: shivammathur/setup-php@v2
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
           php-version: "8.3"
           extensions: ctype, dom, iconv, json, mbstring, pdo, pdo_sqlite, simplexml, zip
           coverage: none
 
-      - uses: pnpm/action-setup@v6.1.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
           cache: "pnpm"
 
       - name: Cache Composer vendor
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: packages/api/vendor
           key: ${{ runner.os }}-composer-${{ hashFiles('packages/api/composer.lock') }}
@@ -531,7 +533,7 @@ jobs:
       # 2026-11-11 apt could not resolve *.ubuntu.com for over an hour, which
       # failed this job in every merge-queue run.
       - name: Cache Playwright browsers
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: playwright-cache
         with:
           path: ~/.cache/ms-playwright
@@ -553,78 +555,13 @@ jobs:
           DB: sqlite
         run: bash tools/e2e-install-matrix.sh
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
           name: playwright-install-zip-sqlite
           path: tools/api-e2e/test-results
           retention-days: 3
           if-no-files-found: ignore
-
-  chromatic:
-    needs: gate
-    if: >-
-      needs.gate.outputs.run == 'true' &&
-      vars.CHROMATIC_ENABLED == 'true' &&
-      github.event_name != 'merge_group' &&
-      (github.event_name != 'push' ||
-      !startsWith(github.event.head_commit.message, 'chore(release):'))
-    runs-on: ubuntu-latest
-    steps:
-      # Actions secrets are hidden from dependabot[bot]. The Chromatic CLI
-      # exits "Missing project token" when CHROMATIC_PROJECT_TOKEN is empty,
-      # which failed this job after a full Storybook build. Skip publish then.
-      - name: Detect Chromatic project token
-        id: chromatic-token
-        env:
-          CHROMATIC_PROJECT_TOKEN: ${{ secrets.CHROMATIC_PROJECT_TOKEN }}
-        run: |
-          if [ -n "$CHROMATIC_PROJECT_TOKEN" ]; then
-            echo "present=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "present=false" >> "$GITHUB_OUTPUT"
-            echo "CHROMATIC_PROJECT_TOKEN is unset. Skipping Storybook publish."
-          fi
-
-      - uses: actions/checkout@v7
-        if: steps.chromatic-token.outputs.present == 'true'
-        with:
-          fetch-depth: 0
-
-      - uses: pnpm/action-setup@v6.1.1
-        if: steps.chromatic-token.outputs.present == 'true'
-
-      - uses: actions/setup-node@v7
-        if: steps.chromatic-token.outputs.present == 'true'
-        with:
-          node-version: "24"
-          cache: "pnpm"
-
-      - name: Install JS workspace
-        if: steps.chromatic-token.outputs.present == 'true'
-        run: pnpm install --frozen-lockfile
-
-      # Build with pnpm and upload that directory so the action does not spawn
-      # its own Storybook build through a different package manager.
-      # --stats-json writes preview-stats.json. TurboSnap (onlyChanged) traces
-      # changed files from that manifest; without it the publish step fails.
-      - name: Build Storybook
-        if: steps.chromatic-token.outputs.present == 'true'
-        working-directory: packages/apps
-        run: pnpm exec storybook build --output-dir storybook-static --stats-json
-
-      - name: Publish to Chromatic
-        if: steps.chromatic-token.outputs.present == 'true'
-        uses: chromaui/action@v18
-        with:
-          projectToken: ${{ secrets.CHROMATIC_PROJECT_TOKEN }}
-          workingDir: packages/apps
-          storybookBuildDir: storybook-static
-          onlyChanged: true
-          # Publish succeeded. Unaccepted visual diffs stay in the Chromatic UI
-          # and must not fail this job. main still accepts new baselines.
-          exitZeroOnChanges: true
-          autoAcceptChanges: "main"
 
   # Heavy tier: the merge queue, pushes to main, and pull requests labeled
   # run-full-ci.
@@ -655,16 +592,16 @@ jobs:
           --health-timeout=5s
           --health-retries=10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: shivammathur/setup-php@v2
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
           php-version: "8.3"
           extensions: ctype, dom, iconv, json, mbstring, pdo, pdo_mysql, pdo_sqlite, simplexml, zip
           coverage: none
 
       - name: Cache Composer vendor
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: packages/api/vendor
           key: ${{ runner.os }}-composer-${{ hashFiles('packages/api/composer.lock') }}
@@ -679,7 +616,7 @@ jobs:
           cp packages/api/.env.example packages/api/.env
           php packages/api/artisan key:generate --force --no-interaction
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
 
@@ -712,9 +649,9 @@ jobs:
       api: ${{ steps.scope.outputs.api }}
       apps: ${{ steps.scope.outputs.apps }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
 
@@ -754,16 +691,16 @@ jobs:
       group: api-coverage-${{ github.ref }}-${{ matrix.shard }}
       cancel-in-progress: true
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: shivammathur/setup-php@v2
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
           php-version: "8.3"
           extensions: ctype, dom, iconv, json, mbstring, pdo, pdo_sqlite, simplexml, zip
           coverage: pcov
 
       - name: Cache Composer vendor
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: packages/api/vendor
           key: ${{ runner.os }}-composer-${{ hashFiles('packages/api/composer.lock') }}
@@ -778,7 +715,7 @@ jobs:
           cp packages/api/.env.example packages/api/.env
           php packages/api/artisan key:generate --force --no-interaction
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
 
@@ -792,7 +729,7 @@ jobs:
           mkdir -p build/coverage
           php scripts/phpunit-shard.php --config=phpunit.xml --shard=${{ matrix.shard }}/4 -- --coverage-php=build/coverage/shard-${{ matrix.shard }}.cov
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: phpunit-coverage-shard-${{ matrix.shard }}
           path: packages/api/build/coverage/shard-${{ matrix.shard }}.cov
@@ -810,16 +747,16 @@ jobs:
     steps:
       # The clover report reads the sources under the same absolute paths the
       # shards ran from, so this job checks out the same commit.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: shivammathur/setup-php@v2
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
           php-version: "8.3"
           extensions: ctype, dom, iconv, json, mbstring, pdo, pdo_sqlite, simplexml, zip
           coverage: none
 
       - name: Cache Composer vendor
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: packages/api/vendor
           key: ${{ runner.os }}-composer-${{ hashFiles('packages/api/composer.lock') }}
@@ -830,7 +767,7 @@ jobs:
         run: composer --working-dir packages/api install --no-interaction --prefer-dist
 
       - name: Download coverage shards
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: phpunit-coverage-shard-*
           path: packages/api/build/coverage
@@ -848,7 +785,7 @@ jobs:
           php -d memory_limit=4G scripts/merge-coverage.php build/logs/clover.xml "${shards[@]}"
           php -r 'if (!preg_match("/<file\\b/", file_get_contents("build/logs/clover.xml"))) { fwrite(STDERR, "clover lists no files\n"); exit(1); }'
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: phpunit-clover
           path: packages/api/build/logs/clover.xml
@@ -865,11 +802,11 @@ jobs:
       group: apps-coverage-${{ github.ref }}
       cancel-in-progress: true
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: pnpm/action-setup@v6.1.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
           cache: pnpm
@@ -907,7 +844,7 @@ jobs:
             pnpm exec vitest --merge-reports=.vitest-reports-jsdom --coverage.enabled --coverage.reporter=lcov --coverage.reporter=json-summary --coverage.reportsDirectory=coverage/jsdom
           fi
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: vitest-coverage
           path: packages/apps/coverage
@@ -915,7 +852,7 @@ jobs:
 
       # Fallback only. The default reporter in the job log is the diagnosis.
       # One shard blob is about 18 MB, so 54 shards plus unit is about 1 GB.
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
           name: vitest-reports
@@ -938,21 +875,21 @@ jobs:
       contents: read
       issues: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
 
       - name: Download API coverage
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         continue-on-error: true
         with:
           name: phpunit-clover
           path: packages/api/build/logs
 
       - name: Download apps coverage
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         continue-on-error: true
         with:
           name: vitest-coverage
@@ -1081,7 +1018,7 @@ jobs:
 
       - name: Upload baseline proposal
         if: steps.check.outputs.exit_code == '2' && github.event_name == 'push'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-baseline-proposal
           path: tools/coverage-baseline.json

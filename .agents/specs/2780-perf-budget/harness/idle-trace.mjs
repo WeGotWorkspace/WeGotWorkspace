@@ -4,6 +4,9 @@
 // DevTools timeline trace for WINDOW seconds with nobody touching the page. Reports ms of main-thread
 // self time per second, split like the DevTools Summary (scripting, style+layout, paint+composite,
 // other), plus forced layouts (Layout inside script) and the top scripts by self time.
+// Docs and Drive start the offline first sync on a fresh profile (every Doc downloaded once, one
+// request per 3 s). For those keys the script waits until that sync has drained, reloads, and only
+// then settles and traces; set FIRST_SYNC=1 to trace during the sync instead (report-only number).
 // Usage: node idle-trace.mjs <origin> <outDir> <runs> <pageKey,...> [settleS] [windowS]
 import { mkdirSync, writeFileSync, rmSync, mkdtempSync } from "node:fs";
 import path from "node:path";
@@ -17,6 +20,46 @@ const runs = Number(process.argv[4] ?? 3);
 const keys = (process.argv[5] ?? "home,chat").split(",");
 const SETTLE = Number(process.argv[6] ?? 10);
 const WINDOW = Number(process.argv[7] ?? 15);
+const FIRST_SYNC_KEYS = new Set(["docs", "drive"]);
+const TRACE_FIRST_SYNC = process.env.FIRST_SYNC === "1";
+const SYNC_TIMEOUT_S = Number(process.env.SYNC_TIMEOUT_S ?? 900);
+const ACCOUNT = process.env.ACCOUNT ?? "admin";
+
+// The Docs body sync writes {running, total, synced, failed} to meta["docs:auto-sync:body-progress"]
+// in IndexedDB `wgw-offline-<account>`. On Drive it runs after the file-content queue
+// (runDriveOfflineSync), so it also marks the end of that queue. An aborted run writes
+// running:false before its replacement sets running:true, so require the drained state to hold.
+async function readBodySyncProgress(page) {
+  return page.evaluate(async (dbName) => {
+    const names = (await indexedDB.databases()).map((d) => d.name);
+    if (!names.includes(dbName)) return null;
+    return new Promise((resolve) => {
+      const req = indexedDB.open(dbName);
+      req.onerror = () => resolve(null);
+      req.onsuccess = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains("meta")) { db.close(); resolve(null); return; }
+        const get = db.transaction("meta", "readonly").objectStore("meta").get("docs:auto-sync:body-progress");
+        get.onsuccess = () => { db.close(); try { resolve(get.result?.value ? JSON.parse(get.result.value) : null); } catch { resolve(null); } };
+        get.onerror = () => { db.close(); resolve(null); };
+      };
+    });
+  }, `wgw-offline-${ACCOUNT}`);
+}
+
+async function waitForFirstSync(page, key) {
+  const end = Date.now() + SYNC_TIMEOUT_S * 1000;
+  let stable = 0;
+  while (Date.now() < end) {
+    const p = await readBodySyncProgress(page);
+    const drained = p && p.running === false && p.total > 0 && p.synced + p.failed === p.total;
+    stable = drained ? stable + 1 : 0;
+    if (stable >= 3) return p;
+    await new Promise((r) => setTimeout(r, 2000));
+  }
+  throw new Error(`${key}: offline first sync did not drain within ${SYNC_TIMEOUT_S} s`);
+}
+
 const CHROME = process.env.CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 
 const SCRIPTING = new Set(["FunctionCall", "EvaluateScript", "v8.compile", "v8.compileModule", "V8.CompileCode", "v8.produceCache",
@@ -104,6 +147,10 @@ async function one(key, run) {
     const cdp = await page.createCDPSession();
     await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
     await page.goto(`${origin}${PAGES[key]}`, { waitUntil: "networkidle2", timeout: 120_000 });
+    if (FIRST_SYNC_KEYS.has(key) && !TRACE_FIRST_SYNC) {
+      await waitForFirstSync(page, key);
+      await page.reload({ waitUntil: "networkidle2", timeout: 120_000 });
+    }
     await new Promise((r) => setTimeout(r, SETTLE * 1000));
     await page.tracing.start({ categories: ["devtools.timeline", "disabled-by-default-devtools.timeline", "v8.execute", "blink.user_timing", "toplevel", "disabled-by-default-v8.gc"] });
     await new Promise((r) => setTimeout(r, WINDOW * 1000));

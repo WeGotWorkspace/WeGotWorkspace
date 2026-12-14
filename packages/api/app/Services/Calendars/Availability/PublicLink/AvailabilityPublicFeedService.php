@@ -9,13 +9,15 @@ use App\Models\CalendarAvailabilityLink;
 use App\Models\Principal;
 use App\Models\User;
 use App\Services\Calendars\Availability\AvailabilityCalculator;
+use App\Services\Calendars\Availability\AvailabilitySettings;
 
 /**
  * The public side of the availability link: busy time of one person for the
  * link's token, last week to 26 weeks ahead, in whole UTC weeks. The same
- * calculator as the Team API runs, forced to time only; the Team switch is not
- * consulted. A week that could not be worked out completely fails the request
- * (503) instead of showing free time. Unknown, revoked, replaced and disabled
+ * calculator as the Team API runs: time only unless the owner turned "Busy
+ * only" off. The owner's Team switch must be on (revision 2026-12-12). A week
+ * that could not be worked out completely fails the request (503) instead of
+ * showing free time. Unknown, revoked, replaced, disabled and switched-off
  * all answer the same 404.
  */
 final class AvailabilityPublicFeedService
@@ -30,6 +32,7 @@ final class AvailabilityPublicFeedService
         private readonly AvailabilityCalculator $calculator,
         private readonly AvailabilityPublicFeedBuilder $builder,
         private readonly AvailabilityPublicFeedRateLimiter $limiter,
+        private readonly AvailabilitySettings $settings,
     ) {}
 
     public function ics(string $token, string $ip, ?int $now = null): string
@@ -39,6 +42,9 @@ final class AvailabilityPublicFeedService
 
         $link = $token === '' ? null : CalendarAvailabilityLink::findByRawToken($token);
         $username = $link === null ? null : self::enabledUsername((string) $link->principal_uri);
+        if ($username !== null && ! $this->settings->isEnabled($username)) {
+            $username = null;
+        }
         if ($link === null || $username === null) {
             $this->limiter->miss($ip);
             throw new ApiHttpException(404, 'Availability link not found.', 'not_found');
@@ -51,7 +57,8 @@ final class AvailabilityPublicFeedService
         for ($i = 0; $i <= self::WEEKS_BEFORE + self::WEEKS_AHEAD; $i++) {
             $weeks[] = $first + $i * self::WEEK_SECONDS;
         }
-        $result = $this->calculator->publicBusyPeriods($username, $weeks);
+        $followDetails = (bool) $link->follow_details;
+        $result = $this->calculator->publicBusyPeriods($username, $weeks, ! $followDetails);
         if (! $result->complete()) {
             throw new ApiHttpException(503, 'Availability could not be worked out right now.', 'unavailable', [], ['Retry-After' => 300]);
         }

@@ -10,6 +10,7 @@ use App\Http\Requests\Api\V1\MeetPatchRoomRequest;
 use App\Http\Requests\Api\V1\MeetReserveRoomRequest;
 use App\Http\Resources\Api\V1\MeetRoomResource;
 use App\Models\MeetReservation;
+use App\Services\Guest\GuestMeetRoomGate;
 use App\Services\Meet\MeetActorResolver;
 use App\Services\Meet\MeetChannelJoinPolicy;
 use App\Services\Meet\MeetReservationService;
@@ -26,6 +27,7 @@ final class MeetingsController
         private MeetReservationService $reservations,
         private MeetActorResolver $actors,
         private MeetChannelJoinPolicy $channels,
+        private GuestMeetRoomGate $guests,
     ) {}
 
     public function store(MeetReserveRoomRequest $request): JsonResponse
@@ -36,6 +38,7 @@ final class MeetingsController
         $validated = $request->validated();
         $roomId = (string) $validated['room'];
         $ownerPrincipal = (string) $validated['ownerPrincipal'];
+        $this->guests->assertMayReserve($username, $ownerPrincipal);
         if (! $this->reservations->canClaimOwnerPrincipal($username, $ownerPrincipal)) {
             throw new RealtimeApiException(403, 'forbidden', 'You can only reserve a room for your own principal or a team calendar you can write.');
         }
@@ -94,6 +97,7 @@ final class MeetingsController
         $username = $this->requireUsername($request);
         $this->reservations->sweepExpiredNeverActivated();
         $row = $this->reservations->require($roomId);
+        $this->guests->assertMayManage($username, $row);
         if (! $this->reservations->canManage($username, $row)) {
             throw new RealtimeApiException(403, 'forbidden', 'Only the reservation creator or an owner-principal member can update expiry.');
         }

@@ -8,16 +8,19 @@ use App\Dav\Server\WgwCardBackend;
 use App\Models\CalendarAvailabilityLink;
 use App\Models\CalendarReplyMailbox;
 use App\Models\GroupMember;
+use App\Models\GuestIdentity;
+use App\Models\GuestSignInLink;
 use App\Models\Principal;
 use App\Models\User;
 use App\Services\Auth\AppPasswordService;
 use App\Services\Auth\Mfa\UserMfaService;
 use App\Services\Auth\UserSessionRevoker;
 use App\Services\Drive\DriveShareRevoker;
-use App\Services\Federation\Host\FederatedUsername;
 use App\Services\Identity\EmailAddress;
 use App\Services\Identity\PrincipalEmailGuard;
+use App\Services\Identity\ReservedUsername;
 use App\Services\Installer\InstallerSeeder;
+use App\Services\Projects\ProjectCollaborators;
 use App\Services\Settings\GroupDirectoryService;
 use App\Services\Teams\TeamMembershipReader;
 use App\Services\Teams\TeamRoles;
@@ -55,7 +58,7 @@ final class AdminUserProvisionerService
     ): void {
         $username = strtolower(trim($username));
         $this->assertUsername($username);
-        $this->assertNotFederatedNamespace($username);
+        $this->assertNotReservedNamespace($username);
         if (strlen($password) < 10) {
             throw new \InvalidArgumentException('Use a password of at least 10 characters.');
         }
@@ -93,8 +96,8 @@ final class AdminUserProvisionerService
         if ($existing === null) {
             throw new \InvalidArgumentException('User not found.');
         }
-        if ($existing->isFederated()) {
-            $this->assertFederatedKeepsNoLocalCredentials($input);
+        if (! $existing->hasLocalCredentials()) {
+            $this->assertKeepsNoLocalCredentials($existing, $input);
         }
 
         // Before any write, so a refused address leaves the rest of the user untouched.
@@ -205,6 +208,7 @@ final class AdminUserProvisionerService
             }
 
             app(TeamRoles::class)->removeUser($username);
+            app(ProjectCollaborators::class)->removeUser($username);
             $this->driveShares->revokeAllUnderPath('/users/'.$username);
             $this->driveShares->revokeAllOwnedBy($username);
             $this->driveShares->removeGrantsToUser($username);
@@ -216,6 +220,8 @@ final class AdminUserProvisionerService
         CalendarAvailabilityLink::query()->where('principal_uri', 'principals/'.$username)->delete();
         $this->appPasswords->forgetUser($username);
         $this->mfa->forget($username);
+        GuestIdentity::query()->where('username', $username)->delete();
+        GuestSignInLink::query()->where('username', $username)->delete();
 
         $userFiles = rtrim($this->paths->dataDir(), '/').'/files/users/'.$username;
         if (is_dir($userFiles)) {
@@ -250,31 +256,33 @@ final class AdminUserProvisionerService
     }
 
     /**
-     * A person from another workspace has no local password, no email of its own and never the
-     * administrator role (Epic #2569). Clearing a field is still fine.
+     * A person from another workspace (Epic #2569) and an invited guest (Epic #2840) have no local
+     * password, no email in `principals` and never the administrator role. A guest's address lives
+     * in `guest_identities`. Clearing a field is still fine.
      *
      * @param  array{email?: string, password?: string, isAdmin?: bool}  $input
      */
-    private function assertFederatedKeepsNoLocalCredentials(array $input): void
+    private function assertKeepsNoLocalCredentials(User $existing, array $input): void
     {
+        $who = $existing->isGuest() ? 'An invited guest' : 'A person from another workspace';
         $password = (string) ($input['password'] ?? '');
         $email = (string) ($input['email'] ?? '');
         if ($password !== '') {
-            throw new \InvalidArgumentException('A person from another workspace cannot have a local password.');
+            throw new \InvalidArgumentException($who.' cannot have a local password.');
         }
         if ($email !== '') {
-            throw new \InvalidArgumentException('A person from another workspace cannot have an email address.');
+            throw new \InvalidArgumentException($who.' cannot have an email address.');
         }
         if (($input['isAdmin'] ?? false) === true) {
-            throw new \InvalidArgumentException('A person from another workspace cannot be an administrator.');
+            throw new \InvalidArgumentException($who.' cannot be an administrator.');
         }
     }
 
-    /** The `fed-` names belong to people from other workspaces (Epic #2569); nobody creates one by hand. */
-    private function assertNotFederatedNamespace(string $username): void
+    /** `fed-` (Epic #2569) and `gst-` (Epic #2840) names are generated; nobody creates one by hand. */
+    private function assertNotReservedNamespace(string $username): void
     {
-        if (FederatedUsername::isReserved($username)) {
-            throw new \InvalidArgumentException('Usernames starting with "fed-" are reserved.');
+        if (ReservedUsername::isReserved($username)) {
+            throw new \InvalidArgumentException(ReservedUsername::refusal());
         }
     }
 

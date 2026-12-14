@@ -71,7 +71,7 @@ final class DriveShareGrant extends Model
 
     public function issueInviteToken(): void
     {
-        $raw = bin2hex(random_bytes(16));
+        $raw = bin2hex(random_bytes(32));
         $this->invite_token = null;
         $this->invite_token_hash = self::hashInviteToken($raw);
         $this->invite_token_cipher = $raw;

@@ -104,6 +104,11 @@ export class FramesDecoder {
     this.software = options.preferSoftware ?? false;
   }
 
+  /** Frames waiting in the decoder (0 without one). */
+  get queueSize(): number {
+    return this.decoder?.decodeQueueSize ?? 0;
+  }
+
   /** Decode one frame. False when it was refused; `onError` then says why. */
   decode(input: FramesDecodeInput): boolean {
     if (this.closed) return false;

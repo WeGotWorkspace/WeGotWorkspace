@@ -17,6 +17,7 @@ import {
   type FramesRenderPath,
 } from "@/lib/rtc/frames/frames-render";
 import { FramesVideoInCore } from "@/lib/rtc/frames/frames-video-in-core";
+import { rtcDecodeHealth } from "@/lib/rtc/decode-health";
 import type { FramesSyncReport } from "@/lib/rtc/frames/frames-sync";
 import type { FramesRung } from "@/lib/rtc/frames/frames-wire";
 
@@ -120,6 +121,12 @@ export class FramesVideoIn {
       onError: (why: FramesDecoderFailure | "render" | "worker") => this.failed(why),
       onSyncReport: (report: FramesSyncReport) => {
         this.lastSync = report;
+        // The Meet tile budget (#2815) reads how this device keeps up.
+        rtcDecodeHealth.note(this, {
+          decoded: report.shown + report.skipped,
+          dropped: report.skipped,
+          queue: report.queue,
+        });
       },
     };
     // Chrome: the worker writes into the generator itself (#2640), so decoded
@@ -250,6 +257,7 @@ export class FramesVideoIn {
   close(): void {
     if (this.closed) return;
     this.closed = true;
+    rtcDecodeHealth.forget(this);
     this.path.close();
     this.options.client.close(this.slot);
     this.renderer?.close();

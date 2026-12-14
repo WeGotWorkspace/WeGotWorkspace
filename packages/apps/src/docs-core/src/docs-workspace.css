@@ -326,7 +326,6 @@
   border-bottom: 0;
   background: transparent;
   box-shadow: none;
-  backdrop-filter: none;
 }
 
 .docs-workspace__editor .text-editor:not(.text-editor--view-source) .text-editor-sheet--fill,

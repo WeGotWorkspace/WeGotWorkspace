@@ -59,7 +59,7 @@ final class JmapPushTeamAvailabilityBenchTest extends WgwDatabaseTestCase
         }
 
         $resolver = app(JmapPushStateResolver::class);
-        $all = $resolver->enabledTypes(null);
+        $all = $resolver->enabledTypes(null, $username);
         $without = array_values(array_filter($all, static fn (string $type): bool => $type !== 'TeamAvailability'));
         $this->assertContains('TeamAvailability', $all);
 

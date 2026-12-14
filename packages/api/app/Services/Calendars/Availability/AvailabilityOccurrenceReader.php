@@ -208,7 +208,7 @@ final class AvailabilityOccurrenceReader
         return [
             'calendarId' => $calendarId,
             'kind' => $kind,
-            'private' => in_array($occurrence['privacy'] ?? null, ['private', 'secret'], true),
+            'private' => ! in_array($occurrence['privacy'] ?? null, [null, 'public'], true),
             'title' => self::text($occurrence['title'] ?? null),
             'location' => self::firstLocationName($occurrence),
             'uid' => $this->cache->uidHmac((string) ($occurrence['uid'] ?? '')),

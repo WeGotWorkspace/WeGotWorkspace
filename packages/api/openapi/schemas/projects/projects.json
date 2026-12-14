@@ -162,5 +162,93 @@
         "type": "string"
       }
     }
+  },
+  "ProjectCollaborator": {
+    "type": "object",
+    "description": "A person from outside the organization who works on one Project (#2841). The app shows the external marker on this name.",
+    "properties": {
+      "username": {
+        "type": "string",
+        "description": "The `gst-` or `fed-` username."
+      },
+      "displayName": {
+        "type": "string"
+      },
+      "origin": {
+        "type": "string",
+        "enum": [
+          "guest",
+          "federated"
+        ]
+      },
+      "addedBy": {
+        "type": "string",
+        "description": "The team admin who added them."
+      },
+      "addedAt": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "format": "date-time"
+      }
+    },
+    "required": [
+      "username",
+      "displayName",
+      "origin",
+      "addedBy",
+      "addedAt"
+    ]
+  },
+  "ProjectCollaboratorList": {
+    "type": "object",
+    "properties": {
+      "list": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/ProjectCollaborator"
+        }
+      }
+    },
+    "required": [
+      "list"
+    ]
+  },
+  "ProjectCollaboratorAddRequest": {
+    "type": "object",
+    "description": "Exactly one of `email` and `username`.",
+    "properties": {
+      "email": {
+        "type": "string",
+        "format": "email",
+        "description": "Invite a guest by address. A local account's address is refused (`local_user`)."
+      },
+      "displayName": {
+        "type": "string",
+        "maxLength": 64,
+        "description": "Name for a guest created by this call. An existing guest keeps theirs."
+      },
+      "username": {
+        "type": "string",
+        "description": "An existing guest (`gst-`) or federated user (`fed-`)."
+      }
+    }
+  },
+  "ProjectCollaboratorAdded": {
+    "type": "object",
+    "properties": {
+      "collaborator": {
+        "$ref": "#/components/schemas/ProjectCollaborator"
+      },
+      "invitationMailed": {
+        "type": "boolean",
+        "description": "True when a sign-in link mail will go out after the response. False for a username add and when this instance cannot send mail."
+      }
+    },
+    "required": [
+      "collaborator",
+      "invitationMailed"
+    ]
   }
 }

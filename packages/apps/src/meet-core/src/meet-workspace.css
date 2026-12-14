@@ -482,16 +482,12 @@
   @apply pointer-events-none absolute bottom-2.5 left-2.5 z-10 max-w-[calc(100%-4.5rem)];
   --tag-bg: var(--frost-background);
   --tag-fg: var(--workspace-foreground);
-  -webkit-backdrop-filter: var(--frost-blur);
-  backdrop-filter: var(--frost-blur);
 }
 
 /* Pin and mute: frosted floating chrome over the video, like the toolbars. */
 :is(.meet-workspace, .meet-dialog-surface, .meet-popover-surface) .meet-peer-tile__control {
   @apply absolute z-10;
   background: var(--frost-background);
-  -webkit-backdrop-filter: var(--frost-blur);
-  backdrop-filter: var(--frost-blur);
 }
 
 :is(.meet-workspace, .meet-dialog-surface, .meet-popover-surface) .meet-peer-tile__mute,
@@ -625,11 +621,11 @@
 }
 
 :is(.meet-workspace, .meet-dialog-surface, .meet-popover-surface) .meet-pip__label {
-  @apply absolute bottom-1.5 left-1.5 flex items-center gap-1 rounded-sm bg-black/50 px-2 py-0.5 text-[10px] backdrop-blur;
+  @apply absolute bottom-1.5 left-1.5 flex items-center gap-1 rounded-sm bg-black/60 px-2 py-0.5 text-[10px];
 }
 
 :is(.meet-workspace, .meet-dialog-surface, .meet-popover-surface) .meet-pip__pip-button {
-  @apply absolute right-1.5 top-1.5 inline-flex size-6 items-center justify-center rounded-md bg-black/50 text-white/90 backdrop-blur hover:text-white;
+  @apply absolute right-1.5 top-1.5 inline-flex size-6 items-center justify-center rounded-md bg-black/60 text-white/90 hover:text-white;
 }
 
 :is(.meet-workspace, .meet-dialog-surface, .meet-popover-surface) .meet-share-inline {
@@ -1171,8 +1167,6 @@
 .meet-workspace__typing-pill {
   @apply pointer-events-auto inline-flex max-w-full truncate rounded-full px-2.5 py-0.5 text-xs italic;
   background: var(--frost-background);
-  -webkit-backdrop-filter: var(--frost-blur);
-  backdrop-filter: var(--frost-blur);
   color: var(--workspace-label-color);
 }
 
