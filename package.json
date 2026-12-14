@@ -83,8 +83,8 @@
   },
   "pnpm": {
     "overrides": {
-      "@tiptap/core": "3.33.0",
-      "@tiptap/pm": "3.33.0",
+      "@tiptap/core": "3.35.1",
+      "@tiptap/pm": "3.35.1",
       "body-parser@2": "^2.4.0",
       "brace-expansion@1": "^1.1.18",
       "brace-expansion@2": "^2.1.4",
