@@ -229,7 +229,7 @@ export function namedPlan(
 }
 
 /**
- * Start the beacon. Returns a stop function. `post` and the timers are
+ * Start the beacon. Returns a stop function. `post` and `intervalMs` are
  * injectable for the unit test; the browser defaults are used otherwise.
  */
 export function startMeetStatsBeacon(
