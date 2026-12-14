@@ -109,7 +109,7 @@ export class MeetRelayForward {
     if (Object.keys(kids).length === 0) {
       if (this.source === from) this.stop();
       else if (this.handover?.from === from) {
-        // The sender this tab gave way to moved its children off: they may get the new one now.
+        // The sender this tab gave way from moved its children off: they may get the new one now.
         this.handover = null;
         void this.apply();
       }
