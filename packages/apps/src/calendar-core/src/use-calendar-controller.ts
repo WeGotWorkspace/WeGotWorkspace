@@ -1,3 +1,4 @@
+import { isExternalAccount } from "@/lib/api/wgw/external-account";
 import { withRefusalReason } from "@/lib/api/refusal-reason";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Temporal } from "@js-temporal/polyfill";
@@ -811,8 +812,10 @@ export function useCalendarController({
     });
   }, [deleteCalendarEvent, editor]);
 
-  const canCreateCalendar = Boolean(operations?.createCalendar) && scope.projectIds === null;
-  const canSubscribeCalendar = Boolean(operations?.subscribeCalendar) && scope.projectIds === null;
+  // Someone from outside has no calendars of their own, only the Project's.
+  const ownsCalendars = scope.projectIds === null && !isExternalAccount();
+  const canCreateCalendar = Boolean(operations?.createCalendar) && ownsCalendars;
+  const canSubscribeCalendar = Boolean(operations?.subscribeCalendar) && ownsCalendars;
   const handleImportCalendarCreated = useCallback(
     (calendar: CalendarInfo) => {
       setCalendars((prev) => sortCalendarsForSidebar([...prev, calendar]));

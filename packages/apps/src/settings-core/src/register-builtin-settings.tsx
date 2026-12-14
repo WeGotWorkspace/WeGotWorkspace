@@ -227,7 +227,6 @@ export function registerBuiltinSettings(): void {
   });
   registerSlice({
     id: "calendar-availability",
-    forCollaborators: true,
     panelIds: ["calendar"],
     render: () => <SettingsCalendarAvailabilitySection />,
   });

@@ -1,3 +1,4 @@
+import { isExternalAccount } from "@/lib/api/wgw/external-account";
 import { useCallback, useState } from "react";
 import type { CollectionShareWith } from "@/lib/sharing/collection-share";
 import type {
@@ -71,7 +72,9 @@ export function useNotesNotebookMutations({ shell }: UseNotesNotebookMutationsAr
   });
   const { requestDeleteNotebook, acceptCreatedNotebook, notebookDeleteDialog } = notebookDelete;
 
-  const canManageNotebooks = Boolean(operations?.createNotebook && operations?.patchNotebook);
+  // Someone from outside has no personal notebooks, only the Project's.
+  const canManageNotebooks =
+    Boolean(operations?.createNotebook && operations?.patchNotebook) && !isExternalAccount();
 
   const createNotebook = useCallback(
     async (
