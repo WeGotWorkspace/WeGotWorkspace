@@ -20,7 +20,8 @@ export type EditProjectDialogProps = {
 const DEFAULT_COLOR = TASK_LIST_DOT_COLORS[0] ?? "#3b82f6";
 
 /**
- * Name and color of one Project: Save and Cancel, nothing is stored before Save. A team admin
+ * Name and color of one Project: Save and Cancel once something changed, Done otherwise;
+ * nothing is stored before Save. A team admin
  * also sees who from outside works on it (#2841); those changes take effect at once, as in the
  * share dialog. The default Project is the whole Team and takes no one from outside.
  */
@@ -71,17 +72,26 @@ export function EditProjectDialog({ project, onOpenChange, onSave }: EditProject
             <ProjectCollaboratorsSection projectId={project.id} />
           ) : null}
           <DialogFooter>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => onOpenChange(false)}
-              disabled={busy}
-            >
-              {labels.cancel}
-            </Button>
-            <Button type="submit" disabled={!canSave}>
-              {labels.save}
-            </Button>
+            {changed ? (
+              <>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => onOpenChange(false)}
+                  disabled={busy}
+                >
+                  {labels.cancel}
+                </Button>
+                <Button type="submit" disabled={!canSave}>
+                  {labels.save}
+                </Button>
+              </>
+            ) : (
+              // Nothing to save: people from outside are stored as they are added or removed.
+              <Button type="button" onClick={() => onOpenChange(false)}>
+                {labels.done}
+              </Button>
+            )}
           </DialogFooter>
         </form>
       </DialogContent>

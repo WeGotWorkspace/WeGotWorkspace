@@ -27,6 +27,12 @@ export const projectsLabels = {
   removeCollaborator: "Remove from Project",
   collaboratorProjectsTitle: "Your Projects",
   collaboratorProjectTeam: (team: string) => `${team} · You work on it as someone from outside`,
+  collaboratorsStagedHint:
+    "They reach this Project's calendar, tasks, notes, channel and folder. They are invited when you create the Project.",
+  collaboratorsStagedFailed: (count: number) =>
+    count === 1
+      ? "The Project was created, but one person could not be invited"
+      : `The Project was created, but ${count} people could not be invited`,
   collaboratorsFailed: "Could not change who works on this Project",
   save: "Save",
   done: "Done",

@@ -29,18 +29,20 @@ const meta: Meta<typeof ProjectCollaboratorsSection> = {
   title: "Projects/Project Collaborators Section",
   component: ProjectCollaboratorsSection,
   args: { projectId: "01storyproject0000000000000" },
-  decorators: [
-    (Story) => {
-      globalThis.fetch = (() =>
-        Promise.resolve(
-          new Response(JSON.stringify(people), {
-            status: 200,
-            headers: { "Content-Type": "application/json" },
-          }),
-        )) as typeof globalThis.fetch;
-      return <Story />;
-    },
-  ],
+  // The section reads the Project's people through fetch; put the real one back afterwards.
+  beforeEach: () => {
+    const previous = globalThis.fetch;
+    globalThis.fetch = (() =>
+      Promise.resolve(
+        new Response(JSON.stringify(people), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      )) as typeof globalThis.fetch;
+    return () => {
+      globalThis.fetch = previous;
+    };
+  },
 };
 
 export default meta;

@@ -45,6 +45,11 @@ export type GuestInviteSectionProps = {
   removeLabel?: string;
   /** The viewer may not change who is invited: rows are read-only and there is no invite field. */
   disabled?: boolean;
+  /**
+   * The list is only collected for now (a Project that does not exist yet): no "sent" toast and no
+   * link notice, the caller invites when it creates the thing.
+   */
+  staged?: boolean;
 };
 
 type InviteLinkNotice = { email: string; link: string };
@@ -72,6 +77,7 @@ export function GuestInviteSection({
   inviteControl,
   removeLabel = shareLabels.removeGuest,
   disabled = false,
+  staged = false,
 }: GuestInviteSectionProps) {
   const { showSuccess } = useAppToast();
   const addFieldId = useId();
@@ -97,7 +103,7 @@ export function GuestInviteSection({
 
   /** A sent invitation says so; one this workspace could not mail shows its link. */
   const afterInvite = (invite: GuestInviteResult | null, sentAgain: boolean) => {
-    if (!invite) return;
+    if (!invite || staged) return;
     if (!invite.mailed && invite.inviteLink) {
       setLinkNotice({ email: invite.email, link: invite.inviteLink });
       return;
