@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace App\Services\Teams;
 
 use App\Exceptions\ApiHttpException;
-use App\Services\Admin\AdminConstants;
 use App\Models\Project;
 use App\Models\ProjectCollaborator;
 use App\Models\ProjectResource;
+use App\Services\Admin\AdminConstants;
 use App\Services\Auth\AdminRoleResolver;
 use App\Services\Projects\ProjectKind;
 use Closure;
