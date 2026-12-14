@@ -1,4 +1,5 @@
 import { useMemo, useState, type ReactNode } from "react";
+import { ExternalTag } from "@/tag/src/external-tag";
 import {
   CircleAlert,
   Clock,
@@ -227,6 +228,7 @@ export function ChatMessage({
         {showHeader ? (
           <header className="chat-message__header">
             <span className="chat-message__author">{message.authorName}</span>
+            <ExternalTag username={message.authorId} />
             <time
               className="chat-message__time"
               dateTime={new Date(message.createdAt).toISOString()}
