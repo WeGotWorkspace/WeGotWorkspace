@@ -210,6 +210,9 @@ importers:
       mammoth:
         specifier: 1.13.0
         version: 1.13.0
+      markdown-it:
+        specifier: ^14.3.3
+        version: 14.3.3
       prop-types:
         specifier: ^15.8.1
         version: 15.8.1
@@ -307,6 +310,9 @@ importers:
       '@testing-library/react':
         specifier: ^16.3.3
         version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@types/markdown-it':
+        specifier: ^14.1.2
+        version: 14.1.2
       '@types/node':
         specifier: ^24.19.4
         version: 24.19.4
