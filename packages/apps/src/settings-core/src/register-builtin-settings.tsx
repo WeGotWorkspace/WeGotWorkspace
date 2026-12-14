@@ -173,11 +173,13 @@ export function registerBuiltinSettings(): void {
 
   registerSlice({
     id: "profile",
+    forCollaborators: true,
     panelIds: ["profile"],
     render: (props) => <SettingsProfilePane profile={props.profile} />,
   });
   registerSlice({
     id: "memberships",
+    forCollaborators: true,
     panelIds: ["memberships"],
     render: (props) => (
       <SettingsMembershipsPane
@@ -203,6 +205,7 @@ export function registerBuiltinSettings(): void {
   });
   registerSlice({
     id: "appearance",
+    forCollaborators: true,
     panelIds: ["appearance"],
     render: () => <SettingsAppearancePane />,
   });
@@ -213,6 +216,7 @@ export function registerBuiltinSettings(): void {
   });
   registerSlice({
     id: "calendar-display",
+    forCollaborators: true,
     panelIds: ["calendar"],
     render: () => <SettingsCalendarPane />,
   });
@@ -223,16 +227,19 @@ export function registerBuiltinSettings(): void {
   });
   registerSlice({
     id: "calendar-availability",
+    forCollaborators: true,
     panelIds: ["calendar"],
     render: () => <SettingsCalendarAvailabilitySection />,
   });
   registerSlice({
     id: "tasks-default-collection",
+    forCollaborators: true,
     panelIds: ["tasks"],
     render: () => <SettingsTasksPane />,
   });
   registerSlice({
     id: "tasks-new-task-defaults",
+    forCollaborators: true,
     panelIds: ["tasks"],
     render: () => <SettingsTasksNewTaskPane />,
   });
@@ -243,21 +250,25 @@ export function registerBuiltinSettings(): void {
   });
   registerSlice({
     id: "notes-default-collection",
+    forCollaborators: true,
     panelIds: ["notes"],
     render: () => <SettingsNotesPane />,
   });
   registerSlice({
     id: "notes-typography",
+    forCollaborators: true,
     panelIds: ["notes"],
     render: () => <SettingsNotesTypographyPane />,
   });
   registerSlice({
     id: "docs-page-setup",
+    forCollaborators: true,
     panelIds: ["docs"],
     render: () => <SettingsDocsPane />,
   });
   registerSlice({
     id: "meet-device",
+    forCollaborators: true,
     panelIds: ["meet"],
     render: () => <SettingsMeetPane />,
   });

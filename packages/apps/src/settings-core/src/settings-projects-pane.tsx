@@ -50,7 +50,7 @@ function memberCountLabel(count: number): string {
   return count === 1 ? "1 member" : `${count} members`;
 }
 
-function ProjectDot({ color }: { color: string | null }) {
+export function ProjectDot({ color }: { color: string | null }) {
   return (
     <span
       aria-hidden
