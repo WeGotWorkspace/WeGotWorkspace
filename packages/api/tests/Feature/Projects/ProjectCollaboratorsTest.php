@@ -183,6 +183,30 @@ final class ProjectCollaboratorsTest extends WgwDatabaseTestCase
         $this->asUser('alice')->getJson('/api/v1/projects/'.$project['id'].'/collaborators')->assertNotFound();
     }
 
+    public function test_a_guest_is_invited_until_they_first_sign_in_and_only_team_admins_see_the_address(): void
+    {
+        $guest = $this->seedGuest();
+        $federated = $this->federatedPerson($this->approvedPartner());
+        $project = $this->createProject('bob', 't1', 'Launch');
+        $this->addCollaborator('bob', $project['id'], ['username' => $guest->username])->assertCreated();
+        $this->addCollaborator('bob', $project['id'], ['username' => $federated->username])->assertCreated();
+
+        $rows = fn (string $viewer): array => collect($this->asUser($viewer)
+            ->getJson('/api/v1/projects/'.$project['id'].'/collaborators')->assertOk()->json('list'))
+            ->keyBy('username')->all();
+
+        $admin = $rows('bob');
+        $this->assertSame('invited', $admin[$guest->username]['status']);
+        $this->assertSame('gina@outside.example', $admin[$guest->username]['email']);
+        // Someone from another workspace signs in there: they are in as soon as they are added.
+        $this->assertSame('accepted', $admin[$federated->username]['status']);
+        $this->assertNull($admin[$federated->username]['email']);
+        $this->assertNull($rows('dave')[$guest->username]['email']);
+
+        $this->signInGuest($guest)->assertOk();
+        $this->assertSame('accepted', $rows('bob')[$guest->username]['status']);
+    }
+
     public function test_removing_a_collaborator_deletes_the_grant_and_announces_it(): void
     {
         Event::fake([ProjectCollaboratorRemoved::class]);

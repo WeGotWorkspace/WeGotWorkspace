@@ -15366,6 +15366,21 @@
                             "null"
                         ],
                         "format": "date-time"
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "invited",
+                            "accepted"
+                        ],
+                        "description": "An invited guest is `invited` until their first sign-in. Someone from another workspace signs in there, so they are `accepted` once added."
+                    },
+                    "email": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "The address a guest was invited at, for a team admin of the Project's Team; null for everyone else and for someone from another workspace."
                     }
                 },
                 "required": [
@@ -15373,7 +15388,9 @@
                     "displayName",
                     "origin",
                     "addedBy",
-                    "addedAt"
+                    "addedAt",
+                    "status",
+                    "email"
                 ]
             },
             "ProjectCollaboratorList": {

@@ -18699,6 +18699,13 @@ export interface components {
             addedBy: string;
             /** Format: date-time */
             addedAt: string | null;
+            /**
+             * @description An invited guest is `invited` until their first sign-in. Someone from another workspace signs in there, so they are `accepted` once added.
+             * @enum {string}
+             */
+            status: "invited" | "accepted";
+            /** @description The address a guest was invited at, for a team admin of the Project's Team; null for everyone else and for someone from another workspace. */
+            email: string | null;
         };
         ProjectCollaboratorList: {
             list: components["schemas"]["ProjectCollaborator"][];
