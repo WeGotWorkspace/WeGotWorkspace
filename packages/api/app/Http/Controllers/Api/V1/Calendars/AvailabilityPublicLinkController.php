@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\V1\Calendars;
 
+use App\Exceptions\ApiHttpException;
 use App\Http\Middleware\AuthenticateWgwApi;
 use App\Services\Calendars\Availability\PublicLink\AvailabilityPublicFeedService;
 use App\Services\Calendars\Availability\PublicLink\AvailabilityPublicLinkService;
@@ -35,6 +36,16 @@ final class AvailabilityPublicLinkController
     public function regenerate(Request $request): JsonResponse
     {
         return response()->json($this->links->regenerate(self::username($request)));
+    }
+
+    public function update(Request $request): JsonResponse
+    {
+        $followDetails = $request->json('followDetails');
+        if (! is_bool($followDetails)) {
+            throw new ApiHttpException(422, 'followDetails must be true or false.', 'invalidProperties', ['followDetails']);
+        }
+
+        return response()->json($this->links->setFollowDetails(self::username($request), $followDetails));
     }
 
     public function destroy(Request $request): Response

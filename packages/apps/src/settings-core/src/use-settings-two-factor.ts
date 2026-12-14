@@ -5,10 +5,7 @@ import { isCompleteTotpCode } from "@/lib/api/wgw/auth-sign-in";
 import type { TwoFactorOperations, TwoFactorState } from "@/lib/api/wgw/two-factor-settings";
 import { isFetchNetworkError } from "@/lib/offline/core/browser-online";
 import { countDiscardedUnsyncedChanges } from "@/lib/offline/core/offline-wipe";
-import {
-  loadServerSettings,
-  type ServerSettingsPhase,
-} from "@/settings-core/src/settings-server-load";
+import { loadServerSettings, type ServerSettingsPhase } from "@/lib/server-settings-load";
 import { twoFactorSettingsLabels as labels } from "@/settings-core/src/settings-two-factor-labels";
 import {
   defaultTwoFactorOperations,

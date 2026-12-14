@@ -9,6 +9,7 @@ use App\Services\Calendars\CalendarCollectionAccess;
 use App\Services\Calendars\CollectionKind;
 use App\Services\Chat\ChatGroupDefaultChannelProvisioner;
 use App\Services\Drive\DriveGroupResolver;
+use App\Services\Guest\ExternalUserGate;
 use App\Services\Jmap\Capabilities\JmapCapabilitySet;
 use App\Services\Jmap\FileNodes\FileNodeAccountSupport;
 use Illuminate\Database\Eloquent\Collection;
@@ -37,18 +38,20 @@ final class JmapPushStateResolver
         private readonly DriveGroupResolver $groups,
         private readonly FileNodeAccountSupport $fileAccounts,
         private readonly JmapCapabilitySet $capabilities,
+        private readonly ExternalUserGate $external,
     ) {}
 
     /**
      * The requested types this instance serves, in id order. `null` means `*`.
-     * Unknown names and types of a disabled app drop out.
+     * Unknown names and types of a disabled app drop out, and so do the types of a
+     * capability the user's Session leaves out (an external user, Epic #2840).
      *
      * @param  list<string>|null  $requested
      * @return list<string>
      */
-    public function enabledTypes(?array $requested): array
+    public function enabledTypes(?array $requested, string $username): array
     {
-        $urns = $this->capabilities->supportedUrns();
+        $urns = $this->capabilities->without($this->external->excludedJmapCapabilities($username))->supportedUrns();
 
         $types = [];
         foreach ($this->registry->sources() as $source) {

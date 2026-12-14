@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Jmap\FileNodes;
 
+use App\Services\Guest\GuestUsername;
 use App\Storage\ProjectArchivePaths;
 
 /** Which storage keys an account's FileNode views may show. */
@@ -20,7 +21,8 @@ final class FileNodeVisibility
      */
     public static function roots(string $username, array $groupSlugs): array
     {
-        $roots = ['users/'.$username];
+        // An invited guest has no personal Drive root (Epic #2840 row 2): never mint one.
+        $roots = GuestUsername::isGuest($username) ? [] : ['users/'.$username];
         foreach ($groupSlugs as $slug) {
             $roots[] = 'groups/'.$slug;
         }

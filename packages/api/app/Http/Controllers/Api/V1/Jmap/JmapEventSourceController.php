@@ -53,7 +53,7 @@ final class JmapEventSourceController
             $request->headers->get(RtcPushHeartbeat::HEADER),
         );
 
-        $served = $this->states->enabledTypes($requested);
+        $served = $this->states->enabledTypes($requested, $username);
         $resolved = $this->states->resolve($username, $served);
         $previous = JmapPushEventId::parse($this->lastEventId($request));
 

@@ -1,5 +1,6 @@
 import { useContext, useEffect, useRef, useState } from "react";
 import { ProjectFilterSelect } from "@/projects-ui/src/project-filter-select";
+import { isExternalAccount } from "@/lib/api/wgw/external-account";
 import { LogOut, Menu, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { AppRailAccountPortal, AppRailAccountSlotContext } from "@/app-rail/src/app-rail-account";
 import { IconButton } from "@/button/src/button";
@@ -242,7 +243,8 @@ export function WorkspaceSidebarAccountFooter({
 }: WorkspaceSidebarAccountFooterProps) {
   return (
     <div className="workspace-sidebar-account-footer">
-      <ProjectFilterSelect />
+      {/* Someone from outside is in no Team: nothing to filter by (Epic #2840). */}
+      {isExternalAccount() ? null : <ProjectFilterSelect />}
       <WorkspaceUserFooter
         name={session.user.displayName}
         initials={workspaceUserInitials(session.user)}

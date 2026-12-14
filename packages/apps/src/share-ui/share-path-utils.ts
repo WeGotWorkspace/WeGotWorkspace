@@ -1,6 +1,7 @@
 import type {
   DriveShare,
   DriveShareAtPath,
+  DriveShareEffectiveGrant,
   DriveSharePublicSummary,
 } from "@wgw/openapi-types/drive-types";
 
@@ -38,4 +39,29 @@ export async function copyShareText(text: string): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+/**
+ * A grant to someone from outside (#2840): a pending email invitation, or the
+ * guest account that accepted one (the API sets `invitedEmail` only for those).
+ */
+export function isExternalGrant(grant: DriveShareEffectiveGrant): boolean {
+  return grant.principalType === "email" || Boolean(grant.invitedEmail);
+}
+
+/** Usernames of accepted guests on this path; the Team list leaves them out. */
+export function externalUsernames(atPath: DriveShareAtPath): Set<string> {
+  return new Set(
+    atPath.effectiveGrants
+      .filter((grant) => grant.principalType === "user" && Boolean(grant.invitedEmail))
+      .map((grant) => grant.principal),
+  );
+}
+
+/** A plausible email address for an invitation; the server has the final say. */
+export function isValidGuestEmail(value: string): boolean {
+  const email = value.trim();
+  if (email.includes(" ") || !email.includes("@")) return false;
+  const [local, domain] = email.split("@");
+  return Boolean(local) && Boolean(domain?.includes(".")) && !domain!.endsWith(".");
 }

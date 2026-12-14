@@ -1,7 +1,10 @@
 import type { PathBreadcrumbItem } from "@/path-breadcrumb/src/path-breadcrumb";
 import type { DriveUILabels } from "@/drive-core/src/drive-labels";
 import type { ViewKey } from "@/lib/files/drive-models";
-import { DRIVE_GROUPS_UI_ROOT as GROUPS_ROOT } from "@/lib/files/drive-path-utils";
+import {
+  DRIVE_GROUPS_UI_ROOT as GROUPS_ROOT,
+  SHARED_WITH_ME_UI_ROOT,
+} from "@/lib/files/drive-path-utils";
 
 /** Virtual root in the move-to folder picker (lists My Drive and shared drives). */
 export const DRIVE_FOLDER_PICKER_ROOT = "";
@@ -175,4 +178,29 @@ export function driveItemLocationLabel(
   return buildDriveFolderBreadcrumbs(file.parent, labels, rootLabels)
     .map((crumb) => crumb.label)
     .join(" / ");
+}
+
+/**
+ * Breadcrumbs of a folder for someone from outside (Epic #2840): Shared with me, then the shared
+ * folder and the folders below it. The owner's drive above the shared folder is not theirs to see.
+ */
+export function buildSharedOnlyFolderBreadcrumbs(
+  viewPath: string,
+  sharedRoots: readonly string[],
+  sharedWithMeLabel: string,
+): PathBreadcrumbItem[] {
+  const top: PathBreadcrumbItem = { label: sharedWithMeLabel, path: SHARED_WITH_ME_UI_ROOT };
+  const root = sharedRoots
+    .filter((path) => viewPath === path || viewPath.startsWith(`${path}/`))
+    .sort((a, b) => b.length - a.length)[0];
+  if (!root) return [top, { label: viewPath.split("/").pop() ?? viewPath, path: viewPath }];
+  const below = viewPath.slice(root.length).split("/").filter(Boolean);
+  return [
+    top,
+    { label: root.split("/").pop() ?? root, path: root },
+    ...below.map((segment, index) => ({
+      label: segment,
+      path: [root, ...below.slice(0, index + 1)].join("/"),
+    })),
+  ];
 }
