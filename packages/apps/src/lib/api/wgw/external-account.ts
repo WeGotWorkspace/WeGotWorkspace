@@ -39,6 +39,17 @@ export function rememberAccountOrigin(origin: unknown): void {
 
 /** Stores whether the account works on a Project, from `GET /me`. */
 export function rememberProjectCollaborator(flag: unknown): void {
+  const wasCollaborator = isProjectCollaboratorStored();
+  storeProjectCollaborator(flag);
+  // Removed from the last Project while the session lives on: the device copy goes now.
+  if (wasCollaborator && flag === false && keepsNoOfflineCopy()) {
+    void import("@/lib/offline/core/external-account-wipe").then((wipe) =>
+      wipe.wipeExternalAccountCopies(),
+    );
+  }
+}
+
+function storeProjectCollaborator(flag: unknown): void {
   // A cached `/me` from before the field existed says nothing: keep what is stored.
   if (typeof window === "undefined" || flag === undefined) return;
   try {
@@ -49,8 +60,17 @@ export function rememberProjectCollaborator(flag: unknown): void {
   }
 }
 
+function isProjectCollaboratorStored(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return window.localStorage.getItem(PROJECT_COLLABORATOR_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
 export function forgetAccountOrigin(): void {
-  rememberProjectCollaborator(false);
+  storeProjectCollaborator(false);
   rememberAccountOrigin(null);
   originSettled = false;
 }

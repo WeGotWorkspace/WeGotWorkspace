@@ -1,4 +1,5 @@
-import { isExternalAccount } from "@/lib/api/wgw/external-account";
+import { useEffect } from "react";
+import { isExternalAccount, rememberProjectCollaborator } from "@/lib/api/wgw/external-account";
 import {
   projectsStore,
   useProjects,
@@ -34,6 +35,11 @@ const MEMBER_STORE = {
 export function useProjectCollaborator(): ProjectCollaboratorShell {
   const external = isExternalAccount();
   const snapshot = useProjects(external ? projectsStore() : MEMBER_STORE);
+  const lostAllProjects = external && snapshot.status === "ready" && snapshot.projects.length === 0;
+  useEffect(() => {
+    // The server listed no Project: the grants are gone, and so is the device copy.
+    if (lostAllProjects) rememberProjectCollaborator(false);
+  }, [lostAllProjects]);
   if (!external) return { external, collaborator: false, pending: false };
   return {
     external,

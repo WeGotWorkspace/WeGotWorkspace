@@ -151,6 +151,8 @@ export const liveTierSpecs = [
   "presence-team-rooms",
   "project-collaborator-call",
   "project-collaborator-chat",
+  "project-collaborator-dm",
+  "project-collaborator-offline-copy",
   "project-collaborator-presence",
   "project-collaborator-shell",
   "projects-filter-two-apps",

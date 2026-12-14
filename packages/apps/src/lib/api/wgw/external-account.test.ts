@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+// @vitest-environment jsdom
+import { describe, expect, it, vi } from "vitest";
 import {
   externalAccountMayOpen,
   isCollaboratorOnlyPath,
@@ -77,6 +78,21 @@ describe("the offline copy of someone from outside", () => {
 
     rememberProjectCollaborator(false);
     expect(keepsNoOfflineCopy()).toBe(true);
+    localStorage.clear();
+  });
+
+  it("wipes the copy when the flag goes from set to unset on an external account", async () => {
+    localStorage.clear();
+    const wipe = await import("@/lib/offline/core/external-account-wipe");
+    const spy = vi.spyOn(wipe, "wipeExternalAccountCopies").mockResolvedValue();
+    rememberAccountOrigin("guest");
+    rememberProjectCollaborator(true);
+    rememberProjectCollaborator(false);
+    await vi.waitFor(() => expect(spy).toHaveBeenCalledTimes(1));
+    rememberProjectCollaborator(false);
+    await Promise.resolve();
+    expect(spy).toHaveBeenCalledTimes(1);
+    spy.mockRestore();
     localStorage.clear();
   });
 });
