@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Database\Migrations\WgwMigration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 
 /**
  * A pending email invitation whose link was handed to the inviter (this instance could not send
@@ -22,7 +23,7 @@ return new class extends WgwMigration
             });
         }
         if ($this->wgwHasColumn('drive_share_grants', 'invite_link_handed')) {
-            $this->wgw()->table('drive_share_grants')
+            DB::connection('wgw')->table('drive_share_grants')
                 ->where('grantee_type', 'email')
                 ->where('status', 'pending')
                 ->update(['invite_link_handed' => true]);
