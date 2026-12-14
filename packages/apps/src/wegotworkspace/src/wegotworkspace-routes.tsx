@@ -9,6 +9,7 @@ import {
   type RouteComponent,
   type RouterHistory,
 } from "@tanstack/react-router";
+import { EXTERNAL_HOME_PATH, isExternalAccount } from "@/lib/api/wgw/external-account";
 import { validateCalendarRouteSearch } from "@/calendar-core/src/calendar-route-search";
 import { validateDocsRouteSearch } from "@/lib/files/docs-route-search";
 import { validateDriveRouteSearch } from "@/drive-core/src/drive-route-search";
@@ -33,6 +34,8 @@ import {
   type LoginSearch,
   type ResetPasswordSearch,
 } from "@/wegotworkspace/src/wegotworkspace-login-route";
+import { GuestInvitationScreen } from "@/login-core/src/guest-invitation-screen";
+import { GuestSignInScreen } from "@/login-core/src/guest-sign-in-screen";
 import { WeGotWorkspaceLogout } from "@/wegotworkspace/src/wegotworkspace-logout";
 import { withWeGotWorkspaceAuth } from "@/wegotworkspace/src/wegotworkspace-require-auth";
 import { wegotworkspaceRootRoute } from "@/wegotworkspace/src/wegotworkspace-router-shared";
@@ -104,6 +107,11 @@ export type WeGotWorkspaceMockRoutes = Record<
 >;
 
 const homePwaHead = () => createWorkspacePwaHead("home");
+const guestPwaHead = () =>
+  createWorkspacePwaHead("home", {
+    title: "Invitation — WeGotWorkspace",
+    description: "Open what was shared with you.",
+  });
 const loginPwaHead = () =>
   createWorkspacePwaHead("home", {
     title: "Sign in — WeGotWorkspace",
@@ -144,6 +152,8 @@ function buildRouteTree(mode: WeGotWorkspaceRouteMode, mockRoutes?: WeGotWorkspa
     path: "/",
     head: homePwaHead,
     beforeLoad: () => {
+      // Someone from outside has no dashboard: they start in Drive (Epic #2840).
+      if (isExternalAccount()) throw redirect({ to: EXTERNAL_HOME_PATH, replace: true });
       throw redirect({ to: `/${DEFAULT_DASHBOARD_VIEW}`, replace: true });
     },
   });
@@ -153,6 +163,9 @@ function buildRouteTree(mode: WeGotWorkspaceRouteMode, mockRoutes?: WeGotWorkspa
       getParentRoute: () => wegotworkspaceRootRoute,
       path: `/${view}`,
       head: homePwaHead,
+      beforeLoad: () => {
+        if (isExternalAccount()) throw redirect({ to: EXTERNAL_HOME_PATH, replace: true });
+      },
       validateSearch: validateDashboardRouteSearch,
       component: HomeComponent,
     }),
@@ -190,6 +203,22 @@ function buildRouteTree(mode: WeGotWorkspaceRouteMode, mockRoutes?: WeGotWorkspa
       token: typeof search.token === "string" ? search.token : undefined,
     }),
     component: WeGotWorkspaceResetPasswordRoute,
+  });
+
+  // People from outside (Epic #2840): the invitation email and the sign-in link open these.
+  // Both are public; the token is in the fragment, so it never reaches a server log.
+  const guestInvitationRoute = createRoute({
+    getParentRoute: () => wegotworkspaceRootRoute,
+    path: "/guest/invitation",
+    head: guestPwaHead,
+    component: GuestInvitationScreen,
+  });
+
+  const guestSignInRoute = createRoute({
+    getParentRoute: () => wegotworkspaceRootRoute,
+    path: "/guest/sign-in",
+    head: guestPwaHead,
+    component: GuestSignInScreen,
   });
 
   const logoutRoute = createRoute({
@@ -660,6 +689,8 @@ function buildRouteTree(mode: WeGotWorkspaceRouteMode, mockRoutes?: WeGotWorkspa
     indexRoute,
     ...dashboardRoutes,
     loginRoute.addChildren([loginIndexRoute, loginForgotRoute, loginResetRoute]),
+    guestInvitationRoute,
+    guestSignInRoute,
     logoutRoute,
     mailRoute,
     mailSplatRoute,

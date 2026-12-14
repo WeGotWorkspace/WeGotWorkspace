@@ -11,7 +11,7 @@ import { driveParentFolderPath } from "@/drive-core/src/drive-breadcrumbs";
 import { useDriveList } from "@/drive-core/src/use-drive-list";
 import { useDriveMutations } from "@/drive-core/src/use-drive-mutations";
 import { useDriveTags } from "@/drive-core/src/use-drive-tags";
-import { useDriveShell } from "@/drive-core/src/use-drive-shell";
+import { useDriveShell, type DriveShellState } from "@/drive-core/src/use-drive-shell";
 import type { WorkspaceSession } from "@/lib/workspace/workspace-session";
 
 export type UseDriveControllerArgs = {
@@ -58,7 +58,10 @@ export function useDriveController({
     shell,
     list,
     onOpenDocsFile,
-    requestTagSelected: shell.operations?.setTags && !shell.inTrashView ? tags.openBulk : undefined,
+    requestTagSelected:
+      shell.operations?.setTags && !shell.inTrashView && !shell.sharedOnly
+        ? tags.openBulk
+        : undefined,
   });
   const resetRenameRef = useRef(mutations.resetRenameDialog);
   resetRenameRef.current = mutations.resetRenameDialog;
@@ -122,8 +125,8 @@ export function useDriveController({
       }
     },
     onNavigateUp: () => {
-      const parent = driveParentFolderPath(shell.view);
-      if (parent) shell.selectView({ type: "folder", path: parent });
+      const up = driveUpView(shell);
+      if (up) shell.selectView(up);
     },
   });
 
@@ -131,6 +134,7 @@ export function useDriveController({
     tags,
     labels: shell.labels,
     currentUsername: shell.currentUsername,
+    sharedOnly: shell.sharedOnly,
     files: shell.files,
     setFiles: shell.setFiles,
     view: shell.view,
@@ -235,3 +239,16 @@ export function useDriveController({
 }
 
 export type DriveControllerState = ReturnType<typeof useDriveController>;
+
+/**
+ * The view one level up (Alt+↑), or null at the top. Above a shared folder lies the owner's
+ * drive: someone from outside goes back to Shared with me (Epic #2840).
+ */
+function driveUpView(shell: DriveShellState): ViewKey | null {
+  const { view } = shell;
+  if (shell.sharedOnly && view.type === "folder" && shell.sharedRoots.includes(view.path)) {
+    return { type: "shared" };
+  }
+  const parent = driveParentFolderPath(view);
+  return parent ? { type: "folder", path: parent } : null;
+}

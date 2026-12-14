@@ -9,6 +9,10 @@ export type ProjectsPaths = {
 
 export type OkResponse = components["schemas"]["OkResponse"];
 export type Project = components["schemas"]["Project"];
+export type ProjectCollaborator = components["schemas"]["ProjectCollaborator"];
+export type ProjectCollaboratorAdded = components["schemas"]["ProjectCollaboratorAdded"];
+export type ProjectCollaboratorAddRequest = components["schemas"]["ProjectCollaboratorAddRequest"];
+export type ProjectCollaboratorList = components["schemas"]["ProjectCollaboratorList"];
 export type ProjectCreateRequest = components["schemas"]["ProjectCreateRequest"];
 export type ProjectListResponse = components["schemas"]["ProjectListResponse"];
 export type ProjectPatchRequest = components["schemas"]["ProjectPatchRequest"];

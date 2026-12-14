@@ -11,8 +11,8 @@ import {
 } from "@tanstack/react-router";
 import "../src/styles.css";
 import "../src/provide-collab-content-codec";
-// Scoped to Chromatic capture + Storybook Vitest — see chromatic-reduced-motion.css
-import "./chromatic-reduced-motion.css";
+// Scoped to Storybook Vitest — see reduced-motion.css
+import "./reduced-motion.css";
 import { DocsFilePreview } from "../src/docs-core/src/docs-file-preview";
 import { FilePreviewMarkdownRendererProvider } from "../src/lib/file-preview/file-preview-markdown-renderer";
 import { NotificationsInboxValueProvider } from "../src/lib/notifications/notifications-inbox-context";
@@ -26,15 +26,11 @@ import { AppToaster } from "../src/ui/sonner";
 import { TooltipProvider } from "../src/ui/tooltip";
 
 // Vitest storybook project defines STORYBOOK_REDUCED_MOTION=1 (vitest.config.ts).
-// Chromatic capture sets a Chromatic UA (and often prefers-reduced-motion) but may
-// add `body.isChromatic` only around snapshot time — set the attribute at load so
-// play functions get `animation: none` before menus/dialogs try to unmount.
-// Interactive `storybook dev` leaves both unset so height/opacity transitions run.
-const chromaticUa =
-  typeof navigator !== "undefined" &&
-  (/Chromatic/.test(navigator.userAgent) || /chromatic=true/.test(location.href));
-if (import.meta.env.STORYBOOK_REDUCED_MOTION === "1" || chromaticUa) {
-  document.documentElement.setAttribute("data-chromatic-reduced-motion", "");
+// Set the attribute at load so play functions get `animation: none` before
+// menus/dialogs try to unmount. Interactive `storybook dev` leaves it unset so
+// height/opacity transitions run.
+if (import.meta.env.STORYBOOK_REDUCED_MOTION === "1") {
+  document.documentElement.setAttribute("data-storybook-reduced-motion", "");
 }
 
 const STORYBOOK_INBOX = {
@@ -169,9 +165,6 @@ const preview: Preview = {
       },
     },
 
-    chromatic: {
-      prefersReducedMotion: "reduce",
-    },
     a11y: {
       // 'todo' - show a11y violations in the test UI only
       // 'error' - fail CI on a11y violations (Storybook Vitest smoke sets STORYBOOK_VITEST_SMOKE=1)

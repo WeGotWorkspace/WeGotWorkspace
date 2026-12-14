@@ -118,10 +118,13 @@ final class OwnershipRegistry
             'POST /projects/{project}/archive',
             'POST /projects/{project}/unarchive',
             'DELETE /projects/{project}',
+            'GET /projects/{project}/collaborators',
+            'POST /projects/{project}/collaborators',
+            'DELETE /projects/{project}/collaborators/{username}',
         ] as $operation) {
             $exempt[$operation] = [
                 'reason' => ExemptionReason::TeamRole,
-                'why' => 'Projects of the caller\'s Teams (#817): reads need membership of the owning Team, writes the team-admin role for it; anyone else gets the 404 of an unknown Project or Team.',
+                'why' => 'Projects of the caller\'s Teams (#817): reads need membership of the owning Team, writes (collaborators from outside included, #2841) the team-admin role for it; anyone else gets the 404 of an unknown Project or Team.',
             ];
         }
 
@@ -141,6 +144,9 @@ final class OwnershipRegistry
             'POST /auth/refresh' => 'Proves identity, not object access (spec non-goal).',
             'POST /auth/fork' => 'Proves identity, not object access: forks the caller\'s own refresh cookie into a new session.',
             'POST /auth/revoke' => 'Proves identity, not object access (spec non-goal).',
+            'POST /auth/guest-invitations/accept' => 'Proves identity by the invitation token; the grant is the invited one (GuestDocumentInviteTest).',
+            'POST /auth/guest-sessions' => 'Proves identity, not object access (spec non-goal).',
+            'POST /auth/guest-sign-in-links' => 'Proves identity, not object access (spec non-goal).',
             'POST /auth/password-resets' => 'Proves identity, not object access (spec non-goal).',
             'POST /auth/password-resets/{token}' => 'Proves identity, not object access (spec non-goal).',
             'POST /auth/mfa-challenges/{challenge}/verification' => 'Second sign-in step: proves identity; the challenge id is a single-use secret bound to one user and client (MfaLoginTest::test_challenge_client_is_enforced).',
@@ -169,6 +175,7 @@ final class OwnershipRegistry
             'GET /calendars/availability/public-link' => "Returns only the caller's own link row, keyed by their principal (AvailabilityPublicLinkTest::test_people_have_their_own_link).",
             'POST /calendars/availability/public-link' => "Creates or returns only the caller's own link row; never rotates a live token (AvailabilityPublicLinkTest::test_turning_on_twice_returns_the_same_link).",
             'PUT /calendars/availability/public-link' => "Replaces only the caller's own token; the old one is gone at once (AvailabilityPublicLinkTest::test_regenerate_ends_old_url).",
+            'PATCH /calendars/availability/public-link' => "Changes only the caller's own link row (AvailabilityPublicLinkTest::test_busy_only_can_be_turned_off_and_back_on).",
             'DELETE /calendars/availability/public-link' => "Deletes only the caller's own link row (AvailabilityPublicLinkTest::test_turning_off_ends_the_url_and_is_idempotent).",
             'GET /calendars/reply-mailbox' => "Returns the caller's own reply mailbox row (CalendarReplyMailboxApiTest).",
             'PUT /calendars/reply-mailbox' => "Writes only the caller's own reply mailbox row (CalendarReplyMailboxApiTest).",

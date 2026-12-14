@@ -10,13 +10,17 @@ use App\Models\ProjectResource;
 /**
  * The Projects of a Team when the Team goes (#819 B3, spec "Archive, unarchive, purge").
  *
- * Team delete removes every Project of the Team, live or archived: the rows here, inside
+ * Team delete removes every Project of the Team, live or archived: the rows here (collaborators
+ * from outside included, #2841), inside
  * the delete's transaction; the collections through the Team's DAV teardown; the folders
  * with the Team's files. The counts feed the Admin confirmation.
  */
 final class ProjectTeamTeardown
 {
-    public function __construct(private readonly ProjectMarkers $markers) {}
+    public function __construct(
+        private readonly ProjectMarkers $markers,
+        private readonly ProjectCollaborators $collaborators,
+    ) {}
 
     /**
      * @param  list<string>  $teamSlugs
@@ -44,6 +48,7 @@ final class ProjectTeamTeardown
     {
         $ids = Project::query()->where('group_slug', $teamSlug)->pluck('id')->all();
         if ($ids !== []) {
+            $this->collaborators->removeAllOf(array_values(array_map(strval(...), $ids)));
             ProjectResource::query()->whereIn('project_id', $ids)->delete();
             Project::query()->whereIn('id', $ids)->delete();
         }

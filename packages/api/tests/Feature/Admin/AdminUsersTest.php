@@ -98,7 +98,9 @@ final class AdminUsersTest extends WgwDatabaseTestCase
 
         $create();
         $link = '/api/v1/calendars/availability/public-link';
-        $url = $this->withBearer($login())->postJson($link)->assertCreated()->json('httpsUrl');
+        $dave = $login();
+        $this->withBearer($dave)->putJson('/api/v1/calendars/availability', ['enabled' => true])->assertOk();
+        $url = $this->withBearer($dave)->postJson($link)->assertCreated()->json('httpsUrl');
         $feed = '/api/v1/calendars/availability/feeds/'.basename($url);
         $this->get($feed)->assertOk();
 

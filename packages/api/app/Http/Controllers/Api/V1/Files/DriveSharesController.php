@@ -9,6 +9,7 @@ use App\Http\Middleware\AuthenticateWgwApi;
 use App\Services\Drive\DriveSharePrincipalDirectoryService;
 use App\Services\Drive\DriveShareService;
 use App\Services\Drive\DriveShareShareeCheck;
+use App\Services\Guest\GuestDocumentInvites;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -18,6 +19,7 @@ final class DriveSharesController
         private DriveShareService $shares,
         private DriveSharePrincipalDirectoryService $principalDirectory,
         private DriveShareShareeCheck $sharees,
+        private GuestDocumentInvites $invites,
     ) {}
 
     public function index(Request $request): JsonResponse
@@ -133,8 +135,22 @@ final class DriveSharesController
         $principal = $this->managingPrincipal($request, $shareId);
 
         return response()->json([
-            'data' => $this->shares->createInvite($principal['username'], $shareId, $this->body($request)),
+            'data' => $this->invites->invite($principal['username'], $shareId, $this->body($request)),
         ]);
+    }
+
+    public function indexInvites(Request $request, string $shareId): JsonResponse
+    {
+        $principal = $this->managingPrincipal($request, $shareId);
+
+        return response()->json(['data' => $this->invites->pending($principal['username'], $shareId)]);
+    }
+
+    public function resendInvite(Request $request, string $shareId, string $inviteId): JsonResponse
+    {
+        $principal = $this->managingPrincipal($request, $shareId);
+
+        return response()->json(['data' => $this->invites->resend($principal['username'], $shareId, $inviteId)]);
     }
 
     public function destroyInvite(Request $request, string $shareId, string $inviteId): JsonResponse

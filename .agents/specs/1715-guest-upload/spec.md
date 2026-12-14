@@ -20,7 +20,7 @@ Copied from #1715: guest folder create, rename, move, and delete (#1712); guest 
 
 ## Facts this design rests on
 
-- A guest session exists only through a public share link: `POST /files/share-sessions` with the link token (`DriveShareService::createSessionFromPublicToken`). Email invites are accepted by a signed-in user (`POST /files/share-sessions/accept`, `wgw.role:user`) and become member grants. So "guest" in #1715 means a public-link session: `role: guest`, subject `share:{sessionKey}`, JWT and session both live at most one hour, no refresh.
+- A guest session exists only through a public share link: `POST /files/share-sessions` with the link token (`DriveShareService::createSessionFromPublicToken`). Email invites were then accepted by a signed-in user (`POST /files/share-sessions/accept`, `wgw.role:user`) and became member grants. (Since Epic #2840 that route is gone: an invitation is accepted on `POST /auth/guest-invitations/accept` and becomes a grant to a `gst-` guest with `role: user`.) So "guest" in #1715 means a public-link session: `role: guest`, subject `share:{sessionKey}`, JWT and session both live at most one hour, no refresh.
 - Public links are capped at `view` today (`DriveShareRules::assertPublicAccessCap`). A guest session's rights are the link's `default_access` (`DriveShareAuthorizer::resolvePathContext`), so no guest can hold `edit` today.
 - The upload queue (#1501, #1519, #1520) speaks JMAP only: `GET /jmap/session`, `POST /jmap/upload/{accountId}` with `Wgw-Part-*` headers, `BlobAssembly/*`, `FileNode/get|query|set` with `expectedBlobId`. All of these sit in the `wgw.role:user` route group.
 - In JMAP, adding a child needs `mayAddChildren`, which `FileNodeMapper::rightsFor` grants only for `full` (`mayManageStructure`). A member with `edit` on a folder can change file contents but cannot add files.
@@ -76,7 +76,7 @@ Copied from #1715: guest folder create, rename, move, and delete (#1712); guest 
 
 ## Relation to #1716
 
-#1716 asks the guest **email invite** picker to offer only `view` until guest uploads work. That picker (`ShareGuestSection`) is not rendered anywhere, and an accepted email invite becomes a member grant (`acceptInvite` needs a signed-in user), not a guest session. With this Task, guests can upload, which is the condition #1716 waits for, and #1715 asks to offer edit again. So #1716 has nothing left to build: it closes with the client PR. Its one reporting item is answered here: `comment` and `review` do not work for a guest session, because every `files/threads` route is in the `wgw.role:user` group, and Docs collaboration refuses guests.
+#1716 asks the guest **email invite** picker to offer only `view` until guest uploads work. That picker (`ShareGuestSection`) is not rendered anywhere, and an accepted email invite became a member grant (`acceptInvite` needed a signed-in user; removed in Epic #2840), not a guest session. With this Task, guests can upload, which is the condition #1716 waits for, and #1715 asks to offer edit again. So #1716 has nothing left to build: it closes with the client PR. Its one reporting item is answered here: `comment` and `review` do not work for a guest session, because every `files/threads` route is in the `wgw.role:user` group, and Docs collaboration refuses guests.
 
 ## Edge cases
 

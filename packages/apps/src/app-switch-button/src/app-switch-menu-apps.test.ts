@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   APP_SWITCH_PRODUCT_APPS,
+  appSwitchProductApps,
   appSwitchUtilityApps,
+  appSwitchUtilityAppsFor,
   orderedAppSwitchApps,
 } from "@/app-switch-button/src/app-switch-menu-apps";
 import { orderedWorkspaceHomeApps } from "@/wegotworkspace/src/wegotworkspace-home-apps";
@@ -46,5 +48,17 @@ describe("app switch / home chrome order", () => {
     expect(orderedWorkspaceHomeApps(() => {}).map((app) => app.id)).toEqual(
       orderedAppSwitchApps(true).map((app) => app.id),
     );
+  });
+});
+
+describe("someone from outside (Epic #2840)", () => {
+  it("switches between Docs, Drive and Sheets only", () => {
+    expect(appSwitchProductApps(true).map((app) => app.id)).toEqual(["docs", "drive", "sheets"]);
+    expect(appSwitchProductApps(false)).toBe(APP_SWITCH_PRODUCT_APPS);
+  });
+
+  it("has no Settings or Admin", () => {
+    expect(appSwitchUtilityAppsFor(true, true)).toEqual([]);
+    expect(appSwitchUtilityAppsFor(false, false).map((app) => app.id)).toEqual(["settings"]);
   });
 });

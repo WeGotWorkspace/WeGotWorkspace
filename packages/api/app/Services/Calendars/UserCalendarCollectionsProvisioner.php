@@ -10,6 +10,7 @@ use App\Models\CalendarInstance;
 use App\Models\Principal;
 use App\Models\User;
 use App\Services\Admin\AdminConstants;
+use App\Services\Guest\GuestUsername;
 use App\Services\Tasks\InboxTaskListProvisioner;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -68,7 +69,7 @@ final class UserCalendarCollectionsProvisioner
      */
     public function ensureForPrincipal(string $principalUri): array
     {
-        if (! Schema::connection('wgw')->hasTable('calendars')) {
+        if (GuestUsername::isGuestPrincipal($principalUri) || ! Schema::connection('wgw')->hasTable('calendars')) {
             return ['created' => 0];
         }
 

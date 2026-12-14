@@ -34,6 +34,11 @@ trait SharedWorkspaceFixture
 
     protected string $shareId = '';
 
+    /** Set once an emailed invitation was accepted through the guest route. */
+    protected ?string $invitedGuestBearer = null;
+
+    protected ?string $invitedGuestUsername = null;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -73,6 +78,7 @@ trait SharedWorkspaceFixture
             'editor' => $this->userBearerToken(),
             'viewer' => $this->carolBearerToken(),
             'dave' => $this->issueBearerTokenFor('dave'),
+            'guest' => $this->invitedGuestBearer ?? $this->fail('No invited guest has accepted yet'),
             default => $this->fail('Unknown role '.$role),
         };
     }
@@ -84,6 +90,7 @@ trait SharedWorkspaceFixture
             'editor' => 'bob',
             'viewer' => 'carol',
             'dave' => 'dave',
+            'guest' => $this->invitedGuestUsername ?? $this->fail('No invited guest has accepted yet'),
             default => $this->fail('Unknown role '.$role),
         };
     }
