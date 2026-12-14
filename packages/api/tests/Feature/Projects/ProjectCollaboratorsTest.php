@@ -83,6 +83,22 @@ final class ProjectCollaboratorsTest extends WgwDatabaseTestCase
         $this->assertMatchesRegularExpression('~https://wgw\.example\.test/guest/sign-in#token=[0-9a-f]{64}~', $sent);
     }
 
+    public function test_me_tells_a_guest_with_a_project_that_they_collaborate(): void
+    {
+        $guest = $this->seedGuest('gina@outside.example', 'Gina Outside');
+        $project = $this->createProject('bob', 't1', 'Launch');
+        $token = $this->guestBearerToken($guest);
+
+        $this->withBearer($token)->getJson('/api/v1/me')
+            ->assertOk()->assertJsonPath('projectCollaborator', false);
+        $this->flushHeaders();
+
+        $this->addCollaborator('bob', $project['id'], ['email' => 'gina@outside.example'])->assertCreated();
+        $this->flushHeaders();
+        $this->withBearer($token)->getJson('/api/v1/me')
+            ->assertOk()->assertJsonPath('projectCollaborator', true);
+    }
+
     public function test_an_existing_guest_keeps_their_identity_and_display_name(): void
     {
         $guest = $this->seedGuest('gina@outside.example', 'Gina Outside');

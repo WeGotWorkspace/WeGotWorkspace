@@ -19,6 +19,8 @@ use App\Services\Calendars\CollectionKind;
 use App\Services\Calendars\UserCalendarCollectionsProvisioner;
 use App\Services\Drive\DriveGroupResolver;
 use App\Services\Guest\ExternalUserGate;
+use App\Services\Projects\ProjectCollaboratorGrants;
+use App\Services\Projects\ProjectDirectMessages;
 use App\Services\Teams\TeamColleagues;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
@@ -56,6 +58,8 @@ final class ChatChannelRepository
         private readonly TeamColleagues $colleagues,
         private readonly ChatAttachmentFolders $attachmentFolders,
         private readonly ExternalUserGate $external,
+        private readonly ProjectDirectMessages $projectDms,
+        private readonly ProjectCollaboratorGrants $collaborations,
         private readonly ChatChannelIdAllocator $channelIds = new ChatChannelIdAllocator,
     ) {}
 
@@ -181,11 +185,22 @@ final class ChatChannelRepository
         if ($peer === $caller) {
             throw new ApiHttpException(400, 'Cannot open a direct message with yourself.', 'invalidProperties', ['principal']);
         }
-        // Internal workspace users only: guests have no principal row and
-        // groups/externals are excluded by the username shape above.
-        $peerPrincipal = Principal::forUsername($peer);
+        // A collaborator from outside and a member of their Project's Team (#2841): the member
+        // owns the collection and a grant opens it to the collaborator.
         $unknown = new ApiHttpException(400, 'Unknown or invalid DM principal.', 'invalidProperties', ['principal']);
-        if ($peerPrincipal === null) {
+        $pair = $this->projectDms->pairOf($caller, $peer);
+        if ($pair !== null) {
+            return $this->openProjectDm($caller, $peer, $pair);
+        }
+        // A guest without a Project has no DMs; a collaborator's other targets are unknown people.
+        if ($this->external->isExternal($caller)) {
+            if ($this->collaborations->grantsOf($caller) === []) {
+                $this->external->assertNotExternal($caller, 'direct messages');
+            }
+            throw $unknown;
+        }
+        $peerPrincipal = Principal::forUsername($peer);
+        if ($peerPrincipal === null || $this->external->isExternal($peer)) {
             throw $unknown;
         }
         // Someone outside the caller's Teams (admins included) answers like an unknown user.
@@ -234,6 +249,51 @@ final class ChatChannelRepository
             $instance->refresh();
 
             return $this->mapChannel($caller, $instance, $this->metaForCalendar((int) $instance->calendarid));
+        });
+    }
+
+    /**
+     * The DM between a Team member and a Project collaborator. The collection is the member's own,
+     * named after the collaborator; the grant opens it to the collaborator, whose view is named
+     * after the member (see mapChannel).
+     *
+     * @param  array{member: string, collaborator: string}  $pair
+     * @return array<string, mixed>
+     */
+    private function openProjectDm(string $caller, string $peer, array $pair): array
+    {
+        $uri = ChatCollectionUris::dmUri($caller, $peer);
+        $member = $pair['member'];
+        $collaborator = $pair['collaborator'];
+        $memberPrincipalUri = $this->collections->principalUri($member);
+
+        return DB::connection('wgw')->transaction(function () use ($caller, $uri, $member, $collaborator, $memberPrincipalUri): array {
+            Principal::query()->where('uri', $memberPrincipalUri)->lockForUpdate()->get();
+
+            $instance = $this->findChannelInstance($memberPrincipalUri, $uri);
+            if ($instance === null) {
+                $collaboratorPrincipal = Principal::forUsername($collaborator);
+                $this->backends->make()->createCollection(CollectionKind::ChatChannel, $memberPrincipalUri, $uri, [
+                    '{DAV:}displayname' => trim((string) $collaboratorPrincipal?->displayname) ?: $collaborator,
+                    '{urn:ietf:params:xml:ns:caldav}supported-calendar-component-set' => new SupportedCalendarComponentSet(['VJOURNAL']),
+                ]);
+                $instance = $this->findChannelInstance($memberPrincipalUri, $uri);
+                if ($instance === null) {
+                    throw new ApiHttpException(500, 'Could not load created DM channel.', 'server_error');
+                }
+                ChatChannelMeta::query()->create([
+                    'calendarid' => (int) $instance->calendarid,
+                    'kind' => ChatChannelMeta::KIND_DM,
+                ]);
+            }
+            $this->projectDms->open((int) $instance->calendarid, $member, $collaborator);
+
+            $visible = $this->findAccessibleChannel($caller, $uri);
+            if ($visible === null) {
+                throw new ApiHttpException(409, 'DM channel exists but is not accessible.', 'alreadyExists');
+            }
+
+            return $this->mapChannel($caller, $visible, $this->metaForCalendar((int) $visible->calendarid));
         });
     }
 
@@ -429,7 +489,7 @@ final class ChatChannelRepository
 
         return [
             'id' => $uri,
-            'name' => trim((string) ($instance->displayname ?? '')) ?: $uri,
+            'name' => $this->channelName($username, $instance, $kind, $isSharee) ?: $uri,
             'color' => is_string($instance->calendarcolor) && trim($instance->calendarcolor) !== '' ? trim($instance->calendarcolor) : null,
             'kind' => $kind,
             'scope' => $groupSlug !== null ? 'group' : 'personal',
@@ -445,6 +505,23 @@ final class ChatChannelRepository
             'members' => $members,
             'unreadCount' => $this->unreadCounter->count($username, (int) $instance->calendarid),
         ];
+    }
+
+    /**
+     * A DM a collaborator reached through a grant is the member's own collection, named after the
+     * collaborator; the collaborator sees the owner's name instead.
+     */
+    private function channelName(string $username, CalendarInstance $instance, string $kind, bool $isSharee): string
+    {
+        $name = trim((string) ($instance->displayname ?? ''));
+        $ownerUri = strtolower((string) $instance->principaluri);
+        if ($kind !== ChatChannelMeta::KIND_DM || $isSharee || $ownerUri === strtolower($this->collections->principalUri($username))
+            || str_starts_with($ownerUri, AdminConstants::GROUP_PREFIX)) {
+            return $name;
+        }
+        $owner = substr($ownerUri, strlen('principals/'));
+
+        return trim((string) Principal::forUsername($owner)?->displayname) ?: $owner;
     }
 
     /**
@@ -662,7 +739,11 @@ final class ChatChannelRepository
     {
         $ownerPrincipal = $this->ownerPrincipalUri($instance);
         $collaborators = $this->colleagues->projectAudienceForCalendar((int) $instance->calendarid)->collaborators();
-        $usernames = array_fill_keys([...$this->usernamesForPrincipalUri($ownerPrincipal), ...$collaborators], true);
+        $usernames = array_fill_keys([
+            ...$this->usernamesForPrincipalUri($ownerPrincipal),
+            ...$collaborators,
+            ...$this->collaborations->dmCollaboratorsOf((int) $instance->calendarid),
+        ], true);
 
         foreach ($this->backends->calBackend()->getInvites($this->collections->backendId($instance)) as $sharee) {
             if ((int) $sharee->access === SharingPlugin::ACCESS_SHAREDOWNER || ! is_string($sharee->principal)) {

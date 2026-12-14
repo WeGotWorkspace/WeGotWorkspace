@@ -6,7 +6,9 @@ namespace App\Services\Projects;
 
 use App\Models\JmapFileNode;
 use App\Models\ProjectCollaborator;
+use App\Models\ProjectDmGrant;
 use App\Models\ProjectResource;
+use App\Services\Teams\TeamMembershipReader;
 
 /**
  * What a collaborator grant opens (Epic #2841, chunk B), computed on read from
@@ -30,6 +32,11 @@ final class ProjectCollaboratorGrants
 
     /** @var array<string, array<string, string>> */
     private array $folders = [];
+
+    /** @var array<string, array<int, array{owner: string, projectId: string, version: int}>> */
+    private array $directMessages = [];
+
+    public function __construct(private readonly TeamMembershipReader $membership) {}
 
     /**
      * The live Projects the user is a collaborator of, ordered by Project id.
@@ -93,7 +100,66 @@ final class ProjectCollaboratorGrants
             }
         }
 
+        foreach ($this->directMessagesOf($username) as $calendarId => $dm) {
+            $out[$calendarId] = $dm['projectId'];
+        }
+
         return $this->calendars[$username] = $out;
+    }
+
+    /**
+     * The DM collections a Team member opened to this collaborator, by `calendars.id`. A grant
+     * counts only while the collaborator still works on a live Project of one of the owner's
+     * Teams; the Project that makes it count is `projectId`.
+     *
+     * @return array<int, array{owner: string, projectId: string, version: int}>
+     */
+    public function directMessagesOf(string $username): array
+    {
+        $username = self::normalize($username);
+        if ($username === '') {
+            return [];
+        }
+        if (isset($this->directMessages[$username])) {
+            return $this->directMessages[$username];
+        }
+        $out = [];
+        $grants = $this->grantsOf($username);
+        if ($grants !== []) {
+            foreach (ProjectDmGrant::query()->where('username', $username)->get() as $row) {
+                $ownerTeams = array_column($this->membership->teamsOf((string) $row->owner_username), 'slug');
+                foreach ($grants as $grant) {
+                    if (in_array($grant['groupSlug'], $ownerTeams, true)) {
+                        $out[(int) $row->calendar_id] = [
+                            'owner' => (string) $row->owner_username,
+                            'projectId' => $grant['projectId'],
+                            'version' => (int) $row->id,
+                        ];
+
+                        break;
+                    }
+                }
+            }
+        }
+
+        return $this->directMessages[$username] = $out;
+    }
+
+    /**
+     * The collaborators a DM collection is opened to, for its roster.
+     *
+     * @return list<string>
+     */
+    public function dmCollaboratorsOf(int $calendarId): array
+    {
+        $out = [];
+        foreach (ProjectDmGrant::query()->where('calendar_id', $calendarId)->pluck('username') as $username) {
+            if (isset($this->directMessagesOf((string) $username)[$calendarId])) {
+                $out[] = (string) $username;
+            }
+        }
+
+        return $out;
     }
 
     /** Whether the grant opens this collection (any CalDAV-backed kind). */
@@ -109,10 +175,17 @@ final class ProjectCollaboratorGrants
      */
     public function ownerPrincipalUrisOf(string $username): array
     {
-        return array_values(array_unique(array_map(
-            static fn (array $grant): string => 'principals/groups/'.$grant['groupSlug'],
-            $this->grantsOf($username),
-        )));
+        return array_values(array_unique([
+            ...array_map(
+                static fn (array $grant): string => 'principals/groups/'.$grant['groupSlug'],
+                $this->grantsOf($username),
+            ),
+            // A DM a member opened to them stays the member's own collection.
+            ...array_map(
+                static fn (array $dm): string => 'principals/'.$dm['owner'],
+                array_values($this->directMessagesOf($username)),
+            ),
+        ]));
     }
 
     /**
@@ -170,10 +243,17 @@ final class ProjectCollaboratorGrants
      */
     public function fingerprintOf(string $username): string
     {
-        return implode("\n", array_map(
-            static fn (array $grant): string => $grant['projectId'].':'.$grant['version'],
-            $this->grantsOf($username),
-        ));
+        return implode("\n", [
+            ...array_map(
+                static fn (array $grant): string => $grant['projectId'].':'.$grant['version'],
+                $this->grantsOf($username),
+            ),
+            ...array_map(
+                static fn (int $calendarId, array $dm): string => 'dm'.$calendarId.':'.$dm['version'],
+                array_keys($this->directMessagesOf($username)),
+                array_values($this->directMessagesOf($username)),
+            ),
+        ]);
     }
 
     public function forget(): void
@@ -181,6 +261,7 @@ final class ProjectCollaboratorGrants
         $this->grants = [];
         $this->calendars = [];
         $this->folders = [];
+        $this->directMessages = [];
     }
 
     private static function normalize(string $username): string

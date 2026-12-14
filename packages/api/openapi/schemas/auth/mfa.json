@@ -93,14 +93,18 @@
   },
   "Principal": {
     "type": "object",
-    "required": ["username", "role", "origin", "mfa"],
+    "required": ["username", "role", "origin", "projectCollaborator", "mfa"],
     "properties": {
       "username": { "type": "string" },
       "role": { "type": "string", "enum": ["guest", "user", "admin"] },
       "origin": {
         "type": ["string", "null"],
         "enum": ["local", "federated", "guest", null],
-        "description": "How the account came to be: `local`, `federated` (another workspace), or `guest` (invited from outside by email, Epic #2840). `null` for a share-link session, which has no account. The client keeps no offline copy for `guest` and marks the name as external; the server never grants access on it."
+        "description": "How the account came to be: `local`, `federated` (another workspace), or `guest` (invited from outside by email, Epic #2840). `null` for a share-link session, which has no account. The client keeps no offline copy for `guest` unless `projectCollaborator` and marks the name as external; the server never grants access on it."
+      },
+      "projectCollaborator": {
+        "type": "boolean",
+        "description": "A guest who works on at least one Project (#2841). The client keeps an offline copy for them, unlike a guest with only file shares."
       },
       "mfa": { "$ref": "#/components/schemas/MfaStatus" }
     }
