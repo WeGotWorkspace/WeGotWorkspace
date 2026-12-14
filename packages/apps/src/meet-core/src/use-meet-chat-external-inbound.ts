@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type MutableRefObject } from "react";
 import { chatMessageFromWire, meetChannelFromWire } from "@/lib/api/wgw/meet-chat";
 import type { WgwChatChannel, WgwChatMessage } from "@/lib/api/wgw/meet-chat";
 import { createMeetChatJmapClient } from "@/lib/api/wgw/meet-chat-jmap";
@@ -257,4 +257,30 @@ export function useMeetChatExternalInbound({
     enabled: adapter !== null,
     scope: adapter,
   });
+}
+
+/** Re-reads an external account's list from the server into memory, merging in-flight changes. */
+export function useMeetChatExternalRefresh({
+  resolvedSource,
+  bootstrapRef,
+  patchBootstrap,
+}: {
+  resolvedSource: { loadBootstrap: () => Promise<MeetAppBootstrap> };
+  bootstrapRef: MutableRefObject<MeetAppBootstrap | null>;
+  patchBootstrap: PatchBootstrap;
+}): () => Promise<void> {
+  const sequenceRef = useRef(0);
+  return useCallback(async () => {
+    const sequence = ++sequenceRef.current;
+    const baseline = bootstrapRef.current?.data.messages ?? [];
+    const fresh = await resolvedSource.loadBootstrap();
+    if (sequence !== sequenceRef.current) return;
+    patchBootstrap((prev) =>
+      withData(prev, (data) => ({
+        ...fresh.data,
+        messages: mergeFreshMessages(baseline, data.messages ?? [], fresh.data.messages ?? []),
+        rtc: data.rtc,
+      })),
+    );
+  }, [bootstrapRef, patchBootstrap, resolvedSource]);
 }

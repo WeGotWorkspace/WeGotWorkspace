@@ -29,6 +29,26 @@ export type UseMeetChatSessionArgs = {
   initialThreadId?: string | null;
 };
 
+function localReplyRow(
+  parent: ChatMessage,
+  author: { id: string; displayName: string },
+  payload: ChatSendPayload,
+): ChatMessage {
+  return {
+    id: `local-reply-${Date.now()}`,
+    channelId: parent.channelId,
+    authorId: author.id,
+    authorName: author.displayName,
+    body: payload.body,
+    createdAt: Date.now(),
+    reactions: [],
+    mentions: payload.mentions,
+    previews: [],
+    parentId: parent.id,
+    threadId: parent.threadId ?? parent.id,
+  };
+}
+
 export function useMeetChatSession({
   initialMessages,
   operations,
@@ -152,19 +172,7 @@ export function useMeetChatSession({
         );
         return;
       }
-      applyMessage({
-        id: `local-reply-${Date.now()}`,
-        channelId: parent.channelId,
-        authorId: author.id,
-        authorName: author.displayName,
-        body: payload.body,
-        createdAt: Date.now(),
-        reactions: [],
-        mentions: payload.mentions,
-        previews: [],
-        parentId: parent.id,
-        threadId: parent.threadId ?? parent.id,
-      });
+      applyMessage(localReplyRow(parent, author, payload));
     },
     [applyMessage, author, operations, parent],
   );
