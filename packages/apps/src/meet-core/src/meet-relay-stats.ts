@@ -19,6 +19,11 @@ export type MeetRelayStats = {
   frameHeight: (receiver: RTCRtpReceiver) => Promise<number | null>;
   /** `qualityLimitationReason` of the sender's outbound RTP, or null. */
   limitation: (sender: RTCRtpSender) => Promise<string | null>;
+  /**
+   * The microphone's `media-source` totals on `pc` (`totalAudioEnergy`,
+   * `totalSamplesDuration`), or null. The relay priority's speaking check (#2816).
+   */
+  micEnergy?: (pc: RTCPeerConnection) => Promise<{ energy: number; duration: number } | null>;
 };
 
 type Stat = RTCStats & Record<string, unknown>;
@@ -74,6 +79,17 @@ export const browserRelayStats: MeetRelayStats = {
     const value = firstOf(await sender.getStats(), "outbound-rtp")?.qualityLimitationReason;
     return typeof value === "string" ? value : null;
   },
+  micEnergy: async (pc) => {
+    let found: { energy: number; duration: number } | null = null;
+    (await sharedPeerStats(pc)).forEach((entry) => {
+      const stat = entry as Stat;
+      if (found || stat.type !== "media-source" || stat.kind !== "audio") return;
+      const energy = stat.totalAudioEnergy;
+      const duration = stat.totalSamplesDuration;
+      if (typeof energy === "number" && typeof duration === "number") found = { energy, duration };
+    });
+    return found;
+  },
 };
 
 /**
@@ -127,6 +143,13 @@ export function deviceMayRelay(env: {
   if (!env.finePointer) return false;
   if (/Mobi|Android|iPhone|iPad|iPod/i.test(env.userAgent)) return false;
   return (env.cores ?? 0) >= MEET_RELAY_TUNING.minCores;
+}
+
+/** A phone or coarse-pointer device (#2816), read without the development override. */
+export function browserWeakDevice(): boolean {
+  const finePointer = globalThis.matchMedia?.("(pointer: fine)").matches ?? false;
+  const userAgent = globalThis.navigator?.userAgent ?? "";
+  return !finePointer || /Mobi|Android|iPhone|iPad|iPod/i.test(userAgent);
 }
 
 export function browserMayRelay(): boolean {

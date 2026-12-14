@@ -1,10 +1,18 @@
 import { FRAMES_TUNING } from "@/lib/rtc/frames/frames-tuning";
+import { relaySlotOf } from "@/lib/rtc/session/media-send-slots";
 import type { MeetDcView } from "@/lib/rtc/session/meet-data-channel";
 import {
   meetRelayFrame,
   type MeetFramesCap,
   type MeetRelayFrame,
 } from "@/lib/rtc/session/meet-relay-frames";
+import {
+  RELAY_PRIORITY_TUNING,
+  RelayPriorityHold,
+  relayMicRms,
+  relayPriority,
+  type RelayPriority,
+} from "@/lib/rtc/session/relay-priority";
 import { MeetRelayChild } from "@/meet-core/src/meet-relay-child";
 import { MeetRelayForward } from "@/meet-core/src/meet-relay-forward";
 import type { MeetFramesCarrier } from "@/meet-core/src/meet-relay-frames-carrier";
@@ -87,6 +95,18 @@ export class MeetRelayTree {
   private planAgain = false;
   /** The current plan sends frames (#2634), not the RTP uplift. */
   private planFrames = false;
+  /** Each remote's announced relay priority (#2816). */
+  private readonly priorities = new Map<string, RelayPriority>();
+  /** This tab's own priority as a sender, with its hold. */
+  private readonly priority = new RelayPriorityHold();
+  /** The `relay-prio` value last sent per remote, and on which connection. */
+  private readonly sentPriorities = new Map<string, { p: RelayPriority; pc: RTCPeerConnection }>();
+  /** The last microphone energy reading, for the speaking check. */
+  private micEnergy: { energy: number; duration: number; pc: RTCPeerConnection } | null = null;
+  private speaking = false;
+  private cpuLimited = false;
+  /** What direct video to every shown viewer cost on the last plan, in bps. */
+  private allDirectBps = 0;
 
   constructor(
     private readonly host: MeetRelayTreeHost,
@@ -102,6 +122,7 @@ export class MeetRelayTree {
       host,
       () => this.syncCaps(),
       () => this.frames?.forwardingCount() ?? 0,
+      (id) => this.priorities.get(id) ?? 0,
     );
     this.child = new MeetRelayChild(host, frames);
   }
@@ -118,6 +139,7 @@ export class MeetRelayTree {
       this.timers.push(clock.setInterval(() => frames.tick(), FRAMES_TICK_MS));
     }
     this.syncCaps();
+    this.syncPriority();
   }
 
   stop(): void {
@@ -128,6 +150,9 @@ export class MeetRelayTree {
     this.accepted.clear();
     this.sentTreeSig = "";
     this.planFrames = false;
+    this.priority.reset();
+    this.sentPriorities.clear();
+    this.micEnergy = null;
     this.forward.stop();
     this.child.stop();
     this.frames?.stop();
@@ -150,6 +175,8 @@ export class MeetRelayTree {
     acked: Record<string, string>;
     relayingFor: string | null;
     served: Record<string, { relay: string; swapped: boolean }>;
+    /** This tab's announced relay priority, and what each remote announced (#2816). */
+    priority: { mine: RelayPriority; remotes: Record<string, RelayPriority> };
     /** The frames carrier (#2634), when the join result turned it on. */
     frames: {
       sending: ReturnType<MeetFramesCarrier["sending"]>;
@@ -164,6 +191,10 @@ export class MeetRelayTree {
       acked: Object.fromEntries(this.acked),
       relayingFor: this.forward.relayingFor(),
       served: this.child.served(),
+      priority: {
+        mine: this.priority.current(),
+        remotes: Object.fromEntries(this.priorities),
+      },
       frames: this.frames
         ? {
             sending: this.frames.sending(),
@@ -179,6 +210,8 @@ export class MeetRelayTree {
   channelOpened(remoteId: string): void {
     this.sentCaps.delete(remoteId);
     this.syncCaps();
+    this.sentPriorities.delete(remoteId);
+    this.syncPriority();
     this.frames?.channelOpened(remoteId);
     // Anything sent before the channel opened was dropped (#2729): plan and via again.
     this.sentPlans.delete(remoteId);
@@ -194,6 +227,8 @@ export class MeetRelayTree {
 
   peerLeft(remoteId: string): void {
     this.caps.delete(remoteId);
+    this.priorities.delete(remoteId);
+    this.sentPriorities.delete(remoteId);
     this.sentCaps.delete(remoteId);
     this.health.delete(remoteId);
     this.accepted.delete(remoteId);
@@ -218,6 +253,11 @@ export class MeetRelayTree {
         break;
       case "relay-slot":
         this.slots.slotNamed(from, frame.mid, pc);
+        return;
+      case "relay-prio":
+        // A higher priority may make this tab offer itself to `from` (#2816).
+        this.priorities.set(from, frame.p);
+        this.syncCaps();
         return;
       case "relay-plan":
         this.forward.onPlan(from, frame.kids, frame.c === "frames");
@@ -264,7 +304,9 @@ export class MeetRelayTree {
     this.syncCaps();
     for (const id of this.host.peerIds()) this.slots.sync(id);
     await this.sampleBudget();
+    await this.samplePriority();
     await this.replan();
+    this.syncPriority();
     this.resendVias();
     await this.forward.tick();
     this.syncRelayFrames();
@@ -293,19 +335,105 @@ export class MeetRelayTree {
     return this.frames?.canSend() ?? false;
   }
 
-  /** `relay-cap` to every remote whose value or connection changed. */
+  /**
+   * `relay-cap` to every remote whose value or connection changed. A tab that
+   * relays for someone offers itself only to a sender it would give way to
+   * (#2816); a weak device never relays.
+   */
   private syncCaps(): void {
-    const relayingFor = this.forward.relayingFor();
-    const mayRelay = this.host.mayRelay() && !this.host.lowData() && !this.host.sharing();
+    const mayRelay =
+      this.host.mayRelay() &&
+      !(this.host.weakDevice?.() ?? false) &&
+      !this.host.lowData() &&
+      !this.host.sharing();
     for (const id of this.host.peerIds()) {
       const pc = this.host.pc(id);
       if (!pc) continue;
-      const ok = mayRelay && (relayingFor === null || relayingFor === id);
+      const ok = mayRelay && this.forward.wouldTake(id);
       const sent = this.sentCaps.get(id);
       if (sent && sent.pc === pc && sent.ok === ok) continue;
       this.host.send(id, meetRelayFrame({ t: "relay-cap", ok }));
       this.sentCaps.set(id, { ok, pc });
       this.slots.capSent(id);
+    }
+  }
+
+  /** The priority this tab announces as a sender, from what it knows now. */
+  private rawPriority(): RelayPriority {
+    const budget = this.budgetBps();
+    let featured = false;
+    for (const stored of this.host.hints().values()) {
+      if (stored.view.on && stored.view.feat) featured = true;
+    }
+    return relayPriority({
+      speaking: this.speaking,
+      featured,
+      weakDevice: this.host.weakDevice?.() ?? false,
+      lowBudget: budget !== null && this.allDirectBps > budget,
+      cpuLimited: this.cpuLimited,
+    });
+  }
+
+  /** `relay-prio` to every remote whose value or connection changed (#2816). */
+  private syncPriority(): void {
+    const p = this.priority.update(this.rawPriority(), this.host.clock.now());
+    for (const id of this.host.peerIds()) {
+      const pc = this.host.pc(id);
+      if (!pc) continue;
+      const sent = this.sentPriorities.get(id);
+      if (sent && sent.pc === pc && sent.p === p) continue;
+      this.host.send(id, meetRelayFrame({ t: "relay-prio", p }));
+      this.sentPriorities.set(id, { p, pc });
+    }
+  }
+
+  /**
+   * Whether this tab speaks (its microphone's level over the last tick) and
+   * whether its camera encoder is CPU-limited, from one connected link.
+   */
+  private async samplePriority(): Promise<void> {
+    const link = this.host
+      .peerIds()
+      .map((id) => this.host.pc(id))
+      .find((pc) => linkConnected(pc)) as RTCPeerConnection | undefined;
+    if (!link) {
+      this.speaking = false;
+      this.cpuLimited = false;
+      this.micEnergy = null;
+      return;
+    }
+    const micOn = this.host.micOn?.() ?? false;
+    const reading =
+      micOn && this.host.stats.micEnergy
+        ? await this.statOrNullValue(
+            () => this.host.stats.micEnergy?.(link) ?? Promise.resolve(null),
+          )
+        : null;
+    const before = this.micEnergy;
+    this.micEnergy = reading ? { ...reading, pc: link } : null;
+    if (!reading || !before || before.pc !== link) {
+      this.speaking = false;
+    } else {
+      const rms = relayMicRms(before, reading);
+      this.speaking = rms !== null && rms >= RELAY_PRIORITY_TUNING.speakingRms;
+    }
+    const camera = (link.getSenders?.() ?? []).find(
+      (sender) =>
+        sender !== relaySlotOf(link)?.sender &&
+        sender.track?.kind === "video" &&
+        sender.track.readyState === "live",
+    );
+    const reason = camera
+      ? await this.statOrNullValue(() => this.host.stats.limitation(camera))
+      : null;
+    this.cpuLimited = this.host.cameraOn() && reason === "cpu";
+  }
+
+  private async statOrNullValue<T>(read: () => Promise<T | null>): Promise<T | null> {
+    try {
+      return await read();
+    } catch {
+      return null;
     }
   }
 
@@ -440,6 +568,9 @@ export class MeetRelayTree {
         // A live share is planned as its own stream, on the frames path only (#2639).
         const share = framesMode && this.frames?.sendingKind() === "share";
         const viewers = await this.viewers(framesMode);
+        this.allDirectBps = viewers
+          .filter((viewer) => viewer.view.on)
+          .reduce((sum, viewer) => sum + viewer.directBps, 0);
         const next = planRelayTree({
           now: this.host.clock.now(),
           cameraOn: this.host.cameraOn(),

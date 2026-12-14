@@ -1,6 +1,7 @@
 import { relaySlotOf } from "@/lib/rtc/session/media-send-slots";
 import type { MeetDcView } from "@/lib/rtc/session/meet-data-channel";
 import { meetRelayFrame, type MeetRelayLimitation } from "@/lib/rtc/session/meet-relay-frames";
+import { relayMayYield, type RelayPriority } from "@/lib/rtc/session/relay-priority";
 import { linkConnected, type MeetRelayTreeHost } from "@/meet-core/src/meet-relay-host";
 import { MEET_RELAY_TUNING } from "@/meet-core/src/meet-relay-plan";
 import { hintEncodingForView, hintPeerCount } from "@/meet-core/src/meet-video-hints";
@@ -13,7 +14,11 @@ const SOURCE_HEIGHT_FALLBACK = 720;
  * Relay role (#2562): forward one sender's camera to the children it planned,
  * each on the relay slot of the link to that child, sized to that child's
  * view. Audio never passes here. One sender at a time: a plan from anyone
- * else is dropped while a plan from the current sender stands.
+ * else is dropped while a plan from the current sender stands, unless that
+ * sender has a higher relay priority (#2816). Then this tab gives way, break
+ * before make: the old plan ends first (its sender hears `relay-cap` false and
+ * sends its children direct or to its other relay), then the new one starts.
+ * A relay keeps a sender at least `yieldHoldMs` before it gives way again.
  *
  * A plan with `c: "frames"` (#2634) leaves the relay slots empty: the frames
  * carrier copies the sender's encoded frames to the same children instead.
@@ -39,6 +44,8 @@ export class MeetRelayForward {
   private readonly fellBackUntil = new Map<string, number>();
   private lastHealthAt = Number.NEGATIVE_INFINITY;
   private applying = false;
+  /** When this tab started serving the current source. */
+  private sourceSince = Number.NEGATIVE_INFINITY;
 
   constructor(
     private readonly host: MeetRelayTreeHost,
@@ -46,6 +53,8 @@ export class MeetRelayForward {
     private readonly onSourceChange: () => void,
     /** Frames mode: children the frames carrier forwards to now, for the health report. */
     private readonly framesForwarding: () => number = () => 0,
+    /** A remote's announced relay priority (#2816); 0 when it sent none. */
+    private readonly priorityOf: (remoteId: string) => RelayPriority = () => 0,
   ) {}
 
   relayingFor(): string | null {
@@ -62,13 +71,37 @@ export class MeetRelayForward {
     return Object.keys(this.kids).filter((kid) => this.serves(kid));
   }
 
+  /**
+   * A plan from `remoteId` would be taken now: this tab relays for nobody,
+   * already for `remoteId`, or would give way to it. `relay-cap` follows this.
+   */
+  wouldTake(remoteId: string): boolean {
+    if (this.source === null || this.source === remoteId) return true;
+    return this.yieldsTo(remoteId);
+  }
+
+  private yieldsTo(remoteId: string): boolean {
+    if (this.source === null) return true;
+    return relayMayYield({
+      current: this.priorityOf(this.source),
+      asking: this.priorityOf(remoteId),
+      since: this.sourceSince,
+      now: this.host.clock.now(),
+    });
+  }
+
   /** A `relay-plan` from `from`. Returns false when it was dropped. */
   onPlan(from: string, kids: Record<string, MeetDcView>, frames = false): boolean {
     if (Object.keys(kids).length === 0) {
       if (this.source === from) this.stop();
       return true;
     }
-    if (this.source !== null && this.source !== from) return false;
+    if (this.source !== null && this.source !== from) {
+      if (!this.yieldsTo(from)) return false;
+      // Break before make: the old sender's children stop here first. Its
+      // `relay-cap` turns false below, so it re-plans them at once.
+      this.release();
+    }
     const roster = new Set(this.host.peerIds());
     const me = this.host.myId();
     const next = Object.create(null) as Record<string, MeetDcView>;
@@ -79,6 +112,7 @@ export class MeetRelayForward {
     const changed = this.source !== from;
     if (frames && !this.frames) for (const id of Object.keys(next)) this.clear(id);
     this.generation += 1;
+    if (changed) this.sourceSince = this.host.clock.now();
     this.source = from;
     this.planned = kids;
     this.kids = next;
@@ -111,14 +145,20 @@ export class MeetRelayForward {
   }
 
   stop(): void {
+    const had = this.source !== null;
+    this.release();
+    if (had) this.onSourceChange();
+  }
+
+  /** End the current plan without telling anyone: the caller does. */
+  private release(): void {
     this.generation += 1;
     for (const id of Object.keys(this.kids)) this.clear(id);
     this.kids = Object.create(null);
     this.planned = Object.create(null);
     this.frames = false;
-    const had = this.source !== null;
     this.source = null;
-    if (had) this.onSourceChange();
+    this.sourceSince = Number.NEGATIVE_INFINITY;
   }
 
   /** Re-apply every child and, every 2 s, report health. */

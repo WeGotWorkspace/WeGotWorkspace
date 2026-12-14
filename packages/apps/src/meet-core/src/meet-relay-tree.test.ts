@@ -3,6 +3,7 @@ import { addRelaySlot, relaySlotOf } from "@/lib/rtc/session/media-send-slots";
 import type { MeetDcView } from "@/lib/rtc/session/meet-data-channel";
 import type { MeetRelayFrame } from "@/lib/rtc/session/meet-relay-frames";
 import { FRAMES_TUNING } from "@/lib/rtc/frames/frames-tuning";
+import { RELAY_PRIORITY_TUNING } from "@/lib/rtc/session/relay-priority";
 import { MEET_RELAY_FRAMES_TAIL_MS } from "@/meet-core/src/meet-relay-child";
 import type { MeetFramesCarrier } from "@/meet-core/src/meet-relay-frames-carrier";
 import { MEET_RELAY_TUNING } from "@/meet-core/src/meet-relay-plan";
@@ -609,6 +610,151 @@ describe("MeetRelayTree relay", () => {
     fake.advance(MEET_RELAY_TUNING.healthIntervalMs);
     await fake.tick();
     expect(fake.framesTo("s", "relay-health")).toHaveLength(2);
+  });
+});
+
+describe("MeetRelayTree relay priority (#2816)", () => {
+  const FEATURED: MeetDcView = { ...SHOWN, feat: true };
+  const prioTo = (fake: ReturnType<typeof setup>, to: string) =>
+    fake.framesTo(to, "relay-prio").at(-1);
+
+  it("announces its priority to every remote: a weak device asks first", async () => {
+    const fake = setup(["a", "b"], { weakDevice: () => true });
+    expect(prioTo(fake, "a")).toEqual({ t: "relay-prio", p: 1, v: 1 });
+    expect(prioTo(fake, "b")).toEqual({ t: "relay-prio", p: 1, v: 1 });
+    await fake.tick();
+    // Unchanged: nothing goes out again, until a channel reopens.
+    expect(fake.framesTo("a", "relay-prio")).toHaveLength(1);
+    fake.tree.channelOpened("a");
+    expect(fake.framesTo("a", "relay-prio")).toHaveLength(2);
+  });
+
+  it("never offers itself as a relay on a weak device, whatever the override says", () => {
+    const fake = setup(["a"], { weakDevice: () => true, mayRelay: () => true });
+    expect(fake.framesTo("a", "relay-cap")).toEqual([{ t: "relay-cap", ok: false, v: 1 }]);
+  });
+
+  it("raises its priority at once when featured, and lowers it only after the hold", async () => {
+    const fake = setup(["a", "b"]);
+    expect(prioTo(fake, "a")).toMatchObject({ p: 0 });
+    fake.hints.set("a", { pc: fake.links.get("a")?.pc as RTCPeerConnection, view: FEATURED });
+    await fake.tick();
+    expect(prioTo(fake, "a")).toMatchObject({ p: 2 });
+    expect(prioTo(fake, "b")).toMatchObject({ p: 2 });
+    fake.hints.set("a", { pc: fake.links.get("a")?.pc as RTCPeerConnection, view: SHOWN });
+    await fake.tick();
+    fake.advance(RELAY_PRIORITY_TUNING.holdMs - 1);
+    await fake.tick();
+    expect(prioTo(fake, "a")).toMatchObject({ p: 2 });
+    fake.advance(1);
+    await fake.tick();
+    expect(prioTo(fake, "a")).toMatchObject({ p: 0 });
+    expect(fake.tree.state().priority.mine).toBe(0);
+  });
+
+  it("counts as speaking from the microphone's level, only while the mic is on", async () => {
+    let mic = true;
+    let energy = 0;
+    let duration = 0;
+    const fake = setup(["a"], { micOn: () => mic });
+    fake.host.stats.micEnergy = async () => ({ energy, duration });
+    await fake.tick();
+    // Level 0.1 over the next second: above the speaking line.
+    energy += 0.01;
+    duration += 1;
+    await fake.tick();
+    expect(prioTo(fake, "a")).toMatchObject({ p: 2 });
+    // Silence, past the hold.
+    duration += 1;
+    await fake.tick();
+    fake.advance(RELAY_PRIORITY_TUNING.holdMs);
+    duration += 1;
+    await fake.tick();
+    expect(prioTo(fake, "a")).toMatchObject({ p: 0 });
+    // Loud, but muted: not speaking.
+    mic = false;
+    energy += 1;
+    duration += 1;
+    await fake.tick();
+    energy += 1;
+    duration += 1;
+    await fake.tick();
+    expect(prioTo(fake, "a")).toMatchObject({ p: 0 });
+  });
+
+  it("gives way to a higher priority after the yield hold, break before make", async () => {
+    const fake = setup(["s", "t", "c1", "c2"]);
+    await fake.frame("s", { t: "relay-plan", kids: { c1: SHOWN }, up: 1_500_000 });
+    const c1 = fake.links.get("c1")?.slot.sender;
+    await vi.waitFor(() => expect(c1?.track).not.toBeNull());
+    // T speaks: within the yield hold this tab still keeps S.
+    await fake.frame("t", { t: "relay-prio", p: 2 });
+    expect(fake.framesTo("t", "relay-cap").at(-1)).toMatchObject({ ok: false });
+    await fake.frame("t", { t: "relay-plan", kids: { c2: SHOWN }, up: 1_500_000 });
+    expect(fake.tree.state().relayingFor).toBe("s");
+    // After the hold the cap to T turns true on the next tick.
+    fake.advance(RELAY_PRIORITY_TUNING.yieldHoldMs);
+    await fake.tick();
+    expect(fake.framesTo("t", "relay-cap").at(-1)).toMatchObject({ ok: true });
+    const before = fake.sent.length;
+    await fake.frame("t", { t: "relay-plan", kids: { c2: SHOWN }, up: 1_500_000 });
+    expect(fake.tree.state().relayingFor).toBe("t");
+    // The old plan ended first: S's child lost its slot, and S hears it may not use this relay.
+    expect(c1?.track).toBeNull();
+    const after = fake.sent.slice(before);
+    expect(after).toContainEqual({ to: "s", frame: { t: "relay-cap", ok: false, v: 1 } });
+    expect(after.some((entry) => entry.to === "t" && entry.frame.t === "relay-cap")).toBe(false);
+    const c2 = fake.links.get("c2")?.slot.sender;
+    await vi.waitFor(() => expect(c2?.track).toBe(fake.links.get("t")?.camera.receiver.track));
+    // S's plan now is the lower one: it is dropped, and so is an empty one.
+    await fake.frame("s", { t: "relay-plan", kids: { c1: SHOWN }, up: 1_500_000 });
+    await fake.frame("s", { t: "relay-plan", kids: {}, up: 1_500_000 });
+    expect(fake.tree.state().relayingFor).toBe("t");
+  });
+
+  it("keeps the new sender for the yield hold, so a third cannot pull it away at once", async () => {
+    const fake = setup(["s", "t", "u", "c1"]);
+    await fake.frame("s", { t: "relay-plan", kids: { c1: SHOWN }, up: 1_500_000 });
+    fake.advance(RELAY_PRIORITY_TUNING.yieldHoldMs);
+    await fake.frame("t", { t: "relay-prio", p: 1 });
+    await fake.frame("t", { t: "relay-plan", kids: { c1: SHOWN }, up: 1_500_000 });
+    expect(fake.tree.state().relayingFor).toBe("t");
+    await fake.frame("u", { t: "relay-prio", p: 3 });
+    expect(fake.framesTo("u", "relay-cap").at(-1)).toMatchObject({ ok: false });
+    await fake.frame("u", { t: "relay-plan", kids: { c1: SHOWN }, up: 1_500_000 });
+    expect(fake.tree.state().relayingFor).toBe("t");
+    fake.advance(RELAY_PRIORITY_TUNING.yieldHoldMs);
+    await fake.frame("u", { t: "relay-plan", kids: { c1: SHOWN }, up: 1_500_000 });
+    expect(fake.tree.state().relayingFor).toBe("u");
+  });
+
+  it("never gives way between equal priorities: two speakers keep their relays", async () => {
+    const fake = setup(["s", "t", "c1"]);
+    await fake.frame("s", { t: "relay-prio", p: 2 });
+    await fake.frame("s", { t: "relay-plan", kids: { c1: SHOWN }, up: 1_500_000 });
+    await fake.frame("t", { t: "relay-prio", p: 2 });
+    fake.advance(RELAY_PRIORITY_TUNING.yieldHoldMs * 4);
+    await fake.tick();
+    expect(fake.framesTo("t", "relay-cap").at(-1)).toMatchObject({ ok: false });
+    await fake.frame("t", { t: "relay-plan", kids: { c1: SHOWN }, up: 1_500_000 });
+    expect(fake.tree.state().relayingFor).toBe("s");
+  });
+
+  it("as the sender that lost a relay, moves its children off it at once", async () => {
+    const fake = await senderWithFive();
+    const before = fake.tree.state().relays;
+    const lost = before.v1 ?? [];
+    expect(lost.length).toBeGreaterThan(0);
+    await fake.frame("v1", { t: "relay-cap", ok: false });
+    const after = fake.tree.state().relays;
+    expect(Object.keys(after)).not.toContain("v1");
+    expect(fake.framesTo("v1", "relay-plan").at(-1)).toMatchObject({ kids: {} });
+    for (const kid of lost) {
+      // Direct, or with the other relay once it is placed there: never still on V1.
+      expect(fake.tree.state().acked[kid]).not.toBe("v1");
+      const via = fake.framesTo(kid, "relay-via").at(-1) as { relay: string | null } | undefined;
+      expect(via?.relay).not.toBe("v1");
+    }
   });
 });
 
