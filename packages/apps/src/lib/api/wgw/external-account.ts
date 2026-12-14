@@ -92,9 +92,12 @@ export async function settleAccountOrigin<
 
 /**
  * Someone from outside opens files shared with them: Drive lists them, Docs and Sheets edit
- * them. Nothing else in the suite is theirs (no dashboard, mail, calendar or settings).
+ * them. A Project collaborator (Epic #2841) also calls and chats in the Project's channel, so
+ * Meet pages open; the server decides which channels. Nothing else in the suite is theirs (no
+ * dashboard, mail, calendar or settings). The app rail stays Docs, Drive and Sheets: a
+ * collaborator's shell is #2841 chunk G (visible UI).
  */
-const EXTERNAL_APP_PATHS = ["/drive", "/docs", "/sheets"] as const;
+const EXTERNAL_APP_PATHS = ["/drive", "/docs", "/sheets", "/meet"] as const;
 
 /** Where someone from outside starts, and lands from a page that is not theirs. */
 export const EXTERNAL_HOME_PATH = "/drive";
