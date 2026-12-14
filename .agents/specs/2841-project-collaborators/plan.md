@@ -58,6 +58,7 @@ See `spec.md`.
 ## Open decisions
 
 - [x] Chunk C: a collaborator sees every member of the Project's Team plus the other collaborators of that Project in pickers inside the Project (decided by the product lead, 2026-12-12).
+- [x] Chunk G: a collaborator's app rail shows every app except Contacts. No picker offers an address book: the attendee field of a calendar event, for example, lists only the Project audience. Most of Settings is hidden; which rows stay is decided in G's design session (decided by the product lead, 2026-12-14).
 
 ## Invariants
 
@@ -130,7 +131,7 @@ See `spec.md`.
 
 - **Skill:** apps-ui, accessibility, storybook
 - **Inputs:** Projects UI `packages/apps/src/projects-ui/`, `packages/apps/src/project-dialog/`
-- **Done when:** A team admin sees a "People from outside" section in the Project dialog: add by email or address, list, remove, and pending invitations. Members see an external marker on collaborators everywhere in the Project. A collaborator's shell shows only their Projects and what is shared with them (extends #2840 chunk E). **Visible UI: designed with and reviewed by the product lead before merge.**
+- **Done when:** A team admin sees a "People from outside" section in the Project dialog: add by email or address, list, remove, and pending invitations. Members see an external marker on collaborators everywhere in the Project. A collaborator's shell shows only their Projects and what is shared with them (extends #2840 chunk E). The rail shows every app except Contacts (decided 2026-12-14). No address book appears in any picker: the calendar event's attendee field and every other people picker list only the Project audience. Settings is mostly hidden; the rows that stay are decided with the product lead. **Visible UI: designed with and reviewed by the product lead before merge. Not built until that design session.**
 - **Verify with:** Storybook; Playwright in the real app
 - **Parallel with:** E
 
