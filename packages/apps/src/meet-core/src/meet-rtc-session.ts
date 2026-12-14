@@ -41,6 +41,7 @@ import { MeetRelayTree } from "@/meet-core/src/meet-relay-tree";
 import {
   browserMayRelay,
   browserRelayStats,
+  browserWeakDevice,
   MEET_RELAY_DEV_BUDGET_BPS,
   meetRelayDevKickIn,
   meetRelayDevOverride,
@@ -598,6 +599,12 @@ export class MeetRtcSession {
         offers: (id) => this.mesh?.isInitiator(id) ?? false,
         rebind: rebindVideoElements,
         mayRelay: browserMayRelay,
+        weakDevice: browserWeakDevice,
+        micOn: () =>
+          this.options
+            .getLocalStream()
+            ?.getAudioTracks()
+            .some((track) => track.enabled && track.readyState === "live") ?? false,
         fixedBudgetBps: () => (override ? MEET_RELAY_DEV_BUDGET_BPS : null),
         kickInViewers: meetRelayDevKickIn,
       },
