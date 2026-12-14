@@ -26,6 +26,7 @@ import {
 import { useMeetChatHistoryCatchUp } from "@/meet-core/src/use-meet-chat-history-catch-up";
 import { useMeetChatLiveInbound } from "@/meet-core/src/use-meet-chat-live-inbound";
 import {
+  mergeFreshMessages,
   useMeetChatExternalInbound,
   withOwnWritesInMemory,
 } from "@/meet-core/src/use-meet-chat-external-inbound";
@@ -118,12 +119,30 @@ export function useMeetChatAPI(source?: MeetChatApiSource) {
     };
   }, [patchBootstrap, patchFromCache, rawOperations]);
 
+  const refreshSequenceRef = useRef(0);
   // An external account keeps no device copy: the list is re-read from the server into memory.
   const applyInboundRefresh = useCallback(async () => {
     if (wgwLiveApiEnabled() && isExternalAccount()) {
+      const sequence = ++refreshSequenceRef.current;
+      const baseline = bootstrapRef.current?.data.messages ?? [];
       const fresh = await resolvedSource.loadBootstrap();
+      if (sequence !== refreshSequenceRef.current) return;
       patchBootstrap((prev) =>
-        prev ? { ...prev, data: { ...prev.data, ...fresh.data, rtc: prev.data.rtc } } : prev,
+        prev
+          ? {
+              ...prev,
+              data: {
+                ...prev.data,
+                ...fresh.data,
+                messages: mergeFreshMessages(
+                  baseline,
+                  prev.data.messages ?? [],
+                  fresh.data.messages ?? [],
+                ),
+                rtc: prev.data.rtc,
+              },
+            }
+          : prev,
       );
       return;
     }

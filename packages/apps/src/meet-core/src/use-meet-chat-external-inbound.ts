@@ -23,6 +23,48 @@ function withData(
   return { ...prev, data: { ...prev.data, ...change(prev.data) } };
 }
 
+const messageSignature = (row: ChatMessage) =>
+  JSON.stringify([
+    row.body,
+    row.editedAt ?? null,
+    row.deletedAt ?? null,
+    row.replyCount ?? 0,
+    row.reactions,
+    row.parentId ?? null,
+  ]);
+
+/**
+ * A server re-read of the list that was in flight while pushes and the guest's own writes
+ * landed. `baseline` is the list when the read started, `current` the list now. A row changed
+ * since the baseline (added, edited, bumped, tombstoned, destroyed) keeps its current state.
+ */
+export function mergeFreshMessages(
+  baseline: ChatMessage[],
+  current: ChatMessage[],
+  fresh: ChatMessage[],
+): ChatMessage[] {
+  const base = new Map(baseline.map((row) => [row.id, messageSignature(row)]));
+  const now = new Map(current.map((row) => [row.id, row]));
+  const seen = new Set<string>();
+  const merged: ChatMessage[] = [];
+  for (const row of fresh) {
+    seen.add(row.id);
+    const mine = now.get(row.id);
+    if (!mine) {
+      if (base.has(row.id)) continue; // destroyed during the read
+      merged.push(row);
+      continue;
+    }
+    const was = base.get(row.id);
+    merged.push(was !== undefined && messageSignature(mine) === was ? row : mine);
+  }
+  for (const row of current) {
+    if (seen.has(row.id)) continue;
+    if (base.get(row.id) !== messageSignature(row)) merged.push(row);
+  }
+  return merged;
+}
+
 /** A message the server pushed: added, or replaced by id. Memory only. */
 export function mergeRemoteMessage(
   prev: MeetAppBootstrap | null,
