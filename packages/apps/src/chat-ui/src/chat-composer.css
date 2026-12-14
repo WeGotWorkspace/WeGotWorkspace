@@ -5,13 +5,11 @@
 }
 
 /* Frosted floating chrome, as the menus and the format bar: it floats over the
-   messages, which blur past beneath it. */
+   messages, which pass beneath it. */
 .chat-composer__card {
   @apply flex min-w-0 max-w-full cursor-text flex-col overflow-hidden;
   border-radius: var(--floating-toolbar-radius);
   background: var(--frost-background);
-  -webkit-backdrop-filter: var(--frost-blur);
-  backdrop-filter: var(--frost-blur);
   box-shadow: var(--frost-shadow);
 }
 

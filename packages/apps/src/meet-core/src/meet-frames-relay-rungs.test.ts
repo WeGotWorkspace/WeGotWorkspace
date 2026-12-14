@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { FramesFanOut } from "@/lib/rtc/frames/frames-fan-out";
+import type { FramesFan, FramesFanOut } from "@/lib/rtc/frames/frames-fan-out";
 import type { FramesInStream, FramesLink } from "@/lib/rtc/frames/frames-link";
 import type { FramesAssembled } from "@/lib/rtc/frames/frames-reassembler";
 import type { FramesRung } from "@/lib/rtc/frames/frames-wire";
@@ -99,6 +99,37 @@ describe("MeetFramesRelayRungs: a small rung that went quiet (#2638)", () => {
     expect(link.sendRung).toHaveBeenLastCalledWith("a", "small");
     relay.checkGone(1700);
     expect(relay.stats().rungs.c).toContain(1);
+  });
+
+  it("gives small its grace when main's index was reused and the worker's run carried on (#2807)", () => {
+    const link = { sendRung: vi.fn(), askKey: vi.fn(), closeOut: vi.fn() };
+    const fans: FramesFan[] = [];
+    const relay = new MeetFramesRelayRungs("a", {
+      link: () => link as unknown as FramesLink,
+      openOut: (_kid, _key, _announce, fan) =>
+        (fan as unknown as { add(id: string): void }).add("c"),
+      newFan: () => {
+        const fan = fakeFan();
+        fans.push(fan);
+        return fan;
+      },
+    });
+    relay.announced(stream(0, 0), 0);
+    relay.setKids(["c"], () => [1]);
+    relay.announced(stream(1, 1), 0);
+    const reports = new Map<FramesFan, { frames: number; lastAt: number; runSince: number }>();
+    const read = (fan: FramesFan) => reports.get(fan) ?? null;
+    const [main, small] = fans;
+    reports.set(main, { frames: 1, lastAt: 0, runSince: 0 });
+    reports.set(small, { frames: 1, lastAt: 0, runSince: 0 });
+    relay.reported(read, 0);
+    // Main's index is reused and a new main stream follows within rungIdleMs: the worker's run goes on.
+    relay.indexReused(0);
+    relay.announced(stream(0, 0), 1700);
+    reports.set(main, { frames: 2, lastAt: 1800, runSince: 0 });
+    relay.reported(read, 1800);
+    relay.checkGone(2000);
+    expect(relay.stats().rungs.c).toEqual([1]);
   });
 
   it("forwards main to a child only on small once small was quiet for 500 ms", () => {

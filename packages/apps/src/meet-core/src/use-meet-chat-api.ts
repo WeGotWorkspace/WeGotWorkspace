@@ -112,7 +112,10 @@ export function useMeetChatAPI(source?: MeetChatApiSource) {
   const applyInboundRefresh = useCallback(async () => {
     if (!offlineUsername) return;
     try {
-      const { changed } = await syncMeetChatInboundFromRest(offlineUsername);
+      // Show the channels as soon as they are known; history follows per channel.
+      const { changed } = await syncMeetChatInboundFromRest(offlineUsername, {
+        onChannels: patchFromCache,
+      });
       if (changed) notifyMeetChatCacheChanged(offlineUsername);
     } finally {
       // A failed pull still applied the channels before it: show them.

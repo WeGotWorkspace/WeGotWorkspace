@@ -62,6 +62,12 @@ type MeetPeerTileProps = {
   remoteId?: string;
   /** The featured (large) tile of a pinned peer: that sender may send it sharper (#2464). */
   featured?: boolean;
+  /**
+   * The tile sits on a grid page the user does not look at (#2815). Its sender
+   * pauses video, so on the way back the avatar shows until a new frame comes:
+   * never the last frame, frozen.
+   */
+  offPage?: boolean;
 };
 
 export function MeetPeerTile({
@@ -85,6 +91,7 @@ export function MeetPeerTile({
   omitPlayback = false,
   remoteId,
   featured = false,
+  offPage = false,
 }: MeetPeerTileProps) {
   const toast = useAppToast();
   const [uncontrolledPinned, setUncontrolledPinned] = useState(false);
@@ -126,7 +133,7 @@ export function MeetPeerTile({
   const playbackStream = stream && stream.getTracks().length > 0 ? stream : null;
   useEffect(() => {
     setFramed(false);
-  }, [playbackStream, showRemoteVideo]);
+  }, [playbackStream, showRemoteVideo, offPage]);
   const awaitingFirstFrame = !self && showRemoteVideo && !framed;
   const showAvatarFill = !showRemoteVideo || !remoteVideoOk || awaitingFirstFrame;
   const mirrored = shouldMirrorMeetStream(stream, { local: self, screen: disclosedMedia?.screen });
@@ -189,7 +196,7 @@ export function MeetPeerTile({
             mirrored={mirrored}
             muted={playbackMuted}
             onPresentationViable={showRemoteVideo ? onPresentationViable : undefined}
-            onFirstFrame={showRemoteVideo && !self ? onFirstFrame : undefined}
+            onFirstFrame={showRemoteVideo && !self && !offPage ? onFirstFrame : undefined}
             className={cn(
               "meet-peer-tile__stream h-full w-full",
               !showRemoteVideo && "pointer-events-none absolute h-px w-px opacity-0",

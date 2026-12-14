@@ -162,8 +162,6 @@
 .app-rail__account-trigger .user-avatar__mark {
   border: 0;
   background: var(--frost-background);
-  -webkit-backdrop-filter: var(--frost-blur);
-  backdrop-filter: var(--frost-blur);
   box-shadow: var(--frost-shadow);
   transition: background-color 150ms ease;
 }

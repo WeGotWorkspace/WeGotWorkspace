@@ -1,0 +1,62 @@
+{
+  "entry": {
+    "gzip": 626587,
+    "brotli": 516750,
+    "reason": "Seeded from the CI build of #2781 (2026-12-11)."
+  },
+  "route:admin": {
+    "gzip": 33849,
+    "brotli": 29595,
+    "reason": "Seeded from the CI build of #2781 (2026-12-11)."
+  },
+  "route:calendar": {
+    "gzip": 328457,
+    "brotli": 203728,
+    "reason": "Seeded from the CI build of #2781 (2026-12-11)."
+  },
+  "route:contacts": {
+    "gzip": 119020,
+    "brotli": 105966,
+    "reason": "Seeded from the CI build of #2781 (2026-12-11)."
+  },
+  "route:docs": {
+    "gzip": 451103,
+    "brotli": 386204,
+    "reason": "Seeded from the CI build of #2781 (2026-12-11)."
+  },
+  "route:drive": {
+    "gzip": 122468,
+    "brotli": 109560,
+    "reason": "Seeded from the CI build of #2781 (2026-12-11)."
+  },
+  "route:meet": {
+    "gzip": 551636,
+    "brotli": 461221,
+    "reason": "Seeded from the CI build of #2781 (2026-12-11)."
+  },
+  "route:notes": {
+    "gzip": 404580,
+    "brotli": 344492,
+    "reason": "Seeded from the CI build of #2781 (2026-12-11)."
+  },
+  "route:settings": {
+    "gzip": 1320,
+    "brotli": 1150,
+    "reason": "Seeded from the CI build of #2781 (2026-12-11)."
+  },
+  "route:sheets": {
+    "gzip": 641278,
+    "brotli": 548543,
+    "reason": "Seeded from the CI build of #2781 (2026-12-11)."
+  },
+  "route:tasks": {
+    "gzip": 531905,
+    "brotli": 444199,
+    "reason": "Seeded from the CI build of #2781 (2026-12-11)."
+  },
+  "total": {
+    "gzip": 2836204,
+    "brotli": 2311271,
+    "reason": "Seeded from the CI build of #2781 (2026-12-11)."
+  }
+}

@@ -203,4 +203,49 @@ test.describe("meet chat history on a fresh device", () => {
       await context.close();
     }
   });
+
+  test("the channel list shows before its history is pulled", async ({ browser }) => {
+    const run = `list${Date.now().toString(36)}`;
+    const channelId = await sharedChannel(run, 3);
+    const context = await openUser(browser, TEAMMATE);
+    try {
+      // The REST path alone: the live JMAP message round would pull the history.
+      await context.route("**/api/v1/jmap", async (route) => {
+        if (route.request().postData()?.includes('"ChatMessage/')) {
+          await route.fulfill({ status: 503, body: "busy" });
+          return;
+        }
+        await route.continue();
+      });
+      let release!: () => void;
+      const held = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const hold = async (route: import("@playwright/test").Route) => {
+        if (route.request().method() === "GET") await held;
+        await route.continue();
+      };
+      await context.route("**/api/v1/chat/messages/changes*", hold);
+      await context.route(
+        `**/api/v1/chat/channels/${encodeURIComponent(channelId)}/messages*`,
+        hold,
+      );
+      const tab = (await context.newPage()) as Tab;
+      tab.tag = "fresh";
+      tab.user = TEAMMATE;
+      try {
+        await tab.goto(`/meet/channels/${channelId}`);
+        // The history reads are still held: the channel list alone is on screen.
+        await expect(tab.getByText(run, { exact: true }).first()).toBeVisible({ timeout: 30_000 });
+        await expect(tab.getByRole("button", { name: /^(Meet|Join)$/ }).first()).toBeVisible();
+      } finally {
+        release();
+      }
+      await expect(tab.getByText(`${run} m2`, { exact: true }).first()).toBeVisible({
+        timeout: CATCH_UP_BOUND_MS * 3,
+      });
+    } finally {
+      await context.close();
+    }
+  });
 });

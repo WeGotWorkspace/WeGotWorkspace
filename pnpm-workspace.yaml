@@ -7,3 +7,18 @@ packages:
 
 catalog:
   zod: ^4.6.6
+
+# Supply-chain guards. See docs/npm-dependency-audit.md.
+#
+# Only these dependencies may run install scripts (preinstall, install,
+# postinstall). Any other dependency that ships one fails the install
+# (strictDepBuilds), so a new script needs a review and an entry here.
+onlyBuiltDependencies:
+  - esbuild
+strictDepBuilds: true
+
+# Never resolve a version published less than 3 days ago (in minutes). Most
+# malicious npm releases are found and pulled within that window. For an
+# urgent security fix younger than this, add the package to
+# minimumReleaseAgeExclude in the same PR and remove it afterwards.
+minimumReleaseAge: 4320

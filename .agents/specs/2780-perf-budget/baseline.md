@@ -12,7 +12,7 @@ Baseline for Epic [#2780](https://github.com/WeGotWorkspace/WeGotWorkspace/issue
 - **Runs:** 5 per page, interleaved by round (all pages once, then again), median reported, min–max in brackets.
 - **Host:** Mac with an Apple M5 Pro (15 cores, 24 GB). Another session ran headless Chromium suites at the same time: the 1-minute load average was 7–17 during the Lighthouse runs. Lighthouse scales observed main-thread time by the 4x CPU factor, so host load inflates TBT most (see [Spread](#spread)); score, FCP and LCP barely moved.
 - **Bundle sizes:** [harness/bundle-sizes.mjs](./harness/bundle-sizes.mjs) over `dist/assets`: gzip level 9, brotli quality 11; a route's cost is its chunk's static import closure minus the entry's closure.
-- **Idle main thread:** [harness/idle-trace.mjs](./harness/idle-trace.mjs): mobile viewport, CPU 4x via CDP, sign in, open the screen, wait for network idle + 10 s, then a 15 s DevTools timeline trace with no input. Self time per event on the page's main thread, grouped like the DevTools Summary.
+- **Idle main thread:** [harness/idle-trace.mjs](./harness/idle-trace.mjs): mobile viewport, CPU 4x via CDP, sign in, open the screen, wait for network idle + 10 s, then a 15 s DevTools timeline trace with no input. The baseline runs below did not wait for the offline first sync on Docs and Drive (see the correction there); the script now does: on those two it waits until the sync has drained, reloads, then settles (`FIRST_SYNC=1` traces during the sync instead). Self time per event on the page's main thread, grouped like the DevTools Summary.
 - **Attribution:** a second build with `--sourcemap`, CPU profiles at 4x ([harness/cpu-profile.mjs](./harness/cpu-profile.mjs)), `source-map-explorer` on the entry chunk, and [harness/idle-probe.mjs](./harness/idle-probe.mjs) (running CSS animations, `DOMParser` and IndexedDB calls on a settled screen, with source-mapped call sites).
 
 Pages and URLs: sign-in `/login`; Home `/overview`; Contacts list `/contacts/all`; Calendar week `/calendar/week/2026-12-10`; Drive list `/drive`; Docs `/docs?file=users/admin/Quarterly plan.md`; Sheets `/sheets?file=users/admin/Sales 2026.ycsv`; Chat `/meet/channels/<Team channel>`; Meet meeting page `/meet/meetings/<id>` (the page a meeting link opens, before joining the call).
@@ -140,20 +140,22 @@ Notes:
 
 ## Idle main thread (CPU 4x, median of 3)
 
+> **Correction (2026-12-11):** the Docs and Drive rows below were measured during the **first offline sync** of a fresh browser profile, not at rest. Opening Docs or Drive on a fresh profile downloads every Doc in the tree for offline use (54 in this seed), paced at one request per 3 s (`background-sync-pacer.ts`), so the sync takes about 3 minutes; the 10 s and 60 s settles both fell inside it. Home, Chat, Calendar and the meeting page do not start it. After the sync drains (200 s on the page, then reload), the same screens measure **Docs 4.2 ms/s** and **Drive 1.2 ms/s**, with no `DOMParser` calls and no IndexedDB opens in 15 s. Those two are **single runs**, not medians of 3; the idle check (#2783) re-measures them with 3 runs before using them as a baseline. The first-sync numbers stay below because they show what a new device goes through; see [Hot spots](#hot-spots) and #2789.
+
 | Screen | Runs | Busy ms/s | Scripting | Style + layout | Paint | Other | Tasks/s | Layouts/s | Forced layouts/s | Style recalcs/s | Long tasks (15 s) | Host load |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | home | 3 | **1.4** | 0.9 | 0.0 | 0.0 | 0.5 | 7 | 0.0 | 0.0 | 0.0 | 0 | 6–8 |
 | chat | 3 | **6.3** | 2.7 | 0.0 | 0.4 | 3.3 | 48 | 0.0 | 0.0 | 0.0 | 0 | 6–7 |
-| docs | 3 | **19.9** | 13.3 | 0.7 | 0.9 | 5.0 | 76 | 0.1 | 0.1 | 0.1 | 0 | 5–6 |
+| docs (first sync) | 3 | **19.9** | 13.3 | 0.7 | 0.9 | 5.0 | 76 | 0.1 | 0.1 | 0.1 | 0 | 5–6 |
 | calendar | 3 | **22.5** | 16.3 | 2.3 | 0.3 | 3.7 | 147 | 0.8 | 0.8 | 0.8 | 0 | 5–5 |
-| drive | 3 | **87.6** | 52.7 | 14.7 | 7.4 | 12.9 | 287 | 1.3 | 0.7 | 8.3 | 4 | 4–6 |
+| drive (first sync) | 3 | **87.6** | 52.7 | 14.7 | 7.4 | 12.9 | 287 | 1.3 | 0.7 | 8.3 | 4 | 4–6 |
 | meet | 3 | **7.4** | 3.0 | 0.0 | 0.5 | 4.0 | 48 | 0.0 | 0.0 | 0.0 | 0 | 4–6 |
 
 - Medians of 3 runs; *Host load* is the 1-minute load average before each run. One Meet run was an outlier (64 ms/s; the other two 7.4 and 5.9) and the median ignores it.
-- **10 s settle is enough.** Drive, the worst screen, was re-measured after a 60 s settle (3 runs): 66.7 ms/s median, 347 tasks/s, 8.3 style recalcs/s. The cost is steady state, not a first sync.
+- **10 s settle is not enough on a fresh profile.** Drive re-measured after a 60 s settle (3 runs) gave 66.7 ms/s, 347 tasks/s, 8.3 style recalcs/s. That was read as steady state, but the offline first sync was still running (see the correction above). The idle check measures after the first sync has drained.
 - **What keeps each screen busy** (probe of the source-mapped build: running CSS animations, and `DOMParser` and IndexedDB calls in 15 s):
-  - Drive: 53 running `spin` animations on the offline "downloading" icon of every row, 590 Dexie `get` + 30 `put` calls, and 5 rebuilds of a hidden document copy (`applyContentSeedToYDoc`) with 35 y-indexeddb `fetchUpdates`.
-  - Docs: the same document-copy rebuild every ~3 s (5 in 15 s), 40 Dexie `get` + 20 `put`.
+  - Drive, during the first sync: 53 running `spin` animations on the offline "downloading" icon of every row still in the queue, 590 Dexie `get` + 30 `put` calls, and 5 first-time Doc downloads from the file-content queue (`syncDriveFileContent` in `drive-content-sync.ts` → `makeDocsOfflineAvailable` → `hydrateDocsCollabForOffline` in `docs-pin-hydrate.ts`, whose no-sidecar branch calls `applyContentSeedToYDoc`). The row spinners track that queue. After each finished download, `useDriveOfflineAvailability` re-checks every row, and for a Doc that opens its y-indexeddb store: 35 `fetchUpdates` in 15 s, growing with every Doc already downloaded (quadratic over the sync).
+  - Docs, during the first sync: one first-time Doc download every ~3 s, a different file each time (`syncDocsBodiesFromTree` in `docs-body-sync.ts` → `makeDocsOfflineAvailable` in `docs-offline-pin-core.ts` → `hydrateDocsCollabForOffline` in `docs-pin-hydrate.ts`), 40 Dexie `get` + 20 `put`. A Doc is seeded once; later loads skip it.
   - Calendar: few IndexedDB calls; JS time is Temporal conversions and `CalendarTimelineView`, with 0.8 forced layouts/s.
   - Chat and Meet page: 4 IndexedDB queries in 15 s; the cost is native browser time (*other*), about 48 tasks/s with no layout.
   - Home: 1.4 ms/s, push leader lock and presence heartbeat only.
@@ -194,8 +196,8 @@ Ordered by how much a phone user gains. Each is a Task under #2780.
 |---|---|---|---|
 | 1 | Chat renders every message through its own read-only rich-text editor | Chat: score 30, TBT 1,921 ms, LCP 13.9 s. About 1.3 s of the load's CPU (4x) is Tiptap/ProseMirror building one editor per message (`chat-message.tsx:101`) | #2787 |
 | 2 | One 612 KiB (gzip) entry chunk for every page, sign-in included | Sign-in LCP 4.3 s, Home 6.6 s. Temporal, settings, Yjs/collab, RTC/Meet, forms and `rrule` (~700 KiB raw) are in it without sign-in or Home needing them | #2788 |
-| 3 | Drive is busy while nobody touches it | 87.6 ms/s at 4x (66.7 after a 60 s settle): 53 never-ending "downloading for offline" spinners (760 `animationiteration` events in 15 s), ~40 Dexie reads/s, 8 style recalcs/s | #2789 |
-| 4 | Docs and Drive rebuild a hidden document copy every ~3 s | `applyContentSeedToYDoc` builds a temporary editor, parses Markdown and re-reads y-indexeddb 5 times in 15 s; Docs idle 19.9 ms/s | #2790 |
+| 3 | Drive is busy during a new device's first offline sync | 66.7–87.6 ms/s at 4x while the sync runs (about 3 min for 54 Docs; 1.2 ms/s after): a spinner per queued row (760 `animationiteration` events in 15 s), ~40 Dexie reads/s, and y-indexeddb re-opens that grow with every Doc downloaded | #2789 |
+| — | ~~Docs and Drive rebuild a hidden document copy every ~3 s~~ | Not a repeat: each call is the first offline download of a different Doc, one per 3 s. Docs idles at 4.2 ms/s once that is done | #2790 (closed) |
 | 5 | Calendar ships Tailwind's base once per web component | ~549 KiB of the 924 KiB `calendar-app` chunk is inline CSS (13 copies of the preamble); script evaluation 2.7 s on the simulated phone | #2791 |
 | 6 | Calendar does its date maths in the Temporal polyfill and re-reads every cached row | Week load at 4x: Temporal + `jsbi` 595 ms, `parseMirrorRows` 284 ms; idle 22.5 ms/s with 0.8 forced layouts/s | #2792 |
 | 7 | Sheets, Chat and the meeting page load the full text editor on open | `text-editor-extensions` (232 KiB gzip) on all three; Sheets imports it statically through comments | #2793 |

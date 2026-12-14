@@ -9,6 +9,7 @@ const totals = (overrides: Partial<InboundMediaTotals> = {}): InboundMediaTotals
   videoBytes: 0,
   audioBytes: 0,
   videoFramesDecoded: 0,
+  videoFramesDropped: 0,
   audioEnergy: null,
   ...overrides,
 });

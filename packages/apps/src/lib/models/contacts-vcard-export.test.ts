@@ -3,6 +3,7 @@ import type { ContactCard } from "@/lib/models/contacts-types";
 import {
   contactCardToVCard,
   downloadMultipleContactsVCard,
+  saveVcfText,
   vcardFilename,
 } from "@/lib/models/contacts-vcard-export";
 
@@ -268,6 +269,30 @@ describe("downloadMultipleContactsVCard", () => {
 
   it("revokes the object URL after download", () => {
     downloadMultipleContactsVCard([makeCard({ id: "a" }), makeCard({ id: "b" })]);
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith(fakeUrl);
+  });
+
+  // saveVcfText is also reached from the contacts controller's jsdom tests, but the
+  // coverage ratchet must not depend on the unit and jsdom reports being merged.
+  it("saveVcfText downloads the given text under the given filename", () => {
+    saveVcfText("BEGIN:VCARD\r\nEND:VCARD", "team.vcf");
+
+    const blobArg = (URL.createObjectURL as ReturnType<typeof vi.fn>).mock.calls[0][0] as Blob;
+    expect(blobArg.type).toBe("text/vcard;charset=utf-8");
+    expect(anchor.href).toBe(fakeUrl);
+    expect(anchor.download).toBe("team.vcf");
+    expect(anchor.style.display).toBe("none");
+    expect(document.body.appendChild).toHaveBeenCalledWith(anchor);
+    expect(anchor.click).toHaveBeenCalledOnce();
+    expect(anchor.remove).toHaveBeenCalledOnce();
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith(fakeUrl);
+  });
+
+  it("saveVcfText revokes the object URL when the click throws", () => {
+    anchor.click.mockImplementation(() => {
+      throw new Error("blocked");
+    });
+    expect(() => saveVcfText("BEGIN:VCARD", "a.vcf")).toThrow("blocked");
     expect(URL.revokeObjectURL).toHaveBeenCalledWith(fakeUrl);
   });
 });

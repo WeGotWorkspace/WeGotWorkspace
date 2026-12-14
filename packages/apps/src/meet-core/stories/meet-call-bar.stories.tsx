@@ -78,7 +78,7 @@ export const MeetingLive: Story = {
     // 36px row, tinted; text only, no camera or mic mark.
     await expect(bar.classList).toContain("list-sticky-header");
     await expect(bar.classList).toContain("list-sticky-header--selection");
-    await expect(getComputedStyle(bar).backdropFilter).toContain("blur");
+    await expect(getComputedStyle(bar).backdropFilter).toBe("none");
     await expect(bar.getBoundingClientRect().height).toBe(36);
     await expect(bar.querySelector("svg.lucide")).toBeNull();
     await expect(bar.querySelector(".list-sticky-header__emphasis")?.textContent).toBe(

@@ -24,6 +24,7 @@ import type { DriveAPIOperations, DriveAppBootstrap, DriveUIData } from "@/lib/f
 import { parentAndName, normalizeApiVirtualPath as normalizePath } from "@/lib/files/api-path";
 import { DRIVE_READ_BLOB_MAX_BYTES, readResponseBlobWithin } from "@/lib/files/read-blob-limit";
 import { isShareTargetFile } from "@/lib/files/drive-path-utils";
+import { isExternalAccount } from "@/lib/api/wgw/external-account";
 import { setFileNodesTags, setFileNodeTags } from "@/lib/api/wgw/drive-jmap-tags";
 import { fetchWgwUnifiedSearch } from "@/lib/api/wgw/search";
 import {
@@ -230,6 +231,12 @@ export async function fetchDriveLiveBootstrap(): Promise<DriveAppBootstrap> {
     }
     const driveState = await fetchGuestDriveState(sharePath);
     return { session, data: driveState };
+  }
+
+  if (isExternalAccount()) {
+    // No personal root (the API refuses it): Drive opens on Shared with me (Epic #2840).
+    const user = await fetchDriveUser();
+    return { session, data: { user, cwd: "/", directory: { location: "/", files: [] } } };
   }
 
   const driveState = await fetchSignedInDriveState("/");

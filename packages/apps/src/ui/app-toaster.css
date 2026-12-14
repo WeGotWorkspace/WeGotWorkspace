@@ -68,7 +68,7 @@
 
 /**
  * Toast surface: the frosted floating chrome of the selection bar and the search
- * dock (frost fill and blur, floating radius, no border, frost shadow). Ink type,
+ * dock (frost fill, floating radius, no border, frost shadow). Ink type,
  * IconButton outline chrome; severity only changes the default icon.
  */
 [data-sonner-toast] .callout,
@@ -83,8 +83,6 @@
   --button-outline-color: var(--workspace-foreground);
   --button-hover-background: color-mix(in oklab, var(--workspace-foreground) 4%, transparent);
   background-color: var(--callout-bg);
-  -webkit-backdrop-filter: var(--frost-blur);
-  backdrop-filter: var(--frost-blur);
   border: 0;
   color: var(--callout-text);
   border-radius: var(--floating-toolbar-radius);

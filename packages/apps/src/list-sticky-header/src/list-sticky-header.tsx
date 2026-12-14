@@ -15,7 +15,7 @@ export type ListStickyHeaderProps = {
   end?: ReactNode;
   /**
    * `frost`: the calm list header (Contacts letters, chat days). No rule; the pane fill
-   * frosted so rows blur past beneath it; text on the list row text line.
+   * nearly solid so rows pass beneath it; text on the list row text line.
    * `selection`: frost tinted with the selection wash (Meet's "Meeting started" band).
    */
   variant?: "default" | "frost" | "selection";

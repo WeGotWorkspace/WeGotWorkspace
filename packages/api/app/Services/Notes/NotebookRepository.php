@@ -18,6 +18,7 @@ use App\Services\Calendars\CalendarShareInvites;
 use App\Services\Calendars\CollectionKind;
 use App\Services\Calendars\UserCalendarCollectionsProvisioner;
 use App\Services\Drive\DriveGroupResolver;
+use App\Services\Guest\ExternalUserGate;
 use App\Services\Notify\CollectionSharedNotify;
 use App\Services\Notify\NotificationProjects;
 use Illuminate\Database\Eloquent\Builder;
@@ -42,6 +43,7 @@ final class NotebookRepository
         private readonly WgwCalendarBackendFactory $backends,
         private readonly CalDavCollections $collections,
         private readonly NotebookNotesRelocation $notesRelocation,
+        private readonly ExternalUserGate $external,
         private readonly EventDispatch $eventDispatch = new EventDispatch([]),
     ) {}
 
@@ -105,6 +107,8 @@ final class NotebookRepository
         if ($groupSlug === '') {
             $groupSlug = null;
         }
+        // An invited guest has no notebooks of their own (Epic #2840).
+        $this->external->assertMayCreatePersonal($username, $groupSlug);
 
         if ($groupSlug !== null) {
             if (! in_array($groupSlug, $this->groups->allowedGroupSlugs($username), true)) {

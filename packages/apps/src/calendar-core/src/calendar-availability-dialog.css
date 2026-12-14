@@ -1,0 +1,14 @@
+.calendar-availability-dialog__body {
+  @apply flex flex-col;
+}
+
+.calendar-availability-link__pending {
+  @apply inline-flex items-center justify-center;
+  inline-size: 2.75rem;
+  block-size: 1.5rem;
+}
+
+.calendar-availability-link__pending .loading-spinner {
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+}

@@ -50,10 +50,25 @@ export function SidebarSegmentedNewMenu({
   // other options gets the split button for it).
   const sidebar = useAppSidebarPrimary();
   const settingsItem = sidebar?.settingsItem ?? null;
-  const menuItems: DropdownMenuEntry[] = settingsItem
+  const extraItems: DropdownMenuEntry[] = settingsItem
     ? [...items, ...(items.length > 0 ? [SETTINGS_SEPARATOR] : []), settingsItem]
     : [...items];
-  const hasMenu = menuItems.length > 0;
+  const hasMenu = extraItems.length > 0;
+  // The main action also opens the menu: people who aim for the button often hit the
+  // chevron, and should find what the button says there too.
+  const mainItem: DropdownMenuEntry = {
+    id: "main-action",
+    label: mainLabel,
+    icon: icon ?? <Plus aria-hidden />,
+    onClick: onMainAction,
+    disabled: mainDisabled,
+  };
+  const menuItems: DropdownMenuEntry[] = [
+    mainItem,
+    // Settings alone is no create action: keep it apart from the main one.
+    ...(items.length === 0 && settingsItem ? [SETTINGS_SEPARATOR] : []),
+    ...extraItems,
+  ];
   const mainButton = (
     <Button
       label={mainLabel}

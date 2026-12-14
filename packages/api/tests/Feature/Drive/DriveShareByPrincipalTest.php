@@ -8,12 +8,14 @@ use App\Models\DriveShareGrant;
 use App\Models\Principal;
 use PHPUnit\Framework\Attributes\Group;
 use Tests\Support\DriveTestFixtures;
+use Tests\Support\GuestTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
 
 #[Group('MySQLParity')]
 final class DriveShareByPrincipalTest extends WgwDatabaseTestCase
 {
     use DriveTestFixtures;
+    use GuestTestFixtures;
 
     private string $ownerToken;
 
@@ -134,9 +136,7 @@ final class DriveShareByPrincipalTest extends WgwDatabaseTestCase
             ->first();
         $this->assertNotNull($grant);
 
-        $this->withBearer($this->carolBearerToken())->postJson('/api/v1/files/share-sessions/accept', [
-            'inviteToken' => (string) $grant->invite_token_cipher,
-        ])->assertOk();
+        $guest = (string) $this->acceptGuestInvite((string) $grant->invite_token_cipher)->assertOk()->json('username');
 
         $response = $this->withBearer($this->ownerToken)->getJson(
             '/api/v1/files/shares/by-principal?principal='.urlencode('wren@outside.dev')
@@ -151,7 +151,7 @@ final class DriveShareByPrincipalTest extends WgwDatabaseTestCase
         $this->assertSame('user', $entries[0]['principalType']);
         $this->assertSame('wren@outside.dev', $entries[0]['invitedEmail']);
         $this->assertSame('patchShareWith', $entries[0]['removal']['method']);
-        $this->assertSame('carol', $entries[0]['removal']['principal']);
+        $this->assertSame($guest, $entries[0]['removal']['principal']);
     }
 
     public function test_user_query_includes_invited_email_for_guest_grant(): void
@@ -169,15 +169,13 @@ final class DriveShareByPrincipalTest extends WgwDatabaseTestCase
             ->first();
         $this->assertNotNull($grant);
 
-        $this->withBearer($this->carolBearerToken())->postJson('/api/v1/files/share-sessions/accept', [
-            'inviteToken' => (string) $grant->invite_token_cipher,
-        ])->assertOk();
+        $guest = (string) $this->acceptGuestInvite((string) $grant->invite_token_cipher)->assertOk()->json('username');
 
         $response = $this->withBearer($this->ownerToken)->getJson(
-            '/api/v1/files/shares/by-principal?principal=carol'
+            '/api/v1/files/shares/by-principal?principal='.urlencode($guest)
         );
         $response->assertOk()
-            ->assertJsonPath('data.principal', 'carol')
+            ->assertJsonPath('data.principal', $guest)
             ->assertJsonPath('data.queriedPrincipalType', 'user');
 
         $entries = (array) $response->json('data.entries');

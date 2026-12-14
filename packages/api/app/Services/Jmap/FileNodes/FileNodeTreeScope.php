@@ -54,6 +54,12 @@ final class FileNodeTreeScope
      */
     public static function underRoots(Builder $query, array $roots): void
     {
+        if ($roots === []) {
+            // An empty nested where is dropped by Laravel: no roots must match nothing, not everything.
+            $query->whereRaw('1 = 0');
+
+            return;
+        }
         $query->where(static function (Builder $outer) use ($roots): void {
             foreach ($roots as $root) {
                 $outer->orWhere('storage_key', $root)

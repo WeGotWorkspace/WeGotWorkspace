@@ -50,8 +50,7 @@ export function FoundationSheetChrome({
         <div
           className="sticky top-0 z-10 -mx-2 flex flex-col gap-1 px-2 py-3"
           style={{
-            backgroundColor: "color-mix(in oklch, var(--color-we-got-soft) 92%, transparent)",
-            backdropFilter: "blur(8px)",
+            backgroundColor: "color-mix(in oklch, var(--color-we-got-soft) 96%, transparent)",
           }}
         >
           <label

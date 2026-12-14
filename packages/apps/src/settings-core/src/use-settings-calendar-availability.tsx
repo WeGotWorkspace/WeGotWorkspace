@@ -16,7 +16,7 @@ import {
   defaultCalendarAvailabilitySettingsOperations,
 } from "@/settings-core/src/settings-calendar-availability-source";
 import { notifySettingsSliceSaved } from "@/lib/settings-slice-saved";
-import { loadServerSettings } from "@/settings-core/src/settings-server-load";
+import { loadServerSettings } from "@/lib/server-settings-load";
 import type { CalendarAvailabilitySettings } from "@wgw/openapi-types/calendars-types";
 
 export const CALENDAR_AVAILABILITY_SLICE = {

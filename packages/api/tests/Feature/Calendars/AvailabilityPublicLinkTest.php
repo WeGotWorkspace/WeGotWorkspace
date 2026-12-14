@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\Calendars;
 
 use App\Models\CalendarAvailabilityLink;
+use App\Models\CalendarAvailabilityOwner;
 use App\Models\CalendarInstance;
 use App\Models\Principal;
 use App\Models\User;
@@ -16,7 +17,8 @@ use Tests\Support\WgwDatabaseTestCase;
 
 /**
  * #2405: the owner's public availability link and the feed behind it. The
- * owner is carol, who never switches Team sharing on: the link is independent.
+ * owner is carol. Since the 2026-12-12 revision the link needs her sharing
+ * switch, so setUp turns it on.
  */
 final class AvailabilityPublicLinkTest extends WgwDatabaseTestCase
 {
@@ -31,6 +33,7 @@ final class AvailabilityPublicLinkTest extends WgwDatabaseTestCase
         parent::setUp();
         $this->setUpAvailabilityFixtures();
         $this->token = $this->issueBearerTokenFor('carol');
+        app(AvailabilitySettings::class)->setEnabled('carol', true);
         RateLimiter::clear('availability-feed-ip:127.0.0.1');
         RateLimiter::clear('availability-feed-miss:127.0.0.1');
     }
@@ -77,6 +80,7 @@ final class AvailabilityPublicLinkTest extends WgwDatabaseTestCase
         $this->getJson(self::LINK)->assertUnauthorized();
         $this->postJson(self::LINK)->assertUnauthorized();
         $this->putJson(self::LINK)->assertUnauthorized();
+        $this->patchJson(self::LINK, ['followDetails' => true])->assertUnauthorized();
         $this->deleteJson(self::LINK)->assertUnauthorized();
     }
 
@@ -119,17 +123,141 @@ final class AvailabilityPublicLinkTest extends WgwDatabaseTestCase
         );
     }
 
-    public function test_the_feed_works_with_the_team_switch_off_and_follows_it_never(): void
+    public function test_the_link_cannot_be_turned_on_without_sharing(): void
+    {
+        app(AvailabilitySettings::class)->setEnabled('carol', false);
+
+        $this->withBearer($this->token)->postJson(self::LINK)->assertStatus(409);
+        $this->assertSame(0, CalendarAvailabilityLink::query()->count());
+    }
+
+    public function test_turning_sharing_off_ends_the_link_and_turning_it_on_does_not_bring_it_back(): void
     {
         $day = self::monday() + 86400;
         $this->seedBusy('carol', 'a', $day + 36000, $day + 39600);
         $url = $this->publicUrl();
-        $this->assertFalse(app(AvailabilitySettings::class)->isEnabled('carol'));
+        $this->assertCount(1, $this->feed($url));
 
-        $this->assertCount(1, $this->feed($url));
-        app(AvailabilitySettings::class)->setEnabled('carol', true);
-        app(AvailabilitySettings::class)->setEnabled('carol', false);
-        $this->assertCount(1, $this->feed($url));
+        $this->withBearer($this->token)->putJson('/api/v1/calendars/availability', ['enabled' => false])->assertOk();
+        $this->get($url)->assertNotFound();
+        $this->assertSame(['enabled' => false], $this->withBearer($this->token)->getJson(self::LINK)->json());
+
+        $this->withBearer($this->token)->putJson('/api/v1/calendars/availability', ['enabled' => true])->assertOk();
+        $this->get($url)->assertNotFound();
+        $this->assertSame(['enabled' => false], $this->withBearer($this->token)->getJson(self::LINK)->json());
+    }
+
+    public function test_the_feed_is_not_found_while_sharing_is_off_even_with_a_link_row(): void
+    {
+        $url = $this->publicUrl();
+        // A row left behind (written before the switch rule): the feed still checks the switch.
+        CalendarAvailabilityOwner::query()->where('principal_uri', 'principals/carol')->update(['enabled' => false]);
+
+        $this->get($url)->assertNotFound();
+    }
+
+    public function test_the_migration_deletes_links_of_owners_who_are_not_sharing(): void
+    {
+        $url = $this->publicUrl();
+        $row = CalendarAvailabilityLink::query()->where('principal_uri', 'principals/carol')->firstOrFail()->getAttributes();
+
+        $migration = require database_path('migrations/wgw/2026_12_12_001080_wgw_calendar_availability_links_follow_details.php');
+        $migration->up();
+        $migration->up();
+        $this->assertSame(1, CalendarAvailabilityLink::query()->count());
+        $this->get($url)->assertOk();
+
+        // Cleared without setEnabled, so the link row stays behind.
+        CalendarAvailabilityOwner::query()->where('principal_uri', 'principals/carol')->update(['enabled' => false]);
+        $migration->up();
+        $migration->up();
+        $this->assertSame(0, CalendarAvailabilityLink::query()->count());
+
+        $this->withBearer($this->token)->putJson('/api/v1/calendars/availability', ['enabled' => true])->assertOk();
+        $this->get($url)->assertNotFound();
+        $this->assertSame(['enabled' => false], $this->withBearer($this->token)->getJson(self::LINK)->json());
+
+        // No owner row at all.
+        CalendarAvailabilityLink::query()->insert($row);
+        CalendarAvailabilityOwner::query()->delete();
+        $migration->up();
+        $this->assertSame(0, CalendarAvailabilityLink::query()->count());
+    }
+
+    public function test_a_new_link_is_busy_only(): void
+    {
+        $this->publicUrl();
+
+        $this->assertFalse($this->withBearer($this->token)->getJson(self::LINK)->json('followDetails'));
+    }
+
+    public function test_busy_only_can_be_turned_off_and_back_on(): void
+    {
+        $day = self::monday() + 86400;
+        $this->seedBusy('carol', 'a', $day + 36000, $day + 39600, ['SUMMARY:Board meeting', 'LOCATION:Room 4']);
+        app(AvailabilitySettings::class)->setPref('carol', $this->calendarIdOf('default'), true, AvailabilitySettings::DETAIL_DETAILS);
+        $url = $this->publicUrl();
+
+        $link = $this->withBearer($this->token)->patchJson(self::LINK, ['followDetails' => true])->assertOk()->json();
+        $this->assertTrue($link['followDetails']);
+        $this->assertSame($url, $link['httpsUrl']);
+        $body = (string) $this->get($url)->assertOk()->getContent();
+        $this->assertStringContainsString('SUMMARY:Board meeting', $body);
+        $this->assertStringContainsString('LOCATION:Room 4', $body);
+
+        $this->withBearer($this->token)->patchJson(self::LINK, ['followDetails' => false])->assertOk();
+        $body = (string) $this->get($url)->assertOk()->getContent();
+        $this->assertStringNotContainsString('Board', $body);
+        $this->assertStringNotContainsString('Room 4', $body);
+    }
+
+    public function test_following_details_keeps_time_only_calendars_and_private_events_busy(): void
+    {
+        $day = self::monday() + 86400;
+        $this->seedBusy('carol', 'shown', $day + 36000, $day + 39600, ['SUMMARY:Board meeting']);
+        $this->seedBusy('carol', 'private', $day + 50000, $day + 53000, ['SUMMARY:Doctor', 'CLASS:PRIVATE']);
+        $this->seedNamedCalendarFor('carol', 'work', 'Work');
+        $this->seedBusy('carol', 'timeonly', $day + 60000, $day + 63000, ['SUMMARY:Payroll review'], 'work');
+        app(AvailabilitySettings::class)->setPref('carol', $this->calendarIdOf('default'), true, AvailabilitySettings::DETAIL_DETAILS);
+        $url = $this->publicUrl();
+        $this->withBearer($this->token)->patchJson(self::LINK, ['followDetails' => true])->assertOk();
+
+        $summaries = [];
+        foreach (Reader::read((string) $this->get($url)->assertOk()->getContent())->select('VEVENT') as $event) {
+            $summaries[] = (string) $event->SUMMARY;
+        }
+        sort($summaries);
+
+        $this->assertSame(['Board meeting', 'Busy', 'Busy'], $summaries);
+    }
+
+    public function test_an_unknown_class_stays_busy_and_a_missing_class_shows_its_title(): void
+    {
+        $day = self::monday() + 86400;
+        $this->seedBusy('carol', 'unknown', $day + 50000, $day + 53000, ['SUMMARY:Secret plan', 'LOCATION:Vault', 'CLASS:PRIVATEEVENT']);
+        $this->seedBusy('carol', 'plain', $day + 36000, $day + 39600, ['SUMMARY:Board meeting']);
+        app(AvailabilitySettings::class)->setPref('carol', $this->calendarIdOf('default'), true, AvailabilitySettings::DETAIL_DETAILS);
+        $url = $this->publicUrl();
+        $this->withBearer($this->token)->patchJson(self::LINK, ['followDetails' => true])->assertOk();
+
+        $body = (string) $this->get($url)->assertOk()->getContent();
+        $summaries = [];
+        foreach (Reader::read($body)->select('VEVENT') as $event) {
+            $summaries[] = (string) $event->SUMMARY;
+        }
+        sort($summaries);
+
+        $this->assertSame(['Board meeting', 'Busy'], $summaries);
+        $this->assertStringNotContainsString('Secret plan', $body);
+        $this->assertStringNotContainsString('Vault', $body);
+    }
+
+    public function test_follow_details_needs_a_link_and_a_boolean(): void
+    {
+        $this->withBearer($this->token)->patchJson(self::LINK, ['followDetails' => true])->assertStatus(409);
+        $this->publicUrl();
+        $this->withBearer($this->token)->patchJson(self::LINK, ['followDetails' => 'yes'])->assertStatus(422);
+        $this->withBearer($this->token)->patchJson(self::LINK, [])->assertStatus(422);
     }
 
     public function test_titles_and_locations_stay_hidden_even_with_details_chosen(): void
@@ -179,6 +307,7 @@ final class AvailabilityPublicLinkTest extends WgwDatabaseTestCase
     {
         $revoked = $this->publicUrl();
         $this->withBearer($this->token)->deleteJson(self::LINK)->assertNoContent();
+        app(AvailabilitySettings::class)->setEnabled('bob', true);
         $disabledUrl = $this->withBearer($this->issueBearerTokenFor('bob'))->postJson(self::LINK)->json('httpsUrl');
         User::query()->where('username', 'bob')->update(['enabled' => false]);
 

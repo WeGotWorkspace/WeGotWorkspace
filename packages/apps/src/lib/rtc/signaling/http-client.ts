@@ -3,6 +3,7 @@ import { rtcLog } from "@/lib/rtc/log";
 import type { NetClass } from "@/lib/rtc/net-probe";
 import { resolveRoomId } from "@/lib/rtc/room-id";
 import type { RelayReason } from "@/lib/rtc/session/relay-request";
+import { TRAFFIC_CLASS_HEADER, TRAFFIC_PRIORITY } from "@/lib/traffic/request-governor";
 import type {
   RtcPeerCap,
   RtcPeerDescriptor,
@@ -66,6 +67,12 @@ export type HttpSignalingPollInput = {
   /** Roster signature from a previous poll; lets the server answer 204 when nothing changed. */
   sig?: string;
   sessionKey?: string;
+  /**
+   * A poll a dial is waiting for (a doorbell ring, a link frame from a peer not on
+   * the roster yet): it skips the service worker's background queue but still pays
+   * from its budget (#2804).
+   */
+  priority?: boolean;
 };
 
 export type HttpSignalingPollMessage = {
@@ -265,10 +272,16 @@ export class HttpSignalingClient {
     if (sessionKey) params.set("sessionKey", sessionKey);
 
     const url = `${this.roomUrl(input.room, "/events")}?${params.toString()}`;
-    rtcLog({ channel: this.channel }, "signal-request", { action: "poll", requestUrl: url });
+    rtcLog({ channel: this.channel }, "signal-request", {
+      action: "poll",
+      requestUrl: url,
+      ...(input.priority ? { priority: true } : {}),
+    });
     const res = await this.fetchImpl(url, {
       method: "GET",
-      headers: this.headers(),
+      headers: input.priority
+        ? { ...this.headers(), [TRAFFIC_CLASS_HEADER]: TRAFFIC_PRIORITY }
+        : this.headers(),
       signal: pollTimeoutSignal(),
     });
     if (res.status === 204) {

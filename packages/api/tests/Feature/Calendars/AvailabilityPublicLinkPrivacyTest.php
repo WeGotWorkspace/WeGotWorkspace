@@ -143,6 +143,7 @@ final class AvailabilityPublicLinkPrivacyTest extends WgwDatabaseTestCase
     private function feedBody(): string
     {
         $token = $this->issueBearerTokenFor('carol');
+        app(AvailabilitySettings::class)->setEnabled('carol', true);
         $url = $this->withBearer($token)->postJson('/api/v1/calendars/availability/public-link')->json('httpsUrl');
 
         return (string) $this->get($url)->assertOk()->getContent();

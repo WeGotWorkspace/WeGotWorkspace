@@ -14,9 +14,9 @@ final class SabreCredentialValidator
 
     public function validate(string $username, string $password, string $realm): bool
     {
-        // A person from another workspace has no local password (Epic #2569): whatever is
-        // stored, no password verifies for them.
-        if (User::query()->where('username', strtolower(trim($username)))->where('origin', User::ORIGIN_FEDERATED)->exists()) {
+        // A person from another workspace (Epic #2569) and an invited guest (Epic #2840) have no
+        // local password: whatever is stored, no password verifies for them.
+        if (User::query()->where('username', strtolower(trim($username)))->where('origin', '!=', User::ORIGIN_LOCAL)->exists()) {
             return false;
         }
 

@@ -7,6 +7,9 @@ namespace App\Services\Drive;
 use App\Exceptions\ApiHttpException;
 use App\Models\DriveShare;
 use App\Models\DriveShareGrant;
+use App\Services\Guest\GuestGrantLoss;
+use App\Services\Guest\GuestInvitePolicy;
+use App\Services\Guest\GuestUsername;
 use App\Services\Teams\TeamColleagues;
 use App\Storage\StoragePaths;
 use Illuminate\Support\Str;
@@ -20,6 +23,8 @@ final class DriveShareGrantWriter
         private StoragePaths $paths,
         private DriveShareRules $rules,
         private TeamColleagues $colleagues,
+        private GuestInvitePolicy $guestInvites,
+        private GuestGrantLoss $guestGrantLoss,
     ) {}
 
     /**
@@ -62,6 +67,7 @@ final class DriveShareGrantWriter
                         ->where('grantee_type', 'user')
                         ->where('grantee_user', strtolower($principalId))
                         ->delete();
+                    $this->guestGrantLoss->endSessionsWithoutGrants([strtolower($principalId)]);
                 }
 
                 continue;
@@ -84,6 +90,7 @@ final class DriveShareGrantWriter
             }
 
             if ($isEmail) {
+                $this->guestInvites->assertMayInvite($caller, (string) $share->path, $access);
                 $this->upsertEmailGrant($share, strtolower($principalId), $access);
 
                 continue;
@@ -96,6 +103,10 @@ final class DriveShareGrantWriter
                 }
                 $this->upsertGroupGrant($share, $groupSlug, $access);
 
+                continue;
+            }
+
+            if (GuestUsername::isGuest($principalId) && $this->updateGuestGrant($caller, $share, strtolower($principalId), $access)) {
                 continue;
             }
 
@@ -191,6 +202,30 @@ final class DriveShareGrantWriter
         $grant->access = $access;
         $grant->status = 'active';
         $grant->save();
+    }
+
+    /**
+     * A guest is no colleague, so only a guest who already accepted an invitation to this share
+     * can have their access changed here. The caller needs the same right as to invite: never
+     * `full`, and on a Team item only a team admin of that Team (Epic #2840).
+     */
+    private function updateGuestGrant(string $caller, DriveShare $share, string $username, string $access): bool
+    {
+        /** @var DriveShareGrant|null $grant */
+        $grant = DriveShareGrant::query()
+            ->where('share_id', $share->id)
+            ->where('grantee_type', 'user')
+            ->where('grantee_user', $username)
+            ->where('status', 'active')
+            ->first();
+        if ($grant === null) {
+            return false;
+        }
+        $this->guestInvites->assertMayInvite($caller, (string) $share->path, $access);
+        $grant->access = $access;
+        $grant->save();
+
+        return true;
     }
 
     private function upsertEmailGrant(DriveShare $share, string $email, string $access): void

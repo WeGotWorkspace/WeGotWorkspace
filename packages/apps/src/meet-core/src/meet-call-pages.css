@@ -1,0 +1,104 @@
+@import "../../styles.css" reference;
+
+/*
+ * The call grid in pages (#2815). Each page is one grid, the full width of
+ * the stage; the scroller snaps to one page at a time. Tiles on other pages
+ * are clipped by the scroller, so they count as not shown (#2464).
+ */
+.meet-call-pages {
+  @apply flex h-full min-h-0 min-w-0 flex-1 flex-col gap-2;
+}
+
+.meet-call-pages__scroller {
+  @apply flex min-h-0 min-w-0 flex-1 flex-row overflow-x-auto overflow-y-hidden;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+
+.meet-call-pages__scroller::-webkit-scrollbar {
+  display: none;
+}
+
+/* Each page is a whole grid: same columns, same tiles, one snap point. */
+.meet-call-pages__scroller > .meet-call-pages__page {
+  flex: 0 0 100%;
+  width: 100%;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+  container-type: size;
+}
+
+/* A page never runs off the bottom: a 16:10 tile is no wider than its row
+   allows (`meetGridColumnsFor` picks the columns by the same rule). */
+.meet-call-pages__page > .meet-call-stage__grid-item {
+  max-width: calc(
+    (100cqh - 0.75rem * (var(--meet-call-grid-rows, 1) - 1)) / var(--meet-call-grid-rows, 1) * 1.6
+  );
+}
+
+/* The portrait grid fills rows in two columns instead (`meet-workspace.css`). */
+@container meet-call-expanded (max-width: 40rem) {
+  .meet-call-pages__page > .meet-call-stage__grid-item {
+    max-width: none;
+  }
+}
+
+.meet-call-pages__dots {
+  @apply flex shrink-0 items-center justify-center gap-1;
+}
+
+/* A dot is small, its target is not (24 px, WCAG 2.5.8). */
+.meet-call-pages__dot {
+  @apply relative flex h-6 w-6 cursor-pointer items-center justify-center border-0 bg-transparent p-0;
+  border-radius: 9999px;
+}
+
+.meet-call-pages__dot::before {
+  content: "";
+  @apply block h-1.5 w-1.5;
+  border-radius: 9999px;
+  background-color: var(--meet-call-ink-muted);
+  opacity: 0.5;
+  transition:
+    width 160ms ease,
+    opacity 160ms ease;
+}
+
+.meet-call-pages__dot:hover::before {
+  opacity: 0.8;
+}
+
+.meet-call-pages__dot[aria-current="page"]::before {
+  @apply w-4;
+  opacity: 1;
+  background-color: var(--meet-call-ink, var(--workspace-foreground));
+}
+
+.meet-call-pages__dot:focus-visible {
+  @apply outline-none;
+  box-shadow: inset 0 0 0 2px var(--ring, var(--workspace-foreground));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .meet-call-pages__dot::before {
+    transition: none;
+  }
+}
+
+/* The "+N" option: one small pill instead of the dots. */
+.meet-call-pages__more {
+  @apply flex h-6 min-w-6 cursor-pointer items-center justify-center border-0 px-2 text-xs font-medium tabular-nums;
+  border-radius: 9999px;
+  background-color: color-mix(in oklch, var(--workspace-foreground) 10%, transparent);
+  color: var(--meet-call-ink, var(--workspace-foreground));
+}
+
+.meet-call-pages__more:hover {
+  background-color: color-mix(in oklch, var(--workspace-foreground) 16%, transparent);
+}
+
+.meet-call-pages__more:focus-visible {
+  @apply outline-none;
+  box-shadow: inset 0 0 0 2px var(--ring, var(--workspace-foreground));
+}

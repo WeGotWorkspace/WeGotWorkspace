@@ -1,0 +1,56 @@
+{
+  "GuestInvitationAcceptRequest": {
+    "type": "object",
+    "required": [
+      "token"
+    ],
+    "properties": {
+      "token": {
+        "type": "string",
+        "pattern": "^[a-f0-9]{64}$",
+        "description": "The token from the invitation link fragment"
+      },
+      "displayName": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "maxLength": 64,
+        "description": "The name others will see. Required when no guest exists yet for the invited address; ignored otherwise."
+      }
+    },
+    "additionalProperties": false
+  },
+  "GuestInvitationAcceptResponse": {
+    "allOf": [
+      {
+        "$ref": "#/components/schemas/AuthTokenResponse"
+      },
+      {
+        "type": "object",
+        "required": [
+          "share"
+        ],
+        "properties": {
+          "share": {
+            "type": "object",
+            "required": [
+              "id",
+              "path"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "path": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      }
+    ]
+  }
+}

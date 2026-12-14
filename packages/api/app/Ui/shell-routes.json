@@ -6,6 +6,7 @@
   "/contacts",
   "/docs",
   "/drive",
+  "/guest",
   "/login",
   "/logout",
   "/meet",

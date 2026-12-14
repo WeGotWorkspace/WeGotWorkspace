@@ -14,6 +14,7 @@ use App\Models\CalendarSubscription;
 use App\Models\Principal;
 use App\Services\Admin\AdminConstants;
 use App\Services\Drive\DriveGroupResolver;
+use App\Services\Guest\ExternalUserGate;
 use App\Services\Notify\CollectionSharedNotify;
 use App\Services\Notify\NotificationProjects;
 use Illuminate\Database\Eloquent\Builder;
@@ -44,6 +45,7 @@ final class CalendarRepository
         private readonly CalendarCollectionAccess $collectionAccess,
         private readonly WgwCalendarBackendFactory $backends,
         private readonly CalDavCollections $collections,
+        private readonly ExternalUserGate $external,
         private readonly EventDispatch $eventDispatch = new EventDispatch([]),
     ) {}
 
@@ -95,6 +97,8 @@ final class CalendarRepository
         if ($groupSlug === '') {
             $groupSlug = null;
         }
+        // An invited guest has no collections of their own (Epic #2840).
+        $this->external->assertMayCreatePersonal($username, $groupSlug);
 
         if ($groupSlug !== null) {
             if (! in_array($groupSlug, $this->groups->allowedGroupSlugs($username), true)) {
