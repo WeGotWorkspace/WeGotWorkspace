@@ -13,7 +13,6 @@ use App\Models\Principal;
 use App\Services\Admin\AdminConstants;
 use App\Services\Calendars\CalDavCollections;
 use App\Services\Calendars\CalendarCollectionAccess;
-use App\Services\Calendars\CalendarMeetLinkHref;
 use App\Services\Calendars\CalendarShareInvites;
 use App\Services\Calendars\CollectionKind;
 use App\Services\Calendars\UserCalendarCollectionsProvisioner;
@@ -122,10 +121,10 @@ final class ChatChannelRepository
         // Meetings are identified by the ad-hoc room code, never a name slug.
         // Channels keep the slug of the initial name (ChatChannelIdAllocator).
         $roomCode = $kind === ChatChannelMeta::KIND_MEETING
-            ? ($this->guestRoomCodeFromPayload($payload, $kind) ?? $this->mintMeetRoomCode())
-            : $this->guestRoomCodeFromPayload($payload, $kind);
+            ? (ChatMeetingRoomCodes::fromPayload($payload, $kind) ?? ChatMeetingRoomCodes::mint())
+            : ChatMeetingRoomCodes::fromPayload($payload, $kind);
         $uri = $kind === ChatChannelMeta::KIND_MEETING
-            ? $this->meetingChannelUri((string) $roomCode)
+            ? ChatMeetingRoomCodes::channelUri((string) $roomCode)
             : $this->channelIds->allocate(
                 isset($payload['id']) && is_string($payload['id']) ? $payload['id'] : null,
                 $name,
@@ -272,9 +271,8 @@ final class ChatChannelRepository
 
             $instance = $this->findChannelInstance($memberPrincipalUri, $uri);
             if ($instance === null) {
-                $collaboratorPrincipal = Principal::forUsername($collaborator);
                 $this->backends->make()->createCollection(CollectionKind::ChatChannel, $memberPrincipalUri, $uri, [
-                    '{DAV:}displayname' => trim((string) $collaboratorPrincipal?->displayname) ?: $collaborator,
+                    '{DAV:}displayname' => trim((string) Principal::forUsername($collaborator)?->displayname) ?: $collaborator,
                     '{urn:ietf:params:xml:ns:caldav}supported-calendar-component-set' => new SupportedCalendarComponentSet(['VJOURNAL']),
                 ]);
                 $instance = $this->findChannelInstance($memberPrincipalUri, $uri);
@@ -489,7 +487,7 @@ final class ChatChannelRepository
 
         return [
             'id' => $uri,
-            'name' => $this->channelName($username, $instance, $kind, $isSharee) ?: $uri,
+            'name' => $this->projectDms->channelName($username, $this->collections->principalUri($username), $instance, $kind, $isSharee) ?: $uri,
             'color' => is_string($instance->calendarcolor) && trim($instance->calendarcolor) !== '' ? trim($instance->calendarcolor) : null,
             'kind' => $kind,
             'scope' => $groupSlug !== null ? 'group' : 'personal',
@@ -505,23 +503,6 @@ final class ChatChannelRepository
             'members' => $members,
             'unreadCount' => $this->unreadCounter->count($username, (int) $instance->calendarid),
         ];
-    }
-
-    /**
-     * A DM a collaborator reached through a grant is the member's own collection, named after the
-     * collaborator; the collaborator sees the owner's name instead.
-     */
-    private function channelName(string $username, CalendarInstance $instance, string $kind, bool $isSharee): string
-    {
-        $name = trim((string) ($instance->displayname ?? ''));
-        $ownerUri = strtolower((string) $instance->principaluri);
-        if ($kind !== ChatChannelMeta::KIND_DM || $isSharee || $ownerUri === strtolower($this->collections->principalUri($username))
-            || str_starts_with($ownerUri, AdminConstants::GROUP_PREFIX)) {
-            return $name;
-        }
-        $owner = substr($ownerUri, strlen('principals/'));
-
-        return trim((string) Principal::forUsername($owner)?->displayname) ?: $owner;
     }
 
     /**
@@ -606,79 +587,6 @@ final class ChatChannelRepository
         $instance->principaluri = $principalUri;
         $instance->save();
         $this->attachmentFolders->relocateBestEffort((string) $instance->uri, $fromPrincipalUri, $principalUri);
-    }
-
-    private function meetingChannelUri(string $roomCode): string
-    {
-        $uri = ChatCollectionUris::PREFIX_CHANNEL.$roomCode;
-        if (CalendarInstance::query()->where('uri', $uri)->exists()) {
-            throw new ApiHttpException(409, 'Channel id already exists.', 'alreadyExists');
-        }
-
-        return $uri;
-    }
-
-    /**
-     * Ad-hoc meeting id (`xxxx-xxxx-xxxx`). Same alphabet as the client
-     * `createMeetRoomCode`, without ambiguous characters.
-     */
-    private function mintMeetRoomCode(): string
-    {
-        $alphabet = CalendarMeetLinkHref::ROOM_CODE_ALPHABET;
-        $last = strlen($alphabet) - 1;
-        for ($attempt = 0; $attempt < 8; $attempt++) {
-            $raw = '';
-            for ($i = 0; $i < 12; $i++) {
-                $raw .= $alphabet[random_int(0, $last)];
-            }
-            $code = substr($raw, 0, 4).'-'.substr($raw, 4, 4).'-'.substr($raw, 8, 4);
-            $uri = ChatCollectionUris::PREFIX_CHANNEL.$code;
-            $codeTaken = ChatChannelMeta::query()->where('room_code', $code)->exists();
-            $uriTaken = CalendarInstance::query()->where('uri', $uri)->exists();
-            if (! $codeTaken && ! $uriTaken) {
-                return $code;
-            }
-        }
-
-        throw new ApiHttpException(500, 'Could not allocate a meeting id.', 'server_error');
-    }
-
-    /**
-     * Ad-hoc meeting invite id shown at create time (`xxxx-xxxx-xxxx`).
-     * Unique across meeting channels so guest knock stays on that room.
-     *
-     * @param  array<string, mixed>  $payload
-     */
-    private function guestRoomCodeFromPayload(array $payload, string $kind): ?string
-    {
-        if (! array_key_exists('guestRoomCode', $payload) || $payload['guestRoomCode'] === null) {
-            return null;
-        }
-        $code = strtolower(trim((string) $payload['guestRoomCode']));
-        if ($code === '') {
-            return null;
-        }
-        if ($kind !== ChatChannelMeta::KIND_MEETING) {
-            throw new ApiHttpException(
-                400,
-                'guestRoomCode is only valid for meeting channels.',
-                'invalidProperties',
-                ['guestRoomCode'],
-            );
-        }
-        if (preg_match(CalendarMeetLinkHref::ROOM_CODE_PATTERN, $code) !== 1) {
-            throw new ApiHttpException(
-                400,
-                'guestRoomCode must be an ad-hoc room code.',
-                'invalidProperties',
-                ['guestRoomCode'],
-            );
-        }
-        if (ChatChannelMeta::query()->where('room_code', $code)->exists()) {
-            throw new ApiHttpException(409, 'Meeting room code already exists.', 'alreadyExists');
-        }
-
-        return $code;
     }
 
     private function findChannelInstance(string $principalUri, string $channelUri): ?CalendarInstance

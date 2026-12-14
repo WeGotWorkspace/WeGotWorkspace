@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace App\Services\Projects;
 
+use App\Models\CalendarInstance;
+use App\Models\ChatChannelMeta;
 use App\Models\Principal;
 use App\Models\ProjectCollaborator;
 use App\Models\ProjectDmGrant;
 use App\Models\User;
+use App\Services\Admin\AdminConstants;
 use App\Services\Guest\ExternalUserGate;
 use App\Services\Teams\TeamMembershipReader;
 
@@ -120,5 +123,22 @@ final class ProjectDirectMessages
         usort($people, static fn (array $x, array $y): int => strcasecmp($x['displayName'], $y['displayName']));
 
         return $people;
+    }
+
+    /**
+     * A DM a collaborator reached through a grant is the member's own collection, named after the
+     * collaborator; the collaborator sees the owner's name instead.
+     */
+    public function channelName(string $username, string $ownPrincipalUri, CalendarInstance $instance, string $kind, bool $isSharee): string
+    {
+        $name = trim((string) ($instance->displayname ?? ''));
+        $ownerUri = strtolower((string) $instance->principaluri);
+        if ($kind !== ChatChannelMeta::KIND_DM || $isSharee || $ownerUri === strtolower($ownPrincipalUri)
+            || str_starts_with($ownerUri, AdminConstants::GROUP_PREFIX)) {
+            return $name;
+        }
+        $owner = substr($ownerUri, strlen('principals/'));
+
+        return trim((string) Principal::forUsername($owner)?->displayname) ?: $owner;
     }
 }
