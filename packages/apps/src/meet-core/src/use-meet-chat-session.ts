@@ -136,30 +136,20 @@ export function useMeetChatSession({
   const sendThreadReply = useCallback(
     async (payload: ChatSendPayload) => {
       if (!parent) return;
-      if (operations?.reply) {
-        const next = await operations.reply(parent.id, payload.body, {
-          mentions: payload.mentions,
-        });
-        setMessages((current) => {
-          const withReply = upsertMeetChatMessage(current, next);
-          return withReply.map((row) =>
-            row.id === parent.id ? { ...row, replyCount: (row.replyCount ?? 0) + 1 } : row,
-          );
-        });
-        return;
-      }
       // An external account has no cached parent for `reply`: send to the thread root's channel.
-      if (operations?.sendMessage) {
-        const next = await operations.sendMessage(parent.channelId, payload.body, {
-          parentId: parent.id,
-          mentions: payload.mentions,
-        });
-        setMessages((current) => {
-          const withReply = upsertMeetChatMessage(current, next);
-          return withReply.map((row) =>
+      const saved = operations?.reply
+        ? operations.reply(parent.id, payload.body, { mentions: payload.mentions })
+        : operations?.sendMessage?.(parent.channelId, payload.body, {
+            parentId: parent.id,
+            mentions: payload.mentions,
+          });
+      if (saved) {
+        const next = await saved;
+        setMessages((current) =>
+          upsertMeetChatMessage(current, next).map((row) =>
             row.id === parent.id ? { ...row, replyCount: (row.replyCount ?? 0) + 1 } : row,
-          );
-        });
+          ),
+        );
         return;
       }
       applyMessage({
