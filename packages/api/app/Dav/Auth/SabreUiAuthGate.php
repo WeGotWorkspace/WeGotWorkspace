@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Dav\Auth;
 
+use App\Models\User;
 use App\Services\Auth\UserEnabledGuard;
 
 /**
@@ -89,6 +90,10 @@ final class SabreUiAuthGate
         // alone is not enough after logout or a password change.
         $session = app(UserEnabledGuard::class)->enabledSession($username);
         if ($session === null) {
+            return null;
+        }
+        // An invited guest (Epic #2840) never reaches DAV, not even with a cookie made elsewhere.
+        if ($session['origin'] === User::ORIGIN_GUEST) {
             return null;
         }
         $cookieEpoch = $payload['ep'] ?? null;

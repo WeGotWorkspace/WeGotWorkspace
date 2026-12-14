@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api\V1\Jmap;
 
 use App\Http\Middleware\AuthenticateWgwApi;
+use App\Services\Guest\ExternalUserGate;
 use App\Services\Jmap\Capabilities\JmapCapabilitySet;
 use App\Services\Jmap\Guest\GuestJmapGateway;
 use App\Services\Jmap\Guest\GuestUploadGate;
@@ -30,6 +31,7 @@ final class JmapSessionController
         private readonly JmapCapabilitySet $capabilities,
         private readonly GuestJmapGateway $guest,
         private readonly GuestUploadGate $guestGate,
+        private readonly ExternalUserGate $external,
     ) {}
 
     public function __invoke(Request $request): JsonResponse
@@ -40,24 +42,26 @@ final class JmapSessionController
         }
         $username = (string) $principal['username'];
         $base = rtrim(url('/api/v1/jmap'), '/');
+        // An invited guest's Session leaves out Mail, Contacts and Availability (Epic #2840).
+        $capabilities = $this->capabilities->without($this->external->excludedJmapCapabilities($username));
 
         return response()->json([
-            'capabilities' => $this->capabilities->sessionCapabilities(),
+            'capabilities' => $capabilities->sessionCapabilities(),
             'accounts' => [
                 $username => [
                     'name' => $username,
                     'isPersonal' => true,
                     'isReadOnly' => false,
-                    'accountCapabilities' => $this->capabilities->accountCapabilities(),
+                    'accountCapabilities' => $capabilities->accountCapabilities(),
                 ],
             ],
-            'primaryAccounts' => $this->capabilities->primaryAccounts($username),
+            'primaryAccounts' => $capabilities->primaryAccounts($username),
             'username' => $username,
             'apiUrl' => $base,
             'downloadUrl' => $base.'/download/{accountId}/{blobId}/{name}?type={type}',
             'uploadUrl' => $base.'/upload/{accountId}',
             'eventSourceUrl' => $base.'/events/{types}/{closeafter}/{ping}',
-            'state' => $this->capabilities->sessionState(),
+            'state' => $capabilities->sessionState(),
         ]);
     }
 }

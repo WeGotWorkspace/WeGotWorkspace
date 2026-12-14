@@ -1,3 +1,4 @@
+import { publicFeedLabels } from "@/calendar-core/src/calendar-public-feed-labels";
 import { defaultAlarmsCardLabels } from "@/alarms-card/src/alarms-card";
 import { noPeopleOrTeamsFoundCopy, sharePrincipalCopy } from "@/share-ui/share-labels";
 import { CALENDAR_LIST_EMPTY_LABEL } from "@/lib/calendar-elements/CalendarListView/calendar-list-empty-label";
@@ -425,11 +426,11 @@ export const defaultCalendarLabels: CalendarUILabels = {
     "It disappears from your list. The owner’s share is unchanged, so it can be added again later.",
   subscribedCalendarBadge: "Subscribed calendar",
   publishedCalendarBadge: "Public link",
-  publishCalendarTitle: "Public feed",
+  publishCalendarTitle: publicFeedLabels.title,
   publishCalendarEnabledHint: "Anyone with the link can subscribe. Access is view only",
   publishCalendarDisabledHint: "Turn on to publish this calendar as an ICS / webcal feed.",
-  publishCalendarHttpsLabel: "Web address",
-  publishCalendarBusyLabel: "Busy only",
+  publishCalendarHttpsLabel: publicFeedLabels.address,
+  publishCalendarBusyLabel: publicFeedLabels.busyOnly,
   publishCalendarBusyHint: "Publish times only. Titles, people, and notes stay off the feed.",
   publishCalendarTurnOn: "Publish this calendar",
   publishCalendarTurnOff: "Stop publishing this calendar",
@@ -437,10 +438,9 @@ export const defaultCalendarLabels: CalendarUILabels = {
   publishCalendarBusyTurnOff: "Publish full event details",
   copyHttpsUrl: workspaceLabels.sharing.copyLink,
   openInCalendar: "Open in Calendar",
-  unpublishCalendarTitle: "Stop publishing?",
-  unpublishCalendarDescription:
-    "The feed URL will stop working. You can publish again later with a new URL.",
-  unpublishCalendarConfirm: "Stop publishing",
+  unpublishCalendarTitle: publicFeedLabels.stopTitle,
+  unpublishCalendarDescription: publicFeedLabels.stopDescription,
+  unpublishCalendarConfirm: publicFeedLabels.stopConfirm,
   toastCalendarCreated: "Calendar created",
   toastCalendarUpdated: "Calendar updated",
   toastCalendarDeleted: "Calendar deleted",

@@ -12,6 +12,7 @@ use App\Storage\WgwStorage;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\DriveTestFixtures;
+use Tests\Support\GuestTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
 
 /**
@@ -24,6 +25,7 @@ use Tests\Support\WgwDatabaseTestCase;
 final class DriveShareOwnerReachTest extends WgwDatabaseTestCase
 {
     use DriveTestFixtures;
+    use GuestTestFixtures;
 
     private const BOX = '/groups/team/box';
 
@@ -36,6 +38,8 @@ final class DriveShareOwnerReachTest extends WgwDatabaseTestCase
         $this->seedGroupFile('box/doc.md', 'team body');
         // Users here share with each other; Epic #1915 only lets colleagues share.
         $this->seedSharedTeamForEveryone();
+        // Email invites on a Team item need a team admin (Epic #2840).
+        $this->appointTeamAdmin('team', 'bob');
     }
 
     protected function tearDown(): void
@@ -137,9 +141,34 @@ final class DriveShareOwnerReachTest extends WgwDatabaseTestCase
         $this->postJson('/api/v1/files/share-sessions', ['token' => $publicToken])
             ->assertStatus(410)
             ->assertJsonPath('code', 'share_unavailable');
-        $this->withBearer($this->carolBearerToken())->postJson('/api/v1/files/share-sessions/accept', [
-            'inviteToken' => $inviteToken,
-        ])->assertNotFound();
+        // A dormant share keeps its invitation (Epic #2840, interim): accepting says why it
+        // cannot be used now instead of a bare 404, and works again once the owner is back.
+        $this->acceptGuestInvite($inviteToken)
+            ->assertStatus(409)
+            ->assertJsonPath('code', 'invite_dormant');
+        $this->assertSame('pending', DriveShareGrant::query()->findOrFail($grant->id)->status);
+
+        $this->addBobToTeam();
+        $this->acceptGuestInvite($inviteToken)->assertOk();
+    }
+
+    public function test_an_expired_invitation_on_a_dormant_share_says_expired(): void
+    {
+        $member = $this->createBoxShare(['guest@example.com' => ['access' => 'view']]);
+        $grant = DriveShareGrant::query()
+            ->where('share_id', (string) $member['id'])
+            ->where('grantee_type', 'email')
+            ->firstOrFail();
+        $inviteToken = (string) $grant->displayedInviteToken();
+        $grant->invite_expires_at = now()->subMinute();
+        $grant->save();
+
+        $this->removeBobFromTeam();
+
+        // 409 promises the token works again later; an expired one never will, so 410 wins.
+        $this->acceptGuestInvite($inviteToken)
+            ->assertStatus(410)
+            ->assertJsonPath('code', 'invite_expired');
     }
 
     public function test_a_dormant_share_works_again_when_the_owner_regains_access(): void
@@ -221,9 +250,7 @@ final class DriveShareOwnerReachTest extends WgwDatabaseTestCase
             ->assertStatus(410)
             ->assertJsonPath('code', 'share_unavailable');
         $this->assertAccessDenied($this->withBearer($guestJwt)->get('/api/v1/files/content?path='.urlencode(self::DOC)));
-        $this->withBearer($this->carolBearerToken())->postJson('/api/v1/files/share-sessions/accept', [
-            'inviteToken' => $inviteToken,
-        ])->assertNotFound();
+        $this->acceptGuestInvite($inviteToken)->assertNotFound();
 
         $freshShareId = (string) $this->createBoxShare(['carol' => ['access' => 'view']])['id'];
         $this->withBearer($this->carolBearerToken())->get('/api/v1/files/content?path='.urlencode(self::DOC))

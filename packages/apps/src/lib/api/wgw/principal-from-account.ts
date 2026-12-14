@@ -1,3 +1,4 @@
+import { rememberAccountOrigin } from "@/lib/api/wgw/external-account";
 import { type WorkspaceSession, workspaceUserInitials } from "@/lib/workspace/workspace-session";
 
 /**
@@ -9,6 +10,8 @@ export function workspaceSessionFromAccountReads(
   me: Record<string, unknown>,
   settingsState?: Record<string, unknown>,
 ): WorkspaceSession {
+  // The account's origin (Epic #2840) rides along: `isExternalAccount()` reads it on later loads.
+  rememberAccountOrigin(me.origin);
   const meUsername = typeof me.username === "string" ? me.username : "User";
   const candidate =
     settingsState?.user && typeof settingsState.user === "object"

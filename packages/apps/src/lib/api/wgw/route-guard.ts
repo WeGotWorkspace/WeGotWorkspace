@@ -8,7 +8,8 @@ type RouteLocationLike = {
   hash?: string;
 };
 
-const AUTH_ROUTE_PREFIXES = ["/login", "/logout"] as const;
+// The guest invitation and sign-in pages (Epic #2840) are sign-in pages too.
+const AUTH_ROUTE_PREFIXES = ["/login", "/logout", "/guest"] as const;
 
 const PUBLIC_ROUTE_PREFIXES = [
   "/share",
@@ -74,6 +75,7 @@ export function isWgwSignedOutRoutePathname(pathname: string): boolean {
   const normalized = normalizePathname(pathname);
   if (normalized === "/meet") return false;
   if (normalized === "/install" || normalized.startsWith("/install/")) return true;
+  if (normalized === "/guest" || normalized.startsWith("/guest/")) return true;
   return isWgwPublicRoutePathname(normalized);
 }
 

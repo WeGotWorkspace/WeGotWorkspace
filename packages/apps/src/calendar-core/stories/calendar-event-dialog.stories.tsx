@@ -43,7 +43,7 @@ async function chooseNewMeetLink(canvas: ReturnType<typeof within>) {
   await userEvent.click(
     canvas.getByRole("menuitem", { name: defaultCalendarLabels.eventMeetNewLink }),
   );
-  // Wait for the menu to unmount (Chromatic may pause exit animations).
+  // Wait for the menu to unmount (exit animations can delay it).
   // Do not require the trigger — replace-confirm keeps the page aria-hidden.
   await waitFor(() => {
     expect(

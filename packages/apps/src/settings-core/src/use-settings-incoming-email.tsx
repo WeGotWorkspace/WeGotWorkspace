@@ -13,10 +13,7 @@ import {
   type IncomingMailbox,
   type IncomingMailboxOperations,
 } from "@/settings-core/src/settings-incoming-email-source";
-import {
-  loadServerSettings,
-  type ServerSettingsPhase,
-} from "@/settings-core/src/settings-server-load";
+import { loadServerSettings, type ServerSettingsPhase } from "@/lib/server-settings-load";
 
 export type IncomingEmailBusy = "connect" | "save" | "test" | "disconnect" | null;
 

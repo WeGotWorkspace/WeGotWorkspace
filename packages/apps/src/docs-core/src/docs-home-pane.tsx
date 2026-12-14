@@ -116,6 +116,8 @@ export type DocsHomePaneProps = {
   extraFileActions?: (file: DriveFile) => DriveFileMenuAction[];
   /** Edit tags in a list row's Tags cell. */
   rowTagEditor?: RowTagEditor;
+  /** Someone from outside sees no Tags column (Epic #2840). */
+  showTagsColumn?: boolean;
 };
 
 /** Docs home search rows omit `mayShare`; resolve Share visibility for row overflow menus. */
@@ -186,6 +188,7 @@ export function DocsHomePane({
   username = "",
   extraFileActions,
   rowTagEditor,
+  showTagsColumn = true,
 }: DocsHomePaneProps) {
   const { sort, toggleSort } = useListSort({
     columns: DRIVE_LIST_SORT_COLUMNS,
@@ -464,6 +467,7 @@ export function DocsHomePane({
                   activeId={activeId}
                   showKindColumn={false}
                   rowTagEditor={rowTagEditor}
+                  showTagsColumn={showTagsColumn}
                   locationColumnLabel={labels.homeLocationColumn}
                 />
               )}

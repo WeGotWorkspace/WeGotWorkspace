@@ -4,21 +4,20 @@ import { useOnReconnect } from "@/hooks/use-connectivity";
 import type { CalendarAvailabilityPublicLinkOperations } from "@/lib/api/wgw/calendar-availability-public-link";
 import { getConnectivitySnapshot, isFetchNetworkError } from "@/lib/offline/core/browser-online";
 import { copyShareText } from "@/share-ui/share-path-utils";
-import { calendarAvailabilityLabels as labels } from "@/settings-core/src/settings-calendar-availability-labels";
-import { defaultCalendarAvailabilityPublicLinkOperations } from "@/settings-core/src/settings-calendar-public-link-source";
-import {
-  loadServerSettings,
-  type ServerSettingsPhase,
-} from "@/settings-core/src/settings-server-load";
+import { calendarAvailabilityLinkLabels as labels } from "@/calendar-core/src/calendar-availability-link-labels";
+import { defaultCalendarAvailabilityPublicLinkOperations } from "@/calendar-core/src/calendar-availability-link-source";
+import { loadServerSettings, type ServerSettingsPhase } from "@/lib/server-settings-load";
 import type { CalendarAvailabilityPublicLink } from "@wgw/openapi-types/calendars-types";
 
-export type SettingsCalendarPublicLinkController = {
+export type AvailabilityPublicLinkController = {
   phase: ServerSettingsPhase;
   /** The link as the server last returned it; null until the first read. */
   link: CalendarAvailabilityPublicLink | null;
   /** A turn on, new link or turn off is in flight. */
   busy: boolean;
   setEnabled: (enabled: boolean) => Promise<void>;
+  /** false: Busy only. true: follow the per-calendar detail choices. */
+  setFollowDetails: (followDetails: boolean) => Promise<void>;
   regenerate: () => Promise<void>;
   copy: () => Promise<void>;
   retry: () => void;
@@ -31,13 +30,13 @@ function isOffline(error: unknown): boolean {
 }
 
 /**
- * The public availability link (#2406): read fresh when the pane opens, changed by explicit
- * actions (turn on, new link, turn off), never cached locally. A clean pane re-reads when the
- * window returns to front or the connection comes back, so a second tab shows the current link.
+ * The public availability link (#2406): read fresh when the edit dialog opens, changed by
+ * explicit actions (turn on, new link, Busy only, turn off), never cached locally. An open dialog
+ * re-reads when the window returns to front or the connection comes back.
  */
-export function useSettingsCalendarPublicLink(
+export function useAvailabilityPublicLink(
   operations: CalendarAvailabilityPublicLinkOperations = defaultCalendarAvailabilityPublicLinkOperations(),
-): SettingsCalendarPublicLinkController {
+): AvailabilityPublicLinkController {
   const { showError, showSuccess } = useAppToast();
   const operationsRef = useRef(operations);
   operationsRef.current = operations;
@@ -137,10 +136,24 @@ export function useSettingsCalendarPublicLink(
     [run],
   );
 
+  const setFollowDetails = useCallback(
+    (followDetails: boolean) => run(() => operationsRef.current.setFollowDetails(followDetails)),
+    [run],
+  );
+
   const copy = useCallback(async () => {
     const url = linkRef.current?.httpsUrl;
     if (url && (await copyShareText(url))) showSuccess(labels.publicLinkCopied);
   }, [showSuccess]);
 
-  return { phase, link, busy, setEnabled, regenerate, copy, retry: () => void load(false) };
+  return {
+    phase,
+    link,
+    busy,
+    setEnabled,
+    setFollowDetails,
+    regenerate,
+    copy,
+    retry: () => void load(false),
+  };
 }

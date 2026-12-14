@@ -106,7 +106,8 @@ const SHARED_WITH_ALICE: Exclude<ContactsAddressBookDialogState, null> = {
 };
 
 async function removeAlice() {
-  await userEvent.click(await screen.findByRole("button", { name: /remove/i }));
+  await userEvent.click(await screen.findByRole("button", { name: "More options: Alice" }));
+  await userEvent.click(await screen.findByRole("menuitem", { name: "Remove access" }));
   await userEvent.click(await screen.findByRole("button", { name: "Continue" }));
 }
 

@@ -31,7 +31,7 @@ jobs:
     outputs:
       run: ${{ steps.gate.outputs.run }}
     steps:
-      - uses: actions/create-github-app-token@v3
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         id: bot
         with:
           client-id: ${{ vars.REVIEW_LOOP_APP_CLIENT_ID }}
@@ -98,13 +98,13 @@ jobs:
     outputs:
       merge-base: ${{ steps.prompt.outputs.merge-base }}
     steps:
-      - uses: actions/create-github-app-token@v3
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         id: bot
         with:
           client-id: ${{ vars.REVIEW_LOOP_APP_CLIENT_ID }}
           private-key: ${{ secrets.REVIEW_LOOP_APP_PRIVATE_KEY }}
 
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
           path: loop
@@ -214,7 +214,7 @@ jobs:
             done
           } > "$RUNNER_TEMP/context/prompt.md"
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: review-prompt
           path: ${{ runner.temp }}/context/prompt.md
@@ -225,7 +225,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
           path: loop
@@ -239,7 +239,7 @@ jobs:
           ref: ${{ env.HEAD_SHA }}
           php-vendor: "true"
 
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: review-prompt
           path: ${{ runner.temp }}/context
@@ -257,7 +257,7 @@ jobs:
           model: ${{ vars.REVIEW_LOOP_REVIEW_MODEL }}
           effort: ${{ vars.REVIEW_LOOP_REVIEW_EFFORT }}
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: review-result-1
           path: ${{ steps.agent.outputs.result-file }}
@@ -285,7 +285,7 @@ jobs:
             echo "enabled=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: steps.enabled.outputs.enabled == 'true'
         with:
           ref: main
@@ -299,7 +299,7 @@ jobs:
           ref: ${{ env.HEAD_SHA }}
           php-vendor: "true"
 
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: steps.enabled.outputs.enabled == 'true'
         with:
           name: review-prompt
@@ -335,7 +335,7 @@ jobs:
           model: ${{ vars.REVIEW_LOOP_SECOND_REVIEW_MODEL }}
           effort: ${{ vars.REVIEW_LOOP_SECOND_REVIEW_EFFORT }}
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: steps.enabled.outputs.enabled == 'true'
         with:
           name: review-result-2
@@ -348,7 +348,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/create-github-app-token@v3
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         id: bot
         with:
           client-id: ${{ vars.REVIEW_LOOP_APP_CLIENT_ID }}
@@ -358,13 +358,13 @@ jobs:
       # download-artifact drops the per-artifact folder when only one
       # artifact matches, which hid the first result whenever the second
       # reviewer had failed.
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         continue-on-error: true
         with:
           name: review-result-1
           path: ${{ runner.temp }}/results/review-result-1
 
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: needs.second-review.outputs.enabled == 'true'
         continue-on-error: true
         with:

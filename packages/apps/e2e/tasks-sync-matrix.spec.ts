@@ -657,9 +657,13 @@ const ACTIONS = {
     nets: SHARE,
     async run(tab, f) {
       const dialog = await openListDialog(tab, f.listA);
-      await dialog.getByRole("button", { name: "Remove access" }).first().click();
+      await dialog
+        .getByRole("button", { name: /^More options: / })
+        .first()
+        .click();
+      await tab.getByRole("menuitem", { name: "Remove access" }).click();
       await tab.getByRole("alertdialog").getByRole("button", { name: "Continue" }).click();
-      await expect(dialog.getByRole("button", { name: "Remove access" })).toHaveCount(0, {
+      await expect(dialog.getByRole("button", { name: /^More options: / })).toHaveCount(0, {
         timeout: 10_000,
       });
       await dialog.getByRole("button", { name: "Done" }).click();

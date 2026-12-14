@@ -9,6 +9,7 @@ use App\Models\Addressbook;
 use App\Models\Principal;
 use App\Models\User;
 use App\Services\Admin\AdminConstants;
+use App\Services\Guest\GuestUsername;
 use Illuminate\Support\Facades\Schema;
 use Sabre\DAV\PropPatch;
 
@@ -73,6 +74,11 @@ final class AddressBookProvisioner
      */
     public function ensureForPrincipals(array $displayNameByPrincipalUri): array
     {
+        $displayNameByPrincipalUri = array_filter(
+            $displayNameByPrincipalUri,
+            static fn (string $uri): bool => ! GuestUsername::isGuestPrincipal($uri),
+            ARRAY_FILTER_USE_KEY,
+        );
         if ($displayNameByPrincipalUri === [] || ! Schema::connection('wgw')->hasTable('addressbooks')) {
             return [];
         }

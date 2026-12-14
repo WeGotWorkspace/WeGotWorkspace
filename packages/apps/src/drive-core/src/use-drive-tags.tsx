@@ -36,7 +36,8 @@ export function useDriveTags({ shell, list }: { shell: DriveShellState; list: Dr
   const { showError } = useAppToast();
   const { setFiles, view, operations, currentUsername, groupRootNames, inTrashView } = shell;
   const { fileById, queueMutation, selectedIds } = list;
-  const setTags = operations?.setTags;
+  // Someone from outside tags nothing (Epic #2840): no editor, row action or selection Tag.
+  const setTags = shell.sharedOnly ? undefined : operations?.setTags;
 
   /**
    * Tags are metadata: whoever may write the item may tag it (structure or edit rights,
@@ -84,7 +85,7 @@ export function useDriveTags({ shell, list }: { shell: DriveShellState; list: Dr
   );
   const change = useTagChanges({
     setTags,
-    setTagsBulk: operations?.setTagsBulk,
+    setTagsBulk: shell.sharedOnly ? undefined : operations?.setTagsBulk,
     queueMutation,
     pathOf,
     show,
