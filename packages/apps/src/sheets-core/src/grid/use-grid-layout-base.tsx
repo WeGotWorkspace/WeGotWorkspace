@@ -181,6 +181,35 @@ const PEER_LABEL_H = 16;
 
 export type GridLayoutPart1 = ReturnType<typeof useGridLayoutPart1>;
 
+function PeerCursor({
+  peer: p,
+  box,
+  below,
+}: {
+  peer: GridCore["peers"][number];
+  box: CSSProperties;
+  below: boolean;
+}) {
+  return (
+    <div
+      className="sx-o sx-o-peer"
+      data-testid="peer-cursor"
+      data-peer={p.user.name}
+      data-editing={p.editing ? "true" : undefined}
+      data-cell={`${p.active.r}-${p.active.c}`}
+      style={{ ...box, color: p.user.color }}
+    >
+      <span
+        className={below ? "sx-o-peer-label sx-o-peer-label--below" : "sx-o-peer-label"}
+        style={{ background: p.user.color, color: readableOn(p.user.color) }}
+      >
+        {p.user.name}
+        {p.editing ? " · editing" : ""}
+      </span>
+    </div>
+  );
+}
+
 export function useGridLayoutPart2(
   g: GridCore &
     GridEditing &
@@ -283,30 +312,17 @@ export function useGridLayoutPart2(
           );
       });
       const b = box(rangeOf(p.active, p.active));
-      if (b)
+      if (b) {
+        const limit = HEAD + (p.active.r < frozen ? 0 : frozenH) + PEER_LABEL_H;
         items.push(
-          <div
+          <PeerCursor
             key={`p${p.clientId}`}
-            className="sx-o sx-o-peer"
-            data-testid="peer-cursor"
-            data-peer={p.user.name}
-            data-editing={p.editing ? "true" : undefined}
-            data-cell={`${p.active.r}-${p.active.c}`}
-            style={{ ...b, color: p.user.color }}
-          >
-            <span
-              className={
-                rowTopInView(p.active.r) < HEAD + (p.active.r < frozen ? 0 : frozenH) + PEER_LABEL_H
-                  ? "sx-o-peer-label sx-o-peer-label--below"
-                  : "sx-o-peer-label"
-              }
-              style={{ background: p.user.color, color: readableOn(p.user.color) }}
-            >
-              {p.user.name}
-              {p.editing ? " · editing" : ""}
-            </span>
-          </div>,
+            peer={p}
+            box={b}
+            below={rowTopInView(p.active.r) < limit}
+          />,
         );
+      }
     });
     const a = box(mergeAt(merges, active.r, active.c) ?? rangeOf(active, active));
     if (a)
