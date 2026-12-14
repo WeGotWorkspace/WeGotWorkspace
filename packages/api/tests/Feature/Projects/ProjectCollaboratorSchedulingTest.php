@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Projects;
 
-use App\Dav\Server\WgwCalendarBackendFactory;
 use App\Models\CalendarInstance;
 use App\Models\Principal;
 use App\Services\Auth\AuthTokenService;
@@ -16,7 +15,6 @@ use App\Services\MailDelivery\OutboundMessageMail;
 use App\Services\Settings\SettingKeys;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
-use Sabre\CalDAV\Xml\Property\SupportedCalendarComponentSet;
 use Tests\Support\CollectionMetadataStateAssertions;
 use Tests\Support\FederationHostFixtures;
 use Tests\Support\WgwDatabaseTestCase;
@@ -92,12 +90,6 @@ final class ProjectCollaboratorSchedulingTest extends WgwDatabaseTestCase
 
     public function test_the_same_pair_outside_the_project_stays_external(): void
     {
-        $this->app->make(WgwCalendarBackendFactory::class)->make()->createCollection(
-            CollectionKind::EventCalendar,
-            'principals/'.$this->federated,
-            'default',
-            ['{DAV:}displayname' => 'Calendar', '{urn:ietf:params:xml:ns:caldav}supported-calendar-component-set' => new SupportedCalendarComponentSet(['VEVENT'])],
-        );
         $this->invite($this->federated, self::ADDRESS, 'default', 'dave@example.org');
 
         $this->assertSame([], $this->inboxRows('dave'), 'outside the Project they share no Team');
