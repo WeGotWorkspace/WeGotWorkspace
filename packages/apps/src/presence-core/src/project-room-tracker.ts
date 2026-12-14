@@ -55,7 +55,8 @@ export class ProjectRoomTracker {
       this.store.subscribe(() => this.plan()),
       (this.options.subscribeViews ?? subscribeProjectRoomViews)(() => this.plan()),
     ];
-    if (this.store.getSnapshot().status === "idle") void this.store.load();
+    // No read of its own: the shell's ProjectsSync loads the list once per tab, and a second
+    // read here doubled /projects for five apps in one browser (projects-room-reads-shared).
     this.plan();
   }
 
