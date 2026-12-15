@@ -1,7 +1,6 @@
 import { useEffect } from "react";
 import { useAppToast } from "@/hooks/use-app-toast";
 import type { CollabRestoreNotices } from "@/lib/versions/use-collab-restore-notices";
-import { versionHistoryLabels as L, versionDay } from "./version-history-labels";
 
 const CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
@@ -17,7 +16,7 @@ export function versionIdTime(versionId: string): number | null {
   return ms;
 }
 
-function versionDate(versionId: string): string {
+function versionDate(versionId: string, versionDay: (ms: number) => string): string {
   const ms = versionIdTime(versionId);
   return ms === null ? "" : versionDay(ms);
 }
@@ -38,17 +37,25 @@ export function useVersionRestoreToasts(
     if (!notices) return;
     const { live, whileAway, dismiss } = notices;
     if (live.length === 0 && whileAway.length === 0) return;
-    const view = { canRetry: true, onRetry: onView, retryLabel: L.view };
-    // One toast at a time: the bundled offline notice wins over a live one.
-    const last = live.at(-1);
-    const away = whileAway[0];
-    if (whileAway.length > 1) {
-      show(L.restoredWhileAwayMany(whileAway.length), view);
-    } else if (away) {
-      show(L.restoredWhileAway(nameFor(away.by), versionDate(away.versionId)), view);
-    } else if (last) {
-      show(L.peerRestored(nameFor(last.by), versionDate(last.versionId)), view);
-    }
-    dismiss();
+    // The labels load with the first notice, not with the editor.
+    let stale = false;
+    void import("./version-history-labels").then(({ versionHistoryLabels: L, versionDay }) => {
+      if (stale) return;
+      const view = { canRetry: true, onRetry: onView, retryLabel: L.view };
+      // One toast at a time: the bundled offline notice wins over a live one.
+      const last = live.at(-1);
+      const away = whileAway[0];
+      if (whileAway.length > 1) {
+        show(L.restoredWhileAwayMany(whileAway.length), view);
+      } else if (away) {
+        show(L.restoredWhileAway(nameFor(away.by), versionDate(away.versionId, versionDay)), view);
+      } else if (last) {
+        show(L.peerRestored(nameFor(last.by), versionDate(last.versionId, versionDay)), view);
+      }
+      dismiss();
+    });
+    return () => {
+      stale = true;
+    };
   }, [nameFor, notices, onView, show]);
 }

@@ -4,7 +4,6 @@ import type { VersionDaypart, VersionRowLabel } from "./version-history-list";
 /** Copy of the version history panel, views and notices (Epic #2399; sentence case). */
 export const versionHistoryLabels = {
   title: "Version history",
-  openHistory: "Version history",
   close: "Close version history",
   filterLabel: "Show versions",
   filterAll: "All",

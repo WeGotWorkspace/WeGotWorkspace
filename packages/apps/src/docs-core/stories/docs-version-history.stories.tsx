@@ -5,7 +5,7 @@ import { mockFileVersions, mockFileVersionContents } from "@/lib/api/mock/file-v
 import { FileVersionsRequestError } from "@/lib/api/wgw/file-versions";
 import type { FileVersionsSource } from "@/lib/versions/file-versions-source";
 import { mockFileVersionsSource } from "@/lib/versions/file-versions-mock-source";
-import { useVersionHistoryHost } from "@/version-history/use-version-history-host";
+import { useVersionHistoryHost } from "@/version-history/version-history-host";
 import type { VersionHistoryEditor } from "@/version-history/use-version-history";
 import { VersionMarkdownBody } from "@/text-editor-core/src/version-history/version-markdown-body";
 import { writeVersionHistoryFilter } from "@/version-history/version-history-filter-pref";

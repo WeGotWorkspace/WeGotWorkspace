@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useMemo, useState } from "react";
 import type * as Y from "yjs";
 import { wgwIsGuestSession } from "@/lib/api/wgw/http";
 import type { VersionBodyProps } from "@/version-history/version-view-bodies";
@@ -6,9 +6,15 @@ import { useVersionHistoryHost } from "@/version-history/use-version-history-hos
 import { useVersionRestoreToasts } from "@/version-history/use-version-restore-toasts";
 import type { VersionHistoryEditor } from "@/version-history/use-version-history";
 import { guardedUndo, sheetUndoManager } from "@/sheets-core/src/collab/undo";
-import { SheetsVersionBody } from "@/sheets-core/src/version-diff/sheets-version-body";
 import type { DocsCollabUrls } from "@/text-editor-core/docs-collab/docs-collab-types";
 import type { DocsCollabVersions } from "@/text-editor-core/docs-collab/use-docs-collab-versions";
+
+// Loaded with the version view, not with the grid.
+const SheetsVersionBody = lazy(() =>
+  import("@/sheets-core/src/version-diff/sheets-version-body").then((m) => ({
+    default: m.SheetsVersionBody,
+  })),
+);
 
 /** What the Sheets shell renders: the header toggle, the panel and the version view. */
 export type SheetsVersionHistory = {
@@ -66,14 +72,15 @@ export function useSheetsVersionHistory({
   const renderBody = useCallback(
     // Keyed: a new comparison builds a new scratch book.
     (texts: VersionBodyProps) => (
-      <SheetsVersionBody
-        key={texts.id}
-        newer={texts.newer}
-        older={texts.older}
-        selected={texts.selected}
-        toolbar={texts.toolbar}
-        plainCsv={plainCsv}
-      />
+      <Suspense key={texts.id} fallback={null}>
+        <SheetsVersionBody
+          newer={texts.newer}
+          older={texts.older}
+          selected={texts.selected}
+          toolbar={texts.toolbar}
+          plainCsv={plainCsv}
+        />
+      </Suspense>
     ),
     [plainCsv],
   );
