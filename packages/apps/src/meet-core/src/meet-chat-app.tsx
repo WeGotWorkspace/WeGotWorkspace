@@ -81,12 +81,12 @@ function MeetChatLiveWorkspace({
   onLogout: () => void;
   patchFromCache: () => Promise<void>;
   /** A channel opened: history this device still lacks is pulled now. */
-  onChannelOpened?: () => void;
+  onChannelOpened?: (channelId: string) => void;
 }) {
   const channels = useMemo(() => data.channels ?? [], [data.channels]);
   const [selectedChannelId, setSelectedChannelId] = useState<string | null>(null);
   useEffect(() => {
-    if (selectedChannelId) onChannelOpened?.();
+    if (selectedChannelId) onChannelOpened?.(selectedChannelId);
   }, [onChannelOpened, selectedChannelId]);
   const [caughtUp, setCaughtUp] = useState(true);
   const syncNotice = useMeetChatSyncNotice({
@@ -525,7 +525,7 @@ export function MeetChatApp({ source, createMeetOperations }: MeetChatAppProps =
     session,
     operations,
     patchFromCache,
-    nudgeHistoryCatchUp,
+    channelOpened,
   } = useMeetChatAPI(source);
   const meetOperations = useMemo(
     () => (createMeetOperations ?? createWgwMeetOperations)(),
@@ -553,7 +553,7 @@ export function MeetChatApp({ source, createMeetOperations }: MeetChatAppProps =
           listLoading={listLoading}
           onLogout={handleLogout}
           patchFromCache={patchFromCache}
-          onChannelOpened={nudgeHistoryCatchUp}
+          onChannelOpened={channelOpened}
         />
       )}
     />

@@ -1,4 +1,4 @@
-import { FileCode, FileText, SquareArrowOutUpRight } from "lucide-react";
+import { EllipsisVertical, FileCode, FileText } from "lucide-react";
 import { inviteMenuItem, printMenuItem, shareMenuItems } from "@/lib/share-menu/share-menu-items";
 import type { DocsHeaderAction } from "@/docs-core/src/docs-header-actions";
 import type { DocsUILabels } from "@/docs-core/src/docs-labels";
@@ -22,7 +22,7 @@ export type DocsShareMenuActionInput = {
 
 /**
  * The Doc header's Share menu, in three groups: Invite others, the downloads, Print.
- * Wide screens show the label next to the icon. PDF (#1617) adds its download after Word.
+ * Wide screens show it as a ⋮ button. PDF (#1617) adds its download after Word.
  */
 export function docsShareMenuHeaderAction({
   labels,
@@ -64,10 +64,9 @@ export function docsShareMenuHeaderAction({
   return {
     id: "share",
     label: invite?.label ?? labels.share,
-    icon: <SquareArrowOutUpRight />,
-    // After the Suggest switch, before the review toggle.
+    // A vertical ⋮ after the Edit/Suggest switch; the review and history toggles follow.
+    icon: <EllipsisVertical />,
     placement: "end",
-    showLabel: true,
     className: "docs-workspace__share-button",
     // Invite others still works in source view; without it the whole menu is unavailable.
     disabled: !invite && contentDisabled,

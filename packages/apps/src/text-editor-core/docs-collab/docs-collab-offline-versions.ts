@@ -5,6 +5,7 @@ import {
   noteOfflineCollabEdit,
 } from "@/lib/versions/offline-checkpoint-edits";
 import {
+  nameOfflineCheckpoint,
   recordOfflineRestoreCheckpoint,
   type CaptureResult,
 } from "@/lib/versions/offline-checkpoint-capture";
@@ -21,7 +22,7 @@ import type { DocsCollabSessionRefs, DocsCollabUrls } from "./docs-collab-types"
  */
 
 /** The stored-text form a save would send (Markdown, or `.ycsv` for a sheet). */
-function storedText(refs: DocsCollabSessionRefs): string {
+export function storedText(refs: DocsCollabSessionRefs): string {
   return collabSaveBody(refs.ydocRef.current, refs)?.current() ?? "";
 }
 
@@ -98,6 +99,22 @@ export async function prepareOfflineRestoreCheckpoint(
       }
     },
   };
+}
+
+/**
+ * "Name version" while offline (spec § UI behaviour, Offline): pending edits are
+ * captured, then the current text is sealed under `name` as a named checkpoint.
+ * Null when the room keeps no checkpoints.
+ */
+export async function nameOfflineCollabVersion(
+  room: string,
+  urls: DocsCollabUrls,
+  refs: DocsCollabSessionRefs,
+  name: string,
+): Promise<CaptureResult | null> {
+  if (!keepsOfflineCheckpoints(room, urls)) return null;
+  await flushOfflineCollabEdits(room);
+  return nameOfflineCheckpoint({ room, nodeId: urls.nodeId, text: storedText(refs), name });
 }
 
 /** Thrown when a version's text is only on the server and the browser is offline. */

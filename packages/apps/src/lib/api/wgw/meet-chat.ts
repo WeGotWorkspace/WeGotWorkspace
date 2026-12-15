@@ -1,4 +1,5 @@
 import { ApiError } from "@/lib/api/api-error";
+import { TRAFFIC_CLASS_HEADER } from "@/lib/traffic/request-governor";
 import type {
   ChatAttachment as WgwChatAttachment,
   ChatChannel as WgwChatChannel,
@@ -49,6 +50,11 @@ export function isMeetChatCannotCalculateChanges(error: unknown): boolean {
 
 type MeetChatRequestOpts = {
   signal?: AbortSignal;
+  /**
+   * Someone is looking at what this read fills (the channel they opened): the traffic
+   * governor sends it at once instead of queueing it with the background reads (#2827).
+   */
+  foreground?: boolean;
 };
 
 async function requestChatJson(
@@ -58,6 +64,7 @@ async function requestChatJson(
   opts?: MeetChatRequestOpts,
 ): Promise<unknown> {
   const headers = new Headers();
+  if (opts?.foreground && method === "GET") headers.set(TRAFFIC_CLASS_HEADER, "foreground");
   if (body !== undefined) {
     headers.set("Content-Type", "application/json");
   }

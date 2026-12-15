@@ -15,6 +15,10 @@ updates:
     directory: /packages/api
     schedule:
       interval: weekly
+    # Wait 3 days after a release before proposing it, like minimumReleaseAge
+    # for npm in pnpm-workspace.yaml. Cooldown never delays security updates.
+    cooldown:
+      default-days: 3
     open-pull-requests-limit: 10
     groups:
       composer:
@@ -132,9 +136,18 @@ updates:
           - ">=6.0.0"
 
   - package-ecosystem: github-actions
-    directory: /
+    # "/" covers .github/workflows. The review-loop composite actions live in
+    # their own folders and need their own entry. Actions are pinned to commit
+    # SHAs (tools/check-action-pins.mjs); Dependabot bumps the SHA and the
+    # version comment together.
+    directories:
+      - /
+      - /.github/review-loop/*
     schedule:
       interval: weekly
+    # 3 days, like the other ecosystems. Security updates are not delayed.
+    cooldown:
+      default-days: 3
     open-pull-requests-limit: 10
     groups:
       github-actions:
@@ -151,6 +164,9 @@ updates:
     directory: /docker/install
     schedule:
       interval: weekly
+    # 3 days, like the other ecosystems. Security updates are not delayed.
+    cooldown:
+      default-days: 3
     open-pull-requests-limit: 10
     groups:
       docker:

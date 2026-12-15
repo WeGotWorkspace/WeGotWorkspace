@@ -5,8 +5,8 @@
     "reason": "Project collaborators in the entry (#2841 chunk G): the Projects store and filter, the external-account and project-collaborator state every app reads, and the share and Project dialogs the shell shares. Measured in the CI build of #2875; moving the dialogs to a lazy chunk only shifted the bytes into the app routes."
   },
   "route:admin": {
-    "gzip": 33849,
-    "brotli": 29595,
+    "gzip": 33578,
+    "brotli": 29304,
     "reason": "Seeded from the CI build of #2781 (2026-12-11)."
   },
   "route:calendar": {
@@ -15,14 +15,14 @@
     "reason": "Seeded from the CI build of #2781 (2026-12-11)."
   },
   "route:contacts": {
-    "gzip": 119020,
-    "brotli": 105966,
+    "gzip": 118863,
+    "brotli": 105788,
     "reason": "Seeded from the CI build of #2781 (2026-12-11)."
   },
   "route:docs": {
-    "gzip": 451103,
-    "brotli": 386204,
-    "reason": "Seeded from the CI build of #2781 (2026-12-11)."
+    "gzip": 455792,
+    "brotli": 390131,
+    "reason": "Rendering docs comments through the shared markdown view pulls in markdown-it (+4.7 KiB gzip, #2813, 2026-12-14)."
   },
   "route:drive": {
     "gzip": 122468,
@@ -30,9 +30,9 @@
     "reason": "Seeded from the CI build of #2781 (2026-12-11)."
   },
   "route:meet": {
-    "gzip": 558954,
-    "brotli": 467118,
-    "reason": "Project presence rooms in the Meet route (#2841 chunk D-apps): room tracker, room views and provider wiring, measured in the CI build of #2869."
+    "gzip": 496860,
+    "brotli": 426234,
+    "reason": "Main had grown to 556925 gzip (Meet PRs since #2781); @tiptap/core and @tiptap/pm 3.33.0 -> 3.35.1 adds ~260 bytes (#2847, 2026-12-13)."
   },
   "route:notes": {
     "gzip": 404580,
@@ -41,22 +41,22 @@
   },
   "route:settings": {
     "gzip": 1320,
-    "brotli": 1150,
+    "brotli": 1146,
     "reason": "Seeded from the CI build of #2781 (2026-12-11)."
   },
   "route:sheets": {
-    "gzip": 641278,
-    "brotli": 548543,
-    "reason": "Seeded from the CI build of #2781 (2026-12-11)."
+    "gzip": 648367,
+    "brotli": 554430,
+    "reason": "Version history in Sheets: the header toggle, restore notices and undo wiring stay in the route; the panel, view and version grid load on first open (#2879, 2026-12-15). Main was already 4.3 KiB over the old baseline."
   },
   "route:tasks": {
-    "gzip": 531905,
-    "brotli": 444199,
+    "gzip": 472106,
+    "brotli": 404932,
     "reason": "Seeded from the CI build of #2781 (2026-12-11)."
   },
   "total": {
-    "gzip": 2836204,
-    "brotli": 2311271,
-    "reason": "Seeded from the CI build of #2781 (2026-12-11)."
+    "gzip": 2878394,
+    "brotli": 2349036,
+    "reason": "Version history for Docs and Sheets, mostly in lazy chunks (#2879, 2026-12-15). Main was already at the edge of the old margin."
   }
 }

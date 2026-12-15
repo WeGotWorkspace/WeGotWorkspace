@@ -1,3 +1,5 @@
+import type { DocsUILabels } from "@/docs-core/src/docs-labels";
+
 /** Words in the footer count: whitespace-separated runs. */
 export function countWords(text: string): number {
   const trimmed = text.trim();
@@ -12,4 +14,16 @@ export function defaultTitleFromRoom(room: string | undefined): string {
   const slash = normalized.lastIndexOf("/");
   const name = slash >= 0 ? normalized.slice(slash + 1) : normalized;
   return name || "document.md";
+}
+
+/** The conflict dialog's copy: a document deleted elsewhere gets its own wording. */
+export function conflictDialogLabels(mode: string | null | undefined, labels: DocsUILabels) {
+  return mode === "gone"
+    ? {
+        conflictTitle: labels.documentGoneTitle,
+        conflictDescription: () => labels.documentGoneDescription,
+        conflictKeepMine: labels.documentGoneKeep,
+        conflictUseServer: labels.documentGoneClose,
+      }
+    : labels;
 }

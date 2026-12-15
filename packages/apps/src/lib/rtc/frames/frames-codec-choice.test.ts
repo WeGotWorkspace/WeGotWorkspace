@@ -282,6 +282,26 @@ describe("FramesCodecChoice", () => {
       expect(choice.setReceivers([BOTH])).toEqual(VP8_MAIN);
     });
 
+    it("re-probes the lowest step when every step is remembered too slow (#2835)", () => {
+      const memory = new MapMemory();
+      for (const step of [VP9_MAIN, VP8_MAIN, VP8_SMALL]) memory.set(step as FramesSendStep, 30);
+      const { choice, encode } = setup({ memory });
+      expect(choice.setReceivers([BOTH])).toEqual(VP8_SMALL);
+      // Cheap now: it stays, and the memory learns the new cost.
+      expect(encode(5, 11_000)).toEqual(VP8_SMALL);
+      expect(memory.get(VP8_SMALL as FramesSendStep)).toBe(5);
+    });
+
+    it("goes back to RTP when the re-probe is still too slow, and stays there", () => {
+      const memory = new MapMemory();
+      for (const step of [VP9_MAIN, VP8_MAIN, VP8_SMALL]) memory.set(step as FramesSendStep, 20);
+      const { choice, encode } = setup({ memory });
+      choice.setReceivers([BOTH]);
+      expect(encode(30, 3100)).toEqual(RTP);
+      expect(memory.get(VP8_SMALL as FramesSendStep)).toBe(30);
+      expect(encode(30, 70_000)).toEqual(RTP);
+    });
+
     it("steps down past a step remembered as too slow", () => {
       const memory = new MapMemory();
       memory.set(VP8_MAIN as FramesSendStep, 20);

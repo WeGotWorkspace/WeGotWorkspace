@@ -1,5 +1,6 @@
 // Shared by the live sync matrices (Notes, Tasks): users, API calls as a
 // user, a signed-in browser context per user, and per-tab offline.
+import { randomInt } from "node:crypto";
 import type { Browser, BrowserContext, CDPSession, Page } from "@playwright/test";
 
 const API = process.env.WGW_E2E_API_URL ?? "http://127.0.0.1:9080";
@@ -169,6 +170,6 @@ export function chatMessageId(): string {
     time = Math.floor(time / 32);
   }
   let tail = "";
-  for (let i = 0; i < 16; i += 1) tail += alphabet[Math.floor(Math.random() * 32)];
+  for (let i = 0; i < 16; i += 1) tail += alphabet[randomInt(32)];
   return head + tail;
 }
