@@ -4,6 +4,16 @@
 import "fake-indexeddb/auto";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import Dexie from "dexie";
+import { IndexeddbPersistence } from "y-indexeddb";
+import * as Y from "yjs";
+import { PENDING_SERVER_SAVE_KEY } from "@/lib/collab/pending-server-save-key";
+import { changeStorageMode } from "@/lib/offline/core/storage-mode-change";
+import {
+  countUnsavedInOtherTabs,
+  memoryWipeTopic,
+  startMemoryWipeResponder,
+  wipeMemoryInOtherTabs,
+} from "@/lib/offline/core/memory-wipe-broadcast";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   answerDeviceProfile,
@@ -36,15 +46,10 @@ import {
 } from "@/lib/offline/core/unsaved-in-memory";
 import {
   collabRoomsInMemory,
+  listCollabRoomNames,
+  openCollabPersistence,
   resetMemoryCollabRoomsForTests,
 } from "@/lib/collab/collab-room-backend";
-
-const counts = (outboxRows: number, pendingCollabBodies = 0, queuedUploads = 0) => ({
-  outboxRows,
-  pendingCollabBodies,
-  queuedUploads,
-  total: outboxRows + pendingCollabBodies + queuedUploads,
-});
 
 async function resetAll(): Promise<void> {
   localStorage.clear();
@@ -58,85 +63,104 @@ async function resetAll(): Promise<void> {
 describe("computeSharedSignOutPlan", () => {
   it("needs no dialog when nothing is unsent and no upload is queued", async () => {
     const plan = await computeSharedSignOutPlan({
-      domains: ["drive", "notes"],
-      countDomain: async () => counts(0),
+      countUnsynced: async () => 0,
+      countUploads: async () => 0,
       inMemoryCount: () => 0,
     });
     expect(plan).toMatchObject({ unsent: 0, queuedUploads: 0, needsDialog: false });
   });
 
-  it("sums outbox rows, collab bodies and in-memory changes over every domain", async () => {
-    const byDomain: Record<string, ReturnType<typeof counts>> = {
-      drive: counts(1, 0, 3),
-      notes: counts(2, 1),
-      tasks: counts(4),
-    };
-    const plan = await computeSharedSignOutPlan({
-      domains: Object.keys(byDomain),
-      countDomain: async (domain) => byDomain[domain]!,
-      inMemoryCount: () => 5,
-    });
-    expect(plan).toMatchObject({
-      outboxRows: 7,
-      pendingCollabBodies: 1,
-      inMemory: 5,
-      queuedUploads: 3,
-      unsent: 13,
-      needsDialog: true,
-    });
-  });
-
   it("asks when only an upload is queued", async () => {
     const plan = await computeSharedSignOutPlan({
-      domains: ["drive"],
-      countDomain: async () => counts(0, 0, 2),
+      countUnsynced: async () => 0,
+      countUploads: async () => 2,
       inMemoryCount: () => 0,
     });
-    expect(plan.unsent).toBe(0);
-    expect(plan.needsDialog).toBe(true);
+    expect(plan).toMatchObject({ unsent: 0, queuedUploads: 2, needsDialog: true });
   });
 
-  it("counts a change held only in an app's memory", async () => {
-    await resetAll();
-    setUnsavedInMemory("notes", "collab", 2);
-    const plan = await computeSharedSignOutPlan({
-      domains: [],
-      countDomain: async () => counts(0),
+  it("throws when a count fails, so the caller asks instead of wiping", async () => {
+    await expect(
+      computeSharedSignOutPlan({
+        countUnsynced: async () => {
+          throw new Error("idb down");
+        },
+      }),
+    ).rejects.toThrow();
+  });
+
+  describe("against the real device-wide counts", () => {
+    beforeEach(resetAll);
+
+    it("counts a change an app in off holds only in memory", async () => {
+      setDeviceProfile("shared");
+      setUnsavedInMemory("notes", "collab", 2);
+      const plan = await computeSharedSignOutPlan();
+      expect(plan).toMatchObject({ inMemory: 2, needsDialog: true });
+      expect(plan.unsent).toBeGreaterThanOrEqual(2);
     });
-    expect(plan).toMatchObject({ inMemory: 2, unsent: 2, needsDialog: true });
+
+    it("counts a listed collab room with an unsent body that no cached row names", async () => {
+      setDeviceProfile("shared");
+      const doc = new Y.Doc();
+      const room = new IndexeddbPersistence("fn-orphan-room:v3", doc);
+      await room.whenSynced;
+      await room.set(PENDING_SERVER_SAVE_KEY, 1);
+      await room.destroy();
+      doc.destroy();
+      const plan = await computeSharedSignOutPlan();
+      expect(plan.unsent).toBe(1);
+      expect(plan.needsDialog).toBe(true);
+    });
   });
 });
 
 describe("useSharedSignOutPlan", () => {
+  beforeEach(resetAll);
   afterEach(cleanup);
 
   it("does not plan for an own profile or an unanswered device", () => {
-    const countDomain = vi.fn(async () => counts(0));
-    const { result } = renderHook(() => useSharedSignOutPlan({ profile: "own", countDomain }));
+    setDeviceProfile("own");
+    const countUnsynced = vi.fn(async () => 0);
+    const { result } = renderHook(() => useSharedSignOutPlan({ countUnsynced }));
     expect(result.current.status).toBe("not-shared");
-    expect(countDomain).not.toHaveBeenCalled();
+    expect(countUnsynced).not.toHaveBeenCalled();
   });
 
-  it("plans for a shared profile", async () => {
+  it("plans for a shared profile, counting once even with inline deps", async () => {
+    setDeviceProfile("shared");
+    const countUnsynced = vi.fn(async () => 2);
     const { result } = renderHook(() =>
       useSharedSignOutPlan({
-        profile: "shared",
-        domains: ["notes"],
-        countDomain: async () => counts(2),
+        countUnsynced: () => countUnsynced(),
+        countUploads: async () => 0,
         inMemoryCount: () => 0,
       }),
     );
     expect(result.current.status).toBe("loading");
     await waitFor(() => expect(result.current.status).toBe("ready"));
     expect(result.current.plan?.needsDialog).toBe(true);
+    await new Promise((r) => setTimeout(r, 30));
+    expect(countUnsynced).toHaveBeenCalledTimes(1);
+  });
+
+  it("follows the profile while mounted", async () => {
+    setDeviceProfile("own");
+    const { result } = renderHook(() =>
+      useSharedSignOutPlan({ countUnsynced: async () => 0, countUploads: async () => 0 }),
+    );
+    expect(result.current.status).toBe("not-shared");
+    act(() => {
+      setDeviceProfile("shared");
+    });
+    await waitFor(() => expect(result.current.status).toBe("ready"));
   });
 
   it("reports an error instead of a clean plan when counting fails", async () => {
+    setDeviceProfile("shared");
     const { result } = renderHook(() =>
       useSharedSignOutPlan({
-        profile: "shared",
-        domains: ["notes"],
-        countDomain: async () => {
+        countUnsynced: async () => {
           throw new Error("idb down");
         },
       }),
@@ -149,14 +173,7 @@ describe("device profile question", () => {
   beforeEach(resetAll);
   afterEach(cleanup);
 
-  const clean: SharedSignOutPlan = {
-    outboxRows: 0,
-    pendingCollabBodies: 0,
-    inMemory: 0,
-    queuedUploads: 0,
-    unsent: 0,
-    needsDialog: false,
-  };
+  const clean: SharedSignOutPlan = { inMemory: 0, unsent: 0, queuedUploads: 0, needsDialog: false };
 
   it("leaves an existing device asked-for but behaving as today", () => {
     const { result } = renderHook(() => useDeviceProfileQuestion());
@@ -174,38 +191,77 @@ describe("device profile question", () => {
     expect(localStorage.getItem(STORAGE_POLICY_KEY)).toContain("own");
   });
 
-  it("wipes what the device holds when the answer is shared", async () => {
-    const wipeDomain = vi.fn(async () => undefined);
+  it("wipes what the device holds, then saves, when the answer is shared", async () => {
+    const order: string[] = [];
     const result = await answerDeviceProfile(
       "shared",
       {},
-      { computePlan: async () => clean, wipeDomain, domains: ["notes", "tasks"] },
+      {
+        computePlan: async () => clean,
+        wipeDomain: async (domain) => {
+          order.push(`wipe:${domain}:${readStoragePolicyState().profile}`);
+        },
+        wipeMemory: async () => {
+          order.push("memory");
+        },
+        domains: ["notes", "tasks"],
+      },
     );
     expect(result.status).toBe("saved");
+    expect(order).toEqual(["wipe:notes:null", "wipe:tasks:null", "memory"]);
     expect(readStoragePolicyState().profile).toBe("shared");
-    expect(wipeDomain).toHaveBeenCalledTimes(2);
-    expect(wipeDomain).toHaveBeenCalledWith("notes", { discardQueuedUploads: false });
+  });
+
+  it("leaves the question unanswered when a wipe throws", async () => {
+    await expect(
+      answerDeviceProfile(
+        "shared",
+        {},
+        {
+          computePlan: async () => clean,
+          wipeDomain: async () => {
+            throw new Error("blocked");
+          },
+          wipeMemory: async () => undefined,
+          domains: ["notes"],
+        },
+      ),
+    ).rejects.toThrow("blocked");
+    expect(readStoragePolicyState().profile).toBeNull();
   });
 
   it("does not discard unsent changes unseen when the answer is shared", async () => {
     const wipeDomain = vi.fn(async () => undefined);
-    const plan = { ...clean, unsent: 3, outboxRows: 3, needsDialog: true };
-    const first = await answerDeviceProfile(
-      "shared",
-      {},
-      { computePlan: async () => plan, wipeDomain, domains: ["notes"] },
-    );
+    const plan = { ...clean, unsent: 3, needsDialog: true };
+    const deps = {
+      computePlan: async () => plan,
+      wipeDomain,
+      wipeMemory: async () => undefined,
+      domains: ["notes"],
+    };
+    const first = await answerDeviceProfile("shared", {}, deps);
     expect(first).toEqual({ status: "needs-confirm", plan });
     expect(readStoragePolicyState().profile).toBeNull();
     expect(wipeDomain).not.toHaveBeenCalled();
 
-    await answerDeviceProfile(
-      "shared",
-      { confirmed: true },
-      { computePlan: async () => plan, wipeDomain, domains: ["notes"] },
-    );
+    await answerDeviceProfile("shared", { confirmed: true }, deps);
     expect(readStoragePolicyState().profile).toBe("shared");
     expect(wipeDomain).toHaveBeenCalledWith("notes", { discardQueuedUploads: true });
+  });
+
+  it("clears a confirmed answer's memory outbox rows", async () => {
+    const username = "answer-user";
+    setStorageMode("tasks", "off");
+    await enqueueOutboxMutation(username, {
+      id: "m1",
+      domain: "tasks",
+      op: "create",
+      payload: "{}",
+    });
+    await vi.waitFor(() => expect(getUnsavedInMemory("tasks").count).toBe(1));
+    await answerDeviceProfile("shared", { confirmed: true }, { domains: [] });
+    expect(readStoragePolicyState().profile).toBe("shared");
+    await vi.waitFor(() => expect(getUnsavedInMemory("tasks").count).toBe(0));
   });
 });
 
@@ -241,5 +297,92 @@ describe("shared profile behaviors", () => {
       for (const table of memory.tables) expect(await table.count()).toBe(0);
     }
     await vi.waitFor(() => expect(getUnsavedInMemory("tasks").count).toBe(0));
+  });
+});
+
+describe("shared profile and mode raises", () => {
+  beforeEach(resetAll);
+
+  it("keeps collab rooms in memory when an app is raised from off", async () => {
+    setDeviceProfile("shared");
+    const doc = new Y.Doc();
+    const persistence = openCollabPersistence("notes", "gate-raise-room", doc);
+    doc.getText("t").insert(0, "unsent");
+    await persistence.set(PENDING_SERVER_SAVE_KEY, 1);
+    expect(getUnsavedInMemory("notes").count).toBe(1);
+
+    const result = await changeStorageMode("notes", "full");
+    expect(result.ok).toBe(true);
+
+    expect(await indexedDB.databases()).toEqual([]);
+    expect([...((await listCollabRoomNames("notes")) ?? [])]).toContain("gate-raise-room");
+    expect(getUnsavedInMemory("notes").count).toBe(1);
+    await persistence.destroy();
+  });
+});
+
+describe("memory wipe across tabs", () => {
+  it("makes every other tab drop its memory and waits for them", async () => {
+    // One channel object per tab, as in a browser: a tab does not hear its own message.
+    const wiped: string[] = [];
+    const tabA = memoryWipeTopic("wipe-test");
+    const unsubscribeB = startMemoryWipeResponder(
+      async () => void wiped.push("b"),
+      "tab-b",
+      memoryWipeTopic("wipe-test"),
+    );
+    const unsubscribeC = startMemoryWipeResponder(
+      async () => void wiped.push("c"),
+      "tab-c",
+      memoryWipeTopic("wipe-test"),
+    );
+    const ok = await wipeMemoryInOtherTabs({
+      channel: tabA,
+      tabId: "tab-a",
+      otherTabIds: async () => ["tab-b", "tab-c"],
+      timeoutMs: 1000,
+    });
+    expect(ok).toBe(true);
+    expect(wiped.sort()).toEqual(["b", "c"]);
+    unsubscribeB();
+    unsubscribeC();
+  });
+
+  it("sums what the other tabs hold unsaved, for the sign-out screen", async () => {
+    const unsubscribeB = startMemoryWipeResponder(
+      async () => undefined,
+      "tab-b",
+      memoryWipeTopic("count-test"),
+      () => 2,
+    );
+    const unsubscribeC = startMemoryWipeResponder(
+      async () => undefined,
+      "tab-c",
+      memoryWipeTopic("count-test"),
+      () => 3,
+    );
+    const total = await countUnsavedInOtherTabs({
+      channel: memoryWipeTopic("count-test"),
+      tabId: "tab-a",
+      otherTabIds: async () => ["tab-b", "tab-c"],
+      timeoutMs: 1000,
+    });
+    expect(total).toBe(5);
+    unsubscribeB();
+    unsubscribeC();
+  });
+
+  it("reports a tab that does not answer in time", async () => {
+    const ok = await wipeMemoryInOtherTabs({
+      channel: memoryWipeTopic("wipe-test-silent"),
+      tabId: "tab-a",
+      otherTabIds: async () => ["tab-ghost"],
+      timeoutMs: 50,
+    });
+    expect(ok).toBe(false);
+  });
+
+  it("has nothing to wait for without other tabs", async () => {
+    expect(await wipeMemoryInOtherTabs({ otherTabIds: async () => [] })).toBe(true);
   });
 });

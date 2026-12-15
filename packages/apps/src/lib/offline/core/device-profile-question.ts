@@ -29,13 +29,17 @@ export type AnswerResult =
 export type DeviceProfileAnswerDeps = {
   computePlan?: () => Promise<SharedSignOutPlan>;
   wipeDomain?: typeof wipeOfflineDomain;
+  wipeMemory?: () => Promise<void>;
   domains?: readonly string[];
 };
 
 /**
- * Save the answer. `own` only records it: every app keeps its mode. `shared` moves every app to
- * `off`, so what the device already holds on disk is wiped afterwards; unsent changes and queued
- * uploads are never discarded unless the caller passes `confirmed` after showing their count.
+ * Save the answer. `own` only records it. `shared` moves every app to `off` (it clears per-app
+ * overrides, as the profile sets the defaults), so what the device already holds is wiped first:
+ * every domain on disk and what this tab holds in memory. The profile is saved only after every
+ * wipe succeeded, so a wipe that throws leaves the question unanswered and the error with the
+ * caller. Unsent changes and queued uploads are never discarded unless the caller passes
+ * `confirmed` after showing their count.
  */
 export async function answerDeviceProfile(
   profile: DeviceProfile,
@@ -48,12 +52,18 @@ export async function answerDeviceProfile(
   }
   const plan = await (deps.computePlan ?? (() => computeSharedSignOutPlan({})))();
   if (plan.needsDialog && !options.confirmed) return { status: "needs-confirm", plan };
-  setDeviceProfile("shared");
   const wipe = deps.wipeDomain ?? wipeOfflineDomain;
   for (const domain of deps.domains ?? WIPEABLE_OFFLINE_DOMAINS) {
     await wipe(domain, { discardQueuedUploads: options.confirmed === true });
   }
+  await (deps.wipeMemory ?? defaultWipeMemory)();
+  setDeviceProfile("shared");
   return { status: "saved" };
+}
+
+async function defaultWipeMemory(): Promise<void> {
+  const { wipeAllMemory } = await import("@/lib/offline/core/memory-offline-data");
+  await wipeAllMemory();
 }
 
 export type DeviceProfileQuestion = {

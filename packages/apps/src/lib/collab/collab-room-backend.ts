@@ -34,9 +34,15 @@ const roomKey = (app: StorageApp, name: string) => `${app}\u0000${name}`;
  * device profile. A shared device persists no collab room whatever mode an app was raised to.
  */
 export function collabRoomsInMemory(app: StorageApp): boolean {
-  if (isExternalAccount()) return true;
-  const policy = storagePolicy(app);
-  return policy.mode === "off" || policy.profile === "shared";
+  return collabRoomsPinnedToMemory(app) || storagePolicy(app).mode === "off";
+}
+
+/**
+ * Rooms that stay in memory whatever the mode: an external account, or a shared device. A mode
+ * raise never copies them to disk, and discarding them is not part of a raise.
+ */
+export function collabRoomsPinnedToMemory(app: StorageApp): boolean {
+  return isExternalAccount() || storagePolicy(app).profile === "shared";
 }
 
 function reportUnsaved(app: StorageApp): void {
@@ -92,6 +98,11 @@ class MemoryCollabPersistence extends Observable<string> {
       rooms.set(key, room);
     }
     return room;
+  }
+
+  /** Stop following the doc: the room was wiped, so a later edit must not bring it back. */
+  detach(): void {
+    this.doc.off("update", this.onUpdate);
   }
 
   /**
@@ -228,6 +239,8 @@ async function mergeRoomIntoDurable(name: string, room: MemoryRoom): Promise<voi
  * pending-save marker are not written to a memory room nobody reads any more.
  */
 export async function discardMemoryCollabRooms(app: StorageApp): Promise<void> {
+  // A shared device persists no room, so a raised mode never moves one to disk.
+  if (collabRoomsPinnedToMemory(app)) return;
   const live = [...livePersistences].filter((persistence) => persistence.app === app);
   await Promise.all(live.map((persistence) => persistence.moveToDurable()));
   const liveNames = new Set(live.map((persistence) => persistence.name));
@@ -249,6 +262,9 @@ export function clearMemoryCollabRooms(): void {
   const apps = new Set<StorageApp>();
   for (const key of rooms.keys()) apps.add(key.split("\u0000")[0] as StorageApp);
   rooms.clear();
+  // An editor that is still open must not write its next update back into a wiped room.
+  for (const persistence of livePersistences) persistence.detach();
+  livePersistences.clear();
   for (const app of apps) reportUnsaved(app);
 }
 

@@ -3,6 +3,7 @@ import { IndexeddbPersistence } from "y-indexeddb";
 import * as Y from "yjs";
 import {
   clearMemoryCollabRooms,
+  collabRoomsPinnedToMemory,
   discardMemoryCollabRooms,
   readMemoryCollabRooms,
   type MemoryCollabRoomSnapshot,
@@ -274,7 +275,9 @@ export async function copyAppMemoryToDurable(app: StorageApp): Promise<CopyUndo>
   try {
     for (const db of memoryDatabasesOfApp(app)) await copyDatabase(app, db, steps);
     const existing = await durableRoomNames();
-    for (const room of readMemoryCollabRooms(app)) {
+    // A shared device persists no room: they stay in memory.
+    const rooms = collabRoomsPinnedToMemory(app) ? [] : readMemoryCollabRooms(app);
+    for (const room of rooms) {
       await copyRoom(room, existing, steps, createdRooms);
     }
   } catch (error) {

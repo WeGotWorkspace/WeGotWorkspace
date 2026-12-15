@@ -108,8 +108,9 @@ export function WeGotWorkspaceLogout({
         let count: number | null = 0;
         let uploads = 0;
         if (shared) {
-          // One plan: counts per domain plus what apps in `off` hold in memory. A prompt only
-          // when something would be lost; offline alone does not ask (nothing is lost).
+          // The plan counts what the wipe deletes, memory of apps in `off` included. Offline still
+          // asks, as on an own device: the server cannot end the session, and the refresh
+          // cookie stays valid.
           try {
             const plan = await planSharedSignOut();
             count = plan.unsent;
@@ -136,7 +137,7 @@ export function WeGotWorkspaceLogout({
           // Unknown reachability: ask, as offline, rather than hang on "Signing out...".
         }
         if (cancelled) return;
-        if (count === null || count > 0 || uploads > 0 || (isOffline && !shared)) {
+        if (count === null || count > 0 || uploads > 0 || isOffline) {
           setUnsyncedCount(count);
           setUploadCount(uploads);
           setOffline(isOffline);

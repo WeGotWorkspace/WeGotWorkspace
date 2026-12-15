@@ -26,6 +26,9 @@ export function announceMemoryTab(): void {
   void import("@/lib/offline/core/storage-mode-change").then((module) =>
     module.ensureStorageModeResponder(),
   );
+  void import("@/lib/offline/core/memory-wipe-broadcast").then((module) =>
+    module.ensureMemoryWipeResponder(),
+  );
 }
 
 /** Ids of the other tabs that hold memory data. Empty without Web Locks. */

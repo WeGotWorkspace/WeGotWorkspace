@@ -122,6 +122,29 @@ describe("ensurePushPermissionAndSubscribe", () => {
     }
   });
 
+  it("removes a subscription made before the device was marked shared", async () => {
+    setDeviceProfile("shared");
+    stubNotification("granted");
+    const unsubscribe = vi.fn(async () => true);
+    getSubscription.mockResolvedValue({ endpoint: "https://push.example/old", unsubscribe });
+    Object.defineProperty(navigator, "serviceWorker", {
+      configurable: true,
+      writable: true,
+      value: {
+        getRegistration: async () => ({ pushManager: { subscribe, getSubscription } }),
+        ready: Promise.resolve({ pushManager: { subscribe, getSubscription } }),
+      },
+    });
+    try {
+      expect(await ensurePushPermissionAndSubscribe()).toBe(false);
+      expect(unsubscribePush).toHaveBeenCalledWith("https://push.example/old");
+      expect(unsubscribe).toHaveBeenCalledOnce();
+      expect(subscribe).not.toHaveBeenCalled();
+    } finally {
+      window.localStorage.removeItem("wgw.device.storagePolicy");
+    }
+  });
+
   it("only auto-prompts while permission is still default", () => {
     expect(shouldRequestNotificationPermission("default")).toBe(true);
     expect(shouldRequestNotificationPermission("granted")).toBe(false);
