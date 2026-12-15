@@ -21,7 +21,7 @@ const PLACEHOLDER_SEGMENT_PREFIX = "\u0000upload:";
 export type DriveUploadPlaceholderStatus = WgwDriveUploadPlaceholder["status"];
 
 function accountDb(username: string) {
-  return offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  return offlineDbForAccount(offlineAccountKeyFromUsername(username), "drive");
 }
 
 export function uploadPlaceholderRowId(folderPath: string, itemId: string): string {

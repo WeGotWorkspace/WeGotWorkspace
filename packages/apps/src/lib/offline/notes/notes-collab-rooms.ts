@@ -1,5 +1,6 @@
-import { IndexeddbPersistence } from "y-indexeddb";
+import type { IndexeddbPersistence } from "y-indexeddb";
 import * as Y from "yjs";
+import { deleteCollabRoom, openCollabPersistence } from "@/lib/collab/collab-room-backend";
 import { loadCollabContentCodec } from "@/lib/collab/collab-content-codec";
 import { setCollabRoomPendingServerSave } from "@/lib/collab/docs-collab-pending-registry";
 import {
@@ -42,7 +43,7 @@ async function withIndexedDb<T>(
   run: (ydoc: Y.Doc, persistence: IndexeddbPersistence) => Promise<T>,
 ): Promise<T | undefined> {
   const ydoc = new Y.Doc();
-  const persistence = new IndexeddbPersistence(indexedDbName, ydoc);
+  const persistence = openCollabPersistence("notes", indexedDbName, ydoc);
   try {
     await persistence.whenSynced;
     return await run(ydoc, persistence);
@@ -64,7 +65,7 @@ async function firstFromRoomNames<T>(
   if (!room) return null;
   const known =
     existingDatabaseNames === undefined
-      ? await listExistingIndexedDatabaseNames()
+      ? await listExistingIndexedDatabaseNames("notes")
       : existingDatabaseNames;
   const names = indexedDbNamesToOpen(room, known);
   for (const name of names) {
@@ -86,7 +87,7 @@ export async function readNoteCollabOfflineContent(uid: string): Promise<string 
 export async function hasNoteCollabOfflinePersistence(uid: string): Promise<boolean> {
   const room = noteCollabRoomKey(uid);
   if (!room) return false;
-  const known = await listExistingIndexedDatabaseNames();
+  const known = await listExistingIndexedDatabaseNames("notes");
   const names = indexedDbNamesToOpen(room, known);
   for (const name of names) {
     const found = await withIndexedDb(name, async (ydoc) => !isYDocEmpty(ydoc));
@@ -103,10 +104,10 @@ export async function hasNoteCollabPendingServerSave(
   if (!room) return false;
   const known =
     existingDatabaseNames === undefined
-      ? await listExistingIndexedDatabaseNames()
+      ? await listExistingIndexedDatabaseNames("notes")
       : existingDatabaseNames;
   for (const name of indexedDbNamesToOpen(room, known)) {
-    if (await collabIndexedDbHasPendingServerSave(name)) return true;
+    if (await collabIndexedDbHasPendingServerSave(name, "notes")) return true;
   }
   return false;
 }
@@ -118,7 +119,7 @@ export async function migrateNoteCollabRoom(oldUid: string, newUid: string): Pro
   if (!from || !to || from === to) return;
   const hasOld = await hasNoteCollabOfflinePersistence(oldUid);
   if (!hasOld) return;
-  await migrateCollabPersistence(from, to);
+  await migrateCollabPersistence(from, to, "notes");
 }
 
 /**
@@ -130,13 +131,12 @@ export async function discardNoteCollabBuffer(uid: string): Promise<void> {
   const room = noteCollabRoomKey(uid);
   if (!room) return;
   setCollabRoomPendingServerSave(room, false);
-  if (typeof indexedDB === "undefined") return;
-  const known = await listExistingIndexedDatabaseNames();
+  const known = await listExistingIndexedDatabaseNames("notes");
   const names = indexedDbNamesToOpen(room, known);
   for (const name of names) {
     if (known && !known.has(name)) continue;
     try {
-      indexedDB.deleteDatabase(name);
+      await deleteCollabRoom("notes", name);
     } catch {
       // A browser that refuses the delete keeps the buffer; it is not uploaded.
     }

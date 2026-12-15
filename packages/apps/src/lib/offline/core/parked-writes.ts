@@ -1,5 +1,6 @@
 import { holdCrossTabLockIfFree, withCrossTabLockIfFree } from "@/lib/offline/core/cross-tab-lock";
 import { crossTabTopic } from "@/lib/offline/core/cross-tab-topic";
+import { metaStorageKey } from "@/lib/offline/core/meta-store";
 import { offlineAccountKeyFromUsername, offlineDbForAccount } from "@/lib/offline/core/offline-db";
 
 /**
@@ -71,8 +72,8 @@ async function update<T, R>(
   domain: string,
   change: (rows: ParkedWrite<T>[]) => { rows: ParkedWrite<T>[]; result: R },
 ): Promise<R> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
-  const key = metaKey(domain);
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), domain);
+  const key = metaStorageKey(db, metaKey(domain), domain);
   const result = await db.transaction("rw", db.meta, async () => {
     const next = change(parse<T>((await db.meta.get(key))?.value));
     if (next.rows.length > 0) await db.meta.put({ key, value: JSON.stringify(next.rows) });
@@ -87,8 +88,8 @@ export async function listParkedWrites<T>(
   username: string,
   domain: string,
 ): Promise<ParkedWrite<T>[]> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
-  return parse<T>((await db.meta.get(metaKey(domain)))?.value);
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), domain);
+  return parse<T>((await db.meta.get(metaStorageKey(db, metaKey(domain), domain)))?.value);
 }
 
 /** Park writes; an item parked again replaces its earlier entry. */
@@ -155,18 +156,20 @@ async function updateWithClaims<T, R>(
     result: R;
   },
 ): Promise<R> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), domain);
   const result = await db.transaction("rw", db.meta, async () => {
     const next = change({
-      rows: parse<T>((await db.meta.get(metaKey(domain)))?.value),
-      claims: parseClaims<T>((await db.meta.get(claimsKey(domain)))?.value),
+      rows: parse<T>((await db.meta.get(metaStorageKey(db, metaKey(domain), domain)))?.value),
+      claims: parseClaims<T>(
+        (await db.meta.get(metaStorageKey(db, claimsKey(domain), domain)))?.value,
+      ),
     });
     const put = async (key: string, list: unknown[]) =>
       list.length > 0
         ? void (await db.meta.put({ key, value: JSON.stringify(list) }))
         : db.meta.delete(key);
-    await put(metaKey(domain), next.rows);
-    await put(claimsKey(domain), next.claims);
+    await put(metaStorageKey(db, metaKey(domain), domain), next.rows);
+    await put(metaStorageKey(db, claimsKey(domain), domain), next.claims);
     return next.result;
   });
   topic.publish({ username, domain });
@@ -227,8 +230,10 @@ export async function claimParkedWrites<T>(
  * reloaded mid-rescue). Claims whose tab still holds its lock are left alone.
  */
 export async function restoreAbandonedClaims(username: string, domain: string): Promise<void> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
-  const claims = parseClaims<unknown>((await db.meta.get(claimsKey(domain)))?.value);
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), domain);
+  const claims = parseClaims<unknown>(
+    (await db.meta.get(metaStorageKey(db, claimsKey(domain), domain)))?.value,
+  );
   for (const { claim } of claims) {
     await withCrossTabLockIfFree(claimLockName(username, domain, claim), () =>
       updateWithClaims<unknown, void>(username, domain, (state) => {

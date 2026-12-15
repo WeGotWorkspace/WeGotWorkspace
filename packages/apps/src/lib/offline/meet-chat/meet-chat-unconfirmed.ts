@@ -33,7 +33,7 @@ export async function listUnconfirmedChatMessageIds(
   username: string,
   uiChannelId: string,
 ): Promise<string[]> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "meet-chat");
   const rows = await meetChatMessagesTable(db)
     .where("channelId")
     .equals(uiChannelId)
@@ -63,7 +63,7 @@ export async function settleUnconfirmedChatMessages(
   uiChannelId: string,
   verdict: UnconfirmedVerdict,
 ): Promise<number> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "meet-chat");
   const table = meetChatMessagesTable(db);
   return db.transaction("rw", table, async () => {
     const rows = await table

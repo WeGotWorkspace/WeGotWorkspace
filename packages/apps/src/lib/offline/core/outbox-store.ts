@@ -1,17 +1,44 @@
 import type { Table } from "dexie";
 import {
+  accountKeysWithMemoryDatabase,
+  durableOfflineDbForAccount,
+  memoryOfflineDbForAccount,
   offlineAccountKeyFromUsername,
   offlineDbForAccount,
   type WgwOfflineDatabase,
 } from "@/lib/offline/core/offline-db";
 import type { OfflineOutboxRow } from "@/lib/offline/core/types";
 
+/**
+ * Every database that can hold outbox rows for an account: the durable one, and the in-memory
+ * twin when this tab has one. A row's domain says which one it was written to (the storage
+ * policy of its app), but a lookup by id alone has to look in both.
+ */
+function outboxDatabases(username: string): WgwOfflineDatabase[] {
+  const key = offlineAccountKeyFromUsername(username);
+  const dbs = [durableOfflineDbForAccount(key)];
+  if (accountKeysWithMemoryDatabase().includes(key)) dbs.push(memoryOfflineDbForAccount(key));
+  return dbs;
+}
+
+/** The database that holds the row with this id, memory first: it is the newer copy. */
+async function databaseHoldingOutboxRow(
+  username: string,
+  id: string,
+): Promise<{ db: WgwOfflineDatabase; row: OfflineOutboxRow } | null> {
+  for (const db of [...outboxDatabases(username)].reverse()) {
+    const row = await db.outbox.get(id);
+    if (row) return { db, row };
+  }
+  return null;
+}
+
 /** Append a mutation to the account outbox. `createdAt`/`retries` are managed here. */
 export async function enqueueOutboxMutation(
   username: string,
   row: Omit<OfflineOutboxRow, "createdAt" | "retries">,
 ): Promise<void> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), row.domain);
   const newest = await db.outbox.orderBy("createdAt").last();
   await db.outbox.put({
     ...row,
@@ -22,8 +49,10 @@ export async function enqueueOutboxMutation(
 
 /** All queued mutations for an account, oldest first. */
 export async function listOutboxMutations(username: string): Promise<OfflineOutboxRow[]> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
-  return db.outbox.orderBy("createdAt").toArray();
+  const lists = await Promise.all(
+    outboxDatabases(username).map((db) => db.outbox.orderBy("createdAt").toArray()),
+  );
+  return lists.flat().sort((a, b) => a.createdAt - b.createdAt);
 }
 
 /** Queued mutations for a single domain, oldest first. */
@@ -31,7 +60,8 @@ export async function listOutboxMutationsForDomain(
   username: string,
   domain: string,
 ): Promise<OfflineOutboxRow[]> {
-  const rows = await listOutboxMutations(username);
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), domain);
+  const rows = await db.outbox.orderBy("createdAt").toArray();
   return rows.filter((row) => row.domain === domain);
 }
 
@@ -39,18 +69,16 @@ export async function getOutboxMutation(
   username: string,
   id: string,
 ): Promise<OfflineOutboxRow | undefined> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
-  return db.outbox.get(id);
+  return (await databaseHoldingOutboxRow(username, id))?.row;
 }
 
 export async function putOutboxMutation(username: string, row: OfflineOutboxRow): Promise<void> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), row.domain);
   await db.outbox.put(row);
 }
 
 export async function removeOutboxMutation(username: string, id: string): Promise<void> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
-  await db.outbox.delete(id);
+  for (const db of outboxDatabases(username)) await db.outbox.delete(id);
 }
 
 /** What became of a row the flush has just sent. */
@@ -92,7 +120,7 @@ export async function settleSentOutboxMutation(
   options: SettleSentOutboxOptions = {},
 ): Promise<SentOutboxSettlement> {
   const { rebase, cacheTables, onRemoved, onChanged } = options;
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), sent.domain);
   const tables = [db.outbox, ...(cacheTables?.(db) ?? [])];
   return db.transaction("rw", tables, async (): Promise<SentOutboxSettlement> => {
     const current = await db.outbox.get(sent.id);
@@ -153,7 +181,7 @@ export async function rebaseQueuedEntityRows(
   params: RebaseQueuedEntityRowsParams,
 ): Promise<number> {
   const { domain, entityId, sentRowId, entityIdFromRow, rebase } = params;
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), domain);
   return db.transaction("rw", db.outbox, async () => {
     const rows = await db.outbox.where("domain").equals(domain).toArray();
     const queued = rows.filter((row) => row.id !== sentRowId && entityIdFromRow(row) === entityId);
@@ -175,9 +203,9 @@ export async function markOutboxError(
   error: string,
   status?: number,
 ): Promise<void> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
-  const row = await db.outbox.get(id);
-  if (!row) return;
+  const held = await databaseHoldingOutboxRow(username, id);
+  if (!held) return;
+  const { db, row } = held;
   const next: OfflineOutboxRow = {
     ...row,
     retries: row.retries + 1,

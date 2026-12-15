@@ -17,6 +17,7 @@ describe("runProgressiveSync", () => {
     const result = await runProgressiveSync({
       username: "alice",
       metaKey: "test:progress",
+      domain: "drive",
       items: ["a", "b", "c"],
       concurrency: 2,
       syncOne,
@@ -39,6 +40,7 @@ describe("runProgressiveSync", () => {
     const result = await runProgressiveSync({
       username: "bob",
       metaKey: "test:progress-fail",
+      domain: "drive",
       items: ["ok", "bad"],
       syncOne,
     });
@@ -56,6 +58,7 @@ describe("runProgressiveSync", () => {
     const result = await runProgressiveSync({
       username: "carol",
       metaKey: "test:progress-429",
+      domain: "drive",
       items: ["only"],
       syncOne,
       pacer,
@@ -75,6 +78,7 @@ describe("runProgressiveSync", () => {
     const result = await runProgressiveSync({
       username: "dave",
       metaKey: "test:progress-429-cap",
+      domain: "drive",
       items: ["stuck"],
       syncOne,
       pacer,
@@ -92,6 +96,7 @@ describe("runProgressiveSync", () => {
     const result = await runProgressiveSync({
       username: "erin",
       metaKey: "test:progress-500",
+      domain: "drive",
       items: ["broken"],
       syncOne,
       pacer,
@@ -110,6 +115,7 @@ describe("runProgressiveSync", () => {
     const result = await runProgressiveSync({
       username: "frank",
       metaKey: "test:progress-abort",
+      domain: "drive",
       items: ["a", "b", "c"],
       concurrency: 1,
       syncOne,

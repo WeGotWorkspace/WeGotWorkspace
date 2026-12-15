@@ -91,7 +91,7 @@ export function isDriveContentQueued(username: string, path: string): boolean {
 
 export async function readDriveContentFailures(username: string): Promise<DriveContentFailures> {
   try {
-    const raw = await readMeta(username, FAILURES_META_KEY);
+    const raw = await readMeta(username, FAILURES_META_KEY, "drive");
     if (!raw) return {};
     const parsed = JSON.parse(raw) as unknown;
     return parsed && typeof parsed === "object" ? (parsed as DriveContentFailures) : {};
@@ -102,7 +102,7 @@ export async function readDriveContentFailures(username: string): Promise<DriveC
 
 async function writeFailures(username: string, failures: DriveContentFailures): Promise<void> {
   try {
-    await writeMeta(username, FAILURES_META_KEY, JSON.stringify(failures));
+    await writeMeta(username, FAILURES_META_KEY, JSON.stringify(failures), "drive");
   } catch {
     // The row only loses its failed mark.
   }
