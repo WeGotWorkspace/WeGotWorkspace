@@ -13,6 +13,7 @@ import {
   backfillChatChannelHistory,
   syncChatChannelMessages,
 } from "@/lib/offline/meet-chat/meet-chat-inbound-sync";
+import { markItemOpened } from "@/lib/offline/core/opened-items";
 import { setStorageMode } from "@/lib/offline/core/storage-policy";
 
 vi.mock("@/lib/api/wgw/meet-chat", async (importOriginal) => {
@@ -100,6 +101,13 @@ describe("chat history backfill by storage mode", () => {
     await backfillChatChannelHistory(username, "chat-general");
     expect(await cachedBodies()).toEqual(["three", "two"]);
     expect(listChatMessages).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the whole history of a channel the user opened earlier in lean", async () => {
+    setStorageMode("chat", "lean");
+    await markItemOpened(username, "chat", "chat-general");
+    await backfillChatChannelHistory(username, "chat-general");
+    expect(await cachedBodies()).toEqual(["one", "three", "two"]);
   });
 
   it("still pulls the whole history of the channel the user has open in lean", async () => {

@@ -14,6 +14,7 @@ import { syncCalendarEventChanges } from "@/lib/offline/calendars/calendars-inbo
 import { setStorageMode } from "@/lib/offline/core/storage-policy";
 
 const cache = new Map<string, string | undefined>();
+const opened = new Set<string>();
 
 vi.mock("@/lib/offline/calendars/calendars-offline-store", () => ({
   listPendingCalendarEventIds: async () => [],
@@ -31,7 +32,7 @@ vi.mock("@/lib/offline/calendars/calendars-sync-conflicts", () => ({
   reportCalendarsSyncConflicts: vi.fn(),
 }));
 vi.mock("@/lib/offline/core/opened-items", () => ({
-  readOpenedItemIds: async () => new Set<string>(),
+  readOpenedItemIds: async () => opened,
 }));
 
 /** `timedEvent` is a one-off in March 2026, long past; `recurringEvent` repeats. */
@@ -64,6 +65,7 @@ describe("syncCalendarEventChanges by storage mode", () => {
   beforeEach(() => {
     localStorage.clear();
     cache.clear();
+    opened.clear();
   });
 
   it("applies every changed event in full, as before", async () => {
@@ -73,5 +75,11 @@ describe("syncCalendarEventChanges by storage mode", () => {
   it("skips events that ended before the window in lean", async () => {
     setStorageMode("calendar", "lean");
     expect(await pullRemoteChanges()).toEqual(["Upcoming", "Weekly, renamed"]);
+  });
+
+  it("keeps an old event the user opened in lean", async () => {
+    setStorageMode("calendar", "lean");
+    opened.add("ev-timed");
+    expect(await pullRemoteChanges()).toEqual(["Past, renamed", "Upcoming", "Weekly, renamed"]);
   });
 });

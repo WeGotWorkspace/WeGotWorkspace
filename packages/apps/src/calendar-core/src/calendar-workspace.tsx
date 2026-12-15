@@ -96,6 +96,8 @@ import {
 } from "@/calendar-core/src/calendar-collection-write";
 import type { CalendarShareWith } from "@/lib/calendar/calendar-share";
 import { getConnectivitySnapshot, subscribeBrowserOnline } from "@/lib/offline/core/browser-online";
+import { resolveCalendarsOfflineUsername } from "@/lib/offline/core/offline-session";
+import { useMarkItemOpened } from "@/lib/offline/core/use-mark-item-opened";
 import { useCalendarController } from "@/calendar-core/src/use-calendar-controller";
 import { SideDrawer } from "@/ui/side-drawer";
 import { DOCS_COLLAB_SIDEBAR_PANEL_DRAWER_CLASS } from "@/text-editor-core/docs-collab/docs-collab-card";
@@ -321,6 +323,11 @@ export function CalendarWorkspace({
       timesDraft: eventTimesDraft,
     });
   }, [data.events, eventPreview, eventTimesDraft, pendingDeletedEventIds, surface?.events]);
+  useMarkItemOpened(
+    "calendar",
+    resolveCalendarsOfflineUsername(session.user.username),
+    eventPreview?.model.eventId,
+  );
   const toggleInvitationsOpen = () => {
     if (!invitationsOpen) {
       void invitations.refreshIfIdle().catch(() => undefined);

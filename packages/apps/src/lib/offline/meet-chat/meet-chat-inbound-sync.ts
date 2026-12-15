@@ -9,6 +9,7 @@ import {
   listChatMessages,
   type WgwChatMessage,
 } from "@/lib/api/wgw/meet-chat";
+import { readOpenedItemIds } from "@/lib/offline/core/opened-items";
 import { syncScope } from "@/lib/offline/core/lean-sync";
 import {
   runScopedInbound,
@@ -147,6 +148,8 @@ function chatMessagesBinding(
   uiIdByChannel: ReadonlyMap<string, string>,
   verdict: PullVerdict,
   foreground: boolean,
+  /** The user has this channel open or opened it before: `lean` keeps its whole history. */
+  wholeHistory: boolean,
 ): ScopedInboundBinding<WgwChatMessage, CachedChatMessage> {
   const rows = new Map<string, WgwChatMessage>();
   const remember = (list: readonly WgwChatMessage[]) => {
@@ -186,12 +189,12 @@ function chatMessagesBinding(
         remember(
           cursor
             ? await listSinceCursor(scope, cursor)
-            : await listWholeChannel(scope, historyPageLimit(foreground)),
+            : await listWholeChannel(scope, historyPageLimit(wholeHistory)),
         );
         sinceCursorListed = true;
       }
       if (missing().length > 0) {
-        remember(await listWholeChannel(scope, historyPageLimit(foreground)));
+        remember(await listWholeChannel(scope, historyPageLimit(wholeHistory)));
       }
       // The server has an unconfirmed id the delta did not name: take its row.
       const extra = sinceCursorListed
@@ -205,7 +208,7 @@ function chatMessagesBinding(
     },
     isCannotCalculateChanges: isMeetChatCannotCalculateChanges,
     list: async (scope) => {
-      const list = await listWholeChannel(scope, historyPageLimit(foreground));
+      const list = await listWholeChannel(scope, historyPageLimit(wholeHistory));
       remember(list);
       verdict.complete = true;
       for (const row of list) verdict.listed.add(row.id);
@@ -254,6 +257,10 @@ export async function syncChatChannelMessages(
   // Taken before the first request: a pull that started before a mesh preview
   // never causes a drop (it may have missed the message).
   const startedAt = Date.now();
+  const opened =
+    syncScope("chat").mode === "lean" ? await readOpenedItemIds(username, "chat") : null;
+  const wholeHistory =
+    options.foreground === true || Boolean(opened?.has(channelId) || opened?.has(uiChannelId));
   const verdict: PullVerdict = { complete: false, listed: new Set(), destroyed: new Set() };
   const result = await runScopedInbound(
     [channelId],
@@ -264,6 +271,7 @@ export async function syncChatChannelMessages(
       uiIdByChannel,
       verdict,
       options.foreground === true,
+      wholeHistory,
     ),
   );
   const dropped = await settleUnconfirmedChatMessages(username, uiChannelId, {
