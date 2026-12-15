@@ -221,6 +221,138 @@ test.describe("Version restore keeps offline edits (live app)", () => {
     }
   });
 
+  test("Doc: an undo saves without another keystroke, and a later restore keeps it once", async ({
+    browser,
+  }) => {
+    const stamp = Date.now();
+    const apiPath = `${TEAM_ROOT}/e2e-undo-save-${stamp}.md`;
+    const typed = `undone${stamp}`;
+    await putDoc(OWNER, apiPath, SEED);
+    const a = await openAlone(browser);
+    const b = await openAlone(browser);
+    try {
+      const pageA = await openDoc(a, apiPath);
+      const versionId = await nameVersion(apiPath, `before ${stamp}`);
+
+      // A types a paragraph and waits until the server has it.
+      await pageA.locator(".ProseMirror p", { hasText: "gamma delta" }).click();
+      await pageA.keyboard.press("End");
+      await pageA.keyboard.press("Enter");
+      await pageA.keyboard.type(typed, { delay: 20 });
+      await expectServerDoc(apiPath, (t) => t.includes(typed), "A's paragraph is saved");
+
+      // Undo until the paragraph is gone, then type nothing else: the undo alone is saved.
+      await expect
+        .poll(
+          async () => {
+            await pageA.keyboard.press("ControlOrMeta+z");
+            return (await pageA.locator(".ProseMirror").innerText()).includes(typed);
+          },
+          { timeout: 20_000, intervals: [300] },
+        )
+        .toBe(false);
+      await expectServerDoc(apiPath, (t) => !t.includes(typed), "the undo is saved");
+      await pageA.reload();
+      await expect(pageA.locator(".ProseMirror")).toBeVisible({ timeout: 30_000 });
+      await expect(pageA.locator(".ProseMirror")).not.toContainText(typed);
+
+      // B restores the version from before the paragraph: the text is there once, not twice.
+      const pageB = await openDoc(b, apiPath);
+      // B may still be catching up: either way the restore must not bring the paragraph back.
+      expect(["saved", "unchanged"]).toContain(await restoreIn(pageB, versionId));
+      const stored = await expectServerDoc(
+        apiPath,
+        (t) => !t.includes(typed) && count(t, "gamma delta") === 1,
+        "the document holds the version once",
+      );
+      expect(count(stored, "alpha beta")).toBe(1);
+      await expect(pageA.locator(".ProseMirror")).not.toContainText(typed);
+    } finally {
+      await a.close();
+      await b.close();
+      await removeQuietly(OWNER, [apiPath]);
+    }
+  });
+
+  test("Doc: Restore from the panel, then Undo in the toast, in every tab", async ({ browser }) => {
+    const stamp = Date.now();
+    const apiPath = `${TEAM_ROOT}/e2e-undo-toast-${stamp}.md`;
+    const later = `later${stamp}`;
+    const name = `before ${stamp}`;
+    await putDoc(OWNER, apiPath, SEED);
+    const a = await openAlone(browser);
+    try {
+      const pageA = await openDoc(a, apiPath);
+      await nameVersion(apiPath, name);
+      await typeAtEndOf(pageA, "gamma delta", ` ${later}`);
+      await expectServerDoc(apiPath, (t) => t.includes(later), "the later text is saved");
+      const tab2 = await openDoc(a, apiPath);
+      await expectEditorContains(tab2, later);
+
+      await pageA.getByRole("button", { name: "Version history" }).click();
+      await pageA.getByRole("complementary", { name: "Version history" }).getByText(name).click();
+      await pageA
+        .getByRole("toolbar", { name: "Version history" })
+        .getByRole("button", {
+          name: "Restore",
+        })
+        .click();
+      await pageA.getByRole("alertdialog").getByRole("button", { name: "Restore" }).click();
+      await expectServerDoc(apiPath, (t) => !t.includes(later), "the restore is saved");
+
+      await pageA
+        .getByRole("region", { name: /App notifications/ })
+        .getByRole("button", { name: "Undo" })
+        .click();
+      await expectServerDoc(apiPath, (t) => t.includes(later), "the undo of the restore is saved");
+      await expectEditorContains(tab2, later);
+      await pageA.reload();
+      await expectEditorContains(pageA, later);
+    } finally {
+      await a.close();
+      await removeQuietly(OWNER, [apiPath]);
+    }
+  });
+
+  test("Doc: after typing, the toast's Undo keeps the typing", async ({ browser }) => {
+    const stamp = Date.now();
+    const apiPath = `${TEAM_ROOT}/e2e-undo-after-edit-${stamp}.md`;
+    const later = `later${stamp}`;
+    const after = `after${stamp}`;
+    const name = `before ${stamp}`;
+    await putDoc(OWNER, apiPath, SEED);
+    const a = await openAlone(browser);
+    try {
+      const pageA = await openDoc(a, apiPath);
+      await nameVersion(apiPath, name);
+      await typeAtEndOf(pageA, "gamma delta", ` ${later}`);
+      await expectServerDoc(apiPath, (t) => t.includes(later), "the later text is saved");
+
+      await pageA.getByRole("button", { name: "Version history" }).click();
+      await pageA.getByRole("complementary", { name: "Version history" }).getByText(name).click();
+      await pageA
+        .getByRole("toolbar", { name: "Version history" })
+        .getByRole("button", {
+          name: "Restore",
+        })
+        .click();
+      await pageA.getByRole("alertdialog").getByRole("button", { name: "Restore" }).click();
+      await expectServerDoc(apiPath, (t) => !t.includes(later), "the restore is saved");
+
+      await typeAtEndOf(pageA, "alpha beta", ` ${after}`);
+      await pageA
+        .getByRole("region", { name: /App notifications/ })
+        .getByRole("button", { name: "Undo" })
+        .click();
+      await expect(pageA.getByText(/You edited after the restore/)).toBeVisible();
+      const stored = await expectServerDoc(apiPath, (t) => t.includes(after), "the typing is kept");
+      expect(stored).not.toContain(later);
+    } finally {
+      await a.close();
+      await removeQuietly(OWNER, [apiPath]);
+    }
+  });
+
   test("Sheet: an offline cell edit survives a restore", async ({ browser }) => {
     const stamp = Date.now();
     const apiPath = `${TEAM_ROOT}/e2e-restore-${stamp}.ycsv`;

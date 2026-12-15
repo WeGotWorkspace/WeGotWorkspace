@@ -13,6 +13,8 @@ import {
   sheetChanged,
   sheetVersionDiffCss,
 } from "@/sheets-core/src/version-diff/sheets-version-diff";
+// The live sheet's frame classes (`sheets-workspace__visual`, `__paper`, `__footer`).
+import "@/sheets-core/src/sheets-workspace.css";
 import "./sheets-version-body.css";
 
 type Props = {

@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import type { Editor } from "@tiptap/react";
+import { yUndoPluginKey } from "@tiptap/y-tiptap";
 import { useDocsPageSetup } from "@/lib/use-docs-page-setup";
 import { wgwIsGuestSession } from "@/lib/api/wgw/http";
 import { VersionMarkdownBody } from "@/text-editor-core/src/version-history/version-markdown-body";
@@ -48,7 +49,13 @@ export function useDocsVersionHistory({
   const historyEditor = useMemo<VersionHistoryEditor | null>(
     () =>
       restoreVersion && nameVersion && currentText
-        ? { restoreVersion, nameVersion, currentText, undo: () => editor?.commands.undo() }
+        ? {
+            restoreVersion,
+            nameVersion,
+            currentText,
+            undoManager: () =>
+              (editor ? yUndoPluginKey.getState(editor.state)?.undoManager : null) ?? null,
+          }
         : null,
     [currentText, editor, nameVersion, restoreVersion],
   );

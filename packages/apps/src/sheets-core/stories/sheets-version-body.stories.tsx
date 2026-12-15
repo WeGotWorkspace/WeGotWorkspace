@@ -16,7 +16,8 @@ const meta = {
   parameters: { layout: "fullscreen" },
   decorators: [
     (Story) => (
-      <div style={{ height: 420 }}>
+      // Inside the Sheets workspace, as in the app: the body uses its frame classes.
+      <div className="sheets-workspace" style={{ height: 420 }}>
         <Story />
       </div>
     ),

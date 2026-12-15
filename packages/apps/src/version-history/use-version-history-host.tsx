@@ -87,7 +87,11 @@ export function useVersionHistoryHost({
         else if (outcome === "pending") toast.show(L.savedWhenOnline);
         else if (history.undo) {
           const undo = history.undo;
-          toast.showSuccess(L.restored, { canUndo: true, onUndo: undo, undoLabel: L.undo });
+          // Undo steps back the restore only; after another edit it would undo that edit too.
+          const onUndo = () => {
+            if (!undo()) toast.show(L.undoAfterEdit);
+          };
+          toast.showSuccess(L.restored, { canUndo: true, onUndo, undoLabel: L.undo });
         } else toast.showSuccess(L.restored);
       } catch (error) {
         const onlyOnline = error instanceof Error && error.name === "VersionOnlyOnlineError";

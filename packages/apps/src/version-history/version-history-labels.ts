@@ -41,6 +41,8 @@ export const versionHistoryLabels = {
   confirmRestoreHint: "You can go back to the previous version in history.",
   restored: "Restored",
   undo: "Undo",
+  undoAfterEdit:
+    "You edited after the restore, so Undo is off. The version before it is in history.",
   alreadyCurrent: "This is already the current version",
   savedWhenOnline: "Saved as soon as you're back online",
   restoreNeedsConnection: (ext: string) =>

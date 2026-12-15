@@ -22,10 +22,9 @@ export function createSheetUndoManager(doc: Y.Doc): Y.UndoManager {
   return manager;
 }
 
-/** Undoes the latest step of the open spreadsheet (a version restore's Undo toast). */
-export function undoSheetStep(doc: Y.Doc): void {
-  const manager = managers.get(doc);
-  if (manager) guardedUndo(doc, manager);
+/** The person's undo manager of the open spreadsheet (a version restore's Undo toast). */
+export function sheetUndoManager(doc: Y.Doc): Y.UndoManager | null {
+  return managers.get(doc) ?? null;
 }
 
 /** Every `Y.Array` in the layout is an order (rows, columns, sheets). */

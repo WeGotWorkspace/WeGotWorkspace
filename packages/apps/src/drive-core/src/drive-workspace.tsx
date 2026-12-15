@@ -425,7 +425,6 @@ export function DriveWorkspace({
     toggleStar,
   ]);
 
-  // One right panel at a time: version history steps in front of Details.
   return (
     <TooltipProvider delayDuration={300}>
       <DriveFolderDownloadContext.Provider value={Boolean(operations?.downloadFolder)}>

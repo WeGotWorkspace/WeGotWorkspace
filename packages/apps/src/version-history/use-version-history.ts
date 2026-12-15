@@ -1,4 +1,6 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
+import type * as Y from "yjs";
+import { armRestoreUndo } from "@/lib/versions/restore-undo";
 import { useFileVersions } from "@/lib/versions/use-file-versions";
 import type { FileVersionsSource } from "@/lib/versions/file-versions-source";
 import { liveFileVersionsSource } from "@/lib/versions/file-versions-source";
@@ -15,8 +17,8 @@ export type VersionHistoryEditor = {
   nameVersion: (name: string) => Promise<"named" | "unavailable">;
   /** The live text in its stored form, for "Compare with now". */
   currentText: () => string;
-  /** Undoes the restore just made (one undo step for the restorer). */
-  undo: () => void;
+  /** The person's undo manager: the restore is one step on it, the toast's Undo steps it back. */
+  undoManager: () => Y.UndoManager | null;
 };
 
 export type RestoreOutcome = "restored" | "pending" | "unchanged";
@@ -97,10 +99,17 @@ export function useVersionHistory({
     [refresh],
   );
 
+  const restoreUndo = useRef<{ undo: () => boolean }>({ undo: () => false });
+  const undoRestore = useCallback(() => restoreUndo.current.undo(), []);
+
   const restore = useCallback(
     async (versionId: string): Promise<RestoreOutcome> => {
       if (editor) {
+        const step = armRestoreUndo(editor.undoManager());
+        restoreUndo.current = step;
         const result = await editor.restoreVersion(versionId);
+        // What the person types from here on is a step of its own, not part of the restore.
+        step.seal();
         await refresh();
         return result === "saved" ? "restored" : result;
       }
@@ -150,7 +159,8 @@ export function useVersionHistory({
     nameCurrent,
     rename,
     inEditor: editor !== null,
-    undo: editor?.undo ?? null,
+    /** Undoes the last restore; false once the person edited after it (nothing undone). */
+    undo: editor ? undoRestore : null,
   };
 }
 

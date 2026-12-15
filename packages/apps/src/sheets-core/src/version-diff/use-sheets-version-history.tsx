@@ -5,7 +5,7 @@ import type { VersionBodyProps } from "@/version-history/version-view-bodies";
 import { useVersionHistoryHost } from "@/version-history/use-version-history-host";
 import { useVersionRestoreToasts } from "@/version-history/use-version-restore-toasts";
 import type { VersionHistoryEditor } from "@/version-history/use-version-history";
-import { undoSheetStep } from "@/sheets-core/src/collab/undo";
+import { sheetUndoManager } from "@/sheets-core/src/collab/undo";
 import { SheetsVersionBody } from "@/sheets-core/src/version-diff/sheets-version-body";
 import type { DocsCollabUrls } from "@/text-editor-core/docs-collab/docs-collab-types";
 import type { DocsCollabVersions } from "@/text-editor-core/docs-collab/use-docs-collab-versions";
@@ -49,7 +49,12 @@ export function useSheetsVersionHistory({
   const editor = useMemo<VersionHistoryEditor | null>(
     () =>
       restoreVersion && nameVersion && currentText
-        ? { restoreVersion, nameVersion, currentText, undo: () => doc && undoSheetStep(doc) }
+        ? {
+            restoreVersion,
+            nameVersion,
+            currentText,
+            undoManager: () => (doc ? sheetUndoManager(doc) : null),
+          }
         : null,
     [currentText, doc, nameVersion, restoreVersion],
   );

@@ -351,7 +351,7 @@ The designer's screens are mockups. The build reuses existing components and pat
 - Not yet in the All Docs, Sheets home or Drive lists: an entry from a list is still open (product lead, 2026-12-15). The server API serves any text file already.
 - Only people who can edit the file see the entry. Viewers and guests do not.
 
-**Panel** (one component in `src/lib/version-history/`, on `SidebarPanel`)
+**Panel** (one component in `src/version-history/`, on `SidebarPanel`)
 - Header: "Version history" and close.
 - Filter: a segmented control "All | Named only". Default "All"; the last choice is remembered per device.
 - List, newest first:
@@ -376,7 +376,7 @@ The designer's screens are mockups. The build reuses existing components and pat
 - Below 1160 px (phones included) the panel is the suite drawer, like Calendar invitations. Opening a version steps the drawer aside: the version fills the editor area with a back arrow to the list, "Restore this version" at the bottom, and Copy text and Name version in the menu.
 
 **Restore**
-- Restore asks first in the suite's confirm dialog ("Restore <date> as current?", "You can go back to the previous version in history.", Cancel and Restore); then a toast "Restored" with Undo. The same text as now gives "This is already the current version".
+- Restore asks first in the suite's confirm dialog ("Restore <date> as current?", "You can go back to the previous version in history.", Cancel and Restore); then a toast "Restored" with Undo. Undo steps back the restore only: after another edit it does nothing and says "You edited after the restore, so Undo is off. The version before it is in history." The same text as now gives "This is already the current version".
 
 **Offline**
 - The existing connectivity indicator shows offline; the panel adds no label of its own.

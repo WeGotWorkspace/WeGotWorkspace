@@ -138,8 +138,9 @@
   background: var(--input-background, transparent);
   transition: background-color 120ms ease;
 }
+/* On the input fill the label tone fell under 4.5:1 in the light theme: the item ink reads. */
 .sheets-workspace__paper .sx-namebox {
-  color: var(--workspace-label-color);
+  color: var(--workspace-item-color);
 }
 .sheets-workspace__paper :is(.sx-namebox, .sx-bar-input):focus {
   background: var(--input-background-focus, var(--input-background, transparent));
