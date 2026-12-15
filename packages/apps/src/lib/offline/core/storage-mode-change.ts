@@ -19,8 +19,9 @@ import {
  * copies it into the durable backend first, and only when all copies are there is the mode
  * saved and the memory discarded. Each tab copies twice before the mode is saved (prepare, then
  * commit, so an edit that landed in between is in the second copy); if any copy fails the mode
- * stays `off`, every copy is undone and every tab keeps its memory. Once the mode is saved, a
- * `finalize` makes each tab copy a last time and discard.
+ * stays `off`, every copy is undone and every tab keeps its memory. Every copy runs while the
+ * mode is still `off`: once it is saved, other tabs write the durable database, and nothing may
+ * be copied over it. A `finalize` after the save only discards memory.
  */
 
 type Message =
@@ -90,11 +91,31 @@ export function startStorageModeResponder(
   channel: typeof topic = topic,
 ): () => void {
   const undos = new Map<string, CopyUndo>();
+  // Requests whose copy is still running, and those aborted meanwhile: a copy that settles after
+  // its abort undoes itself, as nobody else will.
+  const copying = new Set<string>();
+  const aborted = new Set<string>();
+  const copy = async (message: { requestId: string; app: StorageApp }) => {
+    copying.add(message.requestId);
+    try {
+      const undo = await tab.copyToDurable(message.app);
+      if (aborted.has(message.requestId)) {
+        await undo().catch(() => undefined);
+        return null;
+      }
+      return undo;
+    } finally {
+      copying.delete(message.requestId);
+      aborted.delete(message.requestId);
+    }
+  };
   return channel.subscribe((message) => {
     void (async () => {
       if (message.kind === "prepare" && message.from !== tab.id) {
         try {
-          undos.set(message.requestId, await tab.copyToDurable(message.app));
+          const undo = await copy(message);
+          if (!undo) return;
+          undos.set(message.requestId, undo);
           channel.publish(
             { kind: "ack", requestId: message.requestId, from: tab.id, ok: true },
             { otherTabsOnly: true },
@@ -110,7 +131,8 @@ export function startStorageModeResponder(
         if (!first) return;
         let ok = true;
         try {
-          const second = await tab.copyToDurable(message.app);
+          const second = await copy(message);
+          if (!second) return;
           undos.set(message.requestId, async () => {
             await second().catch(() => undefined);
             await first();
@@ -126,7 +148,6 @@ export function startStorageModeResponder(
         if (!undos.has(message.requestId)) return;
         undos.delete(message.requestId);
         try {
-          await tab.copyToDurable(message.app);
           await tab.discardMemory(message.app);
         } catch {
           // The memory stays; the unsaved state keeps saying so.
@@ -134,6 +155,7 @@ export function startStorageModeResponder(
       } else if (message.kind === "abort") {
         const undo = undos.get(message.requestId);
         undos.delete(message.requestId);
+        if (copying.has(message.requestId)) aborted.add(message.requestId);
         await undo?.().catch(() => undefined);
       }
     })();
@@ -229,10 +251,9 @@ async function raiseFromOff(
   deps.applyMode(app, mode);
   deps.topic.publish({ kind: "finalize", requestId, app }, { otherTabsOnly: true });
   try {
-    await deps.self.copyToDurable(app);
     await deps.self.discardMemory(app);
   } catch {
-    // The mode is saved; what could not be copied stays in memory and stays counted.
+    // The mode is saved; what could not be discarded stays in memory and stays counted.
   }
   return { ok: true };
 }

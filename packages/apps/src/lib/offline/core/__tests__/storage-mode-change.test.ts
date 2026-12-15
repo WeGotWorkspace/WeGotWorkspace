@@ -23,6 +23,7 @@ import {
 } from "@/lib/offline/core/offline-db";
 import {
   enqueueOutboxMutation,
+  getOutboxMutation,
   listOutboxMutations,
   settleSentOutboxMutation,
 } from "@/lib/offline/core/outbox-store";
@@ -209,15 +210,22 @@ describe("raising a mode while a second tab holds memory", () => {
     for (const name of await indexedDbNames()) await Dexie.delete(name);
   });
 
-  function secondTab(channel: string, behaviour: { failCopy?: boolean } = {}) {
+  function secondTab(
+    channel: string,
+    behaviour: { failCopy?: boolean; delayMs?: number[]; onCopy?: () => void } = {},
+  ) {
     const log: string[] = [];
     const undo = vi.fn(async () => {
       log.push("undo");
     });
+    let copies = 0;
     const tab: StorageModeTab = {
       id: "other",
       copyToDurable: async () => {
         log.push("copy");
+        behaviour.onCopy?.();
+        const delay = behaviour.delayMs?.[copies++] ?? 0;
+        if (delay > 0) await new Promise((resolve) => setTimeout(resolve, delay));
         if (behaviour.failCopy) throw new Error("no space");
         return undo;
       },
@@ -251,7 +259,74 @@ describe("raising a mode while a second tab holds memory", () => {
     expect(result).toEqual({ ok: true });
     // The other tab had copied before the mode was saved.
     expect(modeWhenOtherCopied).toEqual(["copy,copy"]);
-    await vi.waitFor(() => expect(other.log).toEqual(["copy", "copy", "copy", "discard"]));
+    await vi.waitFor(() => expect(other.log).toEqual(["copy", "copy", "discard"]));
+    other.stop();
+  });
+
+  it("copies only while the mode is still off", async () => {
+    await fillTasksMemory();
+    const modes: string[] = [];
+    const channel = `two-tabs-off-${Math.random()}`;
+    const other = secondTab(channel, { onCopy: () => modes.push(storagePolicy("tasks").mode) });
+    const result = await changeStorageMode(
+      "tasks",
+      "full",
+      tabDeps({
+        self: {
+          id: "self",
+          copyToDurable: async (app) => {
+            modes.push(storagePolicy("tasks").mode);
+            return copyAppMemoryToDurable(app);
+          },
+          discardMemory: discardAppMemory,
+        },
+        topic: storageModeTopic(channel),
+        otherTabIds: async () => ["other"],
+        ackTimeoutMs: 2_000,
+      }),
+    );
+    expect(result).toEqual({ ok: true });
+    await vi.waitFor(() => expect(other.log).toContain("discard"));
+    expect(modes).toEqual(["off", "off", "off", "off"]);
+    other.stop();
+  });
+
+  it("undoes a prepare copy that finishes after the raise gave up", async () => {
+    await fillTasksMemory();
+    const channel = `two-tabs-slow-prepare-${Math.random()}`;
+    const other = secondTab(channel, { delayMs: [150] });
+    const result = await changeStorageMode(
+      "tasks",
+      "full",
+      tabDeps({
+        topic: storageModeTopic(channel),
+        otherTabIds: async () => ["other"],
+        ackTimeoutMs: 30,
+      }),
+    );
+    expect(result).toMatchObject({ ok: false, reason: "tab-unreachable" });
+    expect(storagePolicy("tasks").mode).toBe("off");
+    await vi.waitFor(() => expect(other.undo).toHaveBeenCalledTimes(1));
+    other.stop();
+  });
+
+  it("undoes a commit copy that finishes after the raise gave up", async () => {
+    await fillTasksMemory();
+    const channel = `two-tabs-slow-commit-${Math.random()}`;
+    const other = secondTab(channel, { delayMs: [0, 150] });
+    const result = await changeStorageMode(
+      "tasks",
+      "full",
+      tabDeps({
+        topic: storageModeTopic(channel),
+        otherTabIds: async () => ["other"],
+        ackTimeoutMs: 60,
+      }),
+    );
+    expect(result).toMatchObject({ ok: false, reason: "tab-unreachable" });
+    expect(storagePolicy("tasks").mode).toBe("off");
+    // The prepare copy is undone by the abort, the late commit copy as it settles.
+    await vi.waitFor(() => expect(other.undo).toHaveBeenCalledTimes(2));
     other.stop();
   });
 
@@ -322,6 +397,16 @@ describe("memory data of an app in off", () => {
     expect(await settleSentOutboxMutation(username, sent)).toEqual({ kind: "removed" });
     expect(await durableOfflineDbForAccount(key).outbox.get("o1")).toBeUndefined();
     expect(await listOutboxMutations(username)).toEqual([]);
+  });
+
+  it("lists and reads the row of the database the app writes to once the mode is raised", async () => {
+    setStorageMode("tasks", "off");
+    const row = { id: "o1", domain: "tasks", op: "update", createdAt: 1, retries: 0 };
+    await memoryOfflineDbForAccount(key, "tasks").outbox.put({ ...row, payload: "old" });
+    await durableOfflineDbForAccount(key).outbox.put({ ...row, payload: "new" });
+    setStorageMode("tasks", "full");
+    expect((await listOutboxMutations(username)).map((r) => r.payload)).toEqual(["new"]);
+    expect((await getOutboxMutation(username, "o1"))?.payload).toBe("new");
   });
 
   it("resets the Tasks changes state and leaves no meta of the app after a discard", async () => {

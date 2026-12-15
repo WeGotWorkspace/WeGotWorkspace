@@ -20,16 +20,32 @@ function outboxDatabases(username: string): WgwOfflineDatabase[] {
   return dbs;
 }
 
-/** The database that holds the row with this id, memory first: it is the newer copy. */
+/**
+ * Of the databases that hold a row, the one its app writes to now (its domain's policy): that
+ * copy is the live one. A stale twin left in another database is never preferred.
+ */
+function preferredHolder<T extends { db: WgwOfflineDatabase; row: OfflineOutboxRow }>(
+  username: string,
+  holders: T[],
+): T | undefined {
+  const key = offlineAccountKeyFromUsername(username);
+  return (
+    holders.find((holder) => holder.db === offlineDbForAccount(key, holder.row.domain)) ??
+    holders[0]
+  );
+}
+
+/** The database that holds the row with this id; memory first when none is the live one. */
 async function databaseHoldingOutboxRow(
   username: string,
   id: string,
 ): Promise<{ db: WgwOfflineDatabase; row: OfflineOutboxRow } | null> {
+  const holders: { db: WgwOfflineDatabase; row: OfflineOutboxRow }[] = [];
   for (const db of [...outboxDatabases(username)].reverse()) {
     const row = await db.outbox.get(id);
-    if (row) return { db, row };
+    if (row) holders.push({ db, row });
   }
-  return null;
+  return preferredHolder(username, holders) ?? null;
 }
 
 /** Append a mutation to the account outbox. `createdAt`/`retries` are managed here. */
@@ -51,8 +67,19 @@ export async function listOutboxMutations(username: string): Promise<OfflineOutb
   const lists = await Promise.all(
     outboxDatabases(username).map((db) => db.outbox.orderBy("createdAt").toArray()),
   );
-  // A raise from `off` leaves a row in both databases for a while: list it once, memory's copy.
-  const byId = new Map(lists.flat().map((row) => [row.id, row]));
+  // A raise from `off` leaves a row in both databases for a while: list it once, the copy in the
+  // database its app writes to now.
+  const dbs = outboxDatabases(username);
+  const holders = new Map<string, { db: WgwOfflineDatabase; row: OfflineOutboxRow }[]>();
+  lists.forEach((rows, index) => {
+    for (const row of rows) {
+      const list = holders.get(row.id) ?? [];
+      list.unshift({ db: dbs[index]!, row });
+      holders.set(row.id, list);
+    }
+  });
+  const byId = new Map<string, OfflineOutboxRow>();
+  for (const [id, list] of holders) byId.set(id, preferredHolder(username, list)!.row);
   return [...byId.values()].sort((a, b) => a.createdAt - b.createdAt);
 }
 
