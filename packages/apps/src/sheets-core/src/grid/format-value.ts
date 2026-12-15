@@ -97,8 +97,8 @@ export function formatValue(value: Value, col: FormatColumn): string {
     ).format(date);
   }
   if (col.type === "boolean") {
-    if (value === true) return "ja";
-    if (value === false) return "nee";
+    if (value === true) return "true";
+    if (value === false) return "false";
     return String(value);
   }
   return String(value);

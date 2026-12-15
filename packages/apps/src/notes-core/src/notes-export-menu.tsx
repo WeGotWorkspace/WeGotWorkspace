@@ -1,6 +1,7 @@
-import { FileCode, Printer, SquareArrowOutUpRight } from "lucide-react";
+import { FileCode, SquareArrowOutUpRight } from "lucide-react";
 import { IconButton } from "@/button/src/button";
 import { DropdownMenu, type DropdownMenuEntry } from "@/menu-dropdown/src/dropdown-menu";
+import { printMenuItem } from "@/lib/share-menu/share-menu-items";
 import { useAppToast } from "@/hooks/use-app-toast";
 import { defaultNotesLabels } from "@/notes-core/src/notes-labels";
 import { downloadNoteAsMarkdown } from "@/notes-core/src/notes-markdown-export";
@@ -47,12 +48,10 @@ export function NotesExportMenu({
       onClick: downloadMarkdown,
     },
     { type: "separator", id: "group-1" },
-    {
-      id: "print",
+    printMenuItem({
       label: defaultNotesLabels.toolbarPrint,
-      icon: <Printer className="size-4" />,
       onClick: () => printTextEditorSheet(editor, printOptions),
-    },
+    }),
   ];
   return (
     <DropdownMenu

@@ -1,6 +1,8 @@
 import type * as Y from "yjs";
 import type { ColumnType } from "../ycsv/types";
+import { readMergeIds, resolveMerges, type MergeRange } from "./merges";
 import { resolveOrder } from "./order";
+import { normalizeTabColor } from "./tab-color";
 import { bookOf, partsOf, sheetIds, sheetOrderOf, sheetsOf, type SheetParts } from "./workbook";
 
 /**
@@ -13,6 +15,7 @@ export type CellStyle = {
   underline?: boolean;
   strikethrough?: boolean;
   align?: "left" | "center" | "right";
+  wrap?: boolean;
   fill?: string;
   color?: string;
   border?: boolean;
@@ -31,6 +34,10 @@ export type ColumnValidation = {
   range?: { min?: number; max?: number; integer?: boolean };
   list?: string | string[];
   pattern?: string;
+  /** With `list`: a value off the list is only warned about (YCSV §3.3.2 `list_warn`). */
+  list_warn?: boolean;
+  /** With `list`: `false` hides the dropdown arrow on the active cell (`list_arrow`). */
+  list_arrow?: boolean;
 };
 
 export type SheetColumn = {
@@ -53,6 +60,8 @@ export type SheetColumn = {
   styleFormulas?: StyleFormulas;
   validate?: ColumnValidation;
   width?: number;
+  /** Spec §3.3 `hidden`: drawn at zero width; still counts in formulas and downloads. */
+  hidden?: boolean;
 };
 
 const INTL_STYLES = new Set(["full", "long", "medium", "short"]);
@@ -72,6 +81,7 @@ function readStyle(v: unknown): CellStyle | undefined {
   if (s.underline === true) out.underline = true;
   if (s.strikethrough === true) out.strikethrough = true;
   if (align) out.align = align;
+  if (s.wrap === true) out.wrap = true;
   if (typeof s.fill === "string" && HEX.test(s.fill)) out.fill = s.fill;
   if (typeof s.color === "string" && HEX.test(s.color)) out.color = s.color;
   if (s.border === true) out.border = true;
@@ -95,6 +105,7 @@ export function readColumn(colId: string, map: Y.Map<unknown> | undefined): Shee
   const name = map?.get("name");
   const type = map?.get("type");
   const width = map?.get("width");
+  const hidden = map?.get("hidden");
   return {
     colId,
     ref: String(map?.get("ref") ?? ""),
@@ -116,6 +127,7 @@ export function readColumn(colId: string, map: Y.Map<unknown> | undefined): Shee
       record.validate && typeof record.validate === "object"
         ? (record.validate as ColumnValidation)
         : undefined,
+    hidden: typeof hidden === "boolean" ? hidden : record.hidden === true,
     width:
       typeof width === "number"
         ? width
@@ -143,11 +155,18 @@ export class SheetView {
     refs: string[];
     index: Map<string, number>;
   } | null = null;
+  private mergeList: MergeRange[] = [];
+  private mergesFresh = false;
   private readonly onRows = () => {
     this.rows = null;
+    this.mergesFresh = false;
   };
   private readonly onCols = () => {
     this.cols = null;
+    this.mergesFresh = false;
+  };
+  private readonly onMeta = () => {
+    this.mergesFresh = false;
   };
 
   constructor(
@@ -162,6 +181,7 @@ export class SheetView {
     this.parts.rowData.observe(this.onRows);
     this.parts.colOrder.observe(this.onCols);
     this.parts.colData.observeDeep(this.onCols);
+    this.parts.meta.observe(this.onMeta);
   }
 
   destroy(): void {
@@ -169,6 +189,7 @@ export class SheetView {
     this.parts.rowData.unobserve(this.onRows);
     this.parts.colOrder.unobserve(this.onCols);
     this.parts.colData.unobserveDeep(this.onCols);
+    this.parts.meta.unobserve(this.onMeta);
   }
 
   private inTransaction(): boolean {
@@ -199,9 +220,17 @@ export class SheetView {
   get ref(): string {
     return String(this.parts.map.get("ref") ?? "");
   }
+  /** Sheet `hidden` (spec §3.2): left out of the sheet list; data and formulas still work. */
+  get hidden(): boolean {
+    return this.parts.meta.get("hidden") === true;
+  }
   get name(): string {
     const name = this.parts.map.get("name");
     return typeof name === "string" ? name : this.ref;
+  }
+  /** Tab colour (YCSV §3.2 `tab_color`), `#rrggbb` or undefined. */
+  get tabColor(): string | undefined {
+    return normalizeTabColor(this.parts.meta.get("tab_color"));
   }
   get rowIds(): string[] {
     return this.rowState().ids;
@@ -220,6 +249,15 @@ export class SheetView {
   }
   get colIndex(): Map<string, number> {
     return this.colState().index;
+  }
+  /** Merged ranges by position; the same array until a merge, row or column changes. */
+  get merges(): MergeRange[] {
+    if (this.mergesFresh && !this.inTransaction()) return this.mergeList;
+    const ids = readMergeIds(this.parts.meta);
+    const next = ids.length ? resolveMerges(ids, this.rowIndex, this.colIndex) : [];
+    if (JSON.stringify(next) !== JSON.stringify(this.mergeList)) this.mergeList = next;
+    this.mergesFresh = !this.inTransaction();
+    return this.mergeList;
   }
   get meta(): Y.Map<unknown> {
     return this.parts.meta;

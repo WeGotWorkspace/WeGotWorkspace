@@ -41,7 +41,6 @@ function storyRoom(): MeetCallStageRoomProps {
   const controller = createMeetStoryController(createRef<HTMLVideoElement | null>(), {
     inCall: true,
     status: "in-call",
-    elapsedLabel: "2:18",
     micOn: true,
     videoOn: false,
   });

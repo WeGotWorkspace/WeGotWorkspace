@@ -40,7 +40,6 @@ import { sheetsLabels } from "@/sheets-core/src/sheets-labels";
 import { SheetsCollabWorkspace } from "@/sheets-core/src/sheets-collab-workspace";
 import type { EngineMode } from "@/sheets-core/src/engine/host";
 import { useSheetsImport } from "@/sheets-core/src/interop/use-sheets-import";
-import { SheetsImportReportFor } from "@/sheets-core/src/interop/sheets-import-report-dialog";
 import "@/sheets-core/src/sheets-workspace.css";
 
 const ROUTE = "/sheets" as const;
@@ -250,6 +249,7 @@ export function SheetsApp({ apiSource }: DocsAppProps = {}) {
                   ? undefined
                   : () => void navigate({ to: ROUTE, search: docsHomeReturnSearch(ROUTE) })
               }
+              importReportPath={filePath}
               comments={!isGuestSession}
               // Until the rights are in, as Docs: a view-only share must not get a composer.
               canComment={myRights?.mayComment === true}
@@ -265,7 +265,6 @@ export function SheetsApp({ apiSource }: DocsAppProps = {}) {
               }
             />
             {rename.dialog}
-            <SheetsImportReportFor apiPath={filePath} />
             <ShareDialog
               path={shareDialog.shareDialog.path}
               title={shareDialog.shareDialog.title}

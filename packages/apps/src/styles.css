@@ -85,8 +85,6 @@
  */
 @utility frost-chrome {
   background: var(--frost-background);
-  -webkit-backdrop-filter: var(--frost-blur);
-  backdrop-filter: var(--frost-blur);
   border: 0;
   border-radius: var(--floating-toolbar-radius);
   box-shadow: var(--frost-shadow);
@@ -112,7 +110,6 @@
   @apply flex items-center gap-2;
   background: var(--button-outline-hover-background);
   padding: 0.375rem 0.5rem;
-  backdrop-filter: blur(8px);
 }
 
 /*
@@ -124,7 +121,6 @@
   border: 0;
   background: transparent;
   box-shadow: none;
-  backdrop-filter: none;
   width: max-content;
   max-width: calc(100% - 2rem);
 }
@@ -266,8 +262,6 @@
   );
   /* Room a scroller leaves at its end so the last row clears the dock. */
   --floating-dock-clearance: calc(var(--floating-dock-height) + var(--floating-dock-bottom) + 1rem);
-  /* Frosted chrome blur (format pill, account card). Fill and shadow are Tier 3. */
-  --frost-blur: blur(16px) saturate(1.4);
   color-scheme: light;
   /*
    * Tier 2 — four surface/foreground pairs. Components and product sheets mix
@@ -406,9 +400,12 @@
   --scheme-selection-edge: 30%;
   /* Selection marks (task checks, multi-select bars): the same colour, stronger. */
   --scheme-selection-mark-edge: 80%;
-  /* Frosted chrome: ink tint over a translucent paper fill. */
+  /*
+   * Floating chrome: ink tint over a nearly solid paper fill. No backdrop blur: on phones
+   * it cost a render pass per surface per frame over video (#2640).
+   */
   --scheme-frost-ink: 0%;
-  --scheme-frost-paper: 86%;
+  --scheme-frost-paper: 95%;
   --scheme-frost-shadow:
     0 0 0 1px color-mix(in oklch, var(--scheme-ink) 5%, transparent),
     0 1px 2px rgb(16 24 40 / 0.04), 0 8px 24px -12px rgb(16 24 40 / 0.14);
@@ -462,8 +459,8 @@
   --scheme-selection-edge: 30%;
   --scheme-selection-mark-edge: 80%;
   --scheme-frost-ink: 7%;
-  /* Enough paper that menus stay readable over video and photos, not only on dark paper. */
-  --scheme-frost-paper: 72%;
+  /* Enough paper that menus stay readable over video and photos without a blur. */
+  --scheme-frost-paper: 92%;
   --scheme-frost-shadow:
     inset 0 1px 0 color-mix(in oklch, white 7%, transparent),
     inset 0 0 0 1px color-mix(in oklch, white 2%, transparent), 0 1px 2px rgb(0 0 0 / 0.25),

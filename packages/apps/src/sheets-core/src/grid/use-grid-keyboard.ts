@@ -21,9 +21,13 @@ import {
   type Dir,
   type Selection,
 } from "./selection";
+import { homeEndTarget, pageTarget } from "./selection-visible";
 import { cellPlace, presenceSpeech } from "./a11y";
 import { EditState, isMac, modKey } from "./grid-shared";
+import { linkKey } from "./links";
 import type { GridCore } from "./use-grid-core";
+import { readSnap } from "./snapshot";
+import { checkKey, isCheckCell, isCheckRaw } from "./checkbox-pointer";
 import type { GridEditing } from "./use-grid-editing";
 import type { GridEdits } from "./use-grid-edits";
 import type { GridMenu } from "./use-grid-menu";
@@ -45,10 +49,9 @@ export function useGridKeyboardPart2(
     bounds,
     clearRanges,
     clipRef,
-    colCount,
     colLeftInView,
-    columns,
     defs,
+    ruleAt,
     deleteSelectedCols,
     deleteSelectedRows,
     fillCopy,
@@ -63,8 +66,7 @@ export function useGridKeyboardPart2(
     pageRows,
     pasteFromMenu,
     peers,
-    rowCount,
-    rowH,
+    geo,
     rowTopInView,
     say,
     scrollerRef,
@@ -96,7 +98,7 @@ export function useGridKeyboardPart2(
       e.preventDefault();
       if (e.altKey && dir === "down" && !mod && !e.shiftKey) {
         // ⌥↓ opens the cell's allowed values, as the dropdown does.
-        if (listValues(columns[s.active.c]?.validate?.list, defs))
+        if (listValues(ruleAt(s.active.r, s.active.c)?.list, defs))
           startEdit("edit", undefined, "cell", true);
         return;
       }
@@ -166,16 +168,12 @@ export function useGridKeyboardPart2(
       }
     } else if (e.key === "Home" || e.key === "End") {
       e.preventDefault();
-      const target = mod
-        ? e.key === "Home"
-          ? { r: 0, c: 0 }
-          : { r: rowCount - 1, c: colCount - 1 }
-        : { r: s.active.r, c: e.key === "Home" ? 0 : colCount - 1 };
+      const target = homeEndTarget(e.key, mod, s.active, bounds);
       select(e.shiftKey ? extendTo(s, target) : single(target), target);
     } else if (e.key === "PageDown" || e.key === "PageUp") {
       e.preventDefault();
       const delta = e.key === "PageDown" ? pageRows : -pageRows;
-      const target = { r: Math.max(0, Math.min(rowCount - 1, s.active.r + delta)), c: s.active.c };
+      const target = pageTarget(s.active, delta, bounds);
       select(e.shiftKey ? extendTo(s, target) : single(target), target);
     } else if (mod && k === "a") {
       e.preventDefault();
@@ -228,7 +226,7 @@ export function useGridKeyboardPart2(
       e.preventDefault();
       const rect = scrollerRef.current?.getBoundingClientRect();
       const x = (rect?.left ?? 0) + colLeftInView(s.active.c) + 8;
-      const y = (rect?.top ?? 0) + rowTopInView(s.active.r) + rowH;
+      const y = (rect?.top ?? 0) + rowTopInView(s.active.r) + geo.height(s.active.r);
       const range = lastRange(s);
       openMenuAt(
         x,
@@ -250,13 +248,16 @@ export function useGridKeyboardPart3(
     acPicked,
     acceptSuggestion,
     blockedWrite,
+    book,
     bounds,
     cancel,
     caretSync,
+    cellMeta,
     columns,
     commit,
     composing,
     defs,
+    ruleAt,
     editRef,
     focusGrid,
     navKey,
@@ -267,13 +268,25 @@ export function useGridKeyboardPart3(
     scrollIntoView,
     selRef,
     select,
+    sheetId,
     setAcDismissed,
     setAcIndex,
     setAcPicked,
     setEdit,
     startEdit,
     suggestions,
+    toggleChecks,
   } = g;
+  /** Space ticks the active yes/no cell (and the selection it is part of). */
+  const spaceChecks = (e: KeyboardEvent<HTMLElement>) => {
+    const at = selRef.current.active;
+    if (editRef.current) return false;
+    const snap = readSnap(book, sheetId);
+    if (!isCheckCell(columns, cellMeta, snap.rowIds[at.r], at.c)) return false;
+    // Space only ticks a cell drawn as a checkbox (or a formula, which it must not overwrite).
+    const raw = snap.raw(at.r, at.c);
+    return checkKey(e, isCheckRaw(raw) || raw.startsWith("="), () => toggleChecks(at));
+  };
   const editKey = (e: KeyboardEvent<HTMLInputElement>, cur: EditState) => {
     if (
       e.key === "ArrowDown" &&
@@ -281,7 +294,7 @@ export function useGridKeyboardPart3(
       !e.shiftKey &&
       !modKey(e) &&
       !cur.draft.startsWith("=") &&
-      listValues(columns[cur.c]?.validate?.list, defs)
+      listValues(ruleAt(cur.r, cur.c)?.list, defs)
     ) {
       e.preventDefault();
       setAcDismissed(null);
@@ -358,7 +371,7 @@ export function useGridKeyboardPart3(
     if (e.nativeEvent.isComposing) return;
     const cur = editRef.current;
     if (cur) editKey(e, cur);
-    else if (source === "cell") navKey(e);
+    else if (source === "cell" && !spaceChecks(e)) navKey(e);
     else if (e.key === "Escape" || e.key === "F6") {
       e.preventDefault();
       focusGrid();
@@ -370,7 +383,10 @@ export function useGridKeyboardPart3(
   /** Cell focus model: keys on the focused gridcell go through the same navigation map. */
   const onCellKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.nativeEvent.isComposing || e.key === "Dead" || e.key === "Process") return;
-    navKey(e as unknown as KeyboardEvent<HTMLInputElement>);
+    if (spaceChecks(e)) return;
+    const { r, c } = selRef.current.active;
+    if (!modKey(e) || !linkKey(e, g.fileFormAt(r, c), startEdit))
+      navKey(e as unknown as KeyboardEvent<HTMLInputElement>);
   };
   /**
    * Cell focus model: text arrived in the focused cell (typing, IME, dead key, dictation).

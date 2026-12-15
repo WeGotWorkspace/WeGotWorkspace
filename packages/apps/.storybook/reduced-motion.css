@@ -1,0 +1,28 @@
+/*
+ * Storybook-only. Radix menus and dialogs wait for animationend before they
+ * unmount. In Storybook Vitest an exit animation can leave the layer mounted
+ * and aria-hide the rest of the page, so the next play step cannot find the
+ * trigger. `animation: none` makes Presence skip that wait.
+ *
+ * Do NOT apply universally — that kills interactive Storybook transitions
+ * (e.g. installer engine-panel). Scope to:
+ * - `html[data-storybook-reduced-motion]` — set by preview.ts for Storybook Vitest
+ * - `@media (prefers-reduced-motion: reduce)` — honors the OS preference
+ */
+html[data-storybook-reduced-motion] *,
+html[data-storybook-reduced-motion] *::before,
+html[data-storybook-reduced-motion] *::after {
+  animation: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}

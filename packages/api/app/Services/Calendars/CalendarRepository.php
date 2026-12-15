@@ -14,6 +14,7 @@ use App\Models\CalendarSubscription;
 use App\Models\Principal;
 use App\Services\Admin\AdminConstants;
 use App\Services\Drive\DriveGroupResolver;
+use App\Services\Guest\ExternalUserGate;
 use App\Services\Notify\CollectionSharedNotify;
 use App\Services\Notify\NotificationProjects;
 use Illuminate\Database\Eloquent\Builder;
@@ -44,6 +45,7 @@ final class CalendarRepository
         private readonly CalendarCollectionAccess $collectionAccess,
         private readonly WgwCalendarBackendFactory $backends,
         private readonly CalDavCollections $collections,
+        private readonly ExternalUserGate $external,
         private readonly EventDispatch $eventDispatch = new EventDispatch([]),
     ) {}
 
@@ -95,6 +97,8 @@ final class CalendarRepository
         if ($groupSlug === '') {
             $groupSlug = null;
         }
+        // An invited guest has no collections of their own (Epic #2840).
+        $this->external->assertMayCreatePersonal($username, $groupSlug);
 
         if ($groupSlug !== null) {
             if (! in_array($groupSlug, $this->groups->allowedGroupSlugs($username), true)) {
@@ -306,7 +310,7 @@ final class CalendarRepository
             throw new ApiHttpException(404, 'Calendar not found.', 'not_found');
         }
         [$instance, $groupSlug] = $resolved;
-        if (! $this->shareInvites->canShare($instance, $groupSlug)) {
+        if (! $this->shareInvites->canShareAs($username, $instance, $groupSlug)) {
             throw new ApiHttpException(403, 'Only calendar administrators can publish a feed.', 'forbidden');
         }
 
@@ -333,7 +337,7 @@ final class CalendarRepository
         if ($ownedCalendarIds === []) {
             return $isGroupMember;
         }
-        if ($isGroupMember) {
+        if ($isGroupMember || $this->collectionAccess->collaboratorWritesAny($username, $ownedCalendarIds)) {
             return true;
         }
 
@@ -444,7 +448,7 @@ final class CalendarRepository
         ?string $currentGroupSlug,
         mixed $requested,
     ): void {
-        $this->assertOwnerTransferAllowed($instance, $currentGroupSlug);
+        $this->assertOwnerTransferAllowed($username, $instance, $currentGroupSlug);
         $newGroupSlug = $this->collections->normalizePatchGroupSlug($requested);
         if ($newGroupSlug === $currentGroupSlug) {
             return;
@@ -460,12 +464,12 @@ final class CalendarRepository
         $instance->save();
     }
 
-    private function assertOwnerTransferAllowed(CalendarInstance $instance, ?string $currentGroupSlug): void
+    private function assertOwnerTransferAllowed(string $username, CalendarInstance $instance, ?string $currentGroupSlug): void
     {
         if ($this->shareInvites->isSharee($instance)) {
             throw new ApiHttpException(403, 'Sharees cannot change calendar owner.', 'forbidden');
         }
-        if (! $this->shareInvites->canShare($instance, $currentGroupSlug)) {
+        if (! $this->shareInvites->canShareAs($username, $instance, $currentGroupSlug)) {
             throw new ApiHttpException(403, 'Only calendar administrators can change owner.', 'forbidden');
         }
         $this->subscriptionIdsByPrincipal = [];
@@ -578,7 +582,7 @@ final class CalendarRepository
         $isGroup = $groupSlug !== null;
         $isProvisionedGroup = $this->isProvisionedGroupCalendar($instance, $groupSlug);
         $subscriptionId = $this->subscriptionIdForInstance($instance);
-        $mayShare = $this->shareInvites->canShare($instance, $groupSlug);
+        $mayShare = $this->shareInvites->canShareAs($username, $instance, $groupSlug);
         $groupMayDelete = $this->collectionAccess->mayDeleteGroupOwned($username, $instance);
         $rights = match ((int) ($instance->access ?? SharingPlugin::ACCESS_SHAREDOWNER)) {
             SharingPlugin::ACCESS_READ => ['mayRead' => true, 'mayWrite' => false, 'mayShare' => false, 'mayDelete' => true],
@@ -613,7 +617,7 @@ final class CalendarRepository
             'publicFeed' => $rights['mayWrite'] ? $this->feedModeForInstance($instance) : null,
             'scope' => $isGroup ? 'group' : 'personal',
             'groupSlug' => $isGroup ? $groupSlug : null,
-            'shareWith' => $this->shareInvites->shareWithForOwner($instance, $groupSlug),
+            'shareWith' => $this->shareInvites->shareWithFor($username, $instance, $groupSlug),
             ...$this->collectionAccess->projectFields($instance, $rights),
         ];
     }

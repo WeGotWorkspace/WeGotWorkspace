@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { lazy, Suspense, useMemo, useState, type ReactNode } from "react";
 import {
   CircleAlert,
   Clock,
@@ -9,16 +9,10 @@ import {
   Trash2,
 } from "lucide-react";
 import { IconButton } from "@/button/src/icon-button";
-import { TextEditorSheet } from "@/text-editor-core/src/text-editor-sheet";
-import { useTextEditor } from "@/text-editor-core/src/use-text-editor";
 import { UserAvatar } from "@/user-avatar/src/user-avatar";
 import { type UserAvatarPresence } from "@/lib/models/user-presence";
 import { ChatLinkPreview } from "@/chat-ui/src/chat-link-preview";
-import { createChatLinkPreviewInline } from "@/chat-ui/src/chat-link-preview-inline";
-import { createChatFileLinkInline } from "@/chat-ui/src/chat-file-link-inline";
-import { chatPreviewLinkMarkdown } from "@/chat-ui/src/chat-link-preview-url";
 import { useChatLinkPreviewSources } from "@/chat-ui/src/use-chat-link-preview-sources";
-import { ChatInlineLinkTooltip } from "@/chat-ui/src/chat-inline-link-tooltip";
 import { ChatMessageImages } from "@/chat-ui/src/chat-message-images";
 import { ChatFileCard } from "@/chat-ui/src/chat-file-card";
 import { ChatReactionBar } from "@/chat-ui/src/chat-reaction-bar";
@@ -29,12 +23,23 @@ import {
   omitChatNestedThreadActions,
 } from "@/chat-ui/src/chat-thread-actions";
 import { chatThreadReplyCountLabel } from "@/chat-ui/src/chat-thread-reply-count";
+import { ChatInlineLinkTooltip } from "@/chat-ui/src/chat-inline-link-tooltip";
+import { chatLinkDecorator } from "@/chat-ui/src/chat-link-decorator";
+import { chatPreviewLinkMarkdown } from "@/chat-ui/src/chat-link-preview-url";
 import {
   escapeMarkdownHtml,
   highlightChatMentionsMarkdown,
 } from "@/chat-ui/src/chat-mention-utils";
+import {
+  markdownLinksWithBreaks,
+  parseMarkdownDocument,
+} from "@/markdown-view/src/markdown-view-model";
+import { MarkdownViewSheet } from "@/markdown-view/src/markdown-view";
 import { formatChatTime, formatChatTimeShort } from "@/chat-ui/src/chat-message-group";
 import type {
+  ChatFileRef,
+  ChatLinkPreview as ChatLinkPreviewModel,
+  ChatMention,
   ChatMessage as ChatMessageModel,
   ChatMessageSyncState,
 } from "@/lib/models/chat-types";
@@ -79,7 +84,45 @@ export type ChatMessageProps = {
   className?: string;
 };
 
-/** A message body as Chat, Meet and thread comments render it: markdown, links open, mentions highlighted. */
+// Only bodies the light renderer leaves out (tables, images, task lists, raw HTML) load the
+// editor (#2787): it draws them with the chat's inline links, as every body was drawn before.
+const ChatMarkdownEditorBody = lazy(async () => {
+  const [
+    { default: ReadOnlyMarkdown },
+    { createChatLinkPreviewInline },
+    { createChatFileLinkInline },
+  ] = await Promise.all([
+    import("@/text-editor-core/src/text-editor-read-only-markdown"),
+    import("@/chat-ui/src/chat-link-preview-inline"),
+    import("@/chat-ui/src/chat-file-link-inline"),
+  ]);
+  function ChatMarkdownEditorBody({
+    markdown,
+    previews,
+    files,
+  }: {
+    markdown: string;
+    previews: readonly ChatLinkPreviewModel[];
+    files: readonly ChatFileRef[];
+  }) {
+    const inline = useMemo(
+      () => [createChatLinkPreviewInline(previews), createChatFileLinkInline(files)],
+      [previews, files],
+    );
+    return (
+      <ChatInlineLinkTooltip>
+        <ReadOnlyMarkdown markdown={markdown} extraExtensions={inline} />
+      </ChatInlineLinkTooltip>
+    );
+  }
+  return { default: ChatMarkdownEditorBody };
+});
+
+/**
+ * A message body as Chat, Meet and thread comments render it: markdown, links open, mentions
+ * highlighted, previewed links with their site icon and title, file links with the file's
+ * name. Drawn without an editor; a body with something only the editor draws gets one.
+ */
 export function ChatMarkdownBody({
   content,
   mentions,
@@ -88,31 +131,55 @@ export function ChatMarkdownBody({
   htmlAsText = false,
 }: {
   content: string;
-  mentions: ChatMessageModel["mentions"];
-  previews: Readonly<ChatMessageModel["previews"]>;
-  files: Readonly<NonNullable<ChatMessageModel["files"]>>;
+  mentions: readonly ChatMention[];
+  previews: readonly ChatLinkPreviewModel[];
+  files: readonly ChatFileRef[];
   htmlAsText?: boolean;
 }) {
-  // The editor takes its extensions at mount; the caller remounts on new previews.
-  const inline = useMemo(
-    () => [createChatLinkPreviewInline(previews), createChatFileLinkInline(files)],
-    [previews, files],
+  const markdown = useMemo(
+    () =>
+      chatPreviewLinkMarkdown(
+        highlightChatMentionsMarkdown(htmlAsText ? escapeMarkdownHtml(content) : content, mentions),
+        previews,
+      ),
+    [content, mentions, previews, htmlAsText],
   );
-  const editor = useTextEditor({
-    content: chatPreviewLinkMarkdown(
-      highlightChatMentionsMarkdown(htmlAsText ? escapeMarkdownHtml(content) : content, mentions),
-      previews,
-    ),
-    format: "markdown",
-    editable: false,
-    extraExtensions: inline,
-    // A URL in a message is a link, and a rendered link opens (new tab).
-    links: { linkify: true, openOnClick: true },
-  });
+  const blocks = useMemo(() => parseMarkdownDocument(markdown), [markdown]);
+  const decorateLink = useMemo(() => chatLinkDecorator(previews, files), [previews, files]);
+  const needsEditor =
+    blocks === null ||
+    [...markdownLinksWithBreaks(blocks)].some((href) => decorateLink(href) !== null);
+
+  if (needsEditor) {
+    return (
+      <Suspense fallback={<ChatMarkdownPlain markdown={content} />}>
+        <ChatMarkdownEditorBody
+          // The editor takes its content and inline links at mount: new ones mount a fresh one.
+          key={`${markdown}\n${previews.map((p) => `${p.url} ${p.iconSrc ?? ""}`).join(" ")}\n${files.map((f) => `${f.nodeId} ${f.state}`).join(" ")}`}
+          markdown={markdown}
+          previews={previews}
+          files={files}
+        />
+      </Suspense>
+    );
+  }
   return (
     <ChatInlineLinkTooltip>
-      <TextEditorSheet editor={editor} variant="inline" slashMenu={false} />
+      <MarkdownViewSheet blocks={blocks} decorateLink={decorateLink} />
     </ChatInlineLinkTooltip>
+  );
+}
+
+/** While the editor loads: the text, in the body's own type. */
+function ChatMarkdownPlain({ markdown }: { markdown: string }) {
+  return (
+    <div className="text-editor-sheet text-editor-sheet--inline">
+      <div>
+        <div className="markdown-view text-editor-prose">
+          <p>{markdown}</p>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -253,11 +320,6 @@ export function ChatMessage({
             {message.body.trim() !== "" || attachments.length === 0 ? (
               <div className="chat-message__body">
                 <ChatMarkdownBody
-                  // The read-only editor takes its content at mount: a new body (an edit,
-                  // here or from someone else) mounts a fresh one.
-                  // New previews (or their icons, once read) remount it too: the inline
-                  // links are drawn at mount.
-                  key={`${message.body}\n${previews.map((preview) => `${preview.url} ${preview.iconSrc ?? ""}`).join(" ")}\n${files.map((file) => `${file.nodeId} ${file.state}`).join(" ")}`}
                   content={message.body}
                   mentions={message.mentions}
                   previews={previews}

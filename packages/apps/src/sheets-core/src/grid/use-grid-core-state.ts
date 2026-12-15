@@ -4,16 +4,32 @@ import * as Y from "yjs";
 import {
   CELL_STYLES,
   readCellStyles,
+  readHiddenRows,
   readFreeze,
   type CellStyleMap,
   type Freeze,
 } from "../model/ops";
+import { firstShownRow, mergeAt } from "../model/merges";
+import type { SheetColumn } from "../model/view";
+import { useCellMeta } from "./use-cell-meta";
 import { useSheetData } from "./use-sheet-data";
+import { useRowGeometry } from "./use-row-geometry";
 import { type YcsvClip } from "./clipboard";
 import { readSorted, type SortedBy } from "./grid-ops";
-import { clampSelection, single, type Cell, type Range, type Selection } from "./selection";
+import type { LastDown } from "./checkbox-pointer";
+import {
+  clampSelection,
+  mergeAnchor,
+  single,
+  type Cell,
+  type Range,
+  type Selection,
+} from "./selection";
 import { loadZoom, useCoarsePointer, useVisualViewport } from "./touch";
 import { DEFAULT_W, Drag, EditState, Hit, Props, User, VIEW_ONLY } from "./grid-shared";
+import { useGridFilter } from "../filter/use-grid-filter";
+
+export type ValidationTarget = { r1: number; r2: number; c1: number; c2: number };
 
 /** A collaborator's cursor and selection, from awareness. */
 export type Peer = {
@@ -49,6 +65,8 @@ export function useGridCorePart1(props: Props) {
     readOnly = false,
     onAction,
     onPasteHeader,
+    onOpenColumnSettings,
+    filterKey,
   } = props;
   const readOnlyRef = useRef(readOnly);
   readOnlyRef.current = readOnly;
@@ -84,7 +102,22 @@ export function useGridCorePart1(props: Props) {
   const gridId = useId().replaceAll(":", "");
   const rowCount = rows.length;
   const colCount = columns.length;
-  const bounds = useMemo(() => ({ rows: rowCount, cols: colCount }), [rowCount, colCount]);
+  // The view hands out the same array until a merge, row or column changes.
+  const merges = view.merges;
+  // Hidden rows (sheet meta, by row id) have no height. Without any, positions are r * rowH.
+  // `manualHiddenRows` are the ones a person hid (the chip shows them again); `hiddenRows` adds
+  // what the person's filter (#2654) hides, which only the filter shows again.
+  const hiddenKey = readHiddenRows(sheet).sort().join(",");
+  const manualHiddenRows = useMemo(() => {
+    const ids = new Set(hiddenKey === "" ? [] : hiddenKey.split(","));
+    const out = new Set<number>();
+    if (ids.size > 0) rows.forEach((row, r) => ids.has(row.rowId) && out.add(r));
+    return out;
+  }, [hiddenKey, rows]);
+  const hiddenCols = useMemo(
+    () => new Set(columns.flatMap((col, c) => (col.hidden ? [c] : []))),
+    [columns],
+  );
   const [freezeRaw, setFreezeRaw] = useState<Freeze>(() => readFreeze(view.meta));
   useEffect(() => {
     const meta = view.meta;
@@ -113,7 +146,24 @@ export function useGridCorePart1(props: Props) {
   const frozen = Math.max(0, Math.min(freezeRaw.rows, rowCount));
   /** Frozen columns; at least one column keeps scrolling. */
   const frozenCols = Math.max(0, Math.min(freezeRaw.columns, colCount - 1));
+  const { filter, setFilter, filteredOut, filteredRef, filterKeep, filterText, hiddenRows } =
+    useGridFilter({
+      filterKey,
+      sheetId,
+      sheet,
+      columns,
+      rows,
+      values,
+      rowCount,
+      frozen,
+      manualHiddenRows,
+    });
+  const bounds = useMemo(
+    () => ({ rows: rowCount, cols: colCount, merges, hiddenRows, hiddenCols }),
+    [rowCount, colCount, merges, hiddenRows, hiddenCols],
+  );
   const [cellStyles, setCellStyleMap] = useState<CellStyleMap>(() => readCellStyles(sheet));
+  const cellMeta = useCellMeta(sheet, view);
   return {
     HEAD,
     HEADER_H,
@@ -123,7 +173,9 @@ export function useGridCorePart1(props: Props) {
     barSlotRef,
     book,
     bounds,
+    merges,
     cellFocus,
+    cellMeta,
     cellStyles,
     chromeInset,
     coarse,
@@ -134,9 +186,18 @@ export function useGridCorePart1(props: Props) {
     frozenCols,
     gridId,
     headRef,
+    filter,
+    filteredOut,
+    filteredRef,
+    filterKeep,
+    filterText,
+    hiddenRows,
+    manualHiddenRows,
+    setFilter,
     height,
     initialSel,
     onActionRef,
+    onOpenColumnSettings,
     onPasteHeaderRef,
     onSelectionChange,
     onStatusChange,
@@ -163,17 +224,37 @@ export function useGridCorePart1(props: Props) {
 
 export type GridCorePart1 = ReturnType<typeof useGridCorePart1>;
 
+/** Left edge of each column, then the right edge of the last. */
+function columnLefts(widths: number[]): number[] {
+  const out: number[] = [];
+  let x = 0;
+  for (const w of widths) {
+    out.push(x);
+    x += w;
+  }
+  out.push(x);
+  return out;
+}
+
+/** Pixel width of a column: hidden ones take none. */
+function columnPixels(col: SheetColumn, live: Record<string, number>, zoom: number): number {
+  if (col.hidden) return 0;
+  return Math.round((live[col.colId] ?? col.width ?? DEFAULT_W) * zoom);
+}
+
 export function useGridCorePart2(g: GridCorePart1) {
   const {
     bounds,
     coarse,
     columns,
     frozen,
+    hiddenRows,
     initialSel,
     onActionRef,
     readOnlyRef,
     setCellStyleMap,
     sheet,
+    values,
     view,
   } = g;
   useEffect(() => {
@@ -189,7 +270,6 @@ export function useGridCorePart2(g: GridCorePart1) {
   /** Grid zoom (pinch on touch). Per person and device, not in the document. */
   const [zoom, setZoom] = useState(() => (typeof window === "undefined" ? 1 : loadZoom()));
   const rowH = Math.round((coarse ? 40 : 36) * zoom);
-  const frozenH = frozen * rowH;
   const [selRaw, setSel] = useState<Selection>(() => initialSel ?? single({ r: 0, c: 0 }));
   const sel = useMemo(() => clampSelection(selRaw, bounds), [selRaw, bounds]);
   const selRef = useRef(sel);
@@ -209,9 +289,12 @@ export function useGridCorePart2(g: GridCorePart1) {
   const [liveWidths, setLiveWidths] = useState<Record<string, number>>({});
   const [fillPreview, setFillPreview] = useState<Range | null>(null);
   const [ants, setAnts] = useState<Range | null>(null);
-  const [menu, setMenu] = useState<{ x: number; y: number; kind: "cell" | "row" | "col" } | null>(
-    null,
-  );
+  const [menu, setMenu] = useState<{
+    x: number;
+    y: number;
+    kind: "cell" | "row" | "col";
+    col?: number;
+  } | null>(null);
   const [acIndex, setAcIndex] = useState(0);
   /** An item was chosen with the arrows (a passive list then takes Enter / Tab). */
   const [acPicked, setAcPicked] = useState(false);
@@ -245,6 +328,8 @@ export function useGridCorePart2(g: GridCorePart1) {
     return true;
   }
   const [widthDialog, setWidthDialog] = useState<{ cols: number[] } | null>(null);
+  /** Data validation for the selected range (an id-form address and the cells it covers). */
+  const [validationDialog, setValidationDialog] = useState<ValidationTarget | null>(null);
   /** Composition (IME / dead key) running in the focused cell (cell focus model). */
   const [composing, setComposing] = useState(false);
   const scrollerRef = useRef<HTMLDivElement | null>(null);
@@ -262,25 +347,30 @@ export function useGridCorePart2(g: GridCorePart1) {
   /** A double-tap opened the editor: swallow the browser's compat mouse events (they would select a word in it). */
   const suppressCompat = useRef(false);
   /** What the last pointerdown hit. With pointer capture, dblclick targets the scroller. */
-  const lastDown = useRef<{ kind: "handle" } | { kind: "resize"; col: number } | null>(null);
+  const lastDown = useRef<LastDown>(null);
   // ---- geometry ---------------------------------------------------------------
   const widths = useMemo(
-    () =>
-      columns.map((col) => Math.round((liveWidths[col.colId] ?? col.width ?? DEFAULT_W) * zoom)),
+    () => columns.map((col) => columnPixels(col, liveWidths, zoom)),
     [columns, liveWidths, zoom],
   );
-  const lefts = useMemo(() => {
-    const out: number[] = [];
-    let x = 0;
-    for (const w of widths) {
-      out.push(x);
-      x += w;
-    }
-    out.push(x);
-    return out;
-  }, [widths]);
+  const lefts = useMemo(() => columnLefts(widths), [widths]);
   const totalW = lefts[lefts.length - 1] ?? 0;
+  // Row heights: the default, a dragged height, or what wrapped text needs.
+  const { geo, setLiveRowHeights } = useRowGeometry({
+    view,
+    columns,
+    cellStyles: g.cellStyles,
+    values,
+    widths,
+    zoom,
+    rowH,
+    hiddenRows,
+    merges: g.bounds.merges,
+  });
+  const frozenH = geo.top(frozen);
   return {
+    geo,
+    setLiveRowHeights,
     acDismissed,
     acIndex,
     acPicked,
@@ -303,6 +393,7 @@ export function useGridCorePart2(g: GridCorePart1) {
     fillPreview,
     flash,
     frozenH,
+    hiddenRows,
     inputRef,
     lastDown,
     lastHandleRange,
@@ -336,6 +427,7 @@ export function useGridCorePart2(g: GridCorePart1) {
     setScroll,
     setSel,
     setWidthDialog,
+    setValidationDialog,
     setZoom,
     suppressCompat,
     toast,
@@ -343,6 +435,7 @@ export function useGridCorePart2(g: GridCorePart1) {
     valuesOnlyNext,
     vv,
     widthDialog,
+    validationDialog,
     widths,
     zoom,
   };
@@ -356,9 +449,9 @@ export function useGridCorePart3(g: GridCorePart1 & GridCorePart2) {
     frozen,
     frozenCols,
     frozenH,
+    geo,
     lefts,
     rowCount,
-    rowH,
     rowHeadW,
     scroll,
     scrollerRef,
@@ -381,8 +474,7 @@ export function useGridCorePart3(g: GridCorePart1 & GridCorePart2) {
   /** Left edge of column c in viewport coordinates (frozen columns do not scroll). */
   const colLeftInView = (c: number, left = liveLeft()) =>
     rowHeadW + (lefts[c] ?? 0) - (c < frozenCols ? 0 : left);
-  const rowTopInView = (r: number, top = liveTop()) =>
-    r < frozen ? HEAD + r * rowH : HEAD + frozenH + (r - frozen) * rowH - top;
+  const rowTopInView = (r: number, top = liveTop()) => HEAD + geo.top(r) - (r < frozen ? 0 : top);
   const hitTest = useCallback(
     (clientX: number, clientY: number): Hit | null => {
       const el = scrollerRef.current;
@@ -396,15 +488,17 @@ export function useGridCorePart3(g: GridCorePart1 & GridCorePart2) {
       const c = colAt(contentX);
       let r: number;
       if (vy < HEAD) r = -1;
-      else if (vy < HEAD + frozenH) r = Math.floor((vy - HEAD) / rowH);
-      else r = frozen + Math.floor((vy - HEAD - frozenH + el.scrollTop) / rowH);
+      else if (vy < HEAD + frozenH) r = geo.at(vy - HEAD);
+      else r = geo.at(vy - HEAD + el.scrollTop);
       r = Math.max(-1, Math.min(rowCount - 1, r));
       const inRowHead = vx < rowHeadW;
       const zone =
         r < 0 && inRowHead ? "corner" : r < 0 ? "colhead" : inRowHead ? "rowhead" : "cell";
-      return { zone, r: Math.max(0, r), c, x: contentX, y: vy };
+      // A merge is one cell: a point anywhere in it is its top-left cell.
+      const at = zone === "cell" ? mergeAnchor({ r: Math.max(0, r), c }, g.bounds.merges) : null;
+      return { zone, r: at ? at.r : Math.max(0, r), c: at ? at.c : c, x: contentX, y: vy };
     },
-    [HEAD, colAt, frozen, frozenH, frozenW, rowCount, rowH, rowHeadW, scrollerRef],
+    [HEAD, colAt, frozenH, frozenW, geo, rowCount, rowHeadW, scrollerRef, g.bounds.merges],
   );
   const scrollIntoView = useCallback(
     (cell: Cell) => {
@@ -418,16 +512,37 @@ export function useGridCorePart3(g: GridCorePart1 & GridCorePart2) {
         if (x - frozenW < el.scrollLeft) el.scrollLeft = x - frozenW;
         else if (x + w > el.scrollLeft + viewW) el.scrollLeft = x + w - viewW;
       }
-      if (cell.r >= frozen) {
-        const y = (cell.r - frozen) * rowH;
+      // A merge whose top row is hidden is drawn from its first shown row: reveal that one.
+      const m = geo.height(cell.r) === 0 ? mergeAt(g.bounds.merges, cell.r, cell.c) : undefined;
+      const row = m
+        ? Math.max(
+            cell.r,
+            firstShownRow(m, (i) => geo.height(i) === 0),
+          )
+        : cell.r;
+      if (row >= frozen) {
+        const y = geo.top(row) - frozenH;
+        const h = geo.height(row);
         const viewH = el.clientHeight - HEAD - frozenH;
         if (y < el.scrollTop) el.scrollTop = y;
-        else if (y + rowH > el.scrollTop + viewH) el.scrollTop = y + rowH - viewH;
+        else if (y + h > el.scrollTop + viewH) el.scrollTop = y + h - viewH;
       }
       // Render the new window in the same pass as the selection, not a frame later on the scroll event.
       readScroll.current();
     },
-    [HEAD, frozen, frozenCols, frozenH, frozenW, lefts, rowH, widths, rowHeadW, scrollerRef],
+    [
+      HEAD,
+      frozen,
+      frozenCols,
+      frozenH,
+      frozenW,
+      g.bounds.merges,
+      geo,
+      lefts,
+      widths,
+      rowHeadW,
+      scrollerRef,
+    ],
   );
   /**
    * Scroll position as React state. While nothing is positioned in viewport

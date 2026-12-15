@@ -156,6 +156,7 @@ export function buildMeshConnectivity(host: MeshConnectivityHost): MeshConnectiv
       if (entry) entry.relayFallbackTried = false;
     },
     relayWaitMs: host.relayWaitMs,
+    isConnected: (remoteId) => host.peerEntry(remoteId)?.pc.connectionState === "connected",
     schedule: host.schedule,
     cancel: host.cancel,
   });

@@ -1,0 +1,33 @@
+@import "../../../styles.css" reference;
+
+/*
+ * The matches in the cells: the matching text again, on an opaque ground, over the cell. Opaque,
+ * so a match looks the same on a plain, a filled or a selected cell; the amber and its ink come
+ * from the Docs comment highlight, a touch stronger for the current match. Ink on amber is
+ * above 7:1 in both themes.
+ */
+.sheets-find-marks {
+  @apply pointer-events-none absolute inset-0 z-10 overflow-hidden;
+  --find-match-bg: oklch(0.94 0.13 86);
+  --find-match-current-bg: oklch(0.86 0.17 78);
+  --find-match-ink: oklch(0.22 0.03 80);
+  --find-match-current-ring: oklch(0.62 0.16 65);
+}
+
+.sheets-find-mark {
+  @apply absolute overflow-hidden;
+  border-radius: 2px;
+  background: var(--find-match-bg);
+  color: var(--find-match-ink);
+}
+
+.sheets-find-mark.is-current {
+  background: var(--find-match-current-bg);
+  box-shadow: 0 0 0 1px var(--find-match-current-ring);
+}
+
+/* The copy of the cell's text, set where the cell's own text is. */
+.sheets-find-mark__text {
+  @apply absolute;
+  pointer-events: none;
+}

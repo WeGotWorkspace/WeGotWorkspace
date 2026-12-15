@@ -56,6 +56,8 @@ export type SheetGridHarnessProps = {
   awareness?: Awareness;
   user?: User;
   remoteWindowMs?: number;
+  /** View-only rights. */
+  readOnly?: boolean;
   /** Exposes the doc on `window.__sheetDoc` for play tests. */
   onDoc?: (doc: Y.Doc) => void;
 };
@@ -70,6 +72,7 @@ export function SheetGridHarness({
   awareness,
   user,
   remoteWindowMs,
+  readOnly,
   onDoc,
 }: SheetGridHarnessProps) {
   const { book, values, undo } = useSheetsBook(doc, engine);
@@ -91,6 +94,7 @@ export function SheetGridHarness({
           awareness={awareness}
           user={user}
           remoteWindowMs={remoteWindowMs}
+          readOnly={readOnly}
         />
       </div>
     </SheetsStoryScope>

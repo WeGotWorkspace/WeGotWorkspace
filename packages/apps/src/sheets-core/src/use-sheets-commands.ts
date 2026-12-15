@@ -2,6 +2,8 @@ import { useMemo } from "react";
 import type * as Y from "yjs";
 import { isWholeCols, lastRange, type Selection } from "@/sheets-core/src/grid/selection";
 import { markIsOn, styleWithFormatBarPatch } from "@/sheets-core/src/model/cond-format";
+import { cellColumn } from "@/sheets-core/src/model/cell-meta";
+import { readCellMeta } from "@/sheets-core/src/model/cell-meta-ops";
 import {
   addConditionalRule,
   deleteColumns,
@@ -25,6 +27,10 @@ export type CellAlign = NonNullable<CellStyle["align"]>;
 export type SheetsFormatState = {
   /** Column of the active cell. */
   column: SheetColumn | undefined;
+  /** The active cell's type: the column's, unless an import gave the cell its own (§3.7). */
+  cellType: ColumnType;
+  /** The original formula of the active cell when Sheets cannot run it (it holds a value). */
+  sourceFormula: string | undefined;
   /** Column style merged with the active cell's override. */
   style: CellStyle;
   /** Data rows under the header, and columns from the left, that stay while scrolling. */
@@ -48,7 +54,9 @@ export type SheetsCommands = {
   setDecimals: (digits: number | undefined) => void;
   /** Type-specific format of the selected columns: currency, date and time style. */
   setFormat: (patch: { currency?: string; dateStyle?: string; timeStyle?: string }) => void;
-  toggleStyle: (mark: "bold" | "italic" | "underline" | "strikethrough" | "border") => void;
+  toggleStyle: (
+    mark: "bold" | "italic" | "underline" | "strikethrough" | "border" | "wrap",
+  ) => void;
   /** Background (`fill`) or text colour as hex; undefined removes it. */
   setColor: (field: "fill" | "color", hex: string | undefined) => void;
   align: (align: CellAlign) => void;
@@ -93,13 +101,15 @@ export function useSheetsCommands(
   const state = useMemo<SheetsFormatState>(() => {
     const column = view.columns[activeC];
     const rowId = view.rowIds[activeR];
-    const override =
-      column && rowId
-        ? (readCellStyles(sheet)[`${rowId}:${column.colId}`] as CellStyle | undefined)
-        : undefined;
+    const key = column && rowId ? `${rowId}:${column.colId}` : "";
+    const override = key ? (readCellStyles(sheet)[key] as CellStyle | undefined) : undefined;
+    const own = key ? readCellMeta(sheet)[key] : undefined;
+    const seen = column ? cellColumn(column, own) : column;
     const freeze = readFreeze(view.meta);
     return {
       column,
+      cellType: seen?.type ?? "string",
+      sourceFormula: typeof own?.source_formula === "string" ? own.source_formula : undefined,
       style: { ...column?.style, ...override },
       frozenRows: freeze.rows,
       frozenColumns: freeze.columns,
@@ -177,7 +187,12 @@ export function useSheetsCommands(
         const formulas = state.column?.styleFormulas as Record<string, unknown> | undefined;
         const on =
           Boolean(state.style[mark]) || markIsOn(formulas?.[mark], state.column?.ref ?? "");
-        applyStyle({ [mark]: on ? undefined : true });
+        // Wrap off on a cell of a wrapped column is an explicit `false` override (§3.7).
+        const off =
+          mark === "wrap" && state.column?.style?.wrap && !isWholeCols(range, bounds)
+            ? false
+            : undefined;
+        applyStyle({ [mark]: on ? off : true });
       },
       align: (align) => applyStyle({ align: state.style.align === align ? undefined : align }),
       setAlign: (align) => applyStyle({ align }),

@@ -29,6 +29,10 @@ export const sheetsImportLabels = {
   lostTitle: "Not kept",
   changedTitle: "Changed",
   notesTitle: "Good to know",
+  notesBecameComments: (count: number) =>
+    count === 1
+      ? "1 note will show as a comment on its cell"
+      : `${count} notes will show as comments on their cells`,
   mismatchTitle: "Formulas with a different result",
   mismatchIntro:
     "These formulas give a different result in Sheets than the value the file was saved with. Check them before you rely on them.",

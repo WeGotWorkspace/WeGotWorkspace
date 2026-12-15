@@ -68,6 +68,12 @@ export type FramesLinkOutStats = {
   rateKbps: number | null;
 };
 
+/**
+ * What the owner of a stream reads of one link's sender: a `FramesLinkOut`,
+ * or a stand-in for the one the codec worker runs (#2807).
+ */
+export type FramesOutView = Pick<FramesLinkOut, "waitingForKey" | "stats" | "queued" | "keyWanted">;
+
 export class FramesLinkOut {
   private readonly options: FramesLinkOutOptions;
   private needKey = true;

@@ -111,3 +111,75 @@ describe("DropdownMenu submenu", () => {
     expect(onOpenChange).not.toHaveBeenCalled();
   });
 });
+
+describe("DropdownMenu search", () => {
+  function renderSearch(onChange = vi.fn(), value = "") {
+    const items: DropdownMenuEntry[] = [{ label: "Alpha", onClick: vi.fn() }];
+    render(
+      <DropdownMenu
+        trigger={<button type="button">More</button>}
+        items={items}
+        search={{ value, onChange, label: "Find a column", placeholder: "Search" }}
+      />,
+    );
+    fireEvent.keyDown(screen.getByRole("button", { name: "More" }), { key: "Enter" });
+    return onChange;
+  }
+
+  it("shows a search field above the rows", () => {
+    renderSearch();
+    expect(screen.getByRole("searchbox", { name: "Find a column" })).toBeTruthy();
+    expect(row(/Alpha/)).toBeTruthy();
+  });
+
+  it("reports what is typed in the field", () => {
+    const onChange = renderSearch();
+    fireEvent.change(screen.getByRole("searchbox", { name: "Find a column" }), {
+      target: { value: "ab" },
+    });
+    expect(onChange).toHaveBeenCalledWith("ab");
+  });
+
+  it("sends a letter typed on a row to the field", () => {
+    const onChange = renderSearch(vi.fn(), "a");
+    fireEvent.keyDown(row(/Alpha/), { key: "b" });
+    expect(onChange).toHaveBeenCalledWith("ab");
+  });
+
+  it("leaves space, shortcuts and Escape to the menu", () => {
+    const onChange = renderSearch();
+    const menu = screen.getByRole("menu");
+    fireEvent.keyDown(menu, { key: " " });
+    fireEvent.keyDown(menu, { key: "c", ctrlKey: true });
+    fireEvent.keyDown(screen.getByRole("searchbox", { name: "Find a column" }), { key: "Escape" });
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("moves from the field to the first row with ArrowDown", () => {
+    renderSearch();
+    const field = screen.getByRole("searchbox", { name: "Find a column" });
+    fireEvent.keyDown(field, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(row(/Alpha/));
+  });
+
+  it("does not render a field without search", () => {
+    renderMenu();
+    expect(screen.queryByRole("searchbox")).toBeNull();
+  });
+});
+
+describe("DropdownMenu rows", () => {
+  it("shows a heading and keeps the menu open on a keepOpen row", () => {
+    const onClick = vi.fn();
+    const items: DropdownMenuEntry[] = [
+      { type: "heading", label: "Columns" },
+      { label: "Toggle", keepOpen: true, onClick },
+    ];
+    render(<DropdownMenu trigger={<button type="button">More</button>} items={items} />);
+    fireEvent.keyDown(screen.getByRole("button", { name: "More" }), { key: "Enter" });
+    expect(screen.getByText("Columns")).toBeTruthy();
+    fireEvent.click(row(/Toggle/));
+    expect(onClick).toHaveBeenCalledTimes(1);
+    expect(row(/Toggle/)).toBeTruthy();
+  });
+});

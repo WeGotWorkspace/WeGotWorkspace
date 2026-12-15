@@ -83,7 +83,6 @@ export function useMeetController({
     screenOn: room.screenOn,
     screenPreviewStream: callSession.screenPreviewStream,
     startedAt: room.startedAt,
-    elapsedLabel: room.elapsedLabel,
     peers: room.peers,
     knockers: room.knockers,
     waitingForAdmission: room.waitingForAdmission,

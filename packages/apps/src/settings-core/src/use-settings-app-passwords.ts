@@ -29,10 +29,7 @@ import {
 } from "@/settings-core/src/settings-app-passwords-labels";
 import { twoFactorSettingsLabels } from "@/settings-core/src/settings-two-factor-labels";
 import { twoFactorFailure } from "@/settings-core/src/settings-two-factor-model";
-import {
-  loadServerSettings,
-  type ServerSettingsPhase,
-} from "@/settings-core/src/settings-server-load";
+import { loadServerSettings, type ServerSettingsPhase } from "@/lib/server-settings-load";
 
 /** Live REST with an API; an in-memory list otherwise. */
 export function defaultAppPasswordOperations(): AppPasswordOperations {

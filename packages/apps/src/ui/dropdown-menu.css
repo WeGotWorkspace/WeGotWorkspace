@@ -29,7 +29,7 @@
 
 /*
  * Menus are frosted floating chrome, like the selection bar, the search dock and
- * toasts: frost fill and blur, floating radius, no border, frost shadow. The
+ * toasts: frost fill, floating radius, no border, frost shadow. The
  * portal bridge hands over the trigger's paper as `--workspace-surface`, and
  * `workspace-derive.css` recomputes the frost from it here.
  */

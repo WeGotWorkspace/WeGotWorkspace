@@ -31,7 +31,6 @@ function createRoomStub(): MeetRoomState {
     setRoomCode: vi.fn(),
     setSelfId: vi.fn(),
     setStartedAt: vi.fn(),
-    setElapsedSeconds: vi.fn(),
     resetIdleMediaDefaults: vi.fn(),
     setPeers: vi.fn(),
     setChatMessages: vi.fn(),

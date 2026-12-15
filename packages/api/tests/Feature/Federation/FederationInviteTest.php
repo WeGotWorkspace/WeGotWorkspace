@@ -97,7 +97,9 @@ final class FederationInviteTest extends WgwDatabaseTestCase
         // A valid token with the wrong username, and the right username with a wrong token.
         $this->assertRefused(fn () => $this->acceptance()->accept($this->partner, $token, 'sub-1', 'mallory', 'Mallory'), 'wrong username');
         $this->assertRefused(fn () => $this->acceptance()->accept($this->partner, $token, 'sub-1', 'anna2', 'X'), 'near-miss username');
-        $this->assertRefused(fn () => $this->acceptance()->accept($this->partner, 'x'.substr($token, 1), 'sub-1', 'anna', 'Anna'), 'wrong token');
+        // Change the first character to one it is not, so the wrong token never equals the real one.
+        $wrongToken = ($token[0] === 'x' ? 'y' : 'x').substr($token, 1);
+        $this->assertRefused(fn () => $this->acceptance()->accept($this->partner, $wrongToken, 'sub-1', 'anna', 'Anna'), 'wrong token');
         $this->assertRefused(fn () => $this->acceptance()->accept($this->partner, '', 'sub-1', 'anna', 'Anna'), 'no token');
         $this->assertRefused(fn () => $this->acceptance()->accept($this->partner, $token, '', 'anna', 'Anna'), 'no subject');
         $this->assertRefused(fn () => $this->acceptance()->accept($this->partner, $token, str_repeat('s', 256), 'anna', 'Anna'), 'subject over 255 bytes');

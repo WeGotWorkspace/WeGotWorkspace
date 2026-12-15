@@ -5,7 +5,11 @@ import type { ValueSource } from "../engine/host";
 import type { SheetColumn, Workbook } from "../model/view";
 
 export type SheetRow = { rowId: string };
-export type ValueLookup = { get(key: string): Value | undefined };
+export type ValueLookup = {
+  get(key: string): Value | undefined;
+  /** The cell's raw text (file form for literals), for links. */
+  raw(key: string): string;
+};
 
 /**
  * Integration slice: replaces the prototype's `useSheet` (full re-read + `evaluateAll` per
@@ -47,6 +51,11 @@ export function useSheetData(book: Workbook, sheetId: string, source: ValueSourc
         const raw = view.rawById(rowId, colId);
         if (raw.charCodeAt(0) !== 61) return literal(raw);
         return source.formulaValue(sheetId, ref, rowId) ?? "";
+      },
+      raw(key) {
+        const at = key.lastIndexOf("@");
+        const colId = colIdByRef.get(key.slice(0, at));
+        return colId === undefined ? "" : view.rawById(key.slice(at + 1), colId);
       },
     };
     // A new lookup per doc or engine change.

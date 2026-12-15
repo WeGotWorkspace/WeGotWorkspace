@@ -7,6 +7,11 @@ import {
   wgwSessionAvailable,
 } from "@/lib/api/wgw/http";
 import { isWgwAuthRoutePathname, sanitizeWgwReturnPath } from "@/lib/api/wgw/route-guard";
+import {
+  EXTERNAL_HOME_PATH,
+  externalAccountMayOpen,
+  isExternalAccount,
+} from "@/lib/api/wgw/external-account";
 
 type WeGotWorkspaceRequireAuthProps = {
   children: ReactNode;
@@ -53,7 +58,13 @@ function WeGotWorkspaceRequireAuth({ children }: WeGotWorkspaceRequireAuthProps)
     };
   }, [hash, navigate, pathname, searchStr]);
 
-  return children;
+  // Someone from outside has Drive, Docs and Sheets only: any other page goes to Drive.
+  const outsideTheirApps = isExternalAccount() && !externalAccountMayOpen(pathname);
+  useEffect(() => {
+    if (outsideTheirApps) void navigate({ to: EXTERNAL_HOME_PATH, replace: true });
+  }, [navigate, outsideTheirApps]);
+
+  return outsideTheirApps ? null : children;
 }
 
 export function withWeGotWorkspaceAuth<Props extends object>(

@@ -5,6 +5,7 @@ import { columnLetters } from "./column-letters";
 import { newRowId } from "./ids";
 import { deleteAllOccurrences, keeperIndex, resolveOrder } from "./order";
 import { LOCAL, partsOf, sheetsOf, type SheetParts } from "./workbook";
+import { shrinkMergesAfterDelete, snapshotMerges } from "./merges";
 import type { SheetRef } from "./ops";
 
 /**
@@ -166,8 +167,11 @@ export function firstRowToNames(sheet: SheetRef): boolean {
     retargetRows(sheet, firstId, HEADER_ROW, (col) => (unnamed.has(col) ? '""' : null));
     renameColumns(sheet, p, renames);
     for (const colId of renames.keys()) p.colData.get(colId)?.delete("name");
+    // Like deleteRows: a merge that started in this row shrinks to the rows it still has.
+    const merges = snapshotMerges(sheet);
     deleteAllOccurrences(p.rowOrder, new Set([firstId]));
     p.rowData.delete(firstId);
+    shrinkMergesAfterDelete(sheet, merges);
   }, LOCAL);
   return true;
 }

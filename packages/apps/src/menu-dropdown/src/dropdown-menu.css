@@ -97,3 +97,8 @@
   @apply px-2.5 pb-1 pt-2 text-xs font-medium;
   color: color-mix(in oklab, var(--workspace-foreground) 64%, transparent);
 }
+
+/* A search field above a long list, on the menu's own surface; a divider follows it. */
+.dropdown-menu__search {
+  @apply p-1;
+}

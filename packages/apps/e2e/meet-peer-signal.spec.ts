@@ -33,6 +33,7 @@ const HOST = "e2e-link-host";
 const MEMBER_A = "e2e-link-a";
 const MEMBER_B = "e2e-link-b";
 const TEAM = "e2e-link-call";
+const RELAY_ASK_PHP_MS = 5_000;
 const SIGNAL_TYPES = new Set(["offer", "answer", "ice"]);
 
 type SignalPost = { to: string; type: string };
@@ -44,6 +45,8 @@ type Member = {
   posts: SignalPost[];
   /** `peer-link-signal-fallback` events (RTC debug log): the answer wait resent over PHP. */
   fallbacks: string[];
+  /** Times (ms) of this page's POSTs to the room's `/relay` endpoint (the TURN ask). */
+  relayPosts: number[];
   peerId: string;
 };
 
@@ -81,6 +84,14 @@ test("a Team call connects over presence links and a guest in it over PHP", asyn
     for (const member of members) {
       const toMembers = member.posts.filter((post) => memberIds.has(post.to));
       expect(toMembers, `${member.user}: offer/answer/ICE sent to PHP for members`).toEqual([]);
+    }
+    // Every pair is up. A wait re-armed by the later renegotiation must not ask for TURN
+    // once it ends on a connected pair (#2818).
+    const connectedAt = Date.now();
+    await members[0]!.page.waitForTimeout(RELAY_ASK_PHP_MS + 2_000);
+    for (const member of members) {
+      const late = member.relayPosts.filter((at) => at >= connectedAt);
+      expect(late, `${member.user}: no relay ask after the pairs connected`).toEqual([]);
     }
     console.log(
       `[meet-peer-signal] three members connected; PHP signal posts: ${members
@@ -257,12 +268,13 @@ async function relayCounts(page: Page): Promise<{ in: number; out: number }> {
 async function openWindow(member: OpenedMember, room: string): Promise<OpenedMember> {
   const page = await member.context.newPage();
   const posts = trackSignalPosts(page, room);
+  const relayPosts = trackRelayPosts(page, room);
   const fallbacks: string[] = [];
   page.on("console", (message) => {
     if (message.text().includes("[peer-link-signal-fallback]")) fallbacks.push(message.text());
   });
   await page.goto("/meet");
-  return { ...member, page, posts, fallbacks };
+  return { ...member, page, posts, fallbacks, relayPosts };
 }
 
 type PeerSignalWindow = Window & {
@@ -285,12 +297,13 @@ async function openMember(
   await context.addInitScript(tapPresenceChannels);
   const page = await context.newPage();
   const posts = trackSignalPosts(page, channel.room);
+  const relayPosts = trackRelayPosts(page, channel.room);
   const fallbacks: string[] = [];
   page.on("console", (message) => {
     if (message.text().includes("[peer-link-signal-fallback]")) fallbacks.push(message.text());
   });
   await page.goto("/meet");
-  return { user, context, page, posts, fallbacks };
+  return { user, context, page, posts, fallbacks, relayPosts };
 }
 
 /** Join the call from the open Meet app (no reload, so the presence links stay up). */
@@ -332,6 +345,16 @@ function trackSignalPosts(page: Page, room: string): SignalPost[] {
     }
   });
   return posts;
+}
+
+/** Times of this page's POSTs to the call room's relay (TURN credentials) endpoint. */
+function trackRelayPosts(page: Page, room: string): number[] {
+  const times: number[] = [];
+  page.on("request", (request: Request) => {
+    if (request.method() !== "POST") return;
+    if (request.url().includes(`/rooms/${room}/relay`)) times.push(Date.now());
+  });
+  return times;
 }
 
 /**

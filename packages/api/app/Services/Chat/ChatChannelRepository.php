@@ -18,6 +18,7 @@ use App\Services\Calendars\CalendarShareInvites;
 use App\Services\Calendars\CollectionKind;
 use App\Services\Calendars\UserCalendarCollectionsProvisioner;
 use App\Services\Drive\DriveGroupResolver;
+use App\Services\Guest\ExternalUserGate;
 use App\Services\Teams\TeamColleagues;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
@@ -54,6 +55,7 @@ final class ChatChannelRepository
         private readonly CalDavCollections $collections,
         private readonly TeamColleagues $colleagues,
         private readonly ChatAttachmentFolders $attachmentFolders,
+        private readonly ExternalUserGate $external,
         private readonly ChatChannelIdAllocator $channelIds = new ChatChannelIdAllocator,
     ) {}
 
@@ -107,10 +109,8 @@ final class ChatChannelRepository
             throw new ApiHttpException(400, 'kind must be channel or meeting.', 'invalidProperties', ['kind']);
         }
 
-        $groupSlug = isset($payload['groupSlug']) && is_string($payload['groupSlug'])
-            ? (trim($payload['groupSlug']) ?: null)
-            : null;
-
+        $groupSlug = is_string($payload['groupSlug'] ?? null) ? (trim($payload['groupSlug']) ?: null) : null;
+        $this->external->assertMayCreatePersonal($username, $groupSlug);
         $principalUri = $groupSlug !== null
             ? $this->teamPrincipalUri($username, $groupSlug, $kind)
             : $this->collections->principalUri($username);
@@ -361,7 +361,7 @@ final class ChatChannelRepository
             }
         }
 
-        return null;
+        return $this->collectionAccess->findThroughCollaboration($username, fn (string $uri): ?CalendarInstance => $this->findChannelInstance($uri, $channelId));
     }
 
     public function findAccessibleInstanceForCalendar(string $username, int $calendarId): ?CalendarInstance
@@ -378,7 +378,7 @@ final class ChatChannelRepository
         $uri = (string) $instance->uri;
         $groupSlug = $this->collections->groupSlugFromPrincipalUri((string) $instance->principaluri);
         $isSharee = $this->shareInvites->isSharee($instance);
-        $mayShare = $this->shareInvites->canShare($instance, $groupSlug);
+        $mayShare = $this->shareInvites->canShareAs($username, $instance, $groupSlug);
         $mayWrite = ! $this->shareInvites->isReadOnly($instance);
 
         $rights = match ((int) ($instance->access ?? SharingPlugin::ACCESS_SHAREDOWNER)) {
@@ -434,7 +434,7 @@ final class ChatChannelRepository
             'kind' => $kind,
             'scope' => $groupSlug !== null ? 'group' : 'personal',
             'groupSlug' => $groupSlug,
-            'shareWith' => $this->shareInvites->shareWithForOwner($instance, $groupSlug),
+            'shareWith' => $this->shareInvites->shareWithFor($username, $instance, $groupSlug),
             'isSharee' => $isSharee,
             ...$projectFields,
             'isDefault' => $isDefault,
@@ -505,7 +505,7 @@ final class ChatChannelRepository
         if ($this->shareInvites->isSharee($instance)) {
             throw new ApiHttpException(403, 'Sharees cannot change channel owner.', 'forbidden');
         }
-        if (! $this->shareInvites->canShare($instance, $currentGroupSlug)) {
+        if (! $this->shareInvites->canShareAs($username, $instance, $currentGroupSlug)) {
             throw new ApiHttpException(403, 'Only channel administrators can change owner.', 'forbidden');
         }
         if ($requested !== null && ! is_string($requested)) {

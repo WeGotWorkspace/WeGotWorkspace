@@ -4,6 +4,7 @@ import type * as Y from "yjs";
 import type { DelimitedDownloadOptions } from "@/dialogs/src/delimited-download-dialog";
 import type { useAppToast } from "@/hooks/use-app-toast";
 import { saveBlob } from "@/lib/files/save-blob";
+import { readCellAnchors } from "@/sheets-core/src/comments/cell-comments";
 import { xlsxInWorker } from "@/sheets-core/src/interop/client";
 import { sheetToCsv } from "@/sheets-core/src/interop/export";
 import type { SheetsLabels } from "@/sheets-core/src/sheets-labels";
@@ -35,14 +36,17 @@ export function useSheetsDownloads({
   const downloadXlsx = () => {
     toast.show(labels.exportingXlsx);
     void xlsxInWorker(doc)
-      .then((bytes) =>
+      .then((bytes) => {
         saveBlob(
           new Blob([bytes as BlobPart], {
             type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
           }),
           `${baseName}.xlsx`,
-        ),
-      )
+        );
+        // Comments live next to the file (YCSV §3.8), so Excel does not get them: say so.
+        const comments = readCellAnchors(doc).size;
+        if (comments > 0) toast.show(labels.exportLeavesComments(comments));
+      })
       .catch(() => toast.showError(labels.exportFailed));
   };
   // CSV / TSV download (one sheet): a dialog picks the separator, decimal mark and BOM.

@@ -15,7 +15,9 @@ import {
   moveRows,
   setColumnWidth,
   sortRows,
+  trailingSummaryRows,
 } from "./grid-ops";
+import { mergedRowIds } from "../model/merges";
 import { lastRange, selectCols, selectRows, single } from "./selection";
 import { readSnap } from "./snapshot";
 import { showValue, textWidth } from "./grid-shared";
@@ -33,6 +35,7 @@ export function useGridMenuPart1(g: GridCore & GridEditing & GridEdits) {
     colCount,
     columns,
     doc,
+    filteredRef,
     rawAt,
     rowCount,
     rows,
@@ -135,7 +138,8 @@ export function useGridMenuPart1(g: GridCore & GridEditing & GridEdits) {
     if (blockedWrite()) return;
     const idx = new Set<number>();
     for (const range of selRef.current.ranges)
-      for (let r = range.r1; r <= range.r2; r += 1) idx.add(r);
+      for (let r = range.r1; r <= range.r2; r += 1) if (!filteredRef.current.has(r)) idx.add(r);
+    if (idx.size === 0) return;
     deleteRows(sheet, [...idx]);
     setSel(single({ r: Math.min(...idx), c: selRef.current.active.c }));
     act(`Deleted ${idx.size === 1 ? "1 row" : `${idx.size} rows`}`);
@@ -195,12 +199,19 @@ export function useGridMenuPart2(g: GridCore & GridEditing & GridEdits & GridMen
       valueFor: (rowId) => byRow.get(rowId),
     });
     const how = `${headerName(c)}, ${descending ? "Z to A" : "A to Z"}`;
-    if (changed) act(`Sorted by ${how}`);
+    // Rows inside a merge do not move; say so (merges.ts).
+    const merged = mergedRowIds(sheet);
+    const tail = trailingSummaryRows(sheet, frozen);
+    const stayed = snap.rowIds.slice(frozen, snap.rowIds.length - tail).some((id) => merged.has(id))
+      ? ". Rows with merged cells stayed in place"
+      : "";
+    if (changed) act(`Sorted by ${how}${stayed}`);
     else say(`Already sorted by ${how}`);
   };
-  const openMenuAt = (x: number, y: number, kind: "cell" | "row" | "col") =>
+  /** `col`: the column under the pointer (Column settings…); unset, the active cell's. */
+  const openMenuAt = (x: number, y: number, kind: "cell" | "row" | "col", col?: number) =>
     // Under a finger, open below the contact point so the lifting finger does not land on an item.
-    setMenu({ x, y: lastPointer.current === "touch" ? y + 28 : y, kind });
+    setMenu({ x, y: lastPointer.current === "touch" ? y + 28 : y, kind, col });
   return { openMenuAt, sortBy };
 }
 
@@ -209,7 +220,7 @@ export type GridMenuPart2 = ReturnType<typeof useGridMenuPart2>;
 export function useGridMenuPart3(
   g: GridCore & GridEditing & GridEdits & GridMenuPart1 & GridMenuPart2,
 ) {
-  const menuItems = (kind: "cell" | "row" | "col") => gridMenuItems(g, kind);
+  const menuItems = (kind: "cell" | "row" | "col", col?: number) => gridMenuItems(g, kind, col);
   return { menuItems };
 }
 

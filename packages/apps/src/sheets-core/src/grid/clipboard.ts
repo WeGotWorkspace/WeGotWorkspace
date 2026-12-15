@@ -1,3 +1,5 @@
+import type { CellMeta } from "../model/cell-meta";
+
 /**
  * Clipboard formats.
  *
@@ -14,10 +16,14 @@ export type YcsvClip = {
   v: 1;
   /** Id-form raw cells, row-major. */
   cells: string[][];
+  /** Type, format and original-formula overrides of the copied cells (§3.7), when any have them. */
+  meta?: (CellMeta | null)[][];
   /** Computed values, unformatted (for paste values-only and other documents). */
   values: string[][];
   /** Where the block came from, for shifting formulas. */
   origin: { r: number; c: number };
+  /** Source row of each clip row, when filtered rows were left out and the rows are not contiguous. */
+  rows?: number[];
   /** Source document, so a paste into another document does not reuse row ids. */
   doc: string;
   /** Copied whole rows / whole columns (row or column header selection). */

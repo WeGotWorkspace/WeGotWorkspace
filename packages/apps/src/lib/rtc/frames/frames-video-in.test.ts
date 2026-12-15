@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { parseFramesControl } from "@/lib/rtc/frames/frames-control";
 import { FramesDecodeClient, type FramesWorkerPort } from "@/lib/rtc/frames/frames-decode-client";
 import {
@@ -7,8 +7,12 @@ import {
   type FramesDecodeToWorker,
 } from "@/lib/rtc/frames/frames-decode-worker-core";
 import { FramesReassembler } from "@/lib/rtc/frames/frames-reassembler";
-import { FramesGeneratorWriter, type FramesRenderer } from "@/lib/rtc/frames/frames-render";
-import { FramesVideoIn } from "@/lib/rtc/frames/frames-video-in";
+import {
+  createMainGeneratorRenderer,
+  FramesGeneratorWriter,
+  type FramesRenderer,
+} from "@/lib/rtc/frames/frames-render";
+import { FRAMES_VIDEO_IN_CLOSE_WAIT_MS, FramesVideoIn } from "@/lib/rtc/frames/frames-video-in";
 import {
   encodeFramePieces,
   FRAMES_NO_REF,
@@ -172,6 +176,213 @@ describe("FramesDecodeClient and FramesDecodeWorkerCore", () => {
 });
 
 describe("FramesVideoIn", () => {
+  it("lets the worker write into the page generator's writable when it transfers (#2640)", async () => {
+    const ledger = new FakeFrameLedger();
+    const worker = inMemoryWorker(ledger);
+    const generator = fakeGenerator();
+    let pageWrites = 0;
+    const renderer: FramesRenderer = {
+      path: "generator-main",
+      track: generator.track,
+      stats: { written: 0, dropped: 0 },
+      write: (frame) => {
+        pageWrites += 1;
+        frame.close();
+      },
+      takeWritable: () => generator.writable,
+      close: () => {},
+    };
+    const videoIn = new FramesVideoIn({
+      client: new FramesDecodeClient(worker.port),
+      path: "generator-main",
+      idx: 4,
+      sendControl: () => {},
+      now: () => 0,
+      createRenderer: () => renderer,
+    });
+    expect(worker.transfers[0]).toEqual([generator.writable]);
+    videoIn.announce(INFO);
+    for (let seq = 0; seq < 5; seq += 1) {
+      const frame = meta(seq, 0);
+      const pieces = encodeFramePieces(frame, new Uint8Array(10));
+      videoIn.push({ ...frame, data: new Uint8Array(pieces[0], 32) });
+      await settle();
+    }
+    expect(generator.taken).toHaveLength(5);
+    expect(pageWrites).toBe(0);
+    expect(worker.toPage.some((message) => message.t === "frame")).toBe(false);
+    // The page's own stats stay at 0, so progress counts the frames handed over.
+    expect(videoIn.progress).toBe(5);
+    videoIn.close();
+    expect(worker.core.openStreams).toBe(0);
+    expect(ledger.open).toBe(0);
+  });
+
+  describe("closing a stream the worker writes into (#2822)", () => {
+    /** A video-in whose worker writes into a generator that holds each write until released. */
+    function heldWrites() {
+      const ledger = new FakeFrameLedger();
+      const worker = inMemoryWorker(ledger);
+      const generator = fakeGenerator({ hold: true });
+      const events: string[] = [];
+      const renderer: FramesRenderer = {
+        path: "generator-main",
+        track: generator.track,
+        stats: { written: 0, dropped: 0 },
+        write: (frame) => frame.close(),
+        takeWritable: () => generator.writable,
+        close: () => {
+          events.push(`stop after ${generator.taken.length} taken`);
+        },
+      };
+      const videoIn = new FramesVideoIn({
+        client: new FramesDecodeClient(worker.port),
+        path: "generator-main",
+        idx: 4,
+        sendControl: () => {},
+        now: () => 0,
+        createRenderer: () => renderer,
+      });
+      videoIn.announce(INFO);
+      const push = (seq: number) => {
+        const frame = meta(seq, 0);
+        const pieces = encodeFramePieces(frame, new Uint8Array(10));
+        videoIn.push({ ...frame, data: new Uint8Array(pieces[0], 32) });
+      };
+      const release = () => generator.releaseAll();
+      return { ledger, worker, generator, events, videoIn, push, release };
+    }
+
+    it("stops the generator only after the frames on their way reached it", async () => {
+      const { ledger, worker, generator, events, videoIn, push, release } = heldWrites();
+      push(0);
+      await settle();
+      push(1);
+      await settle();
+      // Held by the generator: not taken yet.
+      expect(generator.taken).toHaveLength(0);
+      videoIn.close();
+      await settle();
+      // Frames are still on their way: the generator keeps running.
+      expect(events).toEqual([]);
+      for (let round = 0; round < 4; round += 1) {
+        release();
+        await settle();
+      }
+      expect(events).toEqual([`stop after ${generator.taken.length} taken`]);
+      expect(generator.taken.length).toBeGreaterThan(0);
+      expect(worker.core.openStreams).toBe(0);
+      expect(ledger.open).toBe(0);
+    });
+
+    it("stops the generator after a second when the worker never answers", async () => {
+      vi.useFakeTimers();
+      try {
+        const { events, videoIn, push } = heldWrites();
+        push(0);
+        await vi.advanceTimersByTimeAsync(0);
+        videoIn.close();
+        await vi.advanceTimersByTimeAsync(FRAMES_VIDEO_IN_CLOSE_WAIT_MS - 1);
+        expect(events).toEqual([]);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(events).toHaveLength(1);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("stops the generator at once when the worker is gone", async () => {
+      const { worker, events, videoIn, push } = heldWrites();
+      push(0);
+      await settle();
+      worker.port.onerror?.({} as ErrorEvent);
+      videoIn.close();
+      expect(events).toHaveLength(1);
+    });
+  });
+
+  it("hands its frame path to the codec worker when that reads the link (#2807)", () => {
+    const ledger = new FakeFrameLedger();
+    const worker = inMemoryWorker(ledger, { workerGenerator: true });
+    const calls: string[] = [];
+    const videoIn = new FramesVideoIn({
+      client: new FramesDecodeClient(worker.port),
+      path: "generator-worker",
+      idx: 4,
+      sendControl: () => {},
+      now: () => 0,
+      workerPath: (slot, first) => {
+        calls.push(`open ${slot} ${first.idx} ${first.rung}`);
+        return {
+          handed: 12,
+          spanned: 20,
+          shownRung: 0,
+          rungStats: {},
+          idxOf: () => 4,
+          rungs: () => [0],
+          announce: (_info, rung, idx) => calls.push(`announce ${rung} ${idx}`),
+          push: () => calls.push("push"),
+          want: (rung) => calls.push(`want ${rung}`),
+          dropRung: (rung) => calls.push(`drop ${rung}`),
+          decoderError: () => calls.push("error"),
+          tick: () => calls.push("tick"),
+          close: () => calls.push("close"),
+        };
+      },
+    });
+    videoIn.announce(INFO, 0, 4);
+    videoIn.want(1);
+    videoIn.tick();
+    expect(videoIn.progress).toBe(12);
+    expect(videoIn.sent).toBe(20);
+    videoIn.close();
+    expect(calls).toEqual(["open 1 4 0", "announce 0 4", "want 1", "tick", "close"]);
+    // The page never handed a frame over itself.
+    expect(worker.transfers.flat()).toEqual([]);
+    expect(worker.core.openStreams).toBe(0);
+  });
+
+  it("falls back to page writes when the writable cannot be transferred", async () => {
+    const ledger = new FakeFrameLedger();
+    const worker = inMemoryWorker(ledger);
+    const post = worker.port.postMessage;
+    worker.port.postMessage = (message, transfer) => {
+      if (message.t === "open" && message.output === "writable") {
+        throw new DOMException("no transfer", "DataCloneError");
+      }
+      post(message, transfer);
+    };
+    const generator = fakeGenerator();
+    class FakeMstg {
+      readonly kind = "video";
+      readonly writable = generator.writable;
+      stop() {}
+    }
+    const renderer = createMainGeneratorRenderer(
+      FakeMstg as unknown as Parameters<typeof createMainGeneratorRenderer>[0],
+    );
+    const videoIn = new FramesVideoIn({
+      client: new FramesDecodeClient(worker.port),
+      path: "generator-main",
+      idx: 4,
+      sendControl: () => {},
+      now: () => 0,
+      createRenderer: () => renderer,
+    });
+    videoIn.announce(INFO);
+    for (let seq = 0; seq < 3; seq += 1) {
+      const frame = meta(seq, 0);
+      const pieces = encodeFramePieces(frame, new Uint8Array(10));
+      videoIn.push({ ...frame, data: new Uint8Array(pieces[0], 32) });
+      await settle();
+    }
+    expect(generator.taken).toHaveLength(3);
+    expect(renderer.stats.written).toBe(3);
+    expect(videoIn.progress).toBe(3);
+    videoIn.close();
+    expect(ledger.open).toBe(0);
+  });
+
   it("decodes on the worker generator path and hands its track to the page", async () => {
     const ledger = new FakeFrameLedger();
     const worker = inMemoryWorker(ledger, { workerGenerator: true });

@@ -8,6 +8,16 @@ import { lastRange } from "./selection";
 import { cellPlace } from "./a11y";
 import { DEFAULT_W, fileRef } from "./grid-shared";
 import { AddTip } from "./grid-row";
+import { RangeValidationHost } from "./range-validation-host";
+import {
+  focusHeader,
+  hiddenColumnRuns,
+  openMenuEntries,
+  ShowHiddenChip,
+  showColumnsLabel,
+  useHiddenMenu,
+} from "./grid-hidden";
+import { columnLetters, setColumnsHidden } from "../model/ops";
 import type { Props } from "./grid-shared";
 import { renderFormulaBar } from "./grid-formula-bar";
 import { useGridCore } from "./use-grid-core";
@@ -16,6 +26,7 @@ import { useGridEdits } from "./use-grid-edits";
 import { useGridMenu } from "./use-grid-menu";
 import { useGridKeyboard } from "./use-grid-keyboard";
 import { useGridPointer } from "./use-grid-pointer";
+import { useGridRowResize } from "./use-grid-row-resize";
 import { useGridViewport } from "./use-grid-viewport";
 import { useGridLayout } from "./use-grid-layout";
 import "./sheet-grid.css";
@@ -24,6 +35,7 @@ export type { SelectionStatus } from "./grid-shared";
 
 /** The spreadsheet grid. Each hook takes what the ones before it give (see their files). */
 export function SheetGrid(props: Props) {
+  const hiddenMenu = useHiddenMenu();
   const partCore = useGridCore(props);
   const partEditing = useGridEditing({ ...partCore });
   const partEdits = useGridEdits({ ...partCore, ...partEditing });
@@ -36,6 +48,7 @@ export function SheetGrid(props: Props) {
     ...partMenu,
     ...partKeyboard,
   });
+  const rowResize = useGridRowResize(partCore);
   const partViewport = useGridViewport({
     ...partCore,
     ...partEditing,
@@ -66,6 +79,7 @@ export function SheetGrid(props: Props) {
   const {
     HEAD,
     HEADER_H,
+    act,
     acId,
     acIndex,
     acPicked,
@@ -78,7 +92,6 @@ export function SheetGrid(props: Props) {
     barRef,
     bodyH,
     bodyRowIdx,
-    bodyRows,
     calloutLeft,
     calloutTop,
     cellFocus,
@@ -87,6 +100,7 @@ export function SheetGrid(props: Props) {
     colHead,
     columnHint,
     columns,
+    defs,
     commit,
     copyFromMenu,
     doc,
@@ -102,6 +116,7 @@ export function SheetGrid(props: Props) {
     frozenH,
     frozenOverlay,
     frozenW,
+    geo,
     gridId,
     gridOwnsFocus,
     hRange,
@@ -155,6 +170,7 @@ export function SheetGrid(props: Props) {
     setFillFor,
     setFillPreview,
     setMenu,
+    setValidationDialog,
     setWidthDialog,
     sheet,
     showCallout,
@@ -170,6 +186,7 @@ export function SheetGrid(props: Props) {
     totalW,
     touchVariant,
     view,
+    validationDialog,
     visCols,
     widthDialog,
     widths,
@@ -210,10 +227,11 @@ export function SheetGrid(props: Props) {
           style={{
             inset: 0,
           }}
-          onPointerDown={onPointerDown}
-          onPointerMove={onPointerMove}
-          onPointerUp={onPointerUp}
+          onPointerDown={(e) => rowResize.onRowResizeDown(e) || onPointerDown(e)}
+          onPointerMove={(e) => rowResize.onRowResizeMove(e) || onPointerMove(e)}
+          onPointerUp={(e) => rowResize.onRowResizeUp(e) || onPointerUp(e)}
           onPointerCancel={() => {
+            rowResize.onRowResizeCancel();
             const d = drag.current;
             if (d?.kind === "touch") window.clearTimeout(d.timer);
             drag.current = null;
@@ -226,7 +244,7 @@ export function SheetGrid(props: Props) {
             suppressCompat.current = false;
             e.preventDefault();
           }}
-          onDoubleClick={onDoubleClick}
+          onDoubleClick={(e) => rowResize.onRowResizeDoubleClick() || onDoubleClick(e)}
           onContextMenu={onContextMenu}
           onClick={onAtClick}
         >
@@ -293,6 +311,69 @@ export function SheetGrid(props: Props) {
               {visCols
                 .filter((c) => c >= frozenCols)
                 .map((c) => resizer(c, rowHeadW + (lefts[c + 1] ?? 0)))}
+              {hiddenColumnRuns(columns).map((run, runIndex) => {
+                const edge =
+                  run.at === 0 ? "start" : run.at + run.ids.length >= colCount ? "end" : undefined;
+                const label = showColumnsLabel(run.names);
+                const x = rowHeadW + (lefts[run.at] ?? 0);
+                const listed = openMenuEntries(
+                  columns.map((col, c) => ({ id: col.colId, hidden: !!col.hidden, c, col })),
+                  hiddenMenu.openIds,
+                  run.ids,
+                ).map((x) => ({
+                  id: x.id,
+                  c: x.c,
+                  label: x.col.name || x.col.ref || columnLetters(x.c + 1),
+                }));
+                // The chip whose run holds the first listed column carries the open menu.
+                const firstOpened = columns.find(
+                  (col) => col.hidden && hiddenMenu.openIds?.includes(col.colId),
+                )?.colId;
+                const owner = !!firstOpened && run.ids.includes(firstOpened);
+                const entries = owner
+                  ? listed
+                  : run.ids.map((id, i) => ({
+                      id,
+                      c: run.at + i,
+                      label: run.names[i] || columnLetters(run.at + i + 1),
+                    }));
+                return (
+                  <ShowHiddenChip
+                    // By place, not by first column: showing the first one of a run must not remount
+                    // the chip, or its open menu closes.
+                    key={`show-${runIndex}`}
+                    axis="col"
+                    count={run.ids.length}
+                    edge={edge}
+                    label={label}
+                    testId="show-hidden-cols"
+                    style={{
+                      left: x,
+                      top: (HEADER_H - 22) / 2,
+                    }}
+                    readOnly={readOnly}
+                    menuOpen={owner}
+                    onMenuOpenChange={(open) => hiddenMenu.setOpenIds(open ? run.ids : null)}
+                    menu={{ heading: "Hidden columns", entries }}
+                    onShow={(ids) => {
+                      const shown = ids ?? entries.map((e) => e.id);
+                      setColumnsHidden(sheet, shown, false);
+                      const first = entries.find((e) => e.id === shown[0]);
+                      act(
+                        shown.length === 1
+                          ? `${first?.label ?? "Column"} shown`
+                          : `${shown.length} columns shown`,
+                      );
+                      if (!ids) return;
+                      const left = entries.filter((e) => !shown.includes(e.id));
+                      if (left.length === 0) {
+                        hiddenMenu.setOpenIds(null);
+                        if (first) focusHeader(`[data-testid="colhead-${first.c}"]`);
+                      } else hiddenMenu.setOpenIds(left.map((e) => e.id));
+                    }}
+                  />
+                );
+              })}
               {showHandles && hWholeCols
                 ? handle(false, "col", {
                     left: rowHeadW + (lefts[hRange.c1] ?? 0),
@@ -336,20 +417,20 @@ export function SheetGrid(props: Props) {
                 />
               ) : null}
             </div>
-            {Array.from({ length: frozen }, (_, r) => renderRow(r, HEAD + r * rowH))}
+            {Array.from({ length: frozen }, (_, r) => renderRow(r, HEAD + geo.top(r)))}
             {frozen > 0 ? (
               <div
                 className="sx-overlay"
                 aria-hidden="true"
                 style={{ top: HEAD, height: frozenH, zIndex: 1 }}
               >
-                {overlayFor(0, frozen - 1, (r) => r * rowH)}
+                {overlayFor(0, frozen - 1, (r) => geo.top(r))}
               </div>
             ) : null}
-            {frozen > 0 ? frozenOverlay(0, frozen - 1, (r) => r * rowH, HEAD, frozenH) : null}
+            {frozen > 0 ? frozenOverlay(0, frozen - 1, (r) => geo.top(r), HEAD, frozenH) : null}
             {frozen > 0 && showHandles ? (
               <div className="sx-overlay" style={{ top: HEAD, height: frozenH, zIndex: 2 }}>
-                {handlesFor(0, frozen - 1, (r) => r * rowH)}
+                {handlesFor(0, frozen - 1, (r) => geo.top(r))}
               </div>
             ) : null}
           </div>
@@ -361,11 +442,11 @@ export function SheetGrid(props: Props) {
             data-row-h={rowH}
             style={{ width: totalW + rowHeadW, height: bodyH }}
           >
-            {bodyRowIdx.map((r) => renderRow(r, (r - frozen) * rowH))}
+            {bodyRowIdx.map((r) => renderRow(r, geo.top(r) - frozenH))}
             <div
               hidden={readOnly}
               className="sx-add-row"
-              style={{ top: bodyRows * rowH, width: totalW + rowHeadW, height: rowH }}
+              style={{ top: geo.total - frozenH, width: totalW + rowHeadW, height: rowH }}
             >
               <AddTip label="Add row">
                 <button
@@ -386,12 +467,12 @@ export function SheetGrid(props: Props) {
               </AddTip>
             </div>
             <div className="sx-overlay" aria-hidden="true" style={{ zIndex: 1 }}>
-              {overlayFor(Math.max(frozen, first), last, (r) => (r - frozen) * rowH)}
+              {overlayFor(Math.max(frozen, first), last, (r) => geo.top(r) - frozenH)}
             </div>
-            {frozenOverlay(Math.max(frozen, first), last, (r) => (r - frozen) * rowH, 0, bodyH)}
+            {frozenOverlay(Math.max(frozen, first), last, (r) => geo.top(r) - frozenH, 0, bodyH)}
             {showHandles ? (
               <div className="sx-overlay" style={{ zIndex: 2 }}>
-                {handlesFor(Math.max(frozen, first), last, (r) => (r - frozen) * rowH)}
+                {handlesFor(Math.max(frozen, first), last, (r) => geo.top(r) - frozenH)}
               </div>
             ) : null}
           </div>
@@ -512,7 +593,7 @@ export function SheetGrid(props: Props) {
             data-testid="column-hint"
             style={
               acPlacement === "above"
-                ? { left: inputBox.left, top: inputBox.top + rowH + 4 }
+                ? { left: inputBox.left, top: inputBox.top + inputBox.height + 4 }
                 : { left: inputBox.left, top: Math.max(0, inputBox.top - 58) }
             }
           >
@@ -530,7 +611,7 @@ export function SheetGrid(props: Props) {
             data-testid="signature"
             style={
               acPlacement === "above"
-                ? { left: inputBox.left, top: inputBox.top + rowH + 4 }
+                ? { left: inputBox.left, top: inputBox.top + inputBox.height + 4 }
                 : { left: inputBox.left, top: Math.max(0, inputBox.top - 58) }
             }
           >
@@ -662,6 +743,19 @@ export function SheetGrid(props: Props) {
           }}
         />
       ) : null}
+      {validationDialog ? (
+        <RangeValidationHost
+          target={validationDialog}
+          sheet={sheet}
+          view={view}
+          columns={columns}
+          defs={defs}
+          onClose={() => {
+            setValidationDialog(null);
+            focusGrid();
+          }}
+        />
+      ) : null}
       {menu ? (
         <ContextMenu
           x={menu.x}
@@ -674,7 +768,7 @@ export function SheetGrid(props: Props) {
                 : "Cell actions"
           }
           items={[
-            ...menuItems(menu.kind),
+            ...menuItems(menu.kind, menu.col),
             ...(menu.kind === "cell" && props.cellMenuExtras?.length
               ? (["sep", ...props.cellMenuExtras] as const)
               : []),

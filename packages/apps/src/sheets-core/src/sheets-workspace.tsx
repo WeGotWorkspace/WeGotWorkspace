@@ -1,5 +1,5 @@
-import { guardedUndo } from "@/sheets-core/src/collab/undo";
-import { useIsMobile } from "@/hooks/use-mobile";
+import { useReportGoTo } from "@/sheets-core/src/interop/use-report-go-to";
+import { SheetsImportReportFor } from "@/sheets-core/src/interop/sheets-import-report-dialog";
 import { isSidebarOverlayViewport } from "@/workspace-shell/src/sidebar-breakpoint";
 import {
   useCallback,
@@ -13,18 +13,14 @@ import {
 import {
   ArrowLeft,
   EllipsisVertical,
-  FileDown,
-  FileSpreadsheet,
-  Keyboard,
   MessageSquarePlus,
   Pencil,
-  SlidersHorizontal,
   SquareArrowOutUpRight,
 } from "lucide-react";
 import { AppSidebar } from "@/app-sidebar/src/app-sidebar";
 import { DelimitedDownloadDialog, defaultDelimiter } from "@/dialogs/src/delimited-download-dialog";
 import { csvDialectOf } from "@/sheets-core/src/model/file";
-import { DropdownMenu, type DropdownMenuEntry } from "@/menu-dropdown/src/dropdown-menu";
+import { DropdownMenu } from "@/menu-dropdown/src/dropdown-menu";
 import { SheetsRuleNoticeContext } from "@/sheets-core/src/sheets-rule-notice";
 import { useAppToast } from "@/hooks/use-app-toast";
 import { NoticeBar } from "@/notice-bar/src/notice-bar";
@@ -37,9 +33,8 @@ import { RenameFileDialog } from "@/dialogs/src/rename-file-dialog";
 import { mockWorkspaceSession } from "@/lib/api/mock/workspace-session-mock";
 import type { WorkspaceSession } from "@/lib/workspace/workspace-session";
 import { cn } from "@/lib/utils";
-import { Tag } from "@/tag/src/tag";
-import { SheetsSizeTag } from "@/sheets-core/src/sheets-size-tag";
-import { SheetsAggregateTag } from "@/sheets-core/src/sheets-aggregate-tag";
+import { SheetsFooterTags } from "@/sheets-core/src/sheets-footer-tags";
+import type { AutosaveStatus } from "@/ui/autosave-status";
 import { TooltipProvider } from "@/ui/tooltip";
 import { ViewHeader } from "@/view-header/src/view-header";
 import {
@@ -57,6 +52,7 @@ import {
   addSheet,
   deleteSheet,
   moveSheet,
+  setSheetHidden,
   renameSheet,
   setBookField,
   setSheetField,
@@ -65,24 +61,29 @@ import {
   renameColumn,
 } from "@/sheets-core/src/model/ops";
 import { bookOf } from "@/sheets-core/src/model/workbook";
-import { columnNamesShown, setColumnNamesRow } from "@/sheets-core/src/model/header-row";
-import { defUsage } from "@/sheets-core/src/model/def-usage";
+import { setColumnNamesRow } from "@/sheets-core/src/model/header-row";
+import { defUsage, plainDefs } from "@/sheets-core/src/model/def-usage";
 import { SheetsFormatBar } from "@/sheets-core/src/sheets-format-bar";
 import { useSheetsHistory } from "@/sheets-core/src/use-sheets-history";
 import { sheetsLabels, type SheetsLabels } from "@/sheets-core/src/sheets-labels";
-import { sheetsPhoneMenuItems } from "@/sheets-core/src/sheets-phone-menu-items";
 import { sheetRefProblem } from "@/sheets-core/src/model/sheet-ref";
 import { SheetsNewSheetDialog } from "@/sheets-core/src/sheets-new-sheet-dialog";
 import { setBookDefsRenaming } from "@/sheets-core/src/model/def-rename";
+import { sheetSettingsOf } from "@/sheets-core/src/sheets-sheet-settings";
 import { SheetsNamedValuesPage } from "@/sheets-core/src/sheets-named-values";
 import { SheetsSettingsPanel } from "@/sheets-core/src/sheets-settings-panel";
 import { SheetsSheetDialog, type SheetSettingsPatch } from "@/sheets-core/src/sheets-sheet-dialog";
-import { SheetsSheetNav, type SheetsNavItem } from "@/sheets-core/src/sheets-sheet-nav";
+import { SheetsSheetNav } from "@/sheets-core/src/sheets-sheet-nav";
+import { splitSheets } from "./sheet-visibility";
 import { isShortcutsHelpKey, matchFormatShortcut } from "@/sheets-core/src/sheets-shortcuts";
 import { SheetsShortcutsDialog } from "@/sheets-core/src/sheets-shortcuts-dialog";
+import { SheetsFilterButtons } from "@/sheets-core/src/grid/grid-filter";
 import { useSheetsBook } from "@/sheets-core/src/use-sheets-book";
+import { useSheetsHeaderMenus } from "@/sheets-core/src/sheets-header-menus";
+import { SheetsPrintDialog } from "@/sheets-core/src/sheets-print-dialog";
 import { useSheetsDownloads } from "@/sheets-core/src/use-sheets-downloads";
 import { useSheetsCommands } from "@/sheets-core/src/use-sheets-commands";
+import { useSheetsMerge } from "@/sheets-core/src/use-sheets-merge";
 import { useSheetsCsvGuard } from "@/sheets-core/src/use-sheets-csv-guard";
 import { SheetsSourcePane } from "@/sheets-core/src/sheets-source-pane";
 import { SourceSwitch } from "@/ui/source-switch";
@@ -96,6 +97,8 @@ import {
   useSheetsCommentCells,
 } from "@/sheets-core/src/comments/use-sheets-comment-cells";
 import type { SheetsComments } from "@/sheets-core/src/comments/use-sheets-comments";
+import { useSheetsBodyUndo } from "@/sheets-core/src/use-sheets-body-undo";
+import { useSheetsFindHost } from "@/sheets-core/src/find/use-sheets-find-host";
 import "@/sheets-core/src/sheets-workspace.css";
 
 type User = { id: string; name: string; color: string };
@@ -132,6 +135,8 @@ export type SheetsWorkspaceProps = {
   headerPeople?: ReactNode;
   /** Opens the Drive share dialog for this file; Share shows only when set (Docs' rights). */
   onShare?: () => void;
+  /** The collab save's state: the sheet settings dialog shows it as Saving / Unsaved / Saved. */
+  saveStatus?: AutosaveStatus;
   /** Footer: extra tags (saved / syncing) and the status at the end. */
   footerTags?: ReactNode;
   footerEnd?: ReactNode;
@@ -151,6 +156,10 @@ export type SheetsWorkspaceProps = {
    * The format bar keeps only the comment button; sheets, settings and source are locked.
    */
   readOnly?: boolean;
+  /** The file's API path: its pending import report is shown once, with links to its cells. */
+  importReportPath?: string | null;
+  /** The document (its room): a person's filter of each sheet survives a refresh (#2654). */
+  filterKey?: string;
 };
 
 const text = (value: unknown): string | undefined =>
@@ -162,12 +171,6 @@ const text = (value: unknown): string | undefined =>
  * column ops, touch, screen reader) in the main column under the Docs format pill, and the
  * YCSV frontmatter in the right panel (where Docs has review).
  */
-/** md+ (as Docs): the format pill floats over the grid's top band, which is this tall. */
-const plainDefs = (value: unknown): Record<string, unknown> =>
-  value && typeof value === "object" && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : {};
-
 export function SheetsWorkspace({
   doc,
   initialSheetId,
@@ -186,12 +189,15 @@ export function SheetsWorkspace({
   headerPeople,
   onShare,
   footerTags,
+  saveStatus = "saved",
   footerEnd,
   notice,
   onSaveAsYcsv,
   onBackToHome,
   comments,
   readOnly = false,
+  importReportPath = null,
+  filterKey,
 }: SheetsWorkspaceProps) {
   const { book, values, undo, version } = useSheetsBook(doc, engine);
   const toast = useAppToast();
@@ -200,16 +206,18 @@ export function SheetsWorkspace({
   );
   const csvGuard = useSheetsCsvGuard({ doc, undo, onSaveAsYcsv, labels });
   const [viewSource, setViewSource] = useState(false);
-  const ids = book.sheetIds();
+  const { allIds, ids, mountIds, navItems, hiddenNavItems } = splitSheets(book);
   const [active, setActive] = useState<{ id: string; sel?: Selection; focus?: boolean }>(() => ({
-    id: initialSheetId && ids.includes(initialSheetId) ? initialSheetId : (ids[0] ?? ""),
+    id: initialSheetId && mountIds.includes(initialSheetId) ? initialSheetId : (mountIds[0] ?? ""),
   }));
-  const activeId = ids.includes(active.id) ? active.id : (ids[0] ?? "");
+  const activeId = mountIds.includes(active.id) ? active.id : (mountIds[0] ?? "");
   const view = book.view(activeId);
   const [selection, setSelection] = useState<Selection>(() => single({ r: 0, c: 0 }));
   const [status, setStatus] = useState<SelectionStatus>({
     count: 0,
     nums: 0,
+    bools: 0,
+    checked: 0,
     sum: 0,
     min: 0,
     max: 0,
@@ -220,6 +228,28 @@ export function SheetsWorkspace({
   // Column settings write the file: not for view or comment rights.
   const settingsOpen = settingsOpenState && !readOnly;
   const setSettingsOpen = setSettingsOpenState;
+  /**
+   * "Column settings…" from a context menu names the column under the pointer, which with
+   * several columns selected is not the active cell's. It holds while that selection does.
+   */
+  const [menuColumn, setMenuColumn] = useState<{ col: number; sel: Selection } | null>(null);
+  const [settingsFocus, setSettingsFocus] = useState(0);
+  const settingsRef = useRef<HTMLDivElement>(null);
+  const openColumnSettings = (col: number) => {
+    setMenuColumn({ col, sel: selection });
+    setSettingsOpen(true);
+    setSettingsFocus((n) => n + 1);
+  };
+  // Focus moves into the panel once it is open (it is inert while closed), after the menu closed.
+  useEffect(() => {
+    if (!settingsFocus) return;
+    const frame = requestAnimationFrame(() =>
+      settingsRef.current
+        ?.querySelector<HTMLElement>("input, select, button[role='combobox'], textarea")
+        ?.focus(),
+    );
+    return () => cancelAnimationFrame(frame);
+  }, [settingsFocus]);
   /** The thread whose card is open, as a popover on its cell. */
   const [openThreadId, setOpenThreadId] = useState<string | null>(null);
   /** The main area shows the grid, or the definitions page (from the sidebar). */
@@ -259,25 +289,33 @@ export function SheetsWorkspace({
     cellKey(activeId, selection.active.r, selection.active.c),
   );
   const activeCellThreadInfo = commentCells.threads.find((item) => item.id === activeCellThread);
+  const threadItems = (activeCellThreadInfo ? [activeCellThreadInfo] : []).map((t) => ({
+    id: "show-comments",
+    label: labels.showComments(t.messages.length),
+    onSelect: () => setOpenThreadId(t.id),
+  }));
 
   const selectSheet = useCallback((sheetId: string, sel?: Selection, focus?: boolean) => {
     setPage("sheet");
     setSelection(sel ?? single({ r: 0, c: 0 }));
     setActive({ id: sheetId, sel, focus });
   }, []);
+  const { goToRef, canGoTo, goTo } = useReportGoTo({
+    book,
+    ids,
+    gridActiveFor: (id) => id === activeId && page === "sheet",
+    selectCell: (id, cell) => selectSheet(id, single(cell), true),
+  });
   // An undo or redo step of another sheet switches to it and keeps the keyboard in the grid.
   const onStepElsewhere = useCallback(
     (sheetId: string, sel: Selection | undefined) => selectSheet(sheetId, sel, true),
     [selectSheet],
   );
 
-  const navItems: SheetsNavItem[] = ids.map((id) => {
-    const sheetView = book.view(id);
-    return { id, name: sheetView?.name ?? id };
-  });
   // The workbook's `name` is the document name (header + file name, renamed like a Doc).
   const title = fileTitle ?? text(bookOf(doc).get("name")) ?? labels.untitled;
   const { state, commands } = useSheetsCommands(doc, view!, selection, version);
+  const merge = useSheetsMerge(doc, view!, selection, readOnly, labels, editorRef);
   // Counts for the Definitions page ("38 cells"): only while it is open, again on each edit.
   const defsUsage = useMemo(
     () => (page === "names" ? defUsage(doc) : undefined),
@@ -298,12 +336,13 @@ export function SheetsWorkspace({
   const [newSheetOpen, setNewSheetOpen] = useState(false);
   const editingView = editingSheetId ? book.view(editingSheetId) : undefined;
   const refsExcept = (sheetId?: string) =>
-    ids.filter((id) => id !== sheetId).map((id) => book.view(id)?.ref ?? "");
+    allIds.filter((id) => id !== sheetId).map((id) => book.view(id)?.ref ?? "");
   const changeSheet = (sheetId: string, patch: SheetSettingsPatch) => {
     if (patch.name !== undefined) setSheetField(doc, sheetId, "name", patch.name);
     // A ref another sheet already has (any case) is refused (YCSV §3.2).
     if (patch.ref !== undefined && !sheetRefProblem(patch.ref, refsExcept(sheetId)))
       renameSheet(doc, sheetId, patch.ref);
+    if ("tabColor" in patch) setSheetField(doc, sheetId, "tab_color", patch.tabColor);
     if (patch.header === undefined) return;
     // Refused (row 1 has a formula): nothing changed, so no Undo on the toast.
     if (!setColumnNamesRow({ doc, id: sheetId }, patch.header)) toast.show(labels.headerRowFormula);
@@ -320,7 +359,7 @@ export function SheetsWorkspace({
     if (activeCellThread) setOpenThreadId(activeCellThread);
     else comments.startDraft(anchor, activeCellLabel);
   };
-  const sizeNotice = useSheetsSizeNotice(book, ids, version, labels);
+  const sizeNotice = useSheetsSizeNotice(book, allIds, version, labels);
   const headerOffer = useSheetsHeaderOffer(doc, labels, readOnly);
 
   // Key actions (delete, clear, paste, fill, a sheet deleted) as a toast with Undo. Undo
@@ -334,23 +373,23 @@ export function SheetsWorkspace({
       },
     });
   };
-  // ⌘Z / ⌘⇧Z outside the grid and text fields (the settings panel, a closed menu, the body):
-  // the grid answers its own keys, so this takes only what it left alone. Rule changes and
-  // the other panel edits are steps of the same undo stack.
-  useEffect(() => {
-    const onKey = (event: globalThis.KeyboardEvent) => {
-      if (event.defaultPrevented || event.altKey || event.code !== "KeyZ") return;
-      const mac = /Mac|iPhone|iPad/.test(navigator.platform);
-      if (!(mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey)) return;
-      const target = event.target as HTMLElement | null;
-      if (target?.closest("input,textarea,select,[contenteditable=true],[role=dialog]")) return;
-      event.preventDefault();
-      if (event.shiftKey) undo.redo();
-      else if (undo.canUndo()) guardedUndo(doc, undo);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [doc, undo]);
+  const findHost = useSheetsFindHost({
+    enabled: page === "sheet" && !viewSource && Boolean(view),
+    book,
+    values,
+    version,
+    activeId,
+    sheetIds: ids,
+    selection,
+    filterKey,
+    readOnly,
+    labels,
+    editorRef,
+    goToRef,
+    selectSheet,
+    showAction,
+  });
+  useSheetsBodyUndo(doc, undo);
   const deleteSheetWithUndo = (sheetId: string) => {
     const name = book.view(sheetId)?.name ?? "";
     const before = undo.undoStack.length;
@@ -378,43 +417,18 @@ export function SheetsWorkspace({
     toast,
   });
 
-  // Less used header actions sit behind ⋮; the column settings only for a sheet page.
-  // Phones: Share and the comments toggle join them, as Docs does.
-  const isMobile = useIsMobile();
-  const moreItems: DropdownMenuEntry[] = [
-    ...(isMobile ? sheetsPhoneMenuItems({ labels, onShare }) : []),
-    {
-      id: "download-xlsx",
-      label: labels.downloadXlsx,
-      icon: <FileSpreadsheet aria-hidden />,
-      onClick: downloadXlsx,
-    },
-    {
-      id: "download-csv",
-      label: labels.downloadCsv,
-      icon: <FileDown aria-hidden />,
-      disabled: page !== "sheet",
-      onClick: () => setCsvOpen(true),
-    },
-    { type: "separator", id: "download-sep" },
-    {
-      id: "shortcuts",
-      label: labels.shortcutsToggle,
-      icon: <Keyboard aria-hidden />,
-      onClick: openShortcuts,
-    },
-    ...(page === "sheet" && !readOnly
-      ? [
-          {
-            id: "column-settings",
-            label: labels.settingsTitle,
-            icon: <SlidersHorizontal aria-hidden />,
-            checked: settingsOpen,
-            onClick: () => setSettingsOpen((open) => !open),
-          },
-        ]
-      : []),
-  ];
+  // Less used header actions sit behind ⋮; Print sits in Share. Phones: Share and the comments
+  // toggle join ⋮, as Docs does.
+  const { shareItems, moreItems, isMobile, printDialog } = useSheetsHeaderMenus({
+    labels,
+    sheetPage: page === "sheet",
+    onShare,
+    onDownloadXlsx: downloadXlsx,
+    onDownloadCsv: () => setCsvOpen(true),
+    onShortcuts: openShortcuts,
+    onFind: findHost.openFind,
+    print: { doc, book, values, activeId, title: fileTitle ?? title, filterKey },
+  });
   const onEditorKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if ((event.target as HTMLElement).dataset?.testid === "namebox") return;
     // ⌘⌥M / Ctrl+Alt+M: comment on the active cell (as Docs and other spreadsheets).
@@ -479,6 +493,9 @@ export function SheetsWorkspace({
                 moveSheet(doc, sheetId, others[toIndex] ?? null);
               }}
               onDelete={deleteSheetWithUndo}
+              hiddenSheets={hiddenNavItems}
+              onHide={(sheetId) => setSheetHidden(doc, sheetId, true)}
+              onShow={(sheetId) => setSheetHidden(doc, sheetId, false)}
               readOnly={readOnly}
               namedValuesOpen={page === "names"}
               onOpenNamedValues={() => setPage("names")}
@@ -489,13 +506,16 @@ export function SheetsWorkspace({
         panel={
           <>
             <div
+              ref={settingsRef}
               className="workspace-app-layout__panel sheets-workspace__settings"
               data-open={settingsOpen && page === "sheet" ? "true" : "false"}
               inert={!settingsOpen || page !== "sheet"}
             >
               <SheetsRuleNoticeContext.Provider value={showAction}>
                 <SheetsSettingsPanel
-                  column={state.column}
+                  column={
+                    menuColumn?.sel === selection ? view?.columns[menuColumn.col] : state.column
+                  }
                   onChangeColumn={(colId, patch) =>
                     updateColumns({ doc, id: activeId }, [colId], patch)
                   }
@@ -532,14 +552,19 @@ export function SheetsWorkspace({
             }
             actions={
               <>
-                {onShare && !isMobile ? (
-                  <Button
-                    label={labels.share}
-                    icon={<SquareArrowOutUpRight aria-hidden />}
-                    size="md"
-                    variant="outline"
-                    className="sheets-workspace__share"
-                    onClick={onShare}
+                {!isMobile ? (
+                  <DropdownMenu
+                    align="end"
+                    trigger={
+                      <Button
+                        label={labels.share}
+                        icon={<SquareArrowOutUpRight aria-hidden />}
+                        size="md"
+                        variant="outline"
+                        className="sheets-workspace__share"
+                      />
+                    }
+                    items={shareItems}
                   />
                 ) : null}
                 <DropdownMenu
@@ -604,6 +629,8 @@ export function SheetsWorkspace({
                       commands={commands}
                       labels={labels}
                       readOnly={readOnly}
+                      merge={merge}
+                      filter={<SheetsFilterButtons filterKey={filterKey} sheetId={activeId} />}
                       history={history}
                       comment={
                         comments ? (
@@ -624,22 +651,26 @@ export function SheetsWorkspace({
                   </div>
                   <div className="sheets-workspace__paper">
                     {comments ? <style>{commentMarkerCss(commentCells, activeId)}</style> : null}
+                    {findHost.bar}
                     <SheetGrid
                       key={activeId}
                       book={book}
                       sheetId={activeId}
+                      filterKey={filterKey}
                       values={values}
                       undo={undo}
                       readOnly={readOnly}
                       onAction={showAction}
                       onPasteHeader={headerOffer.onPasteHeader}
                       onStepElsewhere={onStepElsewhere}
+                      goToRef={goToRef}
                       nameBoxSheets={{
                         sheets: navItems,
                         onGoToSheet: (sheetId) => selectSheet(sheetId, undefined, true),
                       }}
                       initialSel={active.id === activeId ? active.sel : undefined}
                       onSelectionChange={setSelection}
+                      onOpenColumnSettings={page === "sheet" ? openColumnSettings : undefined}
                       onStatusChange={setStatus}
                       showStatus={false}
                       awareness={awareness}
@@ -647,17 +678,7 @@ export function SheetsWorkspace({
                       focusModel={focusModel}
                       touchVariant={touchVariant}
                       autoFocus={autoFocus || (active.id === activeId && active.focus === true)}
-                      cellMenuExtras={
-                        activeCellThreadInfo
-                          ? [
-                              {
-                                id: "show-comments",
-                                label: labels.showComments(activeCellThreadInfo.messages.length),
-                                onSelect: () => setOpenThreadId(activeCellThreadInfo.id),
-                              },
-                            ]
-                          : undefined
-                      }
+                      cellMenuExtras={[...merge.menuItems, ...threadItems]}
                     />
                     {comments ? (
                       <>
@@ -693,16 +714,16 @@ export function SheetsWorkspace({
                   />
                 }
                 tags={
-                  <>
-                    <SheetsSizeTag rows={rowCount} columns={view.columns.length} labels={labels} />
-                    <SheetsAggregateTag
-                      status={status}
-                      format={(value) => number.format(value)}
-                      labels={labels}
-                    />
-                    {csvGuard.csv ? <Tag label={labels.csvTag} /> : null}
-                    {footerTags}
-                  </>
+                  <SheetsFooterTags
+                    rows={rowCount}
+                    columns={view.columns.length}
+                    status={status}
+                    format={(value) => number.format(value)}
+                    state={state}
+                    csv={Boolean(csvGuard.csv)}
+                    labels={labels}
+                    extra={footerTags}
+                  />
                 }
                 end={footerEnd}
               />
@@ -722,6 +743,8 @@ export function SheetsWorkspace({
         onDownload={downloadCsv}
         surfaceClassName="sheets-dialog-surface"
       />
+      <SheetsPrintDialog {...printDialog} labels={labels} />
+
       <RenameFileDialog
         open={renameDraft !== null}
         title={labels.renameSpreadsheetTitle}
@@ -738,7 +761,7 @@ export function SheetsWorkspace({
       />
       <SheetsNewSheetDialog
         open={newSheetOpen}
-        defaultName={labels.newSheetDefaultName(ids.length + 1)}
+        defaultName={labels.newSheetDefaultName(allIds.length + 1)}
         takenRefs={refsExcept()}
         onCreate={({ name, ref }) => {
           setNewSheetOpen(false);
@@ -748,23 +771,18 @@ export function SheetsWorkspace({
         labels={labels}
       />
       <SheetsSheetDialog
-        sheet={
-          editingSheetId && editingView
-            ? {
-                id: editingSheetId,
-                name: editingView.name,
-                ref: editingView.ref,
-                header: columnNamesShown({ doc, id: editingSheetId }),
-              }
-            : undefined
-        }
+        {...(editingSheetId && editingView
+          ? sheetSettingsOf(doc, editingSheetId, editingView)
+          : { sheet: undefined })}
         canDelete={ids.length > 1}
         onChange={changeSheet}
         onDelete={deleteSheetWithUndo}
         onClose={() => setEditingSheetId(null)}
+        saveStatus={saveStatus}
         labels={labels}
       />
       {csvGuard.dialog}
+      <SheetsImportReportFor apiPath={importReportPath} canGoTo={canGoTo} onGoTo={goTo} />
       <SheetsShortcutsDialog
         open={shortcutsOpen}
         onOpenChange={setShortcutsOpen}

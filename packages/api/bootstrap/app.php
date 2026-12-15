@@ -19,6 +19,7 @@ use App\Http\Middleware\ProtectMcpConsent;
 use App\Http\Middleware\RejectSpaJwtOnMcp;
 use App\Http\Middleware\ReplayMcpConsentDecision;
 use App\Http\Middleware\RequireGuestSession;
+use App\Http\Middleware\RequireNotExternal;
 use App\Http\Middleware\RequireWgwRole;
 use App\Http\Middleware\ResolveCimdClient;
 use App\Http\Middleware\SendTrafficBudget;
@@ -61,6 +62,7 @@ $app = Application::configure(basePath: dirname(__DIR__))
             require __DIR__.'/../routes/ai.php';
             require __DIR__.'/../routes/federation-host.php';
             require __DIR__.'/../routes/federation.php';
+            require __DIR__.'/../routes/guest.php';
             Route::prefix('api/v1')->middleware('api')->group(__DIR__.'/../routes/oidc.php');
         },
     )
@@ -83,6 +85,7 @@ $app = Application::configure(basePath: dirname(__DIR__))
             'wgw.slow-log' => LogSlowRequest::class,
             'wgw.role' => RequireWgwRole::class,
             'wgw.guest' => RequireGuestSession::class,
+            'wgw.not-external' => RequireNotExternal::class,
             'wgw.contacts' => EnsureContactsEnabled::class,
             'wgw.calendars' => EnsureCalendarsEnabled::class,
             'wgw.tasks' => EnsureTasksEnabled::class,

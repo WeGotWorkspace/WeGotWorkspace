@@ -2,6 +2,7 @@ import { useEffect, useId, useState, type ReactNode } from "react";
 import { CollectionGhostSelectTrigger } from "@/ui/collection-ghost-select";
 import { FieldLabelRow } from "@/ui/field-label-row";
 import { Input } from "@/ui/input";
+import { NAME_COLOR_ROW_INPUT_CLASS, NameColorRow } from "@/ui/name-color-row";
 import { Select, SelectContent, SelectItem, SelectValue } from "@/ui/select";
 import { Switch } from "@/ui/switch";
 import { cn } from "@/lib/utils";
@@ -25,6 +26,7 @@ export function SettingsTextRow({
   disabled,
   code,
   problem,
+  trailing,
 }: RowBase & {
   value: string;
   onCommit: (value: string) => void;
@@ -34,6 +36,8 @@ export function SettingsTextRow({
   code?: boolean;
   /** Why a draft cannot be saved (shown in place of the description), or null. */
   problem?: (draft: string) => string | null;
+  /** A compact control beside the field (the suite's name + colour row). */
+  trailing?: ReactNode;
 }) {
   const id = useId();
   const [draft, setDraft] = useState(value);
@@ -45,6 +49,25 @@ export function SettingsTextRow({
     if (why) setDraft(value);
     else onCommit(draft);
   };
+  const input = (
+    <Input
+      className={trailing ? NAME_COLOR_ROW_INPUT_CLASS : undefined}
+      id={id}
+      aria-invalid={why ? true : undefined}
+      type={type}
+      inputMode={type === "number" ? "decimal" : undefined}
+      value={draft}
+      placeholder={placeholder}
+      disabled={disabled}
+      spellCheck={false}
+      onChange={(event) => setDraft(event.target.value)}
+      onBlur={commit}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") commit();
+        if (event.key === "Escape") setDraft(value);
+      }}
+    />
+  );
   return (
     <FieldLabelRow
       layout="inline"
@@ -56,22 +79,14 @@ export function SettingsTextRow({
       <span
         className={cn("sheets-settings-field", type === "number" && "is-number", code && "is-code")}
       >
-        <Input
-          id={id}
-          aria-invalid={why ? true : undefined}
-          type={type}
-          inputMode={type === "number" ? "decimal" : undefined}
-          value={draft}
-          placeholder={placeholder}
-          disabled={disabled}
-          spellCheck={false}
-          onChange={(event) => setDraft(event.target.value)}
-          onBlur={commit}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") commit();
-            if (event.key === "Escape") setDraft(value);
-          }}
-        />
+        {trailing ? (
+          <NameColorRow>
+            {input}
+            {trailing}
+          </NameColorRow>
+        ) : (
+          input
+        )}
       </span>
     </FieldLabelRow>
   );

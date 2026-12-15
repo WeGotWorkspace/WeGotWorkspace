@@ -39,7 +39,7 @@ export function MeetWorkspaceCallBar({
   }
   return (
     <MeetCallBar
-      elapsedLabel={joined ? (room?.controller.elapsedLabel ?? "") : ""}
+      startedAt={joined ? (room?.controller.startedAt ?? null) : null}
       selfId={
         joined
           ? (room?.controller.selfId ?? session.user.username ?? "self")

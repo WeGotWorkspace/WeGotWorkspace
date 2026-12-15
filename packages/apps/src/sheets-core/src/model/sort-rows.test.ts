@@ -156,3 +156,17 @@ a
     expect(trailingSummaryRows({ doc, id: sheetIds(doc)[0]! })).toBe(0);
   });
 });
+
+describe("rewriteRangesForSort with a header corner", () => {
+  it("keeps the header corner and moves the data corner to the id now at its position", async () => {
+    const { rewriteRangesForSort } = await import("./sort-ranges");
+    const old = new Map([
+      ["r_a", 0],
+      ["r_b", 1],
+      ["r_c", 2],
+    ]);
+    expect(
+      rewriteRangesForSort("=SUM(a@header:a@r_c)", "s1", "s1", old, ["r_b", "r_c", "r_a"]),
+    ).toBe("=SUM(a@header:a@r_a)");
+  });
+});

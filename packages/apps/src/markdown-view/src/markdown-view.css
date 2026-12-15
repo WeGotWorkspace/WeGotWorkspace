@@ -1,0 +1,16 @@
+/*
+ * Read-only Markdown (`MarkdownView`). The editor's own surface rules, which Tiptap
+ * injects for `.ProseMirror`, so text wraps and keeps its spaces the same way without an editor.
+ */
+.markdown-view {
+  position: relative;
+  word-wrap: break-word;
+  white-space: pre-wrap;
+  white-space: break-spaces;
+  font-variant-ligatures: none;
+  font-feature-settings: "liga" 0;
+}
+
+.markdown-view pre {
+  white-space: pre-wrap;
+}

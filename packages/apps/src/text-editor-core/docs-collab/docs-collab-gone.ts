@@ -1,3 +1,4 @@
+import { wipeExternalAccountCopies } from "@/lib/offline/core/external-account-wipe";
 import { DOC_STATUS_DOCUMENT_GONE } from "./docs-collab-status";
 import type { DocsCollabSessionRefs, DocsCollabUrls } from "./docs-collab-types";
 
@@ -13,6 +14,7 @@ export function settleDocumentGone(
 ): void {
   if (refs.saveTerminalKindRef.current === "gone") return;
   refs.saveTerminalKindRef.current = "gone";
+  void wipeExternalAccountCopies();
   refs.saveRetryMsRef.current = Number.POSITIVE_INFINITY;
   refs.nextSaveAttemptAtRef.current = Number.POSITIVE_INFINITY;
   urls.onDocumentGone?.();
@@ -30,6 +32,10 @@ export function settleRefusedRoomPoll(
   urls: DocsCollabUrls,
   setDocStatus: (status: string) => void,
 ): void {
-  if (urls.onDocumentGone) settleDocumentGone(refs, urls, setDocStatus);
-  else urls.onPersistForbidden?.();
+  if (urls.onDocumentGone) {
+    settleDocumentGone(refs, urls, setDocStatus);
+    return;
+  }
+  void wipeExternalAccountCopies();
+  urls.onPersistForbidden?.();
 }

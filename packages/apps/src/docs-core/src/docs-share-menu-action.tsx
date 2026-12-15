@@ -1,5 +1,6 @@
-import { FileCode, FileText, Printer, SquareArrowOutUpRight, UserPlus } from "lucide-react";
-import type { DocsHeaderAction, DocsHeaderMenuItem } from "@/docs-core/src/docs-header-actions";
+import { FileCode, FileText, SquareArrowOutUpRight } from "lucide-react";
+import { inviteMenuItem, printMenuItem, shareMenuItems } from "@/lib/share-menu/share-menu-items";
+import type { DocsHeaderAction } from "@/docs-core/src/docs-header-actions";
 import type { DocsUILabels } from "@/docs-core/src/docs-labels";
 import type { DocsDownloadState } from "@/docs-core/src/use-docs-download";
 
@@ -32,18 +33,11 @@ export function docsShareMenuHeaderAction({
   contentUnavailable,
 }: DocsShareMenuActionInput): DocsHeaderAction {
   const contentDisabled = contentUnavailable || Boolean(download?.busy);
-  const groups: DocsHeaderMenuItem[][] = [
-    invite
-      ? [
-          {
-            id: "invite",
-            label: labels.inviteOthers,
-            icon: <UserPlus />,
-            onClick: invite.onClick,
-          },
-        ]
-      : [],
-    download
+  const items = shareMenuItems({
+    invite: invite
+      ? inviteMenuItem({ label: labels.inviteOthers, onClick: invite.onClick })
+      : undefined,
+    downloads: download
       ? [
           ...(download.downloadMarkdown
             ? [
@@ -65,21 +59,8 @@ export function docsShareMenuHeaderAction({
           },
         ]
       : [],
-    [
-      {
-        id: "print",
-        label: labels.print,
-        icon: <Printer />,
-        disabled: contentDisabled,
-        onClick: onPrint,
-      },
-    ],
-  ];
-  const items = groups
-    .filter((group) => group.length > 0)
-    .flatMap((group, index) =>
-      index === 0 ? group : [{ type: "separator" as const, id: `group-${index}` }, ...group],
-    );
+    print: printMenuItem({ label: labels.print, onClick: onPrint, disabled: contentDisabled }),
+  });
   return {
     id: "share",
     label: invite?.label ?? labels.share,

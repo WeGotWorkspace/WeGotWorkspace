@@ -3,11 +3,12 @@ import { memo, useEffect, useLayoutEffect, useRef, type MouseEvent } from "react
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { WorkspaceAppIcon, WorkspaceHomeIcon } from "@/lib/workspace-app-icon";
 import {
-  APP_SWITCH_PRODUCT_APPS,
   appSwitchAppAtPath,
-  appSwitchUtilityApps,
+  appSwitchProductApps,
+  appSwitchUtilityAppsFor,
   type AppSwitchMenuApp,
 } from "@/app-switch-button/src/app-switch-menu-apps";
+import { isExternalAccount } from "@/lib/api/wgw/external-account";
 import { useShowAdminApp } from "@/app-switch-button/src/use-show-admin-app";
 import type { WorkspaceAppId } from "@/lib/workspace-app-icons";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/ui/tooltip";
@@ -143,6 +144,7 @@ export const AppRail = memo(function AppRail({
   useLayoutEffect(() => {
     if (railRef.current) settleAppFade(railRef.current);
   }, []);
+  const external = isExternalAccount();
   const currentAppId = appSwitchAppAtPath(path)?.id;
   const isCurrent = (app: AppSwitchMenuApp) => app.id === currentAppId;
 
@@ -154,8 +156,8 @@ export const AppRail = memo(function AppRail({
         {/* Tiles scroll when the screen is short; the bell above and the account below stay put. */}
         <div className="app-rail__scroll">
           <ul className="app-rail__list">
-            <AppRailHomeItem current={isDashboardPathname(path)} />
-            {APP_SWITCH_PRODUCT_APPS.map((app) => (
+            {external ? null : <AppRailHomeItem current={isDashboardPathname(path)} />}
+            {appSwitchProductApps(external).map((app) => (
               <AppRailItem
                 key={app.id}
                 app={app}
@@ -165,14 +167,16 @@ export const AppRail = memo(function AppRail({
             ))}
           </ul>
           <ul className="app-rail__list app-rail__list--utility">
-            {[...appSwitchUtilityApps(showAdmin)].sort(byRailUtilityOrder).map((app) => (
-              <AppRailItem
-                key={app.id}
-                app={app}
-                current={isCurrent(app)}
-                unread={unreadApps.has(app.id)}
-              />
-            ))}
+            {[...appSwitchUtilityAppsFor(external, showAdmin)]
+              .sort(byRailUtilityOrder)
+              .map((app) => (
+                <AppRailItem
+                  key={app.id}
+                  app={app}
+                  current={isCurrent(app)}
+                  unread={unreadApps.has(app.id)}
+                />
+              ))}
           </ul>
         </div>
         <div className="app-rail__account" ref={accountSlotRef} />

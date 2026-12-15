@@ -6,6 +6,7 @@ namespace App\Services\Auth;
 
 use App\Exceptions\ApiHttpException;
 use App\Models\AppPassword;
+use App\Models\User;
 use Illuminate\Support\Carbon;
 
 /**
@@ -78,6 +79,10 @@ final class AppPasswordService
     public function create(string $username, string $name, ?AppPasswordScope $scope = null): array
     {
         $username = $this->user($username);
+        // App passwords open DAV and Meet Basic; an invited guest (Epic #2840) has neither.
+        if (User::query()->where('username', $username)->where('origin', User::ORIGIN_GUEST)->exists()) {
+            throw new ApiHttpException(403, 'Invited guests cannot create app passwords.', 'forbidden');
+        }
         $scope = $this->checkedScope($username, $scope ?? AppPasswordScope::all());
         $active = AppPassword::query()->where('username', $username)->whereNull('revoked_at')->count();
         if ($active >= self::MAX_ACTIVE) {

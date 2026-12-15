@@ -18,6 +18,7 @@ use App\Services\Calendars\CalendarShareInvites;
 use App\Services\Calendars\CollectionKind;
 use App\Services\Calendars\UserCalendarCollectionsProvisioner;
 use App\Services\Drive\DriveGroupResolver;
+use App\Services\Guest\ExternalUserGate;
 use App\Services\Notify\CollectionSharedNotify;
 use App\Services\Notify\NotificationProjects;
 use Illuminate\Database\Eloquent\Builder;
@@ -42,6 +43,7 @@ final class NotebookRepository
         private readonly WgwCalendarBackendFactory $backends,
         private readonly CalDavCollections $collections,
         private readonly NotebookNotesRelocation $notesRelocation,
+        private readonly ExternalUserGate $external,
         private readonly EventDispatch $eventDispatch = new EventDispatch([]),
     ) {}
 
@@ -105,6 +107,8 @@ final class NotebookRepository
         if ($groupSlug === '') {
             $groupSlug = null;
         }
+        // An invited guest has no notebooks of their own (Epic #2840).
+        $this->external->assertMayCreatePersonal($username, $groupSlug);
 
         if ($groupSlug !== null) {
             if (! in_array($groupSlug, $this->groups->allowedGroupSlugs($username), true)) {
@@ -392,7 +396,7 @@ final class NotebookRepository
         ?string $currentGroupSlug,
         mixed $requested,
     ): void {
-        $this->assertOwnerTransferAllowed($instance, $currentGroupSlug);
+        $this->assertOwnerTransferAllowed($username, $instance, $currentGroupSlug);
         $newGroupSlug = $this->collections->normalizePatchGroupSlug($requested);
         if ($newGroupSlug === $currentGroupSlug) {
             return;
@@ -408,12 +412,12 @@ final class NotebookRepository
         $instance->save();
     }
 
-    private function assertOwnerTransferAllowed(CalendarInstance $instance, ?string $currentGroupSlug): void
+    private function assertOwnerTransferAllowed(string $username, CalendarInstance $instance, ?string $currentGroupSlug): void
     {
         if ($this->shareInvites->isSharee($instance)) {
             throw new ApiHttpException(403, 'Sharees cannot change notebook owner.', 'forbidden');
         }
-        if (! $this->shareInvites->canShare($instance, $currentGroupSlug)) {
+        if (! $this->shareInvites->canShareAs($username, $instance, $currentGroupSlug)) {
             throw new ApiHttpException(403, 'Only notebook administrators can change owner.', 'forbidden');
         }
         $uri = (string) $instance->uri;
@@ -526,7 +530,7 @@ final class NotebookRepository
         $isSharedGroupList = $this->isProvisionedGroupNotebook($instance, $groupSlug);
         $isSharee = $this->shareInvites->isSharee($instance);
         $isOwnedGeneral = ! $isSharee && ! $isGroup && $uri === CalendarCollectionUris::NOTE_GENERAL;
-        $mayShare = $this->shareInvites->canShare($instance, $groupSlug);
+        $mayShare = $this->shareInvites->canShareAs($username, $instance, $groupSlug);
         $mayWrite = ! $this->shareInvites->isReadOnly($instance);
         $groupMayDelete = $this->collectionAccess->mayDeleteGroupOwned($username, $instance);
         $rights = match ((int) ($instance->access ?? SharingPlugin::ACCESS_SHAREDOWNER)) {
@@ -576,11 +580,7 @@ final class NotebookRepository
             'sortOrder' => (int) ($instance->calendarorder ?? $instance->id ?? 0),
             'isDefault' => $isOwnedGeneral,
             'isSubscribed' => true,
-            'scope' => $isGroup ? 'group' : 'personal',
-            'groupSlug' => $isGroup ? $groupSlug : null,
-            'shareWith' => $this->shareInvites->shareWithForOwner($instance, $groupSlug),
-            'isSharee' => $isSharee,
-            ...$this->collectionAccess->projectFields($instance, $rights),
+            ...$this->collectionAccess->ownerFields($username, $instance, $groupSlug, $rights),
         ];
     }
 

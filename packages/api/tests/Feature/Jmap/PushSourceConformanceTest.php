@@ -216,7 +216,7 @@ final class PushSourceConformanceTest extends WgwDatabaseTestCase
     private function states(string $user, string $field = 'state'): array
     {
         $resolver = app()->make(JmapPushStateResolver::class);
-        $resolved = $resolver->resolve($user, $resolver->enabledTypes(null))['states'];
+        $resolved = $resolver->resolve($user, $resolver->enabledTypes(null, $user))['states'];
 
         return array_map(static fn (array $row) => $row[$field], $resolved);
     }

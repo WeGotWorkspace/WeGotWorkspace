@@ -1,9 +1,10 @@
 # Video frames measurements (#2640)
 
 Results for the release gate of the frames path (Epic #2630), taken on 2026-12-08 and
-2026-12-09 on one Mac. Not in this file yet, left open for later with devices and people:
+2026-12-09 on one Mac, and on 2026-12-10 with two Android phones over USB. Not in this file
+yet, left open for later with devices and people:
 
-- iPhone and Android rows;
+- iPhone rows, and the Redmi A5 (the Android worst case);
 - the 7–8 person call with real people.
 
 Release bars from #2640: lip sync within ±30 ms, delay p95 ≤ 120 ms, 0 freezes at 10 people
@@ -31,6 +32,13 @@ Misses and limits, in short:
   - With a forced budget, its frames children sit at p95 120–131 ms, at or over the bar.
 - **Firefox as frames child:** 18–24 fps, under the bar.
 - **Safari:** delay not measured.
+- **Android phones** (Galaxy A23 5G and Galaxy A06; see "Android phones over USB"):
+  - As pinned viewer: 27–30 fps and 0 freezes, but delay p95 198–412 ms, and the A23 runs hot
+    (thermal 2–3, big cores capped).
+  - With several video tiles (grid, or a 4–8 tile limit): 86–98% busy, 1–14 freezes per run,
+    up to 37 s long.
+  - As speaker: viewers get 5–8 fps with 65–110 freezes; the frames carrier falls back to RTP.
+  - An H.264 path would not fix the speaker case on these phones (see "H.264 probe").
 
 ## Setup
 
@@ -280,9 +288,270 @@ How often a sender left its first step during the measured window:
 | Firefox speaker | 3 | 0 (encode p90 3–4 ms against the 13.3 ms limit) |
 | Safari speaker | 1 | 0 (encode p90 2 ms) |
 
+## Android phones over USB (2026-12-10)
+
+One phone at a time joins a call of Chromium tabs on the Mac. The phone's own Chrome is driven
+over USB (`adb forward` to Chrome's DevTools, `adb reverse` so the app is on `localhost`, a
+secure context). Nobody taps the phone during a run.
+
+- **Build:** a production bundle of main at `cf1e046` (with #2751, #2762 and #2763) served by
+  `vite preview`, with the dev hooks kept (`import.meta.env.DEV` defined true) so the stats can
+  be read. The vite dev server made the phone's main thread too slow to read (1.3–2.7 s per
+  call into the page), and it would have measured React's dev mode, not Meet.
+- **The phone in the call:** Chrome as it comes, the phone's real camera and microphone, wifi.
+  As viewer it is the last person to join, so it is a frames child of a relay when there is a
+  tree. As speaker it is the second person to join, so it gets the barcode camera and the beep.
+  Everyone else's camera is off unless a row says otherwise.
+- **Phone CPU:** from `/proc` over adb. "Call CPU" is the call tab's renderer plus Chrome's
+  browser and GPU processes, in cores (1000 ms/s = one core fully busy). "Busy" is the share of
+  all 8 cores that is busy, so other apps count too.
+- **Heat:** Android's thermal status (0 none, 1 light, 2 moderate, 3 severe), the SoC and skin
+  sensors, and the big cores' frequency cap, logged every 10 s.
+- **Clock:** the phone's clock was 432 ms off the Mac's. The delay probe now corrects for the
+  offset, measured over DevTools before each run (best of 15 round trips, 9–12 ms).
+- **Shown fps and freezes on the phone:** from `requestVideoFrameCallback` on the speaker's tile
+  (frames the compositor presented). The 20 ms sampler used on the Mac reads a busy phone's
+  main thread as freezes. "Quiet" is a 20 s window before the probes start, with nothing reading
+  the page.
+- **Power:** both phones charge over USB, so battery drain is not measured. The Mac ran on
+  battery from 33% down to 24% for the first runs, then on AC.
+- **Silent runs:** the phone's media volume is 0 and the Mac tabs run with `--mute-audio`. The
+  probes read the received audio track, so this changes nothing measured.
+- Not run on the phones, by the lead's plan change: 12 people, a screen share seen on the phone,
+  and the phone as a relay child on a throttled link.
+
+Specs: `packages/apps/e2e/meet-video-frames-measure.spec.ts` with `WGW_MEET_MEASURE_PHONE`
+(header lists the switches) and `packages/apps/e2e/meet-webcodecs-phone-probe.spec.ts`.
+
+### Galaxy A23 5G (SM-A236B), the strongest of the three phones
+
+Snapdragon 695 (6 × 1.8 GHz + 2 × 2.2 GHz), 3.4 GB RAM, Android 14, Chrome 126. VP8 and VP9
+encode in software only. VP9 decode is in hardware, VP8 decode in software (see the probe below).
+
+**Against the bars, the A23 misses all but freezes in the easy case:**
+
+| bar | phone as pinned viewer, 6–10 people | phone in the grid or with 4–8 tiles | phone as speaker |
+|---|---|---|---|
+| lip sync ±30 ms | probe −22 to −51 (video first); carrier −7 to +12 | not measurable in most runs | – |
+| delay p95 ≤ 120 ms | 226–412 | 221–1414 | viewers 1036–1251 |
+| 0 freezes | 0 | 1–6 per run, up to 26 s long | 89–110 per run on the viewers |
+| ≥ 25 fps | 27–30 | 8–25 | viewers 5–6 |
+| no device runs hot | thermal 2–3, big cores capped at 1.65 GHz | thermal 2–3 | thermal 1–2 |
+
+**Pinned viewer.** The speaker is pinned on the phone, so the phone asks for the main rung
+(960 × 540). The other tiles play whatever the phone's layout shows.
+
+| people | carrier | hop | tiles playing | shown fps quiet / phase | freezes | delay p50 / p95 ms | lip sync probe / carrier ms | call CPU (cores) | phone busy | thermal, SoC °C |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 6 | VP9 | frames child | 6 | 29.7 / 29.9 | 0 | 200 / 286 | −39 / −7 | 4.8 | 84% | 2, 51 |
+| 6 | VP8 | frames child | 6 | 29.9 / 29.9 | 0 | 175 / 294 | −51 / +4 | 4.2 | 78% | 2, 50 |
+| 10 | VP9 | frames child | 4 | 30.0 / 29.9 | 0 | 156 / 226 | −31 / +1 | 3.8 | 54% | 2, 48 |
+| 10 | VP8 | direct video | 3 | 26.9 / 29.6 | 0 | 268 / 412 | −22 / +12 | 6.2 | 95% | 3, 50 |
+
+The phone is lighter at 10 people than at 6: same hop and rung for the speaker, but 4 tiles play
+at 10 (66 frames per second over all tiles) against 6 at 6 (88–100). In the VP8 call of 10 the
+phone was on direct video at the end of the window and had the highest load of the four.
+
+Delay on the phone is 100–200 ms more than on the Mac's own children (p95 96–101 ms above).
+The clock is corrected, and the phone's wifi round trip was 9–12 ms, so the difference is the
+phone: decode and display on a busy main thread, and a larger audio jitter buffer.
+
+**Grid, tile limit and 15 fps.** No pin: everyone's tile is small. Other people's cameras on,
+as listed.
+
+| run | people, carrier | cameras on | tiles playing | speaker tile fps quiet / phase | freezes, longest | delay p95 ms | call CPU | busy | thermal |
+|---|---|---|---|---|---|---|---|---|---|
+| grid | 6, VP9 | 4 | 6 | 14.7 / 15.0 | 0 | 266 | 6.5 | 93% | 2 |
+| grid | 6, VP8 | 4 | 6 | 14.8 / 22.4 | 0 | 316 | 5.6 | 90% | 2→3 |
+| grid | 10, VP9 | 8 | 5 | 28.0 / 29.4 | 0 | 612 | 5.9 | 94% | 2 |
+| grid | 10, VP8 | 8 | 5 | 28.9 / 10.8 | 5, 18.4 s | 794 | 6.7 | 96% | 3 |
+| 4 tiles | 10, VP9 | 8 | 5 | 13.0 / 14.2 | 1, 7.3 s | 221 | 5.7 | 89% | 2 |
+| 6 tiles | 10, VP9 | 8 | 7 | 10.2 / 14.1 | 5, 14.0 s | 732 | 7.9 | 94% | 1→2 |
+| 8 tiles | 10, VP9 | 8 | 10 | 25.5 / 20.2 | 6, 2.3 s | 1414 | 7.4 | 98% | 1→2 |
+| pinned, senders at 15 fps | 6, VP9 | 0 | 6 | 14.8 / 14.9 | 0 | – | 4.3 | 76% | 1→2 |
+| 4 tiles, senders at 15 fps | 10, VP9 | 8 | 4 | 8.4 / 12.0 | 4, 26.2 s | 761 | 7.1 | 97% | 2 |
+
+- The speaker's tile at 15 fps in the 6 person grid is the small layer the speaker sends for a
+  small tile, not a phone problem. The other tiles played 25–30 fps each.
+- With other cameras on, the phone runs at 89–98% busy whatever the tile limit, and it freezes.
+  The 4 tile limit does not bring the load down enough: decoding several direct video streams
+  plus the page is more than the phone has. "Tiles playing" counts every playing video
+  element, the phone's own camera included.
+- Senders at 15 fps saved little: 76% busy against 84% for the same pinned call at 30 fps, and
+  the 4 tile call at 15 fps was no better than at 30.
+
+**Phone as speaker.** The phone encodes in software. In both calls the speaker's encode-cost
+gate and the frames carrier gave up: the carrier stalled and fell back to RTP over and over
+("rtp" in the choice), and what the viewers got was poor.
+
+| carrier | call CPU | busy | what viewers got | delay p95 on viewers ms | thermal |
+|---|---|---|---|---|---|
+| VP9 | 5.8 | 89% | 5.2–5.4 fps, 89 freezes, frames stalled and restarted 16 times | 1105–1251 | 2 |
+| VP8 | 5.6 | 85% | 6.3–6.4 fps, 110 freezes, frames stalled and restarted 32 times | 986–1036 | 1 |
+
+### Galaxy A06 (SM-A065F), the middle phone
+
+Helio G85 (MediaTek MT6769: 6 × 1.8 GHz + 2 × 2.0 GHz), 3.6 GB RAM, Android 16, Chrome 137.
+VP8 and VP9 encode in software only. H.264, VP8 and VP9 decode in hardware (see the probe). Same
+set of runs as the A23. The Mac ran on battery from 86% to 13% for the first 13 calls; the last
+two grid calls (VP8) ran on AC an hour later, on a cool phone.
+
+**Against the bars, the A06 does better than the A23 as a pinned viewer, but not in the grid or as
+speaker:**
+
+| bar | phone as pinned viewer, 6–10 people | phone in the grid or with 4–8 tiles | phone as speaker |
+|---|---|---|---|
+| lip sync ±30 ms | probe −17 to −28: met; carrier +2 to +3 at 6, +56 and −23 at 10 | mostly not measurable | – |
+| delay p95 ≤ 120 ms | 198–246 | 197–1463 | viewers 569–881 |
+| 0 freezes | 0 | 2–14 per run, up to 37 s long | 65–70 per run on the viewers |
+| ≥ 25 fps | 30 | 4–27 | viewers 7–8 |
+| no device runs hot | thermal 0–2, SoC 64–70 °C, skin 42–47 °C; no frequency cap | thermal 2, skin 46 °C | thermal 2 |
+
+**Pinned viewer.**
+
+| people | carrier | hop | tiles playing | shown fps quiet / phase | freezes | delay p50 / p95 ms | lip sync probe / carrier ms | call CPU (cores) | phone busy | thermal, SoC / skin °C |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 6 | VP9 | frames child | 6 | 30.2 / 29.9 | 0 | 177 / 225 | −19 / +2 | 4.0 | 69% | 0, 65 / 42 |
+| 6 | VP8 | frames child | 6 | 29.9 / 29.9 | 0 | 150 / 198 | −21 / +3 | 4.1 | 71% | 0→1, 68 / 44 |
+| 10 | VP9 | frames child | 4 | 29.9 / 29.9 | 0 | 175 / 241 | −17 / +56 | 4.6 | 78% | 1→2, 70 / 46 |
+| 10 | VP8 | frames child | 3 | 29.7 / 29.9 | 0 | 161 / 246 | −28 / −23 | 4.2 | 84% | 2, 64 / 47 |
+
+In the first calls the A06 was also sending its own camera (see "Camera after Disable video"
+below), so these numbers include an encode that should not be there.
+
+**Grid, tile limit and 15 fps.**
+
+| run | people, carrier | cameras on | tiles playing | speaker tile fps quiet / phase | freezes, longest | delay p95 ms | call CPU | busy | thermal |
+|---|---|---|---|---|---|---|---|---|---|
+| grid | 6, VP9 | 4 | 6 | 13.8 / 24.6 | 3, 3.0 s | 1463 | 5.6 | 90% | 2 |
+| grid | 6, VP8 (cool phone, AC) | 4 | 6 | 3.8 / 11.9 | 2, 16.0 s | 197 | 3.5 | 63% | 0 |
+| grid | 10, VP9 | 8 | 5 | 3.7 / 12.9 | 14, 34.0 s | 1434 | 5.6 | 93% | 2 |
+| grid | 10, VP8 (cool phone, AC) | 8 | 4 | 29.7 / 26.6 | 3, 9.9 s | 496 | 5.3 | 86% | 0→1 |
+| 4 tiles | 10, VP9 | 8 | 5 | 2.5 / 7.0 | 8, 36.6 s | 880 | 5.2 | 95% | 2 |
+| 6 tiles | 10, VP9 | 8 | 6 | 18.2 / 14.6 | 7, 5.7 s | 1223 | 5.7 | 95% | 2 |
+| 8 tiles | 10, VP9 | 8 | 10 | 21.9 / 17.5 | 5, 4.3 s | 858 | 5.7 | 96% | 2 |
+| pinned, senders at 15 fps | 6, VP9 | 0 | 6 | 15.1 / 14.9 | 0 | – | 3.7 | 63% | 1→2 |
+| 4 tiles, senders at 15 fps | 10, VP9 | 8 | 5 | 4.0 / 13.7 | 3, 9.0 s | 538 | 5.5 | 90% | 2 |
+
+As on the A23: with other cameras on, the phone sits at 86–96% busy and freezes, whatever the
+tile limit. 15 fps senders bring a pinned call from ~70% to 63% busy; they do not save the
+4 tile call.
+
+**Phone as speaker.**
+
+| carrier | call CPU | busy | what viewers got | delay p95 on viewers ms | thermal |
+|---|---|---|---|---|---|
+| VP9 | 5.6 | 88% | 8.0–8.1 fps, 65 freezes, the carrier stalled and fell back to RTP | 881 | 2 |
+| VP8 | 5.6 | 87% | 6.5–6.9 fps, 70 freezes, the carrier stalled and fell back to RTP | 569 | 2 |
+
+**Camera after Disable video.** In 4 of the 13 calls with the A06 as viewer, the phone kept
+sending video after the harness pressed "Disable video" (112–643 kbps out against ~22 kbps of
+audio in the others). In one of them (10 people, VP9) the page was checked while the button
+showed the camera as off: every connection's video sender still held the live, enabled front
+camera track, one connection sent it at 320 × 180 and 10 fps, and Android listed Chrome as the
+camera's active client. Three short 4 person calls afterwards did not show it, and the A23
+never did. The harness presses the button right after joining, while the camera may still be
+starting, so a race is the likely cause.
+
+### Redmi A5, the worst case
+
+Unisoc, 3 GB RAM. Not here yet: this is the phone the defaults must pass on, and its run is
+still to come.
+
+## H.264 probe (not a product decision)
+
+The frames carrier has no H.264 path. This probe asks whether one would help phones that encode
+VP8 and VP9 in software. It is a standalone page (`packages/apps/e2e/probes/webcodecs-probe.html`),
+not product code, opened in the phone's Chrome over USB by
+`packages/apps/e2e/meet-webcodecs-phone-probe.spec.ts`.
+
+- **Encode, the speaker case:** a camera-like canvas (a moving face shape, moving blocks,
+  scrolling text, a grain layer) at 960 × 540 30 fps (1.2 Mbps) and 320 × 180 15 fps (150 kbps)
+  encoded at the same time, as main and the small rung, for 2 minutes per codec, in real-time
+  mode. A frame is dropped when the encoder still holds more than 2.
+- **Decode, the viewer case:** 4, 6 and 8 decoders of the same 640 × 360 30 fps clip at once,
+  each drawn to its own canvas at the next animation frame, 40 s each.
+- **Quality:** the main rung is decoded on the phone and compared with its source frame (PSNR on
+  luma, a frame each second). One decoded frame per codec is saved for an eye check.
+- 45 s pause between steps; CPU and heat as in the call runs.
+
+**Support** (`isConfigSupported` at 960 × 540; "hw" = supported with prefer-hardware, "sw" =
+supported with prefer-software). H.264 Baseline, Main and High answer the same.
+
+| phone | H.264 encode | H.264 decode | VP8 encode | VP8 decode | VP9 encode | VP9 decode |
+|---|---|---|---|---|---|---|
+| A23 (Snapdragon 695, Chrome 126) | hw only | hw only | sw only | sw only | sw only | hw and sw |
+| A06 (Helio G85, Chrome 137) | hw only | hw only | sw only | hw and sw | sw only | hw and sw |
+
+Neither phone has a software H.264 encoder, and on both `mediaCapabilities` says WebRTC itself
+cannot encode H.264 there (`encodingInfo` with `type: "webrtc"`: not supported). So H.264 would
+be a frames-only codec on these phones; the RTP fallback could not use it.
+
+**Encode, the speaker case** (2 minutes per codec; encode time is from `encode()` to the chunk,
+so it includes the encoder's pipeline delay, not only its CPU time).
+
+| phone | codec | main fps / kbps (target 1200) / p50 / p90 ms | small fps / kbps (target 150) / p50 / p90 ms | PSNR dB | busy | thermal, SoC °C peak |
+|---|---|---|---|---|---|---|
+| A23 | H.264 hw | 30 / 1648 / 57 / 106 | 15 / 150 / 48 / 97 | 41.1 | 36% | 1, 41 |
+| A23 | VP8 sw | 30 / 1207 / 68 / 107 | 15 / 151 / 24 / 79 | 41.3 | 35% | 1, 41 |
+| A23 | VP9 sw | 29.9 / 1633 / 92 / 135 | 15 / 154 / 28 / 83 | 36.2 | 40% | 1, 44 |
+| A06 | H.264 hw | 30 / 1660 / 60 / 77 | 15 / 154 / 58 / 75 | 40.6 | 36% | 0, 41 |
+| A06 | VP8 sw | 30 / 1207 / 47 / 64 | 15 / 151 / 35 / 43 | 36.0 | 40% | 0, 44 |
+| A06 | VP9 sw | 30 / 1370 / 56 / 82 | 15 / 154 / 42 / 60 | 36.2 | 48% | 0, 62 |
+
+- On its own, the two-rung encode fits on both phones in every codec: full frame rate, 35–48%
+  busy. Hardware H.264 is not cheaper than software VP8 in CPU (36% against 35–40%); it saves
+  heat on the A06 against VP9 (SoC 41 °C against 62 °C).
+- The hardware H.264 encoder overshoots its target: 1650–1660 kbps for a 1200 kbps target on
+  both phones. VP9 overshoots on the A23 too (1633). VP8 hits the target.
+- On the A23 the H.264 encoder ignored most key frame requests (4 key frames in 2 minutes for 42
+  asked); on the A06 it honoured them.
+- Every codec takes 47–92 ms per frame (p50) from `encode()` to the chunk, more than one frame
+  interval (33 ms). The encode-cost gate in the product steps down when p90 is over 40% of the
+  frame interval, so it would step down on these phones in any of these codecs.
+- **Quality:** at the same target the decoded frames look the same by eye. VP9's lower PSNR
+  (36 dB against 41) comes mostly from smoothing away the grain layer of the test picture,
+  partly at a higher real bitrate than asked for. H.264 hardware is not worse than VP9 here.
+
+So the speaker problem in the calls above is not the encoder alone: a phone that encodes both
+rungs at 35–48% busy on its own sat at 85–90% busy as speaker in a call (WebRTC, audio, the
+page, the other tiles), and the frames carrier gave up. An H.264 path would not change that on
+these two phones, since the encode alone costs about the same.
+
+**Decode, the viewer case** (640 × 360 30 fps per stream, drawn to canvas; "page fps" is the
+animation frame rate of the page, so it shows when the main thread is the limit).
+
+| phone | codec, decoder | 4 streams: drawn fps min / page fps / busy | 6 streams | 8 streams |
+|---|---|---|---|---|
+| A23 | H.264 hw | 29.4 / 56 / 44% | 19.2 / 36 / 48% | 15.4 / 34 / 51% |
+| A23 | VP8 sw | 29.7 / 60 / 26% | 29.3 / 60 / 27% | 29.0 / 60 / 29% |
+| A23 | VP9 hw (no preference) | 1 of 4 streams fails | 3 of 6 fail | 5 of 8 fail, nothing drawn |
+| A23 | VP9 sw | 29.4 / 60 / 25% | 28.5 / 60 / 27% | 28.6 / 60 / 30% |
+| A06 | H.264 hw | 25.3 / 30 / 48% | 15.2 / 15 / 52% | 10.2 / 14 / 50% |
+| A06 | VP8 hw (no preference) | 25.2 / 27 / 49% | 14.9 / 15 / 54% | 10.5 / 14 / 51% |
+| A06 | VP9 hw (no preference) | 25.6 / 29 / 49% | 15.2 / 15 / 53% | 10.7 / 15 / 51% |
+| A06 | VP9 sw | 29.6 / 60 / 40% | 29.6 / 60 / 44% | 29.4 / 60 / 48% |
+
+- **Software decode wins on both phones for several tiles.** Frames from a hardware decoder are
+  costly to draw: the page drops to 14–36 fps at 6–8 streams while the CPU is half idle. Software
+  VP8 or VP9 decode draws 8 streams at 28–30 fps at 25–48% busy.
+- **VP9 hardware decode on the A23 breaks with more than about 3 decoders:** the extra
+  decoders fail with "Decoding error". The frames carrier does not set
+  `hardwareAcceleration` today, so it gets `no-preference`, which picks the hardware decoder
+  on both phones.
+- H.264 hardware decode behaves like the other hardware decoders: fine for 1–4 tiles, not for
+  6–8.
+- The A06 did not throttle in any probe step (thermal 0, big cores at 2.0 GHz). The A23 sat at
+  thermal 1 after the call runs and kept its big cores at 1.65 GHz.
+- One A06 run was lost: at 19:28 the phone went to the home screen during the VP8 6-stream step,
+  and Android killed Chrome in the background. VP8 and VP9 decode were run again; the probe now
+  marks a step as not valid when Chrome is not in front.
+
 ## Open
 
-- iPhone and Android rows, and the 7–8 person call with real people.
+- iPhone rows, and the 7–8 person call with real people.
+- Android: the Redmi A5 (Unisoc, 3 GB), the worst case; on every phone, a screen share seen on
+  the phone, the phone as a relay child on a throttled link, and 12 people.
 - Safari as frames child: rerun with the shown-count shim for fps and freezes.
 - Safari delay: needs a barcode on the Safari camera.
 

@@ -6,13 +6,18 @@ const OFF: CalendarAvailabilityPublicLink = { enabled: false };
 
 function linkFor(token: string): CalendarAvailabilityPublicLink {
   const httpsUrl = `https://workspace.example/api/v1/calendars/availability/feeds/${token}`;
-  return { enabled: true, httpsUrl, webcalUrl: httpsUrl.replace(/^https:/, "webcal:") };
+  return {
+    enabled: true,
+    followDetails: false,
+    httpsUrl,
+    webcalUrl: httpsUrl.replace(/^https:/, "webcal:"),
+  };
 }
 
 /**
  * In-memory stand-in for `…/calendars/availability/public-link`: turning on twice keeps the link,
- * a new link changes the token, turning off clears it. Regenerating while off is a 409, as on
- * the server.
+ * a new link changes the token, turning off clears it. Regenerating or choosing "Busy only"
+ * while off is a 409, as on the server.
  */
 export function createMockCalendarAvailabilityPublicLinkOperations(
   seed: CalendarAvailabilityPublicLink = OFF,
@@ -30,7 +35,14 @@ export function createMockCalendarAvailabilityPublicLinkOperations(
       if (!state.enabled) {
         throw new WgwRequestError("PUT /calendars/availability/public-link failed (409)", 409);
       }
-      state = linkFor(mint());
+      state = { ...linkFor(mint()), followDetails: state.followDetails };
+      return structuredClone(state);
+    },
+    setFollowDetails: async (followDetails) => {
+      if (!state.enabled) {
+        throw new WgwRequestError("PATCH /calendars/availability/public-link failed (409)", 409);
+      }
+      state = { ...state, followDetails };
       return structuredClone(state);
     },
     turnOff: async () => {
