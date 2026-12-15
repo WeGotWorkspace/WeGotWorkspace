@@ -59,7 +59,7 @@ None — every choice for this work is made.
 
 ## Invariants
 
-- The old Drive and Docs setting keeps working after the migration, and the old key is still present for the previous release: the device stays in mode `full`, a device with `contentSyncEnabled: false` stays off for body sync, and the size cap still applies, including the default cap when the old key is absent. A wrong migration turns body sync back on for users who turned it off, or in a second tab that sees neither key. Proof: `path: packages/apps/src/lib/offline/core/offline-device-settings.test.ts` assertion `maps the old content sync setting`.
+- The old Drive and Docs setting keeps working after the migration, and the old key is still present for the previous release: the device stays in mode `full`, a device with `contentSyncEnabled: false` stays off for body sync, and the size cap still applies, including the default cap when the old key is absent. A wrong migration turns body sync back on for users who turned it off, or in a second tab that sees neither key. A wrong sign-out wipe deletes the old key, and an old-bundle tab then defaults body sync to on. A wrong write path leaves the old bundle on after body sync is turned off in the new settings. Proof: `path: packages/apps/src/lib/offline/core/offline-device-settings.test.ts` assertion `maps the old content sync setting`, and `cmd: pnpm --dir packages/apps exec vitest run src/lib/offline/core/__tests__/offline-logout-wipe src/lib/offline/core/storage-policy` (the old key survives sign-out, body sync off is written through, a later old-key write is adopted).
 - The policy and profile survive every sign-out. A wrong change keeps them under the `wgw.offline.` prefix, so they reset at each sign-out and the profile question returns. Proof: `cmd: pnpm --dir packages/apps exec vitest run src/lib/offline/core/__tests__/offline-logout-wipe`.
 - An in-memory edit is never lost to a mode change: it is copied into the durable backend first, or the mode stays unchanged. A wrong change drops edits held only in a tab's memory. Proof: `cmd: pnpm --dir packages/apps exec vitest run src/lib/offline/core/offline-storage-gate`.
 - After chunk A, main still works without the next chunk: every app reads `full` by default and behaves as today. Proof: `cmd: pnpm --dir packages/apps exec vitest run src/lib/offline`.
@@ -73,7 +73,7 @@ None — every choice for this work is made.
 - **id:** `storage-policy-core`
 - **Skill:** workspace
 - **Inputs:** the existing device setting and its tests — `path: packages/apps/src/lib/offline/core/offline-device-settings.ts:43`
-- **Done when:** `storagePolicy(app)`, the device profile, per-app override, per-app budget shape, cross-tab broadcast and the one-time key migration exist and are unit tested. Defaults reproduce today's behavior, and the migration keeps mode `full` with body sync and size cap intact.
+- **Done when:** `storagePolicy(app)`, the device profile, per-app override, per-app budget shape, cross-tab broadcast and the one-time key migration exist and are unit tested. Defaults reproduce today's behavior, and the migration keeps mode `full` with body sync and size cap intact. The policy module writes the Drive budget through to the old key and adopts a later write by the previous release, and the sign-out wipe leaves the old settings key in place for this release.
 - **Verify with:** `pnpm --dir packages/apps exec vitest run src/lib/offline/core`
 - **Parallel with:** none
 
@@ -82,7 +82,7 @@ None — every choice for this work is made.
 - **id:** `storage-wipe-per-domain`
 - **Skill:** workspace
 - **Inputs:** the all-or-nothing wipe and its unsent-change counts — `path: packages/apps/src/lib/offline/core/offline-wipe.ts:103`
-- **Done when:** each registered domain and its collab rooms can be wiped alone, with a count of exactly the rows that wipe deletes (outbox rows, pending collab bodies and, for Drive, queued uploads). The policy key moves out of the `wgw.offline.` prefix so the wipe leaves it. The logout wipe is built from the same parts and behaves as before.
+- **Done when:** each registered domain and its collab rooms can be wiped alone, with a count of exactly the rows that wipe deletes (outbox rows, pending collab bodies and, for Drive, queued uploads). The policy key lives outside the `wgw.offline.` prefix so the wipe leaves it, and the wipe keeps skipping the old settings key (chunk A) for this release. The logout wipe is built from the same parts and behaves as before.
 - **Verify with:** `pnpm --dir packages/apps exec vitest run src/lib/offline/core/offline-wipe`
 - **Parallel with:** `storage-memory-adapters`, `storage-lean-hooks`
 
