@@ -34,6 +34,20 @@ export function registerOfflineDomainTables(registration: OfflineDomainRegistrat
   dbCache.clear();
 }
 
+/**
+ * Tables a registered domain currently owns: its versions merged in order, minus
+ * tables a later version dropped. Empty for an unregistered domain.
+ */
+export function offlineDomainTableNames(domain: string): string[] {
+  const registration = domainRegistrations.get(domain);
+  if (!registration) return [];
+  const merged: OfflineStoreSchema = {};
+  for (const version of [...registration.versions].sort((a, b) => a.version - b.version)) {
+    Object.assign(merged, version.stores);
+  }
+  return Object.entries(merged).flatMap(([name, spec]) => (spec === null ? [] : [name]));
+}
+
 type MergedVersionStep = {
   version: number;
   stores: OfflineStoreSchema;

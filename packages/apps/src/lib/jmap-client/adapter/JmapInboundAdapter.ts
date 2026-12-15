@@ -15,6 +15,9 @@ export { SHARED_ROUND_WAIT_MS };
  */
 export const MAX_REWOUND_ROUNDS = 3;
 
+/** How long after a failed wipe re-list the next one starts, while the mark is set. */
+export const WIPE_RESYNC_RETRY_MS = 30_000;
+
 /**
  * What every inbound JMAP adapter shares: one `/changes` round (`sync`), the
  * push entry point (`syncIfStale`, #1661) and the fallback poll that skips
@@ -24,7 +27,22 @@ export const MAX_REWOUND_ROUNDS = 3;
  * With {@link JmapInboundAdapter.shareAcrossTabs} one tab per browser runs the
  * poll and the push rounds; the others read the cache it writes (#2252).
  */
+/**
+ * A persisted "the cache was wiped" mark. While it is set, the next round lists everything again
+ * instead of reading `/changes` (the cursor still matches the server, so a delta is empty).
+ * `pending` returns the mark's token; `clear` removes it only if it still holds that token, so
+ * a wipe that lands during the re-list is not forgotten.
+ */
+export type WipeResyncGate = {
+  pending: () => Promise<string | null>;
+  clear: (token: string) => Promise<void>;
+};
+
 export abstract class JmapInboundAdapter {
+  #wipeGate: WipeResyncGate | null = null;
+  /** A wipe re-list was asked for before this tab owned the seat; `onOwn` runs it. */
+  #resyncWanted = false;
+  #resyncRetry: ReturnType<typeof setTimeout> | undefined;
   #pollTimer: ReturnType<typeof setInterval> | undefined;
   #pollInFlight = false;
   /** The round in flight; the next one starts after it stored its state. */
@@ -70,6 +88,7 @@ export abstract class JmapInboundAdapter {
       types: this.pushTypes,
       states,
       pushedAccountId: accountId,
+      marked: () => this.#hasWipeMark(),
       // The syncing tab pulls and tells the others, also when it found nothing.
       sync: () => (this.#owner ? this.#syncOnce(true) : this.#afterSharedRound()),
     });
@@ -122,7 +141,12 @@ export abstract class JmapInboundAdapter {
         this.#owner = true;
         // The first tab's cursor is the one its first load just stored.
         if (tookOver) void this.sync();
-        else this.#sharedCursor = JSON.stringify(this.#cursor());
+        else {
+          this.#sharedCursor = JSON.stringify(this.#cursor());
+          // A wipe re-list that had to wait for the seat.
+          if (this.#resyncWanted) void this.sync();
+        }
+        this.#resyncWanted = false;
         // No tab is left to wait for: the pushes this tab was behind on pull now.
         this.#endRoundWaits(false);
       },
@@ -212,6 +236,78 @@ export abstract class JmapInboundAdapter {
   }
 
   /**
+   * The cache this adapter writes was wiped: its cursor still matches the server, so a
+   * `/changes` round would list nothing. List everything again instead. Only the syncing tab
+   * does it; it shares the round with the others like any push round.
+   */
+  resyncAfterCacheWipe(): Promise<boolean> {
+    if (!this.#owner) {
+      this.#resyncWanted = true;
+      return Promise.resolve(false);
+    }
+    const round = this.#tail.then(() => this.#syncRound(true));
+    this.#tail = round.catch(() => undefined);
+    return round;
+  }
+
+  /** Where the wipe's persisted mark is read from; null stops reading it. */
+  setWipeResyncGate(gate: WipeResyncGate | null): void {
+    this.#wipeGate = gate;
+    if (gate === null) {
+      clearTimeout(this.#resyncRetry);
+      this.#resyncRetry = undefined;
+    }
+  }
+
+  /** The mark's token, or null when there is none. A mark that cannot be read fails the round. */
+  async #wipeMark(): Promise<string | null> {
+    return (await this.#wipeGate?.pending()) ?? null;
+  }
+
+  /** True when a mark is set or cannot be read: either way a round must run. */
+  async #hasWipeMark(): Promise<boolean> {
+    try {
+      return (await this.#wipeGate?.pending()) != null;
+    } catch {
+      return true;
+    }
+  }
+
+  /** While the mark is set and the list failed, try again later; no push may come to do it. */
+  #scheduleResyncRetry(): void {
+    if (this.#resyncRetry !== undefined || !this.#wipeGate) return;
+    this.#resyncRetry = setTimeout(() => {
+      this.#resyncRetry = undefined;
+      if (this.#owner) void this.#syncOnce();
+    }, WIPE_RESYNC_RETRY_MS);
+  }
+
+  /** A full re-list that settles, and removes the wipe mark only once the snapshot is stored. */
+  async #resyncRound(
+    token: string,
+    before: Record<string, string>,
+    failures: number,
+  ): Promise<boolean> {
+    if (!(await this.#refetchAllReported())) {
+      this.#rewind(before);
+      this.#scheduleResyncRetry();
+      return false;
+    }
+    // Always published: the cursor may not move, yet the other tabs must re-read the cache.
+    const settled = await this.#settleIngests(before, failures, true);
+    // A snapshot whose cache write failed is not stored, even when the round gave up rewinding.
+    if (settled && this.#ingestFailures === failures) {
+      try {
+        await this.#wipeGate?.clear(token);
+      } catch {
+        // The mark stays; the next round lists again.
+      }
+    }
+    if (!settled || this.#ingestFailures !== failures) this.#scheduleResyncRetry();
+    return settled;
+  }
+
+  /**
    * One `/changes` round; true when it succeeded. Rounds run one after the
    * other: each stores its cursor, so a round that started first and ended
    * last would rewind it.
@@ -226,6 +322,8 @@ export abstract class JmapInboundAdapter {
     const before = this.#cursor();
     const failures = this.#ingestFailures;
     try {
+      const mark = await this.#wipeMark();
+      if (mark !== null) return await this.#resyncRound(mark, before, failures);
       await this.pullChanges();
       return await this.#settleIngests(before, failures, forPush);
     } catch (error) {
