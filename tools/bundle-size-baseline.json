@@ -30,9 +30,9 @@
     "reason": "Seeded from the CI build of #2781 (2026-12-11)."
   },
   "route:meet": {
-    "gzip": 551636,
-    "brotli": 461221,
-    "reason": "Seeded from the CI build of #2781 (2026-12-11)."
+    "gzip": 558954,
+    "brotli": 467118,
+    "reason": "Project presence rooms in the Meet route (#2841 chunk D-apps): room tracker, room views and provider wiring, measured in the CI build of #2869."
   },
   "route:notes": {
     "gzip": 404580,
