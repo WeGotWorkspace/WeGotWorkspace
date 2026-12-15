@@ -181,4 +181,24 @@ describe("migration of the previous release's device setting", () => {
       contentSyncEnabled: false,
     });
   });
+
+  it("keeps the previous budget when only the old key cannot be written", () => {
+    writeOfflineDeviceContentSettings({ contentSyncEnabled: false });
+    const real = Storage.prototype.setItem;
+    const spy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (
+      this: Storage,
+      key: string,
+      value: string,
+    ) {
+      if (key === LEGACY_DEVICE_SETTINGS_KEY) throw new Error("quota");
+      real.call(this, key, value);
+    });
+    try {
+      writeOfflineDeviceContentSettings({ contentSyncEnabled: true });
+    } finally {
+      spy.mockRestore();
+    }
+    expect(readOfflineDeviceContentSettings("drive").contentSyncEnabled).toBe(false);
+    expect(readOfflineDeviceContentSettings("docs").contentSyncEnabled).toBe(false);
+  });
 });

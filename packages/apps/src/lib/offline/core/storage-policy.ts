@@ -240,9 +240,11 @@ export function writeStoragePolicyState(
   const ls = storage();
   if (ls) {
     try {
-      ls.setItem(STORAGE_POLICY_KEY, JSON.stringify(next));
+      // Old key first: if it fails the policy key keeps the previous mirror, so a later read
+      // does not mistake the stale old key for a write by the previous release.
       if (next.legacyMirror)
         ls.setItem(LEGACY_DEVICE_SETTINGS_KEY, JSON.stringify(next.legacyMirror));
+      ls.setItem(STORAGE_POLICY_KEY, JSON.stringify(next));
     } catch {
       // Quota or private mode: the change applies to this page only.
     }
