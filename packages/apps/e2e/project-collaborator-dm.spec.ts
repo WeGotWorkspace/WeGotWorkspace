@@ -1,5 +1,4 @@
-import type { Page } from "@playwright/test";
-import { expect, test } from "./helpers/live-test";
+import { expect, test, type Page } from "./helpers/live-test";
 import { api, openUser } from "./helpers/live-matrix";
 import { collaboratorWorld, ok, openGuest } from "./helpers/project-collaborators";
 
