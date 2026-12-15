@@ -125,18 +125,18 @@ final class OAuthSessionController
             throw new ApiHttpException(401, 'Invalid credentials.', 'unauthorized');
         }
 
-        return $this->signIn($request, $this->user($result['username']), null, ['pwd', 'mfa']);
+        return $this->signIn($request, $this->user($result['username']), null, ['pwd', 'mfa'], $result['epoch']);
     }
 
     /**
      * @param  list<string>|null  $recoveryCodes
      * @param  list<string>  $amr  How the person proved who they are (RFC 8176), for an id-token.
      */
-    private function signIn(Request $request, User $user, ?array $recoveryCodes = null, array $amr = ['pwd']): RedirectResponse|JsonResponse
+    private function signIn(Request $request, User $user, ?array $recoveryCodes = null, array $amr = ['pwd'], ?int $epoch = null): RedirectResponse|JsonResponse
     {
         Auth::guard('web')->login($user);
         $request->session()->regenerate();
-        WebSignInRecord::record($request, $amr);
+        WebSignInRecord::record($request, $amr, $epoch ?? (int) $user->getAttribute('access_token_epoch'));
         $request->session()->forget('mcp_login_intent');
 
         $target = McpOAuthLoginRedirect::relativeAuthorize($request);

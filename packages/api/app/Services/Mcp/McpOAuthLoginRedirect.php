@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Mcp;
 
 use App\Services\Federation\Provider\AuthorizeFlow;
+use App\Services\Native\NativeClient;
 use Illuminate\Http\Request;
 
 /**
@@ -79,7 +80,8 @@ final class McpOAuthLoginRedirect
     {
         $path = parse_url($relative, PHP_URL_PATH);
         // The workspace sign-in authorize step (Epic #2569) shares this web sign-in.
-        if ($path !== self::AUTHORIZE_PATH && $path !== AuthorizeFlow::AUTHORIZE_PATH) {
+        // So does the sign-in of a native client.
+        if (! in_array($path, [self::AUTHORIZE_PATH, AuthorizeFlow::AUTHORIZE_PATH, NativeClient::AUTHORIZE_PATH], true)) {
             return self::AUTHORIZE_PATH;
         }
 

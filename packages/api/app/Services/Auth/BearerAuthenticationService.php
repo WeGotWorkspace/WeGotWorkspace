@@ -12,6 +12,7 @@ final class BearerAuthenticationService
         private RevokedTokenRepository $revokedTokens,
         private UserEnabledGuard $enabled,
         private AdminRoleResolver $adminRoles,
+        private RefreshTokenRepository $refreshTokens,
     ) {}
 
     /**
@@ -38,6 +39,10 @@ final class BearerAuthenticationService
             return null;
         }
         if ($this->revokedTokens->isRevoked($claims['jti'])) {
+            return null;
+        }
+        // A native device is signed out at once, not when its access token runs out.
+        if (isset($claims['dev']) && ! $this->refreshTokens->isFamilyLive($claims['sub'], $claims['sid'] ?? '')) {
             return null;
         }
         // Guest subjects (share links, Meet peers) have no users row. The guard

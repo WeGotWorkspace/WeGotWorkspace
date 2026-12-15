@@ -18,17 +18,20 @@ use App\Models\PushSubscription;
 use App\Models\RtcRelayEvent;
 use App\Models\User;
 use App\Services\Auth\AppPasswordService;
+use App\Services\Auth\RefreshTokenRepository;
 use App\Services\Collab\CollabRoomPolicy;
 use App\Services\Drive\DriveService;
 use App\Services\Jmap\Blobs\FreeSpaceSource;
 use App\Services\Jmap\JmapCapabilities;
 use App\Services\Jmap\Quota\QuotaStateCodec;
+use App\Services\Native\NativeDeviceSessions;
 use App\Services\Rtc\RoomIdCodec;
 use App\Services\Rtc\RtcRelayService;
 use App\Services\Settings\SettingKeys;
 use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Laravel\Passport\Client;
 use Laravel\Passport\Passport;
@@ -80,6 +83,7 @@ final class AccountOwnershipTest extends WgwDatabaseTestCase implements Ownershi
         'GET /notifications',
         'GET /settings/mcp-grants',
         'GET /settings/app-passwords',
+        'GET /settings/devices',
         'GET /workspace/state',
     ];
 
@@ -90,6 +94,7 @@ final class AccountOwnershipTest extends WgwDatabaseTestCase implements Ownershi
         'DELETE /notifications/push/subscriptions',
         'DELETE /settings/mcp-grants/{clientId}',
         'DELETE /settings/app-passwords/{appPasswordId}',
+        'DELETE /settings/devices/{deviceId}',
     ];
 
     private const JOIN = 'POST /rooms/{roomId}/participants';
@@ -535,6 +540,8 @@ final class AccountOwnershipTest extends WgwDatabaseTestCase implements Ownershi
             'DELETE /settings/mcp-grants/{clientId}' => $this->runGrantRevoke($case),
             'GET /settings/app-passwords' => $this->runAppPasswordList($case),
             'DELETE /settings/app-passwords/{appPasswordId}' => $this->runAppPasswordRevoke($case),
+            'GET /settings/devices' => $this->runDeviceList($case),
+            'DELETE /settings/devices/{deviceId}' => $this->runDeviceRevoke($case),
             'GET /workspace/state' => $this->runWorkspaceState($case),
             'POST /meetings/rooms' => $this->runMeetingCreate($case),
             'GET /meetings/rooms/{roomId}' => $this->runMeetingShow($case),
@@ -1075,6 +1082,45 @@ final class AccountOwnershipTest extends WgwDatabaseTestCase implements Ownershi
 
         $response = $this->assertUnchanged(fn () => $this->appPasswordSnapshot($owner), $send, $case->key());
         $this->assertRestOutcome($response, $case);
+    }
+
+    private function runDeviceList(OwnershipCase $case): void
+    {
+        $owner = $case->actor === Actor::Anonymous ? OwnershipPrincipals::CAROL : $this->recordOwner($case);
+        $id = $this->seedDevice($owner);
+        $response = $this->requestAs($case->actor, 'GET', '/settings/devices?username=carol');
+        if ($case->outcome === Outcome::Unauthenticated) {
+            $this->assertRestOutcome($response, $case);
+
+            return;
+        }
+
+        $ids = array_column((array) $response->assertOk()->json('devices'), 'id');
+        if ($case->outcome === Outcome::Allowed) {
+            $this->assertContains($id, $ids, $case->key());
+
+            return;
+        }
+        $this->assertNotContains($id, $ids, $case->key());
+    }
+
+    private function runDeviceRevoke(OwnershipCase $case): void
+    {
+        $owner = $case->actor === Actor::Anonymous ? OwnershipPrincipals::CAROL : $this->recordOwner($case);
+        $id = $this->seedDevice($owner);
+        $response = $this->requestAs($case->actor, 'DELETE', '/settings/devices/'.$id);
+
+        $this->assertRestOutcome($response, $case);
+        $this->assertSame($case->outcome !== Outcome::Allowed, app(RefreshTokenRepository::class)->isFamilyLive($owner, $id), $case->key());
+    }
+
+    private function seedDevice(string $owner): string
+    {
+        $id = (string) Str::ulid();
+        app(NativeDeviceSessions::class)->register($id, $owner, 'wgw-files', 'Mac of '.$owner);
+        app(RefreshTokenRepository::class)->issue($owner, 'user', $id);
+
+        return $id;
     }
 
     private function mcpClientById(string $clientId): Client

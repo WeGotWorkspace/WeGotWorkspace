@@ -7,6 +7,7 @@ namespace Tests\Architecture;
 use App\Services\Jmap\Capabilities\JmapCapabilitySet;
 use App\Services\Jmap\JmapCapabilities;
 use App\Services\Jmap\JmapMethodDispatcher;
+use App\Services\Native\NativeClient;
 use App\Services\Native\NativeDevices;
 use App\Support\NativeContract;
 use App\Support\NativeTrafficBudget;
@@ -23,6 +24,8 @@ final class NativeContractTest extends TestCase
 {
     private const OPERATIONS = [
         'GET /native/discovery',
+        'POST /native/tokens',
+        'POST /native/tokens/revocations',
         'GET /jmap/session',
         'POST /jmap',
         'POST /jmap/upload/{accountId}',
@@ -65,6 +68,13 @@ final class NativeContractTest extends TestCase
         $urns = array_map(fn (string $provider): string => $this->app->make($provider)->urn(), JmapCapabilitySet::PROVIDERS);
 
         $this->assertSame([], array_values(array_diff(self::CAPABILITIES, [JmapCapabilities::CORE, ...$urns])));
+    }
+
+    public function test_the_sign_in_of_the_client_keeps_its_names(): void
+    {
+        $this->assertSame('wgw-files', NativeClient::ID);
+        $this->assertSame('org.wegotworkspace.files:/oauth/callback', NativeClient::REDIRECT_URI);
+        $this->assertSame('/oauth/native/authorize', NativeClient::AUTHORIZE_PATH);
     }
 
     public function test_the_traffic_numbers_of_the_client_keep_their_names(): void

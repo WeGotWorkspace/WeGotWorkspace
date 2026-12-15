@@ -85,6 +85,8 @@ describe("sanitizeWgwReturnPath", () => {
     expect(sanitizeWgwReturnPath("/oauth/session")).toBe("/");
     expect(isWgwOAuthAuthorizeReturnPath("/oauth/authorize?client_id=abc")).toBe(true);
     expect(isWgwOAuthAuthorizeReturnPath("/oauth/session")).toBe(false);
+    expect(isWgwOAuthAuthorizeReturnPath("/oauth/native/authorize?client_id=wgw-files")).toBe(true);
+    expect(isWgwOAuthAuthorizeReturnPath("/oauth/native/other")).toBe(false);
     expect(isWgwOAuthAuthorizeReturnPath("/docs")).toBe(false);
   });
 
