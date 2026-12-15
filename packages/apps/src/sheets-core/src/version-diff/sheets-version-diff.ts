@@ -103,8 +103,9 @@ export function sheetChanged(diff: SheetVersionDiff | undefined): boolean {
 }
 
 /**
- * The marks as CSS on the grid's cell ids, as the comment markers do: green for the newer
- * side (changed cells and added rows), so the grid itself needs no diff prop.
+ * The marks as CSS on the grid's cell ids, as the comment markers do, so the grid itself
+ * needs no diff prop: changed cells and rows only the shown side has, green when that is
+ * the newer side and red when it is the older one.
  */
 export function sheetVersionDiffCss(
   diff: SheetVersionDiff | undefined,

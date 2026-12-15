@@ -39,7 +39,10 @@ export function useVersionRestoreToasts(
     if (live.length === 0 && whileAway.length === 0) return;
     // The labels load with the first notice, not with the editor.
     let stale = false;
-    void import("./version-history-labels").then(({ versionHistoryLabels: L, versionDay }) => {
+    const showNotice = ({
+      versionHistoryLabels: L,
+      versionDay,
+    }: typeof import("./version-history-labels")) => {
       if (stale) return;
       const view = { canRetry: true, onRetry: onView, retryLabel: L.view };
       // One toast at a time: the bundled offline notice wins over a live one.
@@ -53,7 +56,18 @@ export function useVersionRestoreToasts(
         show(L.peerRestored(nameFor(last.by), versionDate(last.versionId, versionDay)), view);
       }
       dismiss();
-    });
+    };
+    // Without the labels (the download failed) the notice is still shown, only shorter.
+    const showPlainNotice = () => {
+      if (stale) return;
+      show("This file was restored to an earlier version", {
+        canRetry: true,
+        onRetry: onView,
+        retryLabel: "View",
+      });
+      dismiss();
+    };
+    import("./version-history-labels").then(showNotice, showPlainNotice);
     return () => {
       stale = true;
     };

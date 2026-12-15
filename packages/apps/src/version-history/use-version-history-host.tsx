@@ -1,4 +1,6 @@
 import { lazy, Suspense, useState, type ReactNode } from "react";
+import { useAppToast } from "@/hooks/use-app-toast";
+import { VersionHistoryBoundary } from "./version-history-boundary";
 import type { VersionHistoryHostInput } from "./version-history-host";
 
 export type { VersionHistoryHostInput } from "./version-history-host";
@@ -21,10 +23,23 @@ export function useVersionHistoryHost(input: VersionHistoryHostInput): {
   const [viewShown, setViewShown] = useState(false);
   const [viewSlot, setViewSlot] = useState<HTMLElement | null>(null);
 
+  const { showError } = useAppToast();
+  // Closed and unmounted, so the next click on the clock says it again.
+  const fail = () => {
+    setMounted(false);
+    setViewShown(false);
+    input.onClose();
+    showError("Version history could not be loaded", {
+      description: "Reload the page to try again.",
+    });
+  };
+
   const panel = mounted ? (
-    <Suspense fallback={null}>
-      <VersionHistoryHost {...input} viewSlot={viewSlot} onViewChange={setViewShown} />
-    </Suspense>
+    <VersionHistoryBoundary onFail={fail}>
+      <Suspense fallback={null}>
+        <VersionHistoryHost {...input} viewSlot={viewSlot} onViewChange={setViewShown} />
+      </Suspense>
+    </VersionHistoryBoundary>
   ) : null;
   // The slot adds no box of its own: the view lays out as the document did.
   const view =

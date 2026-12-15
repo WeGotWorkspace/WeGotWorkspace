@@ -28,9 +28,10 @@ type Props = {
 };
 
 /**
- * A spreadsheet version (version history): the selected side as a read-only grid, its changed
- * cells and added rows green, a summary ("3 cells changed · 1 row removed") and a dot on the
- * sheets that changed. The grid is the editor's own `SheetGrid` on a scratch doc.
+ * A spreadsheet version (version history): the selected side as a read-only grid, with a
+ * summary ("3 cells changed · 1 row removed") and a dot on the sheets that changed. Changed
+ * cells and rows only this side has are marked: green on the newer side, red on the older
+ * side (Compare with Now), where those rows count as removed. The grid is the editor's own `SheetGrid` on a scratch doc.
  */
 export function SheetsVersionBody({
   newer,
