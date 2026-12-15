@@ -9,6 +9,7 @@ import {
   listChatMessages,
   type WgwChatMessage,
 } from "@/lib/api/wgw/meet-chat";
+import { syncScope } from "@/lib/offline/core/lean-sync";
 import {
   runScopedInbound,
   type ScopeChanges,
@@ -50,11 +51,24 @@ export type MeetChatInboundSyncResult = {
 
 type CachedChatMessage = { id: string; scope: string };
 
+/**
+ * How many history pages a channel's backfill reads. All of them in `full`, and for the
+ * channel the user has open; in `lean` the pages that hold the recent window (#2642).
+ */
+function historyPageLimit(foreground: boolean): number {
+  const scope = syncScope("chat");
+  if (scope.mode !== "lean" || foreground || scope.recentCount === null) return MAX_PAGES;
+  return Math.max(1, Math.ceil(scope.recentCount / PAGE_SIZE));
+}
+
 /** Every message of a channel, newest page first, paged with the `before` ULID cursor. */
-async function listWholeChannel(channelId: string): Promise<WgwChatMessage[]> {
+async function listWholeChannel(
+  channelId: string,
+  maxPages: number = MAX_PAGES,
+): Promise<WgwChatMessage[]> {
   const rows: WgwChatMessage[] = [];
   let before: string | undefined;
-  for (let page = 0; page < MAX_PAGES; page++) {
+  for (let page = 0; page < maxPages; page++) {
     const result = await listChatMessages(channelId, {
       ...(before ? { before } : {}),
       limit: PAGE_SIZE,
@@ -169,10 +183,16 @@ function chatMessagesBinding(
         remember(await listSinceCursor(scope, cursor));
         sinceCursorListed = true;
       } else if (unconfirmed.length > 0) {
-        remember(cursor ? await listSinceCursor(scope, cursor) : await listWholeChannel(scope));
+        remember(
+          cursor
+            ? await listSinceCursor(scope, cursor)
+            : await listWholeChannel(scope, historyPageLimit(foreground)),
+        );
         sinceCursorListed = true;
       }
-      if (missing().length > 0) remember(await listWholeChannel(scope));
+      if (missing().length > 0) {
+        remember(await listWholeChannel(scope, historyPageLimit(foreground)));
+      }
       // The server has an unconfirmed id the delta did not name: take its row.
       const extra = sinceCursorListed
         ? unconfirmed.filter((id) => rows.has(id) && !named.includes(id))
@@ -185,7 +205,7 @@ function chatMessagesBinding(
     },
     isCannotCalculateChanges: isMeetChatCannotCalculateChanges,
     list: async (scope) => {
-      const list = await listWholeChannel(scope);
+      const list = await listWholeChannel(scope, historyPageLimit(foreground));
       remember(list);
       verdict.complete = true;
       for (const row of list) verdict.listed.add(row.id);

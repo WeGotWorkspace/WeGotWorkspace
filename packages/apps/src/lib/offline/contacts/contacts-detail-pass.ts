@@ -1,4 +1,6 @@
 import { fetchContactCardDetails } from "@/lib/api/wgw/contacts-bootstrap";
+import { selectForSync, syncPassAllowed, syncScope } from "@/lib/offline/core/lean-sync";
+import { readOpenedItemIds } from "@/lib/offline/core/opened-items";
 import { readBrowserOnline } from "@/lib/offline/core/browser-online";
 import {
   readContactsDetailPassRun,
@@ -40,7 +42,11 @@ export function runContactsDetailPass(username: string): Promise<void> {
  * card needs to be edited), then the photos. Either one resumes on its own.
  */
 export function runContactsBackgroundPasses(username: string): Promise<void> {
-  return runContactsDetailPass(username).then(() => runContactsPhotoPass(username));
+  return runContactsDetailPass(username).then(() => {
+    // Photos are attachments: only `full` fetches them (#2642).
+    if (!syncScope("contacts").attachments) return;
+    return runContactsPhotoPass(username);
+  });
 }
 
 /** Thrown out of a page callback to stop a pass a newer one replaced. */
@@ -54,10 +60,17 @@ async function fetchDetails(username: string): Promise<void> {
     // The same list again after a full run: what is left cannot be saved now.
     if (previous?.id === pass.id && pass.cardIds.length >= previous.count) return;
     previous = { id: pass.id, count: pass.cardIds.length };
+    // `lean` completes the first cards of the list and the ones opened; the rest stay
+    // partial until a person opens them (opening a card fetches the whole card).
+    const scope = syncScope("contacts");
+    if (!syncPassAllowed(scope)) return;
+    const kept = scope.mode === "lean" ? await readOpenedItemIds(username, "contacts") : undefined;
+    const cardIds = selectForSync(scope, pass.cardIds, (id) => ({ id }), kept);
+    if (cardIds.length === 0) return;
     const stop = new AbortController();
     try {
       await fetchContactCardDetails(
-        pass.cardIds,
+        cardIds,
         async ({ cards }) => {
           const saved = await saveContactsDetailPage(username, pass.id, cards);
           if (saved.changed > 0) notifyContactsCacheChanged(username);

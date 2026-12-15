@@ -8,6 +8,8 @@ import {
   parseRetryAfterMs,
 } from "@/lib/offline/core/background-sync-pacer";
 import { getConnectivitySnapshot } from "@/lib/offline/core/browser-online";
+import { inSyncScope, syncPassAllowed, syncScope } from "@/lib/offline/core/lean-sync";
+import { readBodySyncKeptIds } from "@/lib/offline/shared/body-sync-kept";
 import {
   isEligibleForAutoContentSync,
   readOfflineDeviceContentSettings,
@@ -232,6 +234,10 @@ export async function syncDriveContentFromCache(
   if (!username || !getConnectivitySnapshot()) return emptyProgress();
   const settings = readOfflineDeviceContentSettings();
   if (!settings.contentSyncEnabled) return emptyProgress();
+  // `lean` narrows what the body-sync gates let through: a recent window plus pinned or opened files.
+  const scope = syncScope("drive");
+  if (!syncPassAllowed(scope)) return emptyProgress();
+  const kept = scope.mode === "lean" ? await readBodySyncKeptIds(username, "drive") : undefined;
 
   const failures = await readDriveContentFailures(username);
   const queue: Array<{ path: string; modifiedAt: number; size: number }> = [];
@@ -241,6 +247,8 @@ export async function syncDriveContentFromCache(
     const size = entry.size ?? 0;
     if (!isEligibleForAutoContentSync(size, settings)) continue;
     const modifiedAt = entry.time ?? 0;
+    const id = path.replace(/^\/+/, "");
+    if (!inSyncScope(scope, { id, timeMs: entry.time ? entry.time * 1000 : null }, kept)) continue;
     // A file that keeps failing waits for a new version or a manual pin.
     if (!shouldAutoRetryDriveContent(failures[path.replace(/^\/+/, "")], modifiedAt)) continue;
     if (!(await needsContentResync(username, path, modifiedAt))) continue;

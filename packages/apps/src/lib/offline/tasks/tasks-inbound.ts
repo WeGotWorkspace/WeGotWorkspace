@@ -66,6 +66,10 @@ function serverMovedSinceQueued(write: PendingTaskWrite, remote: Task): boolean 
   return serverMovedSince(write.bases.slice(0, 1), taskEtag(remote), "not-moved");
 }
 
+/** Which remote tasks this device keeps; `lean` storage narrows it (#2642). */
+export type TaskFilter = (task: Task) => boolean;
+const acceptAllTasks: TaskFilter = () => true;
+
 function report(conflicts: string[]): void {
   // An empty report clears the conflict notice, so only report real ids.
   if (conflicts.length > 0) reportTasksSyncConflicts(conflicts);
@@ -172,6 +176,7 @@ export async function reconcileTaskListResync(
   taskListId: string,
   remoteTasks: Task[],
   pending?: TasksPendingWrites,
+  accepts: TaskFilter = acceptAllTasks,
 ): Promise<void> {
   const writes = pending ?? (await readTasksPendingWrites(username));
   if (writes.deletingLists.has(taskListId)) return;
@@ -179,7 +184,7 @@ export async function reconcileTaskListResync(
   const remoteIds = new Set<string>();
   for (const task of remoteTasks) {
     if (task.id) remoteIds.add(task.id);
-    await ingestTask(username, task, writes, conflicts);
+    if (accepts(task)) await ingestTask(username, task, writes, conflicts);
   }
   const cachedTasks = await listCachedTasksForList(username, taskListId);
   for (const id of listRemovedIds(cachedTasks, remoteIds, (task) => writes.tasks.has(task.id))) {
@@ -196,6 +201,7 @@ export async function reconcileTasksSnapshot(
   username: string,
   lists: TaskList[],
   tasks: Task[],
+  accepts: TaskFilter = acceptAllTasks,
 ): Promise<void> {
   const writes = await readTasksPendingWrites(username);
   const cached = await readTasksBootstrapFromCache(username);
@@ -207,7 +213,7 @@ export async function reconcileTasksSnapshot(
     await ingestRemoteTaskList(username, list, writes);
   }
   for (const task of tasks) {
-    await ingestTask(username, task, writes, conflicts);
+    if (accepts(task)) await ingestTask(username, task, writes, conflicts);
   }
   const cachedTasks = (cached?.data.tasks ?? []).filter((task) => task.id);
   for (const id of listRemovedIds(cachedTasks, remoteTaskIds, (task) =>

@@ -1,0 +1,110 @@
+/**
+ * @vitest-environment jsdom
+ */
+import "fake-indexeddb/auto";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { offlineAccountKeyFromUsername, offlineDbForAccount } from "@/lib/offline/core/offline-db";
+import {
+  meetChatChannelsTable,
+  meetChatMessagesTable,
+} from "@/lib/offline/meet-chat/meet-chat-schema";
+import { listCachedChatMessages } from "@/lib/offline/meet-chat/meet-chat-offline-store";
+import {
+  backfillChatChannelHistory,
+  syncChatChannelMessages,
+} from "@/lib/offline/meet-chat/meet-chat-inbound-sync";
+import { setStorageMode } from "@/lib/offline/core/storage-policy";
+
+vi.mock("@/lib/api/wgw/meet-chat", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/api/wgw/meet-chat")>();
+  return {
+    ...actual,
+    listChatMessages: vi.fn(),
+    listChatMessageChanges: vi.fn(),
+  };
+});
+
+import {
+  listChatMessageChanges,
+  listChatMessages,
+  type WgwChatMessage,
+} from "@/lib/api/wgw/meet-chat";
+
+const username = "alice";
+
+function wireMessage(id: string, body: string, channelId = "chat-general"): WgwChatMessage {
+  return {
+    id,
+    channelId,
+    authorId: "bob",
+    authorName: "Bob",
+    body,
+    createdAt: new Date().toISOString(),
+    reactions: [],
+    mentions: [],
+    attachments: [],
+    files: [],
+    previews: [],
+  };
+}
+
+const OLDEST = "01A0000000AAAAAAAAAAAAAAAA";
+const MIDDLE = "01A0000000BBBBBBBBBBBBBBBB";
+const NEWEST = "01A0000000CCCCCCCCCCCCCCCC";
+
+/** Two history pages: the newest page, then one older message. */
+function serveHistory() {
+  vi.mocked(listChatMessages).mockImplementation(async (_channelId, opts) =>
+    opts?.before
+      ? { list: [wireMessage(OLDEST, "one")], hasMore: false }
+      : {
+          list: [wireMessage(MIDDLE, "two"), wireMessage(NEWEST, "three")],
+          hasMore: true,
+        },
+  );
+  vi.mocked(listChatMessageChanges).mockResolvedValue({
+    oldState: "",
+    newState: "state-1",
+    created: [],
+    updated: [],
+    destroyed: [],
+    hasMoreChanges: false,
+  });
+}
+
+async function cachedBodies(): Promise<string[]> {
+  // Messages share a creation time here, so their order is not part of this test.
+  return (await listCachedChatMessages(username)).map((row) => row.body).sort();
+}
+
+describe("chat history backfill by storage mode", () => {
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    localStorage.clear();
+    const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+    await db.outbox.clear();
+    await db.meta.clear();
+    await meetChatChannelsTable(db).clear();
+    await meetChatMessagesTable(db).clear();
+    serveHistory();
+  });
+
+  it("pulls the whole history in full, as before", async () => {
+    await backfillChatChannelHistory(username, "chat-general");
+    expect(await cachedBodies()).toEqual(["one", "three", "two"]);
+    expect(listChatMessages).toHaveBeenCalledTimes(2);
+  });
+
+  it("pulls only the page of recent messages in lean", async () => {
+    setStorageMode("chat", "lean");
+    await backfillChatChannelHistory(username, "chat-general");
+    expect(await cachedBodies()).toEqual(["three", "two"]);
+    expect(listChatMessages).toHaveBeenCalledTimes(1);
+  });
+
+  it("still pulls the whole history of the channel the user has open in lean", async () => {
+    setStorageMode("chat", "lean");
+    await syncChatChannelMessages(username, "chat-general", { foreground: true });
+    expect(await cachedBodies()).toEqual(["one", "three", "two"]);
+  });
+});

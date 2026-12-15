@@ -145,6 +145,11 @@ export type ScopedInboundApplier<Row> = {
    * changed.
    */
   ingestListedAway?(id: string, scope: string): Promise<boolean>;
+  /**
+   * False for a row this device does not keep (`lean` storage, #2642): it is not
+   * ingested, and an id already cached is left as it is. Absent means every row.
+   */
+  accepts?(row: Row): boolean;
   /** Ids whose skipped change holds their scope's token (see `PendingWrite.blocksToken`). */
   blocksToken: ReadonlySet<string>;
 };
@@ -270,6 +275,7 @@ export async function runScopedInbound<
       await destroy(id);
       continue;
     }
+    if (applier.accepts && !applier.accepts(row)) continue;
     const result = await applier.ingest(row);
     if (result === "upserted" || result === "merged-pending") changed = true;
     if (result === "skipped-pending" && applier.blocksToken.has(id)) skipped.add(id);
