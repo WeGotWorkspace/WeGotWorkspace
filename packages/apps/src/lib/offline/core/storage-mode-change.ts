@@ -82,8 +82,8 @@ const commitAckId = (requestId: string) => `${requestId}:commit`;
 
 /**
  * A tab's side of the protocol. `prepare` copies and keeps the undo; `commit` copies once more
- * (an edit may have landed since) and answers; `finalize`, after the mode is saved, copies a
- * last time and discards; `abort` undoes the copies. A failed copy keeps the memory: the change
+ * (an edit may have landed since) and answers; `finalize`, after the mode is saved, only
+ * discards (outbox rows written since the last copy move to the durable outbox); `abort` undoes the copies. A failed copy keeps the memory: the change
  * is still held in this tab and still counted as unsaved.
  */
 export function startStorageModeResponder(
@@ -95,6 +95,12 @@ export function startStorageModeResponder(
   // its abort undoes itself, as nobody else will.
   const copying = new Set<string>();
   const aborted = new Set<string>();
+  const pendingFirst = new Map<string, CopyUndo>();
+  const undoPending = async (requestId: string) => {
+    const late = pendingFirst.get(requestId);
+    pendingFirst.delete(requestId);
+    await late?.().catch(() => undefined);
+  };
   const copy = async (message: { requestId: string; app: StorageApp }) => {
     copying.add(message.requestId);
     try {
@@ -132,13 +138,17 @@ export function startStorageModeResponder(
         let ok = true;
         try {
           const second = await copy(message);
-          if (!second) return;
+          if (!second) {
+            await undoPending(message.requestId);
+            return;
+          }
           undos.set(message.requestId, async () => {
             await second().catch(() => undefined);
             await first();
           });
         } catch {
           ok = false;
+          await undoPending(message.requestId);
         }
         channel.publish(
           { kind: "ack", requestId: commitAckId(message.requestId), from: tab.id, ok },
@@ -155,7 +165,13 @@ export function startStorageModeResponder(
       } else if (message.kind === "abort") {
         const undo = undos.get(message.requestId);
         undos.delete(message.requestId);
-        if (copying.has(message.requestId)) aborted.add(message.requestId);
+        // A commit copy still running undoes itself first, then the prepare copy: its snapshot
+        // holds the prepare copy's rows, so undoing the prepare copy first would be put back.
+        if (copying.has(message.requestId)) {
+          aborted.add(message.requestId);
+          if (undo) pendingFirst.set(message.requestId, undo);
+          return;
+        }
         await undo?.().catch(() => undefined);
       }
     })();

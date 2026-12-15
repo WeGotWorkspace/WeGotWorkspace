@@ -37,7 +37,15 @@ type Step = { undo: CopyUndo };
  */
 const writtenKeys = new Map<string, Map<string, IndexableTypePart>>();
 
+/** What an earlier copy wrote for each outbox row, so a later edit of it can be told apart. */
+const writtenOutbox = new Map<string, Map<string, string>>();
+
 const keyId = (key: unknown) => JSON.stringify(key);
+
+const outboxSignature = (row: unknown) => {
+  const { op, payload, ifInState } = row as { op: unknown; payload: unknown; ifInState: unknown };
+  return JSON.stringify([op, payload, ifInState]);
+};
 
 async function copyTable(
   app: StorageApp,
@@ -60,6 +68,7 @@ async function copyTable(
   const current = new Map<string, IndexableTypePart>(
     picked.map((entry) => [keyId(entry.key), entry.key as IndexableTypePart]),
   );
+  const previousSignatures = writtenOutbox.get(trackKey);
   const stale = [...previous].filter(([id]) => !current.has(id)).map(([, key]) => key);
   if (picked.length === 0 && stale.length === 0) return;
   const pickedKeys = picked.map((entry) => entry.key);
@@ -70,6 +79,10 @@ async function copyTable(
   steps.push({
     undo: async () => {
       writtenKeys.set(trackKey, previous);
+      if (name === "outbox") {
+        if (previousSignatures) writtenOutbox.set(trackKey, previousSignatures);
+        else writtenOutbox.delete(trackKey);
+      }
       const fresh = pickedKeys.filter((_, i) => before[i] === undefined);
       if (fresh.length > 0) await target.bulkDelete(fresh);
       const back = pickedKeys.flatMap((key, i) =>
@@ -87,6 +100,12 @@ async function copyTable(
     else await target.bulkPut(values, pickedKeys as IndexableTypePart[]);
   }
   writtenKeys.set(trackKey, current);
+  if (name === "outbox") {
+    writtenOutbox.set(
+      trackKey,
+      new Map(picked.map((entry) => [keyId(entry.key), outboxSignature(entry.row)])),
+    );
+  }
 }
 
 /** The in-memory databases this tab holds for an app (one per account). */
@@ -261,14 +280,36 @@ export async function copyAppMemoryToDurable(app: StorageApp): Promise<CopyUndo>
 }
 
 /**
+ * An outbox row written to memory after this tab's last copy (the mode stays `off` until the
+ * raise is saved) would be cleared unsent. Outbox ids are unique per mutation, so moving such a
+ * row into the durable outbox overwrites no other tab's work. Mirror rows and meta may be
+ * dropped: the durable sync token is the older one, so the next delta sync fetches them again.
+ */
+async function saveLateOutboxRows(app: StorageApp, db: WgwOfflineDatabase): Promise<void> {
+  const domains = new Set(offlineDomainsOfApp(app));
+  const to = durableOfflineDbForAccount(db.accountKey);
+  const written = writtenOutbox.get(`${app}\u0000${to.accountKey}\u0000outbox`);
+  const rows = (await db.table("outbox").toArray()).filter((row) =>
+    domains.has((row as { domain: string }).domain),
+  );
+  const late = rows.filter(
+    (row) => written?.get(keyId((row as { id: unknown }).id)) !== outboxSignature(row),
+  );
+  if (late.length > 0) await to.table("outbox").bulkPut(late);
+}
+
+/**
  * Drop what an app holds in memory, after its copy is safe in the durable backend. Open editors
  * keep their room: it moves to the durable store with them.
  */
 export async function discardAppMemory(app: StorageApp): Promise<void> {
   for (const db of memoryDatabasesOfApp(app)) {
+    await saveLateOutboxRows(app, db);
     await Promise.all(db.tables.map((table) => table.clear()));
-    for (const key of [...writtenKeys.keys()]) {
-      if (key.startsWith(`${app}\u0000${db.accountKey}\u0000`)) writtenKeys.delete(key);
+    for (const map of [writtenKeys, writtenOutbox]) {
+      for (const key of [...map.keys()]) {
+        if (key.startsWith(`${app}\u0000${db.accountKey}\u0000`)) map.delete(key);
+      }
     }
   }
   await discardMemoryCollabRooms(app);

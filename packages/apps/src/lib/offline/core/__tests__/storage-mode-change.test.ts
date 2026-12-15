@@ -330,6 +330,65 @@ describe("raising a mode while a second tab holds memory", () => {
     other.stop();
   });
 
+  it("undoes a late commit copy before the prepare copy", async () => {
+    await fillTasksMemory();
+    const channel = `two-tabs-undo-order-${Math.random()}`;
+    const order: string[] = [];
+    let copies = 0;
+    const tab: StorageModeTab = {
+      id: "other",
+      copyToDurable: async () => {
+        const name = copies++ === 0 ? "first" : "second";
+        if (name === "second") await new Promise((resolve) => setTimeout(resolve, 150));
+        return async () => {
+          order.push(name);
+        };
+      },
+      discardMemory: async () => undefined,
+    };
+    const stop = startStorageModeResponder(tab, storageModeTopic(channel));
+    const result = await changeStorageMode(
+      "tasks",
+      "full",
+      tabDeps({
+        topic: storageModeTopic(channel),
+        otherTabIds: async () => ["other"],
+        ackTimeoutMs: 60,
+      }),
+    );
+    expect(result).toMatchObject({ ok: false, reason: "tab-unreachable" });
+    await vi.waitFor(() => expect(order).toEqual(["second", "first"]));
+    stop();
+  });
+
+  it("moves an outbox row written after the last copy into the durable outbox", async () => {
+    await fillTasksMemory();
+    const result = await changeStorageMode(
+      "tasks",
+      "lean",
+      tabDeps({
+        self: {
+          id: "self",
+          copyToDurable: async (app) => {
+            const undo = await copyAppMemoryToDurable(app);
+            await enqueueOutboxMutation(username, {
+              id: `late-${Math.random()}`,
+              domain: "tasks",
+              op: "create",
+              payload: "{}",
+            });
+            return undo;
+          },
+          discardMemory: discardAppMemory,
+        },
+      }),
+    );
+    expect(result).toEqual({ ok: true });
+    const durable = await durableOfflineDbForAccount(key).outbox.toArray();
+    expect(durable.filter((row) => row.id.startsWith("late-")).length).toBe(2);
+    expect(durable.some((row) => row.id === "o1")).toBe(true);
+  });
+
   it("keeps the mode and undoes every copy when the other tab cannot copy", async () => {
     await fillTasksMemory();
     const channel = `two-tabs-fail-${Math.random()}`;
