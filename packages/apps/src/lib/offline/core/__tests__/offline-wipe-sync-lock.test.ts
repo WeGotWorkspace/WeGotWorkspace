@@ -4,7 +4,7 @@ import Dexie from "dexie";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { rememberOfflineUsername } from "@/lib/offline/core/offline-account";
 import { offlineDbForAccount, resetOfflineDatabaseCache } from "@/lib/offline/core/offline-db";
-import { wipeOfflineDomain } from "@/lib/offline/core/offline-wipe";
+import { wipeOfflineDomain } from "@/lib/offline/core/offline-wipe-domain";
 import "@/lib/offline/tasks/tasks-schema";
 import { syncTasksInbound } from "@/lib/offline/tasks/tasks-inbound-sync";
 import {

@@ -7,13 +7,15 @@ import * as Y from "yjs";
 import { rememberOfflineUsername } from "@/lib/offline/core/offline-account";
 import { offlineDbForAccount, resetOfflineDatabaseCache } from "@/lib/offline/core/offline-db";
 import {
-  WIPEABLE_OFFLINE_DOMAINS,
   countDiscardedQueuedUploads,
   countDiscardedUnsyncedChanges,
-  countDomainWipe,
   wipeOfflineAccountData,
-  wipeOfflineDomain,
 } from "@/lib/offline/core/offline-wipe";
+import {
+  WIPEABLE_OFFLINE_DOMAINS,
+  countDomainWipe,
+  wipeOfflineDomain,
+} from "@/lib/offline/core/offline-wipe-domain";
 import { appForOfflineDomain } from "@/lib/offline/core/storage-policy";
 import { PENDING_SERVER_SAVE_KEY } from "@/lib/collab/pending-server-save-key";
 
