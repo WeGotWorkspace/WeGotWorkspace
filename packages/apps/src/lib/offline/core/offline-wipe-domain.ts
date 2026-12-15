@@ -1,5 +1,6 @@
 import { inboundLockName, outboxLockName } from "@/lib/offline/core/connectivity-sync-runner";
 import { withCrossTabLock } from "@/lib/offline/core/cross-tab-lock";
+import { announceDomainWiped } from "@/lib/offline/core/offline-wipe-announce";
 import {
   OFFLINE_DB_PREFIX,
   OFFLINE_USERNAME_SUFFIX,
@@ -83,6 +84,25 @@ function domainOwnsMetaKey(domain: string, key: string): boolean {
     key === `parked-writes-claims:${domain}` ||
     (domain === "drive" && key === "drive_entry_tags_backfilled")
   );
+}
+
+/**
+ * Where a wipe keeps the rooms it is about to delete. `domainOwnsMetaKey` does not own it, so
+ * the clear leaves it: a delete that was blocked, or cut off by a reload, is finished by the
+ * next wipe even though the tables no longer name those rooms.
+ */
+function pendingRoomsKey(domain: string): string {
+  return `wipe-rooms:${domain}`;
+}
+
+function parseRoomNames(value: string | undefined): string[] {
+  if (!value) return [];
+  try {
+    const parsed: unknown = JSON.parse(value);
+    return Array.isArray(parsed) ? parsed.filter((name) => typeof name === "string") : [];
+  } catch {
+    return [];
+  }
 }
 
 type DomainAccountTarget = { accountName: string; collabNames: string[] };
@@ -278,7 +298,8 @@ function deleteCollabDatabase(name: string): Promise<void> {
  * `discardQueuedUploads` is set, which a caller does only after showing `queuedUploads`.
  * Each account is wiped while holding that domain's sync locks, so a pull that already
  * started cannot write rows and a token into the emptied cache. Collab rooms go only after
- * the account's tables are cleared. Counts come from `countDomainWipe`; the logout wipe
+ * the account's tables are cleared, and their names are kept in `meta` until every delete
+ * succeeded, so a blocked delete is finished by the next wipe. Counts come from `countDomainWipe`; the logout wipe
  * (`wipeOfflineAccountData`) is separate.
  */
 export async function wipeOfflineDomain(
@@ -306,41 +327,58 @@ export async function wipeOfflineDomain(
     (name) => discardUploads || !uploadTables.includes(name),
   );
   let failure: unknown = null;
-  for (const { accountName } of targets.accounts) {
-    const accountKey = accountName.slice(OFFLINE_DB_PREFIX.length);
-    try {
-      await withDomainSyncLocks(domain, accountKey, async () => {
-        if (!(await Dexie.exists(accountName))) return;
-        // A connection the app holds must not write the wiped rows back. Closing it only now:
-        // before the locks, it still serves a sync that is running.
-        resetOfflineDatabaseCache();
-        const db = offlineDbForAccount(accountKey);
-        await db.open();
-        // Rooms are read under the locks: a sync may have added rows since the count.
-        const listed = await listIndexedDatabaseNames();
-        const rooms = await accountRoomNames(domain, accountName);
-        const roomsToDelete = listed ? rooms.filter((room) => listed.includes(room)) : rooms;
-        const present = tables.filter((name) => db.tables.some((table) => table.name === name));
-        await db.transaction("rw", [...present, "outbox", "meta"], async () => {
-          for (const name of present) {
-            // Queued uploads that stay still need their placeholder rows in the Drive tree.
-            if (name === "drive_entries" && !discardUploads) {
-              await db
-                .table(name)
-                .filter((row) => !row?.uploadId)
-                .delete();
-            } else {
-              await db.table(name).clear();
+  try {
+    for (const { accountName } of targets.accounts) {
+      const accountKey = accountName.slice(OFFLINE_DB_PREFIX.length);
+      try {
+        await withDomainSyncLocks(domain, accountKey, async () => {
+          if (!(await Dexie.exists(accountName))) return;
+          // A connection the app holds must not write the wiped rows back. Closing it only now:
+          // before the locks, it still serves a sync that is running.
+          resetOfflineDatabaseCache();
+          const db = offlineDbForAccount(accountKey);
+          await db.open();
+          // Rooms are read under the locks: a sync may have added rows since the count.
+          const listed = await listIndexedDatabaseNames();
+          const rooms = [
+            ...new Set([
+              ...(await accountRoomNames(domain, accountName)),
+              ...parseRoomNames((await db.meta.get(pendingRoomsKey(domain)))?.value),
+            ]),
+          ];
+          const roomsToDelete = listed ? rooms.filter((room) => listed.includes(room)) : rooms;
+          const present = tables.filter((name) => db.tables.some((table) => table.name === name));
+          await db.transaction("rw", [...present, "outbox", "meta"], async () => {
+            if (roomsToDelete.length > 0) {
+              await db.meta.put({
+                key: pendingRoomsKey(domain),
+                value: JSON.stringify(roomsToDelete),
+              });
             }
-          }
-          await db.outbox.where("domain").equals(domain).delete();
-          await db.meta.filter((row) => domainOwnsMetaKey(domain, row.key)).delete();
+            for (const name of present) {
+              // Queued uploads that stay still need their placeholder rows in the Drive tree.
+              if (name === "drive_entries" && !discardUploads) {
+                await db
+                  .table(name)
+                  .filter((row) => !row?.uploadId)
+                  .delete();
+              } else {
+                await db.table(name).clear();
+              }
+            }
+            await db.outbox.where("domain").equals(domain).delete();
+            await db.meta.filter((row) => domainOwnsMetaKey(domain, row.key)).delete();
+          });
+          for (const room of roomsToDelete) await deleteCollabDatabase(room);
+          await db.meta.delete(pendingRoomsKey(domain));
         });
-        for (const room of roomsToDelete) await deleteCollabDatabase(room);
-      });
-    } catch (error) {
-      failure = error;
+      } catch (error) {
+        failure = error;
+      }
     }
+  } finally {
+    // Live pulls hold a cursor the cleared tables no longer match: they list everything again.
+    announceDomainWiped(domain);
   }
   if (failure) throw failure;
 }

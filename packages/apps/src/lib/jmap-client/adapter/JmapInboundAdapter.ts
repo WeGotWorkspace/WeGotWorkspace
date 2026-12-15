@@ -212,6 +212,23 @@ export abstract class JmapInboundAdapter {
   }
 
   /**
+   * The cache this adapter writes was wiped: its cursor still matches the server, so a
+   * `/changes` round would list nothing. List everything again instead. Only the syncing tab
+   * does it; it shares the round with the others like any push round.
+   */
+  resyncAfterCacheWipe(): Promise<boolean> {
+    if (!this.#owner) return Promise.resolve(false);
+    const round = this.#tail.then(async () => {
+      const before = this.#cursor();
+      const failures = this.#ingestFailures;
+      if (!(await this.#refetchAllReported())) return false;
+      return this.#settleIngests(before, failures, true);
+    });
+    this.#tail = round.catch(() => undefined);
+    return round;
+  }
+
+  /**
    * One `/changes` round; true when it succeeded. Rounds run one after the
    * other: each stores its cursor, so a round that started first and ended
    * last would rewind it.

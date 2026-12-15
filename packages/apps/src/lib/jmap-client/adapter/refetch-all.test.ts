@@ -134,6 +134,18 @@ describe.each(cases)("$type refetch after cannotCalculateChanges", (testCase) =>
     expect(hooks.onSyncError).not.toHaveBeenCalled();
   });
 
+  it("lists every record again after the cache was wiped under a current cursor", async () => {
+    const { client, hooks, adapter } = setup(testCase);
+    await client.connect();
+    await adapter.sync();
+    hooks.onRefetchAll.mockClear();
+
+    await expect(adapter.resyncAfterCacheWipe()).resolves.toBe(true);
+
+    expect(hooks.onSyncError).not.toHaveBeenCalled();
+    expect(hooks.onRefetchAll.mock.calls[0]?.[0]).toHaveLength(COUNT);
+  });
+
   it("reports a failed re-list to onSyncError", async () => {
     const failQuery =
       (fetch: JmapFetch): JmapFetch =>

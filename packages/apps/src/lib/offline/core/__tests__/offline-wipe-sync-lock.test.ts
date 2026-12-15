@@ -21,18 +21,23 @@ vi.mock("@/lib/api/wgw/tasks", async (importOriginal) => ({
 
 const { listTaskListChanges, listTaskLists, listTasks } = await import("@/lib/api/wgw/tasks");
 
-/** Exclusive Web Locks in one process: later requests for a name wait for the holder. */
+/**
+ * Web Locks in one process, in request order: an exclusive request waits for every earlier
+ * holder, a shared one only for an earlier exclusive request.
+ */
 function installFakeLocks(): void {
-  const tails = new Map<string, Promise<unknown>>();
+  type Entry = { exclusive: boolean; done: Promise<unknown> };
+  const queues = new Map<string, Entry[]>();
   Object.defineProperty(navigator, "locks", {
     configurable: true,
     value: {
-      request: (name: string, _options: unknown, task: () => Promise<unknown>) => {
-        const run = (tails.get(name) ?? Promise.resolve()).then(task, task);
-        tails.set(
-          name,
-          run.catch(() => undefined),
-        );
+      request: (name: string, options: { mode?: string }, task: () => Promise<unknown>) => {
+        const exclusive = options.mode !== "shared";
+        const queue = queues.get(name) ?? [];
+        queues.set(name, queue);
+        const earlier = queue.filter((entry) => exclusive || entry.exclusive).map((e) => e.done);
+        const run = Promise.allSettled(earlier).then(task);
+        queue.push({ exclusive, done: run.catch(() => undefined) });
         return run;
       },
     },
@@ -52,6 +57,23 @@ afterEach(async () => {
 });
 
 describe("domain wipe and a running pull", () => {
+  it("lets two pulls of one domain run together", async () => {
+    const { withInboundSyncLock } = await import("@/lib/offline/core/connectivity-sync-runner");
+    let release: () => void = () => {};
+    const first = withInboundSyncLock(
+      "notes",
+      "alice",
+      () => new Promise<void>((r) => (release = r)),
+    );
+    let second = false;
+    await withInboundSyncLock("notes", "alice", async () => {
+      second = true;
+    });
+    expect(second).toBe(true);
+    release();
+    await first;
+  });
+
   it("waits for a Tasks pull that already read its token", async () => {
     rememberOfflineUsername("tasks", "alice");
     await writeTasksChangesState("alice", "s1");

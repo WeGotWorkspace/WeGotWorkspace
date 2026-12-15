@@ -52,7 +52,8 @@ export function inboundLockName(domain: string, username: string): string {
 /**
  * Holds the pull lock of one domain and account from reading a sync token to writing
  * it. A domain wipe takes the same lock, so it never clears rows under a pull that
- * would then store a token for a cache it no longer matches. Not re-entrant: wrap
+ * would then store a token for a cache it no longer matches. Pulls hold it shared, so
+ * they still run side by side; only the wipe takes it exclusively. Not re-entrant: wrap
  * only the outermost pull, never a function another wrapped pull calls.
  */
 export function withInboundSyncLock<T>(
@@ -60,7 +61,7 @@ export function withInboundSyncLock<T>(
   username: string,
   task: () => Promise<T>,
 ): Promise<T> {
-  return withCrossTabLock(inboundLockName(domain, username), task);
+  return withCrossTabLock(inboundLockName(domain, username), task, { mode: "shared" });
 }
 
 /** Serializes flush attempts so a single in-flight sync never overlaps itself. */

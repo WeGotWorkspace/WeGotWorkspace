@@ -245,6 +245,11 @@ describe("per-domain wipe edge cases", () => {
     });
     await expect(wipeOfflineDomain("notes")).rejects.toThrow(/blocked/);
     connection.close();
+    // The tables are empty now, so only the saved room names lead the next wipe to the room.
+    await wipeOfflineDomain("notes");
+    expect(await names()).not.toContain("note-1:v2");
+    const keys = (await offlineDbForAccount("alice").meta.toArray()).map((row) => row.key);
+    expect(keys).not.toContain("wipe-rooms:notes");
   });
 });
 

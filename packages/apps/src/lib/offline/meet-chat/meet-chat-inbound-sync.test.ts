@@ -41,6 +41,7 @@ vi.mock("@/lib/api/wgw/meet-chat", async (importOriginal) => {
 import {
   getChatChannel,
   listChatChannelChanges,
+  listChatChannels,
   listChatMessageChanges,
   listChatMessages,
   type WgwChatChannel,
@@ -219,6 +220,68 @@ describe("meet-chat REST inbound sync", () => {
 
     expect(order[0]).toBe("channels chat-new");
     expect(order).toContain("history");
+  });
+
+  it("lets a live backfill of another channel finish while a history walk holds its read", async () => {
+    // Web Locks semantics: shared requests run together, an exclusive one waits for all.
+    const held = new Map<string, { shared: number; exclusive: boolean; waiting: (() => void)[] }>();
+    Object.defineProperty(navigator, "locks", {
+      configurable: true,
+      value: {
+        request: async (name: string, options: { mode?: string }, task: () => Promise<unknown>) => {
+          const state = held.get(name) ?? { shared: 0, exclusive: false, waiting: [] };
+          held.set(name, state);
+          const shared = options.mode === "shared";
+          while (state.exclusive || (!shared && state.shared > 0)) {
+            await new Promise<void>((resolve) => state.waiting.push(resolve));
+          }
+          if (shared) state.shared += 1;
+          else state.exclusive = true;
+          try {
+            return await task();
+          } finally {
+            if (shared) state.shared -= 1;
+            else state.exclusive = false;
+            state.waiting.splice(0).forEach((wake) => wake());
+          }
+        },
+      },
+    });
+    try {
+      await upsertChatChannelInCache(username, wireChannel("chat-slow"));
+      vi.mocked(listChatChannelChanges).mockResolvedValue({
+        oldState: "",
+        newState: "ch-state-1",
+        created: [],
+        updated: [],
+        destroyed: [],
+      });
+      vi.mocked(listChatChannels).mockResolvedValue([wireChannel("chat-slow")]);
+      let release: () => void = () => {};
+      vi.mocked(listChatMessages).mockImplementation(async (channelId) => {
+        if (channelId === "chat-slow") await new Promise<void>((resolve) => (release = resolve));
+        return { list: [], hasMore: false };
+      });
+      vi.mocked(listChatMessageChanges).mockResolvedValue({
+        oldState: "",
+        newState: "s1",
+        created: [],
+        updated: [],
+        destroyed: [],
+        hasMoreChanges: false,
+      });
+      const walk = syncMeetChatInboundFromRest(username);
+      await vi.waitFor(() =>
+        expect(listChatMessages).toHaveBeenCalledWith("chat-slow", expect.anything()),
+      );
+
+      await backfillChatChannelHistory(username, "chat-live");
+
+      release();
+      await walk;
+    } finally {
+      Reflect.deleteProperty(navigator, "locks");
+    }
   });
 
   describe("the opened channel's history first (#2827)", () => {
