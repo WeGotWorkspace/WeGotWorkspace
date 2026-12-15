@@ -93,6 +93,7 @@ final class FileNodeSetService
      * @param  array<string, mixed>  $create
      * @param  array<string, mixed>  $update
      * @param  list<mixed>  $destroy
+     * @param  array<string, string>  $destroyVersions  node id => expected blobId
      * @return array<string, mixed>
      */
     public function apply(
@@ -103,6 +104,7 @@ final class FileNodeSetService
         ?string $onExists,
         bool $onDestroyRemoveChildren,
         bool $compareCaseInsensitively,
+        array $destroyVersions = [],
     ): array {
         $this->created = $this->updated = $this->notCreated = $this->notUpdated = $this->notDestroyed = [];
         $this->destroyed = [];
@@ -110,13 +112,13 @@ final class FileNodeSetService
 
         // One marker batch for the whole call: a batch move or upload bumps
         // each Drive root once ({@see FileNodeRootMarkers}).
-        $this->markers->batch(function () use ($username, $create, $update, $destroy, $onExists, $onDestroyRemoveChildren, $compareCaseInsensitively): void {
+        $this->markers->batch(function () use ($username, $create, $update, $destroy, $onExists, $onDestroyRemoveChildren, $compareCaseInsensitively, $destroyVersions): void {
             $principal = $this->accounts->principalFor($username);
             $roots = $this->accounts->ensureAccountIndexed($username);
 
             // Destroys first, deepest-first, so replace/create can reuse names
             // and "all children destroyed in the same operation" holds (§3.2.3).
-            $this->applyDestroys($destroy, $principal, $roots, $onDestroyRemoveChildren);
+            $this->applyDestroys($destroy, $principal, $roots, $onDestroyRemoveChildren, $destroyVersions);
 
             foreach ($create as $creationId => $payload) {
                 $creationId = (string) $creationId;
@@ -161,8 +163,9 @@ final class FileNodeSetService
      * @param  list<mixed>  $destroy
      * @param  array{username: string, role: string}  $principal
      * @param  list<string>  $roots
+     * @param  array<string, string>  $versions
      */
-    private function applyDestroys(array $destroy, array $principal, array $roots, bool $onDestroyRemoveChildren): void
+    private function applyDestroys(array $destroy, array $principal, array $roots, bool $onDestroyRemoveChildren, array $versions): void
     {
         $targets = [];
         foreach ($destroy as $nodeId) {
@@ -182,12 +185,23 @@ final class FileNodeSetService
         // call never trips nodeHasChildren.
         uasort($targets, static fn (JmapFileNode $a, JmapFileNode $b): int => substr_count((string) $b->storage_key, '/') <=> substr_count((string) $a->storage_key, '/'));
 
+        $keptFolders = [];
         foreach ($targets as $nodeId => $node) {
+            $key = (string) $node->storage_key;
             try {
-                $this->destroyNode($node, $principal, $onDestroyRemoveChildren);
+                // A file that changed is kept, also when its folder is in the same call.
+                if (isset($keptFolders[$key])) {
+                    throw new FileNodeSetError(['type' => 'nodeHasChildren', 'description' => 'A file in this directory changed and was kept.']);
+                }
+                $this->destroyNode($node, $principal, $onDestroyRemoveChildren, $versions[$nodeId] ?? null);
                 $this->destroyed[] = $nodeId;
             } catch (FileNodeSetError $e) {
                 $this->notDestroyed[$nodeId] = $e->shape;
+                if ($e->shape['type'] === 'versionMismatch') {
+                    for ($folder = dirname($key); $folder !== '.'; $folder = dirname($folder)) {
+                        $keptFolders[$folder] = true;
+                    }
+                }
             }
         }
     }
@@ -195,20 +209,34 @@ final class FileNodeSetService
     /**
      * @param  array{username: string, role: string}  $principal
      */
-    private function destroyNode(JmapFileNode $node, array $principal, bool $onDestroyRemoveChildren): void
+    private function destroyNode(JmapFileNode $node, array $principal, bool $onDestroyRemoveChildren, ?string $expectedBlobId = null): void
     {
         $key = (string) $node->storage_key;
         $this->guardDestroy($node, $principal, $onDestroyRemoveChildren);
-
-        if ($this->relocator->trashIfGrantee($node, $principal)) {
-            return;
+        if ($expectedBlobId !== null) {
+            $this->versionCheck->guard($node, $expectedBlobId);
+            $this->versionCheck->claim($node);
         }
 
-        $disk = $this->storage->files();
-        if ($node->is_dir) {
-            $disk->deleteDirectory($key);
-        } elseif ($disk->fileExists($key)) {
-            $disk->delete($key);
+        try {
+            if ($this->relocator->trashIfGrantee($node, $principal)) {
+                if ($expectedBlobId !== null) {
+                    $this->versionCheck->release($node);
+                }
+
+                return;
+            }
+            $disk = $this->storage->files();
+            if ($node->is_dir) {
+                $disk->deleteDirectory($key);
+            } elseif ($disk->fileExists($key)) {
+                $disk->delete($key);
+            }
+        } catch (\Throwable $e) {
+            if ($expectedBlobId !== null) {
+                $this->versionCheck->release($node);
+            }
+            throw $e;
         }
         $this->relocator->afterHardDelete($key);
     }
