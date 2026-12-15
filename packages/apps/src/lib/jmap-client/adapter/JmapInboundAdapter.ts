@@ -287,7 +287,6 @@ export abstract class JmapInboundAdapter {
     token: string,
     before: Record<string, string>,
     failures: number,
-    forPush: boolean,
   ): Promise<boolean> {
     if (!(await this.#refetchAllReported())) {
       this.#rewind(before);
@@ -324,7 +323,7 @@ export abstract class JmapInboundAdapter {
     const failures = this.#ingestFailures;
     try {
       const mark = await this.#wipeMark();
-      if (mark !== null) return await this.#resyncRound(mark, before, failures, forPush);
+      if (mark !== null) return await this.#resyncRound(mark, before, failures);
       await this.pullChanges();
       return await this.#settleIngests(before, failures, forPush);
     } catch (error) {
