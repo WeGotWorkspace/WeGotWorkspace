@@ -100,6 +100,20 @@ async function releasePush(authorizedFetch: AuthorizedFetch): Promise<void> {
 }
 
 /**
+ * Sign-out step, before the session is revoked: other tabs drop their memory first, so none can
+ * still sync or save the previous account's work. A tab that stays announced and does not answer
+ * blocks the sign-out, which the caller can retry; a tab that closed meanwhile does not.
+ */
+export async function wipeOtherTabsBeforeSignOut(): Promise<void> {
+  const { wipeMemoryInOtherTabs } = await import("@/lib/offline/core/memory-wipe-broadcast");
+  if (await wipeMemoryInOtherTabs()) return;
+  const { otherMemoryTabIds } = await import("@/lib/offline/core/memory-tab-presence");
+  if ((await otherMemoryTabIds()).length > 0) {
+    throw new Error("Another tab still holds unsent changes and did not clear them.");
+  }
+}
+
+/**
  * Close and delete every offline account database, every note and document
  * collab room, the recent errors kept for Copy diagnostics, and the remembered
  * usernames. The account database includes the outbox and every collab room,

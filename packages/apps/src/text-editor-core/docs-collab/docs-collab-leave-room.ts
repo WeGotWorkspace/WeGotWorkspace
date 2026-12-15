@@ -5,7 +5,11 @@ import { uploadMemoryCollabRoom, uploadPendingCollabRooms } from "./docs-collab-
 import type { DocsCollabUrls } from "./docs-collab-types";
 import { collabFormatForUrls } from "@/lib/collab/docs-collab-utils";
 import { PENDING_SERVER_SAVE_KEY } from "@/lib/collab/pending-server-save-key";
-import { isMemoryCollabPersistence } from "@/lib/collab/collab-room-persistence";
+import {
+  isMemoryCollabPersistence,
+  isWipedCollabPersistence,
+} from "@/lib/collab/collab-room-persistence";
+import { readLoggedOutMarker } from "@/lib/api/wgw/logged-out-marker";
 
 /** A room left while its save was still waiting on the save delay. */
 export type CollabRoomLeftUnsaved = { room: string; urls: DocsCollabUrls };
@@ -35,8 +39,10 @@ export async function closeCollabRoomStore(
   // Offline it is dropped: such an account keeps no copy on the device.
   if (isMemoryCollabPersistence(persistence)) {
     const doc = persistence.doc;
+    // Sign-out discarded this room: its text must not reach whoever signs in next.
+    const discarded = isWipedCollabPersistence(persistence) || readLoggedOutMarker();
     const save =
-      unsaved && upload && getConnectivitySnapshot()
+      unsaved && upload && !discarded && getConnectivitySnapshot()
         ? uploadMemoryCollabRoom(
             doc,
             unsaved.room,

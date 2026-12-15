@@ -1,5 +1,7 @@
 import { useCallback, useRef } from "react";
 import type * as Y from "yjs";
+import { readLoggedOutMarker } from "@/lib/api/wgw/logged-out-marker";
+import { isWipedCollabPersistence } from "@/lib/collab/collab-room-persistence";
 import { getConnectivitySnapshot } from "@/lib/offline/core/browser-online";
 import { setDocsCollabSyncState } from "./docs-collab-sync-registry";
 import { setCollabRoomPendingServerSave } from "@/lib/collab/docs-collab-pending-registry";
@@ -88,6 +90,9 @@ export function useDocsCollabSave({
 
   /** True when it should run again: a save was busy, or the text changed while it saved. */
   const persistToServer = useCallback(async (): Promise<boolean> => {
+    // Signed out, or the room wiped by a sign-out in another tab: the doc is discarded text.
+    if (readLoggedOutMarker() || isWipedCollabPersistence(refs.persistenceRef.current))
+      return false;
     // First, before the offline pending mark. persistCollabSave checks it too.
     if (refs.nextSaveAttemptAtRef.current === Number.POSITIVE_INFINITY) return false;
     // Not on the server yet: keep the edit marked unsaved so it uploads once the

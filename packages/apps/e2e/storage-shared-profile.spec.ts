@@ -1,12 +1,22 @@
 // Shared device profile (#2642): nothing of an account stays on the device. Offline work lives in
 // memory only, a second tab sees it at sign-out, and signing out clears it after one confirmation.
 import { expect, test } from "./helpers/live-test";
+import type { Browser, BrowserContext, Page } from "@playwright/test";
 import {
+  E2E_PASSWORD,
+  E2E_USERNAME,
+  expectPendingDotHidden,
+  expectPendingDotVisible,
   NOTE_EDITOR,
   appendToActiveNoteBody,
   blockReachabilityAndApi,
+  openSeededNote,
+  restoreNetwork,
+  seedNoteWithToken,
   waitForNotesListReady,
 } from "./helpers/notes-live";
+
+const API = process.env.WGW_E2E_API_URL ?? "http://127.0.0.1:9080";
 
 const POLICY = { version: 1, profile: "shared", modes: {}, budgets: {} };
 
@@ -88,12 +98,153 @@ test.describe("Shared device profile (live app)", () => {
       await dialog.getByRole("button", { name: "Sign out" }).click();
       await expect(tabB).toHaveURL(/\/login/, { timeout: 30_000 });
 
-      // Nothing reached the server, and nothing was left on the device.
+      // Nothing was left on the device.
       const check = await context.newPage();
       await check.goto("/login");
       const after = await durableNoteTraces(check, token);
       expect(after.noteRows).toBe(0);
       expect(after.collabDatabases).toEqual(before.collabDatabases);
+    } finally {
+      await context.close();
+    }
+  });
+
+  /** Own sign-in per test: the first test's sign-out revoked the stored admin session. */
+  async function signedInSharedContext(browser: Browser): Promise<BrowserContext> {
+    const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
+    await context.addInitScript((policy) => {
+      localStorage.setItem("wgw.device.storagePolicy", JSON.stringify(policy));
+    }, POLICY);
+    const page = await context.newPage();
+    await page.goto("/login");
+    await page.getByLabel("Username").fill(E2E_USERNAME);
+    await page.locator("#password").fill(E2E_PASSWORD);
+    await page.getByRole("button", { name: "Sign in" }).click();
+    await expect(page.locator("#password")).toHaveCount(0, { timeout: 30_000 });
+    await page.close();
+    return context;
+  }
+
+  /** A shared-profile context with a seeded note open in tab A, as the server has it online. */
+  async function openSharedNote(context: BrowserContext, base: string): Promise<Page> {
+    const tab = await context.newPage();
+    await tab.goto("/notes");
+    await expect(tab.getByRole("button", { name: "New note" })).toBeVisible({ timeout: 30_000 });
+    await waitForNotesListReady(tab);
+    await seedNoteWithToken(tab, base);
+    await openSeededNote(tab, base);
+    return tab;
+  }
+
+  /** The server's view, read with a fresh sign-in: the tabs' own session may be signed out. */
+  async function serverHasToken(token: string): Promise<boolean> {
+    const login = await fetch(`${API}/api/v1/auth/token`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username: E2E_USERNAME, password: E2E_PASSWORD }),
+    });
+    const { access_token } = (await login.json()) as { access_token: string };
+    const headers = { Authorization: `Bearer ${access_token}` };
+    const read = async <T>(path: string) =>
+      (await (await fetch(`${API}/api/v1${path}`, { headers })).json()) as T;
+    const notebooks = (await read<{ list?: { id: string }[] }>("/notes/notebooks")).list ?? [];
+    for (const { id } of notebooks) {
+      const items = await read<{ list?: { title?: string; body?: string }[] }>(
+        `/notes/items?notebookId=${encodeURIComponent(id)}`,
+      );
+      if ((items.list ?? []).some((n) => `${n.title ?? ""} ${n.body ?? ""}`.includes(token)))
+        return true;
+    }
+    return false;
+  }
+
+  test("cancelled sign-out keeps the offline edit and syncs it; a confirmed one never uploads it", async ({
+    browser,
+  }) => {
+    const stamp = Date.now();
+    const base = `e2e-shared-base-${stamp}`;
+    const tokenA = `e2e-shared-a-${stamp}`;
+    const tokenB = `e2e-shared-b-${stamp}`;
+    const context = await signedInSharedContext(browser);
+    try {
+      const tabA = await openSharedNote(context, base);
+      await blockReachabilityAndApi(tabA);
+      await appendToActiveNoteBody(tabA, tokenA);
+      // The failed save marks the edit unsent once the save delay passed; only then is it counted.
+      await expectPendingDotVisible(tabA);
+
+      const tabB = await context.newPage();
+      await tabB.goto("/logout");
+      const dialog = tabB.getByRole("alertdialog").or(tabB.getByRole("dialog"));
+      await expect(dialog).toContainText(/This device has [1-9]\d* unsynced change/, {
+        timeout: 30_000,
+      });
+      await dialog.getByRole("button", { name: "Cancel" }).click();
+
+      await restoreNetwork(tabA);
+      await expect.poll(() => serverHasToken(tokenA), { timeout: 60_000 }).toBe(true);
+      await expectPendingDotHidden(tabA);
+
+      await blockReachabilityAndApi(tabA);
+      await appendToActiveNoteBody(tabA, tokenB);
+      await expectPendingDotVisible(tabA);
+      await tabB.goto("/logout");
+      await expect(dialog).toContainText(/This device has [1-9]\d* unsynced change/, {
+        timeout: 30_000,
+      });
+      await dialog.getByRole("button", { name: "Sign out" }).click();
+      await expect(tabB).toHaveURL(/\/login/, { timeout: 30_000 });
+
+      // Tab A stays on the editor and gets its network back: the discarded edit must not upload.
+      await restoreNetwork(tabA);
+      await tabA.waitForTimeout(15_000);
+      expect(await serverHasToken(tokenB)).toBe(false);
+
+      await tabA.reload();
+      await expect(tabA.locator("body")).not.toContainText(tokenB);
+    } finally {
+      await context.close();
+    }
+  });
+
+  test("a typed offline edit does not survive a reload", async ({ browser }) => {
+    const stamp = Date.now();
+    const base = `e2e-shared-base-${stamp}`;
+    const token = `e2e-shared-reload-${stamp}`;
+    const context = await signedInSharedContext(browser);
+    try {
+      const tab = await openSharedNote(context, base);
+      await blockReachabilityAndApi(tab);
+      await appendToActiveNoteBody(tab, token);
+      await expect(tab.locator(NOTE_EDITOR)).toContainText(token);
+
+      await tab.reload();
+      await expect(tab.locator("body")).not.toContainText(token, { timeout: 30_000 });
+    } finally {
+      await context.close();
+    }
+  });
+
+  test("with nothing unsent, signing out offline asks once and Cancel keeps the session", async ({
+    browser,
+  }) => {
+    const context = await signedInSharedContext(browser);
+    const tab = await context.newPage();
+    try {
+      await tab.goto("/notes");
+      await expect(tab.getByRole("button", { name: "New note" })).toBeVisible({ timeout: 30_000 });
+      await waitForNotesListReady(tab);
+      await blockReachabilityAndApi(tab);
+
+      await tab.goto("/logout");
+      const dialog = tab.getByRole("alertdialog").or(tab.getByRole("dialog"));
+      await expect(dialog).toContainText("Sign out while offline?", { timeout: 30_000 });
+      await dialog.getByRole("button", { name: "Cancel" }).click();
+      await expect(tab).not.toHaveURL(/\/login/);
+
+      await restoreNetwork(tab);
+      await tab.goto("/notes");
+      await expect(tab.getByRole("button", { name: "New note" })).toBeVisible({ timeout: 30_000 });
     } finally {
       await context.close();
     }

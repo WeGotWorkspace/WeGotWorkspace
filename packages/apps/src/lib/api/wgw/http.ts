@@ -555,6 +555,13 @@ export async function wgwLogout(): Promise<void> {
   const guest = wgwIsGuestSession();
   setLoggedOutMarker(true);
   if (!guest) {
+    // Outside runLogoutStep: a tab that keeps its memory must stop the sign-out, not be skipped.
+    try {
+      await offlineWipe.wipeOtherTabsBeforeSignOut();
+    } catch (error) {
+      setLoggedOutMarker(false);
+      throw error;
+    }
     await offlineWipe.runLogoutStep(() => offlineWipe.releasePushOnLogout(wgwFetch), "push");
   }
   await offlineWipe.runLogoutStep(async () => {
