@@ -7,6 +7,8 @@ namespace App\Services\Drive;
 use App\Models\DriveShare;
 use App\Models\DriveShareGrant;
 use App\Models\DriveShareSession;
+use App\Services\Guest\GuestGrantLoss;
+use App\Services\Notify\NotificationAccessSweep;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -24,13 +26,24 @@ final class DriveShareRevoker
     public function __construct(
         private DriveSharePathScope $scope,
         private DriveShareChangeRecorder $changes,
+        private GuestGrantLoss $guestGrantLoss,
+        private NotificationAccessSweep $notifications,
     ) {}
 
     public function revoke(DriveShare $share): void
     {
         $now = Carbon::now();
+        $guests = $this->guestGrantLoss->guestsOnShare((string) $share->id);
         $share->revoked_at = $now;
         $share->save();
+
+        // Its pending email invitations go with it, so none can be accepted later.
+        DriveShareGrant::query()
+            ->where('share_id', $share->id)
+            ->where('grantee_type', 'email')
+            ->where('status', 'pending')
+            ->update(['status' => 'revoked']);
+        $this->guestGrantLoss->endSessionsWithoutGrants($guests);
 
         DriveShareSession::query()
             ->where('share_id', $share->id)
@@ -38,6 +51,7 @@ final class DriveShareRevoker
             ->update(['revoked_at' => $now]);
 
         $this->changes->record((string) $share->path);
+        $this->notifications->afterAccessLoss((string) $share->path);
     }
 
     /**

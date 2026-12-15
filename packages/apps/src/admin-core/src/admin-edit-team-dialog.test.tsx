@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { chooseRowMenuItem } from "@/share-ui/share-row-menu.testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EditTeamDialog, type EditTeamDraft } from "@/admin-core/src/admin-edit-team-dialog";
 import { FORM_AUTOSAVE_DELAY_MS } from "@/hooks/use-form-autosave";
@@ -44,7 +45,7 @@ describe("EditTeamDialog", () => {
 
   it("saves a removed member at once", async () => {
     const { onSave } = renderDialog();
-    fireEvent.click(screen.getByRole("button", { name: "Remove Ada Lovelace" }));
+    await chooseRowMenuItem("Ada Lovelace", "Remove Ada Lovelace");
     await settle();
     expect(onSave).toHaveBeenCalledWith({
       name: "Team",

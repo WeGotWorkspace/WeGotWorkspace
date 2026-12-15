@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Calendars\Availability;
 
+use App\Models\CalendarAvailabilityLink;
 use App\Models\CalendarAvailabilityOwner;
 use App\Models\CalendarAvailabilityPref;
 use App\Models\CalendarInstance;
@@ -34,12 +35,19 @@ final class AvailabilitySettings
             ->exists();
     }
 
+    /**
+     * Turning the switch off also removes the public availability link: the link
+     * exists only while the person shares (revision 2026-12-12 of #2404).
+     */
     public function setEnabled(string $username, bool $enabled): void
     {
         CalendarAvailabilityOwner::query()->updateOrInsert(
             ['principal_uri' => self::principalUri($username)],
             ['enabled' => $enabled, 'updated_at' => self::now()],
         );
+        if (! $enabled) {
+            CalendarAvailabilityLink::query()->where('principal_uri', self::principalUri($username))->delete();
+        }
     }
 
     /**

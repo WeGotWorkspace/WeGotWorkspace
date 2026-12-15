@@ -1,0 +1,62 @@
+{
+  "entry": {
+    "gzip": 626587,
+    "brotli": 516750,
+    "reason": "Seeded from the CI build of #2781 (2026-12-11)."
+  },
+  "route:admin": {
+    "gzip": 33578,
+    "brotli": 29304,
+    "reason": "Seeded from the CI build of #2781 (2026-12-11)."
+  },
+  "route:calendar": {
+    "gzip": 328457,
+    "brotli": 203728,
+    "reason": "Seeded from the CI build of #2781 (2026-12-11)."
+  },
+  "route:contacts": {
+    "gzip": 118863,
+    "brotli": 105788,
+    "reason": "Seeded from the CI build of #2781 (2026-12-11)."
+  },
+  "route:docs": {
+    "gzip": 455792,
+    "brotli": 390131,
+    "reason": "Rendering docs comments through the shared markdown view pulls in markdown-it (+4.7 KiB gzip, #2813, 2026-12-14)."
+  },
+  "route:drive": {
+    "gzip": 122468,
+    "brotli": 109560,
+    "reason": "Seeded from the CI build of #2781 (2026-12-11)."
+  },
+  "route:meet": {
+    "gzip": 496860,
+    "brotli": 426234,
+    "reason": "Main had grown to 556925 gzip (Meet PRs since #2781); @tiptap/core and @tiptap/pm 3.33.0 -> 3.35.1 adds ~260 bytes (#2847, 2026-12-13)."
+  },
+  "route:notes": {
+    "gzip": 404580,
+    "brotli": 344492,
+    "reason": "Seeded from the CI build of #2781 (2026-12-11)."
+  },
+  "route:settings": {
+    "gzip": 1320,
+    "brotli": 1146,
+    "reason": "Seeded from the CI build of #2781 (2026-12-11)."
+  },
+  "route:sheets": {
+    "gzip": 641278,
+    "brotli": 548543,
+    "reason": "Seeded from the CI build of #2781 (2026-12-11)."
+  },
+  "route:tasks": {
+    "gzip": 472106,
+    "brotli": 404932,
+    "reason": "Seeded from the CI build of #2781 (2026-12-11)."
+  },
+  "total": {
+    "gzip": 2836204,
+    "brotli": 2311271,
+    "reason": "Seeded from the CI build of #2781 (2026-12-11)."
+  }
+}

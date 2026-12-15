@@ -127,9 +127,13 @@ export class FramesLinkSetup {
     const channels = this.open;
     this.open = null;
     if (!channels) return;
-    channels.delta.close();
-    channels.key.close();
-    channels.control.close();
+    for (const channel of [channels.delta, channels.key, channels.control]) {
+      try {
+        channel.close();
+      } catch {
+        // Transferred to the codec worker (#2807): the worker closes it.
+      }
+    }
     this.options.onClose?.();
   }
 }

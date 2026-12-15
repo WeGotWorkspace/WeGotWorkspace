@@ -4,7 +4,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { useMeetViewReport } from "@/meet-core/src/use-meet-view-report";
 import { viewRegistryHarness } from "@/meet-core/src/test-utils/view-registry-harness";
 
-type Callback = (entries: Array<{ target: Element; isIntersecting: boolean }>) => void;
+type Callback = (
+  entries: Array<{ target: Element; isIntersecting: boolean; intersectionRatio: number }>,
+) => void;
 
 class FakeIntersectionObserver {
   static instances: FakeIntersectionObserver[] = [];
@@ -23,8 +25,8 @@ class FakeIntersectionObserver {
     this.disconnected = true;
   }
 
-  fire(isIntersecting: boolean) {
-    this.callback(this.observed.map((target) => ({ target, isIntersecting })));
+  fire(isIntersecting: boolean, intersectionRatio = isIntersecting ? 1 : 0) {
+    this.callback(this.observed.map((target) => ({ target, isIntersecting, intersectionRatio })));
   }
 }
 
@@ -69,6 +71,22 @@ describe("useMeetViewReport", () => {
 
     view.unmount();
     expect(observer!.disconnected).toBe(true);
+  });
+
+  it("counts a tile that only touches the clip edge as not shown", () => {
+    vi.stubGlobal("IntersectionObserver", FakeIntersectionObserver);
+    const { registry, sent, advance } = viewRegistryHarness();
+    render(<Tile registry={registry} />);
+    advance(150);
+    const [observer] = FakeIntersectionObserver.instances;
+    // The first tile of the next grid page: adjacent, so intersecting at ratio 0.
+    observer!.fire(true, 0);
+    advance(2_000);
+    expect(sent.at(-1)?.frame).toEqual({ t: "view", v: 1, on: false });
+    advance(1_000);
+    observer!.fire(true, 0.2);
+    advance(150);
+    expect(sent.at(-1)?.frame).toMatchObject({ on: true });
   });
 
   it("counts the tile as in view where IntersectionObserver is missing", () => {

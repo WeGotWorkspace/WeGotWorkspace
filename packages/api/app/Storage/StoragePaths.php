@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Storage;
 
+use App\Services\Guest\GuestUsername;
+
 /**
  * Virtual drive paths (/users/…, /groups/…) mapped to Flysystem keys under wgw_files.
  */
@@ -86,6 +88,12 @@ final class StoragePaths
     public function isPathAllowed(string $path, string $username, array $groupSlugs, bool $forWrite): bool
     {
         $normalized = $this->normalizeVirtualPath($path);
+        // An invited guest (Epic #2840) has no Drive of their own: not the roots, not
+        // `/users/<name>`. The `gst-` namespace is reserved, so the name alone says it. What a
+        // guest opens comes from share grants, which callers check after this.
+        if (GuestUsername::isGuest($username)) {
+            return false;
+        }
         if ($normalized === '/') {
             return true;
         }

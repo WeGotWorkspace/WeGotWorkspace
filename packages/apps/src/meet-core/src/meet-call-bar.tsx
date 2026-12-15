@@ -7,6 +7,7 @@ import { meetLabels } from "@/meet-core/src/meet-labels";
 import { ListStickyHeader } from "@/list-sticky-header/src/list-sticky-header";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/ui/tooltip";
 import { UserAvatar, avatarColorForUserId } from "@/user-avatar/src/user-avatar";
+import { useMeetElapsedLabel } from "@/meet-core/src/use-meet-elapsed-label";
 import { cn } from "@/lib/utils";
 
 export type MeetCallBarPeer = {
@@ -18,7 +19,10 @@ export type MeetCallBarPeer = {
 };
 
 export type MeetCallBarProps = {
-  elapsedLabel: string;
+  /** A fixed timer label (stories). Ignored when `startedAt` is given. */
+  elapsedLabel?: string;
+  /** When the call started: the bar keeps its own timer, so the page does not tick. */
+  startedAt?: number | null;
   selfId: string;
   selfName: string;
   selfStream?: MediaStream | null;
@@ -37,7 +41,8 @@ export {
 } from "@/meet-core/src/meet-call-bar-roster";
 
 export function MeetCallBar({
-  elapsedLabel,
+  elapsedLabel = "",
+  startedAt,
   selfId,
   selfName,
   selfStream = null,
@@ -46,6 +51,8 @@ export function MeetCallBar({
   joined = false,
   className,
 }: MeetCallBarProps) {
+  const liveElapsed = useMeetElapsedLabel(joined ? (startedAt ?? null) : null);
+  const timer = startedAt === undefined ? elapsedLabel : liveElapsed;
   const roster = meetCallBarRoster({
     joined,
     self: { id: selfId, name: selfName, stream: selfStream },
@@ -53,7 +60,7 @@ export function MeetCallBar({
   });
   const meta = meetCallBarMeta(
     meetCallBarShownCount({ joined, participantCount, peerCount: peers.length }),
-    joined ? elapsedLabel : undefined,
+    joined ? timer : undefined,
   );
 
   return (

@@ -171,6 +171,12 @@ export class FramesLinkFaults {
   }
 }
 
+/** One setting of the hooks, as `forward` passes it on (#2807). */
+export type FramesFaultsCall =
+  | { op: "loss"; share: number; peer?: string }
+  | { op: "rate"; kbps: number | null; peer?: string }
+  | { op: "cut"; ms: number };
+
 export type FramesFaultHooksOptions = {
   random?: () => number;
   timers?: FramesFaultTimers;
@@ -186,6 +192,8 @@ export class FramesFaultHooks {
   /** Settings for every link, also later ones. */
   private allLoss = 0;
   private allRate: number | null = null;
+  /** Where the frame channels live in the codec worker (#2807): its own hooks there. */
+  private readonly forwards: ((call: FramesFaultsCall) => void)[] = [];
 
   constructor(options: FramesFaultHooksOptions = {}) {
     this.random = options.random ?? Math.random;
@@ -204,6 +212,16 @@ export class FramesFaultHooks {
     return faults;
   }
 
+  /**
+   * Pass every setting on to `to` as well, starting with the ones for every
+   * link: the codec worker's own hooks shape the channels it holds (#2807).
+   */
+  forward(to: (call: FramesFaultsCall) => void): void {
+    this.forwards.push(to);
+    if (this.allLoss > 0) to({ op: "loss", share: this.allLoss });
+    if (this.allRate) to({ op: "rate", kbps: this.allRate });
+  }
+
   /** The link to `peer` is gone. */
   drop(peer: string): void {
     this.links.get(peer)?.close();
@@ -212,6 +230,7 @@ export class FramesFaultHooks {
 
   setLoss(share: number, peer?: string): void {
     const loss = Number.isFinite(share) ? Math.min(1, Math.max(0, share)) : 0;
+    for (const to of this.forwards) to({ op: "loss", share: loss, peer });
     if (peer) {
       this.link(peer).loss = loss;
       return;
@@ -221,6 +240,7 @@ export class FramesFaultHooks {
   }
 
   setRate(kbps: number | null, peer?: string): void {
+    for (const to of this.forwards) to({ op: "rate", kbps, peer });
     if (peer) {
       this.link(peer).setRate(kbps);
       return;
@@ -231,6 +251,7 @@ export class FramesFaultHooks {
 
   /** Drop everything on every outgoing link for `ms`. */
   cut(ms: number): void {
+    for (const to of this.forwards) to({ op: "cut", ms });
     const token = ++this.cutToken;
     this.cutting = true;
     this.timers.setTimeout(

@@ -81,7 +81,7 @@ export const WithTitleIconAndDescription: Story = {
     <Card
       titleIcon={<Globe2 className="size-4" />}
       title="Anyone with the link"
-      description="No sign-in required — anyone with the URL can view this doc."
+      description="Anyone with the URL can view this doc."
     >
       <FormField label="Share URL" readOnly htmlFor="card-story-share-url">
         <Input

@@ -53,7 +53,7 @@ export async function teamChannel(group: string, members: readonly string[]): Pr
   return (created.json as { id: string }).id;
 }
 
-function tapPeerConnections(): void {
+export function tapPeerConnections(): void {
   const connections: RTCPeerConnection[] = [];
   (window as unknown as { __pcs: RTCPeerConnection[] }).__pcs = connections;
   const Native = window.RTCPeerConnection;

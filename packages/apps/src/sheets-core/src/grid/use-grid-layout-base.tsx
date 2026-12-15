@@ -111,7 +111,8 @@ export function useGridLayoutPart1(
     !!a && a.r1 === b.r1 && a.r2 === b.r2 && a.c1 === b.c1 && a.c2 === b.c2;
   const fillMode = sameRange(fillFor, hRange) && sel.ranges.length === 1;
   const showCallout = sameRange(callout, hRange) && sel.ranges.length === 1;
-  const needExact = !!edit || !!menu || showCallout;
+  // Peer name tags flip on the live scroll position, so a peer needs it exact too.
+  const needExact = !!edit || !!menu || showCallout || g.peers.length > 0;
   exactScroll.current = needExact;
   useLayoutEffect(() => {
     if (needExact) readScroll.current();
@@ -175,7 +176,39 @@ export function useGridLayoutPart1(
   };
 }
 
+/** Height of the name tag hung above a co-editor's cell (see .sx-o-peer-label). */
+const PEER_LABEL_H = 16;
+
 export type GridLayoutPart1 = ReturnType<typeof useGridLayoutPart1>;
+
+function PeerCursor({
+  peer: p,
+  box,
+  below,
+}: {
+  peer: GridCore["peers"][number];
+  box: CSSProperties;
+  below: boolean;
+}) {
+  return (
+    <div
+      className="sx-o sx-o-peer"
+      data-testid="peer-cursor"
+      data-peer={p.user.name}
+      data-editing={p.editing ? "true" : undefined}
+      data-cell={`${p.active.r}-${p.active.c}`}
+      style={{ ...box, color: p.user.color }}
+    >
+      <span
+        className={below ? "sx-o-peer-label sx-o-peer-label--below" : "sx-o-peer-label"}
+        style={{ background: p.user.color, color: readableOn(p.user.color) }}
+      >
+        {p.user.name}
+        {p.editing ? " · editing" : ""}
+      </span>
+    </div>
+  );
+}
 
 export function useGridLayoutPart2(
   g: GridCore &
@@ -193,12 +226,15 @@ export function useGridLayoutPart2(
     coarse,
     colCount,
     defs,
+    HEAD,
     ruleAt,
     drop,
     edit,
     fillMode,
     fillPreview,
+    frozen,
     frozenCols,
+    frozenH,
     geo,
     highlights,
     lefts,
@@ -206,6 +242,7 @@ export function useGridLayoutPart2(
     peers,
     readOnly,
     rowHeadW,
+    rowTopInView,
     sel,
     showFillHandle,
     startEdit,
@@ -275,26 +312,17 @@ export function useGridLayoutPart2(
           );
       });
       const b = box(rangeOf(p.active, p.active));
-      if (b)
+      if (b) {
+        const limit = HEAD + (p.active.r < frozen ? 0 : frozenH) + PEER_LABEL_H;
         items.push(
-          <div
+          <PeerCursor
             key={`p${p.clientId}`}
-            className="sx-o sx-o-peer"
-            data-testid="peer-cursor"
-            data-peer={p.user.name}
-            data-editing={p.editing ? "true" : undefined}
-            data-cell={`${p.active.r}-${p.active.c}`}
-            style={{ ...b, color: p.user.color }}
-          >
-            <span
-              className="sx-o-peer-label"
-              style={{ background: p.user.color, color: readableOn(p.user.color) }}
-            >
-              {p.user.name}
-              {p.editing ? " · editing" : ""}
-            </span>
-          </div>,
+            peer={p}
+            box={b}
+            below={rowTopInView(p.active.r) < limit}
+          />,
         );
+      }
     });
     const a = box(mergeAt(merges, active.r, active.c) ?? rangeOf(active, active));
     if (a)

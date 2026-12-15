@@ -72,7 +72,6 @@ export function useMeetMutations({
       room.setRoomCode(null);
       room.setSelfId(null);
       room.setStartedAt(null);
-      room.setElapsedSeconds(0);
       room.resetIdleMediaDefaults();
       room.setPeers([]);
       room.setChatMessages([]);

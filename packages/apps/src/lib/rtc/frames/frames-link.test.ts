@@ -6,6 +6,7 @@ import {
   type FramesInStream,
   type FramesLinkChannels,
 } from "@/lib/rtc/frames/frames-link";
+import type { FramesLinkOut } from "@/lib/rtc/frames/frames-link-out";
 import type { FramesAssembled } from "@/lib/rtc/frames/frames-reassembler";
 import { FRAMES_TUNING } from "@/lib/rtc/frames/frames-tuning";
 import {
@@ -82,7 +83,10 @@ describe("FramesLink", () => {
     ]);
 
     const { meta, pieces } = testFramePieces(1, { key: true, bytes: 20_000 });
-    forwarded?.send({ key: true, layer: 0, seq: 1, ref: meta.ref, pieces }, 50_000);
+    (forwarded as FramesLinkOut | null)?.send(
+      { key: true, layer: 0, seq: 1, ref: meta.ref, pieces },
+      50_000,
+    );
     expect(fake.frames).toHaveLength(1);
     expect(fake.frames[0]?.idx).toBe(1);
     expect(fake.frames[0]?.frame.pieces).toHaveLength(pieces.length);
@@ -221,5 +225,42 @@ describe("FramesLink rung wants (#2638)", () => {
       ["alice", "small"],
       ["alice", "both"],
     ]);
+  });
+
+  it("leaves vkey and vdelta to a remote: announces and senders go there (#2807)", () => {
+    const pcA = new FakeFramesPc();
+    const pcB = new FakeFramesPc();
+    connectFakePcs(pcA, pcB);
+    const channels = channelsOf(pcA);
+    channelsOf(pcB);
+    const calls: string[] = [];
+    const out = {
+      waitingForKey: true,
+      stats: {} as never,
+      queued: () => 0,
+      keyWanted: () => calls.push("key wanted"),
+    };
+    const link = new FramesLink({
+      channels: { control: channels.control },
+      remote: {
+        announce: (idx) => calls.push(`announce ${idx}`),
+        openOut: (idx) => {
+          calls.push(`out ${idx}`);
+          return out;
+        },
+        close: () => calls.push("close"),
+      },
+      now: () => 0,
+      onStream: () => {},
+      onFrame: () => calls.push("frame"),
+    });
+    const keyChannel = pcA.channel("vkey");
+    expect(keyChannel?.listenerCount("message")).toBe(0);
+    expect(link.openOut("cam", { sender: "me", ...CAMERA }, { askKey: () => {} })).toBe(out);
+    const control = pcB.channel("vctl");
+    control?.send(JSON.stringify({ t: "stream", idx: 2, sender: "bob", ...CAMERA }));
+    control?.send(JSON.stringify({ t: "key", idx: 0 }));
+    link.close();
+    expect(calls).toEqual(["out 0", "announce 2", "key wanted", "close"]);
   });
 });

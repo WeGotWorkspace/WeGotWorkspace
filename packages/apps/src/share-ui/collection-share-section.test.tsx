@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/ui/tooltip";
 import { CollectionShareSection } from "@/share-ui/collection-share-section";
+import { chooseRowMenuItem } from "@/share-ui/share-row-menu.testing";
 import { shareLabels } from "@/share-ui/share-labels";
 
 const showSuccess = vi.fn();
@@ -119,7 +120,7 @@ describe("CollectionShareSection", () => {
 
     it("confirms a revoke", async () => {
       renderWithAlice();
-      fireEvent.click(screen.getByRole("button", { name: shareLabels.removeGrant }));
+      await chooseRowMenuItem("Alice", shareLabels.removeGrant);
       fireEvent.click(screen.getByRole("button", { name: shareLabels.confirmContinue }));
       await waitFor(() =>
         expect(showSuccess).toHaveBeenCalledWith(shareLabels.accessRemoved("Alice"), undefined),
@@ -128,7 +129,7 @@ describe("CollectionShareSection", () => {
 
     it("says other edits still need Save while the record is unsaved", async () => {
       renderWithAlice({ recordPending: true });
-      fireEvent.click(screen.getByRole("button", { name: shareLabels.removeGrant }));
+      await chooseRowMenuItem("Alice", shareLabels.removeGrant);
       fireEvent.click(screen.getByRole("button", { name: shareLabels.confirmContinue }));
       await waitFor(() =>
         expect(showSuccess).toHaveBeenCalledWith(shareLabels.accessRemoved("Alice"), {
@@ -151,7 +152,7 @@ describe("CollectionShareSection", () => {
           onPatchShareWith={onPatchShareWith}
         />,
       );
-      fireEvent.click(screen.getByRole("button", { name: shareLabels.removeGrant }));
+      await chooseRowMenuItem("Alice", shareLabels.removeGrant);
       fireEvent.click(screen.getByRole("button", { name: shareLabels.confirmContinue }));
       await waitFor(() => expect(onPatchShareWith).toHaveBeenCalled());
       expect(showSuccess).not.toHaveBeenCalled();

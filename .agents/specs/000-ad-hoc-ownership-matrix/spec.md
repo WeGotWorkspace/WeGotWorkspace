@@ -67,7 +67,7 @@ Each grant scope applies to every collection type that supports sharing: calenda
 | `link-password` | Drive public link with a password. Cases: correct, wrong, and missing password |
 | `link-expired` | Drive public link past `expiresAt` |
 | `link-revoked` | Drive public link that was revoked, or whose password changed after the session was issued |
-| `email-invite` | Pending drive invite token for an external address (`POST /files/share-sessions/accept`) |
+| ~~`email-invite`~~ | Retired with Epic #2840: email invitations are accepted on `POST /auth/guest-invitations/accept` only, as a new `gst-` guest. `GuestDocumentInviteTest` covers those rows (see `OwnershipRegistry`). |
 | `rsvp` | iTIP RSVP token (`/calendar/rsvp/{token}`) |
 
 ### Default outcomes: ownership and grants
@@ -125,7 +125,7 @@ These rows follow a product decision instead of the default denial:
 | `link-password` | A missing password returns 401 `share_password_required`. A wrong password returns 401 `share_password_invalid`. A correct password behaves as `link-open` |
 | `link-expired` | Session exchange returns 410 `share_unavailable`. A session issued before expiry stops at `expiresAt` |
 | `link-revoked` | Session exchange returns 410 `share_unavailable`, like an expired link. A guest JWT issued before the revoke or password change is denied on its next request |
-| `email-invite` | Accepting binds the grant to the accepting user. An expired invite returns 410 `invite_expired`. A used invite token does not accept a second time |
+| ~~`email-invite`~~ | Retired with Epic #2840; see `GuestDocumentInviteTest`. Accepting makes or reuses the invited address's `gst-` guest, never the caller's account. An expired invite returns 410 `invite_expired`; a dormant share's invite 409 `invite_dormant`. A used invite token does not accept a second time |
 | `rsvp` | The token answers only its own invitation. It cannot read the event beyond what the RSVP page shows, or answer for another attendee |
 
 ## Non-goals

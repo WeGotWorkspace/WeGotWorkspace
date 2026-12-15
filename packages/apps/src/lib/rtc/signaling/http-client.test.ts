@@ -94,6 +94,27 @@ describe("HttpSignalingClient", () => {
     expect(isUnchangedPollResponse(poll)).toBe(true);
   });
 
+  it("marks only a priority poll so it skips the worker's background queue (#2804)", async () => {
+    const headers: Record<string, string>[] = [];
+    const fetchImpl = vi.fn(async (_url: string, init: RequestInit) => {
+      headers.push(init.headers as Record<string, string>);
+      return new Response(null, { status: 204 });
+    });
+    const client = new HttpSignalingClient({
+      channel: "meet",
+      apiBase: "/api/v1/rooms",
+      fetchImpl,
+      getAuth: () => ({ bearerToken: "token" }),
+    });
+
+    await client.poll({ room: "abcd-efgh-ijkl", peerId: "p1" });
+    await client.poll({ room: "abcd-efgh-ijkl", peerId: "p1", priority: true });
+
+    expect(headers[0]?.["X-WGW-Traffic"]).toBeUndefined();
+    expect(headers[1]?.["X-WGW-Traffic"]).toBe("priority");
+    expect(headers[1]?.Authorization).toBe("Bearer token");
+  });
+
   it("passes rosterSig through on full poll responses", async () => {
     const fetchImpl = vi.fn(
       async () =>

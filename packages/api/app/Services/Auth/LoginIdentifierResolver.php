@@ -21,7 +21,9 @@ use App\Services\Identity\EmailAddress;
  *
  * A person from another workspace (`users.origin = federated`, Epic #2569) never resolves:
  * there is no local password to try, so typing their generated username or any address is
- * "no such user", the same answer a wrong password gets.
+ * "no such user", the same answer a wrong password gets. An invited guest (`origin = guest`,
+ * Epic #2840) is treated the same: guests sign in with an email link only, so neither DAV Basic
+ * nor the password sign-in ever finds them.
  */
 final class LoginIdentifierResolver
 {
@@ -62,7 +64,7 @@ final class LoginIdentifierResolver
 
     private function localOnly(?User $user): ?User
     {
-        return $user !== null && ! $user->isFederated() ? $user : null;
+        return $user !== null && $user->hasLocalCredentials() ? $user : null;
     }
 
     /**

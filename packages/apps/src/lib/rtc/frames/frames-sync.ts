@@ -44,6 +44,8 @@ export type FramesSyncReport = {
   skipped: number;
   late: number;
   held: number;
+  /** The decoder's queue when the report was sent (the worker adds it). */
+  queue?: number;
 };
 
 type Held<F> = { frame: F; captureLocal: number; decodedAt: number };

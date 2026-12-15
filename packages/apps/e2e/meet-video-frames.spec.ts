@@ -178,6 +178,10 @@ test("frames go speaker → relay → child, the child falls back when the relay
     expect(sending.sending.choice?.carrier).toBe("frames");
     note("codec choice", { choice: sending.sending.choice, dec: sending.sending.receivers });
     await childOnFrames(child, speakerId, relayId);
+    // Chromium transfers data channels: vkey and vdelta live in each tab's codec worker (#2807).
+    for (const tab of [speaker, relay, child]) {
+      expect((await framesState(tab.page))?.relaying.workerLinks, tab.user).toBe(true);
+    }
 
     // 2. A steady call: freezes, and lip sync once the clock and audio delay settled.
     await startFreezeWatch(child.page, SPEAKER);

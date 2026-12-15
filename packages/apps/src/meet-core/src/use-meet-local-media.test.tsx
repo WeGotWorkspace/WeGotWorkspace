@@ -270,20 +270,50 @@ describe("useMeetLocalMedia camera state", () => {
       await prompt.promise;
     });
 
-    expect(camera.enabled).toBe(false);
+    expect(camera.stop).toHaveBeenCalled();
+    expect(mediaHolders.localStream.current?.getVideoTracks()).toEqual([]);
+    expect(mediaHolders.cameraTrack.current).toBeNull();
+  });
+
+  it("never adds the camera to an audio-only stream when video is switched off during the prompt", async () => {
+    const camera = fakeTrack("video", "cam");
+    const prompt = deferred<MediaStream>();
+    stubMediaDevices(() => prompt.promise);
+    const local = fakeStream(fakeTrack("audio", "mic"));
+    const mediaHolders = holders(local);
+    const spies = harnessSpies();
+    const { result } = renderHook(() =>
+      useHarness({ mic: true, video: false }, mediaHolders, spies),
+    );
+
+    act(() => result.current.media.toggleVideo());
+    act(() => result.current.media.toggleVideo());
+    await act(async () => {
+      prompt.resolve(fakeStream(camera));
+      await prompt.promise;
+    });
+
+    expect(camera.stop).toHaveBeenCalled();
+    expect(local.getVideoTracks()).toEqual([]);
+    expect(mediaHolders.cameraTrack.current).toBeNull();
+    expect(spies.replaceVideoTrack).not.toHaveBeenCalled();
   });
 
   it("turns a live camera off when video is switched off outside the toggle", () => {
     stubMediaDevices(async () => fakeStream());
     const camera = fakeTrack("video", "cam");
     const mic = fakeTrack("audio", "mic");
-    const mediaHolders = holders(fakeStream(mic, camera));
+    const local = fakeStream(mic, camera);
+    const mediaHolders = holders(local);
     const { result } = renderHook(() => useHarness({ mic: true, video: true }, mediaHolders));
 
     act(() => result.current.setVideoOn(false));
     act(() => result.current.setMicOn(false));
 
-    expect(camera.enabled).toBe(false);
+    // The camera is stopped and leaves the stream (#2779); the mic is only disabled.
+    expect(camera.stop).toHaveBeenCalled();
+    expect(local.getVideoTracks()).toEqual([]);
+    expect(mediaHolders.cameraTrack.current).toBeNull();
     expect(mic.enabled).toBe(false);
   });
 
@@ -306,7 +336,8 @@ describe("useMeetLocalMedia camera state", () => {
       await pending;
     });
 
-    expect(next.enabled).toBe(false);
+    expect(next.stop).toHaveBeenCalled();
+    expect(mediaHolders.localStream.current?.getVideoTracks()).not.toContain(next);
   });
 
   it("opens the camera and sends it to peers when turned on after an audio-only join", async () => {
@@ -337,8 +368,24 @@ describe("useMeetLocalMedia camera state", () => {
 
     act(() => result.current.media.toggleVideo());
 
-    expect(camera.enabled).toBe(false);
+    // Off stops the camera (#2779): the OS indicator goes off and nothing is sent.
+    expect(camera.stop).toHaveBeenCalled();
+    expect(local.getVideoTracks()).toEqual([]);
+    expect(mediaHolders.cameraTrack.current).toBeNull();
     expect(spies.announceMediaPresence).toHaveBeenLastCalledWith(true, false);
+
+    // On again opens a new camera and sends it.
+    const again = fakeTrack("video", "cam-again");
+    stubMediaDevices(async () => fakeStream(again));
+    await act(async () => {
+      result.current.media.toggleVideo();
+      await Promise.resolve();
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(local.getVideoTracks()).toEqual([again]);
+    expect(spies.replaceVideoTrack).toHaveBeenLastCalledWith(again);
   });
 
   it("turns the toggle back off when the camera cannot be opened", async () => {
