@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { IndexeddbPersistence } from "y-indexeddb";
 import * as Y from "yjs";
 import {
+  discardMemoryCollabRooms,
   openCollabPersistence,
   readMemoryCollabRooms,
   resetMemoryCollabRoomsForTests,
@@ -43,6 +44,8 @@ import {
 import { setStorageMode, storagePolicy } from "@/lib/offline/core/storage-policy";
 import { resetUnsavedInMemoryForTests } from "@/lib/offline/core/unsaved-in-memory";
 import { tasksItemsTable } from "@/lib/offline/tasks/tasks-schema";
+import "@/lib/offline/drive/drive-schema";
+import "@/lib/offline/versions/versions-schema";
 
 const username = "mode-user";
 const key = offlineAccountKeyFromUsername(username);
@@ -389,6 +392,84 @@ describe("raising a mode while a second tab holds memory", () => {
     expect(durable.some((row) => row.id === "o1")).toBe(true);
   });
 
+  it("deletes from the durable database what memory dropped after the last copy", async () => {
+    await fillTasksMemory();
+    const result = await changeStorageMode(
+      "tasks",
+      "lean",
+      tabDeps({
+        self: {
+          id: "self",
+          copyToDurable: async (app) => {
+            const undo = await copyAppMemoryToDurable(app);
+            const memory = memoryOfflineDbForAccount(key, "tasks");
+            await memory.outbox.delete("o1");
+            await tasksItemsTable(memory).delete("t1");
+            return undo;
+          },
+          discardMemory: discardAppMemory,
+        },
+      }),
+    );
+    expect(result).toEqual({ ok: true });
+    const durable = durableOfflineDbForAccount(key);
+    expect(await durable.outbox.get("o1")).toBeUndefined();
+    expect(await tasksItemsTable(durable).get("t1")).toBeUndefined();
+  });
+
+  it("moves a queued upload written after the last copy into the durable database", async () => {
+    setStorageMode("drive", "off");
+    const result = await changeStorageMode(
+      "drive",
+      "full",
+      tabDeps({
+        self: {
+          id: "self",
+          copyToDurable: async (app) => {
+            const undo = await copyAppMemoryToDurable(app);
+            const memory = memoryOfflineDbForAccount(key, "drive");
+            await memory
+              .table("drive_upload_items")
+              .put({ id: "u1", batchId: "b1", status: "queued", createdAt: 1 });
+            await memory.table("drive_upload_blobs").put({ id: "u1", data: "bytes" });
+            return undo;
+          },
+          discardMemory: discardAppMemory,
+        },
+      }),
+    );
+    expect(result).toEqual({ ok: true });
+    const durable = durableOfflineDbForAccount(key);
+    expect(await durable.table("drive_upload_items").get("u1")).toMatchObject({ batchId: "b1" });
+    expect(await durable.table("drive_upload_blobs").get("u1")).toMatchObject({ data: "bytes" });
+  });
+
+  it("moves a Docs checkpoint written after the last copy into the durable database", async () => {
+    setStorageMode("docs", "off");
+    const result = await changeStorageMode(
+      "docs",
+      "full",
+      tabDeps({
+        self: {
+          id: "self",
+          copyToDurable: async (app) => {
+            const undo = await copyAppMemoryToDurable(app);
+            const memory = memoryOfflineDbForAccount(key, "docs");
+            await memory
+              .table("version_checkpoints")
+              .put({ checkpointId: "c1", runId: "r1", nodeId: "n1", seq: 1 });
+            return undo;
+          },
+          discardMemory: discardAppMemory,
+        },
+      }),
+    );
+    expect(result).toEqual({ ok: true });
+    expect(
+      await durableOfflineDbForAccount(key).table("version_checkpoints").get("c1"),
+    ).toMatchObject({ runId: "r1" });
+  });
+
   it("keeps the mode and undoes every copy when the other tab cannot copy", async () => {
     await fillTasksMemory();
     const channel = `two-tabs-fail-${Math.random()}`;
@@ -518,6 +599,25 @@ describe("memory data of an app in off", () => {
     await durable.whenSynced;
     expect(reopened.getText("t").toString()).toBe("before after");
     expect(await durable.get(PENDING_SERVER_SAVE_KEY)).toBe(1);
+    await durable.destroy();
+  });
+
+  it("keeps the updates a closed editor made after the last copy", async () => {
+    setStorageMode("notes", "off");
+    const doc = new Y.Doc();
+    const editor = openCollabPersistence("notes", "closed-room", doc);
+    await editor.whenSynced;
+    doc.getText("t").insert(0, "before");
+    const undo = await copyAppMemoryToDurable("notes");
+    void undo;
+    doc.getText("t").insert(6, " after");
+    await editor.destroy();
+    await discardMemoryCollabRooms("notes");
+
+    const reopened = new Y.Doc();
+    const durable = new IndexeddbPersistence("closed-room", reopened);
+    await durable.whenSynced;
+    expect(reopened.getText("t").toString()).toBe("before after");
     await durable.destroy();
   });
 

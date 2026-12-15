@@ -204,6 +204,19 @@ export function readMemoryCollabRooms(app: StorageApp): MemoryCollabRoomSnapshot
   });
 }
 
+async function mergeRoomIntoDurable(name: string, room: MemoryRoom): Promise<void> {
+  const doc = new Y.Doc();
+  const persistence = new IndexeddbPersistence(name, doc);
+  try {
+    await persistence.whenSynced;
+    if (room.update) Y.applyUpdate(doc, room.update);
+    for (const [key, value] of room.values) await persistence.set(key as string, value as string);
+  } finally {
+    await persistence.destroy();
+    doc.destroy();
+  }
+}
+
 /**
  * Drop what an app holds in memory, once it is safe in the durable backend. A room an editor
  * still has open moves to y-indexeddb with that editor first, so its next keystroke and its
@@ -212,6 +225,13 @@ export function readMemoryCollabRooms(app: StorageApp): MemoryCollabRoomSnapshot
 export async function discardMemoryCollabRooms(app: StorageApp): Promise<void> {
   const live = [...livePersistences].filter((persistence) => persistence.app === app);
   await Promise.all(live.map((persistence) => persistence.moveToDurable()));
+  const liveNames = new Set(live.map((persistence) => persistence.name));
+  // A room nobody holds open may have changed since the last copy (a closed editor's later
+  // updates, a room opened during the raise): merge it in, like the copy does, before it goes.
+  for (const name of memoryCollabRoomNames(app)) {
+    if (liveNames.has(name)) continue;
+    await mergeRoomIntoDurable(name, rooms.get(roomKey(app, name))!);
+  }
   for (const name of memoryCollabRoomNames(app)) rooms.delete(roomKey(app, name));
   reportUnsaved(app);
 }

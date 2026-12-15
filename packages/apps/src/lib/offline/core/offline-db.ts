@@ -200,6 +200,11 @@ export function offlineTableNamesForDomain(domain: string): string[] {
   return [...names];
 }
 
+/** Tables a domain declared as holding local-only user data (see `OfflineDomainRegistration`). */
+export function localOnlyTablesForDomain(domain: string): string[] {
+  return [...(domainRegistrations.get(domain)?.localOnlyTables ?? [])];
+}
+
 /** Every registered domain, for the callers that walk a whole app. */
 export function registeredOfflineDomains(): string[] {
   return [...domainRegistrations.keys()];

@@ -1,4 +1,4 @@
-import type { IndexableTypePart } from "dexie";
+import type { IndexableTypePart, Table } from "dexie";
 import { IndexeddbPersistence } from "y-indexeddb";
 import * as Y from "yjs";
 import {
@@ -8,6 +8,7 @@ import {
 } from "@/lib/collab/collab-room-backend";
 import {
   durableOfflineDbForAccount,
+  localOnlyTablesForDomain,
   memoryOfflineDatabases,
   offlineTableNamesForDomain,
   registeredOfflineDomains,
@@ -37,15 +38,24 @@ type Step = { undo: CopyUndo };
  */
 const writtenKeys = new Map<string, Map<string, IndexableTypePart>>();
 
-/** What an earlier copy wrote for each outbox row, so a later edit of it can be told apart. */
-const writtenOutbox = new Map<string, Map<string, string>>();
+/** What an earlier copy wrote for each row, so a later edit of it can be told apart. */
+const writtenRows = new Map<string, Map<string, string>>();
 
 const keyId = (key: unknown) => JSON.stringify(key);
 
-const outboxSignature = (row: unknown) => {
+/** An outbox row is compared by what a flush sends: `markOutboxError` may touch the rest. */
+const rowSignature = (name: string, row: unknown) => {
+  if (name !== "outbox") return JSON.stringify(row);
   const { op, payload, ifInState } = row as { op: unknown; payload: unknown; ifInState: unknown };
   return JSON.stringify([op, payload, ifInState]);
 };
+
+async function putRows(target: Table, rows: unknown[], keys: unknown[]): Promise<void> {
+  const inline =
+    target.schema.primKey.keyPath !== null && target.schema.primKey.keyPath !== undefined;
+  if (inline) await target.bulkPut(rows);
+  else await target.bulkPut(rows, keys as IndexableTypePart[]);
+}
 
 async function copyTable(
   app: StorageApp,
@@ -68,21 +78,17 @@ async function copyTable(
   const current = new Map<string, IndexableTypePart>(
     picked.map((entry) => [keyId(entry.key), entry.key as IndexableTypePart]),
   );
-  const previousSignatures = writtenOutbox.get(trackKey);
+  const previousSignatures = writtenRows.get(trackKey);
   const stale = [...previous].filter(([id]) => !current.has(id)).map(([, key]) => key);
   if (picked.length === 0 && stale.length === 0) return;
   const pickedKeys = picked.map((entry) => entry.key);
   const before = await target.bulkGet(pickedKeys);
-  const inline =
-    target.schema.primKey.keyPath !== null && target.schema.primKey.keyPath !== undefined;
   const values = picked.map((entry) => entry.row);
   steps.push({
     undo: async () => {
       writtenKeys.set(trackKey, previous);
-      if (name === "outbox") {
-        if (previousSignatures) writtenOutbox.set(trackKey, previousSignatures);
-        else writtenOutbox.delete(trackKey);
-      }
+      if (previousSignatures) writtenRows.set(trackKey, previousSignatures);
+      else writtenRows.delete(trackKey);
       const fresh = pickedKeys.filter((_, i) => before[i] === undefined);
       if (fresh.length > 0) await target.bulkDelete(fresh);
       const back = pickedKeys.flatMap((key, i) =>
@@ -90,22 +96,20 @@ async function copyTable(
       );
       if (back.length === 0) return;
       const rowsBack = back.map((entry) => entry.row);
-      if (inline) await target.bulkPut(rowsBack);
-      else await target.bulkPut(rowsBack, back.map((entry) => entry.key) as IndexableTypePart[]);
+      await putRows(
+        target,
+        rowsBack,
+        back.map((entry) => entry.key),
+      );
     },
   });
   if (stale.length > 0) await target.bulkDelete(stale);
-  if (picked.length > 0) {
-    if (inline) await target.bulkPut(values);
-    else await target.bulkPut(values, pickedKeys as IndexableTypePart[]);
-  }
+  if (picked.length > 0) await putRows(target, values, pickedKeys);
   writtenKeys.set(trackKey, current);
-  if (name === "outbox") {
-    writtenOutbox.set(
-      trackKey,
-      new Map(picked.map((entry) => [keyId(entry.key), outboxSignature(entry.row)])),
-    );
-  }
+  writtenRows.set(
+    trackKey,
+    new Map(picked.map((entry) => [keyId(entry.key), rowSignature(name, entry.row)])),
+  );
 }
 
 /** The in-memory databases this tab holds for an app (one per account). */
@@ -280,22 +284,65 @@ export async function copyAppMemoryToDurable(app: StorageApp): Promise<CopyUndo>
 }
 
 /**
- * An outbox row written to memory after this tab's last copy (the mode stays `off` until the
- * raise is saved) would be cleared unsent. Outbox ids are unique per mutation, so moving such a
- * row into the durable outbox overwrites no other tab's work. Mirror rows and meta may be
- * dropped: the durable sync token is the older one, so the next delta sync fetches them again.
+ * Settle what this tab's memory holds against the durable database before it is cleared, for the
+ * writes after the tab's last copy (the mode stays `off` until the raise is saved):
+ * - A row of `outbox` or of a local-only table (queued upload, offline checkpoint) that the last
+ *   copy did not write, or that changed since, is moved into the durable database: no sync can
+ *   fetch it again. Their keys are per-item ids, so this overwrites no other tab's work.
+ * - A row the last copy wrote and memory no longer holds was removed on purpose (an undone create).
+ *   An outbox row is deleted; a mirror or meta row only while the durable bytes are still the ones
+ *   this tab wrote, so another tab's newer version stays.
+ * Other mirror rows and meta may be dropped: the durable sync token is the older one, so the next
+ * delta sync fetches them again.
  */
-async function saveLateOutboxRows(app: StorageApp, db: WgwOfflineDatabase): Promise<void> {
+async function saveLateRows(app: StorageApp, db: WgwOfflineDatabase): Promise<void> {
   const domains = new Set(offlineDomainsOfApp(app));
+  const localOnly = new Set([...domains].flatMap((domain) => localOnlyTablesForDomain(domain)));
   const to = durableOfflineDbForAccount(db.accountKey);
-  const written = writtenOutbox.get(`${app}\u0000${to.accountKey}\u0000outbox`);
-  const rows = (await db.table("outbox").toArray()).filter((row) =>
-    domains.has((row as { domain: string }).domain),
-  );
-  const late = rows.filter(
-    (row) => written?.get(keyId((row as { id: unknown }).id)) !== outboxSignature(row),
-  );
-  if (late.length > 0) await to.table("outbox").bulkPut(late);
+  for (const source of db.tables) {
+    const name = source.name;
+    const trackKey = `${app}\u0000${to.accountKey}\u0000${name}`;
+    const keptKeys = writtenKeys.get(trackKey);
+    const signatures = writtenRows.get(trackKey);
+    const saveLate = name === "outbox" || localOnly.has(name);
+    if (!saveLate && !keptKeys) continue;
+    const target = to.table(name);
+    const { keys, rows } = await db.transaction("r", source, async () => ({
+      keys: await source.toCollection().primaryKeys(),
+      rows: await source.toArray(),
+    }));
+    const held = rows.flatMap((row, index) =>
+      name !== "outbox" || domains.has((row as { domain: string }).domain)
+        ? [{ row, key: keys[index] }]
+        : [],
+    );
+    const heldIds = new Set(held.map((entry) => keyId(entry.key)));
+    if (keptKeys) {
+      const gone = [...keptKeys].filter(([id]) => !heldIds.has(id));
+      const remove: IndexableTypePart[] = [];
+      for (const [id, key] of gone) {
+        if (name === "outbox") remove.push(key);
+        else {
+          const now = await target.get(key);
+          if (now !== undefined && rowSignature(name, now) === signatures?.get(id))
+            remove.push(key);
+        }
+      }
+      if (remove.length > 0) await target.bulkDelete(remove);
+    }
+    if (saveLate) {
+      const late = held.filter(
+        (entry) => signatures?.get(keyId(entry.key)) !== rowSignature(name, entry.row),
+      );
+      if (late.length > 0) {
+        await putRows(
+          target,
+          late.map((entry) => entry.row),
+          late.map((entry) => entry.key),
+        );
+      }
+    }
+  }
 }
 
 /**
@@ -304,9 +351,9 @@ async function saveLateOutboxRows(app: StorageApp, db: WgwOfflineDatabase): Prom
  */
 export async function discardAppMemory(app: StorageApp): Promise<void> {
   for (const db of memoryDatabasesOfApp(app)) {
-    await saveLateOutboxRows(app, db);
+    await saveLateRows(app, db);
     await Promise.all(db.tables.map((table) => table.clear()));
-    for (const map of [writtenKeys, writtenOutbox]) {
+    for (const map of [writtenKeys, writtenRows]) {
       for (const key of [...map.keys()]) {
         if (key.startsWith(`${app}\u0000${db.accountKey}\u0000`)) map.delete(key);
       }
