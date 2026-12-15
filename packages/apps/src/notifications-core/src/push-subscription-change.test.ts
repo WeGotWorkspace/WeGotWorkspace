@@ -44,6 +44,7 @@ function setup(
     timeoutMs?: number;
     refreshGraceMs?: number;
     readScopes?: () => Promise<string[]>;
+    readDisabled?: () => Promise<boolean>;
   } = {},
 ) {
   const calls: Call[] = [];
@@ -95,6 +96,7 @@ function setup(
     timeoutMs: opts.timeoutMs,
     refreshGraceMs: opts.refreshGraceMs,
     readScopes: opts.readScopes ?? (async () => []),
+    readDisabled: opts.readDisabled,
   };
   return { deps, calls, pushManager, created, lockNames, lockState };
 }
@@ -102,6 +104,15 @@ function setup(
 const callKeys = (calls: Call[]) => calls.map((c) => `${c.method} ${c.url}`);
 
 describe("handlePushSubscriptionChange", () => {
+  it("does nothing on a shared device profile: no refresh, no subscribe, no POST", async () => {
+    const { deps, calls, pushManager } = setup({}, { readDisabled: async () => true });
+    await expect(
+      handlePushSubscriptionChange({ oldSubscription: null, newSubscription: null }, deps),
+    ).resolves.toBe("disabled");
+    expect(calls).toEqual([]);
+    expect(pushManager.subscribe).not.toHaveBeenCalled();
+  });
+
   it("posts the browser's new subscription and removes the old endpoint", async () => {
     const { deps, calls, pushManager, lockNames } = setup();
     const oldSub = fakeSubscription("https://push.example/old", [1, 2, 3]);

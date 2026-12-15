@@ -1,4 +1,5 @@
 import { useCallback, useState, useSyncExternalStore } from "react";
+import { wipeAllMemory } from "@/lib/offline/core/memory-offline-data";
 import {
   wipeOfflineDomain,
   WIPEABLE_OFFLINE_DOMAINS,
@@ -29,12 +30,14 @@ export type AnswerResult =
 export type DeviceProfileAnswerDeps = {
   computePlan?: () => Promise<SharedSignOutPlan>;
   wipeDomain?: typeof wipeOfflineDomain;
+  wipeMemory?: () => Promise<void>;
   domains?: readonly string[];
 };
 
 /**
- * Save the answer. `own` only records it: every app keeps its mode. `shared` moves every app to
- * `off`, so what the device already holds on disk is wiped afterwards; unsent changes and queued
+ * Save the answer. `own` records it and clears per-app overrides, so the profile default applies.
+ * `shared` moves every app to `off`: what the device already holds on disk and in this tab's
+ * memory is wiped first, and the profile is saved only after that succeeded; unsent changes and queued
  * uploads are never discarded unless the caller passes `confirmed` after showing their count.
  */
 export async function answerDeviceProfile(
@@ -48,11 +51,15 @@ export async function answerDeviceProfile(
   }
   const plan = await (deps.computePlan ?? (() => computeSharedSignOutPlan({})))();
   if (plan.needsDialog && !options.confirmed) return { status: "needs-confirm", plan };
-  setDeviceProfile("shared");
+  // Wipe first, save the profile after: a wipe that throws leaves the profile unanswered, so the
+  // question comes back and the domains that were not wiped are not left on disk as `shared`.
   const wipe = deps.wipeDomain ?? wipeOfflineDomain;
   for (const domain of deps.domains ?? WIPEABLE_OFFLINE_DOMAINS) {
     await wipe(domain, { discardQueuedUploads: options.confirmed === true });
   }
+  // What the plan counted in memory goes too, or a later mode raise would copy it to disk.
+  await (deps.wipeMemory ?? wipeAllMemory)();
+  setDeviceProfile("shared");
   return { status: "saved" };
 }
 
@@ -72,9 +79,14 @@ export function useDeviceProfileQuestion(): DeviceProfileQuestion {
   const profile = useSyncExternalStore(subscribeStoragePolicy, readProfile, () => null);
   const [pendingConfirm, setPendingConfirm] = useState<SharedSignOutPlan | null>(null);
   const answer = useCallback(async (next: DeviceProfile, options: { confirmed?: boolean } = {}) => {
-    const result = await answerDeviceProfile(next, options);
-    setPendingConfirm(result.status === "needs-confirm" ? result.plan : null);
-    return result;
+    try {
+      const result = await answerDeviceProfile(next, options);
+      setPendingConfirm(result.status === "needs-confirm" ? result.plan : null);
+      return result;
+    } catch (error) {
+      setPendingConfirm(null);
+      throw error;
+    }
   }, []);
   return {
     shouldAsk: profile === null,

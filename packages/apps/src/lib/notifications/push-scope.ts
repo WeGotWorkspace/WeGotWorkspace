@@ -215,6 +215,7 @@ export function pushScopesToPost(
 const DB_NAME = "wgw-push-scope";
 const STORE = "kv";
 const KEY = "scopes";
+const DISABLED_KEY = "disabled";
 
 function openScopeDb(idb: IDBFactory): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -262,4 +263,22 @@ export async function rememberPushScope(scope: string, idb: IDBFactory = indexed
   if (!isPushScope(scope)) return;
   const next = mergePushScopes(await readPushScopes(idb), scope);
   await inStore(idb, "readwrite", (store) => store.put(next, KEY));
+}
+
+/**
+ * A shared device profile keeps no push subscription (#2642). The worker cannot read the
+ * profile (localStorage), so the page leaves this flag here for `pushsubscriptionchange`.
+ * It is not a scope: logout's `forgetPushScopes` leaves it.
+ */
+export async function readPushDisabled(idb: IDBFactory = indexedDB): Promise<boolean> {
+  return (await inStore<unknown>(idb, "readonly", (store) => store.get(DISABLED_KEY))) === true;
+}
+
+export async function writePushDisabled(
+  disabled: boolean,
+  idb: IDBFactory = indexedDB,
+): Promise<void> {
+  if ((await readPushDisabled(idb)) === disabled) return;
+  if (disabled) await inStore(idb, "readwrite", (store) => store.put(true, DISABLED_KEY));
+  else await inStore(idb, "readwrite", (store) => store.delete(DISABLED_KEY));
 }

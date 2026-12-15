@@ -19,6 +19,7 @@ describe("WeGotWorkspaceLogout", () => {
 
   afterEach(() => {
     cleanup();
+    localStorage.clear();
     navigate.mockReset();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
@@ -331,79 +332,44 @@ describe("WeGotWorkspaceLogout", () => {
   });
 
   describe("shared device profile", () => {
-    const plan = (
-      over: Partial<import("@/lib/offline/core/shared-sign-out-plan").SharedSignOutPlan>,
-    ) => ({
-      outboxRows: 0,
-      pendingCollabBodies: 0,
-      inMemory: 0,
-      queuedUploads: 0,
-      unsent: 0,
-      needsDialog: false,
-      ...over,
-    });
-
-    it("signs out without a prompt when nothing is unsent, even while offline", async () => {
+    it("asks while offline even with nothing unsent, and Cancel does not sign out", async () => {
+      localStorage.setItem(
+        "wgw.device.storagePolicy",
+        JSON.stringify({ version: 1, profile: "shared", modes: {}, budgets: {} }),
+      );
       const completeLogout = vi.fn().mockResolvedValue("member_login");
       render(
         <WeGotWorkspaceLogout
-          readProfile={() => "shared"}
-          planSharedSignOut={async () => plan({})}
-          countUnsyncedChanges={async () => 99}
-          isOnline={() => false}
-          isGuestSession={() => false}
-          completeLogout={completeLogout}
-        />,
-      );
-      await waitFor(() => expect(completeLogout).toHaveBeenCalledOnce());
-      expect(screen.queryByRole("alertdialog")).toBeNull();
-    });
-
-    it("shows one dialog with the counts when something is unsent or queued", async () => {
-      const completeLogout = vi.fn().mockResolvedValue("member_login");
-      render(
-        <WeGotWorkspaceLogout
-          readProfile={() => "shared"}
-          planSharedSignOut={async () => plan({ unsent: 3, queuedUploads: 2, needsDialog: true })}
-          isOnline={() => true}
-          isGuestSession={() => false}
-          completeLogout={completeLogout}
-        />,
-      );
-      expect(await screen.findByRole("alertdialog")).toBeTruthy();
-      expect(screen.getByText(/2 files are still waiting to upload/)).toBeTruthy();
-      expect(screen.getByText(/3 unsynced changes/)).toBeTruthy();
-      expect(completeLogout).not.toHaveBeenCalled();
-    });
-
-    it("asks instead of wiping when the plan cannot be counted", async () => {
-      const completeLogout = vi.fn().mockResolvedValue("member_login");
-      render(
-        <WeGotWorkspaceLogout
-          readProfile={() => "shared"}
-          planSharedSignOut={async () => {
-            throw new Error("idb down");
-          }}
-          isOnline={() => true}
-          isGuestSession={() => false}
-          completeLogout={completeLogout}
-        />,
-      );
-      expect(await screen.findByRole("alertdialog")).toBeTruthy();
-      expect(completeLogout).not.toHaveBeenCalled();
-    });
-
-    it("keeps today's prompt on an own profile that is offline", async () => {
-      render(
-        <WeGotWorkspaceLogout
-          readProfile={() => "own"}
           countUnsyncedChanges={async () => 0}
+          countQueuedUploads={async () => 0}
           isOnline={() => false}
           isGuestSession={() => false}
-          completeLogout={vi.fn()}
+          completeLogout={completeLogout}
+        />,
+      );
+      expect(await screen.findByText("Sign out while offline?")).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+      expect(completeLogout).not.toHaveBeenCalled();
+    });
+
+    it("counts with the device-wide counter, not a per-domain plan", async () => {
+      localStorage.setItem(
+        "wgw.device.storagePolicy",
+        JSON.stringify({ version: 1, profile: "shared", modes: {}, budgets: {} }),
+      );
+      const completeLogout = vi.fn().mockResolvedValue("member_login");
+      render(
+        <WeGotWorkspaceLogout
+          countUnsyncedChanges={async () => 1}
+          countQueuedUploads={async () => 0}
+          isOnline={() => true}
+          isGuestSession={() => false}
+          completeLogout={completeLogout}
         />,
       );
       expect(await screen.findByRole("alertdialog")).toBeTruthy();
+      expect(screen.getByText(/1 unsynced change/)).toBeTruthy();
+      expect(completeLogout).not.toHaveBeenCalled();
     });
   });
 });

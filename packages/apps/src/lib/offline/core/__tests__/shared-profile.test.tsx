@@ -16,7 +16,15 @@ import {
   resetMemoryOfflineDatabasesForTests,
   resetOfflineDatabaseCache,
 } from "@/lib/offline/core/offline-db";
-import { wipeOfflineAccountData } from "@/lib/offline/core/offline-wipe";
+import { IndexeddbPersistence } from "y-indexeddb";
+import * as Y from "yjs";
+import {
+  countDiscardedUnsyncedChanges,
+  wipeOfflineAccountData,
+} from "@/lib/offline/core/offline-wipe";
+import { PENDING_SERVER_SAVE_KEY } from "@/lib/collab/pending-server-save-key";
+import { copyAppMemoryToDurable, discardAppMemory } from "@/lib/offline/core/memory-offline-data";
+import { changeStorageMode, storageModeTopic } from "@/lib/offline/core/storage-mode-change";
 import { enqueueOutboxMutation } from "@/lib/offline/core/outbox-store";
 import {
   computeSharedSignOutPlan,
@@ -27,6 +35,7 @@ import {
   readStoragePolicyState,
   setDeviceProfile,
   setStorageMode,
+  storagePolicy,
   STORAGE_POLICY_KEY,
 } from "@/lib/offline/core/storage-policy";
 import {
@@ -36,6 +45,8 @@ import {
 } from "@/lib/offline/core/unsaved-in-memory";
 import {
   collabRoomsInMemory,
+  memoryCollabRoomNames,
+  openCollabPersistence,
   resetMemoryCollabRoomsForTests,
 } from "@/lib/collab/collab-room-backend";
 
@@ -209,6 +220,58 @@ describe("device profile question", () => {
   });
 });
 
+describe("device profile answer: failure and memory", () => {
+  beforeEach(resetAll);
+  afterEach(cleanup);
+
+  const clean: SharedSignOutPlan = {
+    outboxRows: 0,
+    pendingCollabBodies: 0,
+    inMemory: 0,
+    queuedUploads: 0,
+    unsent: 0,
+    needsDialog: false,
+  };
+
+  it("leaves the profile unanswered when a wipe throws", async () => {
+    const wipeDomain = vi.fn(async () => {
+      throw new Error("blocked");
+    });
+    await expect(
+      answerDeviceProfile(
+        "shared",
+        {},
+        { computePlan: async () => clean, wipeDomain, domains: ["notes"] },
+      ),
+    ).rejects.toThrow("blocked");
+    expect(readStoragePolicyState().profile).toBeNull();
+  });
+
+  it("removes a memory outbox row when a confirmed shared answer discards it", async () => {
+    setStorageMode("tasks", "off");
+    const username = "answer-user";
+    const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "tasks");
+    await enqueueOutboxMutation(username, {
+      id: "o1",
+      domain: "tasks",
+      op: "create",
+      payload: "{}",
+    });
+    expect(await db.outbox.count()).toBe(1);
+    await answerDeviceProfile(
+      "shared",
+      { confirmed: true },
+      {
+        computePlan: async () => ({ ...clean, inMemory: 1, unsent: 1, needsDialog: true }),
+        wipeDomain: async () => undefined,
+        domains: [],
+      },
+    );
+    expect(await db.outbox.count()).toBe(0);
+    expect(readStoragePolicyState().profile).toBe("shared");
+  });
+});
+
 describe("shared profile behaviors", () => {
   beforeEach(resetAll);
 
@@ -241,5 +304,34 @@ describe("shared profile behaviors", () => {
       for (const table of memory.tables) expect(await table.count()).toBe(0);
     }
     await vi.waitFor(() => expect(getUnsavedInMemory("tasks").count).toBe(0));
+  });
+
+  it("counts an unsaved room that no cached row names", async () => {
+    const doc = new Y.Doc();
+    const room = new IndexeddbPersistence("orphan-node:v3", doc);
+    await room.whenSynced;
+    await room.set(PENDING_SERVER_SAVE_KEY, "1");
+    await room.destroy();
+    expect(await countDiscardedUnsyncedChanges()).toBe(1);
+  });
+
+  it("keeps rooms in memory when an app is raised from off on a shared profile", async () => {
+    setDeviceProfile("shared");
+    const doc = new Y.Doc();
+    const store = openCollabPersistence("notes", "note-1:v2", doc);
+    await store.whenSynced;
+    doc.getText("t").insert(0, "unsent");
+    const result = await changeStorageMode("notes", "full", {
+      self: { id: "tab", copyToDurable: copyAppMemoryToDurable, discardMemory: discardAppMemory },
+      topic: storageModeTopic("shared-raise-test"),
+      otherTabIds: async () => [],
+      ackTimeoutMs: 100,
+      applyMode: (app, mode) => void setStorageMode(app, mode),
+      readMode: (app) => storagePolicy(app).mode,
+    });
+    expect(result.ok).toBe(true);
+    expect(memoryCollabRoomNames("notes")).toContain("note-1:v2");
+    const names = (await indexedDB.databases()).map((row) => row.name);
+    expect(names).not.toContain("note-1:v2");
   });
 });

@@ -141,6 +141,7 @@ export const liveTierSpecs = [
   "notes-push-open-note",
   "notes-relist-many-notes",
   "notes-save-in-flight",
+  "notes-shared-device-sign-out",
   "notes-sharee-star",
   "notes-undo-two-users",
   "notifications-hidden-call",

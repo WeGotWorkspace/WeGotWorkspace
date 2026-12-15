@@ -11,6 +11,7 @@ vi.mock("@/lib/notifications/push-scope", async (importOriginal) => ({
   currentPushScope: vi.fn(() => "/"),
   readPushScopes: vi.fn(async () => []),
   rememberPushScope: vi.fn(async () => undefined),
+  writePushDisabled: vi.fn(async () => undefined),
 }));
 
 vi.mock("@/lib/api/wgw/http", () => ({
@@ -23,6 +24,7 @@ import {
   currentPushScope,
   readPushScopes,
   rememberPushScope,
+  writePushDisabled,
 } from "@/lib/notifications/push-scope";
 import { setDeviceProfile } from "@/lib/offline/core/storage-policy";
 import {
@@ -117,6 +119,29 @@ describe("ensurePushPermissionAndSubscribe", () => {
       expect(requestPermission).not.toHaveBeenCalled();
       expect(subscribe).not.toHaveBeenCalled();
       expect(subscribePush).not.toHaveBeenCalled();
+    } finally {
+      window.localStorage.removeItem("wgw.device.storagePolicy");
+    }
+  });
+
+  it("drops a subscription made before the device was answered shared", async () => {
+    setDeviceProfile("shared");
+    const unsubscribe = vi.fn(async () => true);
+    getSubscription.mockResolvedValue({ endpoint: "https://push.example/old", unsubscribe });
+    Object.defineProperty(navigator, "serviceWorker", {
+      configurable: true,
+      writable: true,
+      value: {
+        getRegistration: async () => ({ pushManager: { subscribe, getSubscription } }),
+      },
+    });
+    stubNotification("granted");
+    try {
+      expect(await ensurePushPermissionAndSubscribe()).toBe(false);
+      expect(unsubscribePush).toHaveBeenCalledWith("https://push.example/old");
+      expect(unsubscribe).toHaveBeenCalledOnce();
+      expect(subscribe).not.toHaveBeenCalled();
+      expect(vi.mocked(writePushDisabled)).toHaveBeenCalledWith(true);
     } finally {
       window.localStorage.removeItem("wgw.device.storagePolicy");
     }

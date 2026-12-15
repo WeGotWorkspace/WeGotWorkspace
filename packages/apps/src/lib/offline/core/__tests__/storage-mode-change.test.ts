@@ -38,6 +38,7 @@ import {
   changeStorageMode,
   startStorageModeResponder,
   storageModeTopic,
+  wipeOtherMemoryTabs,
   type StorageModeChangeDeps,
   type StorageModeTab,
 } from "@/lib/offline/core/storage-mode-change";
@@ -704,5 +705,42 @@ describe("memory data of an app in off", () => {
     const result = await changeStorageMode("docs", "full", tabDeps());
     expect(result).toMatchObject({ ok: false, reason: "copy-failed" });
     expect(await indexedDbNames()).not.toContain("doc-created");
+  });
+});
+
+describe("sign-out wipe of other tabs", () => {
+  it("waits until another tab has dropped its memory", async () => {
+    const channel = `wipe-two-tabs-${Math.random()}`;
+    const wiped = vi.fn(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    const stop = startStorageModeResponder(
+      {
+        id: "other",
+        copyToDurable: async () => async () => undefined,
+        discardMemory: async () => undefined,
+        wipeMemory: wiped,
+      },
+      storageModeTopic(channel),
+    );
+    const result = await wipeOtherMemoryTabs({
+      self: { id: "self", copyToDurable: copyAppMemoryToDurable, discardMemory: discardAppMemory },
+      topic: storageModeTopic(channel),
+      otherTabIds: async () => ["other"],
+      ackTimeoutMs: 2_000,
+    });
+    expect(result).toEqual({ ok: true });
+    expect(wiped).toHaveBeenCalledTimes(1);
+    stop();
+  });
+
+  it("does not wait when no other tab holds memory", async () => {
+    const result = await wipeOtherMemoryTabs({
+      self: { id: "self", copyToDurable: copyAppMemoryToDurable, discardMemory: discardAppMemory },
+      topic: storageModeTopic(`wipe-none-${Math.random()}`),
+      otherTabIds: async () => [],
+      ackTimeoutMs: 50,
+    });
+    expect(result).toEqual({ ok: true });
   });
 });

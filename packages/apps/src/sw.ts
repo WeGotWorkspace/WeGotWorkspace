@@ -19,7 +19,7 @@ import {
   handlePushSubscriptionChange,
   serviceWorkerApiBaseUrl,
 } from "./notifications-core/src/push-subscription-change";
-import { readPushScopes } from "./lib/notifications/push-scope";
+import { readPushDisabled, readPushScopes } from "./lib/notifications/push-scope";
 import {
   classifyRequest,
   DEFAULT_GOVERNOR_OPTIONS,
@@ -160,6 +160,7 @@ self.addEventListener("pushsubscriptionchange", (event) => {
         pushManager: self.registration.pushManager,
         locks: self.navigator.locks ?? null,
         readScopes: () => readPushScopes(self.indexedDB),
+        readDisabled: () => readPushDisabled(self.indexedDB),
       },
     ),
   );

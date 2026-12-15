@@ -11,6 +11,7 @@ import {
   pushScopesToPost,
   readPushScopes,
   rememberPushScope,
+  writePushDisabled,
 } from "@/lib/notifications/push-scope";
 import { readStoragePolicyState as storagePolicyState } from "@/lib/offline/core/storage-policy";
 import { PUSH_SUBSCRIBE_LOCK } from "@/lib/api/wgw/push-subscribe-lock";
@@ -196,6 +197,21 @@ async function subscribePushManager(isCurrent: () => boolean): Promise<boolean> 
 }
 
 /**
+ * A subscription made before the device was answered `shared` still delivers: drop the server
+ * row and the browser subscription. `getRegistration` rather than `ready`, which never settles
+ * without a worker.
+ */
+async function dropExistingSubscription(): Promise<void> {
+  if (!("serviceWorker" in navigator)) return;
+  const registration = await navigator.serviceWorker.getRegistration();
+  const subscription = await registration?.pushManager.getSubscription();
+  if (!subscription) return;
+  // Without the server row the unsubscribe still goes ahead: the browser must stop receiving.
+  await unsubscribePush(subscription.endpoint).catch(() => undefined);
+  await subscription.unsubscribe();
+}
+
+/**
  * Prompt once while permission is still `default`, then subscribe so VAPID
  * sweep has a `push_subscriptions` row. Denied stays denied — no re-prompt.
  * Returns false when permission is missing or PushManager subscribe/POST fails.
@@ -203,7 +219,12 @@ async function subscribePushManager(isCurrent: () => boolean): Promise<boolean> 
 export async function ensurePushPermissionAndSubscribe(): Promise<boolean> {
   // A shared device keeps no push subscription: it would outlive the sign-out wipe and deliver
   // the next person's notifications to the previous one's browser (#2642).
-  if (storagePolicyState().profile === "shared") return false;
+  const shared = storagePolicyState().profile === "shared";
+  await writePushDisabled(shared).catch(() => undefined);
+  if (shared) {
+    await dropExistingSubscription().catch(() => undefined);
+    return false;
+  }
   const permission = await currentPermission();
   if (permission !== "granted") return false;
   try {

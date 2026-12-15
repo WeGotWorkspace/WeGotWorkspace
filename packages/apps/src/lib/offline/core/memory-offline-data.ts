@@ -15,7 +15,11 @@ import {
   registeredOfflineDomains,
   type WgwOfflineDatabase,
 } from "@/lib/offline/core/offline-db";
-import { appForOfflineDomain, type StorageApp } from "@/lib/offline/core/storage-policy";
+import {
+  appForOfflineDomain,
+  storagePolicy,
+  type StorageApp,
+} from "@/lib/offline/core/storage-policy";
 
 /**
  * What an app in mode `off` holds in this tab's memory, and how it moves into the durable
@@ -273,9 +277,12 @@ export async function copyAppMemoryToDurable(app: StorageApp): Promise<CopyUndo>
   };
   try {
     for (const db of memoryDatabasesOfApp(app)) await copyDatabase(app, db, steps);
-    const existing = await durableRoomNames();
-    for (const room of readMemoryCollabRooms(app)) {
-      await copyRoom(room, existing, steps, createdRooms);
+    // A shared device persists no collab room whatever mode the app is raised to: they stay.
+    if (!collabRoomsStayInMemory(app)) {
+      const existing = await durableRoomNames();
+      for (const room of readMemoryCollabRooms(app)) {
+        await copyRoom(room, existing, steps, createdRooms);
+      }
     }
   } catch (error) {
     await undo();
@@ -360,7 +367,12 @@ export async function discardAppMemory(app: StorageApp): Promise<void> {
       }
     }
   }
-  await discardMemoryCollabRooms(app);
+  if (!collabRoomsStayInMemory(app)) await discardMemoryCollabRooms(app);
+}
+
+/** Rooms of a shared device live in memory in every mode (`collabRoomsInMemory`). */
+function collabRoomsStayInMemory(app: StorageApp): boolean {
+  return storagePolicy(app).profile === "shared";
 }
 
 /**

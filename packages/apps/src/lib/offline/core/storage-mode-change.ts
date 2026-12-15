@@ -3,6 +3,7 @@ import { withCrossTabLock } from "@/lib/offline/core/cross-tab-lock";
 import {
   copyAppMemoryToDurable,
   discardAppMemory,
+  wipeAllMemory,
   type CopyUndo,
 } from "@/lib/offline/core/memory-offline-data";
 import { MEMORY_TAB_ID, otherMemoryTabIds } from "@/lib/offline/core/memory-tab-presence";
@@ -29,7 +30,8 @@ type Message =
   | { kind: "ack"; requestId: string; from: string; ok: boolean }
   | { kind: "commit"; requestId: string; app: StorageApp }
   | { kind: "finalize"; requestId: string; app: StorageApp }
-  | { kind: "abort"; requestId: string };
+  | { kind: "abort"; requestId: string }
+  | { kind: "wipe"; requestId: string; from: string };
 
 function isMessage(value: unknown): value is Message {
   if (typeof value !== "object" || value === null) return false;
@@ -40,7 +42,8 @@ function isMessage(value: unknown): value is Message {
       message.kind === "ack" ||
       message.kind === "commit" ||
       message.kind === "finalize" ||
-      message.kind === "abort")
+      message.kind === "abort" ||
+      message.kind === "wipe")
   );
 }
 
@@ -56,6 +59,8 @@ export type StorageModeTab = {
   id: string;
   copyToDurable: (app: StorageApp) => Promise<CopyUndo>;
   discardMemory: (app: StorageApp) => Promise<void>;
+  /** Drop everything this tab holds in memory without copying it (sign-out). */
+  wipeMemory?: () => Promise<void>;
 };
 
 export type StorageModeChangeDeps = {
@@ -72,6 +77,7 @@ const realTab: StorageModeTab = {
   id: MEMORY_TAB_ID,
   copyToDurable: copyAppMemoryToDurable,
   discardMemory: discardAppMemory,
+  wipeMemory: wipeAllMemory,
 };
 
 export type StorageModeChangeResult =
@@ -172,6 +178,18 @@ export function startStorageModeResponder(
         } catch {
           // The memory stays; the unsaved state keeps saying so.
         }
+      } else if (message.kind === "wipe") {
+        if (message.from === tab.id) return;
+        let ok = true;
+        try {
+          await tab.wipeMemory?.();
+        } catch {
+          ok = false;
+        }
+        channel.publish(
+          { kind: "ack", requestId: message.requestId, from: tab.id, ok },
+          { otherTabsOnly: true },
+        );
       } else if (message.kind === "abort") {
         const undo = undos.get(message.requestId);
         undos.delete(message.requestId);
@@ -302,6 +320,25 @@ async function raiseFromOff(
     // The mode is saved; what could not be discarded stays in memory and stays counted.
   }
   return { ok: true };
+}
+
+/**
+ * Sign-out on a shared device: every other tab that holds memory drops it too, and this waits
+ * until they have, so a tab left open cannot keep or sync the previous account's rooms and
+ * outbox. Best effort: a tab that does not answer in time is not waited for any longer.
+ */
+export async function wipeOtherMemoryTabs(
+  deps: Pick<
+    StorageModeChangeDeps,
+    "self" | "topic" | "otherTabIds" | "ackTimeoutMs"
+  > = defaultDeps,
+): Promise<StorageModeChangeResult> {
+  const others = new Set(await deps.otherTabIds());
+  if (others.size === 0) return { ok: true };
+  const requestId = crypto.randomUUID();
+  const done = collectAcks(deps as StorageModeChangeDeps, requestId, others);
+  deps.topic.publish({ kind: "wipe", requestId, from: deps.self.id }, { otherTabsOnly: true });
+  return done;
 }
 
 const defaultDeps: StorageModeChangeDeps = {
