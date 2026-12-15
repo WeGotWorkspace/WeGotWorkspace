@@ -2,7 +2,7 @@
 
 Canonical reference for what the apps may keep on a device. Tracked in [#2642](https://github.com/WeGotWorkspace/wegotworkspace/issues/2642).
 
-Every write of synced user data to the device (Dexie mirrors, the outbox, y-indexeddb collab rooms, service worker caches, push) goes through one policy. It answers per app and per device: keep everything (`full`), keep recent and opened items (`lean`), or keep nothing (`off`).
+Every write of synced user data to the device (Dexie mirrors, the outbox, y-indexeddb collab rooms, service worker caches, push) goes through one policy. It answers per app and per device: keep everything (`full`), keep recent and opened items (`lean`, stored today like `full`; the item limit is not enforced yet), or keep nothing (`off`).
 
 ## Model
 
@@ -28,7 +28,7 @@ Every write of synced user data to the device (Dexie mirrors, the outbox, y-inde
 ## Sign-out
 
 - Own profile: today's prompt with the unsent-change and queued-upload counts.
-- Shared profile: wipes without a prompt when nothing is unsent and no upload is queued; otherwise one dialog shows both counts (`useSharedSignOutPlan`). The wipe also clears the in-memory data.
+- Shared profile: the plan uses the same device-wide counts as the wipe (including collab rooms and the memory of other open tabs, asked over one cross-tab topic). It wipes without a prompt when nothing is unsent, no upload is queued and the server is reachable; otherwise one dialog shows the counts (`useSharedSignOutPlan`). Offline still asks, because the server cannot end the session from there. The wipe clears the in-memory data of every tab.
 
 ## Contract
 
