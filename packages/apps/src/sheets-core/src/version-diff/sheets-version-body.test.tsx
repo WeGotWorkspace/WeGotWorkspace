@@ -31,4 +31,31 @@ describe("SheetsVersionBody", () => {
     expect(screen.queryByText("4")).not.toBeNull();
     expect(screen.queryByText("3")).toBeNull();
   });
+  const styleOf = (container: HTMLElement) =>
+    [...container.querySelectorAll("style")].map((el) => el.textContent).join("");
+
+  it("marks the version's changed cells in the deletion colour in Compare with Now", () => {
+    const { container } = render(
+      <SheetsVersionBody newer={now} older={version} selected="older" plainCsv />,
+    );
+    expect(styleOf(container)).toContain("--track-del-bg");
+    expect(styleOf(container)).not.toContain("--track-ins-bg");
+  });
+
+  it("counts a version-only row as removed in Compare with Now", () => {
+    const withExtra = csv("item,price", "tea,2", "cake,4", "pie,5");
+    const { container } = render(
+      <SheetsVersionBody newer={now} older={withExtra} selected="older" plainCsv />,
+    );
+    expect(screen.queryByText("pie")).not.toBeNull();
+    expect(screen.queryByText("1 row removed")).not.toBeNull();
+    expect(styleOf(container)).toContain("--track-del-bg");
+  });
+
+  it("counts a current-only row as added in Compare with Now", () => {
+    const withExtra = csv("item,price", "tea,2", "cake,4", "pie,5");
+    render(<SheetsVersionBody newer={withExtra} older={now} selected="older" plainCsv />);
+    expect(screen.queryByText("pie")).toBeNull();
+    expect(screen.queryByText("1 row added")).not.toBeNull();
+  });
 });

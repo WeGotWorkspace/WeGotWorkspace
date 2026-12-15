@@ -106,7 +106,12 @@ export function sheetChanged(diff: SheetVersionDiff | undefined): boolean {
  * The marks as CSS on the grid's cell ids, as the comment markers do: green for the newer
  * side (changed cells and added rows), so the grid itself needs no diff prop.
  */
-export function sheetVersionDiffCss(diff: SheetVersionDiff | undefined, scope: string): string {
+export function sheetVersionDiffCss(
+  diff: SheetVersionDiff | undefined,
+  scope: string,
+  /** The grid shows the older side (Compare with Now): its marks are red, not green. */
+  shownIsOlder = false,
+): string {
   if (!diff) return "";
   const cells = [...diff.changed.keys()].map((key) => {
     const [r, c] = key.split(":");
@@ -115,6 +120,6 @@ export function sheetVersionDiffCss(diff: SheetVersionDiff | undefined, scope: s
   const rows = [...diff.added].map((r) => `${scope} [id*="-cell-${r}-"]`);
   const selectors = [...cells, ...rows];
   return selectors.length > 0
-    ? `${selectors.join(",\n")} { background-color: var(--track-ins-bg); }`
+    ? `${selectors.join(",\n")} { background-color: var(${shownIsOlder ? "--track-del-bg" : "--track-ins-bg"}); }`
     : "";
 }

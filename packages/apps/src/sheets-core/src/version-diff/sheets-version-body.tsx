@@ -40,8 +40,9 @@ export function SheetsVersionBody({
   toolbar,
 }: Props) {
   // The grid shows the selected version; its cells are marked where they differ from the other side.
-  const shown = selected === "older" && older !== null ? older : newer;
-  const other = shown === newer ? older : newer;
+  const shownIsOlder = selected === "older" && older !== null;
+  const shown = shownIsOlder ? older : newer;
+  const other = shownIsOlder ? newer : older;
   const doc = useMemo(() => {
     const scratch = new Y.Doc();
     textToDoc(shown, scratch, {}, { plainCsv });
@@ -55,6 +56,10 @@ export function SheetsVersionBody({
         : diffSpreadsheetVersions(shown, other, plainCsv),
     [shown, other, plainCsv],
   );
+  // The diff is taken from the shown side: when that is the older side (Now), rows only it has
+  // are gone since, and rows only the other side has are new, so the two counts swap.
+  const rowsAdded = diff ? (shownIsOlder ? diff.rowsRemoved : diff.rowsAdded) : 0;
+  const rowsRemoved = diff ? (shownIsOlder ? diff.rowsAdded : diff.rowsRemoved) : 0;
   const sheetIds = book.sheetIds();
   const [picked, setPicked] = useState<string | null>(null);
   const sheetId = picked && sheetIds.includes(picked) ? picked : (sheetIds[0] ?? "");
@@ -63,8 +68,8 @@ export function SheetsVersionBody({
   const summary = diff
     ? [
         diff.cells > 0 ? L.cellsChanged(diff.cells) : null,
-        diff.rowsAdded > 0 ? L.rowsAdded(diff.rowsAdded) : null,
-        diff.rowsRemoved > 0 ? L.rowsRemoved(diff.rowsRemoved) : null,
+        rowsAdded > 0 ? L.rowsAdded(rowsAdded) : null,
+        rowsRemoved > 0 ? L.rowsRemoved(rowsRemoved) : null,
       ].filter(Boolean)
     : [];
 
@@ -76,7 +81,9 @@ export function SheetsVersionBody({
       <div className="sheets-workspace__visual">
         {toolbar ? <div className="sheets-workspace__chrome">{toolbar}</div> : null}
         <div className="sheets-workspace__paper">
-          <style>{sheetVersionDiffCss(diff?.sheets.get(refOf(sheetId)), `.${scope}`)}</style>
+          <style>
+            {sheetVersionDiffCss(diff?.sheets.get(refOf(sheetId)), `.${scope}`, shownIsOlder)}
+          </style>
           {sheetId ? (
             <SheetGrid
               key={sheetId}
