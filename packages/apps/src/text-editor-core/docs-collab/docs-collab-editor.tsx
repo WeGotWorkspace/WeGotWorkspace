@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, type ReactNode } from "react";
 import { useEditor, type Editor, type UseEditorOptions } from "@tiptap/react";
 import { isChangeOrigin } from "@tiptap/extension-collaboration";
+import { ySyncPluginKey } from "@tiptap/y-tiptap";
+import type { Transaction } from "@tiptap/pm/state";
 import type { Awareness } from "y-protocols/awareness";
 import type * as Y from "yjs";
 import { type TextEditorContentFormat } from "@/text-editor-core/src/text-editor-content";
@@ -182,7 +184,8 @@ export function DocsCollabEditor({
       }),
       editorProps,
       onUpdate: ({ transaction, editor: ed }) => {
-        if (isChangeOrigin(transaction)) return;
+        // A peer's change is theirs to save; my own undo/redo also arrives via Yjs, and saves.
+        if (isChangeOrigin(transaction) && !isUndoRedoStep(transaction)) return;
         onContentChangeRef.current?.(() => getAcceptedTextEditorContent(ed, format));
       },
       onSelectionUpdate: ({ editor: ed }) => {
@@ -320,4 +323,10 @@ export function DocsCollabEditor({
       className={className}
     />
   );
+}
+
+/** y-tiptap marks a step of this person's UndoManager (an undo or redo) on its sync meta. */
+function isUndoRedoStep(transaction: Transaction): boolean {
+  const meta = transaction.getMeta(ySyncPluginKey) as { isUndoRedoOperation?: boolean } | undefined;
+  return meta?.isUndoRedoOperation === true;
 }

@@ -12,7 +12,13 @@ import {
 } from "@/lib/versions/use-collab-restore-notices";
 import { getConnectivitySnapshot } from "@/lib/offline/core/browser-online";
 import { EXTERNAL_REBUILD_ORIGIN } from "./docs-collab-external-write";
-import { prepareOfflineRestoreCheckpoint, readRestoreText } from "./docs-collab-offline-versions";
+import { createNamedFileVersion } from "@/lib/api/wgw/file-versions";
+import {
+  nameOfflineCollabVersion,
+  prepareOfflineRestoreCheckpoint,
+  readRestoreText,
+  storedText,
+} from "./docs-collab-offline-versions";
 import { EXTERNAL_REPLACE_ORIGIN } from "./docs-collab-text-fields";
 import type { DocsCollabSession, DocsCollabSessionRefs, DocsCollabUrls } from "./docs-collab-types";
 import { clearRestoredFrom, versionEditorsOf } from "./docs-collab-version-save";
@@ -26,6 +32,13 @@ export type DocsCollabVersions = {
   restoreVersion: (versionId: string) => Promise<VersionRestoreResult>;
   /** Restores by others, as data for the toasts and the offline notice. */
   restoreNotices: CollabRestoreNotices;
+  /**
+   * "Name version" on Current: online the server seals the head under `name`;
+   * offline it becomes a named checkpoint. "unavailable" when neither can.
+   */
+  nameVersion: (name: string) => Promise<"named" | "unavailable">;
+  /** The document's text in its stored form (what a version holds), for "Compare with now". */
+  currentText: () => string;
 };
 
 /** Origins whose updates are someone's earlier save, or not a person's edit at all. */
@@ -95,7 +108,23 @@ export function useDocsCollabVersions({
 
   useEffect(() => exposeForE2e(restoreVersion), [restoreVersion]);
 
-  return { restoreVersion, restoreNotices };
+  const nameVersion = useCallback(
+    async (name: string) => {
+      if (getConnectivitySnapshot() && urls.nodeId) {
+        // Save pending edits first, so the named version holds what the person sees.
+        await saveNow();
+        await createNamedFileVersion(urls.nodeId, name);
+        return "named" as const;
+      }
+      const captured = await nameOfflineCollabVersion(room, urls, refs, name);
+      return captured === "captured" || captured === "unchanged" ? "named" : "unavailable";
+    },
+    [refs, room, saveNow, urls],
+  );
+
+  const currentText = useCallback(() => storedText(refs), [refs]);
+
+  return { restoreVersion, restoreNotices, nameVersion, currentText };
 }
 
 type E2eWindow = { __wgwRestoreVersion?: DocsCollabVersions["restoreVersion"] };

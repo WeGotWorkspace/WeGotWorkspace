@@ -29,9 +29,7 @@
   --paper-sheet-min-height: calc(
     100% - var(--docs-sheet-canvas-padding-block-start) - var(--docs-sheet-canvas-padding-block-end)
   );
-  --docs-comments-column-width: 20rem;
   --docs-comments-column-gap: 1rem;
-  --workspace-panel-width: var(--docs-comments-column-width);
   --docs-stat-tag-bg: var(--button-outline-hover-background);
   --docs-stat-tag-color: var(--workspace-foreground);
   --docs-text: var(--workspace-foreground);
@@ -253,7 +251,8 @@
 }
 
 .docs-workspace__editor {
-  @apply flex min-h-0 flex-1 flex-col overflow-hidden;
+  /* Relative: a shown version (version history) covers the editor, which stays laid out. */
+  @apply relative flex min-h-0 flex-1 flex-col overflow-hidden;
 }
 
 /* The Doc is joining or its text is on its way: the suite's loading block, on the canvas. */
