@@ -118,6 +118,9 @@ export async function wipeOfflineAccountData(): Promise<void> {
   const names = await databasesToWipe();
   resetOfflineDatabaseCache();
   const failure = await deleteDatabases(Dexie, names);
+  // What an app in mode `off` holds in this tab goes too, and is counted as unsent above.
+  const { wipeAllMemory } = await import("@/lib/offline/core/memory-offline-data");
+  await wipeAllMemory();
   removeOfflineLocalStorageKeys();
   // The Project filter choice and the in-memory Projects belong to the account that signed out.
   if (typeof window !== "undefined") window.localStorage.removeItem(PROJECT_FILTER_STORAGE_KEY);

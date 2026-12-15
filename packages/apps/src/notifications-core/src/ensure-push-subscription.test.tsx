@@ -24,6 +24,7 @@ import {
   readPushScopes,
   rememberPushScope,
 } from "@/lib/notifications/push-scope";
+import { setDeviceProfile } from "@/lib/offline/core/storage-policy";
 import {
   ensurePushPermissionAndSubscribe,
   resetEnsurePushSubscriptionForTests,
@@ -106,6 +107,19 @@ describe("ensurePushPermissionAndSubscribe", () => {
 
   afterEach(() => {
     resetEnsurePushSubscriptionForTests();
+  });
+
+  it("creates no subscription and asks no permission on a shared device profile", async () => {
+    setDeviceProfile("shared");
+    const requestPermission = stubNotification("granted");
+    try {
+      expect(await ensurePushPermissionAndSubscribe()).toBe(false);
+      expect(requestPermission).not.toHaveBeenCalled();
+      expect(subscribe).not.toHaveBeenCalled();
+      expect(subscribePush).not.toHaveBeenCalled();
+    } finally {
+      window.localStorage.removeItem("wgw.device.storagePolicy");
+    }
   });
 
   it("only auto-prompts while permission is still default", () => {

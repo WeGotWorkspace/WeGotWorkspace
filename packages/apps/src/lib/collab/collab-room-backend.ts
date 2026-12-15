@@ -29,9 +29,14 @@ const livePersistences = new Set<MemoryCollabPersistence>();
 
 const roomKey = (app: StorageApp, name: string) => `${app}\u0000${name}`;
 
-/** Whether rooms of this app stay out of IndexedDB: mode `off`, or an external account. */
+/**
+ * Whether rooms of this app stay out of IndexedDB: mode `off`, an external account, or a shared
+ * device profile. A shared device persists no collab room whatever mode an app was raised to.
+ */
 export function collabRoomsInMemory(app: StorageApp): boolean {
-  return isExternalAccount() || storagePolicy(app).mode === "off";
+  if (isExternalAccount()) return true;
+  const policy = storagePolicy(app);
+  return policy.mode === "off" || policy.profile === "shared";
 }
 
 function reportUnsaved(app: StorageApp): void {
@@ -234,6 +239,17 @@ export async function discardMemoryCollabRooms(app: StorageApp): Promise<void> {
   }
   for (const name of memoryCollabRoomNames(app)) rooms.delete(roomKey(app, name));
   reportUnsaved(app);
+}
+
+/**
+ * Drop every in-memory room without copying it anywhere: sign-out discards them. Unlike
+ * `discardMemoryCollabRooms` this never writes to the durable backend.
+ */
+export function clearMemoryCollabRooms(): void {
+  const apps = new Set<StorageApp>();
+  for (const key of rooms.keys()) apps.add(key.split("\u0000")[0] as StorageApp);
+  rooms.clear();
+  for (const app of apps) reportUnsaved(app);
 }
 
 /** For unit tests only. */

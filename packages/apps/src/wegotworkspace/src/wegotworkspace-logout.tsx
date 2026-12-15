@@ -10,6 +10,11 @@ import {
   countDiscardedQueuedUploads,
   countDiscardedUnsyncedChanges,
 } from "@/lib/offline/core/offline-wipe";
+import { readStoragePolicyState } from "@/lib/offline/core/storage-policy";
+import {
+  computeSharedSignOutPlan,
+  type SharedSignOutPlan,
+} from "@/lib/offline/core/shared-sign-out-plan";
 import { Button } from "@/button/src/button";
 import {
   AlertDialog,
@@ -22,10 +27,16 @@ import {
   AlertDialogTitle,
 } from "@/ui/alert-dialog";
 
+// Module-level so the effect below does not re-run on every render.
+const readDeviceProfile = () => readStoragePolicyState().profile;
+
 type WeGotWorkspaceLogoutProps = {
   countUnsyncedChanges?: () => Promise<number>;
   /** Files still in the Drive upload queue; the wipe drops them (#1522). */
   countQueuedUploads?: () => Promise<number>;
+  /** Device profile; a `shared` device wipes without a prompt when nothing would be lost. */
+  readProfile?: () => "own" | "shared" | null;
+  planSharedSignOut?: () => Promise<SharedSignOutPlan>;
   isGuestSession?: () => boolean;
   isOnline?: () => boolean | Promise<boolean>;
   completeLogout?: () => Promise<WgwLogoutNavigation>;
@@ -69,6 +80,8 @@ function unsyncedLogoutWarning(count: number | null): string {
 export function WeGotWorkspaceLogout({
   countUnsyncedChanges = countDiscardedUnsyncedChanges,
   countQueuedUploads = countDiscardedQueuedUploads,
+  readProfile = readDeviceProfile,
+  planSharedSignOut = computeSharedSignOutPlan,
   isGuestSession = wgwIsGuestSession,
   isOnline = probeReachableWithin,
   completeLogout = wgwCompleteLogoutNavigation,
@@ -91,17 +104,30 @@ export function WeGotWorkspaceLogout({
 
     void (async () => {
       if (!isGuestSession()) {
+        const shared = readProfile() === "shared";
         let count: number | null = 0;
-        try {
-          count = await countUnsyncedChanges();
-        } catch {
-          count = null;
-        }
         let uploads = 0;
-        try {
-          uploads = await countQueuedUploads();
-        } catch {
-          // The upload warning is a courtesy; the unsynced count still guards the wipe.
+        if (shared) {
+          // One plan: counts per domain plus what apps in `off` hold in memory. A prompt only
+          // when something would be lost; offline alone does not ask (nothing is lost).
+          try {
+            const plan = await planSharedSignOut();
+            count = plan.unsent;
+            uploads = plan.queuedUploads;
+          } catch {
+            count = null;
+          }
+        } else {
+          try {
+            count = await countUnsyncedChanges();
+          } catch {
+            count = null;
+          }
+          try {
+            uploads = await countQueuedUploads();
+          } catch {
+            // The upload warning is a courtesy; the unsynced count still guards the wipe.
+          }
         }
         let isOffline = true;
         try {
@@ -110,7 +136,7 @@ export function WeGotWorkspaceLogout({
           // Unknown reachability: ask, as offline, rather than hang on "Signing out...".
         }
         if (cancelled) return;
-        if (count === null || count > 0 || uploads > 0 || isOffline) {
+        if (count === null || count > 0 || uploads > 0 || (isOffline && !shared)) {
           setUnsyncedCount(count);
           setUploadCount(uploads);
           setOffline(isOffline);
@@ -133,6 +159,8 @@ export function WeGotWorkspaceLogout({
     isGuestSession,
     isOnline,
     navigate,
+    planSharedSignOut,
+    readProfile,
   ]);
 
   async function confirmSignOut() {

@@ -12,6 +12,7 @@ import {
   readPushScopes,
   rememberPushScope,
 } from "@/lib/notifications/push-scope";
+import { readStoragePolicyState as storagePolicyState } from "@/lib/offline/core/storage-policy";
 import { PUSH_SUBSCRIBE_LOCK } from "@/lib/api/wgw/push-subscribe-lock";
 
 let permissionPrompt: Promise<NotificationPermission> | null = null;
@@ -200,6 +201,9 @@ async function subscribePushManager(isCurrent: () => boolean): Promise<boolean> 
  * Returns false when permission is missing or PushManager subscribe/POST fails.
  */
 export async function ensurePushPermissionAndSubscribe(): Promise<boolean> {
+  // A shared device keeps no push subscription: it would outlive the sign-out wipe and deliver
+  // the next person's notifications to the previous one's browser (#2642).
+  if (storagePolicyState().profile === "shared") return false;
   const permission = await currentPermission();
   if (permission !== "granted") return false;
   try {
