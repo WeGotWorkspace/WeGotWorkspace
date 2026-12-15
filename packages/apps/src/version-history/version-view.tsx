@@ -40,7 +40,13 @@ export type VersionViewProps = {
 type Texts =
   | { status: "loading" }
   | { status: "error" }
-  | { status: "ready"; id: string; newer: string; older: string | null };
+  | {
+      status: "ready";
+      id: string;
+      newer: string;
+      older: string | null;
+      selected: "newer" | "older";
+    };
 
 /**
  * A version shown read-only in place of the document (spec § UI behaviour, Viewing a
@@ -72,10 +78,12 @@ export function VersionView({
       if (own === null) return null;
       if (mode === "previous") {
         const before = previousId ? await readText(previousId) : null;
-        return { newer: own, older: before };
+        return { newer: own, older: before, selected: "newer" as const };
       }
       const now = await readNow();
-      return now === null ? { newer: own, older: null } : { newer: now, older: own };
+      return now === null
+        ? { newer: own, older: null, selected: "newer" as const }
+        : { newer: now, older: own, selected: "older" as const };
     };
     load().then(
       (result) => {

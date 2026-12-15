@@ -15,6 +15,12 @@ export type VersionBodyProps = {
    * keys on it; the Docs body keeps its editor and swaps the text in place instead.
    */
   id?: string;
+  /**
+   * Which side is the selected version: "older" in Compare with Now (the version is the
+   * older side), "newer" against the previous version. A body that shows one side as a whole
+   * (the Sheets grid) shows this one.
+   */
+  selected?: "newer" | "older";
   /** The version bar, for a body that shows it in its own toolbar slot (`toolbarClassName`). */
   toolbar?: ReactNode;
 };

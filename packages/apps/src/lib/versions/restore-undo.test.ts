@@ -74,6 +74,37 @@ describe("armRestoreUndo", () => {
     expect(text.toString()).toBe("old!");
   });
 
+  it("lets the editor supply the undo, and a dropped step is not undone", () => {
+    const { text, manager, edit } = setup();
+    let dropped = false;
+    const step = armRestoreUndo(manager, () => {
+      if (dropped) return false;
+      manager.undo();
+      return true;
+    });
+    edit(VERSION_RESTORE_ORIGIN, () => {
+      text.delete(0, text.length);
+      text.insert(0, "old");
+    });
+    dropped = true;
+    expect(step.undo()).toBe(false);
+    expect(text.toString()).toBe("old");
+  });
+
+  it("does not merge the restore into typing just before it", () => {
+    const doc = new Y.Doc();
+    const text = doc.getText("t");
+    const manager = new Y.UndoManager(text, {
+      trackedOrigins: new Set([TYPING, VERSION_RESTORE_ORIGIN]),
+      captureTimeout: 60_000,
+    });
+    doc.transact(() => text.insert(0, "now"), TYPING);
+    const step = armRestoreUndo(manager);
+    doc.transact(() => text.insert(0, "old "), VERSION_RESTORE_ORIGIN);
+    expect(step.undo()).toBe(true);
+    expect(text.toString()).toBe("now");
+  });
+
   it("does nothing without an undo manager", () => {
     expect(armRestoreUndo(null).undo()).toBe(false);
   });

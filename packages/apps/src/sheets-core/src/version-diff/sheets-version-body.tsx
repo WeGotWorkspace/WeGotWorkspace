@@ -20,29 +20,40 @@ import "./sheets-version-body.css";
 type Props = {
   newer: string;
   older: string | null;
+  /** The side to show as the grid, marked against the other: the selected version. */
+  selected?: "newer" | "older";
   plainCsv?: boolean;
   /** The version bar, shown where the live sheet has its format bar. */
   toolbar?: ReactNode;
 };
 
 /**
- * A spreadsheet version (version history): the newer side as a read-only grid, its changed
+ * A spreadsheet version (version history): the selected side as a read-only grid, its changed
  * cells and added rows green, a summary ("3 cells changed · 1 row removed") and a dot on the
  * sheets that changed. The grid is the editor's own `SheetGrid` on a scratch doc.
  */
-export function SheetsVersionBody({ newer, older, plainCsv = false, toolbar }: Props) {
+export function SheetsVersionBody({
+  newer,
+  older,
+  selected = "newer",
+  plainCsv = false,
+  toolbar,
+}: Props) {
+  // The grid shows the selected version; its cells are marked where they differ from the other side.
+  const shown = selected === "older" && older !== null ? older : newer;
+  const other = shown === newer ? older : newer;
   const doc = useMemo(() => {
     const scratch = new Y.Doc();
-    textToDoc(newer, scratch, {}, { plainCsv });
+    textToDoc(shown, scratch, {}, { plainCsv });
     return scratch;
-  }, [newer, plainCsv]);
+  }, [shown, plainCsv]);
   const { book, values, undo } = useSheetsBook(doc);
   const diff = useMemo(
     () =>
-      older === null || newer.length + older.length > MAX_VIEW_DIFF_CHARS
+      other === null || shown.length + other.length > MAX_VIEW_DIFF_CHARS
         ? null
-        : diffSpreadsheetVersions(newer, older, plainCsv),
-    [newer, older, plainCsv],
+        : diffSpreadsheetVersions(shown, other, plainCsv),
+    [shown, other, plainCsv],
   );
   const sheetIds = book.sheetIds();
   const [picked, setPicked] = useState<string | null>(null);

@@ -5,7 +5,7 @@ import type { VersionBodyProps } from "@/version-history/version-view-bodies";
 import { useVersionHistoryHost } from "@/version-history/use-version-history-host";
 import { useVersionRestoreToasts } from "@/version-history/use-version-restore-toasts";
 import type { VersionHistoryEditor } from "@/version-history/use-version-history";
-import { sheetUndoManager } from "@/sheets-core/src/collab/undo";
+import { guardedUndo, sheetUndoManager } from "@/sheets-core/src/collab/undo";
 import { SheetsVersionBody } from "@/sheets-core/src/version-diff/sheets-version-body";
 import type { DocsCollabUrls } from "@/text-editor-core/docs-collab/docs-collab-types";
 import type { DocsCollabVersions } from "@/text-editor-core/docs-collab/use-docs-collab-versions";
@@ -54,6 +54,11 @@ export function useSheetsVersionHistory({
             nameVersion,
             currentText,
             undoManager: () => (doc ? sheetUndoManager(doc) : null),
+            // The stale-move guard (spike 9) as for every other Sheets undo.
+            undoStep: () => {
+              const manager = doc ? sheetUndoManager(doc) : null;
+              return doc && manager ? guardedUndo(doc, manager) === "undone" : false;
+            },
           }
         : null,
     [currentText, doc, nameVersion, restoreVersion],
@@ -65,6 +70,7 @@ export function useSheetsVersionHistory({
         key={texts.id}
         newer={texts.newer}
         older={texts.older}
+        selected={texts.selected}
         toolbar={texts.toolbar}
         plainCsv={plainCsv}
       />

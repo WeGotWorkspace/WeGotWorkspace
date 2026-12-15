@@ -14,12 +14,20 @@ const armed = new WeakMap<Y.UndoManager, () => void>();
  * restore, that step is no longer on top and `undo()` returns false instead of undoing
  * their edit.
  */
-export function armRestoreUndo(manager: Y.UndoManager | null): {
+export function armRestoreUndo(
+  manager: Y.UndoManager | null,
+  undoStep: () => boolean = () => {
+    manager?.undo();
+    return true;
+  },
+): {
   seal: () => void;
   undo: () => boolean;
 } {
   if (!manager) return { seal: () => undefined, undo: () => false };
   armed.get(manager)?.();
+  // The restore is a step of its own, not merged into typing just before it.
+  manager.stopCapturing();
   let step: unknown = null;
   const onAdded = (event: StackEvent) => {
     if (event.type === "undo" && event.origin === VERSION_RESTORE_ORIGIN) step = event.stackItem;
@@ -35,9 +43,9 @@ export function armRestoreUndo(manager: Y.UndoManager | null): {
     undo: () => {
       const top = manager.undoStack[manager.undoStack.length - 1];
       if (step === null || top !== step) return false;
-      manager.undo();
+      const undone = undoStep();
       dispose();
-      return true;
+      return undone;
     },
   };
 }

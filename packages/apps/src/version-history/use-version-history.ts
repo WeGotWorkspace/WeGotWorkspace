@@ -19,6 +19,8 @@ export type VersionHistoryEditor = {
   currentText: () => string;
   /** The person's undo manager: the restore is one step on it, the toast's Undo steps it back. */
   undoManager: () => Y.UndoManager | null;
+  /** The editor's own undo of the top step, false when it dropped it (Sheets' stale-move guard). */
+  undoStep?: () => boolean;
 };
 
 export type RestoreOutcome = "restored" | "pending" | "unchanged";
@@ -105,7 +107,7 @@ export function useVersionHistory({
   const restore = useCallback(
     async (versionId: string): Promise<RestoreOutcome> => {
       if (editor) {
-        const step = armRestoreUndo(editor.undoManager());
+        const step = armRestoreUndo(editor.undoManager(), editor.undoStep);
         restoreUndo.current = step;
         const result = await editor.restoreVersion(versionId);
         // What the person types from here on is a step of its own, not part of the restore.
