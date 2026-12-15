@@ -120,6 +120,7 @@ exports[`workspace label snapshot > resolved labels match the snapshot: calendar
   "eventAttendeesHint": "Add teammates, contacts, or anyone with an email address.",
   "eventAttendeesLabel": "Participants",
   "eventAttendeesOrganizer": "Organizer",
+  "eventAttendeesProjectCollaborator": "Project collaborator",
   "eventAttendeesRemove": "Remove participant",
   "eventAttendeesRsvpAccepted": "Accepted",
   "eventAttendeesRsvpDeclined": "Declined",

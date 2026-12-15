@@ -37,6 +37,7 @@ import { CalendarEventFormWhen } from "@/calendar-core/src/calendar-event-form-w
 import { isCalendarEventFormReadOnly } from "@/calendar-core/src/calendar-collection-write";
 import type { ControlSize } from "@/ui/control-size";
 import { cn } from "@/lib/utils";
+import { useProjectInvitees } from "@/lib/projects/use-project-people";
 import "./calendar-event-dialog.css";
 
 export type CalendarEventFormLayout = {
@@ -188,6 +189,8 @@ export function CalendarEventForm({
   const inviteeRsvp = sessionEventInviteeStatus(form.attendees, sessionEmail, invitees);
   const incomingRsvp = calendarRespondStatus(inviteeRsvp);
   const calendar = calendars.find((entry) => entry.id === form.calendarId);
+  // Inside a Project the picker also offers the Project's collaborators (#2841).
+  const pickerInvitees = useProjectInvitees(invitees, calendar?.projectId);
   const readOnly =
     invitationMode ||
     isCalendarEventFormReadOnly({
@@ -266,7 +269,7 @@ export function CalendarEventForm({
     <CalendarEventFormSecondary
       form={form}
       labels={labels}
-      invitees={invitees}
+      invitees={pickerInvitees}
       contactCards={contactCards}
       onRefreshContactCards={onRefreshContactCards}
       busy={busy}

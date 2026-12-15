@@ -13535,6 +13535,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/projects/{project}/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the people inside a Project
+         * @description Who pickers inside the Project's items offer (#2841): the members of the Project's Team plus the Project's collaborators from outside. The same list for a member and for a collaborator. `origin` is `guest` or `federated` for people from outside. A guest has no calendar address, so `email` is null for them. 404 when the caller is neither a member of the Team nor a collaborator of the Project.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    project: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ProjectPeopleList"];
+                    };
+                };
+                404: components["responses"]["JmapNotFound"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/guest-invitations/accept": {
         parameters: {
             query?: never;
@@ -18675,6 +18717,16 @@ export interface components {
             collaborator: components["schemas"]["ProjectCollaborator"];
             /** @description True when a sign-in link mail will go out after the response. False for a username add and when this instance cannot send mail. */
             invitationMailed: boolean;
+        };
+        ProjectPerson: {
+            username: string;
+            displayName: string;
+            email: string | null;
+            /** @enum {string} */
+            origin: "local" | "guest" | "federated";
+        };
+        ProjectPeopleList: {
+            list: components["schemas"]["ProjectPerson"][];
         };
         GuestInvitationAcceptRequest: {
             /** @description The token from the invitation link fragment */

@@ -653,19 +653,16 @@ final class ChatChannelRepository
 
     /**
      * Distinct channel roster: owner side (group members or the personal
-     * owner) plus sharees, group sharees expanded. The display roster keeps every grant;
+     * owner), a Project channel's collaborators (#2841), and sharees, group sharees expanded. The display roster keeps every grant;
      * `$visibleGrantsOnly` drops grants hidden by Epic #1915 (for notification recipients).
      *
      * @return list<string>
      */
     public function rosterUsernames(CalendarInstance $instance, ?string $_groupSlug = null, bool $visibleGrantsOnly = false): array
     {
-        $usernames = [];
-
         $ownerPrincipal = $this->ownerPrincipalUri($instance);
-        foreach ($this->usernamesForPrincipalUri($ownerPrincipal) as $username) {
-            $usernames[$username] = true;
-        }
+        $collaborators = $this->colleagues->projectAudienceForCalendar((int) $instance->calendarid)->collaborators();
+        $usernames = array_fill_keys([...$this->usernamesForPrincipalUri($ownerPrincipal), ...$collaborators], true);
 
         foreach ($this->backends->calBackend()->getInvites($this->collections->backendId($instance)) as $sharee) {
             if ((int) $sharee->access === SharingPlugin::ACCESS_SHAREDOWNER || ! is_string($sharee->principal)) {
