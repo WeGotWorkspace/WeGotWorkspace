@@ -471,11 +471,52 @@ describe("JmapInboundAdapter shared across tabs (#2252)", () => {
       adapter.setWipeResyncGate(gate);
       for (let round = 0; round <= MAX_REWOUND_ROUNDS; round++) {
         adapter.nextWrite = Promise.reject(new Error("quota"));
+        // The cursor moves each round, so the rewind counter grows up to the cap.
+        server.state = `n${round + 2}`;
         await adapter.sync();
       }
 
       expect(gate.mark).toBe("w1");
       adapter.setWipeResyncGate(null);
+    });
+
+    it("a wipe re-list that does not move the cursor is published to the other tab", async () => {
+      const adapter = new TabAdapter();
+      adapter.setWipeResyncGate(markGate("w1"));
+      const close = adapter.shareAcrossTabs(browser.tab("solo").share, () => {});
+      const asked = adapter.resyncAfterCacheWipe();
+      const other = open(browser.tab("other"));
+
+      await settle();
+      await asked;
+
+      expect(adapter.relists).toBe(1);
+      expect(other.adapter.repaints).toBe(1);
+      expect(other.adapter.relists).toBe(0);
+      close();
+      other.close();
+    });
+
+    it("a retried wipe re-list is published to the other tab without another sync() call", async () => {
+      const { a, b } = await twoTabs();
+      const gate = markGate("w1");
+      a.adapter.setWipeResyncGate(gate);
+      let failing = true;
+      const refetch = Reflect.get(a.adapter, "refetchAll") as () => Promise<void>;
+      Reflect.set(a.adapter, "refetchAll", async () => {
+        if (failing) throw new Error("503");
+        await refetch.call(a.adapter);
+      });
+
+      await expect(a.adapter.resyncAfterCacheWipe()).resolves.toBe(false);
+      failing = false;
+      await vi.advanceTimersByTimeAsync(WIPE_RESYNC_RETRY_MS + 1);
+      await settle();
+
+      expect(gate.mark).toBeNull();
+      expect(b.adapter.repaints).toBe(1);
+      expect(b.adapter.relists).toBe(0);
+      a.adapter.setWipeResyncGate(null);
     });
   });
 });

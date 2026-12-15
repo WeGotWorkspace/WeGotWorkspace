@@ -294,7 +294,8 @@ export abstract class JmapInboundAdapter {
       this.#scheduleResyncRetry();
       return false;
     }
-    const settled = await this.#settleIngests(before, failures, forPush);
+    // Always published: the cursor may not move, yet the other tabs must re-read the cache.
+    const settled = await this.#settleIngests(before, failures, true);
     // A snapshot whose cache write failed is not stored, even when the round gave up rewinding.
     if (settled && this.#ingestFailures === failures) {
       try {
