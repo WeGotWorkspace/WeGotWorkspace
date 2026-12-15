@@ -101,7 +101,7 @@ const defaultDeps: MemoryWipeDeps = {
 
 /**
  * Ask every other tab that holds memory to drop it, and wait until each has. Resolves false when
- * a tab failed or did not answer in time: sign-out goes on, the tab keeps what it has.
+ * a tab failed or did not answer in time.
  */
 export async function wipeMemoryInOtherTabs(deps: Partial<MemoryWipeDeps> = {}): Promise<boolean> {
   const { channel, tabId, otherTabIds, timeoutMs } = { ...defaultDeps, ...deps };
