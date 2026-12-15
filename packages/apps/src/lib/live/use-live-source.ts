@@ -1,5 +1,7 @@
 import { useEffect } from "react";
+import { offlineAccountKeyFromUsername } from "@/lib/offline/core/offline-db";
 import { onDomainWiped } from "@/lib/offline/core/offline-wipe-announce";
+import { wipeResyncGate } from "@/lib/offline/core/offline-wipe-resync";
 import { useSharedInboundSync } from "@/lib/api/wgw/use-shared-inbound-sync";
 import type { JmapInboundAdapter } from "@/lib/jmap-client/adapter/JmapInboundAdapter";
 import { LIVE_ADAPTER_SOURCES, type LiveAdapterSourceName } from "./sources";
@@ -40,12 +42,26 @@ export function useLiveSource(
   useSharedInboundSync(adapter, source.seatApp, username, onSharedRound);
 
   // A domain wipe empties the cache under a cursor that still matches the server.
+  // The wipe leaves a mark in the account database; every round reads it, so a tab that is not
+  // syncing, or that opened after the wipe, still lists everything on its next round.
   useEffect(() => {
-    if (!adapter) return;
-    return onDomainWiped(OFFLINE_DOMAIN_OF_SOURCE[name], () => {
+    if (!adapter || !username) return;
+    const domain = OFFLINE_DOMAIN_OF_SOURCE[name];
+    const gate = wipeResyncGate(domain, offlineAccountKeyFromUsername(username));
+    adapter.setWipeResyncGate(gate);
+    const stop = onDomainWiped(domain, () => {
       void adapter.resyncAfterCacheWipe();
     });
-  }, [adapter, name]);
+    // A wipe that ran before this adapter existed: sync now instead of waiting for a push.
+    void gate
+      .pending()
+      .then((mark) => (mark === null ? false : adapter.resyncAfterCacheWipe()))
+      .catch(() => false);
+    return () => {
+      stop();
+      adapter.setWipeResyncGate(null);
+    };
+  }, [adapter, name, username]);
 
   usePushBackupPoll(adapter, source.backup.intervalMs);
 

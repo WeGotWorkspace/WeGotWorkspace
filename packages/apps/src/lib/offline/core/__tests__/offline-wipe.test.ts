@@ -152,6 +152,7 @@ describe("per-domain wipe", () => {
     expect((await db.meta.toArray()).map((row) => row.key).sort()).toEqual([
       "drive:bootstrap",
       "tasks:changes-state",
+      "wipe-resync:notes",
     ]);
     expect(await db.table("tasks_items").count()).toBe(1);
     expect(await db.table("docs_availability").count()).toBe(1);

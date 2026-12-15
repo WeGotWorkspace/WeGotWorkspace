@@ -1,6 +1,7 @@
 import { inboundLockName, outboxLockName } from "@/lib/offline/core/connectivity-sync-runner";
 import { withCrossTabLock } from "@/lib/offline/core/cross-tab-lock";
 import { announceDomainWiped } from "@/lib/offline/core/offline-wipe-announce";
+import { newWipeResyncToken, wipeResyncKey } from "@/lib/offline/core/offline-wipe-resync";
 import {
   OFFLINE_DB_PREFIX,
   OFFLINE_USERNAME_SUFFIX,
@@ -211,15 +212,30 @@ export async function countDomainWipe(domain: string): Promise<DomainWipeCounts>
     if (domain === "drive")
       queuedUploads += await countObjectStore(accountName, UPLOAD_ITEMS_STORE);
   }
-  const pendingCollabBodies = await countPendingCollabRooms([
-    ...new Set(targets.accounts.flatMap((account) => account.collabNames)),
-  ]);
+  const present = targets.listedNames ? new Set(targets.listedNames) : null;
+  const rooms = new Set<string>();
+  for (const account of targets.accounts) {
+    for (const room of account.collabNames) rooms.add(room);
+    // A blocked delete left its rooms here; the next wipe deletes them too.
+    for (const room of await readPendingRooms(account.accountName, domain)) {
+      if (!present || present.has(room)) rooms.add(room);
+    }
+  }
+  const pendingCollabBodies = await countPendingCollabRooms([...rooms]);
   return {
     outboxRows,
     pendingCollabBodies,
     queuedUploads,
     total: outboxRows + pendingCollabBodies + queuedUploads,
   };
+}
+
+function readPendingRooms(databaseName: string, domain: string): Promise<string[]> {
+  return openStore<string[]>(databaseName, "meta", [], (store, done, fail) => {
+    const request = store.get(pendingRoomsKey(domain));
+    request.onerror = () => fail(request.error ?? new Error("read wipe-rooms failed"));
+    request.onsuccess = () => done(parseRoomNames(request.result?.value));
+  });
 }
 
 function countOutboxRows(databaseName: string, domain: string): Promise<number> {
@@ -368,6 +384,8 @@ export async function wipeOfflineDomain(
             }
             await db.outbox.where("domain").equals(domain).delete();
             await db.meta.filter((row) => domainOwnsMetaKey(domain, row.key)).delete();
+            // The live pull's cursor still matches the server: it must list everything again.
+            await db.meta.put({ key: wipeResyncKey(domain), value: newWipeResyncToken() });
           });
           for (const room of roomsToDelete) await deleteCollabDatabase(room);
           await db.meta.delete(pendingRoomsKey(domain));

@@ -24,7 +24,19 @@ export const MAX_REWOUND_ROUNDS = 3;
  * With {@link JmapInboundAdapter.shareAcrossTabs} one tab per browser runs the
  * poll and the push rounds; the others read the cache it writes (#2252).
  */
+/**
+ * A persisted "the cache was wiped" mark. While it is set, the next round lists everything again
+ * instead of reading `/changes` (the cursor still matches the server, so a delta is empty).
+ * `pending` returns the mark's token; `clear` removes it only if it still holds that token, so
+ * a wipe that lands during the re-list is not forgotten.
+ */
+export type WipeResyncGate = {
+  pending: () => Promise<string | null>;
+  clear: (token: string) => Promise<void>;
+};
+
 export abstract class JmapInboundAdapter {
+  #wipeGate: WipeResyncGate | null = null;
   #pollTimer: ReturnType<typeof setInterval> | undefined;
   #pollInFlight = false;
   /** The round in flight; the next one starts after it stored its state. */
@@ -218,14 +230,45 @@ export abstract class JmapInboundAdapter {
    */
   resyncAfterCacheWipe(): Promise<boolean> {
     if (!this.#owner) return Promise.resolve(false);
-    const round = this.#tail.then(async () => {
-      const before = this.#cursor();
-      const failures = this.#ingestFailures;
-      if (!(await this.#refetchAllReported())) return false;
-      return this.#settleIngests(before, failures, true);
-    });
+    const round = this.#tail.then(() => this.#syncRound(true));
     this.#tail = round.catch(() => undefined);
     return round;
+  }
+
+  /** Where the wipe's persisted mark is read from; null stops reading it. */
+  setWipeResyncGate(gate: WipeResyncGate | null): void {
+    this.#wipeGate = gate;
+  }
+
+  /** The mark's token, or null when there is none (or it cannot be read). */
+  async #wipeMark(): Promise<string | null> {
+    try {
+      return (await this.#wipeGate?.pending()) ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** A full re-list that settles, and removes the wipe mark only once the snapshot is stored. */
+  async #resyncRound(
+    token: string,
+    before: Record<string, string>,
+    failures: number,
+    forPush: boolean,
+  ): Promise<boolean> {
+    if (!(await this.#refetchAllReported())) {
+      this.#rewind(before);
+      return false;
+    }
+    const settled = await this.#settleIngests(before, failures, forPush);
+    if (settled) {
+      try {
+        await this.#wipeGate?.clear(token);
+      } catch {
+        // The mark stays; the next round lists again.
+      }
+    }
+    return settled;
   }
 
   /**
@@ -243,6 +286,8 @@ export abstract class JmapInboundAdapter {
     const before = this.#cursor();
     const failures = this.#ingestFailures;
     try {
+      const mark = await this.#wipeMark();
+      if (mark !== null) return await this.#resyncRound(mark, before, failures, forPush);
       await this.pullChanges();
       return await this.#settleIngests(before, failures, forPush);
     } catch (error) {
