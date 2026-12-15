@@ -50,6 +50,13 @@ type UseNotesNotebookMutationsArgs = {
   shell: NotesShellState;
 };
 
+/** Someone from outside has no personal notebooks, only the Project's. */
+function canManageOwnNotebooks(
+  operations: { createNotebook?: unknown; patchNotebook?: unknown } | undefined,
+): boolean {
+  return Boolean(operations?.createNotebook && operations?.patchNotebook) && !isExternalAccount();
+}
+
 export function useNotesNotebookMutations({ shell }: UseNotesNotebookMutationsArgs) {
   const {
     L,
@@ -72,9 +79,7 @@ export function useNotesNotebookMutations({ shell }: UseNotesNotebookMutationsAr
   });
   const { requestDeleteNotebook, acceptCreatedNotebook, notebookDeleteDialog } = notebookDelete;
 
-  // Someone from outside has no personal notebooks, only the Project's.
-  const canManageNotebooks =
-    Boolean(operations?.createNotebook && operations?.patchNotebook) && !isExternalAccount();
+  const canManageNotebooks = canManageOwnNotebooks(operations);
 
   const createNotebook = useCallback(
     async (
