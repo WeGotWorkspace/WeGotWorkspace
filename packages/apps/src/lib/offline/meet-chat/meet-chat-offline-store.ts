@@ -61,6 +61,10 @@ function metaKeyForBackfill(channelId: string): string {
   return `meet-chat:backfill:${channelId}`;
 }
 
+function metaKeyForHistoryCapped(channelId: string): string {
+  return `meet-chat:history-capped:${channelId}`;
+}
+
 // --- outbox payloads -----------------------------------------------------------------------------
 
 export type MeetChatSendOutboxPayload = {
@@ -325,6 +329,7 @@ export async function removeChatChannelFromCache(
   }
   await db.meta.delete(metaKeyForSyncToken(channelId));
   await db.meta.delete(metaKeyForBackfill(channelId));
+  await db.meta.delete(metaKeyForHistoryCapped(channelId));
   await db.meta.delete(metaKeyForMessageCursor(channelId));
 }
 
@@ -566,6 +571,25 @@ export async function markChatChannelBackfilled(
 ): Promise<void> {
   const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
   await db.meta.put({ key: metaKeyForBackfill(channelId), value: "done" });
+}
+
+/** The backfill stopped at the lean page cap: older history exists and is not cached. */
+export async function isChatChannelHistoryCapped(
+  username: string,
+  channelId: string,
+): Promise<boolean> {
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  return (await db.meta.get(metaKeyForHistoryCapped(channelId)))?.value === "capped";
+}
+
+export async function setChatChannelHistoryCapped(
+  username: string,
+  channelId: string,
+  capped: boolean,
+): Promise<void> {
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  if (capped) await db.meta.put({ key: metaKeyForHistoryCapped(channelId), value: "capped" });
+  else await db.meta.delete(metaKeyForHistoryCapped(channelId));
 }
 
 // --- bootstrap meta ------------------------------------------------------------------------------

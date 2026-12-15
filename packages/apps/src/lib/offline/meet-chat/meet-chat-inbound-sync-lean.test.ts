@@ -8,9 +8,14 @@ import {
   meetChatChannelsTable,
   meetChatMessagesTable,
 } from "@/lib/offline/meet-chat/meet-chat-schema";
-import { listCachedChatMessages } from "@/lib/offline/meet-chat/meet-chat-offline-store";
+import {
+  listCachedChatMessages,
+  upsertChatChannelInCache,
+} from "@/lib/offline/meet-chat/meet-chat-offline-store";
 import {
   backfillChatChannelHistory,
+  catchUpMissingChatHistory,
+  listChatChannelsMissingHistory,
   syncChatChannelMessages,
 } from "@/lib/offline/meet-chat/meet-chat-inbound-sync";
 import { markItemOpened } from "@/lib/offline/core/opened-items";
@@ -28,10 +33,32 @@ vi.mock("@/lib/api/wgw/meet-chat", async (importOriginal) => {
 import {
   listChatMessageChanges,
   listChatMessages,
+  type WgwChatChannel,
   type WgwChatMessage,
 } from "@/lib/api/wgw/meet-chat";
 
 const username = "alice";
+
+function wireChannel(id: string): WgwChatChannel {
+  return {
+    id,
+    name: id,
+    kind: "channel",
+    scope: "personal",
+    groupSlug: null,
+    isSharee: false,
+    myRights: {
+      mayReadItems: true,
+      mayWriteAll: true,
+      mayWriteOwn: true,
+      mayUpdatePrivate: true,
+      mayRSVP: true,
+      mayAdmin: true,
+      mayDelete: true,
+      mayShare: true,
+    },
+  } as WgwChatChannel;
+}
 
 function wireMessage(id: string, body: string, channelId = "chat-general"): WgwChatMessage {
   return {
@@ -132,6 +159,42 @@ describe("chat history backfill by storage mode", () => {
     // A background pass with no token left reads one page only.
     const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
     await db.meta.clear();
+    await syncChatChannelMessages(username, "chat-general");
+    expect(await cachedBodies()).toEqual(["one", "three", "two"]);
+  });
+
+  it("does not list a capped channel nobody opened as missing history", async () => {
+    setStorageMode("chat", "lean");
+    await upsertChatChannelInCache(username, wireChannel("chat-general"));
+    await backfillChatChannelHistory(username, "chat-general");
+    expect(await listChatChannelsMissingHistory(username)).toEqual([]);
+    vi.mocked(listChatMessages).mockClear();
+    await catchUpMissingChatHistory(username);
+    expect(listChatMessages).not.toHaveBeenCalled();
+
+    await markItemOpened(username, "chat", "chat-general");
+    expect(await listChatChannelsMissingHistory(username)).toEqual(["chat-general"]);
+    await catchUpMissingChatHistory(username);
+    expect(await cachedBodies()).toEqual(["one", "three", "two"]);
+    expect(await listChatChannelsMissingHistory(username)).toEqual([]);
+  });
+
+  it("keeps a cached message a capped /changes re-list did not reach", async () => {
+    setStorageMode("chat", "lean");
+    await backfillChatChannelHistory(username, "chat-general");
+    expect(await cachedBodies()).toEqual(["three", "two"]);
+    // An older message is cached, and the server edits it.
+    await syncChatChannelMessages(username, "chat-general", { foreground: true });
+    expect(await cachedBodies()).toEqual(["one", "three", "two"]);
+    vi.mocked(listChatMessageChanges).mockResolvedValue({
+      oldState: "state-1",
+      newState: "state-2",
+      created: [],
+      updated: [OLDEST],
+      destroyed: [],
+      hasMoreChanges: false,
+    });
+    // Not opened and not in the foreground: the re-list reads one page, without OLDEST.
     await syncChatChannelMessages(username, "chat-general");
     expect(await cachedBodies()).toEqual(["one", "three", "two"]);
   });

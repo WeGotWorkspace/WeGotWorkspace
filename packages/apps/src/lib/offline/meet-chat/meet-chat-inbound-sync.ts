@@ -30,6 +30,7 @@ import {
 } from "@/lib/offline/meet-chat/meet-chat-unconfirmed";
 import {
   isChatChannelBackfilled,
+  isChatChannelHistoryCapped,
   listCachedChatChannels,
   listCachedChatMessageIdsForChannel,
   markChatChannelBackfilled,
@@ -37,6 +38,7 @@ import {
   readChatChannelMessageCursor,
   readMeetChatSyncToken,
   readUiChannelIdMap,
+  setChatChannelHistoryCapped,
   writeChatChannelMessageCursor,
   writeMeetChatSyncToken,
 } from "@/lib/offline/meet-chat/meet-chat-offline-store";
@@ -170,7 +172,7 @@ function chatMessagesBinding(
     readToken: async (scope) => {
       // A channel backfilled to the lean page cap has a token but not its history:
       // once it is open, no token sends the pull through a whole-history list.
-      if (wholeHistory && !(await isChatChannelBackfilled(username, scope))) return null;
+      if (wholeHistory && (await isChatChannelHistoryCapped(username, scope))) return null;
       return readMeetChatSyncToken(username, scope);
     },
     writeToken: async (scope, token) => {
@@ -183,10 +185,15 @@ function chatMessagesBinding(
       );
       if (newest) await writeChatChannelMessageCursor(username, scope, newest);
       await writeMeetChatSyncToken(username, scope, token);
-      // A capped list left older pages unread; the channel is not backfilled until they are.
-      // A `changes` pull marks only a channel that was already backfilled.
-      if (listed ? !truncated : await isChatChannelBackfilled(username, scope)) {
+      // A list is the first backfill, capped or not. Only the lean cap is remembered, apart,
+      // so opening the channel reads the rest; a `changes` pull leaves both marks as they are.
+      if (listed) {
         await markChatChannelBackfilled(username, scope);
+        await setChatChannelHistoryCapped(
+          username,
+          scope,
+          truncated && historyPageLimit(wholeHistory) < MAX_PAGES,
+        );
       }
     },
     changes: async (scope, since) => {
@@ -201,19 +208,31 @@ function chatMessagesBinding(
         ? await listUnconfirmedChatMessageIds(username, uiChannelId)
         : [];
       let sinceCursorListed = false;
+      let listCapped = false;
       if (delta.updated.length === 0 && delta.created.length > 0 && cursor) {
         remember(await listSinceCursor(scope, cursor));
         sinceCursorListed = true;
       } else if (unconfirmed.length > 0) {
-        remember(
-          cursor
-            ? await listSinceCursor(scope, cursor)
-            : (await listWholeChannel(scope, historyPageLimit(wholeHistory))).rows,
-        );
+        if (cursor) remember(await listSinceCursor(scope, cursor));
+        else {
+          const result = await listWholeChannel(scope, historyPageLimit(wholeHistory));
+          remember(result.rows);
+          listCapped ||= result.truncated;
+        }
         sinceCursorListed = true;
       }
       if (missing().length > 0) {
-        remember((await listWholeChannel(scope, historyPageLimit(wholeHistory))).rows);
+        const result = await listWholeChannel(scope, historyPageLimit(wholeHistory));
+        remember(result.rows);
+        listCapped ||= result.truncated;
+      }
+      // A capped walk does not prove an unread message is gone: its cached row stays.
+      if (listCapped) {
+        delta = {
+          ...delta,
+          created: delta.created.filter((id) => rows.has(id)),
+          updated: delta.updated.filter((id) => rows.has(id)),
+        };
       }
       // The server has an unconfirmed id the delta did not name: take its row.
       const extra = sinceCursorListed
@@ -319,11 +338,22 @@ export async function backfillChatChannelHistory(
   await syncChatChannelMessages(username, channelId);
 }
 
-/** Cached channels whose whole history this device has not pulled yet. */
+/**
+ * Cached channels whose history this device has not pulled yet: never backfilled, or
+ * stopped at the lean page cap and opened since (an unopened one keeps its recent page).
+ */
 export async function listChatChannelsMissingHistory(username: string): Promise<string[]> {
   const missing: string[] = [];
+  const opened = await readOpenedItemIds(username, "chat");
+  const uiIdByChannel = await readUiChannelIdMap(username);
   for (const channel of await listCachedChatChannels(username)) {
-    if (!(await isChatChannelBackfilled(username, channel.id))) missing.push(channel.id);
+    if (
+      !(await isChatChannelBackfilled(username, channel.id)) ||
+      ((await isChatChannelHistoryCapped(username, channel.id)) &&
+        (opened.has(channel.id) || opened.has(uiIdByChannel.get(channel.id) ?? channel.id)))
+    ) {
+      missing.push(channel.id);
+    }
   }
   return missing;
 }
