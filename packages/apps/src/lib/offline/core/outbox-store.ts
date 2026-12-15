@@ -1,8 +1,7 @@
 import type { Table } from "dexie";
 import {
-  accountKeysWithMemoryDatabase,
   durableOfflineDbForAccount,
-  memoryOfflineDbForAccount,
+  memoryOfflineDatabasesForAccount,
   offlineAccountKeyFromUsername,
   offlineDbForAccount,
   type WgwOfflineDatabase,
@@ -17,7 +16,7 @@ import type { OfflineOutboxRow } from "@/lib/offline/core/types";
 function outboxDatabases(username: string): WgwOfflineDatabase[] {
   const key = offlineAccountKeyFromUsername(username);
   const dbs = [durableOfflineDbForAccount(key)];
-  if (accountKeysWithMemoryDatabase().includes(key)) dbs.push(memoryOfflineDbForAccount(key));
+  dbs.push(...memoryOfflineDatabasesForAccount(key));
   return dbs;
 }
 
@@ -52,7 +51,9 @@ export async function listOutboxMutations(username: string): Promise<OfflineOutb
   const lists = await Promise.all(
     outboxDatabases(username).map((db) => db.outbox.orderBy("createdAt").toArray()),
   );
-  return lists.flat().sort((a, b) => a.createdAt - b.createdAt);
+  // A raise from `off` leaves a row in both databases for a while: list it once, memory's copy.
+  const byId = new Map(lists.flat().map((row) => [row.id, row]));
+  return [...byId.values()].sort((a, b) => a.createdAt - b.createdAt);
 }
 
 /** Queued mutations for a single domain, oldest first. */
@@ -122,7 +123,7 @@ export async function settleSentOutboxMutation(
   const { rebase, cacheTables, onRemoved, onChanged } = options;
   const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), sent.domain);
   const tables = [db.outbox, ...(cacheTables?.(db) ?? [])];
-  return db.transaction("rw", tables, async (): Promise<SentOutboxSettlement> => {
+  const settlement = await db.transaction("rw", tables, async (): Promise<SentOutboxSettlement> => {
     const current = await db.outbox.get(sent.id);
     if (!current) return { kind: "missing" };
     if (sameMutation(current, sent)) {
@@ -135,6 +136,14 @@ export async function settleSentOutboxMutation(
     await onChanged?.(row);
     return { kind: "changed", row };
   });
+  // While an app is raised out of `off`, its row can sit in the memory and the durable database
+  // at once. A settled row must go from both, or the next flush sends the twin again.
+  if (settlement.kind === "removed") {
+    for (const other of outboxDatabases(username)) {
+      if (other !== db) await other.outbox.delete(sent.id);
+    }
+  }
+  return settlement;
 }
 
 /** How often one row is sent again in a flush because edits kept arriving. */
@@ -203,16 +212,17 @@ export async function markOutboxError(
   error: string,
   status?: number,
 ): Promise<void> {
-  const held = await databaseHoldingOutboxRow(username, id);
-  if (!held) return;
-  const { db, row } = held;
-  const next: OfflineOutboxRow = {
-    ...row,
-    retries: row.retries + 1,
-    lastError: error,
-  };
-  if (typeof status === "number") next.lastStatus = status;
-  await db.outbox.put(next);
+  for (const db of outboxDatabases(username)) {
+    const row = await db.outbox.get(id);
+    if (!row) continue;
+    const next: OfflineOutboxRow = {
+      ...row,
+      retries: row.retries + 1,
+      lastError: error,
+    };
+    if (typeof status === "number") next.lastStatus = status;
+    await db.outbox.put(next);
+  }
 }
 
 /** Every conflict spelling flush paths write. */

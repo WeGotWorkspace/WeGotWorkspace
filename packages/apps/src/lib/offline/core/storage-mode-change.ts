@@ -17,14 +17,17 @@ import {
  * Changing an app's mode while it holds changes only in memory (#2642). Raising `off` to `lean`
  * or `full` must never drop an edit that exists only in a tab: every tab that holds memory
  * copies it into the durable backend first, and only when all copies are there is the mode
- * saved and the memory discarded. If any copy fails the mode stays `off` and every tab keeps
- * its memory.
+ * saved and the memory discarded. Each tab copies twice before the mode is saved (prepare, then
+ * commit, so an edit that landed in between is in the second copy); if any copy fails the mode
+ * stays `off`, every copy is undone and every tab keeps its memory. Once the mode is saved, a
+ * `finalize` makes each tab copy a last time and discard.
  */
 
 type Message =
   | { kind: "prepare"; requestId: string; app: StorageApp; from: string }
   | { kind: "ack"; requestId: string; from: string; ok: boolean }
   | { kind: "commit"; requestId: string; app: StorageApp }
+  | { kind: "finalize"; requestId: string; app: StorageApp }
   | { kind: "abort"; requestId: string };
 
 function isMessage(value: unknown): value is Message {
@@ -35,6 +38,7 @@ function isMessage(value: unknown): value is Message {
     (message.kind === "prepare" ||
       message.kind === "ack" ||
       message.kind === "commit" ||
+      message.kind === "finalize" ||
       message.kind === "abort")
   );
 }
@@ -72,10 +76,14 @@ const realTab: StorageModeTab = {
 export type StorageModeChangeResult =
   { ok: true } | { ok: false; reason: "copy-failed" | "tab-unreachable"; detail?: string };
 
+/** The id a tab answers a `commit` under, so its ack is not mistaken for the prepare ack. */
+const commitAckId = (requestId: string) => `${requestId}:commit`;
+
 /**
  * A tab's side of the protocol. `prepare` copies and keeps the undo; `commit` copies once more
- * (an edit may have landed since) and discards; `abort` undoes the copy. A failed final copy
- * keeps the memory: the change is still held in this tab and still counted as unsaved.
+ * (an edit may have landed since) and answers; `finalize`, after the mode is saved, copies a
+ * last time and discards; `abort` undoes the copies. A failed copy keeps the memory: the change
+ * is still held in this tab and still counted as unsaved.
  */
 export function startStorageModeResponder(
   tab: StorageModeTab,
@@ -98,6 +106,23 @@ export function startStorageModeResponder(
           );
         }
       } else if (message.kind === "commit") {
+        const first = undos.get(message.requestId);
+        if (!first) return;
+        let ok = true;
+        try {
+          const second = await tab.copyToDurable(message.app);
+          undos.set(message.requestId, async () => {
+            await second().catch(() => undefined);
+            await first();
+          });
+        } catch {
+          ok = false;
+        }
+        channel.publish(
+          { kind: "ack", requestId: commitAckId(message.requestId), from: tab.id, ok },
+          { otherTabsOnly: true },
+        );
+      } else if (message.kind === "finalize") {
         if (!undos.has(message.requestId)) return;
         undos.delete(message.requestId);
         try {
@@ -124,15 +149,18 @@ export function ensureStorageModeResponder(): void {
   startStorageModeResponder(realTab);
 }
 
+type AckResult =
+  { ok: true } | { ok: false; reason: "copy-failed" | "tab-unreachable"; detail: string };
+
 function collectAcks(
   deps: StorageModeChangeDeps,
   requestId: string,
   expected: ReadonlySet<string>,
-): Promise<{ ok: boolean; detail?: string }> {
+): Promise<AckResult> {
   return new Promise((resolve) => {
     const seen = new Set<string>();
     let settled = false;
-    const finish = (result: { ok: boolean; detail?: string }) => {
+    const finish = (result: AckResult) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
@@ -140,12 +168,19 @@ function collectAcks(
       resolve(result);
     };
     const timer = setTimeout(
-      () => finish({ ok: false, detail: "A tab did not answer in time." }),
+      () =>
+        finish({ ok: false, reason: "tab-unreachable", detail: "A tab did not answer in time." }),
       deps.ackTimeoutMs,
     );
     const unsubscribe = deps.topic.subscribe((message) => {
       if (message.kind !== "ack" || message.requestId !== requestId) return;
-      if (!message.ok) return finish({ ok: false, detail: `Tab ${message.from} could not copy.` });
+      if (!message.ok) {
+        return finish({
+          ok: false,
+          reason: "copy-failed",
+          detail: `Tab ${message.from} could not copy.`,
+        });
+      }
       seen.add(message.from);
       if ([...expected].every((id) => seen.has(id))) finish({ ok: true });
     });
@@ -159,31 +194,40 @@ async function raiseFromOff(
   deps: StorageModeChangeDeps,
 ): Promise<StorageModeChangeResult> {
   const requestId = crypto.randomUUID();
-  let undoOwn: CopyUndo;
+  const undos: CopyUndo[] = [];
+  const abort = async (result: StorageModeChangeResult): Promise<StorageModeChangeResult> => {
+    deps.topic.publish({ kind: "abort", requestId }, { otherTabsOnly: true });
+    for (const undo of undos.reverse()) await undo().catch(() => undefined);
+    return result;
+  };
   try {
-    undoOwn = await deps.self.copyToDurable(app);
+    undos.push(await deps.self.copyToDurable(app));
   } catch (error) {
-    return { ok: false, reason: "copy-failed", detail: String(error) };
+    return abort({ ok: false, reason: "copy-failed", detail: String(error) });
   }
   const others = new Set(await deps.otherTabIds());
-  const acks = collectAcks(deps, requestId, others);
+  const prepared = collectAcks(deps, requestId, others);
   deps.topic.publish(
     { kind: "prepare", requestId, app, from: deps.self.id },
     { otherTabsOnly: true },
   );
-  const result = await acks;
-  if (!result.ok) {
-    deps.topic.publish({ kind: "abort", requestId }, { otherTabsOnly: true });
-    await undoOwn().catch(() => undefined);
-    const copyFailed = result.detail?.includes("could not copy");
-    return {
-      ok: false,
-      reason: copyFailed ? "copy-failed" : "tab-unreachable",
-      detail: result.detail,
-    };
-  }
-  deps.applyMode(app, mode);
+  const prepare = await prepared;
+  if (!prepare.ok) return abort(prepare);
+
+  // The final copy, still in mode `off`: reads and writes keep going to memory until every tab
+  // has its copy, so no edit lands in the durable backend underneath it.
+  const committed = collectAcks(deps, commitAckId(requestId), others);
   deps.topic.publish({ kind: "commit", requestId, app }, { otherTabsOnly: true });
+  try {
+    undos.push(await deps.self.copyToDurable(app));
+  } catch (error) {
+    return abort({ ok: false, reason: "copy-failed", detail: String(error) });
+  }
+  const commit = await committed;
+  if (!commit.ok) return abort(commit);
+
+  deps.applyMode(app, mode);
+  deps.topic.publish({ kind: "finalize", requestId, app }, { otherTabsOnly: true });
   try {
     await deps.self.copyToDurable(app);
     await deps.self.discardMemory(app);

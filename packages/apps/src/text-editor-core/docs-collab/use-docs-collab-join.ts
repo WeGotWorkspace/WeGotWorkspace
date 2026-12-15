@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import * as awarenessProtocol from "y-protocols/awareness";
 import * as Y from "yjs";
 import { docsCollabLabels } from "@/text-editor-core/docs-collab/docs-collab-labels";
+import type { StorageApp } from "@/lib/offline/core/storage-policy";
 import { getConnectivitySnapshot, isFetchNetworkError } from "@/lib/offline/core/browser-online";
 import { expectsServerContent, useDocsCollabContentGate } from "./use-docs-collab-content-gate";
 import { clearDocsCollabSyncState } from "./docs-collab-sync-registry";
@@ -83,6 +84,7 @@ function awarenessUser(name: string, username?: string) {
 }
 
 type UseDocsCollabJoinOptions = {
+  app?: StorageApp;
   refs: DocsCollabSessionRefs;
   room: string;
   urls: DocsCollabUrls;
@@ -121,6 +123,7 @@ function useGuardedSeed(
 }
 
 export function useDocsCollabJoin({
+  app = "docs",
   refs,
   room,
   urls,
@@ -549,7 +552,7 @@ export function useDocsCollabJoin({
       ydoc.destroy();
       return;
     }
-    const persistence = openCollabRoomPersistence(database.name, ydoc);
+    const persistence = openCollabRoomPersistence(database.name, ydoc, app);
     refs.persistenceRef.current = persistence;
     rememberCollabRoomJoin(persistence, { room, urls }, database.release);
 
@@ -676,6 +679,7 @@ export function useDocsCollabJoin({
     setStatus,
     teardown,
     updatePendingState,
+    app,
     urls.authPassword,
     urls.authToken,
     urls.authTokenUrl,

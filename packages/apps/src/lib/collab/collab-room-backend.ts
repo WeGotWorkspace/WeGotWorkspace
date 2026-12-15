@@ -24,6 +24,9 @@ type MemoryRoom = {
 
 const rooms = new Map<string, MemoryRoom>();
 
+/** Stores an editor still has open on a memory room: they follow the room when it is raised. */
+const livePersistences = new Set<MemoryCollabPersistence>();
+
 const roomKey = (app: StorageApp, name: string) => `${app}\u0000${name}`;
 
 /** Whether rooms of this app stay out of IndexedDB: mode `off`, or an external account. */
@@ -52,6 +55,8 @@ class MemoryCollabPersistence extends Observable<string> {
   synced = false;
   readonly whenSynced: Promise<this>;
   private readonly onUpdate: (update: Uint8Array, origin: unknown) => void;
+  /** Set once the app left `off`: the room then lives in y-indexeddb and this store forwards. */
+  private durable: IndexeddbPersistence | null = null;
 
   constructor(app: StorageApp, name: string, doc: Y.Doc) {
     super();
@@ -63,11 +68,12 @@ class MemoryCollabPersistence extends Observable<string> {
     const own = Y.encodeStateAsUpdate(doc);
     room.update = room.update ? Y.mergeUpdates([room.update, own]) : own;
     this.onUpdate = (update, origin) => {
-      if (origin === this) return;
+      if (origin === this || this.durable) return;
       const current = this.room();
       current.update = current.update ? Y.mergeUpdates([current.update, update]) : update;
     };
     doc.on("update", this.onUpdate);
+    livePersistences.add(this);
     this.synced = true;
     this.whenSynced = Promise.resolve(this);
     void Promise.resolve().then(() => this.emit("synced", [this]));
@@ -83,29 +89,52 @@ class MemoryCollabPersistence extends Observable<string> {
     return room;
   }
 
+  /**
+   * The app left `off` while an editor holds this store: attach y-indexeddb to the same doc, so
+   * the edits that follow reach the durable room, and wait until it has stored the doc's state.
+   */
+  async moveToDurable(): Promise<void> {
+    if (this.durable) return;
+    const durable = new IndexeddbPersistence(this.name, this.doc);
+    await durable.whenSynced;
+    for (const [key, value] of this.room().values)
+      await durable.set(key as string, value as string);
+    this.durable = durable;
+  }
+
   async get(key: CustomKey): Promise<unknown> {
+    if (this.durable) return this.durable.get(key as string);
     return this.room().values.get(key);
   }
 
   async set(key: CustomKey, value: unknown): Promise<unknown> {
+    if (this.durable) return this.durable.set(key as string, value as string);
     this.room().values.set(key, value);
     if (key === PENDING_SERVER_SAVE_KEY) reportUnsaved(this.app);
     return value;
   }
 
   async del(key: CustomKey): Promise<undefined> {
+    if (this.durable) {
+      await this.durable.del(key as string);
+      return undefined;
+    }
     this.room().values.delete(key);
     if (key === PENDING_SERVER_SAVE_KEY) reportUnsaved(this.app);
     return undefined;
   }
 
   async destroy(): Promise<void> {
+    livePersistences.delete(this);
     this.doc.off("update", this.onUpdate);
+    await this.durable?.destroy();
     super.destroy();
   }
 
   async clearData(): Promise<void> {
+    const durable = this.durable;
     await this.destroy();
+    await durable?.clearData();
     rooms.delete(roomKey(this.app, this.name));
     reportUnsaved(this.app);
   }
@@ -175,8 +204,14 @@ export function readMemoryCollabRooms(app: StorageApp): MemoryCollabRoomSnapshot
   });
 }
 
-/** Drop what an app holds in memory, once it is safe in the durable backend. */
-export function discardMemoryCollabRooms(app: StorageApp): void {
+/**
+ * Drop what an app holds in memory, once it is safe in the durable backend. A room an editor
+ * still has open moves to y-indexeddb with that editor first, so its next keystroke and its
+ * pending-save marker are not written to a memory room nobody reads any more.
+ */
+export async function discardMemoryCollabRooms(app: StorageApp): Promise<void> {
+  const live = [...livePersistences].filter((persistence) => persistence.app === app);
+  await Promise.all(live.map((persistence) => persistence.moveToDurable()));
   for (const name of memoryCollabRoomNames(app)) rooms.delete(roomKey(app, name));
   reportUnsaved(app);
 }
@@ -184,5 +219,6 @@ export function discardMemoryCollabRooms(app: StorageApp): void {
 /** For unit tests only. */
 export function resetMemoryCollabRoomsForTests(): void {
   rooms.clear();
+  livePersistences.clear();
   for (const app of ["docs", "notes"] as const) reportUnsaved(app);
 }

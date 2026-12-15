@@ -21,7 +21,17 @@ import {
   resetMemoryOfflineDatabasesForTests,
   resetOfflineDatabaseCache,
 } from "@/lib/offline/core/offline-db";
-import { enqueueOutboxMutation } from "@/lib/offline/core/outbox-store";
+import {
+  enqueueOutboxMutation,
+  listOutboxMutations,
+  settleSentOutboxMutation,
+} from "@/lib/offline/core/outbox-store";
+import { openCollabRoomPersistence } from "@/lib/collab/collab-room-persistence";
+import { countDiscardedUnsyncedChanges } from "@/lib/offline/core/offline-wipe";
+import {
+  readTasksChangesState,
+  writeTasksChangesState,
+} from "@/lib/offline/tasks/tasks-offline-store";
 import {
   changeStorageMode,
   startStorageModeResponder,
@@ -43,7 +53,7 @@ async function indexedDbNames(): Promise<string[]> {
 /** An app in `off` with an edit of every kind held only in memory. */
 async function fillTasksMemory(): Promise<void> {
   setStorageMode("tasks", "off");
-  const db = memoryOfflineDbForAccount(key);
+  const db = memoryOfflineDbForAccount(key, "tasks");
   await tasksItemsTable(db).put({
     id: "t1",
     taskListId: "l1",
@@ -93,7 +103,7 @@ describe("raising a mode out of off", () => {
     expect((await tasksItemsTable(durable).get("t1"))?.data).toContain("typed offline");
     expect((await durable.outbox.get("o1"))?.op).toBe("create");
     expect(await readMeta(username, "token", "tasks")).toBe("abc");
-    const memory = memoryOfflineDbForAccount(key);
+    const memory = memoryOfflineDbForAccount(key, "tasks");
     expect(await tasksItemsTable(memory).count()).toBe(0);
     expect(await memory.outbox.count()).toBe(0);
   });
@@ -157,7 +167,7 @@ describe("raising a mode out of off", () => {
     expect(result).toMatchObject({ ok: false, reason: "copy-failed" });
     expect(storagePolicy("tasks").mode).toBe("off");
 
-    const memory = memoryOfflineDbForAccount(key);
+    const memory = memoryOfflineDbForAccount(key, "tasks");
     expect(await tasksItemsTable(memory).count()).toBe(1);
     expect(await memory.outbox.count()).toBe(1);
     expect(await tasksItemsTable(durable).count()).toBe(0);
@@ -240,8 +250,8 @@ describe("raising a mode while a second tab holds memory", () => {
     );
     expect(result).toEqual({ ok: true });
     // The other tab had copied before the mode was saved.
-    expect(modeWhenOtherCopied).toEqual(["copy"]);
-    await vi.waitFor(() => expect(other.log).toEqual(["copy", "copy", "discard"]));
+    expect(modeWhenOtherCopied).toEqual(["copy,copy"]);
+    await vi.waitFor(() => expect(other.log).toEqual(["copy", "copy", "copy", "discard"]));
     other.stop();
   });
 
@@ -260,7 +270,7 @@ describe("raising a mode while a second tab holds memory", () => {
     );
     expect(result).toMatchObject({ ok: false, reason: "copy-failed" });
     expect(storagePolicy("tasks").mode).toBe("off");
-    expect(await tasksItemsTable(memoryOfflineDbForAccount(key)).count()).toBe(1);
+    expect(await tasksItemsTable(memoryOfflineDbForAccount(key, "tasks")).count()).toBe(1);
     expect(await tasksItemsTable(durableOfflineDbForAccount(key)).count()).toBe(0);
     expect(other.log).not.toContain("discard");
     other.stop();
@@ -279,6 +289,104 @@ describe("raising a mode while a second tab holds memory", () => {
     );
     expect(result).toMatchObject({ ok: false, reason: "tab-unreachable" });
     expect(storagePolicy("tasks").mode).toBe("off");
-    expect(await tasksItemsTable(memoryOfflineDbForAccount(key)).count()).toBe(1);
+    expect(await tasksItemsTable(memoryOfflineDbForAccount(key, "tasks")).count()).toBe(1);
+  });
+});
+
+describe("memory data of an app in off", () => {
+  beforeEach(async () => {
+    localStorage.clear();
+    resetOfflineDatabaseCache();
+    resetMemoryOfflineDatabasesForTests();
+    resetUnsavedInMemoryForTests();
+    resetMemoryCollabRoomsForTests();
+    vi.restoreAllMocks();
+    for (const name of await indexedDbNames()) await Dexie.delete(name);
+  });
+
+  it("leaves no durable outbox row that memory settled between the two copies", async () => {
+    await fillTasksMemory();
+    await copyAppMemoryToDurable("tasks");
+    const durable = durableOfflineDbForAccount(key);
+    expect(await durable.outbox.get("o1")).toBeDefined();
+    // The flush settles the row in memory while the mode is still off.
+    await memoryOfflineDbForAccount(key, "tasks").outbox.delete("o1");
+    await copyAppMemoryToDurable("tasks");
+    expect(await durable.outbox.get("o1")).toBeUndefined();
+  });
+
+  it("settles a sent row in both databases while a raise is under way", async () => {
+    await fillTasksMemory();
+    await copyAppMemoryToDurable("tasks");
+    const sent = (await memoryOfflineDbForAccount(key, "tasks").outbox.get("o1"))!;
+    expect(await settleSentOutboxMutation(username, sent)).toEqual({ kind: "removed" });
+    expect(await durableOfflineDbForAccount(key).outbox.get("o1")).toBeUndefined();
+    expect(await listOutboxMutations(username)).toEqual([]);
+  });
+
+  it("resets the Tasks changes state and leaves no meta of the app after a discard", async () => {
+    setStorageMode("tasks", "off");
+    await writeTasksChangesState(username, "state-1");
+    expect(await readTasksChangesState(username)).toBe("state-1");
+    await writeTasksChangesState(username, null);
+    expect(await readTasksChangesState(username)).toBeNull();
+    await writeTasksChangesState(username, "state-2");
+    await discardAppMemory("tasks");
+    expect(await memoryOfflineDbForAccount(key, "tasks").meta.count()).toBe(0);
+  });
+
+  it("counts what an app in off holds in memory as lost on sign-out", async () => {
+    await fillTasksMemory();
+    await vi.waitFor(async () => expect(await countDiscardedUnsyncedChanges()).toBe(1));
+  });
+
+  it("keeps Notes and Docs editors on their own policy", async () => {
+    setStorageMode("notes", "off");
+    setStorageMode("docs", "full");
+    const noteRoom = openCollabRoomPersistence("note-room", new Y.Doc(), "notes");
+    await noteRoom.whenSynced;
+    expect(readMemoryCollabRooms("notes").map((r) => r.name)).toEqual(["note-room"]);
+    expect(await indexedDbNames()).not.toContain("note-room");
+
+    setStorageMode("notes", "full");
+    setStorageMode("docs", "off");
+    const noteDurable = openCollabRoomPersistence("note-room-2", new Y.Doc(), "notes");
+    await noteDurable.whenSynced;
+    expect(readMemoryCollabRooms("docs")).toEqual([]);
+    expect(await indexedDbNames()).toContain("note-room-2");
+    await noteDurable.destroy();
+  });
+
+  it("moves a room an open editor holds to y-indexeddb, so later edits are kept", async () => {
+    setStorageMode("notes", "off");
+    const doc = new Y.Doc();
+    const editor = openCollabPersistence("notes", "open-room", doc);
+    await editor.whenSynced;
+    doc.getText("t").insert(0, "before");
+    expect(await changeStorageMode("notes", "full", tabDeps())).toEqual({ ok: true });
+    doc.getText("t").insert(6, " after");
+    await editor.set(PENDING_SERVER_SAVE_KEY, 1);
+    await editor.destroy();
+
+    expect(readMemoryCollabRooms("notes")).toEqual([]);
+    const reopened = new Y.Doc();
+    const durable = new IndexeddbPersistence("open-room", reopened);
+    await durable.whenSynced;
+    expect(reopened.getText("t").toString()).toBe("before after");
+    expect(await durable.get(PENDING_SERVER_SAVE_KEY)).toBe(1);
+    await durable.destroy();
+  });
+
+  it("deletes a collab database a failed copy created", async () => {
+    setStorageMode("docs", "off");
+    const doc = new Y.Doc();
+    const room = openCollabPersistence("docs", "doc-created", doc);
+    await room.whenSynced;
+    doc.getText("t").insert(0, "typed");
+    vi.spyOn(IndexeddbPersistence.prototype, "get").mockResolvedValue(undefined);
+    await room.set(PENDING_SERVER_SAVE_KEY, 1);
+    const result = await changeStorageMode("docs", "full", tabDeps());
+    expect(result).toMatchObject({ ok: false, reason: "copy-failed" });
+    expect(await indexedDbNames()).not.toContain("doc-created");
   });
 });

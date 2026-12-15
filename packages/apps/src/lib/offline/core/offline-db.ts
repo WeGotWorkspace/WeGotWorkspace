@@ -9,7 +9,11 @@ import type {
   OfflineOutboxRow,
   OfflineStoreSchema,
 } from "@/lib/offline/core/types";
-import { appForOfflineDomain, storagePolicy } from "@/lib/offline/core/storage-policy";
+import {
+  appForOfflineDomain,
+  storagePolicy,
+  type StorageApp,
+} from "@/lib/offline/core/storage-policy";
 import { announceMemoryTab } from "@/lib/offline/core/memory-tab-presence";
 import { trackMemoryOutbox } from "@/lib/offline/core/unsaved-in-memory";
 import {
@@ -77,12 +81,18 @@ export class WgwOfflineDatabase extends Dexie {
   /** True for the in-memory twin an app in mode `off` uses: nothing reaches IndexedDB. */
   readonly inMemory: boolean;
 
-  constructor(accountKey: string, options: { inMemory?: boolean } = {}) {
+  /** The app an in-memory database belongs to: each `off` app has its own, so keys never mix. */
+  readonly app: StorageApp | null;
+
+  constructor(accountKey: string, options: { inMemory?: boolean; app?: StorageApp } = {}) {
     super(
-      options.inMemory ? `wgw-offline-memory-${accountKey}` : `wgw-offline-${accountKey}`,
+      options.inMemory
+        ? `wgw-offline-memory-${accountKey}-${options.app ?? "shared"}`
+        : `wgw-offline-${accountKey}`,
       options.inMemory ? memoryIndexedDbOptions() : undefined,
     );
     this.inMemory = options.inMemory === true;
+    this.app = options.app ?? null;
     this.accountKey = accountKey;
     this.applyVersions();
   }
@@ -134,12 +144,15 @@ export function durableOfflineDbForAccount(accountKey: string): WgwOfflineDataba
   return db;
 }
 
-/** The in-memory twin of an account's database, created on first use. */
-export function memoryOfflineDbForAccount(accountKey: string): WgwOfflineDatabase {
-  const cached = memoryDbCache.get(accountKey);
+const memoryDbKey = (accountKey: string, app: StorageApp) => `${accountKey}\u0000${app}`;
+
+/** The in-memory twin of an account's database for one app, created on first use. */
+export function memoryOfflineDbForAccount(accountKey: string, app: StorageApp): WgwOfflineDatabase {
+  const key = memoryDbKey(accountKey, app);
+  const cached = memoryDbCache.get(key);
   if (cached) return cached;
-  const db = new WgwOfflineDatabase(accountKey, { inMemory: true });
-  memoryDbCache.set(accountKey, db);
+  const db = new WgwOfflineDatabase(accountKey, { inMemory: true, app });
+  memoryDbCache.set(key, db);
   trackMemoryOutbox(db);
   announceMemoryTab();
   return db;
@@ -147,7 +160,12 @@ export function memoryOfflineDbForAccount(accountKey: string): WgwOfflineDatabas
 
 /** Account keys that have an in-memory database in this tab. */
 export function accountKeysWithMemoryDatabase(): string[] {
-  return [...memoryDbCache.keys()];
+  return [...new Set([...memoryDbCache.values()].map((db) => db.accountKey))];
+}
+
+/** The in-memory databases this tab holds for an account, one per app in mode `off`. */
+export function memoryOfflineDatabasesForAccount(accountKey: string): WgwOfflineDatabase[] {
+  return [...memoryDbCache.values()].filter((db) => db.accountKey === accountKey);
 }
 
 /** Whether this domain's data lives in memory: its governing app is in mode `off`. */
@@ -164,8 +182,9 @@ export function isOfflineDomainInMemory(domain: string): boolean {
  * for that.
  */
 export function offlineDbForAccount(accountKey: string, domain?: string): WgwOfflineDatabase {
-  if (domain !== undefined && isOfflineDomainInMemory(domain)) {
-    return memoryOfflineDbForAccount(accountKey);
+  const app = domain === undefined ? null : appForOfflineDomain(domain);
+  if (app !== null && storagePolicy(app).mode === "off") {
+    return memoryOfflineDbForAccount(accountKey, app);
   }
   return durableOfflineDbForAccount(accountKey);
 }
@@ -186,7 +205,7 @@ export function registeredOfflineDomains(): string[] {
   return [...domainRegistrations.keys()];
 }
 
-/** Every in-memory database this tab holds, one per account. */
+/** Every in-memory database this tab holds, one per account and app. */
 export function memoryOfflineDatabases(): WgwOfflineDatabase[] {
   return [...memoryDbCache.values()];
 }

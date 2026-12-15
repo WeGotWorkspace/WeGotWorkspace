@@ -6,7 +6,6 @@ import {
   readMemoryCollabRooms,
   type MemoryCollabRoomSnapshot,
 } from "@/lib/collab/collab-room-backend";
-import { splitMemoryMetaKey } from "@/lib/offline/core/meta-store";
 import {
   durableOfflineDbForAccount,
   memoryOfflineDatabases,
@@ -31,7 +30,17 @@ export function offlineDomainsOfApp(app: StorageApp): string[] {
 
 type Step = { undo: CopyUndo };
 
+/**
+ * Keys an earlier copy of an app wrote into the durable database, per table. The next copy
+ * removes those that memory no longer holds (a settled outbox row, a deleted mirror row), so the
+ * durable side ends up equal to memory instead of resurrecting what memory dropped.
+ */
+const writtenKeys = new Map<string, Map<string, IndexableTypePart>>();
+
+const keyId = (key: unknown) => JSON.stringify(key);
+
 async function copyTable(
+  app: StorageApp,
   from: WgwOfflineDatabase,
   to: WgwOfflineDatabase,
   name: string,
@@ -40,10 +49,19 @@ async function copyTable(
 ): Promise<void> {
   const source = from.table(name);
   const target = to.table(name);
-  const keys = await source.toCollection().primaryKeys();
-  const rows = await source.toArray();
+  // Keys and rows in one transaction, so a write between two reads cannot mis-pair them.
+  const { keys, rows } = await from.transaction("r", source, async () => ({
+    keys: await source.toCollection().primaryKeys(),
+    rows: await source.toArray(),
+  }));
   const picked = rows.flatMap((row, index) => (include(row) ? [{ row, key: keys[index] }] : []));
-  if (picked.length === 0) return;
+  const trackKey = `${app}\u0000${to.accountKey}\u0000${name}`;
+  const previous = writtenKeys.get(trackKey) ?? new Map<string, IndexableTypePart>();
+  const current = new Map<string, IndexableTypePart>(
+    picked.map((entry) => [keyId(entry.key), entry.key as IndexableTypePart]),
+  );
+  const stale = [...previous].filter(([id]) => !current.has(id)).map(([, key]) => key);
+  if (picked.length === 0 && stale.length === 0) return;
   const pickedKeys = picked.map((entry) => entry.key);
   const before = await target.bulkGet(pickedKeys);
   const inline =
@@ -51,20 +69,29 @@ async function copyTable(
   const values = picked.map((entry) => entry.row);
   steps.push({
     undo: async () => {
+      writtenKeys.set(trackKey, previous);
       const fresh = pickedKeys.filter((_, i) => before[i] === undefined);
       if (fresh.length > 0) await target.bulkDelete(fresh);
-      const previous = pickedKeys.flatMap((key, i) =>
+      const back = pickedKeys.flatMap((key, i) =>
         before[i] === undefined ? [] : [{ key, row: before[i] }],
       );
-      if (previous.length === 0) return;
-      const rowsBack = previous.map((entry) => entry.row);
+      if (back.length === 0) return;
+      const rowsBack = back.map((entry) => entry.row);
       if (inline) await target.bulkPut(rowsBack);
-      else
-        await target.bulkPut(rowsBack, previous.map((entry) => entry.key) as IndexableTypePart[]);
+      else await target.bulkPut(rowsBack, back.map((entry) => entry.key) as IndexableTypePart[]);
     },
   });
-  if (inline) await target.bulkPut(values);
-  else await target.bulkPut(values, pickedKeys as IndexableTypePart[]);
+  if (stale.length > 0) await target.bulkDelete(stale);
+  if (picked.length > 0) {
+    if (inline) await target.bulkPut(values);
+    else await target.bulkPut(values, pickedKeys as IndexableTypePart[]);
+  }
+  writtenKeys.set(trackKey, current);
+}
+
+/** The in-memory databases this tab holds for an app (one per account). */
+function memoryDatabasesOfApp(app: StorageApp): WgwOfflineDatabase[] {
+  return memoryOfflineDatabases().filter((db) => db.app === app);
 }
 
 async function copyDatabase(
@@ -75,33 +102,17 @@ async function copyDatabase(
   const to = durableOfflineDbForAccount(from.accountKey);
   const domains = new Set(offlineDomainsOfApp(app));
   const tables = new Set([...domains].flatMap((domain) => offlineTableNamesForDomain(domain)));
-  for (const name of tables) await copyTable(from, to, name, () => true, steps);
+  for (const name of tables) await copyTable(app, from, to, name, () => true, steps);
   await copyTable(
+    app,
     from,
     to,
     "outbox",
     (row) => domains.has((row as { domain: string }).domain),
     steps,
   );
-  // Meta rows of the memory database carry their domain in the key; durable keys do not.
-  const metaRows = await from.meta.toArray();
-  const mine = metaRows.flatMap((row) => {
-    const split = splitMemoryMetaKey(row.key);
-    return split && domains.has(split.domain) ? [{ key: split.key, value: row.value }] : [];
-  });
-  if (mine.length > 0) {
-    const keys = mine.map((row) => row.key);
-    const before = await to.meta.bulkGet(keys);
-    steps.push({
-      undo: async () => {
-        const fresh = keys.filter((_, i) => before[i] === undefined);
-        if (fresh.length > 0) await to.meta.bulkDelete(fresh);
-        const previous = before.filter((row) => row !== undefined);
-        if (previous.length > 0) await to.meta.bulkPut(previous);
-      },
-    });
-    await to.meta.bulkPut(mine);
-  }
+  // The memory database of an app holds only that app's meta, under the keys the durable one uses.
+  await copyTable(app, from, to, "meta", () => true, steps);
 }
 
 async function durableRoomNames(): Promise<ReadonlySet<string> | null> {
@@ -141,11 +152,58 @@ function synced(persistence: IndexeddbPersistence, name: string): Promise<unknow
 
 const ROOM_OPEN_TIMEOUT_MS = 10_000;
 
-async function copyRoom(room: MemoryCollabRoomSnapshot, existing: ReadonlySet<string> | null) {
+async function openDurableRoom(name: string, doc: Y.Doc): Promise<IndexeddbPersistence> {
+  const persistence = new IndexeddbPersistence(name, doc);
+  await synced(persistence, name);
+  return persistence;
+}
+
+async function copyRoom(
+  room: MemoryCollabRoomSnapshot,
+  existing: ReadonlySet<string> | null,
+  steps: Step[],
+  created: string[],
+): Promise<void> {
+  // Record a database as ours before it is opened: a failed open or read-back still leaves it.
+  if (existing !== null && !existing.has(room.name)) created.push(room.name);
   const doc = new Y.Doc();
   const persistence = new IndexeddbPersistence(room.name, doc);
   try {
     await synced(persistence, room.name);
+    const priorUpdate = Y.encodeStateAsUpdate(doc);
+    const priorValues = new Map<string, unknown>();
+    for (const [key] of room.values)
+      priorValues.set(key as string, await persistence.get(key as string));
+    const empty = Y.decodeStateVector(Y.encodeStateVector(doc)).size === 0;
+    const untouched = empty && [...priorValues.values()].every((value) => value === undefined);
+    if (existing === null && untouched) created.push(room.name);
+    else if (!(existing !== null && !existing.has(room.name))) {
+      // A room that was already there: put it back to these bytes if a later step fails.
+      steps.push({
+        undo: async () => {
+          const back = new Y.Doc();
+          const reset = new IndexeddbPersistence(room.name, back);
+          try {
+            await synced(reset, room.name);
+            await reset.clearData();
+          } finally {
+            back.destroy();
+          }
+          const restore = new Y.Doc();
+          try {
+            const again = await openDurableRoom(room.name, restore);
+            Y.applyUpdate(restore, priorUpdate);
+            for (const [key, value] of priorValues) {
+              if (value === undefined) await again.del(key);
+              else await again.set(key, value as string);
+            }
+            await again.destroy();
+          } finally {
+            restore.destroy();
+          }
+        },
+      });
+    }
     if (room.update) Y.applyUpdate(doc, room.update);
     for (const [key, value] of room.values) await persistence.set(key as string, value as string);
   } finally {
@@ -169,7 +227,6 @@ async function copyRoom(room: MemoryCollabRoomSnapshot, existing: ReadonlySet<st
     await reader.destroy();
     check.destroy();
   }
-  return existing !== null && !existing.has(room.name);
 }
 
 /**
@@ -191,10 +248,10 @@ export async function copyAppMemoryToDurable(app: StorageApp): Promise<CopyUndo>
     }
   };
   try {
-    for (const db of memoryOfflineDatabases()) await copyDatabase(app, db, steps);
+    for (const db of memoryDatabasesOfApp(app)) await copyDatabase(app, db, steps);
     const existing = await durableRoomNames();
     for (const room of readMemoryCollabRooms(app)) {
-      if (await copyRoom(room, existing)) createdRooms.push(room.name);
+      await copyRoom(room, existing, steps, createdRooms);
     }
   } catch (error) {
     await undo();
@@ -203,31 +260,26 @@ export async function copyAppMemoryToDurable(app: StorageApp): Promise<CopyUndo>
   return undo;
 }
 
-/** Drop what an app holds in memory, after its copy is safe in the durable backend. */
+/**
+ * Drop what an app holds in memory, after its copy is safe in the durable backend. Open editors
+ * keep their room: it moves to the durable store with them.
+ */
 export async function discardAppMemory(app: StorageApp): Promise<void> {
-  const domains = new Set(offlineDomainsOfApp(app));
-  const tables = new Set([...domains].flatMap((domain) => offlineTableNamesForDomain(domain)));
-  for (const db of memoryOfflineDatabases()) {
-    for (const name of tables) await db.table(name).clear();
-    await db.outbox.filter((row) => domains.has(row.domain)).delete();
-    await db.meta
-      .filter((row) => {
-        const split = splitMemoryMetaKey(row.key);
-        return split !== null && domains.has(split.domain);
-      })
-      .delete();
+  for (const db of memoryDatabasesOfApp(app)) {
+    await Promise.all(db.tables.map((table) => table.clear()));
+    for (const key of [...writtenKeys.keys()]) {
+      if (key.startsWith(`${app}\u0000${db.accountKey}\u0000`)) writtenKeys.delete(key);
+    }
   }
-  discardMemoryCollabRooms(app);
+  await discardMemoryCollabRooms(app);
 }
 
 /** True when the tab holds anything for this app in memory. */
 export async function appHasMemoryData(app: StorageApp): Promise<boolean> {
   if (readMemoryCollabRooms(app).length > 0) return true;
-  const domains = new Set(offlineDomainsOfApp(app));
-  for (const db of memoryOfflineDatabases()) {
-    if ((await db.outbox.filter((row) => domains.has(row.domain)).count()) > 0) return true;
-    for (const name of new Set([...domains].flatMap((d) => offlineTableNamesForDomain(d)))) {
-      if ((await db.table(name).count()) > 0) return true;
+  for (const db of memoryDatabasesOfApp(app)) {
+    for (const table of db.tables) {
+      if ((await table.count()) > 0) return true;
     }
   }
   return false;

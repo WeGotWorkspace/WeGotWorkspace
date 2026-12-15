@@ -1,11 +1,7 @@
 import { liveQuery } from "dexie";
 import { useSyncExternalStore } from "react";
 import type { WgwOfflineDatabase } from "@/lib/offline/core/offline-db";
-import {
-  appForOfflineDomain,
-  STORAGE_APPS,
-  type StorageApp,
-} from "@/lib/offline/core/storage-policy";
+import type { StorageApp } from "@/lib/offline/core/storage-policy";
 
 /**
  * What an app in mode `off` holds only in this tab's memory (#2642): outbox rows that wait for
@@ -80,16 +76,11 @@ export function resetUnsavedInMemoryForTests(): void {
  * report itself.
  */
 export function trackMemoryOutbox(db: WgwOfflineDatabase): void {
+  const app = db.app;
+  if (app === null) return;
   const source = `outbox:${db.accountKey}`;
-  liveQuery(() => db.outbox.toArray()).subscribe({
-    next: (rows) => {
-      const perApp = new Map<StorageApp, number>();
-      for (const row of rows) {
-        const app = appForOfflineDomain(row.domain);
-        if (app) perApp.set(app, (perApp.get(app) ?? 0) + 1);
-      }
-      for (const app of STORAGE_APPS) setUnsavedInMemory(app, source, perApp.get(app) ?? 0);
-    },
+  liveQuery(() => db.outbox.count()).subscribe({
+    next: (count) => setUnsavedInMemory(app, source, count),
     error: () => undefined,
   });
 }
