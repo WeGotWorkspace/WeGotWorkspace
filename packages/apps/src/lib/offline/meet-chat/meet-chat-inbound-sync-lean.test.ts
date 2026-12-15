@@ -199,6 +199,57 @@ describe("chat history backfill by storage mode", () => {
     expect(await cachedBodies()).toEqual(["one", "three", "two"]);
   });
 
+  it("applies an edit a capped /changes re-list dropped once the channel is opened", async () => {
+    await backfillChatChannelHistory(username, "chat-general");
+    expect(await cachedBodies()).toEqual(["one", "three", "two"]);
+    setStorageMode("chat", "lean");
+    vi.mocked(listChatMessageChanges).mockResolvedValue({
+      oldState: "state-1",
+      newState: "state-2",
+      created: [],
+      updated: [OLDEST],
+      destroyed: [],
+      hasMoreChanges: false,
+    });
+    vi.mocked(listChatMessages).mockImplementation(async (_channelId, opts) =>
+      opts?.before
+        ? { list: [wireMessage(OLDEST, "one edited")], hasMore: false }
+        : {
+            list: [wireMessage(MIDDLE, "two"), wireMessage(NEWEST, "three")],
+            hasMore: true,
+          },
+    );
+    await syncChatChannelMessages(username, "chat-general");
+    expect(await cachedBodies()).toEqual(["one", "three", "two"]);
+    await markItemOpened(username, "chat", "chat-general");
+    await syncChatChannelMessages(username, "chat-general");
+    expect(await cachedBodies()).toEqual(["one edited", "three", "two"]);
+  });
+
+  it("pulls the history of a channel on screen without its opened mark", async () => {
+    setStorageMode("chat", "lean");
+    await upsertChatChannelInCache(username, wireChannel("chat-general"));
+    await backfillChatChannelHistory(username, "chat-general");
+    expect(await listChatChannelsMissingHistory(username, "chat-general")).toEqual([
+      "chat-general",
+    ]);
+    await catchUpMissingChatHistory(username, { opened: () => "chat-general" });
+    expect(await cachedBodies()).toEqual(["one", "three", "two"]);
+    expect(await listChatChannelsMissingHistory(username, "chat-general")).toEqual([]);
+  });
+
+  it("pulls the history of a channel capped in lean after a switch to full", async () => {
+    setStorageMode("chat", "lean");
+    await upsertChatChannelInCache(username, wireChannel("chat-general"));
+    await backfillChatChannelHistory(username, "chat-general");
+    expect(await listChatChannelsMissingHistory(username)).toEqual([]);
+    setStorageMode("chat", "full");
+    expect(await listChatChannelsMissingHistory(username)).toEqual(["chat-general"]);
+    await catchUpMissingChatHistory(username);
+    expect(await cachedBodies()).toEqual(["one", "three", "two"]);
+    expect(await listChatChannelsMissingHistory(username)).toEqual([]);
+  });
+
   it("does nothing in off", async () => {
     setStorageMode("chat", "off");
     await syncChatChannelMessages(username, "chat-general");

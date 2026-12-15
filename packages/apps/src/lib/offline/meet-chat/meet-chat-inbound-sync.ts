@@ -164,6 +164,8 @@ function chatMessagesBinding(
   /** Oldest id the capped list read; cached messages older than it are kept, not removed. */
   let oldestListed: string | null = null;
   let listed = false;
+  /** A capped `/changes` re-list left an id it did not read: its edit is not applied yet. */
+  let droppedByCap = false;
   const remember = (list: readonly WgwChatMessage[]) => {
     for (const row of list) rows.set(row.id, row);
   };
@@ -194,6 +196,10 @@ function chatMessagesBinding(
           scope,
           truncated && historyPageLimit(wholeHistory) < MAX_PAGES,
         );
+      } else if (droppedByCap) {
+        // The token moved past an id the capped re-list did not read: opening the
+        // channel must list it whole to apply that edit.
+        await setChatChannelHistoryCapped(username, scope, true);
       }
     },
     changes: async (scope, since) => {
@@ -228,6 +234,8 @@ function chatMessagesBinding(
       }
       // A capped walk does not prove an unread message is gone: its cached row stays.
       if (listCapped) {
+        droppedByCap =
+          delta.created.some((id) => !rows.has(id)) || delta.updated.some((id) => !rows.has(id));
         delta = {
           ...delta,
           created: delta.created.filter((id) => rows.has(id)),
@@ -308,8 +316,12 @@ export async function syncChatChannelMessages(
   const startedAt = Date.now();
   const opened =
     syncScope("chat").mode === "lean" ? await readOpenedItemIds(username, "chat") : null;
+  // Only `lean` keeps a recent window: every other mode reads the whole history.
   const wholeHistory =
-    options.foreground === true || Boolean(opened?.has(channelId) || opened?.has(uiChannelId));
+    opened === null ||
+    options.foreground === true ||
+    opened.has(channelId) ||
+    opened.has(uiChannelId);
   const verdict: PullVerdict = { complete: false, listed: new Set(), destroyed: new Set() };
   const result = await runScopedInbound(
     [channelId],
@@ -342,15 +354,24 @@ export async function backfillChatChannelHistory(
  * Cached channels whose history this device has not pulled yet: never backfilled, or
  * stopped at the lean page cap and opened since (an unopened one keeps its recent page).
  */
-export async function listChatChannelsMissingHistory(username: string): Promise<string[]> {
+export async function listChatChannelsMissingHistory(
+  username: string,
+  /** The channel on screen: it counts as opened before its mark is written. */
+  onScreen: string | null = null,
+): Promise<string[]> {
   const missing: string[] = [];
-  const opened = await readOpenedItemIds(username, "chat");
+  const lean = syncScope("chat").mode === "lean";
+  const opened = lean ? await readOpenedItemIds(username, "chat") : null;
   const uiIdByChannel = await readUiChannelIdMap(username);
   for (const channel of await listCachedChatChannels(username)) {
     if (
       !(await isChatChannelBackfilled(username, channel.id)) ||
       ((await isChatChannelHistoryCapped(username, channel.id)) &&
-        (opened.has(channel.id) || opened.has(uiIdByChannel.get(channel.id) ?? channel.id)))
+        (opened === null ||
+          opened.has(channel.id) ||
+          opened.has(uiIdByChannel.get(channel.id) ?? channel.id) ||
+          (onScreen !== null &&
+            (onScreen === channel.id || onScreen === uiIdByChannel.get(channel.id)))))
     ) {
       missing.push(channel.id);
     }
@@ -368,7 +389,11 @@ export async function catchUpMissingChatHistory(
   username: string,
   order: ChatHistoryOrder = {},
 ): Promise<MeetChatInboundSyncResult> {
-  return pullChannelsInOrder(username, await listChatChannelsMissingHistory(username), order);
+  return pullChannelsInOrder(
+    username,
+    await listChatChannelsMissingHistory(username, order.opened?.() ?? null),
+    order,
+  );
 }
 
 /**
