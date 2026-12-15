@@ -506,6 +506,78 @@ describe("raising a mode while a second tab holds memory", () => {
     expect(storagePolicy("tasks").mode).toBe("off");
     expect(await tasksItemsTable(memoryOfflineDbForAccount(key, "tasks")).count()).toBe(1);
   });
+
+  it("copies a tab that starts holding memory after the first listing, while the mode is off", async () => {
+    await fillTasksMemory();
+    const channel = `two-tabs-late-${Math.random()}`;
+    let selfCopies = 0;
+    let lateListed = false;
+    const modeWhenLateCopied: string[] = [];
+    const log: string[] = [];
+    const lateTab: StorageModeTab = {
+      id: "late",
+      copyToDurable: async () => {
+        modeWhenLateCopied.push(storagePolicy("tasks").mode);
+        log.push("copy");
+        return async () => undefined;
+      },
+      discardMemory: async () => {
+        log.push("discard");
+      },
+    };
+    let stop = () => {};
+    const deps = tabDeps({
+      topic: storageModeTopic(channel),
+      ackTimeoutMs: 2_000,
+      otherTabIds: async () => (lateListed ? ["late"] : []),
+    });
+    const result = await changeStorageMode("tasks", "lean", {
+      ...deps,
+      self: {
+        ...deps.self,
+        copyToDurable: async (app) => {
+          const undo = await copyAppMemoryToDurable(app);
+          if (++selfCopies === 2) {
+            lateListed = true;
+            stop = startStorageModeResponder(lateTab, storageModeTopic(channel));
+          }
+          return undo;
+        },
+      },
+    });
+    expect(result).toEqual({ ok: true });
+    expect(modeWhenLateCopied).toEqual(["off", "off"]);
+    expect(storagePolicy("tasks").mode).toBe("lean");
+    await vi.waitFor(() => expect(log).toEqual(["copy", "copy", "discard"]));
+    stop();
+  });
+
+  it("keeps the mode off and does not discard a late tab that never answers", async () => {
+    await fillTasksMemory();
+    let selfCopies = 0;
+    let lateListed = false;
+    const discard = vi.fn(async () => undefined);
+    const deps = tabDeps({
+      ackTimeoutMs: 30,
+      otherTabIds: async () => (lateListed ? ["late"] : []),
+    });
+    const result = await changeStorageMode("tasks", "lean", {
+      ...deps,
+      self: {
+        ...deps.self,
+        copyToDurable: async (app) => {
+          const undo = await copyAppMemoryToDurable(app);
+          if (++selfCopies === 2) lateListed = true;
+          return undo;
+        },
+        discardMemory: discard,
+      },
+    });
+    expect(result).toMatchObject({ ok: false, reason: "tab-unreachable" });
+    expect(storagePolicy("tasks").mode).toBe("off");
+    expect(discard).not.toHaveBeenCalled();
+    expect(await tasksItemsTable(durableOfflineDbForAccount(key)).count()).toBe(0);
+  });
 });
 
 describe("memory data of an app in off", () => {

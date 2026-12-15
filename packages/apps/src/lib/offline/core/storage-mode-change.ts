@@ -118,6 +118,16 @@ export function startStorageModeResponder(
   return channel.subscribe((message) => {
     void (async () => {
       if (message.kind === "prepare" && message.from !== tab.id) {
+        // A repeated prepare (sent for a tab that joined late) must not replace this tab's undo:
+        // a tab that already copied only answers again.
+        if (copying.has(message.requestId)) return;
+        if (undos.has(message.requestId)) {
+          channel.publish(
+            { kind: "ack", requestId: message.requestId, from: tab.id, ok: true },
+            { otherTabsOnly: true },
+          );
+          return;
+        }
         try {
           const undo = await copy(message);
           if (!undo) return;
@@ -263,6 +273,26 @@ async function raiseFromOff(
   }
   const commit = await committed;
   if (!commit.ok) return abort(commit);
+
+  // A tab that started holding memory since `others` was read has not copied: bring it through
+  // both copies too, still in mode `off`, until a fresh listing is covered.
+  const covered = new Set(others);
+  for (;;) {
+    const late = new Set((await deps.otherTabIds()).filter((id) => !covered.has(id)));
+    if (late.size === 0) break;
+    const latePrepared = collectAcks(deps, requestId, late);
+    deps.topic.publish(
+      { kind: "prepare", requestId, app, from: deps.self.id },
+      { otherTabsOnly: true },
+    );
+    const latePrepare = await latePrepared;
+    if (!latePrepare.ok) return abort(latePrepare);
+    const lateCommitted = collectAcks(deps, commitAckId(requestId), late);
+    deps.topic.publish({ kind: "commit", requestId, app }, { otherTabsOnly: true });
+    const lateCommit = await lateCommitted;
+    if (!lateCommit.ok) return abort(lateCommit);
+    for (const id of late) covered.add(id);
+  }
 
   deps.applyMode(app, mode);
   deps.topic.publish({ kind: "finalize", requestId, app }, { otherTabsOnly: true });
