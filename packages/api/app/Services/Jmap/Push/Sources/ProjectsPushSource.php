@@ -6,6 +6,7 @@ namespace App\Services\Jmap\Push\Sources;
 
 use App\Services\Jmap\Push\PushState;
 use App\Services\Jmap\Push\PushStateContext;
+use App\Services\Projects\ProjectCollaboratorGrants;
 use App\Services\Projects\ProjectMarkers;
 use App\Services\Teams\TeamColleagues;
 
@@ -14,6 +15,7 @@ final class ProjectsPushSource extends AbstractPushSource
     public function __construct(
         private readonly TeamColleagues $colleagues,
         private readonly ProjectMarkers $projectMarkers,
+        private readonly ProjectCollaboratorGrants $collaborators,
     ) {}
 
     public function name(): string
@@ -44,13 +46,24 @@ final class ProjectsPushSource extends AbstractPushSource
         foreach ($this->projectMarkers->markersFor($slugs) as $slug => $marker) {
             $basis .= strlen((string) $slug).':'.$slug.'='.$marker."\n";
         }
+        // Projects the user collaborates on (#2841): the grant set, and the marker of each one's
+        // Team, so a rename and an add or remove both move the state. Nothing for a user without a grant.
+        $fingerprint = $this->collaborators->fingerprintOf($username);
+        if ($fingerprint !== '') {
+            $teams = array_values(array_unique(array_column($this->collaborators->grantsOf($username), 'groupSlug')));
+            sort($teams, SORT_STRING);
+            $basis .= "collaborator\n".$fingerprint."\n";
+            foreach ($this->projectMarkers->markersFor($teams) as $slug => $marker) {
+                $basis .= strlen((string) $slug).':'.$slug.'='.$marker."\n";
+            }
+        }
 
         return substr(hash('sha256', $basis), 0, 16);
     }
 
     public function stateSource(): string
     {
-        return 'a change marker per Team on `project_markers`, over the user\'s Teams';
+        return 'a change marker per Team on `project_markers`, over the user\'s Teams and the Teams of the Projects they collaborate on, plus the collaborator grant set';
     }
 
     public function note(): string

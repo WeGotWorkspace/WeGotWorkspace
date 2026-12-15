@@ -361,7 +361,7 @@ final class ChatChannelRepository
             }
         }
 
-        return null;
+        return $this->collectionAccess->findThroughCollaboration($username, fn (string $uri): ?CalendarInstance => $this->findChannelInstance($uri, $channelId));
     }
 
     public function findAccessibleInstanceForCalendar(string $username, int $calendarId): ?CalendarInstance
@@ -378,7 +378,7 @@ final class ChatChannelRepository
         $uri = (string) $instance->uri;
         $groupSlug = $this->collections->groupSlugFromPrincipalUri((string) $instance->principaluri);
         $isSharee = $this->shareInvites->isSharee($instance);
-        $mayShare = $this->shareInvites->canShare($instance, $groupSlug);
+        $mayShare = $this->shareInvites->canShareAs($username, $instance, $groupSlug);
         $mayWrite = ! $this->shareInvites->isReadOnly($instance);
 
         $rights = match ((int) ($instance->access ?? SharingPlugin::ACCESS_SHAREDOWNER)) {
@@ -434,7 +434,7 @@ final class ChatChannelRepository
             'kind' => $kind,
             'scope' => $groupSlug !== null ? 'group' : 'personal',
             'groupSlug' => $groupSlug,
-            'shareWith' => $this->shareInvites->shareWithForOwner($instance, $groupSlug),
+            'shareWith' => $this->shareInvites->shareWithFor($username, $instance, $groupSlug),
             'isSharee' => $isSharee,
             ...$projectFields,
             'isDefault' => $isDefault,
@@ -505,7 +505,7 @@ final class ChatChannelRepository
         if ($this->shareInvites->isSharee($instance)) {
             throw new ApiHttpException(403, 'Sharees cannot change channel owner.', 'forbidden');
         }
-        if (! $this->shareInvites->canShare($instance, $currentGroupSlug)) {
+        if (! $this->shareInvites->canShareAs($username, $instance, $currentGroupSlug)) {
             throw new ApiHttpException(403, 'Only channel administrators can change owner.', 'forbidden');
         }
         if ($requested !== null && ! is_string($requested)) {

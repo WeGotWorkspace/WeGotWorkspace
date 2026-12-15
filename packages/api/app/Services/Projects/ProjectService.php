@@ -20,7 +20,8 @@ use Illuminate\Support\Str;
 /**
  * Projects of a Team (#817, spec 810-projects-on-teams): read, create, rename and recolor.
  *
- * Access is Team membership and nothing else. A caller who is not a member of the
+ * Access is Team membership, plus read access for a collaborator from outside (#2841,
+ * {@see findReadable()}). A caller who is not a member of the
  * Project's Team gets the same 404 as for an unknown id, an organization admin
  * included. Writes need {@see TeamRoles::mayManageProjects()}.
  *
@@ -44,18 +45,21 @@ final class ProjectService
         private readonly DefaultProjectProvisioner $defaults,
         private readonly ProjectFolder $folders,
         private readonly ProjectFolderEnsurer $folderEnsurer,
+        private readonly ProjectCollaboratorGrants $collaborators,
     ) {}
 
     /** @return list<array<string, mixed>> the Projects of the caller's Teams, the default Project of each Team first */
     public function list(string $viewer, bool $includeArchived): array
     {
         $teamSlugs = $this->ensureDefaultsFor($viewer);
-        if ($teamSlugs === []) {
+        // Projects the viewer collaborates on from outside (#2841): live ones only, read access.
+        $collaborating = $this->collaborators->projectIdsOf($viewer);
+        if ($teamSlugs === [] && $collaborating === []) {
             return [];
         }
 
         $query = Project::query()
-            ->whereIn('group_slug', $teamSlugs)
+            ->where(static fn ($where) => $where->whereIn('group_slug', $teamSlugs)->orWhereIn('id', $collaborating))
             ->orderBy('group_slug')
             ->orderByRaw('CASE WHEN default_for_group IS NULL THEN 1 ELSE 0 END')
             ->orderBy('name')
@@ -88,7 +92,7 @@ final class ProjectService
     /** @return array<string, mixed> */
     public function show(string $viewer, string $id): array
     {
-        $project = $this->findVisible($viewer, $id);
+        $project = $this->findReadable($viewer, $id);
         $this->ensure(new Collection([$project]));
 
         return $this->presenter->presentOne($viewer, $project);
@@ -210,6 +214,20 @@ final class ProjectService
         }
         // A failed rename fails the request: the new name is stored, so the same PATCH again runs the rename again.
         $this->folders->rename((string) $nodeId, (string) $project->group_slug, (string) $project->name);
+    }
+
+    /**
+     * {@see findVisible()}, or a live Project the caller collaborates on (#2841). For reads only:
+     * every write and the collaborator list go through findVisible().
+     */
+    public function findReadable(string $viewer, string $id): Project
+    {
+        $id = strtolower($id);
+        if ($this->collaborators->isCollaboratorOf($viewer, $id)) {
+            return Project::query()->find($id) ?? throw new ApiHttpException(404, 'Project not found.', 'not_found');
+        }
+
+        return $this->findVisible($viewer, $id);
     }
 
     /** A Project of one of the caller's Teams, or the 404 an unknown id gets. */
