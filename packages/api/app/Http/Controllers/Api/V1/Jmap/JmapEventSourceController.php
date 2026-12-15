@@ -8,6 +8,7 @@ use App\Exceptions\ApiHttpException;
 use App\Http\Middleware\AuthenticateWgwApi;
 use App\Services\Jmap\Push\JmapPushEventId;
 use App\Services\Jmap\Push\JmapPushStateResolver;
+use App\Services\Native\NativeDevices;
 use App\Services\Rtc\Signaling\RtcPushHeartbeat;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -32,6 +33,7 @@ final class JmapEventSourceController
     public function __construct(
         private readonly JmapPushStateResolver $states,
         private readonly RtcPushHeartbeat $heartbeat,
+        private readonly NativeDevices $nativeDevices,
     ) {}
 
     public function __invoke(Request $request, string $types, string $closeafter, string $ping): Response
@@ -66,7 +68,7 @@ final class JmapEventSourceController
             }
         }
 
-        $retry = 'retry: '.$this->retryMs()."\n";
+        $retry = 'retry: '.$this->retryMs($request)."\n";
         $body = $changed === []
             ? $retry."\n"
             : "event: state\n"
@@ -114,9 +116,11 @@ final class JmapEventSourceController
         return is_string($id) ? trim($id) : null;
     }
 
-    private function retryMs(): int
+    /** A native client is never told to come back sooner than its budget allows. */
+    private function retryMs(Request $request): int
     {
-        $retry = (int) config('wgw.jmap_push.retry_ms', 3000);
+        $native = $this->nativeDevices->budgetFor($request);
+        $retry = max((int) config('wgw.jmap_push.retry_ms', 3000), ($native->active ?? 0) * 1000);
 
         return max(500, min($retry, 600_000));
     }
