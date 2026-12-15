@@ -11,11 +11,13 @@ import Dexie from "dexie";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as Y from "yjs";
 import {
+  listCollabRoomNames,
   openCollabPersistence,
   resetMemoryCollabRoomsForTests,
 } from "@/lib/collab/collab-room-backend";
 import { writeMeta } from "@/lib/offline/core/meta-store";
 import {
+  memoryOfflineDatabases,
   offlineAccountKeyFromUsername,
   offlineDbForAccount,
   offlineDomainTableNames,
@@ -153,7 +155,15 @@ describe("a shared profile leaves no synced data after sign-out", () => {
     const doc = new Y.Doc();
     openCollabPersistence("notes", "gate-room-notes", doc);
     doc.getText("t").insert(0, "x");
+    expect(await databaseNames()).toEqual([]);
+    expect(Object.keys(localStorage).filter((key) => key.startsWith("wgw.offline."))).toEqual([]);
     await wipeOfflineAccountData();
+    let memoryRows = 0;
+    for (const db of memoryOfflineDatabases()) {
+      for (const table of db.tables) memoryRows += await table.count();
+    }
+    expect(memoryRows).toBe(0);
+    expect([...((await listCollabRoomNames("notes")) ?? [])]).toEqual([]);
     const names = await databaseNames();
     expect(names.filter((name) => name.startsWith("wgw-offline-"))).toEqual([]);
     expect(names.filter((name) => name.includes("gate-room"))).toEqual([]);
@@ -169,9 +179,12 @@ describe("a shared profile leaves no synced data after sign-out", () => {
 const DURABLE_STORE_ALLOWLIST = new Set([
   "/src/lib/offline/core/offline-db.ts",
   "/src/lib/offline/core/offline-wipe.ts",
-  "/src/lib/offline/core/offline-wipe-domain.ts",
+  "/src/lib/offline/core/memory-indexeddb.ts",
   "/src/lib/offline/core/memory-offline-data.ts",
   "/src/lib/collab/collab-room-backend.ts",
+  // Device configuration, not synced data: push scopes and the diagnostics ring.
+  "/src/lib/notifications/push-scope.ts",
+  "/src/lib/diagnostics/error-diagnostics-store.ts",
 ]);
 
 const sources = import.meta.glob(
@@ -181,7 +194,8 @@ const sources = import.meta.glob(
 
 describe("only the gate modules open a durable store", () => {
   it("opens y-indexeddb, raw IndexedDB and Dexie databases only in allowlisted modules", () => {
-    const opener = /new\s+IndexeddbPersistence\(|indexedDB\.open\(|new\s+Dexie\(|extends\s+Dexie\b/;
+    const opener =
+      /new\s+IndexeddbPersistence\(|\b(?:indexedDB|idb|factory)\.open\(|caches\.open\(|new\s+Dexie\(|extends\s+Dexie\b/;
     const offenders = Object.entries(sources)
       .filter(([path, text]) => opener.test(text) && !DURABLE_STORE_ALLOWLIST.has(path))
       .map(([path]) => path);
