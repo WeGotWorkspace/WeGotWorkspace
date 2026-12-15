@@ -1,7 +1,7 @@
 import { forgetAccountOrigin, isExternalAccount } from "@/lib/api/wgw/external-account";
 import { appendLogoutStepFailure, appendSessionCleared } from "@/lib/api/wgw/session-debug";
 import { readBrowserOnline } from "@/lib/offline/core/browser-online";
-import { LEGACY_DEVICE_SETTINGS_KEY } from "@/lib/offline/core/storage-policy";
+import { LEGACY_DEVICE_SETTINGS_KEY, appForOfflineDomain } from "@/lib/offline/core/storage-policy";
 import { isCrossTabLockTimeout, withCrossTabLock } from "@/lib/offline/core/cross-tab-lock";
 import { forgetPushScopes } from "@/lib/notifications/push-scope";
 import { PUSH_SUBSCRIBE_LOCK } from "@/lib/api/wgw/push-subscribe-lock";
@@ -114,6 +114,19 @@ export async function wipeOfflineAccountData(): Promise<void> {
   resetSharedDriveUploadQueueWatches();
   const names = await databasesToWipe();
   resetOfflineDatabaseCache();
+  const failure = await deleteDatabases(Dexie, names);
+  removeOfflineLocalStorageKeys();
+  // The Project filter choice and the in-memory Projects belong to the account that signed out.
+  if (typeof window !== "undefined") window.localStorage.removeItem(PROJECT_FILTER_STORAGE_KEY);
+  (await import("@/lib/projects/projects-store")).resetProjectsStore();
+  if (failure) throw failure;
+}
+
+/** Delete each database; a failure does not skip the rest. Returns the last failure, if any. */
+async function deleteDatabases(
+  Dexie: typeof import("dexie").default,
+  names: string[],
+): Promise<unknown> {
   let failure: unknown = null;
   for (const name of names) {
     try {
@@ -122,11 +135,7 @@ export async function wipeOfflineAccountData(): Promise<void> {
       failure = error;
     }
   }
-  removeOfflineLocalStorageKeys();
-  // The Project filter choice and the in-memory Projects belong to the account that signed out.
-  if (typeof window !== "undefined") window.localStorage.removeItem(PROJECT_FILTER_STORAGE_KEY);
-  (await import("@/lib/projects/projects-store")).resetProjectsStore();
-  if (failure) throw failure;
+  return failure;
 }
 
 /**
@@ -544,18 +553,219 @@ export async function wipeOfflineAccountDataFor(username: string): Promise<void>
     collabNames.add(`${nodeId}${DOCS_IDENTITY_DB_SUFFIX}`);
   }
   resetOfflineDatabaseCache();
-  let failure: unknown = null;
-  for (const name of [accountName, ...collabNames]) {
-    try {
-      await Dexie.delete(name);
-    } catch (error) {
-      failure = error;
-    }
-  }
+  const failure = await deleteDatabases(Dexie, [accountName, ...collabNames]);
   if (typeof window !== "undefined") {
     for (const key of offlineStorageKeys()) {
       if (window.localStorage.getItem(key) === owner) window.localStorage.removeItem(key);
     }
   }
   if (failure) throw failure;
+}
+
+/** Offline domains a person can wipe on their own, keyed by `appForOfflineDomain`. */
+export const WIPEABLE_OFFLINE_DOMAINS = [
+  "drive",
+  "docs",
+  "notes",
+  "tasks",
+  "contacts",
+  "calendars",
+  "meet-chat",
+  "versions",
+] as const;
+export type WipeableOfflineDomain = (typeof WIPEABLE_OFFLINE_DOMAINS)[number];
+
+/**
+ * What wiping one domain deletes, counted from the same rows the wipe removes.
+ * `queuedUploads` is the Drive upload queue; the wipe keeps it unless the caller
+ * passes `discardQueuedUploads` after showing that number.
+ */
+export type DomainWipeCounts = {
+  outboxRows: number;
+  pendingCollabBodies: number;
+  queuedUploads: number;
+  /** `outboxRows + pendingCollabBodies + queuedUploads`: the most this wipe can discard. */
+  total: number;
+};
+
+export type DomainWipeOptions = {
+  /** Also delete queued Drive uploads. Only meaningful for `drive`. Default false. */
+  discardQueuedUploads?: boolean;
+};
+
+const DOMAIN_SCHEMA_IMPORTS: Record<WipeableOfflineDomain, () => Promise<unknown>> = {
+  drive: () => import("@/lib/offline/drive/drive-schema"),
+  docs: () => import("@/lib/offline/docs/docs-schema"),
+  notes: () => import("@/lib/offline/notes/notes-schema"),
+  tasks: () => import("@/lib/offline/tasks/tasks-schema"),
+  contacts: () => import("@/lib/offline/contacts/contacts-schema"),
+  calendars: () => import("@/lib/offline/calendars/calendars-schema"),
+  "meet-chat": () => import("@/lib/offline/meet-chat/meet-chat-schema"),
+  versions: () => import("@/lib/offline/versions/versions-schema"),
+};
+
+function assertWipeableDomain(domain: string): asserts domain is WipeableOfflineDomain {
+  if (
+    !(WIPEABLE_OFFLINE_DOMAINS as readonly string[]).includes(domain) ||
+    appForOfflineDomain(domain) === null
+  ) {
+    throw new Error(`Unknown offline domain: ${domain}`);
+  }
+}
+
+/** The app whose storage mode governs this domain's wipe. */
+export function appForWipeableDomain(domain: WipeableOfflineDomain) {
+  return appForOfflineDomain(domain);
+}
+
+/**
+ * The `meta` rows a domain owns: its `<domain>:` and `<domain>.` keys, its parked writes,
+ * and the one Drive flag that has no prefix. Sync tokens live here, so they go with the
+ * tables: a token that outlived its rows would make the next sync skip them.
+ */
+function domainOwnsMetaKey(domain: string, key: string): boolean {
+  return (
+    key.startsWith(`${domain}:`) ||
+    key.startsWith(`${domain}.`) ||
+    key === `parked-writes:${domain}` ||
+    (domain === "drive" && key === "drive_entry_tags_backfilled")
+  );
+}
+
+type DomainTargets = {
+  accountNames: string[];
+  collabNames: string[];
+  listedNames: string[] | null;
+};
+
+/**
+ * Collab rooms that belong to one domain, from the rows its tables hold now.
+ * Notes own their note rooms. Docs own their pinned documents' rooms. Drive owns the
+ * rooms of its other files; a document Docs tracks stays with Docs.
+ */
+async function collectDomainTargets(domain: WipeableOfflineDomain): Promise<DomainTargets> {
+  await DOMAIN_SCHEMA_IMPORTS[domain]();
+  const listed = await listIndexedDatabaseNames();
+  const accountNames = await accountNamesFromListing(listed);
+  const collabNames = new Set<string>();
+  for (const name of accountNames) {
+    try {
+      if (domain === "notes") {
+        for (const key of await readObjectStoreKeys(name, NOTES_STORE))
+          addCollabNames(collabNames, key);
+      } else if (domain === "docs") {
+        for (const key of await readObjectStoreKeys(name, DOCS_STORE))
+          addCollabNames(collabNames, key);
+        for (const id of await readNodeIds(name, DOCS_STORE)) {
+          collabNames.add(`${id}${DOCS_IDENTITY_DB_SUFFIX}`);
+        }
+      } else if (domain === "drive") {
+        const docsIds = new Set(await readNodeIds(name, DOCS_STORE));
+        for (const id of await readNodeIds(name, DRIVE_ENTRIES_STORE)) {
+          if (!docsIds.has(id)) collabNames.add(`${id}${DOCS_IDENTITY_DB_SUFFIX}`);
+        }
+      }
+    } catch (error) {
+      appendLogoutStepFailure("collab-rooms", error);
+    }
+  }
+  return { accountNames, collabNames: [...collabNames], listedNames: listed };
+}
+
+/**
+ * Exactly what `wipeOfflineDomain(domain, { discardQueuedUploads: true })` deletes: that
+ * domain's outbox rows, its collab rooms that still hold an unsaved body and, for Drive,
+ * queued uploads. Other domains' rows never count.
+ */
+export async function countDomainWipe(domain: string): Promise<DomainWipeCounts> {
+  assertWipeableDomain(domain);
+  const targets = await collectDomainTargets(domain);
+  let outboxRows = 0;
+  let queuedUploads = 0;
+  for (const name of targets.accountNames) {
+    outboxRows += await countOutboxRows(name, domain);
+    if (domain === "drive") queuedUploads += await countObjectStore(name, UPLOAD_ITEMS_STORE);
+  }
+  const pendingCollabBodies = await countPendingCollabRooms(collabNamesToCount(targets));
+  return {
+    outboxRows,
+    pendingCollabBodies,
+    queuedUploads,
+    total: outboxRows + pendingCollabBodies + queuedUploads,
+  };
+}
+
+function countOutboxRows(databaseName: string, domain: string): Promise<number> {
+  return openStore(databaseName, OUTBOX_STORE, 0, (store, done, fail) => {
+    let count = 0;
+    const request = store.openCursor();
+    request.onerror = () => fail(request.error ?? new Error("count outbox failed"));
+    request.onsuccess = () => {
+      const cursor = request.result;
+      if (!cursor) return done(count);
+      const row = cursor.value as { domain?: unknown } | null;
+      if (row?.domain === domain) count += 1;
+      cursor.continue();
+    };
+  });
+}
+
+/**
+ * Delete one domain's cached tables, outbox rows, sync state and collab rooms on every
+ * account database of this device. Other domains stay. The Drive upload queue stays unless
+ * `discardQueuedUploads` is set, which a caller does only after showing `queuedUploads`.
+ * Counts come from `countDomainWipe`; the logout wipe (`wipeOfflineAccountData`) is separate.
+ */
+export async function wipeOfflineDomain(
+  domain: string,
+  options: DomainWipeOptions = {},
+): Promise<void> {
+  assertWipeableDomain(domain);
+  const discardUploads = domain === "drive" && options.discardQueuedUploads === true;
+  const Dexie = (await import("dexie")).default;
+  const { offlineDbForAccount, offlineDomainTableNames } =
+    await import("@/lib/offline/core/offline-db");
+  if (discardUploads) {
+    const { stopAllDriveUploaders } =
+      await import("@/lib/offline/drive/upload/drive-upload-runner");
+    await stopAllDriveUploaders();
+    const { resetSharedDriveUploadQueueWatches } =
+      await import("@/lib/offline/drive/upload/drive-upload-queue-watch");
+    resetSharedDriveUploadQueueWatches();
+  }
+  const targets = await collectDomainTargets(domain);
+  const uploadTables: string[] = Object.keys(
+    (await import("@/lib/offline/drive/upload/drive-upload-schema")).DRIVE_UPLOAD_STORES,
+  );
+  const tables = offlineDomainTableNames(domain).filter(
+    (name) => discardUploads || !uploadTables.includes(name),
+  );
+  let failure: unknown = null;
+  for (const accountName of targets.accountNames) {
+    try {
+      if (!(await Dexie.exists(accountName))) continue;
+      const db = offlineDbForAccount(accountName.slice(OFFLINE_DB_PREFIX.length));
+      await db.open();
+      const present = tables.filter((name) => db.tables.some((table) => table.name === name));
+      await db.transaction("rw", [...present, "outbox", "meta"], async () => {
+        for (const name of present) {
+          // Queued uploads that stay still need their placeholder rows in the Drive tree.
+          if (name === "drive_entries" && !discardUploads) {
+            await db
+              .table(name)
+              .filter((row) => !row?.uploadId)
+              .delete();
+          } else {
+            await db.table(name).clear();
+          }
+        }
+        await db.outbox.where("domain").equals(domain).delete();
+        await db.meta.filter((row) => domainOwnsMetaKey(domain, row.key)).delete();
+      });
+    } catch (error) {
+      failure = error;
+    }
+  }
+  const roomFailure = await deleteDatabases(Dexie, targets.collabNames);
+  if (failure || roomFailure) throw failure ?? roomFailure;
 }
