@@ -339,6 +339,8 @@ test.describe("Version restore keeps offline edits (live app)", () => {
       await pageA.getByRole("alertdialog").getByRole("button", { name: "Restore" }).click();
       await expectServerDoc(apiPath, (t) => !t.includes(later), "the restore is saved");
 
+      // The save lands before the version view closes; until then its text is on the page too.
+      await expect(pageA.getByRole("toolbar", { name: "Version history" })).toHaveCount(0);
       await typeAtEndOf(pageA, "alpha beta", ` ${after}`);
       await pageA
         .getByRole("region", { name: /App notifications/ })
