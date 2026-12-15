@@ -115,4 +115,32 @@ describe("chat history backfill by storage mode", () => {
     await syncChatChannelMessages(username, "chat-general", { foreground: true });
     expect(await cachedBodies()).toEqual(["one", "three", "two"]);
   });
+
+  it("pages the older history once a channel backfilled in lean is opened", async () => {
+    setStorageMode("chat", "lean");
+    await backfillChatChannelHistory(username, "chat-general");
+    expect(await cachedBodies()).toEqual(["three", "two"]);
+    await markItemOpened(username, "chat", "chat-general");
+    await syncChatChannelMessages(username, "chat-general");
+    expect(await cachedBodies()).toEqual(["one", "three", "two"]);
+  });
+
+  it("keeps cached messages older than a capped page", async () => {
+    setStorageMode("chat", "lean");
+    await syncChatChannelMessages(username, "chat-general", { foreground: true });
+    expect(await cachedBodies()).toEqual(["one", "three", "two"]);
+    // A background pass with no token left reads one page only.
+    const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+    await db.meta.clear();
+    await syncChatChannelMessages(username, "chat-general");
+    expect(await cachedBodies()).toEqual(["one", "three", "two"]);
+  });
+
+  it("does nothing in off", async () => {
+    setStorageMode("chat", "off");
+    await syncChatChannelMessages(username, "chat-general");
+    expect(listChatMessages).not.toHaveBeenCalled();
+    expect(listChatMessageChanges).not.toHaveBeenCalled();
+    expect(await cachedBodies()).toEqual([]);
+  });
 });

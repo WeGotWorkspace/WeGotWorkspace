@@ -1,8 +1,14 @@
 import { fetchContactCardDetails } from "@/lib/api/wgw/contacts-bootstrap";
-import { selectForSync, syncPassAllowed, syncScope } from "@/lib/offline/core/lean-sync";
+import {
+  selectForSync,
+  syncPassAllowed,
+  syncScope,
+  type SyncScope,
+} from "@/lib/offline/core/lean-sync";
 import { readOpenedItemIds } from "@/lib/offline/core/opened-items";
 import { readBrowserOnline } from "@/lib/offline/core/browser-online";
 import {
+  readContactsCachedCardIds,
   readContactsDetailPassRun,
   saveContactsDetailPage,
 } from "@/lib/offline/contacts/contacts-offline-store";
@@ -49,6 +55,16 @@ export function runContactsBackgroundPasses(username: string): Promise<void> {
   });
 }
 
+function selectInPass(
+  scope: SyncScope,
+  order: readonly string[],
+  passIds: readonly string[],
+  kept: ReadonlySet<string> | undefined,
+): string[] {
+  const inPass = new Set(passIds);
+  return selectForSync(scope, order, (id) => ({ id }), kept).filter((id) => inPass.has(id));
+}
+
 /** Thrown out of a page callback to stop a pass a newer one replaced. */
 class DetailPassSuperseded extends Error {}
 
@@ -65,7 +81,12 @@ async function fetchDetails(username: string): Promise<void> {
     const scope = syncScope("contacts");
     if (!syncPassAllowed(scope)) return;
     const kept = scope.mode === "lean" ? await readOpenedItemIds(username, "contacts") : undefined;
-    const cardIds = selectForSync(scope, pass.cardIds, (id) => ({ id }), kept);
+    // Rank against every cached card, not the ids left on the pass: the pass shrinks as pages
+    // save, and a card outside the window stays on it until it is opened.
+    const cardIds =
+      scope.mode === "lean"
+        ? selectInPass(scope, await readContactsCachedCardIds(username), pass.cardIds, kept)
+        : selectForSync(scope, pass.cardIds, (id) => ({ id }), kept);
     if (cardIds.length === 0) return;
     const stop = new AbortController();
     try {

@@ -13,6 +13,7 @@ import {
 } from "@/lib/offline/core/inbound-sync";
 import { inSyncScope, syncScope } from "@/lib/offline/core/lean-sync";
 import { readOpenedItemIds } from "@/lib/offline/core/opened-items";
+import { listCachedCalendarEventIds } from "@/lib/offline/calendars/calendars-offline-store";
 import {
   ingestRemoteCalendarEvent,
   ingestRemoteCalendarEventDestroyed,
@@ -103,10 +104,16 @@ function calendarEventsInbound(
     readCached: async () => ({ items: [], keep: () => true }),
     createApplier: async () => {
       // `lean` keeps events that end inside the recent window or later, repeating ones,
-      // and the ones the user opened.
+      // and the ones the user opened. An event already cached stays current, or leaves the
+      // cache when the server destroys it: a move out of the window must not leave a stale copy.
       const scope = syncScope("calendar");
       const kept =
-        scope.mode === "lean" ? await readOpenedItemIds(username, "calendar") : undefined;
+        scope.mode === "lean"
+          ? new Set([
+              ...(await readOpenedItemIds(username, "calendar")),
+              ...(await listCachedCalendarEventIds(username)),
+            ])
+          : undefined;
       return {
         accepts: (event) =>
           inSyncScope(scope, { id: event.id ?? "", timeMs: eventWindowTimeMs(event) }, kept),

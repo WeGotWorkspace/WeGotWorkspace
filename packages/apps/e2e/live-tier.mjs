@@ -188,6 +188,7 @@ export const liveTierSpecs = [
   "sheets-wrap",
   "sheets-wrap-cell",
   "sheets-wrap-collab",
+  "storage-lean-chat",
   "sync-notice-bar",
   "tasks-assignees",
   "tasks-board-order",

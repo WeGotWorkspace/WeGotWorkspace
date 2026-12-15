@@ -10,7 +10,7 @@ import {
   type WgwChatMessage,
 } from "@/lib/api/wgw/meet-chat";
 import { readOpenedItemIds } from "@/lib/offline/core/opened-items";
-import { syncScope } from "@/lib/offline/core/lean-sync";
+import { syncPassAllowed, syncScope } from "@/lib/offline/core/lean-sync";
 import {
   runScopedInbound,
   type ScopeChanges,
@@ -62,13 +62,17 @@ function historyPageLimit(foreground: boolean): number {
   return Math.max(1, Math.ceil(scope.recentCount / PAGE_SIZE));
 }
 
-/** Every message of a channel, newest page first, paged with the `before` ULID cursor. */
+/**
+ * Every message of a channel, newest page first, paged with the `before` ULID cursor.
+ * `truncated` is true when the page cap stopped the walk with older pages left.
+ */
 async function listWholeChannel(
   channelId: string,
   maxPages: number = MAX_PAGES,
-): Promise<WgwChatMessage[]> {
+): Promise<{ rows: WgwChatMessage[]; truncated: boolean }> {
   const rows: WgwChatMessage[] = [];
   let before: string | undefined;
+  let truncated = false;
   for (let page = 0; page < maxPages; page++) {
     const result = await listChatMessages(channelId, {
       ...(before ? { before } : {}),
@@ -76,10 +80,11 @@ async function listWholeChannel(
     });
     rows.push(...result.list);
     if (!result.hasMore || result.list.length === 0) break;
+    if (page === maxPages - 1) truncated = true;
     // Pages are ascending by ULID; the oldest id keys the next older window.
     before = result.list.reduce((min, row) => (row.id < min ? row.id : min), result.list[0]!.id);
   }
-  return rows;
+  return { rows, truncated };
 }
 
 /** Messages newer than `since`, oldest page first. */
@@ -152,12 +157,22 @@ function chatMessagesBinding(
   wholeHistory: boolean,
 ): ScopedInboundBinding<WgwChatMessage, CachedChatMessage> {
   const rows = new Map<string, WgwChatMessage>();
+  /** The last full list stopped at the lean page cap: older messages exist and are not cached. */
+  let truncated = false;
+  /** Oldest id the capped list read; cached messages older than it are kept, not removed. */
+  let oldestListed: string | null = null;
+  let listed = false;
   const remember = (list: readonly WgwChatMessage[]) => {
     for (const row of list) rows.set(row.id, row);
   };
 
   return {
-    readToken: (scope) => readMeetChatSyncToken(username, scope),
+    readToken: async (scope) => {
+      // A channel backfilled to the lean page cap has a token but not its history:
+      // once it is open, no token sends the pull through a whole-history list.
+      if (wholeHistory && !(await isChatChannelBackfilled(username, scope))) return null;
+      return readMeetChatSyncToken(username, scope);
+    },
     writeToken: async (scope, token) => {
       // The cursor is the newest row this run saw. A re-list can show rows the
       // delta did not name and that were not ingested; a later run that misses
@@ -168,7 +183,11 @@ function chatMessagesBinding(
       );
       if (newest) await writeChatChannelMessageCursor(username, scope, newest);
       await writeMeetChatSyncToken(username, scope, token);
-      await markChatChannelBackfilled(username, scope);
+      // A capped list left older pages unread; the channel is not backfilled until they are.
+      // A `changes` pull marks only a channel that was already backfilled.
+      if (listed ? !truncated : await isChatChannelBackfilled(username, scope)) {
+        await markChatChannelBackfilled(username, scope);
+      }
     },
     changes: async (scope, since) => {
       const { complete, ...drained } = await drainMessageChanges(scope, since, foreground);
@@ -189,12 +208,12 @@ function chatMessagesBinding(
         remember(
           cursor
             ? await listSinceCursor(scope, cursor)
-            : await listWholeChannel(scope, historyPageLimit(wholeHistory)),
+            : (await listWholeChannel(scope, historyPageLimit(wholeHistory))).rows,
         );
         sinceCursorListed = true;
       }
       if (missing().length > 0) {
-        remember(await listWholeChannel(scope, historyPageLimit(wholeHistory)));
+        remember((await listWholeChannel(scope, historyPageLimit(wholeHistory))).rows);
       }
       // The server has an unconfirmed id the delta did not name: take its row.
       const extra = sinceCursorListed
@@ -208,9 +227,17 @@ function chatMessagesBinding(
     },
     isCannotCalculateChanges: isMeetChatCannotCalculateChanges,
     list: async (scope) => {
-      const list = await listWholeChannel(scope, historyPageLimit(wholeHistory));
+      const result = await listWholeChannel(scope, historyPageLimit(wholeHistory));
+      const list = result.rows;
       remember(list);
-      verdict.complete = true;
+      listed = true;
+      truncated = result.truncated;
+      oldestListed = list.reduce<string | null>(
+        (min, row) => (min === null || row.id < min ? row.id : min),
+        null,
+      );
+      // A capped list is not a snapshot: it gives no verdict on what it did not reach.
+      verdict.complete = !truncated;
       for (const row of list) verdict.listed.add(row.id);
       return list;
     },
@@ -227,7 +254,8 @@ function chatMessagesBinding(
       const kept = await readChatProtectedMessageIds(username);
       return {
         items: ids.map((id) => ({ id, scope: channelId })),
-        keep: (item) => kept.has(item.id),
+        keep: (item) =>
+          kept.has(item.id) || (truncated && (oldestListed === null || item.id < oldestListed)),
       };
     },
     scopeGone: {
@@ -252,6 +280,8 @@ export async function syncChatChannelMessages(
   channelId: string,
   options: { foreground?: boolean } = {},
 ): Promise<MeetChatInboundSyncResult> {
+  // `off` stores nothing: no request, and no token that would claim a pull happened.
+  if (!syncPassAllowed(syncScope("chat"))) return { changed: false, usedFullResync: false };
   const uiIdByChannel = await readUiChannelIdMap(username);
   const uiChannelId = uiIdByChannel.get(channelId) ?? channelId;
   // Taken before the first request: a pull that started before a mesh preview
