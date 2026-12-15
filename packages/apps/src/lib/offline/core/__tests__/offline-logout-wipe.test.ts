@@ -200,7 +200,10 @@ describe("user-initiated logout", () => {
 
     expect(window.localStorage.getItem("wgw.offline.calendars.username")).toBeNull();
     expect(window.localStorage.getItem("wgw.offline.notes.username")).toBeNull();
-    expect(window.localStorage.getItem("wgw.offline.deviceContentSettings")).toBeNull();
+    // The previous release still reads this key, so the wipe leaves it for one release.
+    expect(window.localStorage.getItem("wgw.offline.deviceContentSettings")).toBe(
+      '{"contentSyncEnabled":true}',
+    );
     expect(window.localStorage.getItem("wgw.ui.theme")).toBe("dark");
     expect(window.localStorage.getItem("wgw.device.storagePolicy")).toBe(policy);
     expect(window.localStorage.getItem(LOGGED_OUT_KEY)).toBe("1");

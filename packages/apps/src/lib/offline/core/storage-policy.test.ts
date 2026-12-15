@@ -124,13 +124,14 @@ describe("migration of the previous release's device setting", () => {
     }
   });
 
-  it("does not map again when the new key is already there", () => {
+  it("does not migrate again when the new key is already there", () => {
     setBodySyncBudget("drive", { autoBodySync: true, maxFileSizeBytes: 2 * 1024 * 1024 });
-    localStorage.setItem(LEGACY_DEVICE_SETTINGS_KEY, JSON.stringify({ contentSyncEnabled: false }));
+    const before = localStorage.getItem(STORAGE_POLICY_KEY);
     expect(storagePolicy("drive").budget).toEqual({
       autoBodySync: true,
       maxFileSizeBytes: 2 * 1024 * 1024,
     });
+    expect(localStorage.getItem(STORAGE_POLICY_KEY)).toBe(before);
   });
 
   it("does not turn body sync on when it sees neither key", () => {
@@ -151,5 +152,33 @@ describe("migration of the previous release's device setting", () => {
     setStorageMode("docs", "off");
     expect(readOfflineDeviceContentSettings("docs").contentSyncEnabled).toBe(false);
     expect(readOfflineDeviceContentSettings("drive").contentSyncEnabled).toBe(true);
+  });
+
+  it("adopts a later write by the previous release into both budgets, once", () => {
+    setBodySyncBudget("drive", { autoBodySync: true, maxFileSizeBytes: 2 * 1024 * 1024 });
+    // An old tab turns body sync off after the new release wrote its mirror.
+    localStorage.setItem(
+      LEGACY_DEVICE_SETTINGS_KEY,
+      JSON.stringify({ contentSyncEnabled: false, maxFileSizeBytes: 2 * 1024 * 1024 }),
+    );
+    for (const app of ["drive", "docs"] as const) {
+      expect(storagePolicy(app).budget).toEqual({
+        autoBodySync: false,
+        maxFileSizeBytes: 2 * 1024 * 1024,
+      });
+    }
+    // A change in the new release then wins over the adopted value and is mirrored back.
+    setBodySyncBudget("drive", { autoBodySync: true });
+    expect(storagePolicy("drive").budget?.autoBodySync).toBe(true);
+    expect(JSON.parse(localStorage.getItem(LEGACY_DEVICE_SETTINGS_KEY) ?? "{}")).toMatchObject({
+      contentSyncEnabled: true,
+    });
+  });
+
+  it("writes body sync off through to the old key so the previous release stays off", () => {
+    setBodySyncBudget("drive", { autoBodySync: false });
+    expect(JSON.parse(localStorage.getItem(LEGACY_DEVICE_SETTINGS_KEY) ?? "{}")).toMatchObject({
+      contentSyncEnabled: false,
+    });
   });
 });

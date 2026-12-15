@@ -41,7 +41,15 @@ export type StoragePolicyState = {
   profile: DeviceProfile | null;
   modes: Partial<Record<StorageApp, StorageMode>>;
   budgets: Partial<Record<"drive" | "docs", BodySyncBudget>>;
+  /**
+   * What this release last wrote to the old key. The old key is read by the previous
+   * release, which can keep running in another tab; a value that differs from this
+   * mirror was written by that release and is adopted into the budgets.
+   */
+  legacyMirror?: LegacyContentSettings;
 };
+
+type LegacyContentSettings = { contentSyncEnabled: boolean; maxFileSizeBytes: number };
 
 export const STORAGE_POLICY_KEY = "wgw.device.storagePolicy";
 /** Read by the previous release; kept for one release so an old bundle still works (#2756). */
@@ -108,7 +116,32 @@ function normalizeState(raw: unknown): StoragePolicyState {
     if (budget) budgets[app] = normalizeBudget(budget);
   }
   const profile = value.profile === "own" || value.profile === "shared" ? value.profile : null;
-  return { version: 1, profile, modes, budgets };
+  const mirror = value.legacyMirror;
+  const legacyMirror = mirror
+    ? legacySettingsFromBudget(normalizeBudget(budgetFromLegacy(mirror)))
+    : undefined;
+  return { version: 1, profile, modes, budgets, ...(legacyMirror ? { legacyMirror } : {}) };
+}
+
+function budgetFromLegacy(legacy: Partial<LegacyContentSettings>): Partial<BodySyncBudget> {
+  return { autoBodySync: legacy.contentSyncEnabled, maxFileSizeBytes: legacy.maxFileSizeBytes };
+}
+
+function legacySettingsFromBudget(budget: BodySyncBudget): LegacyContentSettings {
+  return { contentSyncEnabled: budget.autoBodySync, maxFileSizeBytes: budget.maxFileSizeBytes };
+}
+
+function sameLegacy(a: LegacyContentSettings, b: LegacyContentSettings): boolean {
+  return a.contentSyncEnabled === b.contentSyncEnabled && a.maxFileSizeBytes === b.maxFileSizeBytes;
+}
+
+function parseLegacy(raw: string | null): LegacyContentSettings | null {
+  if (raw === null) return null;
+  try {
+    return legacySettingsFromBudget(normalizeBudget(budgetFromLegacy(JSON.parse(raw))));
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -127,6 +160,7 @@ function stateFromLegacy(raw: string): StoragePolicyState | null {
       profile: null,
       modes: {},
       budgets: { drive: budget, docs: { ...budget } },
+      legacyMirror: legacySettingsFromBudget(budget),
     };
   } catch {
     return null;
@@ -153,7 +187,7 @@ export function readStoragePolicyState(): StoragePolicyState {
   if (!ls) return emptyState();
   try {
     const raw = ls.getItem(STORAGE_POLICY_KEY);
-    if (raw !== null) return normalizeState(JSON.parse(raw));
+    if (raw !== null) return adoptOldBundleWrite(ls, normalizeState(JSON.parse(raw)));
     const legacy = ls.getItem(LEGACY_DEVICE_SETTINGS_KEY);
     if (legacy === null) return emptyState();
     const migrated = stateFromLegacy(legacy);
@@ -169,25 +203,46 @@ export function readStoragePolicyState(): StoragePolicyState {
   }
 }
 
+/**
+ * The previous release can still run next to this one. When it changed the old key after
+ * this release last wrote it, the later write wins: it moves into both budgets, and the
+ * mirror follows so the same write is adopted once.
+ */
+function adoptOldBundleWrite(ls: Storage, state: StoragePolicyState): StoragePolicyState {
+  const old = parseLegacy(ls.getItem(LEGACY_DEVICE_SETTINGS_KEY));
+  if (!old) return state;
+  const driveBudget = state.budgets.drive ?? DEFAULT_BODY_SYNC_BUDGET;
+  const mirror = state.legacyMirror ?? legacySettingsFromBudget(driveBudget);
+  if (sameLegacy(old, mirror)) return state;
+  const budget = normalizeBudget(budgetFromLegacy(old));
+  const adopted: StoragePolicyState = {
+    ...state,
+    budgets: { ...state.budgets, drive: budget, docs: { ...budget } },
+    legacyMirror: old,
+  };
+  try {
+    ls.setItem(STORAGE_POLICY_KEY, JSON.stringify(adopted));
+  } catch {
+    // Quota or private mode: the adopted value applies now, the next read retries the write.
+  }
+  return adopted;
+}
+
 /** Persist a change. The Drive budget is mirrored to the old key so a previous release still obeys it. */
 export function writeStoragePolicyState(
   update: (current: StoragePolicyState) => StoragePolicyState,
 ): StoragePolicyState {
-  const next = normalizeState(update(readStoragePolicyState()));
+  const updated = normalizeState(update(readStoragePolicyState()));
+  const drive = updated.budgets.drive;
+  const next: StoragePolicyState = drive
+    ? { ...updated, legacyMirror: legacySettingsFromBudget(drive) }
+    : updated;
   const ls = storage();
   if (ls) {
     try {
       ls.setItem(STORAGE_POLICY_KEY, JSON.stringify(next));
-      const drive = next.budgets.drive;
-      if (drive) {
-        ls.setItem(
-          LEGACY_DEVICE_SETTINGS_KEY,
-          JSON.stringify({
-            contentSyncEnabled: drive.autoBodySync,
-            maxFileSizeBytes: drive.maxFileSizeBytes,
-          }),
-        );
-      }
+      if (next.legacyMirror)
+        ls.setItem(LEGACY_DEVICE_SETTINGS_KEY, JSON.stringify(next.legacyMirror));
     } catch {
       // Quota or private mode: the change applies to this page only.
     }
@@ -200,7 +255,7 @@ export function writeStoragePolicyState(
 export function subscribeStoragePolicy(listener: Listener): () => void {
   listeners.add(listener);
   const onStorage = (event: StorageEvent) => {
-    if (event.key !== STORAGE_POLICY_KEY) return;
+    if (event.key !== STORAGE_POLICY_KEY && event.key !== LEGACY_DEVICE_SETTINGS_KEY) return;
     listener(readStoragePolicyState());
   };
   if (typeof window !== "undefined") window.addEventListener("storage", onStorage);
