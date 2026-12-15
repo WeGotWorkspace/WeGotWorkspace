@@ -347,17 +347,17 @@ All routes are REST under the `files/*` group, with the same auth as `files/coll
 The designer's screens are mockups. The build reuses existing components and patterns; where a mockup differs from an existing component in spacing, colour or detail, the existing component wins.
 
 **Entry points**
-- Docs and Sheets editor: a clock icon button in the header, left of the edit-mode control, tooltip "Version history". It shows a pressed state while the panel is open.
-- All Docs, Sheets home and Drive lists: "Version history" in the row menu, only for text files (by extension or MIME type; the server decides by content, and a file with no versions shows an empty list).
-- Only people who can edit the file see either entry. Viewers and guests see neither.
+- Docs and Sheets editor: a clock icon button, last in the header actions (after the edit mode and the ⋮ Share menu), tooltip "Version history". It shows a pressed state while the panel is open.
+- Not yet in the All Docs, Sheets home or Drive lists: an entry from a list is still open (product lead, 2026-12-15). The server API serves any text file already.
+- Only people who can edit the file see the entry. Viewers and guests do not.
 
 **Panel** (one component in `src/lib/version-history/`, on `SidebarPanel`)
-- Header: "Version history" and close. Opened from a list, the file name is the muted subtitle.
+- Header: "Version history" and close.
 - Filter: a segmented control "All | Named only". Default "All"; the last choice is remembered per device.
 - List, newest first:
   - "Current" (the open head), with a "Name version" action.
   - "On this device" with "N versions not sent yet", only when this device holds local checkpoints.
-  - Session groups (versions less than 30 min apart): date and time range, the avatar stack of the people, and "N versions". Rows are times, plus "Unknown" when a version has no author.
+  - Groups per local day and part of the day, under the suite's sticky list heading: "Yesterday · Late afternoon". Parts: Late night (0–6), Early morning (6–9), Morning (9–12), Early afternoon (12–15), Late afternoon (15–18), Evening (18–21), Late evening (21–24). Rows are times and authors, plus "Unknown" when a version has no author.
   - Named versions sit in time order with a tag icon and medium weight. No amber: amber means comments and focus.
   - Labels as plain muted text on the row: "Restored from <date>", "Made offline", "Before overwrite".
   - Gap note as plain muted text between groups: "Some changes between <time> and <time> were not recorded".
@@ -367,27 +367,22 @@ The designer's screens are mockups. The build reuses existing components and pat
 
 **Viewing a version (editor)**
 - Clicking a row replaces the document with that version, read-only. Clicking "Current" or closing the panel returns to the live document.
-- A bar replaces the toolbar: "<date>, <time> · <name>" and "Read-only"; a segmented "Compare with now | with previous" (default now; "with previous" is disabled on the oldest version); "Copy text", "Name version" and "Restore".
+- One shared bar (the suite `FormatBar`) takes the format bar's place and height in Docs and Sheets alike (the page does not move): "Compare with" and a segmented "Now | Previous" (default Now; disabled on the oldest version); a menu with "Copy text" and "Name version"; and "Restore".
 - Body per file type:
   - Docs: the read-only Markdown body from `text-editor-core`, with the word diff inline.
-  - Sheets: a read-only grid with changed cells and rows marked, a summary such as "3 cells changed · 1 row removed", and a marker on sheets that changed.
+  - Sheets: the live sheet's own frame, read-only (chrome, formula bar, grid, footer), with changed cells and rows marked, a summary such as "3 cells changed · 1 row removed" in the footer, and a marker on sheets that changed.
   - Other text files: plain text with line numbers and a line diff.
-- Diff colours: red with strikethrough for the older side, green for the newer side. With "Compare with now" red is this version and green is now; with "with previous" red is the version before and green is this version.
-- Phone: the panel is full screen; viewing a version is a full screen with a back arrow, the compare toggle, "Restore this version" at the bottom, and Copy text and Name version in the menu.
-
-**Viewing a version (from a list)**
-- A row expands inline: a short read-only preview, "Open", "Copy text", "Name", "Restore…".
+- Diff colours: red with strikethrough for the older side, green for the newer side. With "Now" red is this version and green is now; with "Previous" red is the version before and green is this version.
+- Below 1160 px (phones included) the panel is the suite drawer, like Calendar invitations. Opening a version steps the drawer aside: the version fills the editor area with a back arrow to the list, "Restore this version" at the bottom, and Copy text and Name version in the menu.
 
 **Restore**
-- In an open editor: restores at once; toast "Restored" with Undo. The same text as now gives "This is already the current version".
-- From a list: an inline confirmation under the row (no modal): "Restore <date> as current?" and "You can go back to the previous version in history.", with Cancel and Restore. No Undo toast; the `before_restore` version is in the list.
+- Restore asks first in the suite's confirm dialog ("Restore <date> as current?", "You can go back to the previous version in history.", Cancel and Restore); then a toast "Restored" with Undo. The same text as now gives "This is already the current version".
 
 **Offline**
 - The existing connectivity indicator shows offline; the panel adds no label of its own.
 - Versions whose content is on the device show and open as usual. Others are dimmed with "Available when online" and cannot be opened.
-- In an editor, restore works for collab-editable files (toast "Saved as soon as you're back online"); for other text files Restore is disabled with "Restoring .<ext> files needs a connection".
-- From a list, restore and "Name" need a connection: disabled with "Open the file to restore offline" for collab-editable files, "Needs a connection" for the rest.
-- "Name version" works offline only in an editor (it becomes a named checkpoint). Rename and Remove name need a connection.
+- Restore works offline for collab-editable files (toast "Saved as soon as you're back online"); for other text files Restore is disabled with "Restoring .<ext> files needs a connection".
+- "Name version" works offline (it becomes a named checkpoint). Rename and Remove name need a connection.
 
 **Notices** (the existing toasts, one at a time)
 - Someone else restores while the file is open: "<name> restored the version of <date>", with View.

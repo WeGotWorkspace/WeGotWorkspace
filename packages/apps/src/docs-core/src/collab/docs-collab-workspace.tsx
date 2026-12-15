@@ -463,8 +463,7 @@ function DocsCollabWorkspaceInner({
   const reviewItemCount = openThreads.length + suggestions.length;
 
   const {
-    sidebar: reviewSidebar,
-    drawer: reviewDrawer,
+    panel: reviewPanel,
     popover: reviewPopover,
     markers: reviewMarkers,
   } = useDocsCollabReviewSurfaces({
@@ -618,7 +617,7 @@ function DocsCollabWorkspaceInner({
       <>
         <WorkspaceAppLayout
           className={cn("docs-workspace", "min-h-screen")}
-          panel={history.panel ?? reviewSidebar}
+          panel={history.panelWith(reviewPanel)}
           sidebar={
             <AppSidebar
               settingsAppId="docs"
@@ -748,7 +747,6 @@ function DocsCollabWorkspaceInner({
             </div>
           }
         />
-        {reviewDrawer}
         {reviewPopover}
         <DocsImagePickerDialog
           open={imageInsert.pickerOpen}

@@ -34,7 +34,7 @@ const failingSource: FileVersionsSource = {
 
 type FrameProps = {
   source?: FileVersionsSource;
-  /** Inside an editor (the version view in place of the document); else a list. */
+  /** Inside an editor: a selected version replaces the document. */
   inEditor?: boolean;
   /** Markdown shows the editor body; any other text file shows lines. */
   markdown?: boolean;
@@ -64,8 +64,6 @@ function VersionHistoryFrame({
       ? (texts) => <VersionMarkdownBody newer={texts.newer} older={texts.older} />
       : undefined,
     dialogSurfaceClassName: "docs-dialog-surface",
-    showFileName: !inEditor,
-    onOpenFile: inEditor ? undefined : () => undefined,
     source,
   });
   useEffect(() => () => writeVersionHistoryFilter("all"), []);
@@ -90,23 +88,12 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** From a list (Drive, All Docs): file name under the title; named, offline, gap, restore labels. */
-export const FromList: Story = {
+/** The list: named versions, an offline gap note, sticky day headings. */
+export const List: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(await canvas.findByText("Launch plan.md")).toBeInTheDocument();
     await expect(await canvas.findByText("Sent to client (demo)")).toBeInTheDocument();
     await expect(await canvas.findByText(/were not recorded/)).toBeInTheDocument();
-  },
-};
-
-/** A row expands in place: preview, Open, Copy text, Name, Restore… and the inline confirm. */
-export const ExpandedRow: Story = {
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await userEvent.click(await canvas.findByText("Sent to client (demo)"));
-    await userEvent.click(await canvas.findByRole("button", { name: "Restore…" }));
-    await expect(await canvas.findByText(/as current\?/)).toBeInTheDocument();
   },
 };
 

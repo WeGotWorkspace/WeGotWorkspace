@@ -552,7 +552,6 @@ export function SheetsWorkspace({
             }
             actions={
               <>
-                <VersionHistoryToggle history={versionHistory} />
                 {!isMobile ? (
                   <DropdownMenu
                     align="end"
@@ -580,6 +579,7 @@ export function SheetsWorkspace({
                   }
                   items={moreItems}
                 />
+                <VersionHistoryToggle history={versionHistory} />
               </>
             }
           />

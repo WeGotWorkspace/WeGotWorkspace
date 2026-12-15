@@ -29,9 +29,7 @@
   --paper-sheet-min-height: calc(
     100% - var(--docs-sheet-canvas-padding-block-start) - var(--docs-sheet-canvas-padding-block-end)
   );
-  --docs-comments-column-width: 20rem;
   --docs-comments-column-gap: 1rem;
-  --workspace-panel-width: var(--docs-comments-column-width);
   --docs-stat-tag-bg: var(--button-outline-hover-background);
   --docs-stat-tag-color: var(--workspace-foreground);
   --docs-text: var(--workspace-foreground);

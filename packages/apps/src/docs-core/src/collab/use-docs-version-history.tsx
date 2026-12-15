@@ -1,5 +1,7 @@
 import { useCallback, useMemo, useState } from "react";
+import type { ReactNode } from "react";
 import type { Editor } from "@tiptap/react";
+import { useDocsPageSetup } from "@/lib/use-docs-page-setup";
 import { wgwIsGuestSession } from "@/lib/api/wgw/http";
 import { VersionMarkdownBody } from "@/text-editor-core/src/version-history/version-markdown-body";
 import type { VersionBodyProps } from "@/version-history/version-view-bodies";
@@ -8,11 +10,6 @@ import { useVersionRestoreToasts } from "@/version-history/use-version-restore-t
 import type { VersionHistoryEditor } from "@/version-history/use-version-history";
 import type { DocsCollabUrls } from "@/text-editor-core/docs-collab/docs-collab-types";
 import type { DocsCollabVersions } from "@/text-editor-core/docs-collab/use-docs-collab-versions";
-
-/** A Markdown version: the editor's read-only body with the word diff. */
-const renderMarkdown = (texts: VersionBodyProps) => (
-  <VersionMarkdownBody newer={texts.newer} older={texts.older} />
-);
 
 /**
  * Version history in the Docs editor (Epic #2399): the clock toggle, the shared panel,
@@ -56,6 +53,20 @@ export function useDocsVersionHistory({
     [currentText, editor, nameVersion, restoreVersion],
   );
 
+  // A Markdown version: the editor's read-only body, on the document's paper, with the word diff.
+  const { pageSetup } = useDocsPageSetup(path);
+  const renderMarkdown = useCallback(
+    (texts: VersionBodyProps) => (
+      <VersionMarkdownBody
+        newer={texts.newer}
+        older={texts.older}
+        toolbar={texts.toolbar}
+        pageSetup={pageSetup}
+      />
+    ),
+    [pageSetup],
+  );
+
   const { panel, view } = useVersionHistoryHost({
     nodeId,
     path,
@@ -64,6 +75,8 @@ export function useDocsVersionHistory({
     editor: historyEditor,
     dialogSurfaceClassName: "docs-dialog-surface",
     renderBody: markdown ? renderMarkdown : undefined,
+    // The bar takes the format bar's place in the version's editor: the page stays put.
+    toolbarClassName: markdown ? "text-editor-format-bar" : undefined,
   });
 
   useVersionRestoreToasts(available ? (versions?.restoreNotices ?? null) : null, {
@@ -74,7 +87,14 @@ export function useDocsVersionHistory({
   return {
     /** The header toggle, or undefined when this person cannot see history. */
     toggle: available ? { open, onToggle: toggle } : undefined,
-    panel,
+    /** The right-hand panels: history, or the one it steps in front of (Docs review). */
+    panelWith: (beside: ReactNode) => (
+      <>
+        {available && open ? null : beside}
+        {/* Last, so a closed history panel slides off the edge. */}
+        {available ? panel : null}
+      </>
+    ),
     view,
   };
 }

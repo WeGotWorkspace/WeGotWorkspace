@@ -2,12 +2,41 @@ import type { FileVersion } from "@/lib/versions/types";
 
 /**
  * The history panel's list as data (Epic #2399, spec § UI behaviour): the open
- * head as "Current", then session groups, gap notes between them, and per row
+ * head as "Current", then groups per day and part of the day, gap notes between them, and per row
  * its author, label and whether it can be opened. Pure, so the panel only renders.
  */
 
-/** Versions less than this far apart belong to one editing session. */
-export const SESSION_GAP_MS = 30 * 60 * 1000;
+/** Parts of the day a group heading names ("Yesterday · Late afternoon"), local time. */
+export type VersionDaypart =
+  | "lateNight"
+  | "earlyMorning"
+  | "morning"
+  | "earlyAfternoon"
+  | "lateAfternoon"
+  | "evening"
+  | "lateEvening";
+
+/** Start hour of each part, in order: 0–6 late night … 21–24 late evening. */
+const DAYPARTS: Array<[number, VersionDaypart]> = [
+  [21, "lateEvening"],
+  [18, "evening"],
+  [15, "lateAfternoon"],
+  [12, "earlyAfternoon"],
+  [9, "morning"],
+  [6, "earlyMorning"],
+  [0, "lateNight"],
+];
+
+export function versionDaypart(ms: number): VersionDaypart {
+  const hour = new Date(ms).getHours();
+  return DAYPARTS.find(([from]) => hour >= from)?.[1] ?? "lateNight";
+}
+
+/** One group per local day and part of the day. */
+function groupBucket(ms: number): string {
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}-${versionDaypart(ms)}`;
+}
 
 export type VersionHistoryFilter = "all" | "named";
 
@@ -34,6 +63,7 @@ export type VersionGroup = {
   /** Oldest and newest version time in the group. */
   start: number;
   end: number;
+  daypart: VersionDaypart;
   people: string[];
   rows: VersionRow[];
 };
@@ -113,17 +143,18 @@ export function buildVersionHistoryList(input: {
   let newerTime: number | null = head ? (current?.time ?? null) : null;
   for (const version of sealed) {
     const row = toRow(version);
-    const breaksSession =
-      group === null || group.start - row.time >= SESSION_GAP_MS || version.gapAfter;
+    const breaksGroup =
+      group === null || groupBucket(group.start) !== groupBucket(row.time) || version.gapAfter;
     if (version.gapAfter && input.filter === "all") {
       entries.push({ kind: "gap", key: `gap-${version.versionId}`, from: row.time, to: newerTime });
     }
-    if (breaksSession) {
+    if (breaksGroup) {
       group = {
         kind: "group",
         key: `group-${version.versionId}`,
         start: row.time,
         end: row.time,
+        daypart: versionDaypart(row.time),
         people: [],
         rows: [],
       };

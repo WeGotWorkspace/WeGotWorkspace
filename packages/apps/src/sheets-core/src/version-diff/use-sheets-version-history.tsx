@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState } from "react";
 import type * as Y from "yjs";
 import { wgwIsGuestSession } from "@/lib/api/wgw/http";
+import type { VersionBodyProps } from "@/version-history/version-view-bodies";
 import { useVersionHistoryHost } from "@/version-history/use-version-history-host";
 import { useVersionRestoreToasts } from "@/version-history/use-version-restore-toasts";
 import type { VersionHistoryEditor } from "@/version-history/use-version-history";
@@ -53,8 +54,15 @@ export function useSheetsVersionHistory({
     [currentText, doc, nameVersion, restoreVersion],
   );
   const renderBody = useCallback(
-    (texts: { newer: string; older: string | null }) => (
-      <SheetsVersionBody newer={texts.newer} older={texts.older} plainCsv={plainCsv} />
+    // Keyed: a new comparison builds a new scratch book.
+    (texts: VersionBodyProps) => (
+      <SheetsVersionBody
+        key={texts.id}
+        newer={texts.newer}
+        older={texts.older}
+        toolbar={texts.toolbar}
+        plainCsv={plainCsv}
+      />
     ),
     [plainCsv],
   );
@@ -67,6 +75,8 @@ export function useSheetsVersionHistory({
     editor,
     dialogSurfaceClassName: "sheets-dialog-surface",
     renderBody,
+    // The bar takes the format bar's place in the chrome above the grid.
+    toolbarClassName: "format-bar--top",
   });
 
   useVersionRestoreToasts(available ? (versions?.restoreNotices ?? null) : null, {

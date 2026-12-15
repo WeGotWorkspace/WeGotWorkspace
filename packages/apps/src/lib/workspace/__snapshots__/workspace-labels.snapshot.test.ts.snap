@@ -1304,6 +1304,7 @@ exports[`workspace label snapshot > resolved labels match the snapshot: docs 1`]
   "toastSwitchedToEditMode": "Switched to Edit mode",
   "toastSwitchedToSuggestMode": "Switched to Suggest mode",
   "toastSynced": "Changes synced",
+  "versionHistory": "Version history",
   "viewSource": "Edit source",
   "viewSourceReadOnly": "View source",
 }

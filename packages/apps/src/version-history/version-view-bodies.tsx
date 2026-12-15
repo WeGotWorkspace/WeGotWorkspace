@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { useMemo } from "react";
 import { diffLines } from "./version-diff";
 
@@ -9,6 +10,13 @@ export type VersionBodyProps = {
   newer: string;
   /** The text it is compared with (the older side); null shows no marks. */
   older: string | null;
+  /**
+   * Which comparison this is (version and mode). A body that builds state from its texts
+   * keys on it; the Docs body keeps its editor and swaps the text in place instead.
+   */
+  id?: string;
+  /** The version bar, for a body that shows it in its own toolbar slot (`toolbarClassName`). */
+  toolbar?: ReactNode;
 };
 
 /** Any other text file: line numbers and a line diff (red older, green newer). */

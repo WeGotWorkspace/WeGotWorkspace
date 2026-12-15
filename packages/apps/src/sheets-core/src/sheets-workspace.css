@@ -25,7 +25,8 @@
   --workspace-icon-surface: var(--color-we-got-brat);
   --workspace-icon-foreground: var(--color-we-got-soft);
   --workspace-main-content-max-width: none;
-  --workspace-panel-width: 24rem;
+  /* The settings panel takes the suite side-panel width, like version history beside it. */
+  --workspace-panel-width: var(--side-panel-width);
   --sheets-chrome-padding-x: 1rem;
   --sheets-chip-bg: color-mix(in oklch, var(--workspace-foreground) 7%, var(--sheets-surface));
   --format-bar-chip-bg: var(--sheets-chip-bg);

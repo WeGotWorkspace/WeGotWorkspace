@@ -1,5 +1,5 @@
 import { formatListDay, formatListTime } from "@/lib/datetime/format-list-date";
-import type { VersionRowLabel } from "./version-history-list";
+import type { VersionDaypart, VersionRowLabel } from "./version-history-list";
 
 /** Copy of the version history panel, views and notices (Epic #2399; sentence case). */
 export const versionHistoryLabels = {
@@ -31,16 +31,12 @@ export const versionHistoryLabels = {
   removeName: "Remove name",
   copyText: "Copy text",
   copied: "Copied",
-  open: "Open",
   restore: "Restore",
-  restoreEllipsis: "Restore…",
   restoreThis: "Restore this version",
   cancel: "Cancel",
-  readOnly: "Read-only",
-  compareLabel: "Compare",
-  compareNow: "Compare with now",
-  comparePrevious: "with previous",
-  compareNowShort: "with now",
+  compareWith: "Compare with",
+  compareNow: "Now",
+  comparePrevious: "Previous",
   confirmRestore: (when: string) => `Restore ${when} as current?`,
   confirmRestoreHint: "You can go back to the previous version in history.",
   restored: "Restored",
@@ -49,8 +45,6 @@ export const versionHistoryLabels = {
   savedWhenOnline: "Saved as soon as you're back online",
   restoreNeedsConnection: (ext: string) =>
     ext ? `Restoring .${ext} files needs a connection` : "Restoring this file needs a connection",
-  openToRestoreOffline: "Open the file to restore offline",
-  needsConnection: "Needs a connection",
   versionUnreadable: "This version can't be shown.",
   restoreFailed: "The version could not be restored.",
   nameFailed: "The version could not be named.",
@@ -75,10 +69,20 @@ export const versionHistoryLabels = {
   noChanges: "No changes",
   sheetChanged: "Changed",
   back: "Back to versions",
-  more: "More actions",
 } as const;
 
 /** "3 Dec" or "Today": the day part of a version's time. */
+/** A group heading's part of the day ("Yesterday" · "Late afternoon"). */
+export const versionDaypartLabels: Record<VersionDaypart, string> = {
+  lateNight: "Late night",
+  earlyMorning: "Early morning",
+  morning: "Morning",
+  earlyAfternoon: "Early afternoon",
+  lateAfternoon: "Late afternoon",
+  evening: "Evening",
+  lateEvening: "Late evening",
+};
+
 export function versionDay(ms: number): string {
   return formatListDay(ms);
 }

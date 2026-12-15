@@ -5,49 +5,28 @@
  * Only layout and muted text here; rows, selection and buttons keep their own look.
  */
 .version-history-panel__list {
-  @apply flex flex-col gap-1 py-3;
-  padding-inline: calc(var(--docs-collab-sidebar-panel-padding-x) - 0.5rem);
+  @apply flex flex-col gap-4 py-4;
+  /*
+   * The panel body is already inset to the header title; rows hang their own padding
+   * into that gutter, so icons, times and section titles line up with the title.
+   * Same row padding as `.sidebar-section .menu-item`.
+   */
+  --version-row-padding-x: var(--app-sidebar-item-padding-x, calc(2 * 1.875rem * 0.85 * 112 / 512));
+  margin-inline: calc(-1 * var(--version-row-padding-x));
 }
 
-.version-history-panel__file,
-.version-history-panel__note,
-.version-history-panel__gap,
-.version-history-row__muted,
-.version-history-row__reason {
+.version-history-panel__note {
   color: var(--muted-foreground);
   @apply text-sm;
+  padding-inline: var(--version-row-padding-x);
 }
 
-.version-history-panel__file {
-  @apply truncate;
-}
-
-.version-history-panel__note,
-.version-history-panel__gap {
-  @apply px-2 py-2;
-}
-
-.version-history-panel__current,
 .version-history-row__line {
   @apply flex min-w-0 items-center gap-1;
 }
 
-.version-history-panel__current > .menu-item,
 .version-history-row__item {
   @apply min-w-0 flex-1;
-}
-
-.version-history-panel__group {
-  @apply flex flex-col pt-3;
-}
-
-.version-history-panel__group-header {
-  @apply flex items-center justify-between gap-2 px-2 pb-1 text-sm;
-  color: var(--muted-foreground);
-}
-
-.version-history-panel__group-meta {
-  @apply flex items-center gap-2;
 }
 
 .version-history-panel__more {
@@ -64,44 +43,16 @@
   @apply text-xs;
 }
 
-.version-history-row__expanded {
-  @apply flex flex-col gap-2 px-2 pt-1 pb-3;
-}
-
-.version-history-row__preview {
-  @apply max-h-32 overflow-hidden font-mono text-xs leading-relaxed whitespace-pre-wrap;
-  color: var(--muted-foreground);
-  border-inline-start: 1px solid var(--workspace-divider-color);
-  padding-inline-start: 0.75rem;
-}
-
-.version-history-row__actions {
-  @apply flex flex-wrap items-center gap-1;
-}
-
-.version-history-row__spacer {
-  @apply flex-1;
-}
-
-.version-history-row__reason {
-  @apply text-end;
-}
-
-.version-history-row__confirm {
-  @apply flex flex-col gap-1 text-sm;
-}
-
-.version-history-row__confirm .version-history-row__actions {
-  @apply justify-end pt-1;
-}
-
-.version-history-panel__toolbar {
-  @apply flex flex-col items-start gap-2;
-}
-
-/* Phone: the panel is full screen (spec § Phone). */
-@media (max-width: 767px) {
-  .workspace-app-layout__panel.version-history-dock {
-    --workspace-panel-width: 100%;
-  }
+/*
+ * Group heading: the suite's sticky list heading (`ListStickyHeader`, frost), on the
+ * panel's own fill, edge to edge with the panel header's hairline under it; its label
+ * lines up with the header title.
+ */
+.version-history-panel__heading.list-sticky-header {
+  --collection-list-pane-fill: var(--app-sidebar-bg, var(--workspace-sidebar-surface));
+  margin-inline: calc(var(--version-row-padding-x) - var(--docs-collab-sidebar-panel-padding-x));
+  padding-inline: var(--docs-collab-sidebar-panel-padding-x);
+  border-bottom: 1px solid var(--workspace-divider-color);
+  /* Stick to the panel's top edge, above the scroll body's own top padding (`py-5`). */
+  top: calc(-1 * --spacing(5));
 }

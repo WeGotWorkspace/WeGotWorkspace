@@ -26,7 +26,7 @@ export type DocsCollabHeaderActionsInput = {
   download?: DocsDownloadState;
   /** The review panel toggle at the end, with the open thread and suggestion count. */
   review?: { itemCount: number; onToggle: () => void };
-  /** The version history toggle, left of the edit mode (only for people who can edit). */
+  /** The version history toggle, last in the row (only for people who can edit). */
   history?: { open: boolean; onToggle: () => void };
 };
 
@@ -55,17 +55,6 @@ export function docsCollabHeaderActions(input: DocsCollabHeaderActionsInput): Do
       onMenuOpenChange: printMenuOpenChange(editor),
       contentUnavailable: !editor || viewSource,
     }),
-    ...(history
-      ? [
-          {
-            id: "version-history",
-            label: labels.versionHistory,
-            icon: <Clock />,
-            active: history.open,
-            onClick: history.onToggle,
-          },
-        ]
-      : []),
     ...(review
       ? [
           {
@@ -78,6 +67,18 @@ export function docsCollabHeaderActions(input: DocsCollabHeaderActionsInput): Do
             className: "docs-workspace__review-toggle",
             "data-count": review.itemCount > 0 ? review.itemCount : undefined,
             onClick: review.onToggle,
+          },
+        ]
+      : []),
+    ...(history
+      ? [
+          {
+            id: "version-history",
+            label: labels.versionHistory,
+            icon: <Clock />,
+            placement: "end" as const,
+            active: history.open,
+            onClick: history.onToggle,
           },
         ]
       : []),

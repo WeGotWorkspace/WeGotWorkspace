@@ -1,21 +1,23 @@
-import { Smartphone } from "lucide-react";
+import { FilePen, History, Smartphone, Tag } from "lucide-react";
 import { Button } from "@/button/src/button";
+import { ListStickyHeader } from "@/list-sticky-header/src/list-sticky-header";
 import { MenuItem } from "@/menu-item/src/menu-item";
-import { PeopleStack } from "@/share-ui/people-stack";
-import { SegmentedControl } from "@/segmented-control/src/segmented-control";
 import { SidebarPanel } from "@/sidebar-panel/src/sidebar-panel";
-import { formatListTime } from "@/lib/datetime/format-list-date";
+import { SidebarSection } from "@/sidebar-section/src/sidebar-section";
 import type { VersionHistoryController } from "./use-version-history";
 import type { VersionGroup, VersionHistoryFilter, VersionRow } from "./version-history-list";
-import { versionDay, versionHistoryLabels as L, versionWhen } from "./version-history-labels";
-import { VersionHistoryRow, type VersionRowActions } from "./version-history-row";
+import {
+  versionDay,
+  versionDaypartLabels,
+  versionHistoryLabels as L,
+  versionWhen,
+} from "./version-history-labels";
+import { VersionHistoryRow, VersionRowMenu, type VersionRowActions } from "./version-history-row";
 import "./version-history-panel.css";
 
 export type VersionHistoryPanelProps = {
   history: VersionHistoryController;
   onClose: () => void;
-  /** Opened from a list: the file name under the title, and rows expand inline. */
-  fileName?: string;
   /** Opens the name dialog: for Current ("Name version") or to rename a version. */
   onRequestName: (target: VersionNameTarget) => void;
   /** The file opens in Docs or Sheets, so it can be restored offline in its editor. */
@@ -32,13 +34,11 @@ export type VersionNameTarget = { kind: "current" } | { kind: "rename"; row: Ver
 export function VersionHistoryPanel({
   history,
   onClose,
-  fileName,
   onRequestName,
   collabEditable,
   actions,
 }: VersionHistoryPanelProps) {
   const { data, list, filter, setFilter, selectedId } = history;
-  const inList = !history.inEditor;
   const canNameOffline = history.inEditor && collabEditable;
   const canName = !data.offline || canNameOffline;
 
@@ -48,34 +48,26 @@ export function VersionHistoryPanel({
   };
   const rowProps = {
     history,
-    inList,
-    collabEditable,
     actions: rowActions,
   };
   const empty = data.status === "ready" && list.rows.length === 0;
 
   return (
-    <SidebarPanel
+    <SidebarPanel<VersionHistoryFilter>
       className="version-history-panel"
       ariaLabel={L.title}
       title={L.title}
       closeLabel={L.close}
       onClose={onClose}
-      toolbar={
-        <div className="version-history-panel__toolbar">
-          {fileName ? <p className="version-history-panel__file">{fileName}</p> : null}
-          <SegmentedControl<VersionHistoryFilter>
-            value={filter}
-            onChange={setFilter}
-            size="sm"
-            aria-label={L.filterLabel}
-            options={[
-              { value: "all", label: L.filterAll },
-              { value: "named", label: L.filterNamed },
-            ]}
-          />
-        </div>
-      }
+      filter={{
+        value: filter,
+        onChange: setFilter,
+        ariaLabel: L.filterLabel,
+        options: [
+          { value: "all", label: L.filterAll, icon: <History className="size-4" aria-hidden /> },
+          { value: "named", label: L.filterNamed, icon: <Tag className="size-4" aria-hidden /> },
+        ],
+      }}
       empty={empty}
       emptyLabel={filter === "named" ? L.emptyNamed : L.empty}
       listClassName="version-history-panel__list"
@@ -92,48 +84,57 @@ export function VersionHistoryPanel({
         </div>
       ) : null}
 
-      {list.current ? (
-        <div className="version-history-panel__current">
-          <MenuItem
-            label={L.current}
-            description={`${versionWhen(list.current.time)} · ${list.current.authors.join(", ")}`}
-            selected={selectedId === null || selectedId === list.current.version.versionId}
-            onClick={() => history.select(null)}
-          />
-          {canName ? (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="version-history-panel__name"
-              onClick={() => onRequestName({ kind: "current" })}
-            >
-              {L.nameVersion}
-            </Button>
+      {list.current || data.localCheckpoints.length > 0 ? (
+        <SidebarSection>
+          {list.current ? (
+            <li className="version-history-row__line">
+              <MenuItem
+                className="version-history-row__item"
+                icon={<FilePen className="size-4" aria-hidden />}
+                label={L.current}
+                description={`${versionWhen(list.current.time)} · ${list.current.authors.join(", ")}`}
+                selected={selectedId === null || selectedId === list.current.version.versionId}
+                onClick={() => history.select(null)}
+              />
+              <VersionRowMenu
+                items={[
+                  {
+                    label: L.nameVersion,
+                    disabled: !canName,
+                    onClick: () => onRequestName({ kind: "current" }),
+                  },
+                ]}
+              />
+            </li>
           ) : null}
-        </div>
-      ) : null}
-
-      {data.localCheckpoints.length > 0 ? (
-        <MenuItem
-          className="version-history-panel__device"
-          icon={<Smartphone className="size-4" />}
-          label={L.onThisDevice}
-          description={L.notSentYet(data.localCheckpoints.length)}
-        />
+          {data.localCheckpoints.length > 0 ? (
+            <li>
+              <MenuItem
+                icon={<Smartphone className="size-4" aria-hidden />}
+                label={L.onThisDevice}
+                description={L.notSentYet(data.localCheckpoints.length)}
+              />
+            </li>
+          ) : null}
+        </SidebarSection>
       ) : null}
 
       {list.entries.map((entry) =>
         entry.kind === "gap" ? (
-          <p key={entry.key} className="version-history-panel__gap">
+          <p key={entry.key} className="version-history-panel__note">
             {L.gap(versionWhen(entry.from), entry.to === null ? null : versionWhen(entry.to))}
           </p>
         ) : (
-          <section key={entry.key} className="version-history-panel__group">
-            <GroupHeader group={entry} />
-            {entry.rows.map((row) => (
-              <VersionHistoryRow key={row.version.versionId} row={row} {...rowProps} />
-            ))}
-          </section>
+          <div key={entry.key} className="version-history-panel__group">
+            <GroupHeading group={entry} />
+            <SidebarSection>
+              {entry.rows.map((row) => (
+                <li key={row.version.versionId}>
+                  <VersionHistoryRow row={row} {...rowProps} />
+                </li>
+              ))}
+            </SidebarSection>
+          </div>
         ),
       )}
 
@@ -151,33 +152,21 @@ export function VersionHistoryPanel({
   );
 }
 
-function GroupHeader({ group }: { group: VersionGroup }) {
-  const range =
-    group.start === group.end
-      ? formatListTime(group.start)
-      : `${formatListTime(group.start)}–${formatListTime(group.end)}`;
-  // Any unavailable row dims the whole group's "Available when online" line once.
-  const offline = group.rows.every((row) => !row.available);
+/**
+ * "Yesterday · Late afternoon": the group's day and part of the day, as the suite's
+ * sticky list heading (chat days, Contacts letters), so it stays in view while its
+ * versions scroll under it.
+ */
+function GroupHeading({ group }: { group: VersionGroup }) {
+  const day = versionDay(group.end);
+  const part = versionDaypartLabels[group.daypart];
   return (
-    <header className="version-history-panel__group-header">
-      <span className="version-history-panel__group-when">
-        {versionDay(group.end)} · {range}
-      </span>
-      <span className="version-history-panel__group-meta">
-        {offline ? (
-          L.availableWhenOnline
-        ) : (
-          <>
-            <PeopleStack
-              className="version-history-panel__people"
-              heading={group.people.join(", ")}
-              moreLabel={(n) => `${n} more`}
-              people={group.people.map((name) => ({ username: name, displayName: name }))}
-            />
-            {L.versions(group.rows.length)}
-          </>
-        )}
-      </span>
-    </header>
+    <ListStickyHeader
+      variant="frost"
+      emphasis={day}
+      rest={part}
+      label={`${day} · ${part}`}
+      className="version-history-panel__heading"
+    />
   );
 }

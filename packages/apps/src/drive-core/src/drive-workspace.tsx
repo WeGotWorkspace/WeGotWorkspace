@@ -16,7 +16,6 @@ import { useSyncRetryNotice } from "@/notice-bar/src/use-sync-retry-notice";
 import { AppSidebar } from "@/app-sidebar/src/app-sidebar";
 import { SidebarSection } from "@/sidebar-section/src/sidebar-section";
 import { DriveSidebarTags } from "@/drive-core/src/drive-sidebar-tags";
-import { useListVersionHistory } from "@/version-history/use-list-version-history";
 import { WorkspaceAppLayout } from "@/workspace-shell/src/workspace-app-layout";
 import {
   workspaceUserFooterDetailLine,
@@ -29,9 +28,7 @@ import { withDriveRootIcons } from "@/drive-core/src/drive-view-icons";
 import { WorkspaceSidebarAccountFooter } from "@/workspace-shell/src/workspace-app-layout";
 import { ViewModeToggle } from "@/view-mode-toggle/src/view-mode-toggle";
 import { cn } from "@/lib/utils";
-import { SideDrawer } from "@/ui/side-drawer";
-import { DOCS_COLLAB_SIDEBAR_PANEL_DRAWER_CLASS } from "@/text-editor-core/docs-collab/docs-collab-card";
-import { useDocsCommentsLayout } from "@/text-editor-core/docs-collab/use-docs-comments-layout";
+import { SidePanel } from "@/sidebar-panel/src/side-panel";
 import { DriveDetailPanel } from "@/drive-core/src/drive-detail-panel";
 import { driveItemLocationLabel } from "@/drive-core/src/drive-breadcrumbs";
 import {
@@ -206,24 +203,17 @@ export function DriveWorkspace({
     },
     [canOpenOffline, controller, show, showError],
   );
-  const listHistory = useListVersionHistory({
-    openFile: guardedOpenFile,
-    dialogSurfaceClassName: "drive-dialog-surface",
-  });
-  const historyActionsFor = listHistory.actionsFor;
   const fileExtraActions = useCallback(
     (file: DriveFile) =>
       file.upload
         ? uploadPlaceholderActions(file)
         : [
-            ...historyActionsFor(file),
             ...(offlineEnabled ? extraFileActions(file) : []),
             ...(saveAsMarkdownActionsFor?.(file) ?? []),
             ...tagActionsFor(file),
           ],
     [
       extraFileActions,
-      historyActionsFor,
       offlineEnabled,
       saveAsMarkdownActionsFor,
       tagActionsFor,
@@ -309,8 +299,6 @@ export function DriveWorkspace({
     : controller.viewLabel;
   useDocumentTitle(browserTitleContext);
 
-  const detailLayout = useDocsCommentsLayout();
-  const useDetailDrawer = detailLayout === "drawer";
   const {
     tags,
     labels,
@@ -437,6 +425,7 @@ export function DriveWorkspace({
     toggleStar,
   ]);
 
+  // One right panel at a time: version history steps in front of Details.
   return (
     <TooltipProvider delayDuration={300}>
       <DriveFolderDownloadContext.Provider value={Boolean(operations?.downloadFolder)}>
@@ -487,29 +476,17 @@ export function DriveWorkspace({
               />
             }
             panel={
-              listHistory.panel ??
-              (useDetailDrawer ? undefined : (
-                <div
-                  className="workspace-app-layout__panel drive-workspace__detail-panel"
-                  data-open={detailPanelOpen ? "true" : "false"}
-                  aria-hidden={!detailPanelOpen}
-                  inert={!detailPanelOpen || undefined}
-                >
-                  {detailPanel}
-                </div>
-              ))
+              <SidePanel
+                open={detailPanelOpen}
+                onClose={handleDetailClose}
+                title={labels.detailSidebarTitle}
+                className="drive-workspace__detail-panel"
+                drawerClassName="drive-detail-panel-drawer"
+              >
+                {detailPanel}
+              </SidePanel>
             }
           />
-          {useDetailDrawer ? (
-            <SideDrawer
-              open={detailPanelOpen}
-              onClose={handleDetailClose}
-              title={labels.detailSidebarTitle}
-              className={`${DOCS_COLLAB_SIDEBAR_PANEL_DRAWER_CLASS} drive-detail-panel-drawer`}
-            >
-              {detailPanel}
-            </SideDrawer>
-          ) : null}
           <DriveWorkspaceModals
             controller={controller}
             shareOperations={shareOperations}

@@ -6,6 +6,7 @@ import {
   previousVersionId,
   UNKNOWN_AUTHOR,
   versionAuthors,
+  versionDaypart,
 } from "./version-history-list";
 
 function version(id: string, iso: string, extra: Partial<FileVersion> = {}): FileVersion {
@@ -29,22 +30,46 @@ function version(id: string, iso: string, extra: Partial<FileVersion> = {}): Fil
 const all = () => true;
 
 describe("buildVersionHistoryList", () => {
-  it("lists the open head as Current and groups versions less than 30 minutes apart", () => {
+  // Local times (no zone): groups follow the reader's own day and part of the day.
+  it("lists the open head as Current and groups versions per day and part of the day", () => {
     const list = buildVersionHistoryList({
       versions: [
-        version("head", "2026-12-14T14:52:00Z", { sealedAt: null }),
-        version("a", "2026-12-14T14:31:00Z", { savedBy: ["Wouter"] }),
-        version("b", "2026-12-14T14:20:00Z", { editedBy: ["Anna"] }),
-        version("c", "2026-12-14T09:10:00Z"),
+        version("head", "2026-12-14T14:52:00", { sealedAt: null }),
+        version("a", "2026-12-14T14:31:00", { savedBy: ["Wouter"] }),
+        version("b", "2026-12-14T12:20:00", { editedBy: ["Anna"] }),
+        version("c", "2026-12-14T11:10:00"),
+        version("d", "2026-12-13T13:00:00"),
       ],
       filter: "all",
       isAvailable: all,
     });
     expect(list.current?.version.versionId).toBe("head");
     const groups = list.entries.filter((e) => e.kind === "group");
-    expect(groups.map((g) => g.rows.map((r) => r.version.versionId))).toEqual([["a", "b"], ["c"]]);
+    expect(groups.map((g) => g.rows.map((r) => r.version.versionId))).toEqual([
+      ["a", "b"],
+      ["c"],
+      ["d"],
+    ]);
+    expect(groups.map((g) => g.daypart)).toEqual(["earlyAfternoon", "morning", "earlyAfternoon"]);
     expect(groups[0]?.people).toEqual(["Wouter", "Anna"]);
-    expect(list.rows.map((r) => r.version.versionId)).toEqual(["head", "a", "b", "c"]);
+    expect(list.rows.map((r) => r.version.versionId)).toEqual(["head", "a", "b", "c", "d"]);
+  });
+
+  it("names the part of the day by local hour", () => {
+    const at = (hhmm: string) => versionDaypart(Date.parse(`2026-12-14T${hhmm}:00`));
+    expect(
+      ["00:00", "05:59", "06:00", "09:00", "12:00", "15:00", "18:00", "21:00", "23:59"].map(at),
+    ).toEqual([
+      "lateNight",
+      "lateNight",
+      "earlyMorning",
+      "morning",
+      "earlyAfternoon",
+      "lateAfternoon",
+      "evening",
+      "lateEvening",
+      "lateEvening",
+    ]);
   });
 
   it("puts a gap note between the version with gapAfter and the one above it", () => {

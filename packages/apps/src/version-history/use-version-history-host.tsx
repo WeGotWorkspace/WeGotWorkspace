@@ -1,13 +1,15 @@
 import { useCallback, useState, type ReactNode } from "react";
 import { RenameFileDialog } from "@/dialogs/src/rename-file-dialog";
+import { SidePanel } from "@/sidebar-panel/src/side-panel";
+import { useSidePanelLayout } from "@/sidebar-panel/src/use-side-panel-layout";
 import { useAppToast } from "@/hooks/use-app-toast";
-import { useIsMobile } from "@/hooks/use-mobile";
+import { useConfirmDialog } from "@/hooks/use-confirm-dialog";
 import { extensionFromFileName } from "@/lib/files/file-name-utils";
 import { isDocsCollabEditablePath } from "@/lib/files/docs-collab-text-files";
 import type { FileVersionsSource } from "@/lib/versions/file-versions-source";
 import { useVersionHistory, type VersionHistoryEditor } from "./use-version-history";
 import type { VersionRow } from "./version-history-list";
-import { versionHistoryLabels as L } from "./version-history-labels";
+import { versionHistoryLabels as L, versionWhen } from "./version-history-labels";
 import { VersionHistoryPanel, type VersionNameTarget } from "./version-history-panel";
 import { VersionView, type VersionViewProps } from "./version-view";
 
@@ -22,10 +24,7 @@ export type VersionHistoryHostInput = {
   dialogSurfaceClassName: string;
   /** The version view's body for this file type; unset: plain text with a line diff. */
   renderBody?: VersionViewProps["renderBody"];
-  /** From a list: "Open" opens the file in its editor. */
-  onOpenFile?: () => void;
-  /** Opened from a list: the file name shows under the title. */
-  showFileName?: boolean;
+  toolbarClassName?: VersionViewProps["toolbarClassName"];
   source?: FileVersionsSource;
 };
 
@@ -37,8 +36,7 @@ function fileNameOf(path: string | null): string {
 
 /**
  * Everything an entry point needs (Epic #2399): the panel, the version view in place
- * of the document, and the toasts of restore, name and copy. Docs, Sheets, Docs home
- * and Drive render `panel` and `view`; the behaviour lives here once.
+ * of the document, and the toasts of restore, name and copy. Docs and Sheets render `panel` and `view`; the behaviour lives here once.
  */
 export function useVersionHistoryHost({
   nodeId,
@@ -48,13 +46,13 @@ export function useVersionHistoryHost({
   editor = null,
   dialogSurfaceClassName,
   renderBody,
-  onOpenFile,
-  showFileName = false,
+  toolbarClassName,
   source,
 }: VersionHistoryHostInput): { panel: ReactNode; view: ReactNode } {
   const history = useVersionHistory({ nodeId, path, open, editor, source });
   const toast = useAppToast();
-  const phone = useIsMobile();
+  // Docked from 1160 px, a drawer below: the same breakpoint as Calendar invitations.
+  const drawer = useSidePanelLayout() === "drawer";
   const fileName = fileNameOf(path);
   const extension = extensionFromFileName(fileName);
   const collabEditable = isDocsCollabEditablePath(path);
@@ -139,35 +137,46 @@ export function useVersionHistoryHost({
     rename,
     restore,
     copyText,
-    open: onOpenFile ? () => onOpenFile() : undefined,
   };
 
-  if (!open) return { panel: null, view: null };
-
-  const selected = history.selected;
+  const selected = open ? history.selected : null;
   // Any sealed version opens; the open head is the live document itself.
   const showView = history.inEditor && selected !== null && selected.version.sealedAt !== null;
-  // Phone: the panel is full screen, and a version is its own screen with a back arrow.
-  const phoneView = phone && showView;
+  // As a drawer the panel would cover the version, so it steps aside; Back returns to it.
+  const viewOverDrawer = drawer && showView;
+  const close = () => {
+    history.select(null);
+    onClose();
+  };
 
-  // The shared right-hand dock: each app's `--workspace-panel-width` sizes it.
+  const content = (
+    <VersionHistoryPanel
+      history={history}
+      onClose={close}
+      onRequestName={requestName}
+      collabEditable={collabEditable}
+      actions={actions}
+    />
+  );
+
+  // Restoring replaces the document: ask first, in the suite's confirm dialog.
+  const { confirmDialog, requestConfirm } = useConfirmDialog({
+    contentClassName: dialogSurfaceClassName,
+  });
+  const confirmRestore = (row: VersionRow) =>
+    requestConfirm({
+      title: L.confirmRestore(row.version.name ?? versionWhen(row.time)),
+      description: L.confirmRestoreHint,
+      confirmLabel: L.restore,
+      cancelLabel: L.cancel,
+      onConfirm: () => void restore(row),
+    });
+
   const panel = (
-    <div
-      className="workspace-app-layout__panel version-history-dock"
-      data-open={phoneView ? "false" : "true"}
-      inert={phoneView || undefined}
-    >
-      <VersionHistoryPanel
-        history={history}
-        onClose={() => {
-          history.select(null);
-          onClose();
-        }}
-        fileName={showFileName ? fileName : undefined}
-        onRequestName={requestName}
-        collabEditable={collabEditable}
-        actions={actions}
-      />
+    <>
+      <SidePanel open={open && !viewOverDrawer} onClose={close} title={L.title} drawer={drawer}>
+        {content}
+      </SidePanel>
       <RenameFileDialog
         open={nameTarget !== null}
         title={nameTarget?.kind === "rename" ? L.rename : L.nameVersion}
@@ -182,7 +191,8 @@ export function useVersionHistoryHost({
         onClose={() => setNameTarget(null)}
         onSubmit={() => void submitName()}
       />
-    </div>
+      {confirmDialog}
+    </>
   );
 
   const view = showView ? (
@@ -190,13 +200,14 @@ export function useVersionHistoryHost({
       history={history}
       row={selected}
       renderBody={renderBody}
+      toolbarClassName={toolbarClassName}
       onCopy={(row) => void copyText(row)}
       onName={(row) => requestName({ kind: "rename", row })}
-      onRestore={(row) => void restore(row)}
+      onRestore={confirmRestore}
       restoreDisabledReason={
         offline && !collabEditable ? L.restoreNeedsConnection(extension) : null
       }
-      onBack={phone ? () => history.select(null) : undefined}
+      onBack={drawer ? () => history.select(null) : undefined}
     />
   ) : null;
 

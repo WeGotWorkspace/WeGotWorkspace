@@ -1,12 +1,14 @@
-import { Fragment, useEffect, useState, type ReactNode } from "react";
-import { ArrowLeft, EllipsisVertical } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+import { ArrowLeft } from "lucide-react";
 import { Button } from "@/button/src/button";
 import { IconButton } from "@/button/src/icon-button";
-import { DropdownMenu } from "@/menu-dropdown/src/dropdown-menu";
+import { FormatBar } from "@/format-bar/src/format-bar";
+import { cn } from "@/lib/utils";
 import { SegmentedControl } from "@/segmented-control/src/segmented-control";
 import type { VersionHistoryController } from "./use-version-history";
 import type { VersionRow } from "./version-history-list";
-import { versionHistoryLabels as L, versionWhen } from "./version-history-labels";
+import { VersionRowMenu } from "./version-history-row";
+import { versionHistoryLabels as L } from "./version-history-labels";
 import { VersionTextBody, type VersionBodyProps } from "./version-view-bodies";
 import "./version-view.css";
 
@@ -20,6 +22,12 @@ export type VersionViewProps = {
    * differences marked. Unset: plain text with line numbers and a line diff.
    */
   renderBody?: (texts: VersionBodyProps) => ReactNode;
+  /**
+   * The body puts the bar in its own format bar slot, with this class (Docs:
+   * `text-editor-format-bar`, Sheets: `format-bar--top`), so the bar has the format bar's
+   * place and height and the page does not move. Unset: the bar sits above the body.
+   */
+  toolbarClassName?: string;
   onCopy: (row: VersionRow) => void;
   onName: (row: VersionRow) => void;
   onRestore: (row: VersionRow) => void;
@@ -32,17 +40,18 @@ export type VersionViewProps = {
 type Texts =
   | { status: "loading" }
   | { status: "error" }
-  | { status: "ready"; newer: string; older: string | null };
+  | { status: "ready"; id: string; newer: string; older: string | null };
 
 /**
  * A version shown read-only in place of the document (spec § UI behaviour, Viewing a
- * version): a bar with who and when, "Compare with now | with previous", Copy text,
+ * version): a bar with "Compare with Now | Previous", Copy text,
  * Name version and Restore; the body marks the differences.
  */
 export function VersionView({
   history,
   row,
   renderBody,
+  toolbarClassName,
   onCopy,
   onName,
   onRestore,
@@ -57,7 +66,7 @@ export function VersionView({
 
   useEffect(() => {
     let live = true;
-    setTexts({ status: "loading" });
+    // The shown texts stay until the next ones arrive: no blank frame between versions.
     const load = async () => {
       const own = await readText(versionId);
       if (own === null) return null;
@@ -71,7 +80,10 @@ export function VersionView({
     load().then(
       (result) => {
         if (!result) console.warn("[versions] version text unavailable", versionId);
-        if (live) setTexts(result ? { status: "ready", ...result } : { status: "error" });
+        if (!live) return;
+        setTexts(
+          result ? { status: "ready", id: `${versionId}:${mode}`, ...result } : { status: "error" },
+        );
       },
       (error: unknown) => {
         console.warn("[versions] version could not be shown", error);
@@ -83,23 +95,11 @@ export function VersionView({
     };
   }, [mode, previousId, readNow, readText, versionId]);
 
-  const body =
-    texts.status === "loading" ? null : texts.status === "error" ? (
-      <p className="version-view__note">{L.versionUnreadable}</p>
-    ) : renderBody ? (
-      // Keyed: a new comparison is a new body (an editor is built for its texts).
-      <Fragment key={`${versionId}:${mode}`}>
-        {renderBody({ newer: texts.newer, older: texts.older })}
-      </Fragment>
-    ) : (
-      <VersionTextBody newer={texts.newer} older={texts.older} />
-    );
-
   const restoreAction = (
     <span className="version-view__restore">
       <Button
-        size="sm"
-        variant="outline"
+        size="md"
+        variant="primary"
         disabled={restoreDisabledReason !== null}
         onClick={() => onRestore(row)}
       >
@@ -111,64 +111,66 @@ export function VersionView({
     </span>
   );
 
-  return (
-    <div className="version-view" data-phone={onBack ? "" : undefined}>
-      <div className="version-view__bar" role="toolbar" aria-label={L.title}>
-        {onBack ? (
-          <IconButton
-            label={L.back}
-            icon={<ArrowLeft className="size-4" aria-hidden />}
+  // One bar for every file type: the suite format pill, in the host's format bar slot.
+  const bar = (
+    <FormatBar
+      label={L.title}
+      size="md"
+      className={cn("version-view__toolbar", toolbarClassName ?? "format-bar--top")}
+      end={
+        <>
+          {/* The same ⋮ as the version's row. */}
+          <VersionRowMenu
             size="md"
-            variant="ghost"
-            onClick={onBack}
-          />
-        ) : null}
-        <span className="version-view__who">
-          {row.version.name ?? versionWhen(row.time)} · {row.authors.join(", ")}
-          <span className="version-view__muted"> {L.readOnly}</span>
-        </span>
-        <SegmentedControl<VersionCompare>
-          value={mode}
-          onChange={setCompare}
-          disabled={previousId === null}
-          size="sm"
-          aria-label={L.compareLabel}
-          options={[
-            { value: "now", label: onBack ? L.compareNowShort : L.compareNow },
-            { value: "previous", label: L.comparePrevious },
-          ]}
-        />
-        <span className="version-view__spacer" />
-        {onBack ? null : (
-          <>
-            <Button variant="ghost" size="sm" onClick={() => onCopy(row)}>
-              {L.copyText}
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              disabled={history.data.offline}
-              onClick={() => onName(row)}
-            >
-              {L.nameVersion}
-            </Button>
-          </>
-        )}
-        {onBack ? (
-          <DropdownMenu
-            align="end"
-            trigger={
-              <IconButton label={L.more} icon={<EllipsisVertical aria-hidden />} variant="ghost" />
-            }
             items={[
               { label: L.copyText, onClick: () => onCopy(row) },
               { label: L.nameVersion, disabled: history.data.offline, onClick: () => onName(row) },
             ]}
           />
-        ) : (
-          restoreAction
-        )}
-      </div>
+          {onBack ? null : restoreAction}
+        </>
+      }
+    >
+      {onBack ? (
+        <IconButton
+          label={L.back}
+          icon={<ArrowLeft className="size-4" aria-hidden />}
+          size="md"
+          variant="ghost"
+          onClick={onBack}
+        />
+      ) : null}
+      <span className="version-view__compare">
+        <span className="version-view__compare-label" aria-hidden>
+          {L.compareWith}
+        </span>
+        <SegmentedControl<VersionCompare>
+          value={mode}
+          onChange={setCompare}
+          disabled={previousId === null}
+          size="md"
+          aria-label={L.compareWith}
+          options={[
+            { value: "now", label: L.compareNow },
+            { value: "previous", label: L.comparePrevious },
+          ]}
+        />
+      </span>
+    </FormatBar>
+  );
+
+  const body =
+    texts.status === "loading" ? null : texts.status === "error" ? (
+      <p className="version-view__note">{L.versionUnreadable}</p>
+    ) : renderBody ? (
+      renderBody(toolbarClassName ? { ...texts, toolbar: bar } : texts)
+    ) : (
+      <VersionTextBody newer={texts.newer} older={texts.older} />
+    );
+
+  return (
+    <div className="version-view" data-phone={onBack ? "" : undefined}>
+      {toolbarClassName ? null : <div className="version-view__chrome">{bar}</div>}
       <div className="version-view__body">{body}</div>
       {/* Phone: "Restore this version" is the full-width action at the bottom. */}
       {onBack ? <div className="version-view__footer">{restoreAction}</div> : null}

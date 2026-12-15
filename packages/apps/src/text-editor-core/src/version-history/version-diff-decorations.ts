@@ -1,4 +1,4 @@
-import { Extension } from "@tiptap/core";
+import { Extension, type Editor } from "@tiptap/core";
 import { DOMParser as PmDOMParser, type Node as PmNode, type Schema } from "@tiptap/pm/model";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
@@ -83,44 +83,56 @@ export function versionDiffDecorations(doc: PmNode, older: PmNode): DecorationSe
   return DecorationSet.create(doc, decorations);
 }
 
-const key = new PluginKey("versionDiff");
+const key = new PluginKey<DiffState>("versionDiff");
 
-/** Diff marks against `older` (Markdown, parsed with the editor's own Markdown parser). */
-export const VersionDiffDecorations = Extension.create<{ older: string | null }>({
+type DiffState = { older: PmNode | null; set: DecorationSet };
+
+/** Parse `older` with the editor's own Markdown parser (null: no comparison). */
+function parseOlder(editor: Editor, older: string | null, schema: Schema): PmNode | null {
+  if (older === null) return null;
+  const storage = editor.storage as unknown as {
+    markdown?: { parser?: { parse: (md: string) => string } };
+  };
+  const parser = storage.markdown?.parser;
+  try {
+    return parser ? parseMarkdown(older, schema, (md) => parser.parse(md)) : null;
+  } catch {
+    return null;
+  }
+}
+
+const marksFor = (doc: PmNode, older: PmNode | null) =>
+  older ? versionDiffDecorations(doc, older) : DecorationSet.empty;
+
+/**
+ * Show `newer` marked against `older` in one transaction, in the same editor: switching
+ * versions or the comparison swaps the text in place, without a new editor (no flicker).
+ */
+export function showVersionDiff(editor: Editor, newer: string, older: string | null): void {
+  const olderDoc = parseOlder(editor, older, editor.state.schema);
+  editor.chain().setContent(newer, { emitUpdate: false }).setMeta(key, olderDoc).run();
+}
+
+/** Diff marks against an older text, set with `showVersionDiff`. */
+export const VersionDiffDecorations = Extension.create({
   name: "versionDiffDecorations",
-  addOptions() {
-    return { older: null };
-  },
   addProseMirrorPlugins() {
-    const { older } = this.options;
-    const editor = this.editor;
-    if (older === null) return [];
-    let olderDoc: PmNode | null | undefined;
-    const marks = (doc: PmNode, schema: Schema): DecorationSet => {
-      if (olderDoc === undefined) {
-        const storage = editor.storage as unknown as {
-          markdown?: { parser?: { parse: (md: string) => string } };
-        };
-        const parser = storage.markdown?.parser;
-        try {
-          olderDoc = parser ? parseMarkdown(older, schema, (md) => parser.parse(md)) : null;
-        } catch {
-          olderDoc = null;
-        }
-      }
-      return olderDoc ? versionDiffDecorations(doc, olderDoc) : DecorationSet.empty;
-    };
     return [
-      new Plugin({
+      new Plugin<DiffState>({
         key,
         state: {
-          init: (_config, state) => marks(state.doc, state.schema),
-          // Read-only: the document only changes when its content is set, so mark it anew.
-          apply: (tr, set, _old, state) => (tr.docChanged ? marks(state.doc, state.schema) : set),
+          init: () => ({ older: null, set: DecorationSet.empty }),
+          apply: (tr, value, _old, state) => {
+            const meta = tr.getMeta(key) as PmNode | null | undefined;
+            const older = meta === undefined ? value.older : meta;
+            // Read-only: the document only changes when its content is set, so mark it anew.
+            if (meta === undefined && !tr.docChanged) return value;
+            return { older, set: marksFor(state.doc, older) };
+          },
         },
         props: {
           decorations(state) {
-            return key.getState(state) as DecorationSet;
+            return key.getState(state)?.set;
           },
         },
       }),

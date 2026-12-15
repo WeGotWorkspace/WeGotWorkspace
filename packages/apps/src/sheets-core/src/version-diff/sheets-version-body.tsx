@@ -1,9 +1,11 @@
-import { useId, useMemo, useState } from "react";
+import { useId, useMemo, useState, type ReactNode } from "react";
 import * as Y from "yjs";
 import { versionHistoryLabels as L } from "@/version-history/version-history-labels";
 import { MAX_VIEW_DIFF_CHARS } from "@/version-history/version-view-bodies";
 import { SegmentedControl } from "@/segmented-control/src/segmented-control";
 import { SheetGrid } from "@/sheets-core/src/grid/sheet-grid";
+import { Tag } from "@/tag/src/tag";
+import { WorkspaceDetailFooter } from "@/workspace-shell/src/workspace-detail-footer";
 import { textToDoc } from "@/sheets-core/src/model/file";
 import { useSheetsBook } from "@/sheets-core/src/use-sheets-book";
 import {
@@ -13,14 +15,20 @@ import {
 } from "@/sheets-core/src/version-diff/sheets-version-diff";
 import "./sheets-version-body.css";
 
-type Props = { newer: string; older: string | null; plainCsv?: boolean };
+type Props = {
+  newer: string;
+  older: string | null;
+  plainCsv?: boolean;
+  /** The version bar, shown where the live sheet has its format bar. */
+  toolbar?: ReactNode;
+};
 
 /**
  * A spreadsheet version (version history): the newer side as a read-only grid, its changed
  * cells and added rows green, a summary ("3 cells changed · 1 row removed") and a dot on the
  * sheets that changed. The grid is the editor's own `SheetGrid` on a scratch doc.
  */
-export function SheetsVersionBody({ newer, older, plainCsv = false }: Props) {
+export function SheetsVersionBody({ newer, older, plainCsv = false, toolbar }: Props) {
   const doc = useMemo(() => {
     const scratch = new Y.Doc();
     textToDoc(newer, scratch, {}, { plainCsv });
@@ -47,40 +55,49 @@ export function SheetsVersionBody({ newer, older, plainCsv = false }: Props) {
       ].filter(Boolean)
     : [];
 
+  // The live sheet's own frame, read-only: the chrome (the version bar in the format bar's
+  // place), the paper with the grid, and the footer (the summary and, with more than one
+  // sheet, the sheet switch), so nothing moves between a version and the current sheet.
   return (
     <div className={`sheets-version-body ${scope}`}>
-      <div className="sheets-version-body__bar">
-        {sheetIds.length > 1 ? (
-          <SegmentedControl
-            size="sm"
-            value={sheetId}
-            onChange={setPicked}
-            options={sheetIds.map((id) => ({
-              value: id,
-              label: book.view(id)?.name ?? id,
-              showLabel: true,
-              icon: sheetChanged(diff?.sheets.get(refOf(id))) ? (
-                <span className="sheets-version-body__dot" aria-label={L.sheetChanged} />
-              ) : undefined,
-            }))}
-          />
-        ) : null}
-        {summary.length > 0 ? (
-          <span className="sheets-version-body__summary">{summary.join(" · ")}</span>
-        ) : null}
+      <div className="sheets-workspace__visual">
+        {toolbar ? <div className="sheets-workspace__chrome">{toolbar}</div> : null}
+        <div className="sheets-workspace__paper">
+          <style>{sheetVersionDiffCss(diff?.sheets.get(refOf(sheetId)), `.${scope}`)}</style>
+          {sheetId ? (
+            <SheetGrid
+              key={sheetId}
+              book={book}
+              sheetId={sheetId}
+              values={values}
+              undo={undo}
+              readOnly
+              showStatus={false}
+            />
+          ) : null}
+        </div>
       </div>
-      <style>{sheetVersionDiffCss(diff?.sheets.get(refOf(sheetId)), `.${scope}`)}</style>
-      {sheetId ? (
-        <SheetGrid
-          key={sheetId}
-          book={book}
-          sheetId={sheetId}
-          values={values}
-          undo={undo}
-          readOnly
-          showStatus={false}
-        />
-      ) : null}
+      <WorkspaceDetailFooter
+        className="sheets-workspace__footer"
+        start={
+          sheetIds.length > 1 ? (
+            <SegmentedControl
+              size="sm"
+              value={sheetId}
+              onChange={setPicked}
+              options={sheetIds.map((id) => ({
+                value: id,
+                label: book.view(id)?.name ?? id,
+                showLabel: true,
+                icon: sheetChanged(diff?.sheets.get(refOf(id))) ? (
+                  <span className="sheets-version-body__dot" aria-label={L.sheetChanged} />
+                ) : undefined,
+              }))}
+            />
+          ) : null
+        }
+        tags={summary.length > 0 ? <Tag label={summary.join(" · ")} /> : null}
+      />
     </div>
   );
 }

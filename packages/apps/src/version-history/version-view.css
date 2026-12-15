@@ -11,16 +11,20 @@
   background-color: var(--docs-canvas, var(--sheets-surface, var(--background)));
 }
 
-.version-view__bar {
-  @apply flex shrink-0 flex-wrap items-center gap-2 border-b;
-  min-block-size: var(--workspace-header-height);
-  padding-block: var(--workspace-header-padding-y);
-  padding-inline: 1rem;
-  border-color: var(--workspace-divider-color);
+/* The bar above a body without a format bar slot of its own: placed as Sheets' chrome. */
+.version-view__chrome {
+  @apply flex shrink-0 flex-col items-center;
+  padding-block: 1.5rem 0.5rem;
 }
 
-.version-view__who {
-  @apply min-w-0 truncate text-sm;
+/* "Compare with" and its switch, one group; the label small and quiet beside it. */
+.version-view__compare {
+  @apply flex shrink-0 items-center gap-2;
+}
+
+.version-view__compare-label {
+  @apply text-xs;
+  color: var(--muted-foreground);
 }
 
 .version-view__muted,
@@ -31,10 +35,6 @@
 
 .version-view__note {
   @apply p-6;
-}
-
-.version-view__spacer {
-  @apply flex-1;
 }
 
 .version-view__restore {
@@ -100,4 +100,14 @@
 
 .version-text-diff__text {
   @apply pe-4 break-all whitespace-pre-wrap;
+}
+
+/* Now | Previous: one text size up (as Restore) at md height, so the bar keeps the format bar's height. */
+.version-view__compare .segmented-control__button--text {
+  min-width: 3.25rem;
+  padding-inline: 0.75rem;
+}
+
+.version-view__compare .segmented-control__label {
+  @apply text-sm;
 }
