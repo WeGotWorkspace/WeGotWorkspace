@@ -1,5 +1,8 @@
 import Dexie, { type EntityTable, type Transaction } from "dexie";
-import { IDBFactory as MemoryIDBFactory, IDBKeyRange as MemoryIDBKeyRange } from "fake-indexeddb";
+import {
+  memoryIndexedDbOptions,
+  resetMemoryIndexedDbForTests,
+} from "@/lib/offline/core/memory-indexeddb";
 import type {
   OfflineDomainRegistration,
   OfflineMetaRow,
@@ -77,9 +80,7 @@ export class WgwOfflineDatabase extends Dexie {
   constructor(accountKey: string, options: { inMemory?: boolean } = {}) {
     super(
       options.inMemory ? `wgw-offline-memory-${accountKey}` : `wgw-offline-${accountKey}`,
-      options.inMemory
-        ? { indexedDB: memoryIndexedDb(), IDBKeyRange: MemoryIDBKeyRange }
-        : undefined,
+      options.inMemory ? memoryIndexedDbOptions() : undefined,
     );
     this.inMemory = options.inMemory === true;
     this.accountKey = accountKey;
@@ -115,12 +116,6 @@ const dbCache = new Map<string, WgwOfflineDatabase>();
  * changes it holds. Their rows go only through `clearMemoryOfflineDataForApp`.
  */
 const memoryDbCache = new Map<string, WgwOfflineDatabase>();
-let memoryFactory: IDBFactory | null = null;
-
-function memoryIndexedDb(): IDBFactory {
-  memoryFactory ??= new MemoryIDBFactory();
-  return memoryFactory;
-}
 
 /** Close cached account databases and drop them so the next open is fresh. */
 export function resetOfflineDatabaseCache(): void {
@@ -211,5 +206,5 @@ export function resetOfflineDomainRegistrationsForTests(): void {
 export function resetMemoryOfflineDatabasesForTests(): void {
   for (const db of memoryDbCache.values()) db.close();
   memoryDbCache.clear();
-  memoryFactory = null;
+  resetMemoryIndexedDbForTests();
 }
