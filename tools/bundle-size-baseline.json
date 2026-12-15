@@ -1,8 +1,8 @@
 {
   "entry": {
-    "gzip": 626587,
-    "brotli": 516750,
-    "reason": "Seeded from the CI build of #2781 (2026-12-11)."
+    "gzip": 634265,
+    "brotli": 523604,
+    "reason": "Project collaborators in the entry (#2841 chunk G): the Projects store and filter, the external-account and project-collaborator state every app reads, and the share and Project dialogs the shell shares. Measured in the CI build of #2875; moving the dialogs to a lazy chunk only shifted the bytes into the app routes."
   },
   "route:admin": {
     "gzip": 33849,
