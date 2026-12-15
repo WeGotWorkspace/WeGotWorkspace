@@ -541,7 +541,6 @@ export function useDocsCollabJoin({
     const allowServerRequests = online && roomServerAllowed(room) && !urls.roomNotPersistent;
     refs.seedDoneRef.current = false;
     setDocStatus("");
-
     const ydoc = new Y.Doc();
     refs.ydocRef.current = ydoc;
     shape.prepareDoc(ydoc);
