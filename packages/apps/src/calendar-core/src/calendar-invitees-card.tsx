@@ -1,4 +1,6 @@
 import { useEffect, useId, useMemo, useState } from "react";
+import { ExternalTag } from "@/tag/src/external-tag";
+import { isOutsideUsername } from "@/lib/people/outside-username";
 import { Users } from "lucide-react";
 import {
   attendeesReferToSamePerson,
@@ -184,6 +186,11 @@ function ParticipantTag({
             onRemove={onRemove}
             removeAriaLabel={`${removeLabel}: ${label}`}
           />
+          <ExternalTag
+            external={
+              teammate?.projectCollaborator === true || isOutsideUsername(teammate?.username)
+            }
+          />
         </span>
       </TooltipTrigger>
       <TooltipContent>
@@ -251,6 +258,7 @@ export function CalendarInviteesCard({
         displayName: row.displayName,
         principalType: "user",
         meta: inviteeSearchRowMeta(row, labels),
+        external: row.outsideTeam === true || isOutsideUsername(row.username),
       })),
     [labels, searchRows],
   );

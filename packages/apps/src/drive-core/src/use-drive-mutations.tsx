@@ -35,9 +35,12 @@ function isDriveGuest(role: string, guestSession: boolean): boolean {
   return guestSession || role === "guest";
 }
 
-/** Someone from outside makes nothing new yet, like a link guest: no uploads, no folders (#2840). */
+/**
+ * Someone from outside makes nothing new yet, like a link guest: no uploads, no folders (#2840).
+ * A Project collaborator works in the Project's folder like a member; the server decides where.
+ */
 function driveWriteGuest(shell: DriveShellState): boolean {
-  return wgwIsGuestSession() || shell.sharedOnly;
+  return wgwIsGuestSession() || (shell.sharedOnly && !shell.projectCollaborator);
 }
 
 /**

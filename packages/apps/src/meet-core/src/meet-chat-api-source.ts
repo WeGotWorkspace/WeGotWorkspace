@@ -1,4 +1,4 @@
-import { isExternalAccount } from "@/lib/api/wgw/external-account";
+import { keepsNoOfflineCopy } from "@/lib/api/wgw/external-account";
 import {
   createWorkspaceSource,
   mocksInBuild,
@@ -27,7 +27,7 @@ export function createHybridMeetChatApiSource(): MeetChatApiSource {
       // An external account keeps no device copy (#2840 chunk F): no outbox, no cached history.
       // Online-only operations: a Project collaborator chats and calls in the Project channel
       // (#2841 chunk E), and the call layer adds startCall on top.
-      if (isExternalAccount()) {
+      if (keepsNoOfflineCopy()) {
         const guest = bootstrap?.session.user;
         if (!guest?.username) return undefined;
         return createExternalMeetChatOperations({

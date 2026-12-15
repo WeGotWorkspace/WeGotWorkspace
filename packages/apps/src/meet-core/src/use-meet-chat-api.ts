@@ -30,7 +30,7 @@ import {
   useMeetChatExternalRefresh,
   withOwnWritesInMemory,
 } from "@/meet-core/src/use-meet-chat-external-inbound";
-import { isExternalAccount } from "@/lib/api/wgw/external-account";
+import { keepsNoOfflineCopy } from "@/lib/api/wgw/external-account";
 
 type CachedList = NonNullable<Awaited<ReturnType<typeof readMeetChatBootstrapFromCache>>>;
 
@@ -112,7 +112,7 @@ export function useMeetChatAPI(source?: MeetChatApiSource) {
 
   const operations = useMemo(() => {
     if (!rawOperations?.markChannelRead) {
-      return wgwLiveApiEnabled() && isExternalAccount()
+      return wgwLiveApiEnabled() && keepsNoOfflineCopy()
         ? withOwnWritesInMemory(rawOperations, patchBootstrap)
         : rawOperations;
     }
@@ -133,7 +133,7 @@ export function useMeetChatAPI(source?: MeetChatApiSource) {
   });
   // An external account keeps no device copy: the list is re-read from the server into memory.
   const applyInboundRefresh = useCallback(async () => {
-    if (wgwLiveApiEnabled() && isExternalAccount()) return refreshExternal();
+    if (wgwLiveApiEnabled() && keepsNoOfflineCopy()) return refreshExternal();
     if (!offlineUsername) return;
     try {
       // Show the channels as soon as they are known; history follows per channel.
@@ -227,7 +227,7 @@ export function useMeetChatAPI(source?: MeetChatApiSource) {
   });
 
   useMeetChatExternalInbound({
-    enabled: online && phase === "ready" && wgwLiveApiEnabled() && isExternalAccount(),
+    enabled: online && phase === "ready" && wgwLiveApiEnabled() && keepsNoOfflineCopy(),
     patchBootstrap,
     onReady: applyInboundRefresh,
   });

@@ -40,7 +40,7 @@ export function meetDirectMessagePeople(
       (principal) =>
         principal.principalType === "user" &&
         principal.id !== excludeId &&
-        sharesTeamWithViewer(principal),
+        (sharesTeamWithViewer(principal) || principal.projectDm === true),
     )
     .map((principal) => {
       const unreadCount = unread[principal.id];

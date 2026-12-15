@@ -2969,6 +2969,15 @@ exports[`workspace label snapshot > resolved labels match the snapshot: share 1`
     "Email could not be sent from this workspace. Send this link to Alpha yourself; it works once.",
   ],
   "inviteLinkTitle": "Share this link with them",
+  "inviteNotMailed": [
+    "0 is added. This workspace cannot send email, so no invitation went out.",
+    "1 is added. This workspace cannot send email, so no invitation went out.",
+    "2 is added. This workspace cannot send email, so no invitation went out.",
+    "Alpha is added. This workspace cannot send email, so no invitation went out.",
+    "Alpha is added. This workspace cannot send email, so no invitation went out.",
+    "Alpha is added. This workspace cannot send email, so no invitation went out.",
+    "Alpha is added. This workspace cannot send email, so no invitation went out.",
+  ],
   "invitePermissionLabel": "Access for the person you invite",
   "invitePlaceholder": "name@company.com",
   "inviteResent": [

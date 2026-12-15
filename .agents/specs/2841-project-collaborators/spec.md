@@ -44,7 +44,8 @@ A team admin adds an outsider to one Project as a **Project collaborator**. The 
 ### Who sees whom
 
 - `TeamColleagues` (`path: packages/api/app/Services/Teams/TeamColleagues.php:1`) gains a Project audience: for a collaborator of Project P, the audience is the members of P's Team plus the other collaborators of P. Members of P's Team see P's collaborators in P's pickers only (task assignee, event attendee, mentions inside P's items).
-- A collaborator never appears in Team-wide surfaces: the Team member list, Team presence, the DM rail, availability (free/busy), or another Project.
+- A collaborator never appears in Team-wide surfaces: the Team member list, Team presence, the Team DM rail, availability (free/busy), or another Project.
+- **Project DMs (decided 2026-12-14).** A collaborator and a member of a Team that owns one of the collaborator's live Projects may message each other. Never a Team channel, never two collaborators, never a member of another Team. The member owns the DM collection; the new table `project_dm_grants` (`calendar_id`, `owner_username`, `username`) opens it to the collaborator and counts only while the collaborator still works on a live Project of one of the owner's Teams, so removing the collaborator or the member leaving the Team closes the DM at once. `GET chat/dm-people` lists who the caller may start one with, and `POST chat/dms` accepts them. A collaborator also keeps an offline copy on their device (`projectCollaborator` in `GET /me`); a guest without a Project keeps none.
 - Pickers for a collaborator, inside the Project's items, list every member of the Project's Team plus the other collaborators (decided 2026-12-12).
 - Every name of a collaborator carries the external marker.
 
@@ -75,3 +76,7 @@ A team admin adds an outsider to one Project as a **Project collaborator**. The 
 - A collaborator opens a Meet call link of a Team channel outside the Project: they are refused like a non-member.
 - Free/busy: collaborators' calendars never feed Team availability, and collaborators never see Team availability.
 - A collaborator creates an event in the Project calendar: the ORGANIZER is the collaborator (first assigner rule), and iTIP to Team members works as within a Team. They cannot invite people outside P's audience by picker. A typed address is treated as an external guest (#1915 rule).
+
+## Known gaps
+
+- **Chat history is not cut off at the grant (#2880).** A collaborator reads the whole Project channel from its first message, whatever the date they were added. This is how channel history works for every member today, so it is not specific to collaborators, but it matters more for people who were never in the earlier conversation. The same holds for a Project DM that already has messages. Accepted for the first release; the cut-off needs a decision on who gets it and what counts as the start.

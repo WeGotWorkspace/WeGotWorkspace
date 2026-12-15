@@ -1,6 +1,6 @@
 import { createContext, useContext } from "react";
 import type { WorkspaceAppId } from "@/lib/workspace-app-icons";
-import { isExternalAccount } from "@/lib/api/wgw/external-account";
+import { keepsNoOfflineCopy } from "@/lib/api/wgw/external-account";
 
 /** An app's Settings entry: whether it shows, what it opens and its label. */
 export type WorkspaceAppSettingsEntry = {
@@ -36,6 +36,7 @@ export const AppSettingsEntryContext =
 export function useAppSettingsEntry(appId: WorkspaceAppId): WorkspaceAppSettingsEntry {
   const useEntry = useContext(AppSettingsEntryContext);
   const entry = useEntry(appId);
-  // App settings are someone's own preferences: someone from outside has none (Epic #2840).
-  return isExternalAccount() ? NO_ENTRY : entry;
+  // A guest has no preferences of their own (Epic #2840). A Project collaborator has the
+  // few panels marked `forCollaborators`, and the entry above already knows which.
+  return keepsNoOfflineCopy() ? NO_ENTRY : entry;
 }
