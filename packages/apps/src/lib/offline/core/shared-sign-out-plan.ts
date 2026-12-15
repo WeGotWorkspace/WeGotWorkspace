@@ -1,31 +1,36 @@
-import { useEffect, useState } from "react";
-import { countDomainWipe, WIPEABLE_OFFLINE_DOMAINS } from "@/lib/offline/core/offline-wipe-domain";
-import { readStoragePolicyState, STORAGE_APPS } from "@/lib/offline/core/storage-policy";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  countDiscardedQueuedUploads,
+  countDiscardedUnsyncedChanges,
+} from "@/lib/offline/core/offline-wipe";
+import {
+  readStoragePolicyState,
+  STORAGE_APPS,
+  subscribeStoragePolicy,
+} from "@/lib/offline/core/storage-policy";
 import { getUnsavedInMemory } from "@/lib/offline/core/unsaved-in-memory";
 
 /**
- * What a shared-profile sign-out discards (#2642), counted before anything is deleted. The sign-out
- * screen shows one dialog with these numbers when `needsDialog` is true, and wipes without a
- * prompt otherwise. This module is only the data; chunk F renders it.
+ * What a shared-profile sign-out discards (#2642), counted before anything is deleted. The numbers
+ * are the device-wide counts the logout wipe itself matches (every account database, every listed
+ * collab room, and what apps in mode `off` hold in this tab's memory): a count built from the
+ * cached rows alone would miss a room no row names. The sign-out screen shows one dialog with
+ * these numbers when `needsDialog` is true. This module is only the data; the screen renders it.
  */
 export type SharedSignOutPlan = {
-  /** Outbox rows that wait for the server, summed over every domain. */
-  outboxRows: number;
-  /** Collab rooms whose last edit the server has not seen. */
-  pendingCollabBodies: number;
-  /** Changes an app in mode `off` holds only in this tab's memory. */
+  /** Unsent changes the wipe discards: outbox rows, collab bodies not yet sent, and `inMemory`. */
+  unsent: number;
+  /** Of `unsent`, what apps in mode `off` hold only in this tab's memory. */
   inMemory: number;
   /** Files in the Drive upload queue. */
   queuedUploads: number;
-  /** `outboxRows + pendingCollabBodies + inMemory`: unsent changes the wipe would lose. */
-  unsent: number;
-  /** True when something would be lost, or when it could not be counted. */
+  /** True when something would be lost. A failed count throws instead: the caller must ask. */
   needsDialog: boolean;
 };
 
 export type SharedSignOutPlanDeps = {
-  countDomain?: typeof countDomainWipe;
-  domains?: readonly string[];
+  countUnsynced?: () => Promise<number>;
+  countUploads?: () => Promise<number>;
   inMemoryCount?: () => number;
 };
 
@@ -37,69 +42,52 @@ function memoryUnsentTotal(): number {
 export async function computeSharedSignOutPlan(
   deps: SharedSignOutPlanDeps = {},
 ): Promise<SharedSignOutPlan> {
-  const countDomain = deps.countDomain ?? countDomainWipe;
-  const domains = deps.domains ?? WIPEABLE_OFFLINE_DOMAINS;
-  let outboxRows = 0;
-  let pendingCollabBodies = 0;
-  let queuedUploads = 0;
-  for (const domain of domains) {
-    const counts = await countDomain(domain);
-    outboxRows += counts.outboxRows;
-    pendingCollabBodies += counts.pendingCollabBodies;
-    queuedUploads += counts.queuedUploads;
-  }
+  const unsent = await (deps.countUnsynced ?? countDiscardedUnsyncedChanges)();
+  const queuedUploads = await (deps.countUploads ?? countDiscardedQueuedUploads)();
   const inMemory = (deps.inMemoryCount ?? memoryUnsentTotal)();
-  const unsent = outboxRows + pendingCollabBodies + inMemory;
-  return {
-    outboxRows,
-    pendingCollabBodies,
-    inMemory,
-    queuedUploads,
-    unsent,
-    needsDialog: unsent > 0 || queuedUploads > 0,
-  };
+  return { unsent, inMemory, queuedUploads, needsDialog: unsent > 0 || queuedUploads > 0 };
 }
 
 export type SharedSignOutPlanState =
-  | { status: "loading"; shared: boolean; plan: null }
+  | { status: "loading"; shared: true; plan: null }
   /** Own profile (or unanswered): the existing sign-out flow applies. */
   | { status: "not-shared"; shared: false; plan: null }
   | { status: "ready"; shared: true; plan: SharedSignOutPlan }
   /** The count failed: show the dialog without numbers rather than wipe unseen. */
   | { status: "error"; shared: true; plan: null };
 
+const readProfile = () => readStoragePolicyState().profile;
+
 /**
  * Plan for the sign-out screen. Only a device whose profile is `shared` plans; for `own` and for
- * a device that has not answered yet, sign-out keeps today's prompt.
+ * a device that has not answered yet, sign-out keeps today's prompt. Follows the profile while
+ * mounted. `deps` may be inline functions: they are read when the count starts.
  */
-export function useSharedSignOutPlan(
-  deps: SharedSignOutPlanDeps & { profile?: "own" | "shared" | null } = {},
-): SharedSignOutPlanState {
-  const profile = deps.profile !== undefined ? deps.profile : readStoragePolicyState().profile;
+export function useSharedSignOutPlan(deps: SharedSignOutPlanDeps = {}): SharedSignOutPlanState {
+  const profile = useSyncExternalStore(subscribeStoragePolicy, readProfile, () => null);
   const shared = profile === "shared";
-  const [state, setState] = useState<SharedSignOutPlanState>(
-    shared
-      ? { status: "loading", shared: true, plan: null }
-      : { status: "not-shared", shared: false, plan: null },
-  );
-  const { countDomain, domains, inMemoryCount } = deps;
+  const depsRef = useRef(deps);
+  depsRef.current = deps;
+  const [counted, setCounted] = useState<SharedSignOutPlanState | null>(null);
   useEffect(() => {
     if (!shared) {
-      setState({ status: "not-shared", shared: false, plan: null });
+      setCounted(null);
       return;
     }
     let cancelled = false;
-    computeSharedSignOutPlan({ countDomain, domains, inMemoryCount }).then(
+    setCounted(null);
+    computeSharedSignOutPlan(depsRef.current).then(
       (plan) => {
-        if (!cancelled) setState({ status: "ready", shared: true, plan });
+        if (!cancelled) setCounted({ status: "ready", shared: true, plan });
       },
       () => {
-        if (!cancelled) setState({ status: "error", shared: true, plan: null });
+        if (!cancelled) setCounted({ status: "error", shared: true, plan: null });
       },
     );
     return () => {
       cancelled = true;
     };
-  }, [shared, countDomain, domains, inMemoryCount]);
-  return state;
+  }, [shared]);
+  if (!shared) return { status: "not-shared", shared: false, plan: null };
+  return counted ?? { status: "loading", shared: true, plan: null };
 }

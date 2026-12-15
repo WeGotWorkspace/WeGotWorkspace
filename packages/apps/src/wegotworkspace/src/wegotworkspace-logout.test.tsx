@@ -343,20 +343,39 @@ describe("WeGotWorkspaceLogout", () => {
       ...over,
     });
 
-    it("signs out without a prompt when nothing is unsent, even while offline", async () => {
+    it("signs out without a prompt when nothing is unsent and the server is reachable", async () => {
       const completeLogout = vi.fn().mockResolvedValue("member_login");
       render(
         <WeGotWorkspaceLogout
           readProfile={() => "shared"}
           planSharedSignOut={async () => plan({})}
           countUnsyncedChanges={async () => 99}
-          isOnline={() => false}
+          isOnline={() => true}
           isGuestSession={() => false}
           completeLogout={completeLogout}
         />,
       );
       await waitFor(() => expect(completeLogout).toHaveBeenCalledOnce());
       expect(screen.queryByRole("alertdialog")).toBeNull();
+    });
+
+    it("still asks while offline, and cancel does not sign out", async () => {
+      const completeLogout = vi.fn().mockResolvedValue("member_login");
+      Object.defineProperty(window.history, "length", { configurable: true, value: 2 });
+      vi.spyOn(window.history, "back").mockImplementation(() => undefined);
+      render(
+        <WeGotWorkspaceLogout
+          readProfile={() => "shared"}
+          planSharedSignOut={async () => plan({})}
+          isOnline={() => false}
+          isGuestSession={() => false}
+          completeLogout={completeLogout}
+        />,
+      );
+      expect(await screen.findByRole("alertdialog")).toBeTruthy();
+      expect(screen.getByText(/the server cannot end your session/)).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+      expect(completeLogout).not.toHaveBeenCalled();
     });
 
     it("shows one dialog with the counts when something is unsent or queued", async () => {
