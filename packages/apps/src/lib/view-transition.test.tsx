@@ -81,7 +81,6 @@ describe("runViewTransition", () => {
 
   it("awaits a promise returned from the update before finishing", async () => {
     stubReducedMotion(false);
-    let released = false;
     let release!: () => void;
     const pending = new Promise<void>((resolve) => {
       release = resolve;
@@ -96,8 +95,6 @@ describe("runViewTransition", () => {
     });
 
     runViewTransition(() => pending);
-    expect(released).toBe(false);
-    released = true;
     release();
     await pending;
     expect(startViewTransition).toHaveBeenCalledOnce();
