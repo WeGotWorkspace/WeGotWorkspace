@@ -53,7 +53,12 @@ export type FramesDecodeFromWorker =
   | { t: "track"; id: number; track: MediaStreamTrack }
   | { t: "frame"; id: number; frame: VideoFrame }
   | { t: "error"; id: number; why: FramesDecoderFailure | "render" }
-  | { t: "sync-report"; id: number; report: FramesSyncReport };
+  | { t: "sync-report"; id: number; report: FramesSyncReport }
+  /**
+   * A closed stream's writable is closed: nothing more reaches the page's
+   * generator, so the page may stop it (#2822).
+   */
+  | { t: "closed"; id: number };
 
 /** The worker's clock and timer; a test passes fakes. */
 export type FramesWorkerClock = {
@@ -152,7 +157,6 @@ export class FramesDecodeWorkerCore {
     output: FramesDecodeOutput,
     writable?: WritableStream<VideoFrame>,
   ): void {
-    this.close(id);
     let writer: FramesGeneratorWriter | null = null;
     if (output === "writable") {
       if (!writable) {
@@ -227,13 +231,17 @@ export class FramesDecodeWorkerCore {
     );
   }
 
+  /** Close stream `id`, then tell the page its writable is closed. */
   private close(id: number): void {
     const stream = this.streams.get(id);
-    if (!stream) return;
     this.streams.delete(id);
-    if (stream.timer !== null) this.clock.clearTimeout(stream.timer);
-    stream.decoder.close();
-    stream.sync.close();
-    stream.writer?.close();
+    if (stream) {
+      if (stream.timer !== null) this.clock.clearTimeout(stream.timer);
+      stream.decoder.close();
+      stream.sync.close();
+    }
+    void Promise.resolve(stream?.writer?.close()).then(() =>
+      this.deps.post({ t: "closed", id }, []),
+    );
   }
 }

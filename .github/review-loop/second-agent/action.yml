@@ -51,7 +51,10 @@ runs:
         echo "$SHA256  $RUNNER_TEMP/cursor-agent.tgz" | sha256sum -c -
         tar --strip-components=1 -xzf "$RUNNER_TEMP/cursor-agent.tgz" -C "$dir"
         echo "$dir" >> "$GITHUB_PATH"
-        npm install --silent --no-save --prefix "$RUNNER_TEMP/ajv" ajv@8.17.1
+        # ajv has no install script. --before pins its dependency ranges to
+        # what the registry served on that date.
+        npm install --silent --no-save --ignore-scripts --before=2026-12-09T00:00:00Z \
+          --prefix "$RUNNER_TEMP/ajv" ajv@8.17.1
 
     - name: Run Cursor CLI
       id: run

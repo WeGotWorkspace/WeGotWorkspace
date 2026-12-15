@@ -2,6 +2,7 @@
 // sent with or without a caption, seen by a second reader (also after a
 // reload), carried through the offline outbox, and refused to anyone who
 // cannot read the channel.
+import { randomInt } from "node:crypto";
 import { expect, test } from "./helpers/live-test";
 import {
   api,
@@ -21,7 +22,7 @@ const PNG = Buffer.from(
 );
 
 function run(): string {
-  return `ci${Date.now().toString(36)}${Math.floor(Math.random() * 1e4)}`;
+  return `ci${Date.now().toString(36)}${randomInt(1e4)}`;
 }
 
 async function ok(res: { status: number; json: unknown }, what: string): Promise<unknown> {

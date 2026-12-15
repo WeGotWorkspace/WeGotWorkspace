@@ -24,6 +24,7 @@ import {
   type MeetChatApiSource,
 } from "@/meet-core/src/meet-chat-api-source";
 import { useMeetChatHistoryCatchUp } from "@/meet-core/src/use-meet-chat-history-catch-up";
+import { useMeetChatInitialInbound } from "@/meet-core/src/use-meet-chat-initial-inbound";
 import { useMeetChatLiveInbound } from "@/meet-core/src/use-meet-chat-live-inbound";
 
 export function useMeetChatAPI(source?: MeetChatApiSource) {
@@ -65,6 +66,10 @@ export function useMeetChatAPI(source?: MeetChatApiSource) {
   );
 
   const [listRefreshing, setListRefreshing] = useState(false);
+
+  // The channel on screen: history pulls take it first (#2827).
+  const openedChannelRef = useRef<string | null>(null);
+  const openedChannel = useCallback(() => openedChannelRef.current, []);
 
   const patchFromCache = useCallback(async () => {
     if (!offlineUsername) return;
@@ -115,13 +120,17 @@ export function useMeetChatAPI(source?: MeetChatApiSource) {
       // Show the channels as soon as they are known; history follows per channel.
       const { changed } = await syncMeetChatInboundFromRest(offlineUsername, {
         onChannels: patchFromCache,
+        opened: openedChannel,
+        onChannel: async (_channelId, channelChanged) => {
+          if (channelChanged) await patchFromCache();
+        },
       });
       if (changed) notifyMeetChatCacheChanged(offlineUsername);
     } finally {
       // A failed pull still applied the channels before it: show them.
       await patchFromCache();
     }
-  }, [offlineUsername, patchFromCache]);
+  }, [offlineUsername, openedChannel, patchFromCache]);
 
   // Another tab wrote, flushed or pulled into the shared chat cache.
   useEffect(() => {
@@ -144,6 +153,14 @@ export function useMeetChatAPI(source?: MeetChatApiSource) {
   const { start: startHistoryCatchUp, nudge: nudgeHistoryCatchUp } = useMeetChatHistoryCatchUp(
     offlineUsername,
     patchFromCache,
+    openedChannel,
+  );
+  const channelOpened = useCallback(
+    (channelId: string) => {
+      openedChannelRef.current = channelId;
+      nudgeHistoryCatchUp();
+    },
+    [nudgeHistoryCatchUp],
   );
 
   const reconnectSyncing = useOfflineReconnectFlush({
@@ -161,39 +178,13 @@ export function useMeetChatAPI(source?: MeetChatApiSource) {
     },
   });
 
-  const applyInboundRefreshRef = useRef(applyInboundRefresh);
-  applyInboundRefreshRef.current = applyInboundRefresh;
-  const startHistoryCatchUpRef = useRef(startHistoryCatchUp);
-  startHistoryCatchUpRef.current = startHistoryCatchUp;
-  const didInitialInboundRef = useRef(false);
-  useEffect(() => {
-    didInitialInboundRef.current = false;
-  }, [offlineUsername]);
-
-  // Inbound catch-up after first paint: cache (channels + directory) already
-  // mounted the workspace. Flush + REST history must not block the DM rail.
-  useEffect(() => {
-    if (!offlineUsername || !online || phase !== "ready") return;
-    if (typeof window === "undefined") return;
-    if (!wgwLiveApiEnabled()) return;
-    if (didInitialInboundRef.current) return;
-    didInitialInboundRef.current = true;
-    let cancelled = false;
-    const username = offlineUsername;
-    void getMeetChatSyncRunner(username)
-      .flush()
-      .then(() => {
-        if (cancelled) return;
-        return applyInboundRefreshRef.current();
-      })
-      .catch(() => undefined)
-      .finally(() => {
-        if (!cancelled) startHistoryCatchUpRef.current();
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [offlineUsername, online, phase]);
+  useMeetChatInitialInbound({
+    username: offlineUsername,
+    online,
+    ready: phase === "ready",
+    applyInboundRefresh,
+    startHistoryCatchUp,
+  });
 
   useMeetChatLiveInbound({
     username: offlineUsername,
@@ -215,7 +206,7 @@ export function useMeetChatAPI(source?: MeetChatApiSource) {
     data: data?.data ?? placeholderData,
     operations,
     patchFromCache,
-    /** The person opened a channel: pull any history this device still lacks now. */
-    nudgeHistoryCatchUp,
+    /** The person opened a channel: its history first, then any other this device still lacks. */
+    channelOpened,
   };
 }

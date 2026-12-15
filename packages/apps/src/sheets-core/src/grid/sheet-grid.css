@@ -427,7 +427,9 @@
 
 .sx-overlay--frozen-cols {
   position: sticky;
-  overflow: hidden;
+  /* Clip sideways only: a co-editor's name tag may hang above or below the strip. */
+  overflow-x: clip;
+  overflow-y: visible;
 }
 
 .sx-cell {
@@ -586,6 +588,13 @@
   padding: 0 4px;
   border-radius: 3px 3px 0 0;
   white-space: nowrap;
+}
+
+/* No room above the cell (it sits under the sticky column heads): hang the tag below it. */
+.sx-o-peer-label--below {
+  top: auto;
+  bottom: -16px;
+  border-radius: 0 0 3px 3px;
 }
 
 .sx-o-drop {

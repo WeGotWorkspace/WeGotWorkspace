@@ -144,3 +144,92 @@ test.describe("Sheets: three peers edit one spreadsheet", () => {
     }
   });
 });
+
+test.describe("Sheets: a co-editor's name tag stays readable", () => {
+  test("the tag clears the column heads, the frozen rows and the scroll position", async ({
+    browser,
+  }) => {
+    const apiPath = `${TEAM_ROOT}/e2e-sheets-peer-label-${Date.now()}.ycsv`;
+    const rows = Array.from({ length: 60 }, (_, i) => [`rij${i + 1}`, String(i + 1)]);
+    const plain = ycsv("blad", COLUMNS, rows);
+    const frozen = (columns: number) =>
+      plain.replace(
+        "    header: true\n",
+        `    header: true\n    freeze:\n      rows: 2\n      columns: ${columns}\n`,
+      );
+    const paths = [apiPath];
+    await putSheet(OWNER, apiPath, plain);
+    const owner = await openUser(browser, OWNER);
+    const teammate = await openUser(browser, TEAMMATE);
+    try {
+      let a = await owner.newPage();
+      let b = await teammate.newPage();
+      await openSheet(a, apiPath);
+      await openSheet(b, apiPath);
+
+      const box = async (page: Page, cell: string) => {
+        const [row, col] = cell.split("-");
+        const cursor = page.locator(`[data-testid="peer-cursor"][data-cell="${row}-${col}"]`);
+        await expect(cursor).toBeVisible({ timeout: SEEN_MS });
+        const label = cursor.locator(".sx-o-peer-label");
+        await expect(label).not.toHaveText("");
+        const [c, l] = [await cursor.boundingBox(), await label.boundingBox()];
+        const head = await page.getByTestId("colhead-0").boundingBox();
+        if (!c || !l || !head) throw new Error("missing box");
+        return { c, l, head };
+      };
+      const below = (m: Awaited<ReturnType<typeof box>>) => {
+        expect(m.l.y).toBeGreaterThanOrEqual(m.c.y + m.c.height - 1);
+        expect(m.l.y).toBeGreaterThanOrEqual(m.head.y + m.head.height - 1);
+      };
+
+      // Row 1 sits against the column heads: the tag hangs below the cell.
+      await goTo(a, "naam1");
+      below(await box(b, "0-0"));
+
+      // A cell several rows down: the tag sits above it, under the heads.
+      await goTo(a, "naam5");
+      const mid = await box(b, "4-0");
+      expect(mid.l.y + mid.l.height).toBeLessThanOrEqual(mid.c.y + 1);
+      expect(mid.l.y).toBeGreaterThanOrEqual(mid.head.y + mid.head.height - 1);
+
+      // Scrolled until that cell sits against the heads, stopping between scroll steps.
+      const before = await box(b, "4-0");
+      const delta = before.c.y - (before.head.y + before.head.height) - 5;
+      await b.locator(".sx-scroller").evaluate((el, d) => {
+        el.scrollTop += d;
+      }, delta);
+      await expect
+        .poll(async () => {
+          const m = await box(b, "4-0");
+          return m.l.y >= m.c.y + m.c.height - 1 && m.l.y >= m.head.y + m.head.height - 1;
+        })
+        .toBe(true);
+
+      // One frozen row: the first cell under it gets the tag below, clear of the frozen strip.
+      for (const columns of [0, 1]) {
+        // Everyone leaves first: a file written under an open session would lose to it.
+        await Promise.all([a.close(), b.close()]);
+        // A new file: the server keeps the open document of the first one.
+        const frozenPath = apiPath.replace(".ycsv", `-freeze${columns}.ycsv`);
+        paths.push(frozenPath);
+        await putSheet(OWNER, frozenPath, frozen(columns));
+        a = await owner.newPage();
+        b = await teammate.newPage();
+        await openSheet(a, frozenPath);
+        await openSheet(b, frozenPath);
+        await goTo(a, "naam2");
+        const under = await box(b, "1-0");
+        below(under);
+        // With a frozen column too: the corner cell's tag is not clipped.
+        if (columns) {
+          await goTo(a, "naam1");
+          below(await box(b, "0-0"));
+        }
+      }
+    } finally {
+      await Promise.all(paths.map((path) => removeSheet(OWNER, path)));
+      await Promise.all([owner.close(), teammate.close()]);
+    }
+  });
+});

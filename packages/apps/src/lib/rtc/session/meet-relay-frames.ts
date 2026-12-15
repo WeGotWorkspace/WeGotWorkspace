@@ -1,6 +1,7 @@
 import { FRAMES_TUNING } from "@/lib/rtc/frames/frames-tuning";
 import { isFramesCodecId, type FramesCodecId } from "@/lib/rtc/frames/frames-wire";
 import { parseMeetDcViewBody, type MeetDcView } from "@/lib/rtc/session/meet-data-channel";
+import { isRelayPriority, type RelayPriority } from "@/lib/rtc/session/relay-priority";
 
 /**
  * Relay tree frames on the Meet data channel (#2562, spec
@@ -21,6 +22,7 @@ export const MEET_RELAY_FRAME_LIMITS = {
   "relay-ok": 128,
   "relay-direct": 128,
   "relay-health": 96,
+  "relay-prio": 64,
 } as const;
 
 export type MeetRelayFrameType = keyof typeof MEET_RELAY_FRAME_LIMITS;
@@ -44,7 +46,13 @@ export type MeetRelayFrame =
   | { t: "relay-ok"; relay: string }
   /** A child went back to direct video from `sender` (the tree's camera owner). */
   | { t: "relay-direct"; why: MeetRelayDirectWhy; sender: string }
-  | { t: "relay-health"; lim: MeetRelayLimitation; enc: number };
+  | { t: "relay-health"; lim: MeetRelayLimitation; enc: number }
+  /**
+   * A sender's priority for relay capacity (#2816), to every remote. A relay
+   * that serves a lower one gives way to it. Older relays ignore the type; a
+   * sender that never sent one counts as 0.
+   */
+  | { t: "relay-prio"; p: RelayPriority };
 
 /** Highest `enc` a health report may carry: one slot per link, with room to spare. */
 const MEET_RELAY_HEALTH_ENC_MAX = 64;
@@ -146,6 +154,8 @@ function parseBody(
       if (typeof record.lim !== "string" || !LIMITATIONS.has(record.lim)) return null;
       if (!isInteger(record.enc, 0, MEET_RELAY_HEALTH_ENC_MAX)) return null;
       return { t: "relay-health", lim: record.lim as MeetRelayLimitation, enc: record.enc };
+    case "relay-prio":
+      return isRelayPriority(record.p) ? { t: "relay-prio", p: record.p } : null;
     default:
       return null;
   }
