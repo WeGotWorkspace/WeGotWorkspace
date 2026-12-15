@@ -39,6 +39,12 @@ final class JmapCapabilities
     public const FILENODE_VERSION_CHECK = 'https://wegotworkspace.org/jmap/filenode-version-check';
 
     /**
+     * WGW extension to draft-ietf-jmap-filenode-14: `modified` on a
+     * FileNode/set create or update becomes the file's modification time.
+     */
+    public const FILENODE_CLIENT_MODIFIED = 'https://wegotworkspace.org/jmap/filenode-client-modified';
+
+    /**
      * WGW extension to draft-ietf-jmap-filenode-14 (#2063): the FileNode
      * property `shareFlags` { hasShares, hasPublicShare, hasTeamShare } with
      * the caller's own shares on the node.
