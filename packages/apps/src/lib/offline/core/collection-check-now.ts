@@ -64,7 +64,7 @@ async function cachedShareWith(
 ): Promise<CollectionShareWith | null> {
   const username = offlineUsername(domain);
   if (!username || !collectionId) return null;
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), domain);
   const table = {
     notes: notesNotebooksTable,
     tasks: tasksListsTable,
@@ -80,7 +80,7 @@ async function cachedItemCollectionId(
 ): Promise<string | null> {
   const username = offlineUsername(domain);
   if (!username || !itemId) return null;
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), domain);
   switch (domain) {
     case "notes":
       return (await notesNotesTable(db).get(itemId))?.notebookId ?? null;

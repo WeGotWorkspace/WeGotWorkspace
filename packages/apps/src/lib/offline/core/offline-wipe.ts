@@ -1,7 +1,8 @@
 import { forgetAccountOrigin, isExternalAccount } from "@/lib/api/wgw/external-account";
 import { appendLogoutStepFailure, appendSessionCleared } from "@/lib/api/wgw/session-debug";
 import { readBrowserOnline } from "@/lib/offline/core/browser-online";
-import { LEGACY_DEVICE_SETTINGS_KEY } from "@/lib/offline/core/storage-policy";
+import { LEGACY_DEVICE_SETTINGS_KEY, STORAGE_APPS } from "@/lib/offline/core/storage-policy";
+import { getUnsavedInMemory } from "@/lib/offline/core/unsaved-in-memory";
 import { isCrossTabLockTimeout, withCrossTabLock } from "@/lib/offline/core/cross-tab-lock";
 import { forgetPushScopes } from "@/lib/notifications/push-scope";
 import { PUSH_SUBSCRIBE_LOCK } from "@/lib/api/wgw/push-subscribe-lock";
@@ -143,7 +144,8 @@ async function deleteDatabases(
 /**
  * Unsynced work the next logout wipe discards, on every account database on
  * this device. The wipe deletes all of them, so the number is device-wide:
- * outbox rows plus collab rooms that still hold an unsaved body.
+ * outbox rows plus collab rooms that still hold an unsaved body, and what an app in mode
+ * `off` holds only in this tab's memory.
  */
 export async function countDiscardedUnsyncedChanges(): Promise<number> {
   const targets = await collectWipeTargets();
@@ -152,6 +154,7 @@ export async function countDiscardedUnsyncedChanges(): Promise<number> {
     total += await countObjectStore(name, OUTBOX_STORE);
   }
   total += await countPendingCollabRooms(collabNamesToCount(targets));
+  for (const app of STORAGE_APPS) total += getUnsavedInMemory(app).count;
   return total;
 }
 

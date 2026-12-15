@@ -34,14 +34,14 @@ export async function writeDriveBootstrapToCache(
   username: string,
   bootstrap: DriveAppBootstrap,
 ): Promise<void> {
-  await writeMeta(username, DRIVE_BOOTSTRAP_META_KEY, JSON.stringify(bootstrap));
+  await writeMeta(username, DRIVE_BOOTSTRAP_META_KEY, JSON.stringify(bootstrap), "drive");
   rememberOfflineUsername(DRIVE_DOMAIN, username);
 }
 
 export async function readDriveBootstrapFromCache(
   username: string,
 ): Promise<DriveAppBootstrap | null> {
-  const raw = await readMeta(username, DRIVE_BOOTSTRAP_META_KEY);
+  const raw = await readMeta(username, DRIVE_BOOTSTRAP_META_KEY, "drive");
   if (!raw) return null;
   try {
     return JSON.parse(raw) as DriveAppBootstrap;
@@ -84,7 +84,7 @@ export async function addCreatedDriveEntry(
   name: string,
   type: "dir" | "file",
 ): Promise<void> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "drive");
   const table = driveEntriesTable(db);
   const parentId = normalizeDriveEntryPath(parentApiPath);
   const id = parentId ? `${parentId}/${name}` : name;
@@ -121,7 +121,7 @@ export async function readDriveChildNames(
   username: string,
   parentPath: string,
 ): Promise<Set<string>> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "drive");
   const rows = await driveEntriesTable(db)
     .where("parentPath")
     .equals(normalizeDriveEntryPath(parentPath))
@@ -141,7 +141,7 @@ export async function upsertDriveEntry(
   entry: WgwDriveDirectoryEntry,
   area?: DriveEntryArea,
 ): Promise<void> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "drive");
   const table = driveEntriesTable(db);
   const row = driveEntryRowFromEntry(entry, area);
   if (!row.area) {
@@ -188,7 +188,7 @@ export async function upsertDriveEntriesInBulk(
   options?: { skipOtherNodes?: boolean },
 ): Promise<void> {
   if (items.length === 0) return;
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "drive");
   const table = driveEntriesTable(db);
   const uploads = driveUploadItemsTable(db);
   await db.transaction("rw", table, uploads, async () => {
@@ -220,7 +220,7 @@ export async function readCachedDriveNodeId(
   username: string,
   apiPath: string,
 ): Promise<string | undefined> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "drive");
   const row = await driveEntriesTable(db).get(normalizeDriveEntryPath(apiPath));
   const nodeId = row?.nodeId?.trim();
   return nodeId || undefined;
@@ -237,7 +237,7 @@ export async function readCachedDrivePathForNodeId(
 ): Promise<string | undefined> {
   const id = nodeId.trim();
   if (!id) return undefined;
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "drive");
   const rows = await driveEntriesTable(db).where("nodeId").equals(id).toArray();
   const files = rows.filter((row) => row.type === "file");
   if (files.length !== 1) return undefined;
@@ -257,7 +257,7 @@ export async function readDirectoryEntriesFromCache(
   username: string,
   parentPath: string,
 ): Promise<WgwDriveDirectoryEntry[]> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "drive");
   const normalizedParent = normalizeDriveEntryPath(parentPath);
   const rows = await driveEntriesTable(db).where("parentPath").equals(normalizedParent).toArray();
   // The tree also holds `.Trash`; a folder view never lists a dot name.
@@ -268,13 +268,13 @@ export async function readDriveEntryFromCache(
   username: string,
   apiPath: string,
 ): Promise<WgwDriveDirectoryEntry | null> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "drive");
   const row = await driveEntriesTable(db).get(normalizeDriveEntryPath(apiPath));
   return row ? parseEntryRow(row) : null;
 }
 
 export async function removeDriveEntry(username: string, apiPath: string): Promise<void> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "drive");
   await driveEntriesTable(db).delete(normalizeDriveEntryPath(apiPath));
 }
 
@@ -282,7 +282,7 @@ export async function removeDriveEntriesUnderPrefix(
   username: string,
   prefix: string,
 ): Promise<void> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "drive");
   const normalizedPrefix = normalizeDriveEntryPath(prefix);
   const rows = await driveEntriesTable(db).toArray();
   const toDelete = rows.filter(
@@ -301,7 +301,7 @@ export async function migrateDriveEntryPath(
   oldPath: string,
   newPath: string,
 ): Promise<void> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "drive");
   const table = driveEntriesTable(db);
   const oldId = normalizeDriveEntryPath(oldPath);
   const newId = normalizeDriveEntryPath(newPath);
@@ -374,7 +374,7 @@ export async function searchDriveEntriesFromCache(
   query: string,
   limit = 100,
 ): Promise<WgwDriveDirectoryEntry[]> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "drive");
   const needle = query.trim().toLowerCase();
   if (!needle) return [];
   const rows = await driveEntriesTable(db).toArray();
@@ -415,7 +415,7 @@ export function buildOfflineDriveUIData(
 }
 
 export async function listAllCachedDriveEntryPaths(username: string): Promise<string[]> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "drive");
   const rows = await driveEntriesTable(db).toArray();
   // Upload placeholders have no server content to sync yet; Trash bodies are not synced.
   return rows
@@ -437,7 +437,7 @@ export async function listAllCachedDriveFiles(
   username: string,
   input: { offset: number; limit: number },
 ): Promise<{ entries: WgwDriveDirectoryEntry[]; nextOffset: number; hasMore: boolean }> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "drive");
   const rows = await driveEntriesTable(db).toArray();
   const files = rows
     .filter((row) => row.type === "file" && !row.uploadId)

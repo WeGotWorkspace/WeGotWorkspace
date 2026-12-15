@@ -77,14 +77,14 @@ export async function readDriveQuotas(
       );
       if (quotas === null) return null;
       const stored = { quotas, measuredAt: Date.now() };
-      await writeMeta(username, QUOTAS_META_KEY, JSON.stringify(stored));
+      await writeMeta(username, QUOTAS_META_KEY, JSON.stringify(stored), "drive");
       return { ...stored, fresh: true };
     } catch (error) {
       console.warn("[drive-upload] Quota/get failed", error);
     }
   }
   if (options.requireFresh) return null;
-  const stored = parseStored(await readMeta(username, QUOTAS_META_KEY));
+  const stored = parseStored(await readMeta(username, QUOTAS_META_KEY, "drive"));
   return stored ? { ...stored, fresh: false } : null;
 }
 

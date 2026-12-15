@@ -79,7 +79,7 @@ async function moveIntoQueue(
   targetFolder: DriveUploadTargetFolder,
   legacy: readonly LegacyRow[],
 ): Promise<number> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "drive");
   const batches = driveUploadBatchesTable(db);
   const items = driveUploadItemsTable(db);
   const blobs = driveUploadBlobsTable(db);

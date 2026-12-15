@@ -42,7 +42,7 @@ import {
 export const DRIVE_UPLOAD_MAX_TRANSIENT_FAILURES = 5;
 
 function accountDb(username: string) {
-  return offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  return offlineDbForAccount(offlineAccountKeyFromUsername(username), "drive");
 }
 
 function tables(username: string) {

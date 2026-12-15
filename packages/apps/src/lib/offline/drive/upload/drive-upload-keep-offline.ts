@@ -55,7 +55,7 @@ export async function describeDriveUploadBatchKeepOffline(
   username: string,
   batchId: string,
 ): Promise<DriveUploadKeepOfflineQuestion | null> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "drive");
   const items = await driveUploadItemsTable(db)
     .where("batchId")
     .equals(batchId)
