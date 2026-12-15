@@ -1,5 +1,11 @@
-import { fetchFileVersionContent, fetchFileVersions } from "@/lib/api/wgw/file-versions";
-import type { FileVersionList } from "@/lib/versions/types";
+import {
+  createNamedFileVersion,
+  fetchFileVersionContent,
+  fetchFileVersions,
+  renameFileVersion,
+  restoreFileVersionOnServer,
+} from "@/lib/api/wgw/file-versions";
+import type { FileVersion, FileVersionList, FileVersionRestoreResult } from "@/lib/versions/types";
 
 /**
  * Where the history data hook reads versions from. The live source calls the
@@ -9,9 +15,18 @@ import type { FileVersionList } from "@/lib/versions/types";
 export type FileVersionsSource = {
   list: (nodeId: string, before: string | null, signal?: AbortSignal) => Promise<FileVersionList>;
   content: (versionId: string, signal?: AbortSignal) => Promise<string>;
+  /** Seals the head under a name. */
+  name: (nodeId: string, name: string) => Promise<FileVersion>;
+  /** Renames a version; null clears the name. */
+  rename: (versionId: string, name: string | null) => Promise<FileVersion>;
+  /** The server restore, when no editor is open. */
+  restore: (versionId: string) => Promise<FileVersionRestoreResult>;
 };
 
 export const liveFileVersionsSource: FileVersionsSource = {
   list: (nodeId, before, signal) => fetchFileVersions(nodeId, { before, signal }),
   content: (versionId, signal) => fetchFileVersionContent(versionId, signal),
+  name: createNamedFileVersion,
+  rename: renameFileVersion,
+  restore: restoreFileVersionOnServer,
 };

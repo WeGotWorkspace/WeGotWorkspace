@@ -97,6 +97,20 @@ export function formatListTimestamp(ms: number): string {
   return listDayFormat(d.getFullYear() !== now.getFullYear()).format(d);
 }
 
+/** The clock time of a list row ("14:20"), in the viewer's locale. */
+export function formatListTime(ms: number): string {
+  return listTimeFormat().format(new Date(ms));
+}
+
+/** The day of a list group: "Today", "Yesterday", day+month this year, else with the year. */
+export function formatListDay(ms: number, now: Date = new Date()): string {
+  const d = new Date(ms);
+  if (isSameDay(d, now)) return capitalise(relativeFormat().format(0, "day"));
+  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+  if (isSameDay(d, yesterday)) return yesterdayLabel();
+  return listDayFormat(d.getFullYear() !== now.getFullYear()).format(d);
+}
+
 /**
  * {@link formatListTimestamp} for a date string. Returns the raw string when it is
  * not a parseable timestamp.
