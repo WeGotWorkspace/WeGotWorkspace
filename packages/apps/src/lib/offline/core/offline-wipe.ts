@@ -2,6 +2,7 @@ import { forgetAccountOrigin, isExternalAccount } from "@/lib/api/wgw/external-a
 import { appendLogoutStepFailure, appendSessionCleared } from "@/lib/api/wgw/session-debug";
 import { readBrowserOnline } from "@/lib/offline/core/browser-online";
 import { LEGACY_DEVICE_SETTINGS_KEY, appForOfflineDomain } from "@/lib/offline/core/storage-policy";
+import { inboundLockName, outboxLockName } from "@/lib/offline/core/connectivity-sync-runner";
 import { isCrossTabLockTimeout, withCrossTabLock } from "@/lib/offline/core/cross-tab-lock";
 import { forgetPushScopes } from "@/lib/notifications/push-scope";
 import { PUSH_SUBSCRIBE_LOCK } from "@/lib/api/wgw/push-subscribe-lock";
@@ -28,6 +29,8 @@ const UPLOAD_ITEMS_STORE = "drive_upload_items";
  */
 const COLLAB_CUSTOM_STORE = "custom";
 const INDEXED_DB_STEP_TIMEOUT_MS = 2_000;
+/** How long a domain wipe waits for the syncs of one account before it gives up. */
+const WIPE_LOCK_WAIT_MS = 30_000;
 /**
  * A subscribe run sees the logged-out marker and stops at its next await, so
  * the lock is usually free at once. A run stuck in a hung subscribe() keeps it
@@ -605,71 +608,116 @@ const DOMAIN_SCHEMA_IMPORTS: Record<WipeableOfflineDomain, () => Promise<unknown
 };
 
 function assertWipeableDomain(domain: string): asserts domain is WipeableOfflineDomain {
-  if (
-    !(WIPEABLE_OFFLINE_DOMAINS as readonly string[]).includes(domain) ||
-    appForOfflineDomain(domain) === null
-  ) {
+  if (!(WIPEABLE_OFFLINE_DOMAINS as readonly string[]).includes(domain)) {
     throw new Error(`Unknown offline domain: ${domain}`);
   }
 }
 
-/** The app whose storage mode governs this domain's wipe. */
-export function appForWipeableDomain(domain: WipeableOfflineDomain) {
-  return appForOfflineDomain(domain);
-}
-
 /**
- * The `meta` rows a domain owns: its `<domain>:` and `<domain>.` keys, its parked writes,
- * and the one Drive flag that has no prefix. Sync tokens live here, so they go with the
- * tables: a token that outlived its rows would make the next sync skip them.
+ * The `meta` rows a domain owns: its `<domain>:` and `<domain>.` keys, its parked writes
+ * (claimed ones too: `restoreAbandonedClaims` would copy them back), and the one Drive flag
+ * that has no prefix. Sync tokens live here, so they go with the tables: a token that
+ * outlived its rows would make the next sync skip them.
  */
 function domainOwnsMetaKey(domain: string, key: string): boolean {
   return (
     key.startsWith(`${domain}:`) ||
     key.startsWith(`${domain}.`) ||
     key === `parked-writes:${domain}` ||
+    key === `parked-writes-claims:${domain}` ||
     (domain === "drive" && key === "drive_entry_tags_backfilled")
   );
 }
 
+type DomainAccountTarget = { accountName: string; collabNames: string[] };
+
 type DomainTargets = {
-  accountNames: string[];
-  collabNames: string[];
+  accounts: DomainAccountTarget[];
   listedNames: string[] | null;
 };
 
 /**
- * Collab rooms that belong to one domain, from the rows its tables hold now.
- * Notes own their note rooms. Docs own their pinned documents' rooms. Drive owns the
- * rooms of its other files; a document Docs tracks stays with Docs.
+ * Every domain schema must be registered before an account database is opened: a database
+ * another domain already upgraded is newer than the wiped domain's schema alone, and
+ * `indexedDB.open` at the lower version fails with `VersionError`.
  */
-async function collectDomainTargets(domain: WipeableOfflineDomain): Promise<DomainTargets> {
-  await DOMAIN_SCHEMA_IMPORTS[domain]();
-  const listed = await listIndexedDatabaseNames();
-  const accountNames = await accountNamesFromListing(listed);
-  const collabNames = new Set<string>();
-  for (const name of accountNames) {
-    try {
-      if (domain === "notes") {
-        for (const key of await readObjectStoreKeys(name, NOTES_STORE))
-          addCollabNames(collabNames, key);
-      } else if (domain === "docs") {
-        for (const key of await readObjectStoreKeys(name, DOCS_STORE))
-          addCollabNames(collabNames, key);
-        for (const id of await readNodeIds(name, DOCS_STORE)) {
-          collabNames.add(`${id}${DOCS_IDENTITY_DB_SUFFIX}`);
-        }
-      } else if (domain === "drive") {
-        const docsIds = new Set(await readNodeIds(name, DOCS_STORE));
-        for (const id of await readNodeIds(name, DRIVE_ENTRIES_STORE)) {
-          if (!docsIds.has(id)) collabNames.add(`${id}${DOCS_IDENTITY_DB_SUFFIX}`);
+async function registerAllDomainSchemas(): Promise<void> {
+  for (const load of Object.values(DOMAIN_SCHEMA_IMPORTS)) await load();
+}
+
+type EntryIdentity = { id: string; nodeId: string | null };
+
+function readEntryIdentities(databaseName: string, storeName: string): Promise<EntryIdentity[]> {
+  const missing: EntryIdentity[] = [];
+  return openStore(databaseName, storeName, missing, (store, done, fail) => {
+    const request = store.getAll();
+    request.onerror = () => fail(request.error ?? new Error(`read ${storeName} failed`));
+    request.onsuccess = () => {
+      const rows = Array.isArray(request.result) ? request.result : [];
+      done(
+        rows.flatMap((row) => {
+          if (!row || typeof row !== "object" || typeof row.id !== "string") return [];
+          const nodeId = typeof row.nodeId === "string" ? row.nodeId.trim() : "";
+          return [{ id: row.id, nodeId: nodeId || null }];
+        }),
+      );
+    };
+  });
+}
+
+/**
+ * Collab rooms that belong to one domain in one account, from the rows its tables hold now.
+ * Notes own their note rooms. Docs own the rooms of their pinned documents, found by path
+ * or by FileNode id (`docs_availability.nodeId` can be missing while the Drive row has it).
+ * Drive owns the rooms of its other files. A failed read throws: a wipe that missed a room
+ * would leave an unsaved body behind.
+ */
+async function accountRoomNames(
+  domain: WipeableOfflineDomain,
+  accountName: string,
+): Promise<string[]> {
+  const rooms = new Set<string>();
+  if (domain === "notes") {
+    for (const key of await readObjectStoreKeys(accountName, NOTES_STORE)) {
+      addCollabNames(rooms, key);
+    }
+  } else if (domain === "docs" || domain === "drive") {
+    const docsPaths = new Set(await readObjectStoreKeys(accountName, DOCS_STORE));
+    const docsIds = new Set(await readNodeIds(accountName, DOCS_STORE));
+    const entries = await readEntryIdentities(accountName, DRIVE_ENTRIES_STORE);
+    if (domain === "docs") {
+      for (const key of docsPaths) addCollabNames(rooms, key);
+      for (const id of docsIds) rooms.add(`${id}${DOCS_IDENTITY_DB_SUFFIX}`);
+      for (const entry of entries) {
+        if (docsPaths.has(entry.id) && entry.nodeId) {
+          rooms.add(`${entry.nodeId}${DOCS_IDENTITY_DB_SUFFIX}`);
         }
       }
-    } catch (error) {
-      appendLogoutStepFailure("collab-rooms", error);
+    } else {
+      for (const entry of entries) {
+        if (docsPaths.has(entry.id) || (entry.nodeId && docsIds.has(entry.nodeId))) continue;
+        addCollabNames(rooms, entry.id);
+        if (entry.nodeId) rooms.add(`${entry.nodeId}${DOCS_IDENTITY_DB_SUFFIX}`);
+      }
     }
   }
-  return { accountNames, collabNames: [...collabNames], listedNames: listed };
+  return [...rooms];
+}
+
+async function collectDomainTargets(domain: WipeableOfflineDomain): Promise<DomainTargets> {
+  await registerAllDomainSchemas();
+  const listed = await listIndexedDatabaseNames();
+  const present = listed ? new Set(listed) : null;
+  const accounts: DomainAccountTarget[] = [];
+  for (const accountName of await accountNamesFromListing(listed)) {
+    const rooms = await accountRoomNames(domain, accountName);
+    // Names no database has would only cost a delete each.
+    accounts.push({
+      accountName,
+      collabNames: present ? rooms.filter((room) => present.has(room)) : rooms,
+    });
+  }
+  return { accounts, listedNames: listed };
 }
 
 /**
@@ -682,11 +730,14 @@ export async function countDomainWipe(domain: string): Promise<DomainWipeCounts>
   const targets = await collectDomainTargets(domain);
   let outboxRows = 0;
   let queuedUploads = 0;
-  for (const name of targets.accountNames) {
-    outboxRows += await countOutboxRows(name, domain);
-    if (domain === "drive") queuedUploads += await countObjectStore(name, UPLOAD_ITEMS_STORE);
+  for (const { accountName } of targets.accounts) {
+    outboxRows += await countOutboxRows(accountName, domain);
+    if (domain === "drive")
+      queuedUploads += await countObjectStore(accountName, UPLOAD_ITEMS_STORE);
   }
-  const pendingCollabBodies = await countPendingCollabRooms(collabNamesToCount(targets));
+  const pendingCollabBodies = await countPendingCollabRooms([
+    ...new Set(targets.accounts.flatMap((account) => account.collabNames)),
+  ]);
   return {
     outboxRows,
     pendingCollabBodies,
@@ -697,16 +748,71 @@ export async function countDomainWipe(domain: string): Promise<DomainWipeCounts>
 
 function countOutboxRows(databaseName: string, domain: string): Promise<number> {
   return openStore(databaseName, OUTBOX_STORE, 0, (store, done, fail) => {
-    let count = 0;
-    const request = store.openCursor();
+    const request = store.index("domain").count(IDBKeyRange.only(domain));
     request.onerror = () => fail(request.error ?? new Error("count outbox failed"));
-    request.onsuccess = () => {
-      const cursor = request.result;
-      if (!cursor) return done(count);
-      const row = cursor.value as { domain?: unknown } | null;
-      if (row?.domain === domain) count += 1;
-      cursor.continue();
-    };
+    request.onsuccess = () => done(request.result);
+  });
+}
+
+/** Usernames this device remembers for one account database, plus the key itself. */
+async function usernamesForAccount(accountKey: string): Promise<string[]> {
+  const { offlineAccountKeyFromUsername } = await import("@/lib/offline/core/offline-db");
+  const usernames = new Set<string>([accountKey]);
+  if (typeof window !== "undefined") {
+    for (const key of offlineStorageKeys()) {
+      if (!key.endsWith(OFFLINE_USERNAME_SUFFIX)) continue;
+      const username = window.localStorage.getItem(key);
+      if (username && offlineAccountKeyFromUsername(username) === accountKey) {
+        usernames.add(username);
+      }
+    }
+  }
+  return [...usernames];
+}
+
+/**
+ * Runs `task` with every lock a sync of this domain and account holds while it reads a token
+ * and writes the rows and the new token. Order: outbox, then Drive's file-node push, the pull,
+ * and the tree sync. Contacts flush pulls under the outbox lock, the Drive push pulls under its
+ * own, and a Drive pull walks the tree; the wipe takes them in that same order.
+ */
+async function withDomainSyncLocks<T>(
+  domain: WipeableOfflineDomain,
+  accountKey: string,
+  task: () => Promise<T>,
+): Promise<T> {
+  const usernames = await usernamesForAccount(accountKey);
+  const names = [
+    ...usernames.map((username) => outboxLockName(domain, username)),
+    ...(domain === "drive"
+      ? usernames.map((username) => `wgw.drive.file-node-push.${username}`)
+      : []),
+    ...usernames.map((username) => inboundLockName(domain, username)),
+    ...(domain === "drive" ? usernames.map((username) => `wgw.drive.tree-sync.${username}`) : []),
+  ];
+  const run = names.reduceRight<() => Promise<T>>(
+    (inner, name) => () => withCrossTabLock(name, inner, { maxWaitMs: WIPE_LOCK_WAIT_MS }),
+    task,
+  );
+  return run();
+}
+
+/**
+ * Delete a collab room. `Dexie.delete` stays pending while an open note or document holds the
+ * room, and that editor would write its body back; a blocked delete fails the wipe instead.
+ */
+function deleteCollabDatabase(name: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    let request: IDBOpenDBRequest;
+    try {
+      request = indexedDB.deleteDatabase(name);
+    } catch (error) {
+      reject(error);
+      return;
+    }
+    request.onsuccess = () => resolve();
+    request.onerror = () => reject(request.error ?? new Error(`delete ${name} failed`));
+    request.onblocked = () => reject(new Error(`delete ${name} blocked by an open connection`));
   });
 }
 
@@ -714,7 +820,10 @@ function countOutboxRows(databaseName: string, domain: string): Promise<number> 
  * Delete one domain's cached tables, outbox rows, sync state and collab rooms on every
  * account database of this device. Other domains stay. The Drive upload queue stays unless
  * `discardQueuedUploads` is set, which a caller does only after showing `queuedUploads`.
- * Counts come from `countDomainWipe`; the logout wipe (`wipeOfflineAccountData`) is separate.
+ * Each account is wiped while holding that domain's sync locks, so a pull that already
+ * started cannot write rows and a token into the emptied cache. Collab rooms go only after
+ * the account's tables are cleared. Counts come from `countDomainWipe`; the logout wipe
+ * (`wipeOfflineAccountData`) is separate.
  */
 export async function wipeOfflineDomain(
   domain: string,
@@ -723,7 +832,7 @@ export async function wipeOfflineDomain(
   assertWipeableDomain(domain);
   const discardUploads = domain === "drive" && options.discardQueuedUploads === true;
   const Dexie = (await import("dexie")).default;
-  const { offlineDbForAccount, offlineDomainTableNames } =
+  const { offlineDbForAccount, offlineDomainTableNames, resetOfflineDatabaseCache } =
     await import("@/lib/offline/core/offline-db");
   if (discardUploads) {
     const { stopAllDriveUploaders } =
@@ -741,31 +850,41 @@ export async function wipeOfflineDomain(
     (name) => discardUploads || !uploadTables.includes(name),
   );
   let failure: unknown = null;
-  for (const accountName of targets.accountNames) {
+  for (const { accountName } of targets.accounts) {
+    const accountKey = accountName.slice(OFFLINE_DB_PREFIX.length);
     try {
-      if (!(await Dexie.exists(accountName))) continue;
-      const db = offlineDbForAccount(accountName.slice(OFFLINE_DB_PREFIX.length));
-      await db.open();
-      const present = tables.filter((name) => db.tables.some((table) => table.name === name));
-      await db.transaction("rw", [...present, "outbox", "meta"], async () => {
-        for (const name of present) {
-          // Queued uploads that stay still need their placeholder rows in the Drive tree.
-          if (name === "drive_entries" && !discardUploads) {
-            await db
-              .table(name)
-              .filter((row) => !row?.uploadId)
-              .delete();
-          } else {
-            await db.table(name).clear();
+      await withDomainSyncLocks(domain, accountKey, async () => {
+        if (!(await Dexie.exists(accountName))) return;
+        // A connection the app holds must not write the wiped rows back. Closing it only now:
+        // before the locks, it still serves a sync that is running.
+        resetOfflineDatabaseCache();
+        const db = offlineDbForAccount(accountKey);
+        await db.open();
+        // Rooms are read under the locks: a sync may have added rows since the count.
+        const listed = await listIndexedDatabaseNames();
+        const rooms = await accountRoomNames(domain, accountName);
+        const roomsToDelete = listed ? rooms.filter((room) => listed.includes(room)) : rooms;
+        const present = tables.filter((name) => db.tables.some((table) => table.name === name));
+        await db.transaction("rw", [...present, "outbox", "meta"], async () => {
+          for (const name of present) {
+            // Queued uploads that stay still need their placeholder rows in the Drive tree.
+            if (name === "drive_entries" && !discardUploads) {
+              await db
+                .table(name)
+                .filter((row) => !row?.uploadId)
+                .delete();
+            } else {
+              await db.table(name).clear();
+            }
           }
-        }
-        await db.outbox.where("domain").equals(domain).delete();
-        await db.meta.filter((row) => domainOwnsMetaKey(domain, row.key)).delete();
+          await db.outbox.where("domain").equals(domain).delete();
+          await db.meta.filter((row) => domainOwnsMetaKey(domain, row.key)).delete();
+        });
+        for (const room of roomsToDelete) await deleteCollabDatabase(room);
       });
     } catch (error) {
       failure = error;
     }
   }
-  const roomFailure = await deleteDatabases(Dexie, targets.collabNames);
-  if (failure || roomFailure) throw failure ?? roomFailure;
+  if (failure) throw failure;
 }

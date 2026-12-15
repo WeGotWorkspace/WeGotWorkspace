@@ -28,7 +28,9 @@ import {
   writeAddressBooksSyncToken,
   writeSyncToken,
 } from "@/lib/offline/contacts/contacts-offline-store";
+import { withInboundSyncLock } from "@/lib/offline/core/connectivity-sync-runner";
 import { runScopedInbound, type ScopedInboundBinding } from "@/lib/offline/core/inbound-sync";
+import { CONTACTS_DOMAIN } from "@/lib/offline/contacts/contacts-schema";
 import { CONTACT_CARD_GET_MAX_IDS_PER_REQUEST } from "@/lib/jmap-client";
 
 /** Envelope empty compose — REST used `"0"`, which cannotCalculateChanges. */
@@ -167,7 +169,9 @@ export async function pullContactCardChangesForBook(
   addressBookId: string,
   opts?: { signal?: AbortSignal },
 ): Promise<void> {
-  await syncContactCardScopes(username, [addressBookId], opts);
+  await withInboundSyncLock(CONTACTS_DOMAIN, username, () =>
+    syncContactCardScopes(username, [addressBookId], opts),
+  );
 }
 
 async function currentTypeState(type: "AddressBook" | "ContactCard"): Promise<string> {
@@ -175,10 +179,14 @@ async function currentTypeState(type: "AddressBook" | "ContactCard"): Promise<st
   return client.getState(accountId, type) ?? INITIAL_JMAP_STATE;
 }
 
-export async function pullAddressBookChanges(
+export function pullAddressBookChanges(
   username: string,
   opts?: { signal?: AbortSignal },
 ): Promise<void> {
+  return withInboundSyncLock(CONTACTS_DOMAIN, username, () => pullAddressBooks(username, opts));
+}
+
+async function pullAddressBooks(username: string, opts?: { signal?: AbortSignal }): Promise<void> {
   const since = (await readAddressBooksSyncToken(username)) ?? INITIAL_JMAP_STATE;
   try {
     const changes = await addressBookChanges(since, opts);
@@ -233,16 +241,18 @@ export async function syncAllContactBooks(
   addressBookIds: string[],
   opts?: { signal?: AbortSignal },
 ): Promise<void> {
-  await syncContactCardScopes(username, addressBookIds, opts);
+  await withInboundSyncLock(CONTACTS_DOMAIN, username, () =>
+    syncContactCardScopes(username, addressBookIds, opts),
+  );
 }
 
 export async function syncContactBooksAfterAddressBookChanges(
   username: string,
   opts?: { signal?: AbortSignal },
 ): Promise<void> {
-  await pullAddressBookChanges(username, opts);
-  const bookIds = await listCachedAddressBookIds(username);
-  if (bookIds.length > 0) {
-    await syncAllContactBooks(username, bookIds, opts);
-  }
+  await withInboundSyncLock(CONTACTS_DOMAIN, username, async () => {
+    await pullAddressBooks(username, opts);
+    const bookIds = await listCachedAddressBookIds(username);
+    if (bookIds.length > 0) await syncContactCardScopes(username, bookIds, opts);
+  });
 }

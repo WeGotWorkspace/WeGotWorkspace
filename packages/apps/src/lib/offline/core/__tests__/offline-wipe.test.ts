@@ -142,8 +142,9 @@ describe("per-domain wipe", () => {
   });
 
   it("wipes one domain and leaves the others", async () => {
-    const db = await seedAccount();
+    await seedAccount();
     await wipeOfflineDomain("notes");
+    const db = offlineDbForAccount("alice");
     expect(await db.table("notes_notes").count()).toBe(0);
     expect(await outboxIds(db)).toEqual(["o-docs-1", "o-drive-1", "o-tasks-1"]);
     expect((await db.meta.toArray()).map((row) => row.key).sort()).toEqual([
@@ -162,8 +163,9 @@ describe("per-domain wipe", () => {
   });
 
   it("keeps the Drive upload queue unless the caller says its count was shown", async () => {
-    const db = await seedAccount();
+    await seedAccount();
     await wipeOfflineDomain("drive");
+    let db = offlineDbForAccount("alice");
     expect(await db.table("drive_upload_items").count()).toBe(2);
     // Only the entries without a queued upload go; the placeholder stays with its upload.
     expect((await db.table("drive_entries").toArray()).map((row) => row.id)).toEqual([
@@ -174,18 +176,73 @@ describe("per-domain wipe", () => {
     expect(await names()).toContain("doc-node:v3");
 
     await wipeOfflineDomain("drive", { discardQueuedUploads: true });
+    db = offlineDbForAccount("alice");
     expect(await db.table("drive_upload_items").count()).toBe(0);
     expect(await db.table("drive_entries").count()).toBe(0);
     await expect(countDomainWipe("drive")).resolves.toMatchObject({ total: 0 });
   });
 
   it("wipes Docs and its pinned document rooms without touching Drive entries", async () => {
-    const db = await seedAccount();
+    await seedAccount();
     await wipeOfflineDomain("docs");
+    const db = offlineDbForAccount("alice");
     expect(await db.table("docs_availability").count()).toBe(0);
     expect(await names()).not.toContain("doc-node:v3");
     expect(await names()).toContain("file-node:v3");
     expect(await db.table("drive_entries").count()).toBe(3);
+  });
+});
+
+describe("per-domain wipe edge cases", () => {
+  it("deletes a claimed parked write with the domain's parked writes", async () => {
+    const db = await seedAccount();
+    await db.meta.bulkPut([
+      { key: "parked-writes-claims:notes", value: "claimed" },
+      { key: "parked-writes-claims:tasks", value: "other" },
+    ]);
+    await wipeOfflineDomain("notes");
+    const keys = (await offlineDbForAccount("alice").meta.toArray()).map((row) => row.key);
+    expect(keys).not.toContain("parked-writes-claims:notes");
+    expect(keys).toContain("parked-writes-claims:tasks");
+  });
+
+  it("gives a Docs path with no nodeId to Docs, with the Drive row's FileNode room", async () => {
+    const db = await seedAccount();
+    await db.table("docs_availability").put({ id: "Docs/a.md" });
+    await seedPendingServerSave("Docs/a.md:v2");
+    await wipeOfflineDomain("docs");
+    expect(await names()).not.toContain("Docs/a.md:v2");
+    expect(await names()).not.toContain("doc-node:v3");
+  });
+
+  it("keeps a Docs path's rooms out of the Drive wipe", async () => {
+    const db = await seedAccount();
+    await db.table("docs_availability").put({ id: "Docs/a.md" });
+    await seedPendingServerSave("Docs/a.md:v2");
+    await wipeOfflineDomain("drive");
+    expect(await names()).toContain("Docs/a.md:v2");
+    expect(await names()).toContain("doc-node:v3");
+  });
+
+  it("gives Drive a file with no FileNode id, stored under its path", async () => {
+    const db = await seedAccount();
+    await db.table("drive_entries").put({ id: "Drive/plain.txt" });
+    await seedPendingServerSave("Drive/plain.txt:v2");
+    await expect(countDomainWipe("drive")).resolves.toMatchObject({ pendingCollabBodies: 2 });
+    await wipeOfflineDomain("drive");
+    expect(await names()).not.toContain("Drive/plain.txt:v2");
+  });
+
+  it("fails the wipe when an open connection blocks a room", async () => {
+    await seedAccount();
+    // A plain connection ignores `versionchange`, so the delete stays blocked.
+    const connection = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open("note-1:v2");
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    await expect(wipeOfflineDomain("notes")).rejects.toThrow(/blocked/);
+    connection.close();
   });
 });
 
