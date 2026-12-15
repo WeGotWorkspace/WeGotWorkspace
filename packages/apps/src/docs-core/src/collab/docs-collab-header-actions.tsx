@@ -1,5 +1,5 @@
 import type { Editor } from "@tiptap/react";
-import { MessageSquare } from "lucide-react";
+import { Clock, MessageSquare } from "lucide-react";
 import type { DocsUILabels } from "@/docs-core/src/docs-labels";
 import type { DocsHeaderAction } from "@/docs-core/src/docs-header-actions";
 import { docsShareMenuHeaderAction } from "@/docs-core/src/docs-share-menu-action";
@@ -26,6 +26,8 @@ export type DocsCollabHeaderActionsInput = {
   download?: DocsDownloadState;
   /** The review panel toggle at the end, with the open thread and suggestion count. */
   review?: { itemCount: number; onToggle: () => void };
+  /** The version history toggle, last in the row (only for people who can edit). */
+  history?: { open: boolean; onToggle: () => void };
 };
 
 function reviewToggleLabel(input: DocsCollabHeaderActionsInput, itemCount: number): string {
@@ -43,7 +45,7 @@ function sourceToggleLabel(input: DocsCollabHeaderActionsInput): string {
 
 /** Docs header actions in display order, each carrying its own disabled reason. */
 export function docsCollabHeaderActions(input: DocsCollabHeaderActionsInput): DocsHeaderAction[] {
-  const { labels, editor, viewSource, share, download, review } = input;
+  const { labels, editor, viewSource, share, download, review, history } = input;
   return [
     docsShareMenuHeaderAction({
       labels,
@@ -65,6 +67,18 @@ export function docsCollabHeaderActions(input: DocsCollabHeaderActionsInput): Do
             className: "docs-workspace__review-toggle",
             "data-count": review.itemCount > 0 ? review.itemCount : undefined,
             onClick: review.onToggle,
+          },
+        ]
+      : []),
+    ...(history
+      ? [
+          {
+            id: "version-history",
+            label: labels.versionHistory,
+            icon: <Clock />,
+            placement: "end" as const,
+            active: history.open,
+            onClick: history.onToggle,
           },
         ]
       : []),

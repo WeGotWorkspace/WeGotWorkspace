@@ -45,9 +45,9 @@
     "reason": "Seeded from the CI build of #2781 (2026-12-11)."
   },
   "route:sheets": {
-    "gzip": 641278,
-    "brotli": 548543,
-    "reason": "Seeded from the CI build of #2781 (2026-12-11)."
+    "gzip": 648367,
+    "brotli": 554430,
+    "reason": "Version history in Sheets: the header toggle, restore notices and undo wiring stay in the route; the panel, view and version grid load on first open (#2879, 2026-12-15). Main was already 4.3 KiB over the old baseline."
   },
   "route:tasks": {
     "gzip": 472106,
@@ -55,8 +55,8 @@
     "reason": "Seeded from the CI build of #2781 (2026-12-11)."
   },
   "total": {
-    "gzip": 2864996,
-    "brotli": 2337158,
-    "reason": "The storage-policy core (#2642) is bundled into the entry and every route chunk, ~+28 KiB gzip in total (2026-12-15)."
+    "gzip": 2907186,
+    "brotli": 2374923,
+    "reason": "Version history for Docs and Sheets (#2879) plus the storage-policy core (#2642, about +28 KiB gzip, bundled into the entry and every route chunk), 2026-12-15."
   }
 }

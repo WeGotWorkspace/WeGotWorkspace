@@ -102,6 +102,17 @@ export type SelectionStatus = {
   max: number;
 };
 
+/** Nothing selected yet. */
+export const EMPTY_SELECTION_STATUS: SelectionStatus = {
+  count: 0,
+  nums: 0,
+  bools: 0,
+  checked: 0,
+  sum: 0,
+  min: 0,
+  max: 0,
+};
+
 export type EditState = {
   r: number;
   c: number;
