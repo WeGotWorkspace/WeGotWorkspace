@@ -6,8 +6,23 @@ namespace Tests\Feature\Jmap;
 
 use App\Models\JmapContentHashJob;
 use App\Models\JmapFileNode;
+use App\Services\Chat\ChatAttachmentFolders;
+use App\Services\Chat\ChatChannelRepository;
+use App\Services\Drive\CollabDocFormats;
+use App\Services\Drive\DriveGroupResolver;
+use App\Services\Drive\DriveShareAuthorizer;
+use App\Services\Drive\DriveShareGrantResolver;
+use App\Services\Drive\DriveShareOwnerReach;
+use App\Services\Drive\DriveSharePathScope;
+use App\Services\Drive\DriveTrashNames;
+use App\Services\Jmap\FileNodes\FileNodeIndexService;
+use App\Services\Jmap\FileNodes\FileNodeSequence;
 use App\Services\Jmap\JmapCapabilities;
+use App\Services\Projects\ProjectCollaboratorGrants;
+use App\Services\Projects\ProjectFolderRegistry;
+use App\Storage\StoragePaths;
 use App\Storage\WgwStorage;
+use Illuminate\Contracts\Filesystem\Filesystem;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\DriveTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
@@ -202,6 +217,83 @@ final class JmapFileNodeConditionalDestroyTest extends WgwDatabaseTestCase
         $row = JmapFileNode::query()->where('node_id', $node['id'])->firstOrFail();
         $this->assertSame('users/alice/.Trash/plan.txt', $row->storage_key);
         $this->assertFalse((bool) $row->hash_pending);
+    }
+
+    /** Another writer replaces the bytes and takes the pending state, as a PUT racing the destroy would. */
+    private function rivalWrite(string $nodeId): void
+    {
+        $key = (string) JmapFileNode::query()->where('node_id', $nodeId)->value('storage_key');
+        app(WgwStorage::class)->files()->put($key, 'written by someone else');
+        JmapFileNode::query()->where('node_id', $nodeId)->update([
+            'content_sha256' => str_repeat('b', 64),
+            'hash_pending' => true,
+            'change_seq' => app(FileNodeSequence::class)->next(),
+        ]);
+        JmapContentHashJob::query()->updateOrCreate(['node_id' => $nodeId], ['basis' => '0:0', 'hashed_bytes' => 0]);
+    }
+
+    private function assertRivalWriteSurvived(string $nodeId, string $storageKey): void
+    {
+        $row = JmapFileNode::query()->where('node_id', $nodeId)->firstOrFail();
+        $this->assertNull($row->deleted_at);
+        $this->assertSame($storageKey, $row->storage_key);
+        $this->assertSame('written by someone else', app(WgwStorage::class)->files()->get($storageKey));
+        $this->assertTrue((bool) $row->hash_pending);
+        $this->assertSame(1, JmapContentHashJob::query()->where('node_id', $nodeId)->count());
+    }
+
+    public function test_an_owner_destroy_that_loses_the_claim_to_another_write_keeps_that_write(): void
+    {
+        $this->seedPrivateFile('bob', 'plan.txt', 'version one');
+        $node = $this->node('plan.txt');
+        $this->app->instance(DriveShareAuthorizer::class, new class(...array_map(fn (string $c) => app($c), [StoragePaths::class, DriveGroupResolver::class, DriveShareGrantResolver::class, DriveSharePathScope::class, CollabDocFormats::class, FileNodeIndexService::class, DriveShareOwnerReach::class, ProjectFolderRegistry::class, ChatAttachmentFolders::class, ChatChannelRepository::class, ProjectCollaboratorGrants::class])) extends DriveShareAuthorizer
+        {
+            public ?\Closure $rival = null;
+
+            public function memberGrantOwner(string $virtualPath, array $principal): ?string
+            {
+                $owner = parent::memberGrantOwner($virtualPath, $principal);
+                if ($owner === null && $this->rival !== null) {
+                    ($this->rival)();
+                    $this->rival = null;
+                }
+
+                return $owner;
+            }
+        });
+        app(DriveShareAuthorizer::class)->rival = fn () => $this->rivalWrite($node['id']);
+
+        [, $result] = $this->call1('FileNode/set', ['destroy' => [$node['id']], 'destroyExpectedBlobIds' => [$node['id'] => $node['blobId']]]);
+
+        $this->assertSame('versionMismatch', $result['notDestroyed'][$node['id']]['type']);
+        $this->assertRivalWriteSurvived($node['id'], 'users/bob/plan.txt');
+    }
+
+    public function test_a_grantee_destroy_that_loses_the_claim_to_another_write_keeps_that_write(): void
+    {
+        $this->seedPrivateFile('alice', 'Shared/plan.txt', 'version one');
+        $this->withBearer($this->issueBearerToken('alice'))->postJson('/api/v1/files/shares', [
+            'path' => '/users/alice/Shared', 'shareWith' => ['bob' => ['access' => 'full']],
+        ])->assertSuccessful();
+        $this->call1('FileNode/query', ['filter' => ['parentId' => $this->node('Shared')['id']]]);
+        $node = $this->node('plan.txt');
+        $rival = fn () => $this->rivalWrite($node['id']);
+        $this->app->instance(DriveTrashNames::class, new class($rival) extends DriveTrashNames
+        {
+            public function __construct(private readonly \Closure $rival) {}
+
+            public function unique(Filesystem $disk, string $trashStorageKey, string $name): string
+            {
+                ($this->rival)();
+
+                return parent::unique($disk, $trashStorageKey, $name);
+            }
+        });
+
+        [, $result] = $this->call1('FileNode/set', ['destroy' => [$node['id']], 'destroyExpectedBlobIds' => [$node['id'] => $node['blobId']]]);
+
+        $this->assertSame('versionMismatch', $result['notDestroyed'][$node['id']]['type']);
+        $this->assertRivalWriteSurvived($node['id'], 'users/alice/Shared/plan.txt');
     }
 
     /** @return array<string, array{mixed}> */
