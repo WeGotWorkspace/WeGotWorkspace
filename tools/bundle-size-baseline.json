@@ -10,9 +10,9 @@
     "reason": "Seeded from the CI build of #2781 (2026-12-11)."
   },
   "route:calendar": {
-    "gzip": 328457,
-    "brotli": 203728,
-    "reason": "Seeded from the CI build of #2781 (2026-12-11)."
+    "gzip": 331755,
+    "brotli": 206544,
+    "reason": "Project collaborators in the Calendar route (#2841): the invitees card, the Project scope and the collaborator state, measured in the CI build of #2869 (2026-12-16). Over the old margin by a few dozen bytes."
   },
   "route:contacts": {
     "gzip": 118863,
