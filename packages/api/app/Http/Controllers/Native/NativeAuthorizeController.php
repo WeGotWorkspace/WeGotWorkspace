@@ -128,7 +128,8 @@ final class NativeAuthorizeController
     private function uncached(Response $response): Response
     {
         $response->headers->set('Cache-Control', 'no-store');
-        $response->headers->set('Referrer-Policy', 'no-referrer');
+        // Keeps the query from other sites. `no-referrer` would make the form post `Origin: null`.
+        $response->headers->set('Referrer-Policy', 'same-origin');
 
         return $response;
     }

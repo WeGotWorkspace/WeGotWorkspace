@@ -86,6 +86,20 @@ final class NativeSignInTest extends WgwDatabaseTestCase
         $this->get($target)->assertOk()->assertSee('Connect this device?');
     }
 
+    public function test_a_browser_can_send_its_origin_with_the_answer(): void
+    {
+        // Under `no-referrer` a browser posts the form with `Origin: null`, which the page refuses.
+        $page = $this->page('bob');
+        $this->assertSame('same-origin', $page->headers->get('Referrer-Policy'));
+
+        $this->withHeader('Origin', 'null');
+        $this->decide($page, 'allow')->assertForbidden();
+        $this->assertSame(0, NativeAuthCode::query()->count());
+
+        $this->withHeader('Origin', (string) config('app.url'));
+        $this->assertArrayHasKey('code', $this->answer($this->decide($page, 'allow')));
+    }
+
     public function test_discovery_names_the_endpoints(): void
     {
         $signIn = $this->getJson('/api/v1/native/discovery')->assertOk()->json('signIn');
