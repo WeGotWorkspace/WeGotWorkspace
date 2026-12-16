@@ -2,7 +2,11 @@ import type { IndexeddbPersistence } from "y-indexeddb";
 import type * as Y from "yjs";
 import { isExternalAccount } from "@/lib/api/wgw/external-account";
 import type { StorageApp } from "@/lib/offline/core/storage-policy";
-import { isMemoryCollabPersistence, openCollabPersistence } from "./collab-room-backend";
+import {
+  isMemoryCollabPersistence,
+  isWipedCollabPersistence,
+  openCollabPersistence,
+} from "./collab-room-backend";
 import {
   type DocsCollabEditorDatabase,
   migrateDocsCollabPathDatabaseToIdentity,
@@ -51,4 +55,4 @@ export async function migrateCollabRoomCopy(
   else await migrateDocsCollabPendingSaveFromLegacy(room, persistence);
 }
 
-export { isMemoryCollabPersistence };
+export { isMemoryCollabPersistence, isWipedCollabPersistence };

@@ -97,7 +97,14 @@ export function WeGotWorkspaceLogout({
     let cancelled = false;
 
     async function signOut() {
-      const navigation = await completeLogout();
+      let navigation: WgwLogoutNavigation;
+      try {
+        navigation = await completeLogout();
+      } catch {
+        // Another tab kept its memory: ask again instead of leaving the page on "Signing out...".
+        if (!cancelled) setPhase("confirm");
+        return;
+      }
       if (cancelled || navigation !== "member_login") return;
       await navigate({ to: "/login" });
     }
@@ -168,7 +175,15 @@ export function WeGotWorkspaceLogout({
     if (leaving.current) return;
     leaving.current = true;
     setPhase("signing-out");
-    const navigation = await completeLogout();
+    let navigation: WgwLogoutNavigation;
+    try {
+      navigation = await completeLogout();
+    } catch {
+      // Sign out can be retried: the confirm dialog stays up.
+      leaving.current = false;
+      setPhase("confirm");
+      return;
+    }
     if (navigation === "member_login") {
       await navigate({ to: "/login" });
     }

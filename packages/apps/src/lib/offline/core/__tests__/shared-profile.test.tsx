@@ -45,7 +45,9 @@ import {
   setUnsavedInMemory,
 } from "@/lib/offline/core/unsaved-in-memory";
 import {
+  clearMemoryCollabRooms,
   collabRoomsInMemory,
+  isWipedCollabPersistence,
   listCollabRoomNames,
   openCollabPersistence,
   resetMemoryCollabRoomsForTests,
@@ -297,6 +299,28 @@ describe("shared profile behaviors", () => {
       for (const table of memory.tables) expect(await table.count()).toBe(0);
     }
     await vi.waitFor(() => expect(getUnsavedInMemory("tasks").count).toBe(0));
+  });
+});
+
+describe("a store still held after sign-out", () => {
+  beforeEach(resetAll);
+
+  it("does not bring its wiped room back and is marked wiped", async () => {
+    setDeviceProfile("shared");
+    const doc = new Y.Doc();
+    const persistence = openCollabPersistence("notes", "wiped-room", doc);
+    await persistence.set(PENDING_SERVER_SAVE_KEY, 1);
+    expect(getUnsavedInMemory("notes").count).toBe(1);
+    expect(isWipedCollabPersistence(persistence)).toBe(false);
+
+    clearMemoryCollabRooms();
+    await persistence.set(PENDING_SERVER_SAVE_KEY, 1);
+    doc.getText("t").insert(0, "after the wipe");
+
+    expect(isWipedCollabPersistence(persistence)).toBe(true);
+    expect([...((await listCollabRoomNames("notes")) ?? [])]).not.toContain("wiped-room");
+    expect(await persistence.get(PENDING_SERVER_SAVE_KEY)).toBeUndefined();
+    expect(getUnsavedInMemory("notes").count).toBe(0);
   });
 });
 

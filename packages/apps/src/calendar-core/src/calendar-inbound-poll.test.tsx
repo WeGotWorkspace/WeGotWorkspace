@@ -49,6 +49,10 @@ vi.mock("@/lib/offline/core/browser-online", () => ({
   subscribeBrowserOnline: vi.fn(() => () => undefined),
 }));
 
+vi.mock("@/lib/offline/core/offline-wipe-resync", () => ({
+  wipeResyncGate: () => ({ pending: async () => null, clear: async () => undefined }),
+}));
+
 vi.mock("@/hooks/use-connectivity", () => ({
   useConnectivity: () => ({ online: true }),
   useOnReconnect: (callback: () => void) => {

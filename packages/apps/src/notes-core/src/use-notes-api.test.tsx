@@ -57,6 +57,10 @@ vi.mock("@/lib/api/wgw/http", async () => {
   return { ...actual, wgwLiveApiEnabled: () => mockLiveApiEnabled };
 });
 
+vi.mock("@/lib/offline/core/offline-wipe-resync", () => ({
+  wipeResyncGate: () => ({ pending: async () => null, clear: async () => undefined }),
+}));
+
 vi.mock("@/lib/jmap-client", () => ({
   JmapClient: class {
     isConnected = false;

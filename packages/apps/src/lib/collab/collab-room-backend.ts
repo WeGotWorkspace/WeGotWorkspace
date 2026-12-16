@@ -68,6 +68,8 @@ class MemoryCollabPersistence extends Observable<string> {
   private readonly onUpdate: (update: Uint8Array, origin: unknown) => void;
   /** Set once the app left `off`: the room then lives in y-indexeddb and this store forwards. */
   private durable: IndexeddbPersistence | null = null;
+  /** Set when sign-out wiped the room: this store no longer holds or recreates anything. */
+  wiped = false;
 
   constructor(app: StorageApp, name: string, doc: Y.Doc) {
     super();
@@ -102,6 +104,7 @@ class MemoryCollabPersistence extends Observable<string> {
 
   /** Stop following the doc: the room was wiped, so a later edit must not bring it back. */
   detach(): void {
+    this.wiped = true;
     this.doc.off("update", this.onUpdate);
   }
 
@@ -120,11 +123,13 @@ class MemoryCollabPersistence extends Observable<string> {
 
   async get(key: CustomKey): Promise<unknown> {
     if (this.durable) return this.durable.get(key as string);
+    if (this.wiped) return undefined;
     return this.room().values.get(key);
   }
 
   async set(key: CustomKey, value: unknown): Promise<unknown> {
     if (this.durable) return this.durable.set(key as string, value as string);
+    if (this.wiped) return value;
     this.room().values.set(key, value);
     if (key === PENDING_SERVER_SAVE_KEY) reportUnsaved(this.app);
     return value;
@@ -135,6 +140,7 @@ class MemoryCollabPersistence extends Observable<string> {
       await this.durable.del(key as string);
       return undefined;
     }
+    if (this.wiped) return undefined;
     this.room().values.delete(key);
     if (key === PENDING_SERVER_SAVE_KEY) reportUnsaved(this.app);
     return undefined;
@@ -165,6 +171,14 @@ export function openCollabPersistence(
   if (!collabRoomsInMemory(app)) return new IndexeddbPersistence(name, doc);
   announceMemoryTab();
   return new MemoryCollabPersistence(app, name, doc) as unknown as IndexeddbPersistence;
+}
+
+/**
+ * True for a store whose room sign-out wiped. An editor still holding its doc must not upload it:
+ * the token it would fetch belongs to whoever signs in next.
+ */
+export function isWipedCollabPersistence(persistence: unknown): boolean {
+  return persistence instanceof MemoryCollabPersistence && persistence.wiped;
 }
 
 /** True for a store that never reached IndexedDB, so nothing can be read back from it by name. */

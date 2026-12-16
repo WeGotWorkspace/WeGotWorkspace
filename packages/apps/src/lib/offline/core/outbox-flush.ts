@@ -1,3 +1,4 @@
+import { readLoggedOutMarker } from "@/lib/api/wgw/logged-out-marker";
 import { httpStatusFromFlushError } from "@/lib/offline/core/outbox-error-status";
 import {
   listOutboxMutationsForDomain,
@@ -84,6 +85,8 @@ export async function runOutboxFlush<TPayload>(
   username: string,
   binding: OutboxFlushBinding<TPayload>,
 ): Promise<OutboxFlushCounts> {
+  // Signed out: the rows are the previous account's and are about to be wiped.
+  if (readLoggedOutMarker()) return { flushed: 0, failed: 0 };
   const listed = await listOutboxMutationsForDomain(username, binding.domain);
   const rows = binding.order ? binding.order(listed) : listed;
   const counts: OutboxFlushCounts = { flushed: 0, failed: 0 };

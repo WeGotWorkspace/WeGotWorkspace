@@ -60,6 +60,10 @@ vi.mock("@/lib/api/wgw/meet-chat-jmap", () => ({
   createMeetChatJmapClient: vi.fn(),
 }));
 
+vi.mock("@/lib/offline/core/offline-wipe-resync", () => ({
+  wipeResyncGate: () => ({ pending: async () => null, clear: async () => undefined }),
+}));
+
 vi.mock("@/lib/jmap-client", () => ({
   JmapChatAdapter: class {
     initialize = async () => undefined;
