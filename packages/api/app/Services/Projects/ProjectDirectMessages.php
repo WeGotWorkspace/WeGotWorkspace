@@ -38,7 +38,10 @@ final class ProjectDirectMessages
     {
         $a = strtolower(trim($a));
         $b = strtolower(trim($b));
-        foreach ([[$a, $b], [$b, $a]] as [$member, $collaborator]) {
+        // When both directions hold (each is a member of a Team the other collaborates on), the
+        // lexicographically smaller username is the member, so both callers pick one owner.
+        $orientations = $a < $b ? [[$a, $b], [$b, $a]] : [[$b, $a], [$a, $b]];
+        foreach ($orientations as [$member, $collaborator]) {
             $teams = array_column($this->membership->teamsOf($member), 'slug');
             foreach ($this->grants->grantsOf($collaborator) as $grant) {
                 if (in_array($grant['groupSlug'], $teams, true)) {

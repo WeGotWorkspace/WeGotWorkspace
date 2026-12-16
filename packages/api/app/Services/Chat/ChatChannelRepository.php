@@ -265,11 +265,20 @@ final class ChatChannelRepository
         $member = $pair['member'];
         $collaborator = $pair['collaborator'];
         $memberPrincipalUri = $this->collections->principalUri($member);
+        $collaboratorPrincipalUri = $this->collections->principalUri($collaborator);
 
-        return DB::connection('wgw')->transaction(function () use ($caller, $uri, $member, $collaborator, $memberPrincipalUri): array {
-            Principal::query()->where('uri', $memberPrincipalUri)->lockForUpdate()->get();
+        return DB::connection('wgw')->transaction(function () use ($caller, $uri, $member, $collaborator, $memberPrincipalUri, $collaboratorPrincipalUri): array {
+            Principal::query()->whereIn('uri', [$memberPrincipalUri, $collaboratorPrincipalUri])->orderBy('uri')->lockForUpdate()->get();
 
             $instance = $this->findChannelInstance($memberPrincipalUri, $uri);
+            if ($instance === null) {
+                // A mutual pair may already own the thread on the other side: reuse it, with its owner.
+                $other = $this->findChannelInstance($collaboratorPrincipalUri, $uri);
+                if ($other !== null) {
+                    $instance = $other;
+                    [$member, $collaborator] = [$collaborator, $member];
+                }
+            }
             if ($instance === null) {
                 $this->backends->make()->createCollection(CollectionKind::ChatChannel, $memberPrincipalUri, $uri, [
                     '{DAV:}displayname' => trim((string) Principal::forUsername($collaborator)?->displayname) ?: $collaborator,

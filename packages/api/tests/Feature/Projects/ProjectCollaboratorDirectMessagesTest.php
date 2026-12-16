@@ -116,6 +116,32 @@ final class ProjectCollaboratorDirectMessagesTest extends WgwDatabaseTestCase
         $this->as('carol')->postJson('/api/v1/chat/dms', ['principal' => $federated])->assertStatus(400);
     }
 
+    public function test_two_federated_users_collaborating_on_each_others_teams_share_one_dm(): void
+    {
+        $partner = $this->approvedPartner();
+        $anna = $this->federatedPerson($partner, 'anna', 'sub-anna', ['t2'])->username;
+        $ben = $this->federatedPerson($partner, 'ben', 'sub-ben', ['t1'])->username;
+        $this->as('bob')->postJson('/api/v1/projects/'.$this->project['id'].'/collaborators', ['username' => $anna])->assertCreated();
+        $other = $this->createProject('carol', 't2', 'Other');
+        $this->as('carol')->postJson('/api/v1/projects/'.$other['id'].'/collaborators', ['username' => $ben])->assertCreated();
+
+        $channelId = (string) $this->as($anna)->postJson('/api/v1/chat/dms', ['principal' => $ben])->assertOk()->json('id');
+        $this->as($ben)->postJson('/api/v1/chat/dms', ['principal' => $anna])->assertOk()->assertJsonPath('id', $channelId);
+        $this->assertContains($ben, array_column($this->as($anna)->getJson('/api/v1/chat/dm-people')->assertOk()->json('list'), 'username'));
+        $this->assertContains($anna, array_column($this->as($ben)->getJson('/api/v1/chat/dm-people')->assertOk()->json('list'), 'username'));
+
+        $this->as($anna)->postJson('/api/v1/chat/channels/'.$channelId.'/messages', ['id' => '01JZ0000000000000000000020', 'body' => 'Hi Ben'])->assertCreated();
+
+        $this->as('bob')->deleteJson('/api/v1/projects/'.$this->project['id'].'/collaborators/'.$anna)->assertOk();
+
+        $this->as($anna)->postJson('/api/v1/chat/dms', ['principal' => $ben])->assertOk()->assertJsonPath('id', $channelId);
+        $this->as($ben)->postJson('/api/v1/chat/dms', ['principal' => $anna])->assertOk()->assertJsonPath('id', $channelId);
+        foreach ([$anna, $ben] as $who) {
+            $bodies = array_column($this->as($who)->getJson('/api/v1/chat/channels/'.$channelId.'/messages')->assertOk()->json('list'), 'body');
+            $this->assertSame(['Hi Ben'], $bodies);
+        }
+    }
+
     public function test_a_guest_without_a_project_still_has_no_dms(): void
     {
         $fileGuest = $this->seedGuest('ida@outside.example', 'Ida Outside')->username;

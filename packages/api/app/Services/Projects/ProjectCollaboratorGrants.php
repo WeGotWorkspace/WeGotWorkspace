@@ -125,20 +125,36 @@ final class ProjectCollaboratorGrants
         }
         $out = [];
         $grants = $this->grantsOf($username);
-        if ($grants !== []) {
-            foreach (ProjectDmGrant::query()->where('username', $username)->get() as $row) {
-                $ownerTeams = array_column($this->membership->teamsOf((string) $row->owner_username), 'slug');
-                foreach ($grants as $grant) {
-                    if (in_array($grant['groupSlug'], $ownerTeams, true)) {
-                        $out[(int) $row->calendar_id] = [
-                            'owner' => (string) $row->owner_username,
-                            'projectId' => $grant['projectId'],
-                            'version' => (int) $row->id,
-                        ];
+        $ownTeams = null;
+        foreach (ProjectDmGrant::query()->where('username', $username)->get() as $row) {
+            $owner = (string) $row->owner_username;
+            // Either side's live grant on a Team of the other keeps the DM open (a mutual pair
+            // has two directions; dropping one must not orphan the thread).
+            $ownerTeams = array_column($this->membership->teamsOf($owner), 'slug');
+            $projectId = null;
+            foreach ($grants as $grant) {
+                if (in_array($grant['groupSlug'], $ownerTeams, true)) {
+                    $projectId = $grant['projectId'];
+
+                    break;
+                }
+            }
+            if ($projectId === null) {
+                $ownTeams ??= array_column($this->membership->teamsOf($username), 'slug');
+                foreach ($this->grantsOf($owner) as $grant) {
+                    if (in_array($grant['groupSlug'], $ownTeams, true)) {
+                        $projectId = $grant['projectId'];
 
                         break;
                     }
                 }
+            }
+            if ($projectId !== null) {
+                $out[(int) $row->calendar_id] = [
+                    'owner' => $owner,
+                    'projectId' => $projectId,
+                    'version' => (int) $row->id,
+                ];
             }
         }
 
