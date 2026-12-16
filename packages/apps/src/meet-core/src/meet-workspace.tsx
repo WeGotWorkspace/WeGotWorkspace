@@ -1,10 +1,12 @@
 import { serverRefusalReason, withRefusalReason } from "@/lib/api/refusal-reason";
+import { holdOpenChannel } from "@/lib/presence/project-room-views";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAppToast } from "@/hooks/use-app-toast";
 import { TooltipProvider } from "@/ui/tooltip";
 import { WorkspaceAppLayout } from "@/workspace-shell/src/workspace-app-layout";
 import { cn } from "@/lib/utils";
 import { useDocumentTitle } from "@/lib/document-title";
+import { isExternalAccount } from "@/lib/api/wgw/external-account";
 import {
   filterSharePrincipals,
   sharePrincipalsFromDirectory,
@@ -212,6 +214,8 @@ export function MeetWorkspace({
   useEffect(() => {
     onSelectedChannelChange?.(selectedId);
   }, [onSelectedChannelChange, selectedId]);
+  // #2841: an open Project channel keeps its Project presence room joined.
+  useEffect(() => (selectedId ? holdOpenChannel(selectedId) : undefined), [selectedId]);
 
   // Follow route changes (deep link, back/forward). Selection → URL runs the
   // other way via onSelectedChannelChange, so equal values settle immediately.
@@ -317,7 +321,8 @@ export function MeetWorkspace({
       ? selectedDm.displayName
       : (visitMeeting?.title ?? meetLabels.productName);
   const groups = useMemo(() => data.groups ?? [], [data.groups]);
-  const noTeam = viewerHasNoTeam(data.groups);
+  // A Project collaborator is in no Team by design: their DM people come from their Projects.
+  const noTeam = viewerHasNoTeam(data.groups) && !isExternalAccount();
   const ownerLabel = personalOwnerLabel(session);
   const knownSharePrincipals = useMemo(
     () =>

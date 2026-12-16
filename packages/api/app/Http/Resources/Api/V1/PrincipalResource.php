@@ -8,7 +8,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
- * Payload: array{username: string, role: string, origin: string|null, mfa: array{enabled: bool, recoveryCodesRemaining: int}}.
+ * Payload: array{username: string, role: string, origin: string|null, projectCollaborator: bool, mfa: array{enabled: bool, recoveryCodesRemaining: int}}.
  */
 final class PrincipalResource extends JsonResource
 {
@@ -21,6 +21,7 @@ final class PrincipalResource extends JsonResource
             'username' => $this->resource['username'],
             'role' => $this->resource['role'],
             'origin' => $this->resource['origin'],
+            'projectCollaborator' => (bool) ($this->resource['projectCollaborator'] ?? false),
             'mfa' => $this->resource['mfa'],
         ];
     }

@@ -12769,7 +12769,7 @@
           "Chat"
         ],
         "summary": "Open (find-or-create) a direct message channel",
-        "description": "Idempotent: the DM collection uri is a deterministic, order-independent hash of both usernames, so either side opening the DM returns the same channel. A user who shares no Team with the caller is refused exactly like an unknown user (400 invalidProperties), admins included.",
+        "description": "Idempotent: the DM collection uri is a deterministic, order-independent hash of both usernames, so either side opening the DM returns the same channel. A user who shares no Team with the caller is refused exactly like an unknown user (400 invalidProperties), admins included. The exception is a Project collaborator from outside (#2841): they may open a DM with a member of a Team that owns one of their Projects, and a member with such a collaborator. Any other invited guest gets 403.",
         "security": [
           {
             "bearerAuth": []
@@ -12802,6 +12802,42 @@
           },
           "403": {
             "$ref": "#/components/responses/JmapForbidden"
+          }
+        }
+      }
+    },
+    "/chat/dm-people": {
+      "get": {
+        "tags": [
+          "Chat"
+        ],
+        "summary": "People the caller may start a Project DM with",
+        "description": "For a Project collaborator: the members of the Teams that own their Projects. For a member: the collaborators of their Teams' live Projects. People who share a Team with the caller are in the directory instead.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-wgw-access": "user",
+        "responses": {
+          "200": {
+            "description": "The people",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["list"],
+                  "properties": {
+                    "list": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ChatDmPerson"
+                      }
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }

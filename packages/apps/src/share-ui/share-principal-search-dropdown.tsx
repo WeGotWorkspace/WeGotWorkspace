@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { ExternalTag } from "@/tag/src/external-tag";
 import { LoaderCircle } from "lucide-react";
 import type { SharePrincipalKind } from "@/lib/sharing/collection-share";
 import { SharePrincipalMark } from "@/share-ui/share-principal-mark";
@@ -12,6 +13,8 @@ export type ShareSearchOption = {
   displayName: string;
   principalType: SharePrincipalKind;
   meta?: string;
+  /** Someone from outside the organization: the External tag after the name (#2841). */
+  external?: boolean;
 };
 
 type SharePrincipalSearchDropdownProps = {
@@ -107,6 +110,7 @@ export function SharePrincipalSearchDropdown({
                     }
                   />
                   <span className="share-principal-search-dropdown__name">{entry.displayName}</span>
+                  {entry.external ? <ExternalTag external /> : null}
                   {entry.meta ? (
                     <span className="share-principal-search-dropdown__meta">{entry.meta}</span>
                   ) : null}

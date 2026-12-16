@@ -1,6 +1,6 @@
 import type { IndexeddbPersistence } from "y-indexeddb";
 import type * as Y from "yjs";
-import { isExternalAccount } from "@/lib/api/wgw/external-account";
+import { keepsNoOfflineCopy } from "@/lib/api/wgw/external-account";
 import type { StorageApp } from "@/lib/offline/core/storage-policy";
 import { isMemoryCollabPersistence, openCollabPersistence } from "./collab-room-backend";
 import {
@@ -33,7 +33,7 @@ export async function resolveCollabRoomDatabase(
   room: string,
   nodeId?: string,
 ): Promise<DocsCollabEditorDatabase> {
-  if (!isExternalAccount()) return resolveDocsCollabEditorDatabase(room, nodeId);
+  if (!keepsNoOfflineCopy()) return resolveDocsCollabEditorDatabase(room, nodeId);
   return { name: `memory:${room}`, room, nodeId, release: () => undefined };
 }
 

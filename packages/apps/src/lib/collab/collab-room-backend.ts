@@ -1,7 +1,7 @@
 import { Observable } from "lib0/observable";
 import { IndexeddbPersistence } from "y-indexeddb";
 import * as Y from "yjs";
-import { isExternalAccount } from "@/lib/api/wgw/external-account";
+import { keepsNoOfflineCopy } from "@/lib/api/wgw/external-account";
 import { announceMemoryTab } from "@/lib/offline/core/memory-tab-presence";
 import { storagePolicy, type StorageApp } from "@/lib/offline/core/storage-policy";
 import { setUnsavedInMemory } from "@/lib/offline/core/unsaved-in-memory";
@@ -31,7 +31,7 @@ const roomKey = (app: StorageApp, name: string) => `${app}\u0000${name}`;
 
 /** Whether rooms of this app stay out of IndexedDB: mode `off`, or an external account. */
 export function collabRoomsInMemory(app: StorageApp): boolean {
-  return isExternalAccount() || storagePolicy(app).mode === "off";
+  return keepsNoOfflineCopy() || storagePolicy(app).mode === "off";
 }
 
 function reportUnsaved(app: StorageApp): void {

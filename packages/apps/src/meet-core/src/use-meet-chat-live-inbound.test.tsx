@@ -29,6 +29,11 @@ const mocks = vi.hoisted(() => ({
   },
 }));
 
+// The Project DM rail refresh has its own push subscription; these tests count only the chat ones.
+vi.mock("@/meet-core/src/use-meet-chat-directory-refresh", () => ({
+  useMeetChatDirectoryRefresh: () => async () => undefined,
+}));
+
 vi.mock("@/lib/api/wgw/http", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/api/wgw/http")>();
   return { ...actual, wgwLiveApiEnabled: () => true };

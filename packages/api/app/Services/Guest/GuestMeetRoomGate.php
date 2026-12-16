@@ -13,7 +13,13 @@ use App\Services\Meet\MeetReservationService;
  * Epic #2840 chunk B row 12: an invited guest (`origin = guest`) never holds an ad-hoc Meet
  * room of their own principal (`u:{username}`), and enters a room that belongs to no chat
  * channel only on a reservation whose owner principal they may claim (a Team or Project they
- * can write). Members, anonymous lobby guests and channel rooms are not touched here.
+ * can write). Members and anonymous lobby guests are not touched here.
+ *
+ * Epic #2841 chunk E: in a channel room the invited guest is a signed-in member only where
+ * they read the channel (the Project channel of a Project they collaborate on). Every other
+ * named channel, Team channel and DM refuses them outright, the knock included, so no
+ * member admits them into a Team conversation by accident. A meeting channel's ad-hoc room
+ * code keeps the knock path it has for anonymous visitors.
  */
 final class GuestMeetRoomGate
 {
@@ -43,8 +49,13 @@ final class GuestMeetRoomGate
         if ($username === null || $username === '' || ! $this->external->isExternal($username)) {
             return;
         }
-        if ($this->channels->resolveChannelForRoom($room) !== null) {
-            return;
+        $channel = $this->channels->resolveChannelForRoom($room);
+        if ($channel !== null) {
+            if ($this->channels->isChannelMember($username, $channel) || ! $this->channels->isGuestClosedRoom($room)) {
+                return;
+            }
+
+            throw new RealtimeApiException(403, 'forbidden', 'Invited guests join only conversations of a Project they belong to.');
         }
         $row = $this->reservations->find($room);
         if ($row instanceof MeetReservation && $this->mayClaimOthers($username, (string) $row->owner_principal)) {

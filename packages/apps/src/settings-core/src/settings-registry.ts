@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { isExternalAccount } from "@/lib/api/wgw/external-account";
 import type { WorkspaceAppId } from "@/lib/workspace-app-icons";
 import type { SettingsReachabilityContext } from "@/settings-core/src/settings-reachability";
 import type {
@@ -19,6 +20,12 @@ export type SettingsSlice = {
   id: string;
   panelIds: SettingsPanelId[];
   reachable?: (ctx: SettingsReachabilityContext) => boolean;
+  /**
+   * Offered to someone from outside who works on a Project (#2841 chunk G). Everything else
+   * (app passwords, offline, assistants, incoming email, Contacts, diagnostics, license) is a
+   * colleague's only, and the server refuses it to a guest too.
+   */
+  forCollaborators?: boolean;
   render: (props: SettingsSliceRenderProps) => ReactNode;
 };
 
@@ -41,6 +48,7 @@ const slices = new Map<string, SettingsSlice>();
 let builtinRegistered = false;
 
 function sliceIsReachable(slice: SettingsSlice, ctx: SettingsReachabilityContext): boolean {
+  if (isExternalAccount() && slice.forCollaborators !== true) return false;
   return slice.reachable == null || slice.reachable(ctx);
 }
 
