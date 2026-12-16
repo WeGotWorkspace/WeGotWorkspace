@@ -30,9 +30,9 @@
     "reason": "Seeded from the CI build of #2781 (2026-12-11)."
   },
   "route:meet": {
-    "gzip": 496860,
-    "brotli": 426234,
-    "reason": "Main had grown to 556925 gzip (Meet PRs since #2781); @tiptap/core and @tiptap/pm 3.33.0 -> 3.35.1 adds ~260 bytes (#2847, 2026-12-13)."
+    "gzip": 502056,
+    "brotli": 430979,
+    "reason": "Main had grown to 556925 gzip (Meet PRs since #2781); @tiptap/core and @tiptap/pm 3.33.0 -> 3.35.1 adds ~260 bytes (#2847, 2026-12-13). Lean storage mode for Chat (#2884, 2026-12-16): the capped history catch-up, the opened-channel tracking and the shared lean-sync helper add about 5 KiB, measured in a local build on top of main."
   },
   "route:notes": {
     "gzip": 404580,
