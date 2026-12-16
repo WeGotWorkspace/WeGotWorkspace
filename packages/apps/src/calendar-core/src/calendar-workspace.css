@@ -43,9 +43,6 @@
   --docs-text: var(--workspace-foreground);
   --docs-muted: var(--calendar-muted);
   --docs-border: var(--border);
-  /* 23rem fits Accept | Maybe | Decline on one line inside invitation cards. */
-  --calendar-invitations-column-width: 23rem;
-  --workspace-panel-width: var(--calendar-invitations-column-width);
 }
 
 /*

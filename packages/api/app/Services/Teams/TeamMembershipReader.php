@@ -99,6 +99,31 @@ final class TeamMembershipReader
         return $usernames;
     }
 
+    /**
+     * Usernames of the direct user members of `principals/groups/{slug}`, sorted.
+     *
+     * @return list<string>
+     */
+    public function memberUsernamesOf(string $groupSlug): array
+    {
+        $uris = GroupMember::query()
+            ->join('principals as team', 'team.id', '=', 'groupmembers.principal_id')
+            ->join('principals as member', 'member.id', '=', 'groupmembers.member_id')
+            ->where('team.uri', AdminConstants::GROUP_PREFIX.trim($groupSlug))
+            ->pluck('member.uri');
+
+        $usernames = [];
+        foreach ($uris as $uri) {
+            if (preg_match(self::USER_URI_PATTERN, (string) $uri, $matches) === 1 && $matches[1] !== 'groups') {
+                $usernames[strtolower($matches[1])] = true;
+            }
+        }
+        $usernames = array_keys($usernames);
+        sort($usernames);
+
+        return $usernames;
+    }
+
     public static function normalise(string $username): string
     {
         return strtolower(trim($username));

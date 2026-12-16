@@ -164,8 +164,9 @@ final class ExternalRouteInventoryTest extends TestCase
         'DELETE threads/{subjectType}/{subjectId}/entries/{entryId}' => 'author only',
         'POST threads/{subjectType}/{subjectId}/entries/{entryId}/reactions' => 'subject access-checked',
         // Projects of the caller's Teams: a guest is in none, so the list is empty. Writes are gated.
-        'GET projects' => 'membership read; empty for a guest',
-        'GET projects/{project}' => 'membership read; 404 for a guest',
+        'GET projects' => 'membership read; a guest sees only the Projects they collaborate on (#2841)',
+        'GET projects/{project}' => 'membership read; 404 for a guest outside the Project (#2841)',
+        'GET projects/{project}/people' => 'Project audience; a guest reads it only for a Project they collaborate on (#2841)',
     ];
 
     public function test_every_member_route_is_gated_or_allowed(): void

@@ -49,6 +49,7 @@ final class ProjectCollaborators
         private readonly GuestIdentities $guests,
         private readonly ProjectMarkers $markers,
         private readonly ProjectCollaboratorInviteMail $inviteMail,
+        private readonly ProjectCollaboratorGrants $grants,
     ) {}
 
     /** @return list<array<string, mixed>> */
@@ -131,6 +132,8 @@ final class ProjectCollaborators
             $this->inviteMail->sendLater($mailTo, (string) $target->username, (string) $project->name, $inviter);
         }
 
+        $this->grants->forget();
+
         return ['collaborator' => $this->present([$row])[0], 'invitationMailed' => $mailTo !== null];
     }
 
@@ -149,6 +152,7 @@ final class ProjectCollaborators
         if ($deleted === 0) {
             throw new ApiHttpException(404, 'Collaborator not found.', 'not_found');
         }
+        $this->grants->forget();
         event(new ProjectCollaboratorRemoved((string) $project->id, (string) $project->group_slug, $username));
     }
 
@@ -172,6 +176,7 @@ final class ProjectCollaborators
             return;
         }
         ProjectCollaborator::query()->whereIn('project_id', $projectIds)->delete();
+        $this->grants->forget();
         foreach ($rows as $row) {
             event(new ProjectCollaboratorRemoved((string) $row->project_id, (string) $row->getAttribute('group_slug'), (string) $row->username));
         }

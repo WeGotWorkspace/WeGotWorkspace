@@ -118,13 +118,14 @@ final class OwnershipRegistry
             'POST /projects/{project}/archive',
             'POST /projects/{project}/unarchive',
             'DELETE /projects/{project}',
+            'GET /projects/{project}/people',
             'GET /projects/{project}/collaborators',
             'POST /projects/{project}/collaborators',
             'DELETE /projects/{project}/collaborators/{username}',
         ] as $operation) {
             $exempt[$operation] = [
                 'reason' => ExemptionReason::TeamRole,
-                'why' => 'Projects of the caller\'s Teams (#817): reads need membership of the owning Team, writes (collaborators from outside included, #2841) the team-admin role for it; anyone else gets the 404 of an unknown Project or Team.',
+                'why' => 'Projects of the caller\'s Teams (#817): reads need membership of the owning Team (Project reads and its people list also a collaborator of that Project, #2841), writes (collaborators from outside included, #2841) the team-admin role for it; anyone else gets the 404 of an unknown Project or Team.',
             ];
         }
 
