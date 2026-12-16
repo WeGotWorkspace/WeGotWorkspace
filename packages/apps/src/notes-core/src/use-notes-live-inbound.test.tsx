@@ -51,10 +51,6 @@ vi.mock("@/lib/jmap-client", () => ({
       return mocks.fetchNotes(ids);
     }
     ingesting() {}
-    setWipeResyncGate() {}
-    resyncAfterCacheWipe() {
-      return Promise.resolve(false);
-    }
   },
 }));
 

@@ -92,10 +92,6 @@ vi.mock("@/lib/offline/contacts/contacts-jmap-inbound", () => ({
   reconcileContactsSnapshot: vi.fn(async () => undefined),
 }));
 
-vi.mock("@/lib/offline/core/offline-wipe-resync", () => ({
-  wipeResyncGate: () => ({ pending: async () => null, clear: async () => undefined }),
-}));
-
 /** The server moved every book's sync token to `state`; a card changed and one was deleted. */
 function serverMovedTo(state: string) {
   mocks.addressBookChanges.mockImplementation(async () => {

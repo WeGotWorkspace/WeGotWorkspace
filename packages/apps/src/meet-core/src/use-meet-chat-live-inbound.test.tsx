@@ -97,10 +97,6 @@ vi.mock("@/lib/offline/meet-chat/meet-chat-inbound-sync", () => ({
   backfillChatChannelHistory: vi.fn(async () => undefined),
 }));
 
-vi.mock("@/lib/offline/core/offline-wipe-resync", () => ({
-  wipeResyncGate: () => ({ pending: async () => null, clear: async () => undefined }),
-}));
-
 const wireMessage = {
   id: "m-1",
   channelId: "general",

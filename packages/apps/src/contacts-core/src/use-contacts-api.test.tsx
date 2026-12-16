@@ -99,10 +99,6 @@ vi.mock("@/lib/jmap-client", async (importOriginal) => {
       }
       startPolling = startPolling;
       stopPolling = stopPolling;
-      setWipeResyncGate() {}
-      resyncAfterCacheWipe() {
-        return Promise.resolve(false);
-      }
     },
   };
 });
