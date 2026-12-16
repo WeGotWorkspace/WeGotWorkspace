@@ -26,11 +26,11 @@ final class RequireNotExternal
     {
         /** @var array{username: string, role: string}|null $principal */
         $principal = $request->attributes->get(AuthenticateWgwApi::PRINCIPAL_ATTRIBUTE);
-        $user = $request->user();
         if (is_array($principal)) {
             $this->gate->assertNotExternal((string) $principal['username']);
-        } elseif ($user instanceof User) {
-            $this->gate->assertNotExternal((string) $user->username);
+        } elseif (($user = $request->user()) instanceof User) {
+            // The OAuth bearer user is the `/mcp` caller.
+            $this->gate->assertNotExternal((string) $user->username, 'AI connectors');
         }
 
         return $next($request);
