@@ -13,7 +13,7 @@ Source: #2841. Tracks which chunk implements which technical piece. Not a copy o
 | `chunk-d-apps-room` | builder | workspace, testing | `packages/apps/src/presence-core/` | `pnpm --dir packages/apps exec vitest run src/presence-core`; traffic budget |
 | `chunk-e-meet` | builder | api, workspace | `packages/api/app/Services/Meet/MeetChannelJoinPolicy.php`, Meet client channel join | `php scripts/done-gate.php`; Playwright |
 | `chunk-f-federation-target` | builder | api, security | `packages/api/app/Services/Federation/Host/FederationInvites.php`, `FederatedIdentityAcceptance.php` | `php scripts/done-gate.php` |
-| `chunk-g-ui` | builder | apps-ui, accessibility, storybook | `packages/apps/src/project-dialog/`, `packages/apps/src/projects-ui/` | Storybook; Playwright |
+| `chunk-g-ui` | builder | apps-ui, accessibility, storybook | `packages/apps/src/project-dialog/`, `packages/apps/src/projects-ui/`, the app rail (`app-switch-button/`), Settings, the people pickers, the shared People from outside section | Storybook; Playwright |
 | `chunk-v-verify` | verifier | testing, security | none (read-only) | verifier `PASS` or `PASS_WITH_NITS`; three-browser e2e; traffic budget |
 
 ## Parallel map

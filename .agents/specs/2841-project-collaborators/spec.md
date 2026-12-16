@@ -47,7 +47,7 @@ A team admin adds an outsider to one Project as a **Project collaborator**. The 
 - A collaborator never appears in Team-wide surfaces: the Team member list, Team presence, the DM rail, availability (free/busy), or another Project.
 - Pickers for a collaborator, inside the Project's items, list every member of the Project's Team plus the other collaborators (decided 2026-12-12).
 - Every name of a collaborator carries the external marker.
-- A collaborator's shell (chunk G, decided 2026-12-14): every app except Contacts. No address book in any picker (the event attendee field lists only the Project audience). Most of Settings is hidden; the kept and hidden rows are listed under chunk G in `plan.md` (approved 2026-12-14).
+- A collaborator's shell (chunk G, decided 2026-12-14): every app except Contacts and Mail (a guest has no mailbox). The shell and its gate apply per user to `origin = guest` only; a federated user keeps the member shell. No address book in any picker (the event attendee field lists only the Project audience). Most of Settings is hidden; the kept and hidden rows are listed under chunk G in `plan.md` (approved 2026-12-14).
 
 ### Project live room
 
