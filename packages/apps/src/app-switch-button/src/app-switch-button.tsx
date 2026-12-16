@@ -10,13 +10,13 @@ import {
 import { WORKSPACE_FUTURE_APP_ICON_INLINE } from "@/lib/workspace-app-icon-svgs";
 import { workspaceAppLabelFromPath, type WorkspaceAppId } from "@/lib/workspace-app-icons";
 import { cn } from "@/lib/utils";
+import { useProjectCollaborator } from "@/lib/projects/use-project-collaborator";
 import {
   APP_SWITCH_WORKSPACE_APPS,
   appSwitchProductApps,
   appSwitchUtilityAppsFor,
   type AppSwitchMenuApp,
 } from "@/app-switch-button/src/app-switch-menu-apps";
-import { isExternalAccount } from "@/lib/api/wgw/external-account";
 import { useShowAdminApp } from "@/app-switch-button/src/use-show-admin-app";
 import {
   WE_GOT_WORKSPACE_WORDMARK_LABEL,
@@ -53,9 +53,9 @@ export const AppSwitchButton = memo(function AppSwitchButton({
   const path = useRouterState({ select: (r) => r.location.pathname });
   const navigate = useNavigate();
   const showAdmin = useShowAdminApp();
-  const external = isExternalAccount();
-  const productApps = appSwitchProductApps(external);
-  const utilityApps = appSwitchUtilityAppsFor(external, showAdmin);
+  const { external, collaborator } = useProjectCollaborator();
+  const productApps = appSwitchProductApps(external, collaborator);
+  const utilityApps = appSwitchUtilityAppsFor(external, showAdmin, collaborator);
   const fromPath = APP_SWITCH_WORKSPACE_APPS.find(
     (a) => path === a.to || path.startsWith(`${a.to}/`),
   );

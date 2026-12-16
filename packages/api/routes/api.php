@@ -421,7 +421,10 @@ Route::middleware(['wgw.auth', 'throttle:wgw-api', 'wgw.role:user'])->group(func
         ->where('channelId', '[A-Za-z0-9._-]+');
     // DM provisioning (Epic #701, chunk G): find-or-create the deterministic
     // 2-person dm- collection; DM channels are immutable via the routes above.
-    Route::post('chat/dms', [ChatChannelsController::class, 'openDm'])->middleware('wgw.not-external');
+    // A Project collaborator opens DMs with the Team members of their Projects (#2841); the
+    // repository refuses any other external account.
+    Route::post('chat/dms', [ChatChannelsController::class, 'openDm']);
+    Route::get('chat/dm-people', [ChatChannelsController::class, 'dmPeople']);
     // Chat messages (Epic #701, chunk C): VJOURNAL objects, ULID ids, author-only
     // edit/delete, transactional reaction toggles, sync-token changes feed.
     Route::get('chat/channels/{channelId}/messages', [ChatMessagesController::class, 'index'])
