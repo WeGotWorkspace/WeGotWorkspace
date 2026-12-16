@@ -55,7 +55,9 @@ jobs:
       - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
           php-version: "8.3"
-          extensions: ctype, dom, iconv, json, mbstring, pdo, pdo_sqlite, simplexml, zip
+          # `none` first: setup-php otherwise loads ~30 extra extensions (ffi, ast, amqp, gd,
+          # enchant, ...) and the built-in server then segfaulted mid-run on most nights.
+          extensions: none, ctype, curl, dom, fileinfo, filter, iconv, intl, json, mbstring, openssl, pdo, pdo_sqlite, session, simplexml, sodium, sqlite3, tokenizer, xml, xmlreader, xmlwriter, zip, gmp, bcmath
           coverage: none
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -191,7 +193,9 @@ jobs:
       - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
           php-version: "8.3"
-          extensions: ctype, dom, iconv, json, mbstring, pdo, pdo_sqlite, simplexml, zip
+          # `none` first: setup-php otherwise loads ~30 extra extensions (ffi, ast, amqp, gd,
+          # enchant, ...) and the built-in server then segfaulted mid-run on most nights.
+          extensions: none, ctype, curl, dom, fileinfo, filter, iconv, intl, json, mbstring, openssl, pdo, pdo_sqlite, session, simplexml, sodium, sqlite3, tokenizer, xml, xmlreader, xmlwriter, zip, gmp, bcmath
           coverage: none
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
