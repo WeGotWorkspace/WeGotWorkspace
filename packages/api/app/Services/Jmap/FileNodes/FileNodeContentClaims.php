@@ -32,6 +32,47 @@ final class FileNodeContentClaims
      */
     public function claim(JmapFileNode $loaded): bool
     {
+        return $this->claimSeq($loaded, true) !== null;
+    }
+
+    /**
+     * Same compare-and-swap for a destroy, without a hash job: no write
+     * follows that would retire it, and a job resolving while the bytes are
+     * still on disk would clear the claim. Returns the change_seq the claim
+     * wrote, or null when it lost.
+     */
+    public function claimForDestroy(JmapFileNode $loaded): ?int
+    {
+        return $this->claimSeq($loaded, false);
+    }
+
+    /**
+     * Whether the claim written by claimForDestroy is still the row's state.
+     */
+    public function holdsClaim(JmapFileNode $loaded, int $seq): bool
+    {
+        return JmapFileNode::query()
+            ->where('node_id', (string) $loaded->node_id)
+            ->whereNull('deleted_at')
+            ->where('hash_pending', true)
+            ->where('change_seq', $seq)
+            ->exists();
+    }
+
+    /**
+     * Clears hash_pending on a hard-deleted tombstone, so a late hash result
+     * updates no row.
+     */
+    public function clearTombstonePending(JmapFileNode $loaded): void
+    {
+        JmapFileNode::query()
+            ->where('node_id', (string) $loaded->node_id)
+            ->where('hash_pending', true)
+            ->update(['hash_pending' => false]);
+    }
+
+    private function claimSeq(JmapFileNode $loaded, bool $withJob): ?int
+    {
         $seq = $this->seq->next();
         $claimed = JmapFileNode::query()
             ->where('node_id', (string) $loaded->node_id)
@@ -40,14 +81,16 @@ final class FileNodeContentClaims
             ->where('hash_pending', false)
             ->update(['hash_pending' => true, 'change_seq' => $seq]);
         if ($claimed !== 1) {
-            return false;
+            return null;
         }
-        $fresh = JmapFileNode::query()->where('node_id', (string) $loaded->node_id)->first();
-        if ($fresh !== null) {
-            $this->hasher->markPending($fresh);
+        if ($withJob) {
+            $fresh = JmapFileNode::query()->where('node_id', (string) $loaded->node_id)->first();
+            if ($fresh !== null) {
+                $this->hasher->markPending($fresh);
+            }
         }
 
-        return true;
+        return $seq;
     }
 
     /**

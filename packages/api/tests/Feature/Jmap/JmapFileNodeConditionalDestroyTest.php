@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Jmap;
 
+use App\Models\JmapContentHashJob;
 use App\Models\JmapFileNode;
 use App\Services\Jmap\JmapCapabilities;
 use App\Storage\WgwStorage;
@@ -81,6 +82,8 @@ final class JmapFileNodeConditionalDestroyTest extends WgwDatabaseTestCase
         $this->assertSame([$node['id']], $result['destroyed']);
         $this->assertFalse($this->exists('plan.txt'));
         $this->assertNotNull(JmapFileNode::query()->where('node_id', $node['id'])->value('deleted_at'));
+        $this->assertFalse((bool) JmapFileNode::query()->where('node_id', $node['id'])->value('hash_pending'));
+        $this->assertSame(0, JmapContentHashJob::query()->where('node_id', $node['id'])->count());
     }
 
     public function test_a_file_that_changed_elsewhere_is_kept_and_the_rest_is_deleted(): void

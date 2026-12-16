@@ -213,14 +213,17 @@ final class FileNodeSetService
     {
         $key = (string) $node->storage_key;
         $this->guardDestroy($node, $principal, $onDestroyRemoveChildren);
+        $claimed = $expectedBlobId !== null;
         if ($expectedBlobId !== null) {
             $this->versionCheck->guard($node, $expectedBlobId);
-            $this->versionCheck->claim($node);
+            $claimedSeq = $this->versionCheck->claimForDestroy($node);
+            // A lost claim is not ours to roll back, so this stays outside the try.
+            $this->versionCheck->assertClaimHeld($node, $claimedSeq);
         }
 
         try {
             if ($this->relocator->trashIfGrantee($node, $principal)) {
-                if ($expectedBlobId !== null) {
+                if ($claimed) {
                     $this->versionCheck->release($node);
                 }
 
@@ -233,12 +236,15 @@ final class FileNodeSetService
                 $disk->delete($key);
             }
         } catch (\Throwable $e) {
-            if ($expectedBlobId !== null) {
+            if ($claimed) {
                 $this->versionCheck->release($node);
             }
             throw $e;
         }
         $this->relocator->afterHardDelete($key);
+        if ($claimed) {
+            $this->versionCheck->clearTombstonePending($node);
+        }
     }
 
     /**

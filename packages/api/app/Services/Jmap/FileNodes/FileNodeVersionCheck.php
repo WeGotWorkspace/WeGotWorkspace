@@ -118,6 +118,44 @@ final class FileNodeVersionCheck
     }
 
     /**
+     * Commit point of a guarded destroy: like claim(), but without a hash
+     * job. Returns the change_seq the claim wrote, for assertClaimHeld().
+     *
+     * @throws FileNodeSetError
+     */
+    public function claimForDestroy(JmapFileNode $loaded): int
+    {
+        $seq = $this->claims->claimForDestroy($loaded);
+        if ($seq !== null) {
+            return $seq;
+        }
+        $fresh = JmapFileNode::query()->where('node_id', $loaded->node_id)->first() ?? $loaded;
+
+        throw $this->mismatch($fresh, $this->mapper->blobId($fresh));
+    }
+
+    /**
+     * Fails unless the destroy's claim is still the row's state, right
+     * before the bytes are touched.
+     *
+     * @throws FileNodeSetError
+     */
+    public function assertClaimHeld(JmapFileNode $loaded, int $seq): void
+    {
+        if ($this->claims->holdsClaim($loaded, $seq)) {
+            return;
+        }
+        $fresh = JmapFileNode::query()->where('node_id', $loaded->node_id)->first() ?? $loaded;
+
+        throw $this->mismatch($fresh, $this->mapper->blobId($fresh));
+    }
+
+    public function clearTombstonePending(JmapFileNode $loaded): void
+    {
+        $this->claims->clearTombstonePending($loaded);
+    }
+
+    /**
      * Rolls a claim back when the write failed before the content changed.
      */
     public function release(JmapFileNode $loaded): void
