@@ -1,3 +1,4 @@
+import { isExternalAccount } from "@/lib/api/wgw/external-account";
 import { withRefusalReason } from "@/lib/api/refusal-reason";
 import { useCallback, useState } from "react";
 import { Tag } from "lucide-react";
@@ -33,7 +34,9 @@ export function useTasksProjectMutations({ shell }: UseTasksProjectMutationsArgs
   } = shell;
   const [projectDialog, setProjectDialog] = useState<ProjectDialogState>(null);
 
-  const canManageProjects = Boolean(operations?.createTaskList && operations?.patchTaskList);
+  // Someone from outside has no personal lists, only the Project's.
+  const canManageProjects =
+    Boolean(operations?.createTaskList && operations?.patchTaskList) && !isExternalAccount();
 
   const createProject = useCallback(
     async ({ name, color, groupSlug }: ProjectDialogConfirmInput) => {

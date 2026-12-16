@@ -1,7 +1,7 @@
 import { Observable } from "lib0/observable";
 import { IndexeddbPersistence } from "y-indexeddb";
 import type * as Y from "yjs";
-import { isExternalAccount } from "@/lib/api/wgw/external-account";
+import { keepsNoOfflineCopy } from "@/lib/api/wgw/external-account";
 import {
   type DocsCollabEditorDatabase,
   migrateDocsCollabPathDatabaseToIdentity,
@@ -54,7 +54,7 @@ class MemoryCollabPersistence extends Observable<string> {
 
 /** Opens a room's store: in memory for an external account, y-indexeddb otherwise. */
 export function openCollabRoomPersistence(name: string, doc: Y.Doc): IndexeddbPersistence {
-  if (!isExternalAccount()) return new IndexeddbPersistence(name, doc);
+  if (!keepsNoOfflineCopy()) return new IndexeddbPersistence(name, doc);
   return new MemoryCollabPersistence(name, doc) as unknown as IndexeddbPersistence;
 }
 
@@ -71,7 +71,7 @@ export async function resolveCollabRoomDatabase(
   room: string,
   nodeId?: string,
 ): Promise<DocsCollabEditorDatabase> {
-  if (!isExternalAccount()) return resolveDocsCollabEditorDatabase(room, nodeId);
+  if (!keepsNoOfflineCopy()) return resolveDocsCollabEditorDatabase(room, nodeId);
   return { name: `memory:${room}`, room, nodeId, release: () => undefined };
 }
 

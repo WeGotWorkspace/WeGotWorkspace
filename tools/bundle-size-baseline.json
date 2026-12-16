@@ -1,8 +1,8 @@
 {
   "entry": {
-    "gzip": 626587,
-    "brotli": 516750,
-    "reason": "Seeded from the CI build of #2781 (2026-12-11)."
+    "gzip": 634265,
+    "brotli": 523604,
+    "reason": "Project collaborators in the entry (#2841 chunk G): the Projects store and filter, the external-account and project-collaborator state every app reads, and the share and Project dialogs the shell shares. Measured in the CI build of #2875; moving the dialogs to a lazy chunk only shifted the bytes into the app routes."
   },
   "route:admin": {
     "gzip": 33578,
@@ -10,9 +10,9 @@
     "reason": "Seeded from the CI build of #2781 (2026-12-11)."
   },
   "route:calendar": {
-    "gzip": 332326,
-    "brotli": 206981,
-    "reason": "The live source now checks a persisted wipe re-list mark and listens for per-domain wipe announcements, so every inbound sync pulls in the small wipe-resync and wipe-announce modules (+3.8 KiB gzip, #2883, 2026-12-16)."
+    "gzip": 335624,
+    "brotli": 209797,
+    "reason": "Project collaborators in the Calendar route (+3.2 KiB gzip, #2841, #2869) plus the persisted wipe re-list mark and per-domain wipe announcements in the live source (+3.8 KiB gzip, #2883); both measured in CI builds on 2026-12-16."
   },
   "route:contacts": {
     "gzip": 118863,

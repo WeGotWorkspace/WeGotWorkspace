@@ -152,6 +152,8 @@ final class ExternalRouteInventoryTest extends TestCase
         'POST chat/channels/{channelId}/images' => 'access-checked',
         'POST chat/channels/{channelId}/file-access' => 'access-checked',
         'PUT chat/channels/{channelId}/read-marker' => 'own read marker',
+        'POST chat/dms' => 'a collaborator opens a DM with a Team member of their Project only (#2841)',
+        'GET chat/dm-people' => 'Project DM people only (#2841)',
         'GET chat/messages/changes' => 'reached channels only',
         'PATCH chat/messages/{messageId}' => 'author only',
         'DELETE chat/messages/{messageId}' => 'author only',

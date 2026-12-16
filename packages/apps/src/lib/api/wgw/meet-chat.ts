@@ -279,6 +279,16 @@ export async function openChatDm(
   return (await requestChatJson("/chat/dms", "POST", { principal }, opts)) as WgwChatChannel;
 }
 
+/** `GET /chat/dm-people`: who the caller may message through a Project (#2841). */
+export async function fetchChatDmPeople(
+  opts?: MeetChatRequestOpts,
+): Promise<{ username: string; displayName: string; origin: string }[]> {
+  const body = (await requestChatJson("/chat/dm-people", "GET", undefined, opts)) as {
+    list?: { username: string; displayName: string; origin: string }[];
+  };
+  return Array.isArray(body.list) ? body.list : [];
+}
+
 export async function listChatChannelChanges(
   since: string | null,
   opts?: MeetChatRequestOpts,

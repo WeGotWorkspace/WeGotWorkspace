@@ -1,4 +1,5 @@
 import { useId } from "react";
+import { isExternalAccount } from "@/lib/api/wgw/external-account";
 import { KeyRound } from "lucide-react";
 import { Button, buttonVariants } from "@/button/src/button";
 import { Input } from "@/ui/input";
@@ -41,62 +42,90 @@ export function SettingsProfilePane({ profile }: SettingsProfilePaneProps) {
   const usernameId = useId();
   const emailId = useId();
   const passwordId = useId();
+  // Someone from outside signs in with an email link: no password, and a new address would
+  // ask for one (#2841 chunk G). Their sign-in name is internal, so they see their name only,
+  // read-only: the server keeps profile changes to colleagues.
+  const external = isExternalAccount();
 
   return (
     <>
       <SettingsPaneCard>
-        <FieldLabelRow
-          layout="inline"
-          fill
-          label="Username"
-          description="Your sign-in name. It cannot be changed."
-          readOnly
-          htmlFor={usernameId}
-        >
-          <Input id={usernameId} value={profile.username} readOnly />
-        </FieldLabelRow>
-        <Form {...profile.displayNameForm}>
-          <FormTextField
+        {external ? null : (
+          <FieldLabelRow
             layout="inline"
-            name="displayName"
+            fill
+            label="Username"
+            description="Your sign-in name. It cannot be changed."
+            readOnly
+            htmlFor={usernameId}
+          >
+            <Input id={usernameId} value={profile.username} readOnly />
+          </FieldLabelRow>
+        )}
+        {external ? (
+          <FieldLabelRow
+            layout="inline"
+            fill
             label="Display name"
             description="How others see you"
-            autoComplete="name"
-          />
-        </Form>
-        <FieldLabelRow
-          layout="inline"
-          fill
-          label="Email"
-          description="For account mail and invitations. Signing in with this email follows the new address."
-          htmlFor={emailId}
-        >
-          <div className="settings-value-control">
-            <Input id={emailId} value={profile.email} readOnly />
-            <Button variant="outline" onClick={profile.openEmailDialog}>
-              Change
-            </Button>
-          </div>
-        </FieldLabelRow>
+            readOnly
+            htmlFor={usernameId}
+          >
+            <Input id={usernameId} value={profile.displayNameForm.watch("displayName")} readOnly />
+          </FieldLabelRow>
+        ) : (
+          <Form {...profile.displayNameForm}>
+            <FormTextField
+              layout="inline"
+              name="displayName"
+              label="Display name"
+              description="How others see you"
+              autoComplete="name"
+            />
+          </Form>
+        )}
+        {external ? null : (
+          <FieldLabelRow
+            layout="inline"
+            fill
+            label="Email"
+            description="For account mail and invitations. Signing in with this email follows the new address."
+            htmlFor={emailId}
+          >
+            <div className="settings-value-control">
+              <Input id={emailId} value={profile.email} readOnly />
+              <Button variant="outline" onClick={profile.openEmailDialog}>
+                Change
+              </Button>
+            </div>
+          </FieldLabelRow>
+        )}
       </SettingsPaneCard>
 
-      <SettingsPaneCard title="Security" icon={<KeyRound aria-hidden />}>
-        <FieldLabelRow
-          layout="inline"
-          fill
-          label="Password"
-          description="Changing it signs you out on this device"
-          htmlFor={passwordId}
-        >
-          <div className="settings-value-control">
-            {/* Plain text, not type=password: there is nothing to reveal. */}
-            <Input id={passwordId} value={PASSWORD_MASK} readOnly aria-label="Password (hidden)" />
-            <Button variant="outline" onClick={profile.openPasswordDialog}>
-              Change
-            </Button>
-          </div>
-        </FieldLabelRow>
-      </SettingsPaneCard>
+      {external ? null : (
+        <SettingsPaneCard title="Security" icon={<KeyRound aria-hidden />}>
+          <FieldLabelRow
+            layout="inline"
+            fill
+            label="Password"
+            description="Changing it signs you out on this device"
+            htmlFor={passwordId}
+          >
+            <div className="settings-value-control">
+              {/* Plain text, not type=password: there is nothing to reveal. */}
+              <Input
+                id={passwordId}
+                value={PASSWORD_MASK}
+                readOnly
+                aria-label="Password (hidden)"
+              />
+              <Button variant="outline" onClick={profile.openPasswordDialog}>
+                Change
+              </Button>
+            </div>
+          </FieldLabelRow>
+        </SettingsPaneCard>
+      )}
 
       <ChangeEmailDialog profile={profile} />
       <ChangePasswordDialog profile={profile} />

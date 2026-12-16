@@ -9,6 +9,7 @@ import {
   isPersonalFilter,
   type ProjectFilterValue,
 } from "@/lib/projects/project-filter";
+import { isExternalAccount } from "@/lib/api/wgw/external-account";
 import { selectedProject } from "@/lib/projects/project-match";
 import {
   projectsByTeam,
@@ -59,6 +60,8 @@ export function ProjectFilterSelect({ store = projectsStore() }: { store?: Proje
   const current = selectedProject(filter, snapshot.projects);
   const currentTeam = snapshot.teams.find((team) => team.slug === teamSlugOfFilter(filter));
   const canManage = adminTeams.length > 0 && openSettingsPanel !== null;
+  // A Project collaborator (#2841 chunk G) is in no Team: their Projects, no Personal or Teams.
+  const collaborator = isExternalAccount();
 
   return (
     <>
@@ -88,67 +91,88 @@ export function ProjectFilterSelect({ store = projectsStore() }: { store?: Proje
           <span className="project-filter-trigger__label">
             {current
               ? current.name
-              : isPersonalFilter(filter)
-                ? labels.personal
-                : currentTeam
-                  ? labels.teamAll(currentTeam.displayName)
-                  : labels.allProjects}
+              : collaborator
+                ? labels.allMyProjects
+                : isPersonalFilter(filter)
+                  ? labels.personal
+                  : currentTeam
+                    ? labels.teamAll(currentTeam.displayName)
+                    : labels.allProjects}
           </span>
           <ChevronDown className="project-filter-trigger__chevron" aria-hidden />
         </SelectPrimitive.Trigger>
         <SelectContent className="project-filter-select__menu">
-          <SelectItem value="all">{labels.allProjects}</SelectItem>
-          <SelectSeparator className="project-filter-select__separator" />
-          <SelectGroup className="project-filter-select__group">
-            <SelectLabel className="project-filter-select__team">{labels.personal}</SelectLabel>
-            <SelectItem value="personal">
-              <span className="project-filter-select__item">
-                <User className="project-filter-select__icon" aria-hidden />
-                <span className="project-filter-select__all">
-                  {labels.allOfTeam(labels.personal)}
-                </span>
-              </span>
-            </SelectItem>
-          </SelectGroup>
-          {groups.map(({ team, projects }) => (
-            <Fragment key={team.slug}>
+          {collaborator ? (
+            <>
+              <SelectItem value="all">{labels.allMyProjects}</SelectItem>
               <SelectSeparator className="project-filter-select__separator" />
               <SelectGroup className="project-filter-select__group">
-                <SelectLabel className="project-filter-select__team">
-                  {team.displayName}
-                </SelectLabel>
-                <SelectItem value={teamFilterValue(team.slug)}>
+                {snapshot.projects.map((project) => (
+                  <SelectItem key={project.id} value={projectFilterValue(project.id)}>
+                    <span className="project-filter-select__item">
+                      <ProjectDot color={project.color} />
+                      <span className="project-filter-select__name">{project.name}</span>
+                    </span>
+                  </SelectItem>
+                ))}
+              </SelectGroup>
+            </>
+          ) : (
+            <>
+              <SelectItem value="all">{labels.allProjects}</SelectItem>
+              <SelectSeparator className="project-filter-select__separator" />
+              <SelectGroup className="project-filter-select__group">
+                <SelectLabel className="project-filter-select__team">{labels.personal}</SelectLabel>
+                <SelectItem value="personal">
                   <span className="project-filter-select__item">
-                    <FolderKanban className="project-filter-select__icon" aria-hidden />
+                    <User className="project-filter-select__icon" aria-hidden />
                     <span className="project-filter-select__all">
-                      {labels.allOfTeam(team.displayName)}
+                      {labels.allOfTeam(labels.personal)}
                     </span>
                   </span>
                 </SelectItem>
-                {/* A Team with only its default Project: "All" is that Project already. */}
-                {projects
-                  .filter((project) => projects.length > 1 || !project.isDefault)
-                  .map((project) => (
-                    <SelectItem key={project.id} value={projectFilterValue(project.id)}>
+              </SelectGroup>
+              {groups.map(({ team, projects }) => (
+                <Fragment key={team.slug}>
+                  <SelectSeparator className="project-filter-select__separator" />
+                  <SelectGroup className="project-filter-select__group">
+                    <SelectLabel className="project-filter-select__team">
+                      {team.displayName}
+                    </SelectLabel>
+                    <SelectItem value={teamFilterValue(team.slug)}>
                       <span className="project-filter-select__item">
-                        <ProjectDot color={project.color} />
-                        <span className="project-filter-select__name">{project.name}</span>
-                        {project.isDefault ? <Tag label={labels.defaultTag} /> : null}
+                        <FolderKanban className="project-filter-select__icon" aria-hidden />
+                        <span className="project-filter-select__all">
+                          {labels.allOfTeam(team.displayName)}
+                        </span>
                       </span>
                     </SelectItem>
-                  ))}
-              </SelectGroup>
-            </Fragment>
-          ))}
-          {canManage ? <SelectSeparator className="project-filter-select__separator" /> : null}
-          {canManage ? (
-            <SelectItem value={MANAGE_VALUE}>
-              <span className="project-filter-select__item">
-                <Settings2 className="project-filter-select__icon" aria-hidden />
-                {labels.manageProjects}
-              </span>
-            </SelectItem>
-          ) : null}
+                    {/* A Team with only its default Project: "All" is that Project already. */}
+                    {projects
+                      .filter((project) => projects.length > 1 || !project.isDefault)
+                      .map((project) => (
+                        <SelectItem key={project.id} value={projectFilterValue(project.id)}>
+                          <span className="project-filter-select__item">
+                            <ProjectDot color={project.color} />
+                            <span className="project-filter-select__name">{project.name}</span>
+                            {project.isDefault ? <Tag label={labels.defaultTag} /> : null}
+                          </span>
+                        </SelectItem>
+                      ))}
+                  </SelectGroup>
+                </Fragment>
+              ))}
+              {canManage ? <SelectSeparator className="project-filter-select__separator" /> : null}
+              {canManage ? (
+                <SelectItem value={MANAGE_VALUE}>
+                  <span className="project-filter-select__item">
+                    <Settings2 className="project-filter-select__icon" aria-hidden />
+                    {labels.manageProjects}
+                  </span>
+                </SelectItem>
+              ) : null}
+            </>
+          )}
         </SelectContent>
       </Select>
     </>

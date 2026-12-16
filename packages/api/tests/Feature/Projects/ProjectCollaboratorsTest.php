@@ -83,6 +83,22 @@ final class ProjectCollaboratorsTest extends WgwDatabaseTestCase
         $this->assertMatchesRegularExpression('~https://wgw\.example\.test/guest/sign-in#token=[0-9a-f]{64}~', $sent);
     }
 
+    public function test_me_tells_a_guest_with_a_project_that_they_collaborate(): void
+    {
+        $guest = $this->seedGuest('gina@outside.example', 'Gina Outside');
+        $project = $this->createProject('bob', 't1', 'Launch');
+        $token = $this->guestBearerToken($guest);
+
+        $this->withBearer($token)->getJson('/api/v1/me')
+            ->assertOk()->assertJsonPath('projectCollaborator', false);
+        $this->flushHeaders();
+
+        $this->addCollaborator('bob', $project['id'], ['email' => 'gina@outside.example'])->assertCreated();
+        $this->flushHeaders();
+        $this->withBearer($token)->getJson('/api/v1/me')
+            ->assertOk()->assertJsonPath('projectCollaborator', true);
+    }
+
     public function test_an_existing_guest_keeps_their_identity_and_display_name(): void
     {
         $guest = $this->seedGuest('gina@outside.example', 'Gina Outside');
@@ -181,6 +197,30 @@ final class ProjectCollaboratorsTest extends WgwDatabaseTestCase
             ->assertJsonPath('list.0.displayName', 'Gina Outside');
         $this->asUser('carol')->getJson('/api/v1/projects/'.$project['id'].'/collaborators')->assertNotFound();
         $this->asUser('alice')->getJson('/api/v1/projects/'.$project['id'].'/collaborators')->assertNotFound();
+    }
+
+    public function test_a_guest_is_invited_until_they_first_sign_in_and_only_team_admins_see_the_address(): void
+    {
+        $guest = $this->seedGuest();
+        $federated = $this->federatedPerson($this->approvedPartner());
+        $project = $this->createProject('bob', 't1', 'Launch');
+        $this->addCollaborator('bob', $project['id'], ['username' => $guest->username])->assertCreated();
+        $this->addCollaborator('bob', $project['id'], ['username' => $federated->username])->assertCreated();
+
+        $rows = fn (string $viewer): array => collect($this->asUser($viewer)
+            ->getJson('/api/v1/projects/'.$project['id'].'/collaborators')->assertOk()->json('list'))
+            ->keyBy('username')->all();
+
+        $admin = $rows('bob');
+        $this->assertSame('invited', $admin[$guest->username]['status']);
+        $this->assertSame('gina@outside.example', $admin[$guest->username]['email']);
+        // Someone from another workspace signs in there: they are in as soon as they are added.
+        $this->assertSame('accepted', $admin[$federated->username]['status']);
+        $this->assertNull($admin[$federated->username]['email']);
+        $this->assertNull($rows('dave')[$guest->username]['email']);
+
+        $this->signInGuest($guest)->assertOk();
+        $this->assertSame('accepted', $rows('bob')[$guest->username]['status']);
     }
 
     public function test_removing_a_collaborator_deletes_the_grant_and_announces_it(): void
@@ -361,6 +401,19 @@ final class ProjectCollaboratorsTest extends WgwDatabaseTestCase
         $this->assertTrue($user->isGuest());
         $this->assertFalse($user->hasLocalCredentials());
         $this->assertSame([], $this->app->make(TeamColleagues::class)->teamSlugsOf($username));
+    }
+
+    public function test_without_mail_an_existing_guest_is_added_and_no_link_reaches_the_team_admin(): void
+    {
+        config(['app.url' => 'http://localhost']);
+        $guest = $this->seedGuest();
+        $project = $this->createProject('bob', 't1', 'Launch');
+
+        $response = $this->addCollaborator('bob', $project['id'], ['email' => (string) GuestIdentity::query()->where('username', $guest->username)->value('email_normalized')])->assertCreated();
+
+        $response->assertJsonPath('collaborator.username', $guest->username)->assertJsonPath('invitationMailed', false);
+        $this->assertDoesNotMatchRegularExpression('~[a-f0-9]{64}|guest/invitation|sign-?in~i', (string) $response->getContent());
+        Mail::assertNothingSent();
     }
 
     public function test_without_mail_the_guest_is_added_and_no_link_reaches_the_team_admin(): void

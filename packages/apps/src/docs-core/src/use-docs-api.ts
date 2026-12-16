@@ -1,4 +1,4 @@
-import { isAccountOriginPending, isExternalAccount } from "@/lib/api/wgw/external-account";
+import { isAccountOriginPending, keepsNoOfflineCopy } from "@/lib/api/wgw/external-account";
 import { useCallback, useEffect, useMemo } from "react";
 import { useOnReconnect } from "@/hooks/use-connectivity";
 import { mockWorkspaceSession } from "@/lib/api/mock/workspace-session-mock";
@@ -26,7 +26,8 @@ const DOCS_BOOTSTRAP_CACHE_KEY = "wgw.docs.bootstrap.session";
 
 function readCachedDocsBootstrap(): DocsAppBootstrap | null {
   // A previous account's cache is not used before `GET /me` has stored this one's origin.
-  if (typeof window === "undefined" || isAccountOriginPending() || isExternalAccount()) return null;
+  if (typeof window === "undefined" || isAccountOriginPending() || keepsNoOfflineCopy())
+    return null;
   try {
     const raw = localStorage.getItem(DOCS_BOOTSTRAP_CACHE_KEY);
     if (!raw) return null;
@@ -68,7 +69,7 @@ async function sendQueuedThenSyncBodies(username: string, signal?: AbortSignal):
 
 function cacheDocsBootstrap(bootstrap: DocsAppBootstrap): void {
   // An external account keeps no offline copy (Epic #2840 chunk F).
-  if (typeof window === "undefined" || isExternalAccount()) return;
+  if (typeof window === "undefined" || keepsNoOfflineCopy()) return;
   try {
     localStorage.setItem(DOCS_BOOTSTRAP_CACHE_KEY, JSON.stringify(bootstrap.session));
   } catch {

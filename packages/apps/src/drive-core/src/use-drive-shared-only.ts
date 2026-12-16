@@ -76,12 +76,34 @@ export function useDriveSharedOnly(
   return { only, active, rows: openRows, state, retry, roots };
 }
 
-/** Drive's breadcrumbs; someone from outside starts their folder views at Shared with me. */
+/** A Project's folder, for someone who collaborates on it (#2841 chunk G). */
+export type DriveProjectFolder = { path: string; label: string };
+
+/**
+ * Drive's breadcrumbs; someone from outside starts their folder views at Shared with me, or, inside
+ * a Project folder they collaborate on, at the Project.
+ */
 export function buildDriveShellBreadcrumbs(
   view: ViewKey,
   rootLabels: Readonly<Record<string, string>>,
   sharedRoots: readonly string[] | null,
+  projectFolders: readonly DriveProjectFolder[] = [],
 ) {
+  if (view.type === "folder") {
+    const folder = projectFolders
+      .filter(({ path }) => view.path === path || view.path.startsWith(`${path}/`))
+      .sort((a, b) => b.path.length - a.path.length)[0];
+    if (folder) {
+      const below = view.path.slice(folder.path.length).split("/").filter(Boolean);
+      return [
+        { label: folder.label, path: folder.path },
+        ...below.map((segment, index) => ({
+          label: segment,
+          path: [folder.path, ...below.slice(0, index + 1)].join("/"),
+        })),
+      ];
+    }
+  }
   if (sharedRoots && view.type === "folder") {
     return buildSharedOnlyFolderBreadcrumbs(
       view.path,

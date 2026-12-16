@@ -135,6 +135,7 @@ export function useDriveController({
     labels: shell.labels,
     currentUsername: shell.currentUsername,
     sharedOnly: shell.sharedOnly,
+    projectCollaborator: shell.projectCollaborator,
     files: shell.files,
     setFiles: shell.setFiles,
     view: shell.view,
@@ -248,6 +249,10 @@ function driveUpView(shell: DriveShellState): ViewKey | null {
   const { view } = shell;
   if (shell.sharedOnly && view.type === "folder" && shell.sharedRoots.includes(view.path)) {
     return { type: "shared" };
+  }
+  // The Project folder is the top for a collaborator: the Team Drive above it is not theirs.
+  if (view.type === "folder" && shell.projectFolders.some(({ path }) => path === view.path)) {
+    return null;
   }
   const parent = driveParentFolderPath(view);
   return parent ? { type: "folder", path: parent } : null;
