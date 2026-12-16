@@ -1,4 +1,4 @@
-import { isExternalAccount } from "@/lib/api/wgw/external-account";
+import { keepsNoOfflineCopy } from "@/lib/api/wgw/external-account";
 import { useSyncExternalStore } from "react";
 import {
   createWorkspaceSource,
@@ -91,8 +91,8 @@ function readCache(): CachedProjects | null {
 }
 
 function writeCache(value: CachedProjects): void {
-  // An external account keeps no offline copy (Epic #2840 chunk F).
-  if (isExternalAccount()) return;
+  // A guest without a Project keeps no offline copy (Epic #2840 chunk F).
+  if (keepsNoOfflineCopy()) return;
   try {
     if (typeof localStorage !== "undefined") {
       localStorage.setItem(PROJECTS_CACHE_KEY, JSON.stringify(value));

@@ -1,3 +1,4 @@
+import { isExternalAccount } from "@/lib/api/wgw/external-account";
 import { Eye, StickyNote } from "lucide-react";
 import type { NotesWorkspaceProps } from "@/notes-core/src/notes-workspace-props";
 import {
@@ -454,7 +455,7 @@ export function NotesWorkspace({
                 }}
                 onCreateNotebook={canManageNotebooks ? () => openCreateNotebook() : undefined}
                 onImportMarkdown={
-                  operations?.markdownImport
+                  operations?.markdownImport && !isExternalAccount()
                     ? () => {
                         importHostRef.current?.openPicker();
                         dismissSidebarOverlay(c.closeSidebar);

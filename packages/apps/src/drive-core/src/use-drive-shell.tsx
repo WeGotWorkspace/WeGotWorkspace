@@ -1,9 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAppToast } from "@/hooks/use-app-toast";
-import {
-  buildDriveShellBreadcrumbs,
-  useDriveSharedOnly,
-} from "@/drive-core/src/use-drive-shared-only";
+import { useDriveBreadcrumbs } from "@/drive-core/src/use-drive-project-scope";
+import { useDriveSharedOnly } from "@/drive-core/src/use-drive-shared-only";
 import { useDriveStarred } from "@/drive-core/src/use-drive-starred";
 import {
   applyDriveGroupDisplayNames,
@@ -277,10 +275,7 @@ export function useDriveShell({
     : treeRows.offlineSearchState;
   const viewState: DriveViewState = searchText ? searchState : ownState;
 
-  const breadcrumbs = useMemo(
-    () => buildDriveShellBreadcrumbs(view, folderPickerRootLabels, shared.roots),
-    [folderPickerRootLabels, shared.roots, view],
-  );
+  const { breadcrumbs, ...scope } = useDriveBreadcrumbs(view, folderPickerRootLabels, shared.roots);
 
   const viewLabel = breadcrumbs[breadcrumbs.length - 1].label;
   const viewResetKey =
@@ -325,6 +320,7 @@ export function useDriveShell({
     retryFolder: shared.active ? shared.retry : serverFolder.retry,
     sharedOnly: shared.only,
     sharedRoots: shared.roots ?? [],
+    ...scope,
     inTrashView,
     isUnderTrash,
     listLoading,

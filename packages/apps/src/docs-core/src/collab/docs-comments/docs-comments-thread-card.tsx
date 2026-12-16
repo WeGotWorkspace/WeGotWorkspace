@@ -74,6 +74,7 @@ export function DocsCommentsThreadCard({
   if (!isDraft && !firstMessage) return null;
 
   const authorName = firstMessage?.author.name ?? thread.createdBy.name;
+  const authorId = firstMessage?.author.id ?? thread.createdBy.id;
   const authorCreatedAt = firstMessage?.createdAt ?? thread.createdAt;
   const reactionAuthors: DocsCommentAuthor[] = [
     thread.createdBy,
@@ -93,6 +94,7 @@ export function DocsCommentsThreadCard({
     >
       <DocsCollabCardHeader
         authorName={authorName}
+        authorId={authorId}
         createdAt={authorCreatedAt}
         actions={
           isDraft || !canMutate ? null : (

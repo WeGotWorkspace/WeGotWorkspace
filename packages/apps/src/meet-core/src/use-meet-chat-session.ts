@@ -29,6 +29,26 @@ export type UseMeetChatSessionArgs = {
   initialThreadId?: string | null;
 };
 
+function localReplyRow(
+  parent: ChatMessage,
+  author: { id: string; displayName: string },
+  payload: ChatSendPayload,
+): ChatMessage {
+  return {
+    id: `local-reply-${Date.now()}`,
+    channelId: parent.channelId,
+    authorId: author.id,
+    authorName: author.displayName,
+    body: payload.body,
+    createdAt: Date.now(),
+    reactions: [],
+    mentions: payload.mentions,
+    previews: [],
+    parentId: parent.id,
+    threadId: parent.threadId ?? parent.id,
+  };
+}
+
 export function useMeetChatSession({
   initialMessages,
   operations,
@@ -136,31 +156,23 @@ export function useMeetChatSession({
   const sendThreadReply = useCallback(
     async (payload: ChatSendPayload) => {
       if (!parent) return;
-      if (operations?.reply) {
-        const next = await operations.reply(parent.id, payload.body, {
-          mentions: payload.mentions,
-        });
-        setMessages((current) => {
-          const withReply = upsertMeetChatMessage(current, next);
-          return withReply.map((row) =>
+      // An external account has no cached parent for `reply`: send to the thread root's channel.
+      const saved = operations?.reply
+        ? operations.reply(parent.id, payload.body, { mentions: payload.mentions })
+        : operations?.sendMessage?.(parent.channelId, payload.body, {
+            parentId: parent.id,
+            mentions: payload.mentions,
+          });
+      if (saved) {
+        const next = await saved;
+        setMessages((current) =>
+          upsertMeetChatMessage(current, next).map((row) =>
             row.id === parent.id ? { ...row, replyCount: (row.replyCount ?? 0) + 1 } : row,
-          );
-        });
+          ),
+        );
         return;
       }
-      applyMessage({
-        id: `local-reply-${Date.now()}`,
-        channelId: parent.channelId,
-        authorId: author.id,
-        authorName: author.displayName,
-        body: payload.body,
-        createdAt: Date.now(),
-        reactions: [],
-        mentions: payload.mentions,
-        previews: [],
-        parentId: parent.id,
-        threadId: parent.threadId ?? parent.id,
-      });
+      applyMessage(localReplyRow(parent, author, payload));
     },
     [applyMessage, author, operations, parent],
   );
