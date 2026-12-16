@@ -188,12 +188,10 @@ export class SwipeContainer extends LitElement {
 
   firstUpdated(): void {
     this.#container = this.renderRoot.querySelector(".container");
-    // Intentional self-assignments: re-run the property setters now that the
-    // container exists (they scroll/apply snap state to it).
+    // Intentional self-assignment: re-run the setter now that the container
+    // exists (it scrolls to the current index).
     // eslint-disable-next-line no-self-assign
     this.currentIndex = this.currentIndex;
-    // eslint-disable-next-line no-self-assign
-    this.scrollSnapStop = this.scrollSnapStop;
     this.#resizeObserver = new ResizeObserver(() => this.#onResize());
     this.addEventListener("pointerdown", this.#onPointerDown, { passive: true });
     this.addEventListener("pointermove", this.#onPointerMove, { passive: false });

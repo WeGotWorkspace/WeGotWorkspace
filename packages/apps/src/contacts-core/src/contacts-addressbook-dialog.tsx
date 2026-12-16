@@ -223,7 +223,7 @@ export function ContactsAddressBookDialog({
                       />
                     ) : null}
 
-                    {showAppleContacts && dialog && appleContacts ? (
+                    {showAppleContacts && appleContacts ? (
                       <ContactsAppleContactsSection
                         book={{ id: dialog.bookId, name: dialog.name }}
                         source={appleContacts}

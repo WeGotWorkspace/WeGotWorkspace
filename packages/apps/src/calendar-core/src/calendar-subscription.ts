@@ -44,7 +44,7 @@ export function inferCalendarNameFromUrl(value: string): string {
     const last = segments.at(-1);
     if (last) {
       const stripped = last.replace(/\.ics$/i, "").replace(/\+/g, " ");
-      let decoded = stripped;
+      let decoded: string;
       try {
         decoded = decodeURIComponent(stripped);
       } catch {

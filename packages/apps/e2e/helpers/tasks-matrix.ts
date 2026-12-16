@@ -614,7 +614,7 @@ export async function calendarSpot(
   // give "not there" the time to be wrong.
   if (expected === "none") await sleep(5_000);
   const until = Date.now() + 15_000;
-  let spot: CalendarSpot = "none";
+  let spot: CalendarSpot;
   do {
     const [all, inGrid] = [await cards.count(), await timed.count()];
     spot = all === 0 ? "none" : inGrid > 0 ? "timed" : "all-day";
