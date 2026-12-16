@@ -1,7 +1,7 @@
 {
   "entry": {
-    "gzip": 643734,
-    "brotli": 530270,
+    "gzip": 635435,
+    "brotli": 524110,
     "reason": "The storage-policy core of #2642 (policy, in-memory twin databases, cross-tab wipe, shared sign-out) is read by every app on load, so it sits in the entry chunk (about +17 KiB gzip). Seeded from the CI build of #2781 (2026-12-11) before that."
   },
   "route:admin": {
@@ -10,9 +10,9 @@
     "reason": "Seeded from the CI build of #2781 (2026-12-11)."
   },
   "route:calendar": {
-    "gzip": 328457,
-    "brotli": 203728,
-    "reason": "Seeded from the CI build of #2781 (2026-12-11)."
+    "gzip": 331756,
+    "brotli": 206547,
+    "reason": "Seeded from the CI build of #2781 (2026-12-11), plus the storage-policy core of #2642 (about +3 KiB gzip) bundled into the calendar route chunk."
   },
   "route:contacts": {
     "gzip": 118863,
