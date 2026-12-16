@@ -23,6 +23,7 @@ const apiProject = {
   archived: false,
   archivedAt: null,
   mayManage: true,
+  hasCollaborators: false,
   resources: {
     calendarId: "1",
     taskListId: "2",

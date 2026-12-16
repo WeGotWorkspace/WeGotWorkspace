@@ -152,6 +152,8 @@ final class ExternalRouteInventoryTest extends TestCase
         'POST chat/channels/{channelId}/images' => 'access-checked',
         'POST chat/channels/{channelId}/file-access' => 'access-checked',
         'PUT chat/channels/{channelId}/read-marker' => 'own read marker',
+        'POST chat/dms' => 'a collaborator opens a DM with a Team member of their Project only (#2841)',
+        'GET chat/dm-people' => 'Project DM people only (#2841)',
         'GET chat/messages/changes' => 'reached channels only',
         'PATCH chat/messages/{messageId}' => 'author only',
         'DELETE chat/messages/{messageId}' => 'author only',
@@ -166,6 +168,7 @@ final class ExternalRouteInventoryTest extends TestCase
         // Projects of the caller's Teams: a guest is in none, so the list is empty. Writes are gated.
         'GET projects' => 'membership read; a guest sees only the Projects they collaborate on (#2841)',
         'GET projects/{project}' => 'membership read; 404 for a guest outside the Project (#2841)',
+        'GET projects/{project}/people' => 'Project audience; a guest reads it only for a Project they collaborate on (#2841)',
     ];
 
     public function test_every_member_route_is_gated_or_allowed(): void

@@ -67,6 +67,10 @@ vi.mock("@/lib/offline/core/offline-wipe-resync", () => ({
 vi.mock("@/lib/jmap-client", () => ({
   JmapChatAdapter: class {
     initialize = async () => undefined;
+    setWipeResyncGate() {}
+    resyncAfterCacheWipe() {
+      return Promise.resolve(false);
+    }
     startPolling = vi.fn();
     stopPolling = vi.fn();
     setWipeResyncGate = vi.fn();

@@ -1,3 +1,4 @@
+import { isExternalAccount } from "@/lib/api/wgw/external-account";
 import { WgwRequestError } from "@/lib/api/wgw/request-error";
 import { wgwFetch, wgwInviteesRead, wgwReadJson } from "@/lib/api/wgw/http";
 import type { CalendarInvitee, CalendarParticipationStatus } from "@/lib/models/calendar-attendees";
@@ -54,6 +55,9 @@ export type CalendarInviteesResponse = {
 export async function fetchCalendarSchedulingInvitees(opts?: {
   fresh?: boolean;
 }): Promise<CalendarInviteesResponse> {
+  // Someone from outside has no address book (#2841 chunk G): the server refuses it, so do not
+  // ask. Their pickers offer the Project's people; a typed address invites a guest (#1915).
+  if (isExternalAccount()) return { list: [], canSubmitEmail: true };
   const read = await (opts?.fresh ? wgwInviteesRead.readFresh() : wgwInviteesRead.read());
   if (!read.ok) throw new WgwRequestError("Could not load invitees", read.status);
   const body = read.json as {

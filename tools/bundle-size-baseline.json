@@ -1,8 +1,8 @@
 {
   "entry": {
-    "gzip": 643734,
-    "brotli": 530270,
-    "reason": "The storage-policy core of #2642 (policy, in-memory twin databases, cross-tab wipe, shared sign-out) is read by every app on load, so it sits in the entry chunk (about +17 KiB gzip). Seeded from the CI build of #2781 (2026-12-11) before that."
+    "gzip": 634265,
+    "brotli": 523604,
+    "reason": "Project collaborators in the entry (#2841 chunk G): the Projects store and filter, the external-account and project-collaborator state every app reads, and the share and Project dialogs the shell shares. Measured in the CI build of #2875; moving the dialogs to a lazy chunk only shifted the bytes into the app routes."
   },
   "route:admin": {
     "gzip": 33578,
@@ -10,9 +10,9 @@
     "reason": "Seeded from the CI build of #2781 (2026-12-11)."
   },
   "route:calendar": {
-    "gzip": 328457,
-    "brotli": 203728,
-    "reason": "Seeded from the CI build of #2781 (2026-12-11)."
+    "gzip": 335624,
+    "brotli": 209797,
+    "reason": "Project collaborators in the Calendar route (+3.2 KiB gzip, #2841, #2869) plus the persisted wipe re-list mark and per-domain wipe announcements in the live source (+3.8 KiB gzip, #2883); both measured in CI builds on 2026-12-16."
   },
   "route:contacts": {
     "gzip": 118863,
@@ -30,9 +30,9 @@
     "reason": "Seeded from the CI build of #2781 (2026-12-11)."
   },
   "route:meet": {
-    "gzip": 496860,
-    "brotli": 426234,
-    "reason": "Main had grown to 556925 gzip (Meet PRs since #2781); @tiptap/core and @tiptap/pm 3.33.0 -> 3.35.1 adds ~260 bytes (#2847, 2026-12-13)."
+    "gzip": 502142,
+    "brotli": 430919,
+    "reason": "Meet chat live-inbound now checks the persisted wipe re-list mark and listens for per-domain wipe announcements, pulling the small wipe-resync and wipe-announce modules into the route (+5.2 KiB gzip, #2883, 2026-12-16)."
   },
   "route:notes": {
     "gzip": 404580,
@@ -55,8 +55,8 @@
     "reason": "Seeded from the CI build of #2781 (2026-12-11)."
   },
   "total": {
-    "gzip": 2907186,
-    "brotli": 2374923,
-    "reason": "Version history for Docs and Sheets (#2879) plus the storage-policy core (#2642, about +28 KiB gzip, bundled into the entry and every route chunk), 2026-12-15."
+    "gzip": 2878394,
+    "brotli": 2349036,
+    "reason": "Version history for Docs and Sheets, mostly in lazy chunks (#2879, 2026-12-15). Main was already at the edge of the old margin."
   }
 }

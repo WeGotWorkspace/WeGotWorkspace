@@ -93,6 +93,10 @@ vi.mock("@/lib/jmap-client", async (importOriginal) => {
     ...actual,
     JmapContactsAdapter: class {
       initialize = initialize;
+      setWipeResyncGate() {}
+      resyncAfterCacheWipe() {
+        return Promise.resolve(false);
+      }
       startPolling = startPolling;
       stopPolling = stopPolling;
       setWipeResyncGate() {}

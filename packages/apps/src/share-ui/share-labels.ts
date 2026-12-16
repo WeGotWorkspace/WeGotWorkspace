@@ -38,6 +38,8 @@ export const shareLabels = {
   resendInvite: "Send again",
   inviteSent: (email: string) => `Invitation sent to ${email}.`,
   inviteResent: (email: string) => `Invitation sent again to ${email}.`,
+  inviteNotMailed: (email: string) =>
+    `${email} is added. This workspace cannot send email, so no invitation went out.`,
   inviteLinkTitle: "Share this link with them",
   inviteLinkHint: (email: string) =>
     `Email could not be sent from this workspace. Send this link to ${email} yourself; it works once.`,

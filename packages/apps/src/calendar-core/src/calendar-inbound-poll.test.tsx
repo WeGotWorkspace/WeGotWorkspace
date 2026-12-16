@@ -1,5 +1,10 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+// The fake timers here do not drive IndexedDB; this test has no wipe mark to read.
+vi.mock("@/lib/offline/core/offline-wipe-resync", () => ({
+  wipeResyncGate: () => ({ pending: async () => null, clear: async () => undefined }),
+}));
 import { CALENDAR_BACKGROUND_POLL_MS } from "@/calendar-core/src/calendar-refresh";
 import type { CalendarApiSource } from "@/calendar-core/src/calendar-api-source";
 import type { CalendarAPIOperations, CalendarUIData } from "@/lib/models/calendar-types";

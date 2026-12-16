@@ -1147,6 +1147,22 @@ describe("CalendarEventDialog", () => {
     expect(screen.getByRole("button", { name: defaultCalendarLabels.delete })).toBeTruthy();
   });
 
+  it("tags a Project collaborator who shares no Team as one, not as a teammate (#2841)", () => {
+    expect(
+      inviteeSearchRowMeta(
+        {
+          id: "teammate:anna@home.example",
+          displayName: "Anna",
+          email: "anna@home.example",
+          rawEmail: "anna@home.example",
+          source: "teammate",
+          outsideTeam: true,
+        },
+        defaultCalendarLabels,
+      ),
+    ).toBe("Project collaborator");
+  });
+
   it("pins default teammate and contact meta strings", () => {
     expect(defaultCalendarLabels.eventAttendeesTeammate).toBe("Teammate");
     expect(defaultCalendarLabels.eventAttendeesContactWork).toBe("Work");

@@ -1,4 +1,6 @@
 import { useEffect, useId, useMemo, useState } from "react";
+import { ExternalTag } from "@/tag/src/external-tag";
+import { isOutsideUsername } from "@/lib/people/outside-username";
 import { Users } from "lucide-react";
 import {
   attendeesReferToSamePerson,
@@ -87,7 +89,11 @@ export function inviteeSearchRowMeta(
   row: CalendarInviteeSearchRow,
   labels: CalendarUILabels,
 ): string {
-  if (row.source === "teammate") return labels.eventAttendeesTeammate;
+  if (row.source === "teammate") {
+    return row.outsideTeam
+      ? labels.eventAttendeesProjectCollaborator
+      : labels.eventAttendeesTeammate;
+  }
   if (row.source === "typed-email") return labels.eventAttendeesEmailAdd;
   const context = contactContextLabel(row.contactContext, labels);
   return context ? `${row.rawEmail} · ${context}` : row.rawEmail;
@@ -180,6 +186,11 @@ function ParticipantTag({
             onRemove={onRemove}
             removeAriaLabel={`${removeLabel}: ${label}`}
           />
+          <ExternalTag
+            external={
+              teammate?.projectCollaborator === true || isOutsideUsername(teammate?.username)
+            }
+          />
         </span>
       </TooltipTrigger>
       <TooltipContent>
@@ -247,6 +258,7 @@ export function CalendarInviteesCard({
         displayName: row.displayName,
         principalType: "user",
         meta: inviteeSearchRowMeta(row, labels),
+        external: row.outsideTeam === true || isOutsideUsername(row.username),
       })),
     [labels, searchRows],
   );

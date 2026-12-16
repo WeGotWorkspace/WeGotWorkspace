@@ -3,6 +3,12 @@ import { driveGroupUiPath, uiPathFromApiPath } from "@/lib/files/drive-path-util
 import type { ViewKey } from "@/lib/files/drive-models";
 import { isPersonalFilter, teamSlugOfFilter } from "@/lib/projects/project-filter";
 import { selectedProject } from "@/lib/projects/project-match";
+import { projectsWithFolder } from "@/drive-core/src/drive-project-folder";
+import {
+  buildDriveShellBreadcrumbs,
+  type DriveProjectFolder,
+} from "@/drive-core/src/use-drive-shared-only";
+import { useProjectCollaborator } from "@/lib/projects/use-project-collaborator";
 import { useProjects, type WorkspaceProject } from "@/lib/projects/projects-store";
 import { useProjectFilter } from "@/lib/projects/use-project-filter";
 
@@ -76,4 +82,32 @@ export function useDriveProjectScope({
   }, [targetPath, projectsKnown, selectView]);
 
   return { groupRoots: scopedRoots, hidePersonalDrive: folderPath !== null };
+}
+
+/**
+ * The Drive breadcrumbs, and for a Project collaborator the Project folders they open next to
+ * Shared with me. Someone who is not a collaborator gets no Project folders.
+ */
+export function useDriveBreadcrumbs(
+  view: ViewKey,
+  rootLabels: Readonly<Record<string, string>>,
+  sharedRoots: readonly string[] | null,
+) {
+  const { projects } = useProjects();
+  const { collaborator: projectCollaborator } = useProjectCollaborator();
+  const projectFolders = useMemo<DriveProjectFolder[]>(
+    () =>
+      projectCollaborator
+        ? projectsWithFolder(projects).flatMap((project) => {
+            const path = driveProjectFolderUiPath(project);
+            return path ? [{ path, label: project.name }] : [];
+          })
+        : [],
+    [projectCollaborator, projects],
+  );
+  const breadcrumbs = useMemo(
+    () => buildDriveShellBreadcrumbs(view, rootLabels, sharedRoots, projectFolders),
+    [projectFolders, rootLabels, sharedRoots, view],
+  );
+  return { breadcrumbs, projectCollaborator, projectFolders };
 }
