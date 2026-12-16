@@ -555,13 +555,7 @@ export async function wgwLogout(): Promise<void> {
   const guest = wgwIsGuestSession();
   setLoggedOutMarker(true);
   if (!guest) {
-    // Outside runLogoutStep: a tab that keeps its memory must stop the sign-out, not be skipped.
-    try {
-      await offlineWipe.wipeOtherTabsBeforeSignOut();
-    } catch (error) {
-      setLoggedOutMarker(false);
-      throw error;
-    }
+    await offlineWipe.wipeOtherTabsBeforeSignOut(() => setLoggedOutMarker(false));
     await offlineWipe.runLogoutStep(() => offlineWipe.releasePushOnLogout(wgwFetch), "push");
   }
   await offlineWipe.runLogoutStep(async () => {
@@ -582,7 +576,6 @@ export async function wgwEnsureSession(): Promise<void> {
   if (accessToken && !isAccessTokenExpired()) return;
 
   if (wgwIsGuestSession()) {
-    if (accessToken && !isAccessTokenExpired()) return;
     clearWgwSession("refresh_expired");
     throw new WgwGuestSessionMissingError("Share session expired. Open the link again.");
   }
