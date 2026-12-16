@@ -1,3 +1,4 @@
+import "fake-indexeddb/auto";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createContactsAppBootstrap } from "@/lib/api/mock/contacts-bootstrap";
@@ -95,6 +96,8 @@ vi.mock("@/lib/jmap-client", async (importOriginal) => {
       initialize = initialize;
       startPolling = startPolling;
       stopPolling = stopPolling;
+      setWipeResyncGate = vi.fn();
+      resyncAfterCacheWipe = vi.fn(async () => false);
     },
   };
 });

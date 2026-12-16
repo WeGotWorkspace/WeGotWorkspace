@@ -65,6 +65,8 @@ vi.mock("@/lib/jmap-client", () => ({
     initialize = async () => undefined;
     startPolling = vi.fn();
     stopPolling = vi.fn();
+    setWipeResyncGate = vi.fn();
+    resyncAfterCacheWipe = vi.fn(async () => false);
   },
 }));
 
