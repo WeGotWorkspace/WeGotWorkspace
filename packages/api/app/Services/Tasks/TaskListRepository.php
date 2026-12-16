@@ -311,7 +311,7 @@ final class TaskListRepository
         ?string $currentGroupSlug,
         mixed $requested,
     ): void {
-        $this->assertOwnerTransferAllowed($instance, $currentGroupSlug);
+        $this->assertOwnerTransferAllowed($username, $instance, $currentGroupSlug);
         $newGroupSlug = $this->collections->normalizePatchGroupSlug($requested);
         if ($newGroupSlug === $currentGroupSlug) {
             return;
@@ -329,12 +329,12 @@ final class TaskListRepository
         $this->threadHooks->listOwnerChanged((int) $instance->calendarid, $principalUri);
     }
 
-    private function assertOwnerTransferAllowed(CalendarInstance $instance, ?string $currentGroupSlug): void
+    private function assertOwnerTransferAllowed(string $username, CalendarInstance $instance, ?string $currentGroupSlug): void
     {
         if ($this->shareInvites->isSharee($instance)) {
             throw new ApiHttpException(403, 'Sharees cannot change list owner.', 'forbidden');
         }
-        if (! $this->shareInvites->canShare($instance, $currentGroupSlug)) {
+        if (! $this->shareInvites->canShareAs($username, $instance, $currentGroupSlug)) {
             throw new ApiHttpException(403, 'Only list administrators can change owner.', 'forbidden');
         }
         $uri = (string) $instance->uri;
@@ -436,7 +436,7 @@ final class TaskListRepository
         $isSharedGroupList = $this->isProvisionedGroupTaskList($instance, $groupSlug);
         $isSharee = $this->shareInvites->isSharee($instance);
         $isOwnedInbox = ! $isSharee && ! $isGroup && $uri === InboxTaskListProvisioner::URI;
-        $mayShare = $this->shareInvites->canShare($instance, $groupSlug);
+        $mayShare = $this->shareInvites->canShareAs($username, $instance, $groupSlug);
         $mayWrite = ! $this->shareInvites->isReadOnly($instance);
         $groupMayDelete = $this->collectionAccess->mayDeleteGroupOwned($username, $instance);
         $rights = match ((int) ($instance->access ?? SharingPlugin::ACCESS_SHAREDOWNER)) {
@@ -488,11 +488,7 @@ final class TaskListRepository
             'sortOrder' => (int) ($instance->calendarorder ?? $instance->id ?? 0),
             'isDefault' => $isOwnedInbox,
             'isSubscribed' => true,
-            'scope' => $isGroup ? 'group' : 'personal',
-            'groupSlug' => $isGroup ? $groupSlug : null,
-            'shareWith' => $this->shareInvites->shareWithForOwner($instance, $groupSlug),
-            'isSharee' => $isSharee,
-            ...$this->collectionAccess->projectFields($instance, $rights),
+            ...$this->collectionAccess->ownerFields($username, $instance, $groupSlug, $rights),
         ];
     }
 

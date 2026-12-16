@@ -11,6 +11,7 @@ use App\Services\Drive\DriveGroupResolver;
 use App\Services\Drive\DriveShareGrantResolver;
 use App\Services\Jmap\Guest\GuestJmapAccounts;
 use App\Services\Jmap\JmapRequestContext;
+use App\Services\Projects\ProjectCollaboratorGrants;
 use App\Services\Versions\WriteKind;
 use App\Storage\StorageKeyClass;
 use App\Storage\StoragePaths;
@@ -36,6 +37,7 @@ final class FileNodeAccountSupport
         private readonly GuestJmapAccounts $guests,
         private readonly JmapRequestContext $context,
         private readonly WgwStorage $storage,
+        private readonly ProjectCollaboratorGrants $collaborators,
     ) {}
 
     /**
@@ -97,7 +99,7 @@ final class FileNodeAccountSupport
         return [
             'roots' => $scope['grants'] === null ? $scope['accountRoots'] : $this->rootsWith($username, $scope['grants']),
             'accountRoots' => $scope['accountRoots'],
-            'grantPairs' => $this->grantPairsOf($scope['grants'] ?? []),
+            'grantPairs' => $this->grantPairsOf($scope['grants'] ?? [], $username),
         ];
     }
 
@@ -113,7 +115,7 @@ final class FileNodeAccountSupport
     {
         $scope = $this->scopeOf($username);
 
-        return ['accountRoots' => $scope['accountRoots'], 'grantPairs' => $this->grantPairsOf($scope['grants'] ?? [])];
+        return ['accountRoots' => $scope['accountRoots'], 'grantPairs' => $this->grantPairsOf($scope['grants'] ?? [], $username)];
     }
 
     /**
@@ -149,13 +151,20 @@ final class FileNodeAccountSupport
     }
 
     /**
+     * The grant lines, plus one `project:{id}:{version}` line per Project folder a collaborator
+     * grant opens (#2841), so adding or removing a collaborator moves the FileNode state.
+     *
      * @param  list<DriveShareGrant>  $grants
      */
-    private function grantPairsOf(array $grants): string
+    private function grantPairsOf(array $grants, string $username): string
     {
         $pairs = [];
         foreach ($grants as $grant) {
             $pairs[] = $grant->id.':'.$grant->access;
+        }
+        $fingerprint = $this->collaborators->fingerprintOf($username);
+        foreach ($fingerprint === '' ? [] : explode("\n", $fingerprint) as $line) {
+            $pairs[] = 'project:'.$line;
         }
         sort($pairs, SORT_STRING);
 
@@ -173,6 +182,8 @@ final class FileNodeAccountSupport
         return array_values(array_unique([
             ...$this->accountRootsFor($username),
             ...$this->shareRootKeysOf($username, $grants),
+            // Project folders a collaborator grant opens (#2841), like share roots.
+            ...array_map('strval', array_keys($this->collaborators->folderKeysOf($username))),
         ]));
     }
 

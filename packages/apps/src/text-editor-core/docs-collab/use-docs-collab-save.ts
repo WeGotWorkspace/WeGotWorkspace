@@ -148,7 +148,7 @@ export function useDocsCollabSave({
       // Typed while this save was on its way: still dirty, saved by the next round.
       if (baseCandidate) await baseCandidate.landed(savedMarkdown);
       const editedSince = body.editedSince(savedMarkdown, refs.getMarkdownRef.current);
-      refs.localDirtySinceLastSaveRef.current = editedSince;
+      noteSaveLanded(refs, editedSince, markdown);
       refs.lastSuccessfulSaveSignatureRef.current = success.lastSuccessfulSaveSignature ?? null;
       refs.saveTerminalKindRef.current = null;
       refs.saveRetryMsRef.current = success.saveRetryMs ?? 0;
@@ -300,4 +300,19 @@ function unsavedSignature(refs: DocsCollabSessionRefs): string | null {
     refs.lastSuccessfulSaveSignatureRef.current,
   );
   return unsaved ? signature : null;
+}
+
+/**
+ * After a save lands: still dirty when the person typed since. Otherwise the editor shows what
+ * was saved, so the known text moves too, also for a save the editor never reported as a
+ * change (a version restore); else an undo back to the earlier text looked unchanged and was
+ * not saved.
+ */
+function noteSaveLanded(
+  refs: Pick<DocsCollabSessionRefs, "localDirtySinceLastSaveRef" | "lastKnownMarkdownRef">,
+  editedSince: boolean,
+  markdown: string,
+): void {
+  refs.localDirtySinceLastSaveRef.current = editedSince;
+  if (!editedSince) refs.lastKnownMarkdownRef.current = markdown;
 }

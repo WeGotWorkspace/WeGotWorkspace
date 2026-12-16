@@ -28,9 +28,7 @@ import { withDriveRootIcons } from "@/drive-core/src/drive-view-icons";
 import { WorkspaceSidebarAccountFooter } from "@/workspace-shell/src/workspace-app-layout";
 import { ViewModeToggle } from "@/view-mode-toggle/src/view-mode-toggle";
 import { cn } from "@/lib/utils";
-import { SideDrawer } from "@/ui/side-drawer";
-import { DOCS_COLLAB_SIDEBAR_PANEL_DRAWER_CLASS } from "@/text-editor-core/docs-collab/docs-collab-card";
-import { useDocsCommentsLayout } from "@/text-editor-core/docs-collab/use-docs-comments-layout";
+import { SidePanel } from "@/sidebar-panel/src/side-panel";
 import { DriveDetailPanel } from "@/drive-core/src/drive-detail-panel";
 import { driveItemLocationLabel } from "@/drive-core/src/drive-breadcrumbs";
 import {
@@ -182,23 +180,6 @@ export function DriveWorkspace({
   const saveAsMarkdownActionsFor =
     controller.structureEnabled && controller.uploadEnabled ? saveAsMarkdown?.actionsFor : null;
   const tagActionsFor = controller.tags.actionsFor;
-  const fileExtraActions = useCallback(
-    (file: DriveFile) =>
-      file.upload
-        ? uploadPlaceholderActions(file)
-        : [
-            ...(offlineEnabled ? extraFileActions(file) : []),
-            ...(saveAsMarkdownActionsFor?.(file) ?? []),
-            ...tagActionsFor(file),
-          ],
-    [
-      extraFileActions,
-      offlineEnabled,
-      saveAsMarkdownActionsFor,
-      tagActionsFor,
-      uploadPlaceholderActions,
-    ],
-  );
 
   const handleMakeOfflineAvailable = useCallback(
     (file: DriveFile) => {
@@ -222,6 +203,23 @@ export function DriveWorkspace({
       controller.openFile(file);
     },
     [canOpenOffline, controller, show, showError],
+  );
+  const fileExtraActions = useCallback(
+    (file: DriveFile) =>
+      file.upload
+        ? uploadPlaceholderActions(file)
+        : [
+            ...(offlineEnabled ? extraFileActions(file) : []),
+            ...(saveAsMarkdownActionsFor?.(file) ?? []),
+            ...tagActionsFor(file),
+          ],
+    [
+      extraFileActions,
+      offlineEnabled,
+      saveAsMarkdownActionsFor,
+      tagActionsFor,
+      uploadPlaceholderActions,
+    ],
   );
 
   const [outboxNoticeKey, setOutboxNoticeKey] = useState(0);
@@ -302,8 +300,6 @@ export function DriveWorkspace({
     : controller.viewLabel;
   useDocumentTitle(browserTitleContext);
 
-  const detailLayout = useDocsCommentsLayout();
-  const useDetailDrawer = detailLayout === "drawer";
   const {
     tags,
     labels,
@@ -486,28 +482,17 @@ export function DriveWorkspace({
               />
             }
             panel={
-              useDetailDrawer ? undefined : (
-                <div
-                  className="workspace-app-layout__panel drive-workspace__detail-panel"
-                  data-open={detailPanelOpen ? "true" : "false"}
-                  aria-hidden={!detailPanelOpen}
-                  inert={!detailPanelOpen || undefined}
-                >
-                  {detailPanel}
-                </div>
-              )
+              <SidePanel
+                open={detailPanelOpen}
+                onClose={handleDetailClose}
+                title={labels.detailSidebarTitle}
+                className="drive-workspace__detail-panel"
+                drawerClassName="drive-detail-panel-drawer"
+              >
+                {detailPanel}
+              </SidePanel>
             }
           />
-          {useDetailDrawer ? (
-            <SideDrawer
-              open={detailPanelOpen}
-              onClose={handleDetailClose}
-              title={labels.detailSidebarTitle}
-              className={`${DOCS_COLLAB_SIDEBAR_PANEL_DRAWER_CLASS} drive-detail-panel-drawer`}
-            >
-              {detailPanel}
-            </SideDrawer>
-          ) : null}
           <DriveWorkspaceModals
             controller={controller}
             shareOperations={shareOperations}

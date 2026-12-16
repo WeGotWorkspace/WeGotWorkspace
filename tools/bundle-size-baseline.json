@@ -45,9 +45,9 @@
     "reason": "Seeded from the CI build of #2781 (2026-12-11)."
   },
   "route:sheets": {
-    "gzip": 641278,
-    "brotli": 548543,
-    "reason": "Seeded from the CI build of #2781 (2026-12-11)."
+    "gzip": 648367,
+    "brotli": 554430,
+    "reason": "Version history in Sheets: the header toggle, restore notices and undo wiring stay in the route; the panel, view and version grid load on first open (#2879, 2026-12-15). Main was already 4.3 KiB over the old baseline."
   },
   "route:tasks": {
     "gzip": 472106,
@@ -55,8 +55,8 @@
     "reason": "Seeded from the CI build of #2781 (2026-12-11)."
   },
   "total": {
-    "gzip": 2836204,
-    "brotli": 2311271,
-    "reason": "Seeded from the CI build of #2781 (2026-12-11)."
+    "gzip": 2878394,
+    "brotli": 2349036,
+    "reason": "Version history for Docs and Sheets, mostly in lazy chunks (#2879, 2026-12-15). Main was already at the edge of the old margin."
   }
 }

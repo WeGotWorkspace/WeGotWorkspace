@@ -98,8 +98,7 @@ import type { CalendarShareWith } from "@/lib/calendar/calendar-share";
 import { getConnectivitySnapshot, subscribeBrowserOnline } from "@/lib/offline/core/browser-online";
 import { useMarkSessionItemOpened } from "@/lib/offline/core/use-mark-item-opened";
 import { useCalendarController } from "@/calendar-core/src/use-calendar-controller";
-import { SideDrawer } from "@/ui/side-drawer";
-import { DOCS_COLLAB_SIDEBAR_PANEL_DRAWER_CLASS } from "@/text-editor-core/docs-collab/docs-collab-card";
+import { SidePanel } from "@/sidebar-panel/src/side-panel";
 import { useDocsCommentsLayout } from "@/text-editor-core/docs-collab/use-docs-comments-layout";
 import "./calendar-workspace.css";
 
@@ -865,15 +864,17 @@ export function CalendarWorkspace({
       untitledLabel={L.untitledEvent}
     />
   );
-  const panelEl = useInvitationsDrawer ? undefined : (
-    <div
-      className="workspace-app-layout__panel calendar-workspace__invitations-panel"
-      data-open={invitationsOpen ? "true" : "false"}
-      aria-hidden={!invitationsOpen}
-      inert={!invitationsOpen || undefined}
+  const panelEl = (
+    <SidePanel
+      open={invitationsOpen}
+      onClose={() => setInvitationsOpen(false)}
+      title={L.invitationsSection}
+      drawer={useInvitationsDrawer}
+      className="calendar-workspace__invitations-panel"
+      drawerClassName="calendar-invitations-panel-drawer"
     >
       {invitationsPanel}
-    </div>
+    </SidePanel>
   );
   /** The event open in the popover (grid) or the detail pane (list mode). */
   const detailPreview: CalendarEventPreviewModel | null = pointerCreatePreview
@@ -1109,16 +1110,8 @@ export function CalendarWorkspace({
           panel={panelEl}
         />
       )}
-      {useInvitationsDrawer ? (
-        <SideDrawer
-          open={invitationsOpen}
-          onClose={() => setInvitationsOpen(false)}
-          title={L.invitationsSection}
-          className={`${DOCS_COLLAB_SIDEBAR_PANEL_DRAWER_CLASS} calendar-invitations-panel-drawer`}
-        >
-          {invitationsPanel}
-        </SideDrawer>
-      ) : null}
+      {/* List mode has no panel slot: the invitations open as a drawer. */}
+      {listLayout ? panelEl : null}
       {listLayout ? null : eventPopoverEl}
       {confirmDialog}
       {listSelection.moveDialog}
