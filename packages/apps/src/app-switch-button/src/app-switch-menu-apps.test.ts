@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   APP_SWITCH_PRODUCT_APPS,
+  appSwitchAppAtPath,
   appSwitchProductApps,
   appSwitchUtilityApps,
   appSwitchUtilityAppsFor,
@@ -78,5 +79,17 @@ describe("a Project collaborator (#2841 chunk G)", () => {
 
   it("keeps Settings, never Admin", () => {
     expect(appSwitchUtilityAppsFor(true, true, true).map((app) => app.id)).toEqual(["settings"]);
+  });
+});
+
+describe("the app a path belongs to", () => {
+  it("finds the app for its page and for pages below it", () => {
+    expect(appSwitchAppAtPath("/notes")?.id).toBe("notes");
+    expect(appSwitchAppAtPath("/notes/all/x")?.id).toBe("notes");
+  });
+
+  it("does not match a longer name or an unknown path", () => {
+    expect(appSwitchAppAtPath("/notesy")).toBeUndefined();
+    expect(appSwitchAppAtPath("/nowhere")).toBeUndefined();
   });
 });
