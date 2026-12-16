@@ -6,6 +6,7 @@ import {
 import type { WgwDriveDirectoryEntry } from "@/lib/api/wgw/types";
 import type { JmapFileNode } from "@/lib/jmap-client";
 import { getConnectivitySnapshot } from "@/lib/offline/core/browser-online";
+import { withInboundSyncLock } from "@/lib/offline/core/connectivity-sync-runner";
 import { offlineAccountKeyFromUsername, offlineDbForAccount } from "@/lib/offline/core/offline-db";
 import {
   moveDocsAvailabilityForNode,
@@ -32,7 +33,11 @@ import {
   documentHasUnsavedLocalWork,
   retainOrDropLocalDocument,
 } from "@/lib/offline/drive/drive-local-document";
-import { driveEntriesTable, type OfflineDriveEntryRow } from "@/lib/offline/drive/drive-schema";
+import {
+  DRIVE_DOMAIN,
+  driveEntriesTable,
+  type OfflineDriveEntryRow,
+} from "@/lib/offline/drive/drive-schema";
 import {
   deleteLeavingRow,
   planPrefixMoves,
@@ -104,7 +109,9 @@ export function syncDriveInboundFromFileNodes(
   }
   const existing = inFlight.get(username);
   if (existing) return existing;
-  const run = runDriveInbound(username, options).finally(() => {
+  const run = withInboundSyncLock(DRIVE_DOMAIN, username, () =>
+    runDriveInbound(username, options),
+  ).finally(() => {
     if (inFlight.get(username) === run) inFlight.delete(username);
   });
   inFlight.set(username, run);
