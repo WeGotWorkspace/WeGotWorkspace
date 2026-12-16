@@ -1,3 +1,4 @@
+import { subscribeQueueSnapshot } from "@/lib/offline/core/queue-snapshot-subscription";
 import { readBrowserOnline } from "@/lib/offline/core/browser-online";
 import { onDriveUploadQueueChanged } from "@/lib/offline/drive/upload/drive-upload-events";
 import {
@@ -212,44 +213,10 @@ export function subscribeDriveUploadQueue(
   username: string,
   listener: (snapshot: DriveUploadQueueSnapshot) => void,
 ): () => void {
-  let closed = false;
-  let reading = false;
-  let again = false;
-
-  const refresh = async () => {
-    if (closed) return;
-    if (reading) {
-      again = true;
-      return;
-    }
-    reading = true;
-    try {
-      do {
-        again = false;
-        const snapshot = await readDriveUploadQueueSnapshot(username);
-        if (!closed) listener(snapshot);
-      } while (again && !closed);
-    } catch (error) {
-      console.warn("[drive-upload] queue read failed", error);
-    } finally {
-      reading = false;
-    }
-  };
-
-  const stopChanges = onDriveUploadQueueChanged(username, () => void refresh());
-  const onConnectivity = () => void refresh();
-  if (typeof window !== "undefined") {
-    window.addEventListener("online", onConnectivity);
-    window.addEventListener("offline", onConnectivity);
-  }
-  void refresh();
-
-  return () => {
-    closed = true;
-    stopChanges();
-    if (typeof window !== "undefined") {
-      window.removeEventListener("online", onConnectivity);
-      window.removeEventListener("offline", onConnectivity);
-    }
-  };
+  return subscribeQueueSnapshot({
+    label: "drive-upload",
+    read: () => readDriveUploadQueueSnapshot(username),
+    onChanged: (onChange) => onDriveUploadQueueChanged(username, onChange),
+    listener,
+  });
 }
