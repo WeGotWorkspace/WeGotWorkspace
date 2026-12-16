@@ -173,6 +173,12 @@ export async function countDiscardedQueuedUploads(): Promise<number> {
   for (const name of accountNames) {
     total += await countObjectStore(name, UPLOAD_ITEMS_STORE);
   }
+  // With Drive in mode `off` the queue lives in this tab's memory, not in the browser listing.
+  // Those rows are not part of `getUnsavedInMemory`, so they are counted only here.
+  const { memoryOfflineDatabases } = await import("@/lib/offline/core/offline-db");
+  for (const db of memoryOfflineDatabases()) {
+    if (db.app === "drive") total += await db.table(UPLOAD_ITEMS_STORE).count();
+  }
   return total;
 }
 

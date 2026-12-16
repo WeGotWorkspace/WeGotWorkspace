@@ -9,7 +9,12 @@ import {
   rememberOfflineUsername,
   resolveOfflineUsername,
 } from "@/lib/offline/core/offline-account";
-import { offlineDbForAccount, resetOfflineDatabaseCache } from "@/lib/offline/core/offline-db";
+import {
+  offlineDbForAccount,
+  resetMemoryOfflineDatabasesForTests,
+  resetOfflineDatabaseCache,
+} from "@/lib/offline/core/offline-db";
+import { setStorageMode } from "@/lib/offline/core/storage-policy";
 import {
   countDiscardedQueuedUploads,
   countDiscardedUnsyncedChanges,
@@ -472,6 +477,32 @@ describe("user-initiated logout", () => {
 
     await expect(countDiscardedQueuedUploads()).resolves.toBe(2);
     await expect(countDiscardedUnsyncedChanges()).resolves.toBe(0);
+  });
+
+  it("counts Drive uploads held only in memory when Drive is off, once", async () => {
+    setStorageMode("drive", "off");
+    try {
+      const db = offlineDbForAccount("alice", "drive");
+      await db.open();
+      await driveUploadItemsTable(db).put({
+        id: "m1",
+        name: "a.txt",
+        status: "queued",
+        batchId: "b1",
+        targetFolder: { kind: "server", id: "fn-1" },
+        size: 10,
+        mimeType: "text/plain",
+        bytesDone: 0,
+        createdAt: 1,
+        localCopy: true,
+        transientFailures: 0,
+      } as never);
+
+      await expect(countDiscardedQueuedUploads()).resolves.toBe(1);
+      await expect(countDiscardedUnsyncedChanges()).resolves.toBe(0);
+    } finally {
+      resetMemoryOfflineDatabasesForTests();
+    }
   });
 
   it("counts an unsaved document body when the outbox is empty", async () => {
