@@ -13727,6 +13727,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/native/discovery": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What a native client reads before sign-in */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Discovery document */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NativeDiscoveryResponse"];
+                    };
+                };
+                /** @description Too many requests */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -18753,6 +18796,21 @@ export interface components {
         };
         DriveSharePendingInviteListResponse: {
             data: components["schemas"]["DriveSharePendingInvite"][];
+        };
+        NativeDiscoveryResponse: {
+            /** @enum {string} */
+            product: "wegotworkspace";
+            /** @description Name to show for this workspace: its host. */
+            name: string;
+            /** @description Version of the calls a native client may make. Raised by a change that breaks one. */
+            contractVersion: number;
+            /** @description Oldest contract version this server still answers. */
+            oldestContractVersion: number;
+            /** @description An older app has to update before it signs in. */
+            minimumClientVersion: string;
+            jmapSessionEndpoint: string;
+            /** @description Native sign-in endpoints, or null when this server has none yet. */
+            signIn: Record<string, never> | null;
         };
     };
     responses: {
