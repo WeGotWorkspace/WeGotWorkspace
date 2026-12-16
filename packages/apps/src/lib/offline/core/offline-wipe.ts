@@ -5,6 +5,7 @@ import {
 } from "@/lib/api/wgw/external-account";
 import { appendLogoutStepFailure, appendSessionCleared } from "@/lib/api/wgw/session-debug";
 import { readBrowserOnline } from "@/lib/offline/core/browser-online";
+import { LEGACY_DEVICE_SETTINGS_KEY } from "@/lib/offline/core/storage-policy";
 import { isCrossTabLockTimeout, withCrossTabLock } from "@/lib/offline/core/cross-tab-lock";
 import { forgetPushScopes } from "@/lib/notifications/push-scope";
 import { PUSH_SUBSCRIBE_LOCK } from "@/lib/api/wgw/push-subscribe-lock";
@@ -503,6 +504,8 @@ function offlineStorageKeys(): string[] {
   const keys: string[] = [];
   for (let index = 0; index < window.localStorage.length; index += 1) {
     const key = window.localStorage.key(index);
+    // The previous release still reads this key; without it that release turns body sync on.
+    if (key === LEGACY_DEVICE_SETTINGS_KEY) continue;
     if (key?.startsWith(OFFLINE_STORAGE_PREFIX)) keys.push(key);
   }
   return keys;

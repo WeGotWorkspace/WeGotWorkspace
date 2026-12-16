@@ -73,7 +73,7 @@ export async function syncDocsBodiesFromTree(
   options?: { signal?: AbortSignal },
 ): Promise<DocsBodySyncProgress> {
   if (!username || !getConnectivitySnapshot()) return emptyProgress();
-  const settings = readOfflineDeviceContentSettings();
+  const settings = readOfflineDeviceContentSettings("docs");
   if (!settings.contentSyncEnabled) return emptyProgress();
 
   const signal = options?.signal;
