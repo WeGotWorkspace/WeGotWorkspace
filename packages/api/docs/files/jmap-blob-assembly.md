@@ -140,6 +140,17 @@ A WGW extension to draft-ietf-jmap-filenode-14, advertised in the Session (`{}`)
 
 Why not the standard tools: `ifInState` is account-wide, and `onExists: "newest"` compares timestamps only (and defaults a missing `modified` to the current time, so without it `newest` behaves like `replace`). The version is the content hash in the `fnb-` id, so A → B → A counts as unchanged; accepted.
 
+## Client modification time (`https://wegotworkspace.org/jmap/filenode-client-modified`)
+
+A WGW extension to draft-ietf-jmap-filenode-14 for sync clients, advertised in the Session (`{}`). Without it a synced file shows the time of the upload.
+
+- With the capability in `using`, `modified` on a `FileNode/set` create or update becomes the file's mtime on disk, so WebDAV, downloads and `FileNode/get` show it too. An update may carry only `modified`; that needs `mayModifyContent` and shows up in `FileNode/changes`.
+- Without the capability nothing changes: an update with `modified` fails with `invalidProperties`, and a create uses it only to decide `onExists: "newest"`.
+- The value is a date and time with a time zone, stored in whole seconds. More than a day ahead is a wrong clock and becomes the server's time. Anything else is `invalidProperties` and the entry is not applied.
+- The `updated` entry returns the stored `modified`. It can differ from the one sent: new bytes with the same size and time as the version they replace get one second more, because WebDAV ETags are built from size and mtime.
+- The mtime is set before the index records the write, so version history does not see it as a change made outside the workspace.
+- Search results show the new time after the next content write.
+
 ## Running out of space
 
 A write that fails for lack of space — including a host refusing it because the account's hosting quota is full (`EDQUOT`), which `disk_free_space()` does not show — is `507` with the insufficient-storage problem for `/jmap/upload` and for any `/jmap` request whose assembly step or join hit it, and SetError `overQuota` in `FileNode/set`. `Blob/upload`, `BlobAssembly/set` create, and copies pre-check free space for the bytes they will add. For an assembly that is the declared size while the account stores no blobs; otherwise the parts still to upload (`size` minus the account's stored blob bytes, at least 0) plus one part of overlap (`min(size, maxSizeUpload)`), because stored parts are on the same disk and are deleted as they are appended. A replacement for an expired assembly is created while its parts are still stored.
