@@ -135,5 +135,5 @@ function parseEntry(data: string): Record<string, unknown> {
 }
 
 function accountDb(username: string) {
-  return offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  return offlineDbForAccount(offlineAccountKeyFromUsername(username), "drive");
 }

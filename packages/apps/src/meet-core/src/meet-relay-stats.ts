@@ -19,6 +19,11 @@ export type MeetRelayStats = {
   frameHeight: (receiver: RTCRtpReceiver) => Promise<number | null>;
   /** `qualityLimitationReason` of the sender's outbound RTP, or null. */
   limitation: (sender: RTCRtpSender) => Promise<string | null>;
+  /**
+   * The microphone's `media-source` totals on `pc` (`totalAudioEnergy`,
+   * `totalSamplesDuration`), or null. The relay priority's speaking check (#2816).
+   */
+  micEnergy?: (pc: RTCPeerConnection) => Promise<{ energy: number; duration: number } | null>;
 };
 
 type Stat = RTCStats & Record<string, unknown>;
@@ -74,6 +79,17 @@ export const browserRelayStats: MeetRelayStats = {
     const value = firstOf(await sender.getStats(), "outbound-rtp")?.qualityLimitationReason;
     return typeof value === "string" ? value : null;
   },
+  micEnergy: async (pc) => {
+    let found: { energy: number; duration: number } | null = null;
+    (await sharedPeerStats(pc)).forEach((entry) => {
+      const stat = entry as Stat;
+      if (found || stat.type !== "media-source" || stat.kind !== "audio") return;
+      const energy = stat.totalAudioEnergy;
+      const duration = stat.totalSamplesDuration;
+      if (typeof energy === "number" && typeof duration === "number") found = { energy, duration };
+    });
+    return found;
+  },
 };
 
 /**
@@ -118,15 +134,35 @@ export function meetRelayDevOverride(): boolean {
   }
 }
 
+/**
+ * A phone or coarse-pointer device (#2816): it never relays and asks for
+ * relays first. `finePointer: null` leaves the pointer out: only the user
+ * agent counts.
+ */
+export function deviceWeak(env: { finePointer: boolean | null; userAgent: string }): boolean {
+  if (/Mobi|Android|iPhone|iPad|iPod/i.test(env.userAgent)) return true;
+  return env.finePointer === false;
+}
+
 /** A desktop with a fine pointer, a non-mobile user agent and at least 8 logical cores. */
 export function deviceMayRelay(env: {
   cores: number | undefined;
   finePointer: boolean;
   userAgent: string;
 }): boolean {
-  if (!env.finePointer) return false;
-  if (/Mobi|Android|iPhone|iPad|iPod/i.test(env.userAgent)) return false;
+  if (deviceWeak(env)) return false;
   return (env.cores ?? 0) >= MEET_RELAY_TUNING.minCores;
+}
+
+/**
+ * A phone or coarse-pointer device (#2816). With the development override
+ * only a mobile user agent counts: test runners may report no fine pointer.
+ */
+export function browserWeakDevice(): boolean {
+  const userAgent = globalThis.navigator?.userAgent ?? "";
+  if (meetRelayDevOverride()) return deviceWeak({ finePointer: null, userAgent });
+  const finePointer = globalThis.matchMedia?.("(pointer: fine)").matches ?? false;
+  return deviceWeak({ finePointer, userAgent });
 }
 
 export function browserMayRelay(): boolean {

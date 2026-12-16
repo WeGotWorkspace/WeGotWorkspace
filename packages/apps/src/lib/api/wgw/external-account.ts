@@ -11,6 +11,9 @@
  */
 export const ACCOUNT_ORIGIN_KEY = "wgw.api.account_origin";
 
+/** `1` when the guest works on a Project (`projectCollaborator` in `GET /me`): that one keeps an offline copy. */
+export const PROJECT_COLLABORATOR_KEY = "wgw.api.project_collaborator";
+
 const ACCESS_TOKEN_KEY = "wgw.api.access_token";
 
 /** Set once `GET /me` has answered, or failed, in this page load. */
@@ -34,7 +37,40 @@ export function rememberAccountOrigin(origin: unknown): void {
   }
 }
 
-export function forgetAccountOrigin(): void {
+/** Stores whether the account works on a Project, from `GET /me`. */
+export function rememberProjectCollaborator(flag: unknown): void {
+  const wasCollaborator = isProjectCollaboratorStored();
+  storeProjectCollaborator(flag);
+  // Removed from the last Project while the session lives on: the device copy goes now.
+  if (wasCollaborator && flag === false && keepsNoOfflineCopy()) {
+    void import("@/lib/offline/core/external-account-wipe").then((wipe) =>
+      wipe.wipeExternalAccountCopies(),
+    );
+  }
+}
+
+function storeProjectCollaborator(flag: unknown): void {
+  // A cached `/me` from before the field existed says nothing: keep what is stored.
+  if (typeof window === "undefined" || flag === undefined) return;
+  try {
+    if (flag === true) window.localStorage.setItem(PROJECT_COLLABORATOR_KEY, "1");
+    else window.localStorage.removeItem(PROJECT_COLLABORATOR_KEY);
+  } catch {
+    // Blocked storage: the account keeps no offline copy.
+  }
+}
+
+function isProjectCollaboratorStored(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return window.localStorage.getItem(PROJECT_COLLABORATOR_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function forgetAccountOrigin(keepCollaboratorFlag = false): void {
+  if (!keepCollaboratorFlag) storeProjectCollaborator(false);
   rememberAccountOrigin(null);
   originSettled = false;
 }
@@ -73,6 +109,19 @@ export function isExternalAccount(): boolean {
 }
 
 /**
+ * Whether nothing of this account may be kept on the device: someone from outside with only
+ * file shares. A guest who works on a Project (#2841) keeps an offline copy like a member.
+ */
+export function keepsNoOfflineCopy(): boolean {
+  if (!isExternalAccount()) return false;
+  try {
+    return window.localStorage.getItem(PROJECT_COLLABORATOR_KEY) !== "1";
+  } catch {
+    return true;
+  }
+}
+
+/**
  * Wraps a `GET /me` load: an answer stores the origin, and a failure settles it as unknown, so
  * a missing origin then means a local account (an offline member keeps their copy).
  */
@@ -81,11 +130,46 @@ export async function settleAccountOrigin<
 >(read: Promise<T>): Promise<T> {
   try {
     const answer = await read;
-    if (answer.ok) rememberAccountOrigin(answer.json?.origin);
-    else noteAccountOriginLookupFailed();
+    if (answer.ok) {
+      rememberAccountOrigin(answer.json?.origin);
+      rememberProjectCollaborator(answer.json?.projectCollaborator);
+    } else noteAccountOriginLookupFailed();
     return answer;
   } catch (error) {
     noteAccountOriginLookupFailed();
     throw error;
   }
+}
+
+/**
+ * Someone from outside opens files shared with them: Drive lists them, Docs and Sheets edit
+ * them. Meet pages open too, for a Project collaborator's channel (Epic #2841); the server
+ * decides which channels. Nothing else in the suite is theirs.
+ */
+const EXTERNAL_APP_PATHS = ["/drive", "/docs", "/sheets", "/meet"] as const;
+
+/**
+ * A Project collaborator (#2841 chunk G) works in the Project: its calendar, tasks and notes,
+ * and the Settings rows that are theirs. Never Contacts, Mail or the dashboard.
+ */
+const COLLABORATOR_APP_PATHS = [
+  ...EXTERNAL_APP_PATHS,
+  "/calendar",
+  "/tasks",
+  "/notes",
+  "/settings",
+] as const;
+
+/** Where someone from outside starts, and lands from a page that is not theirs. */
+export const EXTERNAL_HOME_PATH = "/drive";
+
+/** Pages someone from outside opens; `collaborator` when they work on at least one Project. */
+export function externalAccountMayOpen(pathname: string, collaborator = false): boolean {
+  const paths: readonly string[] = collaborator ? COLLABORATOR_APP_PATHS : EXTERNAL_APP_PATHS;
+  return paths.some((app) => pathname === app || pathname.startsWith(`${app}/`));
+}
+
+/** A page only a collaborator opens: wait for the Projects before sending a guest away from it. */
+export function isCollaboratorOnlyPath(pathname: string): boolean {
+  return externalAccountMayOpen(pathname, true) && !externalAccountMayOpen(pathname);
 }

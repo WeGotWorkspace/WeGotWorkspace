@@ -15,10 +15,10 @@ import { buildNoteCollabUrls } from "./note-collab-path";
  * after the outbox flush: a note whose create has not landed is skipped.
  */
 export async function uploadPendingNoteBodies(username: string): Promise<void> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "notes");
   // One listing, then only notes that have a body database: probing a
   // missing one would create it.
-  const existing = await listExistingIndexedDatabaseNames();
+  const existing = await listExistingIndexedDatabaseNames("notes");
   // No listing (older browsers): probing blind would open a database per
   // note. Skip the sweep; the editor still saves a room when it is opened.
   if (!existing) return;
@@ -37,6 +37,7 @@ export async function uploadPendingNoteBodies(username: string): Promise<void> {
           onPersistArchived: () => void settleNoteArchivedElsewhere(username, note.id),
         }),
       format: "markdown",
+      app: "notes",
     });
   }
   await uploadPendingCollabRooms(rooms);

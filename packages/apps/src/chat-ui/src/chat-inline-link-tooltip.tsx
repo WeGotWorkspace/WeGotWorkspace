@@ -1,8 +1,7 @@
 import { useRef, useState, type ReactNode } from "react";
 import { ArrowUpRight } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/ui/tooltip";
-import { CHAT_INLINE_LINK_ATTR } from "@/chat-ui/src/chat-link-preview-inline";
-import { chatPreviewDisplayUrl } from "@/chat-ui/src/chat-link-preview-url";
+import { CHAT_INLINE_LINK_ATTR, chatPreviewDisplayUrl } from "@/chat-ui/src/chat-link-preview-url";
 
 type Target = { url: string; left: number; top: number; width: number; height: number };
 
@@ -16,8 +15,8 @@ function linkElement(target: EventTarget | null, descend: boolean): Element | nu
 }
 
 /**
- * The full URL of a previewed inline link, on hover and on keyboard focus. The links live in
- * a read-only editor, so one tooltip listens on the body and anchors to the link's first line.
+ * The full URL of a previewed inline link, on hover and on keyboard focus. One tooltip listens
+ * on the body and anchors to the link's first line.
  */
 export function ChatInlineLinkTooltip({ children }: { children: ReactNode }) {
   const scopeRef = useRef<HTMLDivElement | null>(null);

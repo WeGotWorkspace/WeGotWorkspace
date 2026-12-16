@@ -65,6 +65,7 @@ use App\Http\Controllers\Api\V1\Notes\NotesController;
 use App\Http\Controllers\Api\V1\Notify\NotificationsController;
 use App\Http\Controllers\Api\V1\Notify\PushSubscriptionsController;
 use App\Http\Controllers\Api\V1\Projects\ProjectCollaboratorsController;
+use App\Http\Controllers\Api\V1\Projects\ProjectPeopleController;
 use App\Http\Controllers\Api\V1\Projects\ProjectsController;
 use App\Http\Controllers\Api\V1\Rooms\RoomSessionController;
 use App\Http\Controllers\Api\V1\Search\UnifiedSearchController;
@@ -295,6 +296,8 @@ Route::middleware(['wgw.auth', 'throttle:wgw-api', 'wgw.role:user'])->group(func
     Route::post('projects/{project}/unarchive', [ProjectsController::class, 'unarchive'])->where('project', '[0-9a-z]{26}')->middleware('wgw.not-external');
     Route::delete('projects/{project}', [ProjectsController::class, 'destroy'])->where('project', '[0-9a-z]{26}')->middleware('wgw.not-external');
     // Collaborators from outside the organization (#2841): members list, team admins add and remove.
+    // Pickers inside a Project's items, for its Team members and its collaborators alike (#2841).
+    Route::get('projects/{project}/people', [ProjectPeopleController::class, 'index'])->where('project', '[0-9a-z]{26}');
     Route::get('projects/{project}/collaborators', [ProjectCollaboratorsController::class, 'index'])->where('project', '[0-9a-z]{26}')->middleware('wgw.not-external');
     Route::post('projects/{project}/collaborators', [ProjectCollaboratorsController::class, 'store'])->where('project', '[0-9a-z]{26}')->middleware('wgw.not-external');
     Route::delete('projects/{project}/collaborators/{username}', [ProjectCollaboratorsController::class, 'destroy'])
@@ -418,7 +421,10 @@ Route::middleware(['wgw.auth', 'throttle:wgw-api', 'wgw.role:user'])->group(func
         ->where('channelId', '[A-Za-z0-9._-]+');
     // DM provisioning (Epic #701, chunk G): find-or-create the deterministic
     // 2-person dm- collection; DM channels are immutable via the routes above.
-    Route::post('chat/dms', [ChatChannelsController::class, 'openDm'])->middleware('wgw.not-external');
+    // A Project collaborator opens DMs with the Team members of their Projects (#2841); the
+    // repository refuses any other external account.
+    Route::post('chat/dms', [ChatChannelsController::class, 'openDm']);
+    Route::get('chat/dm-people', [ChatChannelsController::class, 'dmPeople']);
     // Chat messages (Epic #701, chunk C): VJOURNAL objects, ULID ids, author-only
     // edit/delete, transactional reaction toggles, sync-token changes feed.
     Route::get('chat/channels/{channelId}/messages', [ChatMessagesController::class, 'index'])

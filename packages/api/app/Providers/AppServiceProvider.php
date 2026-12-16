@@ -9,6 +9,7 @@ use App\Database\WgwSqliteConnector;
 use App\Dav\Server\SubscriptionCalendars;
 use App\Events\EventDispatch;
 use App\Events\NotifyListener;
+use App\Events\ProjectCollaboratorRemoved;
 use App\Http\Middleware\VersionCheckpointBodyLimit;
 use App\Http\RateLimiting\RtcRoomRateLimiters;
 use App\Http\RateLimiting\VersionRateLimiters;
@@ -21,6 +22,7 @@ use App\Services\Mcp\PassportKeyStore;
 use App\Services\Notify\MinishlinkWebPushSender;
 use App\Services\Notify\NotifiedRecipients;
 use App\Services\Notify\WebPushSender;
+use App\Services\Principal\PrincipalSignalingService;
 use App\Services\Rtc\MeetVideoFramesGate;
 use App\Support\AppPaths;
 use App\Support\AppVersion;
@@ -99,6 +101,10 @@ class AppServiceProvider extends ServiceProvider
         $subscriber = $this->app->make(McpOAuthSubscriber::class);
         Event::listen(RefreshTokenCreated::class, $subscriber->handleRefreshTokenCreated(...));
         Event::listen(AccessTokenCreated::class, $subscriber->handleAccessTokenCreated(...));
+
+        Event::listen(ProjectCollaboratorRemoved::class, function (ProjectCollaboratorRemoved $removed): void {
+            $this->app->make(PrincipalSignalingService::class)->dropFromProjectRoom($removed);
+        });
 
         View::composer('mcp.authorize', function ($view): void {
             $data = $view->getData();

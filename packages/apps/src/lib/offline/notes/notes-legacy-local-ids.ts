@@ -41,7 +41,7 @@ function parsePayload(payload: string): Record<string, unknown> | null {
 }
 
 export async function upgradeLegacyLocalNotes(username: string): Promise<void> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "notes");
   const notes = notesNotesTable(db);
   const rows = await notes.filter((row) => isLegacyLocalNoteId(row.id)).toArray();
   const queued = await db.outbox.filter((row) => row.domain === NOTES_DOMAIN).toArray();

@@ -28,7 +28,7 @@ function normalizeDriveEntryKey(path: string): string {
 }
 
 async function writeProgress(username: string, progress: DriveMetadataSyncProgress): Promise<void> {
-  await writeMeta(username, DRIVE_METADATA_SYNC_META_KEY, JSON.stringify(progress));
+  await writeMeta(username, DRIVE_METADATA_SYNC_META_KEY, JSON.stringify(progress), "drive");
 }
 
 /**
@@ -72,7 +72,7 @@ async function rememberRootFolderId(username: string, root: string): Promise<voi
 export async function readDriveMetadataSyncProgress(
   username: string,
 ): Promise<DriveMetadataSyncProgress> {
-  const raw = await readMeta(username, DRIVE_METADATA_SYNC_META_KEY);
+  const raw = await readMeta(username, DRIVE_METADATA_SYNC_META_KEY, "drive");
   if (!raw) return emptyProgress();
   try {
     return { ...emptyProgress(), ...(JSON.parse(raw) as Partial<DriveMetadataSyncProgress>) };

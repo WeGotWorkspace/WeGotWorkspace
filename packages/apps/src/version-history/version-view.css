@@ -1,0 +1,113 @@
+@import "../styles.css" reference;
+
+/* A version shown read-only in place of the document (Epic #2399). */
+/*
+ * It covers the editor area of its positioned host: the live editor stays mounted and
+ * laid out underneath (inert), so its pages and "now" stay right.
+ */
+.version-view {
+  /* Above the editor chrome (format bar and footer sit at 30). */
+  @apply absolute inset-0 z-[31] flex min-h-0 min-w-0 flex-col;
+  background-color: var(--docs-canvas, var(--sheets-surface, var(--background)));
+}
+
+/* The bar above a body without a format bar slot of its own: placed as Sheets' chrome. */
+.version-view__chrome {
+  @apply flex shrink-0 flex-col items-center;
+  padding-block: 1.5rem 0.5rem;
+}
+
+/* "Compare with" and its switch, one group; the label small and quiet beside it. */
+.version-view__compare {
+  @apply flex shrink-0 items-center gap-2;
+}
+
+.version-view__compare-label {
+  @apply text-xs;
+  color: var(--muted-foreground);
+}
+
+.version-view__muted,
+.version-view__note {
+  color: var(--muted-foreground);
+  @apply text-sm;
+}
+
+.version-view__note {
+  @apply p-6;
+}
+
+.version-view__restore {
+  @apply flex flex-col items-end gap-0.5;
+}
+
+.version-view__body {
+  @apply min-h-0 flex-1 overflow-auto;
+}
+
+/* Phone: "Restore this version" is the full-width action at the bottom. */
+.version-view__footer {
+  @apply shrink-0 border-t p-3;
+  border-color: var(--workspace-divider-color);
+}
+
+.version-view__footer .version-view__restore {
+  @apply w-full items-stretch;
+}
+
+/* Diff marks use the Docs suggestion chips (`.docs-collab-highlight--*` set the colours). */
+.version-diff-mark {
+  background: var(--docs-collab-highlight-bg);
+  color: var(--docs-collab-highlight-fg, inherit);
+}
+
+.version-text-diff {
+  @apply py-3 font-mono;
+  font-size: var(--source-view-font-size, 0.875rem);
+  line-height: var(--source-view-line-height, 1.55);
+}
+
+.version-text-diff__row {
+  @apply grid;
+  grid-template-columns: 3.5rem 1.5rem 1fr;
+}
+
+.version-text-diff__row[data-op="insert"] {
+  --docs-collab-highlight-bg: var(
+    --track-ins-bg,
+    color-mix(in oklab, oklch(0.88 0.12 145) 45%, transparent)
+  );
+  background: var(--docs-collab-highlight-bg);
+}
+
+.version-text-diff__row[data-op="delete"] {
+  --docs-collab-highlight-bg: var(
+    --track-del-bg,
+    color-mix(in oklab, oklch(0.88 0.12 25) 40%, transparent)
+  );
+  background: var(--docs-collab-highlight-bg);
+}
+
+.version-text-diff__no {
+  @apply pe-3 text-end select-none;
+  color: var(--muted-foreground);
+}
+
+.version-text-diff__sign {
+  @apply select-none;
+  color: var(--muted-foreground);
+}
+
+.version-text-diff__text {
+  @apply pe-4 break-all whitespace-pre-wrap;
+}
+
+/* Now | Previous: one text size up (as Restore) at md height, so the bar keeps the format bar's height. */
+.version-view__compare .segmented-control__button--text {
+  min-width: 3.25rem;
+  padding-inline: 0.75rem;
+}
+
+.version-view__compare .segmented-control__label {
+  @apply text-sm;
+}

@@ -116,6 +116,7 @@ export function TeamMembersCard({
               onChange={(next) => onRoleChange(member, next)}
             />
           }
+          menuName={member.displayName}
           removeLabel={labels.removeLabel(member.displayName)}
           removeDisabled={soleTeamAdmin && member.isTeamAdmin}
           removeTitle={soleTeamAdmin && member.isTeamAdmin ? labels.soleTeamAdminHint : undefined}

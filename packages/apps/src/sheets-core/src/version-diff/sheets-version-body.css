@@ -1,0 +1,23 @@
+@import "../../../styles.css" reference;
+
+/*
+ * A spreadsheet version, read-only (version history), in the live sheet's own frame
+ * (`sheets-workspace__visual`, `__paper`, `__footer`): only the column layout is set here.
+ */
+.sheets-version-body {
+  @apply flex h-full min-h-0 flex-col;
+}
+
+/* A sheet that changed: the newer side's green, as a dot before its name. */
+.sheets-version-body__dot {
+  @apply inline-block size-2 rounded-full;
+  background-color: var(--track-ins-edge);
+}
+
+/* Sheets' format bar has lg controls: the version bar takes that height, so the grid stays put. */
+.sheets-version-body .version-view__toolbar {
+  box-sizing: border-box;
+  min-block-size: calc(
+    var(--control-height-lg, 2.5rem) + 2 * var(--floating-toolbar-padding-block)
+  );
+}

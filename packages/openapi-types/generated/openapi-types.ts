@@ -7095,7 +7095,7 @@ export interface paths {
         put?: never;
         /**
          * Open (find-or-create) a direct message channel
-         * @description Idempotent: the DM collection uri is a deterministic, order-independent hash of both usernames, so either side opening the DM returns the same channel. A user who shares no Team with the caller is refused exactly like an unknown user (400 invalidProperties), admins included.
+         * @description Idempotent: the DM collection uri is a deterministic, order-independent hash of both usernames, so either side opening the DM returns the same channel. A user who shares no Team with the caller is refused exactly like an unknown user (400 invalidProperties), admins included. The exception is a Project collaborator from outside (#2841): they may open a DM with a member of a Team that owns one of their Projects, and a member with such a collaborator. Any other invited guest gets 403.
          */
         post: {
             parameters: {
@@ -13535,6 +13535,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/projects/{project}/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the people inside a Project
+         * @description Who pickers inside the Project's items offer (#2841): the members of the Project's Team plus the Project's collaborators from outside. The same list for a member and for a collaborator. `origin` is `guest` or `federated` for people from outside. A guest has no calendar address, so `email` is null for them. 404 when the caller is neither a member of the Team nor a collaborator of the Project.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    project: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ProjectPeopleList"];
+                    };
+                };
+                404: components["responses"]["JmapNotFound"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/guest-invitations/accept": {
         parameters: {
             query?: never;
@@ -13685,6 +13727,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/chat/dm-people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * People the caller may start a Project DM with
+         * @description For a Project collaborator: the members of the Teams that own their Projects. For a member: the collaborators of their Teams' live Projects. People who share a Team with the caller are in the directory instead.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The people */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            list: components["schemas"]["ChatDmPerson"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -13712,10 +13795,12 @@ export interface components {
             /** @enum {string} */
             role: "guest" | "user" | "admin";
             /**
-             * @description How the account came to be: `local`, `federated` (another workspace), or `guest` (invited from outside by email, Epic #2840). `null` for a share-link session, which has no account. The client keeps no offline copy for `guest` and marks the name as external; the server never grants access on it.
+             * @description How the account came to be: `local`, `federated` (another workspace), or `guest` (invited from outside by email, Epic #2840). `null` for a share-link session, which has no account. The client keeps no offline copy for `guest` unless `projectCollaborator` and marks the name as external; the server never grants access on it.
              * @enum {string|null}
              */
             origin: "local" | "federated" | "guest" | null;
+            /** @description A guest who works on at least one Project (#2841). The client keeps an offline copy for them, unlike a guest with only file shares. */
+            projectCollaborator: boolean;
             mfa: components["schemas"]["MfaStatus"];
         };
         GenericObject: Record<string, never>;
@@ -18074,6 +18159,8 @@ export interface components {
             archivedAt: string | null;
             /** @description Whether the caller may rename, recolor, archive and purge it (team admin of the Team). */
             mayManage: boolean;
+            /** @description Whether the Project has Project collaborators from outside (#2841). Only then does it have its own presence room `projects.{id}`. */
+            hasCollaborators: boolean;
             resources: components["schemas"]["ProjectResources"];
         };
         ProjectListResponse: {
@@ -18655,6 +18742,13 @@ export interface components {
             addedBy: string;
             /** Format: date-time */
             addedAt: string | null;
+            /**
+             * @description An invited guest is `invited` until their first sign-in. Someone from another workspace signs in there, so they are `accepted` once added.
+             * @enum {string}
+             */
+            status: "invited" | "accepted";
+            /** @description The address a guest was invited at, for a team admin of the Project's Team; null for everyone else and for someone from another workspace. */
+            email: string | null;
         };
         ProjectCollaboratorList: {
             list: components["schemas"]["ProjectCollaborator"][];
@@ -18675,6 +18769,16 @@ export interface components {
             collaborator: components["schemas"]["ProjectCollaborator"];
             /** @description True when a sign-in link mail will go out after the response. False for a username add and when this instance cannot send mail. */
             invitationMailed: boolean;
+        };
+        ProjectPerson: {
+            username: string;
+            displayName: string;
+            email: string | null;
+            /** @enum {string} */
+            origin: "local" | "guest" | "federated";
+        };
+        ProjectPeopleList: {
+            list: components["schemas"]["ProjectPerson"][];
         };
         GuestInvitationAcceptRequest: {
             /** @description The token from the invitation link fragment */
@@ -18701,6 +18805,12 @@ export interface components {
         };
         DriveSharePendingInviteListResponse: {
             data: components["schemas"]["DriveSharePendingInvite"][];
+        };
+        ChatDmPerson: {
+            username: string;
+            displayName: string;
+            /** @enum {string} */
+            origin: "local" | "federated" | "guest";
         };
     };
     responses: {

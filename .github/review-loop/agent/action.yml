@@ -51,9 +51,28 @@ runs:
   steps:
     # Vendor: Claude Code (headless). Token from `claude setup-token`, so runs
     # use the subscription. For API billing, export ANTHROPIC_API_KEY instead.
+    #
+    # --ignore-scripts: the package's only install script (install.cjs) copies
+    # the native binary from the platform package over bin/claude.exe. We link
+    # that binary ourselves instead, so no install script runs.
+    # --before pins the rest of the tree to what the registry served on that
+    # date (the platform packages are exact versions already). Move it past the
+    # release date when you bump VERSION.
     - name: Install Claude Code
       shell: bash
-      run: npm install --global @anthropic-ai/claude-code@2.1.296
+      env:
+        VERSION: 2.1.296
+        BEFORE: "2026-12-09T00:00:00Z"
+      run: |
+        prefix="$RUNNER_TEMP/claude-code"
+        npm install --silent --no-save --ignore-scripts --before="$BEFORE" \
+          --prefix "$prefix" "@anthropic-ai/claude-code@$VERSION"
+        platform=$(node -p 'process.platform + "-" + process.arch')
+        native="$prefix/node_modules/@anthropic-ai/claude-code-$platform/claude"
+        "$native" --version | grep -qF "$VERSION"
+        mkdir -p "$prefix/bin"
+        ln -sf "$native" "$prefix/bin/claude"
+        echo "$prefix/bin" >> "$GITHUB_PATH"
 
     - name: Run Claude Code
       id: run

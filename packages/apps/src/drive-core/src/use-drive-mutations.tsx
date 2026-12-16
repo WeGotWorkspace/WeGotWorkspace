@@ -36,6 +36,14 @@ function isDriveGuest(role: string, guestSession: boolean): boolean {
 }
 
 /**
+ * Someone from outside makes nothing new yet, like a link guest: no uploads, no folders (#2840).
+ * A Project collaborator works in the Project's folder like a member; the server decides where.
+ */
+function driveWriteGuest(shell: DriveShellState): boolean {
+  return wgwIsGuestSession() || (shell.sharedOnly && !shell.projectCollaborator);
+}
+
+/**
  * Members upload; a share-link guest uploads only when its Drive has the
  * upload queue, which it gets once the server opens the guest's upload
  * Session (an edit link to a folder, #1715).
@@ -160,8 +168,8 @@ export function useDriveMutations({
   const [moveDialog, setMoveDialog] = useState<{ ids: string[]; rows: DriveFile[] } | null>(null);
   const [dropUploadActive, setDropUploadActive] = useState(false);
   // A guest uploads only through the queue, on a link that allows it (#1715).
-  const uploadEnabled = isDriveUploadEnabled(data.user.role, wgwIsGuestSession(), operations);
-  const structureEnabled = isDriveStructureEditEnabled(data.user.role, wgwIsGuestSession());
+  const uploadEnabled = isDriveUploadEnabled(data.user.role, driveWriteGuest(shell), operations);
+  const structureEnabled = isDriveStructureEditEnabled(data.user.role, driveWriteGuest(shell));
   const upload = useDriveUploadAction(shell, uploadEnabled, structureEnabled);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 

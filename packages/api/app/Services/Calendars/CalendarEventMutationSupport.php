@@ -52,7 +52,7 @@ final class CalendarEventMutationSupport
 
         return DB::connection('wgw')->transaction(function () use ($username, $payload, $instance): array {
             CalendarInstance::query()->whereKey($instance->getKey())->lockForUpdate()->first();
-            $eventPayload = $this->scheduling->withOrganizer($username, $this->normalizeEventPayload($payload));
+            $eventPayload = $this->scheduling->withOrganizer($username, $this->normalizeEventPayload($payload), (int) $instance->calendarid);
             $eventUri = $this->allocateEventUri((int) $instance->calendarid, $eventPayload);
             $ics = $this->mapper->toIcs($eventPayload);
             $this->assertRecurrenceAllowed($ics);
@@ -70,7 +70,7 @@ final class CalendarEventMutationSupport
                 CalendarMeetOwnerPrincipal::fromInstance($instance),
                 CalendarMeetOwnerPrincipal::actorMarker($username),
             );
-            $this->scheduling->scheduleAfterWrite($username, null, $ics);
+            $this->scheduling->scheduleAfterWrite($username, null, $ics, (int) $instance->calendarid);
             $davPath = $this->calDavPath($username, (string) $instance->uri, $eventUri);
             $this->searchIndexSync->sync(
                 'calendars',
@@ -325,7 +325,7 @@ final class CalendarEventMutationSupport
             $remaining = $this->mapper->removeVEventFromIcs($raw, $veventUid);
             if ($remaining === null) {
                 $this->backends->calBackend()->deleteCalendarObject($this->collections->backendId($instance), $eventUri);
-                $this->scheduling->scheduleAfterDelete($username, $oldIcs);
+                $this->scheduling->scheduleAfterDelete($username, $oldIcs, (int) $instance->calendarid);
                 $davPath = $this->calDavPath($username, (string) $instance->uri, $eventUri);
                 $this->searchIndexSync->sync(
                     'calendars',
@@ -335,7 +335,7 @@ final class CalendarEventMutationSupport
                 );
             } else {
                 $this->backends->calBackend()->updateCalendarObject($this->collections->backendId($instance), $eventUri, $remaining);
-                $this->scheduling->scheduleAfterWrite($username, $oldIcs, $remaining);
+                $this->scheduling->scheduleAfterWrite($username, $oldIcs, $remaining, (int) $instance->calendarid);
                 $davPath = $this->calDavPath($username, (string) $instance->uri, $eventUri);
                 $this->searchIndexSync->sync(
                     'calendars',
@@ -346,7 +346,7 @@ final class CalendarEventMutationSupport
             }
         } else {
             $this->backends->calBackend()->deleteCalendarObject($this->collections->backendId($instance), $eventUri);
-            $this->scheduling->scheduleAfterDelete($username, $oldIcs);
+            $this->scheduling->scheduleAfterDelete($username, $oldIcs, (int) $instance->calendarid);
             $davPath = $this->calDavPath($username, (string) $instance->uri, $eventUri);
             $this->searchIndexSync->sync(
                 'calendars',
@@ -401,6 +401,7 @@ final class CalendarEventMutationSupport
                 $located['veventUid'],
                 $username,
             );
+            $targetInstance = $this->resolvePatchTargetCalendar($username, $payload, $instance);
             $eventPayload = $this->scheduling->withOrganizer(
                 $username,
                 $deepMerge
@@ -411,6 +412,7 @@ final class CalendarEventMutationSupport
                         $existingEvent,
                     )
                     : $this->normalizeEventPayload($payload, $existingEvent),
+                (int) $targetInstance->calendarid,
             );
 
             $eventPayload['id'] = $existingEvent['id'] ?? $eventId;
@@ -419,13 +421,13 @@ final class CalendarEventMutationSupport
             } else {
                 $eventPayload['uid'] = $existingEvent['uid'] ?? $eventPayload['uid'] ?? null;
             }
-            $targetInstance = $this->resolvePatchTargetCalendar($username, $payload, $instance);
             $this->calendars->assertEventWritable($targetInstance);
             $eventPayload['calendarIds'] = [$this->calendars->apiIdForInstance($targetInstance) => true];
 
             $baselinePayload = $this->scheduling->withOrganizer(
                 $username,
                 $this->normalizeEventPayload($existingEvent, $existingEvent),
+                (int) $targetInstance->calendarid,
             );
             $baselinePayload['id'] = $eventPayload['id'];
             $baselinePayload['uid'] = $eventPayload['uid'];
@@ -453,7 +455,7 @@ final class CalendarEventMutationSupport
             } else {
                 $this->backends->calBackend()->updateCalendarObject($targetBackendId, $eventUri, $ics);
             }
-            $this->scheduling->scheduleAfterWrite($username, $raw, $ics);
+            $this->scheduling->scheduleAfterWrite($username, $raw, $ics, (int) $targetInstance->calendarid);
             $this->meetLinkHook->afterPersist(
                 $ics,
                 $raw,
@@ -624,7 +626,7 @@ final class CalendarEventMutationSupport
     public function findOwnedEvent(string $username, string $eventId, bool $lock = false): ?array
     {
         $principalUris = $this->calendars->accessiblePrincipalUris($username);
-        $query = $this->accessibleObjects([CalendarEventMapper::eventUriFromId($eventId)], $principalUris);
+        $query = $this->accessibleObjects($username, [CalendarEventMapper::eventUriFromId($eventId)], $principalUris);
         if ($lock) {
             $query->lockForUpdate();
         }
@@ -645,7 +647,7 @@ final class CalendarEventMutationSupport
     public function ownedEventLocator(string $username, array $eventIds): Closure
     {
         $principalUris = $this->calendars->accessiblePrincipalUris($username);
-        $objects = $this->accessibleObjects(array_map(CalendarEventMapper::eventUriFromId(...), $eventIds), $principalUris)
+        $objects = $this->accessibleObjects($username, array_map(CalendarEventMapper::eventUriFromId(...), $eventIds), $principalUris)
             ->orderBy('id')->get()->unique('uri')->keyBy('uri');
         $listed = $objects->isEmpty() ? new Collection : $this->calendars->accessibleVeventInstances($username);
 
@@ -662,12 +664,13 @@ final class CalendarEventMutationSupport
      * @param  list<string>  $principalUris
      * @return Builder<CalendarObject>
      */
-    private function accessibleObjects(array $eventUris, array $principalUris): Builder
+    private function accessibleObjects(string $username, array $eventUris, array $principalUris): Builder
     {
         return CalendarObject::query()
             ->whereIn('uri', $eventUris)
-            ->whereHas('calendar.instances', function ($query) use ($principalUris): void {
-                $query->whereIn('principaluri', $principalUris);
+            ->whereHas('calendar.instances', function ($query) use ($username, $principalUris): void {
+                // Own and Team instances, or a Project calendar a collaborator grant opens (#2841).
+                $this->collectionAccess->whereReachable($query, $username, $principalUris);
             });
     }
 
@@ -691,7 +694,7 @@ final class CalendarEventMutationSupport
                 $username,
                 CalendarInstance::query()
                     ->where('calendarid', $calendarId)
-                    ->whereIn('principaluri', $principalUris)
+                    ->where(fn ($reachable) => $this->collectionAccess->whereReachable($reachable, $username, $principalUris))
                     ->orderBy('id')
                     ->get(),
             )->first();

@@ -1,5 +1,6 @@
 import { useContext, useEffect, useRef, useState } from "react";
 import { ProjectFilterSelect } from "@/projects-ui/src/project-filter-select";
+import { useProjectCollaborator } from "@/lib/projects/use-project-collaborator";
 import { LogOut, Menu, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { AppRailAccountPortal, AppRailAccountSlotContext } from "@/app-rail/src/app-rail-account";
 import { IconButton } from "@/button/src/button";
@@ -240,9 +241,12 @@ export function WorkspaceSidebarAccountFooter({
   onLogout,
   detailLine,
 }: WorkspaceSidebarAccountFooterProps) {
+  const { external, collaborator } = useProjectCollaborator();
   return (
     <div className="workspace-sidebar-account-footer">
-      <ProjectFilterSelect />
+      {/* Someone from outside is in no Team: a file guest has nothing to filter by (Epic #2840);
+          a Project collaborator filters by their Projects (#2841 chunk G). */}
+      {!external || collaborator ? <ProjectFilterSelect /> : null}
       <WorkspaceUserFooter
         name={session.user.displayName}
         initials={workspaceUserInitials(session.user)}

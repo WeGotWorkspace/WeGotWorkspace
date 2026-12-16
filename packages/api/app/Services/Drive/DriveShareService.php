@@ -10,6 +10,7 @@ use App\Models\DriveShareGrant;
 use App\Models\DriveShareSession;
 use App\Services\Auth\JwtTokenService;
 use App\Services\Jmap\FileNodes\FileNodeIndexService;
+use App\Services\Notify\NotificationAccessSweep;
 use App\Services\Versions\WriteKind;
 use App\Storage\StoragePaths;
 use Illuminate\Support\Carbon;
@@ -34,6 +35,7 @@ final class DriveShareService
         private DriveShareAtPathQuery $atPathQuery,
         private DriveShareByPrincipalQuery $byPrincipalQuery,
         private DriveShareNotifier $notifier,
+        private NotificationAccessSweep $notificationSweep,
         private FileNodeIndexService $fileNodes,
         private DriveShareOwnerReach $ownerReach,
         private DriveShareRevoker $revoker,
@@ -246,6 +248,8 @@ final class DriveShareService
             if ($addedSharees !== null && $addedSharees !== []) {
                 $this->notifier->notifySharees($username, $share, $addedSharees);
             }
+            // A grant removed or lowered, or an expiry set: readers who lost the file lose its rows.
+            $this->notificationSweep->afterAccessLoss((string) $share->path);
 
             return $this->presenter->serializeShareForOwner($share);
         });

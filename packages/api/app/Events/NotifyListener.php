@@ -6,6 +6,7 @@ namespace App\Events;
 
 use App\Models\Notification;
 use App\Models\NotificationDelivery;
+use App\Services\Notify\ExternalNotifications;
 use App\Services\Notify\NotificationCopyFormatter;
 use App\Services\Notify\NotifiedRecipients;
 use App\Services\Notify\UrgentPushService;
@@ -57,8 +58,12 @@ final class NotifyListener implements WorkspaceEventListener
         $created = [];
         $recipients = $this->recipients($event);
         $notified = app(NotifiedRecipients::class);
+        $external = app(ExternalNotifications::class);
         foreach ($recipients as $principal) {
             if ($principal === '' || strcasecmp($principal, $event->actor) === 0) {
+                continue;
+            }
+            if (! $external->allows($principal, $event->domain, $event->action)) {
                 continue;
             }
             $notified->record($event->actor, $principal);
@@ -136,7 +141,8 @@ final class NotifyListener implements WorkspaceEventListener
             ->where('dedupe_key', $dedupe)
             ->first();
         $facts = NotificationCopyFormatter::factsFromEventData($event->data);
-        $navigate = $this->stringData($event, 'navigate', '/');
+        $navigate = app(ExternalNotifications::class)
+            ->navigate($principal, $this->stringData($event, 'navigate', '/') ?? '/');
         $tag = $this->stringData($event, 'tag', $event->domain.'.'.$event->action);
         $copy = $this->copyForWrite($event, $facts);
         $projectId = $this->stringData($event, 'projectId', null);
@@ -153,7 +159,7 @@ final class NotifyListener implements WorkspaceEventListener
                 'data' => $facts,
                 'title' => $copy['title'],
                 'body' => $copy['body'],
-                'navigate' => $navigate ?? '/',
+                'navigate' => $navigate,
                 'tag' => $tag,
                 'project_id' => $projectId,
                 'group_slug' => $groupSlug,
@@ -174,7 +180,7 @@ final class NotifyListener implements WorkspaceEventListener
             'data' => $facts,
             'title' => $copy['title'],
             'body' => $copy['body'],
-            'navigate' => $navigate ?? '/',
+            'navigate' => $navigate,
             'tag' => $tag,
             'project_id' => $projectId,
             'group_slug' => $groupSlug,

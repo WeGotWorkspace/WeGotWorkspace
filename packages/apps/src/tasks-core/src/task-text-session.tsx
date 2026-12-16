@@ -121,6 +121,7 @@ export function TaskTextSession({
   );
   const request = useDocsExternalWriteRequest(urls);
   const session = useDocsCollab({
+    app: "tasks",
     userName: collab.userName,
     username: collab.username,
     autoJoin: true,

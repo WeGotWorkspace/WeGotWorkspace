@@ -34,7 +34,15 @@ describe("meetRelayFrame and parseMeetRelayFrame", () => {
     { t: "relay-direct", why: "start", sender: "alice" },
     { t: "relay-health", lim: "cpu", enc: 3 },
     { t: "relay-health", lim: "none", enc: 0 },
+    { t: "relay-prio", p: 0 },
+    { t: "relay-prio", p: 3 },
   ];
+
+  it("drops a relay-prio outside 0-3 (#2816)", () => {
+    for (const p of [-1, 4, 1.5, "2", null]) {
+      expect(parseMeetRelayFrame(JSON.stringify({ t: "relay-prio", p, v: 1 }))).toBeNull();
+    }
+  });
 
   it("keeps only the frames carrier marker of a plan", () => {
     const plan = { t: "relay-plan", kids: { carol: SHOWN }, up: 1_200_000 };

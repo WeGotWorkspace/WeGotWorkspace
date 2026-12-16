@@ -1,7 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { JmapMethodError } from "../core/errors.js";
 import type { JmapClient } from "../core/JmapClient.js";
-import { JmapInboundAdapter, MAX_REWOUND_ROUNDS, SHARED_ROUND_WAIT_MS } from "./JmapInboundAdapter";
+import {
+  JmapInboundAdapter,
+  MAX_REWOUND_ROUNDS,
+  SHARED_ROUND_WAIT_MS,
+  WIPE_RESYNC_RETRY_MS,
+} from "./JmapInboundAdapter";
 import { FakeSyncBrowser, type FakeSyncTab } from "./mock/fake-sync-tabs";
 
 /** The server's Note state; a remote change moves it on. */
@@ -382,5 +387,136 @@ describe("JmapInboundAdapter shared across tabs (#2252)", () => {
     server.state = "n2";
     await expect(b.adapter.syncIfStale({ Note: "n2" })).resolves.toBe(true);
     expect(b.adapter.pulledFrom).toEqual(["n1"]);
+  });
+
+  describe("wipe mark", () => {
+    function markGate(initial: string | null) {
+      const gate = {
+        mark: initial,
+        pending: async () => gate.mark,
+        clear: async (token: string) => {
+          if (gate.mark === token) gate.mark = null;
+        },
+      };
+      return gate;
+    }
+
+    it("a wipe re-list asked for before the tab owns the seat runs when it becomes owner", async () => {
+      const adapter = new TabAdapter();
+      const gate = markGate("w1");
+      adapter.setWipeResyncGate(gate);
+      const tab = browser.tab("solo");
+      const close = adapter.shareAcrossTabs(tab.share, () => {});
+      // Asked for in the same tick the seat is requested: the lock has not resolved yet.
+      const asked = adapter.resyncAfterCacheWipe();
+
+      await settle();
+
+      await expect(asked).resolves.toBe(false);
+
+      expect(adapter.relists).toBe(1);
+      expect(gate.mark).toBeNull();
+      close();
+    });
+
+    it("a push whose states match still runs a round while the mark is set", async () => {
+      const adapter = new TabAdapter();
+      const gate = markGate("w1");
+      adapter.setWipeResyncGate(gate);
+
+      await expect(adapter.syncIfStale({ Note: "n1" })).resolves.toBe(true);
+
+      expect(adapter.relists).toBe(1);
+      expect(gate.mark).toBeNull();
+    });
+
+    it("a mark that cannot be read fails the round instead of pulling changes", async () => {
+      const adapter = new TabAdapter();
+      adapter.setWipeResyncGate({
+        pending: async () => {
+          throw new Error("idb closed");
+        },
+        clear: async () => {},
+      });
+
+      await adapter.sync();
+
+      expect(adapter.pulledFrom).toEqual([]);
+      expect(adapter.relists).toBe(0);
+    });
+
+    it("lists again later after a failed re-list, with no push and no sync() call", async () => {
+      const adapter = new TabAdapter();
+      const gate = markGate("w1");
+      adapter.setWipeResyncGate(gate);
+      let failing = true;
+      const refetch = Reflect.get(adapter, "refetchAll") as () => Promise<void>;
+      Reflect.set(adapter, "refetchAll", async () => {
+        if (failing) throw new Error("503");
+        await refetch.call(adapter);
+      });
+
+      await expect(adapter.resyncAfterCacheWipe()).resolves.toBe(false);
+      expect(gate.mark).toBe("w1");
+      failing = false;
+      await vi.advanceTimersByTimeAsync(WIPE_RESYNC_RETRY_MS + 1);
+
+      expect(adapter.relists).toBe(1);
+      expect(gate.mark).toBeNull();
+    });
+
+    it("keeps the mark when the snapshot write failed past the rewind cap", async () => {
+      const adapter = new TabAdapter();
+      const gate = markGate("w1");
+      adapter.setWipeResyncGate(gate);
+      for (let round = 0; round <= MAX_REWOUND_ROUNDS; round++) {
+        adapter.nextWrite = Promise.reject(new Error("quota"));
+        // The cursor moves each round, so the rewind counter grows up to the cap.
+        server.state = `n${round + 2}`;
+        await adapter.sync();
+      }
+
+      expect(gate.mark).toBe("w1");
+      adapter.setWipeResyncGate(null);
+    });
+
+    it("a wipe re-list that does not move the cursor is published to the other tab", async () => {
+      const adapter = new TabAdapter();
+      adapter.setWipeResyncGate(markGate("w1"));
+      const close = adapter.shareAcrossTabs(browser.tab("solo").share, () => {});
+      const asked = adapter.resyncAfterCacheWipe();
+      const other = open(browser.tab("other"));
+
+      await settle();
+      await asked;
+
+      expect(adapter.relists).toBe(1);
+      expect(other.adapter.repaints).toBe(1);
+      expect(other.adapter.relists).toBe(0);
+      close();
+      other.close();
+    });
+
+    it("a retried wipe re-list is published to the other tab without another sync() call", async () => {
+      const { a, b } = await twoTabs();
+      const gate = markGate("w1");
+      a.adapter.setWipeResyncGate(gate);
+      let failing = true;
+      const refetch = Reflect.get(a.adapter, "refetchAll") as () => Promise<void>;
+      Reflect.set(a.adapter, "refetchAll", async () => {
+        if (failing) throw new Error("503");
+        await refetch.call(a.adapter);
+      });
+
+      await expect(a.adapter.resyncAfterCacheWipe()).resolves.toBe(false);
+      failing = false;
+      await vi.advanceTimersByTimeAsync(WIPE_RESYNC_RETRY_MS + 1);
+      await settle();
+
+      expect(gate.mark).toBeNull();
+      expect(b.adapter.repaints).toBe(1);
+      expect(b.adapter.relists).toBe(0);
+      a.adapter.setWipeResyncGate(null);
+    });
   });
 });

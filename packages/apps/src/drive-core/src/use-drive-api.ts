@@ -117,7 +117,10 @@ export function useDriveAPI(source?: DriveApiSource) {
     readCache,
   });
 
-  const offlineUsername = resolveDriveOfflineUsername(data?.session.user.username);
+  // An external account keeps nothing on the device: no tree, no offline sync, no uploader.
+  const offlineUsername = isExternalAccount()
+    ? null
+    : resolveDriveOfflineUsername(data?.session.user.username);
   const syncGenerationRef = useRef(0);
 
   const triggerOfflineSync = useCallback((username: string) => {

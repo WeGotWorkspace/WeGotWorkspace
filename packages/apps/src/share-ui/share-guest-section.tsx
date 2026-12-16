@@ -1,137 +1,101 @@
-import { useState } from "react";
-import { Mail, Send } from "lucide-react";
+import { useMemo, useState } from "react";
 import type { DriveShareAtPath } from "@wgw/openapi-types/drive-types";
-import { Card } from "@/card/src/card";
-import { CardPanel } from "@/card/src/card-panel";
-import { IconButton } from "@/button/src/icon-button";
-import { ShareAccessRow } from "@/share-ui/share-access-row";
-import { ShareDialogInput } from "@/share-ui/share-dialog-input";
-import { UserAvatar } from "@/user-avatar/src/user-avatar";
-import { accessToUIPermission, type ShareUIPermission } from "@/lib/sharing/share-access-map";
-import { SharePendingTag } from "@/share-ui/share-pending-tag";
+import {
+  accessToUIPermission,
+  GUEST_SHARE_UI_PERMISSIONS,
+  type ShareUIPermission,
+} from "@/lib/sharing/share-access-map";
+import { GuestInviteSection, type GuestInviteRow } from "@/share-ui/guest-invite-section";
 import { shareLabels } from "@/share-ui/share-labels";
+import { isExternalGrant } from "@/share-ui/share-path-utils";
 import { SharePermissionSelect } from "@/share-ui/share-permission-select";
 import type { ShareMutations } from "@/share-ui/use-share-mutations";
 
 type ShareGuestSectionProps = {
   atPath: DriveShareAtPath;
   mutations: ShareMutations;
+  /** The viewer may not change sharing: rows are read-only and there is no invite field. */
   disabled?: boolean;
 };
 
-function isValidGuestEmail(value: string): boolean {
-  const email = value.trim();
-  if (!email.includes("@")) return false;
-  const [, domain] = email.split("@");
-  return Boolean(domain?.includes("."));
-}
-
+/**
+ * Invite people from outside to a file or folder by email, and list who was invited or joined
+ * (#2840). Invited people are guests: they sign in with an email link and see only what is
+ * shared with them. The section itself is {@link GuestInviteSection}, shared with the Project
+ * dialog; this adds the access a guest gets.
+ */
 export function ShareGuestSection({ atPath, mutations, disabled = false }: ShareGuestSectionProps) {
-  const guestGrants = atPath.effectiveGrants.filter((grant) => grant.principalType === "email");
-  const [newEmail, setNewEmail] = useState("");
-  const [newPermission, setNewPermission] = useState<ShareUIPermission>("view");
-  const canInvite = isValidGuestEmail(newEmail);
+  const [permission, setPermission] = useState<ShareUIPermission>("edit");
 
-  const addGuest = () => {
-    const email = newEmail.trim();
-    if (!isValidGuestEmail(email)) return;
-    void mutations.inviteGuest(email, newPermission).then(() => {
-      setNewEmail("");
-      setNewPermission("view");
-    });
-  };
+  const displayNames = useMemo(
+    () => new Map(atPath.memberAccess.map((member) => [member.username, member.displayName])),
+    [atPath.memberAccess],
+  );
+
+  const rows = useMemo<GuestInviteRow[]>(
+    () =>
+      atPath.effectiveGrants
+        .filter((grant) => isExternalGrant(grant))
+        .map((grant) => {
+          const pending = grant.status === "pending";
+          const removal = grant.source.inherited ? undefined : grant.removal;
+          const name = pending
+            ? grant.principal
+            : (displayNames.get(grant.principal) ?? grant.invitedEmail ?? grant.principal);
+          const canChange = !disabled && !pending && Boolean(removal?.principal);
+          const inviteId = grant.inviteId;
+          return {
+            key: inviteId ?? grant.principal,
+            name,
+            subtitle: pending ? undefined : grant.invitedEmail,
+            pending,
+            email: grant.invitedEmail ?? grant.principal,
+            trailing: (
+              <SharePermissionSelect
+                value={accessToUIPermission(grant.access) ?? "view"}
+                permissions={GUEST_SHARE_UI_PERMISSIONS}
+                disabled={!canChange}
+                onChange={(next) => {
+                  if (next === "none" || !removal?.principal) return;
+                  void mutations.updateGrantAccess(removal.shareId, removal.principal, next);
+                }}
+              />
+            ),
+            onResend:
+              pending && removal && inviteId
+                ? () => mutations.resendGuestInvite(removal.shareId, inviteId)
+                : undefined,
+            onRemove: !removal
+              ? undefined
+              : pending && inviteId
+                ? () => mutations.removeGuestInvite(removal.shareId, inviteId)
+                : removal.principal
+                  ? async () => {
+                      await mutations.updateGrantAccess(removal.shareId, removal.principal!, null);
+                      return true;
+                    }
+                  : undefined,
+          };
+        }),
+    [atPath.effectiveGrants, disabled, displayNames, mutations],
+  );
 
   return (
-    <Card
-      titleIcon={<Mail className="size-4" />}
-      title={shareLabels.guestSectionTitle}
+    <GuestInviteSection
       description={shareLabels.guestSectionHint}
-    >
-      <CardPanel>
-        {guestGrants.map((grant) => {
-          const permission = accessToUIPermission(grant.access) ?? "view";
-          const pending = grant.status === "pending";
-          return (
-            <ShareAccessRow
-              key={grant.principal}
-              mark={
-                <UserAvatar
-                  displayName={grant.principal}
-                  compact
-                  size="sm"
-                  variant="tint"
-                  className="share-dialog__guest-mark"
-                />
-              }
-              title={grant.principal}
-              titleEnd={pending ? <SharePendingTag /> : null}
-              trailing={
-                <SharePermissionSelect
-                  value={permission}
-                  disabled={disabled || pending || !grant.removal}
-                  onChange={(next) => {
-                    if (next === "none" || !grant.removal?.principal) return;
-                    void mutations.updateGrantAccess(
-                      grant.removal.shareId,
-                      grant.removal.principal,
-                      next,
-                    );
-                  }}
-                />
-              }
-              showRemove={Boolean(grant.removal)}
-              removeLabel={shareLabels.removeGuest}
-              removeDisabled={disabled || !grant.removal}
-              onRemove={
-                grant.removal
-                  ? () => {
-                      if (grant.inviteId) {
-                        void mutations.removeGuestInvite(grant.removal!.shareId, grant.inviteId);
-                        return;
-                      }
-                      if (grant.removal?.principal) {
-                        void mutations.updateGrantAccess(
-                          grant.removal.shareId,
-                          grant.removal.principal,
-                          null,
-                        );
-                      }
-                    }
-                  : undefined
-              }
-            />
-          );
-        })}
-
-        <div className="share-dialog__link-row share-dialog__guest-invite-row">
-          <ShareDialogInput
-            type="email"
-            value={newEmail}
-            disabled={disabled}
-            placeholder={shareLabels.invitePlaceholder}
-            aria-label={shareLabels.invitePlaceholder}
-            onChange={(event) => setNewEmail(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && canInvite) addGuest();
-            }}
-          />
-          <SharePermissionSelect
-            value={newPermission}
-            disabled={disabled}
-            onChange={(next) => {
-              if (next !== "none") setNewPermission(next);
-            }}
-          />
-          <IconButton
-            label={shareLabels.inviteGuest}
-            icon={<Send className="size-3.5" aria-hidden />}
-            size="sm"
-            variant="primary"
-            disabled={disabled || !canInvite}
-            onClick={addGuest}
-          />
-        </div>
-      </CardPanel>
-    </Card>
+      rows={rows}
+      disabled={disabled}
+      onInvite={(email) => mutations.inviteGuest(email, permission)}
+      inviteControl={
+        <SharePermissionSelect
+          value={permission}
+          permissions={GUEST_SHARE_UI_PERMISSIONS}
+          title={shareLabels.invitePermissionLabel}
+          onChange={(next) => {
+            if (next !== "none") setPermission(next);
+          }}
+        />
+      }
+    />
   );
 }

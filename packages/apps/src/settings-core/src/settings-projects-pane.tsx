@@ -33,6 +33,7 @@ import type { ProjectTeam } from "@/lib/api/wgw/projects";
 import { projectsLabels as labels } from "@/projects-ui/src/projects-labels";
 import { PurgeProjectDialog } from "@/projects-ui/src/purge-project-dialog";
 import { EditProjectDialog } from "@/projects-ui/src/edit-project-dialog";
+import { addProjectCollaborator } from "@/lib/projects/project-collaborators";
 import { CreateProjectDialog } from "@/projects-ui/src/create-project-dialog";
 import { SettingsPaneCard } from "@/settings-core/src/settings-pane-card";
 import { useTrackAutosave } from "@/ui/autosave-status";
@@ -50,7 +51,7 @@ function memberCountLabel(count: number): string {
   return count === 1 ? "1 member" : `${count} members`;
 }
 
-function ProjectDot({ color }: { color: string | null }) {
+export function ProjectDot({ color }: { color: string | null }) {
   return (
     <span
       aria-hidden
@@ -369,8 +370,18 @@ export function ProjectsManagePane({
         }}
         onCreate={async (input) => {
           try {
-            const created = await track(() => store.create(input));
+            const { collaboratorEmails, ...request } = input;
+            const created = await track(() => store.create(request));
             toast.showSuccess(labels.created(created.name));
+            let failed = 0;
+            for (const address of collaboratorEmails) {
+              try {
+                await addProjectCollaborator(created.id, address);
+              } catch {
+                failed += 1;
+              }
+            }
+            if (failed > 0) toast.showError(labels.collaboratorsStagedFailed(failed));
             return true;
           } catch (error) {
             fail(labels.createFailed, error);
