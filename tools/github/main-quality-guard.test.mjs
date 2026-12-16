@@ -209,5 +209,5 @@ test("the workflow runs on pushes to main, reports even after a failure, and onl
   assert.equal((workflow.match(/GH_TOKEN:/g) ?? []).length, 1);
   assert.ok(workflow.indexOf("GH_TOKEN:") > workflow.indexOf("main-quality-guard.mjs run"));
   assert.doesNotMatch(workflow, /secrets\./);
-  assert.match(workflow, /actions\/checkout@v7\n {8}with:\n(?: {10}#.*\n)* {10}persist-credentials: false\n/);
+  assert.match(workflow, /actions\/checkout@[0-9a-f]{40} # v7[.0-9]*\n {8}with:\n(?: {10}#.*\n)* {10}persist-credentials: false\n/);
 });

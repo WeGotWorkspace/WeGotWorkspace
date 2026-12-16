@@ -9,6 +9,7 @@ import { NoticeBar } from "@/notice-bar/src/notice-bar";
 import { useSyncRetryNotice } from "@/notice-bar/src/use-sync-retry-notice";
 import { DocsConflictDialog } from "@/docs-core/src/collab/docs-conflict-dialog";
 import { DocsCollabStatusIndicator } from "@/docs-core/src/collab/docs-collab-status-indicator";
+import { useSheetsVersionHistory } from "@/sheets-core/src/version-diff/use-sheets-version-history";
 import { useDocsCollabFailedSync } from "@/docs-core/src/collab/use-docs-collab-failed-sync";
 import { useDocsCollabStatusIndicator } from "@/docs-core/src/collab/use-docs-collab-status-indicator";
 import { docsLabels } from "@/docs-core/src/docs-labels";
@@ -219,6 +220,12 @@ export function SheetsCollabWorkspace({
     sync: collab.pendingSync ? "pending" : collab.lastSavedAt ? "saved" : undefined,
   });
   const showFailedSync = useDocsCollabFailedSync(urls.room);
+  const versionHistory = useSheetsVersionHistory({
+    versions: collab.versions,
+    doc,
+    urls,
+    readOnly,
+  });
   const syncNotice = useSyncRetryNotice({
     id: "sync:sheets-document",
     active: showFailedSync,
@@ -266,6 +273,7 @@ export function SheetsCollabWorkspace({
         readOnly={readOnly}
         importReportPath={importReportPath}
         filterKey={urls.room}
+        versionHistory={versionHistory}
         // Open and type: the grid has the keyboard at once (not on a phone, see SheetGrid).
         autoFocus
         defaultSettingsOpen={false}

@@ -41,8 +41,27 @@ export function withOutboxLockIfFree<T>(
   return withCrossTabLockIfFree(outboxLockName(domain, username), task);
 }
 
-function outboxLockName(domain: string, username: string): string {
+export function outboxLockName(domain: string, username: string): string {
   return `wgw-outbox:${domain}:${username}`;
+}
+
+export function inboundLockName(domain: string, username: string): string {
+  return `wgw-inbound:${domain}:${username}`;
+}
+
+/**
+ * Holds the pull lock of one domain and account from reading a sync token to writing
+ * it. A domain wipe takes the same lock, so it never clears rows under a pull that
+ * would then store a token for a cache it no longer matches. Pulls hold it shared, so
+ * they still run side by side; only the wipe takes it exclusively. Not re-entrant: wrap
+ * only the outermost pull, never a function another wrapped pull calls.
+ */
+export function withInboundSyncLock<T>(
+  domain: string,
+  username: string,
+  task: () => Promise<T>,
+): Promise<T> {
+  return withCrossTabLock(inboundLockName(domain, username), task, { mode: "shared" });
 }
 
 /** Serializes flush attempts so a single in-flight sync never overlaps itself. */

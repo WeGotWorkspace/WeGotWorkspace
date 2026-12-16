@@ -7,6 +7,7 @@ import {
   wgwReadJson,
 } from "@/lib/api/wgw/http";
 import { fetchDriveSharedWithMe } from "@/lib/api/wgw/drive-shares";
+import { collaboratorProjectFolders } from "@/lib/api/wgw/drive-project-folders";
 import {
   CORE_CAPABILITY,
   FILENODE_CAPABILITY,
@@ -308,6 +309,7 @@ async function loadSharedRoots(session: DriveJmapSession, signal?: AbortSignal):
   for (const row of rows) {
     if (row.fileNodeId) pathById.set(row.fileNodeId, normalizePath(row.share.path));
   }
+  for (const [id, path] of await collaboratorProjectFolders()) pathById.set(id, path);
   if (pathById.size === 0) return;
   const got = await session.fileNodes.getFileNodes(session.accountId, [...pathById.keys()], {
     signal,

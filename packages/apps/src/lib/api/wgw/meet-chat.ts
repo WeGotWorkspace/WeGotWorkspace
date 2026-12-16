@@ -1,4 +1,5 @@
 import { ApiError } from "@/lib/api/api-error";
+import { TRAFFIC_CLASS_HEADER } from "@/lib/traffic/request-governor";
 import type {
   ChatAttachment as WgwChatAttachment,
   ChatChannel as WgwChatChannel,
@@ -49,6 +50,11 @@ export function isMeetChatCannotCalculateChanges(error: unknown): boolean {
 
 type MeetChatRequestOpts = {
   signal?: AbortSignal;
+  /**
+   * Someone is looking at what this read fills (the channel they opened): the traffic
+   * governor sends it at once instead of queueing it with the background reads (#2827).
+   */
+  foreground?: boolean;
 };
 
 async function requestChatJson(
@@ -58,6 +64,7 @@ async function requestChatJson(
   opts?: MeetChatRequestOpts,
 ): Promise<unknown> {
   const headers = new Headers();
+  if (opts?.foreground && method === "GET") headers.set(TRAFFIC_CLASS_HEADER, "foreground");
   if (body !== undefined) {
     headers.set("Content-Type", "application/json");
   }
@@ -270,6 +277,16 @@ export async function openChatDm(
   opts?: MeetChatRequestOpts,
 ): Promise<WgwChatChannel> {
   return (await requestChatJson("/chat/dms", "POST", { principal }, opts)) as WgwChatChannel;
+}
+
+/** `GET /chat/dm-people`: who the caller may message through a Project (#2841). */
+export async function fetchChatDmPeople(
+  opts?: MeetChatRequestOpts,
+): Promise<{ username: string; displayName: string; origin: string }[]> {
+  const body = (await requestChatJson("/chat/dm-people", "GET", undefined, opts)) as {
+    list?: { username: string; displayName: string; origin: string }[];
+  };
+  return Array.isArray(body.list) ? body.list : [];
 }
 
 export async function listChatChannelChanges(

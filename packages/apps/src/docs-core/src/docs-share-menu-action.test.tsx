@@ -121,10 +121,17 @@ describe("docsCollabHeaderActions", () => {
   const download = { busy: false, downloadMarkdown: vi.fn(), downloadWord: vi.fn() };
   const share = { label: "Share", onClick: vi.fn() };
 
-  it("has one Share menu, with its label on wide screens", () => {
-    const actions = docsCollabHeaderActions({ ...base, viewSource: false, download, share });
-    expect(actions.map((a) => a.id)).toEqual(["share"]);
-    expect(actions[0].showLabel).toBe(true);
+  it("has one Share menu, an icon-only ⋮ before the history toggle", () => {
+    const actions = docsCollabHeaderActions({
+      ...base,
+      viewSource: false,
+      download,
+      share,
+      history: { open: false, onToggle: vi.fn() },
+    });
+    expect(actions.map((a) => a.id)).toEqual(["share", "version-history"]);
+    expect(actions[0].showLabel).toBeFalsy();
+    expect(actions.every((a) => a.placement === "end")).toBe(true);
     expect(actions[0].items?.map((item) => item.id)).toEqual([
       "invite",
       "group-1",

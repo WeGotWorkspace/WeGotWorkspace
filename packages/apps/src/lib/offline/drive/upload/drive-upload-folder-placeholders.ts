@@ -9,7 +9,7 @@ import {
 import type { OfflineDriveUploadItemRow } from "@/lib/offline/drive/upload/drive-upload-schema";
 
 function entriesTable(username: string) {
-  return driveEntriesTable(offlineDbForAccount(offlineAccountKeyFromUsername(username)));
+  return driveEntriesTable(offlineDbForAccount(offlineAccountKeyFromUsername(username), "drive"));
 }
 
 /** `parent/name` as a cache path (no leading slash). */

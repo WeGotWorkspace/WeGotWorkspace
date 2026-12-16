@@ -1,62 +1,62 @@
 {
   "entry": {
-    "gzip": 626587,
-    "brotli": 516750,
-    "reason": "Seeded from the CI build of #2781 (2026-12-11)."
+    "gzip": 634265,
+    "brotli": 523604,
+    "reason": "Project collaborators in the entry (#2841 chunk G): the Projects store and filter, the external-account and project-collaborator state every app reads, and the share and Project dialogs the shell shares. Measured in the CI build of #2875; moving the dialogs to a lazy chunk only shifted the bytes into the app routes."
   },
   "route:admin": {
-    "gzip": 33619,
-    "brotli": 29341,
+    "gzip": 33578,
+    "brotli": 29304,
     "reason": "Seeded from the CI build of #2781 (2026-12-11)."
   },
   "route:calendar": {
-    "gzip": 328457,
-    "brotli": 203695,
-    "reason": "Seeded from the CI build of #2781 (2026-12-11)."
+    "gzip": 335624,
+    "brotli": 209797,
+    "reason": "Project collaborators in the Calendar route (+3.2 KiB gzip, #2841, #2869) plus the persisted wipe re-list mark and per-domain wipe announcements in the live source (+3.8 KiB gzip, #2883); both measured in CI builds on 2026-12-16."
   },
   "route:contacts": {
-    "gzip": 118991,
-    "brotli": 105776,
+    "gzip": 118863,
+    "brotli": 105788,
     "reason": "Seeded from the CI build of #2781 (2026-12-11)."
   },
   "route:docs": {
-    "gzip": 448566,
-    "brotli": 383762,
-    "reason": "Seeded from the CI build of #2781 (2026-12-11)."
+    "gzip": 455792,
+    "brotli": 390131,
+    "reason": "Rendering docs comments through the shared markdown view pulls in markdown-it (+4.7 KiB gzip, #2813, 2026-12-14)."
   },
   "route:drive": {
-    "gzip": 119939,
-    "brotli": 106972,
+    "gzip": 122468,
+    "brotli": 109560,
     "reason": "Seeded from the CI build of #2781 (2026-12-11)."
   },
   "route:meet": {
-    "gzip": 551636,
-    "brotli": 461221,
-    "reason": "Seeded from the CI build of #2781 (2026-12-11)."
+    "gzip": 502142,
+    "brotli": 430919,
+    "reason": "Meet chat live-inbound now checks the persisted wipe re-list mark and listens for per-domain wipe announcements, pulling the small wipe-resync and wipe-announce modules into the route (+5.2 KiB gzip, #2883, 2026-12-16)."
   },
   "route:notes": {
-    "gzip": 402061,
-    "brotli": 342060,
+    "gzip": 404580,
+    "brotli": 344492,
     "reason": "Seeded from the CI build of #2781 (2026-12-11)."
   },
   "route:settings": {
-    "gzip": 1317,
-    "brotli": 1142,
+    "gzip": 1320,
+    "brotli": 1146,
     "reason": "Seeded from the CI build of #2781 (2026-12-11)."
   },
   "route:sheets": {
-    "gzip": 638762,
-    "brotli": 546191,
-    "reason": "Seeded from the CI build of #2781 (2026-12-11)."
+    "gzip": 648367,
+    "brotli": 554430,
+    "reason": "Version history in Sheets: the header toggle, restore notices and undo wiring stay in the route; the panel, view and version grid load on first open (#2879, 2026-12-15). Main was already 4.3 KiB over the old baseline."
   },
   "route:tasks": {
-    "gzip": 529374,
-    "brotli": 441496,
+    "gzip": 472106,
+    "brotli": 404932,
     "reason": "Seeded from the CI build of #2781 (2026-12-11)."
   },
   "total": {
-    "gzip": 2836204,
-    "brotli": 2311271,
-    "reason": "Seeded from the CI build of #2781 (2026-12-11)."
+    "gzip": 2909663,
+    "brotli": 2374860,
+    "reason": "The in-memory storage mode (#2885, 2026-12-16): the memory offline adapters in the entry (+4 KiB gzip) and the lazy fake-indexeddb chunk, which is loaded only when an app is off but counts in the total. Version history (#2879) already used the old margin."
   }
 }

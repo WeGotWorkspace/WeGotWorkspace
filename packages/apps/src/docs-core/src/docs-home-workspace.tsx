@@ -73,6 +73,7 @@ import { useImportWordFile } from "@/docs-core/src/docx-import/use-import-word-f
 import { WordFilePickerInput } from "@/docs-core/src/docx-import/word-file-picker-input";
 import { useSaveAsMarkdownAction } from "@/docs-core/src/docx-import/use-save-as-markdown-action";
 import { wgwIsGuestSession } from "@/lib/api/wgw/http";
+import { useProjectCollaborator } from "@/lib/projects/use-project-collaborator";
 import { isExternalAccount } from "@/lib/api/wgw/external-account";
 import type { DocxImportEntry } from "@/docs-core/src/docx-import/docx-import-entry";
 import type { DropdownMenuEntry, DropdownMenuItemProps } from "@/menu-dropdown/src/dropdown-menu";
@@ -166,8 +167,12 @@ export function DocsHomeWorkspace({
   const { show, showError } = useAppToast();
   // Someone from outside sees only what was shared with them, and keeps nothing on the device.
   const sharedOnly = isExternalAccount();
+  // A Project collaborator also opens the Project folders they work in (#2841 chunk G).
+  const { collaborator: projectCollaborator } = useProjectCollaborator();
   // A share guest's username is the owner's: it must not read or write the owner's offline data.
-  const offlineUsername = wgwIsGuestSession() || sharedOnly ? null : offlineUsernameProp;
+  // Someone from outside keeps no device copy, except a Project collaborator (#2841).
+  const offlineUsername =
+    wgwIsGuestSession() || (sharedOnly && !projectCollaborator) ? null : offlineUsernameProp;
 
   // One operations layer (#2063 C4): Drive's hybrid operations, with the Docs hooks.
   const driveOperations = useMemo(
@@ -428,7 +433,7 @@ export function DocsHomeWorkspace({
     drives: projectDrives,
     view,
     selectView,
-    projects: sharedOnly ? [] : projects,
+    projects: sharedOnly && !projectCollaborator ? [] : projects,
     selectedProjectIds,
     sharedOnly,
   });
@@ -550,7 +555,7 @@ export function DocsHomeWorkspace({
             appName={kind.appName}
             open={sidebarOpen}
             onCloseMobile={() => setSidebarOpen(false)}
-            showNewDocument={Boolean(onCreateDocument) && !sharedOnly}
+            showNewDocument={Boolean(onCreateDocument) && (!sharedOnly || projectCollaborator)}
             onNewDocument={handleNewDocument}
             newDocumentLabel={labels.homeNewDocument}
             newDocumentMenuLabel={labels.homeNewDocumentMenu}

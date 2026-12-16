@@ -105,6 +105,10 @@ const ALLOWED = {
     "push-down",
     "the inbound adapter's poll timer, driven by startPolling(ms) from each app",
   ],
+  "lib/jmap-client/adapter/JmapInboundAdapter.ts::WIPE_RESYNC_RETRY_MS": [
+    "push-down",
+    "one retry timer, armed only while a wipe mark is set and the full re-list failed; no push may come to redo it",
+  ],
   "admin-core/src/use-admin-update-poll.ts::UPDATE_PROGRESS_POLL_MS": [
     "always",
     "update status while an update runs; no push type exists for it",
@@ -125,6 +129,15 @@ const ALLOWED = {
   "meet-core/src/use-meet-elapsed-label.ts::setInterval": [
     "local-ui",
     "local call clock: ticks the call timer once a second while joined, no network",
+  ],
+  "meet-core/src/meet-stats-beacon.ts::MEET_STATS_INTERVAL_MS": [
+    "no-network",
+    "dev-only measurement beacon, off unless `?meetStats=` opts a tuning build in; never runs in a release build",
+  ],
+  "meet-core/src/meet-stats-beacon.ts::setInterval": [
+    "no-network",
+    "dev-only measurement beacon: a frame scan and the summary timer, only in an opted-in tuning build",
+    2,
   ],
   "meet-core/src/use-meet-invite-probe.ts::setInterval": [
     "always",
@@ -288,6 +301,10 @@ const ALLOWED = {
     "local-ui",
     "no network: while the grid has pages, moves the speaker onto the current page on each 100 ms level sample",
   ],
+  "lib/presence/project-room-views.ts::setInterval": [
+    "no-network",
+    "refreshes this tab's open-channel stamp in localStorage so other tabs see it as live, no network",
+  ],
   "meet-core/src/use-peer-stream-presence.ts::setInterval": [
     "local-ui",
     "no network: stream presence check",
@@ -321,6 +338,10 @@ const ALLOWED = {
   "lib/rtc/frames/frames-decode-worker-core.ts::loop(pump)": [
     "no-network",
     "paces decoded video frames in the worker, no request",
+  ],
+  "lib/rtc/frames/frames-video-in.ts::loop(close)": [
+    "no-network",
+    "one-shot fallback that closes the renderer when the codec worker never confirms its close, no request",
   ],
   "lib/rtc/frames/frames-faults.ts::loop(drain)": [
     "no-network",

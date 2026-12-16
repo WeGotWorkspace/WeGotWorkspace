@@ -1,6 +1,6 @@
 /**
- * Run `task` while holding an exclusive Web Lock shared by every tab of this
- * origin. Outbox rows live in one IndexedDB per account, so two tabs flushing
+ * Run `task` while holding a Web Lock (exclusive unless `mode: "shared"`) shared by
+ * every tab of this origin. Outbox rows live in one IndexedDB per account, so two tabs flushing
  * at once would replay the same queued create twice. Without Web Locks the
  * task runs unlocked (in-tab single-flight still applies).
  *
@@ -13,12 +13,13 @@
 export function withCrossTabLock<T>(
   name: string,
   task: () => Promise<T>,
-  options?: { maxWaitMs?: number },
+  options?: { maxWaitMs?: number; mode?: "exclusive" | "shared" },
 ): Promise<T> {
+  const mode = options?.mode ?? "exclusive";
   const locks = typeof navigator !== "undefined" ? navigator.locks : undefined;
   if (!locks || typeof locks.request !== "function") return task();
   if (options?.maxWaitMs === undefined) {
-    return locks.request(name, { mode: "exclusive" }, () => task()) as Promise<T>;
+    return locks.request(name, { mode }, () => task()) as Promise<T>;
   }
   // Give up waiting when another holder never lets go; once the lock is held
   // the timer no longer applies, and an abort from the task is the task's own.
@@ -26,7 +27,7 @@ export function withCrossTabLock<T>(
   const timer = setTimeout(() => controller.abort(), options.maxWaitMs);
   let acquired = false;
   return (
-    locks.request(name, { mode: "exclusive", signal: controller.signal }, () => {
+    locks.request(name, { mode, signal: controller.signal }, () => {
       acquired = true;
       clearTimeout(timer);
       return task();

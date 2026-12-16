@@ -1,25 +1,32 @@
-import { forgetAccountOrigin, isExternalAccount } from "@/lib/api/wgw/external-account";
+import {
+  forgetAccountOrigin,
+  isExternalAccount,
+  keepsNoOfflineCopy,
+} from "@/lib/api/wgw/external-account";
 import { appendLogoutStepFailure, appendSessionCleared } from "@/lib/api/wgw/session-debug";
 import { readBrowserOnline } from "@/lib/offline/core/browser-online";
+import { LEGACY_DEVICE_SETTINGS_KEY, STORAGE_APPS } from "@/lib/offline/core/storage-policy";
+import { getUnsavedInMemory } from "@/lib/offline/core/unsaved-in-memory";
 import { isCrossTabLockTimeout, withCrossTabLock } from "@/lib/offline/core/cross-tab-lock";
 import { forgetPushScopes } from "@/lib/notifications/push-scope";
 import { PUSH_SUBSCRIBE_LOCK } from "@/lib/api/wgw/push-subscribe-lock";
 import { PENDING_SERVER_SAVE_KEY } from "@/lib/collab/pending-server-save-key";
+import { PROJECTS_CACHE_KEY } from "@/lib/projects/projects-store";
 import { PROJECT_FILTER_STORAGE_KEY } from "@/lib/projects/project-filter";
 import { ERROR_DIAGNOSTICS_DB_NAME } from "@/lib/diagnostics/error-diagnostics-store";
 
-const OFFLINE_DB_PREFIX = "wgw-offline-";
+export const OFFLINE_DB_PREFIX = "wgw-offline-";
 const OFFLINE_STORAGE_PREFIX = "wgw.offline.";
-const OFFLINE_USERNAME_SUFFIX = ".username";
+export const OFFLINE_USERNAME_SUFFIX = ".username";
 /** Notes and the Docs path-key fallback. Nothing else on this origin uses it. */
 const COLLAB_DB_SUFFIX = ":v2";
 /** Docs identity database (`nodeId` + `:v3`). Notes does not use this suffix. */
-const DOCS_IDENTITY_DB_SUFFIX = ":v3";
-const DRIVE_ENTRIES_STORE = "drive_entries";
-const NOTES_STORE = "notes_notes";
-const DOCS_STORE = "docs_availability";
-const OUTBOX_STORE = "outbox";
-const UPLOAD_ITEMS_STORE = "drive_upload_items";
+export const DOCS_IDENTITY_DB_SUFFIX = ":v3";
+export const DRIVE_ENTRIES_STORE = "drive_entries";
+export const NOTES_STORE = "notes_notes";
+export const DOCS_STORE = "docs_availability";
+export const OUTBOX_STORE = "outbox";
+export const UPLOAD_ITEMS_STORE = "drive_upload_items";
 /**
  * y-indexeddb object store for custom values. The logout test writes
  * `PENDING_SERVER_SAVE_KEY` through `IndexeddbPersistence.set`, so a rename
@@ -27,6 +34,8 @@ const UPLOAD_ITEMS_STORE = "drive_upload_items";
  */
 const COLLAB_CUSTOM_STORE = "custom";
 const INDEXED_DB_STEP_TIMEOUT_MS = 2_000;
+/** How long a domain wipe waits for the syncs of one account before it gives up. */
+export const WIPE_LOCK_WAIT_MS = 30_000;
 /**
  * A subscribe run sees the logged-out marker and stops at its next await, so
  * the lock is usually free at once. A run stuck in a hung subscribe() keeps it
@@ -113,6 +122,19 @@ export async function wipeOfflineAccountData(): Promise<void> {
   resetSharedDriveUploadQueueWatches();
   const names = await databasesToWipe();
   resetOfflineDatabaseCache();
+  const failure = await deleteDatabases(Dexie, names);
+  removeOfflineLocalStorageKeys();
+  // The Project filter choice and the in-memory Projects belong to the account that signed out.
+  if (typeof window !== "undefined") window.localStorage.removeItem(PROJECT_FILTER_STORAGE_KEY);
+  (await import("@/lib/projects/projects-store")).resetProjectsStore();
+  if (failure) throw failure;
+}
+
+/** Delete each database; a failure does not skip the rest. Returns the last failure, if any. */
+async function deleteDatabases(
+  Dexie: typeof import("dexie").default,
+  names: string[],
+): Promise<unknown> {
   let failure: unknown = null;
   for (const name of names) {
     try {
@@ -121,17 +143,14 @@ export async function wipeOfflineAccountData(): Promise<void> {
       failure = error;
     }
   }
-  removeOfflineLocalStorageKeys();
-  // The Project filter choice and the in-memory Projects belong to the account that signed out.
-  if (typeof window !== "undefined") window.localStorage.removeItem(PROJECT_FILTER_STORAGE_KEY);
-  (await import("@/lib/projects/projects-store")).resetProjectsStore();
-  if (failure) throw failure;
+  return failure;
 }
 
 /**
  * Unsynced work the next logout wipe discards, on every account database on
  * this device. The wipe deletes all of them, so the number is device-wide:
- * outbox rows plus collab rooms that still hold an unsaved body.
+ * outbox rows plus collab rooms that still hold an unsaved body, and what an app in mode
+ * `off` holds only in this tab's memory.
  */
 export async function countDiscardedUnsyncedChanges(): Promise<number> {
   const targets = await collectWipeTargets();
@@ -140,6 +159,7 @@ export async function countDiscardedUnsyncedChanges(): Promise<number> {
     total += await countObjectStore(name, OUTBOX_STORE);
   }
   total += await countPendingCollabRooms(collabNamesToCount(targets));
+  for (const app of STORAGE_APPS) total += getUnsavedInMemory(app).count;
   return total;
 }
 
@@ -152,6 +172,12 @@ export async function countDiscardedQueuedUploads(): Promise<number> {
   let total = 0;
   for (const name of accountNames) {
     total += await countObjectStore(name, UPLOAD_ITEMS_STORE);
+  }
+  // With Drive in mode `off` the queue lives in this tab's memory, not in the browser listing.
+  // Those rows are not part of `getUnsavedInMemory`, so they are counted only here.
+  const { memoryOfflineDatabases } = await import("@/lib/offline/core/offline-db");
+  for (const db of memoryOfflineDatabases()) {
+    if (db.app === "drive") total += await db.table(UPLOAD_ITEMS_STORE).count();
   }
   return total;
 }
@@ -234,7 +260,7 @@ async function collectWipeTargets(): Promise<WipeTargets> {
  * referenced there survives. The logout test that removes `databases()` covers
  * that narrower path.
  */
-async function accountNamesFromListing(listed: string[] | null): Promise<string[]> {
+export async function accountNamesFromListing(listed: string[] | null): Promise<string[]> {
   if (listed) return listed.filter((name) => name.startsWith(OFFLINE_DB_PREFIX));
   const { offlineAccountKeyFromUsername } = await import("@/lib/offline/core/offline-db");
   return databaseNamesFromRememberedUsernames(offlineAccountKeyFromUsername);
@@ -268,7 +294,7 @@ async function roomKeysFromAccountDatabases(accountNames: string[]): Promise<str
 }
 
 /** Current `:v2` name plus the pre-v2 names from `docsCollabLegacyIndexedDbKeys`. */
-function addCollabNames(names: Set<string>, roomKey: string): void {
+export function addCollabNames(names: Set<string>, roomKey: string): void {
   const room = roomKey.trim().replace(/^\/+/, "");
   if (!room || room.startsWith(OFFLINE_DB_PREFIX)) return;
   names.add(`${room}${COLLAB_DB_SUFFIX}`);
@@ -299,7 +325,7 @@ async function nodeIdsFromAccountDatabases(accountNames: string[]): Promise<stri
   return ids;
 }
 
-function readNodeIds(databaseName: string, storeName: string): Promise<string[]> {
+export function readNodeIds(databaseName: string, storeName: string): Promise<string[]> {
   const missing: string[] = [];
   return openStore(databaseName, storeName, missing, (store, done, fail) => {
     const request = store.getAll();
@@ -318,7 +344,7 @@ function readNodeIds(databaseName: string, storeName: string): Promise<string[]>
 }
 
 /** One room counts once, even when both the `:v2` database and a legacy name have the flag. */
-async function countPendingCollabRooms(databaseNames: string[]): Promise<number> {
+export async function countPendingCollabRooms(databaseNames: string[]): Promise<number> {
   const rooms = new Set<string>();
   for (const name of databaseNames) {
     if (!(await collabDatabaseHasPendingSave(name))) continue;
@@ -361,7 +387,7 @@ function readObjectStoreValue(
   });
 }
 
-async function listIndexedDatabaseNames(): Promise<string[] | null> {
+export async function listIndexedDatabaseNames(): Promise<string[] | null> {
   if (typeof indexedDB === "undefined" || typeof indexedDB.databases !== "function") return null;
   try {
     const rows = await indexedDB.databases();
@@ -371,7 +397,7 @@ async function listIndexedDatabaseNames(): Promise<string[] | null> {
   }
 }
 
-function readObjectStoreKeys(databaseName: string, storeName: string): Promise<string[]> {
+export function readObjectStoreKeys(databaseName: string, storeName: string): Promise<string[]> {
   const missing: string[] = [];
   return openStore(databaseName, storeName, missing, (store, done, fail) => {
     const request = store.getAllKeys();
@@ -382,7 +408,7 @@ function readObjectStoreKeys(databaseName: string, storeName: string): Promise<s
   });
 }
 
-function countObjectStore(databaseName: string, storeName: string): Promise<number> {
+export function countObjectStore(databaseName: string, storeName: string): Promise<number> {
   return openStore(databaseName, storeName, 0, (store, done, fail) => {
     const request = store.count();
     request.onerror = () => fail(request.error ?? new Error(`count ${storeName} failed`));
@@ -390,7 +416,7 @@ function countObjectStore(databaseName: string, storeName: string): Promise<numb
   });
 }
 
-function openStore<T>(
+export function openStore<T>(
   databaseName: string,
   storeName: string,
   missing: T,
@@ -494,10 +520,12 @@ function removeOfflineLocalStorageKeys(): void {
   }
 }
 
-function offlineStorageKeys(): string[] {
+export function offlineStorageKeys(): string[] {
   const keys: string[] = [];
   for (let index = 0; index < window.localStorage.length; index += 1) {
     const key = window.localStorage.key(index);
+    // The previous release still reads this key; without it that release turns body sync on.
+    if (key === LEGACY_DEVICE_SETTINGS_KEY) continue;
     if (key?.startsWith(OFFLINE_STORAGE_PREFIX)) keys.push(key);
   }
   return keys;
@@ -515,10 +543,18 @@ export function onSessionCleared(
   username: string | null,
 ): void {
   appendSessionCleared(reason, readBrowserOnline(), hadRefreshExpiry);
-  if (reason !== "user_initiated" && username && isExternalAccount()) {
+  // A collaborator's copy outlives a local expiry (`refresh_expired`, `retry_cap_exceeded`): the
+  // grant may be live and the outbox still unsynced. Only a server rejection wipes it.
+  if (
+    reason !== "user_initiated" &&
+    username &&
+    isExternalAccount() &&
+    (keepsNoOfflineCopy() || reason === "401_online")
+  ) {
     void runLogoutStep(() => wipeOfflineAccountDataFor(username), "external-account-wipe");
   }
-  forgetAccountOrigin();
+  // Keep the collaborator flag unless the user signed out: the next `/me` still sees "1" → false.
+  forgetAccountOrigin(reason !== "user_initiated");
 }
 
 /**
@@ -541,18 +577,23 @@ export async function wipeOfflineAccountDataFor(username: string): Promise<void>
     collabNames.add(`${nodeId}${DOCS_IDENTITY_DB_SUFFIX}`);
   }
   resetOfflineDatabaseCache();
-  let failure: unknown = null;
-  for (const name of [accountName, ...collabNames]) {
-    try {
-      await Dexie.delete(name);
-    } catch (error) {
-      failure = error;
-    }
-  }
+  const failure = await deleteDatabases(Dexie, [accountName, ...collabNames]);
   if (typeof window !== "undefined") {
     for (const key of offlineStorageKeys()) {
       if (window.localStorage.getItem(key) === owner) window.localStorage.removeItem(key);
     }
+    removeProjectsCacheOf(owner);
   }
   if (failure) throw failure;
+}
+
+function removeProjectsCacheOf(owner: string): void {
+  try {
+    const raw = window.localStorage.getItem(PROJECTS_CACHE_KEY);
+    if (!raw) return;
+    const cached = JSON.parse(raw) as { username?: unknown };
+    if (cached.username === owner) window.localStorage.removeItem(PROJECTS_CACHE_KEY);
+  } catch {
+    // Unreadable cache: nothing of it can be attributed to the owner.
+  }
 }
