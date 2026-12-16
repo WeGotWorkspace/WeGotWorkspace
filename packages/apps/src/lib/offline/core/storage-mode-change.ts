@@ -95,6 +95,9 @@ export function startStorageModeResponder(
   // its abort undoes itself, as nobody else will.
   const copying = new Set<string>();
   const aborted = new Set<string>();
+  // Requests whose commit copy this tab finished. A repeated commit (sent for a tab that joined
+  // late) only answers again; copying again after the mode is saved would overwrite durable rows.
+  const committed = new Set<string>();
   const pendingFirst = new Map<string, CopyUndo>();
   const undoPending = async (requestId: string) => {
     const late = pendingFirst.get(requestId);
@@ -145,6 +148,14 @@ export function startStorageModeResponder(
       } else if (message.kind === "commit") {
         const first = undos.get(message.requestId);
         if (!first) return;
+        if (committed.has(message.requestId)) {
+          channel.publish(
+            { kind: "ack", requestId: commitAckId(message.requestId), from: tab.id, ok: true },
+            { otherTabsOnly: true },
+          );
+          return;
+        }
+        if (copying.has(message.requestId)) return;
         let ok = true;
         try {
           const second = await copy(message);
@@ -156,6 +167,7 @@ export function startStorageModeResponder(
             await second().catch(() => undefined);
             await first();
           });
+          committed.add(message.requestId);
         } catch {
           ok = false;
           await undoPending(message.requestId);
@@ -165,6 +177,7 @@ export function startStorageModeResponder(
           { otherTabsOnly: true },
         );
       } else if (message.kind === "finalize") {
+        committed.delete(message.requestId);
         if (!undos.has(message.requestId)) return;
         undos.delete(message.requestId);
         try {
@@ -175,6 +188,7 @@ export function startStorageModeResponder(
       } else if (message.kind === "abort") {
         const undo = undos.get(message.requestId);
         undos.delete(message.requestId);
+        committed.delete(message.requestId);
         // A commit copy still running undoes itself first, then the prepare copy: its snapshot
         // holds the prepare copy's rows, so undoing the prepare copy first would be put back.
         if (copying.has(message.requestId)) {

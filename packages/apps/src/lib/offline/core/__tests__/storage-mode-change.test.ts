@@ -552,6 +552,55 @@ describe("raising a mode while a second tab holds memory", () => {
     stop();
   });
 
+  it("copies a tab that already acked exactly twice when another tab joins late", async () => {
+    await fillTasksMemory();
+    const channel = `two-tabs-early-late-${Math.random()}`;
+    let selfCopies = 0;
+    let lateListed = false;
+    const modes: Record<"early" | "late", string[]> = { early: [], late: [] };
+    const log: string[] = [];
+    const tabFor = (id: "early" | "late", copyMs: number): StorageModeTab => ({
+      id,
+      copyToDurable: async () => {
+        modes[id].push(storagePolicy("tasks").mode);
+        await new Promise((resolve) => setTimeout(resolve, copyMs));
+        log.push(`${id}:copy`);
+        return async () => undefined;
+      },
+      discardMemory: async () => {
+        log.push(`${id}:discard`);
+      },
+    });
+    const stops = [startStorageModeResponder(tabFor("early", 40), storageModeTopic(channel))];
+    const deps = tabDeps({
+      topic: storageModeTopic(channel),
+      ackTimeoutMs: 2_000,
+      otherTabIds: async () => (lateListed ? ["early", "late"] : ["early"]),
+    });
+    const result = await changeStorageMode("tasks", "lean", {
+      ...deps,
+      self: {
+        ...deps.self,
+        copyToDurable: async (app) => {
+          const undo = await copyAppMemoryToDurable(app);
+          if (++selfCopies === 2) {
+            lateListed = true;
+            stops.push(startStorageModeResponder(tabFor("late", 0), storageModeTopic(channel)));
+          }
+          return undo;
+        },
+      },
+    });
+    expect(result).toEqual({ ok: true });
+    await vi.waitFor(() => expect(log).toContain("early:discard"));
+    await vi.waitFor(() => expect(log).toContain("late:discard"));
+    expect(modes.early).toEqual(["off", "off"]);
+    expect(modes.late).toEqual(["off", "off"]);
+    expect(log.filter((entry) => entry === "early:copy")).toHaveLength(2);
+    expect(log.indexOf("early:discard")).toBeGreaterThan(log.lastIndexOf("early:copy"));
+    stops.forEach((stop) => stop());
+  });
+
   it("keeps the mode off and does not discard a late tab that never answers", async () => {
     await fillTasksMemory();
     let selfCopies = 0;

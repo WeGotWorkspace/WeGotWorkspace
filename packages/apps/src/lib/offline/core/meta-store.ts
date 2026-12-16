@@ -1,8 +1,4 @@
-import {
-  offlineAccountKeyFromUsername,
-  offlineDbForAccount,
-  type WgwOfflineDatabase,
-} from "@/lib/offline/core/offline-db";
+import { offlineAccountKeyFromUsername, offlineDbForAccount } from "@/lib/offline/core/offline-db";
 
 /** Read a value from the generic `meta` key/value table. `domain` picks the storage backend. */
 export async function readMeta(
