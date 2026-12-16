@@ -17,7 +17,7 @@ export async function readOfflineDriveFileBlob(
     return readOfflineDocsFileBlob(username, normalized);
   }
 
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "drive");
   const row = await driveContentBlobsTable(db).get(room);
   return row?.blob ?? null;
 }
@@ -65,7 +65,7 @@ export async function readStoredDriveFileBlobForPreview(
   const normalized = normalizeApiVirtualPath(apiPath);
   const room = normalized.replace(/^\/+/, "");
   if (isDocsCollabEditablePath(room)) return readOfflineDocsFileBlob(username, normalized);
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "drive");
   const row = await driveContentBlobsTable(db).get(room);
   if (!row?.blob) return null;
   if (modifiedMs != null && row.syncedAt < modifiedMs) return null;

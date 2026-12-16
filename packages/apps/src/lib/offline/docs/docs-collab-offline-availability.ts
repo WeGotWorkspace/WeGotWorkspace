@@ -1,4 +1,4 @@
-import { IndexeddbPersistence } from "y-indexeddb";
+import { openCollabPersistence } from "@/lib/collab/collab-room-backend";
 import * as Y from "yjs";
 import { isDocsCollabEditablePath } from "@/lib/files/docs-collab-text-files";
 import { docsCollabReadNames, docsCollabRoomKey } from "@/lib/collab/docs-collab-persistence";
@@ -6,7 +6,7 @@ import { isYDocEmpty } from "@/lib/collab/docs-collab-utils";
 
 async function roomHasCollabPersistence(roomKey: string): Promise<boolean> {
   const ydoc = new Y.Doc();
-  const persistence = new IndexeddbPersistence(roomKey, ydoc);
+  const persistence = openCollabPersistence("docs", roomKey, ydoc);
   try {
     await persistence.whenSynced;
     return !isYDocEmpty(ydoc);

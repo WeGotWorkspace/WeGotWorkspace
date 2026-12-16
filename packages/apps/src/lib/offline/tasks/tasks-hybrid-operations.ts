@@ -184,7 +184,7 @@ async function queueOfflineMove(
 ): Promise<Task> {
   const etag = concurrencyEtag(existing, opts);
   const optimistic = { ...existing, taskListId };
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "tasks");
   await db.transaction("rw", [tasksItemsTable(db), db.outbox], async () => {
     await upsertTaskInCache(username, optimistic, true);
     // A queued move of this task becomes this one, so Undo offline leaves one row. A row

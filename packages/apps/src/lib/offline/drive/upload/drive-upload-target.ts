@@ -22,7 +22,7 @@ export class DriveUploadTargetUnavailableError extends Error {
 }
 
 async function readFolderIds(username: string): Promise<Record<string, string>> {
-  const raw = await readMeta(username, FOLDER_NODE_IDS_META_KEY);
+  const raw = await readMeta(username, FOLDER_NODE_IDS_META_KEY, "drive");
   if (!raw) return {};
   try {
     const parsed = JSON.parse(raw) as unknown;
@@ -42,7 +42,12 @@ export async function rememberDriveFolderNodeId(
   const key = normalizeOfflinePath(folderPath);
   const known = await readFolderIds(username);
   if (known[key] === id) return;
-  await writeMeta(username, FOLDER_NODE_IDS_META_KEY, JSON.stringify({ ...known, [key]: id }));
+  await writeMeta(
+    username,
+    FOLDER_NODE_IDS_META_KEY,
+    JSON.stringify({ ...known, [key]: id }),
+    "drive",
+  );
 }
 
 /**
@@ -54,7 +59,7 @@ export async function resolveDriveUploadTarget(
   folderPath: string,
 ): Promise<DriveUploadTargetFolder> {
   const key = normalizeOfflinePath(folderPath);
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "drive");
   const cached = (await driveEntriesTable(db).get(key))?.nodeId?.trim();
   if (cached) return { kind: "server", id: cached };
   const remembered = (await readFolderIds(username))[key];
@@ -71,7 +76,7 @@ export async function cachedDriveFolderPath(
   username: string,
   folderId: string,
 ): Promise<string | null> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "drive");
   const row = await driveEntriesTable(db).where("nodeId").equals(folderId).first();
   if (row) return row.id;
   const known = await readFolderIds(username);

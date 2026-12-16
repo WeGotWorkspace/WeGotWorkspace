@@ -1,5 +1,7 @@
-import { IndexeddbPersistence } from "y-indexeddb";
+import type { IndexeddbPersistence } from "y-indexeddb";
 import * as Y from "yjs";
+import { listCollabRoomNames, openCollabPersistence } from "./collab-room-backend";
+import type { StorageApp } from "@/lib/offline/core/storage-policy";
 import { isDocsCollabEditablePath } from "@/lib/files/docs-collab-text-files";
 import { normalizeOfflinePath } from "@/lib/offline/core/offline-path";
 import { readDocsNodeIdForPath } from "@/lib/offline/docs/docs-node-paths";
@@ -130,25 +132,14 @@ export async function migrateDocsCollabPathDatabaseToIdentity(
   return moved === true;
 }
 
-/** `null` when the browser cannot list databases; callers then open the name. */
-async function listedIndexedDbNames(): Promise<ReadonlySet<string> | null> {
-  if (typeof indexedDB === "undefined" || typeof indexedDB.databases !== "function") return null;
-  try {
-    const rows = await indexedDB.databases();
-    return new Set(rows.flatMap((row) => (row.name ? [row.name] : [])));
-  } catch {
-    return null;
-  }
-}
-
 async function withRawIndexedDbPersistence<T>(
   indexedDbName: string,
   run: (persistence: IndexeddbPersistence) => Promise<T>,
 ): Promise<T | undefined> {
-  const listed = await listedIndexedDbNames();
+  const listed = await listCollabRoomNames("docs");
   if (listed && !listed.has(indexedDbName)) return undefined;
   const ydoc = new Y.Doc();
-  const persistence = new IndexeddbPersistence(indexedDbName, ydoc);
+  const persistence = openCollabPersistence("docs", indexedDbName, ydoc);
   try {
     await persistence.whenSynced;
     return await run(persistence);
@@ -245,7 +236,7 @@ export async function docsCollabReadNames(
     names.push(docsCollabIndexedDbKey(slash, DOCS_COLLAB_PATH_DB_VERSION));
   }
   names.push(...docsCollabLegacyIndexedDbKeys(roomKey));
-  const listed = existing === undefined ? await listedIndexedDbNames() : existing;
+  const listed = existing === undefined ? await listCollabRoomNames("docs") : existing;
   if (!listed) return names;
   return names.filter((name) => listed.has(name));
 }
@@ -304,7 +295,7 @@ async function captureIndexedDbPersistence(
   indexedDbName: string,
 ): Promise<DocsCollabOfflinePersistenceSnapshot | undefined> {
   const ydoc = new Y.Doc();
-  const persistence = new IndexeddbPersistence(indexedDbName, ydoc);
+  const persistence = openCollabPersistence("docs", indexedDbName, ydoc);
   try {
     await persistence.whenSynced;
     const yjsUpdate = Y.encodeStateAsUpdate(ydoc);
@@ -347,7 +338,7 @@ export async function restoreDocsCollabOfflinePersistence(
 
   const choice = await resolveDocsCollabDatabase(apiPath);
   const ydoc = new Y.Doc();
-  const persistence = new IndexeddbPersistence(choice.name, ydoc);
+  const persistence = openCollabPersistence("docs", choice.name, ydoc);
   try {
     await persistence.whenSynced;
     if (snapshot.yjsUpdate.length > 0) {
@@ -378,21 +369,13 @@ export function indexedDbNamesForRoom(roomKey: string): string[] {
 }
 
 /**
- * Databases that already exist. `null` when `indexedDB.databases` is missing
- * or rejects; callers then open a name without an existence check.
+ * Rooms that already exist for an app (docs unless named). `null` when `indexedDB.databases`
+ * is missing or rejects; callers then open a name without an existence check.
  */
-export async function listExistingIndexedDatabaseNames(): Promise<ReadonlySet<string> | null> {
-  if (typeof indexedDB === "undefined" || typeof indexedDB.databases !== "function") return null;
-  try {
-    const rows = await indexedDB.databases();
-    const names = new Set<string>();
-    for (const row of rows) {
-      if (row.name) names.add(row.name);
-    }
-    return names;
-  } catch {
-    return null;
-  }
+export async function listExistingIndexedDatabaseNames(
+  app: StorageApp = "docs",
+): Promise<ReadonlySet<string> | null> {
+  return listCollabRoomNames(app);
 }
 
 /**
@@ -400,9 +383,12 @@ export async function listExistingIndexedDatabaseNames(): Promise<ReadonlySet<st
  * Shared by Docs prune and Notes. Logout wipe reads the `custom` store
  * directly instead, so a stuck sync cannot hang sign-out.
  */
-export async function collabIndexedDbHasPendingServerSave(databaseName: string): Promise<boolean> {
+export async function collabIndexedDbHasPendingServerSave(
+  databaseName: string,
+  app: StorageApp = "docs",
+): Promise<boolean> {
   const ydoc = new Y.Doc();
-  const persistence = new IndexeddbPersistence(databaseName, ydoc);
+  const persistence = openCollabPersistence(app, databaseName, ydoc);
   try {
     await persistence.whenSynced;
     return Boolean(await persistence.get(PENDING_SERVER_SAVE_KEY));
@@ -418,10 +404,14 @@ export async function collabIndexedDbHasPendingServerSave(databaseName: string):
  * Copies one y-indexeddb database onto another and clears the source.
  * An empty source with no pending save is left untouched.
  */
-async function moveIndexedDbPersistence(fromName: string, toName: string): Promise<boolean> {
+async function moveIndexedDbPersistence(
+  fromName: string,
+  toName: string,
+  app: StorageApp,
+): Promise<boolean> {
   if (fromName === toName) return false;
   const oldDoc = new Y.Doc();
-  const oldPersistence = new IndexeddbPersistence(fromName, oldDoc);
+  const oldPersistence = openCollabPersistence(app, fromName, oldDoc);
   try {
     await oldPersistence.whenSynced;
     const pendingServerSave = Boolean(await oldPersistence.get(PENDING_SERVER_SAVE_KEY));
@@ -430,7 +420,7 @@ async function moveIndexedDbPersistence(fromName: string, toName: string): Promi
 
     const update = hasBody ? Y.encodeStateAsUpdate(oldDoc) : null;
     const newDoc = new Y.Doc();
-    const newPersistence = new IndexeddbPersistence(toName, newDoc);
+    const newPersistence = openCollabPersistence(app, toName, newDoc);
     try {
       await newPersistence.whenSynced;
       if (update) Y.applyUpdate(newDoc, update);
@@ -483,7 +473,7 @@ export async function moveDocsCollabPathDatabases(
   }
   let movedAny = false;
   for (const [fromName, toName] of moves) {
-    if (!(await moveIndexedDbPersistence(fromName, toName))) continue;
+    if (!(await moveIndexedDbPersistence(fromName, toName, "docs"))) continue;
     movedAny = true;
     const fromRoom = pathKeyedRoomOf(fromName) ?? oldRoom;
     const toRoom = pathKeyedRoomOf(toName) ?? newRoom;
@@ -499,7 +489,11 @@ export async function moveDocsCollabPathDatabases(
  * to the server UID. Docs path changes do not call this: the database name is
  * the FileNode id, and the room id stays the path.
  */
-export async function migrateCollabPersistence(oldPath: string, newPath: string): Promise<void> {
+export async function migrateCollabPersistence(
+  oldPath: string,
+  newPath: string,
+  app: StorageApp = "notes",
+): Promise<void> {
   if (oldPath === newPath) {
     throw new Error("migrateCollabPersistence requires distinct old and new paths");
   }
@@ -511,7 +505,7 @@ export async function migrateCollabPersistence(oldPath: string, newPath: string)
     const fromName = oldNames[index];
     const toName = newNames[index];
     if (!fromName || !toName) continue;
-    if (await moveIndexedDbPersistence(fromName, toName)) moved = true;
+    if (await moveIndexedDbPersistence(fromName, toName, app)) moved = true;
   }
   // A moved database always carries the pending flag (see above).
   setCollabRoomPendingServerSave(docsCollabRoomKey(oldPath), false);
