@@ -667,7 +667,7 @@ async function driveRowAt(
 }
 
 function accountDb(username: string) {
-  return offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  return offlineDbForAccount(offlineAccountKeyFromUsername(username), "drive");
 }
 
 function normalizePath(path: string): string {

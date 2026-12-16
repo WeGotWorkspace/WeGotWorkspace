@@ -63,7 +63,7 @@ export type CompleteDriveUploadResult = {
 };
 
 function accountDb(username: string) {
-  return offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  return offlineDbForAccount(offlineAccountKeyFromUsername(username), "drive");
 }
 
 /**

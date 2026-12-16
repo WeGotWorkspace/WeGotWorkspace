@@ -40,7 +40,7 @@ export async function enqueueCoalescedOutboxUpdate<TPatch>(
     readPatchFromPayload,
   } = params;
 
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), domain);
   // One transaction, so a flush settling the same row runs before or after
   // this merge, never in between (see `settleSentOutboxMutation`).
   await db.transaction("rw", db.outbox, async () => {

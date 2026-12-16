@@ -37,7 +37,7 @@ async function writeMeetChatBootstrapToCache(
   if (bootstrap.directory !== undefined) {
     await writeMeetChatDirectoryToCache(username, bootstrap.directory, bootstrap.groups);
   }
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "meet-chat");
   const messages = meetChatMessagesTable(db);
   await db.transaction("rw", messages, () =>
     replaceMirrorRows(
