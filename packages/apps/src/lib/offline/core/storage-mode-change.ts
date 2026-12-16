@@ -83,8 +83,9 @@ const commitAckId = (requestId: string) => `${requestId}:commit`;
 /**
  * A tab's side of the protocol. `prepare` copies and keeps the undo; `commit` copies once more
  * (an edit may have landed since) and answers; `finalize`, after the mode is saved, only
- * discards (outbox rows written since the last copy move to the durable outbox); `abort` undoes the copies. A failed copy keeps the memory: the change
- * is still held in this tab and still counted as unsaved.
+ * discards (outbox rows written since the last copy move to the durable outbox); `abort` undoes
+ * the copies. A failed copy keeps the memory: the change is still held in this tab and still
+ * counted as unsaved.
  */
 export function startStorageModeResponder(
   tab: StorageModeTab,

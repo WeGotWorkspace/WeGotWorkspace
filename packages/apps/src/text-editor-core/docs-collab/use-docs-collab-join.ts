@@ -582,9 +582,7 @@ export function useDocsCollabJoin({
     };
 
     const pendingSave = await persistence.get(PENDING_SERVER_SAVE_KEY);
-    if (pendingSave) {
-      await updatePendingState(true, false);
-    }
+    if (pendingSave) await updatePendingState(true, false);
 
     const awareness = new awarenessProtocol.Awareness(ydoc);
     refs.awarenessRef.current = awareness;
