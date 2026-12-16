@@ -87,7 +87,7 @@
     "lib0": "^0.2.121",
     "lit": "^3.3.3",
     "lucide-react": "^1.91.0",
-    "mammoth": "1.13.1",
+    "mammoth": "1.13.0",
     "markdown-it": "^14.3.3",
     "prop-types": "^15.8.1",
     "react": "^19.3.1",
