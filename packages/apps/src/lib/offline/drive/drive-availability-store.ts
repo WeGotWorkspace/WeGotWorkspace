@@ -14,7 +14,7 @@ export function normalizeDriveAvailabilityPath(apiPath: string): string {
 export async function listDriveAvailability(
   username: string,
 ): Promise<OfflineDriveAvailabilityRow[]> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "drive");
   return driveAvailabilityTable(db).orderBy("pinnedAt").reverse().toArray();
 }
 
@@ -22,7 +22,7 @@ export async function readDriveAvailability(
   username: string,
   apiPath: string,
 ): Promise<OfflineDriveAvailabilityRow | undefined> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "drive");
   return driveAvailabilityTable(db).get(normalizeDriveAvailabilityPath(apiPath));
 }
 
@@ -31,7 +31,7 @@ export async function writeDriveAvailability(
   row: Pick<OfflineDriveAvailabilityRow, "id" | "source"> &
     Partial<Pick<OfflineDriveAvailabilityRow, "pinnedAt" | "lastSyncedAt" | "entryModifiedAt">>,
 ): Promise<void> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "drive");
   const id = normalizeDriveAvailabilityPath(row.id);
   await driveAvailabilityTable(db).put({
     id,
@@ -44,7 +44,7 @@ export async function writeDriveAvailability(
 }
 
 export async function removeDriveAvailability(username: string, apiPath: string): Promise<void> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "drive");
   await driveAvailabilityTable(db).delete(normalizeDriveAvailabilityPath(apiPath));
 }
 
@@ -53,7 +53,7 @@ export async function markDriveAvailabilitySynced(
   apiPath: string,
   entryModifiedAt?: number | null,
 ): Promise<void> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "drive");
   const id = normalizeDriveAvailabilityPath(apiPath);
   const existing = await driveAvailabilityTable(db).get(id);
   if (!existing) return;
@@ -69,7 +69,7 @@ export async function migrateDriveAvailabilityPath(
   oldPath: string,
   newPath: string,
 ): Promise<void> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "drive");
   const table = driveAvailabilityTable(db);
   const oldId = normalizeDriveAvailabilityPath(oldPath);
   const newId = normalizeDriveAvailabilityPath(newPath);

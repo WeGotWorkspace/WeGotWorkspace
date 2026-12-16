@@ -140,6 +140,15 @@
       }
     }
   },
+  "ChatDmPerson": {
+    "type": "object",
+    "required": ["username", "displayName", "origin"],
+    "properties": {
+      "username": { "type": "string" },
+      "displayName": { "type": "string" },
+      "origin": { "type": "string", "enum": ["local", "federated", "guest"] }
+    }
+  },
   "ChatDmOpen": {
     "type": "object",
     "required": ["principal"],

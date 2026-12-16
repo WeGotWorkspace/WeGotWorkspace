@@ -108,3 +108,8 @@
 .docs-collab-sidebar-panel__list {
   @apply space-y-4;
 }
+
+/* `SidePanel` docked: one suite width, whatever app it sits in. */
+.side-panel.workspace-app-layout__panel {
+  --workspace-panel-width: var(--side-panel-width, 23rem);
+}

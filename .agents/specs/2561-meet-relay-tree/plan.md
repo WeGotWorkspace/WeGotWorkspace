@@ -216,7 +216,7 @@ None — every choice for chunks A to G is made. The values of K, R, F, uplift a
 - **Skill:** testing
 - **Inputs:** harness method from the spike: one browser per person, a canvas camera with a timestamp barcode, and PSNR against a re-rendered reference. Branch `spike/meet-cascade`, and the spike report in the session notes.
 - **Done when:**
-  - The development `localStorage` override makes every test browser eligible (cores, pointer, user agent) and injects an outgoing budget that fits R = 2, because the nightly live-tier runner (`ubuntu-latest`, 4 vCPUs) uses fake devices that often report no `availableOutgoingBitrate`.
+  - The development `localStorage` override makes every test browser eligible (cores, pointer; since #2816 a mobile user agent still never relays) and injects an outgoing budget that fits R = 2, because the nightly live-tier runner (`ubuntu-latest`, 4 vCPUs) uses fake devices that often report no `availableOutgoingBitrate`.
   - `meet-relay-tree` and `meet-relay-tree-measure` are added in their sorted places to `liveTierSpecs` in `packages/apps/e2e/live-tier.mjs`, so the first runs in `nightly-live-e2e.yml` and the measure spec runs under `playwright.live.config.mjs`. The default Playwright config serves Storybook and skips live specs.
   - `e2e/meet-relay-tree.spec.ts` covers 6 people with the switch on (development override) and one pinned speaker. It asserts:
     - two relays and three children are planned;

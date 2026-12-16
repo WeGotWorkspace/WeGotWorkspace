@@ -92,7 +92,7 @@ export async function enqueueDriveUploadFolderBatch(
   await requestPersistentStorageOnce();
   const files = input.tree.files;
   const localPlan = await planLocalCopies(files.map(({ file }) => file.size));
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "drive");
   const [batches, items, entries] = [
     driveUploadBatchesTable(db),
     driveUploadItemsTable(db),

@@ -236,6 +236,11 @@
    */
   --workspace-list-pane-width: 26rem;
   /*
+   * Right-hand side panel (`SidePanel`): Calendar invitations, Docs review, Drive details,
+   * version history, Sheets settings. 23rem fits Accept | Maybe | Decline on one line.
+   */
+  --side-panel-width: 23rem;
+  /*
    * Media surface: one dark paper and ink in both themes, for video tiles. A host
    * that uses it is a derive scope (workspace-derive.css), so its buttons, frost
    * and tags turn dark with it.

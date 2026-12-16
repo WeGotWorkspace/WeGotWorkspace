@@ -45,7 +45,7 @@ export async function retainOrDropLocalDocument(
  * keeps for it (content blob, availability row), as the tree-crawl prune does.
  */
 export async function deleteDriveEntryByPath(username: string, apiPath: string): Promise<void> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "drive");
   const id = normalizeDocsAvailabilityPath(apiPath);
   await removeDriveContentBlob(username, id);
   await removeDriveAvailability(username, id);

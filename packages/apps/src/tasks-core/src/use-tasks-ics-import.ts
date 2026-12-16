@@ -1,3 +1,4 @@
+import { isExternalAccount } from "@/lib/api/wgw/external-account";
 import { useCallback, useState } from "react";
 import { useAppToast } from "@/hooks/use-app-toast";
 import { TasksRequestError } from "@/lib/api/wgw/tasks";
@@ -68,7 +69,7 @@ export function useTasksIcsImport({
   const [importDialogError, setImportDialogError] = useState<string | null>(null);
   const [importResult, setImportResult] = useState<TaskImportResponse | null>(null);
 
-  const canImportTasks = Boolean(operations?.importTasks);
+  const canImportTasks = Boolean(operations?.importTasks) && !isExternalAccount();
 
   const beginImport = useCallback(
     (file: File) => {

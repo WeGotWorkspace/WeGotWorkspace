@@ -16,6 +16,8 @@ export type ProjectCollaboratorList = components["schemas"]["ProjectCollaborator
 export type ProjectCreateRequest = components["schemas"]["ProjectCreateRequest"];
 export type ProjectListResponse = components["schemas"]["ProjectListResponse"];
 export type ProjectPatchRequest = components["schemas"]["ProjectPatchRequest"];
+export type ProjectPeopleList = components["schemas"]["ProjectPeopleList"];
+export type ProjectPerson = components["schemas"]["ProjectPerson"];
 export type ProjectResources = components["schemas"]["ProjectResources"];
 
 export type { components, paths };

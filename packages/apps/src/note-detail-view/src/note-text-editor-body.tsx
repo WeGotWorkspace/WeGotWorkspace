@@ -125,6 +125,7 @@ export function NoteCollabSession({
   // The same question chain Docs uses: tied to this room, held until an answer saves.
   const externalWriteRequest = useDocsExternalWriteRequest(noteUrls);
   const collab = useDocsCollab({
+    app: "notes",
     userName,
     username,
     autoJoin: true,

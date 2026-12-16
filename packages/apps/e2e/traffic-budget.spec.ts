@@ -32,6 +32,7 @@ import {
   writeReport,
   type TrafficReport,
 } from "./helpers/traffic-meter";
+import { collaboratorWorld } from "./helpers/project-collaborators";
 
 /**
  * Shared hosting traffic budget: how many requests one browser of one user
@@ -110,6 +111,59 @@ test("one Docs tab, idle", async ({ browser }) => {
     lastMinute: BUDGET.idlePerMinute,
     per10s: BUDGET.per10s,
   });
+  await context.close();
+});
+
+/**
+ * Project rooms (#2841): a member's Meet tab idles on a Team channel (no Project room), then on
+ * the channel of a Project with a collaborator (one extra room). The first must match a member
+ * without Projects; the second may add one room's idle polls and nothing else.
+ */
+test("one Meet tab, idle, without and with a Project room", async ({ browser }) => {
+  test.setTimeout(2 * WINDOW_MS + 180_000);
+  const { run, lead, team, project } = await collaboratorWorld();
+  const teamChannel = (
+    (
+      await api(lead, "POST", "/chat/channels", {
+        name: `General ${run}`,
+        kind: "channel",
+        groupSlug: team,
+      })
+    ).json as { id: string }
+  ).id;
+  const context = await openUser(browser, lead);
+  await allowHiding(context);
+  const tab = await context.newPage();
+  const joined: string[] = [];
+  tab.on("response", (response) => {
+    const match = /\/rooms\/([^/]+)\/participants$/.exec(decodeURIComponent(response.url()));
+    if (match && response.request().method() === "POST" && response.ok()) joined.push(match[1]!);
+  });
+  const measure = async (channel: string, scenario: string) => {
+    await tab.goto(`/meet/channels/${encodeURIComponent(channel)}`);
+    await sleep(30_000);
+    const meter = new TrafficMeter(context);
+    meter.name(tab, "meet");
+    meter.start();
+    await sleep(WINDOW_MS);
+    const report = meter.report(scenario);
+    writeReport(scenario, report);
+    check(report, { lastMinute: BUDGET.idlePerMinute, per10s: BUDGET.per10s });
+    return report;
+  };
+  const without = await measure(teamChannel, "meet-idle-team-channel");
+  expect(joined, "no Project room on a Team channel").not.toContain(`p_projects.${project.id}`);
+  const withRoom = await measure(project.resources.channelId, "meet-idle-project-room");
+  expect(joined, "the Project channel joins its room").toContain(`p_projects.${project.id}`);
+  const rooms = (report: TrafficReport) =>
+    Object.entries(report.byGroup)
+      .filter(([group]) => group.includes("/rooms/"))
+      .reduce((sum, [, value]) => sum + value.perMin, 0);
+  console.log(
+    `[traffic] Project room: ${without.perMinuteAvg}/min -> ${withRoom.perMinuteAvg}/min; room polls ${rooms(without)} -> ${rooms(withRoom)}/min`,
+  );
+  // One extra room's idle polls at most; nothing else changes.
+  expect(withRoom.perMinuteAvg - without.perMinuteAvg).toBeLessThanOrEqual(4);
   await context.close();
 });
 

@@ -8,6 +8,9 @@ use App\Dav\Server\WgwCalendarBackendFactory;
 use App\Exceptions\ApiHttpException;
 use App\Models\CalendarInstance;
 use App\Models\Principal;
+use App\Services\Admin\AdminConstants;
+use App\Services\Drive\DriveGroupResolver;
+use App\Services\Projects\ProjectCollaboratorGrants;
 use App\Services\Teams\TeamColleagues;
 use Sabre\DAV\Sharing\Plugin as SharingPlugin;
 use Sabre\DAV\Xml\Element\Sharee;
@@ -22,6 +25,8 @@ final class CalendarShareInvites
         private readonly WgwCalendarBackendFactory $backends,
         private readonly CalendarPrincipalAddresses $addresses,
         private readonly TeamColleagues $colleagues,
+        private readonly DriveGroupResolver $groups,
+        private readonly ProjectCollaboratorGrants $collaborators,
     ) {}
 
     public function canShare(CalendarInstance $instance, ?string $groupSlug): bool
@@ -29,6 +34,38 @@ final class CalendarShareInvites
         // Personal owners and group members both sit on ACCESS_SHAREDOWNER.
         // $groupSlug is unused: membership is already resolved onto this instance.
         return (int) ($instance->access ?? SharingPlugin::ACCESS_SHAREDOWNER) === SharingPlugin::ACCESS_SHAREDOWNER;
+    }
+
+    /**
+     * `canShare` for this user. A Project collaborator (#2841) reaches the Team's own
+     * ACCESS_SHAREDOWNER instance, yet manages nothing: no sharing, no public feed, no owner move.
+     */
+    public function canShareAs(string $username, CalendarInstance $instance, ?string $groupSlug): bool
+    {
+        return $this->canShare($instance, $groupSlug) && ! $this->isCollaboratorInstance($username, $instance);
+    }
+
+    /**
+     * Whether a collaborator grant (#2841), and no Team membership, is how the user reaches this
+     * instance. Such a user has a member's item rights and no management.
+     */
+    public function isCollaboratorInstance(string $username, CalendarInstance $instance): bool
+    {
+        $principalUri = (string) $instance->principaluri;
+
+        return str_starts_with($principalUri, AdminConstants::GROUP_PREFIX)
+            && ! in_array(substr($principalUri, strlen(AdminConstants::GROUP_PREFIX)), $this->groups->allowedGroupSlugs($username), true)
+            && $this->collaborators->opensCalendar($username, (int) $instance->calendarid);
+    }
+
+    /**
+     * The sharee list for who may see it: `shareWithForOwner`, and null for a collaborator.
+     *
+     * @return array<string, array{mayRead: bool, mayWrite: bool, mayShare: bool, mayDelete: bool}>|null
+     */
+    public function shareWithFor(string $username, CalendarInstance $instance, ?string $groupSlug): ?array
+    {
+        return $this->isCollaboratorInstance($username, $instance) ? null : $this->shareWithForOwner($instance, $groupSlug);
     }
 
     public function isReadOnly(CalendarInstance $instance): bool
@@ -84,7 +121,7 @@ final class CalendarShareInvites
      */
     public function apply(CalendarInstance $instance, ?string $groupSlug, mixed $shareWith, string $caller): void
     {
-        if (! $this->canShare($instance, $groupSlug)) {
+        if (! $this->canShareAs($caller, $instance, $groupSlug)) {
             throw new ApiHttpException(403, 'Only collection administrators can change sharing.', 'forbidden');
         }
 

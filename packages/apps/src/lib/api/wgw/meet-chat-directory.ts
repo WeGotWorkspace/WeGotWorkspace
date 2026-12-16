@@ -5,6 +5,7 @@
  * live share *search* stays on `searchCollectionSharePrincipals`.
  */
 import { fetchCalendarSchedulingInvitees } from "@/lib/api/wgw/calendar-scheduling";
+import { fetchChatDmPeople } from "@/lib/api/wgw/meet-chat";
 import { wgwSettingsStateRead } from "@/lib/api/wgw/http";
 import {
   sharePrincipalsFromDirectory,
@@ -42,11 +43,12 @@ async function fetchMeetDirectoryGroups(): Promise<MeetDirectoryGroup[] | undefi
 
 /** Best-effort — each source degrades to empty on failure, never throws. */
 export async function fetchMeetChatDirectory(): Promise<MeetChatDirectory> {
-  const [invitees, groups] = await Promise.all([
+  const [invitees, groups, projectPeople] = await Promise.all([
     fetchCalendarSchedulingInvitees()
       .then((response) => response.list)
       .catch(() => []),
     fetchMeetDirectoryGroups(),
+    fetchChatDmPeople().catch(() => []),
   ]);
   const users = invitees
     .filter((invitee) => invitee.username?.trim())
@@ -55,8 +57,19 @@ export async function fetchMeetChatDirectory(): Promise<MeetChatDirectory> {
       displayName: invitee.name?.trim() || invitee.username,
       sharesTeam: invitee.sharesTeam,
     }));
+  // People reached through a Project (#2841): DM rail only, never a share or mention target.
+  const listed = new Set(users.map((user) => user.id));
+  const projectDm: CollectionSharePrincipal[] = projectPeople
+    .filter((person) => !listed.has(person.username))
+    .map((person) => ({
+      id: person.username,
+      displayName: person.displayName,
+      principalType: "user" as const,
+      sharesTeam: false,
+      projectDm: true,
+    }));
   return {
-    directory: sharePrincipalsFromDirectory({ users, groups: groups ?? [] }),
+    directory: [...sharePrincipalsFromDirectory({ users, groups: groups ?? [] }), ...projectDm],
     ...(groups !== undefined ? { groups } : {}),
   };
 }

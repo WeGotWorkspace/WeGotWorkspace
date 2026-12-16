@@ -55,7 +55,7 @@ function contactCardRow(card: ContactCard, pendingSync: boolean): OfflineContact
 export async function readContactsBootstrapFromCache(
   username: string,
 ): Promise<ContactsAppBootstrap | null> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "contacts");
   const session = await readMirrorSession<ContactsAppBootstrap["session"]>(db, META_SESSION);
   if (!session) return null;
 
@@ -84,7 +84,7 @@ export async function writeContactsBootstrapToCache(
   username: string,
   bootstrap: ContactsAppBootstrap,
 ): Promise<void> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "contacts");
   const cards = contactsCardsTable(db);
   const books = contactsBooksTable(db);
   rememberOfflineContactsUsername(username);
@@ -136,7 +136,7 @@ function parseColdDownload(value: string | undefined): ContactsColdDownload | nu
 export async function readContactsColdDownload(
   username: string,
 ): Promise<ContactsColdDownload | null> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "contacts");
   return parseColdDownload((await db.meta.get(META_COLD_DOWNLOAD))?.value);
 }
 
@@ -145,7 +145,7 @@ export async function readContactsColdDownload(
  * {@link readContactsBootstrapFromCache} uses, without parsing every row.
  */
 export async function hasContactsCopy(username: string): Promise<boolean> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "contacts");
   if (!(await db.meta.get(META_SESSION))?.value) return false;
   return (await contactsBooksTable(db).count()) + (await contactsCardsTable(db).count()) > 0;
 }
@@ -161,7 +161,7 @@ export async function startContactsColdDownload(
   addressBooks: AddressBook[],
   progress: ContactsColdDownload,
 ): Promise<void> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "contacts");
   await db.meta.put({ key: META_COLD_DOWNLOAD, value: JSON.stringify(progress) });
   await writeContactsBootstrapToCache(username, { session, data: { addressBooks, cards: [] } });
 }
@@ -178,7 +178,7 @@ export async function saveContactsColdDownloadPage(
   cards: ContactCard[],
   remainingCardIds: string[],
 ): Promise<ContactCard[] | null> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "contacts");
   const table = contactsCardsTable(db);
   return db.transaction("rw", table, db.meta, async () => {
     const progress = parseColdDownload((await db.meta.get(META_COLD_DOWNLOAD))?.value);
@@ -204,7 +204,7 @@ export async function finishContactsColdDownload(
   downloadId: string,
   bookIds: string[],
 ): Promise<boolean> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "contacts");
   const cards = contactsCardsTable(db);
   return db.transaction("rw", cards, db.meta, async () => {
     const progress = parseColdDownload((await db.meta.get(META_COLD_DOWNLOAD))?.value);
@@ -258,7 +258,7 @@ async function writePhotoPass(
 export async function readContactsPhotoPassRun(
   username: string,
 ): Promise<ContactsPhotoPass | null> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "contacts");
   return parsePhotoPass((await db.meta.get(META_PHOTO_PASS))?.value);
 }
 
@@ -272,7 +272,10 @@ export async function readContactsPhotoPass(username: string): Promise<string[]>
  * `cardIds` (those without one). It replaces any pass still running.
  */
 export async function startContactsPhotoPass(username: string, cardIds: string[]): Promise<void> {
-  await writePhotoPass(offlineDbForAccount(offlineAccountKeyFromUsername(username)), cardIds);
+  await writePhotoPass(
+    offlineDbForAccount(offlineAccountKeyFromUsername(username), "contacts"),
+    cardIds,
+  );
 }
 
 /**
@@ -284,7 +287,7 @@ export async function withStoredPhotos(
   username: string,
   cards: ContactCard[],
 ): Promise<ContactCard[]> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "contacts");
   const rows = await contactsCardsTable(db).bulkGet(cards.map((card) => card.id));
   return cards.map((card, index) => {
     const row = rows[index];
@@ -313,7 +316,7 @@ export async function saveContactsPhotoPage(
   photos: ContactCardPhotos[],
   remainingCardIds: string[],
 ): Promise<{ changed: number; superseded: boolean }> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "contacts");
   const table = contactsCardsTable(db);
   return db.transaction("rw", table, db.meta, async () => {
     const rows = await table.bulkGet(photos.map((entry) => entry.id));
@@ -378,7 +381,7 @@ async function writeDetailPass(
 export async function readContactsDetailPassRun(
   username: string,
 ): Promise<ContactsDetailPass | null> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "contacts");
   return parseDetailPass((await db.meta.get(META_DETAIL_PASS))?.value);
 }
 
@@ -392,7 +395,10 @@ export async function readContactsPartialCardIds(username: string): Promise<stri
  * clears it with none: a full snapshot made every card complete.
  */
 export async function startContactsDetailPass(username: string, cardIds: string[]): Promise<void> {
-  await writeDetailPass(offlineDbForAccount(offlineAccountKeyFromUsername(username)), cardIds);
+  await writeDetailPass(
+    offlineDbForAccount(offlineAccountKeyFromUsername(username), "contacts"),
+    cardIds,
+  );
 }
 
 /** Takes `ids` off the partial list. Run inside a transaction on `db.meta`. */
@@ -422,7 +428,7 @@ export async function saveContactsDetailPage(
   passId: string,
   cards: ContactCard[],
 ): Promise<{ changed: number; superseded: boolean }> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "contacts");
   const table = contactsCardsTable(db);
   return db.transaction("rw", table, db.meta, async () => {
     const current = parseDetailPass((await db.meta.get(META_DETAIL_PASS))?.value);
@@ -450,7 +456,7 @@ export async function saveContactsDetailPage(
 
 /** A full snapshot replaced the copy: whatever download was unfinished is done. */
 export async function discardContactsColdDownload(username: string): Promise<boolean> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "contacts");
   return db.transaction("rw", db.meta, async () => {
     if (!(await db.meta.get(META_COLD_DOWNLOAD))) return false;
     await db.meta.delete(META_COLD_DOWNLOAD);
@@ -475,7 +481,7 @@ export async function upsertContactCardInCache(
   pendingSync = false,
   options?: { keepPartial?: boolean },
 ): Promise<void> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "contacts");
   const table = contactsCardsTable(db);
   if (options?.keepPartial) {
     await table.put(contactCardRow(card, pendingSync));
@@ -494,13 +500,13 @@ export async function readCachedContactCard(
   username: string,
   cardId: string,
 ): Promise<ContactCard | null> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "contacts");
   const row = await contactsCardsTable(db).get(cardId);
   return row ? (JSON.parse(row.data) as ContactCard) : null;
 }
 
 export async function removeContactCardFromCache(username: string, cardId: string): Promise<void> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "contacts");
   await contactsCardsTable(db).delete(cardId);
 }
 
@@ -510,7 +516,7 @@ export async function removeContactCardFromCache(username: string, cardId: strin
  * create is queued for `cardId` (the card is on the server: delete it there).
  */
 export async function dropQueuedContactCreate(username: string, cardId: string): Promise<boolean> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "contacts");
   return db.transaction("rw", [db.outbox, contactsCardsTable(db)], async () => {
     const rows = await db.outbox.where("domain").equals(CONTACTS_DOMAIN).toArray();
     const queued = rows.filter((row) => contactsOutboxCardId(row) === cardId);
@@ -536,14 +542,14 @@ export async function listFailedContactOutbox(username: string): Promise<Offline
  * every pending id scans the whole table.
  */
 export async function isContactCardPending(username: string, cardId: string): Promise<boolean> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "contacts");
   const row = await contactsCardsTable(db).get(cardId);
   return row?.pendingSync === true;
 }
 
 /** Ids of cards with unsynced local changes (drives the pending-sync badge). */
 export async function listPendingContactCardIds(username: string): Promise<string[]> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "contacts");
   const rows = await contactsCardsTable(db)
     .filter((row) => row.pendingSync)
     .toArray();
@@ -551,7 +557,7 @@ export async function listPendingContactCardIds(username: string): Promise<strin
 }
 
 export async function readSyncToken(username: string, bookId: string): Promise<string | null> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "contacts");
   const row = await db.meta.get(metaKeyForBookState(bookId));
   return row?.value ?? null;
 }
@@ -561,23 +567,23 @@ export async function writeSyncToken(
   bookId: string,
   token: string,
 ): Promise<void> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "contacts");
   await db.meta.put({ key: metaKeyForBookState(bookId), value: token });
 }
 
 export async function readAddressBooksSyncToken(username: string): Promise<string | null> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "contacts");
   const row = await db.meta.get(META_ADDRESS_BOOKS_STATE);
   return row?.value ?? null;
 }
 
 export async function writeAddressBooksSyncToken(username: string, token: string): Promise<void> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "contacts");
   await db.meta.put({ key: META_ADDRESS_BOOKS_STATE, value: token });
 }
 
 export async function upsertAddressBookInCache(username: string, book: AddressBook): Promise<void> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "contacts");
   await contactsBooksTable(db).put({
     id: book.id ?? "default",
     data: JSON.stringify(book),
@@ -585,13 +591,13 @@ export async function upsertAddressBookInCache(username: string, book: AddressBo
 }
 
 export async function removeAddressBookFromCache(username: string, bookId: string): Promise<void> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "contacts");
   await contactsBooksTable(db).delete(bookId);
   await db.meta.delete(metaKeyForBookState(bookId));
 }
 
 export async function readCachedAddressBooks(username: string): Promise<AddressBook[]> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "contacts");
   const rows = await contactsBooksTable(db).toArray();
   return rows.map((row) => JSON.parse(row.data) as AddressBook);
 }
@@ -605,7 +611,7 @@ export async function listCachedCardsForAddressBook(
   username: string,
   addressBookId: string,
 ): Promise<OfflineContactCardRow[]> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "contacts");
   return contactsCardsTable(db).where("addressBookId").equals(addressBookId).toArray();
 }
 
@@ -613,7 +619,7 @@ export async function replaceAllAddressBooksInCache(
   username: string,
   books: AddressBook[],
 ): Promise<void> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "contacts");
   const table = contactsBooksTable(db);
   await table.clear();
   if (books.length === 0) return;

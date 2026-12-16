@@ -91,6 +91,7 @@ export type VersionCacheRow = {
  */
 registerOfflineDomainTables({
   domain: VERSIONS_DOMAIN,
+  localOnlyTables: ["version_checkpoints", "version_checkpoint_bases"],
   versions: [
     {
       version: VERSIONS_OFFLINE_VERSION.tables,
