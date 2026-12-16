@@ -35,12 +35,10 @@
             <p class="consent-permissions-hint" id="consent-permissions-hint">
                 Choose what this assistant may do.
             </p>
-            <div class="consent-notice--spaced">
-                @include('consent.partials.notice', [
-                    'title' => 'Content you allow here leaves this instance',
-                    'message' => 'Data is sent to the assistant vendor’s model. You can revoke access later in Settings → Connected assistants.',
-                ])
-            </div>
+            @include('consent.partials.note', [
+                'title' => 'Content you allow here leaves this instance',
+                'message' => 'Data is sent to the assistant vendor’s model. You can revoke access later in Settings → Connected assistants.',
+            ])
             <div class="consent-scope-groups" role="group" aria-labelledby="consent-permissions-heading" aria-describedby="consent-permissions-hint">
                 @foreach ($scopeGroups as $group)
                     @php

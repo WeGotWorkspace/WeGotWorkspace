@@ -3,6 +3,11 @@ import { Button } from "@/button/src/button";
 import { ConsentActions, ConsentPage } from "@/consent-page/src/consent-page";
 import { UserAvatar } from "@/user-avatar/src/user-avatar";
 import { displayOriginHost } from "@/settings-core/src/display-origin-host";
+import { ConsentNote } from "@/consent-page/src/consent-note";
+import {
+  MCP_ASSISTANT_DATA_WARNING_CONSENT_MESSAGE,
+  MCP_ASSISTANT_DATA_WARNING_TITLE,
+} from "@/settings-core/src/mcp-assistant-data-warning";
 import { McpConsentPermissionsCard } from "@/settings-core/src/mcp-consent-permissions-card";
 import type { McpConsentGroup } from "@/settings-core/src/mcp-scope-labels";
 
@@ -63,6 +68,13 @@ export function McpConsentPageMock({
       <form onSubmit={onApprove}>
         <McpConsentPermissionsCard
           framed={false}
+          showWarning={false}
+          afterHint={
+            <ConsentNote
+              title={MCP_ASSISTANT_DATA_WARNING_TITLE}
+              message={MCP_ASSISTANT_DATA_WARNING_CONSENT_MESSAGE}
+            />
+          }
           groups={groups}
           checked={checked}
           onCheckedChange={(scopeId, value) =>

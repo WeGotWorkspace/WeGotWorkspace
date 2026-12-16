@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 import { Button } from "@/button/src/button";
-import { Callout } from "@/callout/src/callout";
 import { ConsentActions, ConsentPage } from "@/consent-page/src/consent-page";
 import { FieldLabelRow } from "@/ui/field-label-row";
 
@@ -29,7 +28,7 @@ export function NativeAuthorizeConsent({
   return (
     <ConsentPage
       title={`Authorize ${app}?`}
-      lead="This app wants access to your files."
+      lead="This app wants access to your files. When authorized, the device reads and changes your files until you sign it out."
       below={
         <p className="consent-page__aside">
           <a className="consent-link" href={otherAccountHref}>
@@ -54,12 +53,6 @@ export function NativeAuthorizeConsent({
             <span className="consent-page__value">{username}</span>
           </FieldLabelRow>
         </div>
-        <Callout
-          className="consent-page__notice"
-          severity="warning"
-          title="Did you start this yourself?"
-          message="Authorize it only if you just started this in the app on your own device. The device then reads and changes your files until you sign it out."
-        />
         <ConsentActions>
           <Button type="button" variant="outline" label="Deny" onClick={() => onDecide?.("deny")} />
           <Button

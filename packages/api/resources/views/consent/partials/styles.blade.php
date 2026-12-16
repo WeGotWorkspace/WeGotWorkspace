@@ -10,7 +10,6 @@
         --scheme-sidebar-surface: #f6f7f9;
         --scheme-ink: #16181d;
         --scheme-on-ink: #ffffff;
-        --color-warning: #c98a1f;
         --color-we-got-blue: #0045ff;
         --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
         --control-height: 2.25rem;
@@ -137,22 +136,18 @@
         .consent-row dd { text-align: left; }
     }
 
-    .consent-notice {
+    .consent-note {
         display: flex;
         gap: 0.5rem;
         align-items: flex-start;
-        padding: 1rem;
-        margin: 0;
-        border: 1px solid color-mix(in oklab, var(--color-warning) 35%, transparent);
-        border-radius: var(--control-radius);
-        background: color-mix(in oklab, var(--color-warning) 14%, transparent);
-        color: var(--scheme-ink);
+        margin-top: 1rem;
+        font-size: 0.75rem;
+        color: color-mix(in oklab, var(--scheme-ink) 62%, transparent);
     }
 
-    .consent-notice__icon { flex: none; width: 1rem; height: 1rem; margin-top: 0.125rem; color: var(--color-warning); }
-    .consent-notice__text { min-width: 0; overflow-wrap: anywhere; }
-    .consent-notice__title { display: block; font-weight: 500; }
-    .consent-notice__message { display: block; font-size: 0.75rem; color: var(--muted); }
+    .consent-note__icon { flex: none; width: 0.875rem; height: 0.875rem; margin-top: 0.125rem; }
+    .consent-note__text { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+    .consent-note__title { display: block; font-weight: 500; color: var(--scheme-ink); }
 
     .consent-problem { margin: 0; color: var(--muted); overflow-wrap: anywhere; }
 
@@ -198,7 +193,6 @@
     /* The permission list of the MCP page, inside the card. */
     .consent-permissions-title { margin: 0 0 0.25rem; font-size: 1rem; font-weight: 600; line-height: 1.375; }
     .consent-permissions-hint { margin: 0; color: var(--muted); }
-    .consent-notice--spaced { margin-top: 0.75rem; }
 
     .consent-scope-groups { display: flex; flex-direction: column; margin-top: 1.25rem; }
     .consent-scope-group { min-width: 0; margin: 0; padding: 0; border: 0; }

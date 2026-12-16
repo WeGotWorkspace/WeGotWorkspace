@@ -58,11 +58,15 @@ describe("NativeAuthorizeConsent", () => {
     expect(within(rows[2] as HTMLElement).getByText("bob")).toBeTruthy();
   });
 
-  it("keeps the warning as a calm callout note", () => {
+  it("says in the lead what the device may do, with no status card or note", () => {
     const { container } = render(<NativeAuthorizeConsent {...props} />);
-    expect(screen.getByText("Did you start this yourself?")).toBeTruthy();
-    expect(screen.getByText(/until you sign it out/)).toBeTruthy();
-    expect(container.querySelector(".callout--warning")).toBeTruthy();
+    expect(
+      screen.getByText(
+        /When authorized, the device reads and changes your files until you sign it out\./,
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText("Did you start this yourself?")).toBeNull();
+    expect(container.querySelector(".callout, .consent-note")).toBeNull();
   });
 
   it("answers Deny and Authorize, and offers another account as a link", () => {
