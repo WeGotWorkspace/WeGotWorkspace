@@ -214,21 +214,34 @@ final class FileNodeSetService
         $key = (string) $node->storage_key;
         $this->guardDestroy($node, $principal, $onDestroyRemoveChildren);
         $claimed = $expectedBlobId !== null;
-        if ($expectedBlobId !== null) {
+        $claimedSeq = null;
+        if ($claimed) {
             $this->versionCheck->guard($node, $expectedBlobId);
             $claimedSeq = $this->versionCheck->claimForDestroy($node);
-            // A lost claim is not ours to roll back, so this stays outside the try.
-            $this->versionCheck->assertClaimHeld($node, $claimedSeq);
         }
+        // A lost claim is not ours to roll back: release() would clear a pending state someone else owns.
+        $lost = false;
+        $assertHeld = function () use ($node, $claimedSeq, &$lost): void {
+            if ($claimedSeq === null) {
+                return;
+            }
+            try {
+                $this->versionCheck->assertClaimHeld($node, $claimedSeq);
+            } catch (FileNodeSetError $e) {
+                $lost = true;
+                throw $e;
+            }
+        };
 
         try {
-            if ($this->relocator->trashIfGrantee($node, $principal)) {
+            if ($this->relocator->trashIfGrantee($node, $principal, $assertHeld)) {
                 if ($claimed) {
                     $this->versionCheck->release($node);
                 }
 
                 return;
             }
+            $assertHeld();
             $disk = $this->storage->files();
             if ($node->is_dir) {
                 $disk->deleteDirectory($key);
@@ -236,7 +249,7 @@ final class FileNodeSetService
                 $disk->delete($key);
             }
         } catch (\Throwable $e) {
-            if ($claimed) {
+            if ($claimed && ! $lost) {
                 $this->versionCheck->release($node);
             }
             throw $e;

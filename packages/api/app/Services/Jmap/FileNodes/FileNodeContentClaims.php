@@ -67,6 +67,7 @@ final class FileNodeContentClaims
     {
         JmapFileNode::query()
             ->where('node_id', (string) $loaded->node_id)
+            ->whereNotNull('deleted_at')
             ->where('hash_pending', true)
             ->update(['hash_pending' => false]);
     }
@@ -103,6 +104,7 @@ final class FileNodeContentClaims
         $seq = $this->seq->next();
         JmapFileNode::query()
             ->where('node_id', (string) $loaded->node_id)
+            ->whereNotNull('deleted_at')
             ->where('hash_pending', true)
             ->update(['hash_pending' => false, 'change_seq' => $seq]);
         JmapContentHashJob::query()->where('node_id', (string) $loaded->node_id)->delete();
