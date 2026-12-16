@@ -1,11 +1,10 @@
 import { useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { Button } from "@/button/src/button";
+import { ConsentActions, ConsentPage } from "@/consent-page/src/consent-page";
 import { UserAvatar } from "@/user-avatar/src/user-avatar";
 import { displayOriginHost } from "@/settings-core/src/display-origin-host";
 import { McpConsentPermissionsCard } from "@/settings-core/src/mcp-consent-permissions-card";
 import type { McpConsentGroup } from "@/settings-core/src/mcp-scope-labels";
-
-import "./mcp-consent-page.stories.css";
 
 export type McpConsentPageMockProps = {
   clientOrigin: string;
@@ -17,7 +16,7 @@ export type McpConsentPageMockProps = {
  * Catalog mock of the Passport consent page (`mcp/authorize.blade.php`).
  * Not wired into the PWA — live grant UI stays on `/oauth/authorize`.
  *
- * Layout: signed-in avatar + title above the permissions card; Deny/Allow sit below it.
+ * Layout: the shared consent page (`@/consent-page`); permissions inside its card, Deny/Allow below.
  */
 export function McpConsentPageMock({
   clientOrigin,
@@ -48,41 +47,38 @@ export function McpConsentPageMock({
   };
 
   return (
-    <div className="mcp-consent-page">
-      <div className="mcp-consent-page__column">
-        <header className="mcp-consent-page__header">
-          <UserAvatar
-            displayName={username}
-            compact
-            className="mcp-consent-page__avatar"
-            ariaLabel={`Signed in as ${username}`}
-          />
-          <h1 className="mcp-consent-page__title">Connect assistant</h1>
-          <p className="mcp-consent-page__lead">
-            Allow{" "}
-            <span className="mcp-consent-page__origin">{displayOriginHost(clientOrigin)}</span> to
-            access your workspace?
-          </p>
-        </header>
-        <form className="mcp-consent-page__form" onSubmit={onApprove}>
-          <McpConsentPermissionsCard
-            groups={groups}
-            checked={checked}
-            onCheckedChange={(scopeId, value) =>
-              setChecked((prev) => ({ ...prev, [scopeId]: value }))
-            }
-          />
-          <div className="mcp-consent-page__actions">
-            <Button type="button" variant="outline" label="Deny" onClick={onDeny} />
-            <Button type="submit" variant="primary" label="Allow" />
-          </div>
-        </form>
-        {outcome ? (
-          <p className="mcp-consent-page__outcome" role="status">
-            {outcome}
-          </p>
-        ) : null}
-      </div>
-    </div>
+    <ConsentPage
+      wide
+      title="Connect assistant"
+      lead={
+        <>
+          Allow <span className="consent-page__origin">{displayOriginHost(clientOrigin)}</span> to
+          access your workspace?
+        </>
+      }
+      headerAccessory={
+        <UserAvatar displayName={username} compact ariaLabel={`Signed in as ${username}`} />
+      }
+    >
+      <form onSubmit={onApprove}>
+        <McpConsentPermissionsCard
+          framed={false}
+          groups={groups}
+          checked={checked}
+          onCheckedChange={(scopeId, value) =>
+            setChecked((prev) => ({ ...prev, [scopeId]: value }))
+          }
+        />
+        <ConsentActions>
+          <Button type="button" variant="outline" label="Deny" onClick={onDeny} />
+          <Button type="submit" variant="primary" label="Allow" />
+        </ConsentActions>
+      </form>
+      {outcome ? (
+        <p className="consent-page__outcome" role="status">
+          {outcome}
+        </p>
+      ) : null}
+    </ConsentPage>
   );
 }

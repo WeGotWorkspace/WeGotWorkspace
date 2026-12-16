@@ -14,8 +14,7 @@
 }
 
 .mcp-consent-permissions-card__permissions {
-  @apply m-0 mb-2 text-2xl font-normal leading-none;
-  font-family: var(--font-serif);
+  @apply m-0 mb-1 text-base font-semibold leading-snug;
   color: var(--workspace-foreground);
 }
 
@@ -25,7 +24,7 @@
 }
 
 .mcp-consent-permissions-card__groups {
-  @apply mt-8 flex flex-col;
+  @apply mt-5 flex flex-col;
 }
 
 .mcp-consent-permissions-card__group {

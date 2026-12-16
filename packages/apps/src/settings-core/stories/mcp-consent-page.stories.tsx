@@ -4,7 +4,6 @@ import {
   MCP_ASSISTANT_DATA_WARNING_CONSENT_MESSAGE,
   MCP_ASSISTANT_DATA_WARNING_TITLE,
 } from "@/settings-core/src/mcp-assistant-data-warning";
-import "@/settings-core/src/settings-workspace.css";
 import { McpConsentPageMock } from "./mcp-consent-page-mock";
 import {
   MCP_CONSENT_DEFAULT_GROUPS,
@@ -23,13 +22,6 @@ const meta = {
       },
     },
   },
-  decorators: [
-    (Story) => (
-      <div className="settings-workspace settings-story-scope">
-        <Story />
-      </div>
-    ),
-  ],
 } satisfies Meta<typeof McpConsentPageMock>;
 
 export default meta;
@@ -104,4 +96,16 @@ export const LegacyAlias: Story = {
     username: "bob",
     groups: mcpConsentGroupsFor(["calendar.read", "calendar.write", "calendar", "settings"]),
   },
+};
+
+export const DefaultDark: Story = {
+  name: "Default (dark)",
+  args: Default.args,
+  globals: { theme: "dark" },
+};
+
+export const DefaultNarrow: Story = {
+  name: "Default (narrow)",
+  args: Default.args,
+  globals: { viewport: { value: "mobile1", isRotated: false } },
 };

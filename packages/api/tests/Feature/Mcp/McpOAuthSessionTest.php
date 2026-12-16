@@ -136,6 +136,10 @@ final class McpOAuthSessionTest extends WgwDatabaseTestCase
         $this->get($target)
             ->assertOk()
             ->assertSee('Connect assistant', false)
+            ->assertSee('class="consent-page', false)
+            ->assertSee('consent-brand', false)
+            ->assertSee('class="consent-notice" role="note"', false)
+            ->assertDontSee('mcp-', false)
             ->assertSee('Data is sent to the assistant vendor’s model.', false)
             ->assertDontSee('Sign in to connect an assistant', false);
     }
