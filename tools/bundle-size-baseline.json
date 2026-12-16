@@ -55,8 +55,8 @@
     "reason": "Seeded from the CI build of #2781 (2026-12-11)."
   },
   "total": {
-    "gzip": 2878394,
-    "brotli": 2349036,
-    "reason": "Version history for Docs and Sheets, mostly in lazy chunks (#2879, 2026-12-15). Main was already at the edge of the old margin."
+    "gzip": 2909663,
+    "brotli": 2374860,
+    "reason": "The in-memory storage mode (#2885, 2026-12-16): the memory offline adapters in the entry (+4 KiB gzip) and the lazy fake-indexeddb chunk, which is loaded only when an app is off but counts in the total. Version history (#2879) already used the old margin."
   }
 }
