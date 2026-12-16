@@ -10,9 +10,9 @@
     "reason": "Seeded from the CI build of #2781 (2026-12-11)."
   },
   "route:calendar": {
-    "gzip": 328457,
-    "brotli": 203728,
-    "reason": "Seeded from the CI build of #2781 (2026-12-11)."
+    "gzip": 332326,
+    "brotli": 206981,
+    "reason": "The live source now checks a persisted wipe re-list mark and listens for per-domain wipe announcements, so every inbound sync pulls in the small wipe-resync and wipe-announce modules (+3.8 KiB gzip, #2883, 2026-12-16)."
   },
   "route:contacts": {
     "gzip": 118863,
