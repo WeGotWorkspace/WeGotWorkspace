@@ -81,6 +81,7 @@ final class FileNodeSetService
         private readonly DriveStarService $stars,
         private readonly DriveShareAuthorizer $authorizer,
         private readonly FileNodeRelocator $relocator,
+        private readonly FileNodeDestroyer $destroyer,
         private readonly FileNodeRootMarkers $markers,
         private readonly FileNodeBlobAttacher $attacher,
         private readonly FileNodeVersionCheck $versionCheck,
@@ -193,7 +194,7 @@ final class FileNodeSetService
                 if (isset($keptFolders[$key])) {
                     throw new FileNodeSetError(['type' => 'nodeHasChildren', 'description' => 'A file in this directory changed and was kept.']);
                 }
-                $this->destroyNode($node, $principal, $onDestroyRemoveChildren, $versions[$nodeId] ?? null);
+                $this->destroyer->destroy($node, $principal, $onDestroyRemoveChildren, $versions[$nodeId] ?? null);
                 $this->destroyed[] = $nodeId;
             } catch (FileNodeSetError $e) {
                 $this->notDestroyed[$nodeId] = $e->shape;
@@ -203,76 +204,6 @@ final class FileNodeSetService
                     }
                 }
             }
-        }
-    }
-
-    /**
-     * @param  array{username: string, role: string}  $principal
-     */
-    private function destroyNode(JmapFileNode $node, array $principal, bool $onDestroyRemoveChildren, ?string $expectedBlobId = null): void
-    {
-        $key = (string) $node->storage_key;
-        $this->guardDestroy($node, $principal, $onDestroyRemoveChildren);
-        $claimed = $expectedBlobId !== null;
-        $claimedSeq = null;
-        if ($claimed) {
-            $this->versionCheck->guard($node, $expectedBlobId);
-            $claimedSeq = $this->versionCheck->claimForDestroy($node);
-        }
-        // A lost claim is not ours to roll back: release() would clear a pending state someone else owns.
-        $lost = false;
-        $assertHeld = function () use ($node, $claimedSeq, &$lost): void {
-            if ($claimedSeq === null) {
-                return;
-            }
-            try {
-                $this->versionCheck->assertClaimHeld($node, $claimedSeq);
-            } catch (FileNodeSetError $e) {
-                $lost = true;
-                throw $e;
-            }
-        };
-
-        try {
-            if ($this->relocator->trashIfGrantee($node, $principal, $assertHeld)) {
-                if ($claimed) {
-                    $this->versionCheck->release($node);
-                }
-
-                return;
-            }
-            $assertHeld();
-            $disk = $this->storage->files();
-            if ($node->is_dir) {
-                $disk->deleteDirectory($key);
-            } elseif ($disk->fileExists($key)) {
-                $disk->delete($key);
-            }
-        } catch (\Throwable $e) {
-            if ($claimed && ! $lost) {
-                $this->versionCheck->release($node);
-            }
-            throw $e;
-        }
-        $this->relocator->afterHardDelete($key);
-        if ($claimed) {
-            $this->versionCheck->clearTombstonePending($node);
-        }
-    }
-
-    /**
-     * @param  array{username: string, role: string}  $principal
-     */
-    private function guardDestroy(JmapFileNode $node, array $principal, bool $onDestroyRemoveChildren): void
-    {
-        if ($node->parent_node_id === null) {
-            throw new FileNodeSetError(['type' => 'forbidden', 'description' => 'Root nodes cannot be destroyed.']);
-        }
-        if (! $this->mapper->rightsFor((string) $node->storage_key, $principal)['mayDelete']) {
-            throw new FileNodeSetError(['type' => 'forbidden', 'description' => 'No permission to destroy this node.']);
-        }
-        if ($node->is_dir && ! $onDestroyRemoveChildren && $this->index->hasLiveChildren((string) $node->node_id)) {
-            throw new FileNodeSetError(['type' => 'nodeHasChildren', 'description' => 'The directory has children; pass onDestroyRemoveChildren to remove them.']);
         }
     }
 
@@ -755,7 +686,7 @@ final class FileNodeSetService
         // node once the new bytes are in place. A grantee's replace still
         // moves the old file into the owner's trash first.
         if ($sameFile && $deferUnlink && $this->authorizer->memberGrantOwner('/'.$newKey, $principal) === null) {
-            $this->guardDestroy($existing, $principal, $onDestroyRemoveChildren);
+            $this->destroyer->guard($existing, $principal, $onDestroyRemoveChildren);
 
             return function () use ($existing, $newKey, $principal): void {
                 // The pre-write hook already sealed the old bytes, which are gone now.
@@ -763,7 +694,7 @@ final class FileNodeSetService
                 $this->destroyed[] = (string) $existing->node_id;
             };
         }
-        $destroy = fn () => $this->destroyNode($existing, $principal, $onDestroyRemoveChildren);
+        $destroy = fn () => $this->destroyer->destroy($existing, $principal, $onDestroyRemoveChildren);
         if ($sameFile) {
             $this->index->replaceKeepingDocsState($newKey, $destroy, WriteActor::fromPrincipal($principal), sealFirst: true);
         } else {
