@@ -94,6 +94,7 @@ export type OfflineDriveAvailabilityRow = {
 
 registerOfflineDomainTables({
   domain: DRIVE_DOMAIN,
+  localOnlyTables: Object.keys(DRIVE_UPLOAD_STORES),
   versions: [
     {
       version: DRIVE_OFFLINE_VERSION.entriesTables,

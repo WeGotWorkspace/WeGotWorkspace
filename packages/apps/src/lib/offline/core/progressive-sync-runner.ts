@@ -26,8 +26,9 @@ export function emptyProgressiveSyncProgress(): ProgressiveSyncProgress {
 export async function readProgressiveSyncProgress(
   username: string,
   metaKey: string,
+  domain: string,
 ): Promise<ProgressiveSyncProgress> {
-  const raw = await readMeta(username, metaKey);
+  const raw = await readMeta(username, metaKey, domain);
   if (!raw) return emptyProgressiveSyncProgress();
   try {
     return {
@@ -43,14 +44,17 @@ export async function readProgressiveSyncProgress(
 async function writeProgressiveSyncProgress(
   username: string,
   metaKey: string,
+  domain: string,
   progress: ProgressiveSyncProgress,
 ): Promise<void> {
-  await writeMeta(username, metaKey, JSON.stringify(progress));
+  await writeMeta(username, metaKey, JSON.stringify(progress), domain);
 }
 
 export type RunProgressiveSyncOptions<T> = {
   username: string;
   metaKey: string;
+  /** The offline domain whose storage policy decides where the progress is kept. */
+  domain: string;
   items: readonly T[];
   syncOne: (item: T) => Promise<void>;
   concurrency?: number;
@@ -69,6 +73,7 @@ export const MAX_RATE_LIMITED_ATTEMPTS = 5;
 export async function runProgressiveSync<T>({
   username,
   metaKey,
+  domain,
   items,
   syncOne,
   concurrency = 4,
@@ -82,7 +87,7 @@ export async function runProgressiveSync<T>({
     failed: 0,
     updatedAt: Date.now(),
   };
-  await writeProgressiveSyncProgress(username, metaKey, progress);
+  await writeProgressiveSyncProgress(username, metaKey, domain, progress);
 
   let cursor = 0;
   const next = (): T | undefined => {
@@ -114,7 +119,7 @@ export async function runProgressiveSync<T>({
       else if (signal?.aborted) return;
       else progress.failed += 1;
       progress.updatedAt = Date.now();
-      await writeProgressiveSyncProgress(username, metaKey, progress);
+      await writeProgressiveSyncProgress(username, metaKey, domain, progress);
     }
   };
 
@@ -123,6 +128,6 @@ export async function runProgressiveSync<T>({
 
   progress.running = false;
   progress.updatedAt = Date.now();
-  await writeProgressiveSyncProgress(username, metaKey, progress);
+  await writeProgressiveSyncProgress(username, metaKey, domain, progress);
   return progress;
 }

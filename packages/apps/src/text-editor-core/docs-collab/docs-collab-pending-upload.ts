@@ -1,4 +1,6 @@
-import { IndexeddbPersistence } from "y-indexeddb";
+import { collabRoomsInMemory, openCollabPersistence } from "@/lib/collab/collab-room-backend";
+import { collabIndexedDbHasPendingServerSave } from "@/lib/collab/docs-collab-persistence";
+import type { StorageApp } from "@/lib/offline/core/storage-policy";
 import * as Y from "yjs";
 import { wgwEnsureFreshAccessToken } from "@/lib/api/wgw/http";
 import { withCrossTabLockIfFree } from "@/lib/offline/core/cross-tab-lock";
@@ -31,6 +33,8 @@ export type PendingCollabRoom = {
   /** Built only for a room that has something to save. */
   urls: () => DocsCollabUrls | Promise<DocsCollabUrls>;
   format: TextEditorContentFormat;
+  /** The app whose storage policy governs the room. Docs unless named. */
+  app?: StorageApp;
 };
 
 /**
@@ -58,12 +62,16 @@ async function uploadPendingCollabRoom({
   databaseName,
   urls: buildUrls,
   format,
+  app = "docs",
 }: PendingCollabRoom): Promise<void> {
   // An open editor holds this lock for as long as it has the room.
   await withCrossTabLockIfFree(collabUploadLockName(databaseName), async () => {
-    if (!(await collabDatabaseHasPendingSave(databaseName))) return;
+    const pending = collabRoomsInMemory(app)
+      ? await collabIndexedDbHasPendingServerSave(databaseName, app)
+      : await collabDatabaseHasPendingSave(databaseName);
+    if (!pending) return;
     const ydoc = new Y.Doc();
-    const persistence = new IndexeddbPersistence(databaseName, ydoc);
+    const persistence = openCollabPersistence(app, databaseName, ydoc);
     try {
       await persistence.whenSynced;
       if (!(await saveCollabRoomDoc(ydoc, room, await buildUrls(), format))) return;

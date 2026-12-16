@@ -46,7 +46,7 @@ type EntryCollection = Collection<
 >;
 
 function database(username: string) {
-  return offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  return offlineDbForAccount(offlineAccountKeyFromUsername(username), "drive");
 }
 
 function table(username: string) {

@@ -113,7 +113,7 @@ const NOTHING: DriveTreeSyncResult = { completed: false, changed: false, keptUns
  * when no tree pass wrote them (the per-folder crawl does not).
  */
 export async function readDriveTreeRoots(username: string): Promise<Map<string, string> | null> {
-  const raw = await readMeta(username, DRIVE_TREE_ROOTS_KEY);
+  const raw = await readMeta(username, DRIVE_TREE_ROOTS_KEY, "drive");
   if (!raw) return null;
   try {
     const parsed = JSON.parse(raw) as Record<string, unknown>;
@@ -129,7 +129,7 @@ export async function readDriveTreeRoots(username: string): Promise<Map<string, 
 
 /** The account root paths of the last crawl, or null when no crawl stored them. */
 export async function readDriveTreeCrawlRoots(username: string): Promise<string[] | null> {
-  const raw = await readMeta(username, DRIVE_TREE_CRAWL_ROOTS_KEY);
+  const raw = await readMeta(username, DRIVE_TREE_CRAWL_ROOTS_KEY, "drive");
   if (!raw) return null;
   try {
     const parsed = JSON.parse(raw) as unknown;
@@ -142,12 +142,12 @@ export async function readDriveTreeCrawlRoots(username: string): Promise<string[
 }
 
 export async function readDriveTreeLastPass(username: string): Promise<"tree" | "crawl" | null> {
-  const value = await readMeta(username, DRIVE_TREE_LAST_PASS_KEY);
+  const value = await readMeta(username, DRIVE_TREE_LAST_PASS_KEY, "drive");
   return value === "tree" || value === "crawl" ? value : null;
 }
 
 export async function readDriveTreeFirstSyncDone(username: string): Promise<boolean> {
-  return (await readMeta(username, DRIVE_TREE_FIRST_SYNC_DONE_KEY)) === "1";
+  return (await readMeta(username, DRIVE_TREE_FIRST_SYNC_DONE_KEY, "drive")) === "1";
 }
 
 /**
@@ -242,11 +242,11 @@ async function crawlFolders(
   // A crawl that returned before queueing roots keeps the list it had: an empty
   // one would make every account root not-available until the next crawl.
   if (queued.roots) {
-    await writeMeta(username, DRIVE_TREE_CRAWL_ROOTS_KEY, JSON.stringify(queued.roots));
+    await writeMeta(username, DRIVE_TREE_CRAWL_ROOTS_KEY, JSON.stringify(queued.roots), "drive");
   }
   await writeDriveSyncToken(username, before.state);
   // Not `firstSyncDone`: the device walks the tree once the server offers the keyset.
-  await writeMeta(username, DRIVE_TREE_LAST_PASS_KEY, "crawl");
+  await writeMeta(username, DRIVE_TREE_LAST_PASS_KEY, "crawl", "drive");
   return { completed: true, changed: true, keptUnsavedPaths: [] };
 }
 
@@ -375,8 +375,8 @@ async function runTreePass(
   await writeDriveSyncToken(username, drained.newState);
   await stagingTable(username).clear();
   await accountDb(username).meta.delete(DRIVE_TREE_CRAWL_ROOTS_KEY);
-  await writeMeta(username, DRIVE_TREE_LAST_PASS_KEY, "tree");
-  await writeMeta(username, DRIVE_TREE_FIRST_SYNC_DONE_KEY, "1");
+  await writeMeta(username, DRIVE_TREE_LAST_PASS_KEY, "tree", "drive");
+  await writeMeta(username, DRIVE_TREE_FIRST_SYNC_DONE_KEY, "1", "drive");
   return { completed: true, changed: true, keptUnsavedPaths };
 }
 
@@ -388,7 +388,7 @@ async function runTreePass(
  * final write deletes it in the same transaction that moves the sidecars.
  */
 async function takePrepassMap(username: string): Promise<void> {
-  if ((await readMeta(username, DRIVE_TREE_PREPASS_KEY)) === "1") return;
+  if ((await readMeta(username, DRIVE_TREE_PREPASS_KEY, "drive")) === "1") return;
   const db = accountDb(username);
   const rows = await driveEntriesTable(db).where("nodeId").above("").toArray();
   const blobs = await driveContentBlobsTable(db).bulkGet(rows.map((row) => row.id));
@@ -400,7 +400,7 @@ async function takePrepassMap(username: string): Promise<void> {
   const prepass = prepassTable(username);
   await prepass.clear();
   await prepass.bulkPut([...paths].map(([nodeId, path]) => ({ nodeId, paths: [path] })));
-  await writeMeta(username, DRIVE_TREE_PREPASS_KEY, "1");
+  await writeMeta(username, DRIVE_TREE_PREPASS_KEY, "1", "drive");
 }
 
 async function clearPrepass(username: string): Promise<void> {
@@ -594,7 +594,7 @@ async function writeResolvedTree(
   // blob and Drive pin with the sidecar moves, its page setup after them.
   for (const path of occupants.replaced) await retainOrDropLocalDocument(username, path);
 
-  await writeMeta(username, DRIVE_TREE_ROOTS_KEY, JSON.stringify(roots));
+  await writeMeta(username, DRIVE_TREE_ROOTS_KEY, JSON.stringify(roots), "drive");
   // Rows, blobs and pins commit together with the end of the pre-pass map: a
   // pass stopped before the commit replays from the same map and unmoved
   // sidecars; one stopped after it takes a fresh map from the placed rows, so
@@ -695,7 +695,7 @@ async function moveSidecarsOfMovedNodes(
 }
 
 async function readCursor(username: string): Promise<TreeCursor | null> {
-  const raw = await readMeta(username, DRIVE_TREE_CURSOR_KEY);
+  const raw = await readMeta(username, DRIVE_TREE_CURSOR_KEY, "drive");
   if (!raw) return null;
   try {
     const parsed = JSON.parse(raw) as Partial<TreeCursor>;
@@ -711,7 +711,7 @@ async function readCursor(username: string): Promise<TreeCursor | null> {
 }
 
 async function writeCursor(username: string, cursor: TreeCursor): Promise<void> {
-  await writeMeta(username, DRIVE_TREE_CURSOR_KEY, JSON.stringify(cursor));
+  await writeMeta(username, DRIVE_TREE_CURSOR_KEY, JSON.stringify(cursor), "drive");
 }
 
 async function clearCursor(username: string): Promise<void> {
@@ -736,7 +736,7 @@ function stagingTable(username: string) {
 }
 
 function accountDb(username: string) {
-  return offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  return offlineDbForAccount(offlineAccountKeyFromUsername(username), "drive");
 }
 
 function fallbackBootstrap(username: string): DriveAppBootstrap {

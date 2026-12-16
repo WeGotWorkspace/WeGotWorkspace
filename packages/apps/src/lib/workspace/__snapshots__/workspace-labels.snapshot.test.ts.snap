@@ -120,6 +120,7 @@ exports[`workspace label snapshot > resolved labels match the snapshot: calendar
   "eventAttendeesHint": "Add teammates, contacts, or anyone with an email address.",
   "eventAttendeesLabel": "Participants",
   "eventAttendeesOrganizer": "Organizer",
+  "eventAttendeesProjectCollaborator": "Project collaborator",
   "eventAttendeesRemove": "Remove participant",
   "eventAttendeesRsvpAccepted": "Accepted",
   "eventAttendeesRsvpDeclined": "Declined",
@@ -1304,6 +1305,7 @@ exports[`workspace label snapshot > resolved labels match the snapshot: docs 1`]
   "toastSwitchedToEditMode": "Switched to Edit mode",
   "toastSwitchedToSuggestMode": "Switched to Suggest mode",
   "toastSynced": "Changes synced",
+  "versionHistory": "Version history",
   "viewSource": "Edit source",
   "viewSourceReadOnly": "View source",
 }
@@ -2968,6 +2970,15 @@ exports[`workspace label snapshot > resolved labels match the snapshot: share 1`
     "Email could not be sent from this workspace. Send this link to Alpha yourself; it works once.",
   ],
   "inviteLinkTitle": "Share this link with them",
+  "inviteNotMailed": [
+    "0 is added. This workspace cannot send email, so no invitation went out.",
+    "1 is added. This workspace cannot send email, so no invitation went out.",
+    "2 is added. This workspace cannot send email, so no invitation went out.",
+    "Alpha is added. This workspace cannot send email, so no invitation went out.",
+    "Alpha is added. This workspace cannot send email, so no invitation went out.",
+    "Alpha is added. This workspace cannot send email, so no invitation went out.",
+    "Alpha is added. This workspace cannot send email, so no invitation went out.",
+  ],
   "invitePermissionLabel": "Access for the person you invite",
   "invitePlaceholder": "name@company.com",
   "inviteResent": [

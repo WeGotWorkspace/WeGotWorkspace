@@ -15,6 +15,7 @@ export type ChatChannelCreate = components["schemas"]["ChatChannelCreate"];
 export type ChatChannelListResponse = components["schemas"]["ChatChannelListResponse"];
 export type ChatChannelPatch = components["schemas"]["ChatChannelPatch"];
 export type ChatDmOpen = components["schemas"]["ChatDmOpen"];
+export type ChatDmPerson = components["schemas"]["ChatDmPerson"];
 export type ChatFileAccessNode = components["schemas"]["ChatFileAccessNode"];
 export type ChatFileAccessPerson = components["schemas"]["ChatFileAccessPerson"];
 export type ChatFileAccessRequest = components["schemas"]["ChatFileAccessRequest"];

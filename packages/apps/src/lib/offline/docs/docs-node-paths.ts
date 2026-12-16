@@ -14,7 +14,7 @@ const MAX_ENTRIES = 500;
 type NodePaths = Record<string, string>;
 
 async function readMap(username: string): Promise<NodePaths> {
-  const raw = await readMeta(username, META_KEY);
+  const raw = await readMeta(username, META_KEY, "docs");
   if (!raw) return {};
   try {
     const parsed: unknown = JSON.parse(raw);
@@ -44,7 +44,7 @@ export async function recordDocsNodePath(
   // Insertion order is recency: drop the oldest beyond the cap.
   const ids = Object.keys(map);
   for (const stale of ids.slice(0, Math.max(0, ids.length - MAX_ENTRIES))) delete map[stale];
-  await writeMeta(username, META_KEY, JSON.stringify(map));
+  await writeMeta(username, META_KEY, JSON.stringify(map), "docs");
   // The editor finds this account by the remembered name, also on a first deep link.
   rememberOfflineDocsUsername(username);
 }

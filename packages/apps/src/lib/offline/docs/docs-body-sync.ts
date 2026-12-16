@@ -47,7 +47,7 @@ export function listingModifiedAtMs(modifiedAt: number | null | undefined): numb
 }
 
 export async function readDocsBodySyncProgress(username: string): Promise<DocsBodySyncProgress> {
-  return readProgressiveSyncProgress(username, DOCS_BODY_SYNC_META_KEY);
+  return readProgressiveSyncProgress(username, DOCS_BODY_SYNC_META_KEY, "docs");
 }
 
 /**
@@ -73,7 +73,7 @@ export async function syncDocsBodiesFromTree(
   options?: { signal?: AbortSignal },
 ): Promise<DocsBodySyncProgress> {
   if (!username || !getConnectivitySnapshot()) return emptyProgress();
-  const settings = readOfflineDeviceContentSettings();
+  const settings = readOfflineDeviceContentSettings("docs");
   if (!settings.contentSyncEnabled) return emptyProgress();
 
   const signal = options?.signal;
@@ -85,6 +85,7 @@ export async function syncDocsBodiesFromTree(
   return runProgressiveSync({
     username,
     metaKey: DOCS_BODY_SYNC_META_KEY,
+    domain: "docs",
     items: queue,
     concurrency: DOCS_BODY_SYNC_CONCURRENCY,
     signal,

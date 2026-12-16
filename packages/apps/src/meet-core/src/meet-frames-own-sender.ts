@@ -68,6 +68,23 @@ export type MeetFramesOwnSenderHost = {
 /** How long frames go on after the tree ended (spec "Switching between carriers"). */
 export const MEET_FRAMES_TAIL_MS = 2000;
 
+/**
+ * The window over which a live camera's encoder output is judged (#2822),
+ * counted from the encoder's start. A phone camera starved of buffers stalls
+ * or crawls without any error.
+ */
+export const MEET_FRAMES_CAMERA_STALL_MS = 5000;
+
+/** Fewer frames than this in one window (under 1 fps against a 15 fps cap) leave frames for the call. */
+export const MEET_FRAMES_CAMERA_MIN_FRAMES = 5;
+
+/** The page's `visibilitychange`, where there is a document; a no-op elsewhere. */
+function listenPageVisibility(onChange: () => void): () => void {
+  const doc = globalThis.document as Document | undefined;
+  doc?.addEventListener("visibilitychange", onChange);
+  return () => doc?.removeEventListener("visibilitychange", onChange);
+}
+
 /** Every receiver decodes VP8 (`FRAMES_CODEC_TUNING.alwaysDecoded`): a cap not seen yet counts so. */
 const ALWAYS_DECODED: readonly FramesCodecId[] = [0];
 
@@ -115,6 +132,17 @@ export class MeetFramesOwnSender {
   /** The small rung is wanted (#2638): the encoder runs it and the cost gate counts it. */
   private small = false;
   private stopped = false;
+  /** The camera watchdog (#2822): when the current window of encoder output started. */
+  private windowStartAt = 0;
+  /** Frames the running encoder gave in the current window. */
+  private windowFrames = 0;
+  /**
+   * The page was hidden or shown since the last tick: the window starts over. A
+   * hidden tab's timers and camera may pause, and Chrome freezes only hidden
+   * tabs, so a window across that says nothing about the camera.
+   */
+  private visibilityChanged = false;
+  private readonly unlistenVisibility: () => void;
 
   constructor(private readonly host: MeetFramesOwnSenderHost) {
     this.rungs = new MeetFramesOwnRungs({
@@ -124,6 +152,9 @@ export class MeetFramesOwnSender {
       newFan: host.newFan,
       requestKey: (rung) => this.encoder?.requestKey(rung),
       setSmall: (on) => this.setSmall(on),
+    });
+    this.unlistenVisibility = listenPageVisibility(() => {
+      this.visibilityChanged = true;
     });
   }
 
@@ -140,6 +171,8 @@ export class MeetFramesOwnSender {
     this.syncSource();
     this.receiversChanged();
   }
+
+  private lastStop: MeetFramesSending["lastStop"] = null;
 
   /**
    * This tab can send its own stream (camera, or the share while one is
@@ -191,10 +224,11 @@ export class MeetFramesOwnSender {
     else this.syncSource();
   }
 
-  /** About once per second: the codec choice, and the small rung's linger. */
+  /** About once per second: the codec choice, the small rung's linger and the camera watchdog. */
   slowTick(now: number): void {
     this.activeCodec()?.tick();
     this.rungs.slowTick(now);
+    this.watchCamera(now);
   }
 
   /**
@@ -231,10 +265,16 @@ export class MeetFramesOwnSender {
       encoding: this.encoder !== null,
       links: this.rungs.links(),
       choice: this.activeCodec()?.current() ?? null,
+      gate:
+        import.meta.env.DEV || import.meta.env.VITE_WGW_MEET_TUNING === "1"
+          ? (this.activeCodec()?.gate?.() ?? null)
+          : null,
       receivers: Object.fromEntries(this.receivers.map((id) => [id, this.host.dec(id) ?? null])),
       keyAsks: this.rungs.keyAsks,
       rungs: Object.fromEntries([...this.targets].map((id) => [id, this.rungs.sending(id)])),
       small: this.small,
+      failed: [...this.failed],
+      lastStop: this.lastStop,
     };
   }
 
@@ -261,6 +301,7 @@ export class MeetFramesOwnSender {
 
   stop(): void {
     this.stopped = true;
+    this.unlistenVisibility();
     this.codec?.close();
     this.codec = null;
     this.shareCodec?.close();
@@ -350,8 +391,11 @@ export class MeetFramesOwnSender {
         onFrame: (frame) => {
           if (this.encoder === encoder) this.ownFrame(frame);
         },
-        onStop: (reason) => {
+        onStop: (reason, message) => {
           if (this.encoder !== encoder) return;
+          // Static check: only the dev stats beacon reads it.
+          if (import.meta.env.DEV || import.meta.env.VITE_WGW_MEET_TUNING === "1")
+            this.lastStop = { kind, reason, message: message ?? null, at: Date.now() };
           this.closeOwnStream();
           // An error leaves frames for this call: the tree falls back to the RTP carrier.
           if (reason === "error") {
@@ -370,6 +414,7 @@ export class MeetFramesOwnSender {
     );
     this.encoder = encoder;
     this.track = track;
+    this.restartWindow(this.host.now());
     encoder.attach(track);
     // A share has no small rung: it thins its frame rate, never its sharpness.
     if (this.small && kind === "camera") encoder.setSmall(true);
@@ -406,7 +451,46 @@ export class MeetFramesOwnSender {
     this.tailUntil = null;
   }
 
+  private restartWindow(now: number): void {
+    this.windowStartAt = now;
+    this.windowFrames = 0;
+  }
+
+  /**
+   * The camera watchdog (#2822): a live camera (not muted, not disabled) whose
+   * encoder gave fewer than `MEET_FRAMES_CAMERA_MIN_FRAMES` frames in a window
+   * of at least `MEET_FRAMES_CAMERA_STALL_MS` leaves frames for this call, like
+   * an encode error; the tree takes the RTP carrier. A late tick judges the
+   * whole elapsed window: a busy phone whose ticks come late is the case this
+   * is for. A muted or disabled camera sends nothing on purpose, and a page
+   * that was hidden or shown may have paused: then the window starts over.
+   */
+  private watchCamera(now: number): void {
+    const visibilityChanged = this.visibilityChanged;
+    this.visibilityChanged = false;
+    const track = this.track;
+    if (!this.encoder || this.kind !== "camera" || !track) return;
+    if (track.readyState === "ended") return;
+    if (track.muted || !track.enabled || visibilityChanged) {
+      this.restartWindow(now);
+      return;
+    }
+    const windowMs = now - this.windowStartAt;
+    if (windowMs < MEET_FRAMES_CAMERA_STALL_MS) return;
+    if (this.windowFrames >= MEET_FRAMES_CAMERA_MIN_FRAMES) {
+      this.restartWindow(now);
+      return;
+    }
+    console.warn(
+      `[meet] frames: camera stalled (${this.windowFrames} frames in ${Math.round(windowMs)} ms), direct video`,
+    );
+    this.closeOwnStream();
+    this.failed.add("camera");
+    this.host.linksChanged();
+  }
+
   private ownFrame(frame: FramesEncodedFrame): void {
+    this.windowFrames += 1;
     const me = this.host.myId();
     if (!me) return;
     const announce: FramesStreamAnnounce = {

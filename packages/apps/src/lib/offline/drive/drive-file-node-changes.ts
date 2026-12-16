@@ -16,11 +16,11 @@ export type DrainedFileNodeChanges = {
 };
 
 export async function readDriveSyncToken(username: string): Promise<string | null> {
-  return readMeta(username, DRIVE_FILE_NODE_SYNC_TOKEN_KEY);
+  return readMeta(username, DRIVE_FILE_NODE_SYNC_TOKEN_KEY, "drive");
 }
 
 export async function writeDriveSyncToken(username: string, token: string): Promise<void> {
-  await writeMeta(username, DRIVE_FILE_NODE_SYNC_TOKEN_KEY, token);
+  await writeMeta(username, DRIVE_FILE_NODE_SYNC_TOKEN_KEY, token, "drive");
 }
 
 export function isCannotCalculateChanges(error: unknown): boolean {

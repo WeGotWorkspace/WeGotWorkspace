@@ -272,6 +272,8 @@ export type CalendarUILabels = {
   eventAttendeesRemove: string;
   eventAttendeesSearchEmpty: string;
   eventAttendeesTeammate: string;
+  /** Search-row meta for a person inside the Project who shares no Team (#2841). */
+  eventAttendeesProjectCollaborator: string;
   eventAttendeesContactWork: string;
   eventAttendeesContactHome: string;
   eventAttendeesContactSchool: string;
@@ -591,6 +593,7 @@ export const defaultCalendarLabels: CalendarUILabels = {
   eventAttendeesRemove: "Remove participant",
   eventAttendeesSearchEmpty: noPeopleOrTeamsFoundCopy,
   eventAttendeesTeammate: "Teammate",
+  eventAttendeesProjectCollaborator: "Project collaborator",
   eventAttendeesContactWork: "Work",
   eventAttendeesContactHome: "Home",
   eventAttendeesContactSchool: "School",

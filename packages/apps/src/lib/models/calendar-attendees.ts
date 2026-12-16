@@ -22,6 +22,8 @@ export type CalendarInvitee = {
    * offered for DMs or shares. Absent (mock or older cache) counts as true.
    */
   sharesTeam?: boolean;
+  /** An external person (guest or federated) the viewer's Project adds: tagged in the picker (#2841). */
+  projectCollaborator?: boolean;
 };
 
 export type JmapParticipant = {

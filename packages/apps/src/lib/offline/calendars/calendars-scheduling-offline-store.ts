@@ -11,7 +11,7 @@ const META_CAN_SUBMIT_EMAIL = "calendars:invitees:canSubmitEmail";
 export async function readCalendarSchedulingInbox(
   username: string,
 ): Promise<CalendarSchedulingNotification[]> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "calendars");
   const rows = (await calendarsInboxTable(db).toArray()).sort(
     (left, right) => left.sortOrder - right.sortOrder,
   );
@@ -22,7 +22,7 @@ export async function writeCalendarSchedulingInbox(
   username: string,
   notifications: CalendarSchedulingNotification[],
 ): Promise<void> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "calendars");
   const table = calendarsInboxTable(db);
   await table.clear();
   await table.bulkPut(
@@ -38,7 +38,7 @@ export async function readCalendarInviteesDirectory(username: string): Promise<{
   list: CalendarInvitee[];
   canSubmitEmail: boolean;
 } | null> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "calendars");
   const rows = (await calendarsInviteesTable(db).toArray()).sort(
     (left, right) => left.sortOrder - right.sortOrder,
   );
@@ -54,7 +54,7 @@ export async function writeCalendarInviteesDirectory(
   username: string,
   directory: { list: CalendarInvitee[]; canSubmitEmail: boolean },
 ): Promise<void> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "calendars");
   const table = calendarsInviteesTable(db);
   await table.clear();
   await table.bulkPut(

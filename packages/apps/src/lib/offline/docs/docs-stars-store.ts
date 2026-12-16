@@ -17,7 +17,7 @@ async function storeStarredPathSet(
   after: ReadonlySet<string>,
 ): Promise<void> {
   const same = before.size === after.size && [...after].every((path) => before.has(path));
-  await writeMeta(username, DOCS_STARRED_PATHS_META_KEY, JSON.stringify(Array.from(after)));
+  await writeMeta(username, DOCS_STARRED_PATHS_META_KEY, JSON.stringify(Array.from(after)), "docs");
   // Only a real change notifies: a refresh that stores the same set must not make views re-read.
   if (!same) starsTopic.notifyAllTabs(username);
 }
@@ -27,7 +27,7 @@ function normalizeStarPath(path: string): string {
 }
 
 async function readStarredPathSet(username: string): Promise<Set<string>> {
-  const raw = await readMeta(username, DOCS_STARRED_PATHS_META_KEY);
+  const raw = await readMeta(username, DOCS_STARRED_PATHS_META_KEY, "docs");
   if (!raw) return new Set();
   try {
     const parsed = JSON.parse(raw) as unknown;

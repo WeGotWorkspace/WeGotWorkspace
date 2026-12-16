@@ -2,6 +2,7 @@ import type { MutableRefObject } from "react";
 import type { IndexeddbPersistence } from "y-indexeddb";
 import type * as awarenessProtocol from "y-protocols/awareness";
 import type * as Y from "yjs";
+import type { StorageApp } from "@/lib/offline/core/storage-policy";
 import type { TextEditorContentFormat } from "@/text-editor-core/src/text-editor-content";
 import type { DocsCollabAccess } from "./docs-collab-access";
 import type { DocsCollabWireOperations } from "./docs-collab-wire";
@@ -137,6 +138,8 @@ export type DocsCollabSession = {
 };
 
 export type UseDocsCollabOptions = {
+  /** The app whose storage policy governs the room's device copy. Docs unless named. */
+  app?: StorageApp;
   userName: string;
   /** Sent to peers with the name, so their avatar of you has your usual colour. */
   username?: string;

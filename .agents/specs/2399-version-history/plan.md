@@ -56,7 +56,7 @@ See [spec.md](./spec.md) § Non-goals. In particular: no row ids with Sheets ver
 
 - **Git as the version store.** Rejected: deltas exist only after packing with the git binary, and no PHP library writes packs safely (store spike).
 - **`sebastian/diff`, `ergebnis/differ`, `php-forge/diff`, diff-match-patch.** Rejected: none of them can stop early (store spike).
-- **jsdiff for offline checkpoint scripts.** Rejected: its line splitting and output must match the PHP applier byte for byte. A TS port of our `LineDiff` with shared conformance vectors avoids `checkpoint_mismatch` from format drift. jsdiff stays for display only.
+- **jsdiff for offline checkpoint scripts.** Rejected: its line splitting and output must match the PHP applier byte for byte. A TS port of our `LineDiff` with shared conformance vectors avoids `checkpoint_mismatch` from format drift. Display uses our own Myers diff too (`lib/versions/restore-myers.ts`), so no diff dependency is added.
 - **The Yjs update log from #2446 as history.** Rejected: only browsers can read it, and it misses outside writes.
 - **The outside-write rebuild for restore.** Rejected: it loses offline typing in ~91 % of runs (restore spike).
 - **Restore only in the browser** (409 for collab files on the server). Rejected after review: outside writes now use the identity restore, so a server-side restore is just as safe for offline peers, and it also serves MCP and the API.
@@ -215,16 +215,16 @@ See [spec.md](./spec.md) § Non-goals. In particular: no row ids with Sheets ver
   - spec.md § UI behaviour.
   - `types.ts` from chunk 0; `useFileVersions` mocked until chunk C lands.
 - **Done when:**
-  - `src/lib/version-history/` contains:
+  - `src/version-history/` (a primitive: shared UI may not live in `lib`) contains:
     - the panel: grouped list, "Edited by"/"Saved by", named filter, labels, gap note;
     - the read-only preview;
-    - the text diff (jsdiff) and the Sheets cell diff;
+    - the line and word diff, on `lib/versions/restore-myers.ts` (no new dependency);
     - the actions: restore (in an editor or on the server), name, save version, copy;
     - the toasts and the offline notice.
+  - The Markdown body with the word diff is in `text-editor-core/src/version-history/`; the Sheets grid and cell diff in `sheets-core/src/version-diff/`. Each app hands its body to the shared view.
   - Entry points are declared by Drive, Docs and Sheets.
   - Mock-tier Storybook stories cover every state: empty, long, offline, named-only, gap, corrupt version, restoring.
-  - `diff` is added to `THIRD_PARTY_NOTICES.md`.
-- **Verify with:** the Storybook review with the product lead; `pnpm run check:licenses`; `pnpm --dir packages/apps exec vitest run src/lib/version-history`.
+- **Verify with:** the Storybook review with the product lead; `pnpm --dir packages/apps exec vitest run src/version-history src/sheets-core/src/version-diff`.
 - **Parallel with:** A1/A2, B, C. It merges only after the product lead approves the UI.
 
 ### Chunk Q: storage accounting
