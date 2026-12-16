@@ -18,23 +18,28 @@ function metaKey(app: StorageApp): string {
   return `storage:opened:${app}`;
 }
 
-export async function readOpenedItemIds(username: string, app: StorageApp): Promise<Set<string>> {
+async function readOpenedList(username: string, app: StorageApp): Promise<string[] | null> {
   try {
     const raw = await readMeta(username, metaKey(app));
     const parsed: unknown = raw ? JSON.parse(raw) : [];
-    return new Set(
-      Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === "string") : [],
-    );
+    return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === "string") : [];
   } catch {
-    return new Set();
+    return null;
   }
+}
+
+export async function readOpenedItemIds(username: string, app: StorageApp): Promise<Set<string>> {
+  return new Set((await readOpenedList(username, app)) ?? []);
 }
 
 /** Record that the user opened an item. Most recent last; the oldest drop past the cap. */
 export async function markItemOpened(username: string, app: StorageApp, id: string): Promise<void> {
   if (!username || !id) return;
   if (storagePolicy(app, readStoragePolicyState()).mode !== "lean") return;
-  const ids = [...(await readOpenedItemIds(username, app))].filter((existing) => existing !== id);
+  const stored = await readOpenedList(username, app);
+  // A failed read leaves the stored list as it is: writing back an empty one would drop every id.
+  if (stored === null) return;
+  const ids = stored.filter((existing) => existing !== id);
   ids.push(id);
   await writeMeta(username, metaKey(app), JSON.stringify(ids.slice(-MAX_OPENED_ITEMS)));
 }

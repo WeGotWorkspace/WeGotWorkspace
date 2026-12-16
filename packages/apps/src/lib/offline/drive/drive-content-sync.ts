@@ -250,7 +250,7 @@ export async function syncDriveContentFromCache(
     const id = path.replace(/^\/+/, "");
     if (!inSyncScope(scope, { id, timeMs: entry.time ? entry.time * 1000 : null }, kept)) continue;
     // A file that keeps failing waits for a new version or a manual pin.
-    if (!shouldAutoRetryDriveContent(failures[path.replace(/^\/+/, "")], modifiedAt)) continue;
+    if (!shouldAutoRetryDriveContent(failures[id], modifiedAt)) continue;
     if (!(await needsContentResync(username, path, modifiedAt))) continue;
     queue.push({ path, modifiedAt, size });
   }

@@ -7,7 +7,7 @@ import {
 } from "@/lib/api/wgw/tasks";
 import { withOutboxLock, withOutboxLockIfFree } from "@/lib/offline/core/connectivity-sync-runner";
 import { isCrossTabLockTimeout } from "@/lib/offline/core/cross-tab-lock";
-import { inSyncScope, syncScope } from "@/lib/offline/core/lean-sync";
+import { inSyncScope, syncPassAllowed, syncScope } from "@/lib/offline/core/lean-sync";
 import { readOpenedItemIds } from "@/lib/offline/core/opened-items";
 import { TASKS_DOMAIN } from "@/lib/offline/tasks/tasks-schema";
 import {
@@ -35,10 +35,6 @@ export type TasksInboundSyncResult = {
 };
 
 /**
- * Full snapshot after `cannotCalculateChanges` (or with no stored state):
- * the existing bootstrap load, reconciled so queued local writes survive.
- */
-/**
  * What this device keeps of the server's tasks: `full` all of them; `lean` the recently
  * changed ones, the ones opened, and the ones with a queued write.
  */
@@ -59,6 +55,10 @@ async function taskFilter(username: string): Promise<TaskFilter> {
   };
 }
 
+/**
+ * Full snapshot after `cannotCalculateChanges` (or with no stored state):
+ * the existing bootstrap load, reconciled so queued local writes survive.
+ */
 async function fullResync(username: string): Promise<TasksInboundSyncResult> {
   // Taken before the snapshot: a change in between shows up again next pull.
   const { newState } = await listTaskListChanges(null);
@@ -74,6 +74,8 @@ async function fullResync(username: string): Promise<TasksInboundSyncResult> {
 }
 
 async function pull(username: string): Promise<TasksInboundSyncResult> {
+  // `off` stores nothing: no request, and no token that would claim a pull happened.
+  if (!syncPassAllowed(syncScope("tasks"))) return { changed: false, usedFullResync: false };
   const since = await readTasksChangesState(username);
   if (since === null) return fullResync(username);
 
