@@ -23,7 +23,7 @@ export function inDriveTreeTransaction<T>(
   write: () => Promise<T>,
   extraTables: readonly string[] = [],
 ): Promise<T> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "drive");
   return db.transaction(
     "rw",
     [

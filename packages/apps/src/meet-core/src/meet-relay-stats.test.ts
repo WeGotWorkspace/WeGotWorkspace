@@ -1,6 +1,11 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { MEET_RELAY_DEV_KICK_IN_KEY, meetRelayDevKickIn } from "./meet-relay-stats";
+import {
+  MEET_RELAY_DEV_KICK_IN_KEY,
+  deviceMayRelay,
+  deviceWeak,
+  meetRelayDevKickIn,
+} from "./meet-relay-stats";
 
 describe("meetRelayDevKickIn (#2833)", () => {
   beforeEach(() => {
@@ -38,5 +43,28 @@ describe("meetRelayDevKickIn (#2833)", () => {
     vi.stubEnv("DEV", false);
     localStorage.setItem(MEET_RELAY_DEV_KICK_IN_KEY, "1");
     expect(meetRelayDevKickIn()).toBeNull();
+  });
+});
+
+describe("deviceWeak and deviceMayRelay (#2816)", () => {
+  const DESKTOP = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/131.0.0.0 Safari/537.36";
+  const PHONE = "Mozilla/5.0 (Linux; Android 14; SM-A236B) Chrome/131.0.0.0 Mobile Safari/537.36";
+
+  it("counts a mobile user agent or a coarse pointer as weak", () => {
+    expect(deviceWeak({ finePointer: true, userAgent: DESKTOP })).toBe(false);
+    expect(deviceWeak({ finePointer: false, userAgent: DESKTOP })).toBe(true);
+    expect(deviceWeak({ finePointer: true, userAgent: PHONE })).toBe(true);
+  });
+
+  it("leaves the pointer out when it is not known: only the user agent counts", () => {
+    expect(deviceWeak({ finePointer: null, userAgent: DESKTOP })).toBe(false);
+    expect(deviceWeak({ finePointer: null, userAgent: PHONE })).toBe(true);
+  });
+
+  it("lets only a strong desktop relay", () => {
+    expect(deviceMayRelay({ cores: 8, finePointer: true, userAgent: DESKTOP })).toBe(true);
+    expect(deviceMayRelay({ cores: 4, finePointer: true, userAgent: DESKTOP })).toBe(false);
+    expect(deviceMayRelay({ cores: 8, finePointer: false, userAgent: DESKTOP })).toBe(false);
+    expect(deviceMayRelay({ cores: 8, finePointer: true, userAgent: PHONE })).toBe(false);
   });
 });

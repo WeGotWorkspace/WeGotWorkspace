@@ -253,6 +253,17 @@ export function createMockDriveShareOperations(): DriveShareOperations {
     async deleteInvite() {
       return;
     },
+    async resendInvite(shareId, inviteId) {
+      void shareId;
+      return {
+        id: inviteId,
+        email: "guest@example.com",
+        access: "view",
+        expiresAt: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString(),
+        mailed: true,
+        inviteLink: null,
+      };
+    },
     async revokeAllPublic() {
       const result: DriveShareRevokeAllPublicResult = {
         revokedCount: mockDriveShareAtPath.publicShares.length,

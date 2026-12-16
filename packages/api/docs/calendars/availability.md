@@ -99,10 +99,11 @@ Epic #2404. Architecture: [docs/architecture/calendar-availability.md](../../../
 
 | Method | Path | Description |
 | --- | --- | --- |
-| GET | `/calendars/availability/public-link` | `{ "enabled": false }`, or `{ "enabled": true, "httpsUrl", "webcalUrl" }` |
-| POST | `/calendars/availability/public-link` | Turn on. 201 when created, 200 with the same link when already on |
+| GET | `/calendars/availability/public-link` | `{ "enabled": false }`, or `{ "enabled": true, "followDetails", "httpsUrl", "webcalUrl" }` |
+| POST | `/calendars/availability/public-link` | Turn on. 201 when created, 200 with the same link when already on. 409 while "Share my availability" is off |
 | PUT | `/calendars/availability/public-link` | Make a new link; the old one stops. 409 while off |
+| PATCH | `/calendars/availability/public-link` | `{ "followDetails": bool }`: false is Busy only (default), true follows the per-calendar detail choices. Keeps the token. 409 while off, 422 for a non-boolean |
 | DELETE | `/calendars/availability/public-link` | Turn off. 204, also when already off |
 | GET | `/calendars/availability/feeds/{token}` | Public `text/calendar` feed of busy blocks. No sign-in. Optional `.ics` suffix |
 
-The feed returns 404 for an unknown, revoked, replaced or disabled-owner token, 429 with `Retry-After` over a limit, 503 with `Retry-After` when some busy time could not be worked out, and 304 for a matching `If-None-Match`.
+Turning "Share my availability" off deletes the link. The feed returns 404 for an unknown, revoked, replaced or disabled-owner token, or an owner whose switch is off, 429 with `Retry-After` over a limit, 503 with `Retry-After` when some busy time could not be worked out, and 304 for a matching `If-None-Match`.

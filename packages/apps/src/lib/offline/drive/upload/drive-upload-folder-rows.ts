@@ -49,7 +49,9 @@ export async function finishDriveUploadFolders(
   username: string,
   folders: readonly Pick<OfflineDriveUploadItemRow, "id">[],
 ): Promise<void> {
-  const items = driveUploadItemsTable(offlineDbForAccount(offlineAccountKeyFromUsername(username)));
+  const items = driveUploadItemsTable(
+    offlineDbForAccount(offlineAccountKeyFromUsername(username), "drive"),
+  );
   for (const folder of folders) {
     await dropUploadPlaceholderRows(username, folder.id);
     await items.delete(folder.id);

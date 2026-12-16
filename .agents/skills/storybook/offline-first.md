@@ -101,7 +101,7 @@ Run `node packages/apps/scripts/check-storybook-coverage.mjs --update-baseline` 
 | Multitask readiness | B− | B+ | **A−** | **A** | **A** | Verifier subagent pattern built (#79); vertical boundaries clean |
 | Maintenance | B | B+ | **A** | **A** | **A** | Baseline debt gone (24→0); ops DI tracker closed |
 | Token efficiency | B | B+ | B+ | B+ | B+ | Shared `lib/files`, `lib/mail`, collab wire — modest gain |
-| Enforcement | B− | B+ | **A−** | **A−** | **A** | Apps done gate (#80); smoke on all 7 verticals (#80/#81); WCAG/Chromatic opt-in |
+| Enforcement | B− | B+ | **A−** | **A−** | **A** | Apps done gate (#80); smoke on all 7 verticals (#80/#81); WCAG opt-in |
 | **Overall** | B+ | **A−** | **A** | **A** | **A** | Solid **A** — remaining A+ work is enforcement defaults, not structure |
 
 #### Readiness by use case
@@ -135,7 +135,6 @@ Run `node packages/apps/scripts/check-storybook-coverage.mjs --update-baseline` 
 | Ops DI in product controllers/hooks/workspaces | **Done** (#77); wgw remains in `*-api-source`, app shells, login |
 | `play` / `vitest-ci` breadth | **Good** — 14 `play`, 18 `vitest-ci` story files (37 smoke tests), all 7 product verticals; 83 story files still skipped in smoke |
 | WCAG gate in CI | **On** — a11y `error` for `vitest-ci` smoke in CI and done gate; violations fixed (labels, nested-interactive tiles, meet contrast) |
-| Chromatic | **Optional / dormant** — see [chromatic.md](chromatic.md); enable with `CHROMATIC_ENABLED` + token; no baselines yet ([#85](https://github.com/WeGotWorkspace/wegotworkspace/issues/85)) |
 | Apps done gate | **Built** (#80, #86) — `pnpm test:apps-done-gate`; wired into `ci:quality` |
 | Multitask verifier subagents | **Built** (#79) — [multitask-verifier.md](../developer/multitask-verifier.md) |
 

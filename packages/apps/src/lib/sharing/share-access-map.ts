@@ -36,6 +36,9 @@ export function isDialogEditableAccess(access: DriveShareAccess): boolean {
 
 export const SHARE_UI_PERMISSIONS: ShareUIPermission[] = ["view", "comment", "edit", "full"];
 
+/** People from outside never get `full` (#2840): they may view, comment or edit. */
+export const GUEST_SHARE_UI_PERMISSIONS: readonly ShareUIPermission[] = ["view", "comment", "edit"];
+
 /** Notes team ACL is view / edit only (no comment, no full). */
 export const NOTES_SHARE_UI_PERMISSIONS: ShareUIPermission[] = ["view", "edit"];
 

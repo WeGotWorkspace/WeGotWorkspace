@@ -56,20 +56,21 @@ final class AvailabilityCalculator
 
     /**
      * The same busy periods for the owner's public availability link (#2405):
-     * the Team switch is not consulted (the caller checks the link), every
-     * period is time only, and the same include, Free and cancelled rules
-     * apply. Never returns a title or location.
+     * the Team switch is not consulted (the caller checks it and the link) and
+     * the same include, Free and cancelled rules apply. With $timeOnly (the
+     * link's "Busy only", the default) every period is time only; without it
+     * the owner's detail choices apply exactly as for Teammates.
      *
      * @param  list<int>  $weekStarts  Unix seconds, each a Monday 00:00 UTC
      *
      * @throws InvalidArgumentException when a week start is not a Monday 00:00 UTC or there are too many
      */
-    public function publicBusyPeriods(string $owner, array $weekStarts): AvailabilityResult
+    public function publicBusyPeriods(string $owner, array $weekStarts, bool $timeOnly = true): AvailabilityResult
     {
         $weekStarts = array_values(array_unique($weekStarts));
         self::assertWeeks($weekStarts);
 
-        return $this->compute($owner, $weekStarts, null, true);
+        return $this->compute($owner, $weekStarts, null, $timeOnly);
     }
 
     /**

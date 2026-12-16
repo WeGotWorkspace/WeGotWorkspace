@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { isExternalAccount } from "@/lib/api/wgw/external-account";
+import { SettingsCollaboratorProjects } from "@/settings-core/src/settings-collaborator-projects";
 import { SettingsPaneCard } from "@/settings-core/src/settings-pane-card";
 import { SettingsTeamMembersDialog } from "@/settings-core/src/settings-team-members-dialog";
 import { defaultTeamMembersOperations } from "@/lib/teams/team-members-source";
@@ -43,6 +45,8 @@ export function SettingsMembershipsPane({
   const visible = groups
     .filter((group) => !left[group.id])
     .map((group) => (demoted[group.id] ? { ...group, isTeamAdmin: false } : group));
+
+  if (isExternalAccount()) return <SettingsCollaboratorProjects store={store} />;
 
   if (visible.length === 0) {
     return (

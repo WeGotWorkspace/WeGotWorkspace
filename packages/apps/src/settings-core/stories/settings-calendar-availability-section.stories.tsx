@@ -4,9 +4,7 @@ import {
   createMockCalendarAvailabilitySettingsOperations,
   mockCalendarAvailabilitySettings,
 } from "@/lib/api/mock/calendar-availability-settings";
-import { createMockCalendarAvailabilityPublicLinkOperations } from "@/lib/api/mock/calendar-availability-public-link";
 import type { CalendarAvailabilitySettingsOperations } from "@/lib/api/wgw/calendar-availability";
-import type { CalendarAvailabilityPublicLinkOperations } from "@/lib/api/wgw/calendar-availability-public-link";
 import { calendarAvailabilityLabels as labels } from "@/settings-core/src/settings-calendar-availability-labels";
 import { SettingsCalendarAvailabilitySection } from "@/settings-core/src/settings-calendar-availability-section";
 import { SettingsStoryScope } from "./settings-story-scope";
@@ -22,16 +20,10 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof SettingsCalendarAvailabilitySection>;
 
-function story(
-  operations: CalendarAvailabilitySettingsOperations,
-  publicLinkOperations?: CalendarAvailabilityPublicLinkOperations,
-): Story["render"] {
+function story(operations: CalendarAvailabilitySettingsOperations): Story["render"] {
   return () => (
     <SettingsStoryScope>
-      <SettingsCalendarAvailabilitySection
-        operations={operations}
-        publicLinkOperations={publicLinkOperations}
-      />
+      <SettingsCalendarAvailabilitySection operations={operations} />
     </SettingsStoryScope>
   );
 }
@@ -188,5 +180,18 @@ export const PublicLinkTurnOnAndOff: Story = {
     ).toBeInTheDocument();
     await userEvent.click(canvas.getByRole("switch", { name: labels.publicLink }));
     await expect(await within(document.body).findByText(labels.turnOffTitle)).toBeInTheDocument();
+  },
+};
+
+/** The short whole-Team label opens as the suite tooltip on the "Team" tag (hover or keyboard focus). */
+export const TeamTagTooltip: Story = {
+  render: story(createMockCalendarAvailabilitySettingsOperations(threeCalendars)),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const tag = await canvas.findByText(labels.teamBadge);
+    await userEvent.hover(tag);
+    const body = within(canvasElement.ownerDocument.body);
+    await expect(await body.findByRole("tooltip")).toHaveTextContent("Counts for the whole Team");
+    await expect(tag).toHaveAccessibleDescription(labels.teamHint);
   },
 };

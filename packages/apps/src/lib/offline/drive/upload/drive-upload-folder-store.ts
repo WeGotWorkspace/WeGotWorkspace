@@ -35,7 +35,7 @@ import {
 import { cachedDriveFolderPath } from "@/lib/offline/drive/upload/drive-upload-target";
 
 function tables(username: string) {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "drive");
   return {
     db,
     batches: driveUploadBatchesTable(db),

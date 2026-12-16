@@ -44,7 +44,7 @@ async function applyAndQueueTags(
   path: string,
   delta: TagDelta,
 ): Promise<string[] | null> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "drive");
   return db.transaction(
     "rw",
     [driveEntriesTable(db), driveUploadItemsTable(db), db.outbox],
@@ -111,7 +111,7 @@ export function sendQueuedTagsRow(
 }
 
 async function hasQueuedTags(username: string, path: string): Promise<boolean> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "drive");
   return (await db.outbox.toArray()).some((row) => queuedTagsPath(row) === path);
 }
 
@@ -191,7 +191,12 @@ export function createHybridSetTagsBulk(
     if (!hasTagDelta(delta) || items.length === 0) return new Map();
     if (readBrowserOnline() && live.setTagsBulk) {
       const queued = new Set(
-        (await offlineDbForAccount(offlineAccountKeyFromUsername(username)).outbox.toArray())
+        (
+          await offlineDbForAccount(
+            offlineAccountKeyFromUsername(username),
+            "drive",
+          ).outbox.toArray()
+        )
           .map(queuedTagsPath)
           .filter((path): path is string => path !== null),
       );

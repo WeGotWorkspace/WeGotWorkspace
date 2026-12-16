@@ -2,6 +2,7 @@ import {
   FramesCodecChoice,
   framesEngine,
   sameFramesChoice,
+  type FramesGateState,
   type FramesSendChoice,
   type FramesSendStep,
 } from "@/lib/rtc/frames/frames-codec-choice";
@@ -42,7 +43,7 @@ export type FramesCodecChoiceLike = Pick<
   FramesCodecChoice,
   "current" | "setReceivers" | "recordEncode" | "tick"
 > &
-  Partial<Pick<FramesCodecChoice, "costP90Ms">>;
+  Partial<Pick<FramesCodecChoice, "costP90Ms" | "gate">>;
 
 export type FramesCodecSenderOptions = {
   choice: FramesCodecChoiceLike;
@@ -130,6 +131,11 @@ export class FramesCodecSender {
   /** The gate's last p90 encode time per frame, ms; null until it measured one. */
   costP90Ms(): number | null {
     return this.options.choice.costP90Ms?.() ?? null;
+  }
+
+  /** The cost gate's floor and remembered costs; null when the choice does not tell. */
+  gate(): FramesGateState | null {
+    return this.options.choice.gate?.() ?? null;
   }
 
   /** The step to open the encoder on; null when the sender uses the RTP path. */

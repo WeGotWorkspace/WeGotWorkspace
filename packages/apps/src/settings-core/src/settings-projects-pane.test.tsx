@@ -88,10 +88,12 @@ describe("ProjectsManagePane", () => {
     const { store } = await renderPane();
     fireEvent.click(within(rowOf("Website relaunch")).getByRole("button", { name: "Edit" }));
     const dialog = await screen.findByRole("dialog", { name: "Edit Project" });
-    const save = within(dialog).getByRole("button", { name: "Save" }) as HTMLButtonElement;
-    expect(save.disabled).toBe(true);
+    // Nothing changed yet: only Done, no Save.
+    expect(within(dialog).queryByRole("button", { name: "Save" })).toBeNull();
+    expect(within(dialog).getByRole("button", { name: "Done" })).toBeTruthy();
     fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "Relaunch 2" } });
     expect(store.getSnapshot().projects.some((p) => p.name === "Relaunch 2")).toBe(false);
+    const save = within(dialog).getByRole("button", { name: "Save" }) as HTMLButtonElement;
     expect(save.disabled).toBe(false);
     await act(async () => {
       fireEvent.click(save);

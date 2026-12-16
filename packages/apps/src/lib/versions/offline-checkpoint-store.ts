@@ -34,7 +34,7 @@ export function setVersionsAccountForTests(username: string | null): void {
 
 export function versionsDb(): WgwOfflineDatabase | null {
   const username = versionsAccountUsername();
-  return username ? offlineDbForAccount(offlineAccountKeyFromUsername(username)) : null;
+  return username ? offlineDbForAccount(offlineAccountKeyFromUsername(username), "versions") : null;
 }
 
 export function latestBaseId(room: string): string {

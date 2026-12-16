@@ -53,11 +53,13 @@ final class DocsThreadEventEmitter
         $overflow = array_slice($readableMentions, self::MAX_MENTION_RECIPIENTS);
         $this->mentioned($kind, $path, $threadId, $actor, $mentioned, $snippet);
         $followers = $this->readable($path, $mentionUsernames);
+        // Earlier commenters too: one whose access was taken away hears nothing more (#2840).
+        $participants = $this->readable($path, $participantUsernames);
 
         $owners = DocsThreadActivityNotify::pathAclOwnerUsernames($path);
         // A mentioned person gets the mention row instead of the general one.
         $recipients = array_values(array_diff(
-            DocsThreadActivityNotify::unionRecipients($owners, $participantUsernames, [...$followers, ...$overflow]),
+            DocsThreadActivityNotify::unionRecipients($owners, $participants, [...$followers, ...$overflow]),
             $mentioned,
         ));
         if ($recipients === []) {
@@ -106,6 +108,7 @@ final class DocsThreadEventEmitter
             'summary' => basename($path) ?: $path,
             'subjectId' => $threadId,
             'kind' => $kind,
+            'path' => $path,
             'snippet' => $preview === '' ? null : $preview,
             'navigate' => $domain === 'sheets' ? preg_replace('#^/docs#', '/sheets', $navigate) : $navigate,
             'tag' => $dedupe,

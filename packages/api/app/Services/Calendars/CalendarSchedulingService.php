@@ -39,14 +39,15 @@ final class CalendarSchedulingService
         private readonly EventDispatch $eventDispatch = new EventDispatch([]),
     ) {}
 
-    public function scheduleAfterWrite(string $username, ?string $oldIcs, string $newIcs): void
+    /** `$calendarId` is the calendar the event lives in: a Project calendar reaches its whole audience locally. */
+    public function scheduleAfterWrite(string $username, ?string $oldIcs, string $newIcs, ?int $calendarId = null): void
     {
-        $this->schedule($username, $newIcs, $oldIcs);
+        $this->schedule($username, $newIcs, $oldIcs, $calendarId);
     }
 
-    public function scheduleAfterDelete(string $username, string $oldIcs): void
+    public function scheduleAfterDelete(string $username, string $oldIcs, ?int $calendarId = null): void
     {
-        $this->schedule($username, null, $oldIcs);
+        $this->schedule($username, null, $oldIcs, $calendarId);
     }
 
     /**
@@ -77,9 +78,9 @@ final class CalendarSchedulingService
      * @param  array<string, mixed>  $event
      * @return array<string, mixed>
      */
-    public function withOrganizer(string $username, array $event): array
+    public function withOrganizer(string $username, array $event, ?int $calendarId = null): array
     {
-        $event = $this->canonicalizeLocalParticipants($username, $event);
+        $event = $this->canonicalizeLocalParticipants($username, $event, $calendarId);
         $participants = $event['participants'] ?? null;
         if (! is_array($participants) || $participants === []) {
             return $event;
@@ -125,7 +126,7 @@ final class CalendarSchedulingService
      * @param  array<string, mixed>  $event
      * @return array<string, mixed>
      */
-    private function canonicalizeLocalParticipants(string $username, array $event): array
+    private function canonicalizeLocalParticipants(string $username, array $event, ?int $calendarId): array
     {
         $participants = $event['participants'] ?? null;
         if (! is_array($participants) || $participants === []) {
@@ -141,7 +142,7 @@ final class CalendarSchedulingService
                 continue;
             }
             $principal = $this->addresses->principalForMailto($email);
-            if ($principal === null || ! $this->reach->mayCanonicalise($username, $this->usernameOf($principal))) {
+            if ($principal === null || ! $this->reach->mayCanonicalise($username, $this->usernameOf($principal), $calendarId)) {
                 continue;
             }
             $canonical = $this->addresses->canonicalCalendarUserAddress($principal);
@@ -156,10 +157,10 @@ final class CalendarSchedulingService
         return $event;
     }
 
-    private function schedule(string $username, ?string $newIcs, ?string $oldIcs): void
+    private function schedule(string $username, ?string $newIcs, ?string $oldIcs, ?int $calendarId): void
     {
         $uid = $this->singleEventUid($newIcs ?? $oldIcs);
-        DB::connection('wgw')->transaction(function () use ($username, $newIcs, $oldIcs, $uid): void {
+        DB::connection('wgw')->transaction(function () use ($username, $newIcs, $oldIcs, $uid, $calendarId): void {
             if ($uid !== null && $uid !== '') {
                 CalendarObject::query()->where('uid', $uid)->lockForUpdate()->get();
             }
@@ -167,7 +168,7 @@ final class CalendarSchedulingService
                 if (! $this->shouldDeliver($message, $oldIcs)) {
                     continue;
                 }
-                $this->deliver($username, $message);
+                $this->deliver($username, $message, $calendarId);
             }
         });
     }
@@ -311,11 +312,18 @@ final class CalendarSchedulingService
         return count($uids) <= 1;
     }
 
-    private function deliver(string $username, Message $message): void
+    private function deliver(string $username, Message $message, ?int $calendarId): void
     {
         $recipient = $this->addresses->principalForMailto((string) $message->recipient);
+        $recipientName = $recipient === null ? '' : $this->usernameOf($recipient);
+        $method = (string) $message->method;
         if ($recipient === null
-            || ! $this->reach->deliversLocally($username, $this->usernameOf($recipient), (string) $message->method)) {
+            || ! $this->reach->deliversLocally(
+                $username,
+                $recipientName,
+                $method,
+                $this->reach->calendarFor($recipientName, $method, (string) $message->uid, $calendarId),
+            )) {
             $this->imip->deliver($username, $message);
 
             return;

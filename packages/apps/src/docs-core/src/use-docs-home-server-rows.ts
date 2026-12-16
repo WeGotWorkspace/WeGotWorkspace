@@ -15,7 +15,10 @@ import {
   driveFileFromSearchResult,
   driveLocationLabel,
 } from "@/drive-core/src/drive-search-utils";
-import { fetchDriveSharedWithMeListing } from "@/drive-core/src/drive-shared-listing";
+import {
+  fetchDriveSharedWithMeFiles,
+  fetchDriveSharedWithMeListing,
+} from "@/drive-core/src/drive-shared-listing";
 import { fetchDriveStarredListing } from "@/drive-core/src/drive-starred-listing";
 import { fetchDriveTrashListing } from "@/drive-core/src/drive-trash-listing";
 import { isDriveUnderTrash } from "@/drive-core/src/drive-visible-items";
@@ -141,9 +144,13 @@ function viewSource(args: DocsHomeServerRowsArgs): ServerSource | null {
           )
         : null;
     case "shared":
-      return shareOperations?.listSharedWithMe
-        ? whole((signal) => fetchDriveSharedWithMeListing(shareOperations, username, { signal }))
-        : null;
+      if (!shareOperations?.listSharedWithMe) return null;
+      // Without a file tree, the files inside shared folders are listed too (Epic #2840).
+      return operations?.listDirectory
+        ? whole((signal) =>
+            fetchDriveSharedWithMeFiles(shareOperations, operations, username, { signal }),
+          )
+        : whole((signal) => fetchDriveSharedWithMeListing(shareOperations, username, { signal }));
     case "trash":
       return operations?.listDirectory && username.trim()
         ? whole((signal) => fetchDriveTrashListing(operations, username, { signal }))
@@ -175,10 +182,15 @@ export function useDocsHomeServerRows(args: DocsHomeServerRowsArgs) {
       args.operations,
       args.shareOperations,
       args.kind,
+      args.username,
     ],
   );
   const kindId = (args.kind ?? DOCS_HOME_KIND).id;
-  const sourceKey = source ? `${kindId}:${searchOnly ? "search" : "view"}:${source.key}` : null;
+  // The username is in the key: rows read before the session settled name the wrong owner
+  // ("Personal" for a file someone shared), so they are read again once it has.
+  const sourceKey = source
+    ? `${kindId}:${args.username}:${searchOnly ? "search" : "view"}:${source.key}`
+    : null;
   const sourceRef = useRef(source);
   sourceRef.current = source;
 

@@ -47,8 +47,8 @@ export const MainOnly: Story = {
 };
 
 /**
- * In the app sidebar (`AppSidebar settingsAppId`): the app's Settings is the last
- * option of the menu, after a separator.
+ * In the app sidebar (`AppSidebar settingsAppId`): the main action first, the app's
+ * Settings last, after a separator.
  */
 export const WithAppSettings: Story = {
   tags: ["vitest-ci"],
@@ -69,9 +69,11 @@ export const WithAppSettings: Story = {
     await expect(rows.map((row) => row.getAttribute("role"))).toEqual([
       "menuitem",
       "menuitem",
+      "menuitem",
       "separator",
       "menuitem",
     ]);
+    await expect(rows[0]).toHaveTextContent(args.mainLabel);
     const settings = rows[rows.length - 1] as HTMLElement;
     await expect(settings).toHaveTextContent("Settings");
     await userEvent.click(settings);
@@ -81,7 +83,7 @@ export const WithAppSettings: Story = {
   },
 };
 
-/** An app with no other create options: the chevron menu holds just Settings. */
+/** An app with no other create options: the main action, then Settings apart. */
 export const SettingsOnly: Story = {
   tags: ["vitest-ci"],
   args: { items: [] },
@@ -102,7 +104,7 @@ export const SettingsOnly: Story = {
       within(menu)
         .getAllByRole("menuitem")
         .map((row) => row.textContent),
-    ).toEqual(["Settings"]);
-    await expect(menu.querySelector('[role="separator"]')).toBeNull();
+    ).toEqual(["New event", "Settings"]);
+    await expect(menu.querySelector('[role="separator"]')).not.toBeNull();
   },
 };
