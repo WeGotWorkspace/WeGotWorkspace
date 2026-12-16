@@ -1,7 +1,7 @@
 // Shared device profile (#2642): nothing of an account stays on the device. Offline work lives in
 // memory only, a second tab sees it at sign-out, and signing out clears it after one confirmation.
 import { expect, test } from "./helpers/live-test";
-import type { Browser, BrowserContext, Page } from "@playwright/test";
+import type { Browser, BrowserContext, Page } from "./helpers/live-test";
 import {
   E2E_PASSWORD,
   E2E_USERNAME,
