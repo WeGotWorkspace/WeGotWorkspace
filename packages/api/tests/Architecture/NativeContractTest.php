@@ -16,7 +16,7 @@ use Tests\Support\OpenApiContract;
 use Tests\TestCase;
 
 /**
- * Every call the native Files client makes. A failure here means a change breaks an app
+ * Every call the native client WeGotDrive makes. A failure here means a change breaks an app
  * people already installed: keep the call, or raise {@see NativeContract::VERSION} and keep
  * the old one working for a version.
  */

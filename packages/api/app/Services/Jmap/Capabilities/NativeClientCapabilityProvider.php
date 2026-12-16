@@ -9,7 +9,7 @@ use App\Support\NativeContract;
 use App\Support\WgwSettings;
 
 /**
- * https://wegotworkspace.org/jmap/native-client: the contract version the native Files client checks on every Session. Methodless; gated with the filenode domain, the only one that client uses.
+ * https://wegotworkspace.org/jmap/native-client: the contract version the native client WeGotDrive checks on every Session. Methodless; gated with the filenode domain, the only one that client uses.
  */
 final class NativeClientCapabilityProvider implements JmapMethodlessCapabilityProviderInterface
 {

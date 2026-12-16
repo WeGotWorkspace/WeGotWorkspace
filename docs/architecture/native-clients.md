@@ -1,6 +1,6 @@
 # Native clients
 
-How an app outside the browser (the Files client for macOS, repository `files-client`) finds a workspace, signs in and stays in step with the server. What it does with files is in [JMAP blob assembly](../../packages/api/docs/files/jmap-blob-assembly.md) and [JMAP FileNode](../../packages/api/docs/files/jmap-filenode-design.md); how often it may ask is in [Native clients](../realtime-capacity.md#native-clients) of the capacity doc.
+How an app outside the browser (WeGotDrive for macOS, repository `files-client`) finds a workspace, signs in and stays in step with the server. What it does with files is in [JMAP blob assembly](../../packages/api/docs/files/jmap-blob-assembly.md) and [JMAP FileNode](../../packages/api/docs/files/jmap-filenode-design.md); how often it may ask is in [Native clients](../realtime-capacity.md#native-clients) of the capacity doc.
 
 ## Discovery and the contract
 

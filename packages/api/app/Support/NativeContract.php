@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Support;
 
 /**
- * The agreement with the native Files client (repository files-client). The app in the field
+ * The agreement with the native client WeGotDrive (repository files-client). The app in the field
  * updates later than a server, so a change that breaks a call it makes raises VERSION, and
  * the server keeps answering OLDEST_VERSION clients. The calls are listed in
  * tests/Architecture/NativeContractTest.php.

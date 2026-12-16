@@ -1,8 +1,8 @@
 Source: ad-hoc
 
-# Server support for a native Files client
+# Server support for the native client WeGotDrive
 
-Six server changes a native Drive client (macOS first, iOS later) needs. The client and its full design live in the `files-client` repository, spec `000-native-files-client`; its chunk ids are reused here so both plans read the same. No GitHub issue exists yet.
+Six server changes WeGotDrive, the native Drive client (macOS first, iOS later), needs. The client and its full design live in the `files-client` repository, spec `000-native-files-client`; its chunk ids are reused here so both plans read the same. No GitHub issue exists yet.
 
 ## Goal
 
