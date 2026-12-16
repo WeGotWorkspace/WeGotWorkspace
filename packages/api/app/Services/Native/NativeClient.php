@@ -12,12 +12,12 @@ use App\Support\ApiUrlBuilder;
  */
 final class NativeClient
 {
-    public const ID = 'wgw-files';
+    public const ID = 'wegotdrive';
 
     /** The app as a person knows it. The login screen shows the same name (`login-labels.ts`). */
     public const NAME = 'WeGotDrive';
 
-    public const REDIRECT_URI = 'org.wegotworkspace.files:/oauth/callback';
+    public const REDIRECT_URI = 'org.wegotworkspace.wegotdrive:/oauth/callback';
 
     public const AUTHORIZE_PATH = '/oauth/native/authorize';
 

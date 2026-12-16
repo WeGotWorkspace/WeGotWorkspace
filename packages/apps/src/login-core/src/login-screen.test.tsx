@@ -170,7 +170,7 @@ describe("LoginScreen", () => {
   });
 
   it("goes on to the device page the server returns for a native app", async () => {
-    const serverTarget = "/oauth/native/authorize?client_id=wgw-files&state=s1";
+    const serverTarget = "/oauth/native/authorize?client_id=wegotdrive&state=s1";
     window.history.replaceState({}, "", "/login?return=%2Foauth%2Fnative%2Fauthorize");
     const assign = vi.fn();
     vi.stubGlobal("location", { ...window.location, assign });

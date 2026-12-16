@@ -59,7 +59,7 @@ final class NativeSignInTest extends WgwDatabaseTestCase
 
         $page = $this->get($target)->assertOk()->assertSee('Bob’s MacBook')->assertSee('bob');
         $this->assertStringContainsString('form-action', (string) $page->headers->get('Content-Security-Policy'));
-        $this->assertStringContainsString('org.wegotworkspace.files:', (string) $page->headers->get('Content-Security-Policy'));
+        $this->assertStringContainsString('org.wegotworkspace.wegotdrive:', (string) $page->headers->get('Content-Security-Policy'));
         $this->assertStringContainsString('no-store', (string) $page->headers->get('Cache-Control'));
 
         $answer = $this->answer($this->decide($page, 'allow'));
@@ -132,7 +132,7 @@ final class NativeSignInTest extends WgwDatabaseTestCase
         $this->assertStringEndsWith('/oauth/native/authorize', $signIn['authorizationEndpoint']);
         $this->assertStringEndsWith('/api/v1/native/tokens', $signIn['tokenEndpoint']);
         $this->assertStringEndsWith('/api/v1/native/tokens/revocations', $signIn['revocationEndpoint']);
-        $this->assertSame(['wgw-files', 'org.wegotworkspace.files:/oauth/callback', 'S256'], [$signIn['clientId'], $signIn['redirectUri'], $signIn['codeChallengeMethod']]);
+        $this->assertSame(['wegotdrive', 'org.wegotworkspace.wegotdrive:/oauth/callback', 'S256'], [$signIn['clientId'], $signIn['redirectUri'], $signIn['codeChallengeMethod']]);
     }
 
     public function test_deny_sends_no_code(): void

@@ -72,8 +72,8 @@ final class NativeContractTest extends TestCase
 
     public function test_the_sign_in_of_the_client_keeps_its_names(): void
     {
-        $this->assertSame('wgw-files', NativeClient::ID);
-        $this->assertSame('org.wegotworkspace.files:/oauth/callback', NativeClient::REDIRECT_URI);
+        $this->assertSame('wegotdrive', NativeClient::ID);
+        $this->assertSame('org.wegotworkspace.wegotdrive:/oauth/callback', NativeClient::REDIRECT_URI);
         $this->assertSame('/oauth/native/authorize', NativeClient::AUTHORIZE_PATH);
     }
 

@@ -1117,7 +1117,7 @@ final class AccountOwnershipTest extends WgwDatabaseTestCase implements Ownershi
     private function seedDevice(string $owner): string
     {
         $id = (string) Str::ulid();
-        app(NativeDeviceSessions::class)->register($id, $owner, 'wgw-files', 'Mac of '.$owner);
+        app(NativeDeviceSessions::class)->register($id, $owner, 'wegotdrive', 'Mac of '.$owner);
         app(RefreshTokenRepository::class)->issue($owner, 'user', $id);
 
         return $id;
