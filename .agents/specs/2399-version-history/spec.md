@@ -192,7 +192,7 @@ Rules:
 
 **Implementations**
 - The client diff is `packages/apps/src/lib/versions/line-diff.ts`, a port of the PHP `LineDiff` with the same cap and budget.
-- jsdiff is used **only for display** in the panel, never for scripts.
+- Display diffs in the panel use the restore's Myers diff (`lib/versions/restore-myers.ts`), never the script diff.
 
 **Conformance**
 - A shared set of vectors, `packages/api/tests/Fixtures/versions/line-diff-vectors.json` (base, target, script, sha256), is run by PHPUnit and by Vitest.
@@ -283,7 +283,7 @@ All routes are REST under the `files/*` group, with the same auth as `files/coll
   2. The save is recorded as its own version, with `merge_parent_version_id`, and sealed at once.
   3. If the save is byte-identical to the head that was just sealed (another online peer already saved the merged state), the merge link goes on that head. The link is never dropped.
 
-**Diffs** for display are computed in the browser from two contents, with jsdiff (BSD-3-Clause). There is no diff endpoint.
+**Diffs** for display are computed in the browser from two contents, with the restore's Myers diff (`lib/versions/restore-myers.ts`). There is no diff endpoint and no diff dependency.
 
 **Traffic budget:** list and content run only while the panel is open, and the checkpoint upload once per sync. Nothing polls.
 
@@ -344,24 +344,51 @@ All routes are REST under the `files/*` group, with the same auth as `files/coll
 
 ### UI behaviour (look and layout: UI slice, reviewed with the product lead)
 
-- **One shared panel** in `src/lib`. Drive, Docs and Sheets each declare an entry point. It uses the shared `SidebarPanel` (`packages/apps/src/sidebar-panel/src/sidebar-panel.tsx:59`).
-- **The list:**
-  - grouped by editing session (consecutive versions less than 30 min apart), showing who ("Edited by" or "Saved by") and when;
-  - expanding a group shows its versions;
-  - a filter for named versions only;
-  - labels: "Restored from …", "Before overwrite", "Made offline";
-  - a gap note where `gapAfter` is set.
-- **Selecting a version:**
-  - shows its content read-only;
-  - can show a diff against now or against the previous version: text as an inline line and word diff (jsdiff), Sheets as changed cells.
-- **Actions:**
-  - "Restore this version": in an open editor no confirm, and the toast offers Undo; otherwise a confirm.
-  - "Name this version" and "Save version".
-  - "Copy text".
-- **Notices:**
-  - Active peers see a quiet toast: "<name> restored the version of <date>".
-  - A peer who receives new `collab-restores` entries after being offline sees one notice that lists them ("Restored to the version of <date> by <name> while you were offline", or "Restored twice while you were offline"), with a link to history.
-- **Offline:** as above.
+The designer's screens are mockups. The build reuses existing components and patterns; where a mockup differs from an existing component in spacing, colour or detail, the existing component wins.
+
+**Entry points**
+- Docs and Sheets editor: a clock icon button, last in the header actions (after the edit mode and the ⋮ Share menu), tooltip "Version history". It shows a pressed state while the panel is open.
+- Not yet in the All Docs, Sheets home or Drive lists: an entry from a list is still open (product lead, 2026-12-15). The server API serves any text file already.
+- Only people who can edit the file see the entry. Viewers and guests do not.
+
+**Panel** (one component in `src/version-history/`, on `SidebarPanel`)
+- Header: "Version history" and close.
+- Filter: a segmented control "All | Named only". Default "All"; the last choice is remembered per device.
+- List, newest first:
+  - "Current" (the open head), with a "Name version" action.
+  - "On this device" with "N versions not sent yet", only when this device holds local checkpoints.
+  - Groups per local day and part of the day, under the suite's sticky list heading: "Yesterday · Late afternoon". Parts: Late night (0–6), Early morning (6–9), Morning (9–12), Early afternoon (12–15), Late afternoon (15–18), Evening (18–21), Late evening (21–24). Rows are times and authors, plus "Unknown" when a version has no author.
+  - Named versions sit in time order with a tag icon and medium weight. No amber: amber means comments and focus.
+  - Labels as plain muted text on the row: "Restored from <date>", "Made offline", "Before overwrite".
+  - Gap note as plain muted text between groups: "Some changes between <time> and <time> were not recorded".
+  - "Load older" at the bottom.
+- Row menu of a named version: Rename, Remove name, Copy text.
+- Selected row: the shared selection style.
+
+**Viewing a version (editor)**
+- Clicking a row replaces the document with that version, read-only. Clicking "Current" or closing the panel returns to the live document.
+- One shared bar (the suite `FormatBar`) takes the format bar's place and height in Docs and Sheets alike (the page does not move): "Compare with" and a segmented "Now | Previous" (default Now; disabled on the oldest version); a menu with "Copy text" and "Name version"; and "Restore".
+- Body per file type:
+  - Docs: the read-only Markdown body from `text-editor-core`, with the word diff inline.
+  - Sheets: the live sheet's own frame, read-only (chrome, formula bar, grid, footer), with changed cells and rows marked, a summary such as "3 cells changed · 1 row removed" in the footer, and a marker on sheets that changed.
+  - Other text files: plain text with line numbers and a line diff.
+- Diff colours: red with strikethrough for the older side, green for the newer side. With "Now" red is this version and green is now; with "Previous" red is the version before and green is this version.
+- Below 1160 px (phones included) the panel is the suite drawer, like Calendar invitations. Opening a version steps the drawer aside: the version fills the editor area with a back arrow to the list, "Restore this version" at the bottom, and Copy text and Name version in the menu.
+
+**Restore**
+- Restore asks first in the suite's confirm dialog ("Restore <date> as current?", "You can go back to the previous version in history.", Cancel and Restore); then a toast "Restored" with Undo. Undo steps back the restore only: after another edit it does nothing and says "You edited after the restore, so Undo is off. The version before it is in history." The same text as now gives "This is already the current version".
+
+**Offline**
+- The existing connectivity indicator shows offline; the panel adds no label of its own.
+- Versions whose content is on the device show and open as usual. Others are dimmed with "Available when online" and cannot be opened.
+- Restore works offline for collab-editable files (toast "Saved as soon as you're back online"); for other text files Restore is disabled with "Restoring .<ext> files needs a connection".
+- "Name version" works offline (it becomes a named checkpoint). Rename and Remove name need a connection.
+
+**Notices** (the existing toasts, one at a time)
+- Someone else restores while the file is open: "<name> restored the version of <date>", with View.
+- Restores while this device was offline, once on reconnect: "While you were offline, <name> restored <date>", or "While you were offline, the file was restored <n> times", with View.
+
+**Not in v1:** a storage meter, history of deleted files, comments or suggestions in old versions, a keystroke timeline, deleting versions.
 
 ## Technical constraints
 
@@ -408,7 +435,7 @@ Every content write path must record. Each one ends in `FileNodeIndexService::re
 
 **Licences**
 - The PHP side is our own code.
-- The client adds `diff` (jsdiff, BSD-3-Clause) for display only. It goes into `THIRD_PARTY_NOTICES.md` and must pass `pnpm run check:licenses`.
+- The client adds no diff library: display diffs use our own Myers diff.
 
 **Backups**
 - The `wgw_data` disk must be in the admin backup ZIP. To verify in chunk A1.

@@ -1,3 +1,4 @@
+import { useMeetChatDirectoryRefresh } from "@/meet-core/src/use-meet-chat-directory-refresh";
 import { useEffect, useRef, useState } from "react";
 import {
   chatMessageFromWire,
@@ -63,6 +64,10 @@ export function useMeetChatLiveInbound({
 }: UseMeetChatLiveInboundArgs): void {
   const [adapter, setAdapter] = useState<JmapChatAdapter | null>(null);
   const latestPatch = useRef(patchFromCache);
+  // A destroyed channel (a Project DM closes this way) changes who may be messaged.
+  const onDestroyed = useMeetChatDirectoryRefresh({ username, enabled, patchFromCache });
+  const latestDestroyed = useRef(onDestroyed);
+  latestDestroyed.current = onDestroyed;
   useEffect(() => {
     latestPatch.current = patchFromCache;
   }, [patchFromCache]);
@@ -99,7 +104,11 @@ export function useMeetChatLiveInbound({
           })(),
         ),
       onRemoteChannelDestroyed: (channelId) =>
-        ingested(ingestRemoteChatChannelDestroyed(username, channelId)),
+        ingested(
+          ingestRemoteChatChannelDestroyed(username, channelId).then(() =>
+            latestDestroyed.current().catch(() => undefined),
+          ),
+        ),
       onRefetchAll: ({ channels, messages }) =>
         ingested(
           reconcileMeetChatSnapshot(

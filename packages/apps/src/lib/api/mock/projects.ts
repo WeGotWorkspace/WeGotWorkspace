@@ -31,6 +31,7 @@ function mockProject(team: ProjectTeam, name: string, index: number, isDefault =
     archived: false,
     archivedAt: null,
     mayManage: team.isTeamAdmin,
+    hasCollaborators: false,
     resources: {
       calendarId: `cal-${id}`,
       taskListId: `tasks-${id}`,

@@ -76,7 +76,7 @@ A person outside the organization, invited by email to a Drive file or folder (D
 
 Decided with the product lead on 2026-12-13.
 
-- The bell of an external user holds only replies and mentions on files they can still read: `docs.thread_activity`, `docs.mentioned` and `sheets.mentioned`. `NotifyListener` skips every other action for them (`path: packages/api/app/Services/Notify/ExternalNotifications.php`). They already get an email when something is shared with them, so there is no `docs.shared` row.
+- The bell of an external user holds only replies and mentions on files they can still read: `docs.thread_activity`, `docs.mentioned` and `sheets.mentioned`, plus `chat.mentioned` for a Project collaborator mentioned in their Project channel (#2841; a mention reaches only the channel's roster). `NotifyListener` skips every other action for them (`path: packages/api/app/Services/Notify/ExternalNotifications.php`). They already get an email when something is shared with them, so there is no `docs.shared` row.
 - Push works as for colleagues: the app asks for permission on its own, and the rows above are pushed.
 - A row never shows an external user a storage path, because it names the owner, a Team and the folders above what was shared. The bell and the push payload leave `data.path` out, `groupSlug` and `projectId` are null, and a `?file=<path>` link becomes the app's home. The stored row keeps the path so that access checks can find it.
 - Thread replies reach earlier commenters only while they can read the file. This applies to colleagues and external users alike (`path: packages/api/app/Services/Docs/DocsThreadEventEmitter.php`).

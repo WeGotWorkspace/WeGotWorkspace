@@ -9,7 +9,12 @@ import {
   rememberOfflineUsername,
   resolveOfflineUsername,
 } from "@/lib/offline/core/offline-account";
-import { offlineDbForAccount, resetOfflineDatabaseCache } from "@/lib/offline/core/offline-db";
+import {
+  offlineDbForAccount,
+  resetMemoryOfflineDatabasesForTests,
+  resetOfflineDatabaseCache,
+} from "@/lib/offline/core/offline-db";
+import { setStorageMode } from "@/lib/offline/core/storage-policy";
 import {
   countDiscardedQueuedUploads,
   countDiscardedUnsyncedChanges,
@@ -185,6 +190,8 @@ describe("user-initiated logout", () => {
     installSession(Date.now() + 3_600_000, Date.now() + 86_400_000);
     window.localStorage.setItem("wgw.offline.deviceContentSettings", '{"contentSyncEnabled":true}');
     window.localStorage.setItem("wgw.ui.theme", "dark");
+    const policy = '{"version":1,"profile":"own","modes":{"notes":"lean"},"budgets":{}}';
+    window.localStorage.setItem("wgw.device.storagePolicy", policy);
     await seedOfflineAccount("Alice", "calendars");
     rememberOfflineUsername("notes", "Alice");
     const unrelated = new Dexie("not-wgw-cache");
@@ -198,8 +205,12 @@ describe("user-initiated logout", () => {
 
     expect(window.localStorage.getItem("wgw.offline.calendars.username")).toBeNull();
     expect(window.localStorage.getItem("wgw.offline.notes.username")).toBeNull();
-    expect(window.localStorage.getItem("wgw.offline.deviceContentSettings")).toBeNull();
+    // The previous release still reads this key, so the wipe leaves it for one release.
+    expect(window.localStorage.getItem("wgw.offline.deviceContentSettings")).toBe(
+      '{"contentSyncEnabled":true}',
+    );
     expect(window.localStorage.getItem("wgw.ui.theme")).toBe("dark");
+    expect(window.localStorage.getItem("wgw.device.storagePolicy")).toBe(policy);
     expect(window.localStorage.getItem(LOGGED_OUT_KEY)).toBe("1");
     expect(window.localStorage.getItem(ACCESS_TOKEN_KEY)).toBeNull();
     const names = await indexedDbNames();
@@ -466,6 +477,32 @@ describe("user-initiated logout", () => {
 
     await expect(countDiscardedQueuedUploads()).resolves.toBe(2);
     await expect(countDiscardedUnsyncedChanges()).resolves.toBe(0);
+  });
+
+  it("counts Drive uploads held only in memory when Drive is off, once", async () => {
+    setStorageMode("drive", "off");
+    try {
+      const db = offlineDbForAccount("alice", "drive");
+      await db.open();
+      await driveUploadItemsTable(db).put({
+        id: "m1",
+        name: "a.txt",
+        status: "queued",
+        batchId: "b1",
+        targetFolder: { kind: "server", id: "fn-1" },
+        size: 10,
+        mimeType: "text/plain",
+        bytesDone: 0,
+        createdAt: 1,
+        localCopy: true,
+        transientFailures: 0,
+      } as never);
+
+      await expect(countDiscardedQueuedUploads()).resolves.toBe(1);
+      await expect(countDiscardedUnsyncedChanges()).resolves.toBe(0);
+    } finally {
+      resetMemoryOfflineDatabasesForTests();
+    }
   });
 
   it("counts an unsaved document body when the outbox is empty", async () => {

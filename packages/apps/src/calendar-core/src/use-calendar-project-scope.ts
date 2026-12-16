@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { isExternalAccount } from "@/lib/api/wgw/external-account";
 import type { CalendarInfo } from "@/lib/models/calendar-types";
 import { collectionsInProject } from "@/lib/projects/project-match";
 import { useSelectedProjectIds } from "@/lib/projects/use-project-filter";
@@ -18,5 +19,8 @@ export function useCalendarProjectScope(
     () => new Set(shown.filter((c) => !hiddenCalendarIds.has(c.id)).map((c) => c.id)),
     [shown, hiddenCalendarIds],
   );
-  return { projectIds, shown, visibleCalendarIds };
+  // Calendars are made and subscribed to in no Project, and never by someone from outside,
+  // who has the Project's calendar only.
+  const ownsCalendars = projectIds === null && !isExternalAccount();
+  return { projectIds, shown, visibleCalendarIds, ownsCalendars };
 }

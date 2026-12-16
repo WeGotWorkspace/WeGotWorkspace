@@ -6,6 +6,8 @@ import {
   listChatChannelsMissingHistory,
 } from "@/lib/offline/meet-chat/meet-chat-inbound-sync";
 
+const noOpened = (): null => null;
+
 /**
  * Pulls the history of channels this device has none of yet: a first pull
  * that failed (a 503, a dropped connection) is tried again with a backoff, and
@@ -16,6 +18,8 @@ import {
 export function useMeetChatHistoryCatchUp(
   username: string | null,
   patchFromCache: () => Promise<void>,
+  /** The channel on screen: its history goes first, in the foreground (#2827). */
+  opened: () => string | null = noOpened,
 ): { start: () => void; nudge: () => void } {
   const current = useRef<{ retry: RetryUntilDone; abort: AbortController } | null>(null);
 
@@ -32,7 +36,11 @@ export function useMeetChatHistoryCatchUp(
     const retry = retryUntilDone({
       run: async () => {
         try {
-          const { changed } = await catchUpMissingChatHistory(username);
+          // Each channel shows as soon as its history is in, not after the whole walk.
+          const { changed } = await catchUpMissingChatHistory(username, {
+            opened,
+            onChannel: patchFromCache,
+          });
           if (changed) notifyMeetChatCacheChanged(username);
         } finally {
           await patchFromCache();
@@ -42,7 +50,7 @@ export function useMeetChatHistoryCatchUp(
       signal: abort.signal,
     });
     current.current = { retry, abort };
-  }, [patchFromCache, stop, username]);
+  }, [opened, patchFromCache, stop, username]);
 
   const nudge = useCallback(() => {
     current.current?.retry.nudge();

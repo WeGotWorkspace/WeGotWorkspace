@@ -6,14 +6,17 @@ import type {
   FileVersion,
   FileVersionCheckpointUploadRequest,
   FileVersionCheckpointUploadResponse,
+  FileVersionDataResponse,
   FileVersionList,
   FileVersionListResponse,
+  FileVersionRestoreResponse,
+  FileVersionRestoreResult,
   VersionErrorCode,
 } from "@/lib/versions/types";
 
 /**
- * Version history routes (Epic #2399, spec § API) that the offline chunk and
- * the history data hook use: list, content, and the checkpoint upload.
+ * Version history routes (Epic #2399, spec § API): list, content, the
+ * checkpoint upload, and the history panel's name, rename and server restore.
  */
 
 /** A failed version route, with the server's `code` (`VersionErrorCode`). */
@@ -109,6 +112,54 @@ export async function uploadFileVersionCheckpointBlob(text: string): Promise<str
     { mediaType: "text/plain" },
   );
   return blobId;
+}
+
+const JSON_HEADERS = { "Content-Type": "application/json", Accept: "application/json" };
+
+async function readVersion(res: Response, what: string): Promise<FileVersion> {
+  if (!res.ok) throw await failure(res, what);
+  const body = (await wgwReadJson(res)) as Partial<FileVersionDataResponse>;
+  if (!body.data?.versionId) throw new UnexpectedApiResponseError(`${what} returned no version`);
+  return body.data;
+}
+
+/** `POST files/versions`: seals the head under this name ("Name version" on Current). */
+export async function createNamedFileVersion(nodeId: string, name: string): Promise<FileVersion> {
+  const res = await wgwFetch("/files/versions", {
+    method: "POST",
+    headers: JSON_HEADERS,
+    body: JSON.stringify({ nodeId, name }),
+  });
+  return readVersion(res, "POST /files/versions");
+}
+
+/** `PATCH files/versions/{id}`: renames a version, or clears its name with null. */
+export async function renameFileVersion(
+  versionId: string,
+  name: string | null,
+): Promise<FileVersion> {
+  const res = await wgwFetch(`/files/versions/${encodeURIComponent(versionId)}`, {
+    method: "PATCH",
+    headers: JSON_HEADERS,
+    body: JSON.stringify({ name }),
+  });
+  return readVersion(res, "PATCH /files/versions/{id}");
+}
+
+/** `POST files/versions/{id}/restore`: the server restore, used when no editor is open. */
+export async function restoreFileVersionOnServer(
+  versionId: string,
+): Promise<FileVersionRestoreResult> {
+  const res = await wgwFetch(`/files/versions/${encodeURIComponent(versionId)}/restore`, {
+    method: "POST",
+    headers: JSON_HEADERS,
+  });
+  if (!res.ok) throw await failure(res, "POST /files/versions/{id}/restore");
+  const body = (await wgwReadJson(res)) as Partial<FileVersionRestoreResponse>;
+  if (!body.data?.restored) {
+    throw new UnexpectedApiResponseError("POST /files/versions/{id}/restore returned no version");
+  }
+  return body.data;
 }
 
 export type { FileVersion };

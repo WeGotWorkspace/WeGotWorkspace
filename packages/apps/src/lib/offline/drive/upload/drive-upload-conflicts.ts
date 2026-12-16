@@ -69,7 +69,7 @@ export async function describeDriveUploadBatchConflicts(
   sessionVersionCheck: boolean | null,
   options: { parentPathOf?: (parentPath: string) => string } = {},
 ): Promise<DriveUploadBatchConflicts> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "drive");
   const items = await driveUploadItemsTable(db)
     .where("batchId")
     .equals(batchId)

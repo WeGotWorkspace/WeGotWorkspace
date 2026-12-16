@@ -55,7 +55,7 @@ type FolderPlan = {
 };
 
 function accountDb(username: string) {
-  return offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  return offlineDbForAccount(offlineAccountKeyFromUsername(username), "drive");
 }
 
 async function topLevelFolders(username: string, batchId: string) {

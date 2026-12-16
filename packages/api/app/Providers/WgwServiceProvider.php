@@ -44,6 +44,7 @@ use App\Services\Jmap\Push\Sources\RtcRoomsPushSource;
 use App\Services\Jmap\Push\Sources\TasksPushSource;
 use App\Services\Jmap\Push\Sources\TeamAvailabilityPushSource;
 use App\Services\Jmap\Push\Sources\ThreadEntriesPushSource;
+use App\Services\Projects\ProjectCollaboratorGrants;
 use App\Services\Projects\ProjectFolderRegistry;
 use App\Services\Projects\ProjectMarkers;
 use App\Services\Projects\ProjectRegistry;
@@ -142,6 +143,8 @@ final class WgwServiceProvider extends ServiceProvider
         $this->app->scoped(ProjectFolderRegistry::class);
         // Which Project owns a collection (#817 B1): read once per request by the collection guards.
         $this->app->scoped(ProjectRegistry::class);
+        // What a collaborator grant opens (#2841): read once per request by the access checks.
+        $this->app->scoped(ProjectCollaboratorGrants::class);
         $this->app->scoped(TeamRoles::class, static fn ($app): TeamRoles => new TeamRoles(
             $app->make(TeamColleagues::class),
             static fn (): AdminRoleResolver => $app->make(AdminRoleResolver::class),
@@ -162,6 +165,9 @@ final class WgwServiceProvider extends ServiceProvider
             }
             if ($app->resolved(ProjectRegistry::class)) {
                 $app->make(ProjectRegistry::class)->forget();
+            }
+            if ($app->resolved(ProjectCollaboratorGrants::class)) {
+                $app->make(ProjectCollaboratorGrants::class)->forget();
             }
             $app->forgetInstance(WgwSettings::class);
         });
