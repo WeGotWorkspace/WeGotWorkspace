@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import "fake-indexeddb/auto";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { JmapChatAdapter } from "@/lib/jmap-client";
