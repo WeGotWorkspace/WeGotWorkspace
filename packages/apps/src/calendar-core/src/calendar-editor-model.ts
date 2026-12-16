@@ -139,13 +139,9 @@ function defaultRecurrenceEndsFields(
 type TeamCalendarProbe = Pick<CalendarInfo, "id" | "scope" | "groupSlug">;
 
 /** Whether `calendarId` is a loaded Team calendar (a new event there starts Free). */
-function teamCalendarLookup(
-  calendars: readonly TeamCalendarProbe[],
-): (calendarId: string) => boolean {
-  return (calendarId) => {
-    const calendar = calendars.find((entry) => entry.id === calendarId);
-    return calendar ? isGroupCalendar(calendar) : false;
-  };
+function isTeamCalendar(calendars: readonly TeamCalendarProbe[], calendarId: string): boolean {
+  const calendar = calendars.find((entry) => entry.id === calendarId);
+  return calendar ? isGroupCalendar(calendar) : false;
 }
 
 export function emptyCalendarEventForm(
@@ -168,7 +164,7 @@ export function emptyCalendarEventForm(
     timeZone: defaultTimedEventTimeZone(timeZone),
     location: "",
     description: "",
-    freeBusyStatus: newEventFreeBusyStatus(false, teamCalendarLookup(calendars)(calendarId)),
+    freeBusyStatus: newEventFreeBusyStatus(false, isTeamCalendar(calendars, calendarId)),
     freeBusyStatusFollowsDefault: true,
     alerts: [],
     recurrencePreset: "none",
@@ -235,7 +231,7 @@ export function createIntentToForm(
     timeZone: allDay ? null : defaultTimedEventTimeZone(timeZone),
     location: "",
     description: "",
-    freeBusyStatus: newEventFreeBusyStatus(allDay, teamCalendarLookup(calendars)(calendarId)),
+    freeBusyStatus: newEventFreeBusyStatus(allDay, isTeamCalendar(calendars, calendarId)),
     freeBusyStatusFollowsDefault: true,
     alerts: [],
     recurrencePreset: "none",
@@ -545,7 +541,7 @@ function followFreeBusyDefault(
   }
   if (!form.freeBusyStatusFollowsDefault) return next;
   if (next.allDay === form.allDay && next.calendarId === form.calendarId) return next;
-  const teamCalendar = teamCalendarLookup(calendars)(next.calendarId);
+  const teamCalendar = isTeamCalendar(calendars, next.calendarId);
   return { ...next, freeBusyStatus: newEventFreeBusyStatus(next.allDay, teamCalendar) };
 }
 

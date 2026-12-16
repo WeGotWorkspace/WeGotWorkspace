@@ -10,6 +10,7 @@ use App\Models\Principal;
 use App\Services\Calendars\Availability\AvailabilityCalculator;
 use App\Services\Calendars\Availability\AvailabilitySettings;
 use App\Services\Calendars\CalendarCollectionUris;
+use App\Services\Calendars\CalendarInviteShowAs;
 use App\Services\Calendars\UserCalendarCollectionsProvisioner;
 use App\Services\Jmap\JmapCapabilities;
 use Illuminate\Support\Facades\Cache;
@@ -166,6 +167,41 @@ final class CalendarInviteShowAsTest extends WgwDatabaseTestCase
         $this->assertStringContainsString('TRANSP:OPAQUE', $stored);
         $this->assertStringNotContainsString('TRANSP:TRANSPARENT', $stored);
         $this->assertSame('free', $this->showAs('bob', $eventId));
+    }
+
+    public function test_accepting_an_invite_without_transp_is_left_alone(): void
+    {
+        $before = $this->inviteIcs('NEEDS-ACTION', null);
+        $after = $this->inviteIcs('ACCEPTED', null);
+
+        $this->assertNull(app(CalendarInviteShowAs::class)->stampAccepted('carol', $before, $after));
+    }
+
+    public function test_a_put_that_creates_an_accepted_invite_copy_is_set_busy(): void
+    {
+        $status = $this->sabrePut('carol', '/calendars/carol/default/new-accepted.ics', $this->inviteIcs('ACCEPTED', 'TRANSPARENT'));
+
+        $this->assertContains($status, [201, 204]);
+        $stored = (string) CalendarObject::query()->where('uri', 'new-accepted.ics')->firstOrFail()->calendardata;
+        $this->assertStringContainsString('TRANSP:OPAQUE', $stored);
+        $this->assertStringNotContainsString('TRANSP:TRANSPARENT', $stored);
+    }
+
+    private function inviteIcs(string $partstat, ?string $transp): string
+    {
+        $lines = [
+            'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//test//EN', 'BEGIN:VEVENT',
+            'UID:invite-copy-1@example.test', 'DTSTAMP:20300101T000000Z',
+            'DTSTART:20300115T100000Z', 'DTEND:20300115T103000Z', 'SUMMARY:Office closed',
+            'ORGANIZER;CN=Bob:mailto:bob@example.test',
+            'ATTENDEE;CN=Carol;PARTSTAT='.$partstat.':mailto:carol@example.test',
+        ];
+        if ($transp !== null) {
+            $lines[] = 'TRANSP:'.$transp;
+        }
+        array_push($lines, 'END:VEVENT', 'END:VCALENDAR');
+
+        return implode("\r\n", $lines)."\r\n";
     }
 
     private function bobInvitesCarol(string $calendarId): string

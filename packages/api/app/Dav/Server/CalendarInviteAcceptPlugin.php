@@ -7,6 +7,7 @@ namespace App\Dav\Server;
 use App\Models\CalendarInstance;
 use App\Services\Calendars\CalendarInviteShowAs;
 use Sabre\CalDAV\ICalendarObject;
+use Sabre\DAV\ICollection;
 use Sabre\DAV\INode;
 use Sabre\DAV\Server;
 use Sabre\DAV\ServerPlugin;
@@ -34,6 +35,7 @@ final class CalendarInviteAcceptPlugin extends ServerPlugin
     {
         $this->server = $server;
         $server->on('beforeWriteContent', [$this, 'beforeWriteContent'], self::PRIORITY);
+        $server->on('beforeCreateFile', [$this, 'beforeCreateFile'], self::PRIORITY);
     }
 
     public function getPluginName(): string
@@ -49,6 +51,28 @@ final class CalendarInviteAcceptPlugin extends ServerPlugin
         if (! $node instanceof ICalendarObject) {
             return;
         }
+        $stored = $node->get();
+        $this->stamp($path, is_resource($stored) ? (string) stream_get_contents($stored) : (string) $stored, $data, $modified);
+    }
+
+    /**
+     * A PUT that creates the object: there is no stored copy, so an accepted
+     * PARTSTAT counts as turned ACCEPTED.
+     *
+     * @param  string|resource|null  $data
+     */
+    public function beforeCreateFile(string $path, mixed &$data, ICollection $parent, bool &$modified): bool
+    {
+        $this->stamp($path, null, $data, $modified);
+
+        return true;
+    }
+
+    /**
+     * @param  string|resource|null  $data
+     */
+    private function stamp(string $path, ?string $stored, mixed &$data, bool &$modified): void
+    {
         $username = DavCurrentUsername::of($this->server);
         if ($username === null || ! $this->isOwnPersonalCalendarPath($username, $path)) {
             return;
@@ -56,9 +80,6 @@ final class CalendarInviteAcceptPlugin extends ServerPlugin
         if (is_resource($data)) {
             $data = (string) stream_get_contents($data);
         }
-        $stored = $node->get();
-        $stored = is_resource($stored) ? (string) stream_get_contents($stored) : (string) $stored;
-
         $stamped = $this->showAs->stampAccepted($username, $stored, (string) $data);
         if ($stamped !== null) {
             $data = $stamped;

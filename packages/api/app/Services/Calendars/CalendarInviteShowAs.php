@@ -68,7 +68,7 @@ final class CalendarInviteShowAs
 
         $changed = false;
         foreach ($new->select('VEVENT') as $event) {
-            if (! $event instanceof Component || $this->organizedBy($event, $own)
+            if (! $event instanceof Component || $this->isNotInviteCopy($event, $own)
                 || $this->ownPartstat($event, $own) !== 'ACCEPTED') {
                 continue;
             }
@@ -77,7 +77,8 @@ final class CalendarInviteShowAs
                 continue;
             }
             $transp = $event->select('TRANSP')[0] ?? null;
-            if ($transp instanceof Property && strtoupper(trim((string) $transp->getValue())) === 'OPAQUE') {
+            // No TRANSP is already Busy (RFC 5545 default OPAQUE): nothing to stamp.
+            if (! $transp instanceof Property || strtoupper(trim((string) $transp->getValue())) === 'OPAQUE') {
                 continue;
             }
             $event->remove('TRANSP');
@@ -154,11 +155,12 @@ final class CalendarInviteShowAs
     /**
      * @param  list<string>  $own
      */
-    private function organizedBy(Component $event, array $own): bool
+    private function isNotInviteCopy(Component $event, array $own): bool
     {
+        // True when the event has no ORGANIZER or the user organized it themselves.
         $organizer = $event->select('ORGANIZER')[0] ?? null;
         if (! $organizer instanceof Property) {
-            return true; // No organizer: not an invite copy.
+            return true;
         }
 
         return in_array($this->addresses->calendarUserAddress((string) $organizer->getValue()), $own, true);
