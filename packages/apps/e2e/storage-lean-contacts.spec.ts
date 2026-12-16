@@ -105,7 +105,7 @@ test.describe("contacts in lean storage", () => {
 
     // Wait until detail requests stop: the count holds for several seconds.
     await expect.poll(() => detailRequests, { timeout: 120_000 }).toBeGreaterThan(0);
-    for (let last = -1; last !== detailRequests; ) {
+    for (let last = -1; last !== detailRequests;) {
       last = detailRequests;
       await page.waitForTimeout(4_000);
     }
