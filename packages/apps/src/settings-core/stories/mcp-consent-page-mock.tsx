@@ -1,15 +1,20 @@
-import { useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
+import { Sparkles } from "lucide-react";
 import { Button } from "@/button/src/button";
 import { ConsentActions, ConsentPage } from "@/consent-page/src/consent-page";
-import { UserAvatar } from "@/user-avatar/src/user-avatar";
 import { displayOriginHost } from "@/settings-core/src/display-origin-host";
-import { ConsentNote } from "@/consent-page/src/consent-note";
+import { McpConsentAccessList } from "@/settings-core/src/mcp-consent-access-list";
 import {
-  MCP_ASSISTANT_DATA_WARNING_CONSENT_MESSAGE,
-  MCP_ASSISTANT_DATA_WARNING_TITLE,
-} from "@/settings-core/src/mcp-assistant-data-warning";
-import { McpConsentPermissionsCard } from "@/settings-core/src/mcp-consent-permissions-card";
-import type { McpConsentGroup } from "@/settings-core/src/mcp-scope-labels";
+  mcpClampAccessLevel,
+  mcpDefaultAccessLevel,
+  mcpScopeIdsForAccess,
+  type McpAccessLevel,
+  type McpConsentGroup,
+} from "@/settings-core/src/mcp-scope-labels";
+import { UserAvatar } from "@/user-avatar/src/user-avatar";
+
+export const MCP_CONSENT_LEAD =
+  "This app wants access to your workspace. What you allow is sent to the assistant’s model; you can revoke it in Settings → Connected assistants.";
 
 export type McpConsentPageMockProps = {
   clientOrigin: string;
@@ -21,25 +26,25 @@ export type McpConsentPageMockProps = {
  * Catalog mock of the Passport consent page (`mcp/authorize.blade.php`).
  * Not wired into the PWA — live grant UI stays on `/oauth/authorize`.
  *
- * Layout: the shared consent page (`@/consent-page`); permissions inside its card, Deny/Allow below.
+ * Layout: the shared consent page (`@/consent-page`): who asks and who is signed in, the
+ * serif title, one quiet row per app with an access dropdown, the data note, Deny / Allow.
  */
 export function McpConsentPageMock({
   clientOrigin,
   username,
   groups,
 }: McpConsentPageMockProps): ReactNode {
-  const allIds = useMemo(
-    () => groups.flatMap((group) => group.scopes.map((scope) => scope.id)),
-    [groups],
-  );
-  const [checked, setChecked] = useState<Record<string, boolean>>(() =>
-    Object.fromEntries(allIds.map((id) => [id, id !== "drive.share"])),
+  const host = displayOriginHost(clientOrigin);
+  const [levels, setLevels] = useState<Record<string, McpAccessLevel>>(() =>
+    Object.fromEntries(groups.map((group) => [group.label, mcpDefaultAccessLevel(group)])),
   );
   const [outcome, setOutcome] = useState<string | null>(null);
 
   const onApprove = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const granted = allIds.filter((id) => checked[id]);
+    const granted = groups.flatMap((group) =>
+      mcpScopeIdsForAccess(group, levels[group.label] ?? "none"),
+    );
     setOutcome(
       granted.length === 0
         ? "Allow (mock): no scopes selected."
@@ -47,42 +52,48 @@ export function McpConsentPageMock({
     );
   };
 
-  const onDeny = () => {
-    setOutcome("Deny (mock): no grant.");
-  };
-
   return (
     <ConsentPage
       wide
-      title="Connect assistant"
-      lead={
+      title={`Connect ${host}`}
+      lead={MCP_CONSENT_LEAD}
+      topBar={
         <>
-          Allow <span className="consent-page__origin">{displayOriginHost(clientOrigin)}</span> to
-          access your workspace?
+          <span className="consent-page__client">
+            <span className="consent-page__client-mark" aria-hidden>
+              <Sparkles className="size-3.5" />
+            </span>
+            {host}
+          </span>
+          <span className="consent-page__chip" role="img" aria-label={`Signed in as ${username}`}>
+            <UserAvatar displayName={username} size="xs" compact />
+            {username}
+          </span>
         </>
-      }
-      headerAccessory={
-        <UserAvatar displayName={username} compact ariaLabel={`Signed in as ${username}`} />
       }
     >
       <form onSubmit={onApprove}>
-        <McpConsentPermissionsCard
-          framed={false}
-          showWarning={false}
-          afterHint={
-            <ConsentNote
-              title={MCP_ASSISTANT_DATA_WARNING_TITLE}
-              message={MCP_ASSISTANT_DATA_WARNING_CONSENT_MESSAGE}
-            />
-          }
-          groups={groups}
-          checked={checked}
-          onCheckedChange={(scopeId, value) =>
-            setChecked((prev) => ({ ...prev, [scopeId]: value }))
-          }
-        />
+        <div className="consent-page__access">
+          <McpConsentAccessList
+            groups={groups}
+            levels={levels}
+            onLevelChange={(label, level) => setLevels((prev) => ({ ...prev, [label]: level }))}
+            onSetAll={(level) =>
+              setLevels(
+                Object.fromEntries(
+                  groups.map((group) => [group.label, mcpClampAccessLevel(group, level)]),
+                ),
+              )
+            }
+          />
+        </div>
         <ConsentActions>
-          <Button type="button" variant="outline" label="Deny" onClick={onDeny} />
+          <Button
+            type="button"
+            variant="outline"
+            label="Deny"
+            onClick={() => setOutcome("Deny (mock): no grant.")}
+          />
           <Button type="submit" variant="primary" label="Allow" />
         </ConsentActions>
       </form>

@@ -29,19 +29,14 @@
   @apply relative mb-4;
 }
 
-.consent-page__header-accessory {
-  @apply absolute top-0 right-0;
-  --user-avatar-bg: color-mix(in oklab, var(--workspace-foreground) 12%, transparent);
-  --user-avatar-fg: var(--workspace-foreground);
+.consent-page__top-bar {
+  @apply mb-6 flex items-center justify-between gap-3 text-sm font-medium;
 }
 
 .consent-page__title {
-  @apply m-0 mb-1 text-xl font-semibold leading-snug;
+  @apply m-0 mb-2 text-balance text-4xl font-normal leading-tight tracking-tight;
+  font-family: var(--font-serif);
   color: var(--workspace-foreground);
-}
-
-.consent-page__header-accessory + .consent-page__title {
-  @apply pr-12;
 }
 
 .consent-page__lead {
@@ -50,7 +45,7 @@
 }
 
 .consent-page__summary {
-  @apply mb-4;
+  @apply mb-0;
   border-block: 1px solid var(--workspace-divider-color);
 }
 
@@ -99,21 +94,22 @@
   color: color-mix(in oklab, var(--workspace-foreground) 72%, transparent);
 }
 
-/* A quiet note: mark + muted text, no box. */
-.consent-note {
-  @apply mt-4 flex items-start gap-2 text-xs;
+.consent-page__client {
+  @apply inline-flex min-w-0 items-center gap-2;
+}
+
+.consent-page__client-mark {
+  @apply inline-flex size-7 shrink-0 items-center justify-center rounded-full border;
+  border-color: var(--workspace-divider-color);
+}
+
+.consent-page__chip {
+  @apply inline-flex min-w-0 items-center gap-2 rounded-full border py-0.5 pr-3 pl-0.5 text-sm font-normal;
+  border-color: var(--workspace-divider-color);
   color: color-mix(in oklab, var(--workspace-foreground) 62%, transparent);
 }
 
-.consent-note__icon {
-  @apply mt-0.5 size-3.5 shrink-0;
-}
-
-.consent-note__text {
-  @apply m-0 min-w-0 break-words;
-}
-
-.consent-note__title {
-  @apply block font-medium;
-  color: var(--workspace-foreground);
+.consent-page__access {
+  @apply border-y;
+  border-color: var(--workspace-divider-color);
 }

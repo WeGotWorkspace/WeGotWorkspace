@@ -8,8 +8,8 @@ import "./consent-page.css";
 export type ConsentPageProps = {
   title: ReactNode;
   lead?: ReactNode;
-  /** Top-end of the card header (the signed-in avatar on the assistant page). */
-  headerAccessory?: ReactNode;
+  /** A line above the title: who asks, and who is signed in (the assistant page). */
+  topBar?: ReactNode;
   /** Longer content (the permission list) gets the wider column. */
   wide?: boolean;
   /** Quiet content under the card (the "Use another account" link). */
@@ -25,7 +25,7 @@ export type ConsentPageProps = {
 export function ConsentPage({
   title,
   lead,
-  headerAccessory,
+  topBar,
   wide = false,
   below,
   children,
@@ -37,9 +37,7 @@ export function ConsentPage({
         <div className={cn("consent-page__column", wide && "consent-page__column--wide")}>
           <Card className="consent-page__card">
             <header className="consent-page__header">
-              {headerAccessory ? (
-                <div className="consent-page__header-accessory">{headerAccessory}</div>
-              ) : null}
+              {topBar ? <div className="consent-page__top-bar">{topBar}</div> : null}
               <h1 className="consent-page__title">{title}</h1>
               {lead ? <p className="consent-page__lead">{lead}</p> : null}
             </header>

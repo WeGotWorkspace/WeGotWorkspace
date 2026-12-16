@@ -7,6 +7,10 @@ import {
   MCP_SCOPE_CATALOG,
   mcpConsentCatalogScopeIds,
   mcpConsentGroupsFor,
+  mcpAccessLevelsFor,
+  mcpDefaultAccessLevel,
+  mcpScopeIdsForAccess,
+  mcpClampAccessLevel,
   mcpScopeActionLabel,
 } from "@/settings-core/src/mcp-scope-labels";
 
@@ -53,7 +57,7 @@ describe("groupMcpScopeIds", () => {
 
   it("hides offline_access from grant and consent groups", () => {
     const groups = groupMcpScopeIds(["drive.read", "offline_access", "settings"]);
-    expect(groups.map((group) => group.label)).toEqual(["Drive", "Profile"]);
+    expect(groups.map((group) => group.label)).toEqual(["Drive", "Settings"]);
     expect(groups.flatMap((group) => group.scopes.map((scope) => scope.id))).not.toContain(
       "offline_access",
     );
@@ -90,7 +94,7 @@ describe("mcpScopeActionLabel", () => {
 describe("MCP_CONSENT_GROUP_APP_ID", () => {
   it("maps consent groups to workspace app icons", () => {
     expect(MCP_CONSENT_GROUP_APP_ID.Calendar).toBe("calendar");
-    expect(MCP_CONSENT_GROUP_APP_ID.Profile).toBe("settings");
+    expect(MCP_CONSENT_GROUP_APP_ID.Settings).toBe("settings");
     expect(MCP_CONSENT_GROUP_APP_ID.Connection).toBeUndefined();
   });
 });
@@ -106,5 +110,64 @@ describe("formatGrantDate", () => {
 
   it("uses Never used when the instant is missing", () => {
     expect(formatGrantDate(null)).toBe("Never used");
+  });
+});
+
+describe("consent app order", () => {
+  it("follows the app rail: product apps A–Z, then Settings", () => {
+    const labels = mcpConsentGroupsFor(mcpConsentCatalogScopeIds()).map((g) => g.label);
+    expect(labels).toEqual([
+      "Calendar",
+      "Contacts",
+      "Docs",
+      "Drive",
+      "Meet",
+      "Notes",
+      "Tasks",
+      "Settings",
+    ]);
+  });
+});
+
+describe("consent access levels", () => {
+  const groups = mcpConsentGroupsFor(mcpConsentCatalogScopeIds());
+  const drive = groups.find((g) => g.label === "Drive")!;
+  const calendar = groups.find((g) => g.label === "Calendar")!;
+  const profile = groups.find((g) => g.label === "Settings")!;
+
+  it("offers None, Read, Read & write, and Share only where a share scope exists", () => {
+    expect(mcpAccessLevelsFor(calendar)).toEqual(["none", "read", "write"]);
+    expect(mcpAccessLevelsFor(drive)).toEqual(["none", "read", "write", "share"]);
+    expect(mcpAccessLevelsFor(profile)).toEqual(["none", "read"]);
+  });
+
+  it("defaults to Read & write, never to sharing", () => {
+    expect(mcpDefaultAccessLevel(calendar)).toBe("write");
+    expect(mcpDefaultAccessLevel(drive)).toBe("write");
+    expect(mcpDefaultAccessLevel(profile)).toBe("read");
+  });
+
+  it("turns a level into the scope ids the server gets", () => {
+    expect(mcpScopeIdsForAccess(calendar, "none")).toEqual([]);
+    expect(mcpScopeIdsForAccess(calendar, "read")).toEqual(["calendar.read"]);
+    expect(mcpScopeIdsForAccess(calendar, "write")).toEqual(["calendar.read", "calendar.write"]);
+    expect(mcpScopeIdsForAccess(drive, "share")).toEqual([
+      "drive.read",
+      "drive.write",
+      "drive.share",
+    ]);
+    expect(mcpScopeIdsForAccess(profile, "read")).toEqual(["settings"]);
+  });
+
+  it("clamps a Set all choice to what an app offers", () => {
+    expect(mcpClampAccessLevel(profile, "write")).toBe("read");
+    expect(mcpClampAccessLevel(drive, "write")).toBe("write");
+    expect(mcpClampAccessLevel(drive, "none")).toBe("none");
+  });
+
+  it("treats a legacy alias as Read & write", () => {
+    const legacy = mcpConsentGroupsFor(["calendar"]).find((g) => g.label === "Calendar")!;
+    expect(mcpAccessLevelsFor(legacy)).toEqual(["none", "write"]);
+    expect(mcpScopeIdsForAccess(legacy, "write")).toEqual(["calendar"]);
   });
 });

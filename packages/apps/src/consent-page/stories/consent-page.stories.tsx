@@ -42,7 +42,8 @@ export const NativeConsent: Story = {
       canvas.getByRole("heading", { level: 1, name: "Authorize WeGotDrive?" }),
     ).toBeTruthy();
     await expect(canvas.getByText("Bob’s MacBook")).toBeTruthy();
-    await expect(canvas.getByText("Did you start this yourself?")).toBeTruthy();
+    await expect(canvas.getByText(/until you sign it out/)).toBeTruthy();
+    await expect(canvas.queryByText("Did you start this yourself?")).toBeNull();
     await expect(canvas.getByRole("link", { name: "Use another account" })).toBeTruthy();
     await userEvent.click(canvas.getByRole("button", { name: "Authorize" }));
     await expect(args.onDecide).toHaveBeenCalledWith("allow");

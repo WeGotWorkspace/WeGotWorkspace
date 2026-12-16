@@ -111,8 +111,7 @@ final class NativeSignInTest extends WgwDatabaseTestCase
             ->assertDontSee('class="consent-note"', false)
             ->assertSee('class="consent-link"', false)
             ->assertSee('Use another account')
-            ->assertDontSee('mcp-', false)
-            ->assertDontSee('We Got Serif', false);
+            ->assertDontSee('mcp-', false);
     }
 
     public function test_the_error_page_wears_the_same_layout(): void
