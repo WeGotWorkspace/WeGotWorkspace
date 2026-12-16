@@ -22,9 +22,11 @@ import {
   readSyncToken,
   writeSyncToken,
 } from "@/lib/offline/notes/notes-offline-store";
+import { withInboundSyncLock } from "@/lib/offline/core/connectivity-sync-runner";
 import { runScopedInbound } from "@/lib/offline/core/inbound-sync";
 import { inSyncScope, syncScope } from "@/lib/offline/core/lean-sync";
 import { readOpenedItemIds } from "@/lib/offline/core/opened-items";
+import { NOTES_DOMAIN } from "@/lib/offline/notes/notes-schema";
 
 type NoteRow = Awaited<ReturnType<typeof getNote>>;
 type CachedNote = { id: string; scope: string | undefined; createPending: boolean };
@@ -90,7 +92,15 @@ export async function syncNotesInboundFromRest(
   visibleNotebookIds?: readonly string[],
 ): Promise<NotesInboundSyncResult> {
   if (!username) return { changed: false, usedFullResync: false };
+  return withInboundSyncLock(NOTES_DOMAIN, username, () =>
+    pullNotesInbound(username, visibleNotebookIds),
+  );
+}
 
+async function pullNotesInbound(
+  username: string,
+  visibleNotebookIds?: readonly string[],
+): Promise<NotesInboundSyncResult> {
   const notebooks = await syncNotebooks(username);
   const remaining = notebooks.notebookIds;
   const ids =

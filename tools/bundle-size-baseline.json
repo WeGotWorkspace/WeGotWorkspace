@@ -10,9 +10,9 @@
     "reason": "Seeded from the CI build of #2781 (2026-12-11)."
   },
   "route:calendar": {
-    "gzip": 331755,
-    "brotli": 206544,
-    "reason": "Project collaborators in the Calendar route (#2841): the invitees card, the Project scope and the collaborator state, measured in the CI build of #2869 (2026-12-16). Over the old margin by a few dozen bytes."
+    "gzip": 335624,
+    "brotli": 209797,
+    "reason": "Project collaborators in the Calendar route (+3.2 KiB gzip, #2841, #2869) plus the persisted wipe re-list mark and per-domain wipe announcements in the live source (+3.8 KiB gzip, #2883); both measured in CI builds on 2026-12-16."
   },
   "route:contacts": {
     "gzip": 118863,
@@ -30,9 +30,9 @@
     "reason": "Seeded from the CI build of #2781 (2026-12-11)."
   },
   "route:meet": {
-    "gzip": 502056,
-    "brotli": 430979,
-    "reason": "Main had grown to 556925 gzip (Meet PRs since #2781); @tiptap/core and @tiptap/pm 3.33.0 -> 3.35.1 adds ~260 bytes (#2847, 2026-12-13). Lean storage mode for Chat (#2884, 2026-12-16): the capped history catch-up, the opened-channel tracking and the shared lean-sync helper add about 5 KiB, measured in a local build on top of main."
+    "gzip": 502142,
+    "brotli": 430919,
+    "reason": "Meet chat live-inbound now checks the persisted wipe re-list mark and listens for per-domain wipe announcements, pulling the small wipe-resync and wipe-announce modules into the route (+5.2 KiB gzip, #2883, 2026-12-16)."
   },
   "route:notes": {
     "gzip": 404580,

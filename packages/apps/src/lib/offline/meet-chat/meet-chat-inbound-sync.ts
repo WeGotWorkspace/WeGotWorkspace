@@ -9,6 +9,7 @@ import {
   listChatMessages,
   type WgwChatMessage,
 } from "@/lib/api/wgw/meet-chat";
+import { withInboundSyncLock } from "@/lib/offline/core/connectivity-sync-runner";
 import { readOpenedItemIds } from "@/lib/offline/core/opened-items";
 import { syncPassAllowed, syncScope } from "@/lib/offline/core/lean-sync";
 import {
@@ -16,6 +17,7 @@ import {
   type ScopeChanges,
   type ScopedInboundBinding,
 } from "@/lib/offline/core/inbound-sync";
+import { MEET_CHAT_DOMAIN } from "@/lib/offline/meet-chat/meet-chat-schema";
 import {
   ingestRemoteChatChannel,
   ingestRemoteChatChannelDestroyed,
@@ -302,7 +304,17 @@ function chatMessagesBinding(
  * token, or, with no token yet, its whole history (the first backfill: the
  * spec keeps the whole timeline offline).
  */
-export async function syncChatChannelMessages(
+export function syncChatChannelMessages(
+  username: string,
+  channelId: string,
+  options: { foreground?: boolean } = {},
+): Promise<MeetChatInboundSyncResult> {
+  return withInboundSyncLock(MEET_CHAT_DOMAIN, username, () =>
+    pullChatChannelMessages(username, channelId, options),
+  );
+}
+
+async function pullChatChannelMessages(
   username: string,
   channelId: string,
   options: { foreground?: boolean } = {},
@@ -389,10 +401,12 @@ export async function catchUpMissingChatHistory(
   username: string,
   order: ChatHistoryOrder = {},
 ): Promise<MeetChatInboundSyncResult> {
-  return pullChannelsInOrder(
-    username,
-    await listChatChannelsMissingHistory(username, order.opened?.() ?? null),
-    order,
+  return withInboundSyncLock(MEET_CHAT_DOMAIN, username, async () =>
+    pullChannelsInOrder(
+      username,
+      await listChatChannelsMissingHistory(username, order.opened?.() ?? null),
+      order,
+    ),
   );
 }
 
@@ -432,7 +446,7 @@ async function pullChannelsInOrder(
     );
     const [channelId] = left.splice(at, 1) as [string];
     try {
-      const result = await syncChatChannelMessages(username, channelId, {
+      const result = await pullChatChannelMessages(username, channelId, {
         foreground: isOpened(channelId, opened),
       });
       changed = changed || result.changed;
@@ -503,12 +517,14 @@ export async function syncMeetChatInboundFromRest(
 ): Promise<MeetChatInboundSyncResult> {
   if (!username) return { changed: false, usedFullResync: false };
 
-  const channels = await syncChannels(username);
-  await options.onChannels?.().catch(() => undefined);
-  const cached = (await listCachedChatChannels(username)).map((channel) => channel.id);
-  const history = await pullChannelsInOrder(username, cached, options);
-  return {
-    changed: channels.changed || history.changed,
-    usedFullResync: channels.usedFullResync || history.usedFullResync,
-  };
+  return withInboundSyncLock(MEET_CHAT_DOMAIN, username, async () => {
+    const channels = await syncChannels(username);
+    await options.onChannels?.().catch(() => undefined);
+    const cached = (await listCachedChatChannels(username)).map((channel) => channel.id);
+    const history = await pullChannelsInOrder(username, cached, options);
+    return {
+      changed: channels.changed || history.changed,
+      usedFullResync: channels.usedFullResync || history.usedFullResync,
+    };
+  });
 }
