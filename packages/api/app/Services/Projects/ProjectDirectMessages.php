@@ -11,7 +11,6 @@ use App\Models\ProjectCollaborator;
 use App\Models\ProjectDmGrant;
 use App\Models\User;
 use App\Services\Admin\AdminConstants;
-use App\Services\Guest\ExternalUserGate;
 use App\Services\Teams\TeamMembershipReader;
 
 /**
@@ -28,7 +27,6 @@ final class ProjectDirectMessages
     public function __construct(
         private readonly ProjectCollaboratorGrants $grants,
         private readonly TeamMembershipReader $membership,
-        private readonly ExternalUserGate $external,
     ) {}
 
     /**
@@ -41,9 +39,6 @@ final class ProjectDirectMessages
         $a = strtolower(trim($a));
         $b = strtolower(trim($b));
         foreach ([[$a, $b], [$b, $a]] as [$member, $collaborator]) {
-            if ($this->external->isExternal($member) || ! $this->external->isExternal($collaborator)) {
-                continue;
-            }
             $teams = array_column($this->membership->teamsOf($member), 'slug');
             foreach ($this->grants->grantsOf($collaborator) as $grant) {
                 if (in_array($grant['groupSlug'], $teams, true)) {
@@ -74,27 +69,28 @@ final class ProjectDirectMessages
     public function peopleOf(string $username): array
     {
         $username = strtolower(trim($username));
-        if ($this->external->isExternal($username)) {
-            $usernames = [];
-            foreach ($this->grants->grantsOf($username) as $grant) {
-                foreach ($this->membership->memberUsernamesOf($grant['groupSlug']) as $member) {
-                    $usernames[$member] = true;
-                }
+        // Members of the Teams on the caller's live grants, and the collaborators of the caller's Teams.
+        $usernames = [];
+        foreach ($this->grants->grantsOf($username) as $grant) {
+            foreach ($this->membership->memberUsernamesOf($grant['groupSlug']) as $member) {
+                $usernames[strtolower((string) $member)] = true;
             }
-            $usernames = array_keys($usernames);
-        } else {
-            $slugs = array_column($this->membership->teamsOf($username), 'slug');
-            if ($slugs === []) {
-                return [];
-            }
-            $usernames = array_values(array_unique(array_map('strval', ProjectCollaborator::query()
+        }
+        $slugs = array_column($this->membership->teamsOf($username), 'slug');
+        if ($slugs !== []) {
+            foreach (ProjectCollaborator::query()
                 ->join('projects', 'projects.id', '=', 'project_collaborators.project_id')
                 ->whereNull('projects.archived_at')
                 ->whereIn('projects.group_slug', $slugs)
                 ->pluck('project_collaborators.username')
-                ->all())));
+                ->all() as $collaborator) {
+                $usernames[strtolower((string) $collaborator)] = true;
+            }
         }
-        $usernames = array_values(array_filter($usernames, static fn (string $name): bool => $name !== $username));
+        $usernames = array_values(array_filter(
+            array_map('strval', array_keys($usernames)),
+            static fn (string $name): bool => $name !== $username,
+        ));
         if ($usernames === []) {
             return [];
         }

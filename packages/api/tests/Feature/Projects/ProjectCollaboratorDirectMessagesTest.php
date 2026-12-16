@@ -102,6 +102,20 @@ final class ProjectCollaboratorDirectMessagesTest extends WgwDatabaseTestCase
         $this->as($this->guest)->postJson('/api/v1/chat/dms', ['principal' => $other])->assertStatus(400);
     }
 
+    public function test_a_federated_collaborator_and_a_member_open_the_same_dm(): void
+    {
+        $federated = $this->federatedPerson($this->approvedPartner())->username;
+        $this->as('bob')->postJson('/api/v1/projects/'.$this->project['id'].'/collaborators', ['username' => $federated])->assertCreated();
+
+        $channelId = (string) $this->as('dave')->postJson('/api/v1/chat/dms', ['principal' => $federated])->assertOk()->json('id');
+        $this->as($federated)->postJson('/api/v1/chat/dms', ['principal' => 'dave'])->assertOk()->assertJsonPath('id', $channelId);
+
+        $this->assertContains($federated, array_column($this->as('dave')->getJson('/api/v1/chat/dm-people')->assertOk()->json('list'), 'username'));
+        $this->assertContains('dave', array_column($this->as($federated)->getJson('/api/v1/chat/dm-people')->assertOk()->json('list'), 'username'));
+
+        $this->as('carol')->postJson('/api/v1/chat/dms', ['principal' => $federated])->assertStatus(400);
+    }
+
     public function test_a_guest_without_a_project_still_has_no_dms(): void
     {
         $fileGuest = $this->seedGuest('ida@outside.example', 'Ida Outside')->username;
