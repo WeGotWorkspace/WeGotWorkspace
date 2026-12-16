@@ -25,11 +25,14 @@ trap cleanup EXIT INT TERM
 # Align with docker/php/uploads.ini (32M shared-host conservative). The built-in
 # server ignores .htaccess / .user.ini; -d is the only way to raise PHP's 8M default.
 #
-# opcache is off for this long-lived dev process: on CI (PHP 8.3 from setup-php, with
-# apcu loaded) the server died with a segmentation fault in zend_objects_store_del()
-# mid-run when opcache and APCu were both active. Either one off keeps it up.
+# opcache and APCu are off for this long-lived dev process: on CI (PHP 8.3 from
+# setup-php, with apcu loaded) the server died with a segmentation fault in
+# zend_objects_store_del() mid-run. With opcache off alone it still died in some
+# shards; with either one off in a single shard it stayed up. Production PHP-FPM
+# does not use this script. The DAV password memory falls back to no cache.
 env -u SABRE_BUILD_DIR php \
   -d opcache.enable_cli=0 \
+  -d apc.enabled=0 \
   -d display_errors=0 \
   -d post_max_size=32M \
   -d upload_max_filesize=32M \
