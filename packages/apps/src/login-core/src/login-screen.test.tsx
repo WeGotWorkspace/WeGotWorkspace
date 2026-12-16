@@ -146,6 +146,39 @@ describe("LoginScreen", () => {
     expect(screen.queryByText("Welcome back.")).toBeNull();
   });
 
+  it("names the app and what it gets when a native app asks for the sign-in", () => {
+    render(
+      <LoginScreen
+        returnPath="/oauth/native/authorize"
+        passwordRecoveryEnabled={false}
+        operations={okOperations()}
+      />,
+    );
+    expect(screen.getByRole("heading", { name: "Authorize WeGotDrive" })).toBeTruthy();
+    expect(screen.getByText(labels.authorizeAppLead)).toBeTruthy();
+    expect(screen.queryByText(/assistant/i)).toBeNull();
+  });
+
+  it("keeps the app line off the assistant and the plain sign-in", () => {
+    const { unmount } = render(
+      <LoginScreen returnPath="/oauth/authorize" operations={okOperations()} />,
+    );
+    expect(screen.queryByText(labels.authorizeAppLead)).toBeNull();
+    unmount();
+    render(<LoginScreen operations={okOperations()} />);
+    expect(screen.queryByText(labels.authorizeAppLead)).toBeNull();
+  });
+
+  it("goes on to the device page the server returns for a native app", async () => {
+    const serverTarget = "/oauth/native/authorize?client_id=wgw-files&state=s1";
+    window.history.replaceState({}, "", "/login?return=%2Foauth%2Fnative%2Fauthorize");
+    const assign = vi.fn();
+    vi.stubGlobal("location", { ...window.location, assign });
+    render(<LoginScreen operations={okOperations(serverTarget)} />);
+    submitCredentials();
+    await waitFor(() => expect(assign).toHaveBeenCalledWith(serverTarget));
+  });
+
   it("shows a validation error and does not submit when fields are blank", async () => {
     const operations = okOperations();
     render(<LoginScreen operations={operations} />);

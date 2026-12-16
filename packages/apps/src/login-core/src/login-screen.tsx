@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Button } from "@/button/src/button";
 import { AuthenticationPage } from "@/authentication-page/src/authentication-page";
@@ -8,7 +8,11 @@ import {
   type SignInStep,
 } from "@/lib/api/wgw/auth-sign-in";
 import { wgwFetchPasswordRecoveryEnabled } from "@/lib/api/wgw/http";
-import { isWgwOAuthAuthorizeReturnPath, sanitizeWgwReturnPath } from "@/lib/api/wgw/route-guard";
+import {
+  isWgwNativeAuthorizeReturnPath,
+  isWgwOAuthAuthorizeReturnPath,
+  sanitizeWgwReturnPath,
+} from "@/lib/api/wgw/route-guard";
 import { FieldLabelRow } from "@/ui/field-label-row";
 import { Input } from "@/ui/input";
 import { clearLastAppLocations } from "@/app-rail/src/last-app-location";
@@ -47,6 +51,7 @@ export function LoginScreen({
   const resolvedReturnPath = sanitizeWgwReturnPath(returnPath ?? search.get("return"));
   const resolvedError = (error || search.get("error")?.trim() || "") as LoginScreenError;
   const oauthConnect = isWgwOAuthAuthorizeReturnPath(resolvedReturnPath);
+  const nativeApp = isWgwNativeAuthorizeReturnPath(resolvedReturnPath);
   // Settings sends the user here after turning two-factor on (#2275).
   const twoFactorOn = search.get("notice") === "two-factor-on";
   const [signInOperations] = useState(
@@ -63,7 +68,7 @@ export function LoginScreen({
   const finishSignIn = async (step: SignInStep) => {
     if (oauthConnect) {
       // The server keeps the full authorize query in the session and returns it here; the
-      // login URL only carries `/oauth/authorize` (WAF-safe).
+      // login URL only carries the bare authorize path (WAF-safe).
       const serverTarget = step.status === "ok" ? step.redirect : null;
       const useServerTarget =
         serverTarget !== null &&
@@ -111,7 +116,18 @@ export function LoginScreen({
   };
 
   return (
-    <AuthenticationPage title={loginTitle(signIn.step, oauthConnect)}>
+    <AuthenticationPage
+      title={loginTitle(
+        signIn.step,
+        nativeApp ? (
+          <span className="login-screen__app-title">{labels.authorizeApp}</span>
+        ) : oauthConnect ? (
+          labels.connect
+        ) : (
+          labels.welcome
+        ),
+      )}
+    >
       {errorMessage &&
       !(signIn.step.kind === "code" && !signIn.step.recovery && signIn.wrongCode) ? (
         <p id={LOGIN_ERROR_ID} className="login-screen__error" role="alert">
@@ -127,6 +143,7 @@ export function LoginScreen({
         <LoginRecoveryCodesStep signIn={signIn} codes={signIn.step.codes} />
       ) : (
         <form className="login-screen__form" onSubmit={submitPassword}>
+          {nativeApp ? <p className="login-screen__lead">{labels.authorizeAppLead}</p> : null}
           {twoFactorOn && !errorMessage ? (
             <p className="login-screen__lead" role="status">
               {labels.twoFactorOn}
@@ -183,9 +200,9 @@ export function LoginScreen({
   );
 }
 
-function loginTitle(step: LoginStep, oauthConnect: boolean): string {
+function loginTitle(step: LoginStep, passwordTitle: ReactNode): ReactNode {
   if (step.kind === "code") return labels.codeTitle;
   if (step.kind === "replace") return labels.replaceTitle;
   if (step.kind === "codes") return labels.codesTitle;
-  return oauthConnect ? labels.connect : labels.welcome;
+  return passwordTitle;
 }

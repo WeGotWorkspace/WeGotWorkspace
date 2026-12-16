@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   buildWgwLoginHref,
   isWgwAuthRoutePathname,
+  isWgwNativeAuthorizeReturnPath,
   isWgwOAuthAuthorizeReturnPath,
   isWgwPublicRoutePathname,
   isWgwSignedOutRoutePathname,
@@ -87,6 +88,10 @@ describe("sanitizeWgwReturnPath", () => {
     expect(isWgwOAuthAuthorizeReturnPath("/oauth/session")).toBe(false);
     expect(isWgwOAuthAuthorizeReturnPath("/oauth/native/authorize?client_id=wgw-files")).toBe(true);
     expect(isWgwOAuthAuthorizeReturnPath("/oauth/native/other")).toBe(false);
+    expect(isWgwNativeAuthorizeReturnPath("/oauth/native/authorize")).toBe(true);
+    expect(isWgwNativeAuthorizeReturnPath("/oauth/authorize?app=/oauth/native/authorize")).toBe(
+      false,
+    );
     expect(isWgwOAuthAuthorizeReturnPath("/docs")).toBe(false);
   });
 

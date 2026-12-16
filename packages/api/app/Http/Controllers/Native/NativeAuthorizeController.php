@@ -48,12 +48,13 @@ final class NativeAuthorizeController
             return $this->signIn($request);
         }
         if ($this->external->isExternal($user->username)) {
-            return $this->problem('Invited guests cannot connect an app. Sign in with an account of this workspace.', 403);
+            return $this->problem('Invited guests cannot authorize an app. Sign in with an account of this workspace.', 403);
         }
 
         $this->formActions->allowRedirectTo(NativeClient::REDIRECT_URI);
 
         return $this->uncached(response()->view('native.authorize', [
+            'app' => NativeClient::NAME,
             'username' => $user->username,
             'label' => $asked->label,
             'workspace' => $request->getHost(),

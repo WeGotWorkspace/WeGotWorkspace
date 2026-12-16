@@ -50,7 +50,10 @@ final class NativeSignInTest extends WgwDatabaseTestCase
     public function test_a_person_signs_in_on_the_login_page_and_names_the_device(): void
     {
         $this->get($this->authorizeUrl())->assertRedirect('/oauth/session');
-        $this->assertStringContainsString('/login?', (string) $this->get('/oauth/session')->headers->get('Location'));
+        // The login page picks its copy from this path; the query stays in the session.
+        $login = (string) $this->get('/oauth/session')->headers->get('Location');
+        $this->assertStringContainsString('/login?return='.rawurlencode(NativeClient::AUTHORIZE_PATH), $login);
+        $this->assertStringNotContainsString('device_label', $login);
         $target = (string) $this->postJson('/oauth/session', ['username' => 'bob', 'password' => 'secret'])->assertOk()->json('redirect');
         $this->assertStringStartsWith(NativeClient::AUTHORIZE_PATH.'?', $target);
 
@@ -83,7 +86,29 @@ final class NativeSignInTest extends WgwDatabaseTestCase
         $target = (string) $this->postJson('/oauth/session', ['challenge' => $step->json('challenge'), 'code' => $this->code($secret)])
             ->assertOk()->json('redirect');
 
-        $this->get($target)->assertOk()->assertSee('Connect this device?');
+        $this->get($target)->assertOk()->assertSee('Authorize WeGotDrive?');
+    }
+
+    public function test_the_page_says_what_the_app_gets_and_on_which_device(): void
+    {
+        $this->page('bob')
+            ->assertSee('<title>Authorize WeGotDrive', false)
+            ->assertSee('Authorize WeGotDrive?')
+            ->assertSeeInOrder(['Bob’s MacBook', 'access to your files', 'bob'])
+            ->assertSee('until you sign it out')
+            ->assertSeeInOrder(['Deny', 'Authorize'])
+            ->assertDontSee('assistant');
+    }
+
+    public function test_a_wrong_password_keeps_the_app_on_the_login_page(): void
+    {
+        $this->get($this->authorizeUrl());
+        $this->get('/oauth/session');
+
+        $login = (string) $this->post('/oauth/session', ['username' => 'bob', 'password' => 'wrong'])->headers->get('Location');
+
+        $this->assertStringContainsString('return='.rawurlencode(NativeClient::AUTHORIZE_PATH), $login);
+        $this->assertStringContainsString('error=invalid', $login);
     }
 
     public function test_a_browser_can_send_its_origin_with_the_answer(): void
@@ -138,7 +163,7 @@ final class NativeSignInTest extends WgwDatabaseTestCase
         foreach ($bad as $change) {
             $response = $this->signedIn('bob')->get($this->authorizeUrl($change));
             $this->assertSame(400, $response->getStatusCode(), json_encode($change, JSON_THROW_ON_ERROR));
-            $response->assertSee('cannot be connected');
+            $response->assertSee('This app cannot be authorized');
             $this->assertNull($response->headers->get('Location'), json_encode($change, JSON_THROW_ON_ERROR));
         }
     }

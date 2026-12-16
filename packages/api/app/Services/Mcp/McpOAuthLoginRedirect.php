@@ -24,10 +24,12 @@ final class McpOAuthLoginRedirect
 {
     public const AUTHORIZE_PATH = '/oauth/authorize';
 
-    public static function spaLoginUrl(?string $intent = null, ?string $error = null): string
+    /** The login screen reads from `return` whether an assistant or the native app asks. */
+    public static function spaLoginUrl(Request $request, ?string $intent = null, ?string $error = null): string
     {
+        $asking = parse_url(self::relativeAuthorize($request), PHP_URL_PATH);
         $query = [
-            'return' => self::AUTHORIZE_PATH,
+            'return' => $asking === NativeClient::AUTHORIZE_PATH ? NativeClient::AUTHORIZE_PATH : self::AUTHORIZE_PATH,
         ];
         if (is_string($intent) && $intent !== '') {
             $query['intent'] = $intent;

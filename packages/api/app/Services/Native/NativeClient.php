@@ -14,6 +14,9 @@ final class NativeClient
 {
     public const ID = 'wgw-files';
 
+    /** The app as a person knows it. The login screen shows the same name (`login-labels.ts`). */
+    public const NAME = 'WeGotDrive';
+
     public const REDIRECT_URI = 'org.wegotworkspace.files:/oauth/callback';
 
     public const AUTHORIZE_PATH = '/oauth/native/authorize';

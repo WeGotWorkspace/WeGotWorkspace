@@ -2,6 +2,10 @@
 export const loginLabels = {
   welcome: "Welcome back.",
   connect: "Connect Assistant",
+  /** The native app; the server names it too (`NativeClient::NAME`). */
+  authorizeApp: "Authorize WeGotDrive",
+  authorizeAppLead:
+    "Sign in to give the app access to your files. Next, you see the name of the device and choose whether to authorize it.",
   twoFactorOn:
     "Two-factor sign-in is on. Sign in again with your password and a code from your app.",
   codeTitle: "Two-factor auth",

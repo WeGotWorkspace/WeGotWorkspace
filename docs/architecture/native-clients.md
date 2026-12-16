@@ -14,7 +14,7 @@ Authorization code with PKCE (RFC 7636, RFC 8252), in the system browser, on the
 
 1. The app opens `/oauth/native/authorize` with `response_type=code`, `client_id`, `redirect_uri`, `code_challenge`, `code_challenge_method=S256`, `state` and `device_label`.
 2. A sign-in older than 10 minutes, or from before a sign-out everywhere, is asked for again.
-3. The person sees the device name, the workspace and their account, and chooses Allow or Deny. There is no remembered yes.
+3. The person sees the device name, the workspace and their account, and chooses Authorize or Deny. There is no remembered yes.
 4. The browser goes to the app's own address with `code`, `state` and `iss`, or with `error=access_denied`. The app must compare `state` with its own and `iss` with `signIn.issuer` (RFC 9207), so one workspace cannot use the code of another.
 5. `POST /api/v1/native/tokens` trades the code and the PKCE verifier for an access token and a refresh token, both in the body.
 

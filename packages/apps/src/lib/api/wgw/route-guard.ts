@@ -109,13 +109,20 @@ function unwrapAuthReturnChain(raw: string, depth = 0): string {
 }
 
 /** Consent pages behind the web sign-in: assistants (Passport) and a native client. */
-const OAUTH_AUTHORIZE_PATHS = ["/oauth/authorize", "/oauth/native/authorize"];
+const NATIVE_AUTHORIZE_PATH = "/oauth/native/authorize";
+const OAUTH_AUTHORIZE_PATHS = ["/oauth/authorize", NATIVE_AUTHORIZE_PATH];
 
 /** Consent only — not `/oauth/session` (would loop the login redirect). */
 export function isWgwOAuthAuthorizeReturnPath(returnPath: string): boolean {
   const url = parseRelativePath(returnPath);
   if (!url) return false;
   return OAUTH_AUTHORIZE_PATHS.includes(normalizePathname(url.pathname || "/"));
+}
+
+/** The native app asks for this sign-in, not an assistant. */
+export function isWgwNativeAuthorizeReturnPath(returnPath: string): boolean {
+  const url = parseRelativePath(returnPath);
+  return url !== null && normalizePathname(url.pathname || "/") === NATIVE_AUTHORIZE_PATH;
 }
 
 function isAllowedReturnPath(pathname: string): boolean {
