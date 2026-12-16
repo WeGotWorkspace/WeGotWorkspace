@@ -50,6 +50,19 @@ type UseDocsCollabSaveOptions = {
   setFailedSync: (failed: boolean) => void;
 };
 
+/**
+ * Checked first, before the offline pending mark (persistCollabSave checks the
+ * retry gate too). Signed out, or the room wiped by a sign-out in another tab:
+ * the doc is discarded text.
+ */
+function isSaveBlocked(refs: DocsCollabSessionRefs): boolean {
+  return (
+    readLoggedOutMarker() ||
+    isWipedCollabPersistence(refs.persistenceRef.current) ||
+    refs.nextSaveAttemptAtRef.current === Number.POSITIVE_INFINITY
+  );
+}
+
 export function useDocsCollabSave({
   refs,
   room,
@@ -90,11 +103,7 @@ export function useDocsCollabSave({
 
   /** True when it should run again: a save was busy, or the text changed while it saved. */
   const persistToServer = useCallback(async (): Promise<boolean> => {
-    // Signed out, or the room wiped by a sign-out in another tab: the doc is discarded text.
-    if (readLoggedOutMarker() || isWipedCollabPersistence(refs.persistenceRef.current))
-      return false;
-    // First, before the offline pending mark. persistCollabSave checks it too.
-    if (refs.nextSaveAttemptAtRef.current === Number.POSITIVE_INFINITY) return false;
+    if (isSaveBlocked(refs)) return false;
     // Not on the server yet: keep the edit marked unsaved so it uploads once the
     // room is persistent (the note's create landed).
     if (urls.roomNotPersistent) {
