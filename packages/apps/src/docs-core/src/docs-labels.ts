@@ -155,6 +155,7 @@ export const docsLabels = {
   reviewMarkerComment: "Open comment",
   reviewMarkerSuggestion: "Open suggestion",
   reviewToggleShow: "Show review",
+  versionHistory: "Version history",
   reviewToggleHide: "Hide review",
   /** The editing-mode menu: what the person is doing, and what each choice means. */
   editingModeChoice: "Editing",

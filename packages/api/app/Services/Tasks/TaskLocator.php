@@ -49,7 +49,7 @@ final class TaskLocator
             $calendarId,
             CalendarInstance::query()
                 ->where('calendarid', $calendarId)
-                ->whereIn('principaluri', $this->accessiblePrincipalUris($username))
+                ->where(fn ($reachable) => $this->collectionAccess->whereReachable($reachable, $username, $this->accessiblePrincipalUris($username)))
                 ->pluck('id')
                 ->all(),
         );
@@ -104,7 +104,7 @@ final class TaskLocator
             ->join('calendars as c', 'c.id', '=', 'o.calendarid')
             ->join('calendarinstances as i', 'i.calendarid', '=', 'c.id')
             ->where('o.uri', $objectUri)
-            ->whereIn('i.principaluri', $this->accessiblePrincipalUris($username))
+            ->where(fn ($reachable) => $this->collectionAccess->whereReachable($reachable, $username, $this->accessiblePrincipalUris($username), 'i.principaluri', 'i.calendarid'))
             ->where('c.components', 'like', '%VTODO%')
             ->select([
                 'o.id',

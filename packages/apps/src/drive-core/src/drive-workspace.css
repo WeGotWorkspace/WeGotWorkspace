@@ -13,9 +13,7 @@
   --file-drop-overlay-card-color: var(--workspace-accent);
   --drive-detail-tag-bg: color-mix(in oklch, var(--workspace-accent) 12%, transparent);
   --drive-detail-tag-fg: var(--workspace-accent);
-  /* Same flex-dock pattern as Calendar invitations / Docs review. */
-  --drive-detail-column-width: 22rem;
-  --workspace-panel-width: var(--drive-detail-column-width);
+  /* The details panel is a `SidePanel`: the suite width, like Calendar invitations. */
 
   /*
    * Outline language for segmented / tile chrome outside the sidebar.

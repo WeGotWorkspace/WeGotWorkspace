@@ -22,7 +22,9 @@ use Sabre\DAV\Sharing\Plugin as SharingPlugin;
  * One answer for assignee validation, the assignee picker and assignment
  * notifications. `visibleTo` narrows it to the people one person may see:
  * themself, the list owners, and their Team colleagues (product owner,
- * 2026-11-18). Reads and the picker use that view, so a reader learns nothing
+ * 2026-11-18). In a Project list a Project's collaborators (#2841) are in
+ * the audience with write access, and everyone inside the Project sees
+ * everyone else inside it. Reads and the picker use that view, so a reader learns nothing
  * about a Team they are not in. Assignment matches an added address against
  * the whole audience and refuses a member the actor could not assign with the
  * same 422 as a `u:` id. It is computed per call and never cached, so Team
@@ -52,10 +54,13 @@ final class TaskListAudience
     {
         $viewer = strtolower(trim($viewer));
         $shown = array_flip([$viewer, ...$this->ownerUsernamesForCalendar($calendarId)]);
+        $project = $this->colleagues->projectAudienceForCalendar($calendarId);
+        $inProject = $project->contains($viewer);
 
         return array_filter(
             $this->forCalendarId($calendarId),
             fn (array $member, string $username): bool => isset($shown[$username])
+                || ($inProject && $project->contains($username))
                 || $this->colleagues->sharesTeamIgnoringAdminRole($viewer, $username),
             ARRAY_FILTER_USE_BOTH,
         );
@@ -98,6 +103,11 @@ final class TaskListAudience
                     $access[$username] = $level;
                 }
             }
+        }
+
+        // A Project list (#2841): the Project's collaborators write items like members do.
+        foreach ($this->colleagues->projectAudienceForCalendar($calendarId)->collaborators() as $username) {
+            $access[$username] = self::ACCESS_WRITE;
         }
 
         return $this->withProfiles($access);
