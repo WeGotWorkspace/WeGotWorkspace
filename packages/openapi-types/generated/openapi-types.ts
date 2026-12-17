@@ -19024,8 +19024,16 @@ export interface components {
             /** @description An older app has to update before it signs in. */
             minimumClientVersion: string;
             jmapSessionEndpoint: string;
-            /** @description Native sign-in endpoints, or null when this server has none yet. */
-            signIn: Record<string, never> | null;
+            /** @description Native sign-in. The app opens authorizationEndpoint in a browser with response_type=code, client_id, redirect_uri, code_challenge, code_challenge_method=S256, state and device_label, and gets code, state and iss (or error=access_denied) at its redirect URI. It must compare state with its own and iss with issuer. Null on a server without it. */
+            signIn: {
+                issuer: string;
+                authorizationEndpoint: string;
+                tokenEndpoint: string;
+                revocationEndpoint: string;
+                clientId: string;
+                redirectUri: string;
+                codeChallengeMethod: string;
+            } | null;
         };
         NativeTokenRequest: {
             /** @enum {string} */
