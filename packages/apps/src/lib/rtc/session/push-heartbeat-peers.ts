@@ -1,3 +1,4 @@
+import { sharedDeviceSignedOut } from "@/lib/offline/core/shared-device-local-storage";
 import type { SignalingChannel } from "@/lib/rtc/types";
 
 /**
@@ -69,7 +70,7 @@ function publish(): void {
   const storage = registry.storage();
   if (!storage) return;
   try {
-    if (registry.peers.size === 0) {
+    if (registry.peers.size === 0 || sharedDeviceSignedOut()) {
       storage.removeItem(registry.tabKey);
       return;
     }
