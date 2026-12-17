@@ -15,7 +15,7 @@ Draws from the offline and sync budget, and displaces the per-app hard-coded mir
 - Encryption at rest.
 - Settings and Admin.
 - Per-file or per-folder choices.
-- The Mail budget.
+- The Mail budget implementation (its shape is decided in the spec: per mailbox, two time windows).
 
 ## What exists
 

@@ -1,4 +1,4 @@
-Source: #2642 (body-hash: 231dabf6)
+Source: #2642 (body-hash: 15644d85)
 Goal: WeGotWorkspace/Product#173
 
 # Per-device, per-app storage policy
@@ -9,7 +9,7 @@ Technical translation of Epic #2642. Not a copy of its body or checklist.
 
 Every write of synced user data to the device (Dexie mirrors, the outbox, y-indexeddb collab rooms, service worker caches, push) goes through one policy. The policy answers per app and per device: keep everything (`full`), keep recent and opened items (`lean`), or keep nothing (`off`). A device profile (`own` or `shared`) sets the defaults. A first-sign-in question sets the profile before anything is stored.
 
-**Product decision 2026-12-17.** The UI offers only the device choice. An `own` device keeps everything (every app `full`, with Drive keeping its maximum file size). A `shared` device keeps nothing (every app `off`). Per-app modes and `lean` stay in the engine, tested and reachable from code, but no screen exposes them, because too many options confuse users. What Mail keeps on an `own` device is open and is decided when Mail is built.
+**Product decision 2026-12-17.** The UI offers only the device choice. An `own` device keeps everything (every app `full`, with Drive keeping its maximum file size). A `shared` device keeps nothing (every app `off`). Per-app modes and `lean` stay in the engine, tested and reachable from code, but no screen exposes them, because too many options confuse users. Mail is the one exception, decided the same day (see Mail budget below).
 
 ## Non-goals
 
@@ -17,7 +17,7 @@ Every write of synced user data to the device (Dexie mirrors, the outbox, y-inde
 - Settings and Admin (online only).
 - Per-file or per-folder storage choices; Drive keep-offline controls stay.
 - A per-app or `lean` choice in the UI (the engine keeps them; see the product decision above).
-- The Mail budget itself; Mail defines it later on this policy.
+- Building the Mail budget; Mail builds it later on this policy, with the shape decided below.
 - Syncing the setting between devices or storing it on the server.
 - UI preferences (theme, view mode, sort). They are not synced user data and stay in localStorage.
 
@@ -31,6 +31,7 @@ Every write of synced user data to the device (Dexie mirrors, the outbox, y-inde
 - **Per browser profile.** The setting lives in localStorage on the device. It must be readable before the first Dexie open, so it cannot live inside an account database.
 - **Budget is an object per app.** `lean` needs app-specific limits (Mail: recent days, body size; Drive: file size; Chat: recent messages). The policy stores the numbers, the app defines the shape. The Drive and Docs budget has its own `autoBodySync` flag and `maxFileSizeBytes` cap, separate from the mode, so a device with body sync off stays off in every mode.
 - **Every registered domain has one governing app.** `drive` and `docs` follow Drive and Docs, `notes` follows Notes, `tasks` follows Tasks, `contacts` follows Contacts, `calendars` follows Calendar, and `meet-chat` follows Chat. `versions` follows the app of the document it versions (Docs or Notes). The contract test fails on a registered domain with no governing app.
+- **Mail budget (decided 2026-12-17).** The Mail budget is keyed per mailbox (for example `mail:<mailbox-id>`), not per app, because a team will be able to add a team mailbox next to a personal one. On an `own` device each mailbox has two time windows: previews (1 to 10 years, or all; default all) and full messages (1 month, 3 months, 1 year or all; default 3 months). A team mailbox defaults to previews 1 year and full messages 1 month. Attachments are never stored. The settings live in Mail's settings, are per device and are not synced, and show an estimated size. Shrinking a window wipes the older part of that mailbox after a confirm with the exact counts, and the wipe works per mailbox. When access to a mailbox ends (removed from the team, mailbox unlinked), its local copy is removed at the next connection. A `shared` device stores nothing, for team mailboxes too. The engine work (mailbox key, per-mailbox wipe) is built with Mail, not in this Epic.
 - **Migration is not a mode change.** The device profile stays unasked and every app stays `full`, so the device is asked once at the next sign-in. `contentSyncEnabled` and `maxFileSizeBytes` are copied into the Drive and Docs budget (`autoBodySync`, `maxFileSizeBytes`) and keep gating automatic body sync while the mode is `full`: `false` stays off, and the cap still applies when sync is on, including the default cap when the old key is absent. The migration is a synchronous read of localStorage. Two tabs migrating at once write the same value from the same input, so it needs no lock. It writes the new key, keeps the old key for one release instead of removing it, and skips when the new key is already present. When neither key exists, nothing is migrated or written: every tab reads the same defaults (body sync on, 8 MiB cap), so there is no race between tabs. It deletes no IndexedDB, y-indexeddb or outbox data.
 - **Old and new bundles coexist.** A service worker that never got the skip-waiting handler (#2756) keeps an old bundle running next to the new one until every tab closes. The old bundle still reads the old key, so removing it would turn body sync back on for users who turned it off. The old key is removed one release later. Nothing in the new bundle may delete a localStorage key that the previous release still reads, so the sign-out wipe skips `wgw.offline.deviceContentSettings` for this release; every other `wgw.offline.` key is still deleted. The two bundles stay in step through the policy module: it writes the Drive and Docs budget (one shared value) through to the old key (`contentSyncEnabled`, `maxFileSizeBytes`), and it remembers the last value it wrote there. A different value in the old key was written by the previous release, and the later write wins: it is adopted into the Drive budget and the Docs budget, and every later edit of the old key is adopted the same way. The remembered last write keeps the write-through from being adopted again.
 - **Memory adapters keep the interface.** Off mode swaps the storage backend behind the existing mirror-cache, outbox and collab persistence interfaces. Call sites do not branch on the mode.
