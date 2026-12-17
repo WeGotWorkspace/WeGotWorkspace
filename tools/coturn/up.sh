@@ -5,7 +5,9 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 SECRET="${WGW_TURN_SECRET:-devsecret}"
 NAME="wgw-coturn"
-IMAGE="coturn/coturn"
+# ghcr.io, not Docker Hub: anonymous Docker Hub pulls from shared CI runners hit
+# "429 Too Many Requests" and took the relay tier down for nights on end.
+IMAGE="${WGW_COTURN_IMAGE:-ghcr.io/coturn/coturn:latest}"
 
 docker rm -f "$NAME" >/dev/null 2>&1 || true
 

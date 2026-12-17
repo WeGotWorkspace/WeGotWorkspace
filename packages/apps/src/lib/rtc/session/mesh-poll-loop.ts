@@ -261,10 +261,16 @@ export class MeshPollLoop {
       signalLane("negotiating");
       this.kick();
     });
-    const unsubscribeStatus = doorbell.subscribeStatus(() => {
+    const unsubscribeStatus = doorbell.subscribeStatus((connected) => {
+      if (!this.running) return;
+      // The first state on a push stream is only its baseline. A newcomer who joined
+      // between this room's last poll and the connect rings nothing, and a quiet room
+      // behind the doorbell polls at the heartbeat at most: poll once when push connects.
+      if (connected && this.pollInFlight) this.pendingKick = true;
       // A kicked poll already armed must not slip to the heartbeat: the ring that arrives
       // with the response that connects push is delivered before the status change.
-      if (this.running && !this.pollInFlight && !this.kickedTimerPending) this.schedule(true);
+      if (this.pollInFlight || this.kickedTimerPending) return;
+      this.schedule(!connected);
     });
     this.doorbellCleanup = () => {
       unsubscribeRing();
