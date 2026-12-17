@@ -7,7 +7,8 @@ import {
   computeSharedSignOutPlan,
   type SharedSignOutPlan,
 } from "@/lib/offline/core/shared-sign-out-plan";
-import { writeOfflineDeviceContentSettings } from "@/lib/offline/core/offline-device-settings";
+import { makeDeviceOwn } from "@/lib/offline/core/device-own";
+import { readLoggedOutMarker } from "@/lib/api/wgw/logged-out-marker";
 import {
   readStoragePolicyState,
   setDeviceProfile,
@@ -48,9 +49,7 @@ export async function answerDeviceProfile(
   deps: DeviceProfileAnswerDeps = {},
 ): Promise<AnswerResult> {
   if (profile === "own") {
-    setDeviceProfile("own");
-    // An own device keeps everything: a device migrated with automatic file saving off follows.
-    writeOfflineDeviceContentSettings({ contentSyncEnabled: true });
+    await makeDeviceOwn();
     return { status: "saved" };
   }
   const plan = await (deps.computePlan ?? (() => computeSharedSignOutPlan({})))();
@@ -79,10 +78,16 @@ export type DeviceProfileQuestion = {
   cancelConfirm: () => void;
 };
 
-const readProfile = () => readStoragePolicyState().profile;
+/** "ask" while the device has no answer; "signed-out" when a tab left open must not ask. */
+function readAnswerState(): DeviceProfile | "ask" | "signed-out" {
+  const { profile } = readStoragePolicyState();
+  if (profile !== null) return profile;
+  return readLoggedOutMarker() ? "signed-out" : "ask";
+}
 
 export function useDeviceProfileQuestion(): DeviceProfileQuestion {
-  const profile = useSyncExternalStore(subscribeStoragePolicy, readProfile, () => null);
+  const answerState = useSyncExternalStore(subscribeStoragePolicy, readAnswerState, () => "ask");
+  const profile = answerState === "own" || answerState === "shared" ? answerState : null;
   const [pendingConfirm, setPendingConfirm] = useState<SharedSignOutPlan | null>(null);
   const answer = useCallback(async (next: DeviceProfile, options: { confirmed?: boolean } = {}) => {
     const result = await answerDeviceProfile(next, options);
@@ -90,7 +95,7 @@ export function useDeviceProfileQuestion(): DeviceProfileQuestion {
     return result;
   }, []);
   return {
-    shouldAsk: profile === null,
+    shouldAsk: answerState === "ask",
     profile,
     pendingConfirm,
     answer,

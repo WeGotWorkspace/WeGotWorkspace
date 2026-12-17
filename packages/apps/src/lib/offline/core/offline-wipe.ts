@@ -137,7 +137,9 @@ export async function wipeOtherTabsBeforeSignOut(onBlocked: () => void): Promise
  * including document and note bodies that were never saved. The logout screen
  * counts that work and asks before it calls this.
  */
-export async function wipeOfflineAccountData(): Promise<void> {
+export async function wipeOfflineAccountData(
+  options: { keepSession?: boolean } = {},
+): Promise<void> {
   const Dexie = (await import("dexie")).default;
   const { resetOfflineDatabaseCache } = await import("@/lib/offline/core/offline-db");
   // Sign-out wipes the upload queue too; stop uploading before its database goes away.
@@ -162,7 +164,7 @@ export async function wipeOfflineAccountData(): Promise<void> {
   // A shared device keeps nothing of the account but an allowlist of device keys (view prefs,
   // selections, scroll and filter memory carry ids, paths and names). An own device keeps them.
   if (typeof window !== "undefined" && readStoragePolicyState().profile === "shared") {
-    wipeSharedDeviceLocalStorage();
+    wipeSharedDeviceLocalStorage(window.localStorage, options);
   }
   if (failure) throw failure;
 }
@@ -603,7 +605,7 @@ export function onSessionCleared(
   // A shared device keeps nothing: every forced sign-out (expired session, server rejection)
   // wipes the device, unsent work included, because it cannot ask. An own device keeps its data.
   if (reason !== "user_initiated" && readStoragePolicyState().profile === "shared") {
-    void runLogoutStep(wipeOfflineAccountData, "shared-device-wipe");
+    void runLogoutStep(() => wipeOfflineAccountData({ keepSession: true }), "shared-device-wipe");
   } else if (
     // A collaborator's copy outlives a local expiry (`refresh_expired`, `retry_cap_exceeded`):
     // the grant may be live and the outbox still unsynced. Only a server rejection wipes it.

@@ -4,8 +4,14 @@ import { isKeptOnSharedDevice } from "../src/lib/offline/core/shared-device-loca
 import { expect, test } from "./helpers/live-test";
 import type { Browser, BrowserContext, Page } from "./helpers/live-test";
 import { api, OWNER, passwordFor } from "./helpers/live-matrix";
+import {
+  NOTE_EDITOR,
+  appendToActiveNoteBody,
+  blockReachabilityAndApi,
+  waitForNotesListReady,
+} from "./helpers/notes-live";
 
-const ASK = "wgw.test.askDeviceProfile";
+const ASK = "wgw.dev.askDeviceProfile";
 
 async function makeUser(prefix: string): Promise<string> {
   const username = `${prefix}-${Date.now().toString(36)}`;
@@ -233,6 +239,76 @@ test.describe("Device choice at every sign-in (live app)", () => {
       expect(strays(keys)).toEqual([]);
       expect(keys.filter((key) => key.startsWith("wgw.device."))).toEqual([]);
     } finally {
+      await context.close();
+    }
+  });
+
+  test("a tab left open after A's sign-out never asks the question or stores an answer", async ({
+    browser,
+  }) => {
+    const a = await makeUser("e2e-dcw");
+    const context = await freshContext(browser);
+    const tabA = await context.newPage();
+    try {
+      await signIn(tabA, a);
+      await expect(question(tabA)).toBeVisible({ timeout: 30_000 });
+      await answer(tabA, "My own device");
+      const tabB = await context.newPage();
+      await tabB.goto("/notes");
+      await tabB.waitForTimeout(3_000);
+      await expect(question(tabB)).toHaveCount(0);
+
+      await signOut(tabA);
+      await tabB.waitForTimeout(6_000);
+      await expect(question(tabB)).toHaveCount(0);
+      expect(await localKeys(tabB)).not.toContain("wgw.device.storagePolicy");
+      expect(await localKeys(tabA)).not.toContain("wgw.device.storagePolicy");
+
+      // The next person signs in and is asked.
+      await signIn(tabA, a);
+      await expect(question(tabA)).toBeVisible({ timeout: 30_000 });
+    } finally {
+      await context.close();
+    }
+  });
+
+  test("answering own from the sign-in question keeps a note typed before the answer", async ({
+    browser,
+  }) => {
+    const a = await makeUser("e2e-dcm");
+    const context = await freshContext(browser);
+    const page = await context.newPage();
+    // The question chunk loads late, so Notes is usable while the device is still unanswered.
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    await page.route(/device-profile-question-dialog/, async (route) => {
+      await gate;
+      await route.continue();
+    });
+    const token = `e2e-own-memory-${Date.now()}`;
+    try {
+      await signIn(page, a);
+      await page.goto("/notes");
+      await expect(page.getByRole("button", { name: "New note" })).toBeVisible({ timeout: 30_000 });
+      await waitForNotesListReady(page);
+      await blockReachabilityAndApi(page);
+      await page.getByRole("button", { name: "New note" }).click();
+      await expect(page.locator(NOTE_EDITOR)).toBeVisible({ timeout: 20_000 });
+      await appendToActiveNoteBody(page, token);
+      await expect(page.locator(NOTE_EDITOR)).toContainText(token);
+
+      release();
+      await expect(question(page)).toBeVisible({ timeout: 30_000 });
+      await answer(page, "My own device");
+
+      await page.reload();
+      await waitForNotesListReady(page);
+      const item = page.locator(".list-item__button").filter({ hasText: token });
+      await expect(item).toBeVisible({ timeout: 30_000 });
+      await item.click();
+      await expect(page.locator(NOTE_EDITOR)).toContainText(token, { timeout: 20_000 });
+    } finally {
+      release();
       await context.close();
     }
   });

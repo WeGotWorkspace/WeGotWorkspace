@@ -16,6 +16,7 @@ const ACCESS_TOKEN_KEY = "wgw.api.access_token";
 const KEPT_KEYS: ReadonlySet<string> = new Set([
   // The device itself: which profile it has and how the old release reads its settings.
   "wgw.device.storagePolicy",
+  "wgw.device.answerPending",
   "wgw.offline.deviceContentSettings",
   // Appearance of the sign-in page and shell; no account data.
   "wgw.theme",
@@ -52,11 +53,17 @@ export function sharedDeviceSignedOut(): boolean {
  * Removes every `localStorage` key that is not on the allowlist.
  * The wipe also removes `wgw.lock.*` fallback lock records; at sign-out that is a stated choice.
  */
-export function wipeSharedDeviceLocalStorage(storage: Storage = window.localStorage): void {
+export function wipeSharedDeviceLocalStorage(
+  storage: Storage = window.localStorage,
+  options: { keepSession?: boolean } = {},
+): void {
   const doomed: string[] = [];
   for (let index = 0; index < storage.length; index += 1) {
     const key = storage.key(index);
-    if (key !== null && !isKeptOnSharedDevice(key)) doomed.push(key);
+    if (key === null || isKeptOnSharedDevice(key)) continue;
+    // A forced clear runs on its own time: a person who signed in again meanwhile keeps the session.
+    if (options.keepSession && key.startsWith("wgw.api.")) continue;
+    doomed.push(key);
   }
   for (const key of doomed) storage.removeItem(key);
 }

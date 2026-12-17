@@ -2,12 +2,10 @@ import { lazy, Suspense, useCallback, useEffect, useState, type ComponentType } 
 import { HardDrive } from "lucide-react";
 import { Button } from "@/button/src/button";
 import { FieldLabelRow } from "@/ui/field-label-row";
-
 import { useConfirmDialog } from "@/hooks/use-confirm-dialog";
 import { useAppToast } from "@/hooks/use-app-toast";
 import { formatBytesCompact } from "@/lib/files/file-name-utils";
 import { resolveOfflineUsername } from "@/lib/offline/core/offline-account";
-
 import { clearAutoOfflineCopies } from "@/lib/offline/drive/drive-offline-cache-clear";
 import { DRIVE_DOMAIN } from "@/lib/offline/drive/drive-schema";
 import { SettingsPaneCard } from "@/settings-core/src/settings-pane-card";

@@ -48,9 +48,15 @@ describe("device choice at every sign-in", () => {
   it("treats no profile after sign-out like a shared device for late writers", () => {
     setLoggedOutMarker(true);
     expect(sharedDeviceSignedOut()).toBe(true);
-    setDeviceProfile("own");
+    localStorage.setItem(STORAGE_POLICY_KEY, JSON.stringify({ version: 1, profile: "own" }));
     expect(sharedDeviceSignedOut()).toBe(false);
-    setDeviceProfile("shared");
+    localStorage.setItem(STORAGE_POLICY_KEY, JSON.stringify({ version: 1, profile: "shared" }));
     expect(sharedDeviceSignedOut()).toBe(true);
+  });
+
+  it("stores no answer once the user signed out, and a tab left open does not ask", () => {
+    setLoggedOutMarker(true);
+    setDeviceProfile("own");
+    expect(localStorage.getItem(STORAGE_POLICY_KEY)).toBeNull();
   });
 });

@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import {
+  DEVICE_ANSWER_PENDING_KEY,
   readStoragePolicyState,
   STORAGE_POLICY_KEY,
   subscribeStoragePolicy,
@@ -12,7 +13,8 @@ let cached: { raw: string | null; state: StoragePolicyState } | null = null;
 function snapshot(): StoragePolicyState {
   let raw: string | null = null;
   try {
-    raw = window.localStorage.getItem(STORAGE_POLICY_KEY);
+    // The pending flag is a second key: it changes what the state says without touching the first.
+    raw = `${window.localStorage.getItem(STORAGE_POLICY_KEY)}|${window.localStorage.getItem(DEVICE_ANSWER_PENDING_KEY)}`;
   } catch {
     raw = null;
   }
