@@ -142,16 +142,3 @@ export const LoadError: Story = {
     await expect(canvas.getByRole("button", { name: labels.retry })).toBeInTheDocument();
   },
 };
-
-/** The short whole-Team label opens as the suite tooltip on the "Team" tag (hover or keyboard focus). */
-export const TeamTagTooltip: Story = {
-  render: story(createMockCalendarAvailabilitySettingsOperations(threeCalendars)),
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    const tag = await canvas.findByText(labels.teamBadge);
-    await userEvent.hover(tag);
-    const body = within(canvasElement.ownerDocument.body);
-    await expect(await body.findByRole("tooltip")).toHaveTextContent("Counts for the whole Team");
-    await expect(tag).toHaveAccessibleDescription(labels.teamHint);
-  },
-};

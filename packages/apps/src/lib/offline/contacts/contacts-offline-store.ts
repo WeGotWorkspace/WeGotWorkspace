@@ -391,6 +391,15 @@ export async function readContactsPartialCardIds(username: string): Promise<stri
 }
 
 /**
+ * Ids of every cached card, in a fixed order. `lean` ranks cards against it, so a
+ * card's place in the window does not move as the pass shrinks.
+ */
+export async function readContactsCachedCardIds(username: string): Promise<string[]> {
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  return (await contactsCardsTable(db).toCollection().primaryKeys()) as string[];
+}
+
+/**
  * Installs a new detail pass for `cardIds` (replacing the running one), or
  * clears it with none: a full snapshot made every card complete.
  */

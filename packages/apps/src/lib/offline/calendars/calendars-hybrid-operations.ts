@@ -185,11 +185,14 @@ export function createHybridCalendarOperations(username: string): CalendarAPIOpe
       }
     },
     patchEvent: async (eventId, patch) => {
-      const existing = await resolveCachedEvent(username, eventId);
-      if (!existing) {
-        throw new Error("Event not found in cache");
-      }
+      // The cache is read only when the write has to be queued: an online write goes out
+      // first, so a page left right after an edit still gets it out (the cache read is
+      // slower than the time a reload leaves a page).
       const queueOffline = async () => {
+        const existing = await resolveCachedEvent(username, eventId);
+        if (!existing) {
+          throw new Error("Event not found in cache");
+        }
         const optimistic = applyCalendarEventPatch(existing, patch);
         await upsertCalendarEventInCache(username, optimistic, true);
         await enqueueCoalescedCalendarEventUpdate(username, eventId, patch);

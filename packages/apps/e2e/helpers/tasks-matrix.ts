@@ -292,7 +292,15 @@ export async function openTasksTab(
     const url = request.url().replace(/^https?:\/\/[^/]+/, "");
     // Presence long-polls are cut off on every reload and close: not a finding.
     if (url.includes("/rooms/")) return;
-    events.push(`${tag} request failed: ${request.method()} ${url.slice(0, 120)}`);
+    const reason = request.failure()?.errorText ?? "?";
+    // A read the page cancelled itself (an effect cleaned up, StrictMode's double
+    // mount in the dev build) never reached a server answer: not a finding.
+    if (
+      (request.method() === "GET" || request.method() === "HEAD") &&
+      reason === "net::ERR_ABORTED"
+    )
+      return;
+    events.push(`${tag} request failed (${reason}): ${request.method()} ${url.slice(0, 120)}`);
   });
   await page.goto("/tasks");
   await waitForTasks(page);

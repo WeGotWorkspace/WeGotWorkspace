@@ -15,7 +15,9 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: nightly-live-e2e
+  # Per ref: branch dispatches of the fix sessions must not cancel each other's
+  # queued run (one pending run per group), while main's nightly stays serial.
+  group: nightly-live-e2e-${{ github.ref }}
   cancel-in-progress: false
 
 permissions:
@@ -88,6 +90,11 @@ jobs:
 
       - name: Install JS workspace
         run: pnpm install --frozen-lockfile
+
+      # The print specs (Docs, Sheets) read the printed PDF back with `pdftotext`.
+      - name: Install poppler-utils (pdftotext)
+        if: matrix.suite == 'live'
+        run: command -v pdftotext >/dev/null || (sudo apt-get update && sudo apt-get install -y poppler-utils)
 
       - name: Cache Playwright browsers
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

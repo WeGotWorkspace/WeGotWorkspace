@@ -574,10 +574,12 @@ jobs:
       (github.event_name != 'pull_request' ||
       contains(github.event.pull_request.labels.*.name, 'run-full-ci'))
     runs-on: ubuntu-latest
+    # Four shards: with two, this job finished last in 67 of 68 green
+    # merge-queue runs (2026-12-11 to 2026-12-17) and took 39 to 53 minutes.
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3, 4]
     services:
       mysql:
         image: mysql:8.0
@@ -626,7 +628,7 @@ jobs:
       # This job runs only the MySQL parity subset (DB-dialect-relevant tests),
       # split into round-robin shards. The full MySQL suite runs on main +
       # nightly via ci-mysql-full.yml.
-      - name: API tests (MySQL parity subset, shard ${{ matrix.shard }}/2)
+      - name: API tests (MySQL parity subset, shard ${{ matrix.shard }}/4)
         env:
           WGW_TEST_DRIVER: mysql
           WGW_TEST_MYSQL_HOST: 127.0.0.1
@@ -634,7 +636,7 @@ jobs:
           WGW_TEST_MYSQL_DATABASE: wgw_test
           WGW_TEST_MYSQL_USERNAME: root
           WGW_TEST_MYSQL_PASSWORD: root
-          WGW_PHPUNIT_SHARD: ${{ matrix.shard }}/2
+          WGW_PHPUNIT_SHARD: ${{ matrix.shard }}/4
         run: composer --working-dir packages/api run test:mysql:parity:shard
 
   # Which coverage jobs this run needs; tools/coverage-scope.mjs has the rules.
@@ -825,8 +827,15 @@ jobs:
         working-directory: packages/apps
         run: node scripts/run-jsdom.mjs --coverage
 
+      # The merge reads every blob (about 1 GB) in one process. Node's default
+      # heap on these runners is about 4 GB; since 2026-12-16 the merge, and then
+      # the jsdom-only fallback, ran out of memory there, which failed ten
+      # merge-queue runs without a coverage drop. The runner has 16 GB, and
+      # nothing else runs during this step.
       - name: Merge coverage reports
         working-directory: packages/apps
+        env:
+          NODE_OPTIONS: --max-old-space-size=10240
         run: |
           set -euo pipefail
           test -s .vitest-reports/blob-unit.json
