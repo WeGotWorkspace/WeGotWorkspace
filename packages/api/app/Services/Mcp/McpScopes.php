@@ -172,13 +172,13 @@ final class McpScopes
     {
         return [
             ['label' => 'Calendar', 'scopes' => [self::CALENDAR_READ, self::CALENDAR_WRITE]],
-            ['label' => 'Notes', 'scopes' => [self::NOTES_READ, self::NOTES_WRITE]],
             ['label' => 'Contacts', 'scopes' => [self::CONTACTS_READ, self::CONTACTS_WRITE]],
-            ['label' => 'Tasks', 'scopes' => [self::TASKS_READ, self::TASKS_WRITE]],
             ['label' => 'Docs', 'scopes' => [self::DOCS_READ, self::DOCS_WRITE]],
             ['label' => 'Drive', 'scopes' => [self::DRIVE_READ, self::DRIVE_WRITE, self::DRIVE_SHARE]],
             ['label' => 'Meet', 'scopes' => [self::MEET_READ, self::MEET_WRITE]],
-            ['label' => 'Profile', 'scopes' => [self::SETTINGS]],
+            ['label' => 'Notes', 'scopes' => [self::NOTES_READ, self::NOTES_WRITE]],
+            ['label' => 'Tasks', 'scopes' => [self::TASKS_READ, self::TASKS_WRITE]],
+            ['label' => 'Settings', 'scopes' => [self::SETTINGS]],
         ];
     }
 
@@ -332,7 +332,7 @@ final class McpScopes
             'Docs' => 'docs',
             'Drive' => 'drive',
             'Meet' => 'meet',
-            'Profile' => 'settings',
+            'Settings' => 'settings',
             default => null,
         };
     }

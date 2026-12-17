@@ -1,11 +1,10 @@
-@extends('mcp.layout')
+@extends('consent.layout')
 
 @section('title', 'Authorize app')
-@section('mainClass', 'mcp-shell')
 
 @section('content')
-    <header class="mcp-header">
-        <h1 class="mcp-title">This app cannot be authorized</h1>
-        <p class="mcp-lead">{{ $message }}</p>
+    <header class="consent-header-block">
+        <h1 class="consent-title">This app cannot be authorized</h1>
     </header>
+    <p class="consent-problem" role="alert">{{ $message }}</p>
 @endsection

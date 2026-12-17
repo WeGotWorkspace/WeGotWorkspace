@@ -94,10 +94,35 @@ final class NativeSignInTest extends WgwDatabaseTestCase
         $this->page('bob')
             ->assertSee('<title>Authorize WeGotDrive', false)
             ->assertSee('Authorize WeGotDrive?')
-            ->assertSeeInOrder(['Bob’s MacBook', 'access to your files', 'bob'])
+            ->assertSeeInOrder(['Device', 'Bob’s MacBook', 'Workspace', 'Account', 'bob'])
+            ->assertSee('access to your files')
             ->assertSee('until you sign it out')
             ->assertSeeInOrder(['Deny', 'Authorize'])
             ->assertDontSee('assistant');
+    }
+
+    public function test_the_page_wears_the_suite_consent_layout(): void
+    {
+        $this->page('bob')
+            ->assertSee('class="consent-page', false)
+            ->assertSee('consent-brand', false)
+            ->assertSee('This app wants access to your files. When authorized, the device reads and changes your files until you sign it out.')
+            ->assertDontSee('Did you start this yourself?')
+            ->assertDontSee('class="consent-note"', false)
+            ->assertSee('class="consent-link"', false)
+            ->assertSee('Use another account')
+            ->assertDontSee('mcp-', false);
+    }
+
+    public function test_the_error_page_wears_the_same_layout(): void
+    {
+        $this->signedIn('bob')->get($this->authorizeUrl(['state' => null]))
+            ->assertStatus(400)
+            ->assertSee('class="consent-page', false)
+            ->assertSee('consent-brand', false)
+            ->assertSee('role="alert"', false)
+            ->assertSee('This app cannot be authorized')
+            ->assertDontSee('mcp-', false);
     }
 
     public function test_a_wrong_password_keeps_the_app_on_the_login_page(): void
