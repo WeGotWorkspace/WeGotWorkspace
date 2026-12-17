@@ -1,6 +1,6 @@
 import type { Preview } from "@storybook/react-vite";
 import { Fragment, createElement } from "react";
-import { DEFAULT_VIEWPORT, MINIMAL_VIEWPORTS, responsiveViewport } from "storybook/viewport";
+import { DEFAULT_VIEWPORT, MINIMAL_VIEWPORTS } from "storybook/viewport";
 import {
   createMemoryHistory,
   createRootRoute,
@@ -150,7 +150,6 @@ const preview: Preview = {
     },
     viewport: {
       options: {
-        [DEFAULT_VIEWPORT]: responsiveViewport,
         ...MINIMAL_VIEWPORTS,
         phone375: {
           name: "Phone 375",
