@@ -129,11 +129,9 @@ export function SettingsOfflineDeviceCard() {
   /** Every switch between own and shared asks first; Cancel changes nothing. */
   const changeProfile = (next: DeviceProfile) => {
     if (next === profile) return;
-    if (profile === null) {
+    if (profile === null && next === "own") {
       // The first answer on a device that was never asked: nothing to lose or to download yet.
-      void trackSave(() =>
-        next === "own" ? makeOwn() : question.answer("shared").then(() => {}),
-      ).catch(reportError);
+      void trackSave(makeOwn).catch(reportError);
       return;
     }
     if (next === "own") {

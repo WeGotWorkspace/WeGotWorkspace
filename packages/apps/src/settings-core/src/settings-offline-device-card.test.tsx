@@ -63,6 +63,7 @@ describe("SettingsOfflineDeviceCard", () => {
     localStorage.clear();
     mocks.answer.mockReset();
     mocks.changeStorageMode.mockClear();
+    mocks.changeStorageMode.mockImplementation(async () => ({ ok: true }) as const);
     mocks.showSuccess.mockClear();
     mocks.showError.mockClear();
     mocks.plan.mockReset();
@@ -142,7 +143,6 @@ describe("SettingsOfflineDeviceCard", () => {
     await waitFor(() => expect(seen.some(([app]) => app === "notes")).toBe(true));
     expect(seen.find(([app]) => app === "notes")).toEqual(["notes", "full", "own/off"]);
     await waitFor(() => expect(mocks.showSuccess).toHaveBeenCalledTimes(1));
-    mocks.changeStorageMode.mockImplementation(async () => ({ ok: true }) as const);
   });
 
   it("asks with the exact counts before an own device becomes shared, and changes nothing before the yes", async () => {
@@ -163,6 +163,18 @@ describe("SettingsOfflineDeviceCard", () => {
     expect(mocks.answer).toHaveBeenLastCalledWith("shared", { confirmed: true });
     await waitFor(() => expect(mocks.showSuccess).toHaveBeenCalledTimes(1));
     expect(mocks.showSuccess.mock.calls[0][0]).toContain("now a shared device");
+  });
+
+  it("asks before an unanswered device becomes shared when changes would be lost", async () => {
+    mocks.plan.mockResolvedValue({ unsent: 1, inMemory: 0, queuedUploads: 0, needsDialog: true });
+    mocks.answer.mockResolvedValue({ status: "saved" });
+    renderCard();
+    await choose("Device", "Shared device");
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog.textContent).toContain("1 unsent change");
+    expect(mocks.answer).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Make it shared" }));
+    await waitFor(() => expect(mocks.answer).toHaveBeenCalledWith("shared", { confirmed: true }));
   });
 
   it("asks even when nothing would be lost, without counts", async () => {
