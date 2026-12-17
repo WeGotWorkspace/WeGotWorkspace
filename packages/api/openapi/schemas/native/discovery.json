@@ -36,7 +36,39 @@
       },
       "signIn": {
         "type": ["object", "null"],
-        "description": "Native sign-in endpoints, or null when this server has none yet."
+        "description": "Native sign-in. The app opens authorizationEndpoint in a browser with response_type=code, client_id, redirect_uri, code_challenge, code_challenge_method=S256, state and device_label, and gets code, state and iss (or error=access_denied) at its redirect URI. It must compare state with its own and iss with issuer. Null on a server without it.",
+        "required": [
+          "issuer",
+          "authorizationEndpoint",
+          "tokenEndpoint",
+          "revocationEndpoint",
+          "clientId",
+          "redirectUri",
+          "codeChallengeMethod"
+        ],
+        "properties": {
+          "issuer": {
+            "type": "string"
+          },
+          "authorizationEndpoint": {
+            "type": "string"
+          },
+          "tokenEndpoint": {
+            "type": "string"
+          },
+          "revocationEndpoint": {
+            "type": "string"
+          },
+          "clientId": {
+            "type": "string"
+          },
+          "redirectUri": {
+            "type": "string"
+          },
+          "codeChallengeMethod": {
+            "type": "string"
+          }
+        }
       }
     }
   }
