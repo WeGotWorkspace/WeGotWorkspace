@@ -14,8 +14,9 @@
  *
  * Baseline `tools/bundle-size-baseline.json`: `{ key: { gzip, brotli, reason } }`.
  * `check` fails when a key's gzip size grows more than 1% or 2 KiB (whichever is
- * larger) over its baseline, or shrinks by more than that and the baseline was not
- * lowered. It also fails when a measured key is not on the baseline, when a
+ * larger) over its baseline. A shrink past that margin is only a warning (the job
+ * summary and log say to run `update`), so a smaller bundle on main never bounces a PR
+ * in the merge queue. It also fails when a measured key is not on the baseline, when a
  * baselined key is no longer measured, and when a route chunk from ROUTE_CHUNKS is
  * missing from the build. ROUTE_CHUNKS is also checked against the
  * `lazyRouteComponent` targets in `wegotworkspace-routes.tsx`, so a new lazy app
@@ -112,7 +113,7 @@ export function routeTableErrors(
 export const TOLERANCE = Object.freeze({ ratio: 0.01, minBytes: 2048 });
 
 export const BUNDLE_SIZE_RULE =
-  "A change that grows the gzip size of the app entry, an app route or all app JS by more than 1% or 2 KiB (whichever is larger) over `tools/bundle-size-baseline.json` is a merge block. So is a shrink past that margin when the baseline was not lowered.";
+  "A change that grows the gzip size of the app entry, an app route or all app JS by more than 1% or 2 KiB (whichever is larger) over `tools/bundle-size-baseline.json` is a merge block. A shrink past that margin is only a warning; lower the baseline with `pnpm run bundle-size:update`.";
 
 const docPaths = [".agents/POLICY.md", ".agents/skills/code-review/SKILL.md"];
 
@@ -320,11 +321,13 @@ const signed = (bytes) =>
  * @param {Map<string, { gzip: number, brotli: number }>} measured
  * @param {Record<string, { gzip: number, brotli: number, reason: string }>} baseline
  * @param {{ tolerance?: { ratio: number, minBytes: number } }} [options]
- * @returns {{ errors: string[] }}
+ * @returns {{ errors: string[], warnings: string[] }}
  */
 export function evaluate(measured, baseline, { tolerance = TOLERANCE } = {}) {
   /** @type {string[]} */
   const errors = [];
+  /** @type {string[]} */
+  const warnings = [];
   for (const [key, row] of Object.entries(baseline)) {
     if (row.reason.trim() === "")
       errors.push(`${key}: baseline reason is empty`);
@@ -343,7 +346,7 @@ export function evaluate(measured, baseline, { tolerance = TOLERANCE } = {}) {
           "Make it smaller, or raise the baseline by hand with a reason (code-owner review).",
       );
     } else if (-delta > allowed) {
-      errors.push(
+      warnings.push(
         `${key}: gzip shrank from ${row.gzip} to ${actual.gzip} bytes (${signed(delta)}, margin ${kib(allowed)}); run ${updateCommand}`,
       );
     }
@@ -354,7 +357,7 @@ export function evaluate(measured, baseline, { tolerance = TOLERANCE } = {}) {
       `${key}: not on the baseline (gzip ${actual.gzip}, brotli ${actual.brotli}); add it to tools/bundle-size-baseline.json by hand with a reason`,
     );
   }
-  return { errors };
+  return { errors, warnings };
 }
 
 /**
@@ -384,8 +387,9 @@ export function nextBaseline(measured, baseline) {
  * @param {Map<string, { gzip: number, brotli: number }>} measured
  * @param {Record<string, { gzip: number, brotli: number, reason: string }>} baseline
  * @param {string[]} errors
+ * @param {string[]} [warnings]
  */
-export function summaryMarkdown(measured, baseline, errors) {
+export function summaryMarkdown(measured, baseline, errors, warnings = []) {
   const keys = [
     ...new Set([...Object.keys(baseline), ...measured.keys()]),
   ].sort();
@@ -396,6 +400,14 @@ export function summaryMarkdown(measured, baseline, errors) {
       ? "Passed."
       : `Failed (${errors.length}): see the job log.`,
     "",
+    ...(warnings.length === 0
+      ? []
+      : [
+          `Warnings (${warnings.length}, not a failure):`,
+          "",
+          ...warnings.map((warning) => `- ${warning}`),
+          "",
+        ]),
     "| Key | Baseline | Now | Delta | Brotli now |",
     "|---|---:|---:|---:|---:|",
   ];
@@ -436,14 +448,18 @@ function check() {
   // A missing route chunk is already reported with the table to fix; do not also
   // tell people to run update for that key.
   const brokenKeys = new Set(buildErrors.map(errorKey));
-  const ratchetErrors = evaluate(sizes, baseline).errors.filter(
+  const evaluated = evaluate(sizes, baseline);
+  const ratchetErrors = evaluated.errors.filter(
     (error) => !brokenKeys.has(errorKey(error)),
+  );
+  const warnings = evaluated.warnings.filter(
+    (warning) => !brokenKeys.has(errorKey(warning)),
   );
   const errors = [...tableErrors, ...buildErrors, ...ratchetErrors];
   if (process.env.GITHUB_STEP_SUMMARY) {
     appendFileSync(
       process.env.GITHUB_STEP_SUMMARY,
-      summaryMarkdown(sizes, baseline, errors),
+      summaryMarkdown(sizes, baseline, errors, warnings),
     );
   }
   for (const [key, { gzip, brotli }] of [...sizes].sort(([a], [b]) =>
@@ -453,6 +469,7 @@ function check() {
       `${key.padEnd(16)} gzip ${String(gzip).padStart(9)}  brotli ${String(brotli).padStart(9)}`,
     );
   }
+  for (const warning of warnings) console.warn(`warning: ${warning}`);
   if (errors.length > 0) {
     fail(
       "Bundle-size ratchet failed",

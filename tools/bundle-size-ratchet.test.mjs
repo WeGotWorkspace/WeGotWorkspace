@@ -44,9 +44,9 @@ test("tolerance is 1% or 2 KiB, whichever is larger", () => {
   assert.equal(margin(626_583), 6266);
 });
 
-test("rule sentence names the margin and the shrink case", () => {
+test("rule sentence names the margin and says a shrink is only a warning", () => {
   assert.match(BUNDLE_SIZE_RULE, /1% or 2 KiB/);
-  assert.match(BUNDLE_SIZE_RULE, /baseline was not lowered/);
+  assert.match(BUNDLE_SIZE_RULE, /shrink past that margin is only a warning/);
 });
 
 test("fails when a key grows past the margin", () => {
@@ -77,17 +77,21 @@ test("tolerance edge: growth equal to the margin passes, one byte more fails", (
   );
 });
 
-test("fails when a key shrinks past the margin without an update", () => {
-  const { errors } = evaluate(
+test("a shrink past the margin is a warning, never an error", () => {
+  const { errors, warnings } = evaluate(
     sizes([["total", 2_000_000]]),
     baseline([["total", 2_800_000]]),
   );
-  assert.equal(errors.length, 1);
-  assert.match(errors[0], /^total: gzip shrank from 2800000 to 2000000 bytes/);
-  assert.match(errors[0], /pnpm run bundle-size:update/);
+  assert.deepEqual(errors, []);
+  assert.equal(warnings.length, 1);
+  assert.match(
+    warnings[0],
+    /^total: gzip shrank from 2800000 to 2000000 bytes/,
+  );
+  assert.match(warnings[0], /pnpm run bundle-size:update/);
   assert.deepEqual(
     evaluate(sizes([["total", 2_772_000]]), baseline([["total", 2_800_000]]))
-      .errors,
+      .warnings,
     [],
   );
 });
