@@ -1,0 +1,39 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Controllers\Api\V1\Settings;
+
+use App\Http\Middleware\AuthenticateWgwApi;
+use App\Services\Native\NativeDeviceSessions;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+
+/** The caller's devices with a native client. A device of someone else answers 404. */
+final class DevicesController
+{
+    public function __construct(private readonly NativeDeviceSessions $devices) {}
+
+    public function index(Request $request): JsonResponse
+    {
+        $principal = $this->principal($request);
+
+        return response()->json(['devices' => $this->devices->listFor($principal['username'], $principal['sid'] ?? null)]);
+    }
+
+    public function destroy(Request $request, string $deviceId): JsonResponse
+    {
+        $this->devices->revoke($this->principal($request)['username'], $deviceId);
+
+        return response()->json(['ok' => true]);
+    }
+
+    /** @return array{username: string, role: string, sid?: string} */
+    private function principal(Request $request): array
+    {
+        /** @var array{username: string, role: string, sid?: string} $principal */
+        $principal = $request->attributes->get(AuthenticateWgwApi::PRINCIPAL_ATTRIBUTE);
+
+        return $principal;
+    }
+}

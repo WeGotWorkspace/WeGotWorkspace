@@ -60,7 +60,7 @@ final class JmapCapabilities
     public const FILENODE_TREE = 'https://wegotworkspace.org/jmap/filenode-tree';
 
     /**
-     * The contract with the native Files client, with its version ({@see NativeContract}).
+     * The contract with the native client WeGotDrive, with its version ({@see NativeContract}).
      */
     public const NATIVE_CLIENT = 'https://wegotworkspace.org/jmap/native-client';
 

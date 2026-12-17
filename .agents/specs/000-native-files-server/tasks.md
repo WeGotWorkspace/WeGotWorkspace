@@ -1,4 +1,4 @@
-# Engineering tasks — Server support for a native Files client
+# Engineering tasks — Server support for the native client WeGotDrive
 
 **Not** a copy of any GitHub issue checklist. This file tracks **which agent/chunk implements which technical piece**.
 

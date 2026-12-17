@@ -87,7 +87,7 @@ While a room is joining or dialling a peer (a Meet call, a document's collab roo
 
 ### Native clients
 
-A native sync client (the Files client for macOS) has one doorbell loop per signed-in account per device, and it runs all day. Fifteen Macs with two accounts each are 30 loops: 120 requests a minute at 15 s, against the 60 a shared host allows. A client cannot see its neighbours, so the server paces it. A request of a signed-in user with `X-WGW-Native-Device` gets five more numbers behind the browser's three, which browsers ignore:
+A native sync client (WeGotDrive for macOS) has one doorbell loop per signed-in account per device, and it runs all day. Fifteen Macs with two accounts each are 30 loops: 120 requests a minute at 15 s, against the 60 a shared host allows. A client cannot see its neighbours, so the server paces it. A request of a signed-in user with `X-WGW-Native-Device` gets five more numbers behind the browser's three, which browsers ignore:
 
 `X-WGW-Traffic-Budget: background=30; bulk=20; burst=10; native-active=90; native-idle=90; native-background=90; native-jitter=90; native-work=1`
 

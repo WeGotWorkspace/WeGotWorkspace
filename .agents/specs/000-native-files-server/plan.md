@@ -1,4 +1,4 @@
-# Server support for a native Files client
+# Server support for the native client WeGotDrive
 
 Derived from [spec.md](./spec.md). Six chunks, built one after the other.
 

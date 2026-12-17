@@ -7,6 +7,11 @@
   @apply mb-4 text-sm;
 }
 
+/* The app's name is one long word: it shrinks on a phone instead of leaving the column. */
+.login-screen__app-title {
+  font-size: min(1em, 14vw);
+}
+
 .login-screen__links {
   @apply flex flex-col items-center gap-y-2;
 }
