@@ -188,7 +188,10 @@ test.describe("Drive upload recovery (live app)", () => {
     await openMyDrive(page);
     await goOfflineKeepingShell(page);
     await pickFile(page, file);
-    await expect(page.getByText(file, { exact: true })).toBeVisible();
+    // The Uploads view, not the folder list: in the root of My Drive the placeholder sits
+    // below the rows the list mounts.
+    await openUploads(page);
+    await expect(uploadRow(page, file)).toBeVisible();
     await page.waitForTimeout(3_500);
     // The file is stored on the device, so the next Drive tab goes on with it.
     expect(await closeAsksToLeave(page)).toBe(false);
@@ -200,7 +203,8 @@ test.describe("Drive upload recovery (live app)", () => {
       await openMyDrive(page);
       await goOfflineKeepingShell(page);
       await pickFile(page, file);
-      await expect(page.getByText(file, { exact: true })).toBeVisible();
+      await openUploads(page);
+      await expect(uploadRow(page, file)).toBeVisible();
 
       await page.goto("/logout");
       await expect(page.getByText("Uploads are not finished")).toBeVisible({ timeout: 30_000 });

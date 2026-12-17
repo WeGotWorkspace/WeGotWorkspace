@@ -1,12 +1,16 @@
 // Tags on a Drive file (#2402): add, reload, a second tab, offline, undo.
 import { expect, test, type Page } from "./helpers/live-test";
 import { E2E_USERNAME } from "./helpers/notes-live";
-import { putDriveFile } from "./helpers/drive-seed";
+import { seedDriveFolder } from "./helpers/drive-seed";
+import { expectTagsQueued } from "./helpers/drive-upload-live";
 
 const RUN = Date.now().toString(36);
 const NAME = `Tagged ${RUN}.txt`;
 const PLAIN = `Plain ${RUN}.txt`;
-const LIST_URL = "/drive?view=folder&path=My%20Drive";
+// A folder of its own: in the root of My Drive the rows sit among every file other specs left,
+// below what the list mounts.
+const FOLDER = `Tags ${RUN}`;
+const LIST_URL = `/drive?view=folder&path=${encodeURIComponent(`My Drive/${FOLDER}`)}`;
 
 function row(page: Page) {
   return page.locator(".drive-list-row", { hasText: NAME });
@@ -47,9 +51,7 @@ test.describe("Drive tags", () => {
     context,
   }) => {
     test.setTimeout(240_000);
-    await putDriveFile(`/users/${E2E_USERNAME}/${NAME}`, `tags ${RUN}\n`, "text/plain");
-
-    await putDriveFile(`/users/${E2E_USERNAME}/${PLAIN}`, `plain ${RUN}\n`, "text/plain");
+    await seedDriveFolder(`/users/${E2E_USERNAME}/${FOLDER}`, [NAME, PLAIN]);
 
     await openFile(page);
     await addTag(page, "client-a");
@@ -83,6 +85,7 @@ test.describe("Drive tags", () => {
     });
     await openFile(page);
     await addTag(page, "review", false);
+    await expectTagsQueued(page);
     await page.reload();
     await expect(row(page).getByTestId("drive-row-tags")).toContainText("review", {
       timeout: 30_000,
@@ -119,8 +122,19 @@ test.describe("Drive tags", () => {
 
     // Remove then Undo: the tag is back after a reload.
     await openFile(page);
+    // Wait for each answer: a reload must not cut the remove or the undo off.
+    const sentTags = (kind: "tagsRemove" | "tagsAdd") =>
+      page.waitForResponse(
+        (response) =>
+          response.url().includes("/api/v1/jmap") &&
+          (response.request().postData() ?? "").includes(kind),
+      );
+    const removed = sentTags("tagsRemove");
     await page.getByRole("button", { name: "Remove tag client-a" }).click();
+    await removed;
+    const restored = sentTags("tagsAdd");
     await page.getByRole("button", { name: /undo/i }).first().click();
+    await restored;
     await page.reload();
     await expect(row(page).getByTestId("drive-row-tags")).toContainText("client-a", {
       timeout: 30_000,

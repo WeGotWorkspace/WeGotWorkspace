@@ -15,17 +15,67 @@ export async function openMyDrive(page: Page): Promise<void> {
   await expect(uploadInput(page)).toBeAttached({ timeout: 30_000 });
   await expect(page.locator('[data-connectivity="online"]')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText("Loading folder…")).toHaveCount(0, { timeout: 30_000 });
-  await expectHomeFolderKnownOffline(page);
+  await expectFolderKnownOffline(page);
 }
 
 /**
- * The device knows the id of the home folder. It is written when the first tree
- * sync of the account has finished, which takes longer the more files the
- * account holds (every spec of a run adds its own). Before that, a file picked
- * offline is refused with "This folder is not available offline yet", so a
- * fixed pause after the listing paints is not enough.
+ * The device knows the id of a folder (the home folder when `folder` is left
+ * out). The home folder's id is written when the first tree sync of the account
+ * has finished, a subfolder's when the sync has listed it. That takes longer the
+ * more files the account holds (every spec of a run adds its own). Before that,
+ * a file picked offline is refused with "This folder is not available offline
+ * yet", so a fixed pause after the listing paints is not enough.
  */
-export async function expectHomeFolderKnownOffline(page: Page): Promise<void> {
+export async function expectFolderKnownOffline(page: Page, folder?: string): Promise<void> {
+  await expect
+    .poll(
+      () =>
+        page.evaluate(
+          ([username, sub]) =>
+            new Promise<boolean>((resolve) => {
+              const request = indexedDB.open(`wgw-offline-${username!.toLowerCase()}`);
+              request.onerror = () => resolve(false);
+              request.onsuccess = () => {
+                const db = request.result;
+                const store = sub ? "drive_entries" : "meta";
+                if (!db.objectStoreNames.contains(store)) {
+                  db.close();
+                  return resolve(false);
+                }
+                const get = db
+                  .transaction(store, "readonly")
+                  .objectStore(store)
+                  .get(sub ? `users/${username}/${sub}` : "drive:folder-node-ids");
+                get.onerror = () => {
+                  db.close();
+                  resolve(false);
+                };
+                get.onsuccess = () => {
+                  db.close();
+                  if (sub) return resolve(Boolean(get.result?.nodeId));
+                  try {
+                    const known = JSON.parse(get.result?.value ?? "{}") as Record<string, string>;
+                    resolve(Boolean(known[`users/${username}`]));
+                  } catch {
+                    resolve(false);
+                  }
+                };
+              };
+            }),
+          [E2E_USERNAME, folder ?? ""],
+        ),
+      { timeout: 90_000, message: `the folder ${folder ?? "(home)"} is known offline` },
+    )
+    .toBe(true);
+}
+
+/**
+ * A tag edit made offline is in the outbox of the device. The screen shows the
+ * edit before it is stored, so a reload straight after the edit can still lose
+ * it: wait for the stored row, as a person who sees the row change would not
+ * need to.
+ */
+export async function expectTagsQueued(page: Page): Promise<void> {
   await expect
     .poll(
       () =>
@@ -36,32 +86,24 @@ export async function expectHomeFolderKnownOffline(page: Page): Promise<void> {
               request.onerror = () => resolve(false);
               request.onsuccess = () => {
                 const db = request.result;
-                if (!db.objectStoreNames.contains("meta")) {
+                if (!db.objectStoreNames.contains("outbox")) {
                   db.close();
                   return resolve(false);
                 }
-                const get = db
-                  .transaction("meta", "readonly")
-                  .objectStore("meta")
-                  .get("drive:folder-node-ids");
-                get.onerror = () => {
+                const all = db.transaction("outbox", "readonly").objectStore("outbox").getAll();
+                all.onerror = () => {
                   db.close();
                   resolve(false);
                 };
-                get.onsuccess = () => {
+                all.onsuccess = () => {
                   db.close();
-                  try {
-                    const known = JSON.parse(get.result?.value ?? "{}") as Record<string, string>;
-                    resolve(Boolean(known[`users/${username}`]));
-                  } catch {
-                    resolve(false);
-                  }
+                  resolve((all.result as Array<{ op?: string }>).some((row) => row.op === "tags"));
                 };
               };
             }),
           E2E_USERNAME,
         ),
-      { timeout: 90_000, message: "the home folder is known offline" },
+      { timeout: 30_000, message: "the tag edit is in the outbox" },
     )
     .toBe(true);
 }
