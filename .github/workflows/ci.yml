@@ -825,8 +825,15 @@ jobs:
         working-directory: packages/apps
         run: node scripts/run-jsdom.mjs --coverage
 
+      # The merge reads every blob (about 1 GB) in one process. Node's default
+      # heap on these runners is about 4 GB; since 2026-12-16 the merge, and then
+      # the jsdom-only fallback, ran out of memory there, which failed ten
+      # merge-queue runs without a coverage drop. The runner has 16 GB, and
+      # nothing else runs during this step.
       - name: Merge coverage reports
         working-directory: packages/apps
+        env:
+          NODE_OPTIONS: --max-old-space-size=10240
         run: |
           set -euo pipefail
           test -s .vitest-reports/blob-unit.json
