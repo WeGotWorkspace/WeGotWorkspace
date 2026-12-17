@@ -4,7 +4,7 @@ Derived from [spec.md](./spec.md). Chunk layout for sequential implementation wi
 
 ## Goal
 
-One storage policy gates every write of synced user data to the device, per app and per device profile, with modes `full`, `lean` and `off`.
+One storage policy gates every write of synced user data to the device, per app and per device profile, with modes `full`, `lean` and `off`. The UI exposes only the device profile: `own` keeps everything, `shared` keeps nothing (product decision 2026-12-17).
 
 ## Budget
 
@@ -15,7 +15,7 @@ Draws from the offline and sync budget, and displaces the per-app hard-coded mir
 - Encryption at rest.
 - Settings and Admin.
 - Per-file or per-folder choices.
-- The Mail budget.
+- The Mail budget implementation (its shape is decided in the spec: per mailbox, two time windows).
 
 ## What exists
 
@@ -30,7 +30,7 @@ Draws from the offline and sync budget, and displaces the per-app hard-coded mir
 
 Considered: extending `offline-device-settings` with more booleans — rejected, because Mail needs a budget object per app and a boolean cannot carry it.
 
-Considered: one device switch with no per-app override — rejected, because a user on their own laptop still wants Mail lean and Notes full.
+Considered: one device switch with no per-app override — first rejected, because a user on their own laptop still wants Mail lean and Notes full. Accepted on 2026-12-17 for the UI, because too many options confuse users: the UI offers only own or shared, and the per-app engine stays for later.
 
 Considered: a per-account setting stored on the server — rejected, because the whole point is that the same account on a public computer differs from the same account on a private one.
 
@@ -60,10 +60,10 @@ None — every choice for this work is made.
 ## Invariants
 
 - The old Drive and Docs setting keeps working after the migration, and the old key is still present for the previous release: the device stays in mode `full`, a device with `contentSyncEnabled: false` stays off for body sync, and the size cap still applies, including the default cap when the old key is absent. A wrong migration turns body sync back on for users who turned it off, or turns it off when the old key was never stored. Two tabs that both see neither key must leave body sync on. A wrong sign-out wipe deletes the old key, and an old-bundle tab then defaults body sync to on. A wrong write path leaves the old bundle on after body sync is turned off in the new settings. Proof: `path: packages/apps/src/lib/offline/core/offline-device-settings.test.ts` assertion `maps the old content sync setting`, and `cmd: pnpm --dir packages/apps exec vitest run src/lib/offline/core/__tests__/offline-logout-wipe src/lib/offline/core/storage-policy` (the old key survives sign-out, body sync off is written through, a later old-key write is adopted).
-- The policy and profile survive every sign-out. A wrong change keeps them under the `wgw.offline.` prefix, so they reset at each sign-out and the profile question returns. Proof: `cmd: pnpm --dir packages/apps exec vitest run src/lib/offline/core/__tests__/offline-logout-wipe`.
+- A sign-out the user starts removes the policy and profile, so the next sign-in always asks the profile question; a session that expires by itself keeps them. Until the question is answered, writers treat a signed-out browser with no profile like a shared profile. A wrong change lets a second user inherit the first user's choice, or lets an open tab write account data back after sign-out. Proof: `cmd: pnpm --dir packages/apps exec vitest run src/lib/offline/core/__tests__/offline-logout-wipe`.
 - An in-memory edit is never lost to a mode change: it is copied into the durable backend first, or the mode stays unchanged. A wrong change drops edits held only in a tab's memory. Proof: `cmd: pnpm --dir packages/apps exec vitest run src/lib/offline/core/offline-storage-gate`.
 - After chunk A, main still works without the next chunk: every app reads `full` by default and behaves as today. Proof: `cmd: pnpm --dir packages/apps exec vitest run src/lib/offline`.
-- Unsent changes and queued uploads are never dropped without the user seeing their count first, on a mode change and on a shared-profile sign-out that has unsent changes or a queued upload. A wrong change loses outbox rows or queued uploads unseen. Proof: `cmd: pnpm --dir packages/apps exec vitest run src/lib/offline/core/offline-wipe`.
+- Unsent changes and queued uploads are never dropped without the user seeing their count first, on a mode change and on a shared-profile sign-out the user starts, which always shows the confirm with the counts. The one exception, decided 2026-12-17, is a forced sign-out (expired session) on a shared profile: it cannot ask and wipes everything, including unsent work. An expired session on an own device keeps its local data. A wrong change loses outbox rows or queued uploads unseen on any other path. Proof: `cmd: pnpm --dir packages/apps exec vitest run src/lib/offline/core/offline-wipe`.
 - A shared-profile sign-out leaves no synced data in IndexedDB, y-indexeddb or localStorage. A wrong change leaves a mirror behind. Proof: `cmd: pnpm --dir packages/apps exec vitest run src/lib/offline/core/offline-storage-gate`.
 
 ## Chunks
@@ -82,7 +82,7 @@ None — every choice for this work is made.
 - **id:** `storage-wipe-per-domain`
 - **Skill:** workspace
 - **Inputs:** the all-or-nothing wipe and its unsent-change counts — `path: packages/apps/src/lib/offline/core/offline-wipe.ts:103`
-- **Done when:** each registered domain and its collab rooms can be wiped alone, with a count of exactly the rows that wipe deletes (outbox rows, pending collab bodies and, for Drive, queued uploads). The policy key lives outside the `wgw.offline.` prefix so the wipe leaves it, and the wipe keeps skipping the old settings key (chunk A) for this release. The logout wipe is built from the same parts and behaves as before.
+- **Done when:** each registered domain and its collab rooms can be wiped alone, with a count of exactly the rows that wipe deletes (outbox rows, pending collab bodies and, for Drive, queued uploads). The policy key lives outside the `wgw.offline.` prefix so the account wipe leaves it, and only the sign-out the user starts removes it afterwards (decided 2026-12-17), and the wipe keeps skipping the old settings key (chunk A) for this release. The logout wipe is built from the same parts and behaves as before.
 - **Verify with:** `pnpm --dir packages/apps exec vitest run src/lib/offline/core/offline-wipe`
 - **Parallel with:** `storage-memory-adapters`, `storage-lean-hooks`
 
@@ -100,7 +100,7 @@ None — every choice for this work is made.
 - **id:** `storage-lean-hooks`
 - **Skill:** workspace
 - **Inputs:** the Drive and Docs body sync gates — `path: packages/apps/src/lib/offline/drive/drive-content-sync.ts:234`
-- **Done when:** Drive, Docs, Notes, Tasks, Contacts, Calendar and Chat each declare a `lean` budget and honor it: recent window plus opened or pinned items, no attachments. Drive and Docs keep honoring `autoBodySync` and `maxFileSizeBytes` inside `lean`. Each registered domain, including `versions` and `meet-chat`, names its governing app. The shared helper owns the "detail pass" decision; apps do not hard-code it.
+- **Done when:** (engine only; the UI does not expose `lean`) Drive, Docs, Notes, Tasks, Contacts, Calendar and Chat each declare a `lean` budget and honor it: recent window plus opened or pinned items, no attachments. Drive and Docs keep honoring `autoBodySync` and `maxFileSizeBytes` inside `lean`. Each registered domain, including `versions` and `meet-chat`, names its governing app. The shared helper owns the "detail pass" decision; apps do not hard-code it.
 - **Verify with:** `pnpm --dir packages/apps exec vitest run src/lib/offline`
 - **Parallel with:** `storage-wipe-per-domain`, `storage-memory-adapters`
 
@@ -109,7 +109,7 @@ None — every choice for this work is made.
 - **id:** `storage-shared-profile`
 - **Skill:** workspace
 - **Inputs:** logout flow and service worker registration — `path: packages/apps/src/lib/offline/core/offline-wipe.ts:103`
-- **Done when:** the profile question shows before the first sync. A shared profile wipes at sign-out without a prompt when nothing is unsent and no upload is queued, and shows one dialog with the counts when something is. It also creates no push subscription, persists no collab rooms and registers the shell-only service worker. Existing devices see the question once and keep today's behavior until they answer.
+- **Done when:** the profile question shows before the first sync. A shared profile asks first at every sign-out with one confirm dialog that says local files are deleted and adds the counts when something is unsent or queued; a forced sign-out wipes without asking. It also creates no push subscription, persists no collab rooms and registers the shell-only service worker. Existing devices see the question once and keep today's behavior until they answer.
 - **Verify with:** `pnpm --dir packages/apps exec vitest run src/lib/offline/core/offline-storage-gate`
 - **Parallel with:** none
 
@@ -118,7 +118,7 @@ None — every choice for this work is made.
 - **id:** `storage-settings-pane`
 - **Skill:** apps-ui
 - **Inputs:** the current Offline pane — `path: packages/apps/src/settings-core/src/settings-offline-pane.tsx:58`
-- **Done when:** the pane lists each app with its mode, shows usage per app, and asks for confirmation when a mode goes down, with the exact counts that wipe discards (outbox rows, pending collab bodies, and queued uploads for Drive, which are not deleted unless their count was shown). It uses `FieldLabelRow` and autosave. The pane has mock-tier stories for each mode. A person reviews the UI before merge.
+- **Done when:** the pane offers the own or shared device choice and, on an own device, the Drive maximum file size. There is no per-app list and no `lean` option. Switching either way asks for confirmation and a toast confirms it afterwards. Switching to shared warns that local files are deleted, with the exact summed counts the wipe discards (outbox rows, pending collab bodies, and queued uploads for Drive, which are not deleted unless their count was shown). Switching to own warns that data will now be saved on this device. The own choice also turns Drive body sync on again (`autoBodySync` becomes `true`), so a device migrated with body sync off follows the rule that an own device keeps everything; the Drive maximum file size stays the only Drive setting, there is no separate content-sync toggle, and the existing Clear cache button in the Storage section stays. The profile switch saves only after its confirm is answered; the file size control uses `FieldLabelRow` and autosave. Every control shows the same Saving and Saved tag. The pane and the profile question have mock-tier stories for each state. A person reviews the UI before merge.
 - **Verify with:** `pnpm --dir packages/apps exec vitest run src/settings-core`
 - **Parallel with:** none
 
@@ -138,6 +138,6 @@ None — every choice for this work is made.
 - [ ] Unit: policy defaults, migration, per-app override, cross-tab broadcast
 - [ ] Unit: each mode against the mirror-cache, outbox and collab persistence
 - [ ] Unit: per-domain wipe, unsent-change counts, shared-profile sign-out
-- [ ] UI: mock-tier Storybook for the Offline pane and the profile question
+- [ ] UI: mock-tier Storybook for the Offline pane (own, shared, switch confirm) and the profile question
 - [ ] Browser e2e on a cold profile: first sign-in question, `off` mode, lost connection notice, second tab
 - [ ] Contract test: no storage write outside the gate
