@@ -16,7 +16,8 @@ use App\Services\Jmap\Methods\Concerns\ValidatesChangesArguments;
  * tombstones (design decision 1): rows with change_seq > sinceState,
  * filtered to the account's visible roots, split created/updated/destroyed
  * on created_seq and deleted_at. A sinceState below the tombstone-pruning
- * horizon (or above the counter) → cannotCalculateChanges.
+ * horizon (or above the counter) → cannotCalculateChanges. `maxChanges` ends
+ * the answer early: hasMoreChanges is true and newState continues from there.
  */
 final class FileNodeChangesMethod implements JmapMethodInterface
 {
@@ -51,10 +52,12 @@ final class FileNodeChangesMethod implements JmapMethodInterface
     public function handle(string $username, array $args): array
     {
         $sinceState = $this->sinceState($args);
-        $sinceSeq = $this->syncState->sinceSeq($username, $sinceState);
+        $since = $this->syncState->since($username, $sinceState);
+        // Read before the rows: a write in between is then reported again, never skipped.
+        $current = $this->syncState->current($username);
 
         $roots = $this->accounts->rootsFor($username);
-        $delta = $this->changes->changesSince($sinceSeq, $roots);
+        $delta = $this->changes->changesSince($since, $roots, is_int($args['maxChanges'] ?? null) ? $args['maxChanges'] : null);
         if ($delta === null) {
             throw new JmapMethodException('cannotCalculateChanges', 'Sync state is invalid or expired.');
         }
@@ -62,8 +65,8 @@ final class FileNodeChangesMethod implements JmapMethodInterface
         return [
             'accountId' => $username,
             'oldState' => $sinceState,
-            'newState' => $this->syncState->current($username),
-            'hasMoreChanges' => false,
+            'newState' => $delta['end'] === null ? $current : $this->syncState->atPage($username, $delta['end']),
+            'hasMoreChanges' => $delta['end'] !== null,
             'created' => $delta['created'],
             'updated' => $delta['updated'],
             'destroyed' => $delta['destroyed'],
