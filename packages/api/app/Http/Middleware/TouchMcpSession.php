@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Http\Middleware;
 
-use App\Models\User;
 use App\Services\Mcp\McpSessionRecorder;
 use Closure;
 use Illuminate\Http\Request;
@@ -19,12 +18,6 @@ final class TouchMcpSession
      */
     public function handle(Request $request, Closure $next): Response
     {
-        // MCP sign-in takes a password, so a guest never gets a token; this holds if that changes (Epic #2840).
-        $user = $request->user();
-        if ($user instanceof User && $user->isGuest()) {
-            return response()->json(['error' => 'Invited guests cannot use AI connectors.', 'code' => 'forbidden'], 403);
-        }
-
         $this->sessions->touch((string) $request->header('MCP-Session-Id', ''));
 
         $length = $request->header('Content-Length');

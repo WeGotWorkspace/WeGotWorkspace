@@ -159,17 +159,27 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # Semgrep comes from PyPI (pinned), not a Docker Hub image: anonymous pulls from the
+      # runners failed with an auth error and that run looked like a security finding.
+      - name: Install Semgrep
+        run: pipx install semgrep==1.189.0
+
+      # semgrep exits 1 when it has findings and 2 or more when it could not run at all.
+      # The exit code goes to a step output so the last step can tell the two apart.
       - name: Run Semgrep
         id: semgrep
         continue-on-error: true
         run: |
-          docker run --rm -v "${{ github.workspace }}:/src" returntocorp/semgrep semgrep scan \
+          code=0
+          semgrep scan \
             --config p/php \
             --config p/security-audit \
-            --sarif --sarif-output=/src/semgrep-php.sarif \
+            --sarif --sarif-output=semgrep-php.sarif \
             --error \
             --metrics off \
-            /src/packages/api
+            packages/api || code=$?
+          echo "exit_code=${code}" >> "$GITHUB_OUTPUT"
+          exit "${code}"
 
       - name: Upload Semgrep SARIF to Security tab
         if: always() && hashFiles('semgrep-php.sarif') != ''
@@ -189,7 +199,11 @@ jobs:
       - name: Fail on Semgrep findings
         if: steps.semgrep.outcome == 'failure'
         run: |
-          echo "::error::Semgrep reported ERROR-severity PHP security findings."
+          if [ "${{ steps.semgrep.outputs.exit_code }}" = "1" ]; then
+            echo "::error::Semgrep reported ERROR-severity PHP security findings."
+          else
+            echo "::error::Semgrep could not complete (exit code ${{ steps.semgrep.outputs.exit_code }}). This is a tooling failure, not a finding."
+          fi
           exit 1
 
   secrets-gitleaks:

@@ -8,6 +8,7 @@ use App\Exceptions\ApiHttpException;
 use App\Models\DriveShare;
 use App\Models\DriveShareGrant;
 use App\Models\Principal;
+use App\Services\Drive\DriveShareChangeRecorder;
 use App\Services\Drive\DriveShareGrantWriter;
 use App\Services\Drive\DriveShareOwnerReach;
 use App\Services\Drive\DriveShareRules;
@@ -36,11 +37,13 @@ final class GuestDocumentInvites
         private GuestInvitePolicy $policy,
         private MailDeliveryService $mailDelivery,
         private GuestInviteMailFactory $mail,
+        private GuestIdentities $guests,
+        private DriveShareChangeRecorder $shareChanges,
     ) {}
 
     /**
      * @param  array<string, mixed>  $input
-     * @return array{id: string, email: string, access: string, expiresAt: string|null, mailed: bool, inviteLink: string|null}
+     * @return array{id: string, email: string, access: string, expiresAt: string|null, mailed: bool, inviteLink: string|null, existingAccount: bool}
      */
     public function invite(string $caller, string $shareId, array $input): array
     {
@@ -68,7 +71,7 @@ final class GuestDocumentInvites
     /**
      * New token and expiry for a pending invitation, sent again.
      *
-     * @return array{id: string, email: string, access: string, expiresAt: string|null, mailed: bool, inviteLink: string|null}
+     * @return array{id: string, email: string, access: string, expiresAt: string|null, mailed: bool, inviteLink: string|null, existingAccount: bool}
      */
     public function resend(string $caller, string $shareId, string $inviteId): array
     {
@@ -155,20 +158,49 @@ final class GuestDocumentInvites
      * Mails the invitation, or hands the link to the inviter when this instance cannot send
      * mail. A mailed token is never returned: only the invited address should hold it.
      *
-     * @return array{id: string, email: string, access: string, expiresAt: string|null, mailed: bool, inviteLink: string|null}
+     * @return array{id: string, email: string, access: string, expiresAt: string|null, mailed: bool, inviteLink: string|null, existingAccount: bool}
      */
     private function deliver(string $caller, DriveShare $share, DriveShareGrant $grant, string $token): array
     {
         $email = (string) $grant->grantee_email;
         $mailed = $this->send($caller, $share, $email, $token);
+        $existing = ! $mailed ? $this->guests->findByEmail($email) : null;
+        if ($existing !== null && $existing->isActive()) {
+            // No mail: a link would sign in as this existing guest. Give them the share instead
+            // and hand the inviter nothing.
+            $this->activateForExistingGuest($share, $grant, $existing->username);
 
+            return $this->result($grant, $email, false, null, true);
+        }
+        if (! $mailed) {
+            $grant->invite_link_handed = true;
+            $grant->save();
+        }
+
+        return $this->result($grant, $email, $mailed, $mailed ? null : GuestInviteMailFactory::link($token), false);
+    }
+
+    private function activateForExistingGuest(DriveShare $share, DriveShareGrant $grant, string $username): void
+    {
+        DB::connection('wgw')->transaction(function () use ($share, $grant, $username): void {
+            $grant->activateFor($username);
+            $this->shareChanges->record((string) $share->path);
+        });
+    }
+
+    /**
+     * @return array{id: string, email: string, access: string, expiresAt: string|null, mailed: bool, inviteLink: string|null, existingAccount: bool}
+     */
+    private function result(DriveShareGrant $grant, string $email, bool $mailed, ?string $link, bool $existingAccount): array
+    {
         return [
             'id' => (string) $grant->id,
             'email' => $email,
             'access' => (string) $grant->access,
             'expiresAt' => $grant->invite_expires_at?->toISOString(),
             'mailed' => $mailed,
-            'inviteLink' => $mailed ? null : GuestInviteMailFactory::link($token),
+            'inviteLink' => $link,
+            'existingAccount' => $existingAccount,
         ];
     }
 

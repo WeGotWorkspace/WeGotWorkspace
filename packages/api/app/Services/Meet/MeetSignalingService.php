@@ -79,6 +79,12 @@ final class MeetSignalingService
             $this->assertGuestMayEnter($this->actors->tryAuthenticatedUsername($request), $room);
             $ownerMarker = $this->actors->requireActorMarker($request, $body);
             $peerId = $this->store->cleanPeer($body['peerId'] ?? null);
+            $this->assertStillMayStayInChannelRoom(
+                $this->actors->tryAuthenticatedUsername($request),
+                $room,
+                $peerId,
+                $ownerMarker,
+            );
 
             return $this->relays->issue(
                 $this->store,
@@ -525,9 +531,9 @@ final class MeetSignalingService
     }
 
     /**
-     * Membership is checked on every poll, send and chat, not only on join
+     * Membership is checked on every poll, send, chat and relay request, not only on join
      * (collab and principal already do): someone removed from a channel while
-     * their peer row is alive stops receiving and sending at the next call.
+     * their peer row is alive stops receiving, sending and getting relay credentials at the next call.
      * Who stays: an ACL member; a peer that is still knocking (the lobby), or
      * was admitted by a member. Rooms without a channel (ad-hoc codes, saved
      * meetings) have no roster and are unchanged (#2589, spec 5.3.4).

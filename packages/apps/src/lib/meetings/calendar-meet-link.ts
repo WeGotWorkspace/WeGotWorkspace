@@ -326,7 +326,7 @@ export function meetingUrlFromCalendarEvent(
   if (recurrenceId) {
     const overrides = event.recurrenceOverrides ?? {};
     const patch = overrides[recurrenceId];
-    if (patch && typeof patch === "object" && patch !== null && "links" in patch) {
+    if (patch && typeof patch === "object" && "links" in patch) {
       return meetingUrlFromLinks((patch as { links?: unknown }).links);
     }
   }

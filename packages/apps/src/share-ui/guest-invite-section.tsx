@@ -17,6 +17,8 @@ export type GuestInviteResult = {
   /** False when this workspace could not mail it: `inviteLink` then goes to the inviter. */
   mailed: boolean;
   inviteLink?: string | null;
+  /** The address already has an account here: it got access, no invitation link exists. */
+  existingAccount?: boolean;
 };
 
 /** One person from outside in the list. */
@@ -83,6 +85,7 @@ export function GuestInviteSection({
   const addFieldId = useId();
   const [email, setEmail] = useState("");
   const [linkNotice, setLinkNotice] = useState<InviteLinkNotice | null>(null);
+  const [existingNotice, setExistingNotice] = useState<string | null>(null);
   // Set synchronously: a second invite or resend would rotate the token and
   // make the first link stop working.
   const inFlight = useRef(false);
@@ -104,6 +107,12 @@ export function GuestInviteSection({
   /** A sent invitation says so; one this workspace could not mail shows its link. */
   const afterInvite = (invite: GuestInviteResult | null, sentAgain: boolean) => {
     if (!invite || staged) return;
+    if (invite.existingAccount) {
+      setLinkNotice(null);
+      setExistingNotice(invite.email);
+      return;
+    }
+    setExistingNotice(null);
     if (!invite.mailed && invite.inviteLink) {
       setLinkNotice({ email: invite.email, link: invite.inviteLink });
       return;
@@ -166,7 +175,11 @@ export function GuestInviteSection({
         )
       }
       footer={
-        linkNotice ? (
+        existingNotice ? (
+          <p className="share-dialog__invite-link-hint" role="status">
+            {shareLabels.inviteExistingAccount(existingNotice)}
+          </p>
+        ) : linkNotice ? (
           <div className="share-dialog__invite-link" role="status">
             <p className="share-dialog__invite-link-hint">
               <strong>{shareLabels.inviteLinkTitle}.</strong>{" "}
@@ -240,6 +253,9 @@ export function GuestInviteSection({
                     void exclusive(async () => {
                       const removed = await onRemove();
                       if (!removed || !address) return;
+                      setExistingNotice((current) =>
+                        current && current.toLowerCase() === address ? null : current,
+                      );
                       setLinkNotice((current) =>
                         current && current.email.toLowerCase() === address ? null : current,
                       );
