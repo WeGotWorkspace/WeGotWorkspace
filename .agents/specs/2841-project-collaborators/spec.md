@@ -48,6 +48,7 @@ A team admin adds an outsider to one Project as a **Project collaborator**. The 
 - **Project DMs (decided 2026-12-14).** A collaborator and a member of a Team that owns one of the collaborator's live Projects may message each other. Never a Team channel, never two collaborators, never a member of another Team. The member owns the DM collection; the new table `project_dm_grants` (`calendar_id`, `owner_username`, `username`) opens it to the collaborator and counts only while the collaborator still works on a live Project of one of the owner's Teams, so removing the collaborator or the member leaving the Team closes the DM at once. `GET chat/dm-people` lists who the caller may start one with, and `POST chat/dms` accepts them. A collaborator also keeps an offline copy on their device (`projectCollaborator` in `GET /me`); a guest without a Project keeps none.
 - Pickers for a collaborator, inside the Project's items, list every member of the Project's Team plus the other collaborators (decided 2026-12-12).
 - Every name of a collaborator carries the external marker.
+- A collaborator's shell (chunk G, decided 2026-12-14): every app except Contacts and Mail (a guest has no mailbox). The shell and its gate apply per user to `origin = guest` only; a federated user keeps the member shell. No address book in any picker (the event attendee field lists only the Project audience). Most of Settings is hidden; the kept and hidden rows are listed under chunk G in `plan.md` (approved 2026-12-14).
 
 ### Project live room
 

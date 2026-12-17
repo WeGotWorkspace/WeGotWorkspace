@@ -42,7 +42,8 @@ final class AvailabilityPeriodFilter
                     && ! $occurrence['private'];
                 $key = $occurrence['uid'].'|'.$occurrence['utcStart'];
                 $team = $occurrence['kind'] !== AvailabilityOccurrenceReader::KIND_PERSONAL;
-                // A Team copy always wins; otherwise a time-only copy is never beaten by a details copy.
+                // Free copies never got here. Of the counting copies a Team copy wins;
+                // otherwise a time-only copy is never beaten by a details copy.
                 if (! isset($chosen[$key])
                     || ($team && ! $chosen[$key]['team'])
                     || ($team === $chosen[$key]['team'] && $chosen[$key]['details'] && ! $details)) {
