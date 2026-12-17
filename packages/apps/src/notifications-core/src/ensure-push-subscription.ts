@@ -11,7 +11,9 @@ import {
   pushScopesToPost,
   readPushScopes,
   rememberPushScope,
+  writeSharedDeviceFlag,
 } from "@/lib/notifications/push-scope";
+import { readStoragePolicyState as storagePolicyState } from "@/lib/offline/core/storage-policy";
 import { PUSH_SUBSCRIBE_LOCK } from "@/lib/api/wgw/push-subscribe-lock";
 
 let permissionPrompt: Promise<NotificationPermission> | null = null;
@@ -199,7 +201,26 @@ async function subscribePushManager(isCurrent: () => boolean): Promise<boolean> 
  * sweep has a `push_subscriptions` row. Denied stays denied — no re-prompt.
  * Returns false when permission is missing or PushManager subscribe/POST fails.
  */
+async function dropSubscriptionOnSharedDevice(): Promise<void> {
+  if (!("serviceWorker" in navigator)) return;
+  const registration = await navigator.serviceWorker.getRegistration();
+  const subscription = await registration?.pushManager.getSubscription();
+  if (!subscription) return;
+  // Server row first, as on sign-out: a failed delete leaves the subscription for the next try.
+  await unsubscribePush(subscription.endpoint);
+  await subscription.unsubscribe();
+}
+
 export async function ensurePushPermissionAndSubscribe(): Promise<boolean> {
+  // A shared device keeps no push subscription: it would outlive the sign-out wipe and deliver
+  // the next person's notifications to the previous one's browser (#2642). One made before the
+  // device was marked shared is removed, and the worker is told not to make another.
+  const shared = storagePolicyState().profile === "shared";
+  await writeSharedDeviceFlag(shared).catch(() => undefined);
+  if (shared) {
+    await dropSubscriptionOnSharedDevice().catch(() => undefined);
+    return false;
+  }
   const permission = await currentPermission();
   if (permission !== "granted") return false;
   try {

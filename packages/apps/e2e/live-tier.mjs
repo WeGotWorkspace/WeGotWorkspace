@@ -198,6 +198,7 @@ export const liveTierSpecs = [
   "storage-lean-chat",
   "storage-lean-contacts",
   "storage-lean-notes",
+  "storage-shared-profile",
   "sync-notice-bar",
   "tasks-assignees",
   "tasks-board-order",

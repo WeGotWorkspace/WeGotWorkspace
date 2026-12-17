@@ -59,7 +59,7 @@ jobs:
           php-version: "8.3"
           # `none` first: setup-php otherwise loads ~30 extra extensions (ffi, ast, amqp, gd,
           # enchant, ...) and the built-in server then segfaulted mid-run on most nights.
-          extensions: none, ctype, curl, dom, fileinfo, filter, iconv, intl, json, mbstring, openssl, pdo, pdo_sqlite, session, simplexml, sodium, sqlite3, tokenizer, xml, xmlreader, xmlwriter, zip, gmp, bcmath
+          extensions: none, ctype, curl, dom, fileinfo, filter, iconv, intl, json, mbstring, openssl, phar, pdo, pdo_sqlite, session, simplexml, sodium, sqlite3, tokenizer, xml, xmlreader, xmlwriter, zip, gmp, bcmath
           coverage: none
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -202,7 +202,7 @@ jobs:
           php-version: "8.3"
           # `none` first: setup-php otherwise loads ~30 extra extensions (ffi, ast, amqp, gd,
           # enchant, ...) and the built-in server then segfaulted mid-run on most nights.
-          extensions: none, ctype, curl, dom, fileinfo, filter, iconv, intl, json, mbstring, openssl, pdo, pdo_sqlite, session, simplexml, sodium, sqlite3, tokenizer, xml, xmlreader, xmlwriter, zip, gmp, bcmath
+          extensions: none, ctype, curl, dom, fileinfo, filter, iconv, intl, json, mbstring, openssl, phar, pdo, pdo_sqlite, session, simplexml, sodium, sqlite3, tokenizer, xml, xmlreader, xmlwriter, zip, gmp, bcmath
           coverage: none
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1

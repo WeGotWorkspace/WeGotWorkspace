@@ -1,5 +1,7 @@
 import { isExternalWriteRefusal } from "@/lib/collab/docs-collab-utils";
 import { useCallback, useEffect, useRef } from "react";
+import { readLoggedOutMarker } from "@/lib/api/wgw/logged-out-marker";
+import { isWipedCollabPersistence } from "@/lib/collab/collab-room-persistence";
 import { docsCollabLabels } from "@/text-editor-core/docs-collab/docs-collab-labels";
 import { useOnReconnect } from "@/hooks/use-connectivity";
 import {
@@ -120,6 +122,7 @@ export function useDocsCollabReconnect({
     const ydoc = refs.ydocRef.current;
     const persistence = refs.persistenceRef.current;
     if (!ydoc || !persistence || !joined) return;
+    if (readLoggedOutMarker() || isWipedCollabPersistence(persistence)) return;
     // A local draft room (no server id yet) has no mesh or server state to rejoin.
     if (urls.roomNotPersistent) return;
     refs.reconnectInFlightRef.current = true;

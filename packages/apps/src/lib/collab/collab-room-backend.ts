@@ -29,9 +29,20 @@ const livePersistences = new Set<MemoryCollabPersistence>();
 
 const roomKey = (app: StorageApp, name: string) => `${app}\u0000${name}`;
 
-/** Whether rooms of this app stay out of IndexedDB: mode `off`, or an external account. */
+/**
+ * Whether rooms of this app stay out of IndexedDB: mode `off`, an external account, or a shared
+ * device profile. A shared device persists no collab room whatever mode an app was raised to.
+ */
 export function collabRoomsInMemory(app: StorageApp): boolean {
-  return keepsNoOfflineCopy() || storagePolicy(app).mode === "off";
+  return collabRoomsPinnedToMemory(app) || storagePolicy(app).mode === "off";
+}
+
+/**
+ * Rooms that stay in memory whatever the mode: an external account, or a shared device. A mode
+ * raise never copies them to disk, and discarding them is not part of a raise.
+ */
+export function collabRoomsPinnedToMemory(app: StorageApp): boolean {
+  return keepsNoOfflineCopy() || storagePolicy(app).profile === "shared";
 }
 
 function reportUnsaved(app: StorageApp): void {
@@ -57,6 +68,8 @@ class MemoryCollabPersistence extends Observable<string> {
   private readonly onUpdate: (update: Uint8Array, origin: unknown) => void;
   /** Set once the app left `off`: the room then lives in y-indexeddb and this store forwards. */
   private durable: IndexeddbPersistence | null = null;
+  /** Set when sign-out wiped the room: this store no longer holds or recreates anything. */
+  wiped = false;
 
   constructor(app: StorageApp, name: string, doc: Y.Doc) {
     super();
@@ -89,6 +102,12 @@ class MemoryCollabPersistence extends Observable<string> {
     return room;
   }
 
+  /** Stop following the doc: the room was wiped, so a later edit must not bring it back. */
+  detach(): void {
+    this.wiped = true;
+    this.doc.off("update", this.onUpdate);
+  }
+
   /**
    * The app left `off` while an editor holds this store: attach y-indexeddb to the same doc, so
    * the edits that follow reach the durable room, and wait until it has stored the doc's state.
@@ -104,11 +123,13 @@ class MemoryCollabPersistence extends Observable<string> {
 
   async get(key: CustomKey): Promise<unknown> {
     if (this.durable) return this.durable.get(key as string);
+    if (this.wiped) return undefined;
     return this.room().values.get(key);
   }
 
   async set(key: CustomKey, value: unknown): Promise<unknown> {
     if (this.durable) return this.durable.set(key as string, value as string);
+    if (this.wiped) return value;
     this.room().values.set(key, value);
     if (key === PENDING_SERVER_SAVE_KEY) reportUnsaved(this.app);
     return value;
@@ -119,6 +140,7 @@ class MemoryCollabPersistence extends Observable<string> {
       await this.durable.del(key as string);
       return undefined;
     }
+    if (this.wiped) return undefined;
     this.room().values.delete(key);
     if (key === PENDING_SERVER_SAVE_KEY) reportUnsaved(this.app);
     return undefined;
@@ -149,6 +171,14 @@ export function openCollabPersistence(
   if (!collabRoomsInMemory(app)) return new IndexeddbPersistence(name, doc);
   announceMemoryTab();
   return new MemoryCollabPersistence(app, name, doc) as unknown as IndexeddbPersistence;
+}
+
+/**
+ * True for a store whose room sign-out wiped. An editor still holding its doc must not upload it:
+ * the token it would fetch belongs to whoever signs in next.
+ */
+export function isWipedCollabPersistence(persistence: unknown): boolean {
+  return persistence instanceof MemoryCollabPersistence && persistence.wiped;
 }
 
 /** True for a store that never reached IndexedDB, so nothing can be read back from it by name. */
@@ -223,6 +253,8 @@ async function mergeRoomIntoDurable(name: string, room: MemoryRoom): Promise<voi
  * pending-save marker are not written to a memory room nobody reads any more.
  */
 export async function discardMemoryCollabRooms(app: StorageApp): Promise<void> {
+  // A shared device persists no room, so a raised mode never moves one to disk.
+  if (collabRoomsPinnedToMemory(app)) return;
   const live = [...livePersistences].filter((persistence) => persistence.app === app);
   await Promise.all(live.map((persistence) => persistence.moveToDurable()));
   const liveNames = new Set(live.map((persistence) => persistence.name));
@@ -234,6 +266,20 @@ export async function discardMemoryCollabRooms(app: StorageApp): Promise<void> {
   }
   for (const name of memoryCollabRoomNames(app)) rooms.delete(roomKey(app, name));
   reportUnsaved(app);
+}
+
+/**
+ * Drop every in-memory room without copying it anywhere: sign-out discards them. Unlike
+ * `discardMemoryCollabRooms` this never writes to the durable backend.
+ */
+export function clearMemoryCollabRooms(): void {
+  const apps = new Set<StorageApp>();
+  for (const key of rooms.keys()) apps.add(key.split("\u0000")[0] as StorageApp);
+  rooms.clear();
+  // An editor that is still open must not write its next update back into a wiped room.
+  for (const persistence of livePersistences) persistence.detach();
+  livePersistences.clear();
+  for (const app of apps) reportUnsaved(app);
 }
 
 /** For unit tests only. */
