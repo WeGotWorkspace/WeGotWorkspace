@@ -1,6 +1,6 @@
 import type { Preview } from "@storybook/react-vite";
 import { Fragment, createElement } from "react";
-import { DEFAULT_VIEWPORT, MINIMAL_VIEWPORTS } from "storybook/viewport";
+import { MINIMAL_VIEWPORTS } from "storybook/viewport";
 import {
   createMemoryHistory,
   createRootRoute,
@@ -193,7 +193,6 @@ const preview: Preview = {
     },
   },
   initialGlobals: {
-    viewport: { value: DEFAULT_VIEWPORT, isRotated: false },
     theme: "light",
   },
 };
