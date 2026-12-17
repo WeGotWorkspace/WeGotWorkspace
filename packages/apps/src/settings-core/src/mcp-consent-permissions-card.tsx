@@ -33,8 +33,6 @@ export type McpConsentPermissionsCardProps = {
   hint?: string;
   /** Warning callout about content leaving the instance. Default true for consent. */
   showWarning?: boolean;
-  /** Content between the hint and the permission groups (the consent page note). */
-  afterHint?: ReactNode;
   /** Scope id → on/off. Interactive consent. */
   checked?: Record<string, boolean>;
   /** Granted scope ids. In `readOnly`, visibility is this set (all shown switches on). */
@@ -70,7 +68,6 @@ export function McpConsentPermissionsCard({
   title = MCP_CONSENT_PERMISSIONS_TITLE,
   hint = MCP_CONSENT_PERMISSIONS_HINT,
   showWarning = true,
-  afterHint,
   checked = {},
   grantedScopeIds,
   onCheckedChange,
@@ -97,7 +94,6 @@ export function McpConsentPermissionsCard({
         {hint}
       </p>
       {showWarning ? <McpAssistantDataWarning /> : null}
-      {afterHint}
       <div
         className="mcp-consent-permissions-card__groups"
         role="group"
