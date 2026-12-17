@@ -565,7 +565,7 @@ export async function wgwLogout(): Promise<void> {
   }, "revoke");
   setLoggedOutMarker(true);
   if (!guest) {
-    await offlineWipe.runLogoutStep(offlineWipe.wipeOfflineAccountData, "wipe");
+    await offlineWipe.runSignOutWipe();
   }
   clearWgwSession("user_initiated");
 }

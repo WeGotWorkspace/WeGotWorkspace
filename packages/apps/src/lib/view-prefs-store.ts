@@ -7,6 +7,7 @@
  * Stored keys and shapes are the contract: the schema only names the fields
  * the app already writes. Unknown or invalid fields are dropped on read.
  */
+import { sharedDeviceSignedOut } from "@/lib/offline/core/shared-device-local-storage";
 
 /** Returns the parsed value, or `undefined` to leave the field out. */
 export type ViewPrefsField<T> = (value: unknown) => T | undefined;
@@ -112,7 +113,7 @@ export function createViewPrefsStore<TPrefs extends object>(
 
   const write = (prefs: TPrefs) => {
     const storage = windowStorage();
-    if (!storage) return;
+    if (!storage || sharedDeviceSignedOut()) return;
     try {
       storage.setItem(storageKey, JSON.stringify(prefs));
     } catch {
