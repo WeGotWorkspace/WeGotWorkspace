@@ -19,12 +19,9 @@ import { computeSharedSignOutPlan } from "@/lib/offline/core/shared-sign-out-pla
 import { changeStorageMode } from "@/lib/offline/core/storage-mode-change";
 import {
   DEFAULT_BODY_SYNC_BUDGET,
-  readStoragePolicyState,
   STORAGE_APPS,
   storagePolicy,
-  writeStoragePolicyState,
   type DeviceProfile,
-  type StorageMode,
 } from "@/lib/offline/core/storage-policy";
 import { useStoragePolicyState } from "@/lib/offline/core/use-storage-policy-state";
 import { SettingsPaneCard } from "@/settings-core/src/settings-pane-card";
