@@ -8,7 +8,9 @@
  * - `total`: every `.js` file in `dist/assets` (workers and parsers included).
  *
  * A key's size is the sum of its chunks, each compressed on its own: gzip level 9
- * (the gate) and brotli quality 11 (recorded next to it, not gated).
+ * (the gate) and brotli quality 11 (recorded next to it, not gated). The commit in the
+ * inlined build label and the hashes in imported file names are measured as fixed values,
+ * so the same code measures the same size on every commit (`stableForMeasure`).
  *
  * Baseline `tools/bundle-size-baseline.json`: `{ key: { gzip, brotli, reason } }`.
  * `check` fails when a key's gzip size grows more than 1% or 2 KiB (whichever is
@@ -158,7 +160,27 @@ function escapeRegExp(text) {
 }
 
 /**
- * Measure a build. Pure: pass the files in.
+ * What a chunk would be if only its code counted. Two things in a chunk change with every
+ * commit while the code stays the same, and each compresses a few dozen bytes differently:
+ * - the build label `__WGW_BUILD_VERSION__` (`0.1.133 (7fefc3d35)`, see
+ *   `packages/apps/scripts/wgw-build-version.ts`), inlined into the entry;
+ * - the content hash in each file name a chunk imports (`index-CV0lHsHv.js`), which follows
+ *   the entry's hash into every chunk that imports it.
+ * Both are measured as fixed values, so the same code measures the same size on every commit.
+ * @param {string} source
+ */
+export function stableForMeasure(source) {
+  return source
+    .replace(
+      /(\d+\.\d+\.\d+[0-9A-Za-z.+-]* \()[0-9a-f]{9}(\))/g,
+      "$1000000000$2",
+    )
+    .replace(/-[A-Za-z0-9_-]{8}(?=\.(?:js|css|wasm)\b)/g, "-00000000");
+}
+
+/**
+ * Measure a build. Pure: pass the files in. The build label's commit and the file-name hashes are
+ * measured as fixed values (`stableForMeasure`).
  * @param {{ html: string, chunks: Map<string, Buffer>, routes?: Record<string, string> }} input
  * @returns {{ sizes: Map<string, { gzip: number, brotli: number }>, errors: string[] }}
  */
@@ -168,8 +190,9 @@ export function measureBundle({ html, chunks, routes = ROUTE_CHUNKS }) {
   /** @type {Map<string, Set<string>>} */
   const imports = new Map();
   for (const [name, buffer] of chunks) {
-    perFile.set(name, compressedSizes(buffer));
-    imports.set(name, staticImports(buffer.toString("utf8")));
+    const source = buffer.toString("utf8");
+    perFile.set(name, compressedSizes(Buffer.from(stableForMeasure(source))));
+    imports.set(name, staticImports(source));
   }
 
   const closure = (start) => {

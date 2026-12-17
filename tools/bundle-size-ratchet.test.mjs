@@ -14,6 +14,7 @@ import {
   parseBaseline,
   routeTableErrors,
   ROUTE_CHUNKS,
+  stableForMeasure,
   staticImports,
   summaryMarkdown,
   TOLERANCE,
@@ -215,7 +216,11 @@ test("route size is its static closure minus the entry closure; total is every c
     routes: { docs: "docs-app" },
   });
   assert.deepEqual(errors, []);
-  const gz = (name) => compressedSizes(chunks.get(name)).gzip;
+  // Each chunk is measured as `stableForMeasure` leaves it.
+  const gz = (name) =>
+    compressedSizes(
+      Buffer.from(stableForMeasure(chunks.get(name).toString("utf8"))),
+    ).gzip;
   assert.equal(
     measured.get("entry").gzip,
     gz("index-aaaaaaaa.js") + gz("react-bbbbbbbb.js"),
@@ -341,4 +346,57 @@ test("the real routes file matches the route table", async () => {
 test("error keys keep the colon inside route keys", () => {
   assert.equal(errorKey("route:docs: gzip grew"), "route:docs");
   assert.equal(errorKey("entry: gzip grew"), "entry");
+});
+
+test("the build label's commit is measured as a fixed one", () => {
+  assert.equal(
+    stableForMeasure('const v="0.1.133 (7fefc3d35)";'),
+    'const v="0.1.133 (000000000)";',
+  );
+  assert.equal(
+    stableForMeasure(
+      'x="0.1.124-beta.3 (abc123def)",y="0.1.124-beta.3 (abc123def)"',
+    ),
+    'x="0.1.124-beta.3 (000000000)",y="0.1.124-beta.3 (000000000)"',
+  );
+  assert.equal(
+    stableForMeasure(
+      'import{a}from"./index-CV0lHsHv.js";m(["assets/meet-B_x-9aQ1.js","assets/meet-DJsvfahk.css"])',
+    ),
+    'import{a}from"./index-00000000.js";m(["assets/meet-00000000.js","assets/meet-00000000.css"])',
+  );
+  // Anything that is not the label or a hashed file name stays as it is.
+  for (const source of [
+    'f("(abc123def)")',
+    '"1.2 (abc123def)"',
+    '"0.1.133 (abc123de)"',
+    '"0.1.133 (ABC123DEF)"',
+  ]) {
+    assert.equal(stableForMeasure(source), source);
+  }
+});
+
+test("two builds that differ only in the commit measure the same", () => {
+  const build = (commit, hash) => {
+    const entry = `index-${hash}.js`;
+    return measureBundle({
+      html: `<script type="module" src="/assets/${entry}"></script>`,
+      routes: { meet: "meet-app" },
+      chunks: new Map([
+        [
+          entry,
+          Buffer.from(
+            `const label="0.1.133 (${commit})";export{label};`.repeat(20),
+          ),
+        ],
+        [
+          `meet-app-${hash.split("").reverse().join("")}.js`,
+          Buffer.from(`import{label}from"./${entry}";`.repeat(20)),
+        ],
+      ]),
+    }).sizes;
+  };
+  const main = build("7fefc3d35", "CV0lHsHv");
+  assert.equal(main.has("route:meet"), true);
+  assert.deepEqual(build("7f4a4cad6", "BBPjfJI_"), main);
 });

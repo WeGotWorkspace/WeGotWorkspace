@@ -14,7 +14,7 @@ import {
 
 /** Why an invitation or a sign-in link did not work, as the page words it. */
 export type GuestAuthFailure =
-  "name_required" | "expired" | "dormant" | "invalid" | "throttled" | "failed";
+  "name_required" | "expired" | "dormant" | "existing_account" | "invalid" | "throttled" | "failed";
 
 export class GuestAuthError extends Error {
   constructor(
@@ -40,6 +40,7 @@ export type GuestAuthOperations = {
 function failureFor(status: number, code: string | undefined): GuestAuthFailure {
   if (code === "display_name_required") return "name_required";
   if (code === "invite_expired" || status === 410) return "expired";
+  if (code === "existing_account") return "existing_account";
   if (code === "invite_dormant" || status === 409) return "dormant";
   if (status === 429) return "throttled";
   if (status === 400 || status === 404) return "invalid";

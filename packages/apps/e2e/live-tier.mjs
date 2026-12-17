@@ -133,6 +133,7 @@ export const liveTierSpecs = [
   "notes-list-preview-hydrate",
   "notes-list-windowed",
   "notes-markdown-import",
+  "notes-mode-off",
   "notes-new-before-notebooks-load",
   "notes-new-tab-unsaved-text",
   "notes-offline-sync",

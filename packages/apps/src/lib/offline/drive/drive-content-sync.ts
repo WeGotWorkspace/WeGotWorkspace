@@ -58,14 +58,14 @@ function emptyProgress(): DriveContentSyncProgress {
 export async function readDriveContentSyncProgress(
   username: string,
 ): Promise<DriveContentSyncProgress> {
-  return readProgressiveSyncProgress(username, DRIVE_CONTENT_SYNC_META_KEY);
+  return readProgressiveSyncProgress(username, DRIVE_CONTENT_SYNC_META_KEY, "drive");
 }
 
 async function readCachedBlob(
   username: string,
   apiPath: string,
 ): Promise<OfflineDriveContentBlobRow | undefined> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "drive");
   return driveContentBlobsTable(db).get(apiPath.trim().replace(/^\/+/, ""));
 }
 
@@ -76,7 +76,7 @@ export async function writeDriveContentBlob(
   entryModifiedAt?: number | null,
 ): Promise<void> {
   const id = apiPath.trim().replace(/^\/+/, "");
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "drive");
   await driveContentBlobsTable(db).put({
     id,
     size: blob.size,
@@ -93,7 +93,7 @@ export async function writeDriveContentBlob(
 }
 
 export async function removeDriveContentBlob(username: string, apiPath: string): Promise<void> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "drive");
   await driveContentBlobsTable(db).delete(apiPath.trim().replace(/^\/+/, ""));
 }
 
@@ -102,7 +102,7 @@ export async function migrateDriveContentBlobPath(
   oldPath: string,
   newPath: string,
 ): Promise<void> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "drive");
   const table = driveContentBlobsTable(db);
   const oldId = oldPath.trim().replace(/^\/+/, "");
   const newId = newPath.trim().replace(/^\/+/, "");
@@ -262,6 +262,7 @@ export async function syncDriveContentFromCache(
     return await runProgressiveSync({
       username,
       metaKey: DRIVE_CONTENT_SYNC_META_KEY,
+      domain: "drive",
       items: queue,
       concurrency: DRIVE_CONTENT_SYNC_CONCURRENCY,
       signal,

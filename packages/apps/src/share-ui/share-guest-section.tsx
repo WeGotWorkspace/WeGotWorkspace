@@ -70,10 +70,7 @@ export function ShareGuestSection({ atPath, mutations, disabled = false }: Share
               : pending && inviteId
                 ? () => mutations.removeGuestInvite(removal.shareId, inviteId)
                 : removal.principal
-                  ? async () => {
-                      await mutations.updateGrantAccess(removal.shareId, removal.principal!, null);
-                      return true;
-                    }
+                  ? () => mutations.updateGrantAccess(removal.shareId, removal.principal!, null)
                   : undefined,
           };
         }),

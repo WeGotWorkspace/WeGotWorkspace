@@ -1,4 +1,4 @@
-import { IndexeddbPersistence } from "y-indexeddb";
+import { openCollabPersistence } from "@/lib/collab/collab-room-backend";
 import * as Y from "yjs";
 import { loadCollabContentCodec } from "@/lib/collab/collab-content-codec";
 import { loadCollabShapeForPath, markCollabShapeDoc } from "@/lib/collab/collab-document-shape";
@@ -56,7 +56,7 @@ export async function seedEmptyDocsCollabOffline(apiPath: string): Promise<void>
   const { applyContentSeedToYDoc } = await loadCollabContentCodec();
   const database = await resolveDocsCollabDatabase(room);
   const ydoc = new Y.Doc();
-  const persistence = new IndexeddbPersistence(database.name, ydoc);
+  const persistence = openCollabPersistence("docs", database.name, ydoc);
   try {
     await persistence.whenSynced;
     // An editor still has the path-keyed copy open (#1933): it owns the body.
@@ -103,7 +103,7 @@ export async function hydrateDocsCollabForOffline({
   const database = await resolveDocsCollabDatabase(room);
   const ydoc = new Y.Doc();
   if (shape) markCollabShapeDoc(ydoc, shape);
-  const persistence = new IndexeddbPersistence(database.name, ydoc);
+  const persistence = openCollabPersistence("docs", database.name, ydoc);
 
   try {
     await persistence.whenSynced;

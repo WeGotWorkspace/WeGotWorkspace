@@ -79,7 +79,7 @@ function sameIdSet(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
 }
 
 async function seedPendingRecord(noteIds: readonly string[]): Promise<void> {
-  const existingDatabaseNames = await listExistingIndexedDatabaseNames();
+  const existingDatabaseNames = await listExistingIndexedDatabaseNames("notes");
   for (const id of noteIds) {
     const room = noteCollabRoomKey(id);
     const before = getCollabRoomPendingRevision(room);

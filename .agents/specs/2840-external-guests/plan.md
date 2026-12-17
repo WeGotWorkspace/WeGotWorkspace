@@ -85,7 +85,7 @@ None. There are no pricing tiers yet, so whether guests count is not a question 
   5. app passwords
   6. admin and Team-admin routes
   7. Team and Project create
-  8. MCP and AI connector routes
+  8. MCP and AI connector routes: `settings/mcp-grants` and `/mcp` carry `wgw.not-external`; on `/mcp` it reads the OAuth bearer's user (`auth:api`), and a route-inventory test pins every `auth:api` route
   9. member directory, pickers and `principals/groups/` listing
   10. personal chat channel and ad-hoc meeting create: `POST chat/channels` without `groupSlug`, for both `kind: channel` and `kind: meeting` (`path: packages/api/routes/api.php:401`)
   11. JMAP for guests: `GET jmap/session` leaves out Mail, Contacts and Availability, and method calls that name them in `using` get `unknownCapability` (`path: packages/api/app/Services/Jmap/Capabilities/JmapCapabilitySet.php`). A feature test makes a Mail, a Contacts and an Availability call as a `gst-` user (`role: user`), not as a share-link session.

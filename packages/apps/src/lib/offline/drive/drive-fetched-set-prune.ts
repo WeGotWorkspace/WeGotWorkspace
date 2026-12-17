@@ -1,3 +1,4 @@
+import { collabRoomsInMemory, deleteCollabRoom } from "@/lib/collab/collab-room-backend";
 import { isDocsCollabEditablePath } from "@/lib/files/docs-collab-text-files";
 import type { WgwDriveDirectoryEntry } from "@/lib/api/wgw/types";
 import { parentAndName } from "@/lib/files/api-path";
@@ -90,7 +91,7 @@ export async function pruneDriveEntriesMissingFromFetch(
   }
 
   const fetchedIds = new Set(entries.map((entry) => normalizeDriveEntryPath(entry.path)));
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "drive");
   const table = driveEntriesTable(db);
   const rows = await table.where("parentPath").equals(normalizedParent).toArray();
   const removedPaths: string[] = [];
@@ -136,7 +137,7 @@ export async function pruneDriveEntriesToKeepSet(
   username: string,
   keep: ReadonlySet<string>,
 ): Promise<FetchedDirectorySnapshotResult> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "drive");
   const table = driveEntriesTable(db);
   const protectedPaths = await prunerProtectedPaths(username);
   const keepIds = new Set(keep);
@@ -180,11 +181,13 @@ export async function pruneDriveEntriesToKeepSet(
 }
 
 export async function listKeptUnsavedDocumentPaths(username: string): Promise<string[]> {
-  const raw = await readMeta(username, KEPT_UNSAVED_DOCUMENTS_META_KEY);
+  const raw = await readMeta(username, KEPT_UNSAVED_DOCUMENTS_META_KEY, "drive");
   const stored = parsePathList(raw);
   if (stored.length === 0) return [];
   const existingDatabaseNames = await listExistingIndexedDatabaseNames();
-  const table = driveEntriesTable(offlineDbForAccount(offlineAccountKeyFromUsername(username)));
+  const table = driveEntriesTable(
+    offlineDbForAccount(offlineAccountKeyFromUsername(username), "drive"),
+  );
   const stillKept: string[] = [];
   for (const path of stored) {
     const row = (await table.get(path)) ?? { id: path };
@@ -343,7 +346,7 @@ async function removePrunedFile(
       await removeDocsAvailability(username, apiPath);
     }
   }
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "drive");
   await driveEntriesTable(db).delete(apiPath);
   await removeDriveContentBlob(username, apiPath);
   await removeDriveAvailability(username, apiPath);
@@ -355,7 +358,9 @@ export async function rememberKeptUnsavedDocuments(
   username: string,
   paths: readonly string[],
 ): Promise<void> {
-  const existing = parsePathList(await readMeta(username, KEPT_UNSAVED_DOCUMENTS_META_KEY));
+  const existing = parsePathList(
+    await readMeta(username, KEPT_UNSAVED_DOCUMENTS_META_KEY, "drive"),
+  );
   const merged = [...new Set([...existing, ...paths])];
   await writeKeptUnsavedDocuments(username, merged);
 }
@@ -364,7 +369,7 @@ async function writeKeptUnsavedDocuments(
   username: string,
   paths: readonly string[],
 ): Promise<void> {
-  await writeMeta(username, KEPT_UNSAVED_DOCUMENTS_META_KEY, JSON.stringify(paths));
+  await writeMeta(username, KEPT_UNSAVED_DOCUMENTS_META_KEY, JSON.stringify(paths), "drive");
 }
 
 function parsePathList(raw: string | null): string[] {
@@ -424,7 +429,11 @@ async function dropCollabDatabase(apiPath: string, identity: string | null): Pro
   return results.every(Boolean);
 }
 
-function deleteIndexedDatabase(databaseName: string): Promise<boolean> {
+async function deleteIndexedDatabase(databaseName: string): Promise<boolean> {
+  if (collabRoomsInMemory("docs")) {
+    await deleteCollabRoom("docs", databaseName);
+    return true;
+  }
   return new Promise((resolve) => {
     let request: IDBOpenDBRequest;
     try {
