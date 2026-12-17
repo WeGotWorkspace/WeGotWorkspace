@@ -1,5 +1,9 @@
 # Per-device, per-app storage policy
 
+## Decision 2026-12-17
+
+The settings UI offers only the device choice. An own device keeps everything (every app `full`), with one extra setting, the largest Drive file saved automatically. A shared device keeps nothing (every app `off`). `lean` and the per-app modes stay in the engine (`setStorageMode`, `storagePolicy`) but are not exposed in the UI: too many options. Switching to a shared device asks first when something would be lost, with the exact counts; switching back to an own device needs no question. The first-sign-in question fully decides the behavior.
+
 Derived from [spec.md](./spec.md). Chunk layout for sequential implementation with some parallel work.
 
 ## Goal
