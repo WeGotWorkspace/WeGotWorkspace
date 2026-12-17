@@ -76,6 +76,30 @@ describe("closeCollabRoomStore", () => {
     expect(uploadPendingCollabRooms).not.toHaveBeenCalled();
   });
 
+  it("closes quietly when a path move cleared the store under the open room", async () => {
+    // The move deleted the database, so IndexedDB closed this connection; the
+    // move carried the text and its unsaved mark to the new path (#1563).
+    const { persistence, raw, calls } = store();
+    raw.set.mockRejectedValueOnce(
+      new DOMException("The database connection is closing.", "InvalidStateError"),
+    );
+    await expect(
+      closeCollabRoomStore(persistence, { room: "n1", urls: URLS }),
+    ).resolves.toBeUndefined();
+    expect(calls).toEqual(["destroy"]);
+    expect(setCollabRoomPendingServerSave).not.toHaveBeenCalled();
+    expect(uploadPendingCollabRooms).not.toHaveBeenCalled();
+  });
+
+  it("still fails on any other error marking the store", async () => {
+    const { persistence, raw, calls } = store();
+    raw.set.mockRejectedValueOnce(new Error("quota"));
+    await expect(closeCollabRoomStore(persistence, { room: "n1", urls: URLS })).rejects.toThrow(
+      "quota",
+    );
+    expect(calls).toEqual(["destroy"]);
+  });
+
   it("keeps the mark for the reconnect sweep while offline", async () => {
     online.value = false;
     const { persistence, raw } = store();

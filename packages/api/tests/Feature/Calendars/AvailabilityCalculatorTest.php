@@ -200,6 +200,22 @@ final class AvailabilityCalculatorTest extends WgwDatabaseTestCase
         );
     }
 
+    public function test_a_free_team_copy_leaves_an_accepted_busy_personal_copy_counting(): void
+    {
+        // #1907 revision 2026-12-12: Show as per copy. The Team event is Free;
+        // Bob accepted, so his own copy is Busy and counts on its own.
+        $invite = ['ORGANIZER:mailto:carol@example.test'];
+        $this->seedEventViaPdo('groups/eng', 'orig.ics', $this->eventIcs('closed', ':20300107T100000Z', ':20300107T110000Z', [...$invite, 'ATTENDEE;PARTSTAT=ACCEPTED:mailto:bob', 'TRANSP:TRANSPARENT']), 'eng');
+        $this->seedEventViaPdo('bob', 'copy.ics', $this->eventIcs('closed', ':20300107T100000Z', ':20300107T110000Z', [...$invite, 'ATTENDEE;PARTSTAT=ACCEPTED:mailto:bob', 'TRANSP:OPAQUE']));
+        // An unanswered Free copy of another Free Team event counts nowhere.
+        $this->seedEventViaPdo('groups/eng', 'holiday.ics', $this->eventIcs('holiday', ':20300108T100000Z', ':20300108T110000Z', [...$invite, 'ATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:bob', 'TRANSP:TRANSPARENT']), 'eng');
+        $this->seedEventViaPdo('bob', 'holiday-copy.ics', $this->eventIcs('holiday', ':20300108T100000Z', ':20300108T110000Z', [...$invite, 'ATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:bob', 'TRANSP:TRANSPARENT']));
+
+        $this->assertSame(['2030-01-07T10:00:00Z'], self::starts($this->busy()));
+        app(AvailabilitySettings::class)->setEnabled('carol', true);
+        $this->assertSame([], self::starts($this->busy('carol')), 'a Free Team event does not make the rest of the Team busy');
+    }
+
     public function test_exclude_uid_drops_that_event(): void
     {
         $this->seedEventViaPdo('bob', 'keep.ics', $this->eventIcs('keep', ':20300107T100000Z', ':20300107T110000Z'));

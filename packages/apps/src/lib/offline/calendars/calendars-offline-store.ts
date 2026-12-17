@@ -384,6 +384,12 @@ export async function listCachedEventsForCalendar(
   return calendarsEventsTable(db).where("calendarId").equals(calendarId).toArray();
 }
 
+/** Ids of every cached event: a change to one of them is always applied (`lean`, #2642). */
+export async function listCachedCalendarEventIds(username: string): Promise<string[]> {
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  return (await calendarsEventsTable(db).toCollection().primaryKeys()) as string[];
+}
+
 export async function readCalendarSyncToken(
   username: string,
   scope: string,

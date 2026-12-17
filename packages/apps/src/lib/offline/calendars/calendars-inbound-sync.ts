@@ -11,6 +11,9 @@ import {
   type ScopedInboundBinding,
   type ScopedInboundResult,
 } from "@/lib/offline/core/inbound-sync";
+import { inSyncScope, syncScope } from "@/lib/offline/core/lean-sync";
+import { readOpenedItemIds } from "@/lib/offline/core/opened-items";
+import { listCachedCalendarEventIds } from "@/lib/offline/calendars/calendars-offline-store";
 import {
   ingestRemoteCalendarEvent,
   ingestRemoteCalendarEventDestroyed,
@@ -28,6 +31,18 @@ export type CalendarEventsSource = {
   /** The window the tab loaded last. A full list re-reads it. */
   range: DateRange | undefined;
 };
+
+/**
+ * When an event stops mattering to the recent window: its end, or never for a repeating
+ * one (its first occurrence says nothing about the next). Unknown counts as inside.
+ */
+function eventWindowTimeMs(event: JmapCalendarEvent): number | null {
+  if (event.recurrenceRules?.length) return Number.MAX_SAFE_INTEGER;
+  // Without UTC fields the local start stands in: a few hours off is irrelevant to a 30-day window.
+  const start = event.start ? `${event.start.replace(/Z$/, "")}Z` : "";
+  const end = Date.parse(event.utcEnd ?? event.utcStart ?? start);
+  return Number.isNaN(end) ? null : end;
+}
 
 function isCannotCalculateChanges(error: unknown): boolean {
   return error instanceof JmapMethodError && error.errorType === "cannotCalculateChanges";
@@ -87,13 +102,28 @@ function calendarEventsInbound(
     },
     // A full list removes nothing yet: the adapter only re-listed the window.
     readCached: async () => ({ items: [], keep: () => true }),
-    createApplier: async () => ({
-      ingest: (event) => ingestRemoteCalendarEvent(username, event),
-      ingestDestroyed: (id) => ingestRemoteCalendarEventDestroyed(username, id),
-      // Every run keeps the client's state: a skipped change of a pending event
-      // goes to the conflict dialog, not to the next run.
-      blocksToken: new Set<string>(),
-    }),
+    createApplier: async () => {
+      // `lean` keeps events that end inside the recent window or later, repeating ones,
+      // and the ones the user opened. An event already cached stays current, or leaves the
+      // cache when the server destroys it: a move out of the window must not leave a stale copy.
+      const scope = syncScope("calendar");
+      const kept =
+        scope.mode === "lean"
+          ? new Set([
+              ...(await readOpenedItemIds(username, "calendar")),
+              ...(await listCachedCalendarEventIds(username)),
+            ])
+          : undefined;
+      return {
+        accepts: (event) =>
+          inSyncScope(scope, { id: event.id ?? "", timeMs: eventWindowTimeMs(event) }, kept),
+        ingest: (event) => ingestRemoteCalendarEvent(username, event),
+        ingestDestroyed: (id) => ingestRemoteCalendarEventDestroyed(username, id),
+        // Every run keeps the client's state: a skipped change of a pending event
+        // goes to the conflict dialog, not to the next run.
+        blocksToken: new Set<string>(),
+      };
+    },
   };
 }
 
