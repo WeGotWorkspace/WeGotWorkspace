@@ -60,10 +60,13 @@ export function createIdListStore(
     },
     add(ids) {
       if (ids.length === 0) return;
+      // A signed-out shared device remembers no ids, not even in this tab's memory: the next
+      // sign-in in the same tab would write them back.
+      if (sharedDeviceSignedOut()) return;
       const fresh = new Set(ids);
       const kept = load().filter((id) => !fresh.has(id));
       memory = [...kept, ...fresh].slice(-maxIds);
-      if (!storage || sharedDeviceSignedOut()) return;
+      if (!storage) return;
       try {
         storage.setItem(key, JSON.stringify(memory));
         // Storage is shared between tabs and now holds the list; keeping a copy

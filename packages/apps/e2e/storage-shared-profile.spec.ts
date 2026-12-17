@@ -1,6 +1,7 @@
 // Shared device profile (#2642): nothing of an account stays on the device. Offline work lives in
 // memory only, a second tab sees it at sign-out, and signing out clears it after one confirmation.
 import { isKeptOnSharedDevice } from "../src/lib/offline/core/shared-device-local-storage";
+import { docsUrlForFile, seedDocAtPath } from "./helpers/docs-live";
 import { expect, test } from "./helpers/live-test";
 import type { Browser, BrowserContext, Page } from "./helpers/live-test";
 import {
@@ -374,11 +375,15 @@ test.describe("Shared device profile (live app)", () => {
       const tabA = await context.newPage();
       await tabA.goto("/tasks");
       await expect(tabA).toHaveURL(/\/tasks/, { timeout: 30_000 });
+      // Tab B has a real document open, so the Docs scroll writer is mounted.
+      const docPath = `/users/${E2E_USERNAME}/shared-signout-${Date.now()}.md`;
+      await seedDocAtPath(docPath, "# E2E\n");
       const tabB = await context.newPage();
-      await tabB.goto("/docs");
-      await expect(tabB).toHaveURL(/\/docs/, { timeout: 30_000 });
+      await tabB.goto(docsUrlForFile(docPath));
+      await expect(tabB.locator(".ProseMirror").first()).toBeVisible({ timeout: 60_000 });
       await tabA.waitForLoadState("networkidle", { timeout: 30_000 }).catch(() => undefined);
-      await tabB.waitForLoadState("networkidle", { timeout: 30_000 }).catch(() => undefined);
+      await tabB.evaluate(() => window.dispatchEvent(new Event("pagehide")));
+      expect(await tabB.evaluate(() => localStorage.getItem("wgw.ui.docs.scroll"))).not.toBeNull();
 
       await tabB.evaluate(() => {
         for (const key of [
@@ -393,7 +398,14 @@ test.describe("Shared device profile (live app)", () => {
 
       await tabA.goto("/logout");
       await expect(tabA).toHaveURL(/\/login/, { timeout: 30_000 });
-      await expect(tabB.locator("#password").or(tabB.locator("body"))).toBeVisible();
+      await expect
+        .poll(() =>
+          tabB.evaluate(() => ({
+            marker: localStorage.getItem("wgw.api.logged_out"),
+            scroll: localStorage.getItem("wgw.ui.docs.scroll"),
+          })),
+        )
+        .toEqual({ marker: "1", scroll: null });
 
       // The leftover tab shows, hides and closes: each can write scroll memory and the like.
       await tabB.evaluate(() => {
@@ -408,6 +420,7 @@ test.describe("Shared device profile (live app)", () => {
       const check = await context.newPage();
       await check.goto("/login");
       expect(await strayKeys(check, (await leftOnDevice(check)).localStorageKeys)).toEqual([]);
+      expect(await check.evaluate(() => localStorage.getItem("wgw.ui.docs.scroll"))).toBeNull();
     } finally {
       await context.close();
     }

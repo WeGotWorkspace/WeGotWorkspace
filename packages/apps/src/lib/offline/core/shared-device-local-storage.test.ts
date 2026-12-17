@@ -5,6 +5,7 @@ import { DOCS_SCROLL_STORAGE_KEY, writeDocsScroll } from "@/lib/docs-scroll-memo
 import { writeCalendarDisplayPrefs } from "@/lib/calendar-display-prefs";
 import { PROJECT_FILTER_STORAGE_KEY, writeProjectFilter } from "@/lib/projects/project-filter";
 import { tasksViewPrefs } from "@/tasks-core/src/tasks-view-prefs";
+import { createIdListStore, browserStorage } from "@/notifications-core/src/id-list-store";
 import { rememberOfflineUsername } from "@/lib/offline/core/offline-account";
 import {
   installSharedDeviceSweep,
@@ -90,5 +91,17 @@ describe("writes after sign-out on a shared device", () => {
     await new Promise((resolve) => setTimeout(resolve, 5));
     expect(localStorage.getItem("wgw.ui.sheets.size")).toBeNull();
     expect(localStorage.getItem("wgw.device.storagePolicy")).not.toBeNull();
+  });
+
+  it("keeps no notification ids from a signed-out call, not even to write them at the next sign-in", () => {
+    localStorage.setItem("wgw.device.storagePolicy", JSON.stringify(SHARED));
+    const store = createIdListStore(browserStorage(), "wgw.offline.notifications.localAcked", 50);
+    localStorage.setItem("wgw.api.logged_out", "1");
+    store.add(["old-1"]);
+    localStorage.removeItem("wgw.api.logged_out");
+    store.add(["new-1"]);
+    const stored = localStorage.getItem("wgw.offline.notifications.localAcked") ?? "";
+    expect(stored).toContain("new-1");
+    expect(stored).not.toContain("old-1");
   });
 });
