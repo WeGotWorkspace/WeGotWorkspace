@@ -88,7 +88,7 @@ export class DocsCollabHttpSync {
    * Local updates that found no peer on the HTTP path when they were flushed (a
    * newcomer the roster has not listed yet). A state-vector exchange only pulls, so
    * once that peer is listed the update would wait for the next 30 s resync. It is
-   * pushed to the next peer that joins the HTTP path instead.
+   * pushed to the peers that join the HTTP path next instead, then dropped.
    */
   private unsent: Uint8Array[] = [];
 
@@ -142,13 +142,21 @@ export class DocsCollabHttpSync {
     const immediate = this.ports.webrtcUnavailable();
     const httpPeers = httpFallbackPeers(peers, now, immediate);
     const httpIds = new Set(httpPeers.map((peer) => peer.id));
+    let sentUnsent = false;
     for (const peer of httpPeers) {
       if (this.httpSince.has(peer.id)) continue;
       this.httpSince.add(peer.id);
       this.activeAt = now;
       this.sendStateVector(peer.id);
-      this.sendUnsent(peer.id);
+      if (this.unsent.length > 0) {
+        this.sendUnsent(peer.id);
+        sentUnsent = true;
+      }
       this.lastResync.set(peer.id, now);
+    }
+    if (sentUnsent) {
+      this.unsent = [];
+      this.unsentBytes = 0;
     }
     for (const id of [...this.httpSince]) {
       if (!httpIds.has(id)) this.httpSince.delete(id);

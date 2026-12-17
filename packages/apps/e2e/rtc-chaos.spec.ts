@@ -220,6 +220,46 @@ test("forced HTTP fallback syncs two editors (#1095)", async ({ browser }) => {
   }
 });
 
+test("an edit flushed before any HTTP peer is listed reaches the newcomer", async ({ browser }) => {
+  const token = uniqueId("unsent");
+  const apiPath = `/users/admin/e2e-chaos-unsent-${uniqueId()}.md`;
+  const sessions = await openUsers(browser, ["admin", "admin"]);
+  const [left, right] = sessions;
+  let releaseSaves: () => void = () => undefined;
+  const savesHeld = new Promise<void>((resolve) => {
+    releaseSaves = resolve;
+  });
+  try {
+    await uploadMarkdown(apiPath, "# Unsent\n");
+    await Promise.all(
+      sessions.map((session) =>
+        setRtcTestOverrides(session.context, { debug: true, forceRelay: true }),
+      ),
+    );
+    // The save stays stalled, so the server file keeps the seed and the newcomer can only
+    // get the token from the left editor.
+    await left.context.route("**/api/v1/files/collaboration**", async (route) => {
+      if (route.request().method() !== "PUT") return route.fallback();
+      await savesHeld;
+      return route.abort().catch(() => undefined);
+    });
+    const url = docsUrlForFile(apiPath);
+    await left.page.goto(url);
+    await waitForLiveDoc(left.page, "Unsent");
+    await typeIntoDoc(left.page, token);
+    // Past the 300 ms batch: the flush ran with nobody on the HTTP path.
+    await left.page.waitForTimeout(1_000);
+    expect(await docTokenOnServer(left.page, apiPath, token)).toBe(false);
+
+    await right.page.goto(url);
+    // A delivery that only comes with the 30 s state-vector resync must not pass.
+    await expect(right.page.locator(".ProseMirror")).toContainText(token, { timeout: 10_000 });
+  } finally {
+    releaseSaves();
+    await closeSessions(...sessions);
+  }
+});
+
 test("two browsers of one user keep edits moving without reuse fallback", async ({ browser }) => {
   test.setTimeout(180_000);
   const seed = `Two browsers ${uniqueId()}`;

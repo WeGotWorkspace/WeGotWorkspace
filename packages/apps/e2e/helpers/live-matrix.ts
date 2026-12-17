@@ -96,9 +96,9 @@ export async function api(
   throw new Error(`${method} ${path} kept hitting the rate limit`);
 }
 
-/** A Team this test made (201) is deleted after it; one it deleted itself is forgotten. */
+/** A Team this test made (200; a taken slug is 400) is deleted after it; one it deleted itself is forgotten. */
 function recordTeamChange(method: string, path: string, body: unknown, status: number): void {
-  if (method === "POST" && path === "/admin/groups" && status === 201) {
+  if (method === "POST" && path === "/admin/groups" && status >= 200 && status < 300) {
     const slug = (body as { slug?: unknown } | undefined)?.slug;
     if (typeof slug === "string") noteTeamCreated(slug);
     return;
