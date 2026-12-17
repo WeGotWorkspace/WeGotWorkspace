@@ -6,7 +6,8 @@ import { mocksInBuild } from "@/lib/api/create-workspace-source";
 import { withAuthRefreshLock } from "@/lib/api/wgw/auth-refresh-lock";
 import { decodeJwtExp, decodeJwtPayload } from "@/lib/api/wgw/jwt-exp";
 import { readLoggedOutMarker, setLoggedOutMarker } from "@/lib/api/wgw/logged-out-marker";
-import { appendRefreshFailure } from "@/lib/api/wgw/session-debug";
+import { appendRefreshFailure, clearSessionDebugRing } from "@/lib/api/wgw/session-debug";
+import { readStoragePolicyState } from "@/lib/offline/core/storage-policy";
 import { isFetchNetworkError, readBrowserOnline } from "@/lib/offline/core/browser-online";
 import * as offlineWipe from "@/lib/offline/core/offline-wipe";
 import { tunnelMutatingHttpMethod } from "@/lib/api/wgw/http-method-tunnel";
@@ -566,6 +567,8 @@ export async function wgwLogout(): Promise<void> {
   setLoggedOutMarker(true);
   if (!guest) {
     await offlineWipe.runLogoutStep(offlineWipe.wipeOfflineAccountData, "wipe");
+    // Failures logged before and during the wipe name account databases; a fresh ring starts below.
+    if (readStoragePolicyState().profile === "shared") clearSessionDebugRing();
   }
   clearWgwSession("user_initiated");
 }

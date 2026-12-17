@@ -1,3 +1,7 @@
+// Relative imports: the live e2e spec loads this file outside the app's `@/` alias.
+import { readLoggedOutMarker } from "../../api/wgw/logged-out-marker";
+import { readStoragePolicyState } from "./storage-policy";
+
 /**
  * What `localStorage` may still hold after signing out of a shared device (Epic #2642).
  *
@@ -13,12 +17,15 @@ const KEPT_KEYS: ReadonlySet<string> = new Set([
   "wgw.offline.deviceContentSettings",
   // Appearance of the sign-in page and shell; no account data.
   "wgw.theme",
-  // Sign-out bookkeeping: a flag, and a ring of reasons and timestamps without ids or names.
+  // Sign-out bookkeeping: a flag. The `wgw.api.session_debug` ring is not kept: failures logged
+  // before the wipe carry database names (`wgw-offline-<username>`), so `wgwLogout` removes it.
   "wgw.api.logged_out",
-  "wgw.api.session_debug",
   // A random per-browser id and a device measurement; neither names an account.
   "wgw.rtc.browserId",
   "wgw.rtc.frames.encodeCost.v1",
+  // Pacing timestamps of background sync in a tab that is still open; no ids, paths or names.
+  "wgw.backgroundSync.heldUntil",
+  "wgw.backgroundSync.nextSlotAt",
 ]);
 
 /** Developer switches (`wgw.dev.*`) hold no account data. */
@@ -26,6 +33,16 @@ const KEPT_PREFIXES: readonly string[] = ["wgw.dev."];
 
 export function isKeptOnSharedDevice(key: string): boolean {
   return KEPT_KEYS.has(key) || KEPT_PREFIXES.some((prefix) => key.startsWith(prefix));
+}
+
+/**
+ * True once someone signed out of a shared device. A tab that stays open after the sign-out
+ * must not write account data back to `localStorage`: the wipe runs once. Writes during a
+ * signed-in shared session stay.
+ * The wipe also removes `wgw.lock.*` fallback lock records; at sign-out that is a stated choice.
+ */
+export function sharedDeviceSignedOut(): boolean {
+  return readStoragePolicyState().profile === "shared" && readLoggedOutMarker();
 }
 
 /** Removes every `localStorage` key that is not on the allowlist. */

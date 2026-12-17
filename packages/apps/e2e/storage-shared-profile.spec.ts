@@ -294,6 +294,16 @@ test.describe("Shared device profile (live app)", () => {
     });
   }
 
+  /**
+   * Keys outside the allowlist. Sign-out starts a fresh `wgw.api.session_debug` ring (reasons and
+   * timestamps); it is accepted only while it holds no account database or room names.
+   */
+  async function strayKeys(page: Page, keys: string[]): Promise<string[]> {
+    const ring = await page.evaluate(() => localStorage.getItem("wgw.api.session_debug") ?? "");
+    expect(ring).not.toMatch(/wgw-offline|Dexie|timed out/);
+    return keys.filter((key) => key !== "wgw.api.session_debug" && !isKeptOnSharedDevice(key));
+  }
+
   test("signing out of a shared device leaves no synced data behind after using every app", async ({
     browser,
   }) => {
@@ -349,8 +359,54 @@ test.describe("Shared device profile (live app)", () => {
       expect(left.databases.filter((name) => name !== "wgw-push-scope")).toEqual([]);
       expect(left.rows["wgw-push-scope"] ?? 0).toBeLessThanOrEqual(1);
       // Only allowlisted keys: a key added later without a decision fails here.
-      expect(left.localStorageKeys.filter((key) => !isKeptOnSharedDevice(key))).toEqual([]);
+      expect(await strayKeys(page, left.localStorageKeys)).toEqual([]);
       expect(left.localStorageKeys).toContain("wgw.device.storagePolicy");
+    } finally {
+      await context.close();
+    }
+  });
+
+  test("a tab left open during sign-out writes nothing back to localStorage", async ({
+    browser,
+  }) => {
+    const context = await signedInSharedContext(browser);
+    try {
+      const tabA = await context.newPage();
+      await tabA.goto("/tasks");
+      await expect(tabA).toHaveURL(/\/tasks/, { timeout: 30_000 });
+      const tabB = await context.newPage();
+      await tabB.goto("/docs");
+      await expect(tabB).toHaveURL(/\/docs/, { timeout: 30_000 });
+      await tabA.waitForLoadState("networkidle", { timeout: 30_000 }).catch(() => undefined);
+      await tabB.waitForLoadState("networkidle", { timeout: 30_000 }).catch(() => undefined);
+
+      await tabB.evaluate(() => {
+        for (const key of [
+          "wgw.ui.docs.scroll",
+          "wgw.ui.projectFilter",
+          "wgw.ui.tasks.viewPrefs",
+          "wgw.ui.calendar.viewPrefs",
+        ]) {
+          localStorage.setItem(key, JSON.stringify({ path: "/private/plans.docx" }));
+        }
+      });
+
+      await tabA.goto("/logout");
+      await expect(tabA).toHaveURL(/\/login/, { timeout: 30_000 });
+      await expect(tabB.locator("#password").or(tabB.locator("body"))).toBeVisible();
+
+      // The leftover tab shows, hides and closes: each can write scroll memory and the like.
+      await tabB.evaluate(() => {
+        window.dispatchEvent(new Event("pagehide"));
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      await tabB.waitForTimeout(2_000);
+
+      expect(await strayKeys(tabB, (await leftOnDevice(tabB)).localStorageKeys)).toEqual([]);
+      await tabB.close();
+      const check = await context.newPage();
+      await check.goto("/login");
+      expect(await strayKeys(check, (await leftOnDevice(check)).localStorageKeys)).toEqual([]);
     } finally {
       await context.close();
     }
