@@ -20,7 +20,8 @@ async function openFile(page: Page) {
   await expect(row(page)).toBeVisible({ timeout: 30_000 });
   const details = page.getByRole("button", { name: "Details panel" });
   if ((await details.getAttribute("aria-pressed")) !== "true") await details.click();
-  await row(page).click();
+  // The name cell: a click in the Tags cell opens the row's tag editor, not the details.
+  await row(page).locator(".drive-list-col-name").click();
 }
 
 /** Online, the edit is sent at once: wait for the server's answer, so a reload cannot cut it off. */
@@ -104,12 +105,14 @@ test.describe("Drive tags", () => {
       .toMatch(/client-a.*review|review.*client-a/);
 
     // The sidebar lists the tags; picking one shows only its files, picking it again goes back.
-    const sidebarTag = page.getByRole("button", { name: "client-a", pressed: false });
+    // Scoped to the sidebar: the rows of earlier runs of the account carry the same tag.
+    const sidebar = page.getByRole("complementary");
+    const sidebarTag = sidebar.getByRole("button", { name: "client-a", pressed: false });
     await sidebarTag.click();
     await expect(page).toHaveURL(/view=tag/);
     await expect(row(page)).toBeVisible();
     await expect(page.locator(".drive-list-row", { hasText: PLAIN })).toHaveCount(0);
-    await page.getByRole("button", { name: "client-a", pressed: true }).click();
+    await sidebar.getByRole("button", { name: "client-a", pressed: true }).click();
     await expect(page).not.toHaveURL(/view=tag/);
     await page.goto(LIST_URL);
     await expect(page.locator(".drive-list-row", { hasText: PLAIN })).toBeVisible();

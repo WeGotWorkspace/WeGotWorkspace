@@ -22,8 +22,11 @@ async function openList(page: Page) {
 }
 
 async function selectBoth(page: Page) {
-  await row(page, NAME_A).click();
-  await row(page, NAME_B).click({ modifiers: ["ControlOrMeta"] });
+  // The name cell: a click in the Tags cell opens the row's tag editor, not a selection.
+  await row(page, NAME_A).locator(".drive-list-col-name").click();
+  await row(page, NAME_B)
+    .locator(".drive-list-col-name")
+    .click({ modifiers: ["ControlOrMeta"] });
   await expect(page.locator(".drive-selection-bar")).toBeVisible();
 }
 

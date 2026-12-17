@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "./helpers/live-test";
 import { E2E_USERNAME, expectOfflineIndicator } from "./helpers/notes-live";
+import { expectHomeFolderKnownOffline } from "./helpers/drive-upload-live";
 
 const WAITING = "Waiting for a connection";
 
@@ -10,8 +11,7 @@ async function openMyDrive(page: Page): Promise<void> {
   await expect(page.locator('[data-connectivity="online"]')).toBeVisible({ timeout: 30_000 });
   // Wait until the folder listing has painted before going offline.
   await expect(page.getByText("Loading folder…")).toHaveCount(0, { timeout: 30_000 });
-  // The folder listing is written to the offline cache just after it paints.
-  await page.waitForTimeout(3_000);
+  await expectHomeFolderKnownOffline(page);
 }
 
 function uploadInput(page: Page) {
@@ -186,8 +186,9 @@ test.describe("Drive upload queue (live app)", () => {
       ([username, size]) => localStorage.setItem(`wgw-drive-part-size:${username}`, size),
       [E2E_USERNAME, String(partSize)],
     );
-    await page.reload();
-    await expect(uploadInput(page)).toBeAttached({ timeout: 30_000 });
+    // Open the folder again, as a reload does, and wait until the app is ready: a file
+    // picked while the folder still loads is not taken up.
+    await openMyDrive(page);
 
     let seen = 0;
     let acknowledged = 0;

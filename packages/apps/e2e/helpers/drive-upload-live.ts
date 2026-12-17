@@ -15,8 +15,55 @@ export async function openMyDrive(page: Page): Promise<void> {
   await expect(uploadInput(page)).toBeAttached({ timeout: 30_000 });
   await expect(page.locator('[data-connectivity="online"]')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText("Loading folder…")).toHaveCount(0, { timeout: 30_000 });
-  // The folder listing is written to the offline cache just after it paints.
-  await page.waitForTimeout(3_000);
+  await expectHomeFolderKnownOffline(page);
+}
+
+/**
+ * The device knows the id of the home folder. It is written when the first tree
+ * sync of the account has finished, which takes longer the more files the
+ * account holds (every spec of a run adds its own). Before that, a file picked
+ * offline is refused with "This folder is not available offline yet", so a
+ * fixed pause after the listing paints is not enough.
+ */
+export async function expectHomeFolderKnownOffline(page: Page): Promise<void> {
+  await expect
+    .poll(
+      () =>
+        page.evaluate(
+          (username) =>
+            new Promise<boolean>((resolve) => {
+              const request = indexedDB.open(`wgw-offline-${username.toLowerCase()}`);
+              request.onerror = () => resolve(false);
+              request.onsuccess = () => {
+                const db = request.result;
+                if (!db.objectStoreNames.contains("meta")) {
+                  db.close();
+                  return resolve(false);
+                }
+                const get = db
+                  .transaction("meta", "readonly")
+                  .objectStore("meta")
+                  .get("drive:folder-node-ids");
+                get.onerror = () => {
+                  db.close();
+                  resolve(false);
+                };
+                get.onsuccess = () => {
+                  db.close();
+                  try {
+                    const known = JSON.parse(get.result?.value ?? "{}") as Record<string, string>;
+                    resolve(Boolean(known[`users/${username}`]));
+                  } catch {
+                    resolve(false);
+                  }
+                };
+              };
+            }),
+          E2E_USERNAME,
+        ),
+      { timeout: 90_000, message: "the home folder is known offline" },
+    )
+    .toBe(true);
 }
 
 export async function pickFile(page: Page, name: string): Promise<void> {
@@ -90,6 +137,15 @@ export type FileNodeRow = { id: string; name: string; parentId: string | null };
  * and no second app tab runs an uploader that would race the queued file.
  */
 export async function jmapFileNodes(page: Page, method: string, args: Record<string, unknown>) {
+  const [result] = await jmapFileNodeCalls(page, [[method, args]]);
+  return result!;
+}
+
+/** Several method calls in one request; the results come back in call order. */
+async function jmapFileNodeCalls(
+  page: Page,
+  calls: [string, Record<string, unknown>][],
+): Promise<Record<string, unknown>[]> {
   const token = await page.evaluate(() => localStorage.getItem("wgw.api.access_token"));
   const headers = { Authorization: `Bearer ${token}`, Accept: "application/json" };
   const session = (await (
@@ -103,16 +159,38 @@ export async function jmapFileNodes(page: Page, method: string, args: Record<str
     headers,
     data: {
       using: ["urn:ietf:params:jmap:core", "urn:ietf:params:jmap:filenode"],
-      methodCalls: [[method, { accountId, ...args }, "c0"]],
+      methodCalls: calls.map(([method, args], index) => [
+        method,
+        { accountId, ...args },
+        `c${index}`,
+      ]),
     },
   });
   expect(response.ok()).toBe(true);
   const body = (await response.json()) as {
     methodResponses: [string, Record<string, unknown>, string][];
   };
-  const [name, result] = body.methodResponses[0]!;
-  expect(name).toBe(method);
-  return result;
+  return calls.map(([method], index) => {
+    const [name, result] = body.methodResponses[index]!;
+    expect(name, JSON.stringify(result)).toBe(method);
+    return result;
+  });
+}
+
+/**
+ * The nodes a `FileNode/query` filter matches. Never `FileNode/get` with
+ * `ids: null`: the server refuses that once the account holds more nodes than
+ * maxObjectsInGet (500), which other specs' files reach.
+ */
+export async function queryFileNodes(
+  page: Page,
+  filter: Record<string, unknown>,
+): Promise<FileNodeRow[]> {
+  const [, got] = await jmapFileNodeCalls(page, [
+    ["FileNode/query", { filter }],
+    ["FileNode/get", { "#ids": { resultOf: "c0", name: "FileNode/query", path: "/ids" } }],
+  ]);
+  return got!.list as FileNodeRow[];
 }
 
 export async function findNode(
@@ -120,8 +198,7 @@ export async function findNode(
   name: string,
   parentId?: string | null,
 ): Promise<FileNodeRow> {
-  const result = await jmapFileNodes(page, "FileNode/get", { ids: null });
-  const nodes = result.list as FileNodeRow[];
+  const nodes = await queryFileNodes(page, { name });
   const found = nodes.find(
     (node) => node.name === name && (parentId === undefined || node.parentId === parentId),
   );
@@ -138,12 +215,12 @@ export async function renameFolderOnServer(page: Page, from: string, to: string)
 /** Moves the folder into the root's `.Trash`, as the app's Delete does. */
 export async function trashFolderOnServer(page: Page, name: string): Promise<void> {
   const node = await findNode(page, name);
-  const nodes = (await jmapFileNodes(page, "FileNode/get", { ids: null })).list as FileNodeRow[];
-  const root = nodes.find((n) => n.id === node.parentId)!;
-  let trash = nodes.find((n) => n.name === ".Trash" && n.parentId === root.id);
+  const [root] = ((await jmapFileNodes(page, "FileNode/get", { ids: [node.parentId] })).list ??
+    []) as FileNodeRow[];
+  let trash = (await queryFileNodes(page, { name: ".Trash" })).find((n) => n.parentId === root!.id);
   if (!trash) {
     const created = await jmapFileNodes(page, "FileNode/set", {
-      create: { t0: { parentId: root.id, name: ".Trash" } },
+      create: { t0: { parentId: root!.id, name: ".Trash" } },
     });
     trash = (created.created as Record<string, FileNodeRow>).t0!;
   }
