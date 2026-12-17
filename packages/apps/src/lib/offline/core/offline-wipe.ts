@@ -5,7 +5,12 @@ import {
 } from "@/lib/api/wgw/external-account";
 import { appendLogoutStepFailure, appendSessionCleared } from "@/lib/api/wgw/session-debug";
 import { readBrowserOnline } from "@/lib/offline/core/browser-online";
-import { LEGACY_DEVICE_SETTINGS_KEY, STORAGE_APPS } from "@/lib/offline/core/storage-policy";
+import {
+  LEGACY_DEVICE_SETTINGS_KEY,
+  STORAGE_APPS,
+  readStoragePolicyState,
+} from "@/lib/offline/core/storage-policy";
+import { wipeSharedDeviceLocalStorage } from "@/lib/offline/core/shared-device-local-storage";
 import { getUnsavedInMemory } from "@/lib/offline/core/unsaved-in-memory";
 import { isCrossTabLockTimeout, withCrossTabLock } from "@/lib/offline/core/cross-tab-lock";
 import { forgetPushScopes } from "@/lib/notifications/push-scope";
@@ -149,6 +154,11 @@ export async function wipeOfflineAccountData(): Promise<void> {
   // The Project filter choice and the in-memory Projects belong to the account that signed out.
   if (typeof window !== "undefined") window.localStorage.removeItem(PROJECT_FILTER_STORAGE_KEY);
   (await import("@/lib/projects/projects-store")).resetProjectsStore();
+  // A shared device keeps nothing of the account but an allowlist of device keys (view prefs,
+  // selections, scroll and filter memory carry ids, paths and names). An own device keeps them.
+  if (typeof window !== "undefined" && readStoragePolicyState().profile === "shared") {
+    wipeSharedDeviceLocalStorage();
+  }
   if (failure) throw failure;
 }
 

@@ -1,5 +1,6 @@
 // Shared device profile (#2642): nothing of an account stays on the device. Offline work lives in
 // memory only, a second tab sees it at sign-out, and signing out clears it after one confirmation.
+import { isKeptOnSharedDevice } from "../src/lib/offline/core/shared-device-local-storage";
 import { expect, test } from "./helpers/live-test";
 import type { Browser, BrowserContext, Page } from "./helpers/live-test";
 import {
@@ -245,6 +246,138 @@ test.describe("Shared device profile (live app)", () => {
       await restoreNetwork(tab);
       await tab.goto("/notes");
       await expect(tab.getByRole("button", { name: "New note" })).toBeVisible({ timeout: 30_000 });
+    } finally {
+      await context.close();
+    }
+  });
+
+  /** Rows per IndexedDB database and the `localStorage` keys, read in the page. */
+  async function leftOnDevice(page: Page) {
+    return page.evaluate(async () => {
+      const databases = (await indexedDB.databases()).flatMap((row) =>
+        row.name ? [row.name] : [],
+      );
+      const rows: Record<string, number> = {};
+      for (const name of databases) {
+        rows[name] = await new Promise<number>((resolve) => {
+          const open = indexedDB.open(name);
+          open.onerror = () => resolve(-1);
+          open.onsuccess = () => {
+            const db = open.result;
+            const stores = [...db.objectStoreNames];
+            if (stores.length === 0) {
+              db.close();
+              resolve(0);
+              return;
+            }
+            let total = 0;
+            let pending = stores.length;
+            const done = () => {
+              pending -= 1;
+              if (pending === 0) {
+                db.close();
+                resolve(total);
+              }
+            };
+            for (const store of stores) {
+              const count = db.transaction(store).objectStore(store).count();
+              count.onsuccess = () => {
+                total += count.result;
+                done();
+              };
+              count.onerror = done;
+            }
+          };
+        });
+      }
+      return { databases, rows, localStorageKeys: Object.keys(localStorage).sort() };
+    });
+  }
+
+  test("signing out of a shared device leaves no synced data behind after using every app", async ({
+    browser,
+  }) => {
+    const context = await signedInSharedContext(browser);
+    const page = await context.newPage();
+    try {
+      for (const route of [
+        "/notes",
+        "/docs",
+        "/drive",
+        "/tasks",
+        "/contacts",
+        "/calendar",
+        "/meet",
+      ]) {
+        await page.goto(route);
+        await expect(page).toHaveURL(new RegExp(route), { timeout: 30_000 });
+        await page.waitForLoadState("networkidle", { timeout: 30_000 }).catch(() => undefined);
+        await page.waitForTimeout(1_500);
+      }
+      // Account-linked choices a person makes while using the apps.
+      await page.evaluate(() => {
+        for (const key of [
+          "wgw.ui.docs.scroll",
+          "wgw.ui.sheets.filters",
+          "wgw.ui.projectFilter",
+          "wgw.ui.tasks.viewPrefs",
+        ]) {
+          localStorage.setItem(key, JSON.stringify({ path: "/private/plans.docx" }));
+        }
+      });
+
+      const push = await page.evaluate(async () => {
+        const registration = await navigator.serviceWorker?.getRegistration?.();
+        const subscription = await registration?.pushManager?.getSubscription?.();
+        const apiCaches: string[] = [];
+        for (const name of await caches.keys()) {
+          const cache = await caches.open(name);
+          for (const request of await cache.keys()) {
+            if (new URL(request.url).pathname.startsWith("/api/")) apiCaches.push(request.url);
+          }
+        }
+        return { subscribed: Boolean(subscription), apiCaches };
+      });
+      expect(push.subscribed).toBe(false);
+      expect(push.apiCaches).toEqual([]);
+
+      await page.goto("/logout");
+      await expect(page).toHaveURL(/\/login/, { timeout: 30_000 });
+      await expect(page.getByRole("alertdialog")).toHaveCount(0);
+
+      const left = await leftOnDevice(page);
+      expect(left.databases.filter((name) => name !== "wgw-push-scope")).toEqual([]);
+      expect(left.rows["wgw-push-scope"] ?? 0).toBeLessThanOrEqual(1);
+      // Only allowlisted keys: a key added later without a decision fails here.
+      expect(left.localStorageKeys.filter((key) => !isKeptOnSharedDevice(key))).toEqual([]);
+      expect(left.localStorageKeys).toContain("wgw.device.storagePolicy");
+    } finally {
+      await context.close();
+    }
+  });
+
+  test("signing out of an own device keeps the view choices", async ({ browser }) => {
+    const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
+    await context.addInitScript(() => {
+      if (!localStorage.getItem("wgw.device.storagePolicy")) {
+        localStorage.setItem(
+          "wgw.device.storagePolicy",
+          JSON.stringify({ version: 1, profile: "own", modes: {}, budgets: {} }),
+        );
+      }
+    });
+    const page = await context.newPage();
+    try {
+      await page.goto("/login");
+      await page.getByLabel("Username").fill(E2E_USERNAME);
+      await page.locator("#password").fill(E2E_PASSWORD);
+      await page.getByRole("button", { name: "Sign in" }).click();
+      await expect(page.locator("#password")).toHaveCount(0, { timeout: 30_000 });
+      await page.evaluate(() => localStorage.setItem("wgw.ui.tasks.viewPrefs", "{}"));
+      await page.goto("/logout");
+      await expect(page).toHaveURL(/\/login/, { timeout: 30_000 });
+      const left = await leftOnDevice(page);
+      expect(left.localStorageKeys).toContain("wgw.ui.tasks.viewPrefs");
     } finally {
       await context.close();
     }
