@@ -177,3 +177,10 @@ updates:
           - major
           - minor
           - patch
+    ignore:
+      # Stay on PHP 8.5. Without this Dependabot only proposes the next minor
+      # and never the new digest with the 8.5 security fixes. Raise the limit
+      # in the PR that moves docker/install to a newer PHP minor.
+      - dependency-name: php
+        versions:
+          - ">=8.6"
