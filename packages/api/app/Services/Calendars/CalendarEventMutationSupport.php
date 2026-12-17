@@ -37,6 +37,7 @@ final class CalendarEventMutationSupport
         private readonly CalendarMeetLinkWriteHook $meetLinkHook,
         private readonly SearchIndexerService $searchIndexer,
         private readonly BestEffortSearchIndexSync $searchIndexSync,
+        private readonly CalendarInviteShowAs $inviteShowAs,
         private readonly EventDispatch $eventDispatch = new EventDispatch([]),
     ) {}
 
@@ -439,6 +440,9 @@ final class CalendarEventMutationSupport
                 $raw,
                 $this->mapper->updateIcs($raw, $eventPayload, $located['veventUid'], $baselinePayload),
             );
+            if (CalendarInviteShowAs::isOwnPersonalCalendar($username, $targetInstance)) {
+                $ics = $this->inviteShowAs->stampAccepted($username, $raw, $ics) ?? $ics;
+            }
             $this->assertRecurrenceAllowed($ics);
             $sourceBackendId = $this->collections->backendId($instance);
             $targetBackendId = $this->collections->backendId($targetInstance);

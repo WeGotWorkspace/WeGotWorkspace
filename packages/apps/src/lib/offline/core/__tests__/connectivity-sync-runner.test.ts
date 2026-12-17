@@ -69,6 +69,38 @@ describe("ConnectivitySyncRunner", () => {
     expect(await runner.flush()).toBe("done");
     expect(flushTask).toHaveBeenCalledTimes(2);
   });
+
+  it("tells settled listeners each run's result once, joined or not", async () => {
+    let resolveFlush!: (value: string) => void;
+    const runner = new ConnectivitySyncRunner(
+      () =>
+        new Promise<string>((resolve) => {
+          resolveFlush = resolve;
+        }),
+    );
+    const seen: Array<string | undefined> = [];
+    const stop = runner.onSettled((result) => seen.push(result));
+
+    const first = runner.flush();
+    const joined = runner.flush();
+    resolveFlush("run 1");
+    await Promise.all([first, joined]);
+    expect(seen).toEqual(["run 1"]);
+
+    stop();
+    const second = runner.flush();
+    resolveFlush("run 2");
+    await second;
+    expect(seen).toEqual(["run 1"]);
+  });
+
+  it("keeps the flush result when a settled listener throws", async () => {
+    const runner = new ConnectivitySyncRunner(async () => "done" as const);
+    runner.onSettled(() => {
+      throw new Error("listener");
+    });
+    await expect(runner.flush()).resolves.toBe("done");
+  });
 });
 
 describe("ConnectivitySyncRunnerRegistry", () => {
