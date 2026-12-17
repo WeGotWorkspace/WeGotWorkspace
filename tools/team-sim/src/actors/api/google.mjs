@@ -2,7 +2,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { roomCode, ulid, uuid } from "../../client/ids.mjs";
-import { USING, jmap1, setOk } from "../../client/jmap.mjs";
+import { USING, jmap1 } from "../../client/jmap.mjs";
 import { calendarExecutors, createEvent } from "./calendar.mjs";
 import { need, postMessage } from "./collab.mjs";
 import { davMust, davPut, fileBytes, putNew } from "./files.mjs";

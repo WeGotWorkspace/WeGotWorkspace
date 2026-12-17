@@ -7,6 +7,8 @@ import {
 } from "@/lib/api/wgw/tasks";
 import { withOutboxLock, withOutboxLockIfFree } from "@/lib/offline/core/connectivity-sync-runner";
 import { isCrossTabLockTimeout } from "@/lib/offline/core/cross-tab-lock";
+import { inSyncScope, syncPassAllowed, syncScope } from "@/lib/offline/core/lean-sync";
+import { readOpenedItemIds } from "@/lib/offline/core/opened-items";
 import { TASKS_DOMAIN } from "@/lib/offline/tasks/tasks-schema";
 import {
   ingestRemoteTaskList,
@@ -14,6 +16,7 @@ import {
   readTasksPendingWrites,
   reconcileTaskListResync,
   reconcileTasksSnapshot,
+  type TaskFilter,
 } from "@/lib/offline/tasks/tasks-inbound";
 import {
   readTasksChangesState,
@@ -32,6 +35,27 @@ export type TasksInboundSyncResult = {
 };
 
 /**
+ * What this device keeps of the server's tasks: `full` all of them; `lean` the recently
+ * changed ones, the ones opened, and the ones with a queued write.
+ */
+async function taskFilter(username: string): Promise<TaskFilter> {
+  const scope = syncScope("tasks");
+  if (scope.mode !== "lean") return () => true;
+  const kept = new Set([
+    ...(await readOpenedItemIds(username, "tasks")),
+    ...(await readTasksPendingWrites(username)).tasks.keys(),
+  ]);
+  return (task) => {
+    const updated = task.updated ? Date.parse(task.updated) : Number.NaN;
+    return inSyncScope(
+      scope,
+      { id: task.id ?? "", timeMs: Number.isNaN(updated) ? null : updated },
+      kept,
+    );
+  };
+}
+
+/**
  * Full snapshot after `cannotCalculateChanges` (or with no stored state):
  * the existing bootstrap load, reconciled so queued local writes survive.
  */
@@ -39,12 +63,19 @@ async function fullResync(username: string): Promise<TasksInboundSyncResult> {
   // Taken before the snapshot: a change in between shows up again next pull.
   const { newState } = await listTaskListChanges(null);
   const snapshot = await fetchTasksLiveBootstrap();
-  await reconcileTasksSnapshot(username, snapshot.data.taskLists, snapshot.data.tasks);
+  await reconcileTasksSnapshot(
+    username,
+    snapshot.data.taskLists,
+    snapshot.data.tasks,
+    await taskFilter(username),
+  );
   await writeTasksChangesState(username, newState);
   return { changed: true, usedFullResync: true };
 }
 
 async function pull(username: string): Promise<TasksInboundSyncResult> {
+  // `off` stores nothing: no request, and no token that would claim a pull happened.
+  if (!syncPassAllowed(syncScope("tasks"))) return { changed: false, usedFullResync: false };
   const since = await readTasksChangesState(username);
   if (since === null) return fullResync(username);
 
@@ -72,10 +103,11 @@ async function pull(username: string): Promise<TasksInboundSyncResult> {
       .map(async (taskListId) => ({ taskListId, tasks: await listTasks({ taskListId }) })),
   );
 
+  const accepts = await taskFilter(username);
   for (const { taskListId, tasks } of relisted) {
     const pending = await readTasksPendingWrites(username);
     await ingestRemoteTaskList(username, listsById.get(taskListId)!, pending);
-    await reconcileTaskListResync(username, taskListId, tasks, pending);
+    await reconcileTaskListResync(username, taskListId, tasks, pending, accepts);
   }
   for (const taskListId of delta.destroyed) {
     await ingestRemoteTaskListDestroyed(username, taskListId);

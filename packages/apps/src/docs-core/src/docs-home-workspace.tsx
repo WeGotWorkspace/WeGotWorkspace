@@ -34,6 +34,7 @@ import { useDocsHomeSidebarModel } from "@/docs-core/src/use-docs-home-sidebar-m
 import { useDocsHomeActions } from "@/docs-core/src/use-docs-home-actions";
 import { useDocsHomeGroupRoots } from "@/docs-core/src/use-docs-home-group-roots";
 import { useDocsHomeCreateDialog } from "@/docs-core/src/use-docs-home-create-dialog";
+import { useDocsHomeReconnectSync } from "@/docs-core/src/use-docs-home-reconnect-sync";
 import {
   docsHomeEmptyIconKind,
   docsHomePaneOfflineLabels,
@@ -64,7 +65,6 @@ import { DOCS_DOMAIN } from "@/lib/offline/docs/docs-schema";
 import { setDocsSyncConflictListener } from "@/lib/offline/docs/docs-sync-conflicts";
 import { useDomainOutboxNotice } from "@/lib/offline/core/use-domain-outbox-notice";
 import { useDriveFileNodeInbound } from "@/drive-core/src/use-drive-file-node-inbound";
-import { useOfflineReconnectFlush } from "@/hooks/use-offline-reconnect-flush";
 import { subscribeDocsCachesChanged } from "@/lib/offline/docs/docs-inbound-sync";
 import { useOfflineSyncToast } from "@/hooks/use-offline-sync-toast";
 import { NoticeBar } from "@/notice-bar/src/notice-bar";
@@ -266,25 +266,11 @@ export function DocsHomeWorkspace({
 
   const [outboxNoticeKey, setOutboxNoticeKey] = useState(0);
   // "Changes synced" only when this reconnect's queued changes all reached the server.
-  const flushLandedRef = useRef(false);
-  const syncing = useOfflineReconnectFlush({
-    enabled: Boolean(offlineUsername),
-    flush: async () => {
-      flushLandedRef.current = false;
-      if (!offlineUsername) return;
-      // Docs home writes queue in the Drive outbox; the editor's creates in the Docs one.
-      const docs = await getDocsSyncRunner(offlineUsername).flush();
-      const drive = await getDriveSyncRunner(offlineUsername).flush();
-      const flushed = (docs?.flushed ?? 0) + (drive?.flushed ?? 0);
-      const failed = (docs?.failed ?? 0) + (drive?.failed ?? 0);
-      flushLandedRef.current = flushed > 0 && failed === 0;
-    },
-    afterFlush: async () => {
-      await refresh();
-      // The lists and stars may have been read before the queued writes landed.
-      reload();
-      setOutboxNoticeKey((key) => key + 1);
-    },
+  const reconnectSync = useDocsHomeReconnectSync(offlineUsername, async () => {
+    await refresh();
+    // The lists and stars may have been read before the queued writes landed.
+    reload();
+    setOutboxNoticeKey((key) => key + 1);
   });
   const docsOutboxNotice = useDomainOutboxNotice({
     username: offlineUsername,
@@ -364,7 +350,7 @@ export function DocsHomeWorkspace({
     readProgress: readBodySyncProgress,
   });
 
-  useOfflineSyncToast(syncing, labels.toastSynced, () => flushLandedRef.current);
+  useOfflineSyncToast(reconnectSync.syncing, labels.toastSynced, reconnectSync.landed);
 
   useEffect(() => {
     if (online && offlineUsername) refresh();

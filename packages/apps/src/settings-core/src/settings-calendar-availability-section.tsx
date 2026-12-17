@@ -195,7 +195,6 @@ function AvailabilityCalendarRow({
         <FieldLabelRow
           layout="inline"
           label={calendar.name}
-          description={isTeam ? labels.teamHint : undefined}
           htmlFor={triggerId}
           labelClassName={field.value.include ? undefined : "settings-availability__excluded"}
           icon={<CollectionColorDot color={calendar.color ?? FALLBACK_CALENDAR_COLOR} />}

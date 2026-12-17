@@ -78,6 +78,7 @@ describe("GuestInvitationScreen", () => {
   it.each([
     ["expired", guestLabels.expiredTitle],
     ["dormant", guestLabels.dormantTitle],
+    ["existing_account", guestLabels.existingAccountTitle],
     ["invalid", guestLabels.invalidTitle],
   ] as const)("says why a %s invitation does not open", async (reason, title) => {
     const acceptInvitation = vi.fn(async () => {

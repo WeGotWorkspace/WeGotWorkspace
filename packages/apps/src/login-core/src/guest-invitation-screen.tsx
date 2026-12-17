@@ -140,6 +140,7 @@ export function GuestInvitationScreen({
     const copy = {
       expired: [labels.expiredTitle, labels.expiredBody],
       dormant: [labels.dormantTitle, labels.dormantBody],
+      existing_account: [labels.existingAccountTitle, labels.existingAccountBody],
       invalid: [labels.invalidTitle, labels.invalidBody],
       incomplete: [labels.incompleteTitle, labels.incompleteBody],
       throttled: [labels.acceptTitle, labels.throttled],
@@ -149,7 +150,9 @@ export function GuestInvitationScreen({
       <AuthenticationPage title={copy[0]}>
         <div className="login-screen__success">
           <p>{copy[1]}</p>
-          {phase.reason === "invalid" || phase.reason === "incomplete" ? (
+          {phase.reason === "invalid" ||
+          phase.reason === "incomplete" ||
+          phase.reason === "existing_account" ? (
             <p className="login-screen__hint">
               <a href="/guest/sign-in">{labels.signInWithEmail}</a>
             </p>

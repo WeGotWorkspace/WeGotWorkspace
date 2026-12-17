@@ -67,6 +67,7 @@ import { useContactsSidebarModel } from "@/contacts-core/src/use-contacts-sideba
 import { getContactsSyncRunner } from "@/lib/offline/contacts/contacts-hybrid-operations";
 import { useContactsAppleContactsSource } from "@/contacts-core/src/use-contacts-apple-contacts-source";
 import { resolveContactsOfflineUsername } from "@/lib/offline/core/offline-session";
+import { useMarkItemOpened } from "@/lib/offline/core/use-mark-item-opened";
 import "@/contacts-core/src/contacts-workspace.css";
 
 export function ContactsWorkspace({
@@ -315,6 +316,7 @@ export function ContactsWorkspace({
     };
   }, [sharing, online]);
 
+  useMarkItemOpened("contacts", offlineUsername, active?.id);
   const browserTitleContext = active && selectedIds.length <= 1 ? displayName : viewLabel;
   useDocumentTitle(browserTitleContext);
 

@@ -72,6 +72,10 @@ const DOMAIN_APP: Record<string, StorageApp> = {
   "meet-chat": "chat",
   // Versions belong to the document they version; Docs governs until Notes versions exist.
   versions: "docs",
+  // Meta-only domains: the cached thread of a Task, Note or file comment belongs to Chat's
+  // conversation budget, and the team display names serve the Drive and Docs listings.
+  threads: "chat",
+  "team-labels": "drive",
 };
 
 export function appForOfflineDomain(domain: string): StorageApp | null {

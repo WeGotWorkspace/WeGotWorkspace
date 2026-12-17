@@ -94,6 +94,116 @@ final class GuestDocumentInviteTest extends WgwDatabaseTestCase
         $this->accept($m[1], 'Gina Outside')->assertOk();
     }
 
+    public function test_without_mail_an_existing_guest_gets_the_share_and_no_link(): void
+    {
+        $username = $this->guestGina();
+        $this->mailOff();
+        $shareId = $this->shareOf('alice', '/groups/team/budget.md');
+
+        $response = $this->asUser('alice')->postJson('/api/v1/files/shares/'.$shareId.'/invites', [
+            'email' => 'Gina@Outside.Example',
+            'access' => 'view',
+        ])->assertOk()
+            ->assertJsonPath('data.mailed', false)
+            ->assertJsonPath('data.inviteLink', null)
+            ->assertJsonPath('data.existingAccount', true);
+
+        $this->assertNoSignInToken($response);
+        $grant = DriveShareGrant::query()->where('share_id', $shareId)->sole();
+        $this->assertSame('active', $grant->status);
+        $this->assertSame('user', $grant->grantee_type);
+        $this->assertSame($username, $grant->grantee_user);
+        $this->assertNull($grant->invite_token_hash);
+        $this->assertNull($grant->displayedInviteToken());
+    }
+
+    public function test_a_resend_without_mail_to_an_existing_guest_returns_no_link(): void
+    {
+        // Pending while mail worked; the address became a guest through another invitation.
+        $shareId = $this->shareOf('bob', '/users/bob/plan.md');
+        $this->invite('bob', $shareId, 'gina@outside.example', 'view')->assertOk();
+        $pendingId = (string) DriveShareGrant::query()->where('share_id', $shareId)->sole()->id;
+        $other = $this->shareOf('alice', '/groups/team/budget.md');
+        $this->invite('alice', $other, 'gina@outside.example', 'view')->assertOk();
+        $username = (string) $this->accept($this->mailedToken('gina@outside.example', 'Alice'), 'Gina')->json('username');
+        $this->mailOff();
+
+        $response = $this->asUser('bob')->postJson('/api/v1/files/shares/'.$shareId.'/invites/'.$pendingId.'/resend')
+            ->assertOk()
+            ->assertJsonPath('data.inviteLink', null)
+            ->assertJsonPath('data.existingAccount', true);
+
+        $this->assertNoSignInToken($response);
+        $grant = DriveShareGrant::query()->findOrFail($pendingId);
+        $this->assertSame('active', $grant->status);
+        $this->assertSame($username, $grant->grantee_user);
+    }
+
+    public function test_a_link_handed_to_the_inviter_never_signs_in_as_a_guest_that_exists_by_then(): void
+    {
+        $this->mailOff();
+        $shareId = $this->shareOf('bob', '/users/bob/plan.md');
+        $link = (string) $this->invite('bob', $shareId, 'gina@outside.example', 'view')->json('data.inviteLink');
+        preg_match(self::LINK, $link, $m);
+        // Gina joins through someone else's mailed invitation first.
+        $this->mailOn();
+        $other = $this->shareOf('alice', '/groups/team/budget.md');
+        $this->invite('alice', $other, 'gina@outside.example', 'view')->assertOk();
+        $username = (string) $this->accept($this->mailedToken('gina@outside.example', 'Alice'), 'Gina')->assertOk()->json('username');
+
+        $this->accept($m[1], null)
+            ->assertStatus(409)
+            ->assertJsonPath('code', 'existing_account')
+            ->assertJsonMissingPath('access_token')
+            ->assertJsonMissingPath('data.access_token');
+        $grant = DriveShareGrant::query()->where('share_id', $shareId)->sole();
+        $this->assertSame('active', $grant->status);
+        $this->assertSame($username, $grant->grantee_user);
+        $this->accept($m[1], null)->assertNotFound();
+    }
+
+    public function test_a_link_handed_to_the_inviter_for_a_blocked_guest_stays_pending(): void
+    {
+        $this->mailOff();
+        $shareId = $this->shareOf('bob', '/users/bob/plan.md');
+        $link = (string) $this->invite('bob', $shareId, 'gina@outside.example', 'view')->json('data.inviteLink');
+        preg_match(self::LINK, $link, $m);
+        $guest = $this->seedGuest();
+        $this->app->make(GuestIdentities::class)->block($guest->username);
+
+        $this->accept($m[1], null)->assertNotFound();
+        $this->assertSame('pending', DriveShareGrant::query()->where('share_id', $shareId)->sole()->status);
+    }
+
+    public function test_the_migration_marks_legacy_pending_invitations_as_handed(): void
+    {
+        $shareId = $this->shareOf('bob', '/users/bob/plan.md');
+        $this->invite('bob', $shareId, 'gina@outside.example', 'view')->assertOk();
+        $token = $this->mailedToken('gina@outside.example', 'Bob');
+        DriveShareGrant::query()->where('share_id', $shareId)->update(['invite_link_handed' => false]);
+        Mail::fake();
+        $other = $this->shareOf('alice', '/groups/team/budget.md');
+        $this->invite('alice', $other, 'gina@outside.example', 'view')->assertOk();
+        $this->accept($this->mailedToken('gina@outside.example', 'Alice'), 'Gina')->assertOk();
+
+        $migration = require base_path('database/migrations/wgw/2026_12_14_001100_wgw_drive_share_grants_invite_link_handed.php');
+        $migration->up();
+
+        $this->assertTrue((bool) DriveShareGrant::query()->where('share_id', $shareId)->sole()->invite_link_handed);
+        $this->accept($token, null)->assertStatus(409)->assertJsonPath('code', 'existing_account');
+    }
+
+    public function test_a_mailed_invitation_still_signs_an_existing_guest_in(): void
+    {
+        $this->guestGina();
+        $shareId = $this->shareOf('alice', '/groups/team/budget.md');
+        $this->invite('alice', $shareId, 'gina@outside.example', 'view')
+            ->assertOk()
+            ->assertJsonPath('data.existingAccount', false);
+
+        $this->accept($this->mailedToken('gina@outside.example', 'Alice'), null)->assertOk();
+    }
+
     public function test_full_access_is_never_given_to_an_invited_guest(): void
     {
         $shareId = $this->shareOf('bob', '/users/bob/plan.md');
@@ -380,6 +490,32 @@ final class GuestDocumentInviteTest extends WgwDatabaseTestCase
         $this->patchShare('alice', $shareId, [$username => ['access' => 'edit']])
             ->assertForbidden()->assertJsonPath('code', 'team_admin_only');
         $this->assertSame('view', DriveShareGrant::query()->sole()->access);
+    }
+
+    /** Gina joins through a mailed invitation from bob; returns her guest username. Mail is reset after. */
+    private function guestGina(): string
+    {
+        $shareId = $this->shareOf('bob', '/users/bob/plan.md');
+        $this->invite('bob', $shareId, 'gina@outside.example', 'view')->assertOk();
+        $username = (string) $this->accept($this->mailedToken('gina@outside.example', 'Bob'), 'Gina')->assertOk()->json('username');
+        Mail::fake();
+
+        return $username;
+    }
+
+    private function mailOff(): void
+    {
+        $this->setAppSettings([
+            SettingKeys::MAIL_DELIVERY_TRANSPORT => MailDeliveryConfig::TRANSPORT_SMTP,
+            SettingKeys::MAIL_DELIVERY_SMTP_HOST => '',
+        ]);
+    }
+
+    /** No sign-in link and no 64-hex token anywhere in the answer. */
+    private function assertNoSignInToken(TestResponse $response): void
+    {
+        $this->assertDoesNotMatchRegularExpression('~[a-f0-9]{64}~', (string) $response->getContent());
+        $this->assertStringNotContainsString('guest/invitation', (string) $response->getContent());
     }
 
     private function mailOn(): void
