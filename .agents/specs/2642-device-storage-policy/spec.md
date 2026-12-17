@@ -1,4 +1,4 @@
-Source: #2642 (body-hash: b701fb3b)
+Source: #2642 (body-hash: 231dabf6)
 Goal: WeGotWorkspace/Product#173
 
 # Per-device, per-app storage policy
@@ -9,11 +9,14 @@ Technical translation of Epic #2642. Not a copy of its body or checklist.
 
 Every write of synced user data to the device (Dexie mirrors, the outbox, y-indexeddb collab rooms, service worker caches, push) goes through one policy. The policy answers per app and per device: keep everything (`full`), keep recent and opened items (`lean`), or keep nothing (`off`). A device profile (`own` or `shared`) sets the defaults. A first-sign-in question sets the profile before anything is stored.
 
+**Product decision 2026-12-17.** The UI offers only the device choice. An `own` device keeps everything (every app `full`, with Drive keeping its maximum file size). A `shared` device keeps nothing (every app `off`). Per-app modes and `lean` stay in the engine, tested and reachable from code, but no screen exposes them, because too many options confuse users. What Mail keeps on an `own` device is open and is decided when Mail is built.
+
 ## Non-goals
 
 - Encryption of data at rest.
 - Settings and Admin (online only).
 - Per-file or per-folder storage choices; Drive keep-offline controls stay.
+- A per-app or `lean` choice in the UI (the engine keeps them; see the product decision above).
 - The Mail budget itself; Mail defines it later on this policy.
 - Syncing the setting between devices or storing it on the server.
 - UI preferences (theme, view mode, sort). They are not synced user data and stay in localStorage.
@@ -40,7 +43,7 @@ Every write of synced user data to the device (Dexie mirrors, the outbox, y-inde
 
 ## Edge cases
 
-- Lowering a mode while work is unsent: the confirm counts exactly the rows that wipe deletes: that app's outbox rows, its pending collab bodies and, for Drive, the queued uploads. It never shows the device-wide logout total for a single-app change, and the upload queue is not deleted unless its count was shown.
+- Lowering a mode while work is unsent: the confirm counts exactly the rows that wipe deletes: that app's outbox rows, its pending collab bodies and, for Drive, the queued uploads. The engine wipes one app alone and its confirm never shows the device-wide logout total. In the UI, the only way down is switching a device from `own` to `shared`, which wipes every app after one confirm with the summed counts. The upload queue is not deleted unless its count was shown. Switching from `shared` to `own` needs no confirm.
 - Lowering a mode with a second tab open on that app: the tab reloads its data from the network, with no stale mirror reads.
 - Raising from `off` to `lean` or `full` while offline: every open tab first copies its in-memory outbox and Y.Doc into the durable backend, and only then discards the memory backend. Other tabs drop or reload only after that. If a copy fails, the mode stays unchanged and the memory contents stay. When the copy succeeds, the setting is saved and sync starts on the next connection.
 - Browser blocks IndexedDB (private window): the policy falls back to `off` for every app and shows that once.
