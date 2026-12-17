@@ -147,6 +147,12 @@ describe("consent access levels", () => {
     expect(mcpDefaultAccessLevel(profile)).toBe("read");
   });
 
+  it("defaults to None for a group that only offers sharing", () => {
+    const shareOnly = { label: "Drive", scopes: [{ id: "drive.share", description: "Share" }] };
+    expect(mcpAccessLevelsFor(shareOnly as never)).toEqual(["none", "share"]);
+    expect(mcpDefaultAccessLevel(shareOnly as never)).toBe("none");
+  });
+
   it("turns a level into the scope ids the server gets", () => {
     expect(mcpScopeIdsForAccess(calendar, "none")).toEqual([]);
     expect(mcpScopeIdsForAccess(calendar, "read")).toEqual(["calendar.read"]);

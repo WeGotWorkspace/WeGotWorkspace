@@ -191,10 +191,11 @@ export function mcpAccessLevelsFor(group: McpConsentGroup): McpAccessLevel[] {
   return levels;
 }
 
-/** Read & write where offered (else Read). Sharing is always opt-in. */
+/** Read & write where offered, else Read, else None. Sharing is always opt-in. */
 export function mcpDefaultAccessLevel(group: McpConsentGroup): McpAccessLevel {
   const levels = mcpAccessLevelsFor(group);
-  return levels.includes("write") ? "write" : "read";
+  if (levels.includes("write")) return "write";
+  return levels.includes("read") ? "read" : "none";
 }
 
 /** The scope ids a level grants: each level includes the ones below it. */

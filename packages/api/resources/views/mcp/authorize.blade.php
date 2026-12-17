@@ -34,7 +34,7 @@
                     $levels[$level] = $granted;
                 }
             }
-            $default = isset($levels['write']) ? 'write' : 'read';
+            $default = isset($levels['write']) ? 'write' : (isset($levels['read']) ? 'read' : 'none');
             $apps[] = ['label' => (string) $group['label'], 'levels' => $levels, 'default' => $default, 'ids' => $granted];
         }
     @endphp
