@@ -38,8 +38,8 @@ final class FileNodeChangeFeed
      *
      * @param  list<string>  $roots
      * @return array{created: list<string>, updated: list<string>, destroyed: list<string>, end: FileNodeChangeCursor|null, last: FileNodeChangeCursor|null}|null
-     *                                                                                                                           null when the cursor predates the pruning horizon or is ahead of
-     *                                                                                                                           the counter (cannotCalculateChanges).
+     *                                                                                                                                                            null when the cursor predates the pruning horizon or is ahead of
+     *                                                                                                                                                            the counter (cannotCalculateChanges).
      */
     public function changesSince(FileNodeChangeCursor $since, array $roots, ?int $max = null): ?array
     {
