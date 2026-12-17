@@ -6,9 +6,7 @@ import { mocksInBuild } from "@/lib/api/create-workspace-source";
 import { withAuthRefreshLock } from "@/lib/api/wgw/auth-refresh-lock";
 import { decodeJwtExp, decodeJwtPayload } from "@/lib/api/wgw/jwt-exp";
 import { readLoggedOutMarker, setLoggedOutMarker } from "@/lib/api/wgw/logged-out-marker";
-import { appendRefreshFailure, clearSessionDebugRing } from "@/lib/api/wgw/session-debug";
-import { installSharedDeviceSweep } from "@/lib/offline/core/shared-device-local-storage";
-import { readStoragePolicyState } from "@/lib/offline/core/storage-policy";
+import { appendRefreshFailure } from "@/lib/api/wgw/session-debug";
 import { isFetchNetworkError, readBrowserOnline } from "@/lib/offline/core/browser-online";
 import * as offlineWipe from "@/lib/offline/core/offline-wipe";
 import { tunnelMutatingHttpMethod } from "@/lib/api/wgw/http-method-tunnel";
@@ -552,8 +550,6 @@ async function assertOkResponse(res: Response): Promise<void> {
   }
 }
 
-if (typeof window !== "undefined") installSharedDeviceSweep(window);
-
 export async function wgwLogout(): Promise<void> {
   readTokensFromStorage();
   const guest = wgwIsGuestSession();
@@ -569,9 +565,7 @@ export async function wgwLogout(): Promise<void> {
   }, "revoke");
   setLoggedOutMarker(true);
   if (!guest) {
-    await offlineWipe.runLogoutStep(offlineWipe.wipeOfflineAccountData, "wipe");
-    // Failures logged before and during the wipe name account databases; a fresh ring starts below.
-    if (readStoragePolicyState().profile === "shared") clearSessionDebugRing();
+    await offlineWipe.runSignOutWipe();
   }
   clearWgwSession("user_initiated");
 }

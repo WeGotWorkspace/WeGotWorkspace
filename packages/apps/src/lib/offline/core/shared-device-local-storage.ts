@@ -76,3 +76,6 @@ export function installSharedDeviceSweep(target: Window = window): void {
   target.addEventListener("pagehide", sweep);
   target.document.addEventListener("visibilitychange", sweep);
 }
+
+// Every tab that loads a writer of account-linked keys also loads this module.
+if (typeof window !== "undefined") installSharedDeviceSweep(window);

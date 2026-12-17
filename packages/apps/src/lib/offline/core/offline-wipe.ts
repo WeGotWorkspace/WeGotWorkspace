@@ -3,7 +3,11 @@ import {
   isExternalAccount,
   keepsNoOfflineCopy,
 } from "@/lib/api/wgw/external-account";
-import { appendLogoutStepFailure, appendSessionCleared } from "@/lib/api/wgw/session-debug";
+import {
+  appendLogoutStepFailure,
+  appendSessionCleared,
+  clearSessionDebugRing,
+} from "@/lib/api/wgw/session-debug";
 import { readBrowserOnline } from "@/lib/offline/core/browser-online";
 import {
   LEGACY_DEVICE_SETTINGS_KEY,
@@ -160,6 +164,15 @@ export async function wipeOfflineAccountData(): Promise<void> {
     wipeSharedDeviceLocalStorage();
   }
   if (failure) throw failure;
+}
+
+/**
+ * The sign-out wipe. On a shared device the session-debug ring goes too: failures logged before
+ * and during the wipe name account databases (`wgw-offline-<username>`); a fresh ring starts after.
+ */
+export async function runSignOutWipe(): Promise<void> {
+  await runLogoutStep(wipeOfflineAccountData, "wipe");
+  if (readStoragePolicyState().profile === "shared") clearSessionDebugRing();
 }
 
 /** Delete each database; a failure does not skip the rest. Returns the last failure, if any. */
