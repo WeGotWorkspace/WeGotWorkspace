@@ -60,6 +60,7 @@ use App\Http\Controllers\Api\V1\Jmap\JmapFolderDownloadTicketController;
 use App\Http\Controllers\Api\V1\Jmap\JmapSessionController;
 use App\Http\Controllers\Api\V1\LinkPreviews\LinkPreviewsController;
 use App\Http\Controllers\Api\V1\Meetings\MeetingsController;
+use App\Http\Controllers\Api\V1\Native\DiscoveryController as NativeDiscoveryController;
 use App\Http\Controllers\Api\V1\Notes\NotebooksController;
 use App\Http\Controllers\Api\V1\Notes\NotesController;
 use App\Http\Controllers\Api\V1\Notify\NotificationsController;
@@ -106,6 +107,7 @@ use Illuminate\Support\Facades\Route;
 
 Route::get('health', HealthController::class);
 Route::get('capabilities', CapabilitiesController::class);
+Route::get('native/discovery', NativeDiscoveryController::class)->middleware('throttle:60,1');
 Route::post('csp-reports', CspReportController::class)
     ->middleware(['throttle:60,1', CspReportBodyLimit::class]);
 

@@ -15568,6 +15568,52 @@
                     }
                 },
                 "additionalProperties": false
+            },
+            "NativeDiscoveryResponse": {
+                "type": "object",
+                "required": [
+                    "product",
+                    "name",
+                    "contractVersion",
+                    "oldestContractVersion",
+                    "minimumClientVersion",
+                    "jmapSessionEndpoint",
+                    "signIn"
+                ],
+                "properties": {
+                    "product": {
+                        "type": "string",
+                        "enum": [
+                            "wegotworkspace"
+                        ]
+                    },
+                    "name": {
+                        "type": "string",
+                        "description": "Name to show for this workspace: its host."
+                    },
+                    "contractVersion": {
+                        "type": "integer",
+                        "description": "Version of the calls a native client may make. Raised by a change that breaks one."
+                    },
+                    "oldestContractVersion": {
+                        "type": "integer",
+                        "description": "Oldest contract version this server still answers."
+                    },
+                    "minimumClientVersion": {
+                        "type": "string",
+                        "description": "An older app has to update before it signs in."
+                    },
+                    "jmapSessionEndpoint": {
+                        "type": "string"
+                    },
+                    "signIn": {
+                        "type": [
+                            "object",
+                            "null"
+                        ],
+                        "description": "Native sign-in endpoints, or null when this server has none yet."
+                    }
+                }
             }
         },
         "responses": {
@@ -30771,6 +30817,30 @@
                     }
                 },
                 "x-wgw-access": "user"
+            }
+        },
+        "/native/discovery": {
+            "get": {
+                "tags": [
+                    "System"
+                ],
+                "summary": "What a native client reads before sign-in",
+                "responses": {
+                    "200": {
+                        "description": "Discovery document",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/NativeDiscoveryResponse"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many requests"
+                    }
+                },
+                "x-wgw-access": "guest"
             }
         }
     }

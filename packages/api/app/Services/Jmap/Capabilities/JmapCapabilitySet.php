@@ -45,6 +45,7 @@ final class JmapCapabilitySet
         FileNodeClientModifiedCapabilityProvider::class,
         FileNodeShareFlagsCapabilityProvider::class,
         FileNodeTreeCapabilityProvider::class,
+        NativeClientCapabilityProvider::class,
     ];
 
     /** @var list<JmapCapabilityProviderInterface> */
