@@ -79,6 +79,22 @@ final class NativeTrafficBudgetTest extends WgwDatabaseTestCase
         $this->assertSame(27, $devices->seen('127.0.0.1', md5('mac'), 'bob')->active);
     }
 
+    public function test_addresses_of_one_ipv6_prefix_share_one_entry_and_mapped_ipv4_stays_apart(): void
+    {
+        $devices = $this->app->make(NativeDevices::class);
+        $alone = $devices->seen('2001:db8:1:3::1', md5('solo'), 'solo')->active;
+
+        for ($i = 1; $i < 10; $i++) {
+            $devices->seen('2001:db8:1:2:'.dechex($i).'::1', md5('v6'.$i), 'v6user'.$i);
+        }
+        $this->assertGreaterThan($alone, $devices->seen('2001:db8:1:2::ff', md5('v6'), 'v6user')->active);
+
+        $devices->seen('::ffff:192.0.2.10', md5('x'), 'user4');
+        $devices->seen('::ffff:192.0.2.11', md5('y'), 'user5');
+        $this->assertSame($alone, $devices->seen('::ffff:192.0.2.12', md5('z'), 'user6')->active);
+        $this->assertSame($alone, $devices->seen('192.0.2.77', md5('w'), 'user7')->active);
+    }
+
     public function test_a_mac_has_its_own_push_bucket_next_to_the_browser_on_it(): void
     {
         $bob = $this->issueBearerTokenFor('bob');

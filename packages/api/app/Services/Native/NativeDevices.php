@@ -71,7 +71,7 @@ final class NativeDevices
     /** Counts one loop and returns the budget for it. */
     public function seen(string $address, string $device, string $username): NativeTrafficBudget
     {
-        $key = 'native-devices:'.$this->hash($address);
+        $key = 'native-devices:'.$this->hash(self::network($address));
         $account = substr($this->hash($username), 0, 16);
         $loop = $account.':'.substr($this->hash($device), 0, 16);
         $now = now()->getTimestamp();
@@ -148,6 +148,28 @@ final class NativeDevices
     private function devices(array $loops): int
     {
         return count(array_unique(array_map(static fn (string $id): string => substr($id, 17), array_keys($loops))));
+    }
+
+    /**
+     * What one caller can send from: the IPv4 address, or the /64 of an IPv6 address, so a
+     * member cannot mint a cache entry per address of their own prefix. An IPv4-mapped IPv6
+     * address counts as its IPv4 address.
+     */
+    private static function network(string $address): string
+    {
+        $packed = @inet_pton($address);
+        if ($packed === false) {
+            return $address;
+        }
+        if (strlen($packed) === 16) {
+            if (str_starts_with($packed, str_repeat("\0", 10)."\xff\xff")) {
+                $packed = substr($packed, 12);
+            } else {
+                return bin2hex(substr($packed, 0, 8)).'/64';
+            }
+        }
+
+        return (string) inet_ntop($packed);
     }
 
     private function hash(string $value): string
