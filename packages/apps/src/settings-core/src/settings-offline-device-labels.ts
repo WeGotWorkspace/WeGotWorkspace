@@ -19,14 +19,21 @@ export const offlineDeviceLabels = {
   cancel: "Cancel",
   raiseFailed: "Your apps could not be moved to this device. The change was not completed.",
   countFailed: "Could not check what would be removed. Nothing was changed.",
+  ownTitle: "Make this your own device?",
+  ownDescription:
+    "From now on the apps save their data on this device, so you can work offline. Offline copies of your apps will be downloaded and stored here.",
+  ownConfirm: "Make it my own",
+  ownDone: "This is now your own device. Your apps are saved here.",
+  sharedDone: "This is now a shared device. Nothing is saved here.",
   sharedTitle: "Treat this device as shared?",
   sharedDescription: (unsent: number, uploads: number) => {
     const lost: string[] = [];
     if (unsent > 0) lost.push(plural(unsent, "unsent change", "unsent changes"));
     if (uploads > 0)
       lost.push(plural(uploads, "file still waiting to upload", "files still waiting to upload"));
-    const base = "Everything saved on this device is removed, and nothing is kept from now on.";
-    if (lost.length === 0) return `${base} Nothing is waiting to be sent.`;
+    const base =
+      "The files and data saved on this device will be deleted, and nothing is saved here from now on.";
+    if (lost.length === 0) return base;
     return `${base} This also discards ${lost.join(" and ")}.`;
   },
   sharedConfirm: "Make it shared",

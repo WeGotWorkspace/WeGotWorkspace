@@ -77,6 +77,10 @@ function unsyncedLogoutWarning(count: number | null): string {
   return `This device has ${count} unsynced changes. They will be discarded.`;
 }
 
+/** Said first on a shared device: the wipe is the point of signing out there. */
+const SHARED_DEVICE_LOGOUT_WARNING =
+  "The files and data saved on this device are deleted when you sign out.";
+
 export function WeGotWorkspaceLogout({
   countUnsyncedChanges = countDiscardedUnsyncedChanges,
   countQueuedUploads = countDiscardedQueuedUploads,
@@ -145,7 +149,8 @@ export function WeGotWorkspaceLogout({
           // Unknown reachability: ask, as offline, rather than hang on "Signing out...".
         }
         if (cancelled) return;
-        if (count === null || count > 0 || uploads > 0 || isOffline) {
+        // A shared device always asks: signing out deletes what it saved, even with nothing unsent.
+        if (shared || count === null || count > 0 || uploads > 0 || isOffline) {
           setUnsyncedCount(count);
           setUploadCount(uploads);
           setOffline(isOffline);
@@ -220,6 +225,7 @@ export function WeGotWorkspaceLogout({
             </AlertDialogTitle>
             <AlertDialogDescription>
               {[
+                sharedDevice ? SHARED_DEVICE_LOGOUT_WARNING : null,
                 uploadCount > 0 ? queuedUploadsWarning(uploadCount) : null,
                 offline ? OFFLINE_LOGOUT_WARNING : null,
                 unsyncedCount === 0 ? null : unsyncedLogoutWarning(unsyncedCount),

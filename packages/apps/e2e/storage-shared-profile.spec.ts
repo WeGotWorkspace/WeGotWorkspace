@@ -242,7 +242,9 @@ test.describe("Shared device profile (live app)", () => {
 
       await tab.goto("/logout");
       const dialog = tab.getByRole("alertdialog").or(tab.getByRole("dialog"));
-      await expect(dialog).toContainText("Sign out while offline?", { timeout: 30_000 });
+      await expect(dialog).toContainText("Sign out and clear this shared device?", {
+        timeout: 30_000,
+      });
       await dialog.getByRole("button", { name: "Cancel" }).click();
       await expect(tab).not.toHaveURL(/\/login/);
 

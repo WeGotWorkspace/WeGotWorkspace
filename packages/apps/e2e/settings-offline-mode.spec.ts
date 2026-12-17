@@ -112,9 +112,23 @@ test.describe("Settings › Offline device choice (live app)", () => {
         { timeout: 30_000 },
       );
       await expect(tabB.getByRole("combobox", { name: "Maximum file size" })).toBeVisible();
+      // Cancel changes nothing and shows no tag.
       await choose(tabB, "Device", "Shared device");
-      // Everything is on the server and nothing is waiting to be sent: nothing to ask about.
-      await expect(tabB.getByRole("alertdialog")).toHaveCount(0);
+      const askShared = tabB.getByRole("alertdialog");
+      await expect(askShared).toContainText("will be deleted");
+      await askShared.getByRole("button", { name: "Cancel" }).click();
+      await expect(tabB.getByRole("combobox", { name: "Device", exact: true })).toHaveText(
+        "My own device",
+      );
+      await expect(tabB.getByRole("status").filter({ hasText: "Saving" })).toHaveCount(0);
+      expect(await durableNoteRows(tabB, first)).toBeGreaterThan(0);
+
+      // The yes: the tag runs Saving then Saved, then the wipe has happened.
+      await choose(tabB, "Device", "Shared device");
+      await tabB.getByRole("alertdialog").getByRole("button", { name: "Make it shared" }).click();
+      await expect(tabB.getByRole("status").filter({ hasText: "Saved" })).toBeVisible({
+        timeout: 15_000,
+      });
       await expect.poll(() => durableNoteRows(tabB, first), { timeout: 30_000 }).toBe(0);
       await expect(tabB.getByRole("combobox", { name: "Device", exact: true })).toHaveText(
         "Shared device",
@@ -167,10 +181,14 @@ test.describe("Settings › Offline device choice (live app)", () => {
 
       // Tab B answers; tab A, with the note still open, copies its memory first.
       await choose(tabB, "Device", "My own device");
+      await tabB.getByRole("alertdialog").getByRole("button", { name: "Make it my own" }).click();
       await expect(tabB.getByRole("combobox", { name: "Device", exact: true })).toHaveText(
         "My own device",
         { timeout: 30_000 },
       );
+      await expect(tabB.getByRole("status").filter({ hasText: "Saved" })).toBeVisible({
+        timeout: 15_000,
+      });
       await expect.poll(() => durableNoteRows(tabB, token), { timeout: 30_000 }).toBeGreaterThan(0);
 
       // Still offline: the body moved to a durable room, so reopening the note keeps it.

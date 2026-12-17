@@ -12,6 +12,7 @@ import {
   maxOfflineFileSizeMb,
   writeOfflineDeviceContentSettings,
 } from "@/lib/offline/core/offline-device-settings";
+import { computeSharedSignOutPlan } from "@/lib/offline/core/shared-sign-out-plan";
 import { changeStorageMode } from "@/lib/offline/core/storage-mode-change";
 import {
   DEFAULT_BODY_SYNC_BUDGET,
@@ -44,7 +45,7 @@ export function SettingsOfflineDeviceCard() {
   const state = useStoragePolicyState();
   const profile = state.profile;
   const { confirmDialog, requestConfirm } = useConfirmDialog();
-  const { showError } = useAppToast();
+  const { showError, showSuccess } = useAppToast();
   const trackSave = useSettingsAutosave();
   const question = useDeviceProfileQuestion();
   const budget = storagePolicy("drive", state).budget ?? DEFAULT_BODY_SYNC_BUDGET;
@@ -86,53 +87,70 @@ export function SettingsOfflineDeviceCard() {
     }).catch(reportError);
   };
 
+  /** Copy memory-only edits to the device and turn every app on; the profile becomes own. */
+  const makeOwn = async () => {
+    // Own turns every app on `off` into `full`. Rooms are only copied once the profile is
+    // own, so write it first with those apps still explicitly `off` (setDeviceProfile would
+    // clear the modes and move every tab to the durable backend before the copy).
+    // On a shared device an app can still hold its collab body only in memory, so every app
+    // goes through the copy there, back to the mode it had.
+    const before = readStoragePolicyState();
+    const toRaise = STORAGE_APPS.flatMap((app) => {
+      const mode = storagePolicy(app, before).mode;
+      if (mode === "off") return [{ app, target: "full" as StorageMode }];
+      return before.profile === "shared" ? [{ app, target: mode }] : [];
+    });
+    writeStoragePolicyState((current) => ({
+      ...current,
+      profile: "own",
+      modes: {
+        ...(before.profile === "shared" ? {} : current.modes),
+        ...Object.fromEntries(toRaise.map(({ app }) => [app, "off" as const])),
+      },
+    }));
+    setRaising(true);
+    try {
+      let copied = false;
+      for (const { app, target } of toRaise) {
+        const result = await changeStorageMode(app, target);
+        if (!result.ok) {
+          // Nothing copied yet: go back to the earlier state so choosing My own device retries.
+          // After a copy the profile stays own (a shared profile would pin copied rooms to memory).
+          if (!copied) writeStoragePolicyState(() => before);
+          throw new Error(labels.raiseFailed);
+        }
+        copied = true;
+      }
+    } finally {
+      setRaising(false);
+    }
+  };
+
+  /** Every switch between own and shared asks first; Cancel changes nothing. */
   const changeProfile = (next: DeviceProfile) => {
     if (next === profile) return;
-    if (next === "own") {
-      void trackSave(async () => {
-        // Own turns every app on `off` into `full`. Rooms are only copied once the profile is
-        // own, so write it first with those apps still explicitly `off` (setDeviceProfile would
-        // clear the modes and move every tab to the durable backend before the copy).
-        // On a shared device an app can still hold its collab body only in memory, so every app
-        // goes through the copy there, back to the mode it had.
-        const before = readStoragePolicyState();
-        const toRaise = STORAGE_APPS.flatMap((app) => {
-          const mode = storagePolicy(app, before).mode;
-          if (mode === "off") return [{ app, target: "full" as StorageMode }];
-          return before.profile === "shared" ? [{ app, target: mode }] : [];
-        });
-        writeStoragePolicyState((current) => ({
-          ...current,
-          profile: "own",
-          modes: {
-            ...(before.profile === "shared" ? {} : current.modes),
-            ...Object.fromEntries(toRaise.map(({ app }) => [app, "off" as const])),
-          },
-        }));
-        setRaising(true);
-        try {
-          let copied = false;
-          for (const { app, target } of toRaise) {
-            const result = await changeStorageMode(app, target);
-            if (!result.ok) {
-              // Nothing copied yet: go back to the earlier state so choosing My own device retries.
-              // After a copy the profile stays own (a shared profile would pin copied rooms to memory).
-              if (!copied) writeStoragePolicyState(() => before);
-              throw new Error(labels.raiseFailed);
-            }
-            copied = true;
-          }
-        } finally {
-          setRaising(false);
-        }
-      }).catch(reportError);
+    if (profile === null) {
+      // The first answer on a device that was never asked: nothing to lose or to download yet.
+      void trackSave(() =>
+        next === "own" ? makeOwn() : question.answer("shared").then(() => {}),
+      ).catch(reportError);
       return;
     }
-    void question
-      .answer("shared")
-      .then((result) => {
-        if (result.status !== "needs-confirm") return;
-        const plan = result.plan;
+    if (next === "own") {
+      requestConfirm({
+        title: labels.ownTitle,
+        description: labels.ownDescription,
+        confirmLabel: labels.ownConfirm,
+        cancelLabel: labels.cancel,
+        onConfirm: () =>
+          void trackSave(makeOwn)
+            .then(() => showSuccess(labels.ownDone))
+            .catch(reportError),
+      });
+      return;
+    }
+    void computeSharedSignOutPlan({})
+      .then((plan) =>
         requestConfirm({
           title: labels.sharedTitle,
           description: labels.sharedDescription(plan.unsent, plan.queuedUploads),
@@ -140,9 +158,11 @@ export function SettingsOfflineDeviceCard() {
           cancelLabel: labels.cancel,
           variant: "destructive",
           onConfirm: () =>
-            void trackSave(() => question.answer("shared", { confirmed: true })).catch(reportError),
-        });
-      })
+            void trackSave(() => question.answer("shared", { confirmed: true }))
+              .then(() => showSuccess(labels.sharedDone))
+              .catch(reportError),
+        }),
+      )
       .catch(() => showError(labels.countFailed));
   };
 

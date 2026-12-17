@@ -8,6 +8,16 @@ import { readOfflineDeviceContentSettings } from "@/lib/offline/core/offline-dev
 const mocks = vi.hoisted(() => ({
   answer: vi.fn(),
   changeStorageMode: vi.fn(async (_app: string, _mode: string) => ({ ok: true }) as const),
+  plan: vi.fn(),
+  showSuccess: vi.fn(),
+  showError: vi.fn(),
+}));
+
+vi.mock("@/hooks/use-app-toast", () => ({
+  useAppToast: () => ({ showSuccess: mocks.showSuccess, showError: mocks.showError }),
+}));
+vi.mock("@/lib/offline/core/shared-sign-out-plan", () => ({
+  computeSharedSignOutPlan: mocks.plan,
 }));
 
 vi.mock("@/lib/offline/core/device-profile-question", () => ({
@@ -53,6 +63,10 @@ describe("SettingsOfflineDeviceCard", () => {
     localStorage.clear();
     mocks.answer.mockReset();
     mocks.changeStorageMode.mockClear();
+    mocks.showSuccess.mockClear();
+    mocks.showError.mockClear();
+    mocks.plan.mockReset();
+    mocks.plan.mockResolvedValue({ unsent: 0, inMemory: 0, queuedUploads: 0, needsDialog: false });
   });
   afterEach(cleanup);
 
@@ -78,13 +92,6 @@ describe("SettingsOfflineDeviceCard", () => {
     expect(screen.getByText("Not set")).toBeTruthy();
   });
 
-  it("shows Saving then Saved for the device choice", async () => {
-    setDeviceProfile("shared");
-    renderCard();
-    await choose("Device", "My own device");
-    await expectSavingThenSaved();
-  });
-
   it("shows Saving then Saved for the maximum file size, and stores it for Drive and Docs", async () => {
     setDeviceProfile("own");
     renderCard();
@@ -94,13 +101,31 @@ describe("SettingsOfflineDeviceCard", () => {
     expect(readOfflineDeviceContentSettings("docs").maxFileSizeBytes).toBe(16 * 1024 * 1024);
   });
 
-  it("moves to My own device only after every app on off was raised", async () => {
+  it("asks before a shared device becomes an own device, and Cancel changes nothing", async () => {
     setDeviceProfile("shared");
     renderCard();
     await choose("Device", "My own device");
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog.textContent).toContain("save their data on this device");
+    expect(dialog.textContent).toContain("Offline copies of your apps will be downloaded");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(mocks.changeStorageMode).not.toHaveBeenCalled();
+    expect(readStoragePolicyState().profile).toBe("shared");
+    expect(screen.queryByText("Saving")).toBeNull();
+    expect(mocks.showSuccess).not.toHaveBeenCalled();
+  });
+
+  it("after the yes, shared to own shows Saving then Saved, raises every app and toasts", async () => {
+    setDeviceProfile("shared");
+    renderCard();
+    await choose("Device", "My own device");
+    fireEvent.click(await screen.findByRole("button", { name: "Make it my own" }));
+    await expectSavingThenSaved();
     await waitFor(() => expect(mocks.changeStorageMode).toHaveBeenCalledWith("notes", "full"));
     await waitFor(() => expect(readStoragePolicyState().profile).toBe("own"));
-    expect(screen.queryByRole("alertdialog")).toBeNull();
+    await waitFor(() => expect(mocks.showSuccess).toHaveBeenCalledTimes(1));
+    expect(mocks.showSuccess.mock.calls[0][0]).toContain("now your own device");
   });
 
   it("copies an app already on full when leaving a shared device, with it off until then", async () => {
@@ -113,52 +138,84 @@ describe("SettingsOfflineDeviceCard", () => {
     });
     renderCard();
     await choose("Device", "My own device");
+    fireEvent.click(await screen.findByRole("button", { name: "Make it my own" }));
     await waitFor(() => expect(seen.some(([app]) => app === "notes")).toBe(true));
     expect(seen.find(([app]) => app === "notes")).toEqual(["notes", "full", "own/off"]);
+    await waitFor(() => expect(mocks.showSuccess).toHaveBeenCalledTimes(1));
     mocks.changeStorageMode.mockImplementation(async () => ({ ok: true }) as const);
   });
 
   it("asks with the exact counts before an own device becomes shared, and changes nothing before the yes", async () => {
     setDeviceProfile("own");
-    mocks.answer.mockResolvedValueOnce({
-      status: "needs-confirm",
-      plan: { unsent: 2, inMemory: 0, queuedUploads: 3, needsDialog: true },
-    });
-    mocks.answer.mockResolvedValueOnce({ status: "done" });
+    mocks.plan.mockResolvedValue({ unsent: 2, inMemory: 0, queuedUploads: 3, needsDialog: true });
+    mocks.answer.mockResolvedValue({ status: "saved" });
     renderCard();
     await choose("Device", "Shared device");
     const dialog = await screen.findByRole("alertdialog");
+    expect(dialog.textContent).toContain("files and data saved on this device will be deleted");
     expect(dialog.textContent).toContain("2 unsent changes");
     expect(dialog.textContent).toContain("3 files still waiting to upload");
-    expect(mocks.answer).toHaveBeenCalledTimes(1);
-    expect(mocks.answer).toHaveBeenLastCalledWith("shared");
+    expect(mocks.answer).not.toHaveBeenCalled();
+    expect(screen.queryByText("Saving")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Make it shared" }));
-    await waitFor(() => expect(mocks.answer).toHaveBeenCalledTimes(2));
-    expect(mocks.answer).toHaveBeenLastCalledWith("shared", { confirmed: true });
     await expectSavingThenSaved();
+    expect(mocks.answer).toHaveBeenCalledOnce();
+    expect(mocks.answer).toHaveBeenLastCalledWith("shared", { confirmed: true });
+    await waitFor(() => expect(mocks.showSuccess).toHaveBeenCalledTimes(1));
+    expect(mocks.showSuccess.mock.calls[0][0]).toContain("now a shared device");
   });
 
-  it("makes the device shared at once when nothing would be lost", async () => {
+  it("asks even when nothing would be lost, without counts", async () => {
     setDeviceProfile("own");
-    mocks.answer.mockResolvedValueOnce({ status: "done" });
+    mocks.answer.mockResolvedValue({ status: "saved" });
     renderCard();
     await choose("Device", "Shared device");
-    await waitFor(() => expect(mocks.answer).toHaveBeenCalledWith("shared"));
-    expect(screen.queryByRole("alertdialog")).toBeNull();
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog.textContent).toContain("files and data saved on this device will be deleted");
+    expect(dialog.textContent).not.toContain("unsent");
+    expect(mocks.answer).not.toHaveBeenCalled();
   });
 
-  it("keeps an own device when the person cancels the question", async () => {
+  it("keeps an own device, with no tag and no toast, when the person cancels", async () => {
     setDeviceProfile("own");
-    mocks.answer.mockResolvedValueOnce({
-      status: "needs-confirm",
-      plan: { unsent: 1, inMemory: 0, queuedUploads: 0, needsDialog: true },
-    });
+    mocks.plan.mockResolvedValue({ unsent: 1, inMemory: 0, queuedUploads: 0, needsDialog: true });
     renderCard();
     await choose("Device", "Shared device");
     await screen.findByRole("alertdialog");
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(mocks.answer).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(mocks.answer).not.toHaveBeenCalled();
     expect(readStoragePolicyState().profile).toBe("own");
+    expect(screen.queryByText("Saving")).toBeNull();
+    expect(mocks.showSuccess).not.toHaveBeenCalled();
+  });
+
+  it("shows Saving then Saved after a change to every control in the pane", async () => {
+    // Own device: the size control and the device choice (confirmed). A control added later
+    // without the tag fails here; add it to this list.
+    setDeviceProfile("own");
+    mocks.plan.mockResolvedValue({ unsent: 0, inMemory: 0, queuedUploads: 0, needsDialog: false });
+    mocks.answer.mockImplementation(async () => {
+      setDeviceProfile("shared");
+      return { status: "saved" } as const;
+    });
+    renderCard();
+    const changes: Array<() => Promise<void>> = [
+      () => choose("Maximum file size", "16 MB"),
+      async () => {
+        await choose("Device", "Shared device");
+        fireEvent.click(await screen.findByRole("button", { name: "Make it shared" }));
+      },
+    ];
+    const controls = screen.getAllByRole("combobox");
+    expect(controls).toHaveLength(changes.length);
+    for (const change of changes) {
+      cleanup();
+      renderCard();
+      await change();
+      await expectSavingThenSaved();
+      setDeviceProfile("own");
+    }
   });
 
   it("keeps the profile shared when the first copy fails, and can retry", async () => {
@@ -166,6 +223,7 @@ describe("SettingsOfflineDeviceCard", () => {
     mocks.changeStorageMode.mockResolvedValueOnce({ ok: false } as never);
     renderCard();
     await choose("Device", "My own device");
+    fireEvent.click(await screen.findByRole("button", { name: "Make it my own" }));
     await waitFor(() => expect(mocks.changeStorageMode).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(readStoragePolicyState().profile).toBe("shared"));
     expect(screen.queryByText("Saved")).toBeNull();
@@ -177,6 +235,7 @@ describe("SettingsOfflineDeviceCard", () => {
     mocks.changeStorageMode.mockResolvedValueOnce({ ok: false } as never);
     renderCard();
     await choose("Device", "My own device");
+    fireEvent.click(await screen.findByRole("button", { name: "Make it my own" }));
     await waitFor(() => expect(mocks.changeStorageMode).toHaveBeenCalledTimes(2));
     const failed = mocks.changeStorageMode.mock.calls[1][0];
     const retry = await screen.findByRole("button", { name: "Try again" });
