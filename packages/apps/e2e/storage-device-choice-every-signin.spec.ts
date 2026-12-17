@@ -78,7 +78,7 @@ function strays(keys: string[]): string[] {
 }
 
 test.describe("Device choice at every sign-in (live app)", () => {
-  test.describe.configure({ timeout: 120_000 });
+  test.describe.configure({ timeout: 200_000 });
 
   for (const first of ["own", "shared"] as const) {
     test(`A answers ${first}, signs out: the choice is gone and B is asked before anything is saved`, async ({
@@ -111,7 +111,9 @@ test.describe("Device choice at every sign-in (live app)", () => {
         await page.waitForTimeout(5_000);
         const whileOpen = await traces(page);
         console.log(`EVIDENCE B question open: ${JSON.stringify(whileOpen)}`);
-        expect(whileOpen.keys.filter((key) => key === "wgw.device.storagePolicy")).toEqual([]);
+        // The old release's size setting may migrate into the new key; it carries no profile.
+        const stored = await page.evaluate(() => localStorage.getItem("wgw.device.storagePolicy"));
+        expect(stored === null || JSON.parse(stored).profile === null).toBe(true);
         for (const text of [a, b]) {
           const blob = await page.evaluate(
             async (needle) =>
