@@ -131,6 +131,16 @@ test.describe("Shared device profile (live app)", () => {
     return context;
   }
 
+  /** Sign out of a shared device: it always asks first; this answers the dialog. */
+  async function confirmSharedSignOut(page: Page): Promise<void> {
+    await page.goto("/logout");
+    const dialog = page.getByRole("alertdialog").or(page.getByRole("dialog"));
+    await expect(dialog).toContainText("Sign out and clear this shared device?", {
+      timeout: 30_000,
+    });
+    await dialog.getByRole("button", { name: "Sign out", exact: true }).click();
+  }
+
   /** A shared-profile context with a seeded note open in tab A, as the server has it online. */
   async function openSharedNote(context: BrowserContext, base: string): Promise<Page> {
     const tab = await context.newPage();
@@ -358,9 +368,19 @@ test.describe("Shared device profile (live app)", () => {
       expect(push.subscribed).toBe(false);
       expect(push.apiCaches).toEqual([]);
 
+      // Cancel keeps the session and what the apps saved; the second try signs out.
       await page.goto("/logout");
+      const ask = page.getByRole("alertdialog").or(page.getByRole("dialog"));
+      await expect(ask).toContainText("Sign out and clear this shared device?", {
+        timeout: 30_000,
+      });
+      await ask.getByRole("button", { name: "Cancel" }).click();
+      await expect(page).not.toHaveURL(/\/login/);
+      expect(
+        await page.evaluate(() => localStorage.getItem("wgw.api.access_token")),
+      ).not.toBeNull();
+      await confirmSharedSignOut(page);
       await expect(page).toHaveURL(/\/login/, { timeout: 30_000 });
-      await expect(page.getByRole("alertdialog")).toHaveCount(0);
 
       const left = await leftOnDevice(page);
       expect(left.databases.filter((name) => name !== "wgw-push-scope")).toEqual([]);
@@ -404,7 +424,7 @@ test.describe("Shared device profile (live app)", () => {
 
       // The server session must end: the sweep waits until the token is cleared.
       const revoked = tabA.waitForRequest(/\/auth\/revoke/, { timeout: 30_000 });
-      await tabA.goto("/logout");
+      await confirmSharedSignOut(tabA);
       await revoked;
       await expect(tabA).toHaveURL(/\/login/, { timeout: 30_000 });
       await expect
