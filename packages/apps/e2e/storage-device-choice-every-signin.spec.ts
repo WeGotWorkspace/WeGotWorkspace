@@ -205,7 +205,14 @@ test.describe("Device choice at every sign-in (live app)", () => {
         .toEqual([]);
       const after = await traces(page);
       console.log(`EVIDENCE shared expiry: ${JSON.stringify(after)}`);
-      expect(strays(after.keys.filter((key) => key !== "wgw.device.storagePolicy"))).toEqual([]);
+      expect(
+        strays(
+          // The ring holds only the forced-clear record (reason, time), no names.
+          after.keys.filter(
+            (key) => key !== "wgw.device.storagePolicy" && key !== "wgw.api.session_debug",
+          ),
+        ),
+      ).toEqual([]);
     } finally {
       await context.close();
     }
