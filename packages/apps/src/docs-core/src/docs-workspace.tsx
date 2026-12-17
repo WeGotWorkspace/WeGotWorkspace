@@ -33,6 +33,8 @@ import { DocsWorkspaceModals } from "@/docs-core/src/docs-workspace-modals";
 import { focusOutlineHeading, parseMarkdownOutline } from "@/docs-core/src/docs-outline";
 import { useDocsController } from "@/docs-core/src/use-docs-controller";
 import { fileNameToBrowserTitle, useDocumentTitle } from "@/lib/document-title";
+import { resolveDocsOfflineUsername } from "@/lib/offline/core/offline-session";
+import { useMarkItemOpened } from "@/lib/offline/core/use-mark-item-opened";
 import type { DocsWorkspaceProps } from "@/docs-core/src/docs-workspace-props";
 import "@/docs-core/src/docs-workspace.css";
 
@@ -53,6 +55,11 @@ export function DocsWorkspace({
 }: DocsWorkspaceProps) {
   const isGuestSession = guestSession ?? wgwIsGuestSession();
   const apiPath = filePath ?? data.document?.apiPath ?? "";
+  useMarkItemOpened(
+    "docs",
+    resolveDocsOfflineUsername(session.user.username),
+    apiPath.trim().replace(/^\/+/, ""),
+  );
   const shareFetchEnabled = Boolean(shareOperations && apiPath.trim() && !isGuestSession);
   const {
     myRights,

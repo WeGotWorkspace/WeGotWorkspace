@@ -60,6 +60,7 @@ import {
 } from "@/drive-core/src/use-drive-offline-availability";
 import { useDriveOfflineFileActions } from "@/drive-core/src/use-drive-offline-file-actions";
 import { driveLabels } from "@/drive-core/src/drive-labels";
+import { useMarkItemOpened } from "@/lib/offline/core/use-mark-item-opened";
 import { DRIVE_DOMAIN } from "@/lib/offline/drive/drive-schema";
 import { getDriveSyncRunner } from "@/lib/offline/drive/drive-hybrid-operations";
 import { setDriveSyncConflictListener } from "@/lib/offline/drive/drive-sync-conflicts";
@@ -319,6 +320,12 @@ export function DriveWorkspace({
     selectionBarButtons,
     folderPickerRootLabels,
   } = controller;
+
+  useMarkItemOpened(
+    "drive",
+    offlineUsername,
+    active?.apiPath ? active.apiPath.replace(/^\/+/, "") : null,
+  );
 
   const handleDetailClose = useCallback(() => {
     setDetailOpen(false);
