@@ -214,6 +214,29 @@ final class ExternalRouteInventoryTest extends TestCase
         }
     }
 
+    public function test_every_oauth_bearer_route_refuses_a_guest_after_authentication(): void
+    {
+        // `/mcp` authenticates with an OAuth bearer (`auth:api`), outside the member routes above.
+        $this->app->make(Kernel::class);
+        $router = $this->app->make(Router::class);
+        $checked = [];
+        foreach ($router->getRoutes()->getRoutes() as $route) {
+            if (! in_array('auth:api', $route->gatherMiddleware(), true)) {
+                continue;
+            }
+            $key = implode('|', $route->methods()).' '.$route->uri();
+            $checked[] = $key;
+            $this->assertContains('wgw.not-external', $route->gatherMiddleware(), $key);
+            $sorted = $router->gatherRouteMiddleware($route);
+            $auth = array_search('Illuminate\\Auth\\Middleware\\Authenticate:api', $sorted, true);
+            $gate = array_search(RequireNotExternal::class, $sorted, true);
+            $this->assertIsInt($auth, $key);
+            $this->assertIsInt($gate, $key);
+            $this->assertLessThan($gate, $auth, $key.': wgw.not-external must run after auth:api');
+        }
+        $this->assertContains('POST mcp', $checked);
+    }
+
     /**
      * @return array<string, Route> keyed "METHOD uri" without the api/v1 prefix
      */

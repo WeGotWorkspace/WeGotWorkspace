@@ -25,6 +25,7 @@ use Illuminate\Support\Facades\Crypt;
  * @property string|null $invite_token_hash
  * @property string|null $invite_token_cipher App code reads this via displayedInviteToken(). The encrypted cast throws when APP_KEY cannot decrypt; the helper returns null.
  * @property Carbon|null $invite_expires_at
+ * @property bool $invite_link_handed The link went to the inviter, not by mail.
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -55,12 +56,14 @@ final class DriveShareGrant extends Model
         'invite_token_hash',
         'invite_token_cipher',
         'invite_expires_at',
+        'invite_link_handed',
     ];
 
     /** @var array<string, string> */
     protected $casts = [
         'invite_token_cipher' => 'encrypted',
         'invite_expires_at' => 'datetime',
+        'invite_link_handed' => 'boolean',
     ];
 
     public static function hashInviteToken(string $token): string
@@ -76,6 +79,7 @@ final class DriveShareGrant extends Model
         $this->invite_token_hash = self::hashInviteToken($raw);
         $this->invite_token_cipher = $raw;
         $this->invite_expires_at = Carbon::now()->addDays(self::INVITE_TTL_DAYS);
+        $this->invite_link_handed = false;
     }
 
     public function displayedInviteToken(): ?string
@@ -93,6 +97,20 @@ final class DriveShareGrant extends Model
         }
 
         return $token === '' ? null : $token;
+    }
+
+    /** Turns the pending email grant into an active grant to this user; the invite token is spent. */
+    public function activateFor(string $username): void
+    {
+        $this->grantee_type = 'user';
+        $this->grantee_user = $username;
+        $this->status = 'active';
+        $this->invite_token = null;
+        $this->invite_token_hash = null;
+        $this->invite_token_cipher = null;
+        $this->invite_expires_at = null;
+        $this->invite_link_handed = false;
+        $this->save();
     }
 
     /** @return BelongsTo<DriveShare, $this> */

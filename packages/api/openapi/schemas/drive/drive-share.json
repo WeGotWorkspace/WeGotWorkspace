@@ -144,14 +144,15 @@
   "DriveShareInvite": {
     "type": "object",
     "description": "An invitation to a person from outside (Epic #2840). The token goes out once: in the mail, or as `inviteLink` when this instance cannot send mail. It is never returned again; resend rotates it.",
-    "required": ["id", "email", "access", "expiresAt", "mailed", "inviteLink"],
+    "required": ["id", "email", "access", "expiresAt", "mailed", "inviteLink", "existingAccount"],
     "properties": {
       "id": { "type": "string", "format": "uuid" },
       "email": { "type": "string", "format": "email" },
       "access": { "$ref": "#/components/schemas/DriveShareAccess" },
       "expiresAt": { "type": ["string", "null"], "format": "date-time" },
       "mailed": { "type": "boolean", "description": "The invitation mail was handed to the mail transport." },
-      "inviteLink": { "type": ["string", "null"], "description": "The accept link for the inviter to pass on; only when `mailed` is false." }
+      "inviteLink": { "type": ["string", "null"], "description": "The accept link for the inviter to pass on; only when `mailed` is false and the address has no account here." },
+      "existingAccount": { "type": "boolean", "description": "No mail could be sent and the address already has a guest account here: the item is shared with that account and no link is returned. The person signs in the way they always do." }
     },
     "additionalProperties": false
   },
