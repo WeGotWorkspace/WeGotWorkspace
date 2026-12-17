@@ -34,6 +34,7 @@ export {
 export { resetDocsCollabBackoffForTests };
 
 export function useDocsCollab({
+  app = "docs",
   userName,
   username,
   autoJoin = true,
@@ -85,6 +86,7 @@ export function useDocsCollab({
   });
 
   const joinHook = useDocsCollabJoin({
+    app,
     refs,
     room,
     urls,

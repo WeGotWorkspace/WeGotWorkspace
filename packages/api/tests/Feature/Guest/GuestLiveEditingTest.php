@@ -105,6 +105,63 @@ final class GuestLiveEditingTest extends WgwDatabaseTestCase
         $this->assertFalse(CollabPeer::query()->where('owner_user', 'u:'.$username)->exists());
     }
 
+    public function test_revoking_the_whole_share_drops_the_guest_from_the_room(): void
+    {
+        [$username, $bearer] = $this->invitedGuest('gina@outside.example', 'Gina Outside', 'edit');
+        $guestPeer = (string) $this->join($bearer, 'Gina Outside')->assertOk()->json('peerId');
+        $bobPeer = (string) $this->join($this->userBearerToken(), 'Bob')->assertOk()->json('peerId');
+        $this->assertContains($username, $this->rosterUsers($bobPeer));
+
+        $this->flushHeaders();
+        $this->withBearer($this->userBearerToken())->deleteJson('/api/v1/files/shares/'.$this->shareId)->assertOk();
+
+        // The share was the guest's only grant: the session ended, the peer left every room.
+        $this->assertSame(401, $this->poll($bearer, $guestPeer)->getStatusCode());
+        $this->assertNotContains($username, $this->rosterUsers($bobPeer));
+        $this->assertFalse(CollabPeer::query()->where('owner_user', 'u:'.$username)->exists());
+        $this->assertSame(401, $this->save($bearer, "# Plan\n\nafter revoke\n")->getStatusCode());
+        $this->assertSame(401, $this->join($bearer, 'Gina Outside')->getStatusCode());
+    }
+
+    public function test_revoking_one_share_drops_the_guest_from_its_room_and_keeps_the_other(): void
+    {
+        $this->createDriveFile($this->userBearerToken(), '/users/bob/workspace', 'other.md');
+        $this->flushHeaders();
+        $otherShare = (string) $this->withBearer($this->userBearerToken())->postJson('/api/v1/files/shares', [
+            'path' => '/users/bob/workspace/other.md',
+            'kind' => 'member',
+        ])->assertOk()->json('data.id');
+        [$username, $bearer] = $this->invitedGuest('gina@outside.example', 'Gina Outside', 'edit');
+        $this->flushHeaders();
+        $this->withBearer($this->userBearerToken())->postJson('/api/v1/files/shares/'.$otherShare.'/invites', [
+            'email' => 'gina@outside.example',
+            'access' => 'view',
+        ])->assertOk();
+        $token = null;
+        Mail::assertSent(OutboundMessageMail::class, function (OutboundMessageMail $mail) use (&$token): bool {
+            preg_match('~#token=([a-f0-9]{64})~', $mail->outbound->textBody, $m);
+            $token = $m[1] ?? $token;
+
+            return true;
+        });
+        $this->flushHeaders();
+        $this->postJson('/api/v1/auth/guest-invitations/accept', ['token' => $token])->assertOk()->assertJsonPath('username', $username);
+
+        $guestPeer = (string) $this->join($bearer, 'Gina Outside')->assertOk()->json('peerId');
+        $bobPeer = (string) $this->join($this->userBearerToken(), 'Bob')->assertOk()->json('peerId');
+
+        $this->flushHeaders();
+        $this->withBearer($this->userBearerToken())->deleteJson('/api/v1/files/shares/'.$this->shareId)->assertOk();
+
+        // The session stays (another grant is live), so the guest is refused like a member
+        // (403) and leaves this room on that poll; the other file still opens.
+        $this->assertSame(403, $this->poll($bearer, $guestPeer)->getStatusCode());
+        $this->assertNotContains($username, $this->rosterUsers($bobPeer));
+        $this->assertContains($this->save($bearer, "# Plan\n\nafter revoke\n")->getStatusCode(), [403, 404]);
+        $this->flushHeaders();
+        $this->withBearer($bearer)->get('/api/v1/files/content?path='.urlencode('/users/bob/workspace/other.md'))->assertOk();
+    }
+
     public function test_version_history_names_the_guest(): void
     {
         [$username, $bearer] = $this->invitedGuest('gina@outside.example', 'Gina Outside', 'edit');

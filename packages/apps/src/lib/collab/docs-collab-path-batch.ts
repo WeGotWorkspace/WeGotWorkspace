@@ -1,4 +1,5 @@
-import { IndexeddbPersistence } from "y-indexeddb";
+import type { IndexeddbPersistence } from "y-indexeddb";
+import { openCollabPersistence } from "./collab-room-backend";
 import * as Y from "yjs";
 import { setCollabRoomPendingServerSave } from "./docs-collab-pending-registry";
 import {
@@ -20,7 +21,7 @@ async function openPersistence<T>(
   work: (persistence: IndexeddbPersistence, doc: Y.Doc) => Promise<T>,
 ): Promise<T> {
   const doc = new Y.Doc();
-  const persistence = new IndexeddbPersistence(name, doc);
+  const persistence = openCollabPersistence("docs", name, doc);
   try {
     await persistence.whenSynced;
     return await work(persistence, doc);

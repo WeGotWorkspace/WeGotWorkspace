@@ -152,6 +152,8 @@ final class ExternalRouteInventoryTest extends TestCase
         'POST chat/channels/{channelId}/images' => 'access-checked',
         'POST chat/channels/{channelId}/file-access' => 'access-checked',
         'PUT chat/channels/{channelId}/read-marker' => 'own read marker',
+        'POST chat/dms' => 'a collaborator opens a DM with a Team member of their Project only (#2841)',
+        'GET chat/dm-people' => 'Project DM people only (#2841)',
         'GET chat/messages/changes' => 'reached channels only',
         'PATCH chat/messages/{messageId}' => 'author only',
         'DELETE chat/messages/{messageId}' => 'author only',
@@ -164,8 +166,9 @@ final class ExternalRouteInventoryTest extends TestCase
         'DELETE threads/{subjectType}/{subjectId}/entries/{entryId}' => 'author only',
         'POST threads/{subjectType}/{subjectId}/entries/{entryId}/reactions' => 'subject access-checked',
         // Projects of the caller's Teams: a guest is in none, so the list is empty. Writes are gated.
-        'GET projects' => 'membership read; empty for a guest',
-        'GET projects/{project}' => 'membership read; 404 for a guest',
+        'GET projects' => 'membership read; a guest sees only the Projects they collaborate on (#2841)',
+        'GET projects/{project}' => 'membership read; 404 for a guest outside the Project (#2841)',
+        'GET projects/{project}/people' => 'Project audience; a guest reads it only for a Project they collaborate on (#2841)',
     ];
 
     public function test_every_member_route_is_gated_or_allowed(): void
@@ -209,6 +212,29 @@ final class ExternalRouteInventoryTest extends TestCase
             $this->assertIsInt($gate, $key);
             $this->assertLessThan($gate, $auth, $key.': wgw.not-external must run after wgw.auth');
         }
+    }
+
+    public function test_every_oauth_bearer_route_refuses_a_guest_after_authentication(): void
+    {
+        // `/mcp` authenticates with an OAuth bearer (`auth:api`), outside the member routes above.
+        $this->app->make(Kernel::class);
+        $router = $this->app->make(Router::class);
+        $checked = [];
+        foreach ($router->getRoutes()->getRoutes() as $route) {
+            if (! in_array('auth:api', $route->gatherMiddleware(), true)) {
+                continue;
+            }
+            $key = implode('|', $route->methods()).' '.$route->uri();
+            $checked[] = $key;
+            $this->assertContains('wgw.not-external', $route->gatherMiddleware(), $key);
+            $sorted = $router->gatherRouteMiddleware($route);
+            $auth = array_search('Illuminate\\Auth\\Middleware\\Authenticate:api', $sorted, true);
+            $gate = array_search(RequireNotExternal::class, $sorted, true);
+            $this->assertIsInt($auth, $key);
+            $this->assertIsInt($gate, $key);
+            $this->assertLessThan($gate, $auth, $key.': wgw.not-external must run after auth:api');
+        }
+        $this->assertContains('POST mcp', $checked);
     }
 
     /**

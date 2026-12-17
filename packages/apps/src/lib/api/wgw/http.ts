@@ -6,7 +6,7 @@ import { mocksInBuild } from "@/lib/api/create-workspace-source";
 import { withAuthRefreshLock } from "@/lib/api/wgw/auth-refresh-lock";
 import { decodeJwtExp, decodeJwtPayload } from "@/lib/api/wgw/jwt-exp";
 import { readLoggedOutMarker, setLoggedOutMarker } from "@/lib/api/wgw/logged-out-marker";
-import { appendRefreshFailure, appendSessionCleared } from "@/lib/api/wgw/session-debug";
+import { appendRefreshFailure } from "@/lib/api/wgw/session-debug";
 import { isFetchNetworkError, readBrowserOnline } from "@/lib/offline/core/browser-online";
 import * as offlineWipe from "@/lib/offline/core/offline-wipe";
 import { tunnelMutatingHttpMethod } from "@/lib/api/wgw/http-method-tunnel";
@@ -205,7 +205,7 @@ function noteRefreshFailure(): void {
 }
 
 export function clearWgwSession(reason: WgwSessionClearReason): void {
-  appendSessionCleared(reason, readBrowserOnline(), refreshExpiresAt !== null);
+  offlineWipe.onSessionCleared(reason, refreshExpiresAt !== null, wgwSignedInUsername());
   accessToken = null;
   sessionKind = null;
   accessExpiresAt = null;

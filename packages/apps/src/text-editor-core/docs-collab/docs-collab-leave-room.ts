@@ -1,10 +1,11 @@
 import type { IndexeddbPersistence } from "y-indexeddb";
 import { getConnectivitySnapshot } from "@/lib/offline/core/browser-online";
 import { setCollabRoomPendingServerSave } from "@/lib/collab/docs-collab-pending-registry";
-import { uploadPendingCollabRooms } from "./docs-collab-pending-upload";
+import { uploadMemoryCollabRoom, uploadPendingCollabRooms } from "./docs-collab-pending-upload";
 import type { DocsCollabUrls } from "./docs-collab-types";
 import { collabFormatForUrls } from "@/lib/collab/docs-collab-utils";
 import { PENDING_SERVER_SAVE_KEY } from "@/lib/collab/pending-server-save-key";
+import { isMemoryCollabPersistence } from "@/lib/collab/collab-room-persistence";
 
 /** IndexedDB refuses a transaction on a connection it closed (the database was deleted). */
 function isClosedStoreError(error: unknown): boolean {
@@ -34,6 +35,27 @@ export async function closeCollabRoomStore(
     afterClose?: () => void;
   } = {},
 ): Promise<void> {
+  // A room kept in memory (an external account, #2840 chunk F) has no store a background save
+  // could read back by name, so text left within the save delay is saved from the doc itself.
+  // Offline it is dropped: such an account keeps no copy on the device.
+  if (isMemoryCollabPersistence(persistence)) {
+    const doc = persistence.doc;
+    const save =
+      unsaved && upload && getConnectivitySnapshot()
+        ? uploadMemoryCollabRoom(
+            doc,
+            unsaved.room,
+            { ...unsaved.urls, authToken: undefined },
+            collabFormatForUrls({
+              room: unsaved.room,
+              documentFormat: unsaved.urls.documentFormat,
+            }),
+          )
+        : null;
+    await persistence.destroy().finally(afterClose);
+    await save;
+    return;
+  }
   try {
     if (unsaved) {
       try {

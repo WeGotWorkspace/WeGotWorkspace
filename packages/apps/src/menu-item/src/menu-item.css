@@ -73,6 +73,12 @@
   @apply items-start;
 }
 
+/* Two lines: the icon centred on the first line (the label), not on the top edge. */
+.menu-item--align-start .menu-item__icon-slot {
+  @apply flex items-center;
+  min-block-size: 1lh;
+}
+
 .menu-item--align-center {
   @apply items-center;
 }

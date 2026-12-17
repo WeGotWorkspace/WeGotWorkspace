@@ -63,6 +63,10 @@ vi.mock("@/lib/api/wgw/meet-chat-jmap", () => ({
 vi.mock("@/lib/jmap-client", () => ({
   JmapChatAdapter: class {
     initialize = async () => undefined;
+    setWipeResyncGate() {}
+    resyncAfterCacheWipe() {
+      return Promise.resolve(false);
+    }
     startPolling = vi.fn();
     stopPolling = vi.fn();
   },

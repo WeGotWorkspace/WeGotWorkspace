@@ -6,6 +6,7 @@ namespace App\Services\Settings;
 
 use App\Models\Principal;
 use App\Services\Admin\AdminConstants;
+use App\Services\Notify\NotificationTeamSweep;
 use App\Services\Teams\TeamMembershipReader;
 use App\Services\Teams\TeamRoles;
 use Illuminate\Support\Facades\DB;
@@ -17,6 +18,7 @@ final class GroupDirectoryService
         private readonly GroupMembershipResolver $membership,
         private readonly TeamMembershipReader $teams,
         private readonly TeamRoles $roles,
+        private readonly NotificationTeamSweep $notifications,
     ) {}
 
     /**
@@ -200,6 +202,7 @@ final class GroupDirectoryService
      */
     private function writeMembers(string $groupUri, array $members): void
     {
+        $before = $this->memberUris($groupUri);
         // One transaction: nobody stays team admin of a Team they were just removed from (#2278).
         DB::connection('wgw')->transaction(function () use ($groupUri, $members): void {
             $backend = new PrincipalBackend(DB::connection('wgw')->getPdo());
@@ -213,6 +216,12 @@ final class GroupDirectoryService
             }
         });
         $this->teams->forget();
+        if (str_starts_with($groupUri, AdminConstants::GROUP_PREFIX)) {
+            $slug = substr($groupUri, strlen(AdminConstants::GROUP_PREFIX));
+            foreach (array_diff($before, $members) as $left) {
+                $this->notifications->afterLeavingTeam(basename($left), $slug);
+            }
+        }
     }
 
     private function toMemberPrincipalUri(string $entry): string

@@ -7,6 +7,12 @@ import {
   wgwSessionAvailable,
 } from "@/lib/api/wgw/http";
 import { isWgwAuthRoutePathname, sanitizeWgwReturnPath } from "@/lib/api/wgw/route-guard";
+import {
+  EXTERNAL_HOME_PATH,
+  externalAccountMayOpen,
+  isCollaboratorOnlyPath,
+} from "@/lib/api/wgw/external-account";
+import { useProjectCollaborator } from "@/lib/projects/use-project-collaborator";
 
 type WeGotWorkspaceRequireAuthProps = {
   children: ReactNode;
@@ -53,7 +59,16 @@ function WeGotWorkspaceRequireAuth({ children }: WeGotWorkspaceRequireAuthProps)
     };
   }, [hash, navigate, pathname, searchStr]);
 
-  return children;
+  // Someone from outside has Drive, Docs, Sheets and Meet; a Project collaborator also the
+  // Project's apps. Any other page goes to Drive, once the Projects say which they are.
+  const { external, collaborator, pending } = useProjectCollaborator();
+  const waiting = external && pending && isCollaboratorOnlyPath(pathname);
+  const outsideTheirApps = external && !waiting && !externalAccountMayOpen(pathname, collaborator);
+  useEffect(() => {
+    if (outsideTheirApps) void navigate({ to: EXTERNAL_HOME_PATH, replace: true });
+  }, [navigate, outsideTheirApps]);
+
+  return outsideTheirApps || waiting ? null : children;
 }
 
 export function withWeGotWorkspaceAuth<Props extends object>(

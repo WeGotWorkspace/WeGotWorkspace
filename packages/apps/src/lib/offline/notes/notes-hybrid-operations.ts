@@ -162,7 +162,7 @@ async function resolveCachedNote(
   noteId: string,
   _signal?: AbortSignal,
 ): Promise<Note | undefined> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "notes");
   const row = await notesNotesTable(db).get(noteId);
   if (row) {
     return JSON.parse(row.data) as Note;
@@ -210,7 +210,7 @@ async function queueOfflineUpsert(
 ): Promise<Note> {
   const create = note.createPending === true;
   const delta = create ? undefined : tagDelta;
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "notes");
   await db.transaction("rw", [notesNotesTable(db), db.outbox], async () => {
     await upsertNoteInCache(username, note, true);
     await enqueueCoalescedNoteUpdate(
@@ -243,7 +243,7 @@ async function queueArchiveState(
     existing.scope === "group" && existing.groupSlug?.trim()
       ? existing.groupSlug.trim()
       : undefined;
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "notes");
   await db.transaction("rw", [notesNotesTable(db), db.outbox], async () => {
     await upsertNoteInCache(username, optimistic, true);
     const rows = await db.outbox.where("domain").equals(NOTES_DOMAIN).toArray();

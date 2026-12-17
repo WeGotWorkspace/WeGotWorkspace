@@ -118,13 +118,14 @@ final class OwnershipRegistry
             'POST /projects/{project}/archive',
             'POST /projects/{project}/unarchive',
             'DELETE /projects/{project}',
+            'GET /projects/{project}/people',
             'GET /projects/{project}/collaborators',
             'POST /projects/{project}/collaborators',
             'DELETE /projects/{project}/collaborators/{username}',
         ] as $operation) {
             $exempt[$operation] = [
                 'reason' => ExemptionReason::TeamRole,
-                'why' => 'Projects of the caller\'s Teams (#817): reads need membership of the owning Team, writes (collaborators from outside included, #2841) the team-admin role for it; anyone else gets the 404 of an unknown Project or Team.',
+                'why' => 'Projects of the caller\'s Teams (#817): reads need membership of the owning Team (Project reads and its people list also a collaborator of that Project, #2841), writes (collaborators from outside included, #2841) the team-admin role for it; anyone else gets the 404 of an unknown Project or Team.',
             ];
         }
 
@@ -170,11 +171,13 @@ final class OwnershipRegistry
             'POST /settings/totp/recovery-codes' => "Replaces the caller's own recovery codes only (MfaSettingsTest::test_new_recovery_codes_replace_the_old_set).",
             'POST /settings/app-passwords/revocations' => "Revokes only the caller's own app passwords (AppPasswordTest::test_revoking_another_users_app_password_is_not_found_and_leaves_it_working).",
             'GET /jmap/session' => 'Returns the caller JMAP session.',
+            'GET /chat/dm-people' => 'Lists only the people the caller may message: their own Team members, or for a Project collaborator the members of the Teams behind their Projects (ProjectCollaboratorDirectMessagesTest).',
             'GET /calendars/availability' => "Returns the caller's own Team availability settings.",
             'PUT /calendars/availability' => "Writes only the caller's own settings rows; a calendarId outside the caller's own personal or Team event calendars is 422 (CalendarAvailabilitySettingsTest).",
             'GET /calendars/availability/public-link' => "Returns only the caller's own link row, keyed by their principal (AvailabilityPublicLinkTest::test_people_have_their_own_link).",
             'POST /calendars/availability/public-link' => "Creates or returns only the caller's own link row; never rotates a live token (AvailabilityPublicLinkTest::test_turning_on_twice_returns_the_same_link).",
             'PUT /calendars/availability/public-link' => "Replaces only the caller's own token; the old one is gone at once (AvailabilityPublicLinkTest::test_regenerate_ends_old_url).",
+            'PATCH /calendars/availability/public-link' => "Changes only the caller's own link row (AvailabilityPublicLinkTest::test_busy_only_can_be_turned_off_and_back_on).",
             'DELETE /calendars/availability/public-link' => "Deletes only the caller's own link row (AvailabilityPublicLinkTest::test_turning_off_ends_the_url_and_is_idempotent).",
             'GET /calendars/reply-mailbox' => "Returns the caller's own reply mailbox row (CalendarReplyMailboxApiTest).",
             'PUT /calendars/reply-mailbox' => "Writes only the caller's own reply mailbox row (CalendarReplyMailboxApiTest).",

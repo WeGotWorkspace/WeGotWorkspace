@@ -228,7 +228,7 @@ final class TaskAssigneeGuard
 
     /**
      * The picker's rule: write access, and the member is the actor, the list
-     * owner, or someone the actor shares a Team with. Anyone else gets the same
+     * owner, someone inside the same Project (#2841), or someone the actor shares a Team with. Anyone else gets the same
      * refusal, so a person sharee cannot read a Team member's profile by
      * guessing a username.
      *
@@ -244,7 +244,10 @@ final class TaskAssigneeGuard
             return true;
         }
 
+        $project = $this->colleagues->projectAudienceForCalendar((int) $target->calendarid);
+
         return in_array($username, $this->audience->ownerUsernames($target), true)
+            || ($project->contains($actor) && $project->contains($username))
             || $this->colleagues->sharesTeamIgnoringAdminRole($actor, $username);
     }
 

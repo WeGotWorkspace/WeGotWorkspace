@@ -2,6 +2,7 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TeamMembersCard, type TeamMembersCardMember } from "@/share-ui/team-members-card";
+import { rowMenuTrigger } from "@/share-ui/share-row-menu.testing";
 import { teamMembersLabels as labels } from "@/share-ui/team-members-labels";
 import { TooltipProvider } from "@/ui/tooltip";
 
@@ -30,31 +31,20 @@ function renderCard(members: TeamMembersCardMember[]) {
 describe("TeamMembersCard", () => {
   it("locks the role and the remove control of the only team admin, and says why", () => {
     renderCard([member("ada", true), member("bo", false)]);
-    expect(
-      (screen.getByRole("button", { name: labels.removeLabel("ada") }) as HTMLButtonElement)
-        .disabled,
-    ).toBe(true);
-    expect(
-      (screen.getByRole("button", { name: labels.removeLabel("bo") }) as HTMLButtonElement)
-        .disabled,
-    ).toBe(false);
+    expect(rowMenuTrigger("ada").disabled).toBe(true);
+    expect(rowMenuTrigger("ada").title).toBe(labels.soleTeamAdminHint);
+    expect(rowMenuTrigger("bo").disabled).toBe(false);
     expect(screen.getByText(labels.soleTeamAdminHint)).toBeTruthy();
   });
 
   it("keeps everything open with two team admins", () => {
     renderCard([member("ada", true), member("bo", true)]);
-    expect(
-      (screen.getByRole("button", { name: labels.removeLabel("ada") }) as HTMLButtonElement)
-        .disabled,
-    ).toBe(false);
+    expect(rowMenuTrigger("ada").disabled).toBe(false);
     expect(screen.queryByText(labels.soleTeamAdminHint)).toBeNull();
   });
 
   it("locks nothing when the Team has no team admin yet", () => {
     renderCard([member("ada", false)]);
-    expect(
-      (screen.getByRole("button", { name: labels.removeLabel("ada") }) as HTMLButtonElement)
-        .disabled,
-    ).toBe(false);
+    expect(rowMenuTrigger("ada").disabled).toBe(false);
   });
 });

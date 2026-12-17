@@ -12,6 +12,8 @@ export type SyncIfStaleInput = {
   pushedAccountId?: JmapId;
   /** One `/changes` round; true when it succeeded. */
   sync: () => Promise<boolean>;
+  /** True while a wipe mark is set: the cursor is current but the cache is empty. */
+  marked?: () => Promise<boolean>;
 };
 
 /**
@@ -32,6 +34,7 @@ export async function syncIfStale(input: SyncIfStaleInput): Promise<boolean> {
     if (own === undefined) unknown = true;
     else if (own !== pushed) stale = true;
   }
+  if (!stale && input.marked && (await input.marked())) stale = true;
   if (!stale) return !unknown;
   try {
     return (await input.sync()) && !unknown;

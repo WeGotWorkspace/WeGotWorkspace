@@ -28,9 +28,7 @@ import { withDriveRootIcons } from "@/drive-core/src/drive-view-icons";
 import { WorkspaceSidebarAccountFooter } from "@/workspace-shell/src/workspace-app-layout";
 import { ViewModeToggle } from "@/view-mode-toggle/src/view-mode-toggle";
 import { cn } from "@/lib/utils";
-import { SideDrawer } from "@/ui/side-drawer";
-import { DOCS_COLLAB_SIDEBAR_PANEL_DRAWER_CLASS } from "@/text-editor-core/docs-collab/docs-collab-card";
-import { useDocsCommentsLayout } from "@/text-editor-core/docs-collab/use-docs-comments-layout";
+import { SidePanel } from "@/sidebar-panel/src/side-panel";
 import { DriveDetailPanel } from "@/drive-core/src/drive-detail-panel";
 import { driveItemLocationLabel } from "@/drive-core/src/drive-breadcrumbs";
 import {
@@ -70,7 +68,7 @@ import { useDriveFileNodeInbound } from "./use-drive-file-node-inbound";
 import { useOfflineReconnectFlush } from "@/hooks/use-offline-reconnect-flush";
 import { useOfflineSyncToast } from "@/hooks/use-offline-sync-toast";
 import type { DriveFile } from "@/lib/files/drive-models";
-import { isTopLevelDriveApiPath } from "@/lib/files/drive-path-utils";
+import { isTopLevelDriveApiPath, SHARED_WITH_ME_UI_ROOT } from "@/lib/files/drive-path-utils";
 import { isProjectFolderUiPath, useProjectFolders } from "@/drive-core/src/drive-project-folder";
 import { resolveDriveFileCanManageStructure } from "@/drive-core/src/drive-file-structure-rights";
 import { resolveDetailFilePreview } from "@/lib/file-preview/file-preview-utils";
@@ -181,23 +179,6 @@ export function DriveWorkspace({
   const saveAsMarkdownActionsFor =
     controller.structureEnabled && controller.uploadEnabled ? saveAsMarkdown?.actionsFor : null;
   const tagActionsFor = controller.tags.actionsFor;
-  const fileExtraActions = useCallback(
-    (file: DriveFile) =>
-      file.upload
-        ? uploadPlaceholderActions(file)
-        : [
-            ...(offlineEnabled ? extraFileActions(file) : []),
-            ...(saveAsMarkdownActionsFor?.(file) ?? []),
-            ...tagActionsFor(file),
-          ],
-    [
-      extraFileActions,
-      offlineEnabled,
-      saveAsMarkdownActionsFor,
-      tagActionsFor,
-      uploadPlaceholderActions,
-    ],
-  );
 
   const handleMakeOfflineAvailable = useCallback(
     (file: DriveFile) => {
@@ -221,6 +202,23 @@ export function DriveWorkspace({
       controller.openFile(file);
     },
     [canOpenOffline, controller, show, showError],
+  );
+  const fileExtraActions = useCallback(
+    (file: DriveFile) =>
+      file.upload
+        ? uploadPlaceholderActions(file)
+        : [
+            ...(offlineEnabled ? extraFileActions(file) : []),
+            ...(saveAsMarkdownActionsFor?.(file) ?? []),
+            ...tagActionsFor(file),
+          ],
+    [
+      extraFileActions,
+      offlineEnabled,
+      saveAsMarkdownActionsFor,
+      tagActionsFor,
+      uploadPlaceholderActions,
+    ],
   );
 
   const [outboxNoticeKey, setOutboxNoticeKey] = useState(0);
@@ -281,7 +279,8 @@ export function DriveWorkspace({
   );
   const selectedProjectIds = useSelectedProjectIds();
   const { primarySidebarItems, groupSidebarItems, projectSidebarItems } = useDriveSidebarModel({
-    projects,
+    projects: controller.sharedOnly && !controller.projectCollaborator ? [] : projects,
+    sharedOnly: controller.sharedOnly,
     selectedProjectIds,
     labels: controller.labels,
     view: controller.view,
@@ -300,8 +299,6 @@ export function DriveWorkspace({
     : controller.viewLabel;
   useDocumentTitle(browserTitleContext);
 
-  const detailLayout = useDocsCommentsLayout();
-  const useDetailDrawer = detailLayout === "drawer";
   const {
     tags,
     labels,
@@ -478,28 +475,17 @@ export function DriveWorkspace({
               />
             }
             panel={
-              useDetailDrawer ? undefined : (
-                <div
-                  className="workspace-app-layout__panel drive-workspace__detail-panel"
-                  data-open={detailPanelOpen ? "true" : "false"}
-                  aria-hidden={!detailPanelOpen}
-                  inert={!detailPanelOpen || undefined}
-                >
-                  {detailPanel}
-                </div>
-              )
+              <SidePanel
+                open={detailPanelOpen}
+                onClose={handleDetailClose}
+                title={labels.detailSidebarTitle}
+                className="drive-workspace__detail-panel"
+                drawerClassName="drive-detail-panel-drawer"
+              >
+                {detailPanel}
+              </SidePanel>
             }
           />
-          {useDetailDrawer ? (
-            <SideDrawer
-              open={detailPanelOpen}
-              onClose={handleDetailClose}
-              title={labels.detailSidebarTitle}
-              className={`${DOCS_COLLAB_SIDEBAR_PANEL_DRAWER_CLASS} drive-detail-panel-drawer`}
-            >
-              {detailPanel}
-            </SideDrawer>
-          ) : null}
           <DriveWorkspaceModals
             controller={controller}
             shareOperations={shareOperations}
@@ -626,7 +612,7 @@ function DriveSidebar({
       {projectSidebarItems.length > 0 ? (
         <SidebarSection title={labels.sidebarProjects} items={projectSidebarItems} />
       ) : null}
-      {wgwIsGuestSession() ? null : (
+      {wgwIsGuestSession() || controller.sharedOnly ? null : (
         <DriveSidebarTags
           username={controller.currentUsername}
           labels={labels}
@@ -683,7 +669,11 @@ function DriveMainHeader({ controller }: { controller: DriveController }) {
             <PathBreadcrumb
               items={withDriveRootIcons(trail, projectFolders.isProjectFolderUiPath)}
               currentPath={view.type === "folder" ? view.path : undefined}
-              onNavigate={(path) => selectView({ type: "folder", path })}
+              onNavigate={(path) =>
+                selectView(
+                  path === SHARED_WITH_ME_UI_ROOT ? { type: "shared" } : { type: "folder", path },
+                )
+              }
             />
             <ChevronRight className="drive-main-header__trail-separator" aria-hidden />
           </span>

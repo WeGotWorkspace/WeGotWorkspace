@@ -173,9 +173,10 @@
     "type": "object",
     "required": ["enabled"],
     "additionalProperties": false,
-    "description": "The caller's public availability link (#2405). `enabled: false` carries no URLs. The link shows only busy start and end.",
+    "description": "The caller's public availability link (#2405). `enabled: false` carries no URLs. With `followDetails: false` (Busy only, the default) the link shows only busy start and end; with `true` it follows the owner's per-calendar detail choices, as Teammates see them. The link exists only while the owner shares their availability.",
     "properties": {
       "enabled": { "type": "boolean" },
+      "followDetails": { "type": "boolean", "description": "False: Busy only. True: calendars set to Title and location show title and location. Present when enabled." },
       "httpsUrl": { "type": "string", "description": "Public feed URL, secret token included. Anyone holding it can read the person's busy times." },
       "webcalUrl": { "type": "string", "description": "The same URL with the webcal scheme, for Apple, Google and Outlook subscribe flows." }
     }

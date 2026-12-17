@@ -39,6 +39,12 @@ export type OfflineDomainVersion = {
 export type OfflineDomainRegistration = {
   domain: string;
   versions: OfflineDomainVersion[];
+  /**
+   * Tables whose rows hold user data no sync can fetch again (a queued upload, an offline
+   * checkpoint). Moving an app out of mode `off` saves late rows of these tables instead of
+   * dropping them with the memory database. List every such table here, so a new one is not missed.
+   */
+  localOnlyTables?: readonly string[];
 };
 
 /**

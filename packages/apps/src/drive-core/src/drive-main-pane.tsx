@@ -318,6 +318,7 @@ export function DriveMainPane({
               {...sharedBrowserProps}
               activeId={activeId}
               rowTagEditor={rowTagEditor}
+              showTagsColumn={!controller.sharedOnly}
             />
           )}
         </div>

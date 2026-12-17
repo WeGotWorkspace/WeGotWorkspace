@@ -1,0 +1,3977 @@
+{
+  "headings": {
+    "saved": "# Project plan\n\nIntro paragraph under the title.\n\n## Goals\n\n### Q1\n\n#### Detail\n\n##### Smaller\n\n###### Smallest\n\n# Setext heading\n\n## Second setext",
+    "doc": {
+      "type": "doc",
+      "content": [
+        {
+          "type": "heading",
+          "attrs": {
+            "textAlign": null,
+            "dataTracked": null,
+            "level": 1
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "Project plan"
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "attrs": {
+            "textAlign": null,
+            "dataTracked": null
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "Intro paragraph under the title."
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "attrs": {
+            "textAlign": null,
+            "dataTracked": null,
+            "level": 2
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "Goals"
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "attrs": {
+            "textAlign": null,
+            "dataTracked": null,
+            "level": 3
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "Q1"
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "attrs": {
+            "textAlign": null,
+            "dataTracked": null,
+            "level": 4
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "Detail"
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "attrs": {
+            "textAlign": null,
+            "dataTracked": null,
+            "level": 5
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "Smaller"
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "attrs": {
+            "textAlign": null,
+            "dataTracked": null,
+            "level": 6
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "Smallest"
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "attrs": {
+            "textAlign": null,
+            "dataTracked": null,
+            "level": 1
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "Setext heading"
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "attrs": {
+            "textAlign": null,
+            "dataTracked": null,
+            "level": 2
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "Second setext"
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "attrs": {
+            "textAlign": null,
+            "dataTracked": null
+          }
+        }
+      ]
+    },
+    "copied": "# Project plan\n\nIntro paragraph under the title.\n\n## Goals\n\n### Q1\n\n#### Detail\n\n##### Smaller\n\n###### Smallest\n\n# Setext heading\n\n## Second setext"
+  },
+  "inline-marks": {
+    "saved": "Plain **bold** and *italic* and *underscore italic* and **underscore bold**.\n\n***Bold italic*** and ~~struck~~ and `inline code` and `` code with ` tick ``.\n\n<u>Underlined</u> and <mark>highlighted</mark> and **bold with** `code` **inside**.\n\nMixed: **bold *nested italic* bold** then text.",
+    "doc": {
+      "type": "doc",
+      "content": [
+        {
+          "type": "paragraph",
+          "attrs": {
+            "textAlign": null,
+            "dataTracked": null
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "Plain "
+            },
+            {
+              "type": "text",
+              "marks": [
+                {
+                  "type": "bold"
+                }
+              ],
+              "text": "bold"
+            },
+            {
+              "type": "text",
+              "text": " and "
+            },
+            {
+              "type": "text",
+              "marks": [
+                {
+                  "type": "italic"
+                }
+              ],
+              "text": "italic"
+            },
+            {
+              "type": "text",
+              "text": " and "
+            },
+            {
+              "type": "text",
+              "marks": [
+                {
+                  "type": "italic"
+                }
+              ],
+              "text": "underscore italic"
+            },
+            {
+              "type": "text",
+              "text": " and "
+            },
+            {
+              "type": "text",
+              "marks": [
+                {
+                  "type": "bold"
+                }
+              ],
+              "text": "underscore bold"
+            },
+            {
+              "type": "text",
+              "text": "."
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "attrs": {
+            "textAlign": null,
+            "dataTracked": null
+          },
+          "content": [
+            {
+              "type": "text",
+              "marks": [
+                {
+                  "type": "bold"
+                },
+                {
+                  "type": "italic"
+                }
+              ],
+              "text": "Bold italic"
+            },
+            {
+              "type": "text",
+              "text": " and "
+            },
+            {
+              "type": "text",
+              "marks": [
+                {
+                  "type": "strike"
+                }
+              ],
+              "text": "struck"
+            },
+            {
+              "type": "text",
+              "text": " and "
+            },
+            {
+              "type": "text",
+              "marks": [
+                {
+                  "type": "code"
+                }
+              ],
+              "text": "inline code"
+            },
+            {
+              "type": "text",
+              "text": " and "
+            },
+            {
+              "type": "text",
+              "marks": [
+                {
+                  "type": "code"
+                }
+              ],
+              "text": "code with ` tick"
+            },
+            {
+              "type": "text",
+              "text": "."
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "attrs": {
+            "textAlign": null,
+            "dataTracked": null
+          },
+          "content": [
+            {
+              "type": "text",
+              "marks": [
+                {
+                  "type": "underline"
+                }
+              ],
+              "text": "Underlined"
+            },
+            {
+              "type": "text",
+              "text": " and "
+            },
+            {
+              "type": "text",
+              "marks": [
+                {
+                  "type": "highlight"
+                }
+              ],
+              "text": "highlighted"
+            },
+            {
+              "type": "text",
+              "text": " and "
+            },
+            {
+              "type": "text",
+              "marks": [
+                {
+                  "type": "bold"
+                }
+              ],
+              "text": "bold with "
+            },
+            {
+              "type": "text",
+              "marks": [
+                {
+                  "type": "code"
+                }
+              ],
+              "text": "code"
+            },
+            {
+              "type": "text",
+              "marks": [
+                {
+                  "type": "bold"
+                }
+              ],
+              "text": " inside"
+            },
+            {
+              "type": "text",
+              "text": "."
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "attrs": {
+            "textAlign": null,
+            "dataTracked": null
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "Mixed: "
+            },
+            {
+              "type": "text",
+              "marks": [
+                {
+                  "type": "bold"
+                }
+              ],
+              "text": "bold "
+            },
+            {
+              "type": "text",
+              "marks": [
+                {
+                  "type": "bold"
+                },
+                {
+                  "type": "italic"
+                }
+              ],
+              "text": "nested italic"
+            },
+            {
+              "type": "text",
+              "marks": [
+                {
+                  "type": "bold"
+                }
+              ],
+              "text": " bold"
+            },
+            {
+              "type": "text",
+              "text": " then text."
+            }
+          ]
+        }
+      ]
+    },
+    "copied": "Plain **bold** and *italic* and *underscore italic* and **underscore bold**.\n\n***Bold italic*** and ~~struck~~ and `inline code` and `` code with ` tick ``.\n\n<u>Underlined</u> and <mark>highlighted</mark> and **bold with** `code` **inside**.\n\nMixed: **bold *nested italic* bold** then text."
+  },
+  "bullet-lists": {
+    "saved": "- First\n- Second\n  - Nested one\n  - Nested two\n    - Deeper\n- Third\n\n\n- Star list\n- Star two\n\n\n- Plus list\n\n\n- Loose item one\n\n- Loose item two\n\n  With a second paragraph.",
+    "resaved": "- First\n\n- Second\n\n  - Nested one\n  - Nested two\n    - Deeper\n\n- Third\n\n- Star list\n\n- Star two\n\n- Plus list\n\n- Loose item one\n\n- Loose item two\n\n  With a second paragraph.",
+    "doc": {
+      "type": "doc",
+      "content": [
+        {
+          "type": "bulletList",
+          "attrs": {
+            "tight": true,
+            "dataTracked": null
+          },
+          "content": [
+            {
+              "type": "listItem",
+              "attrs": {
+                "dataTracked": null
+              },
+              "content": [
+                {
+                  "type": "paragraph",
+                  "attrs": {
+                    "textAlign": null,
+                    "dataTracked": null
+                  },
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "First"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "listItem",
+              "attrs": {
+                "dataTracked": null
+              },
+              "content": [
+                {
+                  "type": "paragraph",
+                  "attrs": {
+                    "textAlign": null,
+                    "dataTracked": null
+                  },
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Second"
+                    }
+                  ]
+                },
+                {
+                  "type": "bulletList",
+                  "attrs": {
+                    "tight": true,
+                    "dataTracked": null
+                  },
+                  "content": [
+                    {
+                      "type": "listItem",
+                      "attrs": {
+                        "dataTracked": null
+                      },
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "attrs": {
+                            "textAlign": null,
+                            "dataTracked": null
+                          },
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "Nested one"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "listItem",
+                      "attrs": {
+                        "dataTracked": null
+                      },
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "attrs": {
+                            "textAlign": null,
+                            "dataTracked": null
+                          },
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "Nested two"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "bulletList",
+                          "attrs": {
+                            "tight": true,
+                            "dataTracked": null
+                          },
+                          "content": [
+                            {
+                              "type": "listItem",
+                              "attrs": {
+                                "dataTracked": null
+                              },
+                              "content": [
+                                {
+                                  "type": "paragraph",
+                                  "attrs": {
+                                    "textAlign": null,
+                                    "dataTracked": null
+                                  },
+                                  "content": [
+                                    {
+                                      "type": "text",
+                                      "text": "Deeper"
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "listItem",
+              "attrs": {
+                "dataTracked": null
+              },
+              "content": [
+                {
+                  "type": "paragraph",
+                  "attrs": {
+                    "textAlign": null,
+                    "dataTracked": null
+                  },
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Third"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "bulletList",
+          "attrs": {
+            "tight": true,
+            "dataTracked": null
+          },
+          "content": [
+            {
+              "type": "listItem",
+              "attrs": {
+                "dataTracked": null
+              },
+              "content": [
+                {
+                  "type": "paragraph",
+                  "attrs": {
+                    "textAlign": null,
+                    "dataTracked": null
+                  },
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Star list"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "listItem",
+              "attrs": {
+                "dataTracked": null
+              },
+              "content": [
+                {
+                  "type": "paragraph",
+                  "attrs": {
+                    "textAlign": null,
+                    "dataTracked": null
+                  },
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Star two"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "bulletList",
+          "attrs": {
+            "tight": true,
+            "dataTracked": null
+          },
+          "content": [
+            {
+              "type": "listItem",
+              "attrs": {
+                "dataTracked": null
+              },
+              "content": [
+                {
+                  "type": "paragraph",
+                  "attrs": {
+                    "textAlign": null,
+                    "dataTracked": null
+                  },
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Plus list"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "bulletList",
+          "attrs": {
+            "tight": false,
+            "dataTracked": null
+          },
+          "content": [
+            {
+              "type": "listItem",
+              "attrs": {
+                "dataTracked": null
+              },
+              "content": [
+                {
+                  "type": "paragraph",
+                  "attrs": {
+                    "textAlign": null,
+                    "dataTracked": null
+                  },
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Loose item one"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "listItem",
+              "attrs": {
+                "dataTracked": null
+              },
+              "content": [
+                {
+                  "type": "paragraph",
+                  "attrs": {
+                    "textAlign": null,
+                    "dataTracked": null
+                  },
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Loose item two"
+                    }
+                  ]
+                },
+                {
+                  "type": "paragraph",
+                  "attrs": {
+                    "textAlign": null,
+                    "dataTracked": null
+                  },
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "With a second paragraph."
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "attrs": {
+            "textAlign": null,
+            "dataTracked": null
+          }
+        }
+      ]
+    },
+    "copied": "- First\n- Second\n  - Nested one\n  - Nested two\n    - Deeper\n- Third\n\n\n- Star list\n- Star two\n\n\n- Plus list\n\n\n- Loose item one\n\n- Loose item two\n\n  With a second paragraph."
+  },
+  "ordered-lists": {
+    "saved": "1. One\n\n2. Two\n\n   1. Two point one\n   2. Two point two\n\n3. Three\n\n4. Starts at three\n\n5. Four\n\n\n1) Paren style\n2) Second\n\n- Bullet\n  1. Ordered inside bullet\n  2. Again",
+    "doc": {
+      "type": "doc",
+      "content": [
+        {
+          "type": "orderedList",
+          "attrs": {
+            "tight": false,
+            "dataTracked": null,
+            "start": 1,
+            "type": null
+          },
+          "content": [
+            {
+              "type": "listItem",
+              "attrs": {
+                "dataTracked": null
+              },
+              "content": [
+                {
+                  "type": "paragraph",
+                  "attrs": {
+                    "textAlign": null,
+                    "dataTracked": null
+                  },
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "One"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "listItem",
+              "attrs": {
+                "dataTracked": null
+              },
+              "content": [
+                {
+                  "type": "paragraph",
+                  "attrs": {
+                    "textAlign": null,
+                    "dataTracked": null
+                  },
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Two"
+                    }
+                  ]
+                },
+                {
+                  "type": "orderedList",
+                  "attrs": {
+                    "tight": true,
+                    "dataTracked": null,
+                    "start": 1,
+                    "type": null
+                  },
+                  "content": [
+                    {
+                      "type": "listItem",
+                      "attrs": {
+                        "dataTracked": null
+                      },
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "attrs": {
+                            "textAlign": null,
+                            "dataTracked": null
+                          },
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "Two point one"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "listItem",
+                      "attrs": {
+                        "dataTracked": null
+                      },
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "attrs": {
+                            "textAlign": null,
+                            "dataTracked": null
+                          },
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "Two point two"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "listItem",
+              "attrs": {
+                "dataTracked": null
+              },
+              "content": [
+                {
+                  "type": "paragraph",
+                  "attrs": {
+                    "textAlign": null,
+                    "dataTracked": null
+                  },
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Three"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "listItem",
+              "attrs": {
+                "dataTracked": null
+              },
+              "content": [
+                {
+                  "type": "paragraph",
+                  "attrs": {
+                    "textAlign": null,
+                    "dataTracked": null
+                  },
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Starts at three"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "listItem",
+              "attrs": {
+                "dataTracked": null
+              },
+              "content": [
+                {
+                  "type": "paragraph",
+                  "attrs": {
+                    "textAlign": null,
+                    "dataTracked": null
+                  },
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Four"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "orderedList",
+          "attrs": {
+            "tight": true,
+            "dataTracked": null,
+            "start": 1,
+            "type": null
+          },
+          "content": [
+            {
+              "type": "listItem",
+              "attrs": {
+                "dataTracked": null
+              },
+              "content": [
+                {
+                  "type": "paragraph",
+                  "attrs": {
+                    "textAlign": null,
+                    "dataTracked": null
+                  },
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Paren style"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "listItem",
+              "attrs": {
+                "dataTracked": null
+              },
+              "content": [
+                {
+                  "type": "paragraph",
+                  "attrs": {
+                    "textAlign": null,
+                    "dataTracked": null
+                  },
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Second"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "bulletList",
+          "attrs": {
+            "tight": true,
+            "dataTracked": null
+          },
+          "content": [
+            {
+              "type": "listItem",
+              "attrs": {
+                "dataTracked": null
+              },
+              "content": [
+                {
+                  "type": "paragraph",
+                  "attrs": {
+                    "textAlign": null,
+                    "dataTracked": null
+                  },
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Bullet"
+                    }
+                  ]
+                },
+                {
+                  "type": "orderedList",
+                  "attrs": {
+                    "tight": true,
+                    "dataTracked": null,
+                    "start": 1,
+                    "type": null
+                  },
+                  "content": [
+                    {
+                      "type": "listItem",
+                      "attrs": {
+                        "dataTracked": null
+                      },
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "attrs": {
+                            "textAlign": null,
+                            "dataTracked": null
+                          },
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "Ordered inside bullet"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "listItem",
+                      "attrs": {
+                        "dataTracked": null
+                      },
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "attrs": {
+                            "textAlign": null,
+                            "dataTracked": null
+                          },
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "Again"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "attrs": {
+            "textAlign": null,
+            "dataTracked": null
+          }
+        }
+      ]
+    },
+    "copied": "1. One\n\n2. Two\n\n   1. Two point one\n   2. Two point two\n\n3. Three\n\n4. Starts at three\n\n5. Four\n\n\n1) Paren style\n2) Second\n\n- Bullet\n  1. Ordered inside bullet\n  2. Again"
+  },
+  "task-lists": {
+    "saved": "- [ ] Open task\n\n- [x] Done task\n\n  - [ ] Nested open\n\n  - [x] Nested done\n\n- [ ] Task with **bold** and [a link](https://example.com)",
+    "doc": {
+      "type": "doc",
+      "content": [
+        {
+          "type": "taskList",
+          "content": [
+            {
+              "type": "taskItem",
+              "attrs": {
+                "checked": false
+              },
+              "content": [
+                {
+                  "type": "paragraph",
+                  "attrs": {
+                    "textAlign": null,
+                    "dataTracked": null
+                  },
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Open task"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "taskItem",
+              "attrs": {
+                "checked": true
+              },
+              "content": [
+                {
+                  "type": "paragraph",
+                  "attrs": {
+                    "textAlign": null,
+                    "dataTracked": null
+                  },
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Done task"
+                    }
+                  ]
+                },
+                {
+                  "type": "taskList",
+                  "content": [
+                    {
+                      "type": "taskItem",
+                      "attrs": {
+                        "checked": false
+                      },
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "attrs": {
+                            "textAlign": null,
+                            "dataTracked": null
+                          },
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "Nested open"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "taskItem",
+                      "attrs": {
+                        "checked": true
+                      },
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "attrs": {
+                            "textAlign": null,
+                            "dataTracked": null
+                          },
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "Nested done"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "taskItem",
+              "attrs": {
+                "checked": false
+              },
+              "content": [
+                {
+                  "type": "paragraph",
+                  "attrs": {
+                    "textAlign": null,
+                    "dataTracked": null
+                  },
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Task with "
+                    },
+                    {
+                      "type": "text",
+                      "marks": [
+                        {
+                          "type": "bold"
+                        }
+                      ],
+                      "text": "bold"
+                    },
+                    {
+                      "type": "text",
+                      "text": " and "
+                    },
+                    {
+                      "type": "text",
+                      "marks": [
+                        {
+                          "type": "link",
+                          "attrs": {
+                            "href": "https://example.com",
+                            "target": "_blank",
+                            "rel": "noopener noreferrer nofollow",
+                            "class": null,
+                            "title": null
+                          }
+                        }
+                      ],
+                      "text": "a link"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "attrs": {
+            "textAlign": null,
+            "dataTracked": null
+          }
+        }
+      ]
+    },
+    "copied": "- [ ] Open task\n\n- [x] Done task\n\n  - [ ] Nested open\n\n  - [x] Nested done\n\n- [ ] Task with **bold** and [a link](https://example.com)"
+  },
+  "tables": {
+    "saved": "| Name | Role | Notes |\n| --- | --- | --- |\n| Ada | Lead | **bold** cell |\n| Bob | Dev | pipe | inside |\n| Cy |  | `code` |\n\nText after the table.\n\n| One column |\n| --- |\n| only |\n",
+    "resaved": "| Name | Role | Notes |\n| --- | --- | --- |\n| Ada | Lead | **bold** cell |\n| Bob | Dev | pipe |\n| Cy |  | `code` |\n\nText after the table.\n\n| One column |\n| --- |\n| only |\n",
+    "doc": {
+      "type": "doc",
+      "content": [
+        {
+          "type": "table",
+          "content": [
+            {
+              "type": "tableRow",
+              "content": [
+                {
+                  "type": "tableHeader",
+                  "attrs": {
+                    "colspan": 1,
+                    "rowspan": 1,
+                    "colwidth": null,
+                    "align": null
+                  },
+                  "content": [
+                    {
+                      "type": "paragraph",
+                      "attrs": {
+                        "textAlign": null,
+                        "dataTracked": null
+                      },
+                      "content": [
+                        {
+                          "type": "text",
+                          "text": "Name"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "tableHeader",
+                  "attrs": {
+                    "colspan": 1,
+                    "rowspan": 1,
+                    "colwidth": null,
+                    "align": "center"
+                  },
+                  "content": [
+                    {
+                      "type": "paragraph",
+                      "attrs": {
+                        "textAlign": null,
+                        "dataTracked": null
+                      },
+                      "content": [
+                        {
+                          "type": "text",
+                          "text": "Role"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "tableHeader",
+                  "attrs": {
+                    "colspan": 1,
+                    "rowspan": 1,
+                    "colwidth": null,
+                    "align": "right"
+                  },
+                  "content": [
+                    {
+                      "type": "paragraph",
+                      "attrs": {
+                        "textAlign": null,
+                        "dataTracked": null
+                      },
+                      "content": [
+                        {
+                          "type": "text",
+                          "text": "Notes"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "tableRow",
+              "content": [
+                {
+                  "type": "tableCell",
+                  "attrs": {
+                    "colspan": 1,
+                    "rowspan": 1,
+                    "colwidth": null,
+                    "align": null
+                  },
+                  "content": [
+                    {
+                      "type": "paragraph",
+                      "attrs": {
+                        "textAlign": null,
+                        "dataTracked": null
+                      },
+                      "content": [
+                        {
+                          "type": "text",
+                          "text": "Ada"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "tableCell",
+                  "attrs": {
+                    "colspan": 1,
+                    "rowspan": 1,
+                    "colwidth": null,
+                    "align": "center"
+                  },
+                  "content": [
+                    {
+                      "type": "paragraph",
+                      "attrs": {
+                        "textAlign": null,
+                        "dataTracked": null
+                      },
+                      "content": [
+                        {
+                          "type": "text",
+                          "text": "Lead"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "tableCell",
+                  "attrs": {
+                    "colspan": 1,
+                    "rowspan": 1,
+                    "colwidth": null,
+                    "align": "right"
+                  },
+                  "content": [
+                    {
+                      "type": "paragraph",
+                      "attrs": {
+                        "textAlign": null,
+                        "dataTracked": null
+                      },
+                      "content": [
+                        {
+                          "type": "text",
+                          "marks": [
+                            {
+                              "type": "bold"
+                            }
+                          ],
+                          "text": "bold"
+                        },
+                        {
+                          "type": "text",
+                          "text": " cell"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "tableRow",
+              "content": [
+                {
+                  "type": "tableCell",
+                  "attrs": {
+                    "colspan": 1,
+                    "rowspan": 1,
+                    "colwidth": null,
+                    "align": null
+                  },
+                  "content": [
+                    {
+                      "type": "paragraph",
+                      "attrs": {
+                        "textAlign": null,
+                        "dataTracked": null
+                      },
+                      "content": [
+                        {
+                          "type": "text",
+                          "text": "Bob"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "tableCell",
+                  "attrs": {
+                    "colspan": 1,
+                    "rowspan": 1,
+                    "colwidth": null,
+                    "align": "center"
+                  },
+                  "content": [
+                    {
+                      "type": "paragraph",
+                      "attrs": {
+                        "textAlign": null,
+                        "dataTracked": null
+                      },
+                      "content": [
+                        {
+                          "type": "text",
+                          "text": "Dev"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "tableCell",
+                  "attrs": {
+                    "colspan": 1,
+                    "rowspan": 1,
+                    "colwidth": null,
+                    "align": "right"
+                  },
+                  "content": [
+                    {
+                      "type": "paragraph",
+                      "attrs": {
+                        "textAlign": null,
+                        "dataTracked": null
+                      },
+                      "content": [
+                        {
+                          "type": "text",
+                          "text": "pipe | inside"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "tableRow",
+              "content": [
+                {
+                  "type": "tableCell",
+                  "attrs": {
+                    "colspan": 1,
+                    "rowspan": 1,
+                    "colwidth": null,
+                    "align": null
+                  },
+                  "content": [
+                    {
+                      "type": "paragraph",
+                      "attrs": {
+                        "textAlign": null,
+                        "dataTracked": null
+                      },
+                      "content": [
+                        {
+                          "type": "text",
+                          "text": "Cy"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "tableCell",
+                  "attrs": {
+                    "colspan": 1,
+                    "rowspan": 1,
+                    "colwidth": null,
+                    "align": "center"
+                  },
+                  "content": [
+                    {
+                      "type": "paragraph",
+                      "attrs": {
+                        "textAlign": null,
+                        "dataTracked": null
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "tableCell",
+                  "attrs": {
+                    "colspan": 1,
+                    "rowspan": 1,
+                    "colwidth": null,
+                    "align": "right"
+                  },
+                  "content": [
+                    {
+                      "type": "paragraph",
+                      "attrs": {
+                        "textAlign": null,
+                        "dataTracked": null
+                      },
+                      "content": [
+                        {
+                          "type": "text",
+                          "marks": [
+                            {
+                              "type": "code"
+                            }
+                          ],
+                          "text": "code"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "attrs": {
+            "textAlign": null,
+            "dataTracked": null
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "Text after the table."
+            }
+          ]
+        },
+        {
+          "type": "table",
+          "content": [
+            {
+              "type": "tableRow",
+              "content": [
+                {
+                  "type": "tableHeader",
+                  "attrs": {
+                    "colspan": 1,
+                    "rowspan": 1,
+                    "colwidth": null,
+                    "align": null
+                  },
+                  "content": [
+                    {
+                      "type": "paragraph",
+                      "attrs": {
+                        "textAlign": null,
+                        "dataTracked": null
+                      },
+                      "content": [
+                        {
+                          "type": "text",
+                          "text": "One column"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "tableRow",
+              "content": [
+                {
+                  "type": "tableCell",
+                  "attrs": {
+                    "colspan": 1,
+                    "rowspan": 1,
+                    "colwidth": null,
+                    "align": null
+                  },
+                  "content": [
+                    {
+                      "type": "paragraph",
+                      "attrs": {
+                        "textAlign": null,
+                        "dataTracked": null
+                      },
+                      "content": [
+                        {
+                          "type": "text",
+                          "text": "only"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "attrs": {
+            "textAlign": null,
+            "dataTracked": null
+          }
+        }
+      ]
+    },
+    "copied": "| Name | Role | Notes |\n| --- | --- | --- |\n| Ada | Lead | **bold** cell |\n| Bob | Dev | pipe | inside |\n| Cy |  | `code` |\n\nText after the table.\n\n| One column |\n| --- |\n| only |\n"
+  },
+  "table-html": {
+    "saved": "| Head | Two |\n| --- | --- |\n| Line one<br>line two | list in cell\n\n |\n\nAfter.",
+    "resaved": "| Head | Two |\n| --- | --- |\n| Line one<br>line two | list in cell |\n\n|\n\nAfter.",
+    "doc": {
+      "type": "doc",
+      "content": [
+        {
+          "type": "table",
+          "content": [
+            {
+              "type": "tableRow",
+              "content": [
+                {
+                  "type": "tableHeader",
+                  "attrs": {
+                    "colspan": 1,
+                    "rowspan": 1,
+                    "colwidth": null,
+                    "align": null
+                  },
+                  "content": [
+                    {
+                      "type": "paragraph",
+                      "attrs": {
+                        "textAlign": null,
+                        "dataTracked": null
+                      },
+                      "content": [
+                        {
+                          "type": "text",
+                          "text": "Head"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "tableHeader",
+                  "attrs": {
+                    "colspan": 1,
+                    "rowspan": 1,
+                    "colwidth": null,
+                    "align": null
+                  },
+                  "content": [
+                    {
+                      "type": "paragraph",
+                      "attrs": {
+                        "textAlign": null,
+                        "dataTracked": null
+                      },
+                      "content": [
+                        {
+                          "type": "text",
+                          "text": "Two"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "tableRow",
+              "content": [
+                {
+                  "type": "tableCell",
+                  "attrs": {
+                    "colspan": 1,
+                    "rowspan": 1,
+                    "colwidth": null,
+                    "align": null
+                  },
+                  "content": [
+                    {
+                      "type": "paragraph",
+                      "attrs": {
+                        "textAlign": null,
+                        "dataTracked": null
+                      },
+                      "content": [
+                        {
+                          "type": "text",
+                          "text": "Line one"
+                        },
+                        {
+                          "type": "hardBreak"
+                        },
+                        {
+                          "type": "text",
+                          "text": "line two"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "tableCell",
+                  "attrs": {
+                    "colspan": 1,
+                    "rowspan": 1,
+                    "colwidth": null,
+                    "align": null
+                  },
+                  "content": [
+                    {
+                      "type": "bulletList",
+                      "attrs": {
+                        "tight": false,
+                        "dataTracked": null
+                      },
+                      "content": [
+                        {
+                          "type": "listItem",
+                          "attrs": {
+                            "dataTracked": null
+                          },
+                          "content": [
+                            {
+                              "type": "paragraph",
+                              "attrs": {
+                                "textAlign": null,
+                                "dataTracked": null
+                              },
+                              "content": [
+                                {
+                                  "type": "text",
+                                  "text": "list in cell"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "attrs": {
+            "textAlign": null,
+            "dataTracked": null
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "After."
+            }
+          ]
+        }
+      ]
+    },
+    "copied": "| Head | Two |\n| --- | --- |\n| Line one<br>line two | list in cell\n\n |\n\nAfter."
+  },
+  "links": {
+    "saved": "A bare URL https://example.com/path?q=1 in text.\n\nAn autolink <https://example.org> and a mail <mailto:ada@example.com>.\n\nA [titled link](https://example.com \"The title\") and a [plain link](https://example.com/a).\n\nA link with parens [wiki](https://en.wikipedia.org/wiki/Foo_\\(bar\\)) and [**bold link**](https://b.example).\n\nRelative [doc link](../other/file.md) and [anchor](#section).\n\nwww.example.net without scheme.",
+    "doc": {
+      "type": "doc",
+      "content": [
+        {
+          "type": "paragraph",
+          "attrs": {
+            "textAlign": null,
+            "dataTracked": null
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "A bare URL https://example.com/path?q=1 in text."
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "attrs": {
+            "textAlign": null,
+            "dataTracked": null
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "An autolink "
+            },
+            {
+              "type": "text",
+              "marks": [
+                {
+                  "type": "link",
+                  "attrs": {
+                    "href": "https://example.org",
+                    "target": "_blank",
+                    "rel": "noopener noreferrer nofollow",
+                    "class": null,
+                    "title": null
+                  }
+                }
+              ],
+              "text": "https://example.org"
+            },
+            {
+              "type": "text",
+              "text": " and a mail "
+            },
+            {
+              "type": "text",
+              "marks": [
+                {
+                  "type": "link",
+                  "attrs": {
+                    "href": "mailto:ada@example.com",
+                    "target": "_blank",
+                    "rel": "noopener noreferrer nofollow",
+                    "class": null,
+                    "title": null
+                  }
+                }
+              ],
+              "text": "mailto:ada@example.com"
+            },
+            {
+              "type": "text",
+              "text": "."
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "attrs": {
+            "textAlign": null,
+            "dataTracked": null
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "A "
+            },
+            {
+              "type": "text",
+              "marks": [
+                {
+                  "type": "link",
+                  "attrs": {
+                    "href": "https://example.com",
+                    "target": "_blank",
+                    "rel": "noopener noreferrer nofollow",
+                    "class": null,
+                    "title": "The title"
+                  }
+                }
+              ],
+              "text": "titled link"
+            },
+            {
+              "type": "text",
+              "text": " and a "
+            },
+            {
+              "type": "text",
+              "marks": [
+                {
+                  "type": "link",
+                  "attrs": {
+                    "href": "https://example.com/a",
+                    "target": "_blank",
+                    "rel": "noopener noreferrer nofollow",
+                    "class": null,
+                    "title": null
+                  }
+                }
+              ],
+              "text": "plain link"
+            },
+            {
+              "type": "text",
+              "text": "."
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "attrs": {
+            "textAlign": null,
+            "dataTracked": null
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "A link with parens "
+            },
+            {
+              "type": "text",
+              "marks": [
+                {
+                  "type": "link",
+                  "attrs": {
+                    "href": "https://en.wikipedia.org/wiki/Foo_(bar)",
+                    "target": "_blank",
+                    "rel": "noopener noreferrer nofollow",
+                    "class": null,
+                    "title": null
+                  }
+                }
+              ],
+              "text": "wiki"
+            },
+            {
+              "type": "text",
+              "text": " and "
+            },
+            {
+              "type": "text",
+              "marks": [
+                {
+                  "type": "link",
+                  "attrs": {
+                    "href": "https://b.example",
+                    "target": "_blank",
+                    "rel": "noopener noreferrer nofollow",
+                    "class": null,
+                    "title": null
+                  }
+                },
+                {
+                  "type": "bold"
+                }
+              ],
+              "text": "bold link"
+            },
+            {
+              "type": "text",
+              "text": "."
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "attrs": {
+            "textAlign": null,
+            "dataTracked": null
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "Relative "
+            },
+            {
+              "type": "text",
+              "marks": [
+                {
+                  "type": "link",
+                  "attrs": {
+                    "href": "../other/file.md",
+                    "target": "_blank",
+                    "rel": "noopener noreferrer nofollow",
+                    "class": null,
+                    "title": null
+                  }
+                }
+              ],
+              "text": "doc link"
+            },
+            {
+              "type": "text",
+              "text": " and "
+            },
+            {
+              "type": "text",
+              "marks": [
+                {
+                  "type": "link",
+                  "attrs": {
+                    "href": "#section",
+                    "target": "_blank",
+                    "rel": "noopener noreferrer nofollow",
+                    "class": null,
+                    "title": null
+                  }
+                }
+              ],
+              "text": "anchor"
+            },
+            {
+              "type": "text",
+              "text": "."
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "attrs": {
+            "textAlign": null,
+            "dataTracked": null
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "www.example.net without scheme."
+            }
+          ]
+        }
+      ]
+    },
+    "copied": "A bare URL https://example.com/path?q=1 in text.\n\nAn autolink <https://example.org> and a mail <mailto:ada@example.com>.\n\nA [titled link](https://example.com \"The title\") and a [plain link](https://example.com/a).\n\nA link with parens [wiki](https://en.wikipedia.org/wiki/Foo_\\(bar\\)) and [**bold link**](https://b.example).\n\nRelative [doc link](../other/file.md) and [anchor](#section).\n\nwww.example.net without scheme."
+  },
+  "images": {
+    "saved": "![A cat](https://example.com/cat.png)\n\n![Titled](https://example.com/t.png \"Caption here\")\n\n![Sized](#width=100&align=center)\n\n[![Linked image]()](https://example.com)\n\nText with an inline\n\n![icon]()\n\nimage.",
+    "doc": {
+      "type": "doc",
+      "content": [
+        {
+          "type": "image",
+          "attrs": {
+            "src": "https://example.com/cat.png",
+            "alt": "A cat",
+            "title": null,
+            "width": null,
+            "align": null,
+            "href": null
+          }
+        },
+        {
+          "type": "image",
+          "attrs": {
+            "src": "https://example.com/t.png",
+            "alt": "Titled",
+            "title": "Caption here",
+            "width": null,
+            "align": null,
+            "href": null
+          }
+        },
+        {
+          "type": "image",
+          "attrs": {
+            "src": null,
+            "alt": "Sized",
+            "title": null,
+            "width": 100,
+            "align": "center",
+            "href": null
+          }
+        },
+        {
+          "type": "paragraph",
+          "attrs": {
+            "textAlign": null,
+            "dataTracked": null
+          }
+        },
+        {
+          "type": "image",
+          "attrs": {
+            "src": null,
+            "alt": "Linked image",
+            "title": null,
+            "width": null,
+            "align": null,
+            "href": "https://example.com"
+          }
+        },
+        {
+          "type": "paragraph",
+          "attrs": {
+            "textAlign": null,
+            "dataTracked": null
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "Text with an inline"
+            }
+          ]
+        },
+        {
+          "type": "image",
+          "attrs": {
+            "src": null,
+            "alt": "icon",
+            "title": null,
+            "width": null,
+            "align": null,
+            "href": null
+          }
+        },
+        {
+          "type": "paragraph",
+          "attrs": {
+            "textAlign": null,
+            "dataTracked": null
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "image."
+            }
+          ]
+        }
+      ]
+    },
+    "copied": "![A cat](https://example.com/cat.png)\n\n![Titled](https://example.com/t.png \"Caption here\")\n\n![Sized](#width=100&align=center)\n\n[![Linked image]()](https://example.com)\n\nText with an inline\n\n![icon]()\n\nimage."
+  },
+  "code": {
+    "saved": "```ts\nconst x: number = 1;\nif (x < 2 && y > 3) { return `tpl`; }\n```\n\n```\nno language\n  indented line\n\nblank line above\n```\n\n```md\n```inner fence```\n```\n\n```\nindented code block\nsecond line\n```\n\n```\ntilde fence\n```",
+    "doc": {
+      "type": "doc",
+      "content": [
+        {
+          "type": "codeBlock",
+          "attrs": {
+            "dataTracked": null,
+            "language": "ts"
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "const x: number = 1;\nif (x < 2 && y > 3) { return `tpl`; }"
+            }
+          ]
+        },
+        {
+          "type": "codeBlock",
+          "attrs": {
+            "dataTracked": null,
+            "language": null
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "no language\n  indented line\n\nblank line above"
+            }
+          ]
+        },
+        {
+          "type": "codeBlock",
+          "attrs": {
+            "dataTracked": null,
+            "language": "md"
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "```inner fence```"
+            }
+          ]
+        },
+        {
+          "type": "codeBlock",
+          "attrs": {
+            "dataTracked": null,
+            "language": null
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "indented code block\nsecond line"
+            }
+          ]
+        },
+        {
+          "type": "codeBlock",
+          "attrs": {
+            "dataTracked": null,
+            "language": null
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "tilde fence"
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "attrs": {
+            "textAlign": null,
+            "dataTracked": null
+          }
+        }
+      ]
+    },
+    "copied": "```ts\nconst x: number = 1;\nif (x < 2 && y > 3) { return `tpl`; }\n```\n\n```\nno language\n  indented line\n\nblank line above\n```\n\n```md\n```inner fence```\n```\n\n```\nindented code block\nsecond line\n```\n\n```\ntilde fence\n```"
+  },
+  "blockquotes": {
+    "saved": "> A quote on two lines\n\n> Quote with a list\n>\n> - item\n> - item two\n>\n> > Nested quote\n\n---\n\n---\n\nAfter the rules.",
+    "doc": {
+      "type": "doc",
+      "content": [
+        {
+          "type": "blockquote",
+          "attrs": {
+            "dataTracked": null
+          },
+          "content": [
+            {
+              "type": "paragraph",
+              "attrs": {
+                "textAlign": null,
+                "dataTracked": null
+              },
+              "content": [
+                {
+                  "type": "text",
+                  "text": "A quote on two lines"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "blockquote",
+          "attrs": {
+            "dataTracked": null
+          },
+          "content": [
+            {
+              "type": "paragraph",
+              "attrs": {
+                "textAlign": null,
+                "dataTracked": null
+              },
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Quote with a list"
+                }
+              ]
+            },
+            {
+              "type": "bulletList",
+              "attrs": {
+                "tight": true,
+                "dataTracked": null
+              },
+              "content": [
+                {
+                  "type": "listItem",
+                  "attrs": {
+                    "dataTracked": null
+                  },
+                  "content": [
+                    {
+                      "type": "paragraph",
+                      "attrs": {
+                        "textAlign": null,
+                        "dataTracked": null
+                      },
+                      "content": [
+                        {
+                          "type": "text",
+                          "text": "item"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "listItem",
+                  "attrs": {
+                    "dataTracked": null
+                  },
+                  "content": [
+                    {
+                      "type": "paragraph",
+                      "attrs": {
+                        "textAlign": null,
+                        "dataTracked": null
+                      },
+                      "content": [
+                        {
+                          "type": "text",
+                          "text": "item two"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "blockquote",
+              "attrs": {
+                "dataTracked": null
+              },
+              "content": [
+                {
+                  "type": "paragraph",
+                  "attrs": {
+                    "textAlign": null,
+                    "dataTracked": null
+                  },
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Nested quote"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "horizontalRule"
+        },
+        {
+          "type": "horizontalRule"
+        },
+        {
+          "type": "paragraph",
+          "attrs": {
+            "textAlign": null,
+            "dataTracked": null
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "After the rules."
+            }
+          ]
+        }
+      ]
+    },
+    "copied": "> A quote on two lines\n\n> Quote with a list\n>\n> - item\n> - item two\n>\n> > Nested quote\n\n---\n\n---\n\nAfter the rules."
+  },
+  "hard-breaks": {
+    "saved": "Line one\\\nline two\n\nTwo spaces\\\nbreak\n\nEnds with a break<br>\n\nDouble\\\n\\\nbreak\n\n**Bold**\\\nafter bold\n\n- item\\\n  continued",
+    "doc": {
+      "type": "doc",
+      "content": [
+        {
+          "type": "paragraph",
+          "attrs": {
+            "textAlign": null,
+            "dataTracked": null
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "Line one"
+            },
+            {
+              "type": "hardBreak"
+            },
+            {
+              "type": "text",
+              "text": "line two"
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "attrs": {
+            "textAlign": null,
+            "dataTracked": null
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "Two spaces"
+            },
+            {
+              "type": "hardBreak"
+            },
+            {
+              "type": "text",
+              "text": "break"
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "attrs": {
+            "textAlign": null,
+            "dataTracked": null
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "Ends with a break"
+            },
+            {
+              "type": "hardBreak"
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "attrs": {
+            "textAlign": null,
+            "dataTracked": null
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "Double"
+            },
+            {
+              "type": "hardBreak"
+            },
+            {
+              "type": "hardBreak"
+            },
+            {
+              "type": "text",
+              "text": "break"
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "attrs": {
+            "textAlign": null,
+            "dataTracked": null
+          },
+          "content": [
+            {
+              "type": "text",
+              "marks": [
+                {
+                  "type": "bold"
+                }
+              ],
+              "text": "Bold"
+            },
+            {
+              "type": "hardBreak"
+            },
+            {
+              "type": "text",
+              "text": "after bold"
+            }
+          ]
+        },
+        {
+          "type": "bulletList",
+          "attrs": {
+            "tight": true,
+            "dataTracked": null
+          },
+          "content": [
+            {
+              "type": "listItem",
+              "attrs": {
+                "dataTracked": null
+              },
+              "content": [
+                {
+                  "type": "paragraph",
+                  "attrs": {
+                    "textAlign": null,
+                    "dataTracked": null
+                  },
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "item"
+                    },
+                    {
+                      "type": "hardBreak"
+                    },
+                    {
+                      "type": "text",
+                      "text": "continued"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "attrs": {
+            "textAlign": null,
+            "dataTracked": null
+          }
+        }
+      ]
+    },
+    "copied": "Line one\\\nline two\n\nTwo spaces\\\nbreak\n\nEnds with a break<br>\n\nDouble\\\n\\\nbreak\n\n**Bold**\\\nafter bold\n\n- item\\\n  continued"
+  },
+  "escaping": {
+    "saved": "Stars \\*not italic\\* and under_scores\\_ and \\[brackets\\] and # not a heading.\n\n\\# Escaped hash at the start\n\n1\\. Not a list\n\n\\- Not a bullet\n\n\\+ Not a plus\n\n&gt; Not a quote\n\nA backslash \\\\ and a literal \\` tick.\n\nAmpersand & and & entity, less 3 &lt; 4, greater 5 &gt; 4.\n\nsnake_case_word and 2*3*4 and a_b\n\nPrice: $5 \\~ approx, 100% and \\[not a link\\] text.\n\nExclamation! before [link](https://e.com) and !\\[x\\] not image.\n\nTrailing backslash at end\\\\\n\nPipes | in | text.\n\nUnicode: café, naïve, 漢字, emoji 🎉 and non-breaking space.",
+    "doc": {
+      "type": "doc",
+      "content": [
+        {
+          "type": "paragraph",
+          "attrs": {
+            "textAlign": null,
+            "dataTracked": null
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "Stars *not italic* and under_scores_ and [brackets] and # not a heading."
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "attrs": {
+            "textAlign": null,
+            "dataTracked": null
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "# Escaped hash at the start"
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "attrs": {
+            "textAlign": null,
+            "dataTracked": null
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "1. Not a list"
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "attrs": {
+            "textAlign": null,
+            "dataTracked": null
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "- Not a bullet"
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "attrs": {
+            "textAlign": null,
+            "dataTracked": null
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "+ Not a plus"
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "attrs": {
+            "textAlign": null,
+            "dataTracked": null
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "> Not a quote"
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "attrs": {
+            "textAlign": null,
+            "dataTracked": null
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "A backslash \\ and a literal ` tick."
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "attrs": {
+            "textAlign": null,
+            "dataTracked": null
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "Ampersand & and & entity, less 3 < 4, greater 5 > 4."
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "attrs": {
+            "textAlign": null,
+            "dataTracked": null
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "snake_case_word and 2"
+            },
+            {
+              "type": "text",
+              "marks": [
+                {
+                  "type": "italic"
+                }
+              ],
+              "text": "3"
+            },
+            {
+              "type": "text",
+              "text": "4 and a_b"
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "attrs": {
+            "textAlign": null,
+            "dataTracked": null
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "Price: $5 ~ approx, 100% and [not a link] text."
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "attrs": {
+            "textAlign": null,
+            "dataTracked": null
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "Exclamation! before "
+            },
+            {
+              "type": "text",
+              "marks": [
+                {
+                  "type": "link",
+                  "attrs": {
+                    "href": "https://e.com",
+                    "target": "_blank",
+                    "rel": "noopener noreferrer nofollow",
+                    "class": null,
+                    "title": null
+                  }
+                }
+              ],
+              "text": "link"
+            },
+            {
+              "type": "text",
+              "text": " and ![x] not image."
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "attrs": {
+            "textAlign": null,
+            "dataTracked": null
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "Trailing backslash at end\\"
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "attrs": {
+            "textAlign": null,
+            "dataTracked": null
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "Pipes | in | text."
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "attrs": {
+            "textAlign": null,
+            "dataTracked": null
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "Unicode: café, naïve, 漢字, emoji 🎉 and non-breaking space."
+            }
+          ]
+        }
+      ]
+    },
+    "copied": "Stars \\*not italic\\* and under_scores\\_ and \\[brackets\\] and # not a heading.\n\n\\# Escaped hash at the start\n\n1\\. Not a list\n\n\\- Not a bullet\n\n\\+ Not a plus\n\n&gt; Not a quote\n\nA backslash \\\\ and a literal \\` tick.\n\nAmpersand & and & entity, less 3 &lt; 4, greater 5 &gt; 4.\n\nsnake_case_word and 2*3*4 and a_b\n\nPrice: $5 \\~ approx, 100% and \\[not a link\\] text.\n\nExclamation! before [link](https://e.com) and !\\[x\\] not image.\n\nTrailing backslash at end\\\\\n\nPipes | in | text.\n\nUnicode: café, naïve, 漢字, emoji 🎉 and non-breaking space."
+  },
+  "html-inline-and-block": {
+    "saved": "Centered paragraph\n\n## Right heading\n\nInline span and **b tag** and *i tag* and ~~s tag~~.\n\nA div block\n\n![]()\n\nText with custom element.\n\nAfter comment.",
+    "doc": {
+      "type": "doc",
+      "content": [
+        {
+          "type": "paragraph",
+          "attrs": {
+            "textAlign": "center",
+            "dataTracked": null
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "Centered paragraph"
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "attrs": {
+            "textAlign": "right",
+            "dataTracked": null,
+            "level": 2
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "Right heading"
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "attrs": {
+            "textAlign": null,
+            "dataTracked": null
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "Inline span and "
+            },
+            {
+              "type": "text",
+              "marks": [
+                {
+                  "type": "bold"
+                }
+              ],
+              "text": "b tag"
+            },
+            {
+              "type": "text",
+              "text": " and "
+            },
+            {
+              "type": "text",
+              "marks": [
+                {
+                  "type": "italic"
+                }
+              ],
+              "text": "i tag"
+            },
+            {
+              "type": "text",
+              "text": " and "
+            },
+            {
+              "type": "text",
+              "marks": [
+                {
+                  "type": "strike"
+                }
+              ],
+              "text": "s tag"
+            },
+            {
+              "type": "text",
+              "text": "."
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "attrs": {
+            "textAlign": null,
+            "dataTracked": null
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "A div block"
+            }
+          ]
+        },
+        {
+          "type": "image",
+          "attrs": {
+            "src": null,
+            "alt": null,
+            "title": null,
+            "width": null,
+            "align": null,
+            "href": null
+          }
+        },
+        {
+          "type": "paragraph",
+          "attrs": {
+            "textAlign": null,
+            "dataTracked": null
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "Text with custom element."
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "attrs": {
+            "textAlign": null,
+            "dataTracked": null
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "After comment."
+            }
+          ]
+        }
+      ]
+    },
+    "copied": "Centered paragraph\n\n## Right heading\n\nInline span and **b tag** and *i tag* and ~~s tag~~.\n\nA div block\n\n![]()\n\nText with custom element.\n\nAfter comment."
+  },
+  "text-align": {
+    "saved": "Centered\n\nRight\n\nJustified\n\nLeft (default)\n\n# Centered title\n\n**Bold** centered with *marks*",
+    "doc": {
+      "type": "doc",
+      "content": [
+        {
+          "type": "paragraph",
+          "attrs": {
+            "textAlign": "center",
+            "dataTracked": null
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "Centered"
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "attrs": {
+            "textAlign": "right",
+            "dataTracked": null
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "Right"
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "attrs": {
+            "textAlign": "justify",
+            "dataTracked": null
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "Justified"
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "attrs": {
+            "textAlign": "left",
+            "dataTracked": null
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "Left (default)"
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "attrs": {
+            "textAlign": "center",
+            "dataTracked": null,
+            "level": 1
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "Centered title"
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "attrs": {
+            "textAlign": "center",
+            "dataTracked": null
+          },
+          "content": [
+            {
+              "type": "text",
+              "marks": [
+                {
+                  "type": "bold"
+                }
+              ],
+              "text": "Bold"
+            },
+            {
+              "type": "text",
+              "text": " centered with "
+            },
+            {
+              "type": "text",
+              "marks": [
+                {
+                  "type": "italic"
+                }
+              ],
+              "text": "marks"
+            }
+          ]
+        }
+      ]
+    },
+    "copied": "Centered\n\nRight\n\nJustified\n\nLeft (default)\n\n# Centered title\n\n**Bold** centered with *marks*"
+  },
+  "page-break": {
+    "saved": "Page one text.\n\n<!-- pagebreak -->\n\nPage two text.\n\n<!-- pagebreak -->\n\n# Page three heading",
+    "doc": {
+      "type": "doc",
+      "content": [
+        {
+          "type": "paragraph",
+          "attrs": {
+            "textAlign": null,
+            "dataTracked": null
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "Page one text."
+            }
+          ]
+        },
+        {
+          "type": "pageBreak"
+        },
+        {
+          "type": "paragraph",
+          "attrs": {
+            "textAlign": null,
+            "dataTracked": null
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "Page two text."
+            }
+          ]
+        },
+        {
+          "type": "pageBreak"
+        },
+        {
+          "type": "heading",
+          "attrs": {
+            "textAlign": null,
+            "dataTracked": null,
+            "level": 1
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "Page three heading"
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "attrs": {
+            "textAlign": null,
+            "dataTracked": null
+          }
+        }
+      ]
+    },
+    "copied": "Page one text.\n\n<!-- pagebreak -->\n\nPage two text.\n\n<!-- pagebreak -->\n\n# Page three heading"
+  },
+  "suggestions": {
+    "saved": "Text with <ins data-change-id=\"c1\">inserted words</ins> and <del data-change-id=\"c2\">deleted words</del>.\n\nA **<span data-format-change=\"true\" data-change-id=\"c3\" data-format-added=\"bold\" title=\"Added: bold\">format change</span>** here.\n\nLegacy <span data-suggestion-id=\"s1\" class=\"legacy-suggestion-mark\">old suggestion</span> mark.\n\nA <span data-comment-id=\"k1\" class=\"comment-mark\">commented range</span> in text.\n\nPlain ~~strike tag~~ and ins tag.",
+    "doc": {
+      "type": "doc",
+      "content": [
+        {
+          "type": "paragraph",
+          "attrs": {
+            "textAlign": null,
+            "dataTracked": null
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "Text with "
+            },
+            {
+              "type": "text",
+              "marks": [
+                {
+                  "type": "insertion",
+                  "attrs": {
+                    "changeId": "c1",
+                    "authorId": null,
+                    "timestamp": null
+                  }
+                }
+              ],
+              "text": "inserted words"
+            },
+            {
+              "type": "text",
+              "text": " and "
+            },
+            {
+              "type": "text",
+              "marks": [
+                {
+                  "type": "deletion",
+                  "attrs": {
+                    "changeId": "c2",
+                    "authorId": null,
+                    "timestamp": null
+                  }
+                }
+              ],
+              "text": "deleted words"
+            },
+            {
+              "type": "text",
+              "text": "."
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "attrs": {
+            "textAlign": null,
+            "dataTracked": null
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "A "
+            },
+            {
+              "type": "text",
+              "marks": [
+                {
+                  "type": "bold"
+                },
+                {
+                  "type": "formatChange",
+                  "attrs": {
+                    "changeId": "c3",
+                    "authorId": null,
+                    "timestamp": null,
+                    "formatAdded": "bold",
+                    "formatRemoved": null
+                  }
+                }
+              ],
+              "text": "format change"
+            },
+            {
+              "type": "text",
+              "text": " here."
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "attrs": {
+            "textAlign": null,
+            "dataTracked": null
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "Legacy "
+            },
+            {
+              "type": "text",
+              "marks": [
+                {
+                  "type": "legacySuggestion",
+                  "attrs": {
+                    "id": "s1"
+                  }
+                }
+              ],
+              "text": "old suggestion"
+            },
+            {
+              "type": "text",
+              "text": " mark."
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "attrs": {
+            "textAlign": null,
+            "dataTracked": null
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "A "
+            },
+            {
+              "type": "text",
+              "marks": [
+                {
+                  "type": "comment",
+                  "attrs": {
+                    "id": "k1"
+                  }
+                }
+              ],
+              "text": "commented range"
+            },
+            {
+              "type": "text",
+              "text": " in text."
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "attrs": {
+            "textAlign": null,
+            "dataTracked": null
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "Plain "
+            },
+            {
+              "type": "text",
+              "marks": [
+                {
+                  "type": "strike"
+                }
+              ],
+              "text": "strike tag"
+            },
+            {
+              "type": "text",
+              "text": " and ins tag."
+            }
+          ]
+        }
+      ]
+    },
+    "copied": "Text with <ins data-change-id=\"c1\">inserted words</ins> and <del data-change-id=\"c2\">deleted words</del>.\n\nA **<span data-format-change=\"true\" data-change-id=\"c3\" data-format-added=\"bold\" title=\"Added: bold\">format change</span>** here.\n\nLegacy <span data-suggestion-id=\"s1\" class=\"legacy-suggestion-mark\">old suggestion</span> mark.\n\nA <span data-comment-id=\"k1\" class=\"comment-mark\">commented range</span> in text.\n\nPlain ~~strike tag~~ and ins tag."
+  },
+  "empty-paragraphs": {
+    "saved": "First\n\nAfter blank lines\n\n \n\n<br>\n\nLast",
+    "doc": {
+      "type": "doc",
+      "content": [
+        {
+          "type": "paragraph",
+          "attrs": {
+            "textAlign": null,
+            "dataTracked": null
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "First"
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "attrs": {
+            "textAlign": null,
+            "dataTracked": null
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "After blank lines"
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "attrs": {
+            "textAlign": null,
+            "dataTracked": null
+          }
+        },
+        {
+          "type": "paragraph",
+          "attrs": {
+            "textAlign": null,
+            "dataTracked": null
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": " "
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "attrs": {
+            "textAlign": null,
+            "dataTracked": null
+          },
+          "content": [
+            {
+              "type": "hardBreak"
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "attrs": {
+            "textAlign": null,
+            "dataTracked": null
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "Last"
+            }
+          ]
+        }
+      ]
+    },
+    "copied": "First\n\nAfter blank lines\n\n \n\n<br>\n\nLast"
+  },
+  "empty-document": {
+    "saved": "",
+    "doc": {
+      "type": "doc",
+      "content": [
+        {
+          "type": "paragraph",
+          "attrs": {
+            "textAlign": null,
+            "dataTracked": null
+          }
+        }
+      ]
+    },
+    "copied": ""
+  },
+  "whitespace-only": {
+    "saved": "",
+    "doc": {
+      "type": "doc",
+      "content": [
+        {
+          "type": "paragraph",
+          "attrs": {
+            "textAlign": null,
+            "dataTracked": null
+          }
+        }
+      ]
+    },
+    "copied": ""
+  },
+  "mentions-and-chat": {
+    "saved": "Hi @Ada Lovelace, can you check https://example.com/issue/1?\n\nEmail ada@example.com and see <https://example.org/x>.\n\n> quoted reply\n\nThanks!",
+    "doc": {
+      "type": "doc",
+      "content": [
+        {
+          "type": "paragraph",
+          "attrs": {
+            "textAlign": null,
+            "dataTracked": null
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "Hi @Ada Lovelace, can you check https://example.com/issue/1?"
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "attrs": {
+            "textAlign": null,
+            "dataTracked": null
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "Email ada@example.com and see "
+            },
+            {
+              "type": "text",
+              "marks": [
+                {
+                  "type": "link",
+                  "attrs": {
+                    "href": "https://example.org/x",
+                    "target": "_blank",
+                    "rel": "noopener noreferrer nofollow",
+                    "class": null,
+                    "title": null
+                  }
+                }
+              ],
+              "text": "https://example.org/x"
+            },
+            {
+              "type": "text",
+              "text": "."
+            }
+          ]
+        },
+        {
+          "type": "blockquote",
+          "attrs": {
+            "dataTracked": null
+          },
+          "content": [
+            {
+              "type": "paragraph",
+              "attrs": {
+                "textAlign": null,
+                "dataTracked": null
+              },
+              "content": [
+                {
+                  "type": "text",
+                  "text": "quoted reply"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "attrs": {
+            "textAlign": null,
+            "dataTracked": null
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "Thanks!"
+            }
+          ]
+        }
+      ]
+    },
+    "copied": "Hi @Ada Lovelace, can you check https://example.com/issue/1?\n\nEmail ada@example.com and see <https://example.org/x>.\n\n> quoted reply\n\nThanks!"
+  },
+  "meeting-notes": {
+    "saved": "# Weekly sync — 2026-12-10\n\n**Attendees:** Ada, Bob, Cy\n\n## Agenda\n\n1. Release status\n2. Customer feedback\n   - Import from *Pages* works\n   - Tables lose `<br>` in cells?\n3. Next steps\n\n## Decisions\n\n- [x] Ship beta on Friday\n\n- [ ] Write the migration note — see [spec](https://example.com/spec \"Spec\")\n\n| Owner | Item | Due |\n| --- | --- | --- |\n| Ada | Docs | Mon |\n| Bob | QA | Tue |\n\n> Remember: 2 \\* 3 = 6 and file_name_here.md stays as is.\n\n```bash\npnpm install && pnpm test\n```\n\n<mark>Highlighted</mark> closing line",
+    "doc": {
+      "type": "doc",
+      "content": [
+        {
+          "type": "heading",
+          "attrs": {
+            "textAlign": null,
+            "dataTracked": null,
+            "level": 1
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "Weekly sync — 2026-12-10"
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "attrs": {
+            "textAlign": null,
+            "dataTracked": null
+          },
+          "content": [
+            {
+              "type": "text",
+              "marks": [
+                {
+                  "type": "bold"
+                }
+              ],
+              "text": "Attendees:"
+            },
+            {
+              "type": "text",
+              "text": " Ada, Bob, Cy"
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "attrs": {
+            "textAlign": null,
+            "dataTracked": null,
+            "level": 2
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "Agenda"
+            }
+          ]
+        },
+        {
+          "type": "orderedList",
+          "attrs": {
+            "tight": true,
+            "dataTracked": null,
+            "start": 1,
+            "type": null
+          },
+          "content": [
+            {
+              "type": "listItem",
+              "attrs": {
+                "dataTracked": null
+              },
+              "content": [
+                {
+                  "type": "paragraph",
+                  "attrs": {
+                    "textAlign": null,
+                    "dataTracked": null
+                  },
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Release status"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "listItem",
+              "attrs": {
+                "dataTracked": null
+              },
+              "content": [
+                {
+                  "type": "paragraph",
+                  "attrs": {
+                    "textAlign": null,
+                    "dataTracked": null
+                  },
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Customer feedback"
+                    }
+                  ]
+                },
+                {
+                  "type": "bulletList",
+                  "attrs": {
+                    "tight": true,
+                    "dataTracked": null
+                  },
+                  "content": [
+                    {
+                      "type": "listItem",
+                      "attrs": {
+                        "dataTracked": null
+                      },
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "attrs": {
+                            "textAlign": null,
+                            "dataTracked": null
+                          },
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "Import from "
+                            },
+                            {
+                              "type": "text",
+                              "marks": [
+                                {
+                                  "type": "italic"
+                                }
+                              ],
+                              "text": "Pages"
+                            },
+                            {
+                              "type": "text",
+                              "text": " works"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "listItem",
+                      "attrs": {
+                        "dataTracked": null
+                      },
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "attrs": {
+                            "textAlign": null,
+                            "dataTracked": null
+                          },
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "Tables lose "
+                            },
+                            {
+                              "type": "text",
+                              "marks": [
+                                {
+                                  "type": "code"
+                                }
+                              ],
+                              "text": "<br>"
+                            },
+                            {
+                              "type": "text",
+                              "text": " in cells?"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "listItem",
+              "attrs": {
+                "dataTracked": null
+              },
+              "content": [
+                {
+                  "type": "paragraph",
+                  "attrs": {
+                    "textAlign": null,
+                    "dataTracked": null
+                  },
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Next steps"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "attrs": {
+            "textAlign": null,
+            "dataTracked": null,
+            "level": 2
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "Decisions"
+            }
+          ]
+        },
+        {
+          "type": "taskList",
+          "content": [
+            {
+              "type": "taskItem",
+              "attrs": {
+                "checked": true
+              },
+              "content": [
+                {
+                  "type": "paragraph",
+                  "attrs": {
+                    "textAlign": null,
+                    "dataTracked": null
+                  },
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Ship beta on Friday"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "taskItem",
+              "attrs": {
+                "checked": false
+              },
+              "content": [
+                {
+                  "type": "paragraph",
+                  "attrs": {
+                    "textAlign": null,
+                    "dataTracked": null
+                  },
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Write the migration note — see "
+                    },
+                    {
+                      "type": "text",
+                      "marks": [
+                        {
+                          "type": "link",
+                          "attrs": {
+                            "href": "https://example.com/spec",
+                            "target": "_blank",
+                            "rel": "noopener noreferrer nofollow",
+                            "class": null,
+                            "title": "Spec"
+                          }
+                        }
+                      ],
+                      "text": "spec"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "table",
+          "content": [
+            {
+              "type": "tableRow",
+              "content": [
+                {
+                  "type": "tableHeader",
+                  "attrs": {
+                    "colspan": 1,
+                    "rowspan": 1,
+                    "colwidth": null,
+                    "align": null
+                  },
+                  "content": [
+                    {
+                      "type": "paragraph",
+                      "attrs": {
+                        "textAlign": null,
+                        "dataTracked": null
+                      },
+                      "content": [
+                        {
+                          "type": "text",
+                          "text": "Owner"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "tableHeader",
+                  "attrs": {
+                    "colspan": 1,
+                    "rowspan": 1,
+                    "colwidth": null,
+                    "align": null
+                  },
+                  "content": [
+                    {
+                      "type": "paragraph",
+                      "attrs": {
+                        "textAlign": null,
+                        "dataTracked": null
+                      },
+                      "content": [
+                        {
+                          "type": "text",
+                          "text": "Item"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "tableHeader",
+                  "attrs": {
+                    "colspan": 1,
+                    "rowspan": 1,
+                    "colwidth": null,
+                    "align": null
+                  },
+                  "content": [
+                    {
+                      "type": "paragraph",
+                      "attrs": {
+                        "textAlign": null,
+                        "dataTracked": null
+                      },
+                      "content": [
+                        {
+                          "type": "text",
+                          "text": "Due"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "tableRow",
+              "content": [
+                {
+                  "type": "tableCell",
+                  "attrs": {
+                    "colspan": 1,
+                    "rowspan": 1,
+                    "colwidth": null,
+                    "align": null
+                  },
+                  "content": [
+                    {
+                      "type": "paragraph",
+                      "attrs": {
+                        "textAlign": null,
+                        "dataTracked": null
+                      },
+                      "content": [
+                        {
+                          "type": "text",
+                          "text": "Ada"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "tableCell",
+                  "attrs": {
+                    "colspan": 1,
+                    "rowspan": 1,
+                    "colwidth": null,
+                    "align": null
+                  },
+                  "content": [
+                    {
+                      "type": "paragraph",
+                      "attrs": {
+                        "textAlign": null,
+                        "dataTracked": null
+                      },
+                      "content": [
+                        {
+                          "type": "text",
+                          "text": "Docs"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "tableCell",
+                  "attrs": {
+                    "colspan": 1,
+                    "rowspan": 1,
+                    "colwidth": null,
+                    "align": null
+                  },
+                  "content": [
+                    {
+                      "type": "paragraph",
+                      "attrs": {
+                        "textAlign": null,
+                        "dataTracked": null
+                      },
+                      "content": [
+                        {
+                          "type": "text",
+                          "text": "Mon"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "tableRow",
+              "content": [
+                {
+                  "type": "tableCell",
+                  "attrs": {
+                    "colspan": 1,
+                    "rowspan": 1,
+                    "colwidth": null,
+                    "align": null
+                  },
+                  "content": [
+                    {
+                      "type": "paragraph",
+                      "attrs": {
+                        "textAlign": null,
+                        "dataTracked": null
+                      },
+                      "content": [
+                        {
+                          "type": "text",
+                          "text": "Bob"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "tableCell",
+                  "attrs": {
+                    "colspan": 1,
+                    "rowspan": 1,
+                    "colwidth": null,
+                    "align": null
+                  },
+                  "content": [
+                    {
+                      "type": "paragraph",
+                      "attrs": {
+                        "textAlign": null,
+                        "dataTracked": null
+                      },
+                      "content": [
+                        {
+                          "type": "text",
+                          "text": "QA"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "tableCell",
+                  "attrs": {
+                    "colspan": 1,
+                    "rowspan": 1,
+                    "colwidth": null,
+                    "align": null
+                  },
+                  "content": [
+                    {
+                      "type": "paragraph",
+                      "attrs": {
+                        "textAlign": null,
+                        "dataTracked": null
+                      },
+                      "content": [
+                        {
+                          "type": "text",
+                          "text": "Tue"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "blockquote",
+          "attrs": {
+            "dataTracked": null
+          },
+          "content": [
+            {
+              "type": "paragraph",
+              "attrs": {
+                "textAlign": null,
+                "dataTracked": null
+              },
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Remember: 2 * 3 = 6 and file_name_here.md stays as is."
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "codeBlock",
+          "attrs": {
+            "dataTracked": null,
+            "language": "bash"
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "pnpm install && pnpm test"
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "attrs": {
+            "textAlign": "center",
+            "dataTracked": null
+          },
+          "content": [
+            {
+              "type": "text",
+              "marks": [
+                {
+                  "type": "highlight"
+                }
+              ],
+              "text": "Highlighted"
+            },
+            {
+              "type": "text",
+              "text": " closing line"
+            }
+          ]
+        }
+      ]
+    },
+    "copied": "# Weekly sync — 2026-12-10\n\n**Attendees:** Ada, Bob, Cy\n\n## Agenda\n\n1. Release status\n2. Customer feedback\n   - Import from *Pages* works\n   - Tables lose `<br>` in cells?\n3. Next steps\n\n## Decisions\n\n- [x] Ship beta on Friday\n\n- [ ] Write the migration note — see [spec](https://example.com/spec \"Spec\")\n\n| Owner | Item | Due |\n| --- | --- | --- |\n| Ada | Docs | Mon |\n| Bob | QA | Tue |\n\n> Remember: 2 \\* 3 = 6 and file_name_here.md stays as is.\n\n```bash\npnpm install && pnpm test\n```\n\n<mark>Highlighted</mark> closing line"
+  }
+}

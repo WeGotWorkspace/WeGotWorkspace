@@ -10,10 +10,11 @@ import {
 import { WORKSPACE_FUTURE_APP_ICON_INLINE } from "@/lib/workspace-app-icon-svgs";
 import { workspaceAppLabelFromPath, type WorkspaceAppId } from "@/lib/workspace-app-icons";
 import { cn } from "@/lib/utils";
+import { useProjectCollaborator } from "@/lib/projects/use-project-collaborator";
 import {
-  APP_SWITCH_PRODUCT_APPS,
   APP_SWITCH_WORKSPACE_APPS,
-  appSwitchUtilityApps,
+  appSwitchProductApps,
+  appSwitchUtilityAppsFor,
   type AppSwitchMenuApp,
 } from "@/app-switch-button/src/app-switch-menu-apps";
 import { useShowAdminApp } from "@/app-switch-button/src/use-show-admin-app";
@@ -52,7 +53,9 @@ export const AppSwitchButton = memo(function AppSwitchButton({
   const path = useRouterState({ select: (r) => r.location.pathname });
   const navigate = useNavigate();
   const showAdmin = useShowAdminApp();
-  const utilityApps = appSwitchUtilityApps(showAdmin);
+  const { external, collaborator } = useProjectCollaborator();
+  const productApps = appSwitchProductApps(external, collaborator);
+  const utilityApps = appSwitchUtilityAppsFor(external, showAdmin, collaborator);
   const fromPath = APP_SWITCH_WORKSPACE_APPS.find(
     (a) => path === a.to || path.startsWith(`${a.to}/`),
   );
@@ -96,8 +99,8 @@ export const AppSwitchButton = memo(function AppSwitchButton({
   });
 
   const menuItems: DropdownMenuEntry[] = [
-    ...APP_SWITCH_PRODUCT_APPS.map(toMenuItem),
-    ...(APP_SWITCH_PRODUCT_APPS.length > 0 && utilityApps.length > 0
+    ...productApps.map(toMenuItem),
+    ...(productApps.length > 0 && utilityApps.length > 0
       ? [{ type: "separator" as const, id: "app-switch-utility-sep" }]
       : []),
     ...utilityApps.map(toMenuItem),

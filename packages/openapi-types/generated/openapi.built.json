@@ -82,6 +82,8 @@
                 "required": [
                     "username",
                     "role",
+                    "origin",
+                    "projectCollaborator",
                     "mfa"
                 ],
                 "properties": {
@@ -95,6 +97,23 @@
                             "user",
                             "admin"
                         ]
+                    },
+                    "origin": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "enum": [
+                            "local",
+                            "federated",
+                            "guest",
+                            null
+                        ],
+                        "description": "How the account came to be: `local`, `federated` (another workspace), or `guest` (invited from outside by email, Epic #2840). `null` for a share-link session, which has no account. The client keeps no offline copy for `guest` unless `projectCollaborator` and marks the name as external; the server never grants access on it."
+                    },
+                    "projectCollaborator": {
+                        "type": "boolean",
+                        "description": "A guest who works on at least one Project (#2841). The client keeps an offline copy for them, unlike a guest with only file shares."
                     },
                     "mfa": {
                         "$ref": "#/components/schemas/MfaStatus"
@@ -7820,7 +7839,8 @@
                     "access",
                     "expiresAt",
                     "mailed",
-                    "inviteLink"
+                    "inviteLink",
+                    "existingAccount"
                 ],
                 "properties": {
                     "id": {
@@ -7850,7 +7870,11 @@
                             "string",
                             "null"
                         ],
-                        "description": "The accept link for the inviter to pass on; only when `mailed` is false."
+                        "description": "The accept link for the inviter to pass on; only when `mailed` is false and the address has no account here."
+                    },
+                    "existingAccount": {
+                        "type": "boolean",
+                        "description": "No mail could be sent and the address already has a guest account here: the item is shared with that account and no link is returned. The person signs in the way they always do."
                     }
                 },
                 "additionalProperties": false
@@ -13403,6 +13427,10 @@
                         "type": "boolean",
                         "description": "Whether the caller may rename, recolor, archive and purge it (team admin of the Team)."
                     },
+                    "hasCollaborators": {
+                        "type": "boolean",
+                        "description": "Whether the Project has Project collaborators from outside (#2841). Only then does it have its own presence room `projects.{id}`."
+                    },
                     "resources": {
                         "$ref": "#/components/schemas/ProjectResources"
                     }
@@ -13417,6 +13445,7 @@
                     "archived",
                     "archivedAt",
                     "mayManage",
+                    "hasCollaborators",
                     "resources"
                 ]
             },
@@ -13713,10 +13742,14 @@
                     "enabled"
                 ],
                 "additionalProperties": false,
-                "description": "The caller's public availability link (#2405). `enabled: false` carries no URLs. The link shows only busy start and end.",
+                "description": "The caller's public availability link (#2405). `enabled: false` carries no URLs. With `followDetails: false` (Busy only, the default) the link shows only busy start and end; with `true` it follows the owner's per-calendar detail choices, as Teammates see them. The link exists only while the owner shares their availability.",
                 "properties": {
                     "enabled": {
                         "type": "boolean"
+                    },
+                    "followDetails": {
+                        "type": "boolean",
+                        "description": "False: Busy only. True: calendars set to Title and location show title and location. Present when enabled."
                     },
                     "httpsUrl": {
                         "type": "string",
@@ -15343,6 +15376,21 @@
                             "null"
                         ],
                         "format": "date-time"
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "invited",
+                            "accepted"
+                        ],
+                        "description": "An invited guest is `invited` until their first sign-in. Someone from another workspace signs in there, so they are `accepted` once added."
+                    },
+                    "email": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "The address a guest was invited at, for a team admin of the Project's Team; null for everyone else and for someone from another workspace."
                     }
                 },
                 "required": [
@@ -15350,7 +15398,9 @@
                     "displayName",
                     "origin",
                     "addedBy",
-                    "addedAt"
+                    "addedAt",
+                    "status",
+                    "email"
                 ]
             },
             "ProjectCollaboratorList": {
@@ -15401,6 +15451,51 @@
                 "required": [
                     "collaborator",
                     "invitationMailed"
+                ]
+            },
+            "ProjectPerson": {
+                "type": "object",
+                "properties": {
+                    "username": {
+                        "type": "string"
+                    },
+                    "displayName": {
+                        "type": "string"
+                    },
+                    "email": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "origin": {
+                        "type": "string",
+                        "enum": [
+                            "local",
+                            "guest",
+                            "federated"
+                        ]
+                    }
+                },
+                "required": [
+                    "username",
+                    "displayName",
+                    "email",
+                    "origin"
+                ]
+            },
+            "ProjectPeopleList": {
+                "type": "object",
+                "properties": {
+                    "list": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ProjectPerson"
+                        }
+                    }
+                },
+                "required": [
+                    "list"
                 ]
             },
             "GuestInvitationAcceptRequest": {
@@ -15505,6 +15600,30 @@
                     }
                 },
                 "additionalProperties": false
+            },
+            "ChatDmPerson": {
+                "type": "object",
+                "required": [
+                    "username",
+                    "displayName",
+                    "origin"
+                ],
+                "properties": {
+                    "username": {
+                        "type": "string"
+                    },
+                    "displayName": {
+                        "type": "string"
+                    },
+                    "origin": {
+                        "type": "string",
+                        "enum": [
+                            "local",
+                            "federated",
+                            "guest"
+                        ]
+                    }
+                }
             }
         },
         "responses": {
@@ -20130,7 +20249,7 @@
                     "Files"
                 ],
                 "summary": "Invite a person from outside to a share by email",
-                "description": "Invites by email with view, comment or edit access (Epic #2840); `full` is refused. A Team item needs a team admin of that Team; a personal item its owner. The invitation is mailed; when this instance cannot send mail, `inviteLink` carries the link to pass on. Inviting the same address again rotates the token and the expiry.",
+                "description": "Invites by email with view, comment or edit access (Epic #2840); `full` is refused. A Team item needs a team admin of that Team; a personal item its owner. The invitation is mailed; when this instance cannot send mail, `inviteLink` carries the link to pass on, unless the address already has a guest account here: then the item is shared with it and `existingAccount` is true. Inviting the same address again rotates the token and the expiry.",
                 "security": [
                     {
                         "bearerAuth": []
@@ -23218,7 +23337,7 @@
                     "Chat"
                 ],
                 "summary": "Open (find-or-create) a direct message channel",
-                "description": "Idempotent: the DM collection uri is a deterministic, order-independent hash of both usernames, so either side opening the DM returns the same channel. A user who shares no Team with the caller is refused exactly like an unknown user (400 invalidProperties), admins included.",
+                "description": "Idempotent: the DM collection uri is a deterministic, order-independent hash of both usernames, so either side opening the DM returns the same channel. A user who shares no Team with the caller is refused exactly like an unknown user (400 invalidProperties), admins included. The exception is a Project collaborator from outside (#2841): they may open a DM with a member of a Team that owns one of their Projects, and a member with such a collaborator. Any other invited guest gets 403.",
                 "security": [
                     {
                         "bearerAuth": []
@@ -27757,7 +27876,7 @@
                     "Calendars"
                 ],
                 "summary": "Turn on my public availability link",
-                "description": "Creates the link, or returns the existing one unchanged (200). Never replaces a live token; use PUT for that. Independent of the Team switch.",
+                "description": "Creates the link, or returns the existing one unchanged (200). Never replaces a live token; use PUT for that. 409 while the caller does not share their availability (the Team switch is off); turning that switch off removes the link.",
                 "security": [
                     {
                         "bearerAuth": []
@@ -27789,6 +27908,9 @@
                     },
                     "403": {
                         "$ref": "#/components/responses/JmapForbidden"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/JmapConflict"
                     }
                 },
                 "x-wgw-access": "user"
@@ -27823,6 +27945,69 @@
                     },
                     "409": {
                         "$ref": "#/components/responses/JmapConflict"
+                    }
+                },
+                "x-wgw-access": "user"
+            },
+            "patch": {
+                "tags": [
+                    "Calendars"
+                ],
+                "summary": "Choose Busy only or follow my detail choices",
+                "description": "Sets followDetails. False (the default) shows only busy start and end; true follows the owner's per-calendar detail choices, as Teammates see them. Keeps the token. 409 while the link is off; 422 when followDetails is not a boolean.",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": [
+                                    "followDetails"
+                                ],
+                                "additionalProperties": false,
+                                "properties": {
+                                    "followDetails": {
+                                        "type": "boolean"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The link",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/CalendarAvailabilityPublicLink"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/JmapBadRequest"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/JmapForbidden"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/JmapConflict"
+                    },
+                    "422": {
+                        "description": "followDetails is not a boolean",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
                     }
                 },
                 "x-wgw-access": "user"
@@ -30446,6 +30631,47 @@
                 }
             }
         },
+        "/projects/{project}/people": {
+            "get": {
+                "tags": [
+                    "Projects"
+                ],
+                "summary": "List the people inside a Project",
+                "description": "Who pickers inside the Project's items offer (#2841): the members of the Project's Team plus the Project's collaborators from outside. The same list for a member and for a collaborator. `origin` is `guest` or `federated` for people from outside. A guest has no calendar address, so `email` is null for them. 404 when the caller is neither a member of the Team nor a collaborator of the Project.",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "x-wgw-access": "user",
+                "parameters": [
+                    {
+                        "name": "project",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-z]{26}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProjectPeopleList"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/JmapNotFound"
+                    }
+                }
+            }
+        },
         "/auth/guest-invitations/accept": {
             "post": {
                 "tags": [
@@ -30503,7 +30729,7 @@
                         }
                     },
                     "409": {
-                        "description": "(`invite_dormant`) The share is dormant: its owner can no longer reach the item (for example after leaving the Team). The invitation is kept and works again once the owner can reach the item.",
+                        "description": "(`invite_dormant`) The share is dormant: its owner can no longer reach the item (for example after leaving the Team). The invitation is kept and works again once the owner can reach the item. (`existing_account`) The address already has a guest account: the grant is now active for that guest and no session is issued; they sign in the usual way.",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -30542,7 +30768,7 @@
                     "Files"
                 ],
                 "summary": "Resend a pending invitation",
-                "description": "Rotates the token and the expiry of a pending invitation (also an expired one) and mails it again, or returns `inviteLink` when this instance cannot send mail. The old link stops working. Owner only, with the same team admin rule as inviting.",
+                "description": "Rotates the token and the expiry of a pending invitation (also an expired one) and mails it again, or returns `inviteLink` when this instance cannot send mail (an address that already has a guest account here is given the share instead and `existingAccount` is true). The old link stops working. Owner only, with the same team admin rule as inviting.",
                 "security": [
                     {
                         "bearerAuth": []
@@ -30601,6 +30827,44 @@
                     }
                 },
                 "x-wgw-access": "user"
+            }
+        },
+        "/chat/dm-people": {
+            "get": {
+                "tags": [
+                    "Chat"
+                ],
+                "summary": "People the caller may start a Project DM with",
+                "description": "For a Project collaborator: the members of the Teams that own their Projects. For a member: the collaborators of their Teams' live Projects. People who share a Team with the caller are in the directory instead.",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "x-wgw-access": "user",
+                "responses": {
+                    "200": {
+                        "description": "The people",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "list"
+                                    ],
+                                    "properties": {
+                                        "list": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/ChatDmPerson"
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }

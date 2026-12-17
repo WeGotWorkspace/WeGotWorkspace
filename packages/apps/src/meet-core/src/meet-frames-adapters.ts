@@ -1,7 +1,7 @@
 import type { FramesRungWant } from "@/lib/rtc/frames/frames-control";
 import type { FramesAudioReceiver } from "@/lib/rtc/frames/frames-audio-sync";
 import type { FramesCodecSender } from "@/lib/rtc/frames/frames-codec-sender";
-import type { FramesSendStep } from "@/lib/rtc/frames/frames-codec-choice";
+import type { FramesGateState, FramesSendStep } from "@/lib/rtc/frames/frames-codec-choice";
 import type { FramesEncodedFrame } from "@/lib/rtc/frames/frames-encoder";
 import type { FramesFan } from "@/lib/rtc/frames/frames-fan-out";
 import type { FramesFaultHooks } from "@/lib/rtc/frames/frames-faults";
@@ -41,7 +41,7 @@ export type MeetFramesCodecSender = Pick<
   FramesCodecSender,
   "current" | "startStep" | "close" | "setReceivers" | "onFrame" | "setSmall" | "tick"
 > &
-  Partial<Pick<FramesCodecSender, "costP90Ms">>;
+  Partial<Pick<FramesCodecSender, "costP90Ms" | "gate">>;
 
 /**
  * One sender's camera from frames to track (`FramesVideoIn` fits): one
@@ -79,7 +79,7 @@ export type MeetFramesCodecs = {
         step: FramesSendStep,
         handlers: {
           onFrame: (frame: FramesEncodedFrame) => void;
-          onStop: (reason: "stopped" | "ended" | "error") => void;
+          onStop: (reason: "stopped" | "ended" | "error", message?: string) => void;
           onSmallStop: () => void;
         },
         /** A share's own rung, size, frame rate, bitrate and hint (#2639); the camera's when absent. */
@@ -151,6 +151,8 @@ export type MeetFramesSending = {
   encoding: boolean;
   links: string[];
   choice: ReturnType<MeetFramesCodecSender["current"]> | null;
+  /** The cost gate's floor and remembered cost per step (debug stats). */
+  gate: FramesGateState | null;
   /** `frames-cap.dec` of each receiver the codec choice hears. */
   receivers: Record<string, readonly FramesCodecId[] | null>;
   keyAsks: FramesFan["upstreamStats"];
@@ -158,6 +160,10 @@ export type MeetFramesSending = {
   rungs: Record<string, FramesRung[]>;
   /** The small rung is wanted: the camera's encoder runs it. */
   small: boolean;
+  /** Kinds that left frames for this call after an encoder error. */
+  failed: MeetFramesKind[];
+  /** The last time an encoder stopped: why, and the error message (debug stats). */
+  lastStop: { kind: MeetFramesKind; reason: string; message: string | null; at: number } | null;
 };
 
 /** What the carrier decodes from one sender, for the e2e and the debug stats. */
