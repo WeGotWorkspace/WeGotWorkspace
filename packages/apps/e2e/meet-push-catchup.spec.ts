@@ -69,6 +69,16 @@ test("a member who joined while push was down is found when push connects", asyn
         response.status() === 200,
       { timeout: 90_000 },
     );
+    // Push comes back without any state event, so nothing rings the doorbell:
+    // only the poll the loop schedules on connect can find the newcomer. The
+    // newest route wins, so this one answers before the refusal is removed.
+    const quietPush = (route: Route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "text/event-stream",
+        body: "retry: 3000\n\n",
+      });
+    await adminContext.route("**/jmap/events/**", quietPush);
     await adminContext.unroute("**/jmap/events/**", refusePush);
     await pushConnected;
     await adminContext.unroute(ROOM_EVENTS, dropRoomPolls);
