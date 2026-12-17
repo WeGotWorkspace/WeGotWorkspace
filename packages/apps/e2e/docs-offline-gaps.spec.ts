@@ -145,7 +145,8 @@ test("gap 1: an offline create whose name was taken on the server keeps both", a
 
   await page.getByRole("button", { name: "New document" }).first().click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByRole("row", { name: "Personal" }).click();
+  // The dialog opens in Personal (its default location): nothing to pick.
+  await expect(dialog.getByRole("navigation", { name: "Breadcrumb" })).toContainText("Personal");
   await dialog.getByRole("textbox").first().fill(base);
   await dialog
     .getByRole("button", { name: /create/i })
@@ -182,7 +183,8 @@ test("gap 1: a reload while the offline create is still queued keeps both", asyn
 
   await page.getByRole("button", { name: "New document" }).first().click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByRole("row", { name: "Personal" }).click();
+  // The dialog opens in Personal (its default location): nothing to pick.
+  await expect(dialog.getByRole("navigation", { name: "Breadcrumb" })).toContainText("Personal");
   await dialog.getByRole("textbox").first().fill(base);
   await dialog
     .getByRole("button", { name: /create/i })

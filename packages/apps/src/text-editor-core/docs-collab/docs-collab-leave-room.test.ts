@@ -68,6 +68,28 @@ describe("closeCollabRoomStore", () => {
     expect(room.urls()).toMatchObject({ yjsUrl: URLS.yjsUrl, authToken: undefined });
   });
 
+  it("leaves quietly when the store's database was closed under it by a path move", async () => {
+    const { persistence, raw, calls } = store();
+    raw.set.mockRejectedValueOnce(
+      new DOMException("The database connection is closing.", "InvalidStateError"),
+    );
+    await expect(
+      closeCollabRoomStore(persistence, { room: "n1", urls: URLS }),
+    ).resolves.toBeUndefined();
+    // Still closed; no unsaved mark and no save of a database that is gone.
+    expect(calls).toEqual(["destroy"]);
+    expect(setCollabRoomPendingServerSave).not.toHaveBeenCalled();
+    expect(uploadPendingCollabRooms).not.toHaveBeenCalled();
+  });
+
+  it("still reports any other failure writing the unsaved mark", async () => {
+    const { persistence, raw } = store();
+    raw.set.mockRejectedValueOnce(new Error("quota"));
+    await expect(closeCollabRoomStore(persistence, { room: "n1", urls: URLS })).rejects.toThrow(
+      "quota",
+    );
+  });
+
   it("only marks a held room, without saving it to the server", async () => {
     const { persistence, calls } = store();
     await closeCollabRoomStore(persistence, { room: "n1", urls: URLS }, { upload: false });

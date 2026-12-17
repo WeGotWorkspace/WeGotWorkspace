@@ -1,4 +1,6 @@
 import { collabRoomsInMemory, deleteCollabRoom } from "@/lib/collab/collab-room-backend";
+import { collabUploadLockName } from "@/lib/collab/docs-collab-pending-registry";
+import { withCrossTabLockIfFree } from "@/lib/offline/core/cross-tab-lock";
 import { isDocsCollabEditablePath } from "@/lib/files/docs-collab-text-files";
 import type { WgwDriveDirectoryEntry } from "@/lib/api/wgw/types";
 import { parentAndName } from "@/lib/files/api-path";
@@ -425,7 +427,15 @@ async function dropCollabDatabase(apiPath: string, identity: string | null): Pro
   const room = docsCollabRoomKey(apiPath);
   if (!room) return true;
   const names = identity ? [identity, ...indexedDbNamesForRoom(room)] : indexedDbNamesForRoom(room);
-  const results = await Promise.all(names.map((name) => deleteIndexedDatabase(name)));
+  // An open editor holds its store's lock. Deleting under it closes the store, and what the
+  // person types next is never kept (the access-revoked case: the sync no longer lists a Doc
+  // that is still open). Such a store stays, and so does its row, until the next pass after the
+  // editor has let go.
+  const results = await Promise.all(
+    names.map((name) =>
+      withCrossTabLockIfFree(collabUploadLockName(name), () => deleteIndexedDatabase(name)),
+    ),
+  );
   return results.every(Boolean);
 }
 
