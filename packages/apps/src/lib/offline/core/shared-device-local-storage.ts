@@ -54,3 +54,25 @@ export function wipeSharedDeviceLocalStorage(storage: Storage = window.localStor
   }
   for (const key of doomed) storage.removeItem(key);
 }
+
+/**
+ * A tab that stays open after someone signed out of a shared device wipes again whenever it is
+ * about to write: on the sign-out itself (`storage` event of the logged-out marker), and on hide
+ * or close. The named writers also refuse to write; this catches the rest (fonts, sort order,
+ * page setup and any writer added later) without a list of its own.
+ */
+export function installSharedDeviceSweep(target: Window = window): void {
+  const sweep = () => {
+    if (!sharedDeviceSignedOut()) return;
+    wipeSharedDeviceLocalStorage(target.localStorage);
+    // Writers that run in the same event (scroll memory on hide) go after this handler.
+    setTimeout(() => {
+      if (sharedDeviceSignedOut()) wipeSharedDeviceLocalStorage(target.localStorage);
+    }, 0);
+  };
+  target.addEventListener("storage", (event) => {
+    if (event.key === "wgw.api.logged_out") sweep();
+  });
+  target.addEventListener("pagehide", sweep);
+  target.document.addEventListener("visibilitychange", sweep);
+}

@@ -7,6 +7,7 @@ import { withAuthRefreshLock } from "@/lib/api/wgw/auth-refresh-lock";
 import { decodeJwtExp, decodeJwtPayload } from "@/lib/api/wgw/jwt-exp";
 import { readLoggedOutMarker, setLoggedOutMarker } from "@/lib/api/wgw/logged-out-marker";
 import { appendRefreshFailure, clearSessionDebugRing } from "@/lib/api/wgw/session-debug";
+import { installSharedDeviceSweep } from "@/lib/offline/core/shared-device-local-storage";
 import { readStoragePolicyState } from "@/lib/offline/core/storage-policy";
 import { isFetchNetworkError, readBrowserOnline } from "@/lib/offline/core/browser-online";
 import * as offlineWipe from "@/lib/offline/core/offline-wipe";
@@ -550,6 +551,8 @@ async function assertOkResponse(res: Response): Promise<void> {
     throw new AuthHttpError(res.status, err || `HTTP ${res.status}`);
   }
 }
+
+if (typeof window !== "undefined") installSharedDeviceSweep(window);
 
 export async function wgwLogout(): Promise<void> {
   readTokensFromStorage();

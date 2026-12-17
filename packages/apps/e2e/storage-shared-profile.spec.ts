@@ -403,6 +403,7 @@ test.describe("Shared device profile (live app)", () => {
       await tabB.waitForTimeout(2_000);
 
       expect(await strayKeys(tabB, (await leftOnDevice(tabB)).localStorageKeys)).toEqual([]);
+      expect(await strayKeys(tabA, (await leftOnDevice(tabA)).localStorageKeys)).toEqual([]);
       await tabB.close();
       const check = await context.newPage();
       await check.goto("/login");

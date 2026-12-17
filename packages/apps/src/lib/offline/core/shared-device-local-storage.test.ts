@@ -2,8 +2,12 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import { DOCS_SCROLL_STORAGE_KEY, writeDocsScroll } from "@/lib/docs-scroll-memory";
+import { writeCalendarDisplayPrefs } from "@/lib/calendar-display-prefs";
+import { PROJECT_FILTER_STORAGE_KEY, writeProjectFilter } from "@/lib/projects/project-filter";
+import { tasksViewPrefs } from "@/tasks-core/src/tasks-view-prefs";
 import { rememberOfflineUsername } from "@/lib/offline/core/offline-account";
 import {
+  installSharedDeviceSweep,
   isKeptOnSharedDevice,
   sharedDeviceSignedOut,
   wipeSharedDeviceLocalStorage,
@@ -61,5 +65,30 @@ describe("writes after sign-out on a shared device", () => {
 
   it("does not keep the session debug ring", () => {
     expect(isKeptOnSharedDevice("wgw.api.session_debug")).toBe(false);
+  });
+
+  it("also refuse calendar display prefs, the Project filter and view prefs", () => {
+    localStorage.setItem("wgw.device.storagePolicy", JSON.stringify(SHARED));
+    localStorage.setItem("wgw.api.logged_out", "1");
+    writeCalendarDisplayPrefs({} as never);
+    writeProjectFilter("some-project" as never);
+    tasksViewPrefs.patch({ hiddenTaskListIds: ["list-1"] } as never);
+    expect(localStorage.getItem("wgw.ui.calendar.displayPrefs")).toBeNull();
+    expect(localStorage.getItem(PROJECT_FILTER_STORAGE_KEY)).toBeNull();
+    expect(localStorage.getItem("wgw.ui.tasks.viewPrefs")).toBeNull();
+  });
+
+  it("are swept when the tab hides after the sign-out, whatever wrote them", async () => {
+    installSharedDeviceSweep(window);
+    localStorage.setItem("wgw.device.storagePolicy", JSON.stringify(SHARED));
+    localStorage.setItem("wgw.api.logged_out", "1");
+    localStorage.setItem("wgw.ui.docs.fonts", '{"a":1}');
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(localStorage.getItem("wgw.ui.docs.fonts")).toBeNull();
+    localStorage.setItem("wgw.ui.sheets.size", "{}");
+    window.dispatchEvent(new Event("pagehide"));
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(localStorage.getItem("wgw.ui.sheets.size")).toBeNull();
+    expect(localStorage.getItem("wgw.device.storagePolicy")).not.toBeNull();
   });
 });

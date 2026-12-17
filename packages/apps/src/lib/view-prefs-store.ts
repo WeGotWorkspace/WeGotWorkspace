@@ -1,3 +1,4 @@
+import { sharedDeviceSignedOut } from "@/lib/offline/core/shared-device-local-storage";
 /**
  * Per-device view prefs: one JSON object per app in `localStorage`
  * (`wgw.ui.<app>.viewPrefs`). Each app binds once with its field schema
@@ -112,7 +113,7 @@ export function createViewPrefsStore<TPrefs extends object>(
 
   const write = (prefs: TPrefs) => {
     const storage = windowStorage();
-    if (!storage) return;
+    if (!storage || sharedDeviceSignedOut()) return;
     try {
       storage.setItem(storageKey, JSON.stringify(prefs));
     } catch {

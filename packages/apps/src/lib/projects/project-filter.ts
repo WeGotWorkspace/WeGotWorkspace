@@ -1,3 +1,4 @@
+import { sharedDeviceSignedOut } from "@/lib/offline/core/shared-device-local-storage";
 /**
  * The Project filter (#818): one choice for the whole suite, kept on this browser.
  * `all` shows everything; `p:<id>` narrows each app to that Project's collection;
@@ -63,7 +64,7 @@ export function readProjectFilter(): ProjectFilterValue {
 }
 
 export function writeProjectFilter(value: ProjectFilterValue): void {
-  if (typeof localStorage !== "undefined") {
+  if (typeof localStorage !== "undefined" && !sharedDeviceSignedOut()) {
     try {
       if (value === "all") localStorage.removeItem(PROJECT_FILTER_STORAGE_KEY);
       else localStorage.setItem(PROJECT_FILTER_STORAGE_KEY, value);
