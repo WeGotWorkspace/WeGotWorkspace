@@ -3,6 +3,14 @@ import { readBrowserOnline } from "@/lib/offline/core/browser-online";
 const SESSION_DEBUG_RING_KEY = "wgw.api.session_debug";
 const SESSION_DEBUG_RING_MAX = 20;
 
+export function clearSessionDebugRing(): void {
+  try {
+    window.localStorage.removeItem(SESSION_DEBUG_RING_KEY);
+  } catch {
+    // Storage blocked: nothing was written either.
+  }
+}
+
 export function appendSessionCleared(
   reason: string,
   online: boolean,
