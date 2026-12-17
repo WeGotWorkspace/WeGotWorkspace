@@ -129,6 +129,20 @@ describe("SettingsOfflineDeviceCard", () => {
     expect(mocks.showSuccess.mock.calls[0][0]).toContain("now your own device");
   });
 
+  it("turns automatic file saving back on when a shared device becomes my own device", async () => {
+    setDeviceProfile("shared");
+    setBodySyncBudget("drive", { autoBodySync: false });
+    setBodySyncBudget("docs", { autoBodySync: false });
+    renderCard();
+    await choose("Device", "My own device");
+    expect(storagePolicy("drive").budget?.autoBodySync).toBe(false);
+    fireEvent.click(await screen.findByRole("button", { name: "Make it my own" }));
+    await waitFor(() => expect(storagePolicy("drive").budget?.autoBodySync).toBe(true));
+    expect(storagePolicy("docs").budget?.autoBodySync).toBe(true);
+    expect(readStoragePolicyState().profile).toBe("own");
+    await waitFor(() => expect(mocks.showSuccess).toHaveBeenCalledTimes(1));
+  });
+
   it("copies an app already on full when leaving a shared device, with it off until then", async () => {
     setDeviceProfile("shared");
     setStorageMode("notes", "full");

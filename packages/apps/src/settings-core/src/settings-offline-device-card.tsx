@@ -121,6 +121,8 @@ export function SettingsOfflineDeviceCard() {
         }
         copied = true;
       }
+      // An own device keeps everything: automatic file saving is on again, at its size.
+      writeOfflineDeviceContentSettings({ contentSyncEnabled: true });
     } finally {
       setRaising(false);
     }
