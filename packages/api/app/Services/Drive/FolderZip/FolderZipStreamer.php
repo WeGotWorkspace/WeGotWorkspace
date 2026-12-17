@@ -90,6 +90,8 @@ final class FolderZipStreamer
             $mtime = is_array($stat) && (int) $stat['mtime'] > 0 ? (int) $stat['mtime'] : $this->directoryTime($key);
             $zip->addFile($path, $stream, $mtime, $size, $activity);
         } finally {
+            // Defensive: only close a stream that is still open; phpstan sees it as always a resource.
+            // @phpstan-ignore function.alreadyNarrowedType
             if (is_resource($stream)) {
                 fclose($stream);
             }
