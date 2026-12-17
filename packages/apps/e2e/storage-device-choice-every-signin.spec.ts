@@ -5,7 +5,7 @@ import { expect, test } from "./helpers/live-test";
 import type { Browser, BrowserContext, Page } from "./helpers/live-test";
 import { api, OWNER, passwordFor } from "./helpers/live-matrix";
 
-const ASK = "wgw.test.askDeviceProfile";
+const ASK = "wgw.dev.askDeviceProfile";
 
 async function makeUser(prefix: string): Promise<string> {
   const username = `${prefix}-${Date.now().toString(36)}`;
@@ -232,6 +232,37 @@ test.describe("Device choice at every sign-in (live app)", () => {
       console.log(`EVIDENCE open tab after A's sign-out: ${JSON.stringify(keys)}`);
       expect(strays(keys)).toEqual([]);
       expect(keys.filter((key) => key.startsWith("wgw.device."))).toEqual([]);
+    } finally {
+      await context.close();
+    }
+  });
+
+  test("a tab left open after A signs out never asks, and the next sign-in is asked", async ({
+    browser,
+  }) => {
+    const a = await makeUser("e2e-dco");
+    const context = await freshContext(browser);
+    const tabA = await context.newPage();
+    try {
+      await signIn(tabA, a);
+      await expect(question(tabA)).toBeVisible({ timeout: 30_000 });
+      await answer(tabA, "My own device");
+      const tabB = await context.newPage();
+      await tabB.goto("/notes");
+      await tabB.waitForTimeout(3_000);
+      await expect(question(tabB)).toHaveCount(0);
+
+      const revoked = tabA.waitForRequest(/\/auth\/revoke/);
+      await signOut(tabA);
+      await revoked;
+      // The opt-in is a `wgw.dev.` key: it survives the sign-out, so tab B would show the question.
+      expect(await tabA.evaluate((key) => localStorage.getItem(key), ASK)).toBe("1");
+      await tabB.waitForTimeout(3_000);
+      await expect(question(tabB)).toHaveCount(0);
+      expect(await localKeys(tabB)).not.toContain("wgw.device.storagePolicy");
+
+      await signIn(tabA, a);
+      await expect(question(tabA)).toBeVisible({ timeout: 30_000 });
     } finally {
       await context.close();
     }

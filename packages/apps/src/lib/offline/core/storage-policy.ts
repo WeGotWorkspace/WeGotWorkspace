@@ -8,7 +8,7 @@
  */
 
 // Relative: the live e2e specs load this module outside the app's `@/` alias.
-import { readLoggedOutMarker } from "../../api/wgw/logged-out-marker";
+import { LOGGED_OUT_MARKER_KEY, readLoggedOutMarker } from "../../api/wgw/logged-out-marker";
 
 export type StorageMode = "full" | "lean" | "off";
 export type DeviceProfile = "own" | "shared";
@@ -263,6 +263,8 @@ export function writeStoragePolicyState(
   update: (current: StoragePolicyState) => StoragePolicyState,
 ): StoragePolicyState {
   const updated = normalizeState(update(readStoragePolicyState()));
+  // Signed out: the device choice was removed on purpose; a late answer must not bring it back.
+  if (readLoggedOutMarker()) return updated;
   if (updated.profile !== null) clearDeviceAnswerPending();
   const drive = updated.budgets.drive;
   const next: StoragePolicyState = drive
@@ -288,7 +290,13 @@ export function writeStoragePolicyState(
 export function subscribeStoragePolicy(listener: Listener): () => void {
   listeners.add(listener);
   const onStorage = (event: StorageEvent) => {
-    if (event.key !== STORAGE_POLICY_KEY && event.key !== LEGACY_DEVICE_SETTINGS_KEY) return;
+    if (
+      event.key !== STORAGE_POLICY_KEY &&
+      event.key !== LEGACY_DEVICE_SETTINGS_KEY &&
+      event.key !== DEVICE_ANSWER_PENDING_KEY &&
+      event.key !== LOGGED_OUT_MARKER_KEY
+    )
+      return;
     listener(readStoragePolicyState());
   };
   if (typeof window !== "undefined") window.addEventListener("storage", onStorage);
@@ -384,7 +392,7 @@ export function removeDeviceChoice(): void {
 }
 
 /** Set to "1" in localStorage to see the question in an automated browser (e2e of this dialog). */
-export const ASK_PROFILE_IN_AUTOMATION_KEY = "wgw.test.askDeviceProfile";
+export const ASK_PROFILE_IN_AUTOMATION_KEY = "wgw.dev.askDeviceProfile";
 
 /**
  * Automated browsers (`navigator.webdriver`) skip the question: the live e2e specs sign in

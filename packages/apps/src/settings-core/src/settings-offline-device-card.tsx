@@ -6,7 +6,10 @@ import { useConfirmDialog } from "@/hooks/use-confirm-dialog";
 import { FieldLabelRow } from "@/ui/field-label-row";
 import { CollectionGhostSelectTrigger } from "@/ui/collection-ghost-select";
 import { Select, SelectContent, SelectItem, SelectValue } from "@/ui/select";
-import { useDeviceProfileQuestion } from "@/lib/offline/core/device-profile-question";
+import {
+  makeDeviceOwn,
+  useDeviceProfileQuestion,
+} from "@/lib/offline/core/device-profile-question";
 import {
   mbToOfflineFileSizeBytes,
   maxOfflineFileSizeMb,
@@ -89,40 +92,9 @@ export function SettingsOfflineDeviceCard() {
 
   /** Copy memory-only edits to the device and turn every app on; the profile becomes own. */
   const makeOwn = async () => {
-    // Own turns every app on `off` into `full`. Rooms are only copied once the profile is
-    // own, so write it first with those apps still explicitly `off` (setDeviceProfile would
-    // clear the modes and move every tab to the durable backend before the copy).
-    // On a shared device an app can still hold its collab body only in memory, so every app
-    // goes through the copy there, back to the mode it had.
-    const before = readStoragePolicyState();
-    const toRaise = STORAGE_APPS.flatMap((app) => {
-      const mode = storagePolicy(app, before).mode;
-      if (mode === "off") return [{ app, target: "full" as StorageMode }];
-      return before.profile === "shared" ? [{ app, target: mode }] : [];
-    });
-    writeStoragePolicyState((current) => ({
-      ...current,
-      profile: "own",
-      modes: {
-        ...(before.profile === "shared" ? {} : current.modes),
-        ...Object.fromEntries(toRaise.map(({ app }) => [app, "off" as const])),
-      },
-    }));
     setRaising(true);
     try {
-      let copied = false;
-      for (const { app, target } of toRaise) {
-        const result = await changeStorageMode(app, target);
-        if (!result.ok) {
-          // Nothing copied yet: go back to the earlier state so choosing My own device retries.
-          // After a copy the profile stays own (a shared profile would pin copied rooms to memory).
-          if (!copied) writeStoragePolicyState(() => before);
-          throw new Error(labels.raiseFailed);
-        }
-        copied = true;
-      }
-      // An own device keeps everything: automatic file saving is on again, at its size.
-      writeOfflineDeviceContentSettings({ contentSyncEnabled: true });
+      await makeDeviceOwn();
     } finally {
       setRaising(false);
     }
