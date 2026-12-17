@@ -15,7 +15,9 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: nightly-live-e2e
+  # Per ref: a queued dispatch on a branch used to replace the pending run of another
+  # branch (or of main's schedule), so nobody could get a branch run to start.
+  group: nightly-live-e2e-${{ github.ref }}
   cancel-in-progress: false
 
 permissions:
