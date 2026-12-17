@@ -1,4 +1,3 @@
-import { sharedDeviceSignedOut } from "@/lib/offline/core/shared-device-local-storage";
 /**
  * Per-device view prefs: one JSON object per app in `localStorage`
  * (`wgw.ui.<app>.viewPrefs`). Each app binds once with its field schema
@@ -8,6 +7,7 @@ import { sharedDeviceSignedOut } from "@/lib/offline/core/shared-device-local-st
  * Stored keys and shapes are the contract: the schema only names the fields
  * the app already writes. Unknown or invalid fields are dropped on read.
  */
+import { sharedDeviceSignedOut } from "@/lib/offline/core/shared-device-local-storage";
 
 /** Returns the parsed value, or `undefined` to leave the field out. */
 export type ViewPrefsField<T> = (value: unknown) => T | undefined;

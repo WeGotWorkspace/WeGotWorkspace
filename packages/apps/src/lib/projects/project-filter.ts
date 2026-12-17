@@ -1,10 +1,10 @@
-import { sharedDeviceSignedOut } from "@/lib/offline/core/shared-device-local-storage";
 /**
  * The Project filter (#818): one choice for the whole suite, kept on this browser.
  * `all` shows everything; `p:<id>` narrows each app to that Project's collection;
  * `t:<teamSlug>` narrows to everything of one Team: its default Project and all others.
  * Other tabs follow through the `storage` event; this tab through a custom event.
  */
+import { sharedDeviceSignedOut } from "@/lib/offline/core/shared-device-local-storage";
 export type ProjectFilterValue = "all" | "personal" | `p:${string}` | `t:${string}`;
 
 /**

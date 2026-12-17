@@ -6,6 +6,8 @@ import { writeCalendarDisplayPrefs } from "@/lib/calendar-display-prefs";
 import { PROJECT_FILTER_STORAGE_KEY, writeProjectFilter } from "@/lib/projects/project-filter";
 import { tasksViewPrefs } from "@/tasks-core/src/tasks-view-prefs";
 import { createIdListStore, browserStorage } from "@/notifications-core/src/id-list-store";
+import { registerPushHeartbeatPeer } from "@/lib/rtc/session/push-heartbeat-peers";
+import { holdOpenChannel, OPEN_CHANNELS_STORAGE_KEY } from "@/lib/presence/project-room-views";
 import { rememberOfflineUsername } from "@/lib/offline/core/offline-account";
 import {
   installSharedDeviceSweep,
@@ -79,12 +81,29 @@ describe("writes after sign-out on a shared device", () => {
     expect(localStorage.getItem("wgw.ui.tasks.viewPrefs")).toBeNull();
   });
 
-  it("are swept when the tab hides after the sign-out, whatever wrote them", async () => {
+  it("are not swept while the session is still open, so the sign-out can finish", () => {
     installSharedDeviceSweep(window);
     localStorage.setItem("wgw.device.storagePolicy", JSON.stringify(SHARED));
     localStorage.setItem("wgw.api.logged_out", "1");
-    localStorage.setItem("wgw.ui.docs.fonts", '{"a":1}');
+    localStorage.setItem("wgw.api.access_token", "token");
+    localStorage.setItem("wgw.api.session_kind", "member");
+    localStorage.setItem("wgw.ui.docs.fonts", "{}");
     document.dispatchEvent(new Event("visibilitychange"));
+    window.dispatchEvent(new Event("pagehide"));
+    window.dispatchEvent(new StorageEvent("storage", { key: "wgw.api.logged_out", newValue: "1" }));
+    expect(localStorage.getItem("wgw.api.access_token")).toBe("token");
+    expect(localStorage.getItem("wgw.api.session_kind")).toBe("member");
+    expect(localStorage.getItem("wgw.ui.docs.fonts")).toBe("{}");
+  });
+
+  it("are swept once the access token is gone, whatever wrote them", async () => {
+    installSharedDeviceSweep(window);
+    localStorage.setItem("wgw.device.storagePolicy", JSON.stringify(SHARED));
+    localStorage.setItem("wgw.api.logged_out", "1");
+    localStorage.setItem("wgw.ui.docs.fonts", "{}");
+    window.dispatchEvent(
+      new StorageEvent("storage", { key: "wgw.api.access_token", newValue: null }),
+    );
     expect(localStorage.getItem("wgw.ui.docs.fonts")).toBeNull();
     localStorage.setItem("wgw.ui.sheets.size", "{}");
     window.dispatchEvent(new Event("pagehide"));
@@ -93,15 +112,37 @@ describe("writes after sign-out on a shared device", () => {
     expect(localStorage.getItem("wgw.device.storagePolicy")).not.toBeNull();
   });
 
-  it("keeps no notification ids from a signed-out call, not even to write them at the next sign-in", () => {
+  it("stop the heartbeat and open-channel writers after the sign-out", () => {
     localStorage.setItem("wgw.device.storagePolicy", JSON.stringify(SHARED));
-    const store = createIdListStore(browserStorage(), "wgw.offline.notifications.localAcked", 50);
     localStorage.setItem("wgw.api.logged_out", "1");
+    const release = registerPushHeartbeatPeer("collab", "peer-1");
+    const releaseChannel = holdOpenChannel("channel-1");
+    const keys = Object.keys(localStorage);
+    expect(keys.filter((key) => key.startsWith("wgw.rtc.pushPeers."))).toEqual([]);
+    expect(keys.filter((key) => key.startsWith(OPEN_CHANNELS_STORAGE_KEY))).toEqual([]);
+    release();
+    releaseChannel();
+  });
+
+  it("keeps no notification ids from a signed-out call, not even when the write fails", () => {
+    localStorage.setItem("wgw.device.storagePolicy", JSON.stringify(SHARED));
+    const failing = {
+      getItem: (key: string) => localStorage.getItem(key),
+      setItem: () => {
+        if (localStorage.getItem("wgw.api.logged_out") === "1") return;
+        throw new Error("quota");
+      },
+    };
+    const store = createIdListStore(failing, "wgw.offline.notifications.localAcked", 50);
     store.add(["old-1"]);
+    localStorage.setItem("wgw.api.logged_out", "1");
+    store.add(["while-out"]);
     localStorage.removeItem("wgw.api.logged_out");
-    store.add(["new-1"]);
+    const working = createIdListStore(browserStorage(), "wgw.offline.notifications.localAcked", 50);
+    working.add(["new-1"]);
     const stored = localStorage.getItem("wgw.offline.notifications.localAcked") ?? "";
     expect(stored).toContain("new-1");
-    expect(stored).not.toContain("old-1");
+    expect(stored).not.toContain("while-out");
+    expect([...store.read()]).not.toContain("while-out");
   });
 });

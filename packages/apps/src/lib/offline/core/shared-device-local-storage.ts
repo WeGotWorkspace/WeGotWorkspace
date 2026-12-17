@@ -2,6 +2,8 @@
 import { readLoggedOutMarker } from "../../api/wgw/logged-out-marker";
 import { readStoragePolicyState } from "./storage-policy";
 
+const ACCESS_TOKEN_KEY = "wgw.api.access_token";
+
 /**
  * What `localStorage` may still hold after signing out of a shared device (Epic #2642).
  *
@@ -18,7 +20,7 @@ const KEPT_KEYS: ReadonlySet<string> = new Set([
   // Appearance of the sign-in page and shell; no account data.
   "wgw.theme",
   // Sign-out bookkeeping: a flag. The `wgw.api.session_debug` ring is not kept: failures logged
-  // before the wipe carry database names (`wgw-offline-<username>`), so `wgwLogout` removes it.
+  // before the wipe carry database names (`wgw-offline-<username>`), so `runSignOutWipe` removes it.
   "wgw.api.logged_out",
   // A random per-browser id and a device measurement; neither names an account.
   "wgw.rtc.browserId",
@@ -64,6 +66,9 @@ export function wipeSharedDeviceLocalStorage(storage: Storage = window.localStor
 export function installSharedDeviceSweep(target: Window = window): void {
   const sweep = () => {
     if (!sharedDeviceSignedOut()) return;
+    // Only after the session is cleared: `wgwLogout` sets the logged-out marker first, then
+    // releases push and revokes the server session with the access token still in storage.
+    if (target.localStorage.getItem(ACCESS_TOKEN_KEY) !== null) return;
     wipeSharedDeviceLocalStorage(target.localStorage);
     // Writers that run in the same event (scroll memory on hide) go after this handler.
     setTimeout(() => {
@@ -71,7 +76,8 @@ export function installSharedDeviceSweep(target: Window = window): void {
     }, 0);
   };
   target.addEventListener("storage", (event) => {
-    if (event.key === "wgw.api.logged_out") sweep();
+    // The token going away is the end of the sign-out; other tabs hear it as a storage event.
+    if (event.key === ACCESS_TOKEN_KEY && event.newValue === null) sweep();
   });
   target.addEventListener("pagehide", sweep);
   target.document.addEventListener("visibilitychange", sweep);

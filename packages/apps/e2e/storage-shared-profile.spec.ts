@@ -396,7 +396,10 @@ test.describe("Shared device profile (live app)", () => {
         }
       });
 
+      // The server session must end: the sweep waits until the token is cleared.
+      const revoked = tabA.waitForRequest(/\/auth\/revoke/, { timeout: 30_000 });
       await tabA.goto("/logout");
+      await revoked;
       await expect(tabA).toHaveURL(/\/login/, { timeout: 30_000 });
       await expect
         .poll(() =>
