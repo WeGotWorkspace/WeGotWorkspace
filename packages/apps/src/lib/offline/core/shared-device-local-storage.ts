@@ -41,13 +41,15 @@ export function isKeptOnSharedDevice(key: string): boolean {
  * True once someone signed out of a shared device. A tab that stays open after the sign-out
  * must not write account data back to `localStorage`: the wipe runs once. Writes during a
  * signed-in shared session stay.
- * The wipe also removes `wgw.lock.*` fallback lock records; at sign-out that is a stated choice.
  */
 export function sharedDeviceSignedOut(): boolean {
   return readStoragePolicyState().profile === "shared" && readLoggedOutMarker();
 }
 
-/** Removes every `localStorage` key that is not on the allowlist. */
+/**
+ * Removes every `localStorage` key that is not on the allowlist.
+ * The wipe also removes `wgw.lock.*` fallback lock records; at sign-out that is a stated choice.
+ */
 export function wipeSharedDeviceLocalStorage(storage: Storage = window.localStorage): void {
   const doomed: string[] = [];
   for (let index = 0; index < storage.length; index += 1) {
@@ -59,8 +61,8 @@ export function wipeSharedDeviceLocalStorage(storage: Storage = window.localStor
 
 /**
  * A tab that stays open after someone signed out of a shared device wipes again whenever it is
- * about to write: on the sign-out itself (`storage` event of the logged-out marker), and on hide
- * or close. The named writers also refuse to write; this catches the rest (fonts, sort order,
+ * about to write: once the sign-out has cleared the session (`storage` event of the access token
+ * being removed), and on hide or close. The named writers also refuse to write; this catches the rest (fonts, sort order,
  * page setup and any writer added later) without a list of its own.
  */
 export function installSharedDeviceSweep(target: Window = window): void {
