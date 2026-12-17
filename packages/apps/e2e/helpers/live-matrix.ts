@@ -3,6 +3,8 @@
 import { randomInt } from "node:crypto";
 import type { Browser, BrowserContext, CDPSession, Page } from "@playwright/test";
 
+import { noteTeamCreated, noteTeamDeleted } from "./created-teams";
+
 const API = process.env.WGW_E2E_API_URL ?? "http://127.0.0.1:9080";
 const APP = process.env.WGW_APPS_E2E_BASE_URL ?? "http://127.0.0.1:5173";
 
@@ -88,9 +90,21 @@ export async function api(
     } catch {
       json = text;
     }
+    recordTeamChange(method, path, body, res.status);
     return { status: res.status, json };
   }
   throw new Error(`${method} ${path} kept hitting the rate limit`);
+}
+
+/** A Team this test made (201) is deleted after it; one it deleted itself is forgotten. */
+function recordTeamChange(method: string, path: string, body: unknown, status: number): void {
+  if (method === "POST" && path === "/admin/groups" && status === 201) {
+    const slug = (body as { slug?: unknown } | undefined)?.slug;
+    if (typeof slug === "string") noteTeamCreated(slug);
+    return;
+  }
+  const deleted = /^\/admin\/groups\/([a-z0-9_-]+)$/.exec(path);
+  if (method === "DELETE" && deleted && status < 300) noteTeamDeleted(deleted[1]!);
 }
 
 // --- browser ------------------------------------------------------------------------------------
