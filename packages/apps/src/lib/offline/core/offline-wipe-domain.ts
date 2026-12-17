@@ -83,7 +83,7 @@ function domainOwnsMetaKey(domain: string, key: string): boolean {
     key.startsWith(`${domain}.`) ||
     key === `parked-writes:${domain}` ||
     key === `parked-writes-claims:${domain}` ||
-    (domain === "drive" && key === "drive_entry_tags_backfilled")
+    (domain === "drive" && (key === "drive_entry_tags_backfilled" || key.startsWith("files:")))
   );
 }
 
@@ -118,7 +118,7 @@ type DomainTargets = {
  * another domain already upgraded is newer than the wiped domain's schema alone, and
  * `indexedDB.open` at the lower version fails with `VersionError`.
  */
-async function registerAllDomainSchemas(): Promise<void> {
+export async function registerAllDomainSchemas(): Promise<void> {
   for (const load of Object.values(DOMAIN_SCHEMA_IMPORTS)) await load();
 }
 

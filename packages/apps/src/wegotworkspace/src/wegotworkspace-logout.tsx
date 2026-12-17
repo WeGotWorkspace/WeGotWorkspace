@@ -92,6 +92,7 @@ export function WeGotWorkspaceLogout({
   const [unsyncedCount, setUnsyncedCount] = useState<number | null>(0);
   const [uploadCount, setUploadCount] = useState(0);
   const [offline, setOffline] = useState(false);
+  const [sharedDevice, setSharedDevice] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -148,6 +149,7 @@ export function WeGotWorkspaceLogout({
           setUnsyncedCount(count);
           setUploadCount(uploads);
           setOffline(isOffline);
+          setSharedDevice(shared);
           setPhase("confirm");
           return;
         }
@@ -208,11 +210,13 @@ export function WeGotWorkspaceLogout({
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>
-              {uploadCount > 0
-                ? "Uploads are not finished"
-                : offline && unsyncedCount === 0
-                  ? "Sign out while offline?"
-                  : "Discard unsynced changes?"}
+              {sharedDevice
+                ? "Sign out and clear this shared device?"
+                : uploadCount > 0
+                  ? "Uploads are not finished"
+                  : offline && unsyncedCount === 0
+                    ? "Sign out while offline?"
+                    : "Discard unsynced changes?"}
             </AlertDialogTitle>
             <AlertDialogDescription>
               {[

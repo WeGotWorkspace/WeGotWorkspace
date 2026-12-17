@@ -87,14 +87,18 @@ test.describe("Shared device profile (live app)", () => {
       const tabB = await context.newPage();
       await tabB.goto("/logout");
       const dialog = tabB.getByRole("alertdialog").or(tabB.getByRole("dialog"));
-      await expect(dialog).toContainText("Discard unsynced changes?", { timeout: 30_000 });
+      await expect(dialog).toContainText("Sign out and clear this shared device?", {
+        timeout: 30_000,
+      });
       await expect(dialog).toContainText(/This device has [1-9]\d* unsynced change/);
 
       await dialog.getByRole("button", { name: "Cancel" }).click();
       await expect(tabA.locator(NOTE_EDITOR)).toContainText(token);
 
       await tabB.goto("/logout");
-      await expect(dialog).toContainText("Discard unsynced changes?", { timeout: 30_000 });
+      await expect(dialog).toContainText("Sign out and clear this shared device?", {
+        timeout: 30_000,
+      });
       await dialog.getByRole("button", { name: "Sign out" }).click();
       await expect(tabB).toHaveURL(/\/login/, { timeout: 30_000 });
 
