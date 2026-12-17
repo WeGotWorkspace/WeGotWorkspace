@@ -7,13 +7,13 @@ import { collabFormatForUrls } from "@/lib/collab/docs-collab-utils";
 import { PENDING_SERVER_SAVE_KEY } from "@/lib/collab/pending-server-save-key";
 import { isMemoryCollabPersistence } from "@/lib/collab/collab-room-persistence";
 
-/** A room left while its save was still waiting on the save delay. */
-export type CollabRoomLeftUnsaved = { room: string; urls: DocsCollabUrls };
-
-/** IndexedDB refuses a transaction on a connection the browser already closed. */
-function isClosedDatabaseError(error: unknown): boolean {
+/** IndexedDB refuses a transaction on a connection it closed (the database was deleted). */
+function isClosedStoreError(error: unknown): boolean {
   return error instanceof DOMException && error.name === "InvalidStateError";
 }
+
+/** A room left while its save was still waiting on the save delay. */
+export type CollabRoomLeftUnsaved = { room: string; urls: DocsCollabUrls };
 
 /**
  * Closes a room's local store. A room left with a save still due (someone
@@ -56,22 +56,23 @@ export async function closeCollabRoomStore(
     await save;
     return;
   }
-  let closedUnderUs = false;
   try {
     if (unsaved) {
-      await persistence.set(PENDING_SERVER_SAVE_KEY, 1);
+      try {
+        await persistence.set(PENDING_SERVER_SAVE_KEY, 1);
+      } catch (error) {
+        // A path move (#1563) cleared this copy while the room was open, which
+        // closes its connection. The move took the text and its unsaved mark
+        // to the new path, whose room saves it: nothing is left here to save.
+        if (isClosedStoreError(error)) return;
+        throw error;
+      }
       setCollabRoomPendingServerSave(unsaved.room, true);
     }
-  } catch (error) {
-    // The store's database was moved or deleted under the open room (a path move or a kept-both
-    // create, #1563): the browser closed this connection, so there is no mark to write. The move
-    // already carried the text and its unsaved mark to the new database, which saves it.
-    if (!isClosedDatabaseError(error)) throw error;
-    closedUnderUs = true;
   } finally {
     await persistence.destroy().finally(afterClose);
   }
-  if (!unsaved || closedUnderUs) return;
+  if (!unsaved) return;
   // Offline, the mark keeps it for the reconnect sweep.
   if (!upload || !getConnectivitySnapshot()) return;
   const { room, urls } = unsaved;

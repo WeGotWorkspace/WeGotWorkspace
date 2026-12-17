@@ -148,16 +148,14 @@ describe("SettingsCalendarAvailabilitySection", () => {
     expect(optionNames("Editorial")).toEqual([labels.exclude, labels.detailBusy]);
   });
 
-  it("says under a Team calendar that it counts for the whole Team", async () => {
+  it("shows no whole-Team rule under a Team calendar: Show as decides (#1907)", async () => {
     renderSection(
       createMockCalendarAvailabilitySettingsOperations(
         mockCalendarAvailabilitySettings({ enabled: true }),
       ),
     );
     await screen.findByText(labels.calendarsHeading);
-    expect(within(calendarRow("Editorial")).getByText(labels.teamHint)).toBeTruthy();
-    expect(within(calendarRow("Work")).queryByText(labels.teamHint)).toBeNull();
-    expect(screen.getAllByText(labels.teamHint)).toHaveLength(1);
+    expect(screen.queryByText(/whole Team/i)).toBeNull();
   });
 
   it("saves the switch and changed calendars through the REST operations as they change", async () => {
