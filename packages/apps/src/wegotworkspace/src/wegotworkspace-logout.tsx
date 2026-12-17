@@ -34,7 +34,7 @@ type WeGotWorkspaceLogoutProps = {
   countUnsyncedChanges?: () => Promise<number>;
   /** Files still in the Drive upload queue; the wipe drops them (#1522). */
   countQueuedUploads?: () => Promise<number>;
-  /** Device profile; a `shared` device wipes without a prompt when nothing would be lost. */
+  /** Device profile; a `shared` device always asks before signing out, since the wipe deletes what it saved. */
   readProfile?: () => "own" | "shared" | null;
   planSharedSignOut?: () => Promise<SharedSignOutPlan>;
   isGuestSession?: () => boolean;
