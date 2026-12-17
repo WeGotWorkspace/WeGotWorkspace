@@ -69,9 +69,9 @@ test("a member who joined while push was down is found when push connects", asyn
         response.status() === 200,
       { timeout: 90_000 },
     );
-    await adminContext.unroute(ROOM_EVENTS, dropRoomPolls);
     await adminContext.unroute("**/jmap/events/**", refusePush);
     await pushConnected;
+    await adminContext.unroute(ROOM_EVENTS, dropRoomPolls);
     await expect(row.locator('[data-presence="online"]')).toBeVisible({ timeout: CATCH_UP_MS });
   } finally {
     await adminContext.close();
