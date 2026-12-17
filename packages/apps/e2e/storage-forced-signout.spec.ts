@@ -138,6 +138,9 @@ test.describe("Forced sign-out and the device profile (live app)", () => {
       const tabA = await openNotes(context);
       const tabB = await openNotes(context);
 
+      const before = await deviceTraces(tabA, token);
+      expect(before.offlineDatabases.length).toBeGreaterThan(0);
+
       await blockReachabilityAndApi(tabA);
       await newNoteWithToken(tabA, token);
       expect((await deviceTraces(tabA, token)).noteRows).toBe(0);
@@ -155,16 +158,16 @@ test.describe("Forced sign-out and the device profile (live app)", () => {
       await tabB.goto("/notes");
       await expect(tabB.getByRole("button", { name: "New note" })).toBeVisible({ timeout: 30_000 });
       await waitForNotesListReady(tabB);
+      expect((await deviceTraces(tabB, token)).roomDatabases).toEqual(before.roomDatabases);
+
+      // Tab A still holds the editor: with the network back, a surviving edit would upload now.
       await restoreNetwork(tabA);
+      await tabA.waitForTimeout(15_000);
+      expect(await serverHasToken(token)).toBe(false);
+
       await tabA.reload();
       await waitForNotesListReady(tabA);
       await expect(tabA.locator("body")).not.toContainText(token);
-
-      // The discarded edit never reaches the server.
-      for (let i = 0; i < 5; i += 1) {
-        await tabA.waitForTimeout(1_000);
-        expect(await serverHasToken(token)).toBe(false);
-      }
       expect((await deviceTraces(tabA, token)).noteRows).toBe(0);
     } finally {
       await context.close();
@@ -189,8 +192,10 @@ test.describe("Forced sign-out and the device profile (live app)", () => {
         .poll(async () => (await deviceTraces(tab, token)).noteRows, { timeout: 30_000 })
         .toBeGreaterThan(0);
 
-      await restoreNetwork(tab);
+      // Expire while the API is still blocked, so the append cannot sync before the sign-out.
       await expireSession(tab);
+      expect(await serverHasToken(token)).toBe(false);
+      await restoreNetwork(tab);
       await tab.reload();
       await expect(tab.locator("#password")).toBeVisible({ timeout: 30_000 });
 
