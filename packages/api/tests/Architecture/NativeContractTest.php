@@ -7,7 +7,10 @@ namespace Tests\Architecture;
 use App\Services\Jmap\Capabilities\JmapCapabilitySet;
 use App\Services\Jmap\JmapCapabilities;
 use App\Services\Jmap\JmapMethodDispatcher;
+use App\Services\Native\NativeDevices;
 use App\Support\NativeContract;
+use App\Support\NativeTrafficBudget;
+use App\Support\TrafficBudget;
 use Tests\Support\OpenApiContract;
 use Tests\TestCase;
 
@@ -62,6 +65,16 @@ final class NativeContractTest extends TestCase
         $urns = array_map(fn (string $provider): string => $this->app->make($provider)->urn(), JmapCapabilitySet::PROVIDERS);
 
         $this->assertSame([], array_values(array_diff(self::CAPABILITIES, [JmapCapabilities::CORE, ...$urns])));
+    }
+
+    public function test_the_traffic_numbers_of_the_client_keep_their_names(): void
+    {
+        $this->assertSame('X-WGW-Native-Device', NativeDevices::HEADER);
+        $this->assertSame('X-WGW-Traffic-Budget', TrafficBudget::HEADER);
+        $this->assertMatchesRegularExpression(
+            '/^native-active=\d+; native-idle=\d+; native-background=\d+; native-jitter=\d+; native-work=\d+$/',
+            NativeTrafficBudget::forAddress(1, 1)->header(),
+        );
     }
 
     public function test_one_older_contract_at_most_is_still_served(): void

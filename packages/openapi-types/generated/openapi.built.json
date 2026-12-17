@@ -21006,6 +21006,16 @@
                         }
                     },
                     {
+                        "name": "X-WGW-Native-Device",
+                        "in": "header",
+                        "required": false,
+                        "description": "Id of a native client's device (32 lower-case hex, made once per device). Sent on every request, it keys the device's own rate limit here and adds `native-active`, `native-idle`, `native-background`, `native-jitter` (seconds) and `native-work` (requests a minute per device) to the `X-WGW-Traffic-Budget` response header. `retry` is then never shorter than `native-active`. See docs/realtime-capacity.md.",
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[a-f0-9]{32}$"
+                        }
+                    },
+                    {
                         "name": "X-WGW-Rtc-Peers",
                         "in": "header",
                         "required": false,
