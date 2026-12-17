@@ -38,6 +38,7 @@ return new class extends WgwMigration
                 $table->unsignedBigInteger('expires_at');
                 $table->unsignedBigInteger('consumed_at')->nullable();
                 $table->string('device_id', 26)->nullable();
+                $table->unsignedBigInteger('replayed_at')->nullable();
                 $table->index('expires_at', 'idx_native_auth_codes_expires');
                 $table->index('username', 'idx_native_auth_codes_username');
             });

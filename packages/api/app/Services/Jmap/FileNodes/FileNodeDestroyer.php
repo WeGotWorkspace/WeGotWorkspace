@@ -65,7 +65,8 @@ final class FileNodeDestroyer
                 $disk->delete($key);
             }
         } catch (FileNodeClaimLost $e) {
-            // Not ours to roll back: release() would clear a pending state someone else owns.
+            // No release(): it would clear a pending state someone else owns. assertClaimHeld
+            // already cleared the one that was ours.
             throw $e->error;
         } catch (\Throwable $e) {
             if ($claimed) {

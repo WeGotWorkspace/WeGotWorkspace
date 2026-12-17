@@ -60,6 +60,23 @@ final class FileNodeContentClaims
     }
 
     /**
+     * A destroy's claim that a metadata write (rename, move, tag, modified) overtook: it
+     * bumped change_seq but left hash_pending, which no job will ever clear. Clears it
+     * when the content is what the destroy loaded and no hash job owns the pending state.
+     */
+    public function releaseLostClaim(JmapFileNode $loaded): void
+    {
+        $hash = $loaded->content_sha256;
+        $query = JmapFileNode::query()
+            ->where('node_id', (string) $loaded->node_id)
+            ->whereNull('deleted_at')
+            ->where('hash_pending', true)
+            ->whereNotIn('node_id', JmapContentHashJob::query()->select('node_id'));
+        $hash === null ? $query->whereNull('content_sha256') : $query->where('content_sha256', $hash);
+        $query->update(['hash_pending' => false, 'change_seq' => $this->seq->next()]);
+    }
+
+    /**
      * Clears hash_pending on a hard-deleted tombstone, so a late hash result
      * updates no row.
      */

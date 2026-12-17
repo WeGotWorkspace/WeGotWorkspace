@@ -33,10 +33,11 @@ final class FileNodeChangeFeed
 
     /**
      * At most `$max` changes after `$since`; null is all of them. `end` is the place to
-     * continue from, or null when nothing is left.
+     * continue from, or null when nothing is left. `last` is the last event the read saw,
+     * also when it read to the end.
      *
      * @param  list<string>  $roots
-     * @return array{created: list<string>, updated: list<string>, destroyed: list<string>, end: FileNodeChangeCursor|null}|null
+     * @return array{created: list<string>, updated: list<string>, destroyed: list<string>, end: FileNodeChangeCursor|null, last: FileNodeChangeCursor|null}|null
      *                                                                                                                           null when the cursor predates the pruning horizon or is ahead of
      *                                                                                                                           the counter (cannotCalculateChanges).
      */
@@ -54,7 +55,7 @@ final class FileNodeChangeFeed
         $end = null;
         foreach ($this->inFeedOrder($this->changedRows($since, $roots, $max), $this->moves($since, $roots, $max)) as $event) {
             if ($max !== null && $count >= $max) {
-                return [...$delta, 'end' => $end];
+                return [...$delta, 'end' => $end, 'last' => $end];
             }
             $end = new FileNodeChangeCursor($event['seq'], $event['nodeId']);
             if (isset($seen[$event['nodeId']])) {
@@ -68,7 +69,7 @@ final class FileNodeChangeFeed
             }
         }
 
-        return [...$delta, 'end' => null];
+        return [...$delta, 'end' => null, 'last' => $end];
     }
 
     /**
@@ -91,7 +92,11 @@ final class FileNodeChangeFeed
             return $isShown ? 'created' : null;
         }
         if (! $isShown) {
-            return $wasVisible || $isVisible ? 'destroyed' : null;
+            // After a page the client's copy is what that page read, not the cursor: a node
+            // that came into sight and left again between two pages is still there. A
+            // destroyed for an id it never had does no harm. Every event of this feed
+            // touches the caller's roots.
+            return $wasVisible || $isVisible || $since->nodeId !== null ? 'destroyed' : null;
         }
         if ($since->isBefore((int) $node->change_seq, $nodeId)) {
             return 'updated';

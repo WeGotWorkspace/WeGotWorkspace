@@ -20,6 +20,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property int $expires_at
  * @property int|null $consumed_at
  * @property string|null $device_id
+ * @property int|null $replayed_at
  */
 final class NativeAuthCode extends Model
 {

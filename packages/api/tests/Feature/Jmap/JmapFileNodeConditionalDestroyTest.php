@@ -269,6 +269,40 @@ final class JmapFileNodeConditionalDestroyTest extends WgwDatabaseTestCase
         $this->assertRivalWriteSurvived($node['id'], 'users/bob/plan.txt');
     }
 
+    public function test_a_destroy_that_loses_the_claim_to_a_metadata_write_leaves_the_file_destroyable(): void
+    {
+        $this->seedPrivateFile('bob', 'plan.txt', 'version one');
+        $node = $this->node('plan.txt');
+        $this->app->instance(DriveShareAuthorizer::class, new class(...array_map(fn (string $c) => app($c), [StoragePaths::class, DriveGroupResolver::class, DriveShareGrantResolver::class, DriveSharePathScope::class, CollabDocFormats::class, FileNodeIndexService::class, DriveShareOwnerReach::class, ProjectFolderRegistry::class, ChatAttachmentFolders::class, ChatChannelRepository::class, ProjectCollaboratorGrants::class])) extends DriveShareAuthorizer
+        {
+            public ?\Closure $rival = null;
+
+            public function memberGrantOwner(string $virtualPath, array $principal): ?string
+            {
+                $owner = parent::memberGrantOwner($virtualPath, $principal);
+                if ($owner === null && $this->rival !== null) {
+                    ($this->rival)();
+                    $this->rival = null;
+                }
+
+                return $owner;
+            }
+        });
+        // A tag edit or rename: it bumps change_seq and leaves the content and hash_pending alone.
+        app(DriveShareAuthorizer::class)->rival = fn () => JmapFileNode::query()->where('node_id', $node['id'])->update(['change_seq' => app(FileNodeSequence::class)->next()]);
+
+        [, $result] = $this->call1('FileNode/set', ['destroy' => [$node['id']], 'destroyExpectedBlobIds' => [$node['id'] => $node['blobId']]]);
+
+        $this->assertSame('versionMismatch', $result['notDestroyed'][$node['id']]['type']);
+        $this->assertFalse((bool) JmapFileNode::query()->where('node_id', $node['id'])->value('hash_pending'));
+        $this->assertTrue($this->exists('plan.txt'));
+
+        $fresh = $this->node('plan.txt');
+        [, $retry] = $this->call1('FileNode/set', ['destroy' => [$node['id']], 'destroyExpectedBlobIds' => [$node['id'] => $fresh['blobId']]]);
+
+        $this->assertSame([$node['id']], $retry['destroyed']);
+    }
+
     public function test_a_grantee_destroy_that_loses_the_claim_to_another_write_keeps_that_write(): void
     {
         $this->seedPrivateFile('alice', 'Shared/plan.txt', 'version one');

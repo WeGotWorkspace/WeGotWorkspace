@@ -60,11 +60,20 @@ final class NativeAuthCodes
         $taken = NativeAuthCode::query()->where('code_hash', $row->code_hash)->whereNull('consumed_at')
             ->update(['consumed_at' => $now, 'device_id' => $deviceId]);
         if ($taken !== 1) {
+            // Marked first: the first exchange may not have made its refresh token yet, and
+            // checks the mark once it has ({@see wasReplayed}).
+            NativeAuthCode::query()->where('code_hash', $row->code_hash)->update(['replayed_at' => $now]);
             $this->refreshTokens->revokeFamily((string) NativeAuthCode::query()->where('code_hash', $row->code_hash)->value('device_id'));
             throw self::refused();
         }
 
         return $row;
+    }
+
+    /** Whether the code came back after it was taken. */
+    public function wasReplayed(NativeAuthCode $code): bool
+    {
+        return NativeAuthCode::query()->where('code_hash', $code->code_hash)->whereNotNull('replayed_at')->exists();
     }
 
     private static function base64Url(string $bytes): string

@@ -206,6 +206,65 @@ final class JmapFileNodeChangesPagingTest extends WgwDatabaseTestCase
         $this->assertContains($inside, $rest['updated']);
     }
 
+    public function test_a_folder_that_left_sight_again_between_two_pages_is_destroyed_for_the_client(): void
+    {
+        $roots = ['users/bob', 'groups/team'];
+        $this->addFile('groups/team/Plans/inside.txt');
+        $since = $this->state();
+        $known = $this->visibleIds($roots);
+        $this->move('groups/team/Plans', 'users/alice/Plans');
+        $this->addFile('users/bob/a.txt');
+        $this->addFile('users/bob/b.txt');
+        $this->move('users/alice/Plans', 'groups/team/Plans');
+
+        $page = $this->changes($since, 2);
+        $this->assertTrue($page['hasMoreChanges']);
+        foreach ([...$page['created'], ...$page['updated']] as $id) {
+            $known[$id] = 0;
+        }
+        foreach ($page['destroyed'] as $id) {
+            unset($known[$id]);
+        }
+        $this->move('groups/team/Plans', 'users/alice/Plans');
+        do {
+            $page = $this->changes($page['newState'], 2);
+            foreach ([...$page['created'], ...$page['updated']] as $id) {
+                $known[$id] = 0;
+            }
+            foreach ($page['destroyed'] as $id) {
+                unset($known[$id]);
+            }
+        } while ($page['hasMoreChanges']);
+
+        $expected = array_keys($this->visibleIds($roots));
+        $held = array_keys($known);
+        sort($expected);
+        sort($held);
+        $this->assertSame($expected, $held);
+    }
+
+    public function test_a_folder_that_moves_in_and_out_while_the_rows_are_read_still_reaches_the_client(): void
+    {
+        $inside = $this->addFile('users/alice/Plans/inside.txt');
+        $since = $this->state();
+        $this->move('users/alice/Plans', 'groups/team/Plans');
+        $armed = true;
+        // Between the state the answer is read at and the rows it reads: the folder leaves again.
+        DB::connection('wgw')->beforeExecuting(function (string $query) use (&$armed): void {
+            if ($armed && str_contains($query, 'AS place')) {
+                $armed = false;
+                $this->move('groups/team/Plans', 'users/alice/Plans');
+            }
+        });
+
+        $first = $this->changes($since, null);
+        $this->assertFalse($armed);
+        $this->move('users/alice/Plans', 'groups/team/Plans');
+        $second = $this->changes($first['newState'], null);
+
+        $this->assertContains($inside, [...$second['updated'], ...$second['created']]);
+    }
+
     public function test_moving_a_large_folder_within_sight_is_one_change_and_one_page(): void
     {
         foreach (range(1, 30) as $i) {

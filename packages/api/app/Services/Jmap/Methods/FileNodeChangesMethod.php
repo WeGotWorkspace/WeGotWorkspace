@@ -62,10 +62,15 @@ final class FileNodeChangesMethod implements JmapMethodInterface
             throw new JmapMethodException('cannotCalculateChanges', 'Sync state is invalid or expired.');
         }
 
+        // The rows were read after $current: when they held a later change, a whole-sequence
+        // state would skip what came with it (a folder that moved in and out between the two
+        // reads). A state inside the sequence of the last event seen keeps the mid-walk rules.
+        $stop = $delta['end'] ?? ($delta['last'] !== null && $delta['last']->seq > $this->syncState->seqOf($username, $current) ? $delta['last'] : null);
+
         return [
             'accountId' => $username,
             'oldState' => $sinceState,
-            'newState' => $delta['end'] === null ? $current : $this->syncState->atPage($username, $delta['end']),
+            'newState' => $stop === null ? $current : $this->syncState->atPage($username, $stop),
             'hasMoreChanges' => $delta['end'] !== null,
             'created' => $delta['created'],
             'updated' => $delta['updated'],

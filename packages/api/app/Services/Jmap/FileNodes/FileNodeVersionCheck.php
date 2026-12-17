@@ -145,6 +145,8 @@ final class FileNodeVersionCheck
         if ($this->claims->holdsClaim($loaded, $seq)) {
             return;
         }
+        // Before the answer, so its blobId is the true one: the row would stay pending for good.
+        $this->claims->releaseLostClaim($loaded);
         $fresh = JmapFileNode::query()->where('node_id', $loaded->node_id)->first() ?? $loaded;
 
         throw $this->mismatch($fresh, $this->mapper->blobId($fresh));

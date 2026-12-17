@@ -40,6 +40,11 @@ final class NativeTokens
         } catch (ApiHttpException $e) {
             throw self::orRefused($e);
         }
+        // A replay that overlapped this exchange revoked a family that had no token yet.
+        if ($this->codes->wasReplayed($row)) {
+            $this->refreshTokens->revokeFamily($deviceId);
+            throw self::refused();
+        }
 
         return $this->body($tokens, $deviceId, $row->label);
     }

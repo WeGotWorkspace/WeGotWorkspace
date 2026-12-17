@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Native;
 
+use App\Exceptions\ApiHttpException;
 use App\Models\ApiRefreshToken;
 use App\Models\NativeAuthCode;
 use App\Models\NativeDevice;
@@ -11,6 +12,7 @@ use App\Models\User;
 use App\Services\Auth\RefreshCookie;
 use App\Services\Auth\RefreshTokenRepository;
 use App\Services\Auth\UserSessionRevoker;
+use App\Services\Native\NativeAuthCodes;
 use App\Services\Native\NativeClient;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
@@ -285,6 +287,21 @@ final class NativeSignInTest extends WgwDatabaseTestCase
 
         $this->withBearer($tokens['access_token'])->getJson('/api/v1/me')->assertUnauthorized();
         $this->refresh($tokens['refresh_token'])->assertStatus(400)->assertJsonPath('code', 'invalid_grant');
+    }
+
+    public function test_a_code_used_again_before_the_first_device_has_its_token_signs_it_out(): void
+    {
+        $code = $this->codeFor('bob');
+        NativeDevice::creating(function () use ($code): void {
+            try {
+                app(NativeAuthCodes::class)->redeem($code, NativeClient::ID, NativeClient::REDIRECT_URI, self::VERIFIER, 'REPLAYDEVICE');
+            } catch (ApiHttpException) {
+            }
+        });
+
+        $this->exchange($code)->assertStatus(400)->assertJsonPath('code', 'invalid_grant');
+
+        $this->assertSame(0, ApiRefreshToken::query()->where('revoked', 0)->where('username', 'bob')->count());
     }
 
     public function test_a_password_change_kills_a_code_on_its_way(): void
