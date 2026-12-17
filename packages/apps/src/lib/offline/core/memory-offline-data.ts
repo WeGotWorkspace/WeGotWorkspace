@@ -2,6 +2,8 @@ import type { IndexableTypePart, Table } from "dexie";
 import { IndexeddbPersistence } from "y-indexeddb";
 import * as Y from "yjs";
 import {
+  clearMemoryCollabRooms,
+  collabRoomsPinnedToMemory,
   discardMemoryCollabRooms,
   readMemoryCollabRooms,
   type MemoryCollabRoomSnapshot,
@@ -273,7 +275,9 @@ export async function copyAppMemoryToDurable(app: StorageApp): Promise<CopyUndo>
   try {
     for (const db of memoryDatabasesOfApp(app)) await copyDatabase(app, db, steps);
     const existing = await durableRoomNames();
-    for (const room of readMemoryCollabRooms(app)) {
+    // A shared device persists no room: they stay in memory.
+    const rooms = collabRoomsPinnedToMemory(app) ? [] : readMemoryCollabRooms(app);
+    for (const room of rooms) {
       await copyRoom(room, existing, steps, createdRooms);
     }
   } catch (error) {
@@ -360,6 +364,20 @@ export async function discardAppMemory(app: StorageApp): Promise<void> {
     }
   }
   await discardMemoryCollabRooms(app);
+}
+
+/**
+ * Throw away everything this tab holds in memory, for every app, without copying it to the
+ * durable backend. Sign-out uses this: `discardAppMemory` is for a mode raise and would write
+ * the rows to disk first.
+ */
+export async function wipeAllMemory(): Promise<void> {
+  for (const db of memoryOfflineDatabases()) {
+    await Promise.all(db.tables.map((table) => table.clear()));
+  }
+  writtenKeys.clear();
+  writtenRows.clear();
+  clearMemoryCollabRooms();
 }
 
 /** True when the tab holds anything for this app in memory. */
