@@ -1,25 +1,27 @@
 import { useSyncExternalStore } from "react";
 import {
-  DEVICE_ANSWER_PENDING_KEY,
   readStoragePolicyState,
+  DEVICE_ANSWER_PENDING_KEY,
   STORAGE_POLICY_KEY,
   subscribeStoragePolicy,
   type StoragePolicyState,
 } from "@/lib/offline/core/storage-policy";
 
-let cached: { raw: string | null; state: StoragePolicyState } | null = null;
+let cached: { raw: string | null; pending: string | null; state: StoragePolicyState } | null = null;
 
 /** A stable snapshot: the state object only changes when the stored value does. */
 function snapshot(): StoragePolicyState {
   let raw: string | null = null;
+  let pending: string | null = null;
   try {
-    // The pending flag is a second key: it changes what the state says without touching the first.
-    raw = `${window.localStorage.getItem(STORAGE_POLICY_KEY)}|${window.localStorage.getItem(DEVICE_ANSWER_PENDING_KEY)}`;
+    raw = window.localStorage.getItem(STORAGE_POLICY_KEY);
+    pending = window.localStorage.getItem(DEVICE_ANSWER_PENDING_KEY);
   } catch {
     raw = null;
+    pending = null;
   }
-  if (cached && cached.raw === raw) return cached.state;
-  cached = { raw, state: readStoragePolicyState() };
+  if (cached && cached.raw === raw && cached.pending === pending) return cached.state;
+  cached = { raw, pending, state: readStoragePolicyState() };
   return cached.state;
 }
 

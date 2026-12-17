@@ -7,13 +7,19 @@ import {
   computeSharedSignOutPlan,
   type SharedSignOutPlan,
 } from "@/lib/offline/core/shared-sign-out-plan";
-import { makeDeviceOwn } from "@/lib/offline/core/device-own";
+import { writeOfflineDeviceContentSettings } from "@/lib/offline/core/offline-device-settings";
+import { changeStorageMode } from "@/lib/offline/core/storage-mode-change";
 import { readLoggedOutMarker } from "@/lib/api/wgw/logged-out-marker";
 import {
+  markDeviceAnswerPending,
   readStoragePolicyState,
   setDeviceProfile,
+  STORAGE_APPS,
+  storagePolicy,
   subscribeStoragePolicy,
+  writeStoragePolicyState,
   type DeviceProfile,
+  type StorageMode,
 } from "@/lib/offline/core/storage-policy";
 
 /**
@@ -28,7 +34,55 @@ export type AnswerResult =
   /** Answering `shared` would discard this; show the numbers and call again with `confirmed`. */
   | { status: "needs-confirm"; plan: SharedSignOutPlan };
 
+const RAISE_FAILED = "Your apps could not be moved to this device. The change was not completed.";
+
+/**
+ * Copy memory-only edits to the device and turn every app on; the profile becomes own. Own turns
+ * every app on `off` into `full`. Rooms are only copied once the profile is own, so write it first
+ * with those apps still explicitly `off` (setDeviceProfile would clear the modes and move every
+ * tab to the durable backend before the copy). On a shared device an app can still hold its
+ * collab body only in memory, so every app goes through the copy there, back to the mode it had.
+ * A failed copy that copied nothing restores the earlier state, the pending question included.
+ */
+export async function makeDeviceOwn(
+  changeMode: typeof changeStorageMode = changeStorageMode,
+): Promise<void> {
+  const before = readStoragePolicyState();
+  const toRaise = STORAGE_APPS.flatMap((app) => {
+    const mode = storagePolicy(app, before).mode;
+    if (mode === "off") return [{ app, target: "full" as StorageMode }];
+    return before.profile === "shared" ? [{ app, target: mode }] : [];
+  });
+  writeStoragePolicyState((current) => ({
+    ...current,
+    profile: "own",
+    modes: {
+      ...(before.profile === "shared" ? {} : current.modes),
+      ...Object.fromEntries(toRaise.map(({ app }) => [app, "off" as const])),
+    },
+  }));
+  let copied = false;
+  for (const { app, target } of toRaise) {
+    const result = await changeMode(app, target);
+    if (!result.ok) {
+      // Nothing copied yet: go back to the earlier state so choosing My own device retries.
+      // After a copy the profile stays own (a shared profile would pin copied rooms to memory).
+      if (!copied) {
+        writeStoragePolicyState(() => before);
+        // The write above cleared the pending key with the profile; the device keeps nothing
+        // while the question is open, so the edits in memory stay what the apps read.
+        if (before.pendingAnswer) markDeviceAnswerPending();
+      }
+      throw new Error(RAISE_FAILED);
+    }
+    copied = true;
+  }
+  // An own device keeps everything: automatic file saving is on again, at its size.
+  writeOfflineDeviceContentSettings({ contentSyncEnabled: true });
+}
+
 export type DeviceProfileAnswerDeps = {
+  changeMode?: typeof changeStorageMode;
   computePlan?: () => Promise<SharedSignOutPlan>;
   wipeDomain?: typeof wipeOfflineDomain;
   wipeMemory?: () => Promise<void>;
@@ -49,7 +103,8 @@ export async function answerDeviceProfile(
   deps: DeviceProfileAnswerDeps = {},
 ): Promise<AnswerResult> {
   if (profile === "own") {
-    await makeDeviceOwn();
+    // Edits typed while the question was open exist only in memory: copy them, then turn on.
+    await makeDeviceOwn(deps.changeMode);
     return { status: "saved" };
   }
   const plan = await (deps.computePlan ?? (() => computeSharedSignOutPlan({})))();
@@ -78,16 +133,12 @@ export type DeviceProfileQuestion = {
   cancelConfirm: () => void;
 };
 
-/** "ask" while the device has no answer; "signed-out" when a tab left open must not ask. */
-function readAnswerState(): DeviceProfile | "ask" | "signed-out" {
-  const { profile } = readStoragePolicyState();
-  if (profile !== null) return profile;
-  return readLoggedOutMarker() ? "signed-out" : "ask";
-}
+const readProfile = () => readStoragePolicyState().profile;
 
 export function useDeviceProfileQuestion(): DeviceProfileQuestion {
-  const answerState = useSyncExternalStore(subscribeStoragePolicy, readAnswerState, () => "ask");
-  const profile = answerState === "own" || answerState === "shared" ? answerState : null;
+  const profile = useSyncExternalStore(subscribeStoragePolicy, readProfile, () => null);
+  // A tab left open after a sign-out must not ask: an answer would bring the removed choice back.
+  const loggedOut = useSyncExternalStore(subscribeStoragePolicy, readLoggedOutMarker, () => false);
   const [pendingConfirm, setPendingConfirm] = useState<SharedSignOutPlan | null>(null);
   const answer = useCallback(async (next: DeviceProfile, options: { confirmed?: boolean } = {}) => {
     const result = await answerDeviceProfile(next, options);
@@ -95,7 +146,7 @@ export function useDeviceProfileQuestion(): DeviceProfileQuestion {
     return result;
   }, []);
   return {
-    shouldAsk: answerState === "ask",
+    shouldAsk: profile === null && !loggedOut,
     profile,
     pendingConfirm,
     answer,

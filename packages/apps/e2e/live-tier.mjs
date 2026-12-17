@@ -200,6 +200,7 @@ export const liveTierSpecs = [
   "storage-lean-contacts",
   "storage-lean-notes",
   "storage-shared-profile",
+  "storage-device-answer-copies-memory",
   "storage-device-choice-every-signin",
   "sync-notice-bar",
   "tasks-assignees",

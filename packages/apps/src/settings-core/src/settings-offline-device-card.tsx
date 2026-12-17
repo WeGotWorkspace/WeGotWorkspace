@@ -6,8 +6,10 @@ import { useConfirmDialog } from "@/hooks/use-confirm-dialog";
 import { FieldLabelRow } from "@/ui/field-label-row";
 import { CollectionGhostSelectTrigger } from "@/ui/collection-ghost-select";
 import { Select, SelectContent, SelectItem, SelectValue } from "@/ui/select";
-import { makeDeviceOwn } from "@/lib/offline/core/device-own";
-import { useDeviceProfileQuestion } from "@/lib/offline/core/device-profile-question";
+import {
+  makeDeviceOwn,
+  useDeviceProfileQuestion,
+} from "@/lib/offline/core/device-profile-question";
 import {
   mbToOfflineFileSizeBytes,
   maxOfflineFileSizeMb,

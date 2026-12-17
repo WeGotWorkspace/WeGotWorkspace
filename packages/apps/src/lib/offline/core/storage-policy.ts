@@ -8,7 +8,7 @@
  */
 
 // Relative: the live e2e specs load this module outside the app's `@/` alias.
-import { readLoggedOutMarker } from "../../api/wgw/logged-out-marker";
+import { LOGGED_OUT_MARKER_KEY, readLoggedOutMarker } from "../../api/wgw/logged-out-marker";
 
 export type StorageMode = "full" | "lean" | "off";
 export type DeviceProfile = "own" | "shared";
@@ -263,8 +263,7 @@ export function writeStoragePolicyState(
   update: (current: StoragePolicyState) => StoragePolicyState,
 ): StoragePolicyState {
   const updated = normalizeState(update(readStoragePolicyState()));
-  // Signed out (or being signed out): the choice was removed on purpose. An answer given in a
-  // tab that was left open applies to that page only and is never stored for the next person.
+  // Signed out: the device choice was removed on purpose; a late answer must not bring it back.
   if (readLoggedOutMarker()) return updated;
   if (updated.profile !== null) clearDeviceAnswerPending();
   const drive = updated.budgets.drive;
@@ -294,7 +293,8 @@ export function subscribeStoragePolicy(listener: Listener): () => void {
     if (
       event.key !== STORAGE_POLICY_KEY &&
       event.key !== LEGACY_DEVICE_SETTINGS_KEY &&
-      event.key !== DEVICE_ANSWER_PENDING_KEY
+      event.key !== DEVICE_ANSWER_PENDING_KEY &&
+      event.key !== LOGGED_OUT_MARKER_KEY
     )
       return;
     listener(readStoragePolicyState());

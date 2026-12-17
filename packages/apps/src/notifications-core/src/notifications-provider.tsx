@@ -15,7 +15,7 @@ import { listNotifications } from "@/lib/api/wgw/notifications";
 import { useIntervalPollTarget, usePushBackupPoll } from "@/lib/live/use-push-backup-poll";
 import { getConnectivitySnapshot } from "@/lib/offline/core/browser-online";
 import { wgwHasAuthenticatedSession, wgwIsGuestSession } from "@/lib/api/wgw/http";
-import { readStoragePolicyState, subscribeStoragePolicy } from "@/lib/offline/core/storage-policy";
+import { subscribeStoragePolicy } from "@/lib/offline/core/storage-policy";
 import { ensurePushPermissionAndSubscribe } from "@/notifications-core/src/ensure-push-subscription";
 import {
   assignNotificationNavigate,
@@ -355,20 +355,14 @@ function useNotificationsInboxController(): NotificationsInboxValue | null {
       });
     };
     window.addEventListener("pointerdown", retrySubscribe, { once: true });
-    return () => window.removeEventListener("pointerdown", retrySubscribe);
-  }, [signedIn]);
-
-  // The sign-in question keeps push off until it is answered; an own device subscribes then.
-  useEffect(() => {
-    if (!signedIn) return;
-    let wasOwn = readStoragePolicyState().profile === "own";
-    return subscribeStoragePolicy((state) => {
-      const isOwn = state.profile === "own" && !state.pendingAnswer;
-      if (isOwn && !wasOwn) {
-        void ensurePushPermissionAndSubscribe().then((enabled) => setPushEnabled(enabled));
-      }
-      wasOwn = isOwn;
+    // The sign-in question counts as shared until answered: once the device is own, subscribe.
+    const unsubscribePolicy = subscribeStoragePolicy((state) => {
+      if (state.profile === "own") retrySubscribe();
     });
+    return () => {
+      window.removeEventListener("pointerdown", retrySubscribe);
+      unsubscribePolicy();
+    };
   }, [signedIn]);
 
   const onEnablePush = useCallback(() => {
