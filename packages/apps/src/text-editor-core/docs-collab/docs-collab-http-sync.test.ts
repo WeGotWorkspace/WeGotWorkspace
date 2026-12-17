@@ -269,3 +269,44 @@ describe("DocsCollabHttpSync evaluate scheduling", () => {
     expect(sent).toEqual([]);
   });
 });
+
+describe("DocsCollabHttpSync edits typed before the peer is listed", () => {
+  it("pushes an update flushed with no HTTP peer to the peer that appears next", () => {
+    vi.useFakeTimers();
+    try {
+      const doc = new Y.Doc();
+      let roster: Array<{ id: string; name: string; caps: string[]; connected: boolean }> = [];
+      const sent: Array<{ to: string; type: "yjs" | "yjs-sv" }> = [];
+      const sync = new DocsCollabHttpSync({
+        now: () => Date.now(),
+        peers: () => roster,
+        webrtcUnavailable: () => true,
+        send: (to, type) => {
+          sent.push({ to, type });
+        },
+        sendStateVectorOnChannel: () => {},
+        requestRelay: async () => ({ outcome: "relay_unavailable" }),
+        onRelay: () => {},
+        setPollMode: () => {},
+        getYDoc: () => doc,
+        trust: () => ({ access: "write", user: "editor" }),
+        myAccess: () => "write",
+      });
+      sync.start();
+
+      doc.getXmlFragment("default").insert(0, [new Y.XmlText("typed early")]);
+      sync.noteLocalUpdate(Y.encodeStateAsUpdate(doc));
+      vi.advanceTimersByTime(1_000);
+      expect(sent).toEqual([]);
+
+      roster = [{ id: "peer-b", name: "Bea", caps: ["yjs-http"], connected: false }];
+      sync.evaluate();
+
+      expect(sent.map((row) => row.type)).toEqual(["yjs-sv", "yjs"]);
+      expect(sent.every((row) => row.to === "peer-b")).toBe(true);
+      sync.stop();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

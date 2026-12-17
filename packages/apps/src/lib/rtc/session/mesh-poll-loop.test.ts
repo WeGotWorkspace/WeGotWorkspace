@@ -269,10 +269,26 @@ describe("MeshPollLoop behind the push doorbell (#2294)", () => {
     bell.setConnected(false);
     expect(scheduled.at(-1)?.delay).toBe(4000);
 
-    // Back on push: the 4 s timer is cancelled and none replaces it.
-    const armed = scheduled.length;
+    // Back on push: the 4 s timer is cancelled and one catch-up poll replaces it. The
+    // first push state is only a baseline, so a newcomer who joined before it connected
+    // would never ring. After that poll no timer is armed.
     bell.setConnected(true);
     expect(context.cancelTimeout).toHaveBeenCalled();
+    expect(scheduled.at(-1)?.delay).toBe(MEET_RTC_POLL_INTERVALS.connectingMs);
+  });
+
+  it("polls once when push connects, so a newcomer joined before the connect is found", async () => {
+    const bell = fakeDoorbell(false);
+    const { loop, scheduled, context } = createLoop({ doorbell: bell.doorbell });
+    loop.schedule(true);
+
+    bell.setConnected(true);
+    expect(scheduled.at(-1)?.delay).toBe(MEET_RTC_POLL_INTERVALS.connectingMs);
+    const armed = scheduled.length;
+    scheduled.at(-1)?.fn();
+    await flushMicrotasks();
+    expect(context.poll).toHaveBeenCalledTimes(1);
+    // Quiet room behind push: nothing more is armed after the catch-up.
     expect(scheduled).toHaveLength(armed);
   });
 

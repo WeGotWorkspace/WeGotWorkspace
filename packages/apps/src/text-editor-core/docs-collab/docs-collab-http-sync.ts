@@ -23,6 +23,9 @@ import { applyGuardedRemoteUpdate } from "./docs-collab-update-guard";
 import { MESH_ORIGIN } from "@/lib/collab/docs-collab-utils";
 import type { RelayReason, RelayRequestOutcome } from "@/lib/rtc/session/relay-request";
 
+/** Most bytes of not-yet-sent local updates kept for a peer that has not appeared. */
+const UNSENT_MAX_BYTES = 256 * 1024;
+
 export type DocsHttpRosterPeer = {
   id: string;
   name: string;
@@ -81,6 +84,16 @@ export class DocsCollabHttpSync {
 
   private pending: Uint8Array[] = [];
 
+  /**
+   * Local updates that found no peer on the HTTP path when they were flushed (a
+   * newcomer the roster has not listed yet). A state-vector exchange only pulls, so
+   * once that peer is listed the update would wait for the next 30 s resync. It is
+   * pushed to the next peer that joins the HTTP path instead.
+   */
+  private unsent: Uint8Array[] = [];
+
+  private unsentBytes = 0;
+
   private flushTimer: ReturnType<typeof setTimeout> | null = null;
 
   private evaluateTimer: ReturnType<typeof setTimeout> | null = null;
@@ -117,6 +130,8 @@ export class DocsCollabHttpSync {
     this.resyncTimer = null;
     this.pollModeTimer = null;
     this.pending = [];
+    this.unsent = [];
+    this.unsentBytes = 0;
     this.httpPeerCount = 0;
     this.updatePollMode();
   }
@@ -132,6 +147,7 @@ export class DocsCollabHttpSync {
       this.httpSince.add(peer.id);
       this.activeAt = now;
       this.sendStateVector(peer.id);
+      this.sendUnsent(peer.id);
       this.lastResync.set(peer.id, now);
     }
     for (const id of [...this.httpSince]) {
@@ -270,7 +286,10 @@ export class DocsCollabHttpSync {
     const now = this.ports.now();
     const peers = this.snapshot(now);
     const httpPeers = httpFallbackPeers(peers, now, this.ports.webrtcUnavailable());
-    if (httpPeers.length === 0) return;
+    if (httpPeers.length === 0) {
+      this.keepUnsent(updates);
+      return;
+    }
     const merged = updates.length === 1 ? updates[0]! : Y.mergeUpdates(updates);
     const star = httpFallbackUsesStar(peers, httpPeers);
     for (const piece of splitYjsUpdate(merged)) {
@@ -280,6 +299,25 @@ export class DocsCollabHttpSync {
         continue;
       }
       for (const peer of httpPeers) this.ports.send(peer.id, "yjs", payload);
+    }
+  }
+
+  /** Remember updates for a peer that is not on the HTTP path yet; past the cap the resync repairs. */
+  private keepUnsent(updates: readonly Uint8Array[]): void {
+    for (const update of updates) this.unsentBytes += update.byteLength;
+    if (this.unsentBytes > UNSENT_MAX_BYTES) {
+      this.unsent = [];
+      this.unsentBytes = 0;
+      return;
+    }
+    this.unsent.push(...updates);
+  }
+
+  private sendUnsent(peerId: string): void {
+    if (this.unsent.length === 0) return;
+    const merged = this.unsent.length === 1 ? this.unsent[0]! : Y.mergeUpdates(this.unsent);
+    for (const piece of splitYjsUpdate(merged)) {
+      this.ports.send(peerId, "yjs", encodeYjsHttpPayload(piece, this.nextSeq()));
     }
   }
 
