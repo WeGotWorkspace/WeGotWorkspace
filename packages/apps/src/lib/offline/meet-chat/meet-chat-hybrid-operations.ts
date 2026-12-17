@@ -37,7 +37,7 @@ import {
   type WgwChatMessage,
 } from "@/lib/api/wgw/meet-chat";
 import { createWgwDriveOperations } from "@/lib/api/wgw/drive";
-import { keepsNoOfflineCopy } from "@/lib/api/wgw/external-account";
+import { isExternalAccount } from "@/lib/api/wgw/external-account";
 import { fetchMeetLiveBootstrap } from "@/lib/api/wgw/meet";
 import { fetchMeetChatDirectory, type MeetChatDirectory } from "@/lib/api/wgw/meet-chat-directory";
 import { isFetchNetworkError, readBrowserOnline } from "@/lib/offline/core/browser-online";
@@ -648,7 +648,7 @@ export async function fetchMeetChatHybridBootstrap(): Promise<MeetAppBootstrap> 
   if (!username) {
     throw new Error("Meet chat bootstrap missing username");
   }
-  if (keepsNoOfflineCopy()) return fetchMeetChatServerBootstrap(base);
+  if (isExternalAccount()) return fetchMeetChatServerBootstrap(base);
   const directoryPromise = fetchMeetChatDirectory().then(async (result) => {
     await writeMeetChatDirectoryToCache(username, result.directory, result.groups);
     return result;
