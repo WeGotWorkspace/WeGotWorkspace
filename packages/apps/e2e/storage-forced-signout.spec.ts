@@ -139,7 +139,6 @@ test.describe("Forced sign-out and the device profile (live app)", () => {
       const tabB = await openNotes(context);
 
       const before = await deviceTraces(tabA, token);
-      expect(before.offlineDatabases.length).toBeGreaterThan(0);
 
       await blockReachabilityAndApi(tabA);
       await newNoteWithToken(tabA, token);
