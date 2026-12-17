@@ -580,7 +580,8 @@ export function offlineStorageKeys(): string[] {
 }
 
 /**
- * The session was cleared: records it, and drops what an external account kept on this device.
+ * The session was cleared: records it. On a shared device a forced clear wipes everything; an
+ * external account's copies go as below.
  * An external account's session ends when its last grant goes (Epic #2840), so its copies go
  * with it; other accounts' copies on this browser stay. Sign-out (`user_initiated`) runs the
  * confirmed device-wide wipe on its own path.
@@ -591,9 +592,13 @@ export function onSessionCleared(
   username: string | null,
 ): void {
   appendSessionCleared(reason, readBrowserOnline(), hadRefreshExpiry);
-  // A collaborator's copy outlives a local expiry (`refresh_expired`, `retry_cap_exceeded`): the
-  // grant may be live and the outbox still unsynced. Only a server rejection wipes it.
-  if (
+  // A shared device keeps nothing: every forced sign-out (expired session, server rejection)
+  // wipes the device, unsent work included, because it cannot ask. An own device keeps its data.
+  if (reason !== "user_initiated" && readStoragePolicyState().profile === "shared") {
+    void runLogoutStep(wipeOfflineAccountData, "shared-device-wipe");
+  } else if (
+    // A collaborator's copy outlives a local expiry (`refresh_expired`, `retry_cap_exceeded`):
+    // the grant may be live and the outbox still unsynced. Only a server rejection wipes it.
     reason !== "user_initiated" &&
     username &&
     isExternalAccount() &&

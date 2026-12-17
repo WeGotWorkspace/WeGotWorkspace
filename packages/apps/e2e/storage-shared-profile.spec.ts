@@ -89,14 +89,18 @@ test.describe("Shared device profile (live app)", () => {
       const tabB = await context.newPage();
       await tabB.goto("/logout");
       const dialog = tabB.getByRole("alertdialog").or(tabB.getByRole("dialog"));
-      await expect(dialog).toContainText("Discard unsynced changes?", { timeout: 30_000 });
+      await expect(dialog).toContainText("Sign out and clear this shared device?", {
+        timeout: 30_000,
+      });
       await expect(dialog).toContainText(/This device has [1-9]\d* unsynced change/);
 
       await dialog.getByRole("button", { name: "Cancel" }).click();
       await expect(tabA.locator(NOTE_EDITOR)).toContainText(token);
 
       await tabB.goto("/logout");
-      await expect(dialog).toContainText("Discard unsynced changes?", { timeout: 30_000 });
+      await expect(dialog).toContainText("Sign out and clear this shared device?", {
+        timeout: 30_000,
+      });
       await dialog.getByRole("button", { name: "Sign out" }).click();
       await expect(tabB).toHaveURL(/\/login/, { timeout: 30_000 });
 
@@ -125,6 +129,16 @@ test.describe("Shared device profile (live app)", () => {
     await expect(page.locator("#password")).toHaveCount(0, { timeout: 30_000 });
     await page.close();
     return context;
+  }
+
+  /** Sign out of a shared device: it always asks first; this answers the dialog. */
+  async function confirmSharedSignOut(page: Page): Promise<void> {
+    await page.goto("/logout");
+    const dialog = page.getByRole("alertdialog").or(page.getByRole("dialog"));
+    await expect(dialog).toContainText("Sign out and clear this shared device?", {
+      timeout: 30_000,
+    });
+    await dialog.getByRole("button", { name: "Sign out", exact: true }).click();
   }
 
   /** A shared-profile context with a seeded note open in tab A, as the server has it online. */
@@ -240,7 +254,9 @@ test.describe("Shared device profile (live app)", () => {
 
       await tab.goto("/logout");
       const dialog = tab.getByRole("alertdialog").or(tab.getByRole("dialog"));
-      await expect(dialog).toContainText("Sign out while offline?", { timeout: 30_000 });
+      await expect(dialog).toContainText("Sign out and clear this shared device?", {
+        timeout: 30_000,
+      });
       await dialog.getByRole("button", { name: "Cancel" }).click();
       await expect(tab).not.toHaveURL(/\/login/);
 
@@ -352,9 +368,19 @@ test.describe("Shared device profile (live app)", () => {
       expect(push.subscribed).toBe(false);
       expect(push.apiCaches).toEqual([]);
 
+      // Cancel keeps the session and what the apps saved; the second try signs out.
       await page.goto("/logout");
+      const ask = page.getByRole("alertdialog").or(page.getByRole("dialog"));
+      await expect(ask).toContainText("Sign out and clear this shared device?", {
+        timeout: 30_000,
+      });
+      await ask.getByRole("button", { name: "Cancel" }).click();
+      await expect(page).not.toHaveURL(/\/login/);
+      expect(
+        await page.evaluate(() => localStorage.getItem("wgw.api.access_token")),
+      ).not.toBeNull();
+      await confirmSharedSignOut(page);
       await expect(page).toHaveURL(/\/login/, { timeout: 30_000 });
-      await expect(page.getByRole("alertdialog")).toHaveCount(0);
 
       const left = await leftOnDevice(page);
       expect(left.databases.filter((name) => name !== "wgw-push-scope")).toEqual([]);
@@ -398,7 +424,7 @@ test.describe("Shared device profile (live app)", () => {
 
       // The server session must end: the sweep waits until the token is cleared.
       const revoked = tabA.waitForRequest(/\/auth\/revoke/, { timeout: 30_000 });
-      await tabA.goto("/logout");
+      await confirmSharedSignOut(tabA);
       await revoked;
       await expect(tabA).toHaveURL(/\/login/, { timeout: 30_000 });
       await expect

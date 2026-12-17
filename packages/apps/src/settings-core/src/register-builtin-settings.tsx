@@ -81,7 +81,7 @@ export function registerBuiltinSettings(): void {
     id: "offline",
     label: "Offline",
     description:
-      "Offline content sync on this device. Calendar, Contacts, Notes and Tasks are always available offline.",
+      "Whether this device is yours or shared, and how large a Drive file may be to be saved here.",
     icon: <HardDrive className="size-3.5" />,
     group: "device",
   });
