@@ -1,4 +1,4 @@
-Source: #2642 (body-hash: 15644d85)
+Source: #2642 (body-hash: b2435979)
 Goal: WeGotWorkspace/Product#173
 
 # Per-device, per-app storage policy
@@ -37,14 +37,14 @@ Every write of synced user data to the device (Dexie mirrors, the outbox, y-inde
 - **Memory adapters keep the interface.** Off mode swaps the storage backend behind the existing mirror-cache, outbox and collab persistence interfaces. Call sites do not branch on the mode.
 - **Write path stays honest.** In `off`, a failed write when offline surfaces as "not saved until online". It never silently drops the change.
 - **Policy key survives sign-out.** The policy and profile live under a `wgw.device.` localStorage prefix, outside the `wgw.offline.` prefix that `removeOfflineLocalStorageKeys` deletes. Every sign-out, on both profiles, keeps them, so an own-profile user who switches accounts keeps their modes and budgets, and the profile question is not asked again. The logout wipe test is updated to assert this, and to assert that the old settings key is left in place.
-- **Logout.** The wipe is split per domain. On an own profile it keeps today's prompt with the unsent-change count and the queued-upload count. On a shared profile it runs every domain wipe without a prompt when nothing is unsent and no upload is queued. When there are unsent changes or queued uploads, one dialog shows both counts first, so files that never reached the server are not discarded unseen.
+- **Logout.** The wipe is split per domain. On an own profile it keeps today's prompt with the unsent-change count and the queued-upload count. On a shared profile every sign-out first shows one confirm dialog that says the files and data saved on this device are deleted (decided 2026-12-17), and that adds both counts when there are unsent changes or queued uploads, so files that never reached the server are not discarded unseen. A forced sign-out (expired session) cannot ask and runs the wipe anyway.
 - **Cross-tab.** Mode changes broadcast over the existing cross-tab topic so a second tab switches adapters and drops its open databases.
 - **Service worker.** Shared profile registers the shell-only cache strategy. No push subscription is created.
 - **Client transport.** No new API. This is client-only.
 
 ## Edge cases
 
-- Lowering a mode while work is unsent: the confirm counts exactly the rows that wipe deletes: that app's outbox rows, its pending collab bodies and, for Drive, the queued uploads. The engine wipes one app alone and its confirm never shows the device-wide logout total. In the UI, the only way down is switching a device from `own` to `shared`, which wipes every app after one confirm with the summed counts. The upload queue is not deleted unless its count was shown. Switching from `shared` to `own` needs no confirm.
+- Lowering a mode while work is unsent: the confirm counts exactly the rows that wipe deletes: that app's outbox rows, its pending collab bodies and, for Drive, the queued uploads. The engine wipes one app alone and its confirm never shows the device-wide logout total. In the UI, the only way down is switching a device from `own` to `shared`, which wipes every app after one confirm with the summed counts. The upload queue is not deleted unless its count was shown. Switching from `shared` to `own` also asks first (it warns that data will now be saved on this device), and a toast confirms either switch afterwards.
 - Lowering a mode with a second tab open on that app: the tab reloads its data from the network, with no stale mirror reads.
 - Raising from `off` to `lean` or `full` while offline: every open tab first copies its in-memory outbox and Y.Doc into the durable backend, and only then discards the memory backend. Other tabs drop or reload only after that. If a copy fails, the mode stays unchanged and the memory contents stay. When the copy succeeds, the setting is saved and sync starts on the next connection.
 - Browser blocks IndexedDB (private window): the policy falls back to `off` for every app and shows that once.

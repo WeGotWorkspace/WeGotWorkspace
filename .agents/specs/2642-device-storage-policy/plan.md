@@ -109,7 +109,7 @@ None — every choice for this work is made.
 - **id:** `storage-shared-profile`
 - **Skill:** workspace
 - **Inputs:** logout flow and service worker registration — `path: packages/apps/src/lib/offline/core/offline-wipe.ts:103`
-- **Done when:** the profile question shows before the first sync. A shared profile wipes at sign-out without a prompt when nothing is unsent and no upload is queued, and shows one dialog with the counts when something is. It also creates no push subscription, persists no collab rooms and registers the shell-only service worker. Existing devices see the question once and keep today's behavior until they answer.
+- **Done when:** the profile question shows before the first sync. A shared profile asks first at every sign-out with one confirm dialog that says local files are deleted and adds the counts when something is unsent or queued; a forced sign-out wipes without asking. It also creates no push subscription, persists no collab rooms and registers the shell-only service worker. Existing devices see the question once and keep today's behavior until they answer.
 - **Verify with:** `pnpm --dir packages/apps exec vitest run src/lib/offline/core/offline-storage-gate`
 - **Parallel with:** none
 
@@ -118,7 +118,7 @@ None — every choice for this work is made.
 - **id:** `storage-settings-pane`
 - **Skill:** apps-ui
 - **Inputs:** the current Offline pane — `path: packages/apps/src/settings-core/src/settings-offline-pane.tsx:58`
-- **Done when:** the pane offers the own or shared device choice and, on an own device, the Drive maximum file size. There is no per-app list and no `lean` option. Switching from own to shared asks for confirmation with the exact summed counts the wipe discards (outbox rows, pending collab bodies, and queued uploads for Drive, which are not deleted unless their count was shown). Switching back needs no confirm. It uses `FieldLabelRow` and autosave, and every control shows the same Saving and Saved tag. The pane and the profile question have mock-tier stories for each state. A person reviews the UI before merge.
+- **Done when:** the pane offers the own or shared device choice and, on an own device, the Drive maximum file size. There is no per-app list and no `lean` option. Switching either way asks for confirmation and a toast confirms it afterwards. Switching to shared warns that local files are deleted, with the exact summed counts the wipe discards (outbox rows, pending collab bodies, and queued uploads for Drive, which are not deleted unless their count was shown). Switching to own warns that data will now be saved on this device. It uses `FieldLabelRow` and autosave, and every control shows the same Saving and Saved tag. The pane and the profile question have mock-tier stories for each state. A person reviews the UI before merge.
 - **Verify with:** `pnpm --dir packages/apps exec vitest run src/settings-core`
 - **Parallel with:** none
 
