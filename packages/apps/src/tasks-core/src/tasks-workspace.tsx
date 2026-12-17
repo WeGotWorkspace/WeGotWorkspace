@@ -22,6 +22,8 @@ import { ChangeNotebookDialog } from "@/project-dialog/src/change-notebook-dialo
 import { WorkspaceApp } from "@/workspace-app/src/workspace-app";
 import { WorkspaceSidebarAccountFooter } from "@/workspace-shell/src/workspace-app-layout";
 import { getConnectivitySnapshot, subscribeBrowserOnline } from "@/lib/offline/core/browser-online";
+import { resolveTasksOfflineUsername } from "@/lib/offline/core/offline-session";
+import { useMarkItemOpened } from "@/lib/offline/core/use-mark-item-opened";
 import { cn } from "@/lib/utils";
 import { useDocumentTitle } from "@/lib/document-title";
 import { useIsTouch } from "@/hooks/use-is-touch";
@@ -310,6 +312,7 @@ export function TasksWorkspace({
     ? canWriteTaskList(taskLists.find((list) => list.id === activeTask.taskListId))
     : true;
   const multiSelected = selectedIds.length > 1;
+  useMarkItemOpened("tasks", resolveTasksOfflineUsername(session.user.username), activeId);
   const editingTask = multiSelected ? null : activeTask;
   const liveText = useTaskDetailLiveText({
     task: editingTask,
