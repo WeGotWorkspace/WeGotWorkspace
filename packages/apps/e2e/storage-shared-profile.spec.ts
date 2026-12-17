@@ -370,6 +370,17 @@ test.describe("Shared device profile (live app)", () => {
       expect(push.subscribed).toBe(false);
       expect(push.apiCaches).toEqual([]);
 
+      // Cancel keeps the session and what the apps saved; the second try signs out.
+      await page.goto("/logout");
+      const ask = page.getByRole("alertdialog").or(page.getByRole("dialog"));
+      await expect(ask).toContainText("Sign out and clear this shared device?", {
+        timeout: 30_000,
+      });
+      await ask.getByRole("button", { name: "Cancel" }).click();
+      await expect(page).not.toHaveURL(/\/login/);
+      expect(
+        await page.evaluate(() => localStorage.getItem("wgw.api.access_token")),
+      ).not.toBeNull();
       await confirmSharedSignOut(page);
       await expect(page).toHaveURL(/\/login/, { timeout: 30_000 });
 
