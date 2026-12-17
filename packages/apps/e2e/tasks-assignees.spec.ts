@@ -56,6 +56,9 @@ async function openTask(tab: Tab, title: string) {
   await row(tab, title).locator(".list-item__button").click();
   const detail = tab.locator(".tasks-detail-view");
   await expect(detail.getByRole("textbox", { name: "Task name" })).toHaveValue(title);
+  // The detail re-renders while its comments and text load; a picker opened before
+  // that settles is closed again. A person waits for the page to finish too.
+  await expect(detail.getByText("Loading comments")).toHaveCount(0);
   return detail;
 }
 

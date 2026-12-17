@@ -196,8 +196,13 @@ function methodCalls(request: Request): Call[] {
 /** The tab's `CalendarEvent/changes` and window lists since now. */
 function watchPulls(tab: Tab) {
   const calls = { sinces: [] as string[], fullLists: 0 };
+  // Only requests that start from now on: one still on its way from before is not a pull
+  // this case caused.
+  const started = new Set<Request>();
+  tab.on("request", (request) => started.add(request));
   // `requestfinished`: an aborted request applies nothing.
   tab.on("requestfinished", (request) => {
+    if (!started.has(request)) return;
     for (const [name, args] of methodCalls(request)) {
       if (name === "CalendarEvent/changes") calls.sinces.push(String(args.sinceState));
       const filter = args.filter as { after?: string } | undefined;
@@ -213,16 +218,18 @@ async function expireChangeLogOnce(tab: Tab): Promise<() => boolean> {
   const handler = async (route: Route) => {
     const calls = methodCalls(route.request());
     const changes = calls.find(([name]) => name === "CalendarEvent/changes");
-    if (answered || !changes || calls.length !== 1) return route.fallback();
+    if (answered || !changes) return route.fallback();
     answered = true;
-    await route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify({
-        methodResponses: [["error", { type: "cannotCalculateChanges" }, changes[2]]],
-        sessionState: "matrix",
-      }),
-    });
+    // The pull can share a request with other reads: the server answers the whole
+    // request and only the `CalendarEvent/changes` answer is swapped for the error.
+    const real = await route.fetch();
+    const body = (await real.json()) as { methodResponses: [string, unknown, string][] };
+    body.methodResponses = body.methodResponses.map((response) =>
+      response[2] === changes[2] && response[0] === "CalendarEvent/changes"
+        ? ["error", { type: "cannotCalculateChanges" }, changes[2]]
+        : response,
+    );
+    await route.fulfill({ response: real, json: body });
   };
   await tab.route("**/jmap", handler);
   return () => answered;
@@ -251,7 +258,31 @@ async function openCalendarTab(
   const tab = (await context.newPage()) as Tab;
   tab.tag = "A";
   tab.user = OWNER;
+  // The first round (the window list and the change tokens) is still on its way when the
+  // week shows: a change made elsewhere meanwhile would be read by it in full, not
+  // through `/changes`. Wait until the tab's API calls have been quiet for a moment.
+  const onItsWay = new Set<Request>();
+  let lastActivity = Date.now();
+  const settle = (request: Request) => {
+    if (!methodCalls(request).length && !onItsWay.has(request)) return;
+    onItsWay.delete(request);
+    lastActivity = Date.now();
+  };
+  tab.on("request", (request) => {
+    if (!methodCalls(request).length) return;
+    onItsWay.add(request);
+    lastActivity = Date.now();
+  });
+  tab.on("requestfinished", settle);
+  tab.on("requestfailed", settle);
   await openCalendarWeek(tab, date);
+  await expect
+    .poll(() => onItsWay.size === 0 && Date.now() - lastActivity > 2_000, {
+      message: "the tab's first round is done",
+      timeout: MIRROR_MS,
+      intervals: [500],
+    })
+    .toBe(true);
   return tab;
 }
 
