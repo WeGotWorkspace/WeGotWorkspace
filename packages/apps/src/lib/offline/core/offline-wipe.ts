@@ -13,6 +13,7 @@ import {
   LEGACY_DEVICE_SETTINGS_KEY,
   STORAGE_APPS,
   readStoragePolicyState,
+  removeDeviceChoice,
 } from "@/lib/offline/core/storage-policy";
 import { wipeSharedDeviceLocalStorage } from "@/lib/offline/core/shared-device-local-storage";
 import { getUnsavedInMemory } from "@/lib/offline/core/unsaved-in-memory";
@@ -167,12 +168,17 @@ export async function wipeOfflineAccountData(): Promise<void> {
 }
 
 /**
- * The sign-out wipe. On a shared device the session-debug ring goes too: failures logged before
- * and during the wipe name account databases (`wgw-offline-<username>`); a fresh ring starts after.
+ * The sign-out the user starts. Signing out means they no longer want their identity and data
+ * exposed in this browser: the account data goes, then every account-linked localStorage key
+ * (not just on a shared device), the session-debug ring (it names account databases) and the
+ * device choice itself. The next sign-in, by anyone, is asked "Whose device is this?". A session
+ * that ends by itself does not come through here and keeps the choice.
  */
 export async function runSignOutWipe(): Promise<void> {
   await runLogoutStep(wipeOfflineAccountData, "wipe");
-  if (readStoragePolicyState().profile === "shared") clearSessionDebugRing();
+  clearSessionDebugRing();
+  wipeSharedDeviceLocalStorage();
+  removeDeviceChoice();
 }
 
 /** Delete each database; a failure does not skip the rest. Returns the last failure, if any. */
@@ -591,7 +597,9 @@ export function onSessionCleared(
   hadRefreshExpiry: boolean,
   username: string | null,
 ): void {
-  appendSessionCleared(reason, readBrowserOnline(), hadRefreshExpiry);
+  // The sign-out the user starts leaves no ring entry: the ring is removed with the account data.
+  if (reason !== "user_initiated")
+    appendSessionCleared(reason, readBrowserOnline(), hadRefreshExpiry);
   // A shared device keeps nothing: every forced sign-out (expired session, server rejection)
   // wipes the device, unsent work included, because it cannot ask. An own device keeps its data.
   if (reason !== "user_initiated" && readStoragePolicyState().profile === "shared") {

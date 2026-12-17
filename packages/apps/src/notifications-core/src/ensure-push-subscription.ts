@@ -215,7 +215,9 @@ export async function ensurePushPermissionAndSubscribe(): Promise<boolean> {
   // A shared device keeps no push subscription: it would outlive the sign-out wipe and deliver
   // the next person's notifications to the previous one's browser (#2642). One made before the
   // device was marked shared is removed, and the worker is told not to make another.
-  const shared = storagePolicyState().profile === "shared";
+  const state = storagePolicyState();
+  // Until "Whose device is this?" is answered the device counts as shared.
+  const shared = state.profile === "shared" || state.pendingAnswer === true;
   await writeSharedDeviceFlag(shared).catch(() => undefined);
   if (shared) {
     await dropSubscriptionOnSharedDevice().catch(() => undefined);

@@ -7,6 +7,9 @@
  * never per account and never on the server.
  */
 
+// Relative: the live e2e specs load this module outside the app's `@/` alias.
+import { readLoggedOutMarker } from "../../api/wgw/logged-out-marker";
+
 export type StorageMode = "full" | "lean" | "off";
 export type DeviceProfile = "own" | "shared";
 
@@ -47,11 +50,19 @@ export type StoragePolicyState = {
    * mirror was written by that release and is adopted into the budgets.
    */
   legacyMirror?: LegacyContentSettings;
+  /**
+   * Read only, never stored in the policy: a fresh sign-in on a device without a profile is
+   * waiting for the answer to "Whose device is this?" (`DEVICE_ANSWER_PENDING_KEY`). Until then
+   * nothing is saved, as on a shared device.
+   */
+  pendingAnswer?: boolean;
 };
 
 type LegacyContentSettings = { contentSyncEnabled: boolean; maxFileSizeBytes: number };
 
 export const STORAGE_POLICY_KEY = "wgw.device.storagePolicy";
+/** Set by a fresh sign-in on a device with no profile; cleared by the answer. */
+export const DEVICE_ANSWER_PENDING_KEY = "wgw.device.answerPending";
 /** Read by the previous release; kept for one release so an old bundle still works (#2756). */
 export const LEGACY_DEVICE_SETTINGS_KEY = "wgw.offline.deviceContentSettings";
 
@@ -187,6 +198,19 @@ function storage(): Storage | null {
  * is needed, and a tab never turns body sync on that the old key turned off.
  */
 export function readStoragePolicyState(): StoragePolicyState {
+  const state = readStoredPolicyState();
+  if (state.profile !== null) return state;
+  const ls = storage();
+  try {
+    return ls?.getItem(DEVICE_ANSWER_PENDING_KEY) === "1"
+      ? { ...state, pendingAnswer: true }
+      : state;
+  } catch {
+    return state;
+  }
+}
+
+function readStoredPolicyState(): StoragePolicyState {
   const ls = storage();
   if (!ls) return emptyState();
   try {
@@ -196,6 +220,8 @@ export function readStoragePolicyState(): StoragePolicyState {
     if (legacy === null) return emptyState();
     const migrated = stateFromLegacy(legacy);
     if (!migrated) return emptyState();
+    // Signed out: the device choice was removed on purpose; a read must not write it back.
+    if (readLoggedOutMarker()) return migrated;
     try {
       ls.setItem(STORAGE_POLICY_KEY, JSON.stringify(migrated));
     } catch {
@@ -237,6 +263,7 @@ export function writeStoragePolicyState(
   update: (current: StoragePolicyState) => StoragePolicyState,
 ): StoragePolicyState {
   const updated = normalizeState(update(readStoragePolicyState()));
+  if (updated.profile !== null) clearDeviceAnswerPending();
   const drive = updated.budgets.drive;
   const next: StoragePolicyState = drive
     ? { ...updated, legacyMirror: legacySettingsFromBudget(drive) }
@@ -272,8 +299,11 @@ export function subscribeStoragePolicy(listener: Listener): () => void {
 }
 
 /** The mode an app gets without an override: a shared device keeps nothing. */
-export function defaultModeForProfile(profile: DeviceProfile | null): StorageMode {
-  return profile === "shared" ? "off" : "full";
+export function defaultModeForProfile(
+  profile: DeviceProfile | null,
+  pendingAnswer = false,
+): StorageMode {
+  return profile === "shared" || pendingAnswer ? "off" : "full";
 }
 
 /**
@@ -284,7 +314,7 @@ export function storagePolicy(
   app: StorageApp,
   state: StoragePolicyState = readStoragePolicyState(),
 ): StoragePolicy {
-  const mode = state.modes[app] ?? defaultModeForProfile(state.profile);
+  const mode = state.modes[app] ?? defaultModeForProfile(state.profile, state.pendingAnswer);
   const budget =
     app === "drive" || app === "docs"
       ? (state.budgets[app] ?? { ...DEFAULT_BODY_SYNC_BUDGET })
@@ -316,4 +346,56 @@ export function setBodySyncBudget(
       [app]: normalizeBudget({ ...storagePolicy(app, current).budget, ...budget }),
     },
   }));
+}
+
+function clearDeviceAnswerPending(): void {
+  try {
+    storage()?.removeItem(DEVICE_ANSWER_PENDING_KEY);
+  } catch {
+    // Storage blocked: the answer still applies to this page.
+  }
+}
+
+/**
+ * A fresh sign-in asks "Whose device is this?" again whenever the device has no profile (the
+ * choice is removed on every sign-out the user starts). From here until the answer nothing is
+ * saved on the device.
+ */
+export function markDeviceAnswerPending(): void {
+  if (readStoredPolicyState().profile !== null || automationSkipsDeviceQuestion()) return;
+  try {
+    storage()?.setItem(DEVICE_ANSWER_PENDING_KEY, "1");
+  } catch {
+    return;
+  }
+  for (const listener of listeners) listener(readStoragePolicyState());
+}
+
+/** The sign-out the user starts removes the device choice with the account data. */
+export function removeDeviceChoice(): void {
+  const ls = storage();
+  try {
+    ls?.removeItem(STORAGE_POLICY_KEY);
+    ls?.removeItem(DEVICE_ANSWER_PENDING_KEY);
+  } catch {
+    // Storage blocked: nothing was written either.
+  }
+  for (const listener of listeners) listener(readStoragePolicyState());
+}
+
+/** Set to "1" in localStorage to see the question in an automated browser (e2e of this dialog). */
+export const ASK_PROFILE_IN_AUTOMATION_KEY = "wgw.test.askDeviceProfile";
+
+/**
+ * Automated browsers (`navigator.webdriver`) skip the question: the live e2e specs sign in
+ * through cookies and none of them is about the device. A spec that tests the question sets
+ * `ASK_PROFILE_IN_AUTOMATION_KEY` first.
+ */
+export function automationSkipsDeviceQuestion(): boolean {
+  if (typeof navigator === "undefined" || navigator.webdriver !== true) return false;
+  try {
+    return window.localStorage.getItem(ASK_PROFILE_IN_AUTOMATION_KEY) !== "1";
+  } catch {
+    return true;
+  }
 }

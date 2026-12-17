@@ -43,7 +43,9 @@ export function isKeptOnSharedDevice(key: string): boolean {
  * signed-in shared session stay.
  */
 export function sharedDeviceSignedOut(): boolean {
-  return readStoragePolicyState().profile === "shared" && readLoggedOutMarker();
+  // No profile counts as shared: a sign-out the user starts removes the device choice, and a
+  // tab left open must not write account data back into a device that no longer has one.
+  return readLoggedOutMarker() && readStoragePolicyState().profile !== "own";
 }
 
 /**
