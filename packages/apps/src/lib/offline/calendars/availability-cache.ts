@@ -34,7 +34,7 @@ export type AvailabilityWeek = {
 };
 
 function db(viewer: string) {
-  return offlineDbForAccount(offlineAccountKeyFromUsername(viewer));
+  return offlineDbForAccount(offlineAccountKeyFromUsername(viewer), "calendars");
 }
 
 function toRow(week: AvailabilityWeek): OfflineCalendarAvailabilityRow {

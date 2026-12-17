@@ -46,7 +46,7 @@ export function useMeetChatHistoryCatchUp(
           await patchFromCache();
         }
       },
-      done: async () => (await listChatChannelsMissingHistory(username)).length === 0,
+      done: async () => (await listChatChannelsMissingHistory(username, opened())).length === 0,
       signal: abort.signal,
     });
     current.current = { retry, abort };

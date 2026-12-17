@@ -251,7 +251,7 @@ async function rewriteCachedNotes(
 export async function readNotesBootstrapFromCache(
   username: string,
 ): Promise<NotesAppBootstrap | null> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "notes");
   const session = await readMirrorSession<NotesAppBootstrap["session"]>(db, META_SESSION);
   if (!session) return null;
 
@@ -321,7 +321,7 @@ export async function writeNotesBootstrapToCache(
   bootstrap: NotesAppBootstrap,
   takenAt: number,
 ): Promise<void> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "notes");
   const notes = notesNotesTable(db);
   const books = notesNotebooksTable(db);
   const collections = collectionsForCache(
@@ -360,13 +360,13 @@ export async function upsertNoteInCache(
   note: Note,
   pendingSync = false,
 ): Promise<void> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "notes");
   await notesNotesTable(db).put(noteRow(note, pendingSync));
 }
 
 /** One cached note, or null when the id is absent or the row is unreadable. */
 export async function getNoteFromCache(username: string, noteId: string): Promise<Note | null> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "notes");
   return noteFromRow(await notesNotesTable(db).get(noteId));
 }
 
@@ -376,7 +376,7 @@ export async function getNoteFromCache(username: string, noteId: string): Promis
  * Does not insert a missing row, so a deleted note stays deleted.
  */
 export async function upsertNoteBodyPreviewInCache(username: string, note: Note): Promise<void> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "notes");
   const table = notesNotesTable(db);
   await db.transaction("rw", [table], async () => {
     const existing = await table.get(note.id);
@@ -396,7 +396,7 @@ export async function upsertNotebookInCache(
   username: string,
   notebook: NotesNotebookCollection,
 ): Promise<void> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "notes");
   const books = notesNotebooksTable(db);
   const notes = notesNotesTable(db);
   await db.transaction("rw", [books, notes, db.meta], async () => {
@@ -420,7 +420,7 @@ export async function renameNotebookInCache(
   from: string,
   to: string,
 ): Promise<void> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "notes");
   const books = notesNotebooksTable(db);
   const notes = notesNotesTable(db);
   await db.transaction("rw", [books, notes, db.meta], async () => {
@@ -475,7 +475,7 @@ export async function removeNotebookFromCache(
 ): Promise<void> {
   const keepPending = options?.keepPendingNotes !== false;
   const moveNotesTo = options?.moveNotesTo;
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "notes");
   const books = notesNotebooksTable(db);
   const notes = notesNotesTable(db);
   await db.transaction("rw", [books, notes, db.meta], async () => {
@@ -520,7 +520,7 @@ export async function removeNotebookFromCache(
 }
 
 export async function removeNoteFromCache(username: string, noteId: string): Promise<void> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "notes");
   await notesNotesTable(db).delete(noteId);
 }
 
@@ -544,7 +544,7 @@ export async function listFailedNotesOutbox(username: string): Promise<OfflineOu
 }
 
 export async function listPendingNoteIds(username: string): Promise<string[]> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "notes");
   const rows = await notesNotesTable(db)
     .filter((row) => row.pendingSync)
     .toArray();
@@ -566,7 +566,7 @@ export async function listPendingNoteFields(
 }
 
 export async function readSyncToken(username: string, notebook: string): Promise<string | null> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "notes");
   const row = await db.meta.get(metaKeyForNotebookState(notebook));
   return row?.value ?? null;
 }
@@ -576,7 +576,7 @@ export async function writeSyncToken(
   notebook: string,
   token: string,
 ): Promise<void> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "notes");
   await db.meta.put({ key: metaKeyForNotebookState(notebook), value: token });
 }
 

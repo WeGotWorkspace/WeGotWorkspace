@@ -13,6 +13,8 @@ import {
   runProgressiveSync,
   type ProgressiveSyncProgress,
 } from "@/lib/offline/core/progressive-sync-runner";
+import { selectForSync, syncPassAllowed, syncScope } from "@/lib/offline/core/lean-sync";
+import { readBodySyncKeptIds } from "@/lib/offline/shared/body-sync-kept";
 import { withCrossTabLockIfFree } from "@/lib/offline/core/cross-tab-lock";
 import { makeDocsOfflineAvailable } from "@/lib/offline/docs/docs-offline-pin-core";
 import { collabUploadLockName } from "@/lib/collab/docs-collab-pending-registry";
@@ -47,7 +49,7 @@ export function listingModifiedAtMs(modifiedAt: number | null | undefined): numb
 }
 
 export async function readDocsBodySyncProgress(username: string): Promise<DocsBodySyncProgress> {
-  return readProgressiveSyncProgress(username, DOCS_BODY_SYNC_META_KEY);
+  return readProgressiveSyncProgress(username, DOCS_BODY_SYNC_META_KEY, "docs");
 }
 
 /**
@@ -76,15 +78,26 @@ export async function syncDocsBodiesFromTree(
   const settings = readOfflineDeviceContentSettings("docs");
   if (!settings.contentSyncEnabled) return emptyProgress();
 
+  // `lean` narrows what the body-sync gates let through: a recent window plus pinned or opened documents.
+  const scope = syncScope("docs");
+  if (!syncPassAllowed(scope)) return emptyProgress();
+  const kept = scope.mode === "lean" ? await readBodySyncKeptIds(username, "docs") : undefined;
+
   const signal = options?.signal;
-  const queue = (await readDocsBodySyncCandidates(username)).filter((entry) =>
-    isEligibleForAutoContentSync(entry.size, settings),
+  const queue = selectForSync(
+    scope,
+    (await readDocsBodySyncCandidates(username)).filter((entry) =>
+      isEligibleForAutoContentSync(entry.size, settings),
+    ),
+    (entry) => ({ id: sourceKey(entry.path), timeMs: listingModifiedAtMs(entry.time) ?? null }),
+    kept,
   );
 
   const pacer = backgroundSyncPacer();
   return runProgressiveSync({
     username,
     metaKey: DOCS_BODY_SYNC_META_KEY,
+    domain: "docs",
     items: queue,
     concurrency: DOCS_BODY_SYNC_CONCURRENCY,
     signal,

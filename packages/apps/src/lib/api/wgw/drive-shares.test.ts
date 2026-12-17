@@ -183,6 +183,7 @@ describe("drive-shares client", () => {
         expiresAt: "2026-12-27T00:00:00.000Z",
         mailed: true,
         inviteLink: null,
+        existingAccount: false,
       },
     });
 

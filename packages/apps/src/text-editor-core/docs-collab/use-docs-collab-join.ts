@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import * as awarenessProtocol from "y-protocols/awareness";
 import * as Y from "yjs";
 import { docsCollabLabels } from "@/text-editor-core/docs-collab/docs-collab-labels";
+import type { StorageApp } from "@/lib/offline/core/storage-policy";
 import { getConnectivitySnapshot, isFetchNetworkError } from "@/lib/offline/core/browser-online";
 import { expectsServerContent, useDocsCollabContentGate } from "./use-docs-collab-content-gate";
 import { clearDocsCollabSyncState } from "./docs-collab-sync-registry";
@@ -83,6 +84,7 @@ function awarenessUser(name: string, username?: string) {
 }
 
 type UseDocsCollabJoinOptions = {
+  app?: StorageApp;
   refs: DocsCollabSessionRefs;
   room: string;
   urls: DocsCollabUrls;
@@ -121,6 +123,7 @@ function useGuardedSeed(
 }
 
 export function useDocsCollabJoin({
+  app = "docs",
   refs,
   room,
   urls,
@@ -225,9 +228,8 @@ export function useDocsCollabJoin({
   }, [refs, room, urls, setDocStatus, setFailedSync, setLastSavedAt, setPendingSync, resetMeshUi]);
 
   useEffect(() => {
-    // pagehide also runs when the page enters the back/forward cache. Keep the
-    // cursor we clear so a persisted pageshow can put it back. A real teardown
-    // nulls the awareness ref and drops this listener, so that path stays gone.
+    // pagehide also runs when the page enters the back/forward cache: keep the cleared cursor
+    // so a persisted pageshow can put it back. A real teardown nulls the awareness ref.
     let parked: {
       awareness: awarenessProtocol.Awareness;
       state: NonNullable<ReturnType<awarenessProtocol.Awareness["getLocalState"]>>;
@@ -538,7 +540,6 @@ export function useDocsCollabJoin({
     const allowServerRequests = online && roomServerAllowed(room) && !urls.roomNotPersistent;
     refs.seedDoneRef.current = false;
     setDocStatus("");
-
     const ydoc = new Y.Doc();
     refs.ydocRef.current = ydoc;
     shape.prepareDoc(ydoc);
@@ -549,7 +550,7 @@ export function useDocsCollabJoin({
       ydoc.destroy();
       return;
     }
-    const persistence = openCollabRoomPersistence(database.name, ydoc);
+    const persistence = openCollabRoomPersistence(database.name, ydoc, app);
     refs.persistenceRef.current = persistence;
     rememberCollabRoomJoin(persistence, { room, urls }, database.release);
 
@@ -580,9 +581,7 @@ export function useDocsCollabJoin({
     };
 
     const pendingSave = await persistence.get(PENDING_SERVER_SAVE_KEY);
-    if (pendingSave) {
-      await updatePendingState(true, false);
-    }
+    if (pendingSave) await updatePendingState(true, false);
 
     const awareness = new awarenessProtocol.Awareness(ydoc);
     refs.awarenessRef.current = awareness;
@@ -676,6 +675,7 @@ export function useDocsCollabJoin({
     setStatus,
     teardown,
     updatePendingState,
+    app,
     urls.authPassword,
     urls.authToken,
     urls.authTokenUrl,

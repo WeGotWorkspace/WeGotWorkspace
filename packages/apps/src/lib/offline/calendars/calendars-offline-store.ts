@@ -76,7 +76,7 @@ function eventRow(
 export async function readCalendarBootstrapFromCache(
   username: string,
 ): Promise<CalendarAppBootstrap | null> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "calendars");
   const session = await readMirrorSession<CalendarAppBootstrap["session"]>(db, META_SESSION);
   if (!session) return null;
 
@@ -181,7 +181,7 @@ export async function writeCalendarBootstrapToCache(
   bootstrap: CalendarAppBootstrap,
   options: CalendarBootstrapCacheWriteOptions = {},
 ): Promise<void> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "calendars");
   const events = calendarsEventsTable(db);
   const calendars = calendarsCalendarsTable(db);
   const groups = calendarsGroupsTable(db);
@@ -275,7 +275,7 @@ export async function mergeCalendarRangeIntoCache(
   incoming: readonly JmapCalendarEvent[],
   options: CalendarSnapshotWriteOptions = {},
 ): Promise<void> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "calendars");
   const events = calendarsEventsTable(db);
   const requestedAt = options.requestedAt ?? Date.now();
   await db.transaction("rw", events, db.meta, async () => {
@@ -312,7 +312,7 @@ export async function upsertCalendarEventInCache(
   pendingSync = false,
   locallyWritten = true,
 ): Promise<void> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "calendars");
   await calendarsEventsTable(db).put(eventRow(event, pendingSync, locallyWritten));
 }
 
@@ -328,7 +328,7 @@ export async function upsertSnapshotCalendarEventInCache(
   event: JmapCalendarEvent,
   requestedAt: number,
 ): Promise<"stored" | "pending" | "newer"> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "calendars");
   const events = calendarsEventsTable(db);
   return db.transaction("rw", events, db.meta, async () => {
     const cached = await events.get(event.id);
@@ -349,7 +349,7 @@ export async function removeCalendarEventFromCache(
   username: string,
   eventId: string,
 ): Promise<void> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "calendars");
   const events = calendarsEventsTable(db);
   await db.transaction("rw", events, db.meta, async () => {
     await events.delete(eventId);
@@ -364,7 +364,7 @@ export async function upsertCalendarInCache(
   username: string,
   calendar: CalendarInfo,
 ): Promise<void> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "calendars");
   await calendarsCalendarsTable(db).put({
     id: calendar.id,
     data: JSON.stringify(calendar),
@@ -372,7 +372,7 @@ export async function upsertCalendarInCache(
 }
 
 export async function removeCalendarFromCache(username: string, calendarId: string): Promise<void> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "calendars");
   await calendarsCalendarsTable(db).delete(calendarId);
 }
 
@@ -380,15 +380,21 @@ export async function listCachedEventsForCalendar(
   username: string,
   calendarId: string,
 ): Promise<OfflineCalendarEventRow[]> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "calendars");
   return calendarsEventsTable(db).where("calendarId").equals(calendarId).toArray();
+}
+
+/** Ids of every cached event: a change to one of them is always applied (`lean`, #2642). */
+export async function listCachedCalendarEventIds(username: string): Promise<string[]> {
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  return (await calendarsEventsTable(db).toCollection().primaryKeys()) as string[];
 }
 
 export async function readCalendarSyncToken(
   username: string,
   scope: string,
 ): Promise<string | null> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "calendars");
   const row = await db.meta.get(`${META_SYNC_TOKEN_PREFIX}${scope}`);
   return row?.value ?? null;
 }
@@ -398,7 +404,7 @@ export async function writeCalendarSyncToken(
   scope: string,
   token: string,
 ): Promise<void> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "calendars");
   await db.meta.put({ key: `${META_SYNC_TOKEN_PREFIX}${scope}`, value: token });
 }
 
@@ -408,7 +414,7 @@ export async function listFailedCalendarOutbox(username: string): Promise<Offlin
 }
 
 export async function listPendingCalendarEventIds(username: string): Promise<string[]> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "calendars");
   const rows = await calendarsEventsTable(db)
     .filter((row) => row.pendingSync)
     .toArray();
@@ -449,7 +455,7 @@ export async function discardUnsentCalendarEvent(
   username: string,
   eventId: string,
 ): Promise<boolean> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "calendars");
   return db.transaction("rw", [db.outbox, calendarsEventsTable(db)], async () => {
     const rows = await db.outbox.where("domain").equals(CALENDARS_DOMAIN).toArray();
     const own = rows.filter((row) => calendarsOutboxEventId(row) === eventId);

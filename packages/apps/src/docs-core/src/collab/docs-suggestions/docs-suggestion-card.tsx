@@ -92,6 +92,7 @@ export function DocsSuggestionCard({
     >
       <DocsCollabCardHeader
         authorName={suggestion.authorName || labels.suggestionsUnknownAuthor}
+        authorId={suggestion.authorId}
         authorColor={suggestion.authorColor}
         createdAt={suggestion.timestamp || undefined}
         actions={

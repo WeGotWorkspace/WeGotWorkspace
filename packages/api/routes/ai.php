@@ -45,6 +45,9 @@ Route::post('/oauth/register', OAuthRegisterController::class)
 Mcp::web('/mcp', WorkspaceServer::class)->middleware([
     RejectSpaJwtOnMcp::class,
     'auth:api',
+    // An invited guest never uses MCP (Epic #2840): no password verifies for them, and this
+    // refuses a token that exists anyway. ExternalRouteInventoryTest pins it.
+    'wgw.not-external',
     'throttle:'.WgwApiRateLimiters::API,
     TouchMcpSession::class,
 ]);

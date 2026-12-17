@@ -3,6 +3,9 @@ import { readMeta, writeMeta } from "@/lib/offline/core/meta-store";
 /** One team's display name, as `/settings/state` lists it under `groups`. */
 export type TeamDisplayName = { id: string; displayName: string };
 
+/** The domain whose storage policy governs this cache (maps to Drive, see `storage-policy.ts`). */
+export const TEAM_LABELS_DOMAIN = "team-labels";
+
 /** Meta-store key for the cached team display names (#2063). */
 export const TEAM_DISPLAY_NAMES_META_KEY = "files:team-display-names";
 

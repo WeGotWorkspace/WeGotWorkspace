@@ -58,14 +58,36 @@ export function orderedAppSwitchApps(showAdmin: boolean): AppSwitchMenuApp[] {
 /** The apps someone from outside (Epic #2840) uses: Drive lists what was shared, Docs and Sheets edit it. */
 const EXTERNAL_PRODUCT_APP_IDS: ReadonlySet<WorkspaceAppId> = new Set(["docs", "drive", "sheets"]);
 
-/** The product apps someone may switch to: someone from outside has Docs, Drive and Sheets. */
-export function appSwitchProductApps(external: boolean): AppSwitchMenuApp[] {
-  return external
-    ? APP_SWITCH_PRODUCT_APPS.filter((app) => EXTERNAL_PRODUCT_APP_IDS.has(app.id))
-    : APP_SWITCH_PRODUCT_APPS;
+/**
+ * A Project collaborator (#2841 chunk G) has every app but Contacts (no address book) and Mail
+ * (a guest has no mailbox). Product apps only; Settings is a utility app.
+ */
+const COLLABORATOR_PRODUCT_APP_IDS: ReadonlySet<WorkspaceAppId> = new Set([
+  "calendar",
+  "tasks",
+  "notes",
+  "docs",
+  "drive",
+  "sheets",
+  "meet",
+]);
+
+/**
+ * The product apps someone may switch to: someone from outside has Docs, Drive and Sheets, and
+ * a Project collaborator the Project's apps as well.
+ */
+export function appSwitchProductApps(external: boolean, collaborator = false): AppSwitchMenuApp[] {
+  if (!external) return APP_SWITCH_PRODUCT_APPS;
+  const ids = collaborator ? COLLABORATOR_PRODUCT_APP_IDS : EXTERNAL_PRODUCT_APP_IDS;
+  return APP_SWITCH_PRODUCT_APPS.filter((app) => ids.has(app.id));
 }
 
-/** Someone from outside has no Settings or Admin. */
-export function appSwitchUtilityAppsFor(external: boolean, showAdmin: boolean): AppSwitchMenuApp[] {
-  return external ? [] : appSwitchUtilityApps(showAdmin);
+/** Someone from outside has no Admin; a Project collaborator keeps a short Settings. */
+export function appSwitchUtilityAppsFor(
+  external: boolean,
+  showAdmin: boolean,
+  collaborator = false,
+): AppSwitchMenuApp[] {
+  if (!external) return appSwitchUtilityApps(showAdmin);
+  return collaborator ? appSwitchUtilityApps(false) : [];
 }

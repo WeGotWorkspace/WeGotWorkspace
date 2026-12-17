@@ -22,10 +22,19 @@ import {
   readSyncToken,
   writeSyncToken,
 } from "@/lib/offline/notes/notes-offline-store";
+import { withInboundSyncLock } from "@/lib/offline/core/connectivity-sync-runner";
 import { runScopedInbound } from "@/lib/offline/core/inbound-sync";
+import { inSyncScope, syncScope } from "@/lib/offline/core/lean-sync";
+import { readOpenedItemIds } from "@/lib/offline/core/opened-items";
+import { NOTES_DOMAIN } from "@/lib/offline/notes/notes-schema";
 
 type NoteRow = Awaited<ReturnType<typeof getNote>>;
 type CachedNote = { id: string; scope: string | undefined; createPending: boolean };
+
+function parseTimeMs(value: string | undefined): number | null {
+  const ms = value ? Date.parse(value) : Number.NaN;
+  return Number.isNaN(ms) ? null : ms;
+}
 
 export const NOTES_NOTEBOOKS_TOKEN_KEY = "__notebooks__";
 
@@ -83,7 +92,15 @@ export async function syncNotesInboundFromRest(
   visibleNotebookIds?: readonly string[],
 ): Promise<NotesInboundSyncResult> {
   if (!username) return { changed: false, usedFullResync: false };
+  return withInboundSyncLock(NOTES_DOMAIN, username, () =>
+    pullNotesInbound(username, visibleNotebookIds),
+  );
+}
 
+async function pullNotesInbound(
+  username: string,
+  visibleNotebookIds?: readonly string[],
+): Promise<NotesInboundSyncResult> {
   const notebooks = await syncNotebooks(username);
   const remaining = notebooks.notebookIds;
   const ids =
@@ -126,7 +143,22 @@ export async function syncNotesInboundFromRest(
     createApplier: async () => {
       const cached = await readNotesBootstrapFromCache(username);
       const notebookRows = cached?.data.notebookCollections ?? [];
+      // `lean` keeps the recent notes, the ones opened, and the ones with a queued write.
+      const scope = syncScope("notes");
+      const kept =
+        scope.mode === "lean"
+          ? new Set([
+              ...(await readOpenedItemIds(username, "notes")),
+              ...(await listOutboxNoteIds(username)),
+            ])
+          : undefined;
       return {
+        accepts: (row) =>
+          inSyncScope(
+            scope,
+            { id: row.id, timeMs: parseTimeMs(row.contentUpdatedAt ?? row.updatedAt) },
+            kept,
+          ),
         ingest: (row) => ingestRemoteNote(username, noteFromVjournal(row, notebookRows)),
         ingestDestroyed: (id) => ingestRemoteNoteDestroyed(username, id),
         // A stateMismatch row is absent here, so it does not pin a token.

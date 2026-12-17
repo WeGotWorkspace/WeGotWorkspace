@@ -61,6 +61,10 @@ function metaKeyForBackfill(channelId: string): string {
   return `meet-chat:backfill:${channelId}`;
 }
 
+function metaKeyForHistoryCapped(channelId: string): string {
+  return `meet-chat:history-capped:${channelId}`;
+}
+
 // --- outbox payloads -----------------------------------------------------------------------------
 
 export type MeetChatSendOutboxPayload = {
@@ -197,7 +201,7 @@ export async function enqueueChatEdit(
     if (meetChatOutboxMessageId(row) !== payload.messageId) continue;
     if (row.op === "send") {
       const send = JSON.parse(row.payload) as MeetChatSendOutboxPayload;
-      const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+      const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "meet-chat");
       await db.outbox.put({ ...row, payload: JSON.stringify({ ...send, body: payload.body }) });
       return;
     }
@@ -297,7 +301,7 @@ export async function upsertChatChannelInCache(
   username: string,
   channel: WgwChatChannel,
 ): Promise<void> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "meet-chat");
   await meetChatChannelsTable(db).put({ id: channel.id, data: JSON.stringify(channel) });
 }
 
@@ -306,7 +310,7 @@ export async function removeChatChannelFromCache(
   username: string,
   channelId: string,
 ): Promise<void> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "meet-chat");
   // DM messages are cached under the virtual `dm:{peer}` id — resolve it from
   // the stored wire row before that row disappears.
   const stored = await meetChatChannelsTable(db).get(channelId);
@@ -325,11 +329,12 @@ export async function removeChatChannelFromCache(
   }
   await db.meta.delete(metaKeyForSyncToken(channelId));
   await db.meta.delete(metaKeyForBackfill(channelId));
+  await db.meta.delete(metaKeyForHistoryCapped(channelId));
   await db.meta.delete(metaKeyForMessageCursor(channelId));
 }
 
 export async function listCachedChatChannels(username: string): Promise<WgwChatChannel[]> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "meet-chat");
   const rows = await meetChatChannelsTable(db).toArray();
   const parsed: WgwChatChannel[] = [];
   for (const row of rows) {
@@ -374,7 +379,7 @@ export async function upsertChatMessageInCache(
   message: ChatMessage,
   pendingSync = false,
 ): Promise<void> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "meet-chat");
   // Derived from the outbox on every read: a stored copy would go stale.
   const { syncState: _syncState, sendQueued: _sendQueued, ...stored } = message;
   await meetChatMessagesTable(db).put({
@@ -396,7 +401,7 @@ export async function createChatMessageIfAbsent(
   message: ChatMessage,
   unconfirmed: number,
 ): Promise<"created" | "exists"> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "meet-chat");
   const table = meetChatMessagesTable(db);
   const { syncState: _syncState, sendQueued: _sendQueued, ...stored } = message;
   return db.transaction("rw", table, async () => {
@@ -425,7 +430,7 @@ export async function rewriteCachedChatMessage(
   messageId: string,
   edit: (current: ChatMessage) => ChatMessage | null,
 ): Promise<boolean> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "meet-chat");
   const table = meetChatMessagesTable(db);
   return db.transaction("rw", table, async () => {
     const row = await table.get(messageId);
@@ -448,7 +453,7 @@ export async function getCachedChatMessage(
   username: string,
   messageId: string,
 ): Promise<ChatMessage | undefined> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "meet-chat");
   const row = await meetChatMessagesTable(db).get(messageId);
   if (!row) return undefined;
   try {
@@ -462,7 +467,7 @@ export async function removeChatMessageFromCache(
   username: string,
   messageId: string,
 ): Promise<void> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "meet-chat");
   await meetChatMessagesTable(db).delete(messageId);
 }
 
@@ -473,7 +478,7 @@ function compareMessages(a: ChatMessage, b: ChatMessage): number {
 }
 
 export async function listCachedChatMessages(username: string): Promise<ChatMessage[]> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "meet-chat");
   const rows = await meetChatMessagesTable(db).toArray();
   const messages: ChatMessage[] = [];
   for (const row of rows) {
@@ -491,12 +496,12 @@ export async function listCachedChatMessageIdsForChannel(
   username: string,
   uiChannelId: string,
 ): Promise<string[]> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "meet-chat");
   return meetChatMessagesTable(db).where("channelId").equals(uiChannelId).primaryKeys();
 }
 
 export async function listPendingChatMessageIds(username: string): Promise<string[]> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "meet-chat");
   const rows = await meetChatMessagesTable(db)
     .filter((row) => row.pendingSync)
     .toArray();
@@ -509,7 +514,7 @@ export async function readMeetChatSyncToken(
   username: string,
   scope: string,
 ): Promise<string | null> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "meet-chat");
   const row = await db.meta.get(metaKeyForSyncToken(scope));
   return row?.value ?? null;
 }
@@ -519,7 +524,7 @@ export async function writeMeetChatSyncToken(
   scope: string,
   token: string,
 ): Promise<void> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "meet-chat");
   await db.meta.put({ key: metaKeyForSyncToken(scope), value: token });
 }
 
@@ -535,7 +540,7 @@ export async function readChatChannelMessageCursor(
   username: string,
   channelId: string,
 ): Promise<string | null> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "meet-chat");
   const row = await db.meta.get(metaKeyForMessageCursor(channelId));
   return row?.value ?? null;
 }
@@ -545,7 +550,7 @@ export async function writeChatChannelMessageCursor(
   channelId: string,
   ulid: string,
 ): Promise<void> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "meet-chat");
   const existing = await db.meta.get(metaKeyForMessageCursor(channelId));
   if (existing?.value && existing.value >= ulid) return;
   await db.meta.put({ key: metaKeyForMessageCursor(channelId), value: ulid });
@@ -555,7 +560,7 @@ export async function isChatChannelBackfilled(
   username: string,
   channelId: string,
 ): Promise<boolean> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "meet-chat");
   const row = await db.meta.get(metaKeyForBackfill(channelId));
   return row?.value === "done";
 }
@@ -564,8 +569,27 @@ export async function markChatChannelBackfilled(
   username: string,
   channelId: string,
 ): Promise<void> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "meet-chat");
   await db.meta.put({ key: metaKeyForBackfill(channelId), value: "done" });
+}
+
+/** The backfill stopped at the lean page cap: older history exists and is not cached. */
+export async function isChatChannelHistoryCapped(
+  username: string,
+  channelId: string,
+): Promise<boolean> {
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  return (await db.meta.get(metaKeyForHistoryCapped(channelId)))?.value === "capped";
+}
+
+export async function setChatChannelHistoryCapped(
+  username: string,
+  channelId: string,
+  capped: boolean,
+): Promise<void> {
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  if (capped) await db.meta.put({ key: metaKeyForHistoryCapped(channelId), value: "capped" });
+  else await db.meta.delete(metaKeyForHistoryCapped(channelId));
 }
 
 // --- bootstrap meta ------------------------------------------------------------------------------
@@ -575,7 +599,7 @@ export async function writeMeetChatBootstrapMetaToCache(
   session: WorkspaceSession,
   rtc: MeetRtcSettings,
 ): Promise<void> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "meet-chat");
   await writeMirrorSession(db, META_SESSION, session);
   await writeMirrorSession(db, META_RTC, rtc);
   rememberOfflineMeetChatUsername(username);
@@ -587,7 +611,7 @@ export async function writeMeetChatDirectoryToCache(
   directory: CollectionSharePrincipal[],
   groups: MeetDirectoryGroup[] | undefined,
 ): Promise<void> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "meet-chat");
   await db.meta.put({ key: META_DIRECTORY, value: JSON.stringify(directory) });
   // Unknown Teams (failed load) keep the cached list instead of reading as "no Team".
   if (groups !== undefined) await db.meta.put({ key: META_GROUPS, value: JSON.stringify(groups) });
@@ -642,7 +666,7 @@ export async function readMeetChatBootstrapFromCache(
   username: string,
 ): Promise<MeetChatCachedBootstrap | null> {
   await applyExitChatDeletes(username);
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "meet-chat");
   const session = await readMirrorSession<WorkspaceSession>(db, META_SESSION);
   const rtc = await readMirrorSession<MeetRtcSettings>(db, META_RTC);
   if (!session || !rtc) return null;

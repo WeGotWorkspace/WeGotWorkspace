@@ -111,7 +111,7 @@ export function useNotificationsLocalAck(
     flushingRef.current = true;
     void (async () => {
       try {
-        let ok = true;
+        let ok: boolean;
         do {
           againRef.current = false;
           ok = await flushOnce();

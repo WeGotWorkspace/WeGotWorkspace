@@ -134,6 +134,77 @@ describe.each(cases)("$type refetch after cannotCalculateChanges", (testCase) =>
     expect(hooks.onSyncError).not.toHaveBeenCalled();
   });
 
+  it("lists every record again after the cache was wiped under a current cursor", async () => {
+    const { client, hooks, adapter } = setup(testCase);
+    await client.connect();
+    await adapter.sync();
+    hooks.onRefetchAll.mockClear();
+    let mark: string | null = "wipe-1";
+    adapter.setWipeResyncGate({
+      pending: async () => mark,
+      clear: async () => {
+        mark = null;
+      },
+    });
+
+    await expect(adapter.resyncAfterCacheWipe()).resolves.toBe(true);
+
+    expect(hooks.onSyncError).not.toHaveBeenCalled();
+    expect(hooks.onRefetchAll.mock.calls[0]?.[0]).toHaveLength(COUNT);
+  });
+
+  it("lists everything on the next sync() while the wipe mark is set, and keeps the mark if the list fails", async () => {
+    let mark: string | null = "wipe-1";
+    const gate = {
+      pending: async () => mark,
+      clear: async (token: string) => {
+        if (mark === token) mark = null;
+      },
+    };
+    const failQueryOnce = (fetch: JmapFetch): JmapFetch => {
+      let failing = true;
+      return async (input, init) => {
+        if (failing && String(init?.body ?? "").includes(`"${testCase.type}/query"`)) {
+          failing = false;
+          return new Response("{}", { status: 503 });
+        }
+        return fetch(input, init);
+      };
+    };
+    const { client, hooks, adapter } = setup(testCase, failQueryOnce);
+    await client.connect();
+    adapter.setWipeResyncGate(gate);
+    // Primes the cursor; the mark is still set, so this first round fails its list.
+    await adapter.sync();
+    expect(hooks.onSyncError).toHaveBeenCalledTimes(1);
+    expect(mark).toBe("wipe-1");
+
+    await adapter.sync();
+
+    expect(hooks.onRefetchAll.mock.calls[0]?.[0]).toHaveLength(COUNT);
+    expect(mark).toBeNull();
+  });
+
+  it("keeps a mark a second wipe wrote during the re-list", async () => {
+    let mark: string | null = "wipe-1";
+    const gate = {
+      pending: async () => mark,
+      clear: async (token: string) => {
+        if (mark === token) mark = null;
+      },
+    };
+    const { client, hooks, adapter } = setup(testCase);
+    hooks.onRefetchAll.mockImplementation(() => {
+      mark = "wipe-2";
+    });
+    await client.connect();
+    adapter.setWipeResyncGate(gate);
+
+    await adapter.sync();
+
+    expect(mark).toBe("wipe-2");
+  });
+
   it("reports a failed re-list to onSyncError", async () => {
     const failQuery =
       (fetch: JmapFetch): JmapFetch =>

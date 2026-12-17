@@ -68,6 +68,8 @@ describe("storage policy", () => {
     expect(appForOfflineDomain("meet-chat")).toBe("chat");
     expect(appForOfflineDomain("calendars")).toBe("calendar");
     expect(appForOfflineDomain("versions")).toBe("docs");
+    expect(appForOfflineDomain("threads")).toBe("chat");
+    expect(appForOfflineDomain("team-labels")).toBe("drive");
     expect(appForOfflineDomain("unknown-domain")).toBeNull();
   });
 

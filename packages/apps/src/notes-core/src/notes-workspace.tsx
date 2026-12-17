@@ -1,3 +1,4 @@
+import { isExternalAccount } from "@/lib/api/wgw/external-account";
 import { Eye, StickyNote } from "lucide-react";
 import type { NotesWorkspaceProps } from "@/notes-core/src/notes-workspace-props";
 import {
@@ -61,6 +62,7 @@ import type { ListDropZoneProps } from "@/hooks/use-sidebar-list-drag";
 import type { NotesNotebookCollection } from "@/lib/models/notes-types";
 import type { Note } from "@/lib/models/note";
 import { getNotesSyncRunner } from "@/lib/offline/notes/notes-hybrid-operations";
+import { useMarkItemOpened } from "@/lib/offline/core/use-mark-item-opened";
 import { resolveNotesOfflineUsername } from "@/lib/offline/core/offline-session";
 import { searchCollectionSharePrincipals } from "@/lib/api/wgw/calendar";
 import { useNoteBodyCollab } from "@/notes-core/src/use-note-body-collab";
@@ -328,6 +330,7 @@ export function NotesWorkspace({
   );
 
   const offlineUsername = resolveNotesOfflineUsername(session.user.username);
+  useMarkItemOpened("notes", offlineUsername, active?.id);
   // Archived: read-only until restored (#1535). Restore and delete stay.
   const noteArchived = !!active && !!archived[active.id];
   const { noteBodyCollab, accessLost: roomAccessLost } = useNoteBodyCollab({
@@ -452,7 +455,7 @@ export function NotesWorkspace({
                 }}
                 onCreateNotebook={canManageNotebooks ? () => openCreateNotebook() : undefined}
                 onImportMarkdown={
-                  operations?.markdownImport
+                  operations?.markdownImport && !isExternalAccount()
                     ? () => {
                         importHostRef.current?.openPicker();
                         dismissSidebarOverlay(c.closeSidebar);

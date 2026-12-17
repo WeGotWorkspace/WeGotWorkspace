@@ -138,16 +138,13 @@ test.describe("List writes inside the undo delay", () => {
     await page.reload();
     const taskTitle = page.getByText(title, { exact: true });
     await expect(taskTitle).toBeVisible({ timeout: 30_000 });
-    await taskTitle.hover();
+    // Open the task and delete it from the detail pane's action bar (the confirm follows).
+    await taskTitle.click();
     await page
-      .locator("div")
-      .filter({ has: taskTitle })
-      .filter({ has: page.getByRole("button", { name: "Task actions" }) })
-      .last()
-      .getByRole("button", { name: "Task actions" })
+      .locator(".workspace-detail-pane .action-bar")
+      .getByRole("button", { name: "Delete", exact: true })
       .click();
-    await page.getByRole("menuitem", { name: "Delete" }).click();
-    await page.getByRole("button", { name: "Delete", exact: true }).last().click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
     await expect(taskTitle).toHaveCount(0);
 
     await page.waitForTimeout(300);

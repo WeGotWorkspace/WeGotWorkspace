@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Principal;
 
+use App\Events\ProjectCollaboratorRemoved;
 use App\Exceptions\RealtimeApiException;
 use App\Services\Rtc\RtcRelayService;
 use App\Services\Rtc\RtcSettingsService;
@@ -217,6 +218,19 @@ final class PrincipalSignalingService
         }
 
         return true;
+    }
+
+    /**
+     * A collaborator lost their grant on a Project (#2841): their peers leave the
+     * Project room at once, so the others stop seeing them before their next poll
+     * (which would also refuse them).
+     */
+    public function dropFromProjectRoom(ProjectCollaboratorRemoved $removed): void
+    {
+        $this->store->leaveOwnedPeers(
+            PrincipalRoomAuthorizer::PROJECT_ROOM_PREFIX.$removed->projectId,
+            $this->actors->ownerMarker($removed->username),
+        );
     }
 
     /**

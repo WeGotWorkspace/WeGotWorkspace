@@ -329,4 +329,100 @@ describe("WeGotWorkspaceLogout", () => {
       await waitFor(() => expect(completeLogout).toHaveBeenCalledOnce());
     });
   });
+
+  describe("shared device profile", () => {
+    const plan = (
+      over: Partial<import("@/lib/offline/core/shared-sign-out-plan").SharedSignOutPlan>,
+    ) => ({
+      outboxRows: 0,
+      pendingCollabBodies: 0,
+      inMemory: 0,
+      queuedUploads: 0,
+      unsent: 0,
+      needsDialog: false,
+      ...over,
+    });
+
+    it("signs out without a prompt when nothing is unsent and the server is reachable", async () => {
+      const completeLogout = vi.fn().mockResolvedValue("member_login");
+      render(
+        <WeGotWorkspaceLogout
+          readProfile={() => "shared"}
+          planSharedSignOut={async () => plan({})}
+          countUnsyncedChanges={async () => 99}
+          isOnline={() => true}
+          isGuestSession={() => false}
+          completeLogout={completeLogout}
+        />,
+      );
+      await waitFor(() => expect(completeLogout).toHaveBeenCalledOnce());
+      expect(screen.queryByRole("alertdialog")).toBeNull();
+    });
+
+    it("still asks while offline, and cancel does not sign out", async () => {
+      const completeLogout = vi.fn().mockResolvedValue("member_login");
+      Object.defineProperty(window.history, "length", { configurable: true, value: 2 });
+      vi.spyOn(window.history, "back").mockImplementation(() => undefined);
+      render(
+        <WeGotWorkspaceLogout
+          readProfile={() => "shared"}
+          planSharedSignOut={async () => plan({})}
+          isOnline={() => false}
+          isGuestSession={() => false}
+          completeLogout={completeLogout}
+        />,
+      );
+      expect(await screen.findByRole("alertdialog")).toBeTruthy();
+      expect(screen.getByText(/the server cannot end your session/)).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+      expect(completeLogout).not.toHaveBeenCalled();
+    });
+
+    it("shows one dialog with the counts when something is unsent or queued", async () => {
+      const completeLogout = vi.fn().mockResolvedValue("member_login");
+      render(
+        <WeGotWorkspaceLogout
+          readProfile={() => "shared"}
+          planSharedSignOut={async () => plan({ unsent: 3, queuedUploads: 2, needsDialog: true })}
+          isOnline={() => true}
+          isGuestSession={() => false}
+          completeLogout={completeLogout}
+        />,
+      );
+      expect(await screen.findByRole("alertdialog")).toBeTruthy();
+      expect(screen.getByText(/2 files are still waiting to upload/)).toBeTruthy();
+      expect(screen.getByText(/3 unsynced changes/)).toBeTruthy();
+      expect(completeLogout).not.toHaveBeenCalled();
+    });
+
+    it("asks instead of wiping when the plan cannot be counted", async () => {
+      const completeLogout = vi.fn().mockResolvedValue("member_login");
+      render(
+        <WeGotWorkspaceLogout
+          readProfile={() => "shared"}
+          planSharedSignOut={async () => {
+            throw new Error("idb down");
+          }}
+          isOnline={() => true}
+          isGuestSession={() => false}
+          completeLogout={completeLogout}
+        />,
+      );
+      expect(await screen.findByRole("alertdialog")).toBeTruthy();
+      expect(completeLogout).not.toHaveBeenCalled();
+    });
+
+    it("keeps today's prompt on an own profile that is offline", async () => {
+      render(
+        <WeGotWorkspaceLogout
+          readProfile={() => "own"}
+          countUnsyncedChanges={async () => 0}
+          isOnline={() => false}
+          isGuestSession={() => false}
+          completeLogout={vi.fn()}
+        />,
+      );
+      expect(await screen.findByRole("alertdialog")).toBeTruthy();
+    });
+  });
 });

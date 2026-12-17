@@ -7,6 +7,7 @@ namespace App\Services\Projects;
 use App\Models\CalendarInstance;
 use App\Models\JmapFileNode;
 use App\Models\Project;
+use App\Models\ProjectCollaborator;
 use App\Models\ProjectResource;
 use App\Services\Admin\AdminConstants;
 use App\Services\Teams\TeamRoles;
@@ -35,6 +36,13 @@ final class ProjectPresenter
         $instances = $this->ownerInstances($projects, $resources);
         $folders = $this->liveFolders($resources);
         $adminSlugs = array_flip($this->roles->teamAdminSlugsOf($viewer));
+        // #2841: a Project with collaborators has its own presence room `projects.{id}`.
+        $withCollaborators = array_flip(ProjectCollaborator::query()
+            ->whereIn('project_id', $projects->map(static fn (Project $project): string => (string) $project->id)->all())
+            ->distinct()
+            ->pluck('project_id')
+            ->map(static fn (mixed $id): string => (string) $id)
+            ->all());
 
         $out = [];
         foreach ($projects as $project) {
@@ -75,6 +83,7 @@ final class ProjectPresenter
                 'archived' => $project->archived_at !== null,
                 'archivedAt' => $project->archived_at?->toIso8601ZuluString(),
                 'mayManage' => isset($adminSlugs[$groupSlug]),
+                'hasCollaborators' => isset($withCollaborators[(string) $project->id]),
                 'resources' => $items,
             ];
         }
