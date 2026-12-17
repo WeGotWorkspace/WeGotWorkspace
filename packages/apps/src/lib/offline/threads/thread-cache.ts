@@ -1,6 +1,9 @@
 import { readMeta, writeMeta } from "@/lib/offline/core/meta-store";
 import type { ThreadEntry, ThreadSubjectRef } from "@/lib/models/thread-types";
 
+/** The domain whose storage policy governs this cache (maps to Chat, see `storage-policy.ts`). */
+export const THREADS_DOMAIN = "threads";
+
 /** The last thread fetched online for one subject (#2173, offline read cache). */
 export type CachedThread = {
   entries: ThreadEntry[];

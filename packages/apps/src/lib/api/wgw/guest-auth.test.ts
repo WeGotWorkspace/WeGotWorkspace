@@ -51,3 +51,14 @@ describe("guest sign-in remembers the account origin", () => {
     expect(isExternalAccount()).toBe(false);
   });
 });
+
+describe("failure mapping", () => {
+  it.each([
+    [409, "existing_account", "existing_account"],
+    [409, "invite_dormant", "dormant"],
+    [409, undefined, "dormant"],
+  ] as const)("maps %s %s to %s", async (status, code, reason) => {
+    respond(status, code ? { code } : {});
+    await expect(liveGuestAuthOperations.acceptInvitation("t")).rejects.toMatchObject({ reason });
+  });
+});

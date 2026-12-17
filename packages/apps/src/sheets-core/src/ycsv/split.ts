@@ -24,7 +24,17 @@ function splitBodies(text: string): string[] {
   /** The previous character closed a quoted field: a `"` right after it is an escaped `"`. */
   let justClosed = false;
   let lineStart = 0;
-  for (let i = 0; i <= text.length; i += 1) {
+  /** End of a line [lineStart, end). A separator only when we are outside a quoted field. */
+  const endLine = (end: number): void => {
+    let line = text.slice(lineStart, end);
+    if (line.endsWith("\r")) line = line.slice(0, -1);
+    if (!quoted && SEPARATOR.test(line)) {
+      bodies.push(text.slice(start, lineStart));
+      start = Math.min(end + 1, text.length);
+    }
+    lineStart = end + 1;
+  };
+  for (let i = 0; i < text.length; i += 1) {
     const c = text[i];
     if (c === '"') {
       if (quoted) {
@@ -38,16 +48,10 @@ function splitBodies(text: string): string[] {
       continue;
     }
     justClosed = false;
-    if (i < text.length && c !== "\n") continue;
-    // End of a line [lineStart, i). A separator only when we are outside a quoted field.
-    let line = text.slice(lineStart, i);
-    if (line.endsWith("\r")) line = line.slice(0, -1);
-    if (!quoted && SEPARATOR.test(line)) {
-      bodies.push(text.slice(start, lineStart));
-      start = Math.min(i + 1, text.length);
-    }
-    lineStart = i + 1;
+    if (c === "\n") endLine(i);
   }
+  // The last line has no line end after it.
+  endLine(text.length);
   bodies.push(text.slice(start));
   return bodies;
 }

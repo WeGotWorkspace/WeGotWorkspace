@@ -12,7 +12,12 @@ import {
   type CalendarAttendee,
   type JmapParticipant,
 } from "@/lib/models/calendar-attendees";
-import type { CalendarEventDraft, CalendarEventPatch } from "@/lib/models/calendar-types";
+import type {
+  CalendarEventDraft,
+  CalendarEventPatch,
+  CalendarInfo,
+} from "@/lib/models/calendar-types";
+import { isGroupCalendar } from "@/calendar-core/src/calendar-sidebar-order";
 import {
   alertMapsEqual,
   alertsFromWire,
@@ -72,13 +77,17 @@ export type CalendarEventFormValue = {
   timeZone: string | null;
   location: string;
   description: string;
-  /** JSCalendar `freeBusyStatus`. New events: all-day Free, timed Busy. */
+  /**
+   * JSCalendar `freeBusyStatus`. New events: Team calendar Free; personal calendar
+   * all-day Free, timed Busy ({@link newEventFreeBusyStatus}).
+   */
   freeBusyStatus: CalendarFreeBusyStatus;
   /**
-   * Session-only: a new event whose "Show as" still follows the all-day toggle.
-   * Cleared once the author picks "Show as". Never set for stored events.
+   * Session-only: a new event whose "Show as" still follows its default (the
+   * all-day toggle and the target calendar). Cleared once the author picks
+   * "Show as". Never set for stored events.
    */
-  freeBusyStatusFollowsAllDay?: boolean;
+  freeBusyStatusFollowsDefault?: boolean;
   /** Editor rows for the JSCalendar `alerts` map (empty = none). */
   alerts: CalendarEventAlertFormValue[];
   recurrencePreset: RecurrencePresetId;
@@ -127,11 +136,20 @@ function defaultRecurrenceEndsFields(
   };
 }
 
+type TeamCalendarProbe = Pick<CalendarInfo, "id" | "scope" | "groupSlug">;
+
+/** Whether `calendarId` is a loaded Team calendar (a new event there starts Free). */
+function isTeamCalendar(calendars: readonly TeamCalendarProbe[], calendarId: string): boolean {
+  const calendar = calendars.find((entry) => entry.id === calendarId);
+  return calendar ? isGroupCalendar(calendar) : false;
+}
+
 export function emptyCalendarEventForm(
   calendarId: string,
   dateISO: string,
   startTime: string = DEFAULT_START_TIME,
   timeZone?: string | null,
+  calendars: readonly TeamCalendarProbe[] = [],
 ): CalendarEventFormValue {
   const start = Temporal.PlainDateTime.from(`${dateISO}T${startTime}:00`);
   const end = start.add({ minutes: DEFAULT_DURATION_MINUTES });
@@ -146,8 +164,8 @@ export function emptyCalendarEventForm(
     timeZone: defaultTimedEventTimeZone(timeZone),
     location: "",
     description: "",
-    freeBusyStatus: newEventFreeBusyStatus(false),
-    freeBusyStatusFollowsAllDay: true,
+    freeBusyStatus: newEventFreeBusyStatus(false, isTeamCalendar(calendars, calendarId)),
+    freeBusyStatusFollowsDefault: true,
     alerts: [],
     recurrencePreset: "none",
     attendees: [],
@@ -197,6 +215,7 @@ export function createIntentToForm(
     title?: string;
   },
   timeZone?: string | null,
+  calendars: readonly TeamCalendarProbe[] = [],
 ): CalendarEventFormValue {
   const allDay = resolveCreateIntentAllDay(intent);
   const formEnd = allDay ? intent.end.subtract({ days: 1 }) : intent.end;
@@ -212,8 +231,8 @@ export function createIntentToForm(
     timeZone: allDay ? null : defaultTimedEventTimeZone(timeZone),
     location: "",
     description: "",
-    freeBusyStatus: newEventFreeBusyStatus(allDay),
-    freeBusyStatusFollowsAllDay: true,
+    freeBusyStatus: newEventFreeBusyStatus(allDay, isTeamCalendar(calendars, calendarId)),
+    freeBusyStatusFollowsDefault: true,
     alerts: [],
     recurrencePreset: "none",
     attendees: [],
@@ -419,24 +438,35 @@ function timedDurationOrMin(form: CalendarEventFormValue): Temporal.Duration {
   return Temporal.Duration.from({ minutes: MIN_TIMED_DURATION_MINUTES });
 }
 
+export type PatchCalendarEventFormOptions = {
+  /**
+   * The loaded calendars, so a new event's default "Show as" can follow a switch
+   * to or from a Team calendar. Omitted = every calendar counts as personal.
+   */
+  calendars?: readonly TeamCalendarProbe[];
+};
+
 /**
  * Apply a partial form update with editor UX rules:
  * - all-day → timed: end = start + 30 minutes
  * - timed start change: move (preserve prior duration)
  * - timed end ≤ start: coerce end to start + 30 minutes
  * - recurrence ends mode: default until date / count when switching modes
- * - new event: "Show as" follows the all-day toggle until the author picks it
+ * - new event: "Show as" follows the all-day toggle and the target calendar
+ *   (Team calendar = Free) until the author picks it
  * All-day date ranges keep existing date semantics (no auto-shift).
  */
 export function patchCalendarEventForm(
   form: CalendarEventFormValue,
   patch: Partial<CalendarEventFormValue>,
+  options?: PatchCalendarEventFormOptions,
 ): CalendarEventFormValue {
   const prevAllDay = form.allDay;
-  let next: CalendarEventFormValue = followAllDayFreeBusyDefault(
+  let next: CalendarEventFormValue = followFreeBusyDefault(
     form,
     { ...form, ...patch },
     patch,
+    options?.calendars ?? [],
   );
   const becameTimed = prevAllDay && next.allDay === false;
   const startMoved =
@@ -500,16 +530,19 @@ export function patchCalendarEventForm(
   return next;
 }
 
-function followAllDayFreeBusyDefault(
+function followFreeBusyDefault(
   form: CalendarEventFormValue,
   next: CalendarEventFormValue,
   patch: Partial<CalendarEventFormValue>,
+  calendars: readonly TeamCalendarProbe[],
 ): CalendarEventFormValue {
   if (Object.prototype.hasOwnProperty.call(patch, "freeBusyStatus")) {
-    return { ...next, freeBusyStatusFollowsAllDay: false };
+    return { ...next, freeBusyStatusFollowsDefault: false };
   }
-  if (!form.freeBusyStatusFollowsAllDay || next.allDay === form.allDay) return next;
-  return { ...next, freeBusyStatus: newEventFreeBusyStatus(next.allDay) };
+  if (!form.freeBusyStatusFollowsDefault) return next;
+  if (next.allDay === form.allDay && next.calendarId === form.calendarId) return next;
+  const teamCalendar = isTeamCalendar(calendars, next.calendarId);
+  return { ...next, freeBusyStatus: newEventFreeBusyStatus(next.allDay, teamCalendar) };
 }
 
 export function calendarEventFormIsValid(

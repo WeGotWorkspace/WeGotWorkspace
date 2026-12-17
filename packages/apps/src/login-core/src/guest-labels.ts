@@ -22,6 +22,9 @@ export const guestLabels = {
   expiredBody: "Ask the person who invited you to send it again.",
   dormantTitle: "Invitation on hold",
   dormantBody: "Ask the person who invited you. The invitation works again once they can share it.",
+  existingAccountTitle: "You already have an account",
+  existingAccountBody:
+    "This address already has an account here, and the item is now shared with it. Sign in to open it.",
   invalidTitle: "Invitation already used",
   invalidBody:
     "An invitation opens once. If you accepted it before, sign in with the email address it was sent to.",

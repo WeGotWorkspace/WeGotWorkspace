@@ -6,6 +6,7 @@ namespace App\Dav\Server;
 
 use App\Services\Calendars\Availability\AvailabilityAudience;
 use App\Services\Calendars\Availability\AvailabilityCalculator;
+use App\Services\Calendars\CalendarInviteShowAs;
 use App\Services\Calendars\CalendarPrincipalAddresses;
 use App\Services\Teams\TeamColleagues;
 use DateTimeImmutable;
@@ -15,6 +16,7 @@ use Sabre\CalDAV\Schedule\Plugin as SchedulePlugin;
 use Sabre\DAV\Auth\Plugin as AuthPlugin;
 use Sabre\VObject\Component;
 use Sabre\VObject\Component\VCalendar;
+use Sabre\VObject\ITip\Broker;
 use Sabre\VObject\Property;
 
 /**
@@ -39,7 +41,14 @@ final class WgwSchedulePlugin extends SchedulePlugin
         private readonly CalendarPrincipalAddresses $addresses,
         private readonly AvailabilityAudience $audience,
         private readonly AvailabilityCalculator $calculator,
+        private readonly CalendarInviteShowAs $inviteShowAs,
     ) {}
+
+    /** Local delivery keeps "Show as" on a copy the invitee accepted (#1907). */
+    protected function createITipBroker(): Broker
+    {
+        return $this->inviteShowAs->broker();
+    }
 
     /**
      * @param  string  $email

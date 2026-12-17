@@ -137,7 +137,7 @@ const dbCache = new Map<string, WgwOfflineDatabase>();
 /**
  * The in-memory databases of apps in mode `off` (#2642). They are not part of `dbCache`: a
  * re-registration clears that cache, and a memory database dropped with it would lose the
- * changes it holds. Their rows go only through `clearMemoryOfflineDataForApp`.
+ * changes it holds. Their rows go only through `discardAppMemory`.
  */
 const memoryDbCache = new Map<string, WgwOfflineDatabase>();
 

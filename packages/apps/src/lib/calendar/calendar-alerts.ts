@@ -7,11 +7,16 @@ export type CalendarFreeBusyStatus = "busy" | "free";
 export const DEFAULT_FREE_BUSY_STATUS: CalendarFreeBusyStatus = "busy";
 
 /**
- * "Show as" for a new event: all-day starts Free (deadlines and notices should not
- * block a whole day for teammates), timed starts Busy. Wire fallback stays busy.
+ * "Show as" for a new event (#1927, #1907 revision 2026-12-12): a Team calendar
+ * starts Free (holidays, deadlines and notices must not block the whole Team; an
+ * accepted invite makes the invitee's own copy Busy). In a personal calendar
+ * all-day starts Free and timed starts Busy. Wire fallback stays busy.
  */
-export function newEventFreeBusyStatus(allDay: boolean): CalendarFreeBusyStatus {
-  return allDay ? "free" : DEFAULT_FREE_BUSY_STATUS;
+export function newEventFreeBusyStatus(
+  allDay: boolean,
+  teamCalendar = false,
+): CalendarFreeBusyStatus {
+  return allDay || teamCalendar ? "free" : DEFAULT_FREE_BUSY_STATUS;
 }
 
 /** JSCalendar `Alert.action` this UI persists. Leftover `"email"` / `"audio"` map to display. */
