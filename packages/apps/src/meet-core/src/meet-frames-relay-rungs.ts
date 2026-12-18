@@ -225,7 +225,7 @@ export class MeetFramesRelayRungs {
     for (const entry of this.rungs.values()) entry.fan.tick();
   }
 
-  /** About once per second: a rung the source stopped sends its children back to main. */
+  /** About once per second: a rung the source stopped keeps its children's want and gets them main too. */
   checkGone(now: number): void {
     // Small counts as stopped only while main keeps arriving: a quiet source or link says nothing.
     const main = this.rungs.get(FRAMES_RUNG_MAIN)?.lastFrameAt;
@@ -359,16 +359,16 @@ export class MeetFramesRelayRungs {
     entry.fan.clear();
     if (!main) return;
     this.extraMain.clear();
-    this.smallGone = false;
     this.mainSince = now;
     const small = this.rungs.get(FRAMES_RUNG_SMALL);
-    if (small?.lastFrameAt != null) small.lastFrameAt = now;
+    // A small rung given up counts too: its children get the share through the idle forward.
+    if (small && (small.lastFrameAt != null || this.smallGone)) small.lastFrameAt = now;
+    this.smallGone = false;
   }
 
   private forget(entry: RelayRung): void {
     entry.inIdx = null;
     entry.lastFrameAt = null;
-    this.smallGone = false;
     entry.fan.reset();
     this.deps.fed?.(entry.fan, null);
   }

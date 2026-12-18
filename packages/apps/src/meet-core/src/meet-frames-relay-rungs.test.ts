@@ -222,4 +222,26 @@ describe("MeetFramesRelayRungs: a share with children on small (#2639, #2638)", 
     expect(relay.stats().rungs.c).toEqual([1]);
     expect(relay.stats().askedUp).not.toBe("main");
   });
+
+  it("forwards a share to a small child after small was marked gone, then the camera too", () => {
+    const { relay, opened } = relayWithKeys();
+    for (let at = 300; at <= 1800; at += 300) relay.frame(0, FRAME, at);
+    relay.checkGone(2000);
+    opened.length = 0;
+    relay.announced(share(0), 2100);
+    for (let at = 2200; at <= 6000; at += 200) {
+      relay.frame(0, FRAME, at);
+      relay.checkGone(at);
+    }
+    expect(opened).toContain("c:fwd:a:share");
+    // The camera comes back and small stays away: the child gets its main.
+    relay.announced(stream(0, 0), 6000);
+    opened.length = 0;
+    for (let at = 6100; at <= 9000; at += 200) {
+      relay.frame(0, FRAME, at);
+      relay.checkGone(at);
+    }
+    expect(opened).toContain("c:fwd:a:camera");
+    expect(relay.stats().rungs.c).toEqual([1]);
+  });
 });
