@@ -126,9 +126,21 @@ export function framesStepLadder(tuning: CodecTuning = FRAMES_CODEC_TUNING): Fra
   return listed ? main : [...main, reduced];
 }
 
-/** Encode time per frame, in ms, the gate allows at the p90. */
-export function framesCostLimitMs(tuning: CodecTuning = FRAMES_CODEC_TUNING): number {
-  return (1000 / tuning.framerate) * tuning.gateShareOfInterval;
+/**
+ * Encode time per frame, in ms, the gate allows at the p90: a share of the
+ * frame interval. `sourceFps` is the camera's own frame rate when known
+ * (#2961): a 20 fps camera leaves 50 ms per frame, not 33. Never above the
+ * tuning's frame rate, which is what the encoder is asked for.
+ */
+export function framesCostLimitMs(
+  tuning: CodecTuning = FRAMES_CODEC_TUNING,
+  sourceFps?: number,
+): number {
+  const fps =
+    sourceFps !== undefined && Number.isFinite(sourceFps) && sourceFps > 0
+      ? Math.min(sourceFps, tuning.framerate)
+      : tuning.framerate;
+  return (1000 / fps) * tuning.gateShareOfInterval;
 }
 
 /** Nearest-rank percentile of unsorted values; null when empty. */
@@ -177,7 +189,7 @@ export class FramesCodecChoice {
   private readonly now: () => number;
   private readonly tuning: CodecTuning;
   private readonly ladder: readonly FramesSendStep[];
-  private readonly limitMs: number;
+  private limitMs: number;
 
   private receivers: readonly (readonly FramesCodecId[])[] = [];
   /** Per codec: held off until this time; `Infinity` while a receiver lacks it. */
@@ -206,6 +218,26 @@ export class FramesCodecChoice {
 
   current(): FramesSendChoice {
     return this.choice;
+  }
+
+  /**
+   * The camera's own frame rate (#2961): the gate allows a share of its frame
+   * interval. A higher limit can let a step back in that the remembered cost
+   * kept out.
+   */
+  setSourceFrameRate(fps: number | undefined): FramesSendChoice {
+    const limit = framesCostLimitMs(this.tuning, fps);
+    const before = this.limitMs;
+    this.limitMs = limit;
+    if (limit > before) {
+      this.floor = Math.min(this.floor, Math.min(this.firstFitting(0), this.ladder.length - 1));
+    }
+    return this.update(this.now());
+  }
+
+  /** The p90 limit in ms the gate holds encodes to now. */
+  limit(): number {
+    return this.limitMs;
   }
 
   /** p90 encode time of the current step over the last window, once it has enough samples. */

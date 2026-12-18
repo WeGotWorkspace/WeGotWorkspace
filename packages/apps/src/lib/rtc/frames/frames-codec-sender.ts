@@ -8,7 +8,11 @@ import {
 } from "@/lib/rtc/frames/frames-codec-choice";
 import { framesCostMemory } from "@/lib/rtc/frames/frames-codec-probe";
 import type { FramesEncodedFrame } from "@/lib/rtc/frames/frames-encoder";
-import type { FramesCodecTuning, FramesEngine } from "@/lib/rtc/frames/frames-tuning";
+import {
+  framesCameraTuning,
+  type FramesCodecTuning,
+  type FramesEngine,
+} from "@/lib/rtc/frames/frames-tuning";
 import type { FramesCodecId } from "@/lib/rtc/frames/frames-wire";
 
 /**
@@ -44,7 +48,7 @@ export type FramesCodecChoiceLike = Pick<
   FramesCodecChoice,
   "current" | "setReceivers" | "recordEncode" | "tick"
 > &
-  Partial<Pick<FramesCodecChoice, "costP90Ms" | "gate">>;
+  Partial<Pick<FramesCodecChoice, "costP90Ms" | "gate" | "setSourceFrameRate">>;
 
 export type FramesCodecSenderOptions = {
   choice: FramesCodecChoiceLike;
@@ -161,6 +165,12 @@ export class FramesCodecSender {
     this.apply(this.options.choice.setReceivers(receivers));
   }
 
+  /** The camera's own frame rate (#2961): the gate allows a share of its frame interval. */
+  setSourceFrameRate(fps: number | undefined): void {
+    if (this.closed || !this.options.choice.setSourceFrameRate) return;
+    this.apply(this.options.choice.setSourceFrameRate(fps));
+  }
+
   /** The small rung opened or closed: the gate counts it from now on, or no longer. */
   setSmall(on: boolean): void {
     this.small = on;
@@ -250,13 +260,16 @@ export function createFramesCodecSender(
     encodable: readonly FramesCodecId[];
     /** Another stream's sizes and frame rate (a share, #2639); the camera's by default. */
     tuning?: FramesCodecTuning;
+    /** A phone (#2961): on Chromium its camera prefers VP8 (`framesCameraTuning`). */
+    weakDevice?: boolean;
   },
 ): FramesCodecSender {
+  const engine = browserFramesEngine();
   const choice = new FramesCodecChoice({
-    engine: browserFramesEngine(),
+    engine,
     encodable: options.encodable,
     memory: framesCostMemory(),
-    tuning: options.tuning,
+    tuning: options.tuning ?? framesCameraTuning(engine, options.weakDevice ?? false),
   });
   return new FramesCodecSender({ choice, switchTo: options.switchTo, reopen: options.reopen });
 }

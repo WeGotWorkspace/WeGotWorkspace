@@ -102,6 +102,8 @@ type FakeSender = MeetFramesCodecSender & {
   small: boolean;
   /** The encoder runs below the step's size: the gate does not hear it (#2959). */
   scaled: boolean;
+  /** The camera frame rates the gate was told, one per encoder opened (#2961). */
+  sourceFps: (number | undefined)[];
   hooks: {
     switchTo: (step: FramesSendStep) => Promise<boolean>;
     reopen: (step: FramesSendStep | null) => void;
@@ -116,6 +118,7 @@ function fakeSender(hooks: FakeSender["hooks"]): FakeSender {
     ticks: 0,
     small: false,
     scaled: false,
+    sourceFps: [],
     hooks,
     current: () => sender.choice,
     startStep: () => (sender.choice.carrier === "frames" ? sender.choice : null),
@@ -131,6 +134,9 @@ function fakeSender(hooks: FakeSender["hooks"]): FakeSender {
     },
     setScaled: (on) => {
       sender.scaled = on;
+    },
+    setSourceFrameRate: (fps) => {
+      sender.sourceFps.push(fps);
     },
     tick: () => {
       sender.ticks += 1;
@@ -573,6 +579,20 @@ onBothPaths("MeetFramesCarrier sender and relay", () => {
     expect(node.encoders[0]?.stop).toHaveBeenCalled();
     expect(node.encoders[1]?.attach).toHaveBeenCalledWith(node.camera);
     expect(node.carrier.canSend()).toBe(true);
+  });
+
+  it("tells the cost gate the camera's own frame rate before each encoder opens (#2961)", () => {
+    const fake = tree();
+    const node = fake.get("a");
+    expect(node.sender.sourceFps).toEqual([undefined]);
+    node.camera = {
+      kind: "video",
+      id: "a-camera-2",
+      getSettings: () => ({ frameRate: 20 }),
+    } as MediaStreamTrack;
+    fake.tickAll();
+    expect(node.encoders).toHaveLength(2);
+    expect(node.sender.sourceFps).toEqual([undefined, 20]);
   });
 });
 

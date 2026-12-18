@@ -169,25 +169,25 @@ describe("FramesCodecSender: fallback", () => {
 
   it("steps VP9 down to VP8 when encoding is too slow", () => {
     const { sender, clock, switches } = setup();
-    feed(sender, clock, VP9, 20);
+    feed(sender, clock, VP9, 25);
     expect(switches).toEqual([{ codec: VP8, width: 960, height: 540 }]);
   });
 
   it("does not count frames encoded before the switch against the new step", () => {
     const { sender, clock, switches } = setup();
-    feed(sender, clock, VP9, 20);
+    feed(sender, clock, VP9, 25);
     // Slow VP8 frames that are not the switch keyframe yet do not count.
-    feed(sender, clock, VP8, 20);
+    feed(sender, clock, VP8, 25);
     expect(switches).toHaveLength(1);
     // From the config-change keyframe on, they do: VP8 960 → VP8 640.
-    feed(sender, clock, VP8, 20, { key: true, configChange: true });
+    feed(sender, clock, VP8, 25, { key: true, configChange: true });
     expect(switches.at(-1)).toEqual({ codec: VP8, width: 640, height: 360 });
   });
 
   it("leaves frames for the RTP path when even 640x360 VP8 is too slow", () => {
     const { sender, clock, reopens } = setup({ encodable: [VP8] });
-    feed(sender, clock, VP8, 20);
-    feed(sender, clock, VP8, 20, { key: true, configChange: true });
+    feed(sender, clock, VP8, 25);
+    feed(sender, clock, VP8, 25, { key: true, configChange: true });
     expect(reopens).toEqual([null]);
     expect(sender.startStep()).toBeNull();
   });
@@ -248,8 +248,8 @@ describe("FramesCodecSender: a lower relay rung (#2959)", () => {
     sender.setScaled(true);
     // A Galaxy A06 on the 320x180 relay rung, with main-size spikes in a tree's tail:
     // none of it is the step's own cost.
-    feed(sender, clock, VP9, 20);
-    feed(sender, clock, VP9, 20, { key: true, configChange: true });
+    feed(sender, clock, VP9, 25);
+    feed(sender, clock, VP9, 25, { key: true, configChange: true });
     expect(switches).toEqual([]);
     expect(reopens).toEqual([]);
     expect(sender.current()).toMatchObject({ carrier: "frames", codec: VP9, width: 960 });
@@ -260,16 +260,16 @@ describe("FramesCodecSender: a lower relay rung (#2959)", () => {
     sender.setScaled(true);
     sender.setScaled(false);
     // Frames still coming out at the rung's size, before the switch keyframe, do not count.
-    feed(sender, clock, VP9, 20);
+    feed(sender, clock, VP9, 25);
     expect(switches).toEqual([]);
-    feed(sender, clock, VP9, 20, { key: true, configChange: true });
+    feed(sender, clock, VP9, 25, { key: true, configChange: true });
     expect(switches).toEqual([{ codec: VP8, width: 960, height: 540 }]);
   });
 
   it("changes nothing when told the same twice", () => {
     const { sender, clock, switches } = setup();
     sender.setScaled(false);
-    feed(sender, clock, VP9, 20);
+    feed(sender, clock, VP9, 25);
     expect(switches).toEqual([{ codec: VP8, width: 960, height: 540 }]);
   });
 });
@@ -322,12 +322,12 @@ describe("FramesCodecSender: close and same-size steps", () => {
     await encoder.configure();
 
     let timestamp = 0;
-    // Every frame takes 20 ms to encode, with a 640x360 camera.
+    // Every frame takes 25 ms to encode, with a 640x360 camera.
     const encodeOne = () => {
       timestamp += 33_333;
       deps.clock.now += 20;
       encoder.encode(new FakeFrame(timestamp, 640, 360), timestamp / 1000);
-      deps.clock.now += 20;
+      deps.clock.now += 25;
       deps.encoders[0].output({ layer: 0 });
       clock.now += 1000 / 30;
     };
@@ -476,7 +476,7 @@ describe("FramesCodecSender: the gate counts both rungs (#2638)", () => {
     }
   }
 
-  // The gate's line: 40% of a 30 fps frame interval, about 13.3 ms.
+  // The gate's line: 60% of a 30 fps frame interval, 20 ms.
   const limit = (1000 / FRAMES_TUNING.framerate) * FRAMES_CODEC_TUNING.gateShareOfInterval;
 
   it("keeps the step when the main rung alone fits", () => {

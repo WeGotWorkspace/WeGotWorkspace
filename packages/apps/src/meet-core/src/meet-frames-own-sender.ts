@@ -514,6 +514,11 @@ export class MeetFramesOwnSender {
   private ensureEncoder(): void {
     const open = this.codecs?.openEncoder;
     const track = this.ownTrack();
+    // The gate allows a share of the camera's own frame interval (#2961). A
+    // higher limit may change the step (or reopen the encoder) before it is read.
+    if (!this.encoder && track && this.kind === "camera") {
+      this.codec?.setSourceFrameRate?.(track.getSettings?.().frameRate);
+    }
     const step = this.activeCodec()?.startStep() ?? null;
     if (this.encoder || !open || !track || this.failed.has(this.kind) || !step) return;
     if (this.targets.size === 0) return;

@@ -85,6 +85,16 @@ export type MeetRelayPlanInputSummary = {
  * the uplift, relays get no uplift on RTP, and the plan tells them to copy
  * frames. A sender that cannot encode keeps the RTP carrier.
  */
+/** The median of the samples' bps; null when there are none. */
+function medianBps(samples: readonly { bps: number }[]): number | null {
+  const values = samples.map((sample) => sample.bps).sort((a, b) => a - b);
+  if (values.length === 0) return null;
+  const mid = Math.floor(values.length / 2);
+  return values.length % 2
+    ? (values[mid] as number)
+    : ((values[mid - 1] as number) + (values[mid] as number)) / 2;
+}
+
 export class MeetRelayTree {
   readonly slots: MeetRelaySlots;
   readonly forward: MeetRelayForward;
@@ -111,6 +121,8 @@ export class MeetRelayTree {
   private readonly acked = new Map<string, string>();
   private budget: { at: number; bps: number; est: boolean }[] = [];
   private budgetSince: number | null = null;
+  /** A weak device's whole uplink (#2961): per tick, the sum of its links' own estimates. */
+  private uplink: { at: number; bps: number }[] = [];
   /** Last `bytesSent` per connection, for the send-rate fallback. */
   private sentBytes = new WeakMap<RTCPeerConnection, { at: number; bytes: number }>();
   private timers: unknown[] = [];
@@ -499,6 +511,7 @@ export class MeetRelayTree {
     const now = this.host.clock.now();
     let sampled = false;
     let sentBps = 0;
+    let estimatedBps = 0;
     for (const id of this.host.peerIds()) {
       const pc = this.host.pc(id);
       if (!linkConnected(pc)) continue;
@@ -509,8 +522,14 @@ export class MeetRelayTree {
         continue;
       }
       this.budget.push({ at: now, bps, est: true });
+      estimatedBps += bps;
       sampled = true;
     }
+    // A link without an estimate counts with what it sends now.
+    if (sampled) this.uplink.push({ at: now, bps: estimatedBps + sentBps });
+    this.uplink = this.uplink.filter(
+      (sample) => now - sample.at <= MEET_RELAY_TUNING.budgetWindowMs,
+    );
     // No estimate from the browser (Firefox): what this tab sends now is a
     // lower bound on its uplink. Once a tree runs, the paused direct video
     // lowers that rate, so the window stays frozen at what it showed before,
@@ -556,12 +575,24 @@ export class MeetRelayTree {
     if (this.budgetSince === null || now - this.budgetSince < MEET_RELAY_TUNING.budgetWindowMs) {
       return null;
     }
-    const values = this.budget.map((sample) => sample.bps).sort((a, b) => a - b);
-    if (values.length === 0) return null;
-    const mid = Math.floor(values.length / 2);
-    return values.length % 2
-      ? (values[mid] as number)
-      : ((values[mid - 1] as number) + (values[mid] as number)) / 2;
+    return medianBps(this.budget);
+  }
+
+  /**
+   * A weak device's direct send budget (#2961): the median over the window of
+   * the per-tick sum of its links' own estimates. Each link's estimate only
+   * sees that link: one carrying 150–500 kbps estimates about 1 Mbps, so the
+   * per-link median held a phone to one link's worth of its uplink (the
+   * Galaxy A06 at 0.8–0.95 Mbps, where it sends 4.5 Mbps of RTP to nine).
+   * The sum grows as each link's congestion control does, only while its
+   * delay and loss stay flat, and drops with them. Null until the budget
+   * window is full, like `budgetBps`.
+   */
+  private uplinkBps(): number | null {
+    const fixed = this.host.fixedBudgetBps();
+    if (fixed !== null) return fixed;
+    if (this.budgetBps() === null) return null;
+    return medianBps(this.uplink);
   }
 
   /**
@@ -632,7 +663,11 @@ export class MeetRelayTree {
           .reduce((sum, viewer) => sum + viewer.directBps, 0);
         // A weak device's audio comes off its budget before any video is planned.
         const audioReserveBps = capped ? this.audio.reserveBps() : 0;
-        const budgetBps = videoBudgetBps(this.budgetBps(), audioReserveBps);
+        // A weak device is held to its whole uplink (#2961); others plan on the per-link median.
+        const budgetBps = videoBudgetBps(
+          capped ? this.uplinkBps() : this.budgetBps(),
+          audioReserveBps,
+        );
         const next = planRelayTree({
           now: this.host.clock.now(),
           cameraOn: this.host.cameraOn(),

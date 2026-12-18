@@ -480,6 +480,66 @@ describe("MeetRelayTree sender", () => {
     expect(Object.keys(fake.tree.state().relays)).toEqual(["v1", "v2"]);
   });
 
+  it("holds a weak device to the sum of its links' estimates, not one link's (#2961)", async () => {
+    const ids = ["v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8", "v9"];
+    const fake = setup(ids, { fixedBudgetBps: () => null, weakDevice: () => true });
+    // Like the Galaxy A06: each link estimates about 0.9 Mbps; together they carry 8 Mbps.
+    fake.host.stats.outgoingBitrate = async () => 900_000;
+    for (const id of ids) {
+      fake.hints.set(id, { pc: fake.links.get(id)?.pc as RTCPeerConnection, view: SHOWN });
+      await fake.frame(id, { t: "relay-cap", ok: true });
+    }
+    for (let at = 0; at <= MEET_RELAY_TUNING.budgetWindowMs + 1_000; at += 1_000) {
+      await fake.tick();
+      fake.advance(1_000);
+    }
+    await fake.tick();
+    const input = fake.tree.state().planInput;
+    expect(input?.budgetBps).toBe(9 * 900_000);
+    expect(Object.values(input?.capped ?? {})).not.toContain("off");
+  });
+
+  it("drops a weak device's budget with its links' estimates (#2961)", async () => {
+    const ids = ["v1", "v2", "v3", "v4"];
+    let bps = 2_000_000;
+    const fake = setup(ids, { fixedBudgetBps: () => null, weakDevice: () => true });
+    fake.host.stats.outgoingBitrate = async () => bps;
+    for (const id of ids) {
+      fake.hints.set(id, { pc: fake.links.get(id)?.pc as RTCPeerConnection, view: SHOWN });
+      await fake.frame(id, { t: "relay-cap", ok: true });
+    }
+    for (let at = 0; at <= MEET_RELAY_TUNING.budgetWindowMs + 1_000; at += 1_000) {
+      await fake.tick();
+      fake.advance(1_000);
+    }
+    await fake.tick();
+    expect(fake.tree.state().planInput?.budgetBps).toBe(4 * 2_000_000);
+    // Congestion: every link's estimate falls; once the window turns over, so does the budget.
+    bps = 300_000;
+    for (let at = 0; at <= MEET_RELAY_TUNING.budgetWindowMs + 1_000; at += 1_000) {
+      await fake.tick();
+      fake.advance(1_000);
+    }
+    await fake.tick();
+    expect(fake.tree.state().planInput?.budgetBps).toBe(4 * 300_000);
+  });
+
+  it("keeps a desktop's plan on the per-link median", async () => {
+    const ids = ["v1", "v2", "v3", "v4", "v5"];
+    const fake = setup(ids, { fixedBudgetBps: () => null, weakDevice: () => false });
+    fake.host.stats.outgoingBitrate = async () => 3_000_000;
+    for (const id of ids) {
+      fake.hints.set(id, { pc: fake.links.get(id)?.pc as RTCPeerConnection, view: SHOWN });
+      await fake.frame(id, { t: "relay-cap", ok: true });
+    }
+    for (let at = 0; at <= MEET_RELAY_TUNING.budgetWindowMs + 1_000; at += 1_000) {
+      await fake.tick();
+      fake.advance(1_000);
+    }
+    await fake.tick();
+    expect(fake.tree.state().planInput?.budgetBps).toBe(3_000_000);
+  });
+
   it("plans nothing without a budget median", async () => {
     const ids = ["v1", "v2", "v3", "v4", "v5"];
     const fake = setup(ids, { fixedBudgetBps: () => null });
