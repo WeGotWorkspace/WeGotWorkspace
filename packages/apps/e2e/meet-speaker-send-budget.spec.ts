@@ -1,7 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import type { Page } from "@playwright/test";
-import { expect, test } from "./helpers/live-test";
+import { expect, test, type Page } from "./helpers/live-test";
 import { OWNER } from "./helpers/live-matrix";
 import {
   clickCallButton,
@@ -141,6 +140,7 @@ type PlanSummary = {
   relayRungBps: number | null;
   capped: Record<string, string>;
   plannedSendBps: number;
+  audioReserveBps: number;
 };
 
 test("a pinned phone on a weak uplink gets a relay and stays within its budget (#2936)", async ({
@@ -289,6 +289,7 @@ test("a pinned phone on a weak uplink gets a relay and stays within its budget (
       relays: plans.map((plan) => plan?.relays ?? 0),
       relayRungBps: plans.map((plan) => plan?.relayRungBps ?? null),
       plannedSendBps: plans.map((plan) => plan?.plannedSendBps ?? null),
+      audioReserveBps: plans.map((plan) => plan?.audioReserveBps ?? null),
       capped: plans.at(-1)?.capped ?? {},
       transportBps: sendBps,
       videoBps,
@@ -306,14 +307,17 @@ test("a pinned phone on a weak uplink gets a relay and stays within its budget (
     expect(Math.min(...result.relays), "the phone keeps at least one relay").toBeGreaterThanOrEqual(
       1,
     );
-    for (const planned of result.plannedSendBps) {
-      expect(planned ?? Infinity, "the plan fits the budget").toBeLessThanOrEqual(BUDGET_BPS);
+    for (const [index, planned] of result.plannedSendBps.entries()) {
+      const audio = result.audioReserveBps[index] ?? 0;
+      expect(audio, "the phone reserves its audio").toBeGreaterThan(0);
+      expect((planned ?? Infinity) + audio, "plan plus audio fit the budget").toBeLessThanOrEqual(
+        BUDGET_BPS,
+      );
     }
-    // The budget is a video budget, as the planner has always used it: audio to every
-    // peer (about 35 kbps of Opus each, more on the wire) comes on top and is reported.
+    // Media as RTP and data channels count it (packet headers come on top, as on any link).
     expect(
-      meanVideoBps,
-      "the phone's video, direct and frames, fits the budget",
+      meanVideoBps + mean.audioRtpBps,
+      "the phone's video, direct and frames, plus its audio fit the budget",
     ).toBeLessThanOrEqual(BUDGET_BPS);
   } finally {
     for (const tab of tabs) await clickCallButton(tab, "Leave").catch(() => {});

@@ -1119,13 +1119,13 @@ describe("MeetRelayTree frames carrier (#2634)", () => {
   });
 
   /** Seven viewers pin this phone (the 540 rung, 0.8 Mbps each) on a weak uplink (#2936). */
-  async function pinnedPhone(budgetBps: number, weak = true) {
+  async function pinnedPhone(budgetBps: number, weak = true, micOn = false) {
     const ids = ["v1", "v2", "v3", "v4", "v5", "v6", "v7"];
     const pinned: MeetDcView = { on: true, w: 960, h: 540, dpr: 1, feat: true };
     const frames = fakeCarrier({ links: ids });
     const fake = setup(
       ids,
-      { fixedBudgetBps: () => budgetBps, weakDevice: () => weak },
+      { fixedBudgetBps: () => budgetBps, weakDevice: () => weak, micOn: () => micOn },
       frames.carrier,
     );
     for (const id of ids) {
@@ -1184,6 +1184,27 @@ describe("MeetRelayTree frames carrier (#2634)", () => {
     expect(tree.capped?.get("v1")).toBe("small");
     for (const kid of kids) expect(tree.capped?.has(kid)).toBe(false);
     expect(fake.tree.state().planInput?.plannedSendBps).toBeLessThanOrEqual(1_700_000);
+  });
+
+  it("takes a weak device's audio off its budget before planning video", async () => {
+    // Microphone on, no audio reading yet: one Opus stream per connected link.
+    const fake = await pinnedPhone(1_700_000, true, true);
+    await fake.frame("v1", { t: "relay-health", lim: "none", enc: 0 });
+    const kids = fake.tree.state().relays.v1 ?? [];
+    for (const kid of kids) await fake.frame(kid, { t: "relay-ok", relay: "v1" });
+    await fake.tick();
+    const input = fake.tree.state().planInput;
+    expect(input?.audioReserveBps).toBe(7 * 24_000);
+    expect(input?.budgetBps).toBe(1_700_000 - 7 * 24_000);
+    expect((input?.plannedSendBps ?? 0) + (input?.audioReserveBps ?? 0)).toBeLessThanOrEqual(
+      1_700_000,
+    );
+  });
+
+  it("reserves no audio on a desktop", async () => {
+    const fake = await pinnedPhone(1_700_000, false, true);
+    expect(fake.tree.state().planInput?.audioReserveBps).toBe(0);
+    expect(fake.tree.state().planInput?.budgetBps).toBe(1_700_000);
   });
 
   it("keeps remotes without open frame channels out of a frames tree", async () => {
