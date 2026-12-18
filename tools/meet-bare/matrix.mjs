@@ -65,7 +65,18 @@ const BASE = { route: "mesh", codec: "vp8", rung: 180, viewers: 9, relays: 0, fa
 const GRID = {
   grid: { maxTiles: 7, speaker: 0, cameraOff: [2], scrollEveryS: 8 },
   "grid-still": { maxTiles: 7, speaker: 0, cameraOff: [2], scrollEveryS: 0 },
+  // Why is the grid dearer than bare tiles: one factor off at a time (still).
+  "grid-still-contain": { maxTiles: 7, speaker: 0, cameraOff: [2], scrollEveryS: 0, fit: "contain" },
+  "grid-still-plain": { maxTiles: 7, speaker: 0, cameraOff: [2], scrollEveryS: 0, plain: true },
+  "grid-still-nopip": { maxTiles: 7, speaker: 0, cameraOff: [2], scrollEveryS: 0, pip: false },
+  "grid-still-nolabels": { maxTiles: 7, speaker: 0, cameraOff: [2], scrollEveryS: 0, labels: false },
+  "grid-still-alloff": { maxTiles: 7, speaker: 0, cameraOff: [2], scrollEveryS: 0, fit: "contain", plain: true, pip: false, labels: false },
+  // Scroll time-to-first-frame fixes.
+  "grid-prefetch": { maxTiles: 7, speaker: 0, cameraOff: [2], scrollEveryS: 8, prefetch: true },
+  "grid-avatar": { maxTiles: 7, speaker: 0, cameraOff: [2], scrollEveryS: 8, avatarUntilFrame: true },
 };
+// --phase grid2: the lead's follow-ups on the grid page (2026-12-18).
+const GRID2 = ["grid-still", "grid-still-contain", "grid-still-plain", "grid-still-nopip", "grid-still-nolabels", "grid-still-alloff", "grid-still", "grid", "grid-prefetch", "grid-avatar", "grid"];
 const GRID_CLASSES = [
   { name: "speaker", fps: 15 },
   { name: "visible", fps: 15 },
@@ -134,18 +145,24 @@ if (phase === "receive") {
   }
   cells.push({ ...BASE, viewers: 10, ui: "grid-still" });
 }
+const fixedOrder = phase === "grid2";
+if (fixedOrder) {
+  // Fixed order, grid-still repeated mid-way as the heat check; at 10 viewers,
+  // plus the 15-viewer speaker cell that failed to connect in the receive run.
+  cells = [...GRID2.map((ui) => ({ ...BASE, viewers: 10, ui })), { ...BASE, viewers: 15, tileFps: 15, layout: "speaker" }];
+}
 if (only) cells = only.map((id) => [BASE, ...sweep, ...cells].find((c) => name(c) === id)).filter(Boolean);
 // Random order, the baseline first, every 8 cells and last.
-for (let i = cells.length - 1; i > 0; i -= 1) {
+for (let i = fixedOrder ? 0 : cells.length - 1; i > 0; i -= 1) {
   const j = Math.floor(rand() * (i + 1));
   [cells[i], cells[j]] = [cells[j], cells[i]];
 }
 const plan = [];
 cells.forEach((c, i) => {
-  if (i % 8 === 0 && !only) plan.push(drift);
+  if (i % 8 === 0 && !only && !fixedOrder) plan.push(drift);
   plan.push(c);
 });
-if (!only) plan.push(drift);
+if (!only && !fixedOrder) plan.push(drift);
 if (args.includes("--dry")) {
   console.log(plan.map((c, i) => `${i + 1} ${name(c)}`).join("\n"));
   process.exit(0);
@@ -266,7 +283,8 @@ function viewers(prefix, from, to, killAt, orphans) {
   const latLeaf = [];
   const fwdKbps = [];
   const backFps = [];
-  let freezes = 0;
+  const zeroRun = new Map(); // viewer → [current run, longest run] in rows (~1 s)
+  const allZeroRows = new Map(); // file:wall → [zero count, total]
   const orphanSeconds = new Map();
   for (const file of files) {
     const isRelay = !file.includes("-leaves-");
@@ -283,7 +301,15 @@ function viewers(prefix, from, to, killAt, orphans) {
         }
         if (!active.has(p[0])) continue;
         const fps = viaRelay || isRelay ? (p[7] ?? 0) : (p[2] ?? 0);
-        if (fps === 0) freezes += 1;
+        const run = zeroRun.get(p[0]) ?? [0, 0];
+        run[0] = fps === 0 ? run[0] + 1 : 0;
+        run[1] = Math.max(run[1], run[0]);
+        zeroRun.set(p[0], run);
+        const key = `${file}:${row.wall}`;
+        const all = allZeroRows.get(key) ?? [0, 0];
+        all[0] += fps === 0 ? 1 : 0;
+        all[1] += 1;
+        allZeroRows.set(key, all);
         if (viaRelay) {
           leafFps.push(fps);
           if (p[8] != null) latLeaf.push(p[8]);
@@ -315,7 +341,10 @@ function viewers(prefix, from, to, killAt, orphans) {
     rtpFps: pct(rtpFps, 0.5),
     relayFps: pct(relayFps, 0.5),
     viaRelayFps: pct(leafFps, 0.5),
-    viewerFreezeS: freezes,
+    // Longest freeze of any one viewer (s), and seconds in which every viewer
+    // of a page was frozen at once (points at the sender, not the viewers).
+    viewerFreezeS: Math.max(0, ...[...zeroRun.values()].map((r) => r[1])),
+    allFrozenS: [...allZeroRows.values()].filter(([z, n]) => n > 1 && z === n).length,
     latRtp: latRtp.length ? `${pct(latRtp, 0.5)}/${pct(latRtp, 0.9)}` : null,
     latRelay: latRelay.length ? `${pct(latRelay, 0.5)}/${pct(latRelay, 0.9)}` : null,
     latViaRelay: latLeaf.length ? `${pct(latLeaf, 0.5)}/${pct(latLeaf, 0.9)}` : null,
@@ -336,8 +365,8 @@ function thermalOf(from, to) {
 
 const COLUMNS = [
   "time", "seq", "cell", "route", "codec", "rung", "viewers", "relays", "fanout", "tiles", "leave",
-  "encMsPerS", "encFramesMsPerS", "rAF", "uploadKbps", "sendFpsP10", "cpuLimitedPct", "rtpCodecUsed", "phoneTileFps", "decodeFpsShown", "decodeFpsHidden", "recvFpsByClass", "tileFirstFrameMs", "recvKbps", "sentTileFps", "tileRatio", "tilesPass", "phoneTileFreezeMaxS",
-  "rtpFps", "relayFps", "viaRelayFps", "viewerFreezeS", "latRtp", "latRelay", "latViaRelay",
+  "encMsPerS", "encFramesMsPerS", "rAF", "uploadKbps", "sendFpsP10", "cpuLimitedPct", "rtpCodecUsed", "phoneTileFps", "decodeFpsShown", "decodeFpsHidden", "recvFpsByClass", "tileFirstFrameMs", "tileFirstFrameSplit", "tileUpgradeMs", "recvKbps", "sentTileFps", "tileRatio", "tilesPass", "phoneTileFreezeMaxS",
+  "rtpFps", "relayFps", "viaRelayFps", "viewerFreezeS", "allFrozenS", "latRtp", "latRelay", "latViaRelay",
   "relayCpu", "relayUpKbps", "orphanRecoveryS", "orphanFreezeS", "thermalMax", "batteryC", "load1", "peersConnected", "error",
 ];
 const md = join(resultsDir, `matrix-${device}.md`);
@@ -410,6 +439,8 @@ for (const [seq, c] of plan.entries()) {
     decodeFpsHidden: row.decodeFpsHidden,
     recvFpsByClass: row.recvFpsByClass,
     tileFirstFrameMs: row.tileFirstFrameMs,
+    tileFirstFrameSplit: row.tileFirstFrameSplit,
+    tileUpgradeMs: row.tileUpgradeMs,
     recvKbps: row.recvKbps,
     ...v,
     tileRatio: v.sentTileFps && row.recvFps != null ? Math.round((Number(row.recvFps) / v.sentTileFps) * 100) / 100 : null,
@@ -428,7 +459,7 @@ for (const [seq, c] of plan.entries()) {
   appendFileSync(md, `| ${COLUMNS.map((k) => String(out[k] ?? "").replace(/\|/g, "/")).join(" | ")} |\n`);
   console.log(
     `${seq + 1}/${plan.length} ${cell}: enc ${out.encMsPerS} ms/s, rAF ${out.rAF}, up ${out.uploadKbps} kbps, send p10 ${out.sendFpsP10}, ` +
-      `phone tiles ${out.phoneTileFps}/${out.sentTileFps} sent (${out.tilesPass ? "pass" : "FAIL"}) | viewers rtp ${out.rtpFps} relay ${out.relayFps} via-relay ${out.viaRelayFps} fps, freeze ${out.viewerFreezeS}s | ` +
+      `phone tiles ${out.phoneTileFps}/${out.sentTileFps} sent (${out.tilesPass ? "pass" : "FAIL"}) | viewers rtp ${out.rtpFps} relay ${out.relayFps} via-relay ${out.viaRelayFps} fps, freeze ${out.viewerFreezeS}s (all ${out.allFrozenS}s) | ` +
       `lat rtp ${out.latRtp} relay ${out.latRelay} via ${out.latViaRelay} | relay ${relayCpu} up ${out.relayUpKbps} kbps` +
       (c.leave ? ` | orphans back after ${out.orphanRecoveryS}s, frozen ${out.orphanFreezeS}s` : "") +
       ` | thermal ${out.thermalMax ?? "?"}`,

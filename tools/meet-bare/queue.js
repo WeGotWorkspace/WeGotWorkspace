@@ -617,6 +617,8 @@ async function runExperiment(exp, position, total) {
   clearInterval(statsTimer);
   clearInterval(recvTimer);
   const gridTtff = grid ? [...grid.ttff] : null;
+  const gridSplits = grid ? [...grid.splits] : [];
+  const gridUpgrades = grid ? [...grid.upgrades] : [];
   const gridChanges = grid?.changes ?? null;
   grid?.stop();
   for (const timer of timers) clearInterval(timer);
@@ -705,6 +707,11 @@ async function runExperiment(exp, position, total) {
     decodeFpsShown: median(rtpSamples.flatMap((r) => r.decShown ?? [])),
     tileFirstFrameMs: gridTtff?.length ? `${round(percentile(gridTtff, 0.5), 0)}/${round(percentile(gridTtff, 0.9), 0)} (n=${gridTtff.length})` : null,
     tileClassChanges: gridChanges,
+    // p50/p90 ms from the visibility signal: first packet / first decoded / first shown.
+    tileFirstFrameSplit: gridSplits.length
+      ? ["pkt", "dec", "shown"].map((k) => { const l = gridSplits.map((x) => x[k]).filter((x) => x != null); return l.length ? `${round(percentile(l, 0.5), 0)}/${round(percentile(l, 0.9), 0)}` : "-"; }).join(" | ")
+      : null,
+    tileUpgradeMs: gridUpgrades.length ? `${round(percentile(gridUpgrades, 0.5), 0)}/${round(percentile(gridUpgrades, 0.9), 0)} (n=${gridUpgrades.length})` : null,
     recvFpsByClass: Object.entries(byClass).map(([name, list]) => `${name}:${median(list)}`).join(" "),
     decodeFpsHidden: median(rtpSamples.flatMap((r) => r.decHidden ?? [])),
     qualityLimits: Object.entries(qlr).map(([k, v]) => `${k}:${v}`).join(" "),
