@@ -139,6 +139,25 @@ final class PrincipalRoomTest extends WgwDatabaseTestCase
         $bobJoin->assertJsonPath('peers.0.name', 'Alice');
     }
 
+    public function test_join_stores_only_a_well_formed_certificate_fingerprint(): void
+    {
+        $fp = 'sha-256 AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:0F';
+        $this->withBearer($this->issueBearerTokenFor('alice'))
+            ->postJson('/api/v1/rooms/'.self::TEAM_ROOM_ID.'/participants', ['name' => 'Alice', 'fp' => $fp])
+            ->assertOk();
+
+        $bobJoin = $this->withBearer($this->issueBearerTokenFor('bob'))
+            ->postJson('/api/v1/rooms/'.self::TEAM_ROOM_ID.'/participants', [
+                'name' => 'Bob',
+                'fp' => 'sha-1 AB:CD',
+            ]);
+        $bobJoin->assertOk();
+        $bobJoin->assertJsonPath('peers.0.fp', $fp);
+
+        $bob = PrincipalPeer::query()->where('owner_user', 'u:bob')->firstOrFail();
+        $this->assertSame('', $bob->fp);
+    }
+
     public function test_group_room_denies_non_members(): void
     {
         $this->seedDesignGroupWith('alice');

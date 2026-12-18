@@ -1,3 +1,4 @@
+import { descriptionMatchesFingerprint } from "@/lib/rtc/session/forward-fingerprint";
 import {
   isRtcSignalType,
   RTC_SIGNAL_ENVELOPE_KIND,
@@ -357,6 +358,15 @@ export class PeerLinkSignal {
     }
     if (!this.host.signalsEnabled() || !this.admitPeer(from)) {
       this.host.log("peer-link-signal-rejected", { from, reason: "not-admitted" });
+      return;
+    }
+    // #2546 check 5: when the sender's row carries an `fp`, every offer and answer must hold it.
+    const forged = items.some(
+      (item) =>
+        item.type !== "ice" && peer.fp && !descriptionMatchesFingerprint(item.payload, peer.fp),
+    );
+    if (forged) {
+      this.host.log("peer-link-signal-rejected", { from, reason: "fingerprint-mismatch" });
       return;
     }
     const previous = this.chains.get(from) ?? Promise.resolve();

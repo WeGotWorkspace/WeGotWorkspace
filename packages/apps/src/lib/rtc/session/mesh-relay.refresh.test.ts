@@ -23,6 +23,7 @@ describe("MeshRelay credential lifetime", () => {
       .mockResolvedValueOnce({ turn: turn(180, "cred-2") });
     const pc = {
       setConfiguration: vi.fn(),
+      getConfiguration: vi.fn(() => ({})),
       restartIce: vi.fn(),
       getStats: async () => {
         const stats = new Map();
@@ -76,6 +77,7 @@ describe("MeshRelay credential lifetime", () => {
       .mockResolvedValueOnce({ turn: turn(600, "cred-2") });
     const pc = {
       setConfiguration: vi.fn(),
+      getConfiguration: vi.fn(() => ({})),
       restartIce: vi.fn(),
       getStats: async () => {
         const stats = new Map();
@@ -113,6 +115,7 @@ describe("MeshRelay credential lifetime", () => {
     const postRelay = vi.fn().mockResolvedValue({ turn: turn(180, "cred-1") });
     const pc = {
       setConfiguration: vi.fn(),
+      getConfiguration: vi.fn(() => ({})),
       restartIce: vi.fn(),
       getStats: async () => {
         const stats = new Map();
@@ -190,6 +193,7 @@ describe("MeshRelay credential lifetime", () => {
       .mockResolvedValueOnce({ turn: turn(120, "cred-2") });
     const pc = {
       setConfiguration: vi.fn(),
+      getConfiguration: vi.fn(() => ({})),
       restartIce: vi.fn(),
       getStats: async () => {
         const stats = new Map();
@@ -302,7 +306,11 @@ describe("MeshRelay credential lifetime", () => {
 
   it("dispose clears the refresh timer", async () => {
     const cancel = vi.fn();
-    const pc = { setConfiguration: vi.fn(), restartIce: vi.fn() };
+    const pc = {
+      setConfiguration: vi.fn(),
+      getConfiguration: vi.fn(() => ({})),
+      restartIce: vi.fn(),
+    };
     const relay = new MeshRelay({
       enabled: () => true,
       roomId: "room-1",

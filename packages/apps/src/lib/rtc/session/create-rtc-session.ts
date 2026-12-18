@@ -1,4 +1,5 @@
 import type { RtcSessionBinding } from "@/lib/rtc/session/bindings";
+import { forwardAdvertised, type ForwardOptions } from "@/lib/rtc/session/forward-signal";
 import type { PeerLinksOptions, PeerLinkTransport } from "@/lib/rtc/session/peer-link-signal";
 import {
   RtcPeerMesh,
@@ -57,6 +58,13 @@ export type CreateRtcSessionOptions = {
    * defaults to this tab's presence link registry (tests inject their own).
    */
   peerLinks?: PeerLinksOptions & { links?: PeerLinkTransport };
+  /**
+   * Turn on forwarded signaling (#2546, `forward-signal.ts`): a pair without a
+   * link of its own signals through a peer both are connected to. `admit` is the
+   * app's admission rule. The mesh then advertises cap `fwd` on every join where
+   * `advertise()` holds (default: always).
+   */
+  forward?: ForwardOptions;
 };
 
 const CHANNEL_INITIATOR: Partial<Record<SignalingChannel, InitiatorRule>> = {
@@ -73,6 +81,9 @@ export function createRtcSession(options: CreateRtcSessionOptions): RtcPeerMesh 
   const signaling = createRtcSignalingClient({
     channel: options.channel,
     ...options.signaling,
+    joinCaps: options.forward
+      ? () => (forwardAdvertised(options.forward) ? ["fwd"] : [])
+      : undefined,
   });
 
   return new RtcPeerMesh({
@@ -111,5 +122,6 @@ export function createRtcSession(options: CreateRtcSessionOptions): RtcPeerMesh 
       admit: options.peerLinks.admit,
       links: options.peerLinks.links ?? getPrincipalLinkRegistry(),
     },
+    forward: options.forward,
   });
 }

@@ -312,6 +312,23 @@ describe("PeerLinkSignal receive", () => {
     expect(applied.calls).toEqual(["offer:meet-bob"]);
   });
 
+  it("drops an offer whose fingerprint differs from the sender's roster fp (#2546)", async () => {
+    const h = setup();
+    const hex = (byte: string) => Array.from({ length: 32 }, () => byte).join(":");
+    h.roster.push({ id: "meet-bob", name: "Bob", user: "bob", fp: `sha-256 ${hex("AA")}` });
+    const sdp = (byte: string) => ({
+      type: "offer",
+      sdp: `v=0\r\na=fingerprint:sha-256 ${hex(byte)}\r\n`,
+    });
+    h.registry.receiveSignal("bob", "prin-bob", frame("offer", "meet-bob", { payload: sdp("BB") }));
+    await settle();
+    expect(applied.calls).toEqual([]);
+    h.registry.receiveSignal("bob", "prin-bob", frame("offer", "meet-bob", { payload: sdp("AA") }));
+    h.registry.receiveSignal("bob", "prin-bob", frame("ice"));
+    await settle();
+    expect(applied.calls).toEqual(["offer:meet-bob", "ice:meet-bob"]);
+  });
+
   it("ignores a frame for another room or another tab's peer id", async () => {
     const h = setup();
     h.roster.push({ id: "meet-bob", name: "Bob", user: "bob" });

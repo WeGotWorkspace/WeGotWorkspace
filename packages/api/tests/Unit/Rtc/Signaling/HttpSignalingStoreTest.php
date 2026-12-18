@@ -7,6 +7,7 @@ namespace Tests\Unit\Rtc\Signaling;
 use App\Models\CollabPeer;
 use App\Models\MeetMessage;
 use App\Models\MeetPeer;
+use App\Services\Rtc\Signaling\HttpSignalingMailbox;
 use App\Services\Rtc\Signaling\HttpSignalingStore;
 use App\Services\Rtc\Signaling\RtcSignalingException;
 use App\Services\Rtc\Signaling\RtcSignalingPolicy;
@@ -32,6 +33,7 @@ final class HttpSignalingStoreTest extends TestCase
             $table->string('browser_id')->default('');
             $table->string('caps')->default('');
             $table->string('net')->default('');
+            $table->string('fp')->default('');
             $table->integer('seen_at');
             $table->unique(['room', 'peer_id']);
         });
@@ -52,6 +54,7 @@ final class HttpSignalingStoreTest extends TestCase
             $table->string('browser_id')->default('');
             $table->string('caps')->default('');
             $table->string('net')->default('');
+            $table->string('fp')->default('');
             $table->string('access', 8)->default('read');
             $table->integer('seen_at');
             $table->unique(['room', 'peer_id']);
@@ -241,6 +244,21 @@ final class HttpSignalingStoreTest extends TestCase
                 'net' => 'symmetric',
             ]],
             $store->peerList('room-a', 'bbbbbbbbbbbbbbbb'),
+        );
+    }
+
+    public function test_roster_carries_the_certificate_fingerprint_and_its_signature_changes_with_it(): void
+    {
+        $store = new HttpSignalingStore(RtcSignalingPolicy::collab());
+        $store->upsertPeer('room-a', 'aaaaaaaaaaaaaaaa', 'Alice', 'u:alice', time(), null, ['fp' => 'sha-256 AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:0F']);
+        $peers = $store->peerList('room-a', 'bbbbbbbbbbbbbbbb');
+
+        $this->assertSame('sha-256 AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:0F', $peers[0]['fp']);
+        $without = $peers;
+        unset($without[0]['fp']);
+        $this->assertNotSame(
+            HttpSignalingMailbox::rosterSignature($without),
+            HttpSignalingMailbox::rosterSignature($peers),
         );
     }
 

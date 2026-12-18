@@ -36,6 +36,8 @@ export type HttpSignalingJoinInput = {
   sessionKey?: string;
   /** Network class from the pre-check. Only the class, never an address. */
   net?: NetClass;
+  /** Fingerprint of the mesh's certificate (#2546), `sha-256 AB:CD:…`. */
+  fp?: string;
 };
 
 export type HttpSignalingVideoLimits = {
@@ -132,6 +134,8 @@ export type HttpSignalingClientOptions = {
   getBrowserId?: () => string | undefined;
   /** Wire capabilities advertised at join (contract C8); the server gates behavior on them. */
   caps?: RtcPeerCap[];
+  /** Capabilities decided on each join, e.g. `fwd` only when not knocking (#2546). */
+  joinCaps?: () => RtcPeerCap[];
 };
 
 /**
@@ -165,6 +169,8 @@ export class HttpSignalingClient {
 
   private readonly caps: RtcPeerCap[];
 
+  private readonly joinCaps: (() => RtcPeerCap[]) | undefined;
+
   constructor(options: HttpSignalingClientOptions) {
     this.channel = options.channel;
     this.apiBase = options.apiBase.replace(/\/$/, "");
@@ -173,6 +179,7 @@ export class HttpSignalingClient {
     this.sendFromField = options.sendFromField ?? "from";
     this.getBrowserId = options.getBrowserId;
     this.caps = options.caps ?? [];
+    this.joinCaps = options.joinCaps;
   }
 
   private roomUrl(room: string, suffix: string): string {
@@ -251,7 +258,9 @@ export class HttpSignalingClient {
     };
     if (input.peerId) body.peerId = input.peerId;
     if (input.net) body.net = input.net;
-    if (this.caps.length > 0) body.caps = this.caps;
+    if (input.fp) body.fp = input.fp;
+    const caps = [...this.caps, ...(this.joinCaps?.() ?? [])];
+    if (caps.length > 0) body.caps = caps;
     const browserId = this.getBrowserId?.();
     if (browserId) body.browserId = browserId;
     const sessionKey = input.sessionKey ?? this.getAuth().sessionKey;

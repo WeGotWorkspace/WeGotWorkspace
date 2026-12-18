@@ -4,7 +4,7 @@ import {
   type HttpSignalingClientOptions,
   type HttpSignalingFetch,
 } from "@/lib/rtc/signaling/http-client";
-import type { SignalingChannel } from "@/lib/rtc/types";
+import type { RtcPeerCap, SignalingChannel } from "@/lib/rtc/types";
 import { readRtcBrowserId } from "@/lib/rtc/signaling/browser-id";
 import { signalingApiSegment } from "@/lib/rtc/types";
 
@@ -19,6 +19,8 @@ export type CreateRtcSignalingClientOptions = {
   fetchImpl?: HttpSignalingFetch;
   getAuth?: () => RtcSignalingAuth;
   sendFromField?: "from" | "peerId";
+  /** Capabilities on top of the channel's defaults, read on each join (`fwd`, #2546). */
+  joinCaps?: () => RtcPeerCap[];
 };
 
 function channelApiBase(channel: SignalingChannel, apiBase?: string): string {
@@ -57,6 +59,7 @@ export function createRtcSignalingClient(
     getAuth: options.getAuth ?? (() => ({})),
     sendFromField: options.sendFromField ?? channelDefaults.sendFromField ?? "from",
     caps: channelDefaults.caps,
+    joinCaps: options.joinCaps,
     getBrowserId:
       options.channel === "meet" || options.channel === "collab" || options.channel === "principal"
         ? readRtcBrowserId

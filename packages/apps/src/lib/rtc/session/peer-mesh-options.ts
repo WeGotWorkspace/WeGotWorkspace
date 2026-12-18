@@ -1,4 +1,5 @@
 import type { RtcSessionBinding } from "@/lib/rtc/session/bindings";
+import type { ForwardOptions } from "@/lib/rtc/session/forward-signal";
 import type { PeerLinksOptions, PeerLinkTransport } from "@/lib/rtc/session/peer-link-signal";
 import type { RelayRequestOutcome } from "@/lib/rtc/session/relay-request";
 import type {
@@ -102,4 +103,6 @@ export type RtcPeerMeshOptions = {
    * one (`peer-link-signal.ts`); PHP for every other pair. Off when absent.
    */
   peerLinks?: PeerLinksOptions & { links: PeerLinkTransport };
+  /** Forwarded signaling through a connected peer (#2546, `forward-signal.ts`). Off when absent. */
+  forward?: ForwardOptions;
 };

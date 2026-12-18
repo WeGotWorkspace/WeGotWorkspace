@@ -213,6 +213,27 @@ describe("HttpSignalingClient", () => {
     expect(body.caps).toEqual(["since-ack"]);
   });
 
+  it("decides the per-join caps on every join (fwd only once admitted, #2546)", async () => {
+    const fetchImpl = vi.fn<HttpSignalingFetch>(
+      async () => new Response(JSON.stringify({ peers: [] }), { status: 200 }),
+    );
+    let knocking = true;
+    const client = new HttpSignalingClient({
+      channel: "meet",
+      apiBase: "/api/v1/rooms",
+      fetchImpl,
+      caps: ["since-ack"],
+      joinCaps: () => (knocking ? [] : ["fwd"]),
+    });
+    await client.join({ room: "abcd-efgh-ijkl", name: "Alice", peerId: "peer-1" });
+    knocking = false;
+    await client.join({ room: "abcd-efgh-ijkl", name: "Alice", peerId: "peer-1" });
+    const bodies = fetchImpl.mock.calls.map(
+      (call) => JSON.parse(String(call[1]?.body)) as Record<string, unknown>,
+    );
+    expect(bodies.map((body) => body.caps)).toEqual([["since-ack"], ["since-ack", "fwd"]]);
+  });
+
   it("omits caps entirely when none are configured", async () => {
     const fetchImpl = vi.fn<HttpSignalingFetch>(
       async () => new Response(JSON.stringify({ peers: [] }), { status: 200 }),

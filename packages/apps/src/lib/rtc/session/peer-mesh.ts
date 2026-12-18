@@ -41,7 +41,7 @@ import {
 import { MeshSignalInbox } from "@/lib/rtc/session/mesh-signal-inbox";
 import { isInvalidPeerError, isUnknownPeerError } from "@/lib/rtc/session/mesh-signal-errors";
 import { wirePeerConnectionListeners } from "@/lib/rtc/session/peer-connection-listeners";
-import { PeerLinkSignal } from "@/lib/rtc/session/peer-link-signal";
+import { createMeshSignalRoutes, routesFrameTap } from "@/lib/rtc/session/mesh-signal-routes";
 import {
   defaultVisibilityPort,
   type InitiatorRule,
@@ -64,11 +64,9 @@ export type { InitiatorRule, RtcMeshVisibilityPort, RtcPeerMeshOptions, RtcPeerM
 
 export class RtcPeerMesh {
   private myId: string | null = null;
-
   private myName = "";
 
   private sessionKey: string | null = null;
-
   private lastRosterSig: string | null = null;
 
   private lastRoomPeers: RtcPeerDescriptor[] = [];
@@ -85,7 +83,7 @@ export class RtcPeerMesh {
 
   private readonly pollLoop: MeshPollLoop;
 
-  private readonly linkSignal: PeerLinkSignal | null;
+  private readonly linkSignal: ReturnType<typeof createMeshSignalRoutes>;
 
   private rejoinInFlight = false;
 
@@ -144,6 +142,7 @@ export class RtcPeerMesh {
       removePeer: (remoteId) => this.removePeer(remoteId),
       wirePeerConnection: (remoteId, entry) => this.wirePcEvents(remoteId, entry),
       meetEvents: this.options,
+      frameTap: routesFrameTap(() => this.linkSignal),
     });
     this.inbox = new MeshSignalInbox({
       shouldAcceptOffer: options.shouldAcceptOffer,
@@ -184,17 +183,17 @@ export class RtcPeerMesh {
       scheduleTimeout: this.scheduleTimeout,
       cancelTimeout: this.cancelTimeout,
     });
-    this.linkSignal = options.peerLinks
-      ? new PeerLinkSignal(
-          {
-            ...this.surface(),
-            exchange: () => this.sdpExchange(),
-            signalsEnabled: () => this.rtcSignalsEnabled(),
-            onLinkAnswer: (id) => this.recovery?.onWaitShortened(id),
-          },
-          options.peerLinks,
-        )
-      : null;
+    this.linkSignal = createMeshSignalRoutes(
+      {
+        ...this.surface(),
+        peers: this.peers,
+        myFingerprint: () => this.dialer.currentCertFingerprint(),
+        exchange: () => this.sdpExchange(),
+        signalsEnabled: () => this.rtcSignalsEnabled(),
+        onLinkAnswer: (id) => this.recovery?.onWaitShortened(id),
+      },
+      options,
+    );
   }
 
   private log(event: string, details?: unknown): void {
@@ -284,7 +283,7 @@ export class RtcPeerMesh {
 
   private async sendSignal(to: string, type: string, payload: unknown): Promise<void> {
     if (!this.myId) return;
-    const viaLink = this.linkSignal?.trySend(to, type, payload) === true;
+    const viaLink = (await this.linkSignal?.trySend(to, type, payload)) === true;
     const response = viaLink
       ? null
       : await this.options.signaling.send({
@@ -660,6 +659,7 @@ export class RtcPeerMesh {
       peerId,
       sessionKey: this.sessionKey ?? undefined,
       net,
+      fp: await this.dialer.certFingerprint(),
     });
   }
 

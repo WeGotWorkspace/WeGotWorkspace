@@ -2,6 +2,7 @@ import { toRtcConfig } from "@/lib/rtc/config";
 import { rtcSdpMeta } from "@/lib/rtc/log";
 import type { RtcSessionBinding } from "@/lib/rtc/session/bindings";
 import { linkTagClock, localOfferPayload, newLinkTag } from "@/lib/rtc/session/link-tag";
+import { MeshCertificate } from "@/lib/rtc/session/mesh-certificate";
 import { openMeetDataChannel } from "@/lib/rtc/session/meet-data-channel";
 import type { MeshPeerEntry, MeshPeerRegistry } from "@/lib/rtc/session/mesh-peer-registry";
 import type { RtcPeerMeshOptions } from "@/lib/rtc/session/peer-mesh-options";
@@ -17,6 +18,12 @@ export function initialIceMode(
 ): IceMode {
   return settings.forceRelay && settings.turnAvailable ? "relay" : "direct";
 }
+
+/** Sees every mesh-channel text first; `frame` true takes it away from the app. */
+export type MeshFrameTap = {
+  frame: (remoteId: string, raw: string) => boolean;
+  open: (remoteId: string) => void;
+};
 
 /** What the dialer needs from the mesh that owns the peer registry. */
 export type MeshPeerDialerContext = {
@@ -38,6 +45,10 @@ export type MeshPeerDialerContext = {
   meetEvents?: Pick<RtcPeerMeshOptions, "onMeetData" | "onMeetDataOpen">;
   /** Test clock. Production uses `Date.now` (and `linkTagClock` for link tags). */
   now?: () => number;
+  /** Forwarded-signaling frames (#2546) leave the mesh channel here, before the app sees them. */
+  frameTap?: MeshFrameTap;
+  /** Test seam for the mesh certificate. Production uses `RTCPeerConnection.generateCertificate`. */
+  generateCertificate?: () => Promise<RTCCertificate>;
 };
 
 /**
@@ -50,7 +61,26 @@ export class MeshPeerDialer {
 
   private loggedMissingRelayCredentials = false;
 
-  constructor(private readonly context: MeshPeerDialerContext) {}
+  /** One certificate for every connection of this mesh (#2546). */
+  private readonly certificate: MeshCertificate;
+
+  constructor(private readonly context: MeshPeerDialerContext) {
+    this.certificate = new MeshCertificate({
+      generate: context.generateCertificate,
+      createPeerConnection: context.createPeerConnection,
+    });
+    this.certificate.prepare();
+  }
+
+  /** The certificate's fingerprint for the join; undefined where the browser cannot make one. */
+  certFingerprint(): Promise<string | undefined> {
+    return this.certificate.fingerprint();
+  }
+
+  /** The fingerprint the join sent, once known. */
+  currentCertFingerprint(): string | undefined {
+    return this.certificate.current();
+  }
 
   /** Credentials from a relay request, applied to peer connections created after this. */
   setTurn(turn: TurnCredentials | null): void {
@@ -226,6 +256,8 @@ export class MeshPeerDialer {
       iceCandidatePoolSize: this.context.iceCandidatePoolSize,
       turn: this.turn,
     });
+    const certificates = this.certificate.certificates();
+    if (certificates) config.certificates = certificates;
     this.context.log("pc-created", {
       remoteId,
       mode,
@@ -238,10 +270,17 @@ export class MeshPeerDialer {
   private openMeetChannel(pc: RTCPeerConnection, remoteId: string): RTCDataChannel | null {
     if (this.context.channel !== "meet") return null;
     const events = this.context.meetEvents;
+    const tap = this.context.frameTap;
     return openMeetDataChannel(
       pc,
-      (data) => events?.onMeetData?.(remoteId, data, pc),
-      () => events?.onMeetDataOpen?.(remoteId),
+      (data) => {
+        if (tap?.frame(remoteId, data)) return;
+        events?.onMeetData?.(remoteId, data, pc);
+      },
+      () => {
+        tap?.open(remoteId);
+        events?.onMeetDataOpen?.(remoteId);
+      },
     );
   }
 
@@ -255,11 +294,16 @@ export class MeshPeerDialer {
     }
     if (this.context.channel === "meet") return;
     if (initiator) {
-      entry.dataChannel = binding.attachInitiator(pc, remoteId);
+      entry.dataChannel = binding.attachInitiator(pc, remoteId, this.context.frameTap);
       return;
     }
-    binding.attachReceiver(pc, remoteId, (channel) => {
-      entry.dataChannel = channel;
-    });
+    binding.attachReceiver(
+      pc,
+      remoteId,
+      (channel) => {
+        entry.dataChannel = channel;
+      },
+      this.context.frameTap,
+    );
   }
 }
