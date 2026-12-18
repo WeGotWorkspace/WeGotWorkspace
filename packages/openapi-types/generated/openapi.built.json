@@ -11383,7 +11383,8 @@
                     "meet-dc",
                     "yjs-http",
                     "relay-jit",
-                    "since-ack"
+                    "since-ack",
+                    "fwd"
                 ],
                 "description": "Wire capability a peer advertises at join. Stored on the peer row and mirrored on rosters."
             },
@@ -11424,6 +11425,9 @@
                     },
                     "net": {
                         "$ref": "#/components/schemas/RtcNetClass"
+                    },
+                    "fp": {
+                        "$ref": "#/components/schemas/RtcCertFingerprint"
                     }
                 }
             },
@@ -11617,6 +11621,9 @@
                         "items": {
                             "$ref": "#/components/schemas/RtcPeerCapability"
                         }
+                    },
+                    "fp": {
+                        "$ref": "#/components/schemas/RtcCertFingerprint"
                     },
                     "browserId": {
                         "type": "string",
@@ -15740,6 +15747,11 @@
                         }
                     }
                 }
+            },
+            "RtcCertFingerprint": {
+                "type": "string",
+                "pattern": "^sha-256 [0-9A-F]{2}(:[0-9A-F]{2}){31}$",
+                "description": "SHA-256 fingerprint of the one certificate the browser uses for every connection in this room, as WebRTC writes it in `a=fingerprint`. Written only by the peer's own join; a value of any other shape is stored as empty. Receivers check forwarded offers and answers against it."
             }
         },
         "responses": {
