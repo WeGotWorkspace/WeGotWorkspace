@@ -182,7 +182,9 @@ function makeJudge(exp, sentAt) {
   let scaled = null;
   let lastScored = 0;
   let readErrors = 0;
+  const received = new Set(); // every frame number that arrived (not only the scored ones)
   return {
+    received,
     samples,
     firstSeen,
     get readErrors() {
@@ -203,6 +205,7 @@ function makeJudge(exp, sentAt) {
         readErrors += 1;
         return;
       }
+      received.add(n);
       if (!firstSeen.has(slide)) firstSeen.set(slide, at);
       const changeAt = sentAt.get(Math.round(slide * exp.slideEveryS * exp.fps)) ?? 0;
       const nearChange = at - changeAt < 3000;
@@ -467,7 +470,7 @@ async function runItem(exp, position, total) {
     textPsnr: round1(median(steady.map((x) => x.psnr))),
     textPsnrP10: round1(percentile(steady.map((x) => x.psnr).sort((a, b) => a - b), 0.1)),
     fullPsnr: round1(median(steady.map((x) => x.fullPsnr))),
-    recvFps: round1(judge.firstSeen.size ? countRecv(judge) / exp.secs : 0),
+    recvFps: round1(judge.received.size / exp.secs),
     slideFirstMs: median(times.map((x) => x.firstMs)),
     slideSharpMs: median(times.map((x) => x.sharpMs).filter((x) => x != null)),
     slideSharpMaxMs: Math.max(0, ...times.map((x) => x.sharpMs ?? 0)),
@@ -479,10 +482,6 @@ async function runItem(exp, position, total) {
   return summary;
 }
 
-function countRecv(judge) {
-  // Samples are thinned away from changes; count frames by unique frame number seen near changes instead.
-  return new Set(judge.samples.map((x) => x.n)).size;
-}
 function median(values) {
   const v = values.filter((x) => x != null && !Number.isNaN(x)).sort((a, b) => a - b);
   return v.length ? v[Math.floor(v.length / 2)] : null;
