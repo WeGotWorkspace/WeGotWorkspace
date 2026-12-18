@@ -6,9 +6,9 @@ namespace App\Services\Rtc\Signaling;
 
 /**
  * SHA-256 fingerprint of the certificate a browser uses for every connection in one room (#2546),
- * as WebRTC writes it in `a=fingerprint`: `sha-256 AB:CD:…` with 32 bytes. Receivers compare a
- * forwarded offer or answer against it, so only that exact shape is stored; anything else is
- * dropped rather than kept as free text.
+ * as WebRTC writes it in `a=fingerprint`: `sha-256 AB:CD:…` with 32 bytes. Receivers are
+ * planned to compare a forwarded offer or answer against it (no client does yet), so only that
+ * exact shape is stored; anything else is dropped rather than kept as free text.
  */
 final class RtcCertFingerprint
 {

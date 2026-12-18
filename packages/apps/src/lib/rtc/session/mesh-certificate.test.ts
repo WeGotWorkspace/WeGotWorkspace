@@ -118,6 +118,7 @@ describe("MeshCertificate", () => {
     expect(mesh.certificates()).toEqual([certificate]);
     now = 10_000;
     expect(mesh.certificates()).toBeUndefined();
+    expect(await mesh.fingerprint()).toBeUndefined();
   });
 
   it("never holds the join past the timeout", async () => {
