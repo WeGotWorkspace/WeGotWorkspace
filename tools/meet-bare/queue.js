@@ -423,6 +423,21 @@ async function runExperiment(exp, position, total) {
     if (peer.tile) peer.tile.el.style.width = spec?.css ?? "96px";
     if (peer.tile) peer.tile.presented = 0;
   });
+  // recv.ui "grid": the layout variant (grid.js) instead of bare tiles.
+  let grid = null;
+  if (exp.recv?.ui === "grid") {
+    const { startGrid } = await import("./grid.js");
+    const recvPeers = byIndex.filter((peer) => peer.recv && peer.tile);
+    for (const peer of recvPeers) setTile(peer, "video", false);
+    grid = startGrid({
+      peers: recvPeers,
+      self: stream,
+      rec,
+      opts: exp.recv.grid ?? {},
+      setClass: (peer, cls) =>
+        send("sender", peer.id, { back: cls ? { on: true, height: cls.height, maxBitrate: cls.maxBitrate, fps: cls.fps } : { on: false } }),
+    });
+  }
   const roleString = [...roles].sort(([a], [b]) => a.index - b.index).map(([, r]) => (r === "frames" ? "f" : r === "rtp" ? "r" : "-")).join("");
 
   let capture = null;
@@ -514,8 +529,15 @@ async function runExperiment(exp, position, total) {
     if (Date.now() >= measureFrom) rafSamples.push(rafCount);
     rafCount = 0;
     const fps = [];
+    if (grid) {
+      const got = grid.take();
+      for (const [cls, list] of Object.entries(got)) {
+        fps.push(...list);
+        if (Date.now() >= measureFrom) (byClass[cls] ??= []).push(...list);
+      }
+    }
     for (const peer of peers.values()) {
-      if (!peer.recv || !peer.tile || !peer.tile.shown) continue;
+      if (grid || !peer.recv || !peer.tile || !peer.tile.shown) continue;
       fps.push(peer.tile.presented);
       if (Date.now() >= measureFrom) (byClass[peer.tileClass] ??= []).push(peer.tile.presented);
       peer.tile.presented = 0;
@@ -564,7 +586,7 @@ async function runExperiment(exp, position, total) {
           // Decoder work per incoming stream, shown or not (does a detached tile still decode?).
           const decodedFps = ((s.framesDecoded ?? 0) - (peer.lastInDecoded ?? 0)) / 2;
           peer.lastInDecoded = s.framesDecoded ?? 0;
-          if (peer.recv) (peer.tile?.shown ? (row.decShown ??= []) : (row.decHidden ??= [])).push(decodedFps);
+          if (peer.recv) (grid || peer.tile?.shown ? (row.decShown ??= []) : (row.decHidden ??= [])).push(decodedFps);
         }
         for (const s of (await peer.video.getStats()).values()) {
           if (s.type !== "outbound-rtp" || s.kind !== "video") continue;
@@ -594,6 +616,9 @@ async function runExperiment(exp, position, total) {
   clearInterval(sampler);
   clearInterval(statsTimer);
   clearInterval(recvTimer);
+  const gridTtff = grid ? [...grid.ttff] : null;
+  const gridChanges = grid?.changes ?? null;
+  grid?.stop();
   for (const timer of timers) clearInterval(timer);
   if (encoding) {
     worker.postMessage({ type: "stop" });
@@ -678,6 +703,8 @@ async function runExperiment(exp, position, total) {
     recvFreezeS: recvCount ? recvSamples.flat().filter((v) => v === 0).length : null,
     recvKbps: recvCount ? median(rtpSamples.map((r) => r.inKbps)) : null,
     decodeFpsShown: median(rtpSamples.flatMap((r) => r.decShown ?? [])),
+    tileFirstFrameMs: gridTtff?.length ? `${round(percentile(gridTtff, 0.5), 0)}/${round(percentile(gridTtff, 0.9), 0)} (n=${gridTtff.length})` : null,
+    tileClassChanges: gridChanges,
     recvFpsByClass: Object.entries(byClass).map(([name, list]) => `${name}:${median(list)}`).join(" "),
     decodeFpsHidden: median(rtpSamples.flatMap((r) => r.decHidden ?? [])),
     qualityLimits: Object.entries(qlr).map(([k, v]) => `${k}:${v}`).join(" "),

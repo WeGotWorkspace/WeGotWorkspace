@@ -37,7 +37,7 @@ const COLUMNS = [
   "hardwareAcceleration", "hwAvailable", "layers", "encodedSize", "encP50", "encP90", "overGatePct", "overGate20Pct", "frameBudgetMs", "overFramePct",
   "encInFps", "encOutFps", "encOutStallS", "encInputZeroS", "cameraStates", "muteEvents", "endedEvents",
   "mutedS", "previewFps", "previewZeroS", "darkS", "hiddenS", "rtpKbpsPerPeer", "rtpKbpsMax", "rtpKbpsTotal",
-  "rtpFpsPerPeer", "rtpFpsP10", "rtpHeights", "rtpEncMs", "rtpEncP90", "rtpEncoder", "pageFps", "pageFpsP10", "encMsPerSecRtp", "encMsPerSecFrames", "uploadKbps", "clockOffsetMs", "framesKbpsPerRelay", "botFps", "botFreezeS", "cloneCycles", "cloneDead", "recvTiles", "recvFps", "recvFreezeS", "recvMaxFreezeS", "cpuLimitedPct", "decodeFpsShown", "decodeFpsHidden", "recvFpsByClass", "recvKbps",
+  "rtpFpsPerPeer", "rtpFpsP10", "rtpHeights", "rtpEncMs", "rtpEncP90", "rtpEncoder", "pageFps", "pageFpsP10", "encMsPerSecRtp", "encMsPerSecFrames", "uploadKbps", "clockOffsetMs", "framesKbpsPerRelay", "botFps", "botFreezeS", "cloneCycles", "cloneDead", "recvTiles", "recvFps", "recvFreezeS", "recvMaxFreezeS", "cpuLimitedPct", "decodeFpsShown", "decodeFpsHidden", "recvFpsByClass", "tileFirstFrameMs", "tileClassChanges", "recvKbps",
   "qualityLimits", "error",
 ];
 
@@ -122,6 +122,7 @@ const FILES = {
   "/screen.js": ["screen.js", "text/javascript; charset=utf-8"],
   "/stamp-worker.js": ["stamp-worker.js", "text/javascript; charset=utf-8"],
   "/tile-worker.js": ["tile-worker.js", "text/javascript; charset=utf-8"],
+  "/grid.js": ["grid.js", "text/javascript; charset=utf-8"],
 };
 
 /** room -> id -> SSE response */

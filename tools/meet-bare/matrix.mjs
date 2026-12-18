@@ -59,7 +59,18 @@ const FRAMES_CFG = { vp8: "vp8-rt", vp9: "ours", h264: "h264-any" };
 // Receive side (the A06's first limit): incoming tile fps and size, how many
 // tiles are drawn (the rest detached, track kept), and <video> vs a worker
 // drawing VideoFrames to canvases. Tiles pass at >= 75% of the fps sent.
-const BASE = { route: "mesh", codec: "vp8", rung: 180, viewers: 9, relays: 0, fanout: 0, tiles: true, leave: false, tileFps: 20, tileSize: 180, visible: null, render: "video", pauseHidden: false, layout: null };
+const BASE = { route: "mesh", codec: "vp8", rung: 180, viewers: 9, relays: 0, fanout: 0, tiles: true, leave: false, tileFps: 20, tileSize: 180, visible: null, render: "video", pauseHidden: false, layout: null, ui: null };
+// The layout variant of the phone page (grid.js): what the user sees drives
+// what each bot sends. "grid" scrolls a row every 8 s; "grid-still" does not.
+const GRID = {
+  grid: { maxTiles: 7, speaker: 0, cameraOff: [2], scrollEveryS: 8 },
+  "grid-still": { maxTiles: 7, speaker: 0, cameraOff: [2], scrollEveryS: 0 },
+};
+const GRID_CLASSES = [
+  { name: "speaker", fps: 15 },
+  { name: "visible", fps: 15 },
+  { name: "partial", fps: 10 },
+];
 // Wouter's phone mockup: 2-column grid, 4 full tiles (half the screen wide,
 // so 360p/15), one partly visible row (2 tiles 180p/10), everyone else no
 // video (paused at the sender). "speaker": the first full tile is the active
@@ -78,7 +89,7 @@ const LAYOUTS = {
 const name = (c) =>
   `${c.route}-${c.codec}-${c.rung}p-${c.viewers}v` +
   (c.relays ? `-${c.relays}r${c.route === "hybrid" ? `x${c.fanout}` : ""}` : "") +
-  (c.tiles ? `-t${c.tileSize}p${c.tileFps}${c.visible ? `v${c.visible}` : ""}${c.render === "canvas" ? "c" : ""}${c.pauseHidden ? "p" : ""}${c.layout ? `-${c.layout}` : ""}` : "-notiles") +
+  (c.tiles ? `-t${c.tileSize}p${c.tileFps}${c.visible ? `v${c.visible}` : ""}${c.render === "canvas" ? "c" : ""}${c.pauseHidden ? "p" : ""}${c.layout ? `-${c.layout}` : ""}${c.ui ? `-${c.ui}` : ""}` : "-notiles") +
   (c.leave ? "-leave" : "");
 const sweep = [
   { route: "tree", relays: 2 },
@@ -119,9 +130,11 @@ if (phase === "receive") {
       if (!cells.some((x) => name(x) === name(c))) cells.push(c);
     }
     for (const layout of ["mockup", "speaker"]) cells.push({ ...BASE, viewers, tileFps: 15, layout });
+    cells.push({ ...BASE, viewers, ui: "grid" });
   }
+  cells.push({ ...BASE, viewers: 10, ui: "grid-still" });
 }
-if (only) cells = only.map((id) => [BASE, ...sweep].find((c) => name(c) === id)).filter(Boolean);
+if (only) cells = only.map((id) => [BASE, ...sweep, ...cells].find((c) => name(c) === id)).filter(Boolean);
 // Random order, the baseline first, every 8 cells and last.
 for (let i = cells.length - 1; i > 0; i -= 1) {
   const j = Math.floor(rand() * (i + 1));
@@ -129,10 +142,10 @@ for (let i = cells.length - 1; i > 0; i -= 1) {
 }
 const plan = [];
 cells.forEach((c, i) => {
-  if (i % 8 === 0) plan.push(drift);
+  if (i % 8 === 0 && !only) plan.push(drift);
   plan.push(c);
 });
-plan.push(drift);
+if (!only) plan.push(drift);
 if (args.includes("--dry")) {
   console.log(plan.map((c, i) => `${i + 1} ${name(c)}`).join("\n"));
   process.exit(0);
@@ -163,7 +176,7 @@ function layout(c) {
     ...(direct.length ? { rtp: RUNG[c.rung].rtp } : {}),
     ...(c.relays ? { frames: { to: c.relays, cfg: FRAMES_CFG[c.codec], rungs: [RUNG[c.rung].frames] }, tree } : {}),
     ...(c.tiles
-      ? { recv: { count: c.viewers, height: c.tileSize, maxBitrate: Math.round((150_000 * c.tileSize * c.tileSize) / (180 * 180)), fps: c.tileFps, visible: c.visible ?? c.viewers, render: c.render, pauseHidden: c.pauseHidden, ...(c.layout ? { layout: LAYOUTS[c.layout] } : {}) } }
+      ? { recv: { count: c.viewers, height: c.tileSize, maxBitrate: Math.round((150_000 * c.tileSize * c.tileSize) / (180 * 180)), fps: c.tileFps, visible: c.visible ?? c.viewers, render: c.render, pauseHidden: c.pauseHidden, ...(c.layout ? { layout: LAYOUTS[c.layout] } : {}), ...(c.ui ? { ui: "grid", grid: GRID[c.ui] } : {}) } }
       : {}),
   };
   return { relays, leaves: rest.filter((id) => !relays.includes(id)).concat(c.route === "mesh" ? relays : []), tree, item };
@@ -323,7 +336,7 @@ function thermalOf(from, to) {
 
 const COLUMNS = [
   "time", "seq", "cell", "route", "codec", "rung", "viewers", "relays", "fanout", "tiles", "leave",
-  "encMsPerS", "encFramesMsPerS", "rAF", "uploadKbps", "sendFpsP10", "cpuLimitedPct", "rtpCodecUsed", "phoneTileFps", "decodeFpsShown", "decodeFpsHidden", "recvFpsByClass", "recvKbps", "sentTileFps", "tileRatio", "tilesPass", "phoneTileFreezeMaxS",
+  "encMsPerS", "encFramesMsPerS", "rAF", "uploadKbps", "sendFpsP10", "cpuLimitedPct", "rtpCodecUsed", "phoneTileFps", "decodeFpsShown", "decodeFpsHidden", "recvFpsByClass", "tileFirstFrameMs", "recvKbps", "sentTileFps", "tileRatio", "tilesPass", "phoneTileFreezeMaxS",
   "rtpFps", "relayFps", "viaRelayFps", "viewerFreezeS", "latRtp", "latRelay", "latViaRelay",
   "relayCpu", "relayUpKbps", "orphanRecoveryS", "orphanFreezeS", "thermalMax", "batteryC", "load1", "peersConnected", "error",
 ];
@@ -396,13 +409,14 @@ for (const [seq, c] of plan.entries()) {
     decodeFpsShown: row.decodeFpsShown,
     decodeFpsHidden: row.decodeFpsHidden,
     recvFpsByClass: row.recvFpsByClass,
+    tileFirstFrameMs: row.tileFirstFrameMs,
     recvKbps: row.recvKbps,
     ...v,
     tileRatio: v.sentTileFps && row.recvFps != null ? Math.round((Number(row.recvFps) / v.sentTileFps) * 100) / 100 : null,
-    tilesPass: c.layout
-      ? LAYOUTS[c.layout].every((spec) => {
+    tilesPass: c.layout || c.ui
+      ? (c.ui ? GRID_CLASSES : LAYOUTS[c.layout]).every((spec) => {
           const got = Number((String(row.recvFpsByClass ?? "").match(new RegExp(`${spec.name}:([0-9.]+)`)) ?? [])[1]);
-          return got >= 0.75 * spec.fps;
+          return Number.isNaN(got) ? Boolean(c.ui) : got >= 0.75 * spec.fps;
         }) && Number(row.recvMaxFreezeS ?? 0) <= 2
       : v.sentTileFps && row.recvFps != null ? Number(row.recvFps) >= 0.75 * v.sentTileFps && Number(row.recvMaxFreezeS ?? 0) <= 2 : null,
     relayCpu,
