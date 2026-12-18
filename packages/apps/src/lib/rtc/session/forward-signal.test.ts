@@ -240,6 +240,22 @@ describe("ForwardSignal receiver (#2546)", () => {
     expect(await h.signal.route("x", "offer", sdpWith("offer", FP.me!))).toBe(false);
   });
 
+  it("never uses a row the app vetoes as anchor or sponsor, and drops what it sends", async () => {
+    const h = harness({ forward: { eligible: (peer) => !peer.name.startsWith("__wgw_knock__:") } });
+    h.state.peers = h.state.peers.map((p) =>
+      p.id === "s" ? { ...p, name: "__wgw_knock__:Eve" } : p,
+    );
+    for (const to of ["x", "y", "z"])
+      expect(await h.signal.route(to, "offer", sdpWith("offer", FP.me!))).toBe(false);
+    h.state.peers = h.state.peers.map((p) =>
+      p.id === "x" ? { ...p, name: "__wgw_knock__:Mallory" } : p,
+    );
+    h.state.open.add("y");
+    deliver(h, "x", "offer", sdpWith("offer", FP.x!), "y");
+    await settle();
+    expect(exchange.acceptMeshOffer).not.toHaveBeenCalled();
+  });
+
   it("leaves non-fwd messages to the app", () => {
     const h = harness();
     expect(h.signal.onFrame("s", JSON.stringify({ t: "chat", text: "hi" }))).toBe(false);

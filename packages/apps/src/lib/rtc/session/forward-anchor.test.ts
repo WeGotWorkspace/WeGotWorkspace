@@ -99,6 +99,27 @@ describe("forward-anchor (#2546)", () => {
     }
   });
 
+  it("sends a rebuild of the anchor pair through another open peer", () => {
+    const me = "p1";
+    const anchorMe = anchorOf(ROOM, me, IDS)!;
+    const open = (id: string) => id !== anchorMe;
+    expect(chooseSponsor(input({ me, to: anchorMe, open }))).toEqual({ kind: "http" });
+    const rebuilt = chooseSponsor(input({ me, to: anchorMe, open, rebuild: true }));
+    expect(rebuilt.kind).toBe("sponsor");
+    expect(rebuilt).not.toEqual({ kind: "sponsor", via: anchorMe });
+    expect(rebuilt).not.toEqual({ kind: "sponsor", via: me });
+    const lonely = chooseSponsor(input({ me, to: anchorMe, open: () => false, rebuild: true }));
+    expect(lonely).toEqual({ kind: "http" });
+    const ineligible = input({
+      me,
+      to: anchorMe,
+      open,
+      rebuild: true,
+      eligible: (id) => id !== anchorMe,
+    });
+    expect(chooseSponsor(ineligible)).toEqual({ kind: "http" });
+  });
+
   it("holds while this tab's anchor connects and nothing is open, else PHP", () => {
     const me = "p1";
     const anchorMe = anchorOf(ROOM, me, IDS)!;
