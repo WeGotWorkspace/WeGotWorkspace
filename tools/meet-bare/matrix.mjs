@@ -158,7 +158,7 @@ const fixedOrder = phase === "grid2" || phase === "lean";
 if (phase === "lean") {
   cells = [12, 15].flatMap((viewers) => ["lean3", "full12"].map((layout) => ({ ...BASE, viewers, tileFps: 15, layout })));
 }
-if (fixedOrder) {
+if (phase === "grid2") {
   // Fixed order, grid-still repeated mid-way as the heat check; at 10 viewers,
   // plus the 15-viewer speaker cell that failed to connect in the receive run.
   // Then the target layout again from cool: mockup and 4-drawn-rest-paused at 12 and 15.
