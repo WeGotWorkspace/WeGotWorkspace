@@ -551,10 +551,20 @@ function bots() {
     (backTrack ??= navigator.mediaDevices
       .getUserMedia({ audio: false, video: { width: 640, height: 360, frameRate: 30 } })
       .then((s) => s.getVideoTracks()[0]));
+  // Over a tunnel a candidate can overtake its offer and land on the old
+  // connection. Keep the last few seconds of candidates per bot and add them
+  // again to the connection a new offer makes.
+  const recentCandidates = new Map();
   const send = signaling(ids, async (message) => {
     if (message.type !== "msg") return;
     let peer = peers.get(message.to);
     const data = message.data;
+    if (data.cand) {
+      const now = Date.now();
+      const list = (recentCandidates.get(message.to) ?? []).filter((c) => now - c.at < 5000);
+      list.push({ cand: data.cand, at: now });
+      recentCandidates.set(message.to, list);
+    }
     if (data.back && peer?.back) {
       const { on, height = 360, maxBitrate = 500_000 } = data.back;
       try {
@@ -587,9 +597,12 @@ function bots() {
           }
           await peer.pc.setLocalDescription();
           send(message.to, message.from, { sdp: peer.pc.localDescription });
+          for (const { cand } of recentCandidates.get(message.to) ?? []) {
+            await peer.pc.addIceCandidate(cand).catch(() => {});
+          }
         }
       }
-      if (data.cand) await peer.pc.addIceCandidate(data.cand);
+      if (data.cand) await peer.pc.addIceCandidate(data.cand).catch(() => {});
     } catch (error) {
       rec({ k: "event", what: "signal-error", peer: message.to, message: String(error) });
     }
