@@ -7,7 +7,7 @@ Technical translation of #2935. The AC live in the issue; this file says how.
 
 ## Goal
 
-Tasks gets tags with the Notes pattern and the shared tag code: chips with an add field in the open task, a Tags section in the sidebar that filters across lists (`tag:<name>` view, `/tasks/tags/<name>`), view-only chips on board cards (edited in the quick view), drop-to-tag, a new task in a tag view starting with the tag, and renaming a tag from the tag view. A tag is a label on a task (VTODO `CATEGORIES`), not a stored entity: the tags in use are the union over the loaded tasks.
+Tasks gets tags with the Notes pattern and the shared tag code: chips with an add field in the open task, a Tags section in the sidebar that filters across lists (`tag:<name>` view, `/tasks/tags/<name>`), view-only chips at the bottom right of board cards (edited in the quick view), drop-to-tag, a new task in a tag view starting with the tag, and renaming a tag from the tag view. A tag is a label on a task (VTODO `CATEGORIES`), not a stored entity: the tags in use are the union over the loaded tasks.
 
 ## Non-goals
 

@@ -28,7 +28,7 @@ See [spec.md](./spec.md#non-goals).
 ## Considered
 
 - **A `categoriesAdd`/`categoriesRemove` delta on the task patch** (what Notes and Drive send) — rejected for this slice. Tasks sends every field as a value with If-Match on a per-task chain, so a delta would not avoid the conflict on a stale version; the offline merge and the conflict dialog already handle `categories` as a value. The cost is that two devices tagging the same task offline meet in the conflict dialog instead of both landing. If that shows up in use, the delta is an API + outbox change on its own.
-- **Tag chips in list rows** (Drive's pattern) — left out: Notes rows show no tags (product decision 2026-12-18). Board cards do show them, view only, A–Z, between title and meta; they are edited in the quick view.
+- **Tag chips in list rows** (Drive's pattern) — left out: Notes rows show no tags (product decision 2026-12-18). Board cards do show them, view only, A–Z, at the bottom right before the marks (own line when the meta needs the room); they are edited in the quick view.
 - **Keeping the rename dialog in notes-core and importing it from Tasks** — rejected: cross-app import; it moves to `tag/` (shared by default) with a Notes wrapper.
 - **Tags in the form autosave (`taskEditPatch`)** — rejected: the form saves after a typing pause and on leave; a tag is a discrete undoable action with a toast, as in Notes.
 

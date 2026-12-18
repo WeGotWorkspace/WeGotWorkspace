@@ -89,13 +89,19 @@
   @apply line-through;
 }
 
+/* Meta left, tags and marks right. When both do not fit on one line, the right group
+   moves to its own line, still on the right, instead of squeezing the meta. */
 .tasks-board-card__foot {
-  @apply flex min-w-0 items-center justify-between gap-2;
+  @apply flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5;
 }
 
-/* The card's tags: view-only chips between the title and the meta line. */
+/* Bottom right: the tags (view-only chips), then the marks. */
+.tasks-board-card__end {
+  @apply ms-auto flex min-w-0 items-center justify-end gap-1.5;
+}
+
 .tasks-board-card__tags {
-  @apply min-w-0;
+  @apply min-w-0 justify-end;
 }
 
 .tasks-board-card__done-mark {

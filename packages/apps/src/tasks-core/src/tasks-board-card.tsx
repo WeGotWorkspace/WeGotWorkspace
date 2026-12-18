@@ -28,7 +28,7 @@ export type TasksBoardCardProps = {
 /**
  * One task on the board. The list row's meta and marks, on a card that drags (Pragmatic
  * drag and drop: the browser's own drag, no per-move React work) and opens the
- * quick view on click, Enter or Space. Its tags show as chips under the title, view only
+ * quick view on click, Enter or Space. Its tags show as chips at the bottom right, before the marks, view only
  * (list rows show none, as in Notes); they are edited in the quick view.
  */
 export const TasksBoardCard = memo(
@@ -78,10 +78,7 @@ export const TasksBoardCard = memo(
           {completed ? <CircleCheck className="tasks-board-card__done-mark" aria-hidden /> : null}
           {taskListTitle(task, "") || L.untitledTask}
         </span>
-        {task.categories && task.categories.length > 0 ? (
-          <TagGroup tags={task.categories} readonly className="tasks-board-card__tags" />
-        ) : null}
-        <span className="tasks-board-card__foot">
+        <div className="tasks-board-card__foot">
           <TasksListRowMeta
             task={task}
             L={L}
@@ -89,8 +86,13 @@ export const TasksBoardCard = memo(
             taskLists={taskLists}
             hideStatus
           />
-          <TasksListRowMarks task={task} L={L} hideEmptyPriority />
-        </span>
+          <span className="tasks-board-card__end">
+            {task.categories && task.categories.length > 0 ? (
+              <TagGroup tags={task.categories} readonly className="tasks-board-card__tags" />
+            ) : null}
+            <TasksListRowMarks task={task} L={L} hideEmptyPriority />
+          </span>
+        </div>
       </div>
     );
   }),
