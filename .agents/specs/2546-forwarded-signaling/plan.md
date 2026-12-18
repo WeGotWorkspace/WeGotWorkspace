@@ -145,6 +145,15 @@ None — every choice for this work is made in the spec.
 - A knocker in the lobby never advertises `fwd`, so it never becomes an anchor. Proof:
   `path: packages/apps/src/meet-core/src/meet-forward-policy.test.ts` assertion
   `does not advertise fwd while knocking`.
+- A roster row named `__wgw_knock__:` is never an anchor or a sponsor, even with cap `fwd` and an
+  `fp`, and the Meet server drops `fwd` from a knock join. Proof:
+  `path: packages/apps/src/meet-core/src/meet-forward-policy.test.ts` assertion
+  `never picks a knock-prefixed row as anchor` and
+  `path: packages/api/tests/Feature/Meet/MeetForwardCapTest.php` assertion
+  `test_knock_join_drops_the_fwd_cap`.
+- A rebuild of the anchor pair goes through another open eligible peer. Proof:
+  `path: packages/apps/src/lib/rtc/session/forward-anchor.test.ts` assertion
+  `sends a rebuild of the anchor pair through another open peer`.
 - After chunk B, main works without C, D and E (no mesh declares `forward`, so no tab advertises
   cap `fwd` and no frame is sent). Proof:
   `cmd: pnpm --dir packages/apps exec playwright test e2e/meet-peer-signal.spec.ts e2e/docs-collab-invited-guest.spec.ts e2e/presence-team-rooms.spec.ts`.
@@ -200,7 +209,7 @@ None — every choice for this work is made in the spec.
   relay-wait hooks) are in; the sponsor choice skips connected pairs and tries any remaining open
   eligible peer before PHP (rule 6); `t:"fwd"` messages (sent with `sendJsonTo`, matched on the
   decoded JSON) are taken off the Meet channel and the data binding before the app handler;
-  `createRtcSession` takes `forward: { admit, advertise? }` and advertises cap `fwd` only on joins
+  `createRtcSession` takes `forward: { admit, advertise?, eligible? }` and advertises cap `fwd` only on joins
   where `advertise()` holds; the #2541 receiver also runs the fingerprint check when the sender has `fp`;
   `peer-mesh.ts` stays at or under 800 lines; no mesh declares `forward` yet.
 - **Verify with:** `pnpm --dir packages/apps exec vitest run src/lib/rtc/session/forward-frame.test.ts src/lib/rtc/session/forward-anchor.test.ts src/lib/rtc/session/forward-budget.test.ts src/lib/rtc/session/forward-fingerprint.test.ts src/lib/rtc/session/forward-signal.test.ts src/lib/rtc/session/peer-link-signal.test.ts`
@@ -212,7 +221,9 @@ None — every choice for this work is made in the spec.
 - **Skill:** workspace
 - **Inputs:** Meet session `path: packages/apps/src/meet-core/src/meet-rtc-session.ts:185`; lobby
   gate `path: packages/apps/src/meet-core/src/use-meet-call-session.ts:141`.
-- **Done when:** Meet passes `forward: { admit, advertise }` from a `meet-forward-policy.ts`:
+- **Done when:** Meet passes `forward: { admit, advertise, eligible }` from a
+  `meet-forward-policy.ts`; `eligible` excludes knock-prefixed roster rows, and the Meet server
+  drops cap `fwd` from a knock join;
   `admit` refuses a knocker as sender (`shouldAcceptMeetOffer`) and everything while this tab waits
   in the lobby (`shouldHandleRtcSignals`); `advertise` is false while the join name is a knocker,
   so the knock join leaves `fwd` out and the admit rejoin adds it; an e2e with members and guests (`e2e/meet-forwarded-signal.spec.ts`)
@@ -258,8 +269,8 @@ None — every choice for this work is made in the spec.
 - **Inputs:** rebuild hook `path: packages/apps/src/lib/rtc/session/mesh-connectivity.ts:44`; link
   tags `path: packages/apps/src/lib/rtc/session/link-tag.ts:1`.
 - **Done when:** a rebuild offer takes the sponsor route through any open eligible peer, the
-  remaining-link rule 6 included (the stuck peers' anchors may be among the stuck links), and PHP
-  when no channel is open; the #2947 stall e2e reports time to all links back and PHP signals
+  remaining-link rule 6 included (the stuck peers' anchors may be among the stuck links), also for
+  an anchor pair (a rebuild skips rule 3's anchor clause), and PHP when no channel is open; the #2947 stall e2e reports time to all links back and PHP signals
   sent, before and after, in `docs/realtime-capacity.md`.
 - **Verify with:** `pnpm --dir packages/apps exec vitest run src/lib/rtc/session/ice-recovery.rebuild.test.ts src/lib/rtc/session/forward-signal.test.ts`
   and `pnpm --dir packages/apps exec playwright test e2e/meet-reconnect-after-stall.spec.ts`

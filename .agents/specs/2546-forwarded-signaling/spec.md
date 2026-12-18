@@ -52,7 +52,9 @@ inject media, and a forwarded frame never carries a command.
 2. N dials its anchor A over PHP (or over a presence link when variant A applies). For every other
    roster peer M, N holds its outbound signals until the channel to A opens (at most
    `FWD_ANCHOR_WAIT_MS`, 6 s), then sends them through A. If A's channel does not open in time,
-   N sends them over PHP as today.
+   N sends them over PHP as today. The exceptions are the ones the sponsor-choice rules name: a
+   pair where either side is the other's anchor, or where either side is not eligible, stays on
+   PHP.
 3. A member M that dials N (M is the initiator of the pair) sends its offer through anchor(N) when
    M has an open channel to it. The sponsor holds frames for a peer it is still connecting to for at
    most `FWD_HOLD_MS` (2.5 s), then forwards them or answers with a `nack`.
@@ -89,7 +91,11 @@ P's anchor; the sender's choice reaches a sponsor with no channel to the receive
    signal as today (presence link or PHP), never through a sponsor. This covers renegotiation on a
    live connection, such as the relay slot offer (#2562), which receiver check 6 would drop.
 2. S holds a presence link that variant A may use for B: send over the link (#2541 unchanged).
-3. B is S's anchor, or S is B's anchor, or B or S is not eligible: send over PHP.
+3. B is S's anchor, or S is B's anchor, or B or S is not eligible: send over PHP. One exception:
+   a **rebuild offer** (the new offer the #2947 watchdog sends for a pair that is not connected)
+   skips the anchor clause and goes on to rules 4 to 6, so a stalled anchor link is rebuilt through
+   a surviving channel too. "B or S is not eligible" still sends a rebuild over PHP, and every
+   other signal of an anchor pair (its first dial included) stays on PHP.
 4. S has an open channel to anchor(B), and anchor(B) ≠ S: send through anchor(B).
 5. S has an open channel to anchor(S), and anchor(S) ≠ B: send through anchor(S).
 6. S has open channels to other eligible peers Q ≠ B: send through the Q with the lowest
@@ -211,6 +217,7 @@ createRtcSession({
   forward: {
     admit: (peerId) => boolean,   // receiver check 4
     advertise?: () => boolean,    // read on every join; default true
+    eligible?: (peer) => boolean, // the app's veto on a roster row; default true
   },
 });
 ```
@@ -218,13 +225,17 @@ createRtcSession({
 A mesh that declares `forward` advertises cap `fwd` on every join where `advertise()` is true: it
 forwards for others and accepts forwarded frames. Meet's `advertise` is false while the join name
 is a lobby knocker, so the knock join leaves `fwd` out and the admit rejoin adds it; a knocker's
-row is never eligible and never becomes anyone's anchor. While this tab does not advertise `fwd`
+row is never eligible and never becomes anyone's anchor. The roster is the server's, but a client
+can still send `fwd` on a knock join, so two more rules close that: the Meet server drops cap
+`fwd` from a join whose name carries the knock prefix (`__wgw_knock__:`), and Meet's `eligible`
+excludes a roster row with that prefix (the same rule as `shouldConnectMeetPeer`), in anchor and
+in sponsor choice. While this tab does not advertise `fwd`
 it neither forwards nor accepts `fwd` frames. Without `forward` the mesh neither advertises `fwd` nor accepts `fwd` frames (and still
 sends `fp`, which costs nothing). No app parses frames, runs timers or touches certificates.
 
 | Mesh | `admit` | Who gains |
 |---|---|---|
-| Meet | the lobby gate (`shouldAcceptMeetOffer`: no knocker as sender) and false while this tab waits in the lobby (`shouldHandleRtcSignals`); `advertise` false while knocking | guests, members of another Team, a call in a follower tab |
+| Meet | the lobby gate (`shouldAcceptMeetOffer`: no knocker as sender) and false while this tab waits in the lobby (`shouldHandleRtcSignals`); `advertise` false while knocking; `eligible` excludes knock-prefixed rows | guests, members of another Team, a call in a follower tab |
 | Team presence (`p_<team>`) | every roster peer (the room admits Team members only) | the open-the-app burst: a newcomer dials one member over PHP |
 | Docs/Sheets collab (`f_…`) | the peer is on the roster (`isRosteredPeerId`; `accessForPeerId` returns `read` for an unknown id, so it is not the predicate) | guests (#2840) and outside collaborators (#2841), who have no presence link |
 
@@ -235,7 +246,8 @@ media safety, and a guest who drops frames only slows a pair down to PHP.
 
 #2947 added connection tags and a rebuild watchdog: a pair that stays stuck gets a new connection
 and a new offer. With this work that offer takes the sponsor route (rule 4, 5 or 6) when this tab
-still holds an open channel to any eligible peer, and PHP otherwise. Rule 6 matters here: the
+still holds an open channel to any eligible peer, and PHP otherwise. That holds for an anchor pair
+too: a rebuild offer skips rule 3's anchor clause. Rule 6 matters here: the
 anchors of the stuck peers may be among the stuck links, and the offer still goes through any link
 the tab kept. In the 2026-12-18 phone round the iPhone kept 4 of 10 call links while 6 stayed
 stuck: those 6 offers would go through the 4 links it kept. Receiver check 6 lets the forwarded offer through, because the receiver's link to
