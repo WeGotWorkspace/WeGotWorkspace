@@ -216,7 +216,7 @@ export function trackRow(
     track.enabled,
     num(settings.width),
     num(settings.height),
-    Math.round(num(settings.frameRate) * 10) / 10,
+    round1(num(settings.frameRate)),
   ];
 }
 
