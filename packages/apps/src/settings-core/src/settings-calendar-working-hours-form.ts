@@ -18,7 +18,7 @@ export type WorkingHoursDayValues = { day: number; on: boolean; start: string; e
 export type CalendarWorkingHoursFormValues = {
   enabled: boolean;
   timeZone: string;
-  /** All seven weekdays, Monday first; days that are off keep their last times. */
+  /** All seven weekdays, Monday first. A day that is off keeps its times only until the next save; the server stores only the days that are on. */
   days: WorkingHoursDayValues[];
 };
 
