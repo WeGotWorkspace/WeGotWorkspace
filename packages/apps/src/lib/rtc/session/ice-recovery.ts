@@ -29,6 +29,13 @@ export const RELAY_RESET_STABLE_MS = 60_000;
  */
 export const REBUILD_AFTER_MS = 12_000;
 export const REBUILD_MAX_MS = 60_000;
+/** A `failed` link that was not rebuilt yet: long enough for a relay answer to land first. */
+export const REBUILD_FAILED_MS = 3_000;
+/**
+ * After signaling comes back, a link that is still down gets this long (not its
+ * backed-off deadline): a signal lost in the outage must not cost a minute.
+ */
+export const REBUILD_AFTER_SIGNALING_MS = 6_000;
 
 /** What the rebuild decisions read about a pair's current connection. */
 export type RebuildLinkState = {
@@ -131,15 +138,16 @@ export class IceRecovery {
 
   /**
    * Signaling works again after polls failed (#2937): broken links (failed, or
-   * their offer never got out) are rebuilt now instead of at their next,
-   * backed-off deadline. A `disconnected` one is left to ICE: it often recovers.
+   * their offer never got out) are rebuilt now. Any other link still down gets a
+   * short deadline instead of its backed-off one; ICE often heals a
+   * `disconnected` one before that.
    */
   onSignalingBack(remoteIds: readonly string[]): void {
     for (const remoteId of remoteIds) {
       if (this.ports.isConnected?.(remoteId) === true) continue;
-      if (this.ports.link?.(remoteId)?.broken !== true) continue;
       this.rebuilds.delete(remoteId);
-      this.rebuildNow(remoteId);
+      if (this.ports.link?.(remoteId)?.broken === true) this.rebuildNow(remoteId);
+      else this.armRebuild(remoteId, REBUILD_AFTER_SIGNALING_MS);
     }
   }
 
@@ -168,9 +176,18 @@ export class IceRecovery {
     this.requestIfNeeded(remoteId, "timeout");
   }
 
+  /**
+   * `failed` never heals by itself. The relay request goes first; the rebuild
+   * follows soon (#2937: after a frozen browser every link lands here, and
+   * clearing the disconnect timer used to leave them failed for good).
+   */
   onFailed(remoteId: string): void {
     this.clear(this.disconnectTimers, remoteId);
     this.requestIfNeeded(remoteId, "failed");
+    const timer = this.rebuildTimers.get(remoteId);
+    const soon = (this.rebuilds.get(remoteId) ?? 0) === 0;
+    if (soon || timer === undefined)
+      this.armRebuild(remoteId, soon ? REBUILD_FAILED_MS : undefined);
   }
 
   /** `online` and `navigator.connection` `change`: every peer, then an immediate poll. */
@@ -195,11 +212,11 @@ export class IceRecovery {
   }
 
   /** (Re)start the pair's rebuild deadline, on the offering side only. */
-  private armRebuild(remoteId: string): void {
+  private armRebuild(remoteId: string, firstDelay?: number): void {
     if (!this.ports.rebuild || !this.ports.isInitiator(remoteId)) return;
     this.clear(this.rebuildTimers, remoteId);
     const done = this.rebuilds.get(remoteId) ?? 0;
-    const delay = Math.min(REBUILD_AFTER_MS * 2 ** done, REBUILD_MAX_MS);
+    const delay = firstDelay ?? Math.min(REBUILD_AFTER_MS * 2 ** done, REBUILD_MAX_MS);
     this.rebuildTimers.set(
       remoteId,
       this.schedule(() => {

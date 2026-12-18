@@ -72,18 +72,21 @@ clients send no tags and are handled as before.
 - An answer to another offer than the connection's latest one is ignored.
 - Candidates of a connection the entry no longer talks to are ignored; those of a newer one wait.
 - An offer from a newer remote connection replaces the local one with a fresh connection; an offer
-  from an older one is ignored. Of several offers from one sender in one poll, only the last counts.
+  from an older one is ignored.
 - Meet only, offering side: a link still not `connected` 12 s after its offer, ICE restart or
-  relay apply is rebuilt (new connection, new offer), backing off to 60 s. No rebuild while the
-  link's last offer is still being sent. When a poll gets through after failed ones, links that are
-  broken (`failed`, or their offer could not be sent) are rebuilt at once; `disconnected` ones are
-  left to ICE.
+  relay apply is rebuilt (new connection, new offer), backing off to 60 s; a `failed` one after 3 s.
+  No rebuild while the link's last offer is still being sent. When a poll gets through after failed
+  ones, broken links (`failed`, or their offer could not be sent) are rebuilt at once and every other
+  link still down gets 6 s instead of its backed-off deadline.
+- Of several offers from one sender in one poll, only the newest (by tags) is answered.
 - A signal send that gets through after failed polls polls at once, and drops a poll that has hung
   since the outage (its late result is ignored).
+- The service worker's brake after a network error ends with the first good answer and never holds
+  the signaling lane or a priority room poll back (`docs/realtime-capacity.md`).
 
 The ladder for one link: ICE restart after 2 s `disconnected`, a relay request (when TURN is
 configured), then a rebuild. Mac e2e: `e2e/meet-reconnect-after-stall.spec.ts` (manual, cuts one
-person's network for about 70 s).
+person's network for about 70 s; modes `network`, `browser`).
 
 ## Meet invariants
 

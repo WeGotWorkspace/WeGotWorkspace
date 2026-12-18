@@ -3,6 +3,7 @@ import type {
   HttpSignalingPollResult,
 } from "@/lib/rtc/signaling/http-client";
 import { sortRtcSignalMessages } from "@/lib/rtc/types";
+import { isOlderLinkTag, readLinkTags } from "./link-tag";
 
 /** What the mesh does with a signal the inbox hands it. */
 export type MeshSignalInboxPorts = {
@@ -82,12 +83,17 @@ export class MeshSignalInbox {
       data.messages.filter((message) => message.type !== "chat"),
     );
     const lastOffer = new Map<string, HttpSignalingPollMessage>();
-    for (const message of signals)
-      if (message.type === "offer") lastOffer.set(message.from, message);
     for (const message of signals) {
-      // A later offer from the same sender replaces this one (#2937): after a
-      // stall the mailbox holds every offer the other side made meanwhile, and
-      // answering each would only build connections to throw away.
+      if (message.type !== "offer") continue;
+      const kept = lastOffer.get(message.from);
+      if (!kept || !isNewerOffer(kept.payload, message.payload))
+        lastOffer.set(message.from, message);
+    }
+    for (const message of signals) {
+      // A newer offer from the same sender replaces this one (#2937): after a
+      // stall the mailbox holds every offer the other side made meanwhile, in the
+      // order its requests happened to land, and answering each would only build
+      // connections to throw away.
       if (message.type === "offer" && lastOffer.get(message.from) !== message) {
         this.ports.log("offer-ignored", { from: message.from, reason: "superseded" });
         continue;
@@ -131,4 +137,13 @@ export class MeshSignalInbox {
       this.ports.handleRelayHint?.(message.from);
     }
   }
+}
+
+/** True when `kept` is a newer offer than `next` by its link tags (connection, then number). */
+function isNewerOffer(kept: unknown, next: unknown): boolean {
+  const a = readLinkTags(kept);
+  const b = readLinkTags(next);
+  if (a.lid === undefined || b.lid === undefined) return false;
+  if (a.lid !== b.lid) return isOlderLinkTag(b.lid, a.lid);
+  return a.seq !== undefined && b.seq !== undefined && b.seq < a.seq;
 }

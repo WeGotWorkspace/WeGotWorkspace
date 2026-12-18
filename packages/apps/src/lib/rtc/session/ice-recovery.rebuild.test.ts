@@ -3,6 +3,8 @@ import {
   DISCONNECT_RESTART_MS,
   IceRecovery,
   REBUILD_AFTER_MS,
+  REBUILD_AFTER_SIGNALING_MS,
+  REBUILD_FAILED_MS,
   REBUILD_MAX_MS,
   type RebuildLinkState,
 } from "@/lib/rtc/session/ice-recovery";
@@ -108,23 +110,25 @@ describe("IceRecovery rebuild", () => {
     expect(rebuild).toHaveBeenCalledTimes(1);
   });
 
-  it("rebuilds broken pairs at once when signaling is back, and leaves the rest to ICE", () => {
+  it("rebuilds broken pairs at once when signaling is back, and gives the rest a short deadline", () => {
     const { recovery, rebuild, links, connected } = watchdog();
     links.set("failed", { offerSending: false, broken: true });
-    links.set("disconnected", { offerSending: false, broken: false });
+    links.set("quiet", { offerSending: false, broken: false });
     links.set("up", { offerSending: false, broken: true });
     connected.add("up");
     for (const id of links.keys()) recovery.onSignaled(id);
-    // Two backed-off rebuilds of the failed pair while the network was gone.
+    // Backed-off rebuilds while the network was gone: the next ones are far off.
     vi.advanceTimersByTime(REBUILD_AFTER_MS * 3);
-    expect(rebuild.mock.calls.filter(([id]) => id === "failed")).toHaveLength(2);
     rebuild.mockClear();
-    recovery.onSignalingBack(["failed", "disconnected", "up"]);
+    recovery.onSignalingBack(["failed", "quiet", "up"]);
     expect(rebuild.mock.calls).toEqual([["failed"]]);
-    // The backoff starts over: this rebuild counts as the first.
+    // A signal of the quiet pair may have been lost: it is rebuilt soon, not in a minute.
+    vi.advanceTimersByTime(REBUILD_AFTER_SIGNALING_MS);
+    expect(rebuild.mock.calls).toEqual([["failed"], ["quiet"]]);
+    // The backoff starts over for both: the next rebuild is the second one.
     rebuild.mockClear();
     vi.advanceTimersByTime(REBUILD_AFTER_MS * 2);
-    expect(rebuild.mock.calls.filter(([id]) => id === "failed")).toHaveLength(1);
+    expect(rebuild.mock.calls.map(([id]) => id).sort()).toEqual(["failed", "quiet"]);
   });
 
   it("does not stack rebuilds while the last offer is still being sent", () => {
@@ -137,6 +141,29 @@ describe("IceRecovery rebuild", () => {
     links.set("peer-a", { offerSending: false, broken: false });
     vi.advanceTimersByTime(REBUILD_AFTER_MS);
     expect(rebuild).toHaveBeenCalledTimes(1);
+  });
+
+  it("rebuilds a failed pair soon, also when the disconnect came first (frozen browser)", () => {
+    const { recovery, rebuild, restartIce } = watchdog();
+    // After a frozen browser: ICE says disconnected, the connection failed right after.
+    recovery.onDisconnected("peer-a");
+    recovery.onFailed("peer-a");
+    vi.advanceTimersByTime(REBUILD_FAILED_MS);
+    expect(restartIce).not.toHaveBeenCalled();
+    expect(rebuild).toHaveBeenCalledTimes(1);
+    // A rebuilt pair that fails again backs off as usual.
+    recovery.onFailed("peer-a");
+    vi.advanceTimersByTime(REBUILD_AFTER_MS * 2 - 1);
+    expect(rebuild).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(1);
+    expect(rebuild).toHaveBeenCalledTimes(2);
+  });
+
+  it("never rebuilds a failed pair on the answering side", () => {
+    const { recovery, rebuild } = watchdog({ initiator: false });
+    recovery.onFailed("peer-a");
+    vi.advanceTimersByTime(REBUILD_MAX_MS * 2);
+    expect(rebuild).not.toHaveBeenCalled();
   });
 
   it("forgets a pair that left", () => {

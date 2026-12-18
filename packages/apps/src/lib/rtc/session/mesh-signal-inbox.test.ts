@@ -159,4 +159,20 @@ describe("MeshSignalInbox superseded offers (#2937)", () => {
       reason: "superseded",
     });
   });
+
+  it("answers the newest offer by its tags, whatever order the requests landed in", async () => {
+    const { ports, inbox } = createInbox();
+    const older = { type: "offer", sdp: "older link", lid: "100.a", seq: 1 };
+    const newerSecond = { type: "offer", sdp: "restart", lid: "200.b", seq: 2 };
+    const newerFirst = { type: "offer", sdp: "first", lid: "200.b", seq: 1 };
+    await inbox.applySignals(
+      poll([
+        { id: 1, from: "host-1", type: "offer", payload: newerSecond },
+        { id: 2, from: "host-1", type: "offer", payload: older },
+        { id: 3, from: "host-1", type: "offer", payload: newerFirst },
+      ]),
+    );
+    expect(ports.handleOffer).toHaveBeenCalledTimes(1);
+    expect(ports.handleOffer).toHaveBeenCalledWith("host-1", "Host", newerSecond);
+  });
 });
