@@ -102,6 +102,7 @@ function renderAvailability(
 describe("useTeamAvailability", () => {
   beforeEach(async () => {
     window.localStorage.clear();
+    vi.mocked(writeCachedTeamMembers).mockClear();
     await resetDb();
   });
 
