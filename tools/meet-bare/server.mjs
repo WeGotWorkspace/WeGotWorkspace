@@ -27,10 +27,11 @@ mkdirSync(resultsDir, { recursive: true });
 
 const COLUMNS = [
   "time", "device", "id", "kind", "roles", "peersConnected", "path", "cfg", "codec", "latencyMode",
-  "hardwareAcceleration", "hwAvailable", "layers", "encodedSize", "encP50", "encP90", "overGatePct", "frameBudgetMs", "overFramePct",
+  "hardwareAcceleration", "hwAvailable", "layers", "encodedSize", "encP50", "encP90", "overGatePct", "overGate20Pct", "frameBudgetMs", "overFramePct",
   "encInFps", "encOutFps", "encOutStallS", "encInputZeroS", "cameraStates", "muteEvents", "endedEvents",
   "mutedS", "previewFps", "previewZeroS", "darkS", "hiddenS", "rtpKbpsPerPeer", "rtpKbpsMax",
-  "rtpFpsPerPeer", "rtpHeights", "framesKbpsPerRelay", "botFps", "botFreezeS", "qualityLimits", "error",
+  "rtpFpsPerPeer", "rtpHeights", "framesKbpsPerRelay", "botFps", "botFreezeS", "recvTiles", "recvFps", "recvFreezeS", "recvKbps",
+  "qualityLimits", "error",
 ];
 
 function readJson(file, fallback) {

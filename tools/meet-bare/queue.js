@@ -16,6 +16,8 @@
 //   rtpSplit: [{ count, height, maxBitrate }, …] in peer order (overrides rtp)
 //   clone: true (encoder reads a track clone), path: "auto" | "main" | "worker"
 //   churn: true (send-budget setParameters churn), constraints: true (applyConstraints)
+//   recv: { count, height, maxBitrate } bots that send their camera back, shown
+//     as tiles (receive load, as in a call); off when absent
 import {
   P,
   room,
@@ -116,10 +118,31 @@ function dial(id, rejoin = false) {
   const pc = new RTCPeerConnection({ iceServers });
   const video = pc.addTransceiver(cam, { direction: "sendonly", streams: [stream] }).sender;
   for (const track of stream.getAudioTracks()) pc.addTransceiver(track, { direction: "sendonly", streams: [stream] });
+  // Receive side: the bot answers this m-line sendonly and sends once asked.
+  const back = pc.addTransceiver("video", { direction: "recvonly" });
   const delta = pc.createDataChannel("vdelta", { negotiated: true, id: 2, ordered: false, maxRetransmits: 0 });
   const key = pc.createDataChannel("vkey", { negotiated: true, id: 3, ordered: true });
-  const peer = { id, index, pc, video, delta, key, role: "off", lastBytes: 0, lastEncoded: 0, framesBytes: 0 };
+  const peer = { id, index, pc, video, back, delta, key, role: "off", lastBytes: 0, lastEncoded: 0, framesBytes: 0, lastIn: 0, tile: null, recv: false };
   peers.set(id, peer);
+  pc.ontrack = (event) => {
+    if (event.transceiver !== back) return;
+    const tile = document.createElement("video");
+    tile.muted = true;
+    tile.playsInline = true;
+    tile.autoplay = true;
+    tile.style.width = "96px";
+    tile.srcObject = new MediaStream([event.track]);
+    document.getElementById("remote").append(tile);
+    void tile.play().catch(() => {});
+    peer.tile = { el: tile, presented: 0 };
+    if ("requestVideoFrameCallback" in HTMLVideoElement.prototype) {
+      const tick = () => {
+        peer.tile.presented += 1;
+        tile.requestVideoFrameCallback(tick);
+      };
+      tile.requestVideoFrameCallback(tick);
+    }
+  };
   pc.onicecandidate = (event) => event.candidate && send("sender", id, { cand: event.candidate.toJSON() });
   pc.onconnectionstatechange = () => rec({ k: "event", what: "pc", peer: id, state: pc.connectionState });
   void (async () => {
@@ -225,6 +248,14 @@ async function runExperiment(exp, position, total) {
       });
     } else await setRtp(peer, { active: false });
   }
+  // Receive load: the first `recv.count` peers send their camera back.
+  const recvCount = Math.min(MAX_PEERS, exp.recv?.count ?? 0);
+  const byIndex = [...peers.values()].sort((a, b) => a.index - b.index);
+  byIndex.forEach((peer, i) => {
+    peer.recv = i < recvCount;
+    send("sender", peer.id, { back: { on: peer.recv, height: exp.recv?.height ?? 360, maxBitrate: exp.recv?.maxBitrate ?? 500_000 } });
+    if (peer.tile) peer.tile.presented = 0;
+  });
   const roleString = [...roles].sort(([a], [b]) => a.index - b.index).map(([, r]) => (r === "frames" ? "f" : r === "rtp" ? "r" : "-")).join("");
 
   let capture = null;
@@ -279,6 +310,16 @@ async function runExperiment(exp, position, total) {
   const measureFrom = startedAt + warm * 1000;
   const samples = [];
   const rtpSamples = [];
+  const recvSamples = [];
+  const recvTimer = setInterval(() => {
+    const fps = [];
+    for (const peer of peers.values()) {
+      if (!peer.recv || !peer.tile) continue;
+      fps.push(peer.tile.presented);
+      peer.tile.presented = 0;
+    }
+    if (Date.now() >= measureFrom && recvCount) recvSamples.push(fps);
+  }, 1000);
   let lastPresented = watch.presented;
   for (const peer of peers.values()) peer.framesBytes = 0;
   const sampler = setInterval(() => {
@@ -308,10 +349,15 @@ async function runExperiment(exp, position, total) {
     );
   }, 250);
   const statsTimer = setInterval(async () => {
-    const row = { k: "rtp", v: exp.id, peers: [] };
+    const row = { k: "rtp", v: exp.id, peers: [], inKbps: 0 };
     for (const peer of peers.values()) {
       if (peer.pc.connectionState !== "connected") continue;
       try {
+        for (const s of (await peer.back.receiver.getStats()).values()) {
+          if (s.type !== "inbound-rtp") continue;
+          row.inKbps += Math.round((((s.bytesReceived ?? 0) - peer.lastIn) * 8) / 2000);
+          peer.lastIn = s.bytesReceived ?? 0;
+        }
         for (const s of (await peer.video.getStats()).values()) {
           if (s.type !== "outbound-rtp" || s.kind !== "video") continue;
           const bytes = s.bytesSent ?? 0;
@@ -330,6 +376,7 @@ async function runExperiment(exp, position, total) {
   await sleep(secs * 1000);
   clearInterval(sampler);
   clearInterval(statsTimer);
+  clearInterval(recvTimer);
   for (const timer of timers) clearInterval(timer);
   if (encoding) {
     worker.postMessage({ type: "stop" });
@@ -377,6 +424,7 @@ async function runExperiment(exp, position, total) {
     encOutFps: encoding ? encRow.map((e, i) => `${e[0]}:${median(samples.map((s) => (s.enc?.[i]?.[2] ?? 0) * 4))}`).join(" ") : null,
     encP50: encoding ? round(percentile(times, 0.5)) : null,
     encP90: encoding ? round(percentile(times, 0.9)) : null,
+    overGate20Pct: encoding && p90s.length ? Math.round((p90s.filter((x) => x > 20).length / p90s.length) * 100) : null,
     overGatePct: encoding && p90s.length ? Math.round((p90s.filter((x) => x > GATE_MS).length / p90s.length) * 100) : null,
     // The camera's own frame time (50 ms at 20 fps): the hard limit, next to our 13.3 ms gate.
     frameBudgetMs: encoding ? round(frameMs, 0) : null,
@@ -388,6 +436,10 @@ async function runExperiment(exp, position, total) {
     rtpFpsPerPeer: median(per("rtp", 3)),
     rtpHeights: [...new Set(per("rtp", 5))].join(" "),
     framesKbpsPerRelay: median(per("frames", 6)),
+    recvTiles: recvCount || null,
+    recvFps: recvCount ? median(recvSamples.flat()) : null,
+    recvFreezeS: recvCount ? recvSamples.flat().filter((v) => v === 0).length : null,
+    recvKbps: recvCount ? median(rtpSamples.map((r) => r.inKbps)) : null,
     qualityLimits: Object.entries(qlr).map(([k, v]) => `${k}:${v}`).join(" "),
   };
 }

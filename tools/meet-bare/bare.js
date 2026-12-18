@@ -544,10 +544,30 @@ function bots() {
   status(`${n} bots in room ${room}`);
   const peers = new Map();
   const remote = document.getElementById("remote");
+  // Video back to the phone (receive load, ?role=queue only): Chrome's fake
+  // camera, sent on the phone's recvonly m-line once the phone asks for it.
+  let backTrack = null;
+  const backCamera = () =>
+    (backTrack ??= navigator.mediaDevices
+      .getUserMedia({ audio: false, video: { width: 640, height: 360, frameRate: 30 } })
+      .then((s) => s.getVideoTracks()[0]));
   const send = signaling(ids, async (message) => {
     if (message.type !== "msg") return;
     let peer = peers.get(message.to);
     const data = message.data;
+    if (data.back && peer?.back) {
+      const { on, height = 360, maxBitrate = 500_000 } = data.back;
+      try {
+        await peer.back.sender.replaceTrack(on ? await backCamera() : null);
+        const params = peer.back.sender.getParameters();
+        if (!params.encodings?.length) params.encodings = [{}];
+        Object.assign(params.encodings[0], { active: on, scaleResolutionDownBy: Math.max(1, 360 / height), maxBitrate });
+        await peer.back.sender.setParameters(params);
+      } catch (error) {
+        rec({ k: "event", what: "back-error", peer: message.to, message: String(error) });
+      }
+      return;
+    }
     if (data.sdp?.type === "offer") {
       peer?.pc.close();
       peer = makePeer(message.to, message.from);
@@ -558,6 +578,13 @@ function bots() {
       if (data.sdp) {
         await peer.pc.setRemoteDescription(data.sdp);
         if (data.sdp.type === "offer") {
+          // A second video m-line is the phone asking to receive: answer it
+          // sendonly, with no track until the phone turns it on.
+          const videos = peer.pc.getTransceivers().filter((t) => t.receiver.track.kind === "video");
+          if (videos.length > 1) {
+            peer.back = videos[1];
+            peer.back.direction = "sendonly";
+          }
           await peer.pc.setLocalDescription();
           send(message.to, message.from, { sdp: peer.pc.localDescription });
         }
