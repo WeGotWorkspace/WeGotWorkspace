@@ -150,18 +150,19 @@ test("Calendar downloads contacts itself and keeps birthdays live; Home lists to
     await setBirthday(cardId!, null);
     await expect(anyBirthdayCard(calendar, cardId!)).toHaveCount(0, { timeout: 20_000 });
 
-    // Home by itself, with no Calendar tab: its own (lazily loaded) sync brings a birthday set
-    // today by another client, without a reload.
+    // Home by itself, with no page open: a birthday set today meanwhile is caught up when Home
+    // opens (from the stored sync state), then Home follows later changes without a reload.
     await calendar.close();
+    await setBirthday(cardId!, now);
     const homeAlone = await context.newPage();
     const homeConnected = pushConnected(context);
     await homeAlone.goto("/today");
-    await expect(homeAlone.getByRole("heading", { level: 1 })).toBeVisible({ timeout: 30_000 });
-    await homeConnected;
-    await setBirthday(cardId!, now);
     await expect(homeAlone.getByRole("region", { name: "Birthdays" })).toContainText(name, {
-      timeout: 20_000,
+      timeout: 30_000,
     });
+    await homeConnected;
+    await setBirthday(cardId!, null);
+    await expect(homeAlone.getByText(name)).toHaveCount(0, { timeout: 20_000 });
   } finally {
     await context.close();
     await destroyContactCards(cardId ? [cardId] : []);
