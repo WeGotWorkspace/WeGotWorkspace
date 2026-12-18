@@ -114,6 +114,27 @@ export type MeetFramesStall = {
   at: number;
 };
 
+/**
+ * Development builds only, for the weak-phone e2e (#2959): encode time added
+ * to each of this tab's own frames before the cost gate hears it, in ms per
+ * megapixel coded. A Galaxy A06 pays about 6 ms at 320×180 and 15 ms at
+ * 960×540; a Mac with 20 here pays about the same over its own few ms.
+ * Unset in every other build.
+ */
+export const MEET_FRAMES_DEV_COST_KEY = "wgw.dev.meetFramesCostMsPerMpx";
+
+export function meetFramesDevCostMsPerMpx(): number | null {
+  if (!import.meta.env.DEV) return null;
+  try {
+    const raw = globalThis.localStorage?.getItem(MEET_FRAMES_DEV_COST_KEY)?.trim();
+    if (!raw) return null;
+    const value = Number(raw);
+    return Number.isFinite(value) && value > 0 && value <= 1000 ? value : null;
+  } catch {
+    return null;
+  }
+}
+
 /** The page's `visibilitychange`, where there is a document; a no-op elsewhere. */
 function listenPageVisibility(onChange: () => void): () => void {
   const doc = globalThis.document as Document | undefined;
@@ -195,6 +216,8 @@ export class MeetFramesOwnSender {
   private stalledTrack: MediaStreamTrack | null = null;
   private lastStall: MeetFramesStall | null = null;
   private readonly unlistenVisibility: () => void;
+  /** Development builds: encode ms added per megapixel coded (`meetFramesDevCostMsPerMpx`). */
+  private readonly devCostMsPerMpx = meetFramesDevCostMsPerMpx();
 
   constructor(private readonly host: MeetFramesOwnSenderHost) {
     this.rungs = new MeetFramesOwnRungs({
@@ -217,9 +240,11 @@ export class MeetFramesOwnSender {
     this.codec = codecs.openSender({
       switchTo: (step) => this.switchStep("camera", step),
       reopen: (step) => {
+        if (step) this.syncScaled(step);
         if (this.kind === "camera") this.reopenEncoder(step);
       },
     });
+    this.syncScaled();
     this.syncSource();
     this.receiversChanged();
   }
@@ -271,10 +296,21 @@ export class MeetFramesOwnSender {
     this.relayRung = rung;
     // Priced as one stream per relay: no small rung beside a lower relay rung.
     this.rungs.blockSmall(rung !== null);
+    this.syncScaled();
     if (this.kind !== "camera" || !this.encoder) return;
     const choice = this.codec?.current();
     if (!choice || choice.carrier !== "frames") return;
     void this.encoder.setStep(this.cameraStep(choice));
+  }
+
+  /**
+   * Encode times stay out of the cost gate only while the camera encodes below
+   * the step's size (#2959): a rung as big as the step is the step's own cost.
+   */
+  private syncScaled(step: FramesSendStep | null | undefined = this.codec?.startStep()): void {
+    if (!step) return;
+    const fitted = this.cameraStep(step);
+    this.codec?.setScaled?.(fitted.width < step.width || fitted.height < step.height);
   }
 
   /** The relay rung in force (#2936), for tests and the e2e. */
@@ -413,6 +449,7 @@ export class MeetFramesOwnSender {
 
   /** A codec choice switches the encoder only while its kind is the one encoding. */
   private switchStep(kind: MeetFramesKind, step: FramesSendStep): Promise<boolean> {
+    if (kind === "camera") this.syncScaled(step);
     if (this.kind !== kind) return Promise.resolve(false);
     const next = kind === "camera" ? this.cameraStep(step) : step;
     return this.encoder?.setStep(next) ?? Promise.resolve(false);
@@ -668,6 +705,13 @@ export class MeetFramesOwnSender {
     this.host.cameraStalled?.(track);
   }
 
+  /** The frame as the cost gate hears it: a dev build may add a weak phone's cost (#2959). */
+  private devCost(frame: FramesEncodedFrame): FramesEncodedFrame {
+    const perMpx = this.devCostMsPerMpx;
+    if (!perMpx || frame.encodeMs === null) return frame;
+    return { ...frame, encodeMs: frame.encodeMs + (perMpx * frame.width * frame.height) / 1e6 };
+  }
+
   private ownFrame(frame: FramesEncodedFrame): void {
     this.windowFrames += 1;
     const me = this.host.myId();
@@ -680,7 +724,7 @@ export class MeetFramesOwnSender {
       w: frame.width,
       h: frame.height,
     };
-    this.activeCodec()?.onFrame(frame);
+    this.activeCodec()?.onFrame(this.devCost(frame));
     this.rungs.push(frame, announce, this.targets);
   }
 }

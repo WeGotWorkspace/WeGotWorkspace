@@ -54,7 +54,7 @@ export type MeetFramesCodecSender = Pick<
   FramesCodecSender,
   "current" | "startStep" | "close" | "setReceivers" | "onFrame" | "setSmall" | "tick"
 > &
-  Partial<Pick<FramesCodecSender, "costP90Ms" | "gate">>;
+  Partial<Pick<FramesCodecSender, "costP90Ms" | "gate" | "setScaled">>;
 
 /**
  * One sender's camera from frames to track (`FramesVideoIn` fits): one
