@@ -76,7 +76,8 @@ const GRID = {
   "grid-avatar": { maxTiles: 7, speaker: 0, cameraOff: [2], scrollEveryS: 8, avatarUntilFrame: true },
 };
 // --phase grid2: the lead's follow-ups on the grid page (2026-12-18).
-const GRID2 = ["grid-still", "grid-still-contain", "grid-still-plain", "grid-still-nopip", "grid-still-nolabels", "grid-still-alloff", "grid-still", "grid", "grid-prefetch", "grid-avatar", "grid"];
+// The baseline (grid-still) is inserted first, every 8 cells and last.
+const GRID2 = ["grid-still-contain", "grid-still-plain", "grid-still-nopip", "grid-still-nolabels", "grid-still-alloff", "grid", "grid-prefetch", "grid-avatar", "grid"];
 const GRID_CLASSES = [
   { name: "speaker", fps: 15 },
   { name: "visible", fps: 15 },
@@ -158,6 +159,7 @@ const fixedOrder = phase === "grid2" || phase === "lean";
 if (phase === "lean") {
   cells = [12, 15].flatMap((viewers) => ["lean3", "full12"].map((layout) => ({ ...BASE, viewers, tileFps: 15, layout })));
 }
+if (fixedOrder) drift = phase === "grid2" ? { ...BASE, viewers: 10, ui: "grid-still" } : null;
 if (phase === "grid2") {
   // Fixed order, grid-still repeated mid-way as the heat check; at 10 viewers,
   // plus the 15-viewer speaker cell that failed to connect in the receive run.
@@ -179,10 +181,10 @@ for (let i = fixedOrder ? 0 : cells.length - 1; i > 0; i -= 1) {
 }
 const plan = [];
 cells.forEach((c, i) => {
-  if (i % 8 === 0 && !only && !fixedOrder) plan.push(drift);
+  if (i % 8 === 0 && !only) plan.push(drift ?? cells[0]);
   plan.push(c);
 });
-if (!only && !fixedOrder) plan.push(drift);
+if (!only) plan.push(drift ?? cells[0]);
 if (args.includes("--dry")) {
   console.log(plan.map((c, i) => `${i + 1} ${name(c)}`).join("\n"));
   process.exit(0);
@@ -398,22 +400,25 @@ writeFileSync(queueFile, "[]\n");
 const mac = args.includes("--mac") ? startMacSender() : null;
 console.log(`${plan.length} cells for ${device}; phone page: /?role=queue&device=${device}&room=${room}&max=15&${COMMON}`);
 let children = [];
-// --cool: before each cell, wait (up to 20 min) until the phone's thermal
-// status (last line of --thermal) is 0, so every cell starts cool.
+// --cool: before each cell, wait (up to 40 min) until the phone's thermal
+// status (last line of --thermal) is 0 AND the battery is at most --cool-c
+// (default 31 °C): thermal status alone drops back within seconds while the
+// phone is still hot.
 const cool = args.includes("--cool");
 async function waitCool(label) {
   if (!cool || !thermalFile) return null;
   const start = Date.now();
-  const hot = () => { const last = readJsonl(thermalFile).at(-1); return !(last && last.thermalStatus === 0); };
+  const maxC = Number(arg("--cool-c", 31));
+  const isCool = (last) => last && last.thermalStatus === 0 && last.batteryC <= maxC && Date.now() - last.wall < 30_000;
+  const hot = () => !isCool(readJsonl(thermalFile).at(-1));
   // --adb <serial>: close Chrome while cooling (camera off), reopen the
   // phone page and tap Start afterwards. Screen stays on (no lock).
   const serial = arg("--adb", null);
   const wasHot = hot();
   if (serial && wasHot) execFileSync("adb", ["-s", serial, "shell", "am", "force-stop", "com.android.chrome"]);
   for (;;) {
-    const last = readJsonl(thermalFile).at(-1);
-    if (last && last.thermalStatus === 0 && Date.now() - last.wall < 30_000) break;
-    if (Date.now() - start > 20 * 60_000) break;
+    if (isCool(readJsonl(thermalFile).at(-1))) break;
+    if (Date.now() - start > 40 * 60_000) break;
     await new Promise((r) => setTimeout(r, 10_000));
   }
   if (serial && wasHot) {
@@ -429,7 +434,8 @@ async function waitCool(label) {
     await new Promise((r) => setTimeout(r, 4000));
   }
   const waited = Math.round((Date.now() - start) / 1000);
-  if (waited > 0) console.log(`  ${label}: waited ${waited}s to cool`);
+  const at = readJsonl(thermalFile).at(-1);
+  console.log(`  ${label}: start thermal ${at?.thermalStatus} battery ${at?.batteryC} °C after ${waited}s cooling${hot() ? " (NOT cool: gave up)" : ""}`);
   return waited;
 }
 for (const [seq, c] of plan.entries()) {
