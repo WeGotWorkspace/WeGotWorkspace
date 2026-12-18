@@ -48,7 +48,15 @@ import {
 } from "./bare.js";
 
 const device = (P.get("device") ?? "unknown").replace(/[^a-zA-Z0-9._-]/g, "_");
-const MAX_PEERS = 9;
+// Bots dialled at start (?max=…, default 9; the ceiling runs use 20).
+const MAX_PEERS = Math.min(24, Math.max(1, Number(P.get("max") ?? 9)));
+// Page frame rate: requestAnimationFrame callbacks per second.
+let rafCount = 0;
+const rafTick = () => {
+  rafCount += 1;
+  requestAnimationFrame(rafTick);
+};
+requestAnimationFrame(rafTick);
 /** Sent with every queue request: the server holds back items a page cannot run. */
 const LAB_VERSION = 2;
 
@@ -345,7 +353,11 @@ async function runExperiment(exp, position, total) {
   const samples = [];
   const rtpSamples = [];
   const recvSamples = [];
+  const rafSamples = [];
+  rafCount = 0;
   const recvTimer = setInterval(() => {
+    if (Date.now() >= measureFrom) rafSamples.push(rafCount);
+    rafCount = 0;
     const fps = [];
     for (const peer of peers.values()) {
       if (!peer.recv || !peer.tile) continue;
@@ -396,7 +408,11 @@ async function runExperiment(exp, position, total) {
         for (const s of (await peer.video.getStats()).values()) {
           if (s.type !== "outbound-rtp" || s.kind !== "video") continue;
           const bytes = s.bytesSent ?? 0;
-          row.peers.push([peer.id, peer.role, Math.round(((bytes - peer.lastBytes) * 8) / 2000), s.framesPerSecond ?? 0, s.qualityLimitationReason ?? null, s.frameHeight ?? null, Math.round((peer.framesBytes * 8) / 2000)]);
+          const encoded = (s.framesEncoded ?? 0) - (peer.lastFramesEncoded ?? 0);
+          const encMs = encoded > 0 ? Math.round((((s.totalEncodeTime ?? 0) - (peer.lastEncodeTime ?? 0)) * 1000 * 10) / encoded) / 10 : null;
+          peer.lastFramesEncoded = s.framesEncoded ?? 0;
+          peer.lastEncodeTime = s.totalEncodeTime ?? 0;
+          row.peers.push([peer.id, peer.role, Math.round(((bytes - peer.lastBytes) * 8) / 2000), s.framesPerSecond ?? 0, s.qualityLimitationReason ?? null, s.frameHeight ?? null, Math.round((peer.framesBytes * 8) / 2000), encMs, s.encoderImplementation ?? null]);
           peer.lastBytes = bytes;
           peer.framesBytes = 0;
         }
@@ -474,6 +490,13 @@ async function runExperiment(exp, position, total) {
     framesKbpsPerRelay: median(per("frames", 6)),
     cloneCycles: exp.cycleClone ? cloneCycles : null,
     cloneDead: exp.cycleClone ? cloneDead : null,
+    rtpKbpsTotal: median(rtpSamples.map((r) => r.peers.filter((p) => p[1] === "rtp").reduce((sum, p) => sum + p[2], 0))),
+    rtpFpsP10: per("rtp", 3).length ? round(percentile([...per("rtp", 3)].sort((a, b) => a - b), 0.1)) : null,
+    rtpEncMs: median(per("rtp", 7).filter((x) => x != null)),
+    rtpEncP90: per("rtp", 7).filter((x) => x != null).length ? round(percentile(per("rtp", 7).filter((x) => x != null).sort((a, b) => a - b), 0.9)) : null,
+    rtpEncoder: [...new Set(per("rtp", 8).filter(Boolean))].join(" "),
+    pageFps: median(rafSamples),
+    pageFpsP10: rafSamples.length ? round(percentile([...rafSamples].sort((a, b) => a - b), 0.1)) : null,
     recvTiles: recvCount || null,
     recvFps: recvCount ? median(recvSamples.flat()) : null,
     recvFreezeS: recvCount ? recvSamples.flat().filter((v) => v === 0).length : null,

@@ -1,0 +1,176 @@
+[
+  {
+    "kind": "call",
+    "warm": 10,
+    "secs": 120,
+    "id": "ceil-rtp180-9peers",
+    "peers": 9,
+    "rtp": {
+      "height": 180,
+      "maxBitrate": 150000
+    },
+    "recv": {
+      "count": 9,
+      "height": 180,
+      "maxBitrate": 150000
+    }
+  },
+  {
+    "kind": "call",
+    "warm": 10,
+    "secs": 120,
+    "id": "ceil-rtp180-12peers",
+    "peers": 12,
+    "rtp": {
+      "height": 180,
+      "maxBitrate": 150000
+    },
+    "recv": {
+      "count": 12,
+      "height": 180,
+      "maxBitrate": 150000
+    }
+  },
+  {
+    "kind": "call",
+    "warm": 10,
+    "secs": 120,
+    "id": "ceil-rtp180-15peers",
+    "peers": 15,
+    "rtp": {
+      "height": 180,
+      "maxBitrate": 150000
+    },
+    "recv": {
+      "count": 15,
+      "height": 180,
+      "maxBitrate": 150000
+    }
+  },
+  {
+    "kind": "call",
+    "warm": 10,
+    "secs": 120,
+    "id": "ceil-rtp180-20peers",
+    "peers": 20,
+    "rtp": {
+      "height": 180,
+      "maxBitrate": 150000
+    },
+    "recv": {
+      "count": 20,
+      "height": 180,
+      "maxBitrate": 150000
+    }
+  },
+  {
+    "kind": "call",
+    "warm": 10,
+    "secs": 120,
+    "id": "ceil-rtp360-9peers",
+    "peers": 9,
+    "rtp": {
+      "height": 360,
+      "maxBitrate": 500000
+    },
+    "recv": {
+      "count": 9,
+      "height": 180,
+      "maxBitrate": 150000
+    }
+  },
+  {
+    "kind": "call",
+    "warm": 10,
+    "secs": 120,
+    "id": "ceil-rtp360-12peers",
+    "peers": 12,
+    "rtp": {
+      "height": 360,
+      "maxBitrate": 500000
+    },
+    "recv": {
+      "count": 12,
+      "height": 180,
+      "maxBitrate": 150000
+    }
+  },
+  {
+    "kind": "call",
+    "warm": 10,
+    "secs": 120,
+    "id": "ceil-rtp360-15peers",
+    "peers": 15,
+    "rtp": {
+      "height": 360,
+      "maxBitrate": 500000
+    },
+    "recv": {
+      "count": 15,
+      "height": 180,
+      "maxBitrate": 150000
+    }
+  },
+  {
+    "kind": "call",
+    "warm": 10,
+    "secs": 120,
+    "id": "ceil-rtp360-20peers",
+    "peers": 20,
+    "rtp": {
+      "height": 360,
+      "maxBitrate": 500000
+    },
+    "recv": {
+      "count": 20,
+      "height": 180,
+      "maxBitrate": 150000
+    }
+  },
+  {
+    "kind": "call",
+    "warm": 10,
+    "secs": 120,
+    "id": "ceil-frames2-ours-r640-rtp180-15peers",
+    "peers": 15,
+    "frames": {
+      "to": 2,
+      "cfg": "ours",
+      "rungs": [
+        "r640"
+      ]
+    },
+    "rtp": {
+      "height": 180,
+      "maxBitrate": 150000
+    },
+    "recv": {
+      "count": 15,
+      "height": 180,
+      "maxBitrate": 150000
+    }
+  },
+  {
+    "kind": "call",
+    "warm": 10,
+    "secs": 120,
+    "id": "ceil-frames2-vp8-rt-r640-rtp180-15peers",
+    "peers": 15,
+    "frames": {
+      "to": 2,
+      "cfg": "vp8-rt",
+      "rungs": [
+        "r640"
+      ]
+    },
+    "rtp": {
+      "height": 180,
+      "maxBitrate": 150000
+    },
+    "recv": {
+      "count": 15,
+      "height": 180,
+      "maxBitrate": 150000
+    }
+  }
+]
