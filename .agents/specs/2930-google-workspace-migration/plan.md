@@ -88,21 +88,21 @@ Displaces new import sources (iCloud, Microsoft 365) until chunk H lands.
 - [ ] **H — where the run executes.** Decision 1 of the import queue says no server worker. A whole organization (tens of GB of Drive) will not finish in an admin's tab on shared hosting.
   - Proposal: one step runner on the server, driven by whichever drives it on that install — a queue worker on SaaS/Docker, the admin's open tab on shared hosting (Apple-archive style steps). Same steps, two drivers.
   - Needs a product-lead decision because it amends decision 1 for this flow.
-- [ ] **B — self-host credentials.** Proposal: self-host uploads its own key, with our step-by-step guide for domain verification, the org-policy override and enabling the APIs.
+- [x] **B — self-host credentials.** Decided (product lead, 2026-12-18): self-host uploads its own key, with our step-by-step guide for domain verification, the org-policy override and enabling the APIs.
   - Rejected alternative: a hosted relay through our service, because their data would pass through us.
 - [ ] **B — to verify:** Google CalDAV with `calendar.readonly` and CardDAV with `carddav` alone. The spike used the read-write `calendar` scope.
-- [ ] **F — Docs and Sheets conversion.** The Office importers run in the browser. Two options:
+- [x] **F — Docs and Sheets conversion.** Decided (product lead, 2026-12-18): option (a). The Office importers run in the browser. The options were:
   - (a) Store `.docx`/`.xlsx` in Drive; people convert on open with the existing importers.
   - (b) Convert during the move in the driving tab.
 
-  Proposal: (a) now, with a later "convert all" action.
+  Chosen: (a) now, with a later "convert all" action.
 - [ ] **G — Projects and Groups.**
   - Proposal: every shared drive becomes a Team.
   - Optional per drive: its top-level folders become Projects.
   - Google Groups are offered as Team suggestions, never created silently.
 - [ ] **C — roles.** Proposal: never grant admin automatically; the admin ticks it per person.
 
-No chunk starts while its checkbox is open. A, B (except the self-host and to-verify items) and C (except roles) can start now.
+No chunk starts while its checkbox is open. A, B (except the to-verify item), C (except roles) and F can start now.
 
 ## Invariants
 
