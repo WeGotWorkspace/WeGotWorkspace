@@ -1,4 +1,4 @@
-import { useId, useMemo } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { useWatch, type Control } from "react-hook-form";
 import { Clock } from "lucide-react";
 import {
@@ -9,6 +9,7 @@ import {
 } from "@/lib/calendar-display-prefs";
 import type { CalendarWorkingHoursOperations } from "@/lib/api/wgw/calendar-working-hours";
 import { resolveLocale } from "@/lib/calendar-elements/utils/Locale";
+import { subscribeSettingsSliceSaved } from "@/lib/settings-slice-saved";
 import {
   withWorkingTime,
   workingTimeFieldValue,
@@ -80,6 +81,22 @@ function WorkingHoursForm({ controller }: { controller: SettingsCalendarWorkingH
   );
 }
 
+function displayWeekStart(locale: string): number {
+  return resolveCalendarWeekStart(readCalendarDisplayPrefs(), locale);
+}
+
+function useDisplayWeekStart(locale: string): number {
+  const [weekStart, setWeekStart] = useState(() => displayWeekStart(locale));
+  useEffect(
+    () =>
+      subscribeSettingsSliceSaved((event) => {
+        if (event.sliceId === "calendar-display") setWeekStart(displayWeekStart(locale));
+      }),
+    [locale],
+  );
+  return weekStart;
+}
+
 function WorkingHoursDetails({ control }: { control: Control<CalendarWorkingHoursFormValues> }) {
   const locale = resolveLocale(undefined);
   const timeZone = useWatch({ control, name: "timeZone" });
@@ -87,11 +104,12 @@ function WorkingHoursDetails({ control }: { control: Control<CalendarWorkingHour
     () => calendarDisplayTimeZoneOptions(locale, timeZone),
     [locale, timeZone],
   );
-  // Rows follow the week start of the calendar views; values stay in ISO order (Monday first).
-  const order = useMemo(() => {
-    const first = resolveCalendarWeekStart(readCalendarDisplayPrefs(), locale);
-    return Array.from({ length: 7 }, (_, offset) => ((first - 1 + offset) % 7) + 1);
-  }, [locale]);
+  // Rows follow "Week starts on" (also when it changes on this page); values stay in ISO order.
+  const weekStart = useDisplayWeekStart(locale);
+  const order = useMemo(
+    () => Array.from({ length: 7 }, (_, offset) => ((weekStart - 1 + offset) % 7) + 1),
+    [weekStart],
+  );
   return (
     <>
       <FormField

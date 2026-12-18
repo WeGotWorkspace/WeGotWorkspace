@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createMockCalendarWorkingHoursOperations,
@@ -6,6 +6,7 @@ import {
 } from "@/lib/api/mock/calendar-working-hours";
 import type { CalendarWorkingHoursOperations } from "@/lib/api/wgw/calendar-working-hours";
 import { writeCalendarDisplayPrefs } from "@/lib/calendar-display-prefs";
+import { notifySettingsSliceSaved } from "@/lib/settings-slice-saved";
 import { calendarWorkingHoursLabels as labels } from "@/settings-core/src/settings-calendar-working-hours-labels";
 import { SettingsCalendarWorkingHoursSection } from "@/settings-core/src/settings-calendar-working-hours-section";
 import { TooltipProvider } from "@/ui/tooltip";
@@ -56,6 +57,21 @@ afterEach(() => {
 });
 
 describe("SettingsCalendarWorkingHoursSection", () => {
+  it("orders the days by Week starts on, also when it changes on the page", async () => {
+    renderSection(spied(mockCalendarWorkingHours({ enabled: true })));
+    const firstDay = () =>
+      screen
+        .getAllByRole("switch")
+        .find((node) => node.getAttribute("aria-label")?.startsWith("Work on"))
+        ?.getAttribute("aria-label");
+    await screen.findByRole("switch", { name: labels.dayToggle("Monday") });
+    expect(firstDay()).toBe(labels.dayToggle("Monday"));
+
+    writeCalendarDisplayPrefs({ timeZone: "Europe/Amsterdam", weekStart: 7 });
+    act(() => notifySettingsSliceSaved({ panelId: "calendar", sliceId: "calendar-display" }));
+    expect(firstDay()).toBe(labels.dayToggle("Sunday"));
+  });
+
   it("starts off with only the switch", async () => {
     renderSection(spied());
     const toggle = await screen.findByRole("switch", { name: labels.switch });
