@@ -49,6 +49,7 @@ export class WgwCalendarSurface extends LitElement {
       selectedCalendarId: { type: String, attribute: false },
       events: { attribute: false },
       taskDueMarkers: { attribute: false },
+      birthdayMarkers: { attribute: false },
       availabilityBlocks: { attribute: false },
       visibleCalendarIds: { attribute: false },
       pendingCreateIntent: { attribute: false },
@@ -67,6 +68,8 @@ export class WgwCalendarSurface extends LitElement {
   events: EventsMap = new Map();
   /** Render-only Tasks due markers; merged after calendar visibility filter. */
   taskDueMarkers: EventsMap = new Map();
+  /** Render-only contact birthdays (#2934); merged after the calendar visibility filter too. */
+  birthdayMarkers: EventsMap = new Map();
   /** Teammates' read-only busy blocks (`availability:{username}`); merged after the filter too. */
   availabilityBlocks: EventsMap = new Map();
   visibleCalendarIds?: string[];
@@ -99,15 +102,16 @@ export class WgwCalendarSurface extends LitElement {
   get #visibleEvents(): EventsMap {
     // Two overlay entry points, different owners:
     // 1. `events` may already contain overlay rows (CalendarViewBase preserve
-    //    after EventsAPI apply, tests, later overlays such as birthday #620).
+    //    after EventsAPI apply, tests).
     //    The filter must keep those when every calendar is hidden.
-    // 2. Live Tasks dues are injected via `taskDueMarkers` *after* the filter
-    //    so they never need a calendarId and stay out of the VEVENT map.
+    // 2. Live Tasks dues and contact birthdays are injected via `taskDueMarkers` and
+    //    `birthdayMarkers` *after* the filter so they never need a calendarId and stay
+    //    out of the VEVENT map.
     const filtered = filterVisibleCalendarEventsKeepingOverlay(
       this.events,
       this.visibleCalendarIds,
     );
-    const overlays = [this.taskDueMarkers, this.availabilityBlocks].filter(
+    const overlays = [this.taskDueMarkers, this.birthdayMarkers, this.availabilityBlocks].filter(
       (overlay) => overlay && overlay.size > 0,
     );
     if (overlays.length === 0) return filtered;

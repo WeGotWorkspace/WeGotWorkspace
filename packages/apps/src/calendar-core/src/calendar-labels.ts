@@ -54,6 +54,13 @@ export type CalendarUILabels = {
   untitledTask: string;
   taskDueOpenInTasks: string;
   taskDueListLabel: string;
+  /** Sidebar section for generated calendars (Birthdays). */
+  otherCalendarsSection: string;
+  birthdaysCalendar: string;
+  birthdayOpenInContacts: string;
+  birthdayAddressBookLabel: string;
+  /** "Turns 36" in the birthday popover; `{age}` is replaced. */
+  birthdayTurnsAge: string;
   subscribedCalendarsSection: string;
   teamCalendarBadge: string;
   viewOnlyCalendarBadge: string;
@@ -389,6 +396,11 @@ export const defaultCalendarLabels: CalendarUILabels = {
   untitledTask: "Untitled task",
   taskDueOpenInTasks: "Open in Tasks",
   taskDueListLabel: "List",
+  otherCalendarsSection: "Other",
+  birthdaysCalendar: "Birthdays",
+  birthdayOpenInContacts: "Open in Contacts",
+  birthdayAddressBookLabel: "Address book",
+  birthdayTurnsAge: "Turns {age}",
   subscribedCalendarsSection: "Subscriptions",
   teamCalendarBadge: "Team calendar",
   viewOnlyCalendarBadge: workspaceLabels.sharing.viewOnly,

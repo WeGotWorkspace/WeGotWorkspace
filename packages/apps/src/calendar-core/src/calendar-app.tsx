@@ -223,6 +223,9 @@ export function CalendarApp({ apiSource }: CalendarAppProps = {}) {
                 onOpenTaskInTasks={(href) => {
                   window.location.assign(href);
                 }}
+                onOpenContact={(href) => {
+                  window.location.assign(href);
+                }}
                 availabilitySource={availabilitySource}
                 calendarsLoading={phase !== "ready"}
               />

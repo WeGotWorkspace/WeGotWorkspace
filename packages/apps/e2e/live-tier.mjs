@@ -15,6 +15,7 @@ export const liveTierSpecs = [
   "auth-password-change-signs-out",
   "background-sync-shared-pace",
   "calendar-availability-public-link",
+  "calendar-birthdays",
   "calendar-delete-mid-round",
   "calendar-far-week-event",
   "calendar-invitations-push",
