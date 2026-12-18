@@ -1,3 +1,4 @@
+import { lazy, Suspense, type ComponentType } from "react";
 import {
   Bot,
   Bug,
@@ -18,10 +19,8 @@ import {
 import { SettingsAboutPane } from "@/settings-core/src/settings-about-pane";
 import { SettingsAppearancePane } from "@/settings-core/src/settings-appearance-pane";
 import { SettingsAssistantsPane } from "@/settings-core/src/settings-assistants-pane";
-import { SettingsCalendarAvailabilitySection } from "@/settings-core/src/settings-calendar-availability-section";
 import { SettingsCalendarReplyFolderSection } from "@/settings-core/src/settings-calendar-reply-folder-section";
 import { SettingsCalendarPane } from "@/settings-core/src/settings-calendar-pane";
-import { SettingsCalendarWorkingHoursSection } from "@/settings-core/src/settings-calendar-working-hours-section";
 import {
   SettingsDiagnosticsPane,
   settingsDiagnosticsLabels,
@@ -52,6 +51,38 @@ import {
 } from "@/settings-core/src/settings-registry";
 
 /** Idempotent. Call from the SPA shell and from story-scope — not a side-effect import. */
+/**
+ * Server-backed Calendar cards load with Settings → Calendar, not with the app shell
+ * (bundle-size budget). A chunk that fails to load leaves the card out instead of
+ * replacing the page.
+ */
+function lazyCard(load: () => Promise<ComponentType>): ComponentType {
+  const Card = lazy(() =>
+    load()
+      .then((component) => ({ default: component }))
+      .catch(() => ({ default: (() => null) as ComponentType })),
+  );
+  return function LazyCard() {
+    return (
+      <Suspense fallback={null}>
+        <Card />
+      </Suspense>
+    );
+  };
+}
+
+const SettingsCalendarWorkingHoursSection = lazyCard(() =>
+  import("@/settings-core/src/settings-calendar-working-hours-section").then(
+    (module) => module.SettingsCalendarWorkingHoursSection as ComponentType,
+  ),
+);
+
+const SettingsCalendarAvailabilitySection = lazyCard(() =>
+  import("@/settings-core/src/settings-calendar-availability-section").then(
+    (module) => module.SettingsCalendarAvailabilitySection as ComponentType,
+  ),
+);
+
 export function registerBuiltinSettings(): void {
   if (!markBuiltinSettingsRegistered()) return;
 
