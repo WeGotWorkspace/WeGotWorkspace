@@ -10,6 +10,7 @@ use App\Services\Jmap\FileNodes\FileNodeIndexService;
 use App\Services\Versions\WriteActor;
 use App\Services\Versions\WriteKind;
 use App\Storage\WgwStorage;
+use Illuminate\Support\Facades\Storage;
 
 /**
  * Writes moved Drive files into a person's Drive (`users/<name>/…`) or a Team Drive
@@ -65,8 +66,8 @@ final class WgwDriveWriter
         $disk = $this->storage->files();
         $sha = (string) hash_file('sha256', $tmpPath);
         $who = WriteActor::fromUsername($actor);
-        $stream = fopen($tmpPath, 'rb');
-        if ($stream === false) {
+        $stream = Storage::build(['driver' => 'local', 'root' => dirname($tmpPath)])->readStream(basename($tmpPath));
+        if ($stream === null) {
             throw new \RuntimeException('Could not read the downloaded file.');
         }
         try {

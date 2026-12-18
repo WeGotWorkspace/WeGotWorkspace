@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Services\GoogleMigration\Movers;
 
 use App\Models\GoogleMigrationJob;
+use Illuminate\Contracts\Filesystem\Filesystem;
+use Illuminate\Support\Facades\Storage;
 
 /**
  * One bounded step of one job (#2930): the deadline, the counters and the loss list.
@@ -12,6 +14,8 @@ use App\Models\GoogleMigrationJob;
  */
 final class MoveStep
 {
+    private ?Filesystem $scratchDisk = null;
+
     /**
      * @var array<string, mixed>
      */
@@ -53,15 +57,15 @@ final class MoveStep
         }
     }
 
-    /** Scratch file for this job (manifests too big for the cursor column). */
-    public function scratch(string $name): string
+    /** Scratch files for this job (manifests too big for the cursor column). */
+    private function scratchDisk(): Filesystem
     {
-        $dir = storage_path('app/google-migration/job-'.$this->job->id);
-        if (! is_dir($dir)) {
-            mkdir($dir, 0700, true);
-        }
-
-        return $dir.'/'.$name;
+        return $this->scratchDisk ??= Storage::build([
+            'driver' => 'local',
+            'root' => storage_path('app/google-migration/job-'.$this->job->id),
+            'permissions' => ['dir' => ['private' => 0700], 'file' => ['private' => 0600]],
+            'visibility' => 'private',
+        ]);
     }
 
     /**
@@ -69,7 +73,7 @@ final class MoveStep
      */
     public function putJson(string $name, array $data): void
     {
-        file_put_contents($this->scratch($name), json_encode($data, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES));
+        $this->scratchDisk()->put($name, json_encode($data, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES));
     }
 
     /**
@@ -77,9 +81,14 @@ final class MoveStep
      */
     public function getJson(string $name): array
     {
-        $path = $this->scratch($name);
-        $data = is_file($path) ? json_decode((string) file_get_contents($path), true) : null;
+        $raw = $this->scratchDisk()->get($name);
+        $data = is_string($raw) ? json_decode($raw, true) : null;
 
         return is_array($data) ? $data : [];
+    }
+
+    public function forget(string $name): void
+    {
+        $this->scratchDisk()->delete($name);
     }
 }

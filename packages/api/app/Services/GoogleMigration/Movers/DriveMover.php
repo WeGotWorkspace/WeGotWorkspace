@@ -55,7 +55,7 @@ final class DriveMover implements GoogleMover
             $this->carryShares($step);
             $step->cursor['shared'] = true;
         }
-        @unlink($step->scratch('drive.json'));
+        $step->forget('drive.json');
 
         return true;
     }
@@ -228,7 +228,7 @@ final class DriveMover implements GoogleMover
                 $step->loss((string) $entry['path'], 'Share with '.implode(', ', array_keys($shareWith)).' not carried over: '.$e->getMessage());
             }
         }
-        @unlink($step->scratch('shared.json'));
+        $step->forget('shared.json');
     }
 
     public static function isDriveJob(GoogleMigrationJob $job): bool

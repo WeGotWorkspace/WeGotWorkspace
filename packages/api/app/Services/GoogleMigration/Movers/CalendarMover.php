@@ -73,7 +73,7 @@ final class CalendarMover implements GoogleMover
                     $step->loss('event '.self::summary($ics)." in \"{$cal['name']}\"", $e->getMessage());
                 }
             }
-            @unlink($step->scratch($file));
+            $step->forget($file);
             $step->cursor['ci']++;
             $step->cursor['fetched'] = false;
         }

@@ -39,7 +39,7 @@ final class KeepMover implements GoogleMover
                 $step->loss('note "'.mb_substr((string) $title, 0, 80).'"', "{$attachments} attachment(s) are not moved yet.");
             }
         }
-        @unlink($step->scratch('keep.json'));
+        $step->forget('keep.json');
 
         return true;
     }

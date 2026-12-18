@@ -126,16 +126,6 @@ export function AdminGoogleMigrationPane({
     };
   }, [api, driving, runId, showError]);
 
-  // A server worker drives it: read progress now and then.
-  const watching = run?.status === "running" && run.driver === "worker";
-  useEffect(() => {
-    if (!watching || runId === undefined) return;
-    const timer = window.setInterval(() => {
-      void api.progress(runId).then(setRun, () => undefined);
-    }, 5000);
-    return () => window.clearInterval(timer);
-  }, [api, watching, runId]);
-
   const runStatus = run?.status;
   useEffect(() => {
     if (runId === undefined || runStatus === "running") return;
@@ -476,15 +466,30 @@ export function AdminGoogleMigrationPane({
           icon={<Activity aria-hidden />}
           action={
             running ? (
-              <Button
-                type="button"
-                variant="ghost"
-                className="-me-3"
-                onClick={() => guard("cancel", async () => setRun(await api.cancel(run.id)))}
-              >
-                <StopCircle className="size-4 mr-2" />
-                Cancel
-              </Button>
+              <div className="flex gap-1 -me-3">
+                {run.driver === "worker" ? (
+                  // The server drives it: read where it is on request, no timer (no polls).
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    disabled={busy !== null}
+                    onClick={() =>
+                      guard("progress", async () => setRun(await api.progress(run.id)))
+                    }
+                  >
+                    <RefreshCw className="size-4 mr-2" />
+                    Refresh
+                  </Button>
+                ) : null}
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => guard("cancel", async () => setRun(await api.cancel(run.id)))}
+                >
+                  <StopCircle className="size-4 mr-2" />
+                  Cancel
+                </Button>
+              </div>
             ) : undefined
           }
         >
