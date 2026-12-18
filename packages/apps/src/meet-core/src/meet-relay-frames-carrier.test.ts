@@ -1631,6 +1631,9 @@ describe("MeetFramesCarrier screen share (#2639)", () => {
       height: 720,
     });
     expect(a.shareTuning?.framerate).toBe(FRAMES_SHARE_TUNING.framerate);
+    // The camera's frame-time gate (#2961) stays off the share: its gate keeps 40%.
+    expect(a.shareTuning?.gateShareOfInterval).toBe(0.4);
+    expect(a.shareSender?.sourceFps).toEqual([]);
     expect(a.shareSender?.receivers).toEqual([[0], [0]]);
     expect(a.carrier.sendBitrate()).toBe(FRAMES_SHARE_TUNING.bitrate);
     expect(a.carrier.sending().kind).toBe("share");
