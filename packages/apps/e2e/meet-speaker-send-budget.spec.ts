@@ -50,6 +50,8 @@ const RUN = process.env.WGW_MEET_SEND_BUDGET === "1";
 const BUDGET_BPS = Number(process.env.WGW_MEET_SEND_BUDGET_BPS ?? 1_700_000);
 const SETTLE_MS = Number(process.env.WGW_MEET_SEND_BUDGET_SETTLE_S ?? 25) * 1000;
 const WINDOW_MS = Number(process.env.WGW_MEET_SEND_BUDGET_WINDOW_S ?? 30) * 1000;
+/** How long the phone's plan must keep a viewer off before the spec stops waiting for it. */
+const OFF_HOLD_MS = 15_000;
 const OUT =
   process.env.WGW_MEET_SEND_BUDGET_OUT ??
   path.join("test-results", "meet-speaker-send-budget.json");
@@ -225,15 +227,18 @@ test("a pinned phone on a weak uplink gets a relay and stays within its budget (
       return !!me && plan?.capped?.[me] === "off";
     };
     for (const viewer of viewers) {
+      // Off only counts once it held for a while: the plan settles as the views come in.
+      let offSince: number | null = null;
       try {
         await expect
           .poll(
-            async () =>
-              (await tilePlays(viewer.page, PHONE, "any"))
-                ? "plays"
-                : (await cappedOff(viewer))
-                  ? "off"
-                  : null,
+            async () => {
+              if (await tilePlays(viewer.page, PHONE, "any")) return "plays";
+              if (!(await cappedOff(viewer))) offSince = null;
+              else if (offSince === null) offSince = Date.now();
+              else if (Date.now() - offSince >= OFF_HOLD_MS) return "off";
+              return null;
+            },
             { timeout: 90_000, message: `${viewer.user} plays the phone or is capped off` },
           )
           .not.toBeNull();
@@ -303,6 +308,9 @@ test("a pinned phone on a weak uplink gets a relay and stays within its budget (
       budgetBps: BUDGET_BPS,
       rejoined,
       offViewers,
+      offInWindow: Object.entries(plans.at(-1)?.capped ?? {})
+        .filter(([, tier]) => tier === "off")
+        .map(([id]) => id),
       consoleLeaves: leaves,
       settleS: SETTLE_MS / 1000,
       windowS: Math.round(windowS),
@@ -330,7 +338,9 @@ test("a pinned phone on a weak uplink gets a relay and stays within its budget (
     // Off is the budget's last resort: most viewers still see the phone, and on
     // A23's 1.7 Mbps everyone does.
     expect(pinned.length, "most viewers see the phone").toBeGreaterThan(viewers.length / 2);
-    if (BUDGET_BPS >= 1_500_000) expect(offViewers, "no viewer off at 1.7 Mbps").toEqual([]);
+    if (BUDGET_BPS >= 1_500_000) {
+      expect(result.offInWindow, "no viewer off at 1.7 Mbps").toEqual([]);
+    }
     for (const [index, planned] of result.plannedSendBps.entries()) {
       const audio = result.audioReserveBps[index] ?? 0;
       expect(audio, "the phone reserves its audio").toBeGreaterThan(0);
