@@ -16232,7 +16232,7 @@ export interface components {
             participants?: {
                 [key: string]: components["schemas"]["TaskParticipant"];
             };
-            /** @description Related tasks keyed by UID (RELATED-TO, #1415). Replaces the whole map; null or {} clears it. A link to the task's own UID is refused on create and PUT, and dropped on PATCH. 400 for more than 64 entries or a malformed Relation. */
+            /** @description Related tasks keyed by UID (RELATED-TO, #1415). Replaces the whole map; null or {} clears it. A link to the task's own UID is refused with 400 on create, PUT and PATCH. 400 for more than 64 entries or a malformed Relation. */
             relatedTo?: {
                 [key: string]: components["schemas"]["TaskRelation"];
             } | null;
@@ -16268,7 +16268,7 @@ export interface components {
             participants?: {
                 [key: string]: components["schemas"]["TaskParticipant"] | null;
             };
-            /** @description Related tasks keyed by UID (RELATED-TO, #1415). Replaces the whole map; null or {} clears it. A link to the task's own UID is refused on create and PUT, and dropped on PATCH. 400 for more than 64 entries or a malformed Relation. */
+            /** @description Related tasks keyed by UID (RELATED-TO, #1415). Replaces the whole map; null or {} clears it. A link to the task's own UID is refused with 400 on create, PUT and PATCH. 400 for more than 64 entries or a malformed Relation. */
             relatedTo?: {
                 [key: string]: components["schemas"]["TaskRelation"];
             } | null;

@@ -64,14 +64,29 @@ final class TaskSubtasksTest extends WgwDatabaseTestCase
         $this->assertStringNotContainsString('RELATED-TO', $this->stored((string) $child->json('id')));
     }
 
-    public function test_patch_drops_a_link_to_the_task_itself(): void
+    public function test_a_link_to_the_task_itself_is_refused_on_patch_and_put(): void
     {
-        $child = $this->create(['title' => 'Loop']);
-        $url = '/api/v1/tasks/items/'.rawurlencode((string) $child->json('id'));
+        $task = $this->create(['title' => 'Loop']);
+        $id = (string) $task->json('id');
+        $uid = (string) $task->json('uid');
+        $url = '/api/v1/tasks/items/'.rawurlencode($id);
+        $before = $this->stored($id);
 
-        $this->patchTask($url, ['relatedTo' => [(string) $child->json('uid') => ['relation' => ['parent' => true]]]])
-            ->assertOk()
-            ->assertJsonMissingPath('relatedTo');
+        $this->patchTask($url, ['relatedTo' => [$uid => ['relation' => ['parent' => true]]]])->assertStatus(400);
+        // A self-link mixed with a real parent refuses the whole write.
+        $this->patchTask($url, ['relatedTo' => [
+            'p-1' => ['relation' => ['parent' => true]],
+            $uid => ['relation' => ['parent' => true]],
+        ]])->assertStatus(400);
+
+        $etag = (string) $this->withBearer($this->userBearerToken())->getJson($url)->assertOk()->json('etag');
+        $this->withBearer($this->userBearerToken())->withHeader('If-Match', $etag)->putJson($url, [
+            'taskListIds' => [self::LIST => true],
+            'title' => 'Loop',
+            'relatedTo' => [$uid => ['relation' => ['parent' => true]]],
+        ])->assertStatus(400);
+
+        $this->assertSame($before, $this->stored($id));
     }
 
     public function test_invalid_related_to_is_refused(): void

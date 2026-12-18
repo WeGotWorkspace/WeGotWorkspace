@@ -44,9 +44,9 @@ export function TasksSubtasksSection({
   const done = subtasks.filter(isTaskCompleted).length;
 
   return (
-    <section className="tasks-subtasks" aria-label={L.subtasksTitle}>
+    <section className="tasks-subtasks" aria-label={L.subtasksLabel}>
       <header className="tasks-subtasks__header">
-        <h2 className="tasks-subtasks__heading">{L.subtasksTitle}</h2>
+        <h2 className="tasks-subtasks__heading">{L.subtasksLabel}</h2>
         {subtasks.length > 0 ? (
           <Badge
             variant="secondary"

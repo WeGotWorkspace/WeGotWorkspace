@@ -184,7 +184,6 @@ export type TasksUILabels = {
   detailAlarm: (number: number) => string;
   assigneeLabel: string;
   /** Subtasks (#1415): the section in a task's detail and the parent link. */
-  subtasksTitle: string;
   subtasksProgress: (done: number, total: number) => string;
   addSubtask: string;
   addSubtaskWaiting: string;
@@ -434,7 +433,6 @@ export const defaultTasksLabels: TasksUILabels = {
   detailNotesPlaceholder: "Add notes…",
   detailAlarm: (number) => `Alarm ${number}`,
   assigneeLabel: "Assignee",
-  subtasksTitle: "Subtasks",
   subtasksProgress: (done, total) => `${done} of ${total} subtasks done`,
   addSubtask: "Add a subtask",
   addSubtaskWaiting: "You can add subtasks once this task is saved",

@@ -6629,7 +6629,7 @@
                         "additionalProperties": {
                             "$ref": "#/components/schemas/TaskRelation"
                         },
-                        "description": "Related tasks keyed by UID (RELATED-TO, #1415). Replaces the whole map; null or {} clears it. A link to the task's own UID is refused on create and PUT, and dropped on PATCH. 400 for more than 64 entries or a malformed Relation."
+                        "description": "Related tasks keyed by UID (RELATED-TO, #1415). Replaces the whole map; null or {} clears it. A link to the task's own UID is refused with 400 on create, PUT and PATCH. 400 for more than 64 entries or a malformed Relation."
                     },
                     "icsProps": {
                         "type": "object",
@@ -6780,7 +6780,7 @@
                         "additionalProperties": {
                             "$ref": "#/components/schemas/TaskRelation"
                         },
-                        "description": "Related tasks keyed by UID (RELATED-TO, #1415). Replaces the whole map; null or {} clears it. A link to the task's own UID is refused on create and PUT, and dropped on PATCH. 400 for more than 64 entries or a malformed Relation."
+                        "description": "Related tasks keyed by UID (RELATED-TO, #1415). Replaces the whole map; null or {} clears it. A link to the task's own UID is refused with 400 on create, PUT and PATCH. 400 for more than 64 entries or a malformed Relation."
                     },
                     "icsProps": {
                         "type": "object",

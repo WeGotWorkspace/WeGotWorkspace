@@ -24,11 +24,21 @@ export function subtaskRelatedTo(parentUid: string): Relations {
   return { [parentUid]: { "@type": "Relation", relation: { parent: true } } };
 }
 
+function listUidKey(taskListId: string | undefined, uid: string | undefined): string {
+  return `${taskListId ?? ""}\u0000${uid ?? ""}`;
+}
+
 /** The direct children of `parent` among `tasks`, in the order they come. */
-export function subtasksOf(parent: Pick<Task, "uid" | "id">, tasks: readonly Task[]): Task[] {
+export function subtasksOf(
+  parent: Pick<Task, "uid" | "id" | "taskListId">,
+  tasks: readonly Task[],
+): Task[] {
   const uid = parent.uid;
   if (!uid) return [];
-  return tasks.filter((task) => task.id !== parent.id && taskParentUid(task) === uid);
+  return tasks.filter(
+    (task) =>
+      task.id !== parent.id && task.taskListId === parent.taskListId && taskParentUid(task) === uid,
+  );
 }
 
 /**
@@ -38,13 +48,18 @@ export function subtasksOf(parent: Pick<Task, "uid" | "id">, tasks: readonly Tas
 export function subtaskProgressByParentId(
   tasks: readonly Task[],
 ): ReadonlyMap<string, SubtaskProgress> {
-  const parentIdByUid = new Map<string, string>();
-  for (const task of tasks)
-    if (task.uid && !parentIdByUid.has(task.uid)) parentIdByUid.set(task.uid, task.id);
+  // A child links to a parent in its own list only.
+  const parentIdByKey = new Map<string, string>();
+  for (const task of tasks) {
+    const key = listUidKey(task.taskListId, task.uid);
+    if (task.uid && !parentIdByKey.has(key)) parentIdByKey.set(key, task.id);
+  }
   const progress = new Map<string, SubtaskProgress>();
   for (const task of tasks) {
     const parentUid = taskParentUid(task);
-    const parentId = parentUid ? parentIdByUid.get(parentUid) : undefined;
+    const parentId = parentUid
+      ? parentIdByKey.get(listUidKey(task.taskListId, parentUid))
+      : undefined;
     if (!parentId || parentId === task.id) continue;
     const entry = progress.get(parentId) ?? { done: 0, total: 0 };
     entry.total += 1;
@@ -60,19 +75,22 @@ export function subtaskProgressByParentId(
  * out or gone stays a row, so no task disappears.
  */
 export function withoutNestedSubtasks(rows: readonly Task[]): Task[] {
-  const rowsByUid = new Map<string, Task>();
-  for (const task of rows) if (task.uid && !rowsByUid.has(task.uid)) rowsByUid.set(task.uid, task);
+  const rowsByKey = new Map<string, Task>();
+  for (const task of rows) {
+    const key = listUidKey(task.taskListId, task.uid);
+    if (task.uid && !rowsByKey.has(key)) rowsByKey.set(key, task);
+  }
   // Nested when the parent is a row and the chain of parents ends at a top-level
   // row. A loop from another app (A under B under A) never ends: its tasks stay rows.
   const nested = (task: Task): boolean => {
     const firstParent = taskParentUid(task);
-    if (!firstParent || !rowsByUid.has(firstParent)) return false;
+    if (!firstParent || !rowsByKey.has(listUidKey(task.taskListId, firstParent))) return false;
     const seen = new Set<string>(task.uid ? [task.uid] : []);
     let uid: string | null = firstParent;
-    while (uid && rowsByUid.has(uid)) {
+    while (uid && rowsByKey.has(listUidKey(task.taskListId, uid))) {
       if (seen.has(uid)) return false;
       seen.add(uid);
-      uid = taskParentUid(rowsByUid.get(uid)!);
+      uid = taskParentUid(rowsByKey.get(listUidKey(task.taskListId, uid))!);
     }
     return true;
   };
@@ -94,7 +112,9 @@ export function taskSubtaskParts({
 }): { subtasks: Task[]; parent: Task | null; canAdd: boolean; addWaiting: boolean } {
   const parentUid = taskParentUid(task);
   const parent = parentUid
-    ? (allTasks.find((t) => t.uid === parentUid && t.id !== task.id) ?? null)
+    ? (allTasks.find(
+        (t) => t.uid === parentUid && t.id !== task.id && t.taskListId === task.taskListId,
+      ) ?? null)
     : null;
   return {
     subtasks: subtasksOf(task, allTasks),

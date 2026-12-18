@@ -4,6 +4,7 @@ import {
   subtaskProgressByParentId,
   subtaskRelatedTo,
   subtasksOf,
+  taskSubtaskParts,
   taskParentUid,
   withoutNestedSubtasks,
 } from "@/lib/models/task-subtasks";
@@ -68,5 +69,19 @@ describe("task subtasks", () => {
   it("keeps the tasks of a parent loop as rows", () => {
     const rows = [task("a", "b"), task("b", "a")];
     expect(withoutNestedSubtasks(rows).map((t) => t.uid)).toEqual(["a", "b"]);
+  });
+
+  it("does not link a child to a parent in another list", () => {
+    const tasks = [
+      task("p", undefined, { taskListId: "a" }),
+      task("c", "p", { taskListId: "b" }),
+      task("d", "p", { taskListId: "a" }),
+    ];
+    expect(subtasksOf(tasks[0]!, tasks).map((t) => t.uid)).toEqual(["d"]);
+    expect(subtaskProgressByParentId(tasks).get("id-p")).toEqual({ done: 0, total: 1 });
+    expect(withoutNestedSubtasks(tasks).map((t) => t.uid)).toEqual(["p", "c"]);
+    expect(
+      taskSubtaskParts({ task: tasks[1]!, allTasks: tasks, writable: true }).parent,
+    ).toBeNull();
   });
 });
