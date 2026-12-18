@@ -1,8 +1,7 @@
 import { useId, useState } from "react";
 import { useWatch, type Control } from "react-hook-form";
 import { CalendarClock } from "lucide-react";
-import { Button, buttonVariants } from "@/button/src/button";
-import { LoadingSpinner } from "@/loading-spinner/src/loading-spinner";
+import { buttonVariants } from "@/button/src/button";
 import type { CalendarAvailabilitySettingsOperations } from "@/lib/api/wgw/calendar-availability";
 import type {
   CalendarAvailabilityDetail,
@@ -10,6 +9,7 @@ import type {
 } from "@/settings-core/src/settings-calendar-availability-form";
 import { calendarAvailabilityLabels as labels } from "@/settings-core/src/settings-calendar-availability-labels";
 import { SettingsPaneCard } from "@/settings-core/src/settings-pane-card";
+import { SettingsServerSectionBody } from "@/settings-core/src/settings-server-section";
 import {
   useSettingsCalendarAvailability,
   type SettingsCalendarAvailabilityController,
@@ -52,39 +52,16 @@ export function SettingsCalendarAvailabilitySection({
   const controller = useSettingsCalendarAvailability(operations);
   return (
     <SettingsPaneCard title={labels.title} icon={<CalendarClock aria-hidden />}>
-      <AvailabilityBody controller={controller} />
+      <SettingsServerSectionBody
+        phase={controller.phase}
+        ready={controller.settings !== null}
+        retry={controller.retry}
+        labels={{ ...labels, hint: labels.offHint }}
+      >
+        <AvailabilityForm controller={controller} />
+      </SettingsServerSectionBody>
     </SettingsPaneCard>
   );
-}
-
-function AvailabilityBody({ controller }: { controller: SettingsCalendarAvailabilityController }) {
-  const { phase, settings, retry } = controller;
-  if (phase === "loading") {
-    // The switch row as it will be, with a spinner where the switch goes: nothing shifts.
-    return (
-      <FieldLabelRow layout="inline" label={labels.switch} description={labels.offHint}>
-        <span className="settings-availability__pending" role="status" aria-label={labels.loading}>
-          <LoadingSpinner size="sm" />
-        </span>
-      </FieldLabelRow>
-    );
-  }
-  if (phase === "offline") {
-    return (
-      <p className="settings-availability__status" role="status">
-        {labels.offline}
-      </p>
-    );
-  }
-  if (phase === "error" || !settings) {
-    return (
-      <div className="settings-availability__error" role="alert">
-        <p className="settings-availability__status">{labels.loadError}</p>
-        <Button type="button" variant="outline" size="sm" label={labels.retry} onClick={retry} />
-      </div>
-    );
-  }
-  return <AvailabilityForm controller={controller} />;
 }
 
 function AvailabilityForm({ controller }: { controller: SettingsCalendarAvailabilityController }) {

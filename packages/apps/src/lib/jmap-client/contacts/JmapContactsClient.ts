@@ -81,7 +81,8 @@ export const CONTACT_CARD_PROPERTIES_WITHOUT_MEDIA = [
  * The lean first download asks for these only: what the contacts list and
  * Calendar's invitee search read. Name, organization (the list's second line),
  * emails, and the group fields (`kind`, `members`, `memberCardIds`) so groups
- * stay usable; `addressBookIds` places the card in its book; `uid`, `etag` and
+ * stay usable; `anniversaries` so Calendar's Birthdays and Home are complete
+ * on a lean device (#2934); `addressBookIds` places the card in its book; `uid`, `etag` and
  * `state` identify the version. Everything else arrives in the detail pass.
  * A card stored from this projection is partial and must never be edited.
  */
@@ -93,6 +94,7 @@ export const CONTACT_CARD_PROPERTIES_LEAN = [
   "name",
   "organizations",
   "emails",
+  "anniversaries",
   "members",
   "memberCardIds",
   "addressBookIds",
