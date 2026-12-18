@@ -138,8 +138,13 @@ export function mapTimelineBackdrops(
   if (backdrops.length === 0) return [];
   const zone = displayTimeZone.trim() || Temporal.Now.timeZoneId();
   const wall = (instant: Temporal.Instant) => instant.toZonedDateTimeISO(zone).toPlainDateTime();
-  return backdrops.map((backdrop) => ({
-    ...toTimelineRange(wall(backdrop.start), wall(backdrop.end), scale),
-    color: backdrop.color,
-  }));
+  try {
+    return backdrops.map((backdrop) => ({
+      ...toTimelineRange(wall(backdrop.start), wall(backdrop.end), scale),
+      color: backdrop.color,
+    }));
+  } catch {
+    // A legacy zone id Temporal does not know: skip the hatch instead of aborting the grid.
+    return [];
+  }
 }

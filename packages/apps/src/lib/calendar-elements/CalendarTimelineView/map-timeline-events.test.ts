@@ -134,6 +134,23 @@ describe("meeting flag", () => {
 });
 
 describe("mapTimelineBackdrops", () => {
+  it("returns no backdrops when the display zone is unknown to Temporal", () => {
+    expect(
+      mapTimelineBackdrops(
+        [
+          {
+            key: "ann#off0",
+            start: Temporal.Instant.from("2025-01-13T16:00:00Z"),
+            end: Temporal.Instant.from("2025-01-13T23:00:00Z"),
+            color: "#f59e0b",
+          },
+        ],
+        SCALE,
+        "Not/AZone",
+      ),
+    ).toEqual([]);
+  });
+
   it("places instants as wall clock in the display zone", () => {
     const [backdrop] = mapTimelineBackdrops(
       [
