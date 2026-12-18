@@ -245,6 +245,45 @@ function useCachedTeamMembers(
   }, [applyMembers, membersRef, viewer]);
 }
 
+/** What paints: the busy periods of the ticked rows in view, their colours, and the overlay blocks. */
+function useAvailabilityPainting({
+  preset,
+  rows,
+  memberList,
+  shownList,
+  visibleWeeks,
+  busyLabel,
+}: {
+  preset: TeamAvailabilityPreset | null;
+  rows: readonly AvailabilityWeek[];
+  memberList: JmapTeamMember[] | null;
+  shownList: readonly string[];
+  visibleWeeks: readonly UtcWeekStart[];
+  busyLabel: string;
+}) {
+  const summary = useMemo(() => {
+    const weekSet = new Set(visibleWeeks);
+    const shownSet = new Set(shownList);
+    const painted = (preset ? preset.weeks : rows).filter(
+      (row) => weekSet.has(row.weekStart) && shownSet.has(row.username),
+    );
+    return summarize(painted, shownList, visibleWeeks);
+  }, [preset, rows, shownList, visibleWeeks]);
+  const colors = useMemo(
+    () => resolveAvailabilityColors((memberList ?? []).map((member) => member.id)),
+    [memberList],
+  );
+  const overlayEvents = useMemo(
+    () => buildAvailabilityOverlayEvents(summary.periodsByUser, busyLabel, colors),
+    [busyLabel, colors, summary.periodsByUser],
+  );
+  const orderedMembers = useMemo(
+    () => (memberList ? orderTeamMembers(memberList) : null),
+    [memberList],
+  );
+  return { summary, colors, overlayEvents, orderedMembers };
+}
+
 /**
  * Team availability for the Calendar sidebar and grid (#1910). Only ticked
  * teammates are fetched: the weeks in view at once on every range change,
@@ -413,29 +452,14 @@ export function useTeamAvailability({
     });
   }, [fetchWeeks, live, membersKnown, online, shownKey, visibleKey]);
 
-  const summary = useMemo(() => {
-    const weekSet = new Set(visibleWeeks);
-    const shownSet = new Set(shownList);
-    const source = presetMode
-      ? preset.weeks.filter((row) => weekSet.has(row.weekStart) && shownSet.has(row.username))
-      : rows.filter((row) => weekSet.has(row.weekStart) && shownSet.has(row.username));
-    return summarize(source, shownList, visibleWeeks);
-  }, [preset, presetMode, rows, shownList, visibleWeeks]);
-
-  const colors = useMemo(
-    () => resolveAvailabilityColors((memberList ?? []).map((member) => member.id)),
-    [memberList],
-  );
-
-  const overlayEvents = useMemo(
-    () => buildAvailabilityOverlayEvents(summary.periodsByUser, busyLabel, colors),
-    [busyLabel, colors, summary.periodsByUser],
-  );
-
-  const orderedMembers = useMemo(
-    () => (memberList ? orderTeamMembers(memberList) : null),
-    [memberList],
-  );
+  const { summary, colors, overlayEvents, orderedMembers } = useAvailabilityPainting({
+    preset: presetMode ? preset : null,
+    rows,
+    memberList,
+    shownList,
+    visibleWeeks,
+    busyLabel,
+  });
 
   const effectiveOnline = presetMode && preset.offline ? false : online;
   return useMemo(
