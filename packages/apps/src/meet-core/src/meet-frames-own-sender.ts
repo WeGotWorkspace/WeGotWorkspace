@@ -240,10 +240,11 @@ export class MeetFramesOwnSender {
     this.codec = codecs.openSender({
       switchTo: (step) => this.switchStep("camera", step),
       reopen: (step) => {
+        if (step) this.syncScaled(step);
         if (this.kind === "camera") this.reopenEncoder(step);
       },
     });
-    this.codec.setScaled?.(this.relayRung !== null);
+    this.syncScaled();
     this.syncSource();
     this.receiversChanged();
   }
@@ -295,12 +296,22 @@ export class MeetFramesOwnSender {
     this.relayRung = rung;
     // Priced as one stream per relay: no small rung beside a lower relay rung.
     this.rungs.blockSmall(rung !== null);
-    // Encode times below the step's size stay out of the cost gate (#2959).
-    this.codec?.setScaled?.(rung !== null);
+    this.syncScaled();
     if (this.kind !== "camera" || !this.encoder) return;
     const choice = this.codec?.current();
     if (!choice || choice.carrier !== "frames") return;
     void this.encoder.setStep(this.cameraStep(choice));
+  }
+
+  /**
+   * Encode times stay out of the cost gate only while the camera encodes below
+   * the step's size (#2959): a rung as big as the step is the step's own cost.
+   */
+  private syncScaled(step?: FramesSendStep): void {
+    const choice = step ?? this.codec?.current();
+    if (!choice || choice.carrier === "rtp") return;
+    const fitted = this.cameraStep(choice);
+    this.codec?.setScaled?.(fitted.width < choice.width || fitted.height < choice.height);
   }
 
   /** The relay rung in force (#2936), for tests and the e2e. */
@@ -439,6 +450,7 @@ export class MeetFramesOwnSender {
 
   /** A codec choice switches the encoder only while its kind is the one encoding. */
   private switchStep(kind: MeetFramesKind, step: FramesSendStep): Promise<boolean> {
+    if (kind === "camera") this.syncScaled(step);
     if (this.kind !== kind) return Promise.resolve(false);
     const next = kind === "camera" ? this.cameraStep(step) : step;
     return this.encoder?.setStep(next) ?? Promise.resolve(false);

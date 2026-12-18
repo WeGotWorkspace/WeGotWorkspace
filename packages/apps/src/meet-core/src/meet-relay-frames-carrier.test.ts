@@ -999,6 +999,22 @@ describe("MeetFramesCarrier codec choice, recovery and lip sync", () => {
     expect(node.sender.scaled).toBe(false);
   });
 
+  it("keeps the cost gate hearing a step that is as small as the relay rung (#2959)", async () => {
+    const fake = tree();
+    const node = fake.get("a");
+    const rung = FRAMES_TUNING.relayRungs[1]!;
+    node.carrier.setRelayRung(rung);
+    expect(node.sender.scaled).toBe(true);
+    // The gate stepped down to the rung's own size: its times are the step's cost.
+    const small: FramesSendStep = { codec: 0, width: 640, height: 360 };
+    node.sender.choice = { carrier: "frames", ...small };
+    await node.sender.hooks.switchTo(small);
+    expect(node.sender.scaled).toBe(false);
+    // A step above the rung is scaled again.
+    await node.sender.hooks.switchTo({ codec: 0, width: 960, height: 540 });
+    expect(node.sender.scaled).toBe(true);
+  });
+
   it("leaves frames for the RTP tree when the choice says so, and comes back", () => {
     const fake = tree();
     const node = fake.get("a");
