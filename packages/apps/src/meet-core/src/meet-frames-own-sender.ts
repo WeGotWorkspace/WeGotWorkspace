@@ -307,11 +307,10 @@ export class MeetFramesOwnSender {
    * Encode times stay out of the cost gate only while the camera encodes below
    * the step's size (#2959): a rung as big as the step is the step's own cost.
    */
-  private syncScaled(step?: FramesSendStep): void {
-    const choice = step ?? this.codec?.current();
-    if (!choice || choice.carrier === "rtp") return;
-    const fitted = this.cameraStep(choice);
-    this.codec?.setScaled?.(fitted.width < choice.width || fitted.height < choice.height);
+  private syncScaled(step: FramesSendStep | null | undefined = this.codec?.startStep()): void {
+    if (!step) return;
+    const fitted = this.cameraStep(step);
+    this.codec?.setScaled?.(fitted.width < step.width || fitted.height < step.height);
   }
 
   /** The relay rung in force (#2936), for tests and the e2e. */
