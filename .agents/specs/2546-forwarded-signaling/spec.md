@@ -71,10 +71,12 @@ newcomer: the roster poll after the doorbell; the dial is free.
 ## Anchor and sponsor choice
 
 **Anchor choice (deterministic).** For peer P in room R, among the eligible peers Q ≠ P on this
-tab's roster, the anchor is the Q with the lowest `sha256(R + "\n" + P + "\n" + Q)` (rendezvous
-hashing, compared as hex strings). Every client computes the same anchor for P from the same
-roster without talking. Different newcomers get different anchors, so no single peer carries
-every newcomer.
+tab's roster, the anchor is the Q with the lowest `cyrb53(R + "\n" + P + "\n" + Q)` (rendezvous
+hashing with a small 53-bit string hash that every client computes synchronously; ties break on
+the lower peer id). Every client computes the same anchor for P from the same roster without
+talking. Different newcomers get different anchors, so no single peer carries every newcomer.
+The anchor role is not a security property: a peer that picks its id to become someone's anchor
+can only drop or delay signals, which the fallback rules already cover.
 
 Rosters can briefly differ (a peer joined between two polls). Then two clients may disagree about
 P's anchor; the sender's choice reaches a sponsor with no channel to the receiver, which answers
@@ -191,21 +193,21 @@ createRtcSession({
   …,
   forward: {
     admit: (peerId) => boolean,   // receiver check 4
-    sponsor: boolean,             // this tab advertises cap `fwd` and forwards for others
   },
 });
 ```
 
-Without `forward` the mesh neither advertises `fwd` nor accepts `fwd` frames (and still sends
-`fp`, which costs nothing). No app parses frames, runs timers or touches certificates.
+A mesh that declares `forward` advertises cap `fwd`: it forwards for others and accepts forwarded
+frames. Without `forward` the mesh neither advertises `fwd` nor accepts `fwd` frames (and still
+sends `fp`, which costs nothing). No app parses frames, runs timers or touches certificates.
 
-| Mesh | `admit` | `sponsor` | Who gains |
-|---|---|---|---|
-| Meet | the lobby gate (`shouldAcceptMeetOffer`): no knockers, not while this tab waits in the lobby | signed-in members and admitted guests | guests, members of another Team, a call in a follower tab |
-| Team presence (`p_<team>`) | every roster peer (the room admits Team members only) | yes | the open-the-app burst: a newcomer dials one member over PHP |
-| Docs/Sheets collab (`f_…`) | the roster `access` rule the collab mesh already applies | yes | guests (#2840) and outside collaborators (#2841), who have no presence link |
+| Mesh | `admit` | Who gains |
+|---|---|---|
+| Meet | the lobby gate (`shouldAcceptMeetOffer`): no knockers, not while this tab waits in the lobby | guests, members of another Team, a call in a follower tab |
+| Team presence (`p_<team>`) | every roster peer (the room admits Team members only) | the open-the-app burst: a newcomer dials one member over PHP |
+| Docs/Sheets collab (`f_…`) | the roster `access` rule the collab mesh already applies | guests (#2840) and outside collaborators (#2841), who have no presence link |
 
-A guest may sponsor in Meet: the fingerprint check makes the sponsor's identity irrelevant for
+Every peer that declares `forward` may sponsor, guests included: the fingerprint check makes the sponsor's identity irrelevant for
 media safety, and a guest who drops frames only slows a pair down to PHP.
 
 ## Rebuild after a stall

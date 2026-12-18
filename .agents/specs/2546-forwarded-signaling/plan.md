@@ -80,7 +80,9 @@ rendezvous hashing spreads newcomers and needs no extra state; **"connected to t
 (the sketch) — rejected, no client knows who is connected to whom without new traffic; **a
 server-signed SDP** — rejected, it needs a PHP round trip per signal, which is what this removes;
 **a per-join server signature over `(room, peer, fp)`** — the roster entry is the same thing, so
-the roster check is enough; **newcomer always initiates forwarded pairs** — rejected, it needs a
+the roster check is enough; **SHA-256 for the anchor hash** — rejected, it is async in the browser and the anchor is no
+security property; **a per-mesh `sponsor` switch** — dropped, every mesh that forwards also
+sponsors; **newcomer always initiates forwarded pairs** — rejected, it needs a
 join order every client agrees on, which rosters do not give; the existing initiator rule stays and
 the sponsor holds early frames for 2.5 s instead; **one certificate per browser across rooms** —
 rejected, it would let a fingerprint follow a person from room to room.
@@ -185,8 +187,8 @@ None — every choice for this work is made in the spec.
   to roster `fp`), and `forward-signal.ts` (sponsor side and receiver side, checks 1 to 7, in-order
   chains, answer wait 5 s, nack and timeout fallback to PHP, newcomer anchor wait 6 s, cadence and
   relay-wait hooks) are in; `t:"fwd"` frames are taken off the Meet channel and the data binding
-  before the app handler; `createRtcSession` takes `forward: { admit, sponsor }` and advertises cap
-  `fwd` only then; the #2541 receiver also runs the fingerprint check when the sender has `fp`;
+  before the app handler; `createRtcSession` takes `forward: { admit }` and advertises cap `fwd` only
+  then; the #2541 receiver also runs the fingerprint check when the sender has `fp`;
   `peer-mesh.ts` stays at or under 800 lines; no mesh declares `forward` yet.
 - **Verify with:** `pnpm --dir packages/apps exec vitest run src/lib/rtc/session/forward-frame.test.ts src/lib/rtc/session/forward-anchor.test.ts src/lib/rtc/session/forward-budget.test.ts src/lib/rtc/session/forward-fingerprint.test.ts src/lib/rtc/session/forward-signal.test.ts src/lib/rtc/session/peer-link-signal.test.ts`
 - **Parallel with:** none
@@ -197,7 +199,7 @@ None — every choice for this work is made in the spec.
 - **Skill:** workspace
 - **Inputs:** Meet session `path: packages/apps/src/meet-core/src/meet-rtc-session.ts:185`; lobby
   gate `path: packages/apps/src/meet-core/src/use-meet-call-session.ts:141`.
-- **Done when:** Meet passes `forward: { admit: lobby gate, sponsor: true }` from a
+- **Done when:** Meet passes `forward: { admit: lobby gate }` from a
   `meet-forward-policy.ts`; an e2e with members and guests (`e2e/meet-forwarded-signal.spec.ts`)
   shows guest pairs connect with their non-anchor offer, answer and ICE not sent to PHP; the tamper
   e2e (`e2e/forwarded-signal-tamper.spec.ts`) rewrites the fingerprint in a forwarded offer on the
@@ -213,7 +215,7 @@ None — every choice for this work is made in the spec.
 - **id:** `chunk-d-presence`
 - **Skill:** workspace
 - **Inputs:** presence session `path: packages/apps/src/presence-core/src/presence-rtc-session.ts:135`.
-- **Done when:** presence passes `forward: { admit: () => true, sponsor: true }` (the room admits
+- **Done when:** presence passes `forward: { admit: () => true }` (the room admits
   Team members only); an e2e where 6 members open the app 3 s apart shows each later member sends
   one dial to PHP and the rest forwarded; the presence open burst (6 and 12 members, before and
   after) is in `docs/realtime-capacity.md`.
@@ -226,7 +228,7 @@ None — every choice for this work is made in the spec.
 - **id:** `chunk-e-collab`
 - **Skill:** workspace
 - **Inputs:** collab session `path: packages/apps/src/text-editor-core/docs-collab/docs-rtc-session.ts:287`.
-- **Done when:** collab passes `forward: { admit: roster access rule, sponsor: true }` from a
+- **Done when:** collab passes `forward: { admit: roster access rule }` from a
   `docs-forward-policy.ts`; an e2e with an invited guest and two members on one document shows the
   guest's second pair forwarded and edits flowing; "a guest editing a document" (before and after)
   is in `docs/realtime-capacity.md`.
