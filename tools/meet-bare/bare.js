@@ -579,6 +579,12 @@ function bots() {
   const sigIds = [...ids, ...(leaf ? ids.map((id) => `${id}r`) : []), ...(relaySelf ? [relaySelf] : [])];
   const send = signaling(sigIds, async (message) => {
     if (message.type !== "msg") return;
+    if (relaySelf && message.to === relaySelf && message.data.adopt) {
+      // The sender re-parents another relay's children to this relay.
+      rec({ k: "event", what: "adopt", children: message.data.adopt });
+      for (const child of message.data.adopt) void dialChild(`${child}r`);
+      return;
+    }
     if (relaySelf && message.to === relaySelf) {
       const child = children.get(message.from);
       if (!child) return;

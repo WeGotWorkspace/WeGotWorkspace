@@ -140,6 +140,10 @@ rec({ k: "caps", ...caps, mainProcessor: typeof globalThis.MediaStreamTrackProce
 // ---- peers -------------------------------------------------------------------
 
 const peers = new Map();
+// RTP codec for the next dials (matrix cells set it per cell; null = browser default).
+let rtpCodec = null;
+// Relay tree of the running cell ({ bot1: [children], … }) for re-parenting.
+let tree = null;
 const send = signaling(["sender"], async (message) => {
   if (message.type === "hello") for (const id of message.peers) dial(id);
   if (message.type === "join") for (const id of message.ids) dial(id, true);
@@ -163,7 +167,13 @@ function dial(id, rejoin = false) {
     peers.get(id).pc.close();
   }
   const pc = new RTCPeerConnection({ iceServers });
-  const video = pc.addTransceiver(cam, { direction: "sendonly", streams: [stream] }).sender;
+  const videoTx = pc.addTransceiver(cam, { direction: "sendonly", streams: [stream] });
+  if (rtpCodec) {
+    const all = RTCRtpSender.getCapabilities("video")?.codecs ?? [];
+    const want = all.filter((c) => c.mimeType.toLowerCase() === `video/${rtpCodec}`);
+    if (want.length) videoTx.setCodecPreferences([...want, ...all.filter((c) => /rtx|red|ulpfec|flexfec/i.test(c.mimeType))]);
+  }
+  const video = videoTx.sender;
   if (stampWorker) video.transform = new RTCRtpScriptTransform(stampWorker, { side: "send", id, offset: clockOffset });
   for (const track of stream.getAudioTracks()) pc.addTransceiver(track, { direction: "sendonly", streams: [stream] });
   // Receive side: the bot answers this m-line sendonly and sends once asked.
@@ -192,12 +202,32 @@ function dial(id, rejoin = false) {
     }
   };
   pc.onicecandidate = (event) => event.candidate && send("sender", id, { cand: event.candidate.toJSON() });
-  pc.onconnectionstatechange = () => rec({ k: "event", what: "pc", peer: id, state: pc.connectionState });
+  pc.onconnectionstatechange = () => {
+    rec({ k: "event", what: "pc", peer: id, state: pc.connectionState });
+    if (["disconnected", "failed", "closed"].includes(pc.connectionState)) reparent(id);
+  };
   void (async () => {
     await pc.setLocalDescription();
     send("sender", id, { sdp: pc.localDescription });
     await setRtp(peer, { active: false });
   })();
+}
+// A relay is gone: hand its children to the surviving relay with the fewest
+// (a plain stand-in for the app's planRelayTree; the lab has no full planner).
+function reparent(lost) {
+  if (!tree?.[lost]) return;
+  const orphans = tree[lost];
+  delete tree[lost];
+  const alive = Object.keys(tree).filter((id) => peers.get(id)?.pc.connectionState === "connected");
+  if (!alive.length || !orphans.length) {
+    rec({ k: "event", what: "reparent-none", lost, orphans });
+    return;
+  }
+  alive.sort((a, b) => tree[a].length - tree[b].length);
+  const to = alive[0];
+  tree[to] = [...tree[to], ...orphans];
+  send("sender", `${to}x`, { adopt: orphans });
+  rec({ k: "event", what: "reparent", lost, to, orphans });
 }
 const connected = () => [...peers.values()].filter((p) => p.pc.connectionState === "connected");
 async function setRtp(peer, change) {
@@ -280,6 +310,17 @@ async function runExperiment(exp, position, total) {
   const encoding = Boolean(frames?.rungs?.length) && (kind === "bench" || (frames.to ?? 0) > 0);
   status(`Running ${position}/${total}: ${exp.id}. Keep this page in front.`);
   rec({ k: "variant", v: exp.id, name: exp.id, exp });
+  tree = exp.tree ? structuredClone(exp.tree) : null;
+  // Matrix cells: a new RTP codec means new connections; then wait for the bots the cell needs.
+  if ((exp.rtpCodec ?? null) !== rtpCodec) {
+    rtpCodec = exp.rtpCodec ?? null;
+    for (const id of [...peers.keys()]) dial(id, true);
+  }
+  if (exp.needPeers) {
+    const need = exp.needPeers;
+    for (let i = 0; i < 60 && need.some((id) => peers.get(id)?.pc.connectionState !== "connected"); i += 1) await sleep(500);
+    rec({ k: "event", what: "cell-peers", need: need.length, connected: need.filter((id) => peers.get(id)?.pc.connectionState === "connected").length });
+  }
 
   if (cam.readyState !== "live") {
     rec({ k: "event", what: "camera-reopen" });
@@ -456,7 +497,8 @@ async function runExperiment(exp, position, total) {
           peer.lastEncodeTime = s.totalEncodeTime ?? 0;
           const encMsPerS = Math.round((((s.totalEncodeTime ?? 0) - (peer.lastEncodeTimeAll ?? 0)) * 1000) / 2);
           peer.lastEncodeTimeAll = s.totalEncodeTime ?? 0;
-          row.peers.push([peer.id, peer.role, Math.round(((bytes - peer.lastBytes) * 8) / 2000), s.framesPerSecond ?? 0, s.qualityLimitationReason ?? null, s.frameHeight ?? null, Math.round((peer.framesBytes * 8) / 2000), encMs, s.encoderImplementation ?? null, encMsPerS]);
+          const codecName = s.codecId ? (await peer.video.getStats()).get(s.codecId)?.mimeType ?? null : null;
+          row.peers.push([peer.id, peer.role, Math.round(((bytes - peer.lastBytes) * 8) / 2000), s.framesPerSecond ?? 0, s.qualityLimitationReason ?? null, s.frameHeight ?? null, Math.round((peer.framesBytes * 8) / 2000), encMs, s.encoderImplementation ?? null, encMsPerS, codecName]);
           peer.lastBytes = bytes;
           peer.framesBytes = 0;
         }
@@ -545,6 +587,7 @@ async function runExperiment(exp, position, total) {
     encMsPerSecFrames: encoding ? round(times.reduce((sum, t) => sum + t, 0) / Math.max(1, samples.length / 4), 0) : null,
     uploadKbps: median(rtpSamples.map((r) => r.peers.reduce((sum, p) => sum + (p[1] === "rtp" ? p[2] : 0), 0) + (r.framesKbps ?? 0))),
     clockOffsetMs: clockOffset,
+    rtpCodecUsed: [...new Set(rtpSamples.flatMap((r) => r.peers.map((p) => p[10])).filter(Boolean))].join(" "),
     pageFps: median(rafSamples),
     pageFpsP10: rafSamples.length ? round(percentile([...rafSamples].sort((a, b) => a - b), 0.1)) : null,
     recvMaxFreezeS: recvCount ? longestZeroRun(recvSamples) : null,

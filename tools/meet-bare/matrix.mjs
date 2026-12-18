@@ -1,0 +1,363 @@
+#!/usr/bin/env node
+// Route matrix on the bare lab (dev only): many short cells per phone instead
+// of long runs. Each cell: one phone sends its camera to N viewers (headless
+// bots on this Mac) by one route, ~10 s settle then judged; one row per cell.
+//
+// Routes
+//   mesh    RTP to every viewer (the phone encodes per viewer)
+//   tree    frames (encoded once) to R relays; the relays forward the frames
+//           unchanged to the other viewers (fan-out split evenly)
+//   hybrid  frames to R relays, each forwarding to `fanout` viewers; RTP to the rest
+// Dimensions: codec (vp8/vp9/h264), rung (180/360/540), viewers (4–15),
+// relays (1–3), tiles (every viewer sends 180p back, or off), and one cell
+// where a relay leaves mid-cell (the phone hands its children to the other
+// relay: a plain stand-in for the app's planRelayTree).
+// Plan: one factor at a time around the baseline (mesh, vp8, 180p, 9 viewers,
+// tiles on), in random order, with the baseline again every 8 cells for heat
+// drift. Every relay runs in its own headless Chrome (CPU and upload apart).
+// Frames and RTP carry send times (?hdr=16, ?stamp=1): viewers log latency.
+//
+// Usage: node tools/meet-bare/matrix.mjs --device a06m --results <dir>
+//          [--queues <dir>] [--secs 45] [--warm 10] [--seed 1] [--port 5288]
+//          [--room mx] [--thermal <phone thermal jsonl>] [--cells <id,id>] [--mac]
+// The phone opens: http://<lab>/?role=queue&device=<device>&room=<room>&max=15&hdr=16&stamp=1
+// --mac starts that page itself in a visible Chrome for Testing with a fake camera.
+import { spawn, execFileSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync, appendFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const args = process.argv.slice(2);
+const arg = (name, fallback) => {
+  const index = args.indexOf(name);
+  return index >= 0 ? args[index + 1] : fallback;
+};
+const device = arg("--device", "a06m");
+const resultsDir = arg("--results", join(here, "out"));
+const queueFile = join(arg("--queues", join(here, "queues")), `${device}.json`);
+const outDir = join(here, "out");
+const secs = Number(arg("--secs", 45));
+const warm = Number(arg("--warm", 10));
+const port = Number(arg("--port", 5288));
+const room = arg("--room", "mx");
+const thermalFile = arg("--thermal", null);
+const only = arg("--cells", null)?.split(",");
+let seed = Number(arg("--seed", 1));
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const rand = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32);
+
+// ---- cells ---------------------------------------------------------------------------
+
+const RUNG = {
+  180: { rtp: { height: 180, maxBitrate: 150_000 }, frames: "r320" },
+  360: { rtp: { height: 360, maxBitrate: 500_000 }, frames: "r640" },
+  540: { rtp: { height: 540, maxBitrate: 1_200_000 }, frames: "r960" },
+};
+const FRAMES_CFG = { vp8: "vp8-rt", vp9: "ours", h264: "h264-any" };
+const BASE = { route: "mesh", codec: "vp8", rung: 180, viewers: 9, relays: 0, fanout: 0, tiles: true, leave: false };
+const name = (c) =>
+  `${c.route}-${c.codec}-${c.rung}p-${c.viewers}v` +
+  (c.relays ? `-${c.relays}r${c.route === "hybrid" ? `x${c.fanout}` : ""}` : "") +
+  (c.tiles ? "" : "-notiles") +
+  (c.leave ? "-leave" : "");
+const sweep = [
+  { route: "tree", relays: 2 },
+  { route: "hybrid", relays: 2, fanout: 2 },
+  { codec: "vp9" },
+  { codec: "h264" },
+  { rung: 360 },
+  { rung: 540 },
+  { viewers: 4 },
+  { viewers: 6 },
+  { viewers: 12 },
+  { viewers: 15 },
+  { route: "tree", relays: 1 },
+  { route: "tree", relays: 3 },
+  { tiles: false },
+  { route: "tree", relays: 2, leave: true },
+].map((change) => ({ ...BASE, ...change }));
+let cells = sweep;
+if (only) cells = only.map((id) => [BASE, ...sweep].find((c) => name(c) === id)).filter(Boolean);
+// Random order, the baseline first, every 8 cells and last.
+for (let i = cells.length - 1; i > 0; i -= 1) {
+  const j = Math.floor(rand() * (i + 1));
+  [cells[i], cells[j]] = [cells[j], cells[i]];
+}
+const plan = [];
+cells.forEach((c, i) => {
+  if (i % 8 === 0) plan.push(BASE);
+  plan.push(c);
+});
+plan.push(BASE);
+
+/** Bot layout and the phone's queue item for one cell. */
+function layout(c) {
+  const ids = Array.from({ length: c.viewers }, (_, i) => `bot${i + 1}`);
+  const relays = ids.slice(0, c.relays);
+  const rest = ids.slice(c.relays);
+  const tree = Object.fromEntries(relays.map((r) => [r, []]));
+  let direct = [];
+  if (c.route === "mesh") direct = ids;
+  else if (c.route === "tree") rest.forEach((id, i) => tree[relays[i % relays.length]].push(id));
+  else {
+    const viaRelay = rest.slice(rest.length - c.relays * c.fanout);
+    direct = rest.slice(0, rest.length - c.relays * c.fanout);
+    viaRelay.forEach((id, i) => tree[relays[i % relays.length]].push(id));
+  }
+  const peers = c.route === "mesh" ? c.viewers : c.relays + direct.length;
+  const item = {
+    kind: "call",
+    warm,
+    secs,
+    peers,
+    needPeers: ids.slice(0, peers),
+    rtpCodec: c.codec,
+    ...(direct.length ? { rtp: RUNG[c.rung].rtp } : {}),
+    ...(c.relays ? { frames: { to: c.relays, cfg: FRAMES_CFG[c.codec], rungs: [RUNG[c.rung].frames] }, tree } : {}),
+    ...(c.tiles ? { recv: { count: c.viewers, height: 180, maxBitrate: 150_000 } } : {}),
+  };
+  return { relays, leaves: rest.filter((id) => !relays.includes(id)).concat(c.route === "mesh" ? relays : []), tree, item };
+}
+
+// ---- processes -----------------------------------------------------------------------
+
+const COMMON = "hdr=16&stamp=1";
+function startBots(label, ids, query) {
+  return spawn(process.execPath, [join(here, "bots.mjs"), "--port", String(port), "--room", room, "--n", String(ids.length), "--label", label, "--query", `ids=${ids.join(",")}&${COMMON}${query ? `&${query}` : ""}`], {
+    stdio: ["ignore", "ignore", "inherit"],
+  });
+}
+function stopAll(children) {
+  for (const child of children) if (child.exitCode === null) child.kill("SIGTERM");
+}
+function treeCpu(rootPid) {
+  const rows = execFileSync("ps", ["-A", "-o", "pid=,ppid=,%cpu="], { encoding: "utf8" })
+    .trim()
+    .split("\n")
+    .map((l) => l.trim().split(/\s+/).map(Number));
+  const kids = new Map();
+  for (const [pid, ppid] of rows) kids.set(ppid, [...(kids.get(ppid) ?? []), pid]);
+  const cpu = new Map(rows.map(([pid, , c]) => [pid, c]));
+  let total = 0;
+  const stack = [rootPid];
+  while (stack.length) {
+    const pid = stack.pop();
+    total += cpu.get(pid) ?? 0;
+    stack.push(...(kids.get(pid) ?? []));
+  }
+  return Math.round(total);
+}
+function startMacSender() {
+  const cache = join(homedir(), "Library/Caches/ms-playwright");
+  const build = readdirSync(cache).filter((n) => /^chromium-\d+$/.test(n)).sort((a, b) => Number(b.split("-")[1]) - Number(a.split("-")[1]))[0];
+  const chrome = join(cache, build, "chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing");
+  const url = `http://127.0.0.1:${port}/?role=queue&device=${device}&room=${room}&max=15&${COMMON}&auto=1`;
+  return spawn(chrome, [
+    `--user-data-dir=${mkdtempSync(join(tmpdir(), "meet-bare-mx-"))}`,
+    "--no-first-run",
+    "--no-default-browser-check",
+    "--use-fake-ui-for-media-stream",
+    "--use-fake-device-for-media-stream",
+    "--autoplay-policy=no-user-gesture-required",
+    "--disable-features=WebRtcHideLocalIpsWithMdns",
+    "--disable-background-timer-throttling",
+    "--disable-renderer-backgrounding",
+    "--disable-backgrounding-occluded-windows",
+    "--window-size=700,700",
+    url,
+  ], { stdio: "ignore" });
+}
+
+// ---- reading results --------------------------------------------------------------------
+
+const readJsonl = (file) =>
+  existsSync(file)
+    ? readFileSync(file, "utf8").trim().split("\n").flatMap((l) => {
+        try {
+          return [JSON.parse(l)];
+        } catch {
+          return [];
+        }
+      })
+    : [];
+const pct = (list, q) => {
+  const v = list.filter((x) => typeof x === "number").sort((a, b) => a - b);
+  return v.length ? v[Math.min(v.length - 1, Math.floor(q * v.length))] : null;
+};
+async function resultFor(id) {
+  for (;;) {
+    const row = readJsonl(join(resultsDir, "results.jsonl")).reverse().find((r) => r.device === device && r.id === id);
+    if (row) return row;
+    await sleep(2000);
+  }
+}
+
+/** Viewer side of one cell from the bot logs (label prefix `mx<seq>-`). */
+function viewers(prefix, from, to, killAt, orphans) {
+  const files = readdirSync(outDir).filter((f) => f.startsWith(prefix) && f.endsWith(".jsonl"));
+  const rtpFps = [];
+  const relayFps = [];
+  const leafFps = [];
+  const latRtp = [];
+  const latRelay = [];
+  const latLeaf = [];
+  const fwdKbps = [];
+  let freezes = 0;
+  const orphanSeconds = new Map();
+  for (const file of files) {
+    const isRelay = !file.includes("-leaves-");
+    const rows = readJsonl(join(outDir, file)).filter((x) => x.k === "bots" && x.wall >= from && x.wall <= to);
+    const active = new Set();
+    for (const row of rows) for (const p of row.rows) if ((p[7] ?? 0) > 0 || (p[2] ?? 0) > 0) active.add(p[0]);
+    for (const row of rows) {
+      for (const p of row.rows) {
+        if (isRelay && p[13] != null) fwdKbps.push(p[13]);
+        const viaRelay = p[0].endsWith("r");
+        if (orphans && viaRelay && orphans.includes(p[0].slice(0, -1)) && row.wall >= killAt) {
+          orphanSeconds.set(p[0], [...(orphanSeconds.get(p[0]) ?? []), { wall: row.wall, fps: p[7] ?? 0 }]);
+        }
+        if (!active.has(p[0])) continue;
+        const fps = viaRelay || isRelay ? (p[7] ?? 0) : (p[2] ?? 0);
+        if (fps === 0) freezes += 1;
+        if (viaRelay) {
+          leafFps.push(fps);
+          if (p[8] != null) latLeaf.push(p[8]);
+        } else if (isRelay) {
+          relayFps.push(fps);
+          if (p[8] != null) latRelay.push(p[8]);
+        } else {
+          rtpFps.push(fps);
+          if (p[10] != null) latRtp.push(p[10] + (p[12] ?? 0));
+        }
+      }
+    }
+  }
+  let recovery = null;
+  let orphanFreezeS = null;
+  if (orphans) {
+    const times = [];
+    orphanFreezeS = 0;
+    for (const list of orphanSeconds.values()) {
+      list.sort((a, b) => a.wall - b.wall);
+      orphanFreezeS += list.filter((x) => x.fps === 0).length;
+      const firstZero = list.findIndex((x) => x.fps === 0);
+      const back = list.findIndex((x, i) => i > firstZero && firstZero >= 0 && x.fps > 0);
+      times.push(back >= 0 ? (list[back].wall - killAt) / 1000 : null);
+    }
+    recovery = times.some((t) => t == null) ? `not all back (${times.filter((t) => t != null).length}/${times.length})` : Math.round(Math.max(...times) * 10) / 10;
+  }
+  return {
+    rtpFps: pct(rtpFps, 0.5),
+    relayFps: pct(relayFps, 0.5),
+    viaRelayFps: pct(leafFps, 0.5),
+    viewerFreezeS: freezes,
+    latRtp: latRtp.length ? `${pct(latRtp, 0.5)}/${pct(latRtp, 0.9)}` : null,
+    latRelay: latRelay.length ? `${pct(latRelay, 0.5)}/${pct(latRelay, 0.9)}` : null,
+    latViaRelay: latLeaf.length ? `${pct(latLeaf, 0.5)}/${pct(latLeaf, 0.9)}` : null,
+    relayUpKbps: pct(fwdKbps, 0.5),
+    orphanRecoveryS: recovery,
+    orphanFreezeS,
+  };
+}
+
+function thermalOf(from, to) {
+  const t = thermalFile ? readJsonl(thermalFile).filter((x) => x.wall >= from && x.wall <= to) : [];
+  if (!t.length) return {};
+  return { thermalMax: Math.max(...t.map((x) => x.thermalStatus ?? 0)), batteryC: `${t[0].batteryC}→${t.at(-1).batteryC}`, load1: Math.max(...t.map((x) => x.load1 ?? 0)) };
+}
+
+// ---- run -----------------------------------------------------------------------------
+
+const COLUMNS = [
+  "time", "seq", "cell", "route", "codec", "rung", "viewers", "relays", "fanout", "tiles", "leave",
+  "encMsPerS", "encFramesMsPerS", "rAF", "uploadKbps", "sendFpsP10", "cpuLimitedPct", "rtpCodecUsed", "phoneTileFps", "phoneTileFreezeMaxS",
+  "rtpFps", "relayFps", "viaRelayFps", "viewerFreezeS", "latRtp", "latRelay", "latViaRelay",
+  "relayCpu", "relayUpKbps", "orphanRecoveryS", "orphanFreezeS", "thermalMax", "batteryC", "load1", "peersConnected", "error",
+];
+const md = join(resultsDir, `matrix-${device}.md`);
+const jsonl = join(resultsDir, `matrix-${device}.jsonl`);
+if (!existsSync(md)) appendFileSync(md, `| ${COLUMNS.join(" | ")} |\n|${COLUMNS.map(() => "---").join("|")}|\n`);
+
+const queue = [];
+writeFileSync(queueFile, "[]\n");
+const mac = args.includes("--mac") ? startMacSender() : null;
+console.log(`${plan.length} cells for ${device}; phone page: /?role=queue&device=${device}&room=${room}&max=15&${COMMON}`);
+let children = [];
+for (const [seq, c] of plan.entries()) {
+  const cell = name(c);
+  const { relays, leaves, tree, item } = layout(c);
+  stopAll(children);
+  await sleep(2500);
+  const prefix = `mx${seq + 1}-`;
+  children = [startBots(`${prefix}leaves`, leaves, c.relays ? "leaf=1" : "")];
+  const relayProcs = relays.map((r) => ({ id: r, child: startBots(`${prefix}${r}`, [r], tree[r].length ? `relayTo=${tree[r].join(",")}` : "") }));
+  children.push(...relayProcs.map((r) => r.child));
+  await sleep(3000);
+  const id = `mx-${seq + 1}-${cell}`;
+  queue.push({ id, ...item });
+  writeFileSync(queueFile, JSON.stringify(queue, null, 2) + "\n");
+  const cpu = new Map(relayProcs.map((r) => [r.id, []]));
+  const cpuTimer = setInterval(() => {
+    for (const r of relayProcs) if (r.child.exitCode === null) cpu.get(r.id).push(treeCpu(r.child.pid));
+  }, 5000);
+  let killAt = null;
+  if (c.leave) {
+    // The first relay leaves about halfway through the judged part.
+    void (async () => {
+      // Wait for the phone's own "item started" line (its logs arrive every 5 s), then half the judged part.
+      let started = null;
+      while (!started) {
+        const logs = readdirSync(outDir).filter((f) => f.startsWith("queue-") && f.endsWith(".jsonl"));
+        for (const f of logs) {
+          const hit = readJsonl(join(outDir, f)).find((x) => x.k === "variant" && x.v === id);
+          if (hit) started = hit.wall;
+        }
+        if (!started) await sleep(2000);
+      }
+      await sleep(Math.max(0, started + (warm + secs / 2) * 1000 - Date.now()));
+      killAt = Date.now();
+      relayProcs[0].child.kill("SIGTERM");
+      console.log(`  ${cell}: relay ${relayProcs[0].id} left`);
+    })();
+  }
+  const row = await resultFor(id);
+  clearInterval(cpuTimer);
+  const from = Number(row.startedAt) + warm * 1000;
+  const to = Number(row.endedAt);
+  const v = viewers(prefix, from, to, killAt, c.leave ? tree[relays[0]] : null);
+  const relayCpu = relayProcs.map((r) => `${r.id}:${pct(cpu.get(r.id), 0.5) ?? "-"}%`).join(" ");
+  const out = {
+    time: new Date().toISOString().slice(0, 19),
+    seq: seq + 1,
+    cell,
+    ...c,
+    encMsPerS: (Number(row.encMsPerSecRtp) || 0) + (Number(row.encMsPerSecFrames) || 0),
+    encFramesMsPerS: row.encMsPerSecFrames,
+    rAF: row.pageFps,
+    uploadKbps: row.uploadKbps,
+    sendFpsP10: row.rtpFpsP10,
+    cpuLimitedPct: row.cpuLimitedPct,
+    rtpCodecUsed: row.rtpCodecUsed,
+    phoneTileFps: row.recvFps,
+    phoneTileFreezeMaxS: row.recvMaxFreezeS,
+    ...v,
+    relayCpu,
+    ...thermalOf(Number(row.startedAt), to),
+    peersConnected: row.peersConnected,
+    error: row.error,
+  };
+  appendFileSync(jsonl, JSON.stringify(out) + "\n");
+  appendFileSync(md, `| ${COLUMNS.map((k) => String(out[k] ?? "").replace(/\|/g, "/")).join(" | ")} |\n`);
+  console.log(
+    `${seq + 1}/${plan.length} ${cell}: enc ${out.encMsPerS} ms/s, rAF ${out.rAF}, up ${out.uploadKbps} kbps, send p10 ${out.sendFpsP10}, ` +
+      `phone tiles ${out.phoneTileFps} | viewers rtp ${out.rtpFps} relay ${out.relayFps} via-relay ${out.viaRelayFps} fps, freeze ${out.viewerFreezeS}s | ` +
+      `lat rtp ${out.latRtp} relay ${out.latRelay} via ${out.latViaRelay} | relay ${relayCpu} up ${out.relayUpKbps} kbps` +
+      (c.leave ? ` | orphans back after ${out.orphanRecoveryS}s, frozen ${out.orphanFreezeS}s` : "") +
+      ` | thermal ${out.thermalMax ?? "?"}`,
+  );
+}
+stopAll(children);
+mac?.kill("SIGTERM");
+console.log("matrix done");
