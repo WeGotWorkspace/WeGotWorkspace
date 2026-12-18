@@ -164,6 +164,7 @@ export const liveTierSpecs = [
   "queued-write-reload",
   "rtc-idle-poll",
   "settings-calendar-availability",
+  "settings-calendar-working-hours",
   "settings-dialog-stays-open",
   "settings-offline-clear-cache",
   "settings-offline-mode",
