@@ -30,9 +30,11 @@ describe("tasks-route-search", () => {
     ).toBe("list:work");
   });
 
-  it("redirects legacy tag paths to All Tasks", () => {
-    expect(tasksViewFromLocation("/tasks/tags/focus", {})).toBe("state:all");
-    expect(tasksViewFromLocation("/tasks/tags/My%20Tag", {})).toBe("state:all");
+  it("reads a tag view from a tag path (#2935)", () => {
+    expect(tasksViewFromLocation("/tasks/tags/focus", {})).toBe("tag:focus");
+    expect(tasksViewFromLocation("/tasks/tags/My%20Tag", {})).toBe("tag:My Tag");
+    expect(tasksViewFromLocation("/tasks/tags", { tagSlug: "client-a" })).toBe("tag:client-a");
+    expect(tasksViewFromLocation("/tasks/tags", {})).toBe("state:all");
   });
 
   it("defaults bare /tasks and unknown paths to All Tasks", () => {
@@ -61,7 +63,14 @@ describe("tasks-route-search", () => {
       to: "/tasks/state/$stateSlug",
       params: { stateSlug: "today" },
     });
-    expect(tasksNavigateTarget("tag:work")).toEqual({ to: "/tasks/state/all", params: {} });
+    expect(tasksNavigateTarget("tag:work")).toEqual({
+      to: "/tasks/tags/$tagSlug",
+      params: { tagSlug: "work" },
+    });
+    expect(tasksNavigateTarget("tag:My Tag")).toEqual({
+      to: "/tasks/tags/$tagSlug",
+      params: { tagSlug: "My%20Tag" },
+    });
     expect(tasksNavigateTarget("unknown")).toEqual({ to: "/tasks/state/all", params: {} });
     expect(tasksNavigateTarget("list:personal")).toEqual({
       to: "/tasks/lists/$listId",
@@ -94,6 +103,6 @@ describe("tasks-route-search", () => {
     expect(normalizeTasksView("list:tl-inbox-uuid", taskLists)).toBe("list:tl-inbox-uuid");
     expect(normalizeTasksView("list:work", taskLists)).toBe("list:work");
     expect(normalizeTasksView("state:today", taskLists)).toBe("state:today");
-    expect(normalizeTasksView("tag:work", taskLists)).toBe("state:all");
+    expect(normalizeTasksView("tag:work", taskLists)).toBe("tag:work");
   });
 });

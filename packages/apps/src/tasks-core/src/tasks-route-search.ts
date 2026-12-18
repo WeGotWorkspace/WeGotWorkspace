@@ -5,6 +5,7 @@
  *   /tasks/state/all
  *   /tasks/state/today
  *   /tasks/lists/:listId
+ *   /tasks/tags/:tagSlug
  *   /tasks/priority/:prioritySlug
  *   /tasks/assigned/:username
  */
@@ -16,6 +17,7 @@ export const DEFAULT_TASKS_VIEW = "state:all";
 export type TasksRouteParams = {
   stateSlug?: string;
   listId?: string;
+  tagSlug?: string;
   prioritySlug?: string;
   username?: string;
 };
@@ -47,7 +49,10 @@ export function tasksViewFromLocation(pathname: string, params: TasksRouteParams
     return DEFAULT_TASKS_VIEW;
   }
   if (segment === "tags") {
-    return DEFAULT_TASKS_VIEW;
+    const tagSlug = slugFromPath ?? params.tagSlug;
+    if (tagSlug) {
+      return `tag:${decodeURIComponent(tagSlug)}`;
+    }
   }
   if (segment === "lists") {
     const listId = slugFromPath ?? params.listId;
@@ -72,7 +77,6 @@ export function tasksViewFromLocation(pathname: string, params: TasksRouteParams
 
 /** Map inbox aliases (e.g. legacy `inbox` slug) to the canonical list id from bootstrap. */
 export function normalizeTasksView(view: string, taskLists: TaskListRouteEntry[]): string {
-  if (view.startsWith("tag:")) view = DEFAULT_TASKS_VIEW;
   if (!view.startsWith("list:")) return view;
 
   const listId = view.slice(5);
@@ -111,6 +115,7 @@ export type TasksNavigateTarget = {
     | "/tasks/state/all"
     | "/tasks/state/$stateSlug"
     | "/tasks/lists/$listId"
+    | "/tasks/tags/$tagSlug"
     | "/tasks/priority/$prioritySlug"
     | "/tasks/assigned/$username";
   params: Record<string, string>;
@@ -118,7 +123,8 @@ export type TasksNavigateTarget = {
 
 export function tasksNavigateTarget(view: string): TasksNavigateTarget {
   if (view.startsWith("tag:")) {
-    return { to: "/tasks/state/all", params: {} };
+    const tagSlug = encodeURIComponent(view.slice(4));
+    return { to: "/tasks/tags/$tagSlug", params: { tagSlug } };
   }
   if (view.startsWith("state:")) {
     const stateSlug = encodeURIComponent(view.slice(6));

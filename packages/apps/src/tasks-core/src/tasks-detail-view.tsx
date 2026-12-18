@@ -25,6 +25,7 @@ import { taskListDotColor } from "@/lib/models/task-lists";
 import { taskFieldControls, type TasksTaskFormValue } from "@/tasks-core/src/tasks-task-form";
 import { useTaskEditForm } from "@/tasks-core/src/use-task-edit-form";
 import { Callout } from "@/callout/src/callout";
+import { isValidNewTag } from "@/lib/tags/tag-rules";
 import { TaskDescriptionField } from "@/tasks-core/src/task-description-field";
 import { TaskTextSession, useTaskTextSession } from "@/tasks-core/src/task-text-session";
 import type { TaskTextCollabConfig } from "@/tasks-core/src/use-task-text-collab";
@@ -35,6 +36,14 @@ import "@/tasks-core/src/tasks-list-panel.css";
 
 /** Typing in the title or notes saves after this pause (and on leaving the task). */
 export const TASK_DETAIL_SAVE_DEBOUNCE_MS = 600;
+
+/** The open task's tags (#2935): the tags in use to suggest, and the writes. */
+export type TaskTagEditor = {
+  suggestions: readonly string[];
+  /** Null for a task you can only read: its chips show without the editor. */
+  onAdd: ((taskId: string, tag: string) => void) | null;
+  onRemove: ((taskId: string, tag: string) => void) | null;
+};
 
 export type TasksDetailViewProps = {
   task: Task;
@@ -70,6 +79,8 @@ export type TasksDetailViewProps = {
   onLiveText?: (taskId: string, text: TextFieldsText, unsaved: boolean) => void;
   /** Who is in the task's room, for the detail header (#2208). */
   onPresence?: (taskId: string, presence: CollabSessionPresenceSource | null) => void;
+  /** Tag chips under the title, as on a note. Without it the task shows no tags. */
+  tagEditor?: TaskTagEditor;
 };
 
 /**
@@ -95,6 +106,7 @@ export function TasksDetailView({
   textLookingUp = false,
   onLiveText,
   onPresence,
+  tagEditor,
 }: TasksDetailViewProps) {
   const view = (
     <TasksDetailForm
@@ -112,6 +124,7 @@ export function TasksDetailView({
       footer={footer}
       loadListMembers={loadListMembers}
       viewerUsername={viewerUsername}
+      tagEditor={tagEditor}
     />
   );
   return (
@@ -167,6 +180,7 @@ function TasksDetailForm({
   footer,
   loadListMembers,
   viewerUsername,
+  tagEditor,
 }: Omit<
   TasksDetailViewProps,
   "textCollab" | "textAccessLost" | "textLookingUp" | "onLiveText" | "onPresence"
@@ -290,8 +304,17 @@ function TasksDetailForm({
             : (title) => update((prev) => ({ ...prev, title }), "later")
       }
       readOnly={textLocked}
-      showTags={false}
-      tags={[]}
+      showTags={tagEditor !== undefined}
+      tags={task.categories ?? []}
+      availableTags={tagEditor ? tagEditor.suggestions.filter(isValidNewTag) : undefined}
+      acceptTag={isValidNewTag}
+      rejectHint={L.tagCharsetHint}
+      onTagAdd={
+        !readOnly && tagEditor?.onAdd ? (tag) => tagEditor.onAdd?.(task.id, tag) : undefined
+      }
+      onTagRemove={
+        !readOnly && tagEditor?.onRemove ? (tag) => tagEditor.onRemove?.(task.id, tag) : undefined
+      }
       eyebrow={
         <NotebookSelect
           notebooks={listItems}
