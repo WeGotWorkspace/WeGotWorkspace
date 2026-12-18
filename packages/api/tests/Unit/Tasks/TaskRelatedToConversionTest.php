@@ -69,7 +69,7 @@ final class TaskRelatedToConversionTest extends TestCase
         $this->assertStringContainsString("RELATED-TO;RELTYPE=PARENT:parent-1\r\n", $ics);
     }
 
-    public function test_a_cached_ics_props_link_is_kept_as_a_parent_link(): void
+    public function test_a_cached_ics_props_link_is_not_written(): void
     {
         $ics = $this->converter->icsFromTask([
             'uid' => 'child-1',
@@ -77,8 +77,14 @@ final class TaskRelatedToConversionTest extends TestCase
             'icsProps' => ['RELATED-TO' => 'p-1'],
         ]);
 
-        $this->assertSame(1, substr_count($ics, 'RELATED-TO'));
-        $this->assertStringContainsString("RELATED-TO;RELTYPE=PARENT:p-1\r\n", $ics);
+        $this->assertStringNotContainsString('RELATED-TO', $ics);
+    }
+
+    public function test_a_stored_link_to_the_task_itself_is_not_read(): void
+    {
+        $task = $this->read("RELATED-TO;RELTYPE=PARENT:t1\r\n");
+
+        $this->assertArrayNotHasKey('relatedTo', $task);
     }
 
     public function test_a_link_to_the_task_itself_is_not_written(): void

@@ -28,9 +28,11 @@ final class TaskRelatedTo
     public static function fromVtodo(VTodo $todo): array
     {
         $related = [];
+        $own = trim((string) $todo->UID);
         foreach ($todo->select(self::PROPERTY) as $property) {
             $uid = trim((string) $property->getValue());
-            if ($uid === '') {
+            // A link to the task itself, written by another app, is not read: the API refuses to write one.
+            if ($uid === '' || $uid === $own) {
                 continue;
             }
             $type = isset($property['RELTYPE']) ? strtolower(trim((string) $property['RELTYPE'])) : '';
@@ -48,9 +50,6 @@ final class TaskRelatedTo
     public static function writeToVtodo(VTodo $todo, array $task): void
     {
         $related = $task['relatedTo'] ?? null;
-        if (! array_key_exists('relatedTo', $task)) {
-            $related = self::legacyParent($task);
-        }
         if (! is_array($related)) {
             return;
         }
@@ -71,28 +70,6 @@ final class TaskRelatedTo
                 $todo->add(self::PROPERTY, $uid, ['RELTYPE' => strtoupper($key)]);
             }
         }
-    }
-
-    /**
-     * A client cache from before `relatedTo` existed holds the link only as
-     * `icsProps['RELATED-TO']`; a write without `relatedTo` keeps it as a parent link.
-     *
-     * @param  array<string, mixed>  $task
-     * @return array<string, array{'@type': string, relation: array<string, true>}>|null
-     */
-    private static function legacyParent(array $task): ?array
-    {
-        $props = $task['icsProps'] ?? null;
-        if (! is_array($props)) {
-            return null;
-        }
-        foreach ($props as $name => $value) {
-            if (is_string($name) && strtoupper($name) === self::PROPERTY && is_string($value) && trim($value) !== '') {
-                return [trim($value) => ['@type' => 'Relation', 'relation' => ['parent' => true]]];
-            }
-        }
-
-        return null;
     }
 
     /**

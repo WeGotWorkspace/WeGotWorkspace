@@ -126,6 +126,41 @@ final class TaskSubtasksTest extends WgwDatabaseTestCase
             ->assertJsonMissingPath('icsProps.RELATED-TO');
     }
 
+    public function test_a_stored_self_link_does_not_block_a_patch(): void
+    {
+        $ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Other//EN\r\nBEGIN:VTODO\r\nUID:s-1\r\n"
+            ."DTSTAMP:20260101T000000Z\r\nSUMMARY:Old\r\nRELATED-TO;RELTYPE=PARENT:s-1\r\nEND:VTODO\r\nEND:VCALENDAR\r\n";
+        $taskId = $this->seedTaskViaPdo('bob', 's-1.ics', $ics);
+
+        $this->patchTask('/api/v1/tasks/items/'.rawurlencode($taskId), ['title' => 'x'])
+            ->assertOk()
+            ->assertJsonPath('title', 'x')
+            ->assertJsonMissingPath('relatedTo');
+    }
+
+    public function test_a_put_without_related_to_keeps_every_stored_link_and_leaves_the_override_alone(): void
+    {
+        $ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Other//EN\r\nBEGIN:VTODO\r\nUID:m-1\r\n"
+            ."DTSTAMP:20260101T000000Z\r\nSUMMARY:Series\r\nDUE:20260105T090000Z\r\nRRULE:FREQ=DAILY;COUNT=3\r\n"
+            ."RELATED-TO;RELTYPE=PARENT:p-1\r\nRELATED-TO;RELTYPE=CHILD:c-1\r\nEND:VTODO\r\n"
+            ."BEGIN:VTODO\r\nUID:m-1\r\nDTSTAMP:20260101T000000Z\r\nRECURRENCE-ID:20260106T090000Z\r\n"
+            ."SUMMARY:Series (moved)\r\nDUE:20260106T100000Z\r\nEND:VTODO\r\nEND:VCALENDAR\r\n";
+        $taskId = $this->seedTaskViaPdo('bob', 'm-1.ics', $ics);
+        $url = '/api/v1/tasks/items/'.rawurlencode($taskId);
+        $etag = (string) $this->withBearer($this->userBearerToken())->getJson($url)->assertOk()->json('etag');
+
+        $this->withBearer($this->userBearerToken())->withHeader('If-Match', $etag)->putJson($url, [
+            'taskListIds' => [self::LIST => true],
+            'title' => 'Series renamed',
+            'icsProps' => ['RELATED-TO' => 'c-1'],
+        ])->assertOk();
+
+        $stored = $this->stored($taskId);
+        $this->assertSame(1, substr_count($stored, "RELATED-TO;RELTYPE=PARENT:p-1\r\n"));
+        $this->assertSame(1, substr_count($stored, "RELATED-TO;RELTYPE=CHILD:c-1\r\n"));
+        $this->assertSame(2, substr_count($stored, 'RELATED-TO'));
+    }
+
     /**
      * @param  array<string, mixed>  $body
      */

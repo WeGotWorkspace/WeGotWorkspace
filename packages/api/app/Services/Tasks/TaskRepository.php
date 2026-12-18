@@ -764,6 +764,10 @@ final class TaskRepository
         $baseline['id'] = $taskPayload['id'];
         $baseline['taskListId'] = $taskPayload['taskListId'];
         $baseline['uid'] = $taskPayload['uid'];
+        // A payload without `relatedTo` keeps the stored links; `null` or `{}` clears them.
+        if (! array_key_exists('relatedTo', $taskPayload) && isset($existingTask['relatedTo'])) {
+            $taskPayload['relatedTo'] = $existingTask['relatedTo'];
+        }
         $taskPayload = self::withSequenceBump($baseline, $taskPayload);
 
         return ICalendarInPlacePatcher::patch(
