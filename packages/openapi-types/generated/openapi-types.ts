@@ -19243,7 +19243,7 @@ export interface components {
                 current: boolean;
             }[];
         };
-        /** @description SHA-256 fingerprint of the one certificate the browser uses for every connection in this room, as WebRTC writes it in `a=fingerprint`. Written only by the peer's own join; a value of any other shape is stored as empty. Receivers check forwarded offers and answers against it. */
+        /** @description SHA-256 fingerprint of the one certificate the browser uses for every connection in this room, as WebRTC writes it in `a=fingerprint`. Written only by the peer's own join; a value of any other shape is stored as empty. Receivers checking forwarded offers and answers against it is planned. */
         RtcCertFingerprint: string;
     };
     responses: {
