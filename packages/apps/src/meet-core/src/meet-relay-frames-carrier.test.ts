@@ -1035,6 +1035,28 @@ describe("MeetFramesCarrier rungs (#2638)", () => {
     expect(a.carrier.sending().rungs.b).toEqual([0, 1]);
   });
 
+  it("gives the relay's children the small rung back after a block that outlasts the relay's gone check (#2936)", () => {
+    const fake = smallTree();
+    const a = fake.get("a");
+    const b = fake.get("b");
+    const c = fake.get("c");
+    a.carrier.setRelayRung(FRAMES_TUNING.relayRungs[2]!);
+    // Main keeps arriving at the relay, small does not, for longer than the relay's gone check.
+    for (let seq = 2; seq <= 40; seq += 1) {
+      fake.advance(100);
+      fake.emit("a", encoded(seq, { layer: 2, ref: 1 }));
+      fake.tickAll();
+    }
+    expect(b.carrier.relaying().rungs.c).toEqual([1]);
+    expect(b.carrier.relaying().askedUp).not.toBe("main");
+    a.carrier.setRelayRung(null);
+    expect(a.carrier.sending().rungs.b).toContain(1);
+    fake.emit("a", smallFrame(2, { key: true }));
+    fake.emit("a", encoded(41, { key: true }));
+    expect(b.carrier.relaying().rungs.c).toEqual([1]);
+    expect(c.carrier.receiving().a).toMatchObject({ want: "small" });
+  });
+
   it("a big tile goes back to main the same way; the small encoder closes after the linger", () => {
     const fake = smallTree();
     const a = fake.get("a");
@@ -1302,14 +1324,15 @@ describe("MeetFramesCarrier rungs (#2638)", () => {
     fake.emit("a", encoded(3, { key: true }));
     expect(c.videoIns[0]?.pushedRungs.at(-1)).toBe(0);
     expect(c.videoIns[0]?.frames.at(-1)?.seq).toBe(3);
-    // The relay hears no small rung any more while main goes on: its children go back to main.
+    // The relay hears no small rung any more while main goes on: its children get main too,
+    // and keep their small want.
     for (let seq = 4; seq <= 7; seq += 1) {
       fake.advance(350);
       fake.emit("a", encoded(seq, { layer: 2, ref: 3 }));
     }
     fake.emit("a", encoded(8, { key: true }));
     fake.tickAll();
-    expect(fake.get("b").carrier.relaying().rungs.c).toEqual([0]);
+    expect(fake.get("b").carrier.relaying().rungs.c).toEqual([1]);
     fake.emit("a", encoded(9, { layer: 2, ref: 8 }));
     expect(c.videoIns[0]?.frames.slice(-2).map((frame) => frame.seq)).toEqual([8, 9]);
     expect(c.videoIns[0]?.pushedRungs.at(-1)).toBe(0);

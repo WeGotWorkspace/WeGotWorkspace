@@ -53,12 +53,18 @@ function relayOnSmall() {
 }
 
 describe("MeetFramesRelayRungs: a small rung that went quiet (#2638)", () => {
-  it("moves children back to main when main keeps coming and small does not", () => {
-    const { relay } = relayOnSmall();
+  it("gives children main too, and keeps their small wants, when small goes quiet and main keeps coming", () => {
+    const { relay, link } = relayOnSmall();
     expect(relay.stats().rungs.c).toEqual([1]);
     for (let at = 300; at <= 1800; at += 300) relay.frame(0, FRAME, at);
     relay.checkGone(2000);
-    expect(relay.stats().rungs.c).toEqual([0]);
+    expect(relay.stats().rungs.c).toEqual([1]);
+    expect(relay.stats().askedUp).toBe("small");
+    expect(link.sendRung).toHaveBeenLastCalledWith("a", "small");
+    // Small comes back: the extra main forward stops.
+    relay.frame(1, FRAME, 2100);
+    expect(link.closeOut).toHaveBeenCalledWith("fwd:a");
+    expect(relay.stats().rungs.c).toEqual([1]);
   });
 
   it("keeps children on small when main only just came back after a pause", () => {
@@ -201,7 +207,7 @@ describe("MeetFramesRelayRungs: a share with children on small (#2639, #2638)", 
     expect(relay.stats().rungs).toEqual({ c: [1], d: [0] });
   });
 
-  it("gives small back once the camera returns, or moves on to main if small stays away", () => {
+  it("gives small back once the camera returns, and keeps main flowing if small stays away", () => {
     const { relay } = relayWithKeys();
     relay.announced(share(0), 100);
     for (let at = 200; at <= 4000; at += 200) relay.frame(0, FRAME, at);
@@ -213,6 +219,7 @@ describe("MeetFramesRelayRungs: a share with children on small (#2639, #2638)", 
     // Small never comes back: gone after its fresh 1.5 s.
     for (let at = 4700; at <= 6000; at += 200) relay.frame(0, FRAME, at);
     relay.checkGone(6000);
-    expect(relay.stats().rungs.c).toEqual([0]);
+    expect(relay.stats().rungs.c).toEqual([1]);
+    expect(relay.stats().askedUp).not.toBe("main");
   });
 });
