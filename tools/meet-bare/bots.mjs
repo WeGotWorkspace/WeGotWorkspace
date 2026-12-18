@@ -6,7 +6,7 @@
 //
 // Usage: node tools/meet-bare/bots.mjs [--port 5288] [--room lab] [--n 9]
 //          [--sender "variants=1,2&secs=60&tag=mac"] [--bench "secs=10&tag=mac"]
-//          [--chrome <path to Chrome binary>]
+//          [--chrome <path to Chrome binary>] [--query "<extra bots page parameters>"] [--label bots]
 import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
@@ -22,6 +22,9 @@ const room = arg("--room", "lab");
 const n = Number(arg("--n", 9));
 const senderQuery = arg("--sender", null);
 const benchQuery = arg("--bench", null);
+// --query "ids=bot1&relayTo=bot6,bot7&hdr=16": extra parameters for the bots page.
+const botsQuery = arg("--query", "");
+const label = arg("--label", "bots");
 
 function findChrome() {
   const explicit = arg("--chrome", process.env.MEET_BARE_CHROME);
@@ -80,7 +83,7 @@ function launch(url, label) {
 }
 
 const base = `http://127.0.0.1:${port}/?room=${encodeURIComponent(room)}`;
-if (n > 0) launch(`${base}&role=bots&n=${n}&run=bots-${room}-${Date.now()}`, "bots");
+if (n > 0) launch(`${base}&role=bots&n=${n}&run=${label}-${room}-${Date.now()}${botsQuery ? `&${botsQuery}` : ""}`, label);
 if (senderQuery) {
   // Headless has no user to tap Start: the page clicks it itself with ?auto=1.
   setTimeout(() => launch(`${base}&role=sender&n=${n}&auto=1&${senderQuery}`, "sender"), 2000);

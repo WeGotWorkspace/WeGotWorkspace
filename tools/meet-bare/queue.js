@@ -50,6 +50,27 @@ import {
 const device = (P.get("device") ?? "unknown").replace(/[^a-zA-Z0-9._-]/g, "_");
 // Bots dialled at start (?max=…, default 9; the ceiling runs use 20).
 const MAX_PEERS = Math.min(24, Math.max(1, Number(P.get("max") ?? 9)));
+// Head-to-head options: ?hdr=16 stamps frame pieces with the send time (lab
+// server clock) and the codec; ?stamp=1 stamps RTP video (stamp-worker.js).
+const HDR = P.get("hdr") === "16" ? 16 : HEADER;
+let clockOffset = 0; // lab server clock minus this device's clock, ms
+{
+  let best = Infinity;
+  for (let i = 0; i < 7; i += 1) {
+    try {
+      const t0 = Date.now();
+      const server = Number(await (await fetch("./time", { cache: "no-store" })).text());
+      const t1 = Date.now();
+      if (t1 - t0 < best) {
+        best = t1 - t0;
+        clockOffset = Math.round(server - (t0 + t1) / 2);
+      }
+    } catch {
+      // Older server.
+    }
+  }
+}
+const stampWorker = P.get("stamp") === "1" && typeof RTCRtpScriptTransform === "function" ? new Worker("./stamp-worker.js") : null;
 // Page frame rate: requestAnimationFrame callbacks per second.
 let rafCount = 0;
 const rafTick = () => {
@@ -143,6 +164,7 @@ function dial(id, rejoin = false) {
   }
   const pc = new RTCPeerConnection({ iceServers });
   const video = pc.addTransceiver(cam, { direction: "sendonly", streams: [stream] }).sender;
+  if (stampWorker) video.transform = new RTCRtpScriptTransform(stampWorker, { side: "send", id, offset: clockOffset });
   for (const track of stream.getAudioTracks()) pc.addTransceiver(track, { direction: "sendonly", streams: [stream] });
   // Receive side: the bot answers this m-line sendonly and sends once asked.
   const back = pc.addTransceiver("video", { direction: "recvonly" });
@@ -198,18 +220,24 @@ let frameId = 0;
 function sendChunk(message) {
   const id = frameId++ >>> 0;
   const bytes = new Uint8Array(message.buf);
-  const room_ = PIECE_BYTES - HEADER;
+  const room_ = PIECE_BYTES - HDR;
   const count = Math.ceil(bytes.length / room_);
   if (count > 64) return;
   const pieces = [];
   for (let i = 0; i < count; i += 1) {
-    const piece = new Uint8Array(HEADER + Math.min(room_, bytes.length - i * room_));
-    new DataView(piece.buffer).setUint32(0, id);
+    const piece = new Uint8Array(HDR + Math.min(room_, bytes.length - i * room_));
+    const view = new DataView(piece.buffer);
+    view.setUint32(0, id);
     piece[4] = i;
     piece[5] = count;
     piece[6] = message.rung === "r960" ? 0 : message.rung === "r640" ? 1 : 2;
     piece[7] = message.key ? 1 : 0;
-    piece.set(bytes.subarray(i * room_, (i + 1) * room_), HEADER);
+    if (HDR === 16) {
+      const codec = workerConfigured?.codec ?? "";
+      piece[6] |= (codec.startsWith("vp09") ? 0 : codec.startsWith("avc1") ? 2 : 1) << 4;
+      view.setFloat64(8, Date.now() + clockOffset);
+    }
+    piece.set(bytes.subarray(i * room_, (i + 1) * room_), HDR);
     pieces.push(piece);
   }
   for (const peer of peers.values()) {
@@ -409,7 +437,8 @@ async function runExperiment(exp, position, total) {
     );
   }, 250);
   const statsTimer = setInterval(async () => {
-    const row = { k: "rtp", v: exp.id, peers: [], inKbps: 0 };
+    const row = { k: "rtp", v: exp.id, peers: [], inKbps: 0, framesKbps: 0 };
+    for (const peer of peers.values()) row.framesKbps += Math.round((peer.framesBytes * 8) / 2000);
     for (const peer of peers.values()) {
       if (peer.pc.connectionState !== "connected") continue;
       try {
@@ -425,7 +454,9 @@ async function runExperiment(exp, position, total) {
           const encMs = encoded > 0 ? Math.round((((s.totalEncodeTime ?? 0) - (peer.lastEncodeTime ?? 0)) * 1000 * 10) / encoded) / 10 : null;
           peer.lastFramesEncoded = s.framesEncoded ?? 0;
           peer.lastEncodeTime = s.totalEncodeTime ?? 0;
-          row.peers.push([peer.id, peer.role, Math.round(((bytes - peer.lastBytes) * 8) / 2000), s.framesPerSecond ?? 0, s.qualityLimitationReason ?? null, s.frameHeight ?? null, Math.round((peer.framesBytes * 8) / 2000), encMs, s.encoderImplementation ?? null]);
+          const encMsPerS = Math.round((((s.totalEncodeTime ?? 0) - (peer.lastEncodeTimeAll ?? 0)) * 1000) / 2);
+          peer.lastEncodeTimeAll = s.totalEncodeTime ?? 0;
+          row.peers.push([peer.id, peer.role, Math.round(((bytes - peer.lastBytes) * 8) / 2000), s.framesPerSecond ?? 0, s.qualityLimitationReason ?? null, s.frameHeight ?? null, Math.round((peer.framesBytes * 8) / 2000), encMs, s.encoderImplementation ?? null, encMsPerS]);
           peer.lastBytes = bytes;
           peer.framesBytes = 0;
         }
@@ -433,6 +464,7 @@ async function runExperiment(exp, position, total) {
         // Closed.
       }
     }
+    for (const peer of peers.values()) peer.framesBytes = 0;
     rec(row);
     if (Date.now() >= measureFrom) rtpSamples.push(row);
   }, 2000);
@@ -508,6 +540,11 @@ async function runExperiment(exp, position, total) {
     rtpEncMs: median(per("rtp", 7).filter((x) => x != null)),
     rtpEncP90: per("rtp", 7).filter((x) => x != null).length ? round(percentile(per("rtp", 7).filter((x) => x != null).sort((a, b) => a - b), 0.9)) : null,
     rtpEncoder: [...new Set(per("rtp", 8).filter(Boolean))].join(" "),
+    // Sender cost, whole phone: encode ms per second summed over all RTP encoders and the frames encoder.
+    encMsPerSecRtp: median(rtpSamples.map((r) => r.peers.filter((p) => p[1] === "rtp").reduce((sum, p) => sum + (p[9] ?? 0), 0))),
+    encMsPerSecFrames: encoding ? round(times.reduce((sum, t) => sum + t, 0) / Math.max(1, samples.length / 4), 0) : null,
+    uploadKbps: median(rtpSamples.map((r) => r.peers.reduce((sum, p) => sum + (p[1] === "rtp" ? p[2] : 0), 0) + (r.framesKbps ?? 0))),
+    clockOffsetMs: clockOffset,
     pageFps: median(rafSamples),
     pageFpsP10: rafSamples.length ? round(percentile([...rafSamples].sort((a, b) => a - b), 0.1)) : null,
     recvMaxFreezeS: recvCount ? longestZeroRun(recvSamples) : null,

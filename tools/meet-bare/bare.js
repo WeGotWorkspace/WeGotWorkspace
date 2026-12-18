@@ -540,8 +540,29 @@ async function sender() {
 
 function bots() {
   const n = Number(P.get("n") ?? 9);
-  const ids = Array.from({ length: n }, (_, i) => `bot${i + 1}`);
-  status(`${n} bots in room ${room}`);
+  // ?ids=bot3,bot4 picks the bot ids (head-to-head: relays run in their own pages).
+  const ids = P.get("ids") ? P.get("ids").split(",") : Array.from({ length: n }, (_, i) => `bot${i + 1}`);
+  // Head-to-head extras (all optional):
+  // - ?leaf=1: every bot also takes frames from a relay bot on id `<id>r`.
+  // - ?relayTo=bot5,bot6: this page's (single) bot forwards the frames it
+  //   gets from the sender to these leaves, unchanged, as a relay does.
+  // - ?hdr=16: frame pieces carry a send time (bytes 8–15) and the codec in
+  //   byte 6's high nibble; bots then decode frames and log latency.
+  // - ?stamp=1: RTP video from the sender carries a send time (stamp-worker.js).
+  const leaf = P.get("leaf") === "1";
+  const relayTo = (P.get("relayTo") ?? "").split(",").filter(Boolean);
+  const relaySelf = relayTo.length ? `${ids[0]}x` : null;
+  const hdr = Number(P.get("hdr") ?? HEADER);
+  const stampWorker = P.get("stamp") === "1" && typeof RTCRtpScriptTransform === "function" ? new Worker("./stamp-worker.js") : null;
+  const rtpLatency = new Map(); // peer id -> ms[] this second
+  if (stampWorker) {
+    stampWorker.onmessage = (event) => {
+      for (const [id, list] of Object.entries(event.data.byPeer)) rtpLatency.set(id, [...(rtpLatency.get(id) ?? []), ...list]);
+    };
+  }
+  const children = new Map(); // leaf signaling id -> { pc, delta, key, bytes }
+  let forwardedBytes = 0;
+  status(`${ids.length} bots in room ${room}${relayTo.length ? `, relaying to ${relayTo.join(",")}` : ""}`);
   const peers = new Map();
   const remote = document.getElementById("remote");
   // Video back to the phone (receive load, ?role=queue only): Chrome's fake
@@ -555,8 +576,20 @@ function bots() {
   // connection. Keep the last few seconds of candidates per bot and add them
   // again to the connection a new offer makes.
   const recentCandidates = new Map();
-  const send = signaling(ids, async (message) => {
+  const sigIds = [...ids, ...(leaf ? ids.map((id) => `${id}r`) : []), ...(relaySelf ? [relaySelf] : [])];
+  const send = signaling(sigIds, async (message) => {
     if (message.type !== "msg") return;
+    if (relaySelf && message.to === relaySelf) {
+      const child = children.get(message.from);
+      if (!child) return;
+      try {
+        if (message.data.sdp) await child.pc.setRemoteDescription(message.data.sdp);
+        if (message.data.cand) await child.pc.addIceCandidate(message.data.cand).catch(() => {});
+      } catch (error) {
+        rec({ k: "event", what: "relay-signal-error", child: message.from, message: String(error) });
+      }
+      return;
+    }
     let peer = peers.get(message.to);
     const data = message.data;
     if (data.cand) {
@@ -609,11 +642,32 @@ function bots() {
   });
   function makePeer(id, remoteId) {
     const pc = new RTCPeerConnection({ iceServers });
-    const peer = { id, pc, frames: 0, keys: 0, bytes: 0, partial: new Map(), lastDecoded: 0, video: null };
+    const peer = {
+      id,
+      pc,
+      fromSender: remoteId === "sender",
+      frames: 0,
+      keys: 0,
+      bytes: 0,
+      partial: new Map(),
+      lastDecoded: 0,
+      video: null,
+      // hdr=16 decoding
+      assembling: new Map(),
+      decoder: null,
+      stamps: new Map(),
+      decodedFrames: 0,
+      latency: [],
+      lastJbDelay: 0,
+      lastJbCount: 0,
+    };
     pc.onicecandidate = (event) => event.candidate && send(id, remoteId, { cand: event.candidate.toJSON() });
     pc.onconnectionstatechange = () => rec({ k: "event", what: "pc", peer: id, state: pc.connectionState });
     pc.ontrack = (event) => {
       if (event.track.kind !== "video") return;
+      if (stampWorker && peer.fromSender) {
+        event.receiver.transform = new RTCRtpScriptTransform(stampWorker, { side: "recv", id });
+      }
       if (!peer.video) {
         peer.video = document.createElement("video");
         peer.video.muted = true;
@@ -628,6 +682,8 @@ function bots() {
       channel.binaryType = "arraybuffer";
       channel.onmessage = (event) => {
         const piece = new Uint8Array(event.data);
+        if (relayTo.length && peer.fromSender) forward(piece, ordered);
+        if (hdr === 16) takePiece(peer, piece);
         const frame = new DataView(piece.buffer).getUint32(0);
         const count = piece[5];
         peer.bytes += piece.length;
@@ -642,27 +698,116 @@ function bots() {
     }
     return peer;
   }
+  // Relay: pass each piece on to every leaf, on the same kind of channel.
+  function forward(piece, ordered) {
+    for (const child of children.values()) {
+      const channel = ordered ? child.key : child.delta;
+      if (channel.readyState !== "open" || channel.bufferedAmount > 1_000_000) continue;
+      channel.send(piece);
+      forwardedBytes += piece.length;
+    }
+  }
+  async function dialChild(leafId) {
+    const pc = new RTCPeerConnection({ iceServers });
+    const delta = pc.createDataChannel("vdelta", { negotiated: true, id: 2, ordered: false, maxRetransmits: 0 });
+    const key = pc.createDataChannel("vkey", { negotiated: true, id: 3, ordered: true });
+    children.set(leafId, { pc, delta, key });
+    pc.onicecandidate = (event) => event.candidate && send(relaySelf, leafId, { cand: event.candidate.toJSON() });
+    pc.onconnectionstatechange = () => rec({ k: "event", what: "relay-child", child: leafId, state: pc.connectionState });
+    await pc.setLocalDescription();
+    send(relaySelf, leafId, { sdp: pc.localDescription });
+  }
+  if (relaySelf) setTimeout(() => relayTo.forEach((child) => void dialChild(`${child}r`)), 1500);
+  // hdr=16: assemble pieces into frames, decode, and keep send→decoded latency.
+  const CODEC_NAMES = ["vp09.00.10.08", "vp8", "avc1.42E01F"];
+  function takePiece(peer, piece) {
+    const view = new DataView(piece.buffer, piece.byteOffset, piece.byteLength);
+    const frameId = view.getUint32(0);
+    const index = piece[4];
+    const count = piece[5];
+    let entry = peer.assembling.get(frameId);
+    if (!entry) {
+      entry = { parts: new Array(count), got: 0, key: piece[7] === 1, sent: view.getFloat64(8), codec: CODEC_NAMES[piece[6] >> 4] ?? "vp8" };
+      peer.assembling.set(frameId, entry);
+      if (peer.assembling.size > 32) peer.assembling.delete(peer.assembling.keys().next().value);
+    }
+    if (entry.parts[index]) return;
+    entry.parts[index] = piece.subarray(16);
+    entry.got += 1;
+    if (entry.got < count) return;
+    peer.assembling.delete(frameId);
+    const size = entry.parts.reduce((sum, part) => sum + part.length, 0);
+    const data = new Uint8Array(size);
+    let at = 0;
+    for (const part of entry.parts) {
+      data.set(part, at);
+      at += part.length;
+    }
+    if (!peer.decoder || peer.decoder.state === "closed") {
+      if (!entry.key) return;
+      peer.decoder = new VideoDecoder({
+        output: (frame) => {
+          const sent = peer.stamps.get(frame.timestamp);
+          peer.stamps.delete(frame.timestamp);
+          if (sent) peer.latency.push(Date.now() - sent);
+          peer.decodedFrames += 1;
+          frame.close();
+        },
+        error: (error) => {
+          rec({ k: "event", what: "bot-decoder-error", peer: peer.id, message: String(error) });
+          peer.decoder = null;
+        },
+      });
+      peer.decoder.configure({ codec: entry.codec });
+    }
+    peer.stamps.set(frameId, entry.sent);
+    if (peer.stamps.size > 64) peer.stamps.delete(peer.stamps.keys().next().value);
+    try {
+      peer.decoder.decode(new EncodedVideoChunk({ type: entry.key ? "key" : "delta", timestamp: frameId, data }));
+    } catch (error) {
+      rec({ k: "event", what: "bot-decode-error", peer: peer.id, message: String(error) });
+      peer.decoder?.close();
+      peer.decoder = null;
+    }
+  }
+  const p = (list, q) => (list.length ? Math.round(percentile(list, q)) : null);
   setInterval(async () => {
     const rows = [];
     for (const peer of peers.values()) {
       let decoded = null;
       let size = null;
+      let jbMs = null;
       try {
         for (const s of (await peer.pc.getStats()).values()) {
           if (s.type === "inbound-rtp" && s.kind === "video") {
             decoded = (s.framesDecoded ?? 0) - peer.lastDecoded;
             peer.lastDecoded = s.framesDecoded ?? 0;
             size = s.frameHeight ?? null;
+            const emitted = (s.jitterBufferEmittedCount ?? 0) - peer.lastJbCount;
+            if (emitted > 0) jbMs = Math.round((((s.jitterBufferDelay ?? 0) - peer.lastJbDelay) * 1000) / emitted);
+            peer.lastJbDelay = s.jitterBufferDelay ?? 0;
+            peer.lastJbCount = s.jitterBufferEmittedCount ?? 0;
           }
         }
       } catch {
         // Closed.
       }
-      rows.push([peer.id, peer.pc.connectionState, decoded, size, peer.frames, peer.keys, peer.bytes]);
+      const rtpLat = rtpLatency.get(peer.id) ?? [];
+      rtpLatency.delete(peer.id);
+      // 7 decoded frames, 8/9 frame latency p50/p90, 10/11 RTP latency p50/p90 (to the receiver,
+      // before the jitter buffer), 12 jitter buffer ms, 13 relay forward kbps (page total)
+      rows.push([
+        peer.id, peer.pc.connectionState, decoded, size, peer.frames, peer.keys, peer.bytes,
+        hdr === 16 ? peer.decodedFrames : null, p(peer.latency, 0.5), p(peer.latency, 0.9),
+        p(rtpLat, 0.5), p(rtpLat, 0.9), jbMs, relayTo.length ? Math.round((forwardedBytes * 8) / 1000) : null,
+      ]);
+      peer.decodedFrames = 0;
+      peer.latency = [];
       peer.frames = 0;
       peer.keys = 0;
       peer.bytes = 0;
     }
+    forwardedBytes = 0;
     rec({ k: "bots", rows });
     show(rows.map((r) => `${r[0]} ${r[1]} rtp ${r[2]} fps @${r[3]}p  frames ${r[4]} fps keys ${r[5]}`).join("\n"));
   }, 1000);

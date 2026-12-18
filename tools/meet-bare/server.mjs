@@ -37,7 +37,7 @@ const COLUMNS = [
   "hardwareAcceleration", "hwAvailable", "layers", "encodedSize", "encP50", "encP90", "overGatePct", "overGate20Pct", "frameBudgetMs", "overFramePct",
   "encInFps", "encOutFps", "encOutStallS", "encInputZeroS", "cameraStates", "muteEvents", "endedEvents",
   "mutedS", "previewFps", "previewZeroS", "darkS", "hiddenS", "rtpKbpsPerPeer", "rtpKbpsMax", "rtpKbpsTotal",
-  "rtpFpsPerPeer", "rtpFpsP10", "rtpHeights", "rtpEncMs", "rtpEncP90", "rtpEncoder", "pageFps", "pageFpsP10", "framesKbpsPerRelay", "botFps", "botFreezeS", "cloneCycles", "cloneDead", "recvTiles", "recvFps", "recvFreezeS", "recvMaxFreezeS", "cpuLimitedPct", "recvKbps",
+  "rtpFpsPerPeer", "rtpFpsP10", "rtpHeights", "rtpEncMs", "rtpEncP90", "rtpEncoder", "pageFps", "pageFpsP10", "encMsPerSecRtp", "encMsPerSecFrames", "uploadKbps", "clockOffsetMs", "framesKbpsPerRelay", "botFps", "botFreezeS", "cloneCycles", "cloneDead", "recvTiles", "recvFps", "recvFreezeS", "recvMaxFreezeS", "cpuLimitedPct", "recvKbps",
   "qualityLimits", "error",
 ];
 
@@ -120,6 +120,7 @@ const FILES = {
   "/encoder-worker.js": ["encoder-worker.js", "text/javascript; charset=utf-8"],
   "/queue.js": ["queue.js", "text/javascript; charset=utf-8"],
   "/screen.js": ["screen.js", "text/javascript; charset=utf-8"],
+  "/stamp-worker.js": ["stamp-worker.js", "text/javascript; charset=utf-8"],
 };
 
 /** room -> id -> SSE response */
@@ -190,6 +191,11 @@ const server = createServer(async (req, res) => {
       // Drop what an earlier app run left on this origin (service worker, caches).
       res.writeHead(200, type.startsWith("text/html") ? { "content-type": type, "clear-site-data": '"cache", "storage"' } : { "content-type": type });
       res.end(readFileSync(join(here, file)));
+      return;
+    }
+    if (method === "GET" && url.pathname === "/time") {
+      res.writeHead(200, { "content-type": "text/plain", "cache-control": "no-store" });
+      res.end(String(Date.now()));
       return;
     }
     if (method === "GET" && url.pathname === "/sig") {
