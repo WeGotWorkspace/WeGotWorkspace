@@ -24,8 +24,12 @@ export type MeetRelayStats = {
    * `totalSamplesDuration`), or null. The relay priority's speaking check (#2816).
    */
   micEnergy?: (pc: RTCPeerConnection) => Promise<{ energy: number; duration: number } | null>;
-  /** Bytes sent so far by the audio outbound RTP on `pc`, or null: a weak device's audio reserve. */
-  audioBytesSent?: (pc: RTCPeerConnection) => Promise<number | null>;
+  /**
+   * Bytes sent so far by the audio outbound RTP on `pc`, with the report's own
+   * timestamp (a shared report can be older than the tick), or null: a weak
+   * device's audio reserve.
+   */
+  audioSent?: (pc: RTCPeerConnection) => Promise<{ bytes: number; at: number } | null>;
 };
 
 type Stat = RTCStats & Record<string, unknown>;
@@ -92,17 +96,17 @@ export const browserRelayStats: MeetRelayStats = {
     });
     return found;
   },
-  audioBytesSent: async (pc) => {
-    let total = 0;
-    let found = false;
+  audioSent: async (pc) => {
+    let bytes = 0;
+    let at: number | null = null;
     (await sharedPeerStats(pc)).forEach((entry) => {
       const stat = entry as Stat;
       if (stat.type !== "outbound-rtp" || stat.kind !== "audio") return;
-      if (typeof stat.bytesSent !== "number") return;
-      total += stat.bytesSent;
-      found = true;
+      if (typeof stat.bytesSent !== "number" || typeof stat.timestamp !== "number") return;
+      bytes += stat.bytesSent;
+      at = stat.timestamp;
     });
-    return found ? total : null;
+    return at === null ? null : { bytes, at };
   },
 };
 
