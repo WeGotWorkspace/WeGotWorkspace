@@ -2,7 +2,7 @@
   "entry": {
     "gzip": 642227,
     "brotli": 529377,
-    "reason": "Project collaborators in the entry (#2841 chunk G): the Projects store and filter, the external-account and project-collaborator state every app reads, and the share and Project dialogs the shell shares. Measured in the CI build of #2875; moving the dialogs to a lazy chunk only shifted the bytes into the app routes. Meet reconnect after a stall (#2947): link tags, replaced-connection answers and the poll-loop and governor changes in the shared rtc session code (+7.8 KiB gzip), measured in the CI build of #2947."
+    "reason": "Project collaborators in the entry (#2841 chunk G): the Projects store and filter, the external-account and project-collaborator state every app reads, and the share and Project dialogs the shell shares. Measured in the CI build of #2875; moving the dialogs to a lazy chunk only shifted the bytes into the app routes. Then +7.8 KiB gzip by 2026-12-18: main had grown 6.2 KiB within the margin, and the reconnect after a stall (#2937, PR #2947) adds 1.6 KiB: link tags, the rebuild watchdog and the poll recovery in the RTC mesh that presence starts at load (the governor change is in the service worker, not the entry). Measured in the CI build of #2947."
   },
   "route:admin": {
     "gzip": 33437,
