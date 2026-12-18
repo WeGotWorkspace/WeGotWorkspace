@@ -312,12 +312,15 @@ async function reopenPage(serial) {
   await sleep(2000);
   const url = `http://localhost:${port}/?role=queue&device=${device}&room=${room}&max=15&${COMMON}`;
   execFileSync("adb", ["-s", serial, "shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", `'${url}'`, "com.android.chrome"]);
-  for (const wait of [6000, 8000]) {
-    await sleep(wait);
+  // Tap Start three times, 6 s apart: the first tap after a load often only
+  // wakes the page; a tap on a started page lands on the camera preview.
+  for (let i = 0; i < 3; i += 1) {
+    await sleep(6000);
     execFileSync("adb", ["-s", serial, "shell", "input", "tap", "92", "358"]);
   }
   await sleep(4000);
 }
+
 
 /** Viewer side of one cell from the bot logs (label prefix `mx<seq>-`). */
 function viewers(prefix, from, to, killAt, orphans) {
@@ -431,6 +434,8 @@ let children = [];
 // phone is still hot.
 const cool = args.includes("--cool");
 let opened = false;
+// Ids carry a run tag so a rerun never picks up an older run's result row.
+const runTag = Date.now().toString(36).slice(-4);
 async function waitCool(label) {
   if (!cool || !thermalFile) return null;
   const start = Date.now();
@@ -466,7 +471,7 @@ for (const [seq, c] of plan.entries()) {
   const relayProcs = relays.map((r) => ({ id: r, child: startBots(`${prefix}${r}`, [r], tree[r].length ? `relayTo=${tree[r].join(",")}` : "") }));
   children.push(...relayProcs.map((r) => r.child));
   await sleep(3000);
-  const id = `mx-${seq + 1}-${cell}`;
+  const id = `mx${runTag}-${seq + 1}-${cell}`;
   queue.push({ id, ...item });
   writeFileSync(queueFile, JSON.stringify(queue, null, 2) + "\n");
   const cpu = new Map(relayProcs.map((r) => [r.id, []]));
