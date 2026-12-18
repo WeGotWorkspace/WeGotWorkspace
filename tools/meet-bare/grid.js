@@ -5,8 +5,8 @@
 // - up to `maxTiles` participant tiles, then one overflow tile with an avatar
 //   stack "+N" for everyone else (no video);
 // - self as a small picture-in-picture; the active speaker outlined;
-// - a camera-off participant shows an avatar; landscape video is letterboxed
-//   in portrait tiles.
+// - a camera-off participant shows an avatar; tiles are filled (cover, the
+//   video cropped) with one tile aspect for everyone (opts.aspect "1/1" or "4/5").
 // What each tile gets follows what the user sees (IntersectionObserver):
 // fully in view → visible (360p/15), partly → partial (180p/10), out of view
 // → hidden (the bot stops sending), the speaker in view → 540p/15.
@@ -22,8 +22,8 @@ const CLASSES = {
 const CSS = `
 #grid-wrap { position: relative; width: 100%; max-width: 480px; }
 #grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; height: 72vh; overflow-y: auto; background: #111; padding: 6px; box-sizing: border-box; }
-#grid .tile { position: relative; aspect-ratio: 3 / 4; background: #222; border-radius: 10px; overflow: hidden; }
-#grid .tile video { width: 100%; height: 100%; object-fit: contain; background: #000; }
+#grid .tile { position: relative; aspect-ratio: var(--tile-aspect, 4 / 5); background: #222; border-radius: 10px; overflow: hidden; }
+#grid .tile video { width: 100%; height: 100%; object-fit: cover; background: #000; }
 #grid .tile.speaker { outline: 3px solid #22c55e; outline-offset: -3px; }
 #grid .tile .name { position: absolute; left: 6px; bottom: 6px; color: #fff; font: 12px sans-serif; background: #0008; padding: 1px 5px; border-radius: 4px; }
 #grid .avatar, #grid .stack span { display: grid; place-items: center; border-radius: 50%; background: #475569; color: #fff; font: 600 20px sans-serif; }
@@ -55,6 +55,7 @@ export function startGrid({ peers, self, setClass, opts = {}, rec }) {
   wrap.id = "grid-wrap";
   const grid = document.createElement("div");
   grid.id = "grid";
+  grid.style.setProperty("--tile-aspect", (opts.aspect ?? "4/5").replace("/", " / "));
   wrap.append(grid);
   const pip = document.createElement("video");
   pip.id = "pip";
