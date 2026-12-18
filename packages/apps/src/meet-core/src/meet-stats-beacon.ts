@@ -117,11 +117,6 @@ export type MeetStatsSummary = {
   plan: unknown;
   /** What this browser can do for video (once per call; null until the probe ends). */
   caps: MeetStatsCaps | null;
-  /**
-   * The local camera track: [readyState, muted, enabled], or null without one.
-   * A live, unmuted, enabled camera that sends black is #2959.
-   */
-  camera: [string, boolean, boolean] | null;
   /** [t, tile name, kind, a, b]: `first` (w, h), `size` (w, h), `css` (cw, ch). */
   ev: Array<[number, string, "first" | "size" | "css", number, number]>;
   /**
@@ -133,6 +128,14 @@ export type MeetStatsSummary = {
   >;
   /** Link state changes since the last summary: [t, name, connection, ice]. */
   lev: Array<[number, string, string, string]>;
+  /**
+   * The local tracks (camera, share, microphone) at summary time:
+   * [kind, readyState, muted, enabled, width, height, frame rate]. A camera that
+   * iOS interrupts can stay `live` and unmuted while it delivers no frames (#2959).
+   */
+  cam: Array<[string, string, boolean, boolean, number, number, number]>;
+  /** Local track state changes since the last summary: [t, kind, readyState, muted, enabled]. */
+  cev: Array<[number, string, string, boolean, boolean]>;
 };
 
 export type MeetStatsSource = {
@@ -144,16 +147,11 @@ export type MeetStatsSource = {
   frames: () => unknown;
   /** The relay tree's last plan inputs, or null. */
   plan?: () => { viewers?: Array<[string, ...unknown[]]> } | null;
-  /** The local camera track (also an ended one), or null while there is none. */
-  camera?: () => MediaStreamTrack | null;
+  /** The local media tracks, the share included. */
+  localTracks?: () => MediaStreamTrack[];
+  /** The share's track id, to tell it from the camera. */
+  screenTrackId?: () => string | null;
 };
-
-/** The local camera track's state (#2959): [readyState, muted, enabled], or null. */
-export function meetCameraTrackState(
-  track: Pick<MediaStreamTrack, "readyState" | "muted" | "enabled"> | null | undefined,
-): MeetStatsSummary["camera"] {
-  return track ? [track.readyState, track.muted, track.enabled] : null;
-}
 
 type FrameWatch = {
   video: HTMLVideoElement;
@@ -201,6 +199,26 @@ const num = (value: unknown): number => (typeof value === "number" ? value : 0);
 const str = (value: unknown): string => (typeof value === "string" ? value : "");
 const bool = (value: unknown): boolean | null => (typeof value === "boolean" ? value : null);
 const round1 = (value: number) => Math.round(value * 10) / 10;
+
+/** One row of `cam`: a local track's kind (the share as `screen`), state and capture settings. */
+export function trackRow(
+  track: Pick<MediaStreamTrack, "id" | "kind" | "readyState" | "muted" | "enabled"> & {
+    getSettings?: () => MediaTrackSettings;
+  },
+  screenId: string | null = null,
+): MeetStatsSummary["cam"][number] {
+  const settings = track.getSettings?.() ?? {};
+  const kind = track.kind === "video" ? (track.id === screenId ? "screen" : "camera") : track.kind;
+  return [
+    kind,
+    track.readyState,
+    track.muted,
+    track.enabled,
+    num(settings.width),
+    num(settings.height),
+    Math.round(num(settings.frameRate) * 10) / 10,
+  ];
+}
 
 /**
  * One row of `links`: the connection's states, the selected candidate pair
@@ -491,9 +509,23 @@ export function startMeetStatsBeacon(
       if (linkEvents.length > EVENTS_MAX) linkEvents.shift();
     }
   };
+  const trackStates = new Map<string, string>();
+  const trackEvents: MeetStatsSummary["cev"] = [];
+  const scanTracks = () => {
+    const screenId = source.screenTrackId?.() ?? null;
+    for (const track of source.localTracks?.() ?? []) {
+      const [kind, readyState, muted, enabled] = trackRow(track, screenId);
+      const state = `${readyState}/${muted}/${enabled}`;
+      if (trackStates.get(track.id) === state) continue;
+      trackStates.set(track.id, state);
+      trackEvents.push([sinceStart(performance.now()), kind, readyState, muted, enabled]);
+      if (trackEvents.length > EVENTS_MAX) trackEvents.shift();
+    }
+  };
   const scanTimer = setInterval(() => {
     scan();
     scanLinks();
+    scanTracks();
   }, 250);
   scan();
 
@@ -656,10 +688,13 @@ export function startMeetStatsBeacon(
         frames: trimFramesState(source.frames()),
         plan: namedPlan(source.plan?.() ?? null, source.names()),
         caps,
-        camera: meetCameraTrackState(source.camera?.()),
         ev: events.splice(0),
         links: rtp.links,
         lev: linkEvents.splice(0),
+        cam: (source.localTracks?.() ?? []).map((track) =>
+          trackRow(track, source.screenTrackId?.() ?? null),
+        ),
+        cev: trackEvents.splice(0),
       };
       rafFrames = 0;
       if (longTaskMs !== null) longTaskMs = 0;

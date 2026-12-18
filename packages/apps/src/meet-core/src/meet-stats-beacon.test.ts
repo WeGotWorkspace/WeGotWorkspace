@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   linkRow,
-  meetCameraTrackState,
   namedPlan,
   receiverReport,
   type StatEntry,
   tileGaps,
+  trackRow,
   trimFramesState,
 } from "@/meet-core/src/meet-stats-beacon";
 import {
@@ -130,23 +130,6 @@ describe("trimFramesState", () => {
   });
 });
 
-describe("meetCameraTrackState (#2959)", () => {
-  it("tells readyState, muted and enabled of the local camera, or null without one", () => {
-    expect(meetCameraTrackState({ readyState: "live", muted: false, enabled: true })).toEqual([
-      "live",
-      false,
-      true,
-    ]);
-    expect(meetCameraTrackState({ readyState: "ended", muted: true, enabled: false })).toEqual([
-      "ended",
-      true,
-      false,
-    ]);
-    expect(meetCameraTrackState(null)).toBeNull();
-    expect(meetCameraTrackState(undefined)).toBeNull();
-  });
-});
-
 describe("namedPlan", () => {
   it("names each viewer and keeps the rest", () => {
     const plan = {
@@ -238,5 +221,33 @@ describe("receiverReport", () => {
       lost: null,
       rtt: null,
     });
+  });
+});
+
+describe("trackRow", () => {
+  const camera = {
+    id: "cam",
+    kind: "video",
+    readyState: "live",
+    muted: false,
+    enabled: true,
+    getSettings: () => ({ width: 1280, height: 720, frameRate: 29.97 }),
+  } as const;
+
+  it("reports the camera's state and capture settings", () => {
+    expect(trackRow(camera)).toEqual(["camera", "live", false, true, 1280, 720, 30]);
+  });
+
+  it("names the share by its track id, and reads an ended or muted track", () => {
+    expect(trackRow({ ...camera, id: "share" }, "share")[0]).toBe("screen");
+    expect(
+      trackRow({
+        id: "mic",
+        kind: "audio",
+        readyState: "ended",
+        muted: true,
+        enabled: false,
+      }),
+    ).toEqual(["audio", "ended", true, false, 0, 0, 0]);
   });
 });
