@@ -6,13 +6,13 @@ Every write of synced user data to the device (Dexie mirrors, the outbox, y-inde
 
 ## Model
 
-| Concept        | Where                                                              | Rule                                                                                                            |
-| -------------- | ------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
-| Policy         | `packages/apps/src/lib/offline/core/storage-policy.ts`             | `storagePolicy(app)` is the only read path. No app reads the storage key itself.                                |
-| Storage        | `localStorage` key `wgw.device.storagePolicy`                      | Per browser profile, outside the `wgw.offline.` prefix, so every sign-out keeps it.                             |
-| Device profile | `own`, `shared`, or unanswered (`null`)                            | `shared` defaults every app to `off`. Unanswered behaves as `own` until the first-sign-in question is answered. |
-| Budget         | per app; Drive and Docs also `autoBodySync` and `maxFileSizeBytes` | Migrated from the old `wgw.offline.deviceContentSettings`, which stays for one release and is kept in step.     |
-| Governing app  | `appForOfflineDomain(domain)`                                      | Every registered offline domain names one app. The contract test fails on a domain with none.                   |
+| Concept        | Where                                                              | Rule                                                                                                                                                                         |
+| -------------- | ------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Policy         | `packages/apps/src/lib/offline/core/storage-policy.ts`             | `storagePolicy(app)` is the only read path. No app reads the storage key itself.                                                                                             |
+| Storage        | `localStorage` key `wgw.device.storagePolicy`                      | Per browser profile, outside the `wgw.offline.` prefix. A sign-out the user starts removes it with the account data; a session that ends by itself keeps it.                 |
+| Device profile | `own`, `shared`, or unanswered (`null`)                            | `shared` defaults every app to `off`. Every fresh sign-in on a device without a profile asks "Whose device is this?"; until it is answered nothing is kept (as on `shared`). |
+| Budget         | per app; Drive and Docs also `autoBodySync` and `maxFileSizeBytes` | Migrated from the old `wgw.offline.deviceContentSettings`, which stays for one release and is kept in step.                                                                  |
+| Governing app  | `appForOfflineDomain(domain)`                                      | Every registered offline domain names one app. The contract test fails on a domain with none.                                                                                |
 
 ## Backends
 
@@ -28,7 +28,9 @@ Every write of synced user data to the device (Dexie mirrors, the outbox, y-inde
 ## Sign-out
 
 - Own profile: today's prompt with the unsent-change and queued-upload counts.
-- Shared profile: the plan uses the same device-wide counts as the wipe (including collab rooms and the memory of other open tabs, asked over one cross-tab topic). It wipes without a prompt when nothing is unsent, no upload is queued and the server is reachable; otherwise one dialog shows the counts (`useSharedSignOutPlan`). Offline still asks, because the server cannot end the session from there. The wipe clears the in-memory data of every tab.
+- Shared profile: the sign-out always asks. The dialog shows the same device-wide counts as the wipe (including collab rooms and the memory of other open tabs, asked over one cross-tab topic; `useSharedSignOutPlan`). Cancel changes nothing. The wipe clears the in-memory data of every tab and every localStorage key outside a small allowlist.
+- A sign-out the user starts also removes the device choice (`wgw.device.*`), so the next sign-in, by anyone, is asked again.
+- A session that ends by itself (expired, rejected): an own device keeps its data; a shared device wipes everything without asking.
 
 ## Contract
 
