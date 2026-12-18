@@ -119,6 +119,8 @@ test.describe("Shared device profile (live app)", () => {
   async function signedInSharedContext(browser: Browser): Promise<BrowserContext> {
     const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
     await context.addInitScript((policy) => {
+      // Not again after a sign-out: the user's sign-out removes the device choice for good.
+      if (localStorage.getItem("wgw.api.logged_out")) return;
       localStorage.setItem("wgw.device.storagePolicy", JSON.stringify(policy));
     }, POLICY);
     const page = await context.newPage();
@@ -387,7 +389,8 @@ test.describe("Shared device profile (live app)", () => {
       expect(left.rows["wgw-push-scope"] ?? 0).toBeLessThanOrEqual(1);
       // Only allowlisted keys: a key added later without a decision fails here.
       expect(await strayKeys(page, left.localStorageKeys)).toEqual([]);
-      expect(left.localStorageKeys).toContain("wgw.device.storagePolicy");
+      // The sign-out the user starts removes the device choice: the next sign-in asks again.
+      expect(left.localStorageKeys.filter((key) => key.startsWith("wgw.device."))).toEqual([]);
     } finally {
       await context.close();
     }
@@ -455,10 +458,15 @@ test.describe("Shared device profile (live app)", () => {
     }
   });
 
-  test("signing out of an own device keeps the view choices", async ({ browser }) => {
+  test("signing out of an own device removes the view choices and the device choice", async ({
+    browser,
+  }) => {
     const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
     await context.addInitScript(() => {
-      if (!localStorage.getItem("wgw.device.storagePolicy")) {
+      if (
+        !localStorage.getItem("wgw.device.storagePolicy") &&
+        !localStorage.getItem("wgw.api.logged_out")
+      ) {
         localStorage.setItem(
           "wgw.device.storagePolicy",
           JSON.stringify({ version: 1, profile: "own", modes: {}, budgets: {} }),
@@ -476,7 +484,8 @@ test.describe("Shared device profile (live app)", () => {
       await page.goto("/logout");
       await expect(page).toHaveURL(/\/login/, { timeout: 30_000 });
       const left = await leftOnDevice(page);
-      expect(left.localStorageKeys).toContain("wgw.ui.tasks.viewPrefs");
+      expect(left.localStorageKeys).not.toContain("wgw.ui.tasks.viewPrefs");
+      expect(left.localStorageKeys.filter((key) => key.startsWith("wgw.device."))).toEqual([]);
     } finally {
       await context.close();
     }

@@ -3,7 +3,11 @@ import { IndexeddbPersistence } from "y-indexeddb";
 import * as Y from "yjs";
 import { keepsNoOfflineCopy } from "@/lib/api/wgw/external-account";
 import { announceMemoryTab } from "@/lib/offline/core/memory-tab-presence";
-import { storagePolicy, type StorageApp } from "@/lib/offline/core/storage-policy";
+import {
+  readStoragePolicyState,
+  storagePolicy,
+  type StorageApp,
+} from "@/lib/offline/core/storage-policy";
 import { setUnsavedInMemory } from "@/lib/offline/core/unsaved-in-memory";
 import { PENDING_SERVER_SAVE_KEY } from "./pending-server-save-key";
 
@@ -42,7 +46,13 @@ export function collabRoomsInMemory(app: StorageApp): boolean {
  * raise never copies them to disk, and discarding them is not part of a raise.
  */
 export function collabRoomsPinnedToMemory(app: StorageApp): boolean {
-  return keepsNoOfflineCopy() || storagePolicy(app).profile === "shared";
+  const policy = storagePolicy(app);
+  // Until "Whose device is this?" is answered nothing goes to disk either.
+  return (
+    keepsNoOfflineCopy() ||
+    policy.profile === "shared" ||
+    readStoragePolicyState().pendingAnswer === true
+  );
 }
 
 function reportUnsaved(app: StorageApp): void {

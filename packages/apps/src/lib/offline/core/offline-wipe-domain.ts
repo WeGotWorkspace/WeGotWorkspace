@@ -118,7 +118,7 @@ type DomainTargets = {
  * another domain already upgraded is newer than the wiped domain's schema alone, and
  * `indexedDB.open` at the lower version fails with `VersionError`.
  */
-export async function registerAllDomainSchemas(): Promise<void> {
+async function registerAllDomainSchemas(): Promise<void> {
   for (const load of Object.values(DOMAIN_SCHEMA_IMPORTS)) await load();
 }
 

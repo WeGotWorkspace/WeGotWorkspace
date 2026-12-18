@@ -60,10 +60,17 @@ describe("writes after sign-out on a shared device", () => {
     expect(localStorage.getItem("wgw.offline.notes.username")).toBeNull();
   });
 
-  it("stay allowed on an own device after sign-out", () => {
+  it("stay allowed on an own device that is still signed in", () => {
+    localStorage.setItem("wgw.device.storagePolicy", JSON.stringify({ ...SHARED, profile: "own" }));
     localStorage.setItem("wgw.api.logged_out", "1");
     writeDocsScroll("/Docs/a.docx", 120);
     expect(localStorage.getItem(DOCS_SCROLL_STORAGE_KEY)).not.toBeNull();
+  });
+
+  it("are refused after sign-out when the device has no profile", () => {
+    localStorage.setItem("wgw.api.logged_out", "1");
+    writeDocsScroll("/Docs/a.docx", 120);
+    expect(localStorage.getItem(DOCS_SCROLL_STORAGE_KEY)).toBeNull();
   });
 
   it("does not keep the session debug ring", () => {
