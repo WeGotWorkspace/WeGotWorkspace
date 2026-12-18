@@ -21,7 +21,8 @@ import type {
 } from "@/lib/jmap-client/availability/types";
 
 vi.mock("@/lib/offline/calendars/availability-cache", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/offline/calendars/availability-cache")>();
+  const actual =
+    await importOriginal<typeof import("@/lib/offline/calendars/availability-cache")>();
   return { ...actual, writeCachedTeamMembers: vi.fn(actual.writeCachedTeamMembers) };
 });
 
