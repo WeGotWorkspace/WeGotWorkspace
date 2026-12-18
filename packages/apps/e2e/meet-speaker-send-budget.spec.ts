@@ -53,6 +53,10 @@ import { framesState, freezeReport, pageNow, startFreezeWatch } from "./helpers/
  * each frame the phone's camera encoder measures (`wgw.dev.meetFramesCostMsPerMpx`),
  * so the Mac's fast encoder costs what a weak phone's does.
  *
+ * `WGW_MEET_SEND_BUDGET_LINK_CAP_BPS` caps each link's own estimate
+ * (`wgw.dev.meetLinkEstimateCapBps`), as a phone's links estimate about one
+ * link's worth of its uplink; use it with no fixed budget.
+ *
  * `WGW_MEET_SEND_BUDGET_BPS=0` fixes no budget (#2961): the phone plans on
  * its links' own estimates, as on a real phone. Then no viewer may be off, and
  * the plan plus audio must fit the budget the phone itself measured.
@@ -69,6 +73,7 @@ const OUT =
   path.join("test-results", "meet-speaker-send-budget.json");
 const TREE_ENDS = Number(process.env.WGW_MEET_SEND_BUDGET_TREE_ENDS ?? 0);
 const COST_MS_PER_MPX = Number(process.env.WGW_MEET_SEND_BUDGET_COST_MS_PER_MPX ?? 0);
+const LINK_CAP_BPS = Number(process.env.WGW_MEET_SEND_BUDGET_LINK_CAP_BPS ?? 0);
 /** How long the hidden viewers stay hidden, and then shown, per tree end. */
 const TREE_GONE_MS = 6000;
 const TREE_BACK_MS = 15_000;
@@ -105,10 +110,12 @@ async function phoneInit(
   context: CallTab["context"],
   budgetBps: number,
   costMsPerMpx: number,
+  linkCapBps: number,
 ): Promise<void> {
   await context.addInitScript(
-    ([budget, cost]) => {
+    ([budget, cost, linkCap]) => {
       if (budget > 0) localStorage.setItem("wgw.dev.meetRelayBudgetBps", String(budget));
+      if (linkCap > 0) localStorage.setItem("wgw.dev.meetLinkEstimateCapBps", String(linkCap));
       if (cost > 0) localStorage.setItem("wgw.dev.meetFramesCostMsPerMpx", String(cost));
       const agent =
         "Mozilla/5.0 (Linux; Android 14; SM-A236B) AppleWebKit/537.36 (KHTML, like Gecko) " +
@@ -125,7 +132,7 @@ async function phoneInit(
         });
       };
     },
-    [budgetBps, costMsPerMpx] as const,
+    [budgetBps, costMsPerMpx, linkCapBps] as const,
   );
 }
 
@@ -198,7 +205,7 @@ test("a pinned phone on a weak uplink gets a relay and stays within its budget (
           beforeOpen: async (context) => {
             await relayTreeInit(true)(context);
             await allTilesInit(context);
-            if (index === 1) await phoneInit(context, BUDGET_BPS, COST_MS_PER_MPX);
+            if (index === 1) await phoneInit(context, BUDGET_BPS, COST_MS_PER_MPX, LINK_CAP_BPS);
             else if (TREE_ENDS > 0) await allowHiding(context);
           },
         }),
@@ -355,6 +362,7 @@ test("a pinned phone on a weak uplink gets a relay and stays within its budget (
     const phoneState = await treeState(phone.page);
     const result = {
       budgetBps: BUDGET_BPS,
+      linkCapBps: LINK_CAP_BPS,
       planBudgetBps: plans.map((plan) => plan?.budgetBps ?? null),
       rejoined,
       treeEnds,
