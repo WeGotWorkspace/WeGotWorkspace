@@ -4,7 +4,7 @@ import { resetNetClass } from "@/lib/rtc/net-probe";
 import { netClassForJoin } from "@/lib/rtc/net-probe-session";
 import { IceOutbound, peerAcceptsIceBatch } from "@/lib/rtc/session/ice-batch";
 import { IceRecovery, RECOVERY_TIMEOUT_MS } from "@/lib/rtc/session/ice-recovery";
-import { linkTagBirth, localOfferPayload } from "@/lib/rtc/session/link-tag";
+import { localOfferPayload } from "@/lib/rtc/session/link-tag";
 import type { MeshPeerEntry } from "@/lib/rtc/session/mesh-peer-registry";
 import { MeshRelay } from "@/lib/rtc/session/mesh-relay";
 import type { RtcPeerMeshOptions } from "@/lib/rtc/session/peer-mesh-options";
@@ -190,10 +190,15 @@ export function buildMeshConnectivity(host: MeshConnectivityHost): MeshConnectiv
     relayWaitMs: host.relayWaitMs,
     isConnected: (remoteId) => host.peerEntry(remoteId)?.pc.connectionState === "connected",
     rebuild: host.rebuildPeer,
-    connectionAgeMs: (remoteId) => {
-      const tag = host.peerEntry(remoteId)?.localTag;
-      const born = tag === undefined ? null : linkTagBirth(tag);
-      return born === null ? undefined : Math.max(0, Date.now() - born);
+    link: (remoteId) => {
+      const entry = host.peerEntry(remoteId);
+      if (!entry) return undefined;
+      const failed =
+        entry.pc.connectionState === "failed" || entry.pc.iceConnectionState === "failed";
+      return {
+        offerSending: entry.offerSending === true,
+        broken: failed || entry.offerFailed === true,
+      };
     },
     schedule: host.schedule,
     cancel: host.cancel,

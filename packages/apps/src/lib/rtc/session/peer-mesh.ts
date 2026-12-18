@@ -284,7 +284,8 @@ export class RtcPeerMesh {
 
   private async sendSignal(to: string, type: string, payload: unknown): Promise<void> {
     if (!this.myId) return;
-    const response = this.linkSignal?.trySend(to, type, payload)
+    const viaLink = this.linkSignal?.trySend(to, type, payload) === true;
+    const response = viaLink
       ? null
       : await this.options.signaling.send({
           room: this.options.room,
@@ -294,6 +295,7 @@ export class RtcPeerMesh {
           payload,
           sessionKey: this.sessionKey ?? undefined,
         });
+    if (!viaLink) this.pollLoop.onSendOk();
     if (type === "offer" || type === "answer") this.recovery?.onSignaled(to);
     const piggy = piggybackPoll(response);
     if (!piggy || piggy.messages.length === 0) return;

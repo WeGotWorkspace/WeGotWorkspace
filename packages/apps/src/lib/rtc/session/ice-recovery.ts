@@ -30,8 +30,13 @@ export const RELAY_RESET_STABLE_MS = 60_000;
 export const REBUILD_AFTER_MS = 12_000;
 export const REBUILD_MAX_MS = 60_000;
 
-/** When signaling comes back, a connection younger than this is not rebuilt at once. */
-export const SIGNALING_BACK_MIN_AGE_MS = 5_000;
+/** What the rebuild decisions read about a pair's current connection. */
+export type RebuildLinkState = {
+  /** Its offer is still on its way to the server: rebuilding would only queue another. */
+  offerSending: boolean;
+  /** `failed`, or its offer could not be sent: nothing but a rebuild brings it back. */
+  broken: boolean;
+};
 
 export type IceRecoveryPorts = {
   isInitiator: (remoteId: string) => boolean;
@@ -57,8 +62,8 @@ export type IceRecoveryPorts = {
    * the offering side is asked. Without it, a stuck link is never rebuilt here.
    */
   rebuild?: (remoteId: string) => void;
-  /** How long ago the pair's current connection was made; undefined when unknown. */
-  connectionAgeMs?: (remoteId: string) => number | undefined;
+  /** The pair's current connection; undefined when there is none. */
+  link?: (remoteId: string) => RebuildLinkState | undefined;
   schedule?: typeof setTimeout;
   cancel?: typeof clearTimeout;
 };
@@ -125,15 +130,14 @@ export class IceRecovery {
   }
 
   /**
-   * Signaling works again after polls failed (#2937): links that are still down
-   * are rebuilt now instead of at their next, backed-off deadline.
+   * Signaling works again after polls failed (#2937): broken links (failed, or
+   * their offer never got out) are rebuilt now instead of at their next,
+   * backed-off deadline. A `disconnected` one is left to ICE: it often recovers.
    */
   onSignalingBack(remoteIds: readonly string[]): void {
     for (const remoteId of remoteIds) {
       if (this.ports.isConnected?.(remoteId) === true) continue;
-      // A connection made just now (a rejoin, a dial on this poll) gets its chance.
-      const age = this.ports.connectionAgeMs?.(remoteId);
-      if (age !== undefined && age < SIGNALING_BACK_MIN_AGE_MS) continue;
+      if (this.ports.link?.(remoteId)?.broken !== true) continue;
       this.rebuilds.delete(remoteId);
       this.rebuildNow(remoteId);
     }
@@ -201,6 +205,11 @@ export class IceRecovery {
       this.schedule(() => {
         this.rebuildTimers.delete(remoteId);
         if (this.ports.isConnected?.(remoteId) === true) return;
+        // Offline, the last offer hangs: wait for it instead of stacking new ones.
+        if (this.ports.link?.(remoteId)?.offerSending === true) {
+          this.armRebuild(remoteId);
+          return;
+        }
         this.rebuildNow(remoteId);
       }, delay),
     );

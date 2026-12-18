@@ -132,11 +132,15 @@ export class MeshPeerDialer {
     const offer = await pc.createOffer();
     await pc.setLocalDescription(this.context.formatOutbound(offer));
     entry.offeredAtMs = this.now();
+    entry.offerSending = true;
     try {
       await this.context.sendSignal(remoteId, "offer", localOfferPayload(entry));
     } catch (error) {
+      entry.offerFailed = true;
       this.context.onRemoteSignalError(remoteId, error);
       throw error;
+    } finally {
+      entry.offerSending = false;
     }
     entry.signalSent = true;
     this.context.log("offer-sent", { remoteId, ...rtcSdpMeta(pc.localDescription) });

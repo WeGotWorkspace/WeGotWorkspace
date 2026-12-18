@@ -22,6 +22,9 @@ export type MeshPeerEntry = {
   offerSeq?: number;
   remoteTag?: string;
   remoteSeq?: number;
+  /** The dial's offer is on its way to the server, or could not be sent (#2937). */
+  offerSending?: boolean;
+  offerFailed?: boolean;
   remoteStream?: MediaStream;
   dataChannel?: RTCDataChannel | null;
   /** Roster capabilities. `yjs-http` selects the HTTP fallback. */

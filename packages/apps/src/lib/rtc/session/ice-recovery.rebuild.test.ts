@@ -4,12 +4,13 @@ import {
   IceRecovery,
   REBUILD_AFTER_MS,
   REBUILD_MAX_MS,
-  SIGNALING_BACK_MIN_AGE_MS,
+  type RebuildLinkState,
 } from "@/lib/rtc/session/ice-recovery";
 
 /** The rebuild watchdog (#2937): a link still down after its deadline gets a new connection. */
-function watchdog(options: { initiator?: boolean; ageMs?: number } = {}) {
+function watchdog(options: { initiator?: boolean } = {}) {
   const connected = new Set<string>();
+  const links = new Map<string, RebuildLinkState>();
   const rebuild = vi.fn();
   const restartIce = vi.fn();
   const recovery = new IceRecovery({
@@ -23,9 +24,9 @@ function watchdog(options: { initiator?: boolean; ageMs?: number } = {}) {
     resetRelayFallback: vi.fn(),
     isConnected: (id) => connected.has(id),
     rebuild,
-    connectionAgeMs: () => options.ageMs,
+    link: (id) => links.get(id),
   });
-  return { recovery, rebuild, restartIce, connected };
+  return { recovery, rebuild, restartIce, connected, links };
 }
 
 describe("IceRecovery rebuild", () => {
@@ -107,23 +108,35 @@ describe("IceRecovery rebuild", () => {
     expect(rebuild).toHaveBeenCalledTimes(1);
   });
 
-  it("rebuilds stuck pairs at once when signaling is back, but not young ones", () => {
-    const old = watchdog({ ageMs: SIGNALING_BACK_MIN_AGE_MS + 1 });
-    old.recovery.onSignaled("peer-a");
-    // Two backed-off rebuilds while the network was gone.
+  it("rebuilds broken pairs at once when signaling is back, and leaves the rest to ICE", () => {
+    const { recovery, rebuild, links, connected } = watchdog();
+    links.set("failed", { offerSending: false, broken: true });
+    links.set("disconnected", { offerSending: false, broken: false });
+    links.set("up", { offerSending: false, broken: true });
+    connected.add("up");
+    for (const id of links.keys()) recovery.onSignaled(id);
+    // Two backed-off rebuilds of the failed pair while the network was gone.
     vi.advanceTimersByTime(REBUILD_AFTER_MS * 3);
-    expect(old.rebuild).toHaveBeenCalledTimes(2);
-    old.connected.add("peer-b");
-    old.recovery.onSignalingBack(["peer-a", "peer-b"]);
-    expect(old.rebuild).toHaveBeenCalledTimes(3);
-    expect(old.rebuild).toHaveBeenLastCalledWith("peer-a");
+    expect(rebuild.mock.calls.filter(([id]) => id === "failed")).toHaveLength(2);
+    rebuild.mockClear();
+    recovery.onSignalingBack(["failed", "disconnected", "up"]);
+    expect(rebuild.mock.calls).toEqual([["failed"]]);
     // The backoff starts over: this rebuild counts as the first.
+    rebuild.mockClear();
     vi.advanceTimersByTime(REBUILD_AFTER_MS * 2);
-    expect(old.rebuild).toHaveBeenCalledTimes(4);
+    expect(rebuild.mock.calls.filter(([id]) => id === "failed")).toHaveLength(1);
+  });
 
-    const young = watchdog({ ageMs: 1_000 });
-    young.recovery.onSignalingBack(["peer-a"]);
-    expect(young.rebuild).not.toHaveBeenCalled();
+  it("does not stack rebuilds while the last offer is still being sent", () => {
+    const { recovery, rebuild, links } = watchdog();
+    links.set("peer-a", { offerSending: true, broken: false });
+    recovery.onSignaled("peer-a");
+    vi.advanceTimersByTime(REBUILD_AFTER_MS * 10);
+    expect(rebuild).not.toHaveBeenCalled();
+    // The offer got out (late, after the outage) and the pair is still down.
+    links.set("peer-a", { offerSending: false, broken: false });
+    vi.advanceTimersByTime(REBUILD_AFTER_MS);
+    expect(rebuild).toHaveBeenCalledTimes(1);
   });
 
   it("forgets a pair that left", () => {
