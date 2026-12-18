@@ -472,11 +472,13 @@ export function startMeetStatsBeacon(
         pc.connectionState,
         pc.iceConnectionState,
       ]);
-      if (linkEvents.length > 200) linkEvents.shift();
+      if (linkEvents.length > EVENTS_MAX) linkEvents.shift();
     }
   };
-  const linkTimer = setInterval(scanLinks, 250);
-  const scanTimer = setInterval(scan, 250);
+  const scanTimer = setInterval(() => {
+    scan();
+    scanLinks();
+  }, 250);
   scan();
 
   const rtpStats = async (now: number) => {
@@ -656,7 +658,6 @@ export function startMeetStatsBeacon(
     stopped = true;
     clearTimeout(capsTimer);
     clearInterval(scanTimer);
-    clearInterval(linkTimer);
     clearInterval(summaryTimer);
     cancelAnimationFrame(rafHandle);
     longTasks?.disconnect();
