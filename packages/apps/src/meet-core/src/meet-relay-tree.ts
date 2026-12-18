@@ -6,7 +6,7 @@ import {
   type MeetFramesCap,
   type MeetRelayFrame,
 } from "@/lib/rtc/session/meet-relay-frames";
-import { fitSendBudget, sendBudgetCost, type SendBudgetTier } from "@/lib/rtc/session/send-budget";
+import type { SendBudgetTier } from "@/lib/rtc/session/send-budget";
 import {
   RELAY_PRIORITY_TUNING,
   RelayPriorityHold,
@@ -19,7 +19,9 @@ import { MeetRelayForward } from "@/meet-core/src/meet-relay-forward";
 import type { MeetFramesCarrier } from "@/meet-core/src/meet-relay-frames-carrier";
 import { linkConnected, type MeetRelayTreeHost } from "@/meet-core/src/meet-relay-host";
 import {
+  DIRECT_FLOOR_BPS,
   EMPTY_RELAY_PLAN,
+  fitPlanBudget,
   MEET_RELAY_TUNING,
   planRelayTree,
   relayHealthBad,
@@ -29,7 +31,7 @@ import {
 } from "@/meet-core/src/meet-relay-plan";
 import { MeetRelaySlots } from "@/meet-core/src/meet-relay-slots";
 import type { MeetSendTree } from "@/meet-core/src/meet-send-encoding";
-import { HINT_RUNGS, hintEncodingForView, hintPeerCount } from "@/meet-core/src/meet-video-hints";
+import { hintEncodingForView, hintPeerCount } from "@/meet-core/src/meet-video-hints";
 import { effectiveSendProfile } from "@/meet-core/src/meet-video-sender";
 
 export type { MeetRelayTreeHost } from "@/meet-core/src/meet-relay-host";
@@ -68,9 +70,6 @@ export type MeetRelayPlanInputSummary = {
   /** What the plan's direct video plus its relay links cost, in bps. */
   plannedSendBps: number;
 };
-
-/** The direct send budget's floor (#2839): the bottom hint rung. */
-const DIRECT_FLOOR_BPS = (HINT_RUNGS[0] as { maxBitrate: number }).maxBitrate;
 
 /**
  * Relay tree runtime (#2562): one object per call, created only when the
@@ -734,16 +733,10 @@ export class MeetRelayTree {
   }
 
   /**
-   * The direct send budget (#2839): what is left of the budget after the
-   * relay links goes to direct video, the featured (pinned) tiles first. Every
-   * other direct link steps down to the small rung, or off when even that does
-   * not fit. Children that took relayed frames cost nothing; planned children
-   * still on direct video go last, as they move to the relay soon. Returns
-   * what the plan sends in total, in bps.
-   *
-   * Only a weak device (a phone) is held to it, so `budgetBps` is null for any
-   * other: the budget is the median of the links' own estimates, which on a
-   * desktop sits well below what its uplink carries.
+   * The direct send budget (#2839, `fitPlanBudget`). Only a weak device (a
+   * phone) is held to it, so `budgetBps` is null for any other: the budget is
+   * the median of the links' own estimates, which on a desktop sits well below
+   * what its uplink carries. Returns what the plan sends in total, in bps.
    */
   private fitBudget(
     viewers: readonly RelayViewer[],
@@ -751,28 +744,17 @@ export class MeetRelayTree {
     framesMode: boolean,
     budgetBps: number | null,
   ): number {
-    const children = new Set([...plan.relays.values()].flat());
-    // On RTP a relay's link carries the uplift, priced with the relays; in frames mode
-    // (and for a share) the relay keeps its direct video, and that link is capped too.
-    const links = viewers
-      .filter(
-        (viewer) =>
-          viewer.view.on &&
-          !this.acked.has(viewer.id) &&
-          (framesMode || !plan.relays.has(viewer.id)),
-      )
-      .map((viewer) => ({
-        id: viewer.id,
-        wantBps: viewer.directBps,
-        rank: viewer.view.on && viewer.view.feat ? 1 : children.has(viewer.id) ? -1 : 0,
-      }));
-    const relayBps =
-      plan.relays.size *
-      (plan.relayBps ??
-        (framesMode ? (this.frames?.sendBitrate() ?? 0) : MEET_RELAY_TUNING.upliftBps));
-    const left = budgetBps === null ? null : Math.max(0, budgetBps - relayBps);
-    this.budgetTiers = fitSendBudget(links, left, DIRECT_FLOOR_BPS, this.budgetTiers);
-    return relayBps + sendBudgetCost(links, this.budgetTiers, DIRECT_FLOOR_BPS);
+    const fit = fitPlanBudget({
+      viewers,
+      plan,
+      framesMode,
+      budgetBps,
+      paused: this.acked,
+      relayBps: plan.relayBps ?? (framesMode ? (this.frames?.sendBitrate() ?? 0) : undefined),
+      previous: this.budgetTiers,
+    });
+    this.budgetTiers = fit.tiers;
+    return fit.sendBps;
   }
 
   private refreshIfChanged(): void {

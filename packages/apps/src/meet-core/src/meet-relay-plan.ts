@@ -1,5 +1,7 @@
 import type { MeetDcView } from "@/lib/rtc/session/meet-data-channel";
 import { MEET_RELAY_MAX_KIDS, type MeetRelayLimitation } from "@/lib/rtc/session/meet-relay-frames";
+import { fitSendBudget, sendBudgetCost, type SendBudgetTier } from "@/lib/rtc/session/send-budget";
+import { HINT_RUNGS } from "@/meet-core/src/meet-video-hints";
 
 /**
  * Relay tree planner (#2562, spec `.agents/specs/2561-meet-relay-tree/`). Pure:
@@ -299,4 +301,48 @@ export function planRelayTree(input: RelayPlanInput): RelayPlan {
     }
   }
   return { relays: new Map(), direct: allDirect, drops };
+}
+
+/** The direct send budget's floor (#2839): the bottom hint rung. */
+export const DIRECT_FLOOR_BPS = (HINT_RUNGS[0] as { maxBitrate: number }).maxBitrate;
+
+/**
+ * The direct send budget for a plan (#2839): what is left of the budget after
+ * the relay links goes to direct video, the featured (pinned) tiles first.
+ * Every other direct link steps down to the small rung, or off when even that
+ * does not fit. Children that took relayed frames (`paused`) cost nothing;
+ * planned children still on direct video go last, as they move to the relay
+ * soon. On RTP a relay's link carries the uplift, priced with the relays; in
+ * frames mode the relay keeps its direct video, and that link is capped too.
+ * A null budget caps nothing.
+ */
+export function fitPlanBudget(input: {
+  viewers: readonly RelayViewer[];
+  plan: RelayPlan;
+  framesMode: boolean;
+  budgetBps: number | null;
+  paused: ReadonlyMap<string, unknown> | ReadonlySet<string>;
+  /** What one relay link costs; the RTP uplift when absent. */
+  relayBps?: number;
+  previous?: ReadonlyMap<string, SendBudgetTier>;
+}): { tiers: Map<string, SendBudgetTier>; sendBps: number } {
+  const { plan, framesMode } = input;
+  const children = new Set([...plan.relays.values()].flat());
+  const links = input.viewers
+    .filter(
+      (viewer) =>
+        viewer.view.on &&
+        !input.paused.has(viewer.id) &&
+        (framesMode || !plan.relays.has(viewer.id)),
+    )
+    .map((viewer) => ({
+      id: viewer.id,
+      wantBps: viewer.directBps,
+      // A planned child goes last even when it pins this sender: relayed frames come soon.
+      rank: children.has(viewer.id) ? -1 : viewer.view.on && viewer.view.feat ? 1 : 0,
+    }));
+  const relayBps = plan.relays.size * (input.relayBps ?? MEET_RELAY_TUNING.upliftBps);
+  const left = input.budgetBps === null ? null : Math.max(0, input.budgetBps - relayBps);
+  const tiers = fitSendBudget(links, left, DIRECT_FLOOR_BPS, input.previous);
+  return { tiers, sendBps: relayBps + sendBudgetCost(links, tiers, DIRECT_FLOOR_BPS) };
 }

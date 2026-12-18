@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  fitPlanBudget,
   MEET_RELAY_TUNING,
   planRelayTree,
   relayHealthBad,
@@ -391,6 +392,43 @@ describe("planRelayTree on a weak uplink (#2936)", () => {
     ];
     const plan = planRelayTree(withBudget(1_700_000, { viewers }));
     expect([...plan.relays.keys()]).toEqual(["mac"]);
+  });
+
+  it("fits the A23's direct links into what the relay leaves of 1.7 Mbps", () => {
+    const plan = planRelayTree(withBudget(1_700_000));
+    const viewers = [...bots, ...phones];
+    const before = fitPlanBudget({
+      viewers,
+      plan,
+      framesMode: true,
+      budgetBps: 1_700_000,
+      paused: new Set(),
+      relayBps: plan.relayBps,
+    });
+    expect(before.sendBps).toBeLessThanOrEqual(1_700_000);
+    // Planned children still on direct video go last.
+    expect(before.tiers.get("b1")).toBe("small");
+    expect(before.tiers.get("p1")).toBe("full");
+    // Once every child took relayed frames: the relay and the two phones are all that is left.
+    const after = fitPlanBudget({
+      viewers,
+      plan,
+      framesMode: true,
+      budgetBps: 1_700_000,
+      paused: new Set(plan.relays.get("b1")),
+      relayBps: plan.relayBps,
+    });
+    expect([...after.tiers.keys()].sort()).toEqual(["b1", "p1", "p2"]);
+    expect(after.sendBps).toBe(1_200_000 + 3 * 120_000);
+    // No budget: nothing is capped.
+    const free = fitPlanBudget({
+      viewers,
+      plan,
+      framesMode: true,
+      budgetBps: null,
+      paused: new Set(),
+    });
+    expect([...free.tiers.values()].every((tier) => tier === "full")).toBe(true);
   });
 
   it("stays all-direct without a floor, as before", () => {
