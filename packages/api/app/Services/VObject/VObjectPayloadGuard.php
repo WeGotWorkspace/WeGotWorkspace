@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\VObject;
 
 use App\Exceptions\ApiHttpException;
+use App\Services\Contacts\VCardValueParameterRepair;
 use Illuminate\Support\Facades\Log;
 use Sabre\VObject\Component;
 use Sabre\VObject\Component\VCalendar;
@@ -79,6 +80,7 @@ final class VObjectPayloadGuard
 
     public function readVCard(string $vcard, string $domain = 'contacts', string $logLevel = 'warning'): VCard
     {
+        $vcard = VCardValueParameterRepair::repair($vcard);
         $isGroup = self::isGroupVCard($vcard);
         $this->assertVCardSize($vcard, $domain, $logLevel, $isGroup);
         $this->assertVCardLineCounts($vcard, $isGroup, $domain, $logLevel);

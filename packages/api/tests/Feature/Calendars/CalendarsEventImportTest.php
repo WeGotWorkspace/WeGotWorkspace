@@ -6,11 +6,16 @@ namespace Tests\Feature\Calendars;
 
 use App\Models\CalendarInstance;
 use App\Models\CalendarObject;
+use App\Models\CalendarRsvpToken;
 use App\Services\Calendars\CalendarEventMapper;
 use App\Services\Calendars\CalendarEventRepository;
 use App\Services\Jmap\JmapCapabilities;
+use App\Services\MailDelivery\MailDeliveryConfig;
+use App\Services\MailDelivery\MailDeliveryTransportResolver;
+use App\Services\Settings\SettingKeys;
 use App\Services\VObject\VObjectPayloadGuard;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\CalendarsTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
@@ -211,6 +216,40 @@ final class CalendarsEventImportTest extends WgwDatabaseTestCase
         $this->importIcs($ics)->assertCreated()->assertJsonCount(1, 'list');
 
         $this->assertSame([], $this->schedulingObjectsFor('principals/bob'));
+        $this->assertSame([], $this->schedulingObjectsFor('principals/carol'));
+    }
+
+    /**
+     * An import copies events that already exist elsewhere (a Google or Fastmail
+     * export): their invitations went out there. Even with mail delivery on and an
+     * external guest, importing sends no iMIP and writes no scheduling inbox.
+     */
+    public function test_import_with_external_and_local_attendees_sends_no_invitation(): void
+    {
+        Mail::fake();
+        $this->setAppSettings([
+            SettingKeys::MAIL_DELIVERY_FROM => 'calendar@example.test',
+            SettingKeys::MAIL_DELIVERY_TRANSPORT => MailDeliveryConfig::TRANSPORT_PHP,
+        ]);
+        $this->app->instance(MailDeliveryTransportResolver::class, new MailDeliveryTransportResolver(
+            phpMailProbe: static fn (): bool => true,
+            sendmailProbe: static fn (): bool => true,
+        ));
+        $ics = implode("\r\n", [
+            'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Google Inc//Google Calendar 70.9054//EN',
+            'BEGIN:VEVENT', 'UID:import-no-imip@google.com', 'DTSTAMP:20261217T230000Z',
+            'DTSTART:20261230T100000Z', 'DTEND:20261230T110000Z', 'SUMMARY:Klantgesprek Acme',
+            'ORGANIZER;CN=Bob:mailto:bob@example.test',
+            'ATTENDEE;ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:carol@example.test',
+            'ATTENDEE;ROLE=OPT-PARTICIPANT;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:klant@elsewhere.test',
+            'X-GOOGLE-CONFERENCE:https://meet.google.com/abc-defg-hij',
+            'END:VEVENT', 'END:VCALENDAR', '',
+        ]);
+
+        $this->importIcs($ics)->assertCreated()->assertJsonCount(1, 'list')->assertJsonCount(0, 'errors');
+
+        Mail::assertNothingSent();
+        $this->assertSame(0, CalendarRsvpToken::query()->count());
         $this->assertSame([], $this->schedulingObjectsFor('principals/carol'));
     }
 
