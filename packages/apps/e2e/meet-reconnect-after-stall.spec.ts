@@ -21,7 +21,7 @@ import { cameraOff, deleteTeam } from "./helpers/meet-relay-tree";
 import { setRtcTestOverrides } from "./helpers/rtc-test-overrides";
 
 /**
- * Reconnect after a network stall (#2937), on one Mac. One person's network
+ * Reconnect after a network stall (#2937), on one machine. One person's network
  * is cut for about 70 s: its browser's network service process is paused
  * (SIGSTOP), so no UDP and no HTTP get through while the page itself keeps
  * running, as on a phone whose Wi-Fi stalls. The server drops it from the
