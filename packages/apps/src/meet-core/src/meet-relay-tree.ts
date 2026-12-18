@@ -6,6 +6,7 @@ import {
   type MeetFramesCap,
   type MeetRelayFrame,
 } from "@/lib/rtc/session/meet-relay-frames";
+import { fitSendBudget, sendBudgetCost, type SendBudgetTier } from "@/lib/rtc/session/send-budget";
 import {
   RELAY_PRIORITY_TUNING,
   RelayPriorityHold,
@@ -28,7 +29,7 @@ import {
 } from "@/meet-core/src/meet-relay-plan";
 import { MeetRelaySlots } from "@/meet-core/src/meet-relay-slots";
 import type { MeetSendTree } from "@/meet-core/src/meet-send-encoding";
-import { hintEncodingForView, hintPeerCount } from "@/meet-core/src/meet-video-hints";
+import { HINT_RUNGS, hintEncodingForView, hintPeerCount } from "@/meet-core/src/meet-video-hints";
 import { effectiveSendProfile } from "@/meet-core/src/meet-video-sender";
 
 export type { MeetRelayTreeHost } from "@/meet-core/src/meet-relay-host";
@@ -60,7 +61,16 @@ export type MeetRelayPlanInputSummary = {
   relayBps: number | null;
   viewers: Array<[string, boolean, boolean | null, boolean, boolean, number]>;
   relays: number;
+  /** The rung the plan priced a relay at (#2936), null without a tree. */
+  relayRungBps: number | null;
+  /** Direct links the send budget stepped down (#2839): id → small or off. */
+  capped: Record<string, "small" | "off">;
+  /** What the plan's direct video plus its relay links cost, in bps. */
+  plannedSendBps: number;
 };
+
+/** The direct send budget's floor (#2839): the bottom hint rung. */
+const DIRECT_FLOOR_BPS = (HINT_RUNGS[0] as { maxBitrate: number }).maxBitrate;
 
 /**
  * Relay tree runtime (#2562): one object per call, created only when the
@@ -125,6 +135,8 @@ export class MeetRelayTree {
   private cpuLimited = false;
   /** What direct video to every shown viewer cost on the last plan, in bps. */
   private allDirectBps = 0;
+  /** Each direct link's send budget tier on the last plan (#2839). */
+  private budgetTiers = new Map<string, SendBudgetTier>();
 
   constructor(
     private readonly host: MeetRelayTreeHost,
@@ -166,6 +178,7 @@ export class MeetRelayTree {
     this.plan = EMPTY_RELAY_PLAN;
     this.acked.clear();
     this.accepted.clear();
+    this.budgetTiers = new Map();
     this.sentTreeSig = "";
     this.planFrames = false;
     this.priority.reset();
@@ -183,7 +196,9 @@ export class MeetRelayTree {
     if (!this.planFrames) {
       for (const relay of this.plan.relays.keys()) uplift.set(relay, MEET_RELAY_TUNING.upliftBps);
     }
-    return { paused: new Set(this.acked.keys()), uplift };
+    const capped = new Map<string, "small" | "off">();
+    for (const [id, tier] of this.budgetTiers) if (tier !== "full") capped.set(id, tier);
+    return { paused: new Set(this.acked.keys()), uplift, capped };
   }
 
   /** For tests and the e2e. */
@@ -605,15 +620,21 @@ export class MeetRelayTree {
           childHoldUntil: this.childHoldUntil,
           previous: this.plan,
           relayBps: framesMode ? this.frames?.sendBitrate() : undefined,
+          // A camera on frames may drop to a lower relay rung (#2936); a share keeps its own.
+          relayRungs:
+            framesMode && !share ? FRAMES_TUNING.relayRungs.map((rung) => rung.bitrate) : undefined,
+          directFloorBps: DIRECT_FLOOR_BPS,
           relaysKeepDirect: framesMode,
           kickInViewers: this.host.kickInViewers?.() ?? undefined,
           share,
         });
+        const budgetBps = this.budgetBps();
+        const plannedSendBps = this.fitBudget(viewers, next, framesMode, budgetBps);
         // Static check: release builds skip the summary (only the dev stats beacon reads it).
         if (import.meta.env.DEV || import.meta.env.VITE_WGW_MEET_TUNING === "1")
           this.lastPlanInput = {
             framesMode,
-            budgetBps: this.budgetBps(),
+            budgetBps,
             kickIn: this.host.kickInViewers?.() ?? MEET_RELAY_TUNING.kickInViewers,
             relayBps: framesMode ? (this.frames?.sendBitrate() ?? null) : null,
             viewers: viewers.map((viewer) => [
@@ -625,6 +646,11 @@ export class MeetRelayTree {
               Math.round(viewer.directBps),
             ]),
             relays: next.relays.size,
+            relayRungBps: next.relays.size > 0 ? (next.relayBps ?? null) : null,
+            capped: Object.fromEntries(
+              [...this.budgetTiers].filter(([, tier]) => tier !== "full"),
+            ) as Record<string, "small" | "off">,
+            plannedSendBps: Math.round(plannedSendBps),
           };
         this.adopt(next, framesMode);
       } while (this.planAgain);
@@ -637,6 +663,11 @@ export class MeetRelayTree {
   private adopt(next: RelayPlan, framesMode: boolean): void {
     const now = this.host.clock.now();
     this.planFrames = framesMode && next.relays.size > 0;
+    // The camera encoder runs the rung the plan priced a relay at (#2936).
+    const rung = this.planFrames
+      ? (FRAMES_TUNING.relayRungs.find((step) => step.bitrate === next.relayBps) ?? null)
+      : null;
+    this.frames?.setRelayRung(rung === FRAMES_TUNING.relayRungs[0] ? null : rung);
     for (const dropped of next.drops) {
       this.relayHoldUntil.set(dropped, now + MEET_RELAY_TUNING.holdMs);
       this.health.delete(dropped);
@@ -650,8 +681,9 @@ export class MeetRelayTree {
         kids[kid] = hints.get(kid)?.view ?? { on: false };
       }
       // In frames mode `up` is the own stream's bitrate: a share has its own (#2639).
+      // The rung the plan priced a relay at (#2936).
       const up = this.planFrames
-        ? (this.frames?.sendBitrate() ?? FRAMES_TUNING.mainBitrate)
+        ? (next.relayBps ?? this.frames?.sendBitrate() ?? FRAMES_TUNING.mainBitrate)
         : MEET_RELAY_TUNING.upliftBps;
       const sig = JSON.stringify([this.planFrames, kids, up]);
       if (this.sentPlans.get(relay) === sig) continue;
@@ -699,9 +731,51 @@ export class MeetRelayTree {
     this.refreshIfChanged();
   }
 
+  /**
+   * The direct send budget (#2839): what is left of the budget after the
+   * relay links goes to direct video, the featured (pinned) tiles first. Every
+   * other direct link steps down to the small rung, or off when even that does
+   * not fit. Children that took relayed frames cost nothing; planned children
+   * still on direct video go last, as they move to the relay soon. Returns
+   * what the plan sends in total, in bps.
+   */
+  private fitBudget(
+    viewers: readonly RelayViewer[],
+    plan: RelayPlan,
+    framesMode: boolean,
+    budgetBps: number | null,
+  ): number {
+    const children = new Set([...plan.relays.values()].flat());
+    // On RTP a relay's link carries the uplift, priced with the relays; in frames mode
+    // (and for a share) the relay keeps its direct video, and that link is capped too.
+    const links = viewers
+      .filter(
+        (viewer) =>
+          viewer.view.on &&
+          !this.acked.has(viewer.id) &&
+          (framesMode || !plan.relays.has(viewer.id)),
+      )
+      .map((viewer) => ({
+        id: viewer.id,
+        wantBps: viewer.directBps,
+        rank: viewer.view.on && viewer.view.feat ? 1 : children.has(viewer.id) ? -1 : 0,
+      }));
+    const relayBps =
+      plan.relays.size *
+      (plan.relayBps ??
+        (framesMode ? (this.frames?.sendBitrate() ?? 0) : MEET_RELAY_TUNING.upliftBps));
+    const left = budgetBps === null ? null : Math.max(0, budgetBps - relayBps);
+    this.budgetTiers = fitSendBudget(links, left, DIRECT_FLOOR_BPS, this.budgetTiers);
+    return relayBps + sendBudgetCost(links, this.budgetTiers, DIRECT_FLOOR_BPS);
+  }
+
   private refreshIfChanged(): void {
     const tree = this.sendTree();
-    const sig = JSON.stringify([[...tree.uplift.keys()].sort(), [...tree.paused].sort()]);
+    const sig = JSON.stringify([
+      [...tree.uplift.keys()].sort(),
+      [...tree.paused].sort(),
+      [...(tree.capped ?? [])].sort(),
+    ]);
     if (sig === this.sentTreeSig) return;
     this.sentTreeSig = sig;
     this.host.refreshEncodings();

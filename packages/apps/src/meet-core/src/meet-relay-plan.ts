@@ -40,6 +40,11 @@ export const MEET_RELAY_TUNING = {
   replanIntervalMs: 1000,
   /** A browser announces `relay-cap {ok: true}` only with at least this many logical cores. */
   minCores: 8,
+  /**
+   * A relay rung better than the last plan's (#2936) is taken only while the
+   * tree costs at most this share of the budget.
+   */
+  rungUpHeadroom: 0.9,
 } as const;
 
 /** One remote that shows (or hid) the sender, as the sender sees it. */
@@ -65,6 +70,11 @@ export type RelayPlan = {
   direct: string[];
   /** Relays dropped by this plan for bad health. The caller holds them out. */
   drops: string[];
+  /**
+   * What one relay link was priced at (one of `relayRungs`, #2936): the
+   * sender sends its relays that rung. Absent without a tree.
+   */
+  relayBps?: number;
 };
 
 export type RelayPlanInput = {
@@ -86,6 +96,20 @@ export type RelayPlanInput = {
    * gets the frame stream, so the caller passes its bitrate (#2634).
    */
   relayBps?: number;
+  /**
+   * Lower rungs a relay link may be priced at when the top one does not fit
+   * (#2936), best first, each in bps. The first entry stands in for
+   * `relayBps`. A frames sender passes its main rung and the steps below it.
+   */
+  relayRungs?: readonly number[];
+  /**
+   * The direct send budget (#2839) can step a direct link down to this (the
+   * small rung). When set, a tree that does not fit at full direct cost is
+   * tried again with every paid direct link at this floor, on each relay rung;
+   * and when still none fits, the cheapest tree is taken when it costs less
+   * than every shown viewer at the floor directly.
+   */
+  directFloorBps?: number;
   /**
    * Relays keep their own direct video next to what they forward (frames
    * mode, until a relay shows the frame stream in its own tile): their
@@ -195,6 +219,10 @@ function placeChildren(
  * off, a share is live, K or fewer viewers show the camera, there is no
  * budget median yet, or not even one relay fits the budget. A share plan
  * (`share`) has a tree only while the share is live, by the same rules.
+ *
+ * With `directFloorBps` (#2839, #2936) a weak uplink still gets a tree: a
+ * tree is tried with direct links at the floor and on lower relay rungs, and
+ * at last the cheapest tree is taken when it sends less than all-direct.
  */
 export function planRelayTree(input: RelayPlanInput): RelayPlan {
   const drops = healthDrops(input);
@@ -214,6 +242,11 @@ export function planRelayTree(input: RelayPlanInput): RelayPlan {
         .map((viewer) => viewer.id),
     );
     const cost = new Map(shown.map((viewer) => [viewer.id, viewer.directBps]));
+    const floor = input.directFloorBps;
+    const rungs = input.relayRungs?.length
+      ? input.relayRungs
+      : [input.relayBps ?? MEET_RELAY_TUNING.upliftBps];
+    const trees: Array<{ relays: Map<string, string[]>; direct: string[]; paid: string[] }> = [];
     for (let count = Math.min(MEET_RELAY_TUNING.maxRelays, picks.length); count >= 1; count -= 1) {
       const relayIds = picks.slice(0, count);
       const children = allDirect.filter(
@@ -226,10 +259,42 @@ export function planRelayTree(input: RelayPlanInput): RelayPlan {
       const served = new Set([...placed.relays.keys(), ...[...placed.relays.values()].flat()]);
       const direct = allDirect.filter((id) => !served.has(id));
       const paid = input.relaysKeepDirect ? [...direct, ...placed.relays.keys()] : direct;
-      const directCost = paid.reduce((sum, id) => sum + (cost.get(id) ?? 0), 0);
-      const relayBps = input.relayBps ?? MEET_RELAY_TUNING.upliftBps;
-      if (placed.relays.size * relayBps + directCost <= budget) {
-        return { relays: placed.relays, direct, drops };
+      trees.push({ relays: placed.relays, direct, paid });
+    }
+    const directCost = (ids: readonly string[], atFloor: boolean): number =>
+      ids.reduce((sum, id) => {
+        const bps = cost.get(id) ?? 0;
+        return sum + (atFloor && floor !== undefined ? Math.min(bps, floor) : bps);
+      }, 0);
+    const price = (tree: (typeof trees)[number], rung: number, atFloor: boolean): number =>
+      tree.relays.size * rung + directCost(tree.paid, atFloor);
+    const take = (tree: (typeof trees)[number], rung: number): RelayPlan => ({
+      relays: tree.relays,
+      direct: tree.direct,
+      drops,
+      relayBps: rung,
+    });
+    // Back up to a better rung than the last plan's only with headroom, so a wobbling budget
+    // does not reconfigure the encoder every second.
+    const before = input.previous?.relays.size ? input.previous.relayBps : undefined;
+    const fits = (tree: (typeof trees)[number], rung: number, atFloor: boolean): boolean =>
+      price(tree, rung, atFloor) <=
+      (before !== undefined && rung > before ? budget * MEET_RELAY_TUNING.rungUpHeadroom : budget);
+    // Today's rule first: the top rung with every paid direct link in full.
+    const top = rungs[0] as number;
+    for (const tree of trees) if (fits(tree, top, false)) return take(tree, top);
+    if (floor !== undefined) {
+      // The direct send budget steps direct links down: the best rung first, then most relays.
+      for (const rung of rungs)
+        for (const tree of trees) if (fits(tree, rung, true)) return take(tree, rung);
+      // Over budget either way: the cheapest tree still sends less than all-direct at the floor.
+      const bottom = rungs[rungs.length - 1] as number;
+      let best: (typeof trees)[number] | null = null;
+      for (const tree of trees) {
+        if (!best || price(tree, bottom, true) < price(best, bottom, true)) best = tree;
+      }
+      if (best && price(best, bottom, true) < directCost(allDirect, true)) {
+        return take(best, bottom);
       }
     }
   }

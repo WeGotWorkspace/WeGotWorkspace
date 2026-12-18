@@ -24,13 +24,16 @@ import type { MeetFramesKind, MeetFramesShareSource } from "@/meet-core/src/meet
  * (`meet-frames-codecs.ts`); tests build them from fakes.
  */
 
+/** A codec choice's step, with the relay rung's bitrate when the tree priced one (#2936). */
+export type MeetFramesEncodeStep = FramesSendStep & { bitrate?: number };
+
 /** One encoded camera stream in the codec worker (`FramesSentStream` fits). */
 export type MeetFramesEncodeStream = {
   attach(track: MediaStreamTrack): void;
   /** A keyframe of the main rung (0, default) or the small rung (1). */
   requestKey(rung?: FramesRung): void;
-  /** Switch codec or size in place; false when the encoder could not. */
-  setStep(step: FramesSendStep): Promise<boolean>;
+  /** Switch codec, size or bitrate (a relay rung, #2936) in place; false when the encoder could not. */
+  setStep(step: MeetFramesEncodeStep): Promise<boolean>;
   /** Open or close the small rung (#2638); its frames come to the same `onFrame`. */
   setSmall(on: boolean): void;
   stop(): void;
@@ -76,7 +79,7 @@ export type MeetFramesCodecs = {
   /** Open the camera encoder on a step, or null where this browser cannot send frames. */
   openEncoder:
     | ((
-        step: FramesSendStep,
+        step: MeetFramesEncodeStep,
         handlers: {
           onFrame: (frame: FramesEncodedFrame) => void;
           onStop: (reason: "stopped" | "ended" | "error", message?: string) => void;

@@ -1031,6 +1031,8 @@ function fakeCarrier(
     canSend: vi.fn(() => opts.canSend ?? true),
     sendingKind: vi.fn(() => own.kind),
     sendBitrate: vi.fn(() => own.bps),
+    setRelayRung: vi.fn(),
+    relayRung: vi.fn(() => null),
     linkOpen: vi.fn((id: string) => (opts.links ?? []).includes(id)),
     channelOpened: vi.fn(),
     handleCap: vi.fn(),
@@ -1114,6 +1116,61 @@ describe("MeetRelayTree frames carrier (#2634)", () => {
       ["v1", "v2"],
       ["v1", "v2", "v3", "v5", "v4"],
     );
+  });
+
+  /** Seven viewers pin this phone (the 540 rung, 0.8 Mbps each) on a weak uplink (#2936). */
+  async function pinnedPhone(budgetBps: number) {
+    const ids = ["v1", "v2", "v3", "v4", "v5", "v6", "v7"];
+    const pinned: MeetDcView = { on: true, w: 960, h: 540, dpr: 1, feat: true };
+    const frames = fakeCarrier({ links: ids });
+    const fake = setup(ids, { fixedBudgetBps: () => budgetBps }, frames.carrier);
+    for (const id of ids) {
+      fake.hints.set(id, { pc: fake.links.get(id)?.pc as RTCPeerConnection, view: pinned });
+      await fake.frame(id, { t: "relay-cap", ok: true });
+    }
+    await fake.tick();
+    return { ...fake, fc: frames };
+  }
+
+  it("gives a pinned phone on 1.7 Mbps one relay and keeps its send within budget", async () => {
+    const fake = await pinnedPhone(1_700_000);
+    const state = fake.tree.state();
+    // One relay; which children it keeps depends on the plans while the caps came in.
+    expect(Object.keys(state.relays)).toEqual(["v1"]);
+    expect(state.relays.v1?.length).toBeGreaterThanOrEqual(5);
+    expect(state.planInput?.relayRungBps).toBe(FRAMES_TUNING.mainBitrate);
+    expect(state.planInput?.plannedSendBps).toBeLessThanOrEqual(1_700_000);
+    // The main rung: no relay rung for the encoder.
+    expect(fake.fc.mock.setRelayRung).toHaveBeenLastCalledWith(null);
+    // The relay's own direct video steps down to the small rung.
+    expect(fake.tree.sendTree().capped?.get("v1")).toBe("small");
+  });
+
+  it("prices a relay at the small rung on a 0.43 Mbps 4G uplink and stays within it", async () => {
+    const fake = await pinnedPhone(430_000);
+    const state = fake.tree.state();
+    expect(Object.keys(state.relays)).toHaveLength(1);
+    expect(state.planInput?.relayRungBps).toBe(150_000);
+    expect(state.planInput?.plannedSendBps).toBeLessThanOrEqual(430_000);
+    expect(fake.fc.mock.setRelayRung).toHaveBeenLastCalledWith(FRAMES_TUNING.relayRungs[2]);
+    expect(fake.framesTo("v1", "relay-plan").at(-1)).toMatchObject({ up: 150_000, c: "frames" });
+    expect(fake.refreshEncodings).toHaveBeenCalled();
+  });
+
+  it("frees a child's direct link from the budget once it took relayed frames", async () => {
+    const fake = await pinnedPhone(1_700_000);
+    // The relay accepted; the children heard their via and confirmed relayed frames.
+    await fake.frame("v1", { t: "relay-health", lim: "none", enc: 0 });
+    const kids = fake.tree.state().relays.v1 ?? [];
+    for (const kid of kids) await fake.frame(kid, { t: "relay-ok", relay: "v1" });
+    await fake.tick();
+    const tree = fake.tree.sendTree();
+    expect([...tree.paused].sort()).toEqual([...kids].sort());
+    // 1.7 − 1.2 Mbps leaves 0.5 Mbps for the relay's own stream and any direct viewer:
+    // each at the small rung, none of the confirmed children capped any more.
+    expect(tree.capped?.get("v1")).toBe("small");
+    for (const kid of kids) expect(tree.capped?.has(kid)).toBe(false);
+    expect(fake.tree.state().planInput?.plannedSendBps).toBeLessThanOrEqual(1_700_000);
   });
 
   it("keeps remotes without open frame channels out of a frames tree", async () => {

@@ -296,3 +296,104 @@ describe("planRelayTree health", () => {
     expect(relayHealthBad({ lim: "none", enc: 0 }, 2)).toBe(false);
   });
 });
+
+/**
+ * Tonight's phone round (2026-12-18, #2936, #2839): a phone pinned by 7 bots
+ * in a 10-person call on the frames path. Bots show it featured (the 540 rung,
+ * 0.8 Mbps directly); the other two phones have no frame channels (cap null)
+ * and show it small. Relays keep their own direct video.
+ */
+describe("planRelayTree on a weak uplink (#2936)", () => {
+  const PINNED = { on: true, w: 1280, h: 720, dpr: 1, feat: true } as const;
+  const RUNGS = [1_200_000, 500_000, 150_000];
+  const FLOOR = 120_000;
+  const bots = ["b1", "b2", "b3", "b4", "b5", "b6", "b7"].map((id) =>
+    viewer(id, { view: PINNED, directBps: 800_000 }),
+  );
+  const phones = ["p1", "p2"].map((id) => viewer(id, { cap: null, directBps: 120_000 }));
+  const call = (budgetBps: number, over: Partial<RelayPlanInput> = {}): RelayPlanInput =>
+    input({
+      viewers: [...bots, ...phones],
+      budgetBps,
+      relayBps: RUNGS[0],
+      relaysKeepDirect: true,
+      ...over,
+    });
+  const withBudget = (budgetBps: number, over: Partial<RelayPlanInput> = {}) =>
+    call(budgetBps, { relayRungs: RUNGS, directFloorBps: FLOOR, ...over });
+  /** What the plan sends with every paid direct link at the floor. */
+  const floorCost = (plan: RelayPlan): number =>
+    plan.relays.size * (plan.relayBps ?? 0) +
+    [...plan.direct, ...plan.relays.keys()].length * FLOOR;
+
+  it("had no tree on the A23's 1.7 Mbps budget (one relay priced at 2.24 Mbps)", () => {
+    expect(planRelayTree(call(1_700_000)).relays.size).toBe(0);
+  });
+
+  it("gives the A23 one relay at the main rung once direct links may drop to the floor", () => {
+    const plan = planRelayTree(withBudget(1_700_000));
+    expect(plan.relays.size).toBe(1);
+    expect(plan.relayBps).toBe(1_200_000);
+    expect(relays(plan)).toEqual({ b1: ["b2", "b3", "b4", "b5", "b6", "b7"] });
+    expect(plan.direct).toEqual(["p1", "p2"]);
+    expect(floorCost(plan)).toBeLessThanOrEqual(1_700_000);
+  });
+
+  it("gives the iPhone 13 on Wi-Fi (2.28 Mbps) one relay at the main rung", () => {
+    const plan = planRelayTree(withBudget(2_280_000));
+    expect(plan.relayBps).toBe(1_200_000);
+    expect(plan.relays.size).toBe(1);
+    expect(floorCost(plan)).toBeLessThanOrEqual(2_280_000);
+  });
+
+  it("drops the relay rung to 640x360 on a 1.2 Mbps budget", () => {
+    const plan = planRelayTree(withBudget(1_200_000));
+    expect(plan.relayBps).toBe(500_000);
+    expect(plan.relays.size).toBe(1);
+    expect(floorCost(plan)).toBeLessThanOrEqual(1_200_000);
+  });
+
+  it("drops to the small rung with two relays on a 0.6 Mbps 4G budget", () => {
+    const plan = planRelayTree(withBudget(600_000));
+    expect(plan.relayBps).toBe(150_000);
+    expect(floorCost(plan)).toBeLessThanOrEqual(600_000);
+  });
+
+  it("takes the cheapest tree on the iPhone's 0.43 Mbps 4G budget: less than all-direct", () => {
+    const plan = planRelayTree(withBudget(430_000));
+    expect(plan.relays.size).toBe(1);
+    expect(plan.relayBps).toBe(150_000);
+    // 0.15 + three direct links at 0.12 = 0.51 Mbps, against 1.08 Mbps all-direct at the floor.
+    expect(floorCost(plan)).toBe(510_000);
+  });
+
+  it("keeps today's choice wherever today's rule finds a tree", () => {
+    const today = planRelayTree(call(5_000_000));
+    const now = planRelayTree(withBudget(5_000_000));
+    expect(relays(now)).toEqual(relays(today));
+    expect(now.relayBps).toBe(1_200_000);
+  });
+
+  it("goes back up to a better rung only with headroom", () => {
+    const low = planRelayTree(withBudget(1_200_000));
+    expect(low.relayBps).toBe(500_000);
+    // 1.56 Mbps at the main rung: fits 1.65 Mbps, but not 0.9 × 1.65 after a lower rung.
+    expect(planRelayTree(withBudget(1_650_000)).relayBps).toBe(1_200_000);
+    expect(planRelayTree(withBudget(1_650_000, { previous: low })).relayBps).toBe(500_000);
+    expect(planRelayTree(withBudget(1_800_000, { previous: low })).relayBps).toBe(1_200_000);
+  });
+
+  it("keeps a weak device a child, never a relay (relay-cap false)", () => {
+    const viewers = [
+      ...bots.map((bot) => ({ ...bot, cap: false as const })),
+      viewer("mac", { view: PINNED, directBps: 800_000 }),
+      ...phones,
+    ];
+    const plan = planRelayTree(withBudget(1_700_000, { viewers }));
+    expect([...plan.relays.keys()]).toEqual(["mac"]);
+  });
+
+  it("stays all-direct without a floor, as before", () => {
+    expect(planRelayTree(call(430_000, { relayRungs: RUNGS })).relays.size).toBe(0);
+  });
+});

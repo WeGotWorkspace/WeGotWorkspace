@@ -13,6 +13,7 @@ import type { FramesCodecId, FramesRung } from "@/lib/rtc/frames/frames-wire";
 import type {
   MeetFramesCodecSender,
   MeetFramesCodecs,
+  MeetFramesEncodeStep,
   MeetFramesEncodeStream,
   MeetFramesSending,
 } from "@/meet-core/src/meet-frames-adapters";
@@ -38,6 +39,9 @@ import { MeetFramesOwnRungs } from "@/meet-core/src/meet-frames-own-rungs";
  *   stream (`MeetFramesOwnRungs`); each target gets the rungs it asked for.
  *   A share has no small rung: it goes to every target as the main stream.
  */
+
+/** One of `FRAMES_TUNING.relayRungs` (#2936). */
+export type FramesRelayRung = (typeof FRAMES_TUNING.relayRungs)[number];
 
 /** Which of this tab's videos its own stream carries. */
 export type MeetFramesKind = "camera" | "share";
@@ -131,6 +135,11 @@ export class MeetFramesOwnSender {
   private readonly failed = new Set<MeetFramesKind>();
   /** The small rung is wanted (#2638): the encoder runs it and the cost gate counts it. */
   private small = false;
+  /**
+   * The relay rung the tree priced (#2936): the camera's main stream fits
+   * inside it and sends its bitrate. The main rung while null.
+   */
+  private relayRung: FramesRelayRung | null = null;
   private stopped = false;
   /** The camera watchdog (#2822): when the current window of encoder output started. */
   private windowStartAt = 0;
@@ -199,7 +208,44 @@ export class MeetFramesOwnSender {
   sendBitrate(): number {
     return this.kind === "share" && this.shareRung
       ? this.shareRung.bitrate
-      : FRAMES_TUNING.mainBitrate;
+      : (this.relayRung?.bitrate ?? FRAMES_TUNING.mainBitrate);
+  }
+
+  /**
+   * The relay rung the tree priced (#2936), null for the main rung. The camera
+   * encoder switches in place: the codec choice's step, fitted inside the
+   * rung, at the rung's bitrate. A share keeps its own rung.
+   */
+  setRelayRung(rung: FramesRelayRung | null): void {
+    const same =
+      rung === this.relayRung ||
+      (rung !== null &&
+        this.relayRung !== null &&
+        rung.width === this.relayRung.width &&
+        rung.height === this.relayRung.height &&
+        rung.bitrate === this.relayRung.bitrate);
+    if (same) return;
+    this.relayRung = rung;
+    if (this.kind !== "camera" || !this.encoder) return;
+    const choice = this.codec?.current();
+    if (!choice || choice.carrier !== "frames") return;
+    void this.encoder.setStep(this.cameraStep(choice));
+  }
+
+  /** The relay rung in force (#2936), for tests and the e2e. */
+  relayRungNow(): FramesRelayRung | null {
+    return this.relayRung;
+  }
+
+  /** A camera step from the codec choice, fitted inside the relay rung (#2936). */
+  private cameraStep(step: FramesSendStep): MeetFramesEncodeStep {
+    const rung = this.relayRung;
+    return {
+      codec: step.codec,
+      width: rung ? Math.min(step.width, rung.width) : step.width,
+      height: rung ? Math.min(step.height, rung.height) : step.height,
+      bitrate: rung?.bitrate ?? FRAMES_TUNING.mainBitrate,
+    };
   }
 
   /** `id` gets this tab's frames (a relay or a child of one). */
@@ -322,7 +368,8 @@ export class MeetFramesOwnSender {
   /** A codec choice switches the encoder only while its kind is the one encoding. */
   private switchStep(kind: MeetFramesKind, step: FramesSendStep): Promise<boolean> {
     if (this.kind !== kind) return Promise.resolve(false);
-    return this.encoder?.setStep(step) ?? Promise.resolve(false);
+    const next = kind === "camera" ? this.cameraStep(step) : step;
+    return this.encoder?.setStep(next) ?? Promise.resolve(false);
   }
 
   /**
@@ -386,7 +433,7 @@ export class MeetFramesOwnSender {
     if (this.targets.size === 0) return;
     const kind = this.kind;
     const encoder = open(
-      step,
+      kind === "camera" ? this.cameraStep(step) : step,
       {
         onFrame: (frame) => {
           if (this.encoder === encoder) this.ownFrame(frame);

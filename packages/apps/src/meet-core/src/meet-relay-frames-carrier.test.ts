@@ -800,7 +800,13 @@ describe("MeetFramesCarrier codec choice, recovery and lip sync", () => {
     const fake = tree(["a", "b", "c", "d"], { dec: { b: [0, 1], c: [0] } });
     expect(fake.get("a").sender.receivers).toEqual([[0, 1], [0]]);
     // The encoder opened on the step the choice picked.
-    expect(fake.get("a").encoders[0]?.step).toEqual(VP8_STEP);
+    // The main rung's bitrate rides along: no relay rung was priced (#2936).
+    expect(fake.get("a").encoders[0]?.step).toEqual({
+      codec: VP8_STEP.codec,
+      width: 960,
+      height: 540,
+      bitrate: FRAMES_TUNING.mainBitrate,
+    });
   });
 
   it("switches the running encoder in place and re-announces the stream", async () => {
@@ -809,12 +815,42 @@ describe("MeetFramesCarrier codec choice, recovery and lip sync", () => {
     fake.emit("a", encoded(1, { key: true }));
     const vp9: FramesSendStep = { codec: 1, width: 960, height: 540 };
     await expect(node.sender.hooks.switchTo(vp9)).resolves.toBe(true);
-    expect(node.encoders[0]?.setStep).toHaveBeenCalledWith(vp9);
+    expect(node.encoders[0]?.setStep).toHaveBeenCalledWith({
+      ...vp9,
+      bitrate: FRAMES_TUNING.mainBitrate,
+    });
     fake.emit("a", { ...encoded(2, { key: true }), codec: 1, configChange: true });
     expect(node.encoders).toHaveLength(1);
     expect(fake.get("c").videoIns[0]?.infos.at(-1)).toMatchObject({ sender: "a", codec: 1 });
     expect(fake.get("c").carrier.receiving().a?.codec).toBe(1);
     expect(node.sender.frames).toBe(2);
+  });
+
+  it("runs the relay rung the tree priced, in place, and goes back to the main rung (#2936)", () => {
+    const fake = tree();
+    const node = fake.get("a");
+    const encoder = node.encoders[0];
+    const reduced = FRAMES_TUNING.relayRungs[1]!;
+    node.carrier.setRelayRung(reduced);
+    expect(encoder?.setStep).toHaveBeenLastCalledWith({
+      codec: 0,
+      width: 640,
+      height: 360,
+      bitrate: 500_000,
+    });
+    expect(node.carrier.sendBitrate()).toBe(500_000);
+    expect(node.carrier.relayRung()).toBe(reduced);
+    // The same rung again changes nothing.
+    node.carrier.setRelayRung({ ...reduced });
+    expect(encoder?.setStep).toHaveBeenCalledTimes(1);
+    node.carrier.setRelayRung(null);
+    expect(encoder?.setStep).toHaveBeenLastCalledWith({
+      codec: 0,
+      width: 960,
+      height: 540,
+      bitrate: FRAMES_TUNING.mainBitrate,
+    });
+    expect(node.carrier.sendBitrate()).toBe(FRAMES_TUNING.mainBitrate);
   });
 
   it("leaves frames for the RTP tree when the choice says so, and comes back", () => {
