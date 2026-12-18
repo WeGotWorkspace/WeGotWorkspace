@@ -64,6 +64,7 @@ export type { InitiatorRule, RtcMeshVisibilityPort, RtcPeerMeshOptions, RtcPeerM
 
 export class RtcPeerMesh {
   private myId: string | null = null;
+
   private myName = "";
 
   private sessionKey: string | null = null;
