@@ -24,8 +24,8 @@ const CLASSES = {
 
 const CSS = `
 #grid-wrap { position: relative; width: 100%; max-width: 480px; }
-#grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; height: 72vh; overflow-y: auto; background: #111; padding: 6px; box-sizing: border-box; }
-#grid .tile { position: relative; aspect-ratio: var(--tile-aspect, 4 / 5); background: #222; border-radius: 10px; overflow: hidden; }
+#grid { display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: max-content; align-content: start; gap: 6px; height: 72vh; overflow-y: auto; background: #111; padding: 6px; box-sizing: border-box; }
+#grid .tile { position: relative; align-self: start; aspect-ratio: var(--tile-aspect, 4 / 5); background: #222; border-radius: 10px; overflow: hidden; }
 #grid .tile video { width: 100%; height: 100%; object-fit: cover; background: #000; }
 #grid .tile.speaker { outline: 3px solid #22c55e; outline-offset: -3px; }
 #grid .tile .name { position: absolute; left: 6px; bottom: 6px; color: #fff; font: 12px sans-serif; background: #0008; padding: 1px 5px; border-radius: 4px; }
@@ -91,7 +91,7 @@ export function startGrid({ peers, self, setClass, opts = {}, rec }) {
     const label = document.createElement("div");
     label.className = "name";
     label.textContent = peer.id;
-    const t = { peer, el, cls: "hidden", presented: 0, waitingSince: null, video: null, off: cameraOff.has(i), isSpeaker: i === speakerIndex };
+    const t = { peer, el, cls: null, presented: 0, waitingSince: null, video: null, off: cameraOff.has(i), isSpeaker: i === speakerIndex };
     if (t.off) {
       const avatar = document.createElement("div");
       avatar.className = "avatar";
@@ -256,7 +256,7 @@ export function startGrid({ peers, self, setClass, opts = {}, rec }) {
     take() {
       const out = {};
       for (const t of tiles) {
-        if (t.off || t.cls === "hidden") {
+        if (t.off || !t.cls || t.cls === "hidden") {
           t.presented = 0;
           continue;
         }
