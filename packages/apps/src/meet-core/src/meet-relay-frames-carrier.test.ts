@@ -100,6 +100,8 @@ type FakeSender = MeetFramesCodecSender & {
   frames: number;
   ticks: number;
   small: boolean;
+  /** The encoder runs below the step's size: the gate does not hear it (#2959). */
+  scaled: boolean;
   hooks: {
     switchTo: (step: FramesSendStep) => Promise<boolean>;
     reopen: (step: FramesSendStep | null) => void;
@@ -113,6 +115,7 @@ function fakeSender(hooks: FakeSender["hooks"]): FakeSender {
     frames: 0,
     ticks: 0,
     small: false,
+    scaled: false,
     hooks,
     current: () => sender.choice,
     startStep: () => (sender.choice.carrier === "frames" ? sender.choice : null),
@@ -125,6 +128,9 @@ function fakeSender(hooks: FakeSender["hooks"]): FakeSender {
     },
     setSmall: (on) => {
       sender.small = on;
+    },
+    setScaled: (on) => {
+      sender.scaled = on;
     },
     tick: () => {
       sender.ticks += 1;
@@ -977,6 +983,8 @@ describe("MeetFramesCarrier codec choice, recovery and lip sync", () => {
     });
     expect(node.carrier.sendBitrate()).toBe(500_000);
     expect(node.carrier.relayRung()).toBe(reduced);
+    // Encode times below the step's size stay out of the cost gate (#2959).
+    expect(node.sender.scaled).toBe(true);
     // The same rung again changes nothing.
     node.carrier.setRelayRung({ ...reduced });
     expect(encoder?.setStep).toHaveBeenCalledTimes(1);
@@ -988,6 +996,23 @@ describe("MeetFramesCarrier codec choice, recovery and lip sync", () => {
       bitrate: FRAMES_TUNING.mainBitrate,
     });
     expect(node.carrier.sendBitrate()).toBe(FRAMES_TUNING.mainBitrate);
+    expect(node.sender.scaled).toBe(false);
+  });
+
+  it("keeps the cost gate hearing a step that is as small as the relay rung (#2959)", async () => {
+    const fake = tree();
+    const node = fake.get("a");
+    const rung = FRAMES_TUNING.relayRungs[1]!;
+    node.carrier.setRelayRung(rung);
+    expect(node.sender.scaled).toBe(true);
+    // The gate stepped down to the rung's own size: its times are the step's cost.
+    const small: FramesSendStep = { codec: 0, width: 640, height: 360 };
+    node.sender.choice = { carrier: "frames", ...small };
+    await node.sender.hooks.switchTo(small);
+    expect(node.sender.scaled).toBe(false);
+    // A step above the rung is scaled again.
+    await node.sender.hooks.switchTo({ codec: 0, width: 960, height: 540 });
+    expect(node.sender.scaled).toBe(true);
   });
 
   it("leaves frames for the RTP tree when the choice says so, and comes back", () => {

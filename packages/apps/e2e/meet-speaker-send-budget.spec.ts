@@ -19,6 +19,7 @@ import {
   tilePlays,
   treeState,
 } from "./helpers/meet-relay-tree";
+import { allowHiding, setHidden } from "./helpers/hidden-tab";
 import { framesState, freezeReport, pageNow, startFreezeWatch } from "./helpers/meet-video-frames";
 
 /**
@@ -44,6 +45,13 @@ import { framesState, freezeReport, pageNow, startFreezeWatch } from "./helpers/
  * `WGW_MEET_SEND_BUDGET_BPS` sets the budget, `WGW_MEET_SEND_BUDGET_SETTLE_S`
  * (default 25) and `WGW_MEET_SEND_BUDGET_WINDOW_S` (default 30) the wait after
  * the pins and the measured window, `WGW_MEET_SEND_BUDGET_OUT` the JSON result.
+ *
+ * A weak phone's tree comes and goes (#2959): `WGW_MEET_SEND_BUDGET_TREE_ENDS`
+ * (default 0) times, six viewers hide their tab, so too few see the phone for
+ * a tree, and show it again, before the settle wait.
+ * `WGW_MEET_SEND_BUDGET_COST_MS_PER_MPX` adds that many ms per megapixel to
+ * each frame the phone's camera encoder measures (`wgw.dev.meetFramesCostMsPerMpx`),
+ * so the Mac's fast encoder costs what a weak phone's does.
  */
 
 const RUN = process.env.WGW_MEET_SEND_BUDGET === "1";
@@ -55,6 +63,11 @@ const OFF_HOLD_MS = 15_000;
 const OUT =
   process.env.WGW_MEET_SEND_BUDGET_OUT ??
   path.join("test-results", "meet-speaker-send-budget.json");
+const TREE_ENDS = Number(process.env.WGW_MEET_SEND_BUDGET_TREE_ENDS ?? 0);
+const COST_MS_PER_MPX = Number(process.env.WGW_MEET_SEND_BUDGET_COST_MS_PER_MPX ?? 0);
+/** How long the hidden viewers stay hidden, and then shown, per tree end. */
+const TREE_GONE_MS = 6000;
+const TREE_BACK_MS = 15_000;
 const PHONE = "Hint 1";
 const VIEWPORT = { width: 1280, height: 800 };
 const SAMPLE_MS = 5000;
@@ -84,24 +97,32 @@ async function allTilesInit(context: CallTab["context"]): Promise<void> {
 }
 
 /** Before the page opens: a phone (user agent, coarse pointer) with a fixed uplink budget. */
-async function phoneInit(context: CallTab["context"], budgetBps: number): Promise<void> {
-  await context.addInitScript((budget) => {
-    localStorage.setItem("wgw.dev.meetRelayBudgetBps", String(budget));
-    const agent =
-      "Mozilla/5.0 (Linux; Android 14; SM-A236B) AppleWebKit/537.36 (KHTML, like Gecko) " +
-      "Chrome/131.0.0.0 Mobile Safari/537.36";
-    Object.defineProperty(Navigator.prototype, "userAgent", { get: () => agent });
-    const original = window.matchMedia.bind(window);
-    window.matchMedia = (query: string) => {
-      const list = original(query);
-      const fine = /\(\s*pointer\s*:\s*fine\s*\)/.test(query);
-      const coarse = /\(\s*pointer\s*:\s*coarse\s*\)/.test(query);
-      if (!fine && !coarse) return list;
-      return new Proxy(list, {
-        get: (target, key) => (key === "matches" ? coarse : Reflect.get(target, key, target)),
-      });
-    };
-  }, budgetBps);
+async function phoneInit(
+  context: CallTab["context"],
+  budgetBps: number,
+  costMsPerMpx: number,
+): Promise<void> {
+  await context.addInitScript(
+    ([budget, cost]) => {
+      localStorage.setItem("wgw.dev.meetRelayBudgetBps", String(budget));
+      if (cost > 0) localStorage.setItem("wgw.dev.meetFramesCostMsPerMpx", String(cost));
+      const agent =
+        "Mozilla/5.0 (Linux; Android 14; SM-A236B) AppleWebKit/537.36 (KHTML, like Gecko) " +
+        "Chrome/131.0.0.0 Mobile Safari/537.36";
+      Object.defineProperty(Navigator.prototype, "userAgent", { get: () => agent });
+      const original = window.matchMedia.bind(window);
+      window.matchMedia = (query: string) => {
+        const list = original(query);
+        const fine = /\(\s*pointer\s*:\s*fine\s*\)/.test(query);
+        const coarse = /\(\s*pointer\s*:\s*coarse\s*\)/.test(query);
+        if (!fine && !coarse) return list;
+        return new Proxy(list, {
+          get: (target, key) => (key === "matches" ? coarse : Reflect.get(target, key, target)),
+        });
+      };
+    },
+    [budgetBps, costMsPerMpx] as const,
+  );
 }
 
 async function micOff(page: Page): Promise<void> {
@@ -130,6 +151,12 @@ async function bytesSent(page: Page): Promise<Sent> {
     }
     return sent;
   });
+}
+
+/** The phone's camera codec choice (#2630): a frames step, or null on RTP. */
+async function framesChoice(page: Page): Promise<string | null> {
+  const choice = (await framesState(page))?.sending?.choice;
+  return choice === undefined || choice === null ? null : JSON.stringify(choice);
 }
 
 function bps(from: Sent, to: Sent, key: Exclude<keyof Sent, "at">): number {
@@ -167,7 +194,8 @@ test("a pinned phone on a weak uplink gets a relay and stays within its budget (
           beforeOpen: async (context) => {
             await relayTreeInit(true)(context);
             await allTilesInit(context);
-            if (index === 1) await phoneInit(context, BUDGET_BPS);
+            if (index === 1) await phoneInit(context, BUDGET_BPS, COST_MS_PER_MPX);
+            else if (TREE_ENDS > 0) await allowHiding(context);
           },
         }),
       );
@@ -274,6 +302,23 @@ test("a pinned phone on a weak uplink gets a relay and stays within its budget (
         throw error;
       }
     }
+    // The tree ends and comes back (#2959): six viewers hide, so three see the phone.
+    const treeEnds: Array<{ gone: number; back: number; choice: string | null }> = [];
+    for (let round = 0; round < TREE_ENDS; round += 1) {
+      const hide = viewers.slice(0, 6);
+      for (const viewer of hide) await setHidden(viewer.page, true);
+      await phone.page.waitForTimeout(TREE_GONE_MS);
+      const gone = (await treeState(phone.page))?.planInput as PlanSummary | undefined;
+      for (const viewer of hide) await setHidden(viewer.page, false);
+      await phone.page.waitForTimeout(TREE_BACK_MS);
+      const back = (await treeState(phone.page))?.planInput as PlanSummary | undefined;
+      treeEnds.push({
+        gone: gone?.relays ?? -1,
+        back: back?.relays ?? -1,
+        choice: await framesChoice(phone.page),
+      });
+    }
+    note("tree ends", treeEnds);
     await phone.page.waitForTimeout(SETTLE_MS);
     for (const viewer of pinned) await startFreezeWatch(viewer.page, PHONE);
     const from = await Promise.all(pinned.map((viewer) => pageNow(viewer.page)));
@@ -307,6 +352,8 @@ test("a pinned phone on a weak uplink gets a relay and stays within its budget (
     const result = {
       budgetBps: BUDGET_BPS,
       rejoined,
+      treeEnds,
+      framesChoice: await framesChoice(phone.page),
       offViewers,
       offInWindow: Object.entries(plans.at(-1)?.capped ?? {})
         .filter(([, tier]) => tier === "off")
