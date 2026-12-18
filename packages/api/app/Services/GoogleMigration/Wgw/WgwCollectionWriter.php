@@ -17,8 +17,8 @@ use App\Services\Calendars\CalendarRepository;
 use App\Services\Contacts\AddressBookRepository;
 use App\Services\Contacts\CardUid;
 use App\Services\Contacts\ContactCardRepository;
-use App\Services\Notes\NoteRepository;
 use App\Services\Notes\NotebookRepository;
+use App\Services\Notes\NoteRepository;
 use App\Services\Tasks\TaskImportService;
 use App\Services\Tasks\TaskListRepository;
 use Ramsey\Uuid\Uuid;
@@ -169,7 +169,9 @@ final class WgwCollectionWriter
         return $tally;
     }
 
-    /** @param \Closure(): void $import */
+    /**
+     * @param  \Closure(): void  $import
+     */
     private function upsertObject(string $username, string $type, CalendarInstance $instance, string $uid, string $source, \Closure $import, ?string $googleId = null): string
     {
         $googleId ??= $uid;
@@ -193,7 +195,9 @@ final class WgwCollectionWriter
         return $outcome;
     }
 
-    /** @param list<array{index: int, message: string, code?: string}> $errors */
+    /**
+     * @param  list<array{index: int, message: string, code?: string}>  $errors
+     */
     private static function throwFirstError(array $errors): void
     {
         if ($errors !== []) {

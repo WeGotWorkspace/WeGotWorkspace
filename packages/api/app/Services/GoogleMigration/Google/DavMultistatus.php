@@ -7,7 +7,9 @@ namespace App\Services\GoogleMigration\Google;
 /** Minimal multistatus reading for Google's CalDAV/CardDAV answers (#2930). */
 final class DavMultistatus
 {
-    /** @return list<array{href: string, data: string}> */
+    /**
+     * @return list<array{href: string, data: string}>
+     */
     public static function parse(string $xml, string $dataTag): array
     {
         $out = [];
@@ -28,12 +30,14 @@ final class DavMultistatus
         return $out;
     }
 
-    /** @return list<string> */
+    /**
+     * @return list<string>
+     */
     public static function hrefs(string $xml): array
     {
         preg_match_all('#<(?:[\w-]+:)?href>([^<]+)</(?:[\w-]+:)?href>#', $xml, $m);
 
-        return array_values(array_map(self::unescape(...), $m[1]));
+        return array_map(self::unescape(...), $m[1]);
     }
 
     private static function unescape(string $s): string

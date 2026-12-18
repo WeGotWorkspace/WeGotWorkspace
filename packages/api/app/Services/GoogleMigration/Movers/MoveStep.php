@@ -12,13 +12,19 @@ use App\Models\GoogleMigrationJob;
  */
 final class MoveStep
 {
-    /** @var array<string, mixed> */
+    /**
+     * @var array<string, mixed>
+     */
     public array $cursor;
 
-    /** @var array<string, int> */
+    /**
+     * @var array<string, int>
+     */
     public array $counts;
 
-    /** @var list<array{item: string, reason: string}> */
+    /**
+     * @var list<array{item: string, reason: string}>
+     */
     public array $losses;
 
     public function __construct(public readonly GoogleMigrationJob $job, private readonly float $deadline, public readonly string $adminEmail)
@@ -58,13 +64,17 @@ final class MoveStep
         return $dir.'/'.$name;
     }
 
-    /** @param array<mixed> $data */
+    /**
+     * @param  array<mixed>  $data
+     */
     public function putJson(string $name, array $data): void
     {
         file_put_contents($this->scratch($name), json_encode($data, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES));
     }
 
-    /** @return array<mixed> */
+    /**
+     * @return array<mixed>
+     */
     public function getJson(string $name): array
     {
         $path = $this->scratch($name);

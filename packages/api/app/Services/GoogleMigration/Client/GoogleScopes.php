@@ -14,7 +14,9 @@ final class GoogleScopes
 {
     private const BASE = 'https://www.googleapis.com/auth/';
 
-    /** @var array<string, array{readonly: list<string>, fallback: list<string>}> */
+    /**
+     * @var array<string, array{readonly: list<string>, fallback: list<string>}>
+     */
     private const BY_TYPE = [
         'directory' => [
             'readonly' => ['admin.directory.user.readonly', 'admin.directory.group.readonly'],
@@ -28,13 +30,17 @@ final class GoogleScopes
         'drive' => ['readonly' => ['drive.readonly'], 'fallback' => ['drive']],
     ];
 
-    /** @return list<string> */
+    /**
+     * @return list<string>
+     */
     public static function types(): array
     {
         return array_keys(self::BY_TYPE);
     }
 
-    /** @return list<list<string>> candidate scope sets, read-only first */
+    /**
+     * @return list<list<string>> candidate scope sets, read-only first
+     */
     public static function candidates(string $type): array
     {
         $entry = self::BY_TYPE[$type] ?? throw new \InvalidArgumentException("Unknown Google data type {$type}.");
@@ -46,7 +52,11 @@ final class GoogleScopes
         return $sets;
     }
 
-    /** Every read-only scope, for the delegation entry the admin pastes. @return list<string> */
+    /**
+     * Every read-only scope, for the delegation entry the admin pastes.
+     *
+     * @return list<string>
+     */
     public static function readonlyList(): array
     {
         $all = [];
@@ -57,7 +67,10 @@ final class GoogleScopes
         return array_values(array_unique($all));
     }
 
-    /** @param list<string> $names @return list<string> */
+    /**
+     * @param  list<string>  $names
+     * @return list<string>
+     */
     private static function full(array $names): array
     {
         return array_map(static fn (string $n): string => self::BASE.$n, $names);

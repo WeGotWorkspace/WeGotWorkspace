@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\RateLimiting\WgwApiRateLimiters;
+use App\Models\GoogleMigrationRun;
 use App\Models\User;
 use App\Services\Auth\Mfa\AuthChallengeService;
 use App\Services\Auth\Mfa\UserMfaService;
@@ -10,6 +11,7 @@ use App\Services\Calendars\Imip\ImipMailboxPoller;
 use App\Services\Calendars\UserCalendarCollectionsProvisioner;
 use App\Services\Contacts\AddressBookProvisioner;
 use App\Services\Contacts\GroupMemberUriBackfill;
+use App\Services\GoogleMigration\GoogleMigrationService;
 use App\Services\Identity\UniqueEmailEnforcer;
 use App\Services\Installer\DevCalendarEventCatalog;
 use App\Services\Installer\DevCalendarEventSeeder;
@@ -721,11 +723,11 @@ Artisan::command('wgw:check-dav-discovery', function (): int {
 
 // Drive a Google Workspace move on an install with a worker (Epic #2930, decision H). The
 // admin's open tab drives the same steps on shared hosting.
-Artisan::command('wgw:google-migration:run {run? : run id, default the running one}', function (\App\Services\GoogleMigration\GoogleMigrationService $migration): int {
+Artisan::command('wgw:google-migration:run {run? : run id, default the running one}', function (GoogleMigrationService $migration): int {
     $id = $this->argument('run');
     $run = $id !== null
-        ? \App\Models\GoogleMigrationRun::query()->find((int) $id)
-        : \App\Models\GoogleMigrationRun::query()->where('status', 'running')->orderByDesc('id')->first();
+        ? GoogleMigrationRun::query()->find((int) $id)
+        : GoogleMigrationRun::query()->where('status', 'running')->orderByDesc('id')->first();
     if ($run === null) {
         $this->error('No running Google move.');
 

@@ -79,15 +79,17 @@ final class GoogleConnection
         return $this->reader;
     }
 
-    /** @return array{connected: bool, clientId: string, serviceAccount: string, adminEmail: string} */
+    /**
+     * @return array{connected: bool, clientId: string, serviceAccount: string, adminEmail: string}
+     */
     public function summary(): array
     {
         $key = $this->key();
 
         return [
             'connected' => $key !== null,
-            'clientId' => $key?->clientId ?? '',
-            'serviceAccount' => $key?->clientEmail ?? '',
+            'clientId' => $key !== null ? $key->clientId : '',
+            'serviceAccount' => $key !== null ? $key->clientEmail : '',
             'adminEmail' => $this->adminEmail(),
         ];
     }

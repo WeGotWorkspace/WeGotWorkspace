@@ -12,6 +12,7 @@ use App\Services\Admin\AdminConstants;
 use App\Services\Admin\AdminGroupManagementService;
 use App\Services\Admin\AdminRoleWriter;
 use App\Services\Admin\AdminUserProvisionerService;
+use App\Services\Drive\DriveShareService;
 use App\Services\GoogleMigration\Client\GoogleAuthException;
 use App\Services\GoogleMigration\Client\GoogleScopes;
 use App\Services\GoogleMigration\Movers\CalendarMover;
@@ -20,6 +21,7 @@ use App\Services\GoogleMigration\Movers\DriveMover;
 use App\Services\GoogleMigration\Movers\GoogleMover;
 use App\Services\GoogleMigration\Movers\KeepMover;
 use App\Services\GoogleMigration\Movers\MoveStep;
+use App\Services\GoogleMigration\Movers\SharedDriveProjects;
 use App\Services\GoogleMigration\Movers\TasksMover;
 use App\Services\GoogleMigration\Wgw\WgwCollectionWriter;
 use App\Services\GoogleMigration\Wgw\WgwDriveWriter;
@@ -49,8 +51,8 @@ final class GoogleMigrationService
         private readonly TeamRoles $teamRoles,
         private readonly WgwCollectionWriter $collections,
         private readonly WgwDriveWriter $drive,
-        private readonly \App\Services\Drive\DriveShareService $shares,
-        private readonly \App\Services\GoogleMigration\Movers\SharedDriveProjects $projects,
+        private readonly DriveShareService $shares,
+        private readonly SharedDriveProjects $projects,
     ) {}
 
     /**
@@ -75,7 +77,7 @@ final class GoogleMigrationService
                     'scope' => implode(' ', GoogleScopes::candidates($type)[0]),
                     'readonly' => true,
                     'error' => $e->errorCode === 'unauthorized_client'
-                        ? 'This scope is not in the delegation entry for client '.$this->connection->reader()->http()->clientId().'.'
+                        ? 'This scope is not in the delegation entry for client '.$http->clientId().'.'
                         : $e->getMessage(),
                 ];
             }
@@ -221,7 +223,9 @@ final class GoogleMigrationService
         }
     }
 
-    /** @return array<string, mixed> */
+    /**
+     * @return array<string, mixed>
+     */
     public function progress(GoogleMigrationRun $run): array
     {
         $jobs = $run->jobs()->orderBy('id')->get();
@@ -261,7 +265,9 @@ final class GoogleMigrationService
         ];
     }
 
-    /** @return array<string, mixed> */
+    /**
+     * @return array<string, mixed>
+     */
     public function report(GoogleMigrationRun $run): array
     {
         $rows = [];
@@ -399,7 +405,9 @@ final class GoogleMigrationService
         }
     }
 
-    /** @param array<string, mixed>|null $cursor */
+    /**
+     * @param  array<string, mixed>|null  $cursor
+     */
     private function job(GoogleMigrationRun $run, string $email, string $username, string $type, string $target, ?array $cursor): GoogleMigrationJob
     {
         return GoogleMigrationJob::query()->create([
@@ -413,7 +421,9 @@ final class GoogleMigrationService
         ]);
     }
 
-    /** @return array{username: string, account: string, collision: string} */
+    /**
+     * @return array{username: string, account: string, collision: string}
+     */
     private function matchAccount(string $email): array
     {
         $byEmail = Principal::query()->where('email', $email)->where('uri', 'like', 'principals/%')->where('uri', 'not like', AdminConstants::GROUP_PREFIX.'%')->value('uri');

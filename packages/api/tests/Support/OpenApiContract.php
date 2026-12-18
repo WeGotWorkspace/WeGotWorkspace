@@ -187,6 +187,7 @@ final class OpenApiContract
             '{name}' => 'backup.zip',
             '{jobId}' => 'current',
             '{resultId}' => '1',
+            '{runId}' => '1',
             '{attachmentId}' => '1.1',
             '{addressBookId}' => 'default',
             '{cardId}' => 'demo-card',

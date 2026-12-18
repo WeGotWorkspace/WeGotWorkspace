@@ -17,7 +17,9 @@ use App\Storage\WgwStorage;
  */
 final class WgwDriveWriter
 {
-    /** @var array<string, true> */
+    /**
+     * @var array<string, true>
+     */
     private array $knownDirs = [];
 
     public function __construct(

@@ -11,7 +11,9 @@ final class GoogleItemConverter
 {
     public const PRODID = '-//WeGotWorkspace//Google Workspace move//EN';
 
-    /** @param array<string, mixed> $task */
+    /**
+     * @param  array<string, mixed>  $task
+     */
     public static function taskToIcs(array $task): string
     {
         $cal = new VCalendar(['PRODID' => self::PRODID]);
@@ -49,7 +51,11 @@ final class GoogleItemConverter
         return $cal->serialize();
     }
 
-    /** Keep note as a VJOURNAL note; checklists become Markdown task lines. @param array<string, mixed> $note */
+    /**
+     * Keep note as a VJOURNAL note; checklists become Markdown task lines.
+     *
+     * @param  array<string, mixed>  $note
+     */
     public static function keepToIcs(array $note): string
     {
         $id = self::keepId($note);
@@ -68,7 +74,9 @@ final class GoogleItemConverter
         return $cal->serialize();
     }
 
-    /** @param array<string, mixed> $note */
+    /**
+     * @param  array<string, mixed>  $note
+     */
     public static function keepId(array $note): string
     {
         $name = (string) ($note['name'] ?? '');
@@ -76,7 +84,9 @@ final class GoogleItemConverter
         return str_contains($name, '/') ? substr($name, strpos($name, '/') + 1) : $name;
     }
 
-    /** @param array<string, mixed> $note */
+    /**
+     * @param  array<string, mixed>  $note
+     */
     public static function keepMarkdown(array $note): string
     {
         if (is_string($note['body']['text']['text'] ?? null)) {
@@ -87,7 +97,10 @@ final class GoogleItemConverter
         return is_array($items) ? implode("\n", self::checklist($items, 0)) : '';
     }
 
-    /** @param array<mixed> $items @return list<string> */
+    /**
+     * @param  array<mixed>  $items
+     * @return list<string>
+     */
     private static function checklist(array $items, int $depth): array
     {
         $lines = [];

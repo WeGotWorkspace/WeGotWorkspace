@@ -55,7 +55,9 @@ final class SharedDriveProjects
         return $map;
     }
 
-    /** @param array<string, mixed> $project */
+    /**
+     * @param  array<string, mixed>  $project
+     */
     private static function folderPath(array $project): ?string
     {
         $found = null;

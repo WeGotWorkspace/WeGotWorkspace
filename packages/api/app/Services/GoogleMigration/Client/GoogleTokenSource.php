@@ -15,7 +15,9 @@ final class GoogleTokenSource
 {
     public const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 
-    /** @var array<string, array{token: string, exp: int}> */
+    /**
+     * @var array<string, array{token: string, exp: int}>
+     */
     private array $memory = [];
 
     public function __construct(private readonly GoogleServiceAccountKey $key) {}
@@ -25,7 +27,9 @@ final class GoogleTokenSource
         return $this->key->clientId;
     }
 
-    /** @param list<string> $scopes */
+    /**
+     * @param  list<string>  $scopes
+     */
     public function token(string $subject, array $scopes): string
     {
         $id = 'wgw-gmig-tok:'.hash('sha256', $this->key->clientId.'|'.$subject.'|'.implode(' ', $scopes));
@@ -56,7 +60,9 @@ final class GoogleTokenSource
         return $entry['token'];
     }
 
-    /** @param list<string> $scopes */
+    /**
+     * @param  list<string>  $scopes
+     */
     private function assertion(string $subject, array $scopes, int $now): string
     {
         $b64 = static fn (string $s): string => rtrim(strtr(base64_encode($s), '+/', '-_'), '=');
@@ -73,7 +79,9 @@ final class GoogleTokenSource
         return $head.'.'.$claims.'.'.$this->key->sign($head.'.'.$claims);
     }
 
-    /** @return array{token: string, exp: int}|null */
+    /**
+     * @return array{token: string, exp: int}|null
+     */
     private static function apcuGet(string $id): ?array
     {
         if (! function_exists('apcu_fetch') || ! (bool) ini_get('apc.enabled')) {

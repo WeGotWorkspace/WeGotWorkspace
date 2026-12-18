@@ -72,7 +72,9 @@ final class GoogleServiceAccountKey
         ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
     }
 
-    /** @return array<string, string> */
+    /**
+     * @return array<string, string>
+     */
     public function __debugInfo(): array
     {
         return ['clientEmail' => $this->clientEmail, 'clientId' => $this->clientId, 'privateKey' => '[hidden]'];

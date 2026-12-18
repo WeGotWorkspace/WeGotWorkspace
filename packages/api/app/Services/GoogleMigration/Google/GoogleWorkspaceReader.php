@@ -28,7 +28,9 @@ final class GoogleWorkspaceReader
         return $this->http;
     }
 
-    /** @return list<array{email: string, name: string, aliases: list<string>, suspended: bool, isAdmin: bool}> */
+    /**
+     * @return list<array{email: string, name: string, aliases: list<string>, suspended: bool, isAdmin: bool}>
+     */
     public function users(string $admin): array
     {
         $users = $this->http->paged($admin, 'directory', 'https://admin.googleapis.com/admin/directory/v1/users', 'users', [
@@ -38,15 +40,17 @@ final class GoogleWorkspaceReader
         ]);
 
         return array_values(array_map(static fn (array $u): array => [
-            'email' => strtolower((string) ($u['primaryEmail'] ?? '')),
-            'name' => (string) ($u['name']['fullName'] ?? $u['primaryEmail'] ?? ''),
+            'email' => strtolower((string) $u['primaryEmail']),
+            'name' => (string) ($u['name']['fullName'] ?? $u['primaryEmail']),
             'aliases' => array_values(array_filter((array) ($u['aliases'] ?? []), 'is_string')),
             'suspended' => (bool) ($u['suspended'] ?? false),
             'isAdmin' => (bool) ($u['isAdmin'] ?? false),
         ], array_filter($users, static fn (array $u): bool => is_string($u['primaryEmail'] ?? null))));
     }
 
-    /** @return list<array{email: string, name: string, members: list<string>}> */
+    /**
+     * @return list<array{email: string, name: string, members: list<string>}>
+     */
     public function groups(string $admin): array
     {
         $groups = $this->http->paged($admin, 'directory', 'https://admin.googleapis.com/admin/directory/v1/groups', 'groups', [
@@ -73,13 +77,21 @@ final class GoogleWorkspaceReader
         return $out;
     }
 
-    /** Calendars the person owns; shared-in calendars move with their owner. @return list<array<string, mixed>> */
+    /**
+     * Calendars the person owns; shared-in calendars move with their owner.
+     *
+     * @return list<array<string, mixed>>
+     */
     public function calendars(string $subject): array
     {
         return $this->http->paged($subject, 'calendar', 'https://www.googleapis.com/calendar/v3/users/me/calendarList', 'items', ['showHidden' => 'true']);
     }
 
-    /** Raw ICS objects of one calendar, from Google CalDAV. @return list<string> */
+    /**
+     * Raw ICS objects of one calendar, from Google CalDAV.
+     *
+     * @return list<string>
+     */
     public function calendarObjects(string $subject, string $calendarId): array
     {
         $body = '<?xml version="1.0"?><c:calendar-query xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">'
@@ -89,7 +101,11 @@ final class GoogleWorkspaceReader
         return array_column(DavMultistatus::parse($xml, 'calendar-data'), 'data');
     }
 
-    /** Event types and colours the ICS leaves out, for the report. @return array<string, int> */
+    /**
+     * Event types and colours the ICS leaves out, for the report.
+     *
+     * @return array<string, int>
+     */
     public function calendarExtras(string $subject, string $calendarId): array
     {
         $events = $this->http->paged($subject, 'calendar', 'https://www.googleapis.com/calendar/v3/calendars/'.rawurlencode($calendarId).'/events', 'items', [
@@ -164,13 +180,17 @@ final class GoogleWorkspaceReader
         return ['people' => $byId, 'groups' => $groupNames];
     }
 
-    /** @return list<array<string, mixed>> */
+    /**
+     * @return list<array<string, mixed>>
+     */
     public function taskLists(string $subject): array
     {
         return $this->http->paged($subject, 'tasks', 'https://tasks.googleapis.com/tasks/v1/users/@me/lists', 'items', ['maxResults' => 100]);
     }
 
-    /** @return list<array<string, mixed>> */
+    /**
+     * @return list<array<string, mixed>>
+     */
     public function tasks(string $subject, string $listId): array
     {
         return $this->http->paged($subject, 'tasks', 'https://tasks.googleapis.com/tasks/v1/lists/'.rawurlencode($listId).'/tasks', 'items', [
@@ -180,7 +200,11 @@ final class GoogleWorkspaceReader
         ]);
     }
 
-    /** Keep notes that are not trashed. Keep's list filter is unreliable, so filter here. @return list<array<string, mixed>> */
+    /**
+     * Keep notes that are not trashed. Keep's list filter is unreliable, so filter here.
+     *
+     * @return list<array<string, mixed>>
+     */
     public function keepNotes(string $subject): array
     {
         return array_values(array_filter(
@@ -194,7 +218,9 @@ final class GoogleWorkspaceReader
         return (string) ($this->http->getJson($subject, 'drive', self::DRIVE.'/files/root', ['fields' => 'id'])['id'] ?? '');
     }
 
-    /** @return array{usage: int, limit: int} */
+    /**
+     * @return array{usage: int, limit: int}
+     */
     public function driveUsage(string $subject): array
     {
         $about = $this->http->getJson($subject, 'drive', self::DRIVE.'/about', ['fields' => 'storageQuota']);
@@ -205,7 +231,11 @@ final class GoogleWorkspaceReader
         ];
     }
 
-    /** Files the person owns (not trashed). @return list<array<string, mixed>> */
+    /**
+     * Files the person owns (not trashed).
+     *
+     * @return list<array<string, mixed>>
+     */
     public function ownedFiles(string $subject): array
     {
         return $this->http->paged($subject, 'drive', self::DRIVE.'/files', 'files', [
@@ -216,15 +246,19 @@ final class GoogleWorkspaceReader
         ]);
     }
 
-    /** @return list<array{id: string, name: string}> */
+    /**
+     * @return list<array{id: string, name: string}>
+     */
     public function sharedDrives(string $admin): array
     {
         $drives = $this->http->paged($admin, 'drive', self::DRIVE.'/drives', 'drives', ['useDomainAdminAccess' => 'true', 'pageSize' => 100]);
 
-        return array_values(array_map(static fn (array $d): array => ['id' => (string) $d['id'], 'name' => (string) ($d['name'] ?? '')], $drives));
+        return array_map(static fn (array $d): array => ['id' => (string) $d['id'], 'name' => (string) ($d['name'] ?? '')], $drives);
     }
 
-    /** @return list<array<string, mixed>> */
+    /**
+     * @return list<array<string, mixed>>
+     */
     public function sharedDriveFiles(string $subject, string $driveId): array
     {
         return $this->http->paged($subject, 'drive', self::DRIVE.'/files', 'files', [
@@ -238,7 +272,9 @@ final class GoogleWorkspaceReader
         ]);
     }
 
-    /** @return list<array{type: string, role: string, email: string}> */
+    /**
+     * @return list<array{type: string, role: string, email: string}>
+     */
     public function permissions(string $subject, string $fileId, bool $domainAdmin = false): array
     {
         $query = ['fields' => 'nextPageToken,permissions(type,role,emailAddress,domain)', 'supportsAllDrives' => 'true'];
@@ -247,11 +283,11 @@ final class GoogleWorkspaceReader
         }
         $perms = $this->http->paged($subject, 'drive', self::DRIVE.'/files/'.rawurlencode($fileId).'/permissions', 'permissions', $query);
 
-        return array_values(array_map(static fn (array $p): array => [
+        return array_map(static fn (array $p): array => [
             'type' => (string) ($p['type'] ?? ''),
             'role' => (string) ($p['role'] ?? ''),
             'email' => strtolower((string) ($p['emailAddress'] ?? $p['domain'] ?? '')),
-        ], $perms));
+        ], $perms);
     }
 
     public function downloadFile(string $subject, string $fileId, string $toPath): int

@@ -17,13 +17,19 @@ final class GoogleHttp
 {
     private const MAX_ATTEMPTS = 6;
 
-    /** @var array<string, list<string>> type => scope set that worked */
+    /**
+     * @var array<string, list<string>> type => scope set that worked
+     */
     private array $resolved = [];
 
-    /** @var array{requests: int, retries: int, bytes: int} */
+    /**
+     * @var array{requests: int, retries: int, bytes: int}
+     */
     public array $stats = ['requests' => 0, 'retries' => 0, 'bytes' => 0];
 
-    /** @var \Closure(int): void */
+    /**
+     * @var \Closure(int): void
+     */
     private \Closure $sleeper;
 
     public function __construct(private readonly GoogleTokenSource $tokens, ?\Closure $sleeper = null)
@@ -33,7 +39,16 @@ final class GoogleHttp
         };
     }
 
-    /** The scope set for a type, read-only first. @return list<string> */
+    public function clientId(): string
+    {
+        return $this->tokens->clientId();
+    }
+
+    /**
+     * The scope set for a type, read-only first.
+     *
+     * @return list<string>
+     */
     public function scopesFor(string $subject, string $type): array
     {
         if (isset($this->resolved[$type])) {
@@ -132,7 +147,9 @@ final class GoogleHttp
         return $size;
     }
 
-    /** @param \Closure(PendingRequest): Response $call */
+    /**
+     * @param  \Closure(PendingRequest): Response  $call
+     */
     private function send(string $subject, string $type, \Closure $call, string $url): Response
     {
         $scopes = $this->scopesFor($subject, $type);
@@ -181,8 +198,8 @@ final class GoogleHttp
     {
         $this->stats['retries']++;
         $ms = $retryAfter !== null && ctype_digit($retryAfter)
-            ? min(60_000, (int) $retryAfter * 1000)
-            : min(32_000, 500 * (2 ** $attempt)) + random_int(0, 250);
+            ? (int) min(60_000, (int) $retryAfter * 1000)
+            : (int) min(32_000, 500 * (2 ** $attempt)) + random_int(0, 250);
         ($this->sleeper)($ms);
     }
 

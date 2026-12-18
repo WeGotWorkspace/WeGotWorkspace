@@ -133,7 +133,9 @@ final class DriveMover implements GoogleMover
         $step->cursor['planned'] = count($manifest);
     }
 
-    /** @param array<string, string> $projectFolders top-level path => Project folder key */
+    /**
+     * @param  array<string, string>  $projectFolders  top-level path => Project folder key
+     */
     private static function keyFor(string $rootKey, string $path, array $projectFolders): string
     {
         foreach ($projectFolders as $top => $folderKey) {
@@ -145,7 +147,9 @@ final class DriveMover implements GoogleMover
         return $rootKey.'/'.$path;
     }
 
-    /** @param array<string, mixed> $entry */
+    /**
+     * @param  array<string, mixed>  $entry
+     */
     private function moveOne(MoveStep $step, array $entry, string $owner, bool $team, string $actor): void
     {
         $job = $step->job;

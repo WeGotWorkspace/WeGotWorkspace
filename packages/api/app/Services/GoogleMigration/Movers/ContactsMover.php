@@ -59,7 +59,9 @@ final class ContactsMover implements GoogleMover
         return true;
     }
 
-    /** @param array<string, mixed> $person */
+    /**
+     * @param  array<string, mixed>  $person
+     */
     public static function enrich(string $vcard, array $person): string
     {
         $add = [];
@@ -85,7 +87,9 @@ final class ContactsMover implements GoogleMover
         return preg_replace('/\r?\nEND:VCARD\s*$/', "\r\n".implode("\r\n", $add)."\r\nEND:VCARD\r\n", rtrim($vcard)."\r\n") ?? $vcard;
     }
 
-    /** @param list<string> $members */
+    /**
+     * @param  list<string>  $members
+     */
     private static function groupCard(string $resource, string $name, array $members): string
     {
         $lines = [
@@ -108,6 +112,6 @@ final class ContactsMover implements GoogleMover
 
     private static function escape(string $s): string
     {
-        return str_replace(["\\", ';', ',', "\r\n", "\n"], ['\\\\', '\;', '\\,', '\\n', '\\n'], $s);
+        return str_replace(['\\', ';', ',', "\r\n", "\n"], ['\\\\', '\;', '\\,', '\\n', '\\n'], $s);
     }
 }

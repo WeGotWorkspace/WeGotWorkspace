@@ -22,13 +22,19 @@ final class DriveNaming
         'application/vnd.google-apps.drawing' => ['image/svg+xml', '.svg'],
     ];
 
-    /** @var array<string, array<string, string>> dir => id => name */
+    /**
+     * @var array<string, array<string, string>> dir => id => name
+     */
     private array $used = [];
 
-    /** @var array<string, string> */
+    /**
+     * @var array<string, string>
+     */
     private array $paths = [];
 
-    /** @var array<string, array<string, mixed>> */
+    /**
+     * @var array<string, array<string, mixed>>
+     */
     private array $byId = [];
 
     /**
