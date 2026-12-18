@@ -226,6 +226,8 @@ export class MeetFramesOwnSender {
         rung.bitrate === this.relayRung.bitrate);
     if (same) return;
     this.relayRung = rung;
+    // Priced as one stream per relay: no small rung beside a lower relay rung.
+    this.rungs.blockSmall(rung !== null);
     if (this.kind !== "camera" || !this.encoder) return;
     const choice = this.codec?.current();
     if (!choice || choice.carrier !== "frames") return;

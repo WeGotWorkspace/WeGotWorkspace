@@ -1014,6 +1014,27 @@ describe("MeetFramesCarrier rungs (#2638)", () => {
     expect(c.carrier.receiving().a).toMatchObject({ want: "small", rung: 1 });
   });
 
+  it("sends no small rung beside a relay rung below main, and gives it back after (#2936)", () => {
+    const fake = smallTree();
+    const a = fake.get("a");
+    expect(a.carrier.sending().rungs.b).toEqual([1]);
+    // The plan priced the relay at one lower rung: the relay gets that stream alone.
+    a.carrier.setRelayRung(FRAMES_TUNING.relayRungs[2]!);
+    expect(a.carrier.sending().rungs.b).toEqual([0]);
+    for (let ms = 0; ms <= FRAMES_TUNING.smallLingerMs; ms += 1000) {
+      fake.advance(1000);
+      fake.tickAll();
+    }
+    expect(a.encoders[0]?.setSmall).toHaveBeenLastCalledWith(false);
+    // A want for the small rung while blocked keeps the relay on main.
+    a.carrier.setRelayRung(FRAMES_TUNING.relayRungs[1]!);
+    expect(a.carrier.sending().rungs.b).toEqual([0]);
+    // Back on the main rung: the relay's ask for the small rung holds again.
+    a.carrier.setRelayRung(null);
+    expect(a.encoders[0]?.setSmall).toHaveBeenLastCalledWith(true);
+    expect(a.carrier.sending().rungs.b).toEqual([0, 1]);
+  });
+
   it("a big tile goes back to main the same way; the small encoder closes after the linger", () => {
     const fake = smallTree();
     const a = fake.get("a");
