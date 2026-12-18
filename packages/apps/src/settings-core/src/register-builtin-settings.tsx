@@ -50,7 +50,6 @@ import {
   registerSlice,
 } from "@/settings-core/src/settings-registry";
 
-/** Idempotent. Call from the SPA shell and from story-scope — not a side-effect import. */
 /**
  * Server-backed Calendar cards load with Settings → Calendar, not with the app shell
  * (bundle-size budget). A chunk that fails to load leaves the card out instead of
@@ -83,6 +82,7 @@ const SettingsCalendarAvailabilitySection = lazyCard(() =>
   ),
 );
 
+/** Idempotent. Call from the SPA shell and from story-scope — not a side-effect import. */
 export function registerBuiltinSettings(): void {
   if (!markBuiltinSettingsRegistered()) return;
 
