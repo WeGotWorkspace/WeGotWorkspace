@@ -32,6 +32,7 @@ import {
   type RelayViewer,
 } from "@/meet-core/src/meet-relay-plan";
 import { MeetRelaySlots } from "@/meet-core/src/meet-relay-slots";
+import { MeetRelayUplink } from "@/meet-core/src/meet-relay-uplink";
 import type { MeetSendTree } from "@/meet-core/src/meet-send-encoding";
 
 export type { MeetRelayTreeHost } from "@/meet-core/src/meet-relay-host";
@@ -85,16 +86,6 @@ export type MeetRelayPlanInputSummary = {
  * the uplift, relays get no uplift on RTP, and the plan tells them to copy
  * frames. A sender that cannot encode keeps the RTP carrier.
  */
-/** The median of the samples' bps; null when there are none. */
-function medianBps(samples: readonly { bps: number }[]): number | null {
-  const values = samples.map((sample) => sample.bps).sort((a, b) => a - b);
-  if (values.length === 0) return null;
-  const mid = Math.floor(values.length / 2);
-  return values.length % 2
-    ? (values[mid] as number)
-    : ((values[mid - 1] as number) + (values[mid] as number)) / 2;
-}
-
 export class MeetRelayTree {
   readonly slots: MeetRelaySlots;
   readonly forward: MeetRelayForward;
@@ -119,12 +110,6 @@ export class MeetRelayTree {
   private readonly accepted = new Set<string>();
   /** Children that confirmed relayed frames: their direct link is paused. */
   private readonly acked = new Map<string, string>();
-  private budget: { at: number; bps: number; est: boolean }[] = [];
-  private budgetSince: number | null = null;
-  /** A weak device's whole uplink (#2961): per tick, the sum of its links' own estimates. */
-  private uplink: { at: number; bps: number }[] = [];
-  /** Last `bytesSent` per connection, for the send-rate fallback. */
-  private sentBytes = new WeakMap<RTCPeerConnection, { at: number; bytes: number }>();
   private timers: unknown[] = [];
   private planning = false;
   /** The send overrides last handed to the encoder, so an unchanged plan applies nothing. */
@@ -151,11 +136,14 @@ export class MeetRelayTree {
   /** Each direct link's send budget tier on the last plan (#2839). */
   private budgetTiers = new Map<string, SendBudgetTier>();
   private readonly audio = new MeetAudioSendMeter();
+  /** The outgoing budget, from the links' own estimates. */
+  private readonly uplink: MeetRelayUplink;
 
   constructor(
     private readonly host: MeetRelayTreeHost,
     private readonly frames: MeetFramesCarrier | null = null,
   ) {
+    this.uplink = new MeetRelayUplink(host);
     this.slots = new MeetRelaySlots({
       pc: (id) => host.pc(id),
       offers: (id) => host.offers(id),
@@ -353,7 +341,7 @@ export class MeetRelayTree {
   private async tick(): Promise<void> {
     this.syncCaps();
     for (const id of this.host.peerIds()) this.slots.sync(id);
-    await this.sampleBudget();
+    await this.uplink.sample(this.plan.relays.size > 0);
     await this.samplePriority();
     if (this.host.weakDevice?.()) await this.audio.sampleHost(this.host);
     await this.replan();
@@ -411,7 +399,7 @@ export class MeetRelayTree {
 
   /** The priority this tab announces as a sender, from what it knows now. */
   private rawPriority(): RelayPriority {
-    const budget = this.budgetBps();
+    const budget = this.uplink.linkMedianBps();
     let featured = false;
     for (const stored of this.host.hints().values()) {
       if (stored.view.on && stored.view.feat) featured = true;
@@ -506,115 +494,6 @@ export class MeetRelayTree {
     });
   }
 
-  private async sampleBudget(): Promise<void> {
-    if (this.host.fixedBudgetBps() !== null) return;
-    const now = this.host.clock.now();
-    let sampled = false;
-    let sentBps = 0;
-    let estimatedBps = 0;
-    for (const id of this.host.peerIds()) {
-      const pc = this.host.pc(id);
-      if (!linkConnected(pc)) continue;
-      const link = pc as RTCPeerConnection;
-      const bps = await this.statOrNull(() => this.host.stats.outgoingBitrate(link));
-      if (bps === null) {
-        sentBps += await this.sentRate(link, now);
-        continue;
-      }
-      this.budget.push({ at: now, bps, est: true });
-      estimatedBps += bps;
-      sampled = true;
-    }
-    // A link without an estimate counts with what it sends now.
-    if (sampled) this.uplink.push({ at: now, bps: estimatedBps + sentBps });
-    this.uplink = this.uplink.filter(
-      (sample) => now - sample.at <= MEET_RELAY_TUNING.budgetWindowMs,
-    );
-    // No estimate from the browser (Firefox): what this tab sends now is a
-    // lower bound on its uplink. Once a tree runs, the paused direct video
-    // lowers that rate, so the window stays frozen at what it showed before,
-    // also on a tick with no new bytes. The trade-off: while frozen, the budget
-    // cannot see the uplink get worse; relay health and the encoder's own
-    // limits are the signals then.
-    if (!sampled && this.plan.relays.size > 0) return;
-    if (!sampled && sentBps > 0) {
-      this.budget.push({ at: now, bps: sentBps, est: false });
-      sampled = true;
-    }
-    if (sampled && this.budgetSince === null) this.budgetSince = now;
-    this.budget = this.budget.filter(
-      (sample) => now - sample.at <= MEET_RELAY_TUNING.budgetWindowMs,
-    );
-    // One tick without a sample keeps the window; it starts over only once it is empty.
-    if (this.budget.length === 0) this.budgetSince = null;
-  }
-
-  /** Bits per second sent on `pc` since the last sample; 0 on the first or after a reset. */
-  private async sentRate(pc: RTCPeerConnection, now: number): Promise<number> {
-    const bytes = await this.statOrNull(() => this.host.stats.bytesSent(pc));
-    if (bytes === null) return 0;
-    const last = this.sentBytes.get(pc);
-    this.sentBytes.set(pc, { at: now, bytes });
-    if (!last || now <= last.at || bytes < last.bytes) return 0;
-    return ((bytes - last.bytes) * 8 * 1000) / (now - last.at);
-  }
-
-  private async statOrNull(read: () => Promise<number | null>): Promise<number | null> {
-    try {
-      return await read();
-    } catch {
-      return null;
-    }
-  }
-
-  /** The median over the last 5 s, once samples have covered the whole window. */
-  private budgetBps(): number | null {
-    const fixed = this.host.fixedBudgetBps();
-    if (fixed !== null) return fixed;
-    const now = this.host.clock.now();
-    if (this.budgetSince === null || now - this.budgetSince < MEET_RELAY_TUNING.budgetWindowMs) {
-      return null;
-    }
-    return medianBps(this.budget);
-  }
-
-  /**
-   * A weak device's direct send budget (#2961): the median over the window of
-   * the per-tick sum of its links' own estimates. Each link's estimate only
-   * sees that link: one carrying 150–500 kbps estimates about 1 Mbps, so the
-   * per-link median held a phone to one link's worth of its uplink (the
-   * Galaxy A06 at 0.8–0.95 Mbps, where it sends 4.5 Mbps of RTP to nine).
-   * The sum grows as each link's congestion control does, only while its
-   * delay and loss stay flat, and drops with them. Null until the budget
-   * window is full, like `budgetBps`.
-   */
-  private uplinkBps(): number | null {
-    const fixed = this.host.fixedBudgetBps();
-    if (fixed !== null) return fixed;
-    if (this.budgetBps() === null) return null;
-    return medianBps(this.uplink);
-  }
-
-  /** The links' estimates are still warming up (#2961): see `budgetWarmUpMs`. */
-  private budgetWarmingUp(): boolean {
-    if (this.host.fixedBudgetBps() !== null) return false;
-    return (
-      this.budgetSince === null ||
-      this.host.clock.now() - this.budgetSince < MEET_RELAY_TUNING.budgetWarmUpMs
-    );
-  }
-
-  /**
-   * Whether the budget is a real limit: a fixed budget or the browser's own
-   * estimate. The sent-rate fallback only shows what the tab sends now, so
-   * holding to it would ratchet the send down and never back up.
-   */
-  private budgetIsLimit(): boolean {
-    if (this.host.fixedBudgetBps() !== null) return true;
-    const last = this.budget[this.budget.length - 1];
-    return last?.est === true;
-  }
-
   private async viewers(framesMode: boolean): Promise<RelayViewer[]> {
     const hints = this.host.hints();
     const limits = this.host.limits();
@@ -666,7 +545,7 @@ export class MeetRelayTree {
         // A live share is planned as its own stream, on the frames path only (#2639).
         const share = framesMode && this.frames?.sendingKind() === "share";
         const viewers = await this.viewers(framesMode);
-        const capped = (this.host.weakDevice?.() ?? false) && this.budgetIsLimit();
+        const capped = (this.host.weakDevice?.() ?? false) && this.uplink.isLimit();
         this.allDirectBps = viewers
           .filter((viewer) => viewer.view.on)
           .reduce((sum, viewer) => sum + viewer.directBps, 0);
@@ -674,7 +553,7 @@ export class MeetRelayTree {
         const audioReserveBps = capped ? this.audio.reserveBps() : 0;
         // A weak device is held to its whole uplink (#2961); others plan on the per-link median.
         const budgetBps = videoBudgetBps(
-          capped ? this.uplinkBps() : this.budgetBps(),
+          capped ? this.uplink.totalBps() : this.uplink.linkMedianBps(),
           audioReserveBps,
         );
         const next = planRelayTree({
@@ -822,7 +701,7 @@ export class MeetRelayTree {
       paused: this.acked,
       relayBps: plan.relayBps ?? (framesMode ? (this.frames?.sendBitrate() ?? 0) : undefined),
       previous: this.budgetTiers,
-      warmingUp: this.budgetWarmingUp(),
+      warmingUp: this.uplink.warmingUp(),
     });
     this.budgetTiers = fit.tiers;
     return fit.sendBps;
