@@ -6,7 +6,7 @@
 // - Logs: POST /log {run, role, ua, lines[]} appends to OUT_DIR/<run>.jsonl.
 // Usage: node tools/meet-bare/server.mjs [--port 5288] [--out <dir>]
 import { createServer } from "node:http";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -30,7 +30,7 @@ const COLUMNS = [
   "hardwareAcceleration", "hwAvailable", "layers", "encodedSize", "encP50", "encP90", "overGatePct", "overGate20Pct", "frameBudgetMs", "overFramePct",
   "encInFps", "encOutFps", "encOutStallS", "encInputZeroS", "cameraStates", "muteEvents", "endedEvents",
   "mutedS", "previewFps", "previewZeroS", "darkS", "hiddenS", "rtpKbpsPerPeer", "rtpKbpsMax",
-  "rtpFpsPerPeer", "rtpHeights", "framesKbpsPerRelay", "botFps", "botFreezeS", "recvTiles", "recvFps", "recvFreezeS", "recvKbps",
+  "rtpFpsPerPeer", "rtpHeights", "framesKbpsPerRelay", "botFps", "botFreezeS", "cloneCycles", "cloneDead", "recvTiles", "recvFps", "recvFreezeS", "recvKbps",
   "qualityLimits", "error",
 ];
 
@@ -87,9 +87,15 @@ function cell(value) {
 function appendResult(roomName, summary) {
   const row = { time: new Date().toISOString().slice(0, 19), ...summary, ...botStats(roomName, summary) };
   const csv = join(resultsDir, "results.csv");
+  const md = join(resultsDir, "results.md");
+  // Columns changed since the file was started: keep the old file aside.
+  if (existsSync(csv) && readFileSync(csv, "utf8").split("\n")[0] !== COLUMNS.join(",")) {
+    const stamp = Date.now();
+    renameSync(csv, join(resultsDir, `results-${stamp}.csv`));
+    if (existsSync(md)) renameSync(md, join(resultsDir, `results-${stamp}.md`));
+  }
   if (!existsSync(csv)) appendFileSync(csv, COLUMNS.join(",") + "\n");
   appendFileSync(csv, COLUMNS.map((c) => cell(row[c])).join(",") + "\n");
-  const md = join(resultsDir, "results.md");
   if (!existsSync(md)) {
     appendFileSync(md, `| ${COLUMNS.join(" | ")} |\n|${COLUMNS.map(() => "---").join("|")}|\n`);
   }
@@ -211,7 +217,9 @@ const server = createServer(async (req, res) => {
     }
     if (method === "GET" && url.pathname === "/queue/next") {
       const device = safeName(url.searchParams.get("device"));
-      const queue = queueFor(device);
+      // An older page skips items that need a newer lab version (the item stays open).
+      const lab = Number(url.searchParams.get("lab") ?? 1);
+      const queue = queueFor(device).filter((exp) => (exp.lab ?? 1) <= lab);
       const done = new Set(readJson(progressFile(device), { done: [] }).done);
       const index = queue.findIndex((exp) => !done.has(exp.id));
       const remaining = queue.filter((exp) => !done.has(exp.id)).length;

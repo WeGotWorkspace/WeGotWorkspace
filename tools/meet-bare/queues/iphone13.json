@@ -21,6 +21,53 @@
   "clone": true
  },
  {
+  "id": "cycle-clone-5-15s-recv9",
+  "lab": 2,
+  "peers": 9,
+  "secs": 240,
+  "frames": {
+   "to": 3,
+   "rungs": [
+    "r960"
+   ]
+  },
+  "rtp": {
+   "height": 360,
+   "maxBitrate": 500000
+  },
+  "recv": {
+   "count": 9,
+   "height": 360,
+   "maxBitrate": 500000
+  },
+  "clone": true,
+  "cycleClone": [
+   5000,
+   15000
+  ]
+ },
+ {
+  "id": "cycle-clone-5-15s",
+  "lab": 2,
+  "peers": 9,
+  "secs": 180,
+  "frames": {
+   "to": 3,
+   "rungs": [
+    "r960"
+   ]
+  },
+  "rtp": {
+   "height": 360,
+   "maxBitrate": 500000
+  },
+  "clone": true,
+  "cycleClone": [
+   5000,
+   15000
+  ]
+ },
+ {
   "id": "recv9-360-rtp-only",
   "peers": 9,
   "secs": 60,

@@ -16,6 +16,9 @@
 //   rtpSplit: [{ count, height, maxBitrate }, …] in peer order (overrides rtp)
 //   clone: true (encoder reads a track clone), path: "auto" | "main" | "worker"
 //   churn: true (send-budget setParameters churn), constraints: true (applyConstraints)
+//   cycleClone: [minMs, maxMs] stop the encoder's camera clone and start a
+//     fresh one at random intervals, as the app does on Safari each time the
+//     relay tree ends or the encoder restarts (needs lab version 2)
 //   recv: { count, height, maxBitrate } bots that send their camera back, shown
 //     as tiles (receive load, as in a call); off when absent
 import {
@@ -46,6 +49,8 @@ import {
 
 const device = (P.get("device") ?? "unknown").replace(/[^a-zA-Z0-9._-]/g, "_");
 const MAX_PEERS = 9;
+/** Sent with every queue request: the server holds back items a page cannot run. */
+const LAB_VERSION = 2;
 
 const median = (values) => percentile(values.filter((v) => typeof v === "number"), 0.5);
 const round = (n, digits = 1) => (typeof n === "number" ? Math.round(n * 10 ** digits) / 10 ** digits : n);
@@ -260,9 +265,9 @@ async function runExperiment(exp, position, total) {
 
   let capture = null;
   workerConfigured = null;
-  if (encoding) {
+  const startCapture = () => {
     const preset = CONFIGS[frames.cfg ?? "ours"] ?? CONFIGS.ours;
-    capture = attachCapture(
+    return attachCapture(
       worker,
       caps,
       cam,
@@ -277,6 +282,35 @@ async function runExperiment(exp, position, total) {
       },
       exp.path ?? "auto",
     );
+  };
+  if (encoding) capture = startCapture();
+  // Frames the encoder side got so far (sum of the worker's framesIn).
+  let framesInTotal = 0;
+  let running = true;
+  let cloneCycles = 0;
+  let cloneDead = 0;
+  if (encoding && exp.cycleClone) {
+    const [low, high] = exp.cycleClone;
+    void (async () => {
+      while (running) {
+        await sleep(low + Math.random() * (high - low));
+        if (!running) return;
+        worker.postMessage({ type: "stop" });
+        capture?.stop();
+        await sleep(50);
+        if (!running) return;
+        capture = startCapture();
+        cloneCycles += 1;
+        const before = framesInTotal;
+        const cycle = cloneCycles;
+        rec({ k: "event", what: "clone-cycle", cycle, cam: trackState(cam) });
+        await sleep(2000);
+        if (running && framesInTotal === before) {
+          cloneDead += 1;
+          rec({ k: "event", what: "clone-dead", cycle, cam: trackState(cam) });
+        }
+      }
+    })();
   }
 
   const timers = [];
@@ -327,6 +361,7 @@ async function runExperiment(exp, position, total) {
     lastPresented = watch.presented;
     const w = workerStats;
     workerStats = null;
+    framesInTotal += w?.framesIn ?? 0;
     const row = {
       k: "s",
       v: exp.id,
@@ -374,6 +409,7 @@ async function runExperiment(exp, position, total) {
   }, 2000);
 
   await sleep(secs * 1000);
+  running = false;
   clearInterval(sampler);
   clearInterval(statsTimer);
   clearInterval(recvTimer);
@@ -436,6 +472,8 @@ async function runExperiment(exp, position, total) {
     rtpFpsPerPeer: median(per("rtp", 3)),
     rtpHeights: [...new Set(per("rtp", 5))].join(" "),
     framesKbpsPerRelay: median(per("frames", 6)),
+    cloneCycles: exp.cycleClone ? cloneCycles : null,
+    cloneDead: exp.cycleClone ? cloneDead : null,
     recvTiles: recvCount || null,
     recvFps: recvCount ? median(recvSamples.flat()) : null,
     recvFreezeS: recvCount ? recvSamples.flat().filter((v) => v === 0).length : null,
@@ -450,7 +488,7 @@ let done = 0;
 for (;;) {
   let next;
   try {
-    next = await (await fetch(`./queue/next?device=${device}`, { cache: "no-store" })).json();
+    next = await (await fetch(`./queue/next?device=${device}&lab=${LAB_VERSION}`, { cache: "no-store" })).json();
   } catch {
     next = { wait: true };
   }
