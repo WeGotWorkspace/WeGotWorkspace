@@ -311,8 +311,8 @@ export const DIRECT_FLOOR_BPS = (HINT_RUNGS[0] as { maxBitrate: number }).maxBit
  * the relay links goes to direct video, the featured (pinned) tiles first.
  * Every other direct link steps down to the small rung, or off when even that
  * does not fit. Children that took relayed frames (`paused`) cost nothing;
- * planned children still on direct video go last, as they move to the relay
- * soon. On RTP a relay's link carries the uplift, priced with the relays; in
+ * planned children still on direct video go last but keep the small rung, as
+ * they move to the relay soon (or fall back within the start timeout). On RTP a relay's link carries the uplift, priced with the relays; in
  * frames mode the relay keeps its direct video, and that link is capped too.
  * A null budget caps nothing.
  */
@@ -340,6 +340,8 @@ export function fitPlanBudget(input: {
       wantBps: viewer.directBps,
       // A planned child goes last even when it pins this sender: relayed frames come soon.
       rank: children.has(viewer.id) ? -1 : viewer.view.on && viewer.view.feat ? 1 : 0,
+      // Until its relayed frames show, its direct video is all it has.
+      keepSmall: children.has(viewer.id),
     }));
   const relayBps = plan.relays.size * (input.relayBps ?? MEET_RELAY_TUNING.upliftBps);
   const left = input.budgetBps === null ? null : Math.max(0, input.budgetBps - relayBps);

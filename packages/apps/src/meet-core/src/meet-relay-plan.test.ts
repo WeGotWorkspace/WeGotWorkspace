@@ -405,10 +405,11 @@ describe("planRelayTree on a weak uplink (#2936)", () => {
       paused: new Set(),
       relayBps: plan.relayBps,
     });
-    expect(before.sendBps).toBeLessThanOrEqual(1_700_000);
-    // Planned children still on direct video go last.
+    // Planned children still on direct video go last, but keep the small rung (6 × 0.12 Mbps).
+    expect(before.sendBps).toBeLessThanOrEqual(1_700_000 + 6 * 120_000);
     expect(before.tiers.get("b1")).toBe("small");
     expect(before.tiers.get("p1")).toBe("full");
+    expect(before.tiers.get("b7")).toBe("small");
     // Once every child took relayed frames: the relay and the two phones are all that is left.
     const after = fitPlanBudget({
       viewers,

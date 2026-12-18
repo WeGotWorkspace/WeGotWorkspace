@@ -1143,7 +1143,9 @@ describe("MeetRelayTree frames carrier (#2634)", () => {
     expect(Object.keys(state.relays)).toEqual(["v1"]);
     expect(state.relays.v1?.length).toBeGreaterThanOrEqual(5);
     expect(state.planInput?.relayRungBps).toBe(FRAMES_TUNING.mainBitrate);
-    expect(state.planInput?.plannedSendBps).toBeLessThanOrEqual(1_700_000);
+    // Within budget, plus the small rung of each child until its relayed frames show.
+    const kids = state.relays.v1?.length ?? 0;
+    expect(state.planInput?.plannedSendBps).toBeLessThanOrEqual(1_700_000 + kids * 120_000);
     // The main rung: no relay rung for the encoder.
     expect(fake.fc.mock.setRelayRung).toHaveBeenLastCalledWith(null);
     // The relay's own direct video steps down to the small rung.
@@ -1155,7 +1157,8 @@ describe("MeetRelayTree frames carrier (#2634)", () => {
     const state = fake.tree.state();
     expect(Object.keys(state.relays)).toHaveLength(1);
     expect(state.planInput?.relayRungBps).toBe(150_000);
-    expect(state.planInput?.plannedSendBps).toBeLessThanOrEqual(430_000);
+    const kids = Object.values(state.relays).flat().length;
+    expect(state.planInput?.plannedSendBps).toBeLessThanOrEqual(430_000 + kids * 120_000);
     expect(fake.fc.mock.setRelayRung).toHaveBeenLastCalledWith(FRAMES_TUNING.relayRungs[2]);
     expect(fake.framesTo("v1", "relay-plan").at(-1)).toMatchObject({ up: 150_000, c: "frames" });
     expect(fake.refreshEncodings).toHaveBeenCalled();

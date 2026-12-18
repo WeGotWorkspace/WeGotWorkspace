@@ -18,6 +18,7 @@ import {
   pinTile,
   relayTreeInit,
   setRelaySwitch,
+  tilePlays,
   treeState,
 } from "./helpers/meet-relay-tree";
 import { framesState, freezeReport, pageNow, startFreezeWatch } from "./helpers/meet-video-frames";
@@ -164,7 +165,30 @@ test("a pinned phone on a weak uplink gets a relay and stays within its budget (
     }
     for (const viewer of viewers) {
       await closeCallChat(viewer.page);
-      await pinTile(viewer.page, PHONE);
+      try {
+        await expect
+          .poll(() => tilePlays(viewer.page, PHONE, "any"), {
+            timeout: 90_000,
+            message: `${viewer.user} plays the phone`,
+          })
+          .toBe(true);
+      } catch (error) {
+        const dump = {
+          viewer: viewer.user,
+          phoneTree: await treeState(phone.page),
+          viewerFrames: await framesState(viewer.page),
+          viewerTree: await treeState(viewer.page),
+        };
+        fs.writeFileSync(test.info().outputPath("no-play.json"), JSON.stringify(dump, null, 2));
+        await viewer.page.screenshot({ path: test.info().outputPath(`play-${viewer.user}.png`) });
+        throw error;
+      }
+      try {
+        await pinTile(viewer.page, PHONE);
+      } catch (error) {
+        await viewer.page.screenshot({ path: test.info().outputPath(`pin-${viewer.user}.png`) });
+        throw error;
+      }
     }
     await phone.page.waitForTimeout(SETTLE_MS);
     for (const viewer of viewers) await startFreezeWatch(viewer.page, PHONE);

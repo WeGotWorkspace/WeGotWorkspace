@@ -3,8 +3,8 @@
  * together never goes above its measured uplink budget. When the links do not
  * all fit, the most important few keep what they asked for ("full"), the rest
  * get the small rung ("small"), and when even that does not fit, the least
- * important get no video ("off"). The most important link always keeps at
- * least the small rung.
+ * important get no video ("off"). The most important link, and a link with
+ * `keepSmall`, always keep at least the small rung.
  *
  * Pure: the caller says what each link wants and how important it is.
  */
@@ -24,6 +24,11 @@ export type SendBudgetLink = {
   wantBps: number;
   /** Higher goes first: a featured (pinned) tile above a grid tile. */
   rank: number;
+  /**
+   * Never off, even over budget: a link on its way to relayed video keeps
+   * the small rung until the relay's frames show (make before break).
+   */
+  keepSmall?: boolean;
 };
 
 export type SendBudgetTier = "full" | "small" | "off";
@@ -60,7 +65,7 @@ export function fitSendBudget(
   for (const [index, link] of order.entries()) {
     const small = costOf(link, "small", smallBps);
     // The first link keeps the small rung even on a budget below it.
-    if (index === 0 || spent + small <= budgetBps) {
+    if (index === 0 || link.keepSmall || spent + small <= budgetBps) {
       tiers.set(link.id, link.wantBps <= smallBps ? "full" : "small");
       spent += small;
     } else {

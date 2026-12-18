@@ -74,4 +74,11 @@ describe("fitSendBudget", () => {
     const fresh = fitSendBudget(links, 950_000, SMALL);
     expect([...fresh.values()]).toEqual(["small", "small"]);
   });
+
+  it("never turns off a link that keeps the small rung, even over budget", () => {
+    const links = [link("pin", 800_000, 1), { ...link("kid", 800_000, -1), keepSmall: true }];
+    const tiers = fitSendBudget(links, 150_000, SMALL);
+    expect(tiers.get("pin")).toBe("small");
+    expect(tiers.get("kid")).toBe("small");
+  });
 });
