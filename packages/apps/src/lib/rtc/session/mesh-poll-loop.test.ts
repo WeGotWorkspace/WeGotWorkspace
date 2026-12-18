@@ -542,4 +542,29 @@ describe("MeshPollLoop.onSendOk (#2937)", () => {
     await flushMicrotasks();
     expect(onPoll).toHaveBeenCalledTimes(1);
   });
+
+  it("keeps the kicked poll armed when the abandoned poll settles first", async () => {
+    vi.useFakeTimers();
+    const hung: Array<(value: { peers: []; messages: [] }) => void> = [];
+    let calls = 0;
+    const poll = vi.fn(() => {
+      calls += 1;
+      if (calls === 1) return Promise.reject(new TypeError("Failed to fetch"));
+      return new Promise<{ peers: []; messages: [] }>((r) => hung.push(r));
+    });
+    const { loop, scheduled } = createLoop({ poll });
+    loop.schedule(false);
+    scheduled.at(-1)?.fn();
+    await flushMicrotasks();
+    scheduled.at(-1)?.fn();
+    await flushMicrotasks();
+    vi.advanceTimersByTime(STUCK_AFTER_FAIL_MS);
+    loop.onSendOk();
+    const kicked = scheduled.length;
+    // The hung poll settles before the kicked timer fires.
+    hung[0]?.({ peers: [], messages: [] });
+    await flushMicrotasks();
+    expect(scheduled.length).toBe(kicked);
+    expect(scheduled.at(-1)?.delay).toBe(MEET_RTC_POLL_INTERVALS.connectingMs);
+  });
 });

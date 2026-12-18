@@ -34,21 +34,22 @@ import { setRtcTestOverrides } from "./helpers/rtc-test-overrides";
  * rejoined peer read offers, answers and candidates that its old connections
  * had left in the mailbox and applied them to the new ones.
  *
- *   WGW_MEET_STALL=1 WGW_APPS_E2E_BASE_URL=http://127.0.0.1:<app port> \
+ * It runs in the live tier with 3 people. The 8-person run:
+ *
+ *   WGW_MEET_STALL_PEOPLE=8 WGW_APPS_E2E_BASE_URL=http://127.0.0.1:<app port> \
  *   pnpm --filter @wgw/apps exec playwright test --config playwright.live.config.mjs \
  *     e2e/meet-reconnect-after-stall.spec.ts
  *
- * Serve a production build (ten tabs on the dev server are too slow).
- * `WGW_MEET_STALL_PEOPLE` (default 8) people, `WGW_MEET_STALL_PAUSE_S` (default 70)
+ * Serve a production build for it (ten tabs on the dev server are too slow).
+ * `WGW_MEET_STALL_PEOPLE` (default 3) people, `WGW_MEET_STALL_PAUSE_S` (default 70)
  * the pause, `WGW_MEET_STALL_LIMIT_S` (default 20) how long the links may take to
  * come back after the resume, `WGW_MEET_STALL_BASELINE=1` records a main build
  * without asserting, `WGW_MEET_STALL_OUT` the JSON result, `WGW_MEET_STALL_LOGS`
  * a folder for each tab's `[rtc]` console log.
  */
 
-const RUN = process.env.WGW_MEET_STALL === "1";
 const BASELINE = process.env.WGW_MEET_STALL_BASELINE === "1";
-const PEOPLE = Number(process.env.WGW_MEET_STALL_PEOPLE ?? 8);
+const PEOPLE = Number(process.env.WGW_MEET_STALL_PEOPLE ?? 3);
 const PAUSE_MS = Number(process.env.WGW_MEET_STALL_PAUSE_S ?? 70) * 1000;
 const LIMIT_MS = Number(process.env.WGW_MEET_STALL_LIMIT_S ?? 20) * 1000;
 /** How long to watch after the resume when the links do not come back (baseline). */
@@ -60,7 +61,6 @@ const MODE = process.env.WGW_MEET_STALL_MODE === "browser" ? "browser" : "networ
 const VIEWPORT = { width: 1280, height: 800 };
 const MEDIA_ARGS = ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"];
 
-test.skip(!RUN, "manual e2e: set WGW_MEET_STALL=1");
 test.describe.configure({ mode: "serial" });
 test.use({
   storageState: { cookies: [], origins: [] },

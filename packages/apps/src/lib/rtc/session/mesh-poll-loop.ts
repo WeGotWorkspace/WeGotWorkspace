@@ -149,8 +149,17 @@ export class MeshPollLoop {
     if (!Number.isFinite(delay)) return;
     this.pollTimer = this.context.scheduleTimeout(() => {
       void this.pollOnce()
-        .catch((error: unknown) => this.handlePollError(error))
-        .finally(() => this.schedule(!this.takeKick()));
+        .then(
+          (owned) => owned,
+          (error: unknown) => {
+            this.handlePollError(error);
+            return true;
+          },
+        )
+        // An abandoned poll (`onSendOk`) must not reschedule: `kick()` armed its replacement.
+        .then((owned) => {
+          if (owned) this.schedule(!this.takeKick());
+        });
     }, delay);
   }
 
@@ -326,9 +335,10 @@ export class MeshPollLoop {
     this.context.onPollError?.(error);
   }
 
-  private async pollOnce(): Promise<void> {
+  /** Resolves false when the poll was abandoned: a newer poll owns the loop. */
+  private async pollOnce(): Promise<boolean> {
     const peerId = this.context.myId();
-    if (!peerId || this.pollInFlight) return;
+    if (!peerId || this.pollInFlight) return true;
     this.pollInFlight = true;
     const generation = ++this.pollGeneration;
     const started = Date.now();
@@ -342,7 +352,7 @@ export class MeshPollLoop {
           return null;
         });
       // Abandoned while it hung (`onSendOk`): a newer poll owns the loop.
-      if (data === null || generation !== this.pollGeneration) return;
+      if (data === null || generation !== this.pollGeneration) return false;
       this.context.onPollRoundTrip?.(Math.max(0, Date.now() - started));
       if (this.pollFailed) {
         this.pollFailed = false;
@@ -351,11 +361,12 @@ export class MeshPollLoop {
       }
       if (isUnchangedPollResponse(data)) {
         this.context.log("poll-unchanged", { status: 204 });
-        return;
+        return true;
       }
       this.context.log("poll-changed", { status: 200, peerCount: data.peers.length });
       this.context.setRosterSig(typeof data.rosterSig === "string" ? data.rosterSig : null);
       await this.context.onPoll(data);
+      return generation === this.pollGeneration;
     } finally {
       if (generation === this.pollGeneration) this.pollInFlight = false;
     }
