@@ -242,6 +242,38 @@ describe("FramesCodecSender: fallback", () => {
   });
 });
 
+describe("FramesCodecSender: a lower relay rung (#2959)", () => {
+  it("does not book encode times under the step while the encoder runs smaller", () => {
+    const { sender, clock, switches, reopens } = setup();
+    sender.setScaled(true);
+    // A Galaxy A06 on the 320x180 relay rung, with main-size spikes in a tree's tail:
+    // none of it is the step's own cost.
+    feed(sender, clock, VP9, 20);
+    feed(sender, clock, VP9, 20, { key: true, configChange: true });
+    expect(switches).toEqual([]);
+    expect(reopens).toEqual([]);
+    expect(sender.current()).toMatchObject({ carrier: "frames", codec: VP9, width: 960 });
+  });
+
+  it("counts again from the config-change keyframe once back on the step's size", () => {
+    const { sender, clock, switches } = setup();
+    sender.setScaled(true);
+    sender.setScaled(false);
+    // Frames still coming out at the rung's size, before the switch keyframe, do not count.
+    feed(sender, clock, VP9, 20);
+    expect(switches).toEqual([]);
+    feed(sender, clock, VP9, 20, { key: true, configChange: true });
+    expect(switches).toEqual([{ codec: VP8, width: 960, height: 540 }]);
+  });
+
+  it("changes nothing when told the same twice", () => {
+    const { sender, clock, switches } = setup();
+    sender.setScaled(false);
+    feed(sender, clock, VP9, 20);
+    expect(switches).toEqual([{ codec: VP8, width: 960, height: 540 }]);
+  });
+});
+
 describe("FramesCodecSender: close and same-size steps", () => {
   it("does not reopen when a pending switch answers false after close()", async () => {
     const choice = new FramesCodecChoice({
