@@ -40,7 +40,7 @@ inject media, and a forwarded frame never carries a command.
 | Mesh | One `RtcPeerMesh`: Meet (`meet`), Docs/Sheets collab (`collab`), Team presence (`principal`). |
 | Mesh channel | The mesh's own data channel on a pair's connection: `meet` (negotiated id 1) for Meet, `collab` for collab, `presence` for presence. |
 | Open peer | A roster peer this tab holds an open mesh channel to. |
-| Eligible peer | A roster peer whose roster row carries cap `fwd` and a non-empty `fp`. |
+| Eligible peer | A roster peer whose roster row carries cap `fwd` and a non-empty `fp`. A tab only advertises `fwd` on a join its policy allows (Forward policy: `advertise`), so a knocker in the Meet lobby is never eligible. |
 | Anchor of P | The eligible peer, other than P, that wins the anchor choice for P (below). P's first dial in a room is to its anchor. |
 | Sponsor | The open peer a signal is sent through. It forwards the signal to the receiver over its own mesh channel. |
 | Forwarded pair | A pair whose offer, answer and ICE travel through a sponsor. |
@@ -59,8 +59,9 @@ inject media, and a forwarded frame never carries a command.
 4. The sponsor stamps `from` with the peer id of the channel the frame arrived on (never a value
    from the frame), checks its forward budget, and forwards to `to` over its own channel to `to`.
 5. The receiver runs the receiver checks (below), including the fingerprint check on every offer
-   and answer, and applies the frame with the same handlers a PHP poll row uses. The reply goes
-   back the same way.
+   and answer, and applies the frame with the same handlers a PHP poll row uses. The reply picks
+   its own route with the same sponsor choice (below), so it usually, but not always, goes back
+   through the same sponsor.
 6. No answer within `FWD_ANSWER_WAIT_MS` (5 s), or a `nack`: the sender resends that offer and its
    ICE over PHP, and the pair stays on PHP for the rest of the session, exactly like the #2541
    fallback.
@@ -84,20 +85,29 @@ P's anchor; the sender's choice reaches a sponsor with no channel to the receive
 
 **Sponsor choice for a signal from S to B** (first match wins):
 
-1. S holds a presence link that variant A may use for B: send over the link (#2541 unchanged).
-2. B is S's anchor, or S is B's anchor, or B or S is not eligible: send over PHP.
-3. S has an open channel to anchor(B), and anchor(B) ≠ S: send through anchor(B).
-4. S has an open channel to anchor(S), and anchor(S) ≠ B: send through anchor(S).
-5. S has no open channel at all and anchor(S) is still connecting: hold (step 2 of How it works).
-6. Otherwise: PHP.
+1. The pair S–B itself is connected (ICE connected or completed and the mesh channel open):
+   signal as today (presence link or PHP), never through a sponsor. This covers renegotiation on a
+   live connection, such as the relay slot offer (#2562), which receiver check 6 would drop.
+2. S holds a presence link that variant A may use for B: send over the link (#2541 unchanged).
+3. B is S's anchor, or S is B's anchor, or B or S is not eligible: send over PHP.
+4. S has an open channel to anchor(B), and anchor(B) ≠ S: send through anchor(B).
+5. S has an open channel to anchor(S), and anchor(S) ≠ B: send through anchor(S).
+6. S has an open channel to another eligible peer R ≠ B: send through the R with the lowest
+   `cyrb53(R + "\n" + B + "\n" + R')` over those R' (the same hash as the anchor choice, with P = B),
+   so senders that share open peers pick the same remaining sponsor for B.
+7. S has no open channel at all and anchor(S) is still connecting: hold (step 2 of How it works).
+8. Otherwise: PHP.
 
-Step 3 serves members dialing a newcomer (the newcomer's anchor is the one peer it surely
-reaches). Step 4 serves the newcomer (its only open channel is its anchor) and a peer rebuilding a
-link after a stall (it still holds its anchor).
+Step 4 serves members dialing a newcomer (the newcomer's anchor is the one peer it surely
+reaches). Step 5 serves the newcomer (its only open channel is its anchor). Step 6 serves a peer
+rebuilding links after a stall whose anchors are among the stuck links: any link it kept can carry
+the rebuild offers.
 
 ## Wire format: the `fwd` frame
 
-Sent as JSON text on the mesh channel. One frame kind, three operations, version 1:
+Sent as a JSON message with the mesh's own framing (`sendJsonTo`: the mesh channels carry binary
+frames with a JSON header, and drop a bare JavaScript string). The receiver takes it off by the
+decoded JSON's `t === "fwd"`. One frame kind, three operations, version 1:
 
 ```json
 { "t": "fwd", "v": 1, "op": "send",    "to": "<peer id>", "type": "offer", "payload": { "type": "offer", "sdp": "…" } }
@@ -141,8 +151,14 @@ amplifier: one `send` produces at most one `deliver`, never more.
 
 ## Receiver checks
 
-Before it applies a `deliver`, the receiver checks all of these, in this order:
+Before it applies a `deliver`, the receiver checks all of these, in this order. The cheap shape
+checks run first, so a malformed frame never enters the roster wait queue:
 
+0. **Shape and rate.** `op` is `deliver`, `type` is `offer`, `answer` or `ice`, and the size limit
+   holds. The receiver applies at most 100 `deliver` frames a second per sponsor channel
+   (`FWD_RECEIVE_PER_S`, a token bucket counted here, before fingerprint parsing and apply); the
+   rest is dropped. The sponsor's forward budget runs in the sponsor's own client, which a hostile
+   sponsor does not run, so the receiver needs its own cap.
 1. The mesh declared forwarding; the frame arrived on the open mesh channel of a roster peer R
    (the sponsor); `to` is this tab's own peer id.
 2. `from` ≠ R and `from` ≠ this tab. `from` is on this tab's roster. If it is not yet, wait for the
@@ -159,8 +175,9 @@ Before it applies a `deliver`, the receiver checks all of these, in this order:
 6. **No takeover.** A forwarded `offer` is dropped when this tab's link to `from` is connected (ICE
    connected or completed and the mesh channel open). A forwarded `ice` batch applies only to a
    connection to `from` that is not connected and whose link tag matches (#2947). A sponsor
-   therefore cannot tear down a working connection with a forged "newer" offer.
-7. `type` is `offer`, `answer` or `ice`, the size limit holds, and `op` is `deliver`.
+   therefore cannot tear down a working connection with a forged "newer" offer. Trickled ICE
+   that arrives after the link connected is dropped too; that is harmless (the pair already has a
+   working candidate pair), not a bug.
 
 Frames of one sender apply in order (one chain per `from`, as in #2541).
 
@@ -181,8 +198,8 @@ Frames of one sender apply in order (one chain per `from`, as in #2541).
   anything else is stored as empty, never as free text. It is written only by the peer's own join
   (`upsertPeer` facts, like `net` and `caps`); no other route can change it. The roster entry
   carries `fp` when non-empty, and the roster signature includes it.
-- **OpenAPI.** `fp` on the three join request bodies and on the roster peer schema; cap `fwd` in the
-  caps enum (`RtcPeerCaps::KNOWN`).
+- **OpenAPI.** `fp` on the shared join request schema (used by all three join routes) and on the
+  roster peer schema; cap `fwd` in the caps enum (`RtcPeerCaps::KNOWN`).
 - **Variant A hardening.** The #2541 receiver also runs check 5 on link frames when the sender's
   roster row has an `fp`. A frame from a peer without `fp` (older build) is checked as today.
 
@@ -193,19 +210,23 @@ createRtcSession({
   …,
   forward: {
     admit: (peerId) => boolean,   // receiver check 4
+    advertise?: () => boolean,    // read on every join; default true
   },
 });
 ```
 
-A mesh that declares `forward` advertises cap `fwd`: it forwards for others and accepts forwarded
-frames. Without `forward` the mesh neither advertises `fwd` nor accepts `fwd` frames (and still
+A mesh that declares `forward` advertises cap `fwd` on every join where `advertise()` is true: it
+forwards for others and accepts forwarded frames. Meet's `advertise` is false while the join name
+is a lobby knocker, so the knock join leaves `fwd` out and the admit rejoin adds it; a knocker's
+row is never eligible and never becomes anyone's anchor. While this tab does not advertise `fwd`
+it neither forwards nor accepts `fwd` frames. Without `forward` the mesh neither advertises `fwd` nor accepts `fwd` frames (and still
 sends `fp`, which costs nothing). No app parses frames, runs timers or touches certificates.
 
 | Mesh | `admit` | Who gains |
 |---|---|---|
-| Meet | the lobby gate (`shouldAcceptMeetOffer`): no knockers, not while this tab waits in the lobby | guests, members of another Team, a call in a follower tab |
+| Meet | the lobby gate (`shouldAcceptMeetOffer`: no knocker as sender) and false while this tab waits in the lobby (`shouldHandleRtcSignals`); `advertise` false while knocking | guests, members of another Team, a call in a follower tab |
 | Team presence (`p_<team>`) | every roster peer (the room admits Team members only) | the open-the-app burst: a newcomer dials one member over PHP |
-| Docs/Sheets collab (`f_…`) | the roster `access` rule the collab mesh already applies | guests (#2840) and outside collaborators (#2841), who have no presence link |
+| Docs/Sheets collab (`f_…`) | the peer is on the roster (`isRosteredPeerId`; `accessForPeerId` returns `read` for an unknown id, so it is not the predicate) | guests (#2840) and outside collaborators (#2841), who have no presence link |
 
 Every peer that declares `forward` may sponsor, guests included: the fingerprint check makes the sponsor's identity irrelevant for
 media safety, and a guest who drops frames only slows a pair down to PHP.
@@ -213,10 +234,11 @@ media safety, and a guest who drops frames only slows a pair down to PHP.
 ## Rebuild after a stall
 
 #2947 added connection tags and a rebuild watchdog: a pair that stays stuck gets a new connection
-and a new offer. With this work that offer takes the sponsor route (rule 3 or 4) when this tab
-still holds an open channel to a suitable peer, and PHP otherwise. In the 2026-12-18 phone round
-the iPhone kept 4 of 10 call links while 6 stayed stuck: those 6 offers would go through the 4
-links it kept. Receiver check 6 lets the forwarded offer through, because the receiver's link to
+and a new offer. With this work that offer takes the sponsor route (rule 4, 5 or 6) when this tab
+still holds an open channel to any eligible peer, and PHP otherwise. Rule 6 matters here: the
+anchors of the stuck peers may be among the stuck links, and the offer still goes through any link
+the tab kept. In the 2026-12-18 phone round the iPhone kept 4 of 10 call links while 6 stayed
+stuck: those 6 offers would go through the 4 links it kept. Receiver check 6 lets the forwarded offer through, because the receiver's link to
 the stalled peer is not connected either. If the receiver still believes the old link is connected
 (one-sided stall), the forwarded offer is dropped and the sender's answer wait falls back to PHP,
 where the #2947 rules apply as today.
@@ -234,7 +256,7 @@ where the #2947 rules apply as today.
 | A peer registers someone else's `fp` | It gains nothing: receivers compare against the claimed sender's own row, and a duplicate `fp` on the attacker's row only makes its own connections unverifiable. |
 | A forwarded frame carries a command (bye, mute, end, admit, relay) | `type` allows offer, answer, ice only; the sponsor and the receiver both drop anything else. |
 | A hostile sender floods a sponsor | The forward budget caps output at one `deliver` per accepted `send` and 20 a second in all; the rest gets `nack`. |
-| A hostile sponsor floods a receiver | The receiver applies at most 100 `deliver` frames a second per sponsor channel (the #2541 per-link limit), and the waiting bounds of check 2 apply per sponsor channel. |
+| A hostile sponsor floods a receiver | Check 0: the receiver applies at most 100 `deliver` frames a second per sponsor channel (its own token bucket, counted before parsing the SDP), and the waiting bounds of check 2 apply per sponsor channel. |
 | A knocker or someone without document access gets an offer applied | Check 4 (the app's admission rule) and the server roster (check 2). |
 | Tracking a person across rooms by `fp` | A new certificate per join, never stored. |
 

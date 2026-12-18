@@ -135,6 +135,16 @@ None — every choice for this work is made in the spec.
 - A forwarded offer never replaces a connected link. Proof:
   `path: packages/apps/src/lib/rtc/session/forward-signal.test.ts` assertion
   `drops a forwarded offer for a connected link`.
+- A connected pair never signals through a sponsor (renegotiation and relay slot offers stay on
+  the link or PHP). Proof: `path: packages/apps/src/lib/rtc/session/forward-anchor.test.ts`
+  assertion `does not route a connected pair through a sponsor`.
+- A hostile sponsor cannot flood a receiver: past 100 `deliver` frames a second per sponsor
+  channel the rest is dropped before any SDP is parsed. Proof:
+  `path: packages/apps/src/lib/rtc/session/forward-signal.test.ts` assertion
+  `drops deliver frames beyond the receiver cap before parsing`.
+- A knocker in the lobby never advertises `fwd`, so it never becomes an anchor. Proof:
+  `path: packages/apps/src/meet-core/src/meet-forward-policy.test.ts` assertion
+  `does not advertise fwd while knocking`.
 - After chunk B, main works without C, D and E (no mesh declares `forward`, so no tab advertises
   cap `fwd` and no frame is sent). Proof:
   `cmd: pnpm --dir packages/apps exec playwright test e2e/meet-peer-signal.spec.ts e2e/docs-collab-invited-guest.spec.ts e2e/presence-team-rooms.spec.ts`.
@@ -184,11 +194,14 @@ None — every choice for this work is made in the spec.
 - **Done when:** `forward-frame.ts` (versioned `fwd` frame, three ops, 32 KB limit, type allow-list),
   `forward-anchor.ts` (rendezvous anchor and the sponsor-choice rules), `forward-budget.ts` (token
   buckets, hold limits, nack rate), `forward-fingerprint.ts` (parse every `a=fingerprint`, compare
-  to roster `fp`), and `forward-signal.ts` (sponsor side and receiver side, checks 1 to 7, in-order
+  to roster `fp`), and `forward-signal.ts` (sponsor side and receiver side, checks 0 to 6 with the
+  receiver cap of 100 `deliver` frames a second per sponsor channel, in-order
   chains, answer wait 5 s, nack and timeout fallback to PHP, newcomer anchor wait 6 s, cadence and
-  relay-wait hooks) are in; `t:"fwd"` frames are taken off the Meet channel and the data binding
-  before the app handler; `createRtcSession` takes `forward: { admit }` and advertises cap `fwd` only
-  then; the #2541 receiver also runs the fingerprint check when the sender has `fp`;
+  relay-wait hooks) are in; the sponsor choice skips connected pairs and tries any remaining open
+  eligible peer before PHP (rule 6); `t:"fwd"` messages (sent with `sendJsonTo`, matched on the
+  decoded JSON) are taken off the Meet channel and the data binding before the app handler;
+  `createRtcSession` takes `forward: { admit, advertise? }` and advertises cap `fwd` only on joins
+  where `advertise()` holds; the #2541 receiver also runs the fingerprint check when the sender has `fp`;
   `peer-mesh.ts` stays at or under 800 lines; no mesh declares `forward` yet.
 - **Verify with:** `pnpm --dir packages/apps exec vitest run src/lib/rtc/session/forward-frame.test.ts src/lib/rtc/session/forward-anchor.test.ts src/lib/rtc/session/forward-budget.test.ts src/lib/rtc/session/forward-fingerprint.test.ts src/lib/rtc/session/forward-signal.test.ts src/lib/rtc/session/peer-link-signal.test.ts`
 - **Parallel with:** none
@@ -199,8 +212,10 @@ None — every choice for this work is made in the spec.
 - **Skill:** workspace
 - **Inputs:** Meet session `path: packages/apps/src/meet-core/src/meet-rtc-session.ts:185`; lobby
   gate `path: packages/apps/src/meet-core/src/use-meet-call-session.ts:141`.
-- **Done when:** Meet passes `forward: { admit: lobby gate }` from a
-  `meet-forward-policy.ts`; an e2e with members and guests (`e2e/meet-forwarded-signal.spec.ts`)
+- **Done when:** Meet passes `forward: { admit, advertise }` from a `meet-forward-policy.ts`:
+  `admit` refuses a knocker as sender (`shouldAcceptMeetOffer`) and everything while this tab waits
+  in the lobby (`shouldHandleRtcSignals`); `advertise` is false while the join name is a knocker,
+  so the knock join leaves `fwd` out and the admit rejoin adds it; an e2e with members and guests (`e2e/meet-forwarded-signal.spec.ts`)
   shows guest pairs connect with their non-anchor offer, answer and ICE not sent to PHP; the tamper
   e2e (`e2e/forwarded-signal-tamper.spec.ts`) rewrites the fingerprint in a forwarded offer on the
   sponsor and shows the receiver drops it and the pair connects over PHP; a call in a follower tab
@@ -228,8 +243,8 @@ None — every choice for this work is made in the spec.
 - **id:** `chunk-e-collab`
 - **Skill:** workspace
 - **Inputs:** collab session `path: packages/apps/src/text-editor-core/docs-collab/docs-rtc-session.ts:287`.
-- **Done when:** collab passes `forward: { admit: roster access rule }` from a
-  `docs-forward-policy.ts`; an e2e with an invited guest and two members on one document shows the
+- **Done when:** collab passes `forward: { admit: isRosteredPeerId }` from a
+  `docs-forward-policy.ts` (not `accessForPeerId`, which returns `read` for an unknown id); an e2e with an invited guest and two members on one document shows the
   guest's second pair forwarded and edits flowing; "a guest editing a document" (before and after)
   is in `docs/realtime-capacity.md`.
 - **Verify with:** `pnpm --dir packages/apps exec vitest run src/text-editor-core/docs-collab/docs-forward-policy.test.ts`
@@ -242,8 +257,9 @@ None — every choice for this work is made in the spec.
 - **Skill:** workspace
 - **Inputs:** rebuild hook `path: packages/apps/src/lib/rtc/session/mesh-connectivity.ts:44`; link
   tags `path: packages/apps/src/lib/rtc/session/link-tag.ts:1`.
-- **Done when:** a rebuild offer takes the sponsor route when this tab still has a suitable open
-  channel and PHP otherwise; the #2947 stall e2e reports time to all links back and PHP signals
+- **Done when:** a rebuild offer takes the sponsor route through any open eligible peer, the
+  remaining-link rule 6 included (the stuck peers' anchors may be among the stuck links), and PHP
+  when no channel is open; the #2947 stall e2e reports time to all links back and PHP signals
   sent, before and after, in `docs/realtime-capacity.md`.
 - **Verify with:** `pnpm --dir packages/apps exec vitest run src/lib/rtc/session/ice-recovery.rebuild.test.ts src/lib/rtc/session/forward-signal.test.ts`
   and `pnpm --dir packages/apps exec playwright test e2e/meet-reconnect-after-stall.spec.ts`
