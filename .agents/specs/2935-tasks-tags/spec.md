@@ -7,11 +7,11 @@ Technical translation of #2935. The AC live in the issue; this file says how.
 
 ## Goal
 
-Tasks gets tags with the Notes pattern and the shared tag code: chips with an add field in the open task, a Tags section in the sidebar that filters across lists (`tag:<name>` view, `/tasks/tags/<name>`), drop-to-tag, a new task in a tag view starting with the tag, and renaming a tag from the tag view. A tag is a label on a task (VTODO `CATEGORIES`), not a stored entity: the tags in use are the union over the loaded tasks.
+Tasks gets tags with the Notes pattern and the shared tag code: chips with an add field in the open task, a Tags section in the sidebar that filters across lists (`tag:<name>` view, `/tasks/tags/<name>`), view-only chips on board cards (edited in the quick view), drop-to-tag, a new task in a tag view starting with the tag, and renaming a tag from the tag view. A tag is a label on a task (VTODO `CATEGORIES`), not a stored entity: the tags in use are the union over the loaded tasks.
 
 ## Non-goals
 
-- Chips on list rows and board cards (Notes shows none; Drive does — open for product).
+- Chips on list rows (Notes rows show none; product decision 2026-12-18).
 - Selection-bar tagging, delete-everywhere, colours, nested tags.
 - Any API change beyond one fix. The server already reads and writes `categories` (`TaskPatchRequest`, `TaskUpsertRequest`, both ICS converters, `TaskChangeSet`). The fix: `JmapToIcsTaskConverter` wrote several tags as one joined string, so the comma was escaped (`CATEGORIES:a\,b`) and they read back as a single tag. It now writes a list. Values stored the old way stay one tag; no migration, since nothing in the UI could write two tags before this change.
 
