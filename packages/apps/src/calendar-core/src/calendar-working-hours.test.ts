@@ -1,6 +1,7 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { describe, expect, it } from "vitest";
 import {
+  offHoursWindows,
   withinWorkingHours,
   workingHoursOnStartDay,
 } from "@/calendar-core/src/calendar-working-hours";
@@ -70,5 +71,49 @@ describe("workingHoursOnStartDay", () => {
       weekday: 6,
       range: null,
     });
+  });
+});
+
+describe("offHoursWindows", () => {
+  const amsterdam = { timeZone: "Europe/Amsterdam", days: weekdays("09:00", "17:00") };
+  const iso = (windows: { start: Temporal.Instant; end: Temporal.Instant }[]) =>
+    windows.map((window) => [window.start.toString(), window.end.toString()]);
+
+  it("returns the gaps between working days, in the teammate's zone", () => {
+    // Monday 2030-01-07 00:00Z to Wednesday 00:00Z; Amsterdam is UTC+1.
+    expect(
+      iso(offHoursWindows(amsterdam, at("2030-01-07T00:00:00Z"), at("2030-01-09T00:00:00Z"))),
+    ).toEqual([
+      ["2030-01-07T00:00:00Z", "2030-01-07T08:00:00Z"],
+      ["2030-01-07T16:00:00Z", "2030-01-08T08:00:00Z"],
+      ["2030-01-08T16:00:00Z", "2030-01-09T00:00:00Z"],
+    ]);
+  });
+
+  it("keeps a day without hours off as a whole", () => {
+    // Friday 17:00 local to Monday 09:00 local is one stretch.
+    expect(
+      iso(offHoursWindows(amsterdam, at("2030-01-11T12:00:00Z"), at("2030-01-14T12:00:00Z"))),
+    ).toEqual([["2030-01-11T16:00:00Z", "2030-01-14T08:00:00Z"]]);
+  });
+
+  it("holds local hours across the DST change", () => {
+    // Monday 2030-04-01 is UTC+2: the day starts at 07:00Z.
+    const [first] = offHoursWindows(
+      amsterdam,
+      at("2030-04-01T00:00:00Z"),
+      at("2030-04-02T00:00:00Z"),
+    );
+    expect(first?.end.toString()).toBe("2030-04-01T07:00:00Z");
+  });
+
+  it("gives nothing for an unknown zone or an empty range", () => {
+    const broken = { timeZone: "Not/AZone", days: weekdays("09:00", "17:00") };
+    expect(offHoursWindows(broken, at("2030-01-07T00:00:00Z"), at("2030-01-08T00:00:00Z"))).toEqual(
+      [],
+    );
+    expect(
+      offHoursWindows(amsterdam, at("2030-01-08T00:00:00Z"), at("2030-01-07T00:00:00Z")),
+    ).toEqual([]);
   });
 });

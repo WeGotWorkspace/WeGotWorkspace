@@ -3,6 +3,7 @@ import { Temporal } from "@js-temporal/polyfill";
 import { UTC_TIMEZONE, type CalendarEvent } from "@/lib/calendar-engine";
 import {
   dayOverflowPopoverEvents,
+  mapTimelineBackdrops,
   mapTimelineOccurrenceEvents,
   timelineRsvp,
 } from "./map-timeline-events.js";
@@ -129,5 +130,24 @@ describe("meeting flag", () => {
     expect(mapTimelineOccurrenceEvents([["call", plain]], "timed", args)[0]?.hasMeeting).toBe(
       false,
     );
+  });
+});
+
+describe("mapTimelineBackdrops", () => {
+  it("places instants as wall clock in the display zone", () => {
+    const [backdrop] = mapTimelineBackdrops(
+      [
+        {
+          key: "ann#off0",
+          start: Temporal.Instant.from("2025-01-13T16:00:00Z"),
+          end: Temporal.Instant.from("2025-01-13T23:00:00Z"),
+          color: "#f59e0b",
+        },
+      ],
+      SCALE,
+      "Europe/Amsterdam",
+    );
+    // 16:00Z is 17:00 in Amsterdam: minute 1020 of the day.
+    expect(backdrop).toEqual({ start: 17 * 60, end: 24 * 60, color: "#f59e0b" });
   });
 });

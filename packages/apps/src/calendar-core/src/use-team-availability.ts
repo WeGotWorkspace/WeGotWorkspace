@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { Temporal } from "@js-temporal/polyfill";
 import type { CalendarEventsMap } from "@/lib/calendar-engine";
+import type { CalendarBackdrop } from "@/lib/calendar-elements/types/TimeLine";
 import type { JmapClient } from "@/lib/jmap-client";
 import { useSelectedProjectTeamSlug } from "@/lib/projects/use-project-filter";
 import { JmapAvailabilityClient } from "@/lib/jmap-client/availability/JmapAvailabilityClient";
@@ -32,6 +33,7 @@ import {
 import { viewDateRange } from "@/calendar-core/src/calendar-event-model";
 import type { CalendarViewId } from "@/lib/models/calendar-types";
 import {
+  buildAvailabilityOffHours,
   buildAvailabilityOverlayEvents,
   resolveAvailabilityColors,
   type AvailabilityColors,
@@ -131,6 +133,10 @@ export type TeamAvailabilityState = {
   /** One distinct colour per listed person (ticked or not), for rows, blocks and popovers. */
   colors: AvailabilityColors;
   overlayEvents: CalendarEventsMap;
+  /** Shown teammates' off-hours, shaded behind the day/week grid. */
+  offHours: CalendarBackdrop[];
+  /** The two overlays as `CalendarSurface` props. */
+  surface: { availabilityBlocks: CalendarEventsMap; availabilityOffHours: CalendarBackdrop[] };
   coverage: TeamAvailabilityCoverage;
 };
 
@@ -245,6 +251,32 @@ function useCachedTeamMembers(
   }, [applyMembers, membersRef, viewer]);
 }
 
+/** The grid overlays for `CalendarSurface`: shown teammates' busy blocks and off-hours. */
+function useAvailabilityOverlays(
+  periodsByUser: ReadonlyMap<string, readonly JmapBusyPeriod[]>,
+  busyLabel: string,
+  colors: AvailabilityColors,
+  shown: {
+    memberList: readonly JmapTeamMember[] | null;
+    shownList: readonly string[];
+    visibleWeeks: readonly UtcWeekStart[];
+  },
+) {
+  const { memberList, shownList, visibleWeeks } = shown;
+  const overlayEvents = useMemo(
+    () => buildAvailabilityOverlayEvents(periodsByUser, busyLabel, colors),
+    [busyLabel, colors, periodsByUser],
+  );
+  const offHours = useMemo(
+    () => buildAvailabilityOffHours(memberList, shownList, visibleWeeks, colors),
+    [colors, memberList, shownList, visibleWeeks],
+  );
+  const surface = useMemo(
+    () => ({ availabilityBlocks: overlayEvents, availabilityOffHours: offHours }),
+    [offHours, overlayEvents],
+  );
+  return { overlayEvents, offHours, surface };
+}
 /**
  * Team availability for the Calendar sidebar and grid (#1910). Only ticked
  * teammates are fetched: the weeks in view at once on every range change,
@@ -421,9 +453,11 @@ export function useTeamAvailability({
     [memberList],
   );
 
-  const overlayEvents = useMemo(
-    () => buildAvailabilityOverlayEvents(summary.periodsByUser, busyLabel, colors),
-    [busyLabel, colors, summary.periodsByUser],
+  const { overlayEvents, offHours, surface } = useAvailabilityOverlays(
+    summary.periodsByUser,
+    busyLabel,
+    colors,
+    { memberList, shownList, visibleWeeks },
   );
 
   const orderedMembers = useMemo(
@@ -445,17 +479,21 @@ export function useTeamAvailability({
       periodsByUser: summary.periodsByUser,
       colors,
       overlayEvents,
+      offHours,
+      surface,
       coverage: summary.coverage,
     }),
     [
       collapsed,
       colors,
       effectiveOnline,
+      offHours,
       orderedMembers,
       overlayEvents,
       setShown,
       shownIds,
       summary,
+      surface,
       toggleCollapsed,
       toggleShown,
     ],
