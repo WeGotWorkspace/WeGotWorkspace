@@ -1,0 +1,456 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\GoogleMigration;
+
+use App\Models\GoogleMigrationJob;
+use App\Models\GoogleMigrationRun;
+use App\Models\Principal;
+use App\Models\User;
+use App\Services\Admin\AdminConstants;
+use App\Services\Admin\AdminGroupManagementService;
+use App\Services\Admin\AdminRoleWriter;
+use App\Services\Admin\AdminUserProvisionerService;
+use App\Services\GoogleMigration\Client\GoogleAuthException;
+use App\Services\GoogleMigration\Client\GoogleScopes;
+use App\Services\GoogleMigration\Movers\CalendarMover;
+use App\Services\GoogleMigration\Movers\ContactsMover;
+use App\Services\GoogleMigration\Movers\DriveMover;
+use App\Services\GoogleMigration\Movers\GoogleMover;
+use App\Services\GoogleMigration\Movers\KeepMover;
+use App\Services\GoogleMigration\Movers\MoveStep;
+use App\Services\GoogleMigration\Movers\TasksMover;
+use App\Services\GoogleMigration\Wgw\WgwCollectionWriter;
+use App\Services\GoogleMigration\Wgw\WgwDriveWriter;
+use App\Services\Settings\GroupDirectoryService;
+use App\Services\Teams\TeamRoles;
+use Illuminate\Support\Str;
+
+/**
+ * Move a whole Google Workspace organization (Epic #2930).
+ *
+ * The admin connects, reviews the proposed people and shared drives, and starts a run. A run
+ * is a list of jobs (person × data type, or one shared drive) that advance in bounded steps:
+ * the admin's open tab calls `step` (shared hosting), or `wgw:google-migration:run` drives it
+ * on an install with a worker (decision H). A second run on switch-over day reuses the item
+ * fingerprints and only brings what changed.
+ */
+final class GoogleMigrationService
+{
+    public const TYPES = ['calendar', 'contacts', 'tasks', 'keep', 'drive'];
+
+    public function __construct(
+        private readonly GoogleConnection $connection,
+        private readonly AdminUserProvisionerService $users,
+        private readonly AdminRoleWriter $roles,
+        private readonly AdminGroupManagementService $teams,
+        private readonly GroupDirectoryService $groups,
+        private readonly TeamRoles $teamRoles,
+        private readonly WgwCollectionWriter $collections,
+        private readonly WgwDriveWriter $drive,
+        private readonly \App\Services\Drive\DriveShareService $shares,
+        private readonly \App\Services\GoogleMigration\Movers\SharedDriveProjects $projects,
+    ) {}
+
+    /**
+     * Try a token for each data type as the Google admin. Names the missing scope when the
+     * delegation entry lacks it.
+     *
+     * @return array{ok: bool, types: list<array{type: string, ok: bool, scope: string, readonly: bool, error: string}>, delegationScopes: list<string>}
+     */
+    public function testAccess(): array
+    {
+        $http = $this->connection->reader()->http();
+        $admin = $this->connection->adminEmail();
+        $types = [];
+        foreach (GoogleScopes::types() as $type) {
+            try {
+                $set = $http->scopesFor($admin, $type);
+                $types[] = ['type' => $type, 'ok' => true, 'scope' => implode(' ', $set), 'readonly' => $set === GoogleScopes::candidates($type)[0], 'error' => ''];
+            } catch (GoogleAuthException $e) {
+                $types[] = [
+                    'type' => $type,
+                    'ok' => false,
+                    'scope' => implode(' ', GoogleScopes::candidates($type)[0]),
+                    'readonly' => true,
+                    'error' => $e->errorCode === 'unauthorized_client'
+                        ? 'This scope is not in the delegation entry for client '.$this->connection->reader()->http()->clientId().'.'
+                        : $e->getMessage(),
+                ];
+            }
+        }
+
+        return [
+            'ok' => ! in_array(false, array_column($types, 'ok'), true),
+            'types' => $types,
+            'delegationScopes' => GoogleScopes::readonlyList(),
+        ];
+    }
+
+    /**
+     * Google people with a proposed account each, the shared drives with their members, and
+     * Google Groups as Team suggestions.
+     *
+     * @return array<string, mixed>
+     */
+    public function inventory(): array
+    {
+        $reader = $this->connection->reader();
+        $admin = $this->connection->adminEmail();
+        $people = [];
+        $totalDrive = 0;
+        foreach ($reader->users($admin) as $u) {
+            $match = $this->matchAccount($u['email']);
+            $driveBytes = 0;
+            if (! $u['suspended']) {
+                try {
+                    $driveBytes = $reader->driveUsage($u['email'])['usage'];
+                } catch (\Throwable) {
+                    $driveBytes = 0;
+                }
+            }
+            $totalDrive += $driveBytes;
+            $people[] = $u + $match + ['driveBytes' => $driveBytes, 'selected' => ! $u['suspended'], 'makeAdmin' => $u['isAdmin']];
+        }
+        $drives = [];
+        foreach ($reader->sharedDrives($admin) as $d) {
+            $members = [];
+            foreach ($reader->permissions($admin, $d['id'], domainAdmin: true) as $p) {
+                if ($p['type'] === 'user') {
+                    $members[] = ['email' => $p['email'], 'role' => $p['role']];
+                }
+            }
+            $drives[] = $d + ['team' => $this->teamSlugFor($d['name']), 'members' => $members, 'projects' => false, 'selected' => true];
+        }
+        $groups = [];
+        try {
+            $groups = $reader->groups($admin);
+        } catch (\Throwable) {
+            // Group read is optional: suggestions only.
+        }
+
+        return [
+            'people' => $people,
+            'sharedDrives' => $drives,
+            'groupSuggestions' => $groups,
+            'driveBytes' => $totalDrive,
+            'tabDriveLimitBytes' => self::tabDriveLimit(),
+        ];
+    }
+
+    /**
+     * Start a run. Creates the accounts and Teams the admin confirmed, then one job per
+     * person and data type, and one per shared drive.
+     *
+     * @param  array<string, mixed>  $options
+     */
+    public function start(string $adminUsername, array $options): GoogleMigrationRun
+    {
+        if (GoogleMigrationRun::query()->where('status', 'running')->exists()) {
+            throw new \InvalidArgumentException('A move is already running. Finish or cancel it first.');
+        }
+        $types = array_values(array_intersect(self::TYPES, (array) ($options['types'] ?? self::TYPES)));
+        $driver = ($options['driver'] ?? 'tab') === 'worker' ? 'worker' : 'tab';
+        $people = [];
+        foreach ((array) ($options['people'] ?? []) as $p) {
+            if (! is_array($p) || ! ($p['selected'] ?? true) || ! is_string($p['email'] ?? null) || ! is_string($p['username'] ?? null)) {
+                continue;
+            }
+            $people[strtolower($p['email'])] = $p;
+        }
+        if ($people === []) {
+            throw new \InvalidArgumentException('Choose at least one person.');
+        }
+        if ($driver === 'tab' && in_array('drive', $types, true)) {
+            $bytes = array_sum(array_map(static fn (array $p): int => (int) ($p['driveBytes'] ?? 0), $people));
+            if ($bytes > self::tabDriveLimit()) {
+                throw new \InvalidArgumentException('Drive is too large to move from an open tab here. Leave Drive out, or move on an install with a worker.');
+            }
+        }
+
+        $accounts = $this->ensureAccounts($people);
+        $previous = GoogleMigrationRun::query()->orderByDesc('id')->first();
+        $run = GoogleMigrationRun::query()->create([
+            'status' => 'running',
+            'pass' => $previous === null ? 1 : $previous->pass + 1,
+            'started_by' => $adminUsername,
+            'options' => ['types' => $types, 'driver' => $driver, 'people' => array_values($people), 'sharedDrives' => array_values((array) ($options['sharedDrives'] ?? []))],
+            'started_at' => now(),
+        ]);
+        foreach ($accounts as $email => $username) {
+            foreach ($types as $type) {
+                $cursor = $type === 'drive' ? ['people' => $accounts] : null;
+                $this->job($run, $email, $username, $type, '', $cursor);
+            }
+        }
+        foreach ((array) ($options['sharedDrives'] ?? []) as $d) {
+            if (! is_array($d) || ! ($d['selected'] ?? true) || ! is_string($d['id'] ?? null)) {
+                continue;
+            }
+            $this->startSharedDrive($run, $adminUsername, $d, $accounts);
+        }
+
+        return $run;
+    }
+
+    /**
+     * Advance the run for at most `$seconds`. Several small jobs can finish in one step.
+     *
+     * @return array<string, mixed>
+     */
+    public function step(GoogleMigrationRun $run, float $seconds): array
+    {
+        $deadline = microtime(true) + $seconds;
+        while ($run->status === 'running' && microtime(true) < $deadline) {
+            $job = $run->jobs()->whereIn('status', ['running', 'pending'])->orderByRaw("case when status = 'running' then 0 else 1 end")->orderBy('id')->first();
+            if ($job === null) {
+                $run->update(['status' => 'done', 'finished_at' => now()]);
+                break;
+            }
+            $this->runJob($job, $deadline);
+        }
+
+        return $this->progress($run->refresh());
+    }
+
+    public function cancel(GoogleMigrationRun $run): void
+    {
+        if ($run->status === 'running') {
+            $run->update(['status' => 'cancelled', 'finished_at' => now()]);
+        }
+    }
+
+    /** @return array<string, mixed> */
+    public function progress(GoogleMigrationRun $run): array
+    {
+        $jobs = $run->jobs()->orderBy('id')->get();
+        $people = [];
+        $losses = 0;
+        foreach ($jobs as $job) {
+            $key = $job->type === 'shared_drive' ? 'team:'.$job->username : $job->google_email;
+            $people[$key] ??= [
+                'google' => $job->type === 'shared_drive' ? (string) ($job->cursor['name'] ?? $job->target) : $job->google_email,
+                'username' => $job->username,
+                'kind' => $job->type === 'shared_drive' ? 'team' : 'person',
+                'jobs' => [],
+            ];
+            $people[$key]['jobs'][] = [
+                'type' => $job->type,
+                'status' => $job->status,
+                'counts' => (object) ($job->counts ?? []),
+                'losses' => count($job->losses ?? []),
+                'error' => $job->error,
+                'position' => self::position($job),
+            ];
+            $losses += count($job->losses ?? []);
+        }
+        $done = $jobs->whereIn('status', ['done', 'failed'])->count();
+
+        return [
+            'id' => $run->id,
+            'status' => $run->status,
+            'pass' => $run->pass,
+            'driver' => (string) ($run->options['driver'] ?? 'tab'),
+            'jobsDone' => $done,
+            'jobsTotal' => $jobs->count(),
+            'losses' => $losses,
+            'startedAt' => $run->started_at?->toIso8601String(),
+            'finishedAt' => $run->finished_at?->toIso8601String(),
+            'people' => array_values($people),
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    public function report(GoogleMigrationRun $run): array
+    {
+        $rows = [];
+        $totals = [];
+        foreach ($run->jobs()->orderBy('id')->get() as $job) {
+            foreach ($job->counts ?? [] as $k => $n) {
+                $totals[$job->type.'.'.$k] = ($totals[$job->type.'.'.$k] ?? 0) + (int) $n;
+            }
+            foreach ($job->losses ?? [] as $loss) {
+                $rows[] = ['who' => $job->type === 'shared_drive' ? 'Team '.$job->username : $job->google_email, 'type' => $job->type] + $loss;
+            }
+            if ($job->error !== null) {
+                $rows[] = ['who' => $job->google_email, 'type' => $job->type, 'item' => '(whole job)', 'reason' => $job->error];
+            }
+        }
+        ksort($totals);
+
+        return ['id' => $run->id, 'pass' => $run->pass, 'status' => $run->status, 'totals' => (object) $totals, 'losses' => $rows];
+    }
+
+    public static function tabDriveLimit(): int
+    {
+        return (int) config('wgw.google_migration.tab_drive_max_bytes', 5 * 1024 ** 3);
+    }
+
+    private function runJob(GoogleMigrationJob $job, float $deadline): void
+    {
+        $step = new MoveStep($job, $deadline, $this->connection->adminEmail());
+        $job->status = 'running';
+        try {
+            $done = $this->mover($job->type)->step($step);
+            $job->status = $done ? 'done' : 'running';
+        } catch (\Throwable $e) {
+            $job->status = 'failed';
+            $job->error = mb_substr($e->getMessage(), 0, 1000);
+        }
+        $job->cursor = $step->cursor;
+        $job->counts = $step->counts;
+        $job->losses = $step->losses;
+        $job->save();
+    }
+
+    private function mover(string $type): GoogleMover
+    {
+        $reader = $this->connection->reader();
+
+        return match ($type) {
+            'calendar' => new CalendarMover($reader, $this->collections),
+            'tasks' => new TasksMover($reader, $this->collections),
+            'keep' => new KeepMover($reader, $this->collections),
+            'contacts' => new ContactsMover($reader, $this->collections),
+            'drive', 'shared_drive' => new DriveMover($reader, $this->drive, $this->collections, $this->shares, $this->projects),
+            default => throw new \InvalidArgumentException("Unknown job type {$type}."),
+        };
+    }
+
+    /**
+     * @param  array<string, array<string, mixed>>  $people
+     * @return array<string, string> google email => username
+     */
+    private function ensureAccounts(array $people): array
+    {
+        $accounts = [];
+        foreach ($people as $email => $p) {
+            $username = strtolower(trim((string) $p['username']));
+            $exists = User::query()->where('username', $username)->exists();
+            if (! $exists) {
+                $this->users->create(
+                    $username,
+                    Str::password(32),
+                    (string) ($p['name'] ?? $username),
+                    $email,
+                    [],
+                    (bool) ($p['makeAdmin'] ?? false),
+                );
+            } elseif ((bool) ($p['makeAdmin'] ?? false) && ! (bool) User::query()->where('username', $username)->value('is_admin')) {
+                $this->roles->set($username, true, 'google-migration');
+            }
+            $accounts[$email] = $username;
+        }
+
+        return $accounts;
+    }
+
+    /**
+     * @param  array<string, mixed>  $drive
+     * @param  array<string, string>  $accounts
+     */
+    private function startSharedDrive(GoogleMigrationRun $run, string $adminUsername, array $drive, array $accounts): void
+    {
+        $slug = $this->teams->normalizeSlug((string) ($drive['team'] ?? $this->teamSlugFor((string) ($drive['name'] ?? 'team'))));
+        $name = (string) ($drive['name'] ?? $slug);
+        $members = [];
+        $organizers = [];
+        $reader = '';
+        foreach ((array) ($drive['members'] ?? []) as $m) {
+            $username = $accounts[strtolower((string) ($m['email'] ?? ''))] ?? null;
+            if ($username === null) {
+                continue;
+            }
+            $members[] = $username;
+            if (($m['role'] ?? '') === 'organizer') {
+                $organizers[] = $username;
+            }
+            // Read the drive as one of its people, an organizer when there is one.
+            if ($reader === '' || (($m['role'] ?? '') === 'organizer' && $organizers === [$username])) {
+                $reader = (string) $m['email'];
+            }
+        }
+        $groupUri = AdminConstants::GROUP_PREFIX.$slug;
+        if (! Principal::query()->where('uri', $groupUri)->exists()) {
+            $this->teams->create($slug, $name);
+        }
+        $existing = $this->groups->memberPrincipalUris($groupUri);
+        $all = array_values(array_unique(array_merge(
+            array_map(static fn (string $uri): string => substr($uri, strlen('principals/')), $existing),
+            $members,
+        )));
+        $this->groups->replaceMembers($groupUri, $all);
+        foreach ($organizers as $username) {
+            $this->teamRoles->appoint($slug, $username);
+        }
+        $widened = array_values(array_filter((array) ($drive['members'] ?? []), static fn (mixed $m): bool => is_array($m) && in_array($m['role'] ?? '', ['reader', 'commenter'], true)));
+        $job = $this->job($run, $reader !== '' ? $reader : $this->connection->adminEmail(), $slug, 'shared_drive', (string) $drive['id'], [
+            'name' => $name,
+            'projects' => (bool) ($drive['projects'] ?? false),
+            'actor' => $organizers[0] ?? ($members[0] ?? $adminUsername),
+        ]);
+        if ($widened !== []) {
+            $job->losses = array_map(static fn (array $m): array => [
+                'item' => (string) $m['email'],
+                'reason' => "Was {$m['role']} on \"{$name}\"; as a Team member they can now edit.",
+            ], $widened);
+            $job->save();
+        }
+    }
+
+    /** @param array<string, mixed>|null $cursor */
+    private function job(GoogleMigrationRun $run, string $email, string $username, string $type, string $target, ?array $cursor): GoogleMigrationJob
+    {
+        return GoogleMigrationJob::query()->create([
+            'run_id' => $run->id,
+            'google_email' => $email,
+            'username' => $username,
+            'type' => $type,
+            'target' => $target,
+            'status' => 'pending',
+            'cursor' => $cursor,
+        ]);
+    }
+
+    /** @return array{username: string, account: string, collision: string} */
+    private function matchAccount(string $email): array
+    {
+        $byEmail = Principal::query()->where('email', $email)->where('uri', 'like', 'principals/%')->where('uri', 'not like', AdminConstants::GROUP_PREFIX.'%')->value('uri');
+        if (is_string($byEmail)) {
+            return ['username' => substr($byEmail, strlen('principals/')), 'account' => 'existing', 'collision' => ''];
+        }
+        $username = self::usernameFor($email);
+        if (User::query()->where('username', $username)->exists()) {
+            return ['username' => $username, 'account' => 'new', 'collision' => 'The username '.$username.' belongs to another account. Choose another.'];
+        }
+
+        return ['username' => $username, 'account' => 'new', 'collision' => ''];
+    }
+
+    public static function usernameFor(string $email): string
+    {
+        $local = strtolower((string) strstr($email, '@', true));
+        $name = trim((string) preg_replace('/[^a-z0-9_-]+/', '-', Str::ascii($local)), '-_');
+
+        return substr($name === '' ? 'user' : $name, 0, 63);
+    }
+
+    private function teamSlugFor(string $name): string
+    {
+        return substr(Str::slug(Str::ascii($name)) ?: 'team', 0, 60);
+    }
+
+    private static function position(GoogleMigrationJob $job): string
+    {
+        $c = $job->cursor ?? [];
+        if (isset($c['planned'], $c['fi'])) {
+            return $c['fi'].'/'.$c['planned'];
+        }
+        if (isset($c['calendars'], $c['ci'])) {
+            return $c['ci'].'/'.count((array) $c['calendars']).' calendars';
+        }
+
+        return '';
+    }
+}

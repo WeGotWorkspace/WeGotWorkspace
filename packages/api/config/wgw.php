@@ -30,6 +30,13 @@ return [
      * the Session resource and enforced on POST /jmap/upload; PHP-level
      * limits (post_max_size) still apply upstream.
      */
+    // Google Workspace move (Epic #2930). A step is one call from the admin's tab, or one
+    // round of `wgw:google-migration:run`. Above the Drive limit an open tab may not move Drive.
+    'google_migration' => [
+        'step_seconds' => (float) env('WGW_GOOGLE_MIGRATION_STEP_SECONDS', 20),
+        'tab_drive_max_bytes' => (int) env('WGW_GOOGLE_MIGRATION_TAB_DRIVE_MAX_BYTES', 5 * 1024 * 1024 * 1024),
+    ],
+
     'jmap' => [
         'max_size_request' => (int) env('WGW_JMAP_MAX_SIZE_REQUEST', 5_000_000),
         'max_size_upload' => (int) env('WGW_JMAP_MAX_SIZE_UPLOAD', 25_000_000),

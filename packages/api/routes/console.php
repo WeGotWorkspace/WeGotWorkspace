@@ -718,3 +718,24 @@ Artisan::command('wgw:check-dav-discovery', function (): int {
 
     return Command::FAILURE;
 })->purpose('Verify that /.well-known/caldav and /.well-known/carddav redirect to the DAV root (RFC 6764)');
+
+// Drive a Google Workspace move on an install with a worker (Epic #2930, decision H). The
+// admin's open tab drives the same steps on shared hosting.
+Artisan::command('wgw:google-migration:run {run? : run id, default the running one}', function (\App\Services\GoogleMigration\GoogleMigrationService $migration): int {
+    $id = $this->argument('run');
+    $run = $id !== null
+        ? \App\Models\GoogleMigrationRun::query()->find((int) $id)
+        : \App\Models\GoogleMigrationRun::query()->where('status', 'running')->orderByDesc('id')->first();
+    if ($run === null) {
+        $this->error('No running Google move.');
+
+        return 1;
+    }
+    while ($run->status === 'running') {
+        $progress = $migration->step($run, 60);
+        $this->line(sprintf('%s: %d/%d jobs, %d losses', $progress['status'], $progress['jobsDone'], $progress['jobsTotal'], $progress['losses']));
+        $run->refresh();
+    }
+
+    return 0;
+})->purpose('Run a Google Workspace move to the end');
