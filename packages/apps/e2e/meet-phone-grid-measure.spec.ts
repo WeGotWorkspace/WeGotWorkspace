@@ -35,7 +35,8 @@ const PEOPLE = Number(env("PEOPLE", "12"));
 const TILES = env("TILES", "6");
 const OUT = env("OUT", path.join("test-results", "meet-phone-grid.json"));
 const SHOTS = env("SHOTS", path.join("test-results", "meet-phone-grid"));
-const PHONE = { width: 390, height: 844 };
+// An iPhone in Safari with its bars: two full rows and part of the third.
+const PHONE = { width: 390, height: 664 };
 
 test.skip(!RUN, "manual measurement: set WGW_MEET_PHONE_GRID=1");
 test.describe.configure({ mode: "serial" });
