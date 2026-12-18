@@ -312,7 +312,8 @@ export const DIRECT_FLOOR_BPS = SMALL_LINK_BPS;
  * Every other direct link steps down to the small rung, or off when even that
  * does not fit. Children that took relayed frames (`paused`) cost nothing;
  * planned children still on direct video go last but keep the small rung, as
- * they move to the relay soon (or fall back within the start timeout). On RTP a relay's link carries the uplift, priced with the relays; in
+ * they move to the relay soon (or fall back within the start timeout).
+ * On RTP a relay's link carries the uplift, priced with the relays; in
  * frames mode the relay keeps its direct video, and that link is capped too.
  * A null budget caps nothing.
  */
