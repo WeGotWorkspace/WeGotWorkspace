@@ -344,6 +344,7 @@ async function runExperiment(exp, position, total) {
   const encRow = samples.find((s) => s.enc?.length)?.enc ?? [];
   const per = (role, field) => rtpSamples.flatMap((r) => r.peers.filter((p) => p[1] === role).map((p) => p[field]));
   const events = cameraEvents.filter((e) => e.wall >= startedAt);
+  const frameMs = 1000 / (median(samples.map((s) => (s.fin ?? 0) * 4)) || 30);
   const qlr = {};
   for (const r of rtpSamples) for (const p of r.peers) if (p[1] === "rtp" && p[4]) qlr[p[4]] = (qlr[p[4]] ?? 0) + 1;
   return {
@@ -377,6 +378,9 @@ async function runExperiment(exp, position, total) {
     encP50: encoding ? round(percentile(times, 0.5)) : null,
     encP90: encoding ? round(percentile(times, 0.9)) : null,
     overGatePct: encoding && p90s.length ? Math.round((p90s.filter((x) => x > GATE_MS).length / p90s.length) * 100) : null,
+    // The camera's own frame time (50 ms at 20 fps): the hard limit, next to our 13.3 ms gate.
+    frameBudgetMs: encoding ? round(frameMs, 0) : null,
+    overFramePct: encoding && p90s.length ? Math.round((p90s.filter((x) => x > frameMs).length / p90s.length) * 100) : null,
     encInputZeroS: encoding ? q((s) => s.fin === 0) : null,
     encOutStallS: encoding ? q((s) => (s.enc ?? []).some((e) => e[1] > 0 && e[2] === 0)) : null,
     rtpKbpsPerPeer: median(per("rtp", 2)),

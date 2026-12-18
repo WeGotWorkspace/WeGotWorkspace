@@ -27,7 +27,7 @@ mkdirSync(resultsDir, { recursive: true });
 
 const COLUMNS = [
   "time", "device", "id", "kind", "roles", "peersConnected", "path", "cfg", "codec", "latencyMode",
-  "hardwareAcceleration", "hwAvailable", "layers", "encodedSize", "encP50", "encP90", "overGatePct",
+  "hardwareAcceleration", "hwAvailable", "layers", "encodedSize", "encP50", "encP90", "overGatePct", "frameBudgetMs", "overFramePct",
   "encInFps", "encOutFps", "encOutStallS", "encInputZeroS", "cameraStates", "muteEvents", "endedEvents",
   "mutedS", "previewFps", "previewZeroS", "darkS", "hiddenS", "rtpKbpsPerPeer", "rtpKbpsMax",
   "rtpFpsPerPeer", "rtpHeights", "framesKbpsPerRelay", "botFps", "botFreezeS", "qualityLimits", "error",
