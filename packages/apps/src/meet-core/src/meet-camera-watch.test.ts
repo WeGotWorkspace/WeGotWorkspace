@@ -111,6 +111,26 @@ describe("watchMeetCamera (#2959)", () => {
     stop();
   });
 
+  it("starts the window over when the page was hidden or shown", async () => {
+    const doc = new EventTarget() as EventTarget & { visibilityState: string };
+    doc.visibilityState = "visible";
+    vi.stubGlobal("document", doc);
+    try {
+      const { state, stalled, stop } = setup();
+      state.moving = false;
+      await vi.advanceTimersByTimeAsync(3000);
+      doc.dispatchEvent(new Event("visibilitychange"));
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(stalled).not.toHaveBeenCalled();
+      doc.visibilityState = "hidden";
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(stalled).not.toHaveBeenCalled();
+      stop();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("stops reading once stopped", async () => {
     const { state, stalled, stop } = setup();
     state.moving = false;
@@ -122,7 +142,11 @@ describe("watchMeetCamera (#2959)", () => {
 
 describe("meetCameraFramesEncoded (#2959)", () => {
   function pc(
-    senders: Array<{ track: MediaStreamTrack | null; stats: Array<Record<string, unknown>> }>,
+    senders: Array<{
+      track: MediaStreamTrack | null;
+      stats: Array<Record<string, unknown>>;
+      encodings?: Array<{ active?: boolean }>;
+    }>,
     connectionState = "connected",
   ): RTCPeerConnection {
     return {
@@ -130,6 +154,7 @@ describe("meetCameraFramesEncoded (#2959)", () => {
       getSenders: () =>
         senders.map((sender) => ({
           track: sender.track,
+          getParameters: () => ({ encodings: sender.encodings ?? [{ active: true }] }),
           getStats: async () => new Map(sender.stats.map((stat, index) => [String(index), stat])),
         })),
     } as unknown as RTCPeerConnection;
@@ -171,12 +196,30 @@ describe("meetCameraFramesEncoded (#2959)", () => {
     );
   });
 
-  it("is null when no encoder for the camera is active", async () => {
+  it("is null when every encoding of the sender is paused, whatever the stats say", async () => {
     const camera = track();
     const total = await meetCameraFramesEncoded(
-      [pc([{ track: camera, stats: [{ type: "outbound-rtp", active: false, framesEncoded: 9 }] }])],
+      [
+        pc([
+          {
+            track: camera,
+            encodings: [{ active: false }, { active: false }],
+            stats: [{ type: "outbound-rtp", id: "v", framesEncoded: 9 }],
+          },
+        ]),
+      ],
       camera,
     );
     expect(total).toBeNull();
+  });
+
+  it("skips a link that is not connected", async () => {
+    const camera = track();
+    const stats = [{ type: "outbound-rtp", id: "v", framesEncoded: 9 }];
+    for (const state of ["disconnected", "connecting", "failed"]) {
+      expect(
+        await meetCameraFramesEncoded([pc([{ track: camera, stats }], state)], camera),
+      ).toBeNull();
+    }
   });
 });

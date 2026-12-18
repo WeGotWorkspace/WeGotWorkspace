@@ -43,10 +43,21 @@ export function watchMeetCamera(
   let reopens = 0;
   let reading = false;
   let stopped = false;
+  // A hidden tab's timers and camera may pause: the window starts over when the
+  // page was hidden or shown since the last tick (as the frames watchdog does).
+  let visibilityChanged = false;
+  const doc = globalThis.document as Document | undefined;
+  const onVisibility = (): void => {
+    visibilityChanged = true;
+  };
+  doc?.addEventListener("visibilitychange", onVisibility);
 
   const tick = async (): Promise<void> => {
     if (reading || stopped) return;
     const track = host.camera();
+    const pageChanged = visibilityChanged || doc?.visibilityState === "hidden";
+    visibilityChanged = false;
+    if (pageChanged) last = null;
     if (
       !track ||
       !host.wanted() ||
@@ -88,6 +99,7 @@ export function watchMeetCamera(
   const timer = host.setInterval(() => void tick(), tuning.everyMs);
   return () => {
     stopped = true;
+    doc?.removeEventListener("visibilitychange", onVisibility);
     host.clearInterval(timer);
   };
 }
@@ -106,7 +118,7 @@ function moved(before: ReadonlyMap<string, number>, now: ReadonlyMap<string, num
 }
 
 /**
- * Frames coded for `track` per active RTP encoder of these connections (by
+ * Frames coded for `track` per active RTP encoder of the connected links (by
  * connection and stats id), or null when none is active.
  */
 export async function meetCameraFramesEncoded(
@@ -115,12 +127,18 @@ export async function meetCameraFramesEncoded(
 ): Promise<ReadonlyMap<string, number> | null> {
   const frames = new Map<string, number>();
   for (const [index, pc] of connections.entries()) {
-    if (pc.connectionState === "closed") continue;
+    // Only a connected link codes: while it is down the encoder's target is 0.
+    if (pc.connectionState !== "connected") continue;
     for (const sender of pc.getSenders()) {
       if (sender.track !== track) continue;
+      // Paused by the plan (hidden tile, paused hint): the sender says so in
+      // every browser, `outbound-rtp.active` only in some.
+      const encodings = sender.getParameters().encodings ?? [];
+      if (encodings.length > 0 && encodings.every((encoding) => encoding.active === false))
+        continue;
       const report = await sender.getStats();
       report.forEach((stat: Record<string, unknown>) => {
-        if (stat.type !== "outbound-rtp" || stat.active === false) return;
+        if (stat.type !== "outbound-rtp") return;
         frames.set(`${index}:${String(stat.id)}`, Number(stat.framesEncoded ?? 0));
       });
     }
