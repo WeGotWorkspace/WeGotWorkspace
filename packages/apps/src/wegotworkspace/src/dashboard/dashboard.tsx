@@ -29,6 +29,7 @@ import {
 } from "@/wegotworkspace/src/dashboard/dashboard-route";
 import type { DashboardRow } from "@/wegotworkspace/src/dashboard/dashboard-model";
 import { useDashboardData } from "@/wegotworkspace/src/dashboard/use-dashboard-data";
+import { useDashboardBirthdayRows } from "@/wegotworkspace/src/dashboard/dashboard-birthdays";
 import "@/wegotworkspace/src/dashboard/dashboard.css";
 
 const VIEW_LABELS: Record<DashboardView, string> = {
@@ -152,6 +153,7 @@ export type DashboardProps = {
 export function Dashboard({ userDisplayName, userEmail, onLogout }: DashboardProps): ReactElement {
   const now = useMinuteClock();
   const data = useDashboardData(now, userEmail);
+  const birthdays = useDashboardBirthdayRows(now);
   // The view and the activity filter live in the URL, like the other apps' views and filters.
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (r) => r.location.pathname });
@@ -261,8 +263,11 @@ export function Dashboard({ userDisplayName, userEmail, onLogout }: DashboardPro
               <DashboardSection title="Needs you" rows={keep(o.needsYou)} />
               <DashboardSection title="Pick up where you left off" rows={keep(o.recent)} />
               <DashboardSection title="Chats" rows={keep(o.chats)} />
+              <DashboardSection title="Birthdays today" rows={keep(birthdays)} />
               {!data.loading &&
-              ![o.nowAndNext, o.needsYou, o.recent, o.chats].some((rows) => keep(rows).length) ? (
+              ![o.nowAndNext, o.needsYou, o.recent, o.chats, birthdays].some(
+                (rows) => keep(rows).length,
+              ) ? (
                 <p className="dashboard__empty">Nothing needs you right now.</p>
               ) : null}
             </>
@@ -275,8 +280,9 @@ export function Dashboard({ userDisplayName, userEmail, onLogout }: DashboardPro
               <DashboardSection title="Agenda" rows={keep(t.agenda)} />
               <DashboardSection title="Tasks due" rows={keep(t.tasks)} />
               <DashboardSection title="New today" rows={keep(t.newToday)} />
+              <DashboardSection title="Birthdays" rows={keep(birthdays)} />
               {!data.loading &&
-              ![t.agenda, t.tasks, t.newToday].some((rows) => keep(rows).length) ? (
+              ![t.agenda, t.tasks, t.newToday, birthdays].some((rows) => keep(rows).length) ? (
                 <p className="dashboard__empty">Nothing planned for today.</p>
               ) : null}
             </>

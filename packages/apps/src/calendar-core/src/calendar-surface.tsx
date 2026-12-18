@@ -41,6 +41,8 @@ export type CalendarSurfaceProps = {
   events: CalendarEventsMap;
   /** Render-only Tasks due markers merged after calendar visibility filter. */
   taskDueMarkers?: CalendarEventsMap;
+  /** Render-only contact birthdays, merged after the visibility filter. */
+  birthdayMarkers?: CalendarEventsMap;
   /** Render-only teammates' busy blocks, merged after the visibility filter. */
   availabilityBlocks?: CalendarEventsMap;
   visibleCalendarIds?: string[];
@@ -113,6 +115,7 @@ export function CalendarSurface({
   startDate,
   events,
   taskDueMarkers,
+  birthdayMarkers,
   availabilityBlocks,
   visibleCalendarIds,
   selectedCalendarId,
@@ -151,6 +154,7 @@ export function CalendarSurface({
     host.startDate = startDate;
     host.events = events;
     host.taskDueMarkers = taskDueMarkers ?? new Map();
+    host.birthdayMarkers = birthdayMarkers ?? EMPTY_EVENTS;
     host.availabilityBlocks = availabilityBlocks ?? EMPTY_EVENTS;
     host.visibleCalendarIds = visibleCalendarIds;
     host.selectedCalendarId = selectedCalendarId;
@@ -181,6 +185,7 @@ export function CalendarSurface({
     startDate,
     events,
     taskDueMarkers,
+    birthdayMarkers,
     availabilityBlocks,
     visibleCalendarIds,
     selectedCalendarId,

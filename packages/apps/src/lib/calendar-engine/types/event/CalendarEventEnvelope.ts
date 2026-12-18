@@ -16,11 +16,13 @@ export type CalendarEventEnvelope = {
   /** Current user's PARTSTAT when they are an attendee (not the organizer). */
   participationStatus?: CalendarEventParticipationStatus;
   /**
-   * Render-only overlay (Tasks due dates, teammates' busy blocks). Never
+   * Render-only overlay (Tasks due dates, contact birthdays, teammates' busy blocks). Never
    * persisted through EventsAPI / Calendar JMAP. Task rows omit `calendarId`
    * so calendar hide does not drop them; busy blocks carry their virtual
    * `availability:{username}` calendar and are merged after the filter.
    */
-  overlayKind?: "task" | "availability";
+  overlayKind?: "task" | "birthday" | "availability";
   overlayTaskListId?: string;
+  /** The overlay's source (a task list, Birthdays), named where a calendar name would be. */
+  overlayLabel?: string;
 };
