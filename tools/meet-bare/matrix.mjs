@@ -420,7 +420,12 @@ async function waitCool(label) {
     const url = `http://localhost:${port}/?role=queue&device=${device}&room=${room}&max=15&${COMMON}`;
     execFileSync("adb", ["-s", serial, "shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", `'${url}'`, "com.android.chrome"]);
     await new Promise((r) => setTimeout(r, 6000));
-    execFileSync("adb", ["-s", serial, "shell", "input", "tap", "92", "358"]);
+    // Tap Start twice (the first tap can land before the page is ready; a
+    // second tap on a running page hits a tile and does nothing).
+    for (const wait of [0, 8000]) {
+      await new Promise((r) => setTimeout(r, wait));
+      execFileSync("adb", ["-s", serial, "shell", "input", "tap", "92", "358"]);
+    }
     await new Promise((r) => setTimeout(r, 4000));
   }
   const waited = Math.round((Date.now() - start) / 1000);
