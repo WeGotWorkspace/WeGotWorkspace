@@ -472,7 +472,8 @@ async function sender() {
           const rtpPeers = [...peers.values()].filter((p) => !p.frames);
           if (rtpPeers.length === 0) return;
           const peer = rtpPeers[step % rtpPeers.length];
-          const mode = step % 3;
+          // Rotate the mode per round, so every viewer gets off, scaled and on in turn.
+          const mode = (step + Math.floor(step / rtpPeers.length)) % 3;
           step += 1;
           const change =
             mode === 0

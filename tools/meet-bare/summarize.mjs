@@ -48,6 +48,7 @@ if (variants.length) {
     const rtp = rows.filter((r) => r.k === "rtp" && r.v === w.v);
     const ev = events.filter((e) => e.wall >= w.from && e.wall < w.to);
     const frames = s.some((r) => r.enc?.length);
+    const encRow = s.find((r) => r.enc?.length)?.enc ?? [];
     const p90s = s.flatMap((r) => (r.enc ?? []).map((e) => e[4])).filter((x) => x !== null);
     const over = p90s.filter((x) => x > GATE_MS).length;
     const qlr = {};
@@ -65,8 +66,8 @@ if (variants.length) {
         frames ? q((r) => r.fin === 0) : "-",
         frames ? q((r) => (r.enc ?? []).some((e) => e[1] > 0 && e[2] === 0)) : "-",
         frames ? median(s.map((r) => (r.fin ?? 0) * 4)) : "-",
-        frames ? (s[0]?.enc ?? []).map((_, i) => `${s[0].enc[i][0]} ${median(s.map((r) => (r.enc?.[i]?.[2] ?? 0) * 4))}`).join(", ") : "-",
-        frames ? (s[0]?.enc ?? []).map((_, i) => `${median(s.map((r) => r.enc?.[i]?.[4]).filter((x) => x != null))}`).join(", ") : "-",
+        frames ? encRow.map((e, i) => `${e[0]} ${median(s.map((r) => (r.enc?.[i]?.[2] ?? 0) * 4))}`).join(", ") : "-",
+        frames ? encRow.map((_, i) => `${median(s.map((r) => r.enc?.[i]?.[4]).filter((x) => x != null))}`).join(", ") : "-",
         frames ? `${p90s.length ? Math.round((over / p90s.length) * 100) : 0}%` : "-",
         median(rtp.map((r) => r.fps)),
         Object.entries(qlr).map(([k, v]) => `${k} ${v}`).join(" "),
