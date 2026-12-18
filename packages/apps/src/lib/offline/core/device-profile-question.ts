@@ -7,6 +7,7 @@ import {
   computeSharedSignOutPlan,
   type SharedSignOutPlan,
 } from "@/lib/offline/core/shared-sign-out-plan";
+import { writeOfflineDeviceContentSettings } from "@/lib/offline/core/offline-device-settings";
 import {
   readStoragePolicyState,
   setDeviceProfile,
@@ -48,6 +49,8 @@ export async function answerDeviceProfile(
 ): Promise<AnswerResult> {
   if (profile === "own") {
     setDeviceProfile("own");
+    // An own device keeps everything: a device migrated with automatic file saving off follows.
+    writeOfflineDeviceContentSettings({ contentSyncEnabled: true });
     return { status: "saved" };
   }
   const plan = await (deps.computePlan ?? (() => computeSharedSignOutPlan({})))();

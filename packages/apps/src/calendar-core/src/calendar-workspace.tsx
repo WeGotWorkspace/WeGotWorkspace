@@ -62,7 +62,6 @@ import {
   type CalendarEventTimesDraft,
 } from "@/calendar-core/src/calendar-event-preview";
 import { CalendarSurface } from "@/calendar-core/src/calendar-surface";
-import type { CalendarWorkspaceProps } from "@/calendar-core/src/calendar-workspace-props";
 import {
   CalendarOverlayPopover,
   resolveCalendarOverlayPreview,
@@ -71,6 +70,7 @@ import {
 import { partitionCalendarTaskDueSidebarLists } from "@/calendar-core/src/calendar-task-due-sidebar";
 import { useCalendarOverlayHiddenIds } from "@/calendar-core/src/use-calendar-overlay-hidden-ids";
 import { useCalendarTaskDueOverlay } from "@/calendar-core/src/use-calendar-task-due-overlay";
+import type { CalendarWorkspaceProps } from "@/calendar-core/src/calendar-workspace-props";
 import { personalOwnerLabel } from "@/calendar-core/src/calendar-workspace-props";
 import { useCalendarSharePrincipals } from "@/calendar-core/src/use-calendar-share-principals";
 import {
@@ -96,6 +96,7 @@ import {
 } from "@/calendar-core/src/calendar-collection-write";
 import type { CalendarShareWith } from "@/lib/calendar/calendar-share";
 import { getConnectivitySnapshot, subscribeBrowserOnline } from "@/lib/offline/core/browser-online";
+import { useMarkSessionItemOpened } from "@/lib/offline/core/use-mark-item-opened";
 import { useCalendarController } from "@/calendar-core/src/use-calendar-controller";
 import { SidePanel } from "@/sidebar-panel/src/side-panel";
 import { useDocsCommentsLayout } from "@/text-editor-core/docs-collab/use-docs-comments-layout";
@@ -229,15 +230,12 @@ export function CalendarWorkspace({
   } = controller;
   const { showError, showSuccess } = useAppToast();
   const handleInvitationResponded = useCallback(() => void surface?.syncNow(), [surface]);
-  const { handleInvitationError, handleSchedulingConflict } = useCalendarInvitationToasts(
-    L,
-    showError,
-  );
+  const invitationToasts = useCalendarInvitationToasts(L, showError);
   const invitations = useCalendarInvitations(operations, {
     username: session.user.username,
     onResponded: handleInvitationResponded,
-    onError: handleInvitationError,
-    onSchedulingConflict: handleSchedulingConflict,
+    onError: invitationToasts.handleInvitationError,
+    onSchedulingConflict: invitationToasts.handleSchedulingConflict,
   });
   const { cards: contactCards, refreshCards } = useCalendarContactInvitees(session.user.username);
   const inviteeNotifications = useMemo(
@@ -320,6 +318,7 @@ export function CalendarWorkspace({
       timesDraft: eventTimesDraft,
     });
   }, [data.events, eventPreview, eventTimesDraft, pendingDeletedEventIds, surface?.events]);
+  useMarkSessionItemOpened("calendar", session.user.username, eventPreview?.model.eventId);
   const toggleInvitationsOpen = () => {
     if (!invitationsOpen) {
       void invitations.refreshIfIdle().catch(() => undefined);

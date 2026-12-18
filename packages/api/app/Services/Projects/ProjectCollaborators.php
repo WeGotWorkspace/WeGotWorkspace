@@ -57,8 +57,10 @@ final class ProjectCollaborators
     {
         $project = $this->projects->findVisible($viewer, $projectId);
         $rows = ProjectCollaborator::query()->where('project_id', $project->id)->orderBy('added_at')->orderBy('id')->get();
+        // The address a guest was invited at is for the team admins who manage the list.
+        $withEmail = $this->roles->mayManageProjects($viewer, (string) $project->group_slug);
 
-        return $this->present(array_values($rows->all()));
+        return $this->present(array_values($rows->all()), $withEmail);
     }
 
     /**
@@ -272,27 +274,36 @@ final class ProjectCollaborators
     }
 
     /**
+     * `status`: a guest is `invited` until their first sign-in, then `accepted`. Someone from
+     * another workspace signs in there, so they are `accepted` once added. `email` is the guest's
+     * address, for a team admin only; null otherwise.
+     *
      * @param  list<ProjectCollaborator>  $rows
      * @return list<array<string, mixed>>
      */
-    private function present(array $rows): array
+    private function present(array $rows, bool $withEmail = true): array
     {
         $usernames = array_map(static fn (ProjectCollaborator $row): string => (string) $row->username, $rows);
         $origins = User::query()->whereIn('username', $usernames)->pluck('origin', 'username')->all();
-        $guestNames = GuestIdentity::query()->whereIn('username', $usernames)->pluck('display_name', 'username')->all();
+        $guests = GuestIdentity::query()->whereIn('username', $usernames)->get(['username', 'display_name', 'email_normalized', 'last_sign_in_at'])->keyBy('username');
+        $guestNames = $guests->map(static fn (GuestIdentity $guest): string => (string) $guest->display_name)->all();
         $principalNames = Principal::query()
             ->whereIn('uri', array_map(static fn (string $u): string => 'principals/'.$u, $usernames))
             ->pluck('displayname', 'uri')
             ->all();
 
-        return array_map(static function (ProjectCollaborator $row) use ($origins, $guestNames, $principalNames): array {
+        return array_map(static function (ProjectCollaborator $row) use ($origins, $guests, $guestNames, $principalNames, $withEmail): array {
             $username = (string) $row->username;
             $name = $guestNames[$username] ?? $principalNames['principals/'.$username] ?? null;
+            /** @var GuestIdentity|null $guest */
+            $guest = $guests->get($username);
 
             return [
                 'username' => $username,
                 'displayName' => is_string($name) && $name !== '' ? $name : $username,
                 'origin' => (string) ($origins[$username] ?? User::ORIGIN_GUEST),
+                'status' => $guest !== null && $guest->last_sign_in_at === null ? 'invited' : 'accepted',
+                'email' => $withEmail && $guest !== null ? (string) $guest->email_normalized : null,
                 'addedBy' => (string) $row->added_by,
                 'addedAt' => $row->added_at?->toIso8601ZuluString(),
             ];

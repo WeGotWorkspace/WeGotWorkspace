@@ -1,5 +1,6 @@
-import { isExternalAccount } from "@/lib/api/wgw/external-account";
+import { keepsNoOfflineCopy } from "@/lib/api/wgw/external-account";
 import { readLoggedOutMarker } from "@/lib/api/wgw/logged-out-marker";
+import { sharedDeviceSignedOut } from "@/lib/offline/core/shared-device-local-storage";
 
 function offlineUsernameKey(domain: string): string {
   return `wgw.offline.${domain}.username`;
@@ -7,7 +8,7 @@ function offlineUsernameKey(domain: string): string {
 
 /** Persist the last known username for a domain so its cache can be found while offline. */
 export function rememberOfflineUsername(domain: string, username: string): void {
-  if (typeof window === "undefined" || isExternalAccount()) return;
+  if (typeof window === "undefined" || keepsNoOfflineCopy() || sharedDeviceSignedOut()) return;
   try {
     window.localStorage.setItem(offlineUsernameKey(domain), username);
   } catch {
@@ -34,7 +35,7 @@ export function resolveOfflineUsername(
   domain: string,
   sessionUsername: string | undefined,
 ): string | null {
-  if (isExternalAccount()) return null;
+  if (keepsNoOfflineCopy()) return null;
   const fromSession = sessionUsername?.trim();
   if (fromSession) return fromSession;
   if (readLoggedOutMarker()) return null;

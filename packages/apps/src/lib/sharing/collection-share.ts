@@ -21,6 +21,8 @@ export type CollectionSharePrincipal = {
   memberCount?: number;
   /** `false` for a user outside the viewer's Teams (admin directory): mention only, no DM or share. */
   sharesTeam?: boolean;
+  /** A Project collaborator or a Team member of their Project (#2841): offered for DMs only. */
+  projectDm?: boolean;
 };
 
 /** DMs and shares follow real Team membership, admins included. */

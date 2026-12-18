@@ -57,6 +57,21 @@ vi.mock("@/presence-core/src/presence-rtc-session", () => ({
   createPresenceRtcSession: vi.fn(() => ({})),
 }));
 
+// No Projects here: the Project rooms (#2841) have their own tests.
+vi.mock("@/presence-core/src/project-room-tracker", () => ({
+  ProjectRoomTracker: class {
+    start() {}
+    stop() {}
+    setTeamRooms() {}
+    rooms() {
+      return [];
+    }
+    refused() {}
+    route = (_envelope: unknown, rooms: readonly string[]) => [...rooms];
+    acceptEnvelope = () => true;
+  },
+}));
+
 vi.mock("@/presence-core/src/presence-store", () => ({
   createPresenceStore: vi.fn(() => ({
     start: vi.fn(),

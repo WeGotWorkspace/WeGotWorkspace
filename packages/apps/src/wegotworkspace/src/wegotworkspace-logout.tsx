@@ -34,7 +34,7 @@ type WeGotWorkspaceLogoutProps = {
   countUnsyncedChanges?: () => Promise<number>;
   /** Files still in the Drive upload queue; the wipe drops them (#1522). */
   countQueuedUploads?: () => Promise<number>;
-  /** Device profile; a `shared` device wipes without a prompt when nothing would be lost. */
+  /** Device profile; a `shared` device always asks before signing out, since the wipe deletes what it saved. */
   readProfile?: () => "own" | "shared" | null;
   planSharedSignOut?: () => Promise<SharedSignOutPlan>;
   isGuestSession?: () => boolean;
@@ -77,6 +77,10 @@ function unsyncedLogoutWarning(count: number | null): string {
   return `This device has ${count} unsynced changes. They will be discarded.`;
 }
 
+/** Said first on a shared device: the wipe is the point of signing out there. */
+const SHARED_DEVICE_LOGOUT_WARNING =
+  "The files and data saved on this device are deleted when you sign out.";
+
 export function WeGotWorkspaceLogout({
   countUnsyncedChanges = countDiscardedUnsyncedChanges,
   countQueuedUploads = countDiscardedQueuedUploads,
@@ -92,6 +96,7 @@ export function WeGotWorkspaceLogout({
   const [unsyncedCount, setUnsyncedCount] = useState<number | null>(0);
   const [uploadCount, setUploadCount] = useState(0);
   const [offline, setOffline] = useState(false);
+  const [sharedDevice, setSharedDevice] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -144,10 +149,12 @@ export function WeGotWorkspaceLogout({
           // Unknown reachability: ask, as offline, rather than hang on "Signing out...".
         }
         if (cancelled) return;
-        if (count === null || count > 0 || uploads > 0 || isOffline) {
+        // A shared device always asks: signing out deletes what it saved, even with nothing unsent.
+        if (shared || count === null || count > 0 || uploads > 0 || isOffline) {
           setUnsyncedCount(count);
           setUploadCount(uploads);
           setOffline(isOffline);
+          setSharedDevice(shared);
           setPhase("confirm");
           return;
         }
@@ -208,14 +215,17 @@ export function WeGotWorkspaceLogout({
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>
-              {uploadCount > 0
-                ? "Uploads are not finished"
-                : offline && unsyncedCount === 0
-                  ? "Sign out while offline?"
-                  : "Discard unsynced changes?"}
+              {sharedDevice
+                ? "Sign out and clear this shared device?"
+                : uploadCount > 0
+                  ? "Uploads are not finished"
+                  : offline && unsyncedCount === 0
+                    ? "Sign out while offline?"
+                    : "Discard unsynced changes?"}
             </AlertDialogTitle>
             <AlertDialogDescription>
               {[
+                sharedDevice ? SHARED_DEVICE_LOGOUT_WARNING : null,
                 uploadCount > 0 ? queuedUploadsWarning(uploadCount) : null,
                 offline ? OFFLINE_LOGOUT_WARNING : null,
                 unsyncedCount === 0 ? null : unsyncedLogoutWarning(unsyncedCount),

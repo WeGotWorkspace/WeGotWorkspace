@@ -484,10 +484,10 @@ export function useCalendarController({
       setEditor({
         mode: "create",
         source: "menu",
-        form: emptyCalendarEventForm(calendarId, dateISO ?? anchor, startTime, timeZone),
+        form: emptyCalendarEventForm(calendarId, dateISO ?? anchor, startTime, timeZone, calendars),
       });
     },
-    [scope.shown, defaultCalendarId, anchor, ensureCalendarVisible, timeZone],
+    [calendars, scope.shown, defaultCalendarId, anchor, ensureCalendarVisible, timeZone],
   );
 
   /** Drag/click create from the Lit surface — popover UI; nothing persisted yet. */
@@ -504,7 +504,7 @@ export function useCalendarController({
       setEditor({
         mode: "create",
         source: "pointer",
-        form: createIntentToForm(calendarId, intent, timeZone),
+        form: createIntentToForm(calendarId, intent, timeZone, calendars),
         ...(intent.origin ? { origin: intent.origin } : {}),
       });
     },
@@ -811,8 +811,8 @@ export function useCalendarController({
     });
   }, [deleteCalendarEvent, editor]);
 
-  const canCreateCalendar = Boolean(operations?.createCalendar) && scope.projectIds === null;
-  const canSubscribeCalendar = Boolean(operations?.subscribeCalendar) && scope.projectIds === null;
+  const canCreateCalendar = Boolean(operations?.createCalendar) && scope.ownsCalendars;
+  const canSubscribeCalendar = Boolean(operations?.subscribeCalendar) && scope.ownsCalendars;
   const handleImportCalendarCreated = useCallback(
     (calendar: CalendarInfo) => {
       setCalendars((prev) => sortCalendarsForSidebar([...prev, calendar]));

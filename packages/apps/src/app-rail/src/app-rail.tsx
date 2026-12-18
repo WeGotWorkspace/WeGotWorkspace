@@ -8,7 +8,7 @@ import {
   appSwitchUtilityAppsFor,
   type AppSwitchMenuApp,
 } from "@/app-switch-button/src/app-switch-menu-apps";
-import { isExternalAccount } from "@/lib/api/wgw/external-account";
+import { useProjectCollaborator } from "@/lib/projects/use-project-collaborator";
 import { useShowAdminApp } from "@/app-switch-button/src/use-show-admin-app";
 import type { WorkspaceAppId } from "@/lib/workspace-app-icons";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/ui/tooltip";
@@ -144,7 +144,7 @@ export const AppRail = memo(function AppRail({
   useLayoutEffect(() => {
     if (railRef.current) settleAppFade(railRef.current);
   }, []);
-  const external = isExternalAccount();
+  const { external, collaborator } = useProjectCollaborator();
   const currentAppId = appSwitchAppAtPath(path)?.id;
   const isCurrent = (app: AppSwitchMenuApp) => app.id === currentAppId;
 
@@ -157,7 +157,7 @@ export const AppRail = memo(function AppRail({
         <div className="app-rail__scroll">
           <ul className="app-rail__list">
             {external ? null : <AppRailHomeItem current={isDashboardPathname(path)} />}
-            {appSwitchProductApps(external).map((app) => (
+            {appSwitchProductApps(external, collaborator).map((app) => (
               <AppRailItem
                 key={app.id}
                 app={app}
@@ -167,7 +167,7 @@ export const AppRail = memo(function AppRail({
             ))}
           </ul>
           <ul className="app-rail__list app-rail__list--utility">
-            {[...appSwitchUtilityAppsFor(external, showAdmin)]
+            {[...appSwitchUtilityAppsFor(external, showAdmin, collaborator)]
               .sort(byRailUtilityOrder)
               .map((app) => (
                 <AppRailItem

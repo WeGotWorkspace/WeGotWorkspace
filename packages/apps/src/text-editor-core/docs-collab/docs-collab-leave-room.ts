@@ -11,6 +11,11 @@ import {
 } from "@/lib/collab/collab-room-persistence";
 import { readLoggedOutMarker } from "@/lib/api/wgw/logged-out-marker";
 
+/** IndexedDB refuses a transaction on a connection it closed (the database was deleted). */
+function isClosedStoreError(error: unknown): boolean {
+  return error instanceof DOMException && error.name === "InvalidStateError";
+}
+
 /** A room left while its save was still waiting on the save delay. */
 export type CollabRoomLeftUnsaved = { room: string; urls: DocsCollabUrls };
 
@@ -59,7 +64,15 @@ export async function closeCollabRoomStore(
   }
   try {
     if (unsaved) {
-      await persistence.set(PENDING_SERVER_SAVE_KEY, 1);
+      try {
+        await persistence.set(PENDING_SERVER_SAVE_KEY, 1);
+      } catch (error) {
+        // A path move (#1563) cleared this copy while the room was open, which
+        // closes its connection. The move took the text and its unsaved mark
+        // to the new path, whose room saves it: nothing is left here to save.
+        if (isClosedStoreError(error)) return;
+        throw error;
+      }
       setCollabRoomPendingServerSave(unsaved.room, true);
     }
   } finally {

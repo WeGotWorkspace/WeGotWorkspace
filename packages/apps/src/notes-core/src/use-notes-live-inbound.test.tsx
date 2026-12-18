@@ -35,6 +35,10 @@ vi.mock("@/lib/jmap-client", () => ({
     initialize() {
       return mocks.initialize();
     }
+    setWipeResyncGate() {}
+    resyncAfterCacheWipe() {
+      return Promise.resolve(false);
+    }
     startPolling(intervalMs: number) {
       mocks.startPolling(intervalMs);
     }
@@ -48,10 +52,6 @@ vi.mock("@/lib/jmap-client", () => ({
       return mocks.fetchNotes(ids);
     }
     ingesting() {}
-    setWipeResyncGate() {}
-    resyncAfterCacheWipe() {
-      return Promise.resolve(false);
-    }
   },
 }));
 

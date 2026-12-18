@@ -1,12 +1,26 @@
-import { forgetAccountOrigin, isExternalAccount } from "@/lib/api/wgw/external-account";
-import { appendLogoutStepFailure, appendSessionCleared } from "@/lib/api/wgw/session-debug";
+import {
+  forgetAccountOrigin,
+  isExternalAccount,
+  keepsNoOfflineCopy,
+} from "@/lib/api/wgw/external-account";
+import {
+  appendLogoutStepFailure,
+  appendSessionCleared,
+  clearSessionDebugRing,
+} from "@/lib/api/wgw/session-debug";
 import { readBrowserOnline } from "@/lib/offline/core/browser-online";
-import { LEGACY_DEVICE_SETTINGS_KEY, STORAGE_APPS } from "@/lib/offline/core/storage-policy";
+import {
+  LEGACY_DEVICE_SETTINGS_KEY,
+  STORAGE_APPS,
+  readStoragePolicyState,
+} from "@/lib/offline/core/storage-policy";
+import { wipeSharedDeviceLocalStorage } from "@/lib/offline/core/shared-device-local-storage";
 import { getUnsavedInMemory } from "@/lib/offline/core/unsaved-in-memory";
 import { isCrossTabLockTimeout, withCrossTabLock } from "@/lib/offline/core/cross-tab-lock";
 import { forgetPushScopes } from "@/lib/notifications/push-scope";
 import { PUSH_SUBSCRIBE_LOCK } from "@/lib/api/wgw/push-subscribe-lock";
 import { PENDING_SERVER_SAVE_KEY } from "@/lib/collab/pending-server-save-key";
+import { PROJECTS_CACHE_KEY } from "@/lib/projects/projects-store";
 import { PROJECT_FILTER_STORAGE_KEY } from "@/lib/projects/project-filter";
 import { ERROR_DIAGNOSTICS_DB_NAME } from "@/lib/diagnostics/error-diagnostics-store";
 
@@ -144,7 +158,21 @@ export async function wipeOfflineAccountData(): Promise<void> {
   // The Project filter choice and the in-memory Projects belong to the account that signed out.
   if (typeof window !== "undefined") window.localStorage.removeItem(PROJECT_FILTER_STORAGE_KEY);
   (await import("@/lib/projects/projects-store")).resetProjectsStore();
+  // A shared device keeps nothing of the account but an allowlist of device keys (view prefs,
+  // selections, scroll and filter memory carry ids, paths and names). An own device keeps them.
+  if (typeof window !== "undefined" && readStoragePolicyState().profile === "shared") {
+    wipeSharedDeviceLocalStorage();
+  }
   if (failure) throw failure;
+}
+
+/**
+ * The sign-out wipe. On a shared device the session-debug ring goes too: failures logged before
+ * and during the wipe name account databases (`wgw-offline-<username>`); a fresh ring starts after.
+ */
+export async function runSignOutWipe(): Promise<void> {
+  await runLogoutStep(wipeOfflineAccountData, "wipe");
+  if (readStoragePolicyState().profile === "shared") clearSessionDebugRing();
 }
 
 /** Delete each database; a failure does not skip the rest. Returns the last failure, if any. */
@@ -192,6 +220,12 @@ export async function countDiscardedQueuedUploads(): Promise<number> {
   let total = 0;
   for (const name of accountNames) {
     total += await countObjectStore(name, UPLOAD_ITEMS_STORE);
+  }
+  // With Drive in mode `off` the queue lives in this tab's memory, not in the browser listing.
+  // Those rows are not part of `getUnsavedInMemory`, so they are counted only here.
+  const { memoryOfflineDatabases } = await import("@/lib/offline/core/offline-db");
+  for (const db of memoryOfflineDatabases()) {
+    if (db.app === "drive") total += await db.table(UPLOAD_ITEMS_STORE).count();
   }
   return total;
 }
@@ -546,7 +580,8 @@ export function offlineStorageKeys(): string[] {
 }
 
 /**
- * The session was cleared: records it, and drops what an external account kept on this device.
+ * The session was cleared: records it. On a shared device a forced clear wipes everything; an
+ * external account's copies go as below.
  * An external account's session ends when its last grant goes (Epic #2840), so its copies go
  * with it; other accounts' copies on this browser stay. Sign-out (`user_initiated`) runs the
  * confirmed device-wide wipe on its own path.
@@ -557,10 +592,22 @@ export function onSessionCleared(
   username: string | null,
 ): void {
   appendSessionCleared(reason, readBrowserOnline(), hadRefreshExpiry);
-  if (reason !== "user_initiated" && username && isExternalAccount()) {
+  // A shared device keeps nothing: every forced sign-out (expired session, server rejection)
+  // wipes the device, unsent work included, because it cannot ask. An own device keeps its data.
+  if (reason !== "user_initiated" && readStoragePolicyState().profile === "shared") {
+    void runLogoutStep(wipeOfflineAccountData, "shared-device-wipe");
+  } else if (
+    // A collaborator's copy outlives a local expiry (`refresh_expired`, `retry_cap_exceeded`):
+    // the grant may be live and the outbox still unsynced. Only a server rejection wipes it.
+    reason !== "user_initiated" &&
+    username &&
+    isExternalAccount() &&
+    (keepsNoOfflineCopy() || reason === "401_online")
+  ) {
     void runLogoutStep(() => wipeOfflineAccountDataFor(username), "external-account-wipe");
   }
-  forgetAccountOrigin();
+  // Keep the collaborator flag unless the user signed out: the next `/me` still sees "1" → false.
+  forgetAccountOrigin(reason !== "user_initiated");
 }
 
 /**
@@ -588,6 +635,18 @@ export async function wipeOfflineAccountDataFor(username: string): Promise<void>
     for (const key of offlineStorageKeys()) {
       if (window.localStorage.getItem(key) === owner) window.localStorage.removeItem(key);
     }
+    removeProjectsCacheOf(owner);
   }
   if (failure) throw failure;
+}
+
+function removeProjectsCacheOf(owner: string): void {
+  try {
+    const raw = window.localStorage.getItem(PROJECTS_CACHE_KEY);
+    if (!raw) return;
+    const cached = JSON.parse(raw) as { username?: unknown };
+    if (cached.username === owner) window.localStorage.removeItem(PROJECTS_CACHE_KEY);
+  } catch {
+    // Unreadable cache: nothing of it can be attributed to the owner.
+  }
 }

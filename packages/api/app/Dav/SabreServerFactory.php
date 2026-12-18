@@ -14,6 +14,7 @@ use App\Dav\Server\AppPasswordScopePlugin;
 use App\Dav\Server\AppUserFilesHomeCollection;
 use App\Dav\Server\CalDavDeliveryRecipients;
 use App\Dav\Server\CalendarImipDeliveryPlugin;
+use App\Dav\Server\CalendarInviteAcceptPlugin;
 use App\Dav\Server\CalendarMeetLinkPlugin;
 use App\Dav\Server\CalendarPropfindReadPlugin;
 use App\Dav\Server\CalendarScheduleDeliveryGuardPlugin;
@@ -152,6 +153,7 @@ final class SabreServerFactory
             $server->addPlugin(new CalDAV\Plugin);
             $server->addPlugin(new RecurrenceCapExceptionPlugin);
             $server->addPlugin(new TaskOrganizerPinPlugin);
+            $server->addPlugin(app(CalendarInviteAcceptPlugin::class));
             $server->addPlugin(app(WgwSchedulePlugin::class));
             $server->addPlugin(app(CalendarScheduleDeliveryGuardPlugin::class));
             $server->addPlugin(app(CalendarScheduleNotifyPlugin::class));

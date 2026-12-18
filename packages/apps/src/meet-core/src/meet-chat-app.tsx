@@ -53,6 +53,8 @@ import { mergeMeetCallLive } from "@/meet-core/src/meet-call-stage-layout";
 import { useMeetChannelCallActivity } from "@/meet-core/src/use-meet-channel-call-activity";
 import { useMeetMeshSync } from "@/meet-core/src/use-meet-mesh-sync";
 import { useMeetChatSyncNotice } from "@/meet-core/src/use-meet-chat-sync-notice";
+import { resolveMeetChatOfflineUsername } from "@/lib/offline/core/offline-session";
+import { useMarkItemOpened } from "@/lib/offline/core/use-mark-item-opened";
 import { meetLabels } from "@/meet-core/src/meet-labels";
 import { NoticeBar } from "@/notice-bar/src/notice-bar";
 
@@ -88,6 +90,11 @@ function MeetChatLiveWorkspace({
   useEffect(() => {
     if (selectedChannelId) onChannelOpened?.(selectedChannelId);
   }, [onChannelOpened, selectedChannelId]);
+  useMarkItemOpened(
+    "chat",
+    resolveMeetChatOfflineUsername(session.user.username),
+    selectedChannelId,
+  );
   const [caughtUp, setCaughtUp] = useState(true);
   const syncNotice = useMeetChatSyncNotice({
     username: session.user.username ?? null,

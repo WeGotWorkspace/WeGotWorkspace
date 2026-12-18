@@ -1,3 +1,4 @@
+import { isExternalAccount } from "@/lib/api/wgw/external-account";
 import { useCallback, useState } from "react";
 import { useAppToast } from "@/hooks/use-app-toast";
 import {
@@ -47,7 +48,7 @@ export function useCalendarIcsImport({
   const [importDialogBusy, setImportDialogBusy] = useState(false);
   const [importDialogError, setImportDialogError] = useState<string | null>(null);
 
-  const canImportEvents = Boolean(operations?.importEvents);
+  const canImportEvents = Boolean(operations?.importEvents) && !isExternalAccount();
   const importDialogOpen = importFile !== null;
 
   const beginImport = useCallback(

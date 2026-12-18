@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const navigate = vi.fn();
@@ -28,6 +28,7 @@ vi.mock("@/lib/api/wgw/http", () => ({
   wgwLiveApiEnabled: vi.fn(() => true),
   wgwHasAuthenticatedSession: vi.fn(() => false),
   wgwSessionAvailable: vi.fn(() => false),
+  wgwIsGuestSession: vi.fn(() => false),
   wgwEnsureSession: vi.fn(async () => undefined),
 }));
 
@@ -75,6 +76,25 @@ describe("WeGotWorkspaceRequireAuth", () => {
       expect(navigate).not.toHaveBeenCalled();
     });
     expect(wgwEnsureSession).not.toHaveBeenCalled();
+  });
+
+  it("asks whose device this is once, until it is answered", async () => {
+    vi.mocked(wgwHasAuthenticatedSession).mockReturnValue(true);
+    window.localStorage.removeItem("wgw.device.storagePolicy");
+
+    render(<Authenticated />);
+    expect(await screen.findByText("Whose device is this?")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "My own device" }));
+    await waitFor(() => expect(screen.queryByText("Whose device is this?")).toBeNull());
+    expect(window.localStorage.getItem("wgw.device.storagePolicy")).toContain('"own"');
+    window.localStorage.removeItem("wgw.device.storagePolicy");
+  });
+
+  it("does not ask a signed-out visitor", () => {
+    vi.mocked(wgwHasAuthenticatedSession).mockReturnValue(false);
+    render(<Authenticated />);
+    expect(screen.queryByText("Whose device is this?")).toBeNull();
   });
 
   it("redirects immediately when no session can restore", async () => {

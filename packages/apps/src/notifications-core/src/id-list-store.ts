@@ -6,6 +6,8 @@
  * serves every account on the device. Keys under `wgw.offline.` are wiped on
  * sign-out with the rest of the device's account data.
  */
+import { sharedDeviceSignedOut } from "@/lib/offline/core/shared-device-local-storage";
+
 export type IdListStore = {
   read(): ReadonlySet<string>;
   /** Remember `ids`; the oldest drop off past the cap. */
@@ -58,6 +60,12 @@ export function createIdListStore(
     },
     add(ids) {
       if (ids.length === 0) return;
+      // A signed-out shared device remembers no ids, not even in this tab's memory: the next
+      // sign-in in the same tab would write them back.
+      if (sharedDeviceSignedOut()) {
+        memory = [];
+        return;
+      }
       const fresh = new Set(ids);
       const kept = load().filter((id) => !fresh.has(id));
       memory = [...kept, ...fresh].slice(-maxIds);

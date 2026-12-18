@@ -70,7 +70,10 @@ test.describe("Password change ends every session", () => {
       await dialog.getByLabel("Current password").fill(ORIGINAL);
       await dialog.getByLabel("New password").fill(CHANGED);
       const saved = pageA.waitForResponse(
-        (res) => res.url().includes("/settings/profile") && res.request().method() === "PUT",
+        (res) =>
+          res.url().includes("/settings/profile") &&
+          // The app tunnels PUT through POST (`X-HTTP-Method-Override`).
+          (res.request().headers()["x-http-method-override"] ?? res.request().method()) === "PUT",
       );
       await dialog.getByRole("button", { name: "Change password" }).click();
       expect((await saved).ok()).toBe(true);

@@ -15,14 +15,18 @@ import { useDocsCollabTextFields } from "./use-docs-collab-text-fields";
 
 const MILK = { title: "Groceries", description: "Buy milk" };
 
-function bootstrapWith(pending: { dirty: boolean; pendingKey: boolean }, replaceServer = false) {
+function bootstrapWith(
+  pending: { dirty: boolean; pendingKey: boolean },
+  replaceServer = false,
+  typed = true,
+) {
   const stored = new Y.Doc();
   seedTextFields(stored, MILK, '"tag"');
   const doc = new Y.Doc();
   Y.applyUpdate(doc, Y.encodeStateAsUpdate(stored), "mesh");
   observeTextFieldsSeeds(doc);
   // A title edit typed offline, before a reload: in the local doc, not in the stored state.
-  doc.getText(TEXT_FIELDS_TITLE).insert(9, "!");
+  if (typed) doc.getText(TEXT_FIELDS_TITLE).insert(9, "!");
   const refs = {
     localDirtySinceLastSaveRef: { current: pending.dirty },
     pendingServerSaveRef: { current: pending.pendingKey },
@@ -71,9 +75,15 @@ describe("useDocsCollabTextFields settleBootstrap", () => {
     expect(settled?.keptLocalEdits).toBe(true);
   });
 
-  it("reports no local edits when nothing is pending", () => {
-    const settled = bootstrapWith({ dirty: false, pendingKey: false });
+  it("reports no local edits when nothing is pending and the text matches the server", () => {
+    const settled = bootstrapWith({ dirty: false, pendingKey: false }, false, false);
     expect(settled?.keptLocalEdits).toBe(false);
+  });
+
+  it("keeps a restored edit the server does not hold, also with no pending flag", () => {
+    // A reload cut the save off before the flag was written: the text is still unsaved.
+    const settled = bootstrapWith({ dirty: false, pendingKey: false });
+    expect(settled?.keptLocalEdits).toBe(true);
   });
 
   it("seeds an empty document with no stored state, a title with no notes included", () => {

@@ -9,12 +9,16 @@ use App\Http\Requests\Api\V1\ChatChannelCreateRequest;
 use App\Http\Requests\Api\V1\ChatChannelPatchRequest;
 use App\Http\Requests\Api\V1\ChatDmOpenRequest;
 use App\Services\Chat\ChatChannelRepository;
+use App\Services\Projects\ProjectDirectMessages;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 final class ChatChannelsController
 {
-    public function __construct(private readonly ChatChannelRepository $channels) {}
+    public function __construct(
+        private readonly ChatChannelRepository $channels,
+        private readonly ProjectDirectMessages $projectDms,
+    ) {}
 
     public function index(Request $request): JsonResponse
     {
@@ -35,6 +39,14 @@ final class ChatChannelsController
         $principal = $request->attributes->get(AuthenticateWgwApi::PRINCIPAL_ATTRIBUTE);
 
         return response()->json($this->channels->create($principal['username'], $request->validated()), 201);
+    }
+
+    /** The people the caller may start a DM with through a Project (#2841). */
+    public function dmPeople(Request $request): JsonResponse
+    {
+        $principal = $request->attributes->get(AuthenticateWgwApi::PRINCIPAL_ATTRIBUTE);
+
+        return response()->json(['list' => $this->projectDms->peopleOf((string) $principal['username'])]);
     }
 
     /** Find-or-create the 2-person DM channel with the target principal (200 either way). */

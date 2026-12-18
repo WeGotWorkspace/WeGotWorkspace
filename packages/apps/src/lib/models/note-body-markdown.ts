@@ -1,4 +1,4 @@
-import removeMd from "remove-markdown";
+import { stripMarkdown } from "@/lib/models/strip-markdown";
 
 /**
  * Builds one markdown document for the note editor from `Note.body`.
@@ -25,7 +25,7 @@ export function markdownToNoteBody(markdown: string): string[] {
 
 /**
  * Strips GFM task-list markers (`- [ ]` / `- [x]` / bare `[ ]`).
- * `remove-markdown` drops the list bullet but leaves checkbox brackets behind.
+ * `stripMarkdown` drops the list bullet but leaves checkbox brackets behind.
  */
 function stripTaskListMarkers(markdown: string): string {
   return markdown.replace(/^\s*[-*+]\s+\[[ xX]\]\s*/gm, "").replace(/\[[ xX]\]\s*/g, "");
@@ -41,7 +41,7 @@ function stripHardBreakBackslashes(markdown: string): string {
 
 /** Strips markdown / inline HTML for list previews, search, and excerpts. */
 export function markdownToPlainText(markdown: string): string {
-  return removeMd(stripHardBreakBackslashes(stripTaskListMarkers(markdown)))
+  return stripMarkdown(stripHardBreakBackslashes(stripTaskListMarkers(markdown)))
     .replace(/\s+/g, " ")
     .trim();
 }

@@ -30,6 +30,11 @@ const mocks = vi.hoisted(() => ({
   },
 }));
 
+// The Project DM rail refresh has its own push subscription; these tests count only the chat ones.
+vi.mock("@/meet-core/src/use-meet-chat-directory-refresh", () => ({
+  useMeetChatDirectoryRefresh: () => async () => undefined,
+}));
+
 vi.mock("@/lib/api/wgw/http", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/api/wgw/http")>();
   return { ...actual, wgwLiveApiEnabled: () => true };
@@ -90,10 +95,6 @@ vi.mock("@/lib/offline/meet-chat/meet-chat-offline-store", () => ({
 
 vi.mock("@/lib/offline/meet-chat/meet-chat-inbound-sync", () => ({
   backfillChatChannelHistory: vi.fn(async () => undefined),
-}));
-
-vi.mock("@/lib/offline/core/offline-wipe-resync", () => ({
-  wipeResyncGate: () => ({ pending: async () => null, clear: async () => undefined }),
 }));
 
 const wireMessage = {

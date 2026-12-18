@@ -57,10 +57,6 @@ vi.mock("@/lib/api/wgw/http", async () => {
   return { ...actual, wgwLiveApiEnabled: () => mockLiveApiEnabled };
 });
 
-vi.mock("@/lib/offline/core/offline-wipe-resync", () => ({
-  wipeResyncGate: () => ({ pending: async () => null, clear: async () => undefined }),
-}));
-
 vi.mock("@/lib/jmap-client", () => ({
   JmapClient: class {
     isConnected = false;
@@ -72,15 +68,15 @@ vi.mock("@/lib/jmap-client", () => ({
     initialize() {
       return mockInitialize();
     }
+    setWipeResyncGate() {}
+    resyncAfterCacheWipe() {
+      return Promise.resolve(false);
+    }
     startPolling(intervalMs: number) {
       mockStartPolling(intervalMs);
     }
     stopPolling() {
       mockStopPolling();
-    }
-    setWipeResyncGate() {}
-    resyncAfterCacheWipe() {
-      return Promise.resolve(false);
     }
   },
 }));

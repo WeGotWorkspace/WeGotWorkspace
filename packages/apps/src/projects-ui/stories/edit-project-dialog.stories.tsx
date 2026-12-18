@@ -37,16 +37,18 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** Save stays off until the name or color changes; nothing is stored before Save. */
+/** Done until the name or color changes, then Cancel and Save; nothing is stored before Save. */
 export const SaveAfterRename: Story = {
   tags: ["vitest-ci"],
   play: async ({ args, canvasElement }) => {
     const body = within(canvasElement.ownerDocument.body);
-    const save = await body.findByRole("button", { name: "Save" });
-    await expect(save).toBeDisabled();
+    // Nothing changed yet: Done only.
+    await expect(await body.findByRole("button", { name: "Done" })).toBeEnabled();
+    await expect(body.queryByRole("button", { name: "Save" })).toBeNull();
     const name = body.getByLabelText("Name");
     await userEvent.clear(name);
     await userEvent.type(name, "Brand book");
+    const save = await body.findByRole("button", { name: "Save" });
     await expect(save).toBeEnabled();
     await userEvent.click(save);
     await expect(args.onSave).toHaveBeenCalledWith(

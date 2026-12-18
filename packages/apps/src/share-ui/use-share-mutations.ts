@@ -264,11 +264,16 @@ export function useShareMutations({ path, operations, atPath, refetch }: UseShar
   }, [showSuccess, updatePublicPassword]);
 
   const updateGrantAccess = useCallback(
-    async (shareId: string, principal: string, permission: ShareUIPermission | null) => {
-      if (!atPath) return;
+    /** True when the change was stored. */
+    async (
+      shareId: string,
+      principal: string,
+      permission: ShareUIPermission | null,
+    ): Promise<boolean> => {
+      if (!atPath) return false;
       const share = findShareRecord(atPath, shareId);
-      if (!share?.updatedAt) return;
-      await runMutation(`grant-${shareId}-${principal}`, async () => {
+      if (!share?.updatedAt) return false;
+      return runMutation(`grant-${shareId}-${principal}`, async () => {
         await operations.patchShare(shareId, {
           updatedAt: share.updatedAt!,
           shareWith: {

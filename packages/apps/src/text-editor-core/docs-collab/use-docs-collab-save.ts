@@ -137,7 +137,6 @@ export function useDocsCollabSave({
       return false;
     }
     refs.saveInFlightRef.current = true;
-    let savedMarkdown = markdown;
     const baseCandidate = body.startSave();
     try {
       const persisted = await persistCollabSave({
@@ -152,7 +151,7 @@ export function useDocsCollabSave({
         externalWriteSeen: refs.externalWriteSeenRef.current ?? body.seenFallback(),
       });
       if (persisted.status === "skipped") return false;
-      savedMarkdown = persisted.markdown;
+      const savedMarkdown = persisted.markdown;
       refs.externalWriteSeenRef.current = null;
       markRoomServerSuccess(room);
       refs.saveFailedRef.current = false;

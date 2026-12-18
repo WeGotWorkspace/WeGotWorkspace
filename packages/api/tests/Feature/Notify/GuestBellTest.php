@@ -142,7 +142,10 @@ final class GuestBellTest extends WgwDatabaseTestCase
         $this->assertTrue($bell->allows($guest->username, 'docs', 'thread_activity'));
         $this->assertTrue($bell->allows($guest->username, 'docs', 'mentioned'));
         $this->assertTrue($bell->allows($guest->username, 'sheets', 'mentioned'));
-        foreach ([['docs', 'shared'], ['calendar', 'invite'], ['tasks', 'assigned'], ['chat', 'mentioned'], ['meet', 'started']] as [$domain, $action]) {
+        // A Project collaborator is mentioned in their Project channel (#2841). A mention reaches
+        // only the channel's roster, so a guest on a file share alone is never mentioned.
+        $this->assertTrue($bell->allows($guest->username, 'chat', 'mentioned'));
+        foreach ([['docs', 'shared'], ['calendar', 'invite'], ['tasks', 'assigned'], ['chat', 'message_posted'], ['meet', 'started']] as [$domain, $action]) {
             $this->assertFalse($bell->allows($guest->username, $domain, $action), $domain.'.'.$action);
             $this->assertTrue($bell->allows('alice', $domain, $action), 'a colleague: '.$domain.'.'.$action);
         }

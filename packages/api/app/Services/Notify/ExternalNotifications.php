@@ -9,14 +9,15 @@ use App\Services\Guest\ExternalUserGate;
 
 /**
  * What the bell tells someone from outside (Epic #2840): replies and mentions on files they can
- * read, nothing else. Their rows never carry a storage path: it names the owner, a Team and the
+ * read, and a mention in a channel they are on (a Project collaborator's Project channel, Epic
+ * #2841; a mention only reaches the channel's roster), nothing else. Their rows never carry a storage path: it names the owner, a Team and the
  * folders above what was shared. The path stays on the stored row, so access checks can still
  * find it; it is left out of what the bell and a push send.
  */
 final class ExternalNotifications
 {
     /** @var list<string> */
-    public const ACTIONS = ['docs.thread_activity', 'docs.mentioned', 'sheets.mentioned'];
+    public const ACTIONS = ['docs.thread_activity', 'docs.mentioned', 'sheets.mentioned', 'chat.mentioned'];
 
     public function __construct(private readonly ExternalUserGate $gate) {}
 

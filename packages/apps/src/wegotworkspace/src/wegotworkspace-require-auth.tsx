@@ -1,7 +1,8 @@
-import { useEffect, type ComponentType, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, type ComponentType, type ReactNode } from "react";
 import { useNavigate, useRouterState, type RouteComponent } from "@tanstack/react-router";
 import {
   wgwEnsureSession,
+  wgwIsGuestSession,
   wgwHasAuthenticatedSession,
   wgwLiveApiEnabled,
   wgwSessionAvailable,
@@ -10,8 +11,17 @@ import { isWgwAuthRoutePathname, sanitizeWgwReturnPath } from "@/lib/api/wgw/rou
 import {
   EXTERNAL_HOME_PATH,
   externalAccountMayOpen,
-  isExternalAccount,
+  isCollaboratorOnlyPath,
 } from "@/lib/api/wgw/external-account";
+import { useProjectCollaborator } from "@/lib/projects/use-project-collaborator";
+
+// Asked once per device, so it loads on demand. A chunk that fails to load (no service
+// worker, offline, stale hash) skips the question instead of replacing the workspace.
+const DeviceProfileQuestionDialog = lazy(() =>
+  import("@/wegotworkspace/src/device-profile-question-dialog")
+    .then((module) => ({ default: module.DeviceProfileQuestionDialog as ComponentType }))
+    .catch(() => ({ default: (() => null) as ComponentType })),
+);
 
 type WeGotWorkspaceRequireAuthProps = {
   children: ReactNode;
@@ -58,13 +68,28 @@ function WeGotWorkspaceRequireAuth({ children }: WeGotWorkspaceRequireAuthProps)
     };
   }, [hash, navigate, pathname, searchStr]);
 
-  // Someone from outside has Drive, Docs and Sheets only: any other page goes to Drive.
-  const outsideTheirApps = isExternalAccount() && !externalAccountMayOpen(pathname);
+  // Someone from outside has Drive, Docs, Sheets and Meet; a Project collaborator also the
+  // Project's apps. Any other page goes to Drive, once the Projects say which they are.
+  const { external, collaborator, pending } = useProjectCollaborator();
+  const waiting = external && pending && isCollaboratorOnlyPath(pathname);
+  const outsideTheirApps = external && !waiting && !externalAccountMayOpen(pathname, collaborator);
+  // Someone from outside keeps nothing on the device, so there is no profile to ask for.
+  const askDeviceProfile = wgwHasAuthenticatedSession() && !external && !wgwIsGuestSession();
   useEffect(() => {
     if (outsideTheirApps) void navigate({ to: EXTERNAL_HOME_PATH, replace: true });
   }, [navigate, outsideTheirApps]);
 
-  return outsideTheirApps ? null : children;
+  if (outsideTheirApps || waiting) return null;
+  return (
+    <>
+      {children}
+      {askDeviceProfile ? (
+        <Suspense fallback={null}>
+          <DeviceProfileQuestionDialog />
+        </Suspense>
+      ) : null}
+    </>
+  );
 }
 
 export function withWeGotWorkspaceAuth<Props extends object>(

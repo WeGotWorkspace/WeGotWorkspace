@@ -38,6 +38,7 @@ import {
   setDeviceProfile,
   setStorageMode,
   STORAGE_POLICY_KEY,
+  writeStoragePolicyState,
 } from "@/lib/offline/core/storage-policy";
 import {
   getUnsavedInMemory,
@@ -341,6 +342,31 @@ describe("shared profile and mode raises", () => {
     expect(await indexedDB.databases()).toEqual([]);
     expect([...((await listCollabRoomNames("notes")) ?? [])]).toContain("gate-raise-room");
     expect(getUnsavedInMemory("notes").count).toBe(1);
+    await persistence.destroy();
+  });
+
+  it("copies the rooms of an app that is raised after the profile became own", async () => {
+    setDeviceProfile("shared");
+    setStorageMode("notes", "full");
+    const doc = new Y.Doc();
+    const persistence = openCollabPersistence("notes", "gate-raise-room", doc);
+    doc.getText("t").insert(0, "unsent");
+    await persistence.set(PENDING_SERVER_SAVE_KEY, 1);
+    expect(await indexedDB.databases()).toEqual([]);
+
+    writeStoragePolicyState((current) => ({
+      ...current,
+      profile: "own",
+      modes: { notes: "off" },
+    }));
+    const result = await changeStorageMode("notes", "full");
+    expect(result.ok).toBe(true);
+
+    expect([...((await listCollabRoomNames("notes")) ?? [])]).toContain("gate-raise-room");
+    const reader = new IndexeddbPersistence("gate-raise-room", new Y.Doc());
+    await reader.whenSynced;
+    expect(reader.doc.getText("t").toString()).toBe("unsent");
+    await reader.destroy();
     await persistence.destroy();
   });
 });

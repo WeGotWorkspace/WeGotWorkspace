@@ -110,7 +110,7 @@ describe("existing events keep their stored Show as", () => {
   it("does not change a stored all-day Busy event when it is opened or toggled", () => {
     const form = calendarEventToForm(storedAllDayBusy);
     expect(form.freeBusyStatus).toBe("busy");
-    expect(form.freeBusyStatusFollowsAllDay).toBeUndefined();
+    expect(form.freeBusyStatusFollowsDefault).toBeUndefined();
     const timed = patchCalendarEventForm(form, { allDay: false });
     expect(timed.freeBusyStatus).toBe("busy");
     expect(patchCalendarEventForm(timed, { allDay: true }).freeBusyStatus).toBe("busy");
