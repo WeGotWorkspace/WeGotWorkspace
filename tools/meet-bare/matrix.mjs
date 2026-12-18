@@ -91,6 +91,15 @@ const LAYOUTS = {
     { name: "full", count: 4, height: 360, fps: 15, maxBitrate: 500_000, css: "48vw" },
     { name: "partial", count: 2, height: 180, fps: 10, maxBitrate: 150_000, css: "48vw" },
   ],
+  // Leaner variants (lead, 2026-12-18): 3 full + 2 partial; 4 full at 12 fps.
+  lean3: [
+    { name: "full", count: 3, height: 360, fps: 15, maxBitrate: 500_000, css: "48vw" },
+    { name: "partial", count: 2, height: 180, fps: 10, maxBitrate: 150_000, css: "48vw" },
+  ],
+  full12: [
+    { name: "full", count: 4, height: 360, fps: 12, maxBitrate: 450_000, css: "48vw" },
+    { name: "partial", count: 2, height: 180, fps: 10, maxBitrate: 150_000, css: "48vw" },
+  ],
   speaker: [
     { name: "speaker", count: 1, height: 540, fps: 15, maxBitrate: 1_200_000, css: "48vw" },
     { name: "full", count: 3, height: 360, fps: 15, maxBitrate: 500_000, css: "48vw" },
@@ -145,7 +154,10 @@ if (phase === "receive") {
   }
   cells.push({ ...BASE, viewers: 10, ui: "grid-still" });
 }
-const fixedOrder = phase === "grid2";
+const fixedOrder = phase === "grid2" || phase === "lean";
+if (phase === "lean") {
+  cells = [12, 15].flatMap((viewers) => ["lean3", "full12"].map((layout) => ({ ...BASE, viewers, tileFps: 15, layout })));
+}
 if (fixedOrder) {
   // Fixed order, grid-still repeated mid-way as the heat check; at 10 viewers,
   // plus the 15-viewer speaker cell that failed to connect in the receive run.
