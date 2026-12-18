@@ -80,6 +80,8 @@ export function startGrid({ peers, self, setClass, opts = {}, rec }) {
   pip.srcObject = self;
   if (opts.pip !== false) wrap.append(pip);
   document.getElementById("remote").replaceChildren(wrap);
+  // The whole grid on screen, as in the app (the page's camera check sits above it).
+  wrap.scrollIntoView({ block: "end" });
   if (opts.pip !== false) void pip.play().catch(() => {});
 
   const shownPeers = peers.slice(0, peers.length > maxTiles + 1 ? maxTiles : peers.length);

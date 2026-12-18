@@ -426,7 +426,8 @@ async function runExperiment(exp, position, total) {
   // recv.ui "grid": the layout variant (grid.js) instead of bare tiles.
   let grid = null;
   if (exp.recv?.ui === "grid") {
-    const { startGrid } = await import("./grid.js");
+    // Fresh module per cell, so a long-lived page never runs a stale grid.js.
+    const { startGrid } = await import(`./grid.js?v=${Date.now()}`);
     const recvPeers = byIndex.filter((peer) => peer.recv && peer.tile);
     for (const peer of recvPeers) setTile(peer, "video", false);
     grid = startGrid({

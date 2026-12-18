@@ -286,12 +286,37 @@ const pct = (list, q) => {
   const v = list.filter((x) => typeof x === "number").sort((a, b) => a - b);
   return v.length ? v[Math.min(v.length - 1, Math.floor(q * v.length))] : null;
 };
+// Watchdog (--adb): no result within warm + secs + 3 min → screenshot,
+// reopen the page, tap Start, wait once more; then give up on the cell.
 async function resultFor(id) {
-  for (;;) {
-    const row = readJsonl(join(resultsDir, "results.jsonl")).reverse().find((r) => r.device === device && r.id === id);
-    if (row) return row;
-    await sleep(2000);
+  const serial = arg("--adb", null);
+  const limit = (warm + secs + 180) * 1000;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const start = Date.now();
+    while (Date.now() - start < limit || !serial) {
+      const row = readJsonl(join(resultsDir, "results.jsonl")).reverse().find((r) => r.device === device && r.id === id);
+      if (row) return row;
+      await sleep(2000);
+    }
+    const shot = join(outDir, `stuck-${id}-${attempt + 1}.png`);
+    try {
+      writeFileSync(shot, execFileSync("adb", ["-s", serial, "exec-out", "screencap", "-p"], { maxBuffer: 32 << 20 }));
+    } catch {}
+    console.log(`  ${id}: no result after ${Math.round(limit / 1000)}s (screenshot ${shot}); ${attempt === 0 ? "reopening the page" : "skipping"}`);
+    if (attempt === 0) await reopenPage(serial);
   }
+  return null;
+}
+async function reopenPage(serial) {
+  execFileSync("adb", ["-s", serial, "shell", "am", "force-stop", "com.android.chrome"]);
+  await sleep(2000);
+  const url = `http://localhost:${port}/?role=queue&device=${device}&room=${room}&max=15&${COMMON}`;
+  execFileSync("adb", ["-s", serial, "shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", `'${url}'`, "com.android.chrome"]);
+  for (const wait of [6000, 8000]) {
+    await sleep(wait);
+    execFileSync("adb", ["-s", serial, "shell", "input", "tap", "92", "358"]);
+  }
+  await sleep(4000);
 }
 
 /** Viewer side of one cell from the bot logs (label prefix `mx<seq>-`). */
@@ -405,6 +430,7 @@ let children = [];
 // (default 31 °C): thermal status alone drops back within seconds while the
 // phone is still hot.
 const cool = args.includes("--cool");
+let opened = false;
 async function waitCool(label) {
   if (!cool || !thermalFile) return null;
   const start = Date.now();
@@ -421,18 +447,9 @@ async function waitCool(label) {
     if (Date.now() - start > 40 * 60_000) break;
     await new Promise((r) => setTimeout(r, 10_000));
   }
-  if (serial && wasHot) {
-    const url = `http://localhost:${port}/?role=queue&device=${device}&room=${room}&max=15&${COMMON}`;
-    execFileSync("adb", ["-s", serial, "shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", `'${url}'`, "com.android.chrome"]);
-    await new Promise((r) => setTimeout(r, 6000));
-    // Tap Start twice (the first tap can land before the page is ready; a
-    // second tap on a running page hits a tile and does nothing).
-    for (const wait of [0, 8000]) {
-      await new Promise((r) => setTimeout(r, wait));
-      execFileSync("adb", ["-s", serial, "shell", "input", "tap", "92", "358"]);
-    }
-    await new Promise((r) => setTimeout(r, 4000));
-  }
+  // Reopen after cooling, and always before the first cell (a fresh page).
+  if (serial && (wasHot || !opened)) await reopenPage(serial);
+  opened = true;
   const waited = Math.round((Date.now() - start) / 1000);
   const at = readJsonl(thermalFile).at(-1);
   console.log(`  ${label}: start thermal ${at?.thermalStatus} battery ${at?.batteryC} °C after ${waited}s cooling${hot() ? " (NOT cool: gave up)" : ""}`);
@@ -478,6 +495,13 @@ for (const [seq, c] of plan.entries()) {
   }
   const row = await resultFor(id);
   clearInterval(cpuTimer);
+  if (!row) {
+    appendFileSync(jsonl, JSON.stringify({ time: new Date().toISOString().slice(0, 19), seq: seq + 1, cell, error: "no result (skipped by watchdog)" }) + "\n");
+    console.log(`${seq + 1}/${plan.length} ${cell}: SKIPPED (no result)`);
+    queue.splice(queue.findIndex((q) => q.id === id), 1);
+    writeFileSync(queueFile, JSON.stringify(queue, null, 2) + "\n");
+    continue;
+  }
   const from = Number(row.startedAt) + warm * 1000;
   const to = Number(row.endedAt);
   const v = viewers(prefix, from, to, killAt, c.leave ? tree[relays[0]] : null);
@@ -508,7 +532,7 @@ for (const [seq, c] of plan.entries()) {
     tilesPass: c.layout || c.ui
       ? (c.ui ? GRID_CLASSES : LAYOUTS[c.layout]).every((spec) => {
           const got = Number((String(row.recvFpsByClass ?? "").match(new RegExp(`${spec.name}:([0-9.]+)`)) ?? [])[1]);
-          return Number.isNaN(got) ? Boolean(c.ui) : got >= 0.75 * spec.fps;
+          return !Number.isNaN(got) && got >= 0.75 * spec.fps;
         }) && Number(row.recvMaxFreezeS ?? 0) <= 2
       : v.sentTileFps && row.recvFps != null ? Number(row.recvFps) >= 0.75 * v.sentTileFps && Number(row.recvMaxFreezeS ?? 0) <= 2 : null,
     relayCpu,
@@ -520,7 +544,7 @@ for (const [seq, c] of plan.entries()) {
   appendFileSync(md, `| ${COLUMNS.map((k) => String(out[k] ?? "").replace(/\|/g, "/")).join(" | ")} |\n`);
   console.log(
     `${seq + 1}/${plan.length} ${cell}: enc ${out.encMsPerS} ms/s, rAF ${out.rAF}, up ${out.uploadKbps} kbps, send p10 ${out.sendFpsP10}, ` +
-      `phone tiles ${out.phoneTileFps}/${out.sentTileFps} sent (${out.tilesPass ? "pass" : "FAIL"}) | viewers rtp ${out.rtpFps} relay ${out.relayFps} via-relay ${out.viaRelayFps} fps, freeze ${out.viewerFreezeS}s (all ${out.allFrozenS}s) | ` +
+      `phone tiles ${c.layout || c.ui ? `by class ${out.recvFpsByClass} fps` : `${out.phoneTileFps} of ${out.sentTileFps} sent fps`} (${out.tilesPass ? "pass" : "FAIL"}) | viewers rtp ${out.rtpFps} relay ${out.relayFps} via-relay ${out.viaRelayFps} fps, freeze ${out.viewerFreezeS}s (all ${out.allFrozenS}s) | ` +
       `lat rtp ${out.latRtp} relay ${out.latRelay} via ${out.latViaRelay} | relay ${relayCpu} up ${out.relayUpKbps} kbps` +
       (c.leave ? ` | orphans back after ${out.orphanRecoveryS}s, frozen ${out.orphanFreezeS}s` : "") +
       ` | thermal ${out.thermalMax ?? "?"}`,
