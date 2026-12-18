@@ -67,6 +67,7 @@ type FakeEncoder = {
   requestKey: Mock<(rung?: FramesRung) => void>;
   stop: Mock<() => void>;
   attach: Mock<(track: MediaStreamTrack) => void>;
+  input?: () => Promise<{ framesIn: number; dropped: number } | null>;
 };
 
 type Node = {
@@ -84,6 +85,9 @@ type Node = {
   camera: MediaStreamTrack | null;
   share: MeetFramesShareSource | null;
   linksChanged: Mock<() => void>;
+  cameraStalled: Mock<(track: MediaStreamTrack) => void>;
+  /** Camera frames that reached the encoder (#2959); null: the encoder cannot tell. */
+  input: { framesIn: number; dropped: number } | null;
   lowData: boolean;
 };
 
@@ -245,6 +249,9 @@ function call(ids: string[], given: CallOptions = {}) {
         requestKey: vi.fn<(rung?: FramesRung) => void>(),
         stop: vi.fn<() => void>(),
         attach: vi.fn<(track: MediaStreamTrack) => void>(),
+        ...(node.input && {
+          input: async () => (node.input ? { ...node.input } : null),
+        }),
       };
       node.encoders.push(encoder);
       return encoder;
@@ -331,6 +338,8 @@ function call(ids: string[], given: CallOptions = {}) {
       shareSender: null,
       shareTuning: null,
       linksChanged: vi.fn<() => void>(),
+      cameraStalled: vi.fn<(track: MediaStreamTrack) => void>(),
+      input: null,
       lowData: false,
     } as unknown as Node;
     node.carrier = new MeetFramesCarrier({
@@ -348,6 +357,7 @@ function call(ids: string[], given: CallOptions = {}) {
       share: () => node.share,
       trustedRelay: (sender) => node.trusted.get(sender) ?? null,
       linksChanged: node.linksChanged,
+      cameraStalled: node.cameraStalled,
       wallNow: () => now + (clockSkew[id] ?? 0),
       faults: faults[id] ?? null,
       lowData: () => node.lowData,
@@ -707,6 +717,133 @@ onBothPaths("MeetFramesCarrier camera watchdog (#2822)", () => {
   });
 });
 
+onBothPaths("MeetFramesCarrier stalled encoder or camera (#2959)", () => {
+  function liveCamera(id: string): MediaStreamTrack {
+    return {
+      kind: "video",
+      id,
+      readyState: "live",
+      muted: false,
+      enabled: true,
+    } as MediaStreamTrack;
+  }
+
+  /** Tree a → b → c; a's encoder tells how many camera frames reached it. */
+  async function counted() {
+    const fake = call(["a", "b", "c", "d"]);
+    const node = fake.get("a");
+    node.camera = liveCamera("a-camera");
+    node.input = { framesIn: 0, dropped: 0 };
+    node.carrier.setTargets(["b"], ["b", "c"]);
+    fake.get("b").carrier.setRelay("a", ["c"]);
+    fake.get("c").trusted.set("a", "b");
+    fake.get("c").carrier.viaChanged("a");
+    await flush();
+    return { fake, node };
+  }
+
+  async function flush(): Promise<void> {
+    for (let turn = 0; turn < 5; turn += 1) await Promise.resolve();
+  }
+
+  /** `ms` in 100 ms ticks; the camera gives `perTick` frames to the encoder each tick. */
+  async function run(fake: ReturnType<typeof call>, ms: number, perTick: number): Promise<void> {
+    const node = fake.get("a");
+    for (let spent = 0; spent < ms; spent += 100) {
+      if (node.input) node.input.framesIn += perTick;
+      fake.advance(100);
+      fake.tickAll();
+      await flush();
+    }
+  }
+
+  it("starts a new encoder when camera frames reach a stuck one, then opens the camera again", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { fake, node } = await counted();
+    // A camera at 30 fps, an encoder that gives nothing: the encoder is stuck, not the camera.
+    await run(fake, MEET_FRAMES_CAMERA_STALL_MS + 1000, 3);
+    expect(node.encoders).toHaveLength(2);
+    expect(node.encoders[0]?.stop).toHaveBeenCalled();
+    expect(node.encoders[1]?.attach).toHaveBeenCalledWith(node.camera);
+    expect(node.carrier.canSend()).toBe(true);
+    expect(node.cameraStalled).not.toHaveBeenCalled();
+    expect(node.carrier.sending().stall).toMatchObject({ kind: "encoder", action: "restart" });
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("encoder stalled"));
+    // A new encoder that frames again keeps going.
+    for (let seq = 1; seq <= 60; seq += 1) {
+      fake.emit("a", encoded(seq, { key: seq === 1, layer: seq === 1 ? 0 : 2, ref: seq - 1 }));
+      await run(fake, 100, 3);
+    }
+    expect(node.encoders).toHaveLength(2);
+    // Stuck again, twice: after the second new encoder the camera is opened again. The window
+    // that still holds the last good frames ends first.
+    await run(fake, 2 * MEET_FRAMES_CAMERA_STALL_MS, 3);
+    expect(node.encoders).toHaveLength(3);
+    await run(fake, MEET_FRAMES_CAMERA_STALL_MS + 1000, 3);
+    expect(node.encoders).toHaveLength(3);
+    expect(node.carrier.canSend()).toBe(false);
+    expect(node.cameraStalled).toHaveBeenCalledWith(node.camera);
+    expect(node.carrier.sending().stall).toMatchObject({ kind: "encoder", action: "camera" });
+    warn.mockRestore();
+  });
+
+  it("opens the camera again when too few camera frames reach the encoder, and frames come back on the new track", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { fake, node } = await counted();
+    const stalled = node.camera;
+    await run(fake, MEET_FRAMES_CAMERA_STALL_MS + 1000, 0);
+    expect(node.encoders).toHaveLength(1);
+    expect(node.encoders[0]?.stop).toHaveBeenCalled();
+    expect(node.carrier.canSend()).toBe(false);
+    expect(node.cameraStalled).toHaveBeenCalledWith(stalled);
+    expect(node.carrier.sending().stall).toMatchObject({
+      kind: "camera",
+      framesIn: 0,
+      framesOut: 0,
+      action: "camera",
+    });
+    // A new plan before the new track: still no frames.
+    node.carrier.setTargets(["b"], ["b", "c"]);
+    expect(node.encoders).toHaveLength(1);
+    // The camera was opened again: frames come back on the new track, and the tree plans again.
+    node.linksChanged.mockClear();
+    node.camera = liveCamera("a-camera-2");
+    fake.tickAll();
+    expect(node.carrier.canSend()).toBe(true);
+    expect(node.linksChanged).toHaveBeenCalled();
+    expect(node.encoders).toHaveLength(2);
+    expect(node.encoders[1]?.attach).toHaveBeenCalledWith(node.camera);
+    warn.mockRestore();
+  });
+
+  it("brings frames back on a new camera at most twice per call, then stays on direct video", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { fake, node } = await counted();
+    for (let round = 1; round <= 3; round += 1) {
+      await run(fake, MEET_FRAMES_CAMERA_STALL_MS + 1000, 0);
+      expect(node.carrier.canSend()).toBe(false);
+      node.camera = liveCamera(`a-camera-${round + 1}`);
+      fake.tickAll();
+      await flush();
+      expect(node.carrier.canSend()).toBe(round < 3);
+    }
+    expect(node.cameraStalled).toHaveBeenCalledTimes(3);
+    warn.mockRestore();
+  });
+
+  it("brings frames back only for a new track, not the stalled one again", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { fake, node } = await counted();
+    await run(fake, MEET_FRAMES_CAMERA_STALL_MS + 1000, 0);
+    fake.tickAll();
+    expect(node.carrier.canSend()).toBe(false);
+    node.camera = null;
+    fake.tickAll();
+    expect(node.carrier.canSend()).toBe(false);
+    warn.mockRestore();
+  });
+});
+
 onBothPaths("MeetFramesCarrier child trust", () => {
   it("decodes a sender's stream only from the relay that sender named", () => {
     const fake = tree();
@@ -800,7 +937,13 @@ describe("MeetFramesCarrier codec choice, recovery and lip sync", () => {
     const fake = tree(["a", "b", "c", "d"], { dec: { b: [0, 1], c: [0] } });
     expect(fake.get("a").sender.receivers).toEqual([[0, 1], [0]]);
     // The encoder opened on the step the choice picked.
-    expect(fake.get("a").encoders[0]?.step).toEqual(VP8_STEP);
+    // The main rung's bitrate rides along: no relay rung was priced (#2936).
+    expect(fake.get("a").encoders[0]?.step).toEqual({
+      codec: VP8_STEP.codec,
+      width: 960,
+      height: 540,
+      bitrate: FRAMES_TUNING.mainBitrate,
+    });
   });
 
   it("switches the running encoder in place and re-announces the stream", async () => {
@@ -809,12 +952,42 @@ describe("MeetFramesCarrier codec choice, recovery and lip sync", () => {
     fake.emit("a", encoded(1, { key: true }));
     const vp9: FramesSendStep = { codec: 1, width: 960, height: 540 };
     await expect(node.sender.hooks.switchTo(vp9)).resolves.toBe(true);
-    expect(node.encoders[0]?.setStep).toHaveBeenCalledWith(vp9);
+    expect(node.encoders[0]?.setStep).toHaveBeenCalledWith({
+      ...vp9,
+      bitrate: FRAMES_TUNING.mainBitrate,
+    });
     fake.emit("a", { ...encoded(2, { key: true }), codec: 1, configChange: true });
     expect(node.encoders).toHaveLength(1);
     expect(fake.get("c").videoIns[0]?.infos.at(-1)).toMatchObject({ sender: "a", codec: 1 });
     expect(fake.get("c").carrier.receiving().a?.codec).toBe(1);
     expect(node.sender.frames).toBe(2);
+  });
+
+  it("runs the relay rung the tree priced, in place, and goes back to the main rung (#2936)", () => {
+    const fake = tree();
+    const node = fake.get("a");
+    const encoder = node.encoders[0];
+    const reduced = FRAMES_TUNING.relayRungs[1]!;
+    node.carrier.setRelayRung(reduced);
+    expect(encoder?.setStep).toHaveBeenLastCalledWith({
+      codec: 0,
+      width: 640,
+      height: 360,
+      bitrate: 500_000,
+    });
+    expect(node.carrier.sendBitrate()).toBe(500_000);
+    expect(node.carrier.relayRung()).toBe(reduced);
+    // The same rung again changes nothing.
+    node.carrier.setRelayRung({ ...reduced });
+    expect(encoder?.setStep).toHaveBeenCalledTimes(1);
+    node.carrier.setRelayRung(null);
+    expect(encoder?.setStep).toHaveBeenLastCalledWith({
+      codec: 0,
+      width: 960,
+      height: 540,
+      bitrate: FRAMES_TUNING.mainBitrate,
+    });
+    expect(node.carrier.sendBitrate()).toBe(FRAMES_TUNING.mainBitrate);
   });
 
   it("leaves frames for the RTP tree when the choice says so, and comes back", () => {
@@ -976,6 +1149,49 @@ describe("MeetFramesCarrier rungs (#2638)", () => {
     fake.emit("a", smallFrame(2, { layer: 2, ref: 1 }));
     expect(c.videoIns[0]?.pushedRungs).toEqual([0, 0, 1, 1]);
     expect(c.carrier.receiving().a).toMatchObject({ want: "small", rung: 1 });
+  });
+
+  it("sends no small rung beside a relay rung below main, and gives it back after (#2936)", () => {
+    const fake = smallTree();
+    const a = fake.get("a");
+    expect(a.carrier.sending().rungs.b).toEqual([1]);
+    // The plan priced the relay at one lower rung: the relay gets that stream alone.
+    a.carrier.setRelayRung(FRAMES_TUNING.relayRungs[2]!);
+    expect(a.carrier.sending().rungs.b).toEqual([0]);
+    for (let ms = 0; ms <= FRAMES_TUNING.smallLingerMs; ms += 1000) {
+      fake.advance(1000);
+      fake.tickAll();
+    }
+    expect(a.encoders[0]?.setSmall).toHaveBeenLastCalledWith(false);
+    // A want for the small rung while blocked keeps the relay on main.
+    a.carrier.setRelayRung(FRAMES_TUNING.relayRungs[1]!);
+    expect(a.carrier.sending().rungs.b).toEqual([0]);
+    // Back on the main rung: the relay's ask for the small rung holds again.
+    a.carrier.setRelayRung(null);
+    expect(a.encoders[0]?.setSmall).toHaveBeenLastCalledWith(true);
+    expect(a.carrier.sending().rungs.b).toEqual([0, 1]);
+  });
+
+  it("gives the relay's children the small rung back after a block that outlasts the relay's gone check (#2936)", () => {
+    const fake = smallTree();
+    const a = fake.get("a");
+    const b = fake.get("b");
+    const c = fake.get("c");
+    a.carrier.setRelayRung(FRAMES_TUNING.relayRungs[2]!);
+    // Main keeps arriving at the relay, small does not, for longer than the relay's gone check.
+    for (let seq = 2; seq <= 40; seq += 1) {
+      fake.advance(100);
+      fake.emit("a", encoded(seq, { layer: 2, ref: 1 }));
+      fake.tickAll();
+    }
+    expect(b.carrier.relaying().rungs.c).toEqual([1]);
+    expect(b.carrier.relaying().askedUp).not.toBe("main");
+    a.carrier.setRelayRung(null);
+    expect(a.carrier.sending().rungs.b).toContain(1);
+    fake.emit("a", smallFrame(2, { key: true }));
+    fake.emit("a", encoded(41, { key: true }));
+    expect(b.carrier.relaying().rungs.c).toEqual([1]);
+    expect(c.carrier.receiving().a).toMatchObject({ want: "small" });
   });
 
   it("a big tile goes back to main the same way; the small encoder closes after the linger", () => {
@@ -1245,14 +1461,15 @@ describe("MeetFramesCarrier rungs (#2638)", () => {
     fake.emit("a", encoded(3, { key: true }));
     expect(c.videoIns[0]?.pushedRungs.at(-1)).toBe(0);
     expect(c.videoIns[0]?.frames.at(-1)?.seq).toBe(3);
-    // The relay hears no small rung any more while main goes on: its children go back to main.
+    // The relay hears no small rung any more while main goes on: its children get main too,
+    // and keep their small want.
     for (let seq = 4; seq <= 7; seq += 1) {
       fake.advance(350);
       fake.emit("a", encoded(seq, { layer: 2, ref: 3 }));
     }
     fake.emit("a", encoded(8, { key: true }));
     fake.tickAll();
-    expect(fake.get("b").carrier.relaying().rungs.c).toEqual([0]);
+    expect(fake.get("b").carrier.relaying().rungs.c).toEqual([1]);
     fake.emit("a", encoded(9, { layer: 2, ref: 8 }));
     expect(c.videoIns[0]?.frames.slice(-2).map((frame) => frame.seq)).toEqual([8, 9]);
     expect(c.videoIns[0]?.pushedRungs.at(-1)).toBe(0);

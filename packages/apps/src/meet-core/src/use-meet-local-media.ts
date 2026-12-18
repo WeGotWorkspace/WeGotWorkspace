@@ -5,6 +5,7 @@ import {
   isDisplayCaptureUserCancel,
 } from "@/meet-core/src/meet-display-capture";
 import { readMeetLowData, subscribeMeetLowData } from "@/lib/meet-low-data";
+import { sendLiveMeetCamera } from "@/meet-core/src/meet-camera-reopen";
 import { meetLabels } from "@/meet-core/src/meet-labels";
 import {
   applyScreenOptimize,
@@ -269,14 +270,14 @@ export function useMeetLocalMedia({
   const stopScreenShare = useCallback(async () => {
     stopAllScreenTracks();
     setScreenPreviewStream(null);
-    const cameraTrack = cameraTrackRef.current;
-    if (cameraTrack) await meetRtc.replaceVideoTrack(cameraTrack);
+    await sendLiveMeetCamera(cameraTrackRef, localStreamRef.current, meetRtc.replaceVideoTrack);
     setScreenOn(false);
     publishScreen(null);
     void announceMediaPresence(micOnRef.current, videoOnRef.current, false);
   }, [
     announceMediaPresence,
     cameraTrackRef,
+    localStreamRef,
     micOnRef,
     publishScreen,
     meetRtc,

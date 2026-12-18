@@ -9,7 +9,7 @@ final class JwtTokenService
     public function __construct(private JwtConfigService $jwtConfig) {}
 
     /**
-     * @param  array{sub: string, role: 'guest'|'user'|'admin', exp?: int, iat?: int, uid?: int, sid?: string, ep?: int}  $claims
+     * @param  array{sub: string, role: 'guest'|'user'|'admin', exp?: int, iat?: int, uid?: int, sid?: string, ep?: int, dev?: true}  $claims
      */
     public function issue(array $claims): string
     {
@@ -36,12 +36,15 @@ final class JwtTokenService
         if (array_key_exists('ep', $claims)) {
             $issued['ep'] = (int) $claims['ep'];
         }
+        if (isset($claims['dev'])) {
+            $issued['dev'] = true;
+        }
 
         return JwtCodec::issue($issued, $cfg);
     }
 
     /**
-     * @return array{sub: string, role: 'guest'|'user'|'admin', iat: int, exp: int, iss: string, aud: string, jti: string, uid?: int, sid?: string, ep?: int}|null
+     * @return array{sub: string, role: 'guest'|'user'|'admin', iat: int, exp: int, iss: string, aud: string, jti: string, uid?: int, sid?: string, ep?: int, dev?: true}|null
      */
     public function validate(string $token, string $kid): ?array
     {

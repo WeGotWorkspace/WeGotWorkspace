@@ -24,8 +24,9 @@ import type { FramesRung } from "@/lib/rtc/frames/frames-wire";
  * the union (`"main"`, `"small"` or `"both"`).
  *
  * A rung the source sent before and then nothing for `RUNG_GONE_MS` counts as
- * stopped (the sender's small encoder closed on its own): children on it go
- * back to main.
+ * stopped (its small encoder closed, or the sender's send budget blocks it):
+ * children on it get main too, and keep their wants, so small comes back to
+ * them once the source sends it again.
  *
  * A share (#2639, rung 2) has no small rung: it takes the main slot. A switch
  * between camera and share is a new encoder, so every child's main stream
@@ -86,6 +87,8 @@ export class MeetFramesRelayRungs {
   private readonly extraMain = new Set<string>();
   /** When main's current run of frames began, without a pause over `rungIdleMs`. */
   private mainSince: number | null = null;
+  /** Small went quiet while main kept coming: its children get main too, and keep their small wants. */
+  private smallGone = false;
   /** The rung want last sent up to the source; null after its link (re)opened. */
   private askedUp: FramesRungWant | null = null;
 
@@ -160,6 +163,7 @@ export class MeetFramesRelayRungs {
       )
         this.mainSince = now;
       entry.lastFrameAt = now;
+      if (!main) this.smallGone = false;
       this.passed(main, now, () => entry.fan.push(frame));
       return true;
     }
@@ -189,6 +193,7 @@ export class MeetFramesRelayRungs {
       else if (main && (this.mainSince === null || report.runSince > this.mainSince))
         this.mainSince = report.runSince;
       entry.lastFrameAt = report.lastAt;
+      if (!main) this.smallGone = false;
       if (main) this.forwardMainToSmallKids(now);
       else this.dropExtras();
     }
@@ -220,7 +225,7 @@ export class MeetFramesRelayRungs {
     for (const entry of this.rungs.values()) entry.fan.tick();
   }
 
-  /** About once per second: a rung the source stopped sends its children back to main. */
+  /** About once per second: a rung the source stopped keeps its children's want and gets them main too. */
   checkGone(now: number): void {
     // Small counts as stopped only while main keeps arriving: a quiet source or link says nothing.
     const main = this.rungs.get(FRAMES_RUNG_MAIN)?.lastFrameAt;
@@ -233,9 +238,10 @@ export class MeetFramesRelayRungs {
       if (rung === FRAMES_RUNG_MAIN || entry.lastFrameAt === null) continue;
       if (now - entry.lastFrameAt < RUNG_GONE_MS) continue;
       entry.lastFrameAt = null;
-      this.router.lost(rung);
-      this.extraMain.clear();
+      // The wants stay: the quiet may be the sender's send budget, and small comes back with it.
+      this.smallGone = true;
     }
+    if (this.smallGone) this.forwardMainToSmallKids(now);
   }
 
   /**
@@ -244,8 +250,10 @@ export class MeetFramesRelayRungs {
    * moves them. The router's `sending` is left alone; `settle()` would strip it.
    */
   private forwardMainToSmallKids(now: number): void {
-    const small = this.rungs.get(FRAMES_RUNG_SMALL)?.lastFrameAt;
-    if (small === null || small === undefined || now - small < FRAMES_TUNING.rungIdleMs) return;
+    if (!this.smallGone) {
+      const small = this.rungs.get(FRAMES_RUNG_SMALL)?.lastFrameAt;
+      if (small === null || small === undefined || now - small < FRAMES_TUNING.rungIdleMs) return;
+    }
     for (const kid of this.kids) {
       const sending = this.router.sending(kid);
       if (this.extraMain.has(kid) || sending.includes(FRAMES_RUNG_MAIN)) continue;
@@ -353,7 +361,9 @@ export class MeetFramesRelayRungs {
     this.extraMain.clear();
     this.mainSince = now;
     const small = this.rungs.get(FRAMES_RUNG_SMALL);
-    if (small?.lastFrameAt != null) small.lastFrameAt = now;
+    // A small rung given up counts too: its children get the share through the idle forward.
+    if (small && (small.lastFrameAt != null || this.smallGone)) small.lastFrameAt = now;
+    this.smallGone = false;
   }
 
   private forget(entry: RelayRung): void {
@@ -379,9 +389,11 @@ export class MeetFramesRelayRungs {
     link.sendRung(this.source, want);
     this.askedUp = want;
     // A rung no longer asked for goes quiet on purpose: its old frame time says nothing later.
-    if (want === "main")
+    if (want === "main") {
+      this.smallGone = false;
       for (const [rung, entry] of this.rungs)
         if (rung !== FRAMES_RUNG_MAIN) entry.lastFrameAt = null;
+    }
   }
 }
 

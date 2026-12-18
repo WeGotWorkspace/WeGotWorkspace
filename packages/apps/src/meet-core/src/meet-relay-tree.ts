@@ -6,6 +6,7 @@ import {
   type MeetFramesCap,
   type MeetRelayFrame,
 } from "@/lib/rtc/session/meet-relay-frames";
+import type { SendBudgetTier } from "@/lib/rtc/session/send-budget";
 import {
   RELAY_PRIORITY_TUNING,
   RelayPriorityHold,
@@ -13,12 +14,16 @@ import {
   relayPriority,
   type RelayPriority,
 } from "@/lib/rtc/session/relay-priority";
+import { MeetAudioSendMeter, videoBudgetBps } from "@/meet-core/src/meet-relay-audio";
+import { relayDirectBps } from "@/meet-core/src/meet-relay-direct";
 import { MeetRelayChild } from "@/meet-core/src/meet-relay-child";
 import { MeetRelayForward } from "@/meet-core/src/meet-relay-forward";
 import type { MeetFramesCarrier } from "@/meet-core/src/meet-relay-frames-carrier";
 import { linkConnected, type MeetRelayTreeHost } from "@/meet-core/src/meet-relay-host";
 import {
+  DIRECT_FLOOR_BPS,
   EMPTY_RELAY_PLAN,
+  fitPlanBudget,
   MEET_RELAY_TUNING,
   planRelayTree,
   relayHealthBad,
@@ -28,8 +33,6 @@ import {
 } from "@/meet-core/src/meet-relay-plan";
 import { MeetRelaySlots } from "@/meet-core/src/meet-relay-slots";
 import type { MeetSendTree } from "@/meet-core/src/meet-send-encoding";
-import { hintEncodingForView, hintPeerCount } from "@/meet-core/src/meet-video-hints";
-import { effectiveSendProfile } from "@/meet-core/src/meet-video-sender";
 
 export type { MeetRelayTreeHost } from "@/meet-core/src/meet-relay-host";
 
@@ -60,6 +63,14 @@ export type MeetRelayPlanInputSummary = {
   relayBps: number | null;
   viewers: Array<[string, boolean, boolean | null, boolean, boolean, number]>;
   relays: number;
+  /** The rung the plan priced a relay at (#2936), null without a tree. */
+  relayRungBps: number | null;
+  /** Direct links the send budget stepped down (#2839): id → small or off. */
+  capped: Record<string, "small" | "off">;
+  /** What the plan's direct video plus its relay links cost, in bps. */
+  plannedSendBps: number;
+  /** Audio taken off a weak device's budget first (#2839), in bps. */
+  audioReserveBps: number;
 };
 
 /**
@@ -98,7 +109,7 @@ export class MeetRelayTree {
   private readonly accepted = new Set<string>();
   /** Children that confirmed relayed frames: their direct link is paused. */
   private readonly acked = new Map<string, string>();
-  private budget: { at: number; bps: number }[] = [];
+  private budget: { at: number; bps: number; est: boolean }[] = [];
   private budgetSince: number | null = null;
   /** Last `bytesSent` per connection, for the send-rate fallback. */
   private sentBytes = new WeakMap<RTCPeerConnection, { at: number; bytes: number }>();
@@ -125,6 +136,9 @@ export class MeetRelayTree {
   private cpuLimited = false;
   /** What direct video to every shown viewer cost on the last plan, in bps. */
   private allDirectBps = 0;
+  /** Each direct link's send budget tier on the last plan (#2839). */
+  private budgetTiers = new Map<string, SendBudgetTier>();
+  private readonly audio = new MeetAudioSendMeter();
 
   constructor(
     private readonly host: MeetRelayTreeHost,
@@ -166,6 +180,7 @@ export class MeetRelayTree {
     this.plan = EMPTY_RELAY_PLAN;
     this.acked.clear();
     this.accepted.clear();
+    this.budgetTiers = new Map();
     this.sentTreeSig = "";
     this.planFrames = false;
     this.priority.reset();
@@ -183,7 +198,9 @@ export class MeetRelayTree {
     if (!this.planFrames) {
       for (const relay of this.plan.relays.keys()) uplift.set(relay, MEET_RELAY_TUNING.upliftBps);
     }
-    return { paused: new Set(this.acked.keys()), uplift };
+    const capped = new Map<string, "small" | "off">();
+    for (const [id, tier] of this.budgetTiers) if (tier !== "full") capped.set(id, tier);
+    return { paused: new Set(this.acked.keys()), uplift, capped };
   }
 
   /** For tests and the e2e. */
@@ -326,6 +343,7 @@ export class MeetRelayTree {
     for (const id of this.host.peerIds()) this.slots.sync(id);
     await this.sampleBudget();
     await this.samplePriority();
+    if (this.host.weakDevice?.()) await this.audio.sampleHost(this.host);
     await this.replan();
     this.syncPriority();
     this.resendVias();
@@ -490,7 +508,7 @@ export class MeetRelayTree {
         sentBps += await this.sentRate(link, now);
         continue;
       }
-      this.budget.push({ at: now, bps });
+      this.budget.push({ at: now, bps, est: true });
       sampled = true;
     }
     // No estimate from the browser (Firefox): what this tab sends now is a
@@ -501,7 +519,7 @@ export class MeetRelayTree {
     // limits are the signals then.
     if (!sampled && this.plan.relays.size > 0) return;
     if (!sampled && sentBps > 0) {
-      this.budget.push({ at: now, bps: sentBps });
+      this.budget.push({ at: now, bps: sentBps, est: false });
       sampled = true;
     }
     if (sampled && this.budgetSince === null) this.budgetSince = now;
@@ -546,6 +564,17 @@ export class MeetRelayTree {
       : ((values[mid - 1] as number) + (values[mid] as number)) / 2;
   }
 
+  /**
+   * Whether the budget is a real limit: a fixed budget or the browser's own
+   * estimate. The sent-rate fallback only shows what the tab sends now, so
+   * holding to it would ratchet the send down and never back up.
+   */
+  private budgetIsLimit(): boolean {
+    if (this.host.fixedBudgetBps() !== null) return true;
+    const last = this.budget[this.budget.length - 1];
+    return last?.est === true;
+  }
+
   private async viewers(framesMode: boolean): Promise<RelayViewer[]> {
     const hints = this.host.hints();
     const limits = this.host.limits();
@@ -572,7 +601,13 @@ export class MeetRelayTree {
         view: stored.view,
         cap: cap && cap.pc === pc && framesReady ? cap.ok : null,
         link: { connected: linkConnected(pc), relayed },
-        directBps: directBps(stored.view, { remotePeers, limits, relayed, lowData }),
+        directBps: relayDirectBps(stored.view, {
+          remotePeers,
+          limits,
+          relayed,
+          lowData,
+          sharing: this.host.sharing(),
+        }),
       });
     }
     return viewers;
@@ -591,29 +626,39 @@ export class MeetRelayTree {
         // A live share is planned as its own stream, on the frames path only (#2639).
         const share = framesMode && this.frames?.sendingKind() === "share";
         const viewers = await this.viewers(framesMode);
+        const capped = (this.host.weakDevice?.() ?? false) && this.budgetIsLimit();
         this.allDirectBps = viewers
           .filter((viewer) => viewer.view.on)
           .reduce((sum, viewer) => sum + viewer.directBps, 0);
+        // A weak device's audio comes off its budget before any video is planned.
+        const audioReserveBps = capped ? this.audio.reserveBps() : 0;
+        const budgetBps = videoBudgetBps(this.budgetBps(), audioReserveBps);
         const next = planRelayTree({
           now: this.host.clock.now(),
           cameraOn: this.host.cameraOn(),
           sharing: this.host.sharing(),
           viewers,
-          budgetBps: this.budgetBps(),
+          budgetBps,
           health: this.health,
           relayHoldUntil: this.relayHoldUntil,
           childHoldUntil: this.childHoldUntil,
           previous: this.plan,
           relayBps: framesMode ? this.frames?.sendBitrate() : undefined,
+          // A camera on frames may drop to a lower relay rung (#2936); a share keeps its own.
+          relayRungs:
+            framesMode && !share ? FRAMES_TUNING.relayRungs.map((rung) => rung.bitrate) : undefined,
+          // Only a weak device's budget is held to (#2839): see `fitBudget`.
+          directFloorBps: capped ? DIRECT_FLOOR_BPS : undefined,
           relaysKeepDirect: framesMode,
           kickInViewers: this.host.kickInViewers?.() ?? undefined,
           share,
         });
+        const plannedSendBps = this.fitBudget(viewers, next, framesMode, capped ? budgetBps : null);
         // Static check: release builds skip the summary (only the dev stats beacon reads it).
         if (import.meta.env.DEV || import.meta.env.VITE_WGW_MEET_TUNING === "1")
           this.lastPlanInput = {
             framesMode,
-            budgetBps: this.budgetBps(),
+            budgetBps,
             kickIn: this.host.kickInViewers?.() ?? MEET_RELAY_TUNING.kickInViewers,
             relayBps: framesMode ? (this.frames?.sendBitrate() ?? null) : null,
             viewers: viewers.map((viewer) => [
@@ -625,6 +670,12 @@ export class MeetRelayTree {
               Math.round(viewer.directBps),
             ]),
             relays: next.relays.size,
+            relayRungBps: next.relays.size > 0 ? (next.relayBps ?? null) : null,
+            capped: Object.fromEntries(
+              [...this.budgetTiers].filter(([, tier]) => tier !== "full"),
+            ) as Record<string, "small" | "off">,
+            plannedSendBps: Math.round(plannedSendBps),
+            audioReserveBps: Math.round(audioReserveBps),
           };
         this.adopt(next, framesMode);
       } while (this.planAgain);
@@ -637,6 +688,11 @@ export class MeetRelayTree {
   private adopt(next: RelayPlan, framesMode: boolean): void {
     const now = this.host.clock.now();
     this.planFrames = framesMode && next.relays.size > 0;
+    // The camera encoder runs the rung the plan priced a relay at (#2936).
+    const rung = this.planFrames
+      ? (FRAMES_TUNING.relayRungs.find((step) => step.bitrate === next.relayBps) ?? null)
+      : null;
+    this.frames?.setRelayRung(rung === FRAMES_TUNING.relayRungs[0] ? null : rung);
     for (const dropped of next.drops) {
       this.relayHoldUntil.set(dropped, now + MEET_RELAY_TUNING.holdMs);
       this.health.delete(dropped);
@@ -650,8 +706,9 @@ export class MeetRelayTree {
         kids[kid] = hints.get(kid)?.view ?? { on: false };
       }
       // In frames mode `up` is the own stream's bitrate: a share has its own (#2639).
+      // The rung the plan priced a relay at (#2936).
       const up = this.planFrames
-        ? (this.frames?.sendBitrate() ?? FRAMES_TUNING.mainBitrate)
+        ? (next.relayBps ?? this.frames?.sendBitrate() ?? FRAMES_TUNING.mainBitrate)
         : MEET_RELAY_TUNING.upliftBps;
       const sig = JSON.stringify([this.planFrames, kids, up]);
       if (this.sentPlans.get(relay) === sig) continue;
@@ -699,31 +756,40 @@ export class MeetRelayTree {
     this.refreshIfChanged();
   }
 
+  /**
+   * The direct send budget (#2839, `fitPlanBudget`). Only a weak device (a
+   * phone) is held to it, so `budgetBps` is null for any other: the budget is
+   * the median of the links' own estimates, which on a desktop sits well below
+   * what its uplink carries. Returns what the plan sends in total, in bps.
+   */
+  private fitBudget(
+    viewers: readonly RelayViewer[],
+    plan: RelayPlan,
+    framesMode: boolean,
+    budgetBps: number | null,
+  ): number {
+    const fit = fitPlanBudget({
+      viewers,
+      plan,
+      framesMode,
+      budgetBps,
+      paused: this.acked,
+      relayBps: plan.relayBps ?? (framesMode ? (this.frames?.sendBitrate() ?? 0) : undefined),
+      previous: this.budgetTiers,
+    });
+    this.budgetTiers = fit.tiers;
+    return fit.sendBps;
+  }
+
   private refreshIfChanged(): void {
     const tree = this.sendTree();
-    const sig = JSON.stringify([[...tree.uplift.keys()].sort(), [...tree.paused].sort()]);
+    const sig = JSON.stringify([
+      [...tree.uplift.keys()].sort(),
+      [...tree.paused].sort(),
+      [...(tree.capped ?? [])].sort(),
+    ]);
     if (sig === this.sentTreeSig) return;
     this.sentTreeSig = sig;
     this.host.refreshEncodings();
   }
-}
-
-/** What a viewer's direct link sends today: its hint within today's ceiling. */
-function directBps(
-  view: MeetDcView,
-  call: {
-    remotePeers: number;
-    limits: ReturnType<MeetRelayTreeHost["limits"]>;
-    relayed: boolean;
-    lowData: boolean;
-  },
-): number {
-  const profile = effectiveSendProfile({
-    remotePeers: hintPeerCount(view, call.remotePeers),
-    limits: call.limits,
-    relayed: call.relayed,
-    lowData: call.lowData,
-  });
-  const encoding = hintEncodingForView(view, profile);
-  return encoding === "paused" ? 0 : encoding.maxBitrate;
 }

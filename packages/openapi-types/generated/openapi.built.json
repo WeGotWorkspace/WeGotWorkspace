@@ -15740,6 +15740,233 @@
                         }
                     }
                 }
+            },
+            "NativeDiscoveryResponse": {
+                "type": "object",
+                "required": [
+                    "product",
+                    "name",
+                    "contractVersion",
+                    "oldestContractVersion",
+                    "minimumClientVersion",
+                    "jmapSessionEndpoint",
+                    "signIn"
+                ],
+                "properties": {
+                    "product": {
+                        "type": "string",
+                        "enum": [
+                            "wegotworkspace"
+                        ]
+                    },
+                    "name": {
+                        "type": "string",
+                        "description": "Name to show for this workspace: its host."
+                    },
+                    "contractVersion": {
+                        "type": "integer",
+                        "description": "Version of the calls a native client may make. Raised by a change that breaks one."
+                    },
+                    "oldestContractVersion": {
+                        "type": "integer",
+                        "description": "Oldest contract version this server still answers."
+                    },
+                    "minimumClientVersion": {
+                        "type": "string",
+                        "description": "An older app has to update before it signs in."
+                    },
+                    "jmapSessionEndpoint": {
+                        "type": "string"
+                    },
+                    "signIn": {
+                        "type": [
+                            "object",
+                            "null"
+                        ],
+                        "description": "Native sign-in. The app opens authorizationEndpoint in a browser with response_type=code, client_id, redirect_uri, code_challenge, code_challenge_method=S256, state and device_label, and gets code, state and iss (or error=access_denied) at its redirect URI. It must compare state with its own and iss with issuer. Null on a server without it.",
+                        "required": [
+                            "issuer",
+                            "authorizationEndpoint",
+                            "tokenEndpoint",
+                            "revocationEndpoint",
+                            "clientId",
+                            "redirectUri",
+                            "codeChallengeMethod"
+                        ],
+                        "properties": {
+                            "issuer": {
+                                "type": "string"
+                            },
+                            "authorizationEndpoint": {
+                                "type": "string"
+                            },
+                            "tokenEndpoint": {
+                                "type": "string"
+                            },
+                            "revocationEndpoint": {
+                                "type": "string"
+                            },
+                            "clientId": {
+                                "type": "string"
+                            },
+                            "redirectUri": {
+                                "type": "string"
+                            },
+                            "codeChallengeMethod": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            },
+            "NativeTokenRequest": {
+                "oneOf": [
+                    {
+                        "type": "object",
+                        "required": [
+                            "grant_type",
+                            "client_id",
+                            "redirect_uri",
+                            "code",
+                            "code_verifier"
+                        ],
+                        "properties": {
+                            "grant_type": {
+                                "type": "string",
+                                "enum": [
+                                    "authorization_code"
+                                ]
+                            },
+                            "client_id": {
+                                "type": "string"
+                            },
+                            "redirect_uri": {
+                                "type": "string"
+                            },
+                            "code": {
+                                "type": "string"
+                            },
+                            "code_verifier": {
+                                "type": "string",
+                                "minLength": 43,
+                                "maxLength": 128
+                            }
+                        }
+                    },
+                    {
+                        "type": "object",
+                        "required": [
+                            "grant_type",
+                            "refresh_token"
+                        ],
+                        "properties": {
+                            "grant_type": {
+                                "type": "string",
+                                "enum": [
+                                    "refresh_token"
+                                ]
+                            },
+                            "refresh_token": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                ]
+            },
+            "NativeTokenResponse": {
+                "type": "object",
+                "required": [
+                    "access_token",
+                    "token_type",
+                    "expires_in",
+                    "refresh_token",
+                    "refresh_expires_in",
+                    "username",
+                    "device"
+                ],
+                "properties": {
+                    "access_token": {
+                        "type": "string"
+                    },
+                    "token_type": {
+                        "type": "string",
+                        "enum": [
+                            "Bearer"
+                        ]
+                    },
+                    "expires_in": {
+                        "type": "integer"
+                    },
+                    "refresh_token": {
+                        "type": "string"
+                    },
+                    "refresh_expires_in": {
+                        "type": "integer"
+                    },
+                    "username": {
+                        "type": "string"
+                    },
+                    "device": {
+                        "type": "object",
+                        "required": [
+                            "id",
+                            "label"
+                        ],
+                        "properties": {
+                            "id": {
+                                "type": "string"
+                            },
+                            "label": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            },
+            "SettingsDeviceList": {
+                "type": "object",
+                "required": [
+                    "devices"
+                ],
+                "properties": {
+                    "devices": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "required": [
+                                "id",
+                                "label",
+                                "clientId",
+                                "createdAt",
+                                "lastUsedAt",
+                                "current"
+                            ],
+                            "properties": {
+                                "id": {
+                                    "type": "string"
+                                },
+                                "label": {
+                                    "type": "string"
+                                },
+                                "clientId": {
+                                    "type": "string"
+                                },
+                                "createdAt": {
+                                    "type": "string",
+                                    "format": "date-time"
+                                },
+                                "lastUsedAt": {
+                                    "type": "string",
+                                    "format": "date-time"
+                                },
+                                "current": {
+                                    "type": "boolean",
+                                    "description": "The device that asks."
+                                }
+                            }
+                        }
+                    }
+                }
             }
         },
         "responses": {
@@ -21126,6 +21353,16 @@
                         "in": "header",
                         "required": false,
                         "description": "The browser id the client sends for presence (32 lower-case hex). Keys the per-browser rate limit; a missing or malformed id shares one bucket.",
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[a-f0-9]{32}$"
+                        }
+                    },
+                    {
+                        "name": "X-WGW-Native-Device",
+                        "in": "header",
+                        "required": false,
+                        "description": "Id of a native client's device (32 lower-case hex, made once per device). Sent on every request, it keys the device's own rate limit here and adds `native-active`, `native-idle`, `native-background`, `native-jitter` (seconds) and `native-work` (requests a minute per device) to the `X-WGW-Traffic-Budget` response header. `retry` is then never shorter than `native-active`. See docs/realtime-capacity.md.",
                         "schema": {
                             "type": "string",
                             "pattern": "^[a-f0-9]{32}$"
@@ -31052,6 +31289,224 @@
                     },
                     "422": {
                         "description": "An unknown timeZone, a day that does not end after it starts, a weekday listed twice, or enabled without a timeZone",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "x-wgw-access": "user"
+            }
+        },
+        "/native/discovery": {
+            "get": {
+                "tags": [
+                    "System"
+                ],
+                "summary": "What a native client reads before sign-in",
+                "responses": {
+                    "200": {
+                        "description": "Discovery document",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/NativeDiscoveryResponse"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many requests"
+                    }
+                },
+                "x-wgw-access": "guest"
+            }
+        },
+        "/native/tokens": {
+            "post": {
+                "tags": [
+                    "Auth"
+                ],
+                "summary": "Tokens of a native client",
+                "description": "`authorization_code`: trades the code from the sign-in page (see `signIn` in GET /native/discovery) for the tokens of one device. The code lives 60 seconds and works once; a second use signs the device out. `refresh_token`: rotates the device's refresh token; the old one gives the same answer for 60 seconds and after that signs the device out. The refresh token of a browser is refused here, and that of a device is refused as a cookie. The access token never has the admin role and stops working as soon as the device is signed out.",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/NativeTokenRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Tokens of the device",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/NativeTokenResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "`invalid_grant`: the code or refresh token is wrong, expired, used or signed out; the person signs in again. `invalid_request`: a field is missing. `unsupported_grant_type`.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many attempts from this address",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "Token signing is not configured",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "x-wgw-access": "guest"
+            }
+        },
+        "/native/tokens/revocations": {
+            "post": {
+                "tags": [
+                    "Auth"
+                ],
+                "summary": "Sign out the native device that holds this refresh token",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": [
+                                    "refresh_token"
+                                ],
+                                "properties": {
+                                    "refresh_token": {
+                                        "type": "string"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Signed out; the answer is the same for an unknown token",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/OkResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "`refresh_token` is missing",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many attempts from this address",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "x-wgw-access": "guest"
+            }
+        },
+        "/settings/devices": {
+            "get": {
+                "tags": [
+                    "Settings"
+                ],
+                "summary": "List the caller's devices with a native client",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Signed-in devices, last used first",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/SettingsDeviceList"
+                                }
+                            }
+                        }
+                    }
+                },
+                "x-wgw-access": "user"
+            }
+        },
+        "/settings/devices/{deviceId}": {
+            "delete": {
+                "tags": [
+                    "Settings"
+                ],
+                "summary": "Sign one of the caller's devices out at once",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "deviceId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9A-Za-z]{26}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Device signed out",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/OkResponse"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such device of the caller",
                         "content": {
                             "application/json": {
                                 "schema": {

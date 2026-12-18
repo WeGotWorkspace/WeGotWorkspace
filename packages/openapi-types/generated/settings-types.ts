@@ -15,6 +15,7 @@ export type SettingsAppPasswordCreateRequest = components["schemas"]["SettingsAp
 export type SettingsAppPasswordList = components["schemas"]["SettingsAppPasswordList"];
 export type SettingsAppPasswordScope = components["schemas"]["SettingsAppPasswordScope"];
 export type SettingsAppPasswordScopeRequest = components["schemas"]["SettingsAppPasswordScopeRequest"];
+export type SettingsDeviceList = components["schemas"]["SettingsDeviceList"];
 export type SettingsMcpGrant = components["schemas"]["SettingsMcpGrant"];
 export type SettingsMcpGrantList = components["schemas"]["SettingsMcpGrantList"];
 export type SettingsMcpShareCall = components["schemas"]["SettingsMcpShareCall"];

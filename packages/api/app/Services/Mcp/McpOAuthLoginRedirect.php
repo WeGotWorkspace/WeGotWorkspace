@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Mcp;
 
 use App\Services\Federation\Provider\AuthorizeFlow;
+use App\Services\Native\NativeClient;
 use Illuminate\Http\Request;
 
 /**
@@ -23,10 +24,12 @@ final class McpOAuthLoginRedirect
 {
     public const AUTHORIZE_PATH = '/oauth/authorize';
 
-    public static function spaLoginUrl(?string $intent = null, ?string $error = null): string
+    /** The login screen reads from `return` whether an assistant or the native app asks. */
+    public static function spaLoginUrl(Request $request, ?string $intent = null, ?string $error = null): string
     {
+        $asking = parse_url(self::relativeAuthorize($request), PHP_URL_PATH);
         $query = [
-            'return' => self::AUTHORIZE_PATH,
+            'return' => $asking === NativeClient::AUTHORIZE_PATH ? NativeClient::AUTHORIZE_PATH : self::AUTHORIZE_PATH,
         ];
         if (is_string($intent) && $intent !== '') {
             $query['intent'] = $intent;
@@ -79,7 +82,8 @@ final class McpOAuthLoginRedirect
     {
         $path = parse_url($relative, PHP_URL_PATH);
         // The workspace sign-in authorize step (Epic #2569) shares this web sign-in.
-        if ($path !== self::AUTHORIZE_PATH && $path !== AuthorizeFlow::AUTHORIZE_PATH) {
+        // So does the sign-in of a native client.
+        if (! in_array($path, [self::AUTHORIZE_PATH, AuthorizeFlow::AUTHORIZE_PATH, NativeClient::AUTHORIZE_PATH], true)) {
             return self::AUTHORIZE_PATH;
         }
 

@@ -61,6 +61,8 @@ use App\Http\Controllers\Api\V1\Jmap\JmapFolderDownloadTicketController;
 use App\Http\Controllers\Api\V1\Jmap\JmapSessionController;
 use App\Http\Controllers\Api\V1\LinkPreviews\LinkPreviewsController;
 use App\Http\Controllers\Api\V1\Meetings\MeetingsController;
+use App\Http\Controllers\Api\V1\Native\DiscoveryController as NativeDiscoveryController;
+use App\Http\Controllers\Api\V1\Native\TokensController as NativeTokensController;
 use App\Http\Controllers\Api\V1\Notes\NotebooksController;
 use App\Http\Controllers\Api\V1\Notes\NotesController;
 use App\Http\Controllers\Api\V1\Notify\NotificationsController;
@@ -73,6 +75,7 @@ use App\Http\Controllers\Api\V1\Search\UnifiedSearchController;
 use App\Http\Controllers\Api\V1\Search\UnifiedSearchDownloadController;
 use App\Http\Controllers\Api\V1\Security\CspReportController;
 use App\Http\Controllers\Api\V1\Settings\AppPasswordsController as SettingsAppPasswordsController;
+use App\Http\Controllers\Api\V1\Settings\DevicesController as SettingsDevicesController;
 use App\Http\Controllers\Api\V1\Settings\McpGrantsController as SettingsMcpGrantsController;
 use App\Http\Controllers\Api\V1\Settings\ProfileController as SettingsProfileController;
 use App\Http\Controllers\Api\V1\Settings\StateController as SettingsStateController;
@@ -107,6 +110,10 @@ use Illuminate\Support\Facades\Route;
 
 Route::get('health', HealthController::class);
 Route::get('capabilities', CapabilitiesController::class);
+Route::get('native/discovery', NativeDiscoveryController::class)->middleware('throttle:60,1');
+// Counted per address before anything is looked up.
+Route::post('native/tokens', [NativeTokensController::class, 'store'])->middleware('throttle:120,1,native-tokens');
+Route::post('native/tokens/revocations', [NativeTokensController::class, 'revoke'])->middleware('throttle:120,1,native-tokens');
 Route::post('csp-reports', CspReportController::class)
     ->middleware(['throttle:60,1', CspReportBodyLimit::class]);
 
@@ -313,6 +320,9 @@ Route::middleware(['wgw.auth', 'throttle:wgw-api', 'wgw.role:user'])->group(func
     Route::post('settings/app-passwords/revocations', [SettingsAppPasswordsController::class, 'revokeAll'])->middleware('wgw.not-external');
     Route::delete('settings/app-passwords/{appPasswordId}', [SettingsAppPasswordsController::class, 'destroy'])
         ->whereNumber('appPasswordId')->middleware('wgw.not-external');
+    Route::get('settings/devices', [SettingsDevicesController::class, 'index'])->middleware('wgw.not-external');
+    Route::delete('settings/devices/{deviceId}', [SettingsDevicesController::class, 'destroy'])
+        ->where('deviceId', '[0-9A-Za-z]{26}')->middleware('wgw.not-external');
     Route::get('settings/mcp-grants', [SettingsMcpGrantsController::class, 'index'])->middleware('wgw.not-external');
     Route::delete('settings/mcp-grants/{clientId}', [SettingsMcpGrantsController::class, 'destroy'])
         ->where('clientId', '[A-Za-z0-9-]+')->middleware('wgw.not-external');

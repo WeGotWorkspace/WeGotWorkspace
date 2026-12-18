@@ -1,11 +1,40 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  MEET_RELAY_DEV_BUDGET_KEY,
   MEET_RELAY_DEV_KICK_IN_KEY,
   deviceMayRelay,
   deviceWeak,
+  meetRelayDevBudgetBps,
   meetRelayDevKickIn,
 } from "./meet-relay-stats";
+
+describe("meetRelayDevBudgetBps (#2936)", () => {
+  beforeEach(() => {
+    vi.stubEnv("DEV", true);
+    localStorage.removeItem(MEET_RELAY_DEV_BUDGET_KEY);
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    localStorage.removeItem(MEET_RELAY_DEV_BUDGET_KEY);
+  });
+
+  it("uses a whole, positive value, and nothing else", () => {
+    expect(meetRelayDevBudgetBps()).toBeNull();
+    localStorage.setItem(MEET_RELAY_DEV_BUDGET_KEY, "1700000");
+    expect(meetRelayDevBudgetBps()).toBe(1_700_000);
+    for (const value of ["", "0", "-1", "1.5", "abc", "20000000"]) {
+      localStorage.setItem(MEET_RELAY_DEV_BUDGET_KEY, value);
+      expect(meetRelayDevBudgetBps()).toBeNull();
+    }
+  });
+
+  it("is off outside development builds", () => {
+    vi.stubEnv("DEV", false);
+    localStorage.setItem(MEET_RELAY_DEV_BUDGET_KEY, "1700000");
+    expect(meetRelayDevBudgetBps()).toBeNull();
+  });
+});
 
 describe("meetRelayDevKickIn (#2833)", () => {
   beforeEach(() => {
