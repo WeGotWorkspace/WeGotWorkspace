@@ -151,9 +151,12 @@ None — every choice for this work is made in the spec.
   `never picks a knock-prefixed row as anchor` and
   `path: packages/api/tests/Feature/Meet/MeetForwardCapTest.php` assertion
   `test_knock_join_drops_the_fwd_cap`.
-- A rebuild of the anchor pair goes through another open eligible peer. Proof:
+- A rebuild of the anchor pair goes through another open eligible peer: the offer and its ICE,
+  and the answer and ICE in reply. Proof:
   `path: packages/apps/src/lib/rtc/session/forward-anchor.test.ts` assertion
-  `sends a rebuild of the anchor pair through another open peer`.
+  `sends a rebuild of the anchor pair through another open peer` and
+  `path: packages/apps/src/lib/rtc/session/forward-signal.test.ts` assertion
+  `answers a forwarded rebuild offer through an open peer`.
 - After chunk B, main works without C, D and E (no mesh declares `forward`, so no tab advertises
   cap `fwd` and no frame is sent). Proof:
   `cmd: pnpm --dir packages/apps exec playwright test e2e/meet-peer-signal.spec.ts e2e/docs-collab-invited-guest.spec.ts e2e/presence-team-rooms.spec.ts`.
@@ -209,9 +212,9 @@ None — every choice for this work is made in the spec.
   relay-wait hooks) are in; the sponsor choice skips connected pairs and tries any remaining open
   eligible peer before PHP (rule 6); `t:"fwd"` messages (sent with `sendJsonTo`, matched on the
   decoded JSON) are taken off the Meet channel and the data binding before the app handler;
-  `createRtcSession` takes `forward: { admit, advertise?, eligible? }` and advertises cap `fwd` only on joins
-  where `advertise()` holds; the #2541 receiver also runs the fingerprint check when the sender has `fp`;
-  `peer-mesh.ts` stays at or under 800 lines; no mesh declares `forward` yet.
+  `createRtcSession` takes `forward: { admit, advertise?, eligible? }` and advertises cap `fwd`
+  only on joins where `advertise()` holds; the #2541 receiver also runs the fingerprint check when
+  the sender has `fp`; `peer-mesh.ts` stays at or under 800 lines; no mesh declares `forward` yet.
 - **Verify with:** `pnpm --dir packages/apps exec vitest run src/lib/rtc/session/forward-frame.test.ts src/lib/rtc/session/forward-anchor.test.ts src/lib/rtc/session/forward-budget.test.ts src/lib/rtc/session/forward-fingerprint.test.ts src/lib/rtc/session/forward-signal.test.ts src/lib/rtc/session/peer-link-signal.test.ts`
 - **Parallel with:** none
 
@@ -232,7 +235,8 @@ None — every choice for this work is made in the spec.
   sponsor and shows the receiver drops it and the pair connects over PHP; a call in a follower tab
   forwards; numbers for "a call with guests" (8 members + 4 guests, 3 s apart, before and after)
   are in `docs/realtime-capacity.md`.
-- **Verify with:** `pnpm --dir packages/apps exec vitest run src/meet-core/src/meet-forward-policy.test.ts`
+- **Verify with:** `pnpm --dir packages/apps exec vitest run src/meet-core/src/meet-forward-policy.test.ts`,
+  `cd packages/api && php artisan test --filter=MeetForwardCapTest`
   and `pnpm --dir packages/apps exec playwright test e2e/meet-forwarded-signal.spec.ts e2e/forwarded-signal-tamper.spec.ts e2e/meet-guest-chat.spec.ts`
 - **Parallel with:** D, E (run one after another for measuring)
 
@@ -270,9 +274,11 @@ None — every choice for this work is made in the spec.
   tags `path: packages/apps/src/lib/rtc/session/link-tag.ts:1`.
 - **Done when:** a rebuild offer takes the sponsor route through any open eligible peer, the
   remaining-link rule 6 included (the stuck peers' anchors may be among the stuck links), also for
-  an anchor pair (a rebuild skips rule 3's anchor clause), and PHP when no channel is open; the #2947 stall e2e reports time to all links back and PHP signals
-  sent, before and after, in `docs/realtime-capacity.md`.
-- **Verify with:** `pnpm --dir packages/apps exec vitest run src/lib/rtc/session/ice-recovery.rebuild.test.ts src/lib/rtc/session/forward-signal.test.ts`
+  an anchor pair: the whole rebuild dial (the watchdog's offer and its ICE, and the answer and ICE
+  in reply to an offer that arrived as `deliver`) skips rule 3's anchor clause; PHP when no
+  channel is open; the #2947 stall e2e reports time to all links back and PHP signals sent, before
+  and after, in `docs/realtime-capacity.md`.
+- **Verify with:** `pnpm --dir packages/apps exec vitest run src/lib/rtc/session/ice-recovery.rebuild.test.ts src/lib/rtc/session/forward-signal.test.ts src/lib/rtc/session/forward-anchor.test.ts`
   and `pnpm --dir packages/apps exec playwright test e2e/meet-reconnect-after-stall.spec.ts`
 - **Parallel with:** none
 

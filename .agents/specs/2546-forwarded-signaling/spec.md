@@ -40,7 +40,7 @@ inject media, and a forwarded frame never carries a command.
 | Mesh | One `RtcPeerMesh`: Meet (`meet`), Docs/Sheets collab (`collab`), Team presence (`principal`). |
 | Mesh channel | The mesh's own data channel on a pair's connection: `meet` (negotiated id 1) for Meet, `collab` for collab, `presence` for presence. |
 | Open peer | A roster peer this tab holds an open mesh channel to. |
-| Eligible peer | A roster peer whose roster row carries cap `fwd` and a non-empty `fp`. A tab only advertises `fwd` on a join its policy allows (Forward policy: `advertise`), so a knocker in the Meet lobby is never eligible. |
+| Eligible peer | A roster peer whose roster row carries cap `fwd` and a non-empty `fp`. It must also pass the app's `eligible` veto (Forward policy), so a Meet row with the knock prefix is never eligible, even if it carries `fwd` and an `fp`. |
 | Anchor of P | The eligible peer, other than P, that wins the anchor choice for P (below). P's first dial in a room is to its anchor. |
 | Sponsor | The open peer a signal is sent through. It forwards the signal to the receiver over its own mesh channel. |
 | Forwarded pair | A pair whose offer, answer and ICE travel through a sponsor. |
@@ -91,11 +91,14 @@ P's anchor; the sender's choice reaches a sponsor with no channel to the receive
    signal as today (presence link or PHP), never through a sponsor. This covers renegotiation on a
    live connection, such as the relay slot offer (#2562), which receiver check 6 would drop.
 2. S holds a presence link that variant A may use for B: send over the link (#2541 unchanged).
-3. B is S's anchor, or S is B's anchor, or B or S is not eligible: send over PHP. One exception:
-   a **rebuild offer** (the new offer the #2947 watchdog sends for a pair that is not connected)
-   skips the anchor clause and goes on to rules 4 to 6, so a stalled anchor link is rebuilt through
-   a surviving channel too. "B or S is not eligible" still sends a rebuild over PHP, and every
-   other signal of an anchor pair (its first dial included) stays on PHP.
+3. B is S's anchor, or S is B's anchor, or B or S is not eligible: send over PHP. One exception,
+   the **rebuild dial**, skips the anchor clause and goes on to rules 4 to 6, so a stalled anchor
+   link is rebuilt through a surviving channel too. A rebuild dial is: on the offering side, the
+   new offer the #2947 watchdog sends for a pair that is not connected and the ICE for it; on the
+   answering side, the answer and ICE sent in reply to an offer that arrived as a `deliver` frame.
+   It is never inferred from "the pair is not connected": a first dial is not connected either,
+   and its offer arrives over PHP, so its answer stays on PHP. "B or S is not eligible" still
+   sends a rebuild dial over PHP, and every other signal of an anchor pair stays on PHP.
 4. S has an open channel to anchor(B), and anchor(B) ≠ S: send through anchor(B).
 5. S has an open channel to anchor(S), and anchor(S) ≠ B: send through anchor(S).
 6. S has open channels to other eligible peers Q ≠ B: send through the Q with the lowest
@@ -229,8 +232,8 @@ row is never eligible and never becomes anyone's anchor. The roster is the serve
 can still send `fwd` on a knock join, so two more rules close that: the Meet server drops cap
 `fwd` from a join whose name carries the knock prefix (`__wgw_knock__:`), and Meet's `eligible`
 excludes a roster row with that prefix (the same rule as `shouldConnectMeetPeer`), in anchor and
-in sponsor choice. While this tab does not advertise `fwd`
-it neither forwards nor accepts `fwd` frames. Without `forward` the mesh neither advertises `fwd` nor accepts `fwd` frames (and still
+in sponsor choice. While this tab does not advertise `fwd` it neither forwards nor accepts `fwd`
+frames. Without `forward` the mesh neither advertises `fwd` nor accepts `fwd` frames (and still
 sends `fp`, which costs nothing). No app parses frames, runs timers or touches certificates.
 
 | Mesh | `admit` | Who gains |
@@ -247,9 +250,9 @@ media safety, and a guest who drops frames only slows a pair down to PHP.
 #2947 added connection tags and a rebuild watchdog: a pair that stays stuck gets a new connection
 and a new offer. With this work that offer takes the sponsor route (rule 4, 5 or 6) when this tab
 still holds an open channel to any eligible peer, and PHP otherwise. That holds for an anchor pair
-too: a rebuild offer skips rule 3's anchor clause. Rule 6 matters here: the
-anchors of the stuck peers may be among the stuck links, and the offer still goes through any link
-the tab kept. In the 2026-12-18 phone round the iPhone kept 4 of 10 call links while 6 stayed
+too: the whole rebuild dial (offer and ICE, and the answer and ICE in reply) skips rule 3's anchor
+clause. Rule 6 matters here: the anchors of the stuck peers may be among the stuck links, and the
+offer still goes through any link the tab kept. In the 2026-12-18 phone round the iPhone kept 4 of 10 call links while 6 stayed
 stuck: those 6 offers would go through the 4 links it kept. Receiver check 6 lets the forwarded offer through, because the receiver's link to
 the stalled peer is not connected either. If the receiver still believes the old link is connected
 (one-sided stall), the forwarded offer is dropped and the sender's answer wait falls back to PHP,
