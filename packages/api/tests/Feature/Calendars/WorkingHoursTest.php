@@ -66,6 +66,19 @@ final class WorkingHoursTest extends WgwDatabaseTestCase
             ->assertExactJson(['enabled' => false, 'timeZone' => 'Europe/Amsterdam', 'days' => [$days[1], $days[0]]]);
     }
 
+    public function test_people_have_their_own_working_hours(): void
+    {
+        $this->putHours('bob', ['enabled' => true, 'timeZone' => 'Europe/Amsterdam', 'days' => [self::WEEKDAYS[0]]])->assertOk();
+        $this->putHours('carol', ['enabled' => true, 'timeZone' => 'UTC'])->assertOk();
+
+        $this->withBearer($this->token('bob'))->getJson('/api/v1/calendars/working-hours')
+            ->assertOk()
+            ->assertExactJson(['enabled' => true, 'timeZone' => 'Europe/Amsterdam', 'days' => [self::WEEKDAYS[0]]]);
+        $this->withBearer($this->token('carol'))->getJson('/api/v1/calendars/working-hours')
+            ->assertOk()
+            ->assertExactJson(['enabled' => true, 'timeZone' => 'UTC', 'days' => self::WEEKDAYS]);
+    }
+
     public function test_wrong_types_are_400_and_nothing_is_written(): void
     {
         foreach ([
