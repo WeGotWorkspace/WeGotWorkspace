@@ -2,7 +2,7 @@
 
 Canonical reference for what the apps may keep on a device. Tracked in [#2642](https://github.com/WeGotWorkspace/wegotworkspace/issues/2642).
 
-Every write of synced user data to the device (Dexie mirrors, the outbox, y-indexeddb collab rooms, service worker caches, push) goes through one policy. It answers per app and per device: keep everything (`full`), keep recent and opened items (`lean`, stored today like `full`; the item limit is not enforced yet), or keep nothing (`off`).
+Every write of synced user data to the device (Dexie mirrors, the outbox, y-indexeddb collab rooms, service worker caches, push) goes through one policy. It answers per app and per device: keep everything (`full`), keep recent and opened items (`lean`, same durable database as `full`; inbound sync keeps only that window), or keep nothing (`off`).
 
 ## Model
 
