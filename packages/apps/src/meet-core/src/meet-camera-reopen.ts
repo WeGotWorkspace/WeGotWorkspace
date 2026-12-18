@@ -51,7 +51,13 @@ export async function reopenMeetCamera(
   stream.removeTrack(stalled);
   stalled.stop();
   stream.addTrack(track);
-  if (!deps.sharing()) await deps.replaceVideoTrack(track);
+  if (deps.sharing()) return "reopened";
+  try {
+    await deps.replaceVideoTrack(track);
+  } catch {
+    // The new track is the stream's camera; the senders keep the old one until the next swap.
+    return "failed";
+  }
   return "reopened";
 }
 

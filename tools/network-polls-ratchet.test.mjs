@@ -321,10 +321,14 @@ const ALLOWED = {
     "local-ui",
     "no network: clock",
   ],
+  "meet-core/src/meet-camera-watch.ts::setInterval": [
+    "no-network",
+    "no network: reads the camera's RTP encoder stats to find a stalled camera (#2959)",
+  ],
   "meet-core/src/meet-rtc-session.ts::setInterval": [
     "no-network",
-    "no network: re-applies a share's encoding when its capture size changes, only while sharing",
-    2,
+    "no network: re-applies a share's encoding when its capture size changes, only while sharing; the relay tree's and the camera watch's clocks",
+    3,
   ],
   "lib/rtc/frames/stories/frames-lip-sync-harness.ts::setInterval": [
     "no-network",

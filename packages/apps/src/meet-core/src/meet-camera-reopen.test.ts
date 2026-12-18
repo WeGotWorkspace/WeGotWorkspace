@@ -63,6 +63,16 @@ describe("reopenMeetCamera (#2959)", () => {
     expect(deps.replaceVideoTrack).toHaveBeenCalledWith(fresh);
   });
 
+  it("reports a failed swap on the senders instead of throwing", async () => {
+    const { stalled, stream, fresh, deps } = setup({
+      replaceVideoTrack: vi.fn(async () => {
+        throw new Error("replaceTrack failed");
+      }),
+    });
+    expect(await reopenMeetCamera(stalled, deps)).toBe("failed");
+    expect(stream.getVideoTracks()).toEqual([fresh]);
+  });
+
   it("opens the new track before it stops the stalled one", async () => {
     const { stalled, deps } = setup();
     const open = deps.open;
