@@ -13,6 +13,9 @@ export function applyTurnOnPeerConnection(
   iceCandidatePoolSize?: number,
 ): void {
   const config = toRtcConfig(settings, "direct", { turn, iceCandidatePoolSize });
-  pc.setConfiguration(config);
+  // A connection built with certificates (the mesh's shared one) rejects a
+  // configuration that leaves them out with InvalidModificationError.
+  const certificates = pc.getConfiguration().certificates;
+  pc.setConfiguration(certificates ? { ...config, certificates } : config);
   pc.restartIce();
 }
