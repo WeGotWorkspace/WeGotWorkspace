@@ -304,6 +304,7 @@ function TasksDetailForm({
             : (title) => update((prev) => ({ ...prev, title }), "later")
       }
       readOnly={textLocked}
+      tagsReadOnly={readOnly}
       showTags={tagEditor !== undefined}
       tags={task.categories ?? []}
       availableTags={tagEditor ? tagEditor.suggestions.filter(isValidNewTag) : undefined}

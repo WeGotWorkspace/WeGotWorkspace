@@ -38,6 +38,7 @@ export type TasksUILabels = {
   tagRenamed: (tag: string, count: number) => string;
   tagRenamedSomeSkipped: (tag: string, count: number, skipped: number) => string;
   tagRenameInvalidMessage: string;
+  tagRenameReadOnlyMessage: string;
   tagRenameUndone: string;
   stateAll: string;
   newTaskMenu: string;
@@ -301,6 +302,7 @@ export const defaultTasksLabels: TasksUILabels = {
   tagRenamedSomeSkipped: (tag, count, skipped) =>
     `Renamed to “${tag}” on ${count} task${count === 1 ? "" : "s"}. ${skipped} read-only task${skipped === 1 ? "" : "s"} kept the old tag.`,
   tagRenameInvalidMessage: "A tag may only use letters a–z and -",
+  tagRenameReadOnlyMessage: "Every task with this tag is read-only, so nothing was renamed.",
   tagRenameUndone: "Tag rename undone.",
   stateAll: "All Tasks",
   newTaskMenu: workspaceLabels.list.moreCreateOptions,

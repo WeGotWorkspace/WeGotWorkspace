@@ -167,7 +167,10 @@ export function useTasksTags({ shell, queueMutation, patchTaskInOrder }: Args) {
         shell.showMutationError(L.tagRenameInvalidMessage);
         return;
       }
-      if (plan.changes.length === 0) return;
+      if (plan.changes.length === 0) {
+        if (plan.skippedCount > 0) shell.showMutationError(L.tagRenameReadOnlyMessage);
+        return;
+      }
       const viewed = tagOfView(view);
       const following = viewed !== null && normalizeTag(viewed) === plan.from;
       if (following) selectView(tagView(plan.to));

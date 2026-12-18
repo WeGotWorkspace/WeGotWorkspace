@@ -12,6 +12,14 @@
 
 import { INBOX_TASK_LIST_ID, isInboxTaskList } from "@/lib/models/task-lists";
 
+function safeDecode(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
 export const DEFAULT_TASKS_VIEW = "state:all";
 
 export type TasksRouteParams = {
@@ -38,8 +46,8 @@ export function tasksViewFromLocation(pathname: string, params: TasksRouteParams
   const parts = pathname.split("/").filter(Boolean);
   if (parts[0] !== "tasks") return DEFAULT_TASKS_VIEW;
 
-  const segment = parts[1] ? decodeURIComponent(parts[1]) : "state";
-  const slugFromPath = parts[2] ? decodeURIComponent(parts[2]) : undefined;
+  const segment = parts[1] ? safeDecode(parts[1]) : "state";
+  const slugFromPath = parts[2] ? safeDecode(parts[2]) : undefined;
 
   if (segment === "state") {
     const stateSlug = slugFromPath ?? params.stateSlug;
@@ -51,7 +59,7 @@ export function tasksViewFromLocation(pathname: string, params: TasksRouteParams
   if (segment === "tags") {
     const tagSlug = slugFromPath ?? params.tagSlug;
     if (tagSlug) {
-      return `tag:${decodeURIComponent(tagSlug)}`;
+      return `tag:${safeDecode(tagSlug)}`;
     }
   }
   if (segment === "lists") {
