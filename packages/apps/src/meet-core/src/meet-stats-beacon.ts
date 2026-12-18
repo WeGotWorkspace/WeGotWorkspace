@@ -117,6 +117,11 @@ export type MeetStatsSummary = {
   plan: unknown;
   /** What this browser can do for video (once per call; null until the probe ends). */
   caps: MeetStatsCaps | null;
+  /**
+   * The local camera track: [readyState, muted, enabled], or null without one.
+   * A live, unmuted, enabled camera that sends black is #2959.
+   */
+  camera: [string, boolean, boolean] | null;
   /** [t, tile name, kind, a, b]: `first` (w, h), `size` (w, h), `css` (cw, ch). */
   ev: Array<[number, string, "first" | "size" | "css", number, number]>;
   /**
@@ -139,7 +144,16 @@ export type MeetStatsSource = {
   frames: () => unknown;
   /** The relay tree's last plan inputs, or null. */
   plan?: () => { viewers?: Array<[string, ...unknown[]]> } | null;
+  /** The local camera track (also an ended one), or null while there is none. */
+  camera?: () => MediaStreamTrack | null;
 };
+
+/** The local camera track's state (#2959): [readyState, muted, enabled], or null. */
+export function meetCameraTrackState(
+  track: Pick<MediaStreamTrack, "readyState" | "muted" | "enabled"> | null | undefined,
+): MeetStatsSummary["camera"] {
+  return track ? [track.readyState, track.muted, track.enabled] : null;
+}
 
 type FrameWatch = {
   video: HTMLVideoElement;
@@ -258,6 +272,7 @@ export function trimFramesState(state: unknown): unknown {
       kind?: unknown;
       failed?: unknown;
       lastStop?: unknown;
+      stall?: unknown;
     };
     receiving?: Record<
       string,
@@ -284,6 +299,7 @@ export function trimFramesState(state: unknown): unknown {
           kind: s.sending.kind ?? null,
           failed: s.sending.failed ?? [],
           lastStop: s.sending.lastStop ?? null,
+          stall: s.sending.stall ?? null,
         }
       : null,
     recv: receiving,
@@ -640,6 +656,7 @@ export function startMeetStatsBeacon(
         frames: trimFramesState(source.frames()),
         plan: namedPlan(source.plan?.() ?? null, source.names()),
         caps,
+        camera: meetCameraTrackState(source.camera?.()),
         ev: events.splice(0),
         links: rtp.links,
         lev: linkEvents.splice(0),

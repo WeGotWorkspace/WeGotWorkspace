@@ -16,7 +16,11 @@ import type {
 import type { FramesCodecId, FramesRung } from "@/lib/rtc/frames/frames-wire";
 import type { MeetFramesCap } from "@/lib/rtc/session/meet-relay-frames";
 import type { MeetLipSyncReport, MeetLipSyncVideo } from "@/meet-core/src/meet-frames-lip-sync";
-import type { MeetFramesKind, MeetFramesShareSource } from "@/meet-core/src/meet-frames-own-sender";
+import type {
+  MeetFramesKind,
+  MeetFramesShareSource,
+  MeetFramesStall,
+} from "@/meet-core/src/meet-frames-own-sender";
 
 /**
  * What the frames carrier (`meet-relay-frames-carrier.ts`) needs from the
@@ -36,6 +40,12 @@ export type MeetFramesEncodeStream = {
   setStep(step: MeetFramesEncodeStep): Promise<boolean>;
   /** Open or close the small rung (#2638); its frames come to the same `onFrame`. */
   setSmall(on: boolean): void;
+  /**
+   * Camera frames that reached the encoder so far, and how many it dropped
+   * (#2959): the camera watchdog tells a stalled encoder from a stalled
+   * camera. Null once the stream stopped; absent where the encoder cannot tell.
+   */
+  input?(): Promise<{ framesIn: number; dropped: number } | null>;
   stop(): void;
 };
 
@@ -133,6 +143,8 @@ export type MeetFramesHost = {
   trustedRelay: (sender: string) => string | null;
   /** Frame channels of a link opened or closed: the sender plans again. */
   linksChanged: () => void;
+  /** The camera stalled while sending frames (#2959): open it again. */
+  cameraStalled?: (track: MediaStreamTrack) => void;
   /** Lip sync: the sender's audio receiver on the direct connection. */
   audioReceiver?: (sender: string) => FramesAudioReceiver | null;
   /** Lip sync: audio delay the stats leave out, ms. */
@@ -167,6 +179,8 @@ export type MeetFramesSending = {
   failed: MeetFramesKind[];
   /** The last time an encoder stopped: why, and the error message (debug stats). */
   lastStop: { kind: MeetFramesKind; reason: string; message: string | null; at: number } | null;
+  /** What the camera watchdog last found, and what it did (#2959). */
+  stall: MeetFramesStall | null;
 };
 
 /** What the carrier decodes from one sender, for the e2e and the debug stats. */

@@ -67,6 +67,7 @@ type FakeEncoder = {
   requestKey: Mock<(rung?: FramesRung) => void>;
   stop: Mock<() => void>;
   attach: Mock<(track: MediaStreamTrack) => void>;
+  input?: () => Promise<{ framesIn: number; dropped: number } | null>;
 };
 
 type Node = {
@@ -84,6 +85,9 @@ type Node = {
   camera: MediaStreamTrack | null;
   share: MeetFramesShareSource | null;
   linksChanged: Mock<() => void>;
+  cameraStalled: Mock<(track: MediaStreamTrack) => void>;
+  /** Camera frames that reached the encoder (#2959); null: the encoder cannot tell. */
+  input: { framesIn: number; dropped: number } | null;
   lowData: boolean;
 };
 
@@ -245,6 +249,9 @@ function call(ids: string[], given: CallOptions = {}) {
         requestKey: vi.fn<(rung?: FramesRung) => void>(),
         stop: vi.fn<() => void>(),
         attach: vi.fn<(track: MediaStreamTrack) => void>(),
+        ...(node.input && {
+          input: async () => (node.input ? { ...node.input } : null),
+        }),
       };
       node.encoders.push(encoder);
       return encoder;
@@ -331,6 +338,8 @@ function call(ids: string[], given: CallOptions = {}) {
       shareSender: null,
       shareTuning: null,
       linksChanged: vi.fn<() => void>(),
+      cameraStalled: vi.fn<(track: MediaStreamTrack) => void>(),
+      input: null,
       lowData: false,
     } as unknown as Node;
     node.carrier = new MeetFramesCarrier({
@@ -348,6 +357,7 @@ function call(ids: string[], given: CallOptions = {}) {
       share: () => node.share,
       trustedRelay: (sender) => node.trusted.get(sender) ?? null,
       linksChanged: node.linksChanged,
+      cameraStalled: node.cameraStalled,
       wallNow: () => now + (clockSkew[id] ?? 0),
       faults: faults[id] ?? null,
       lowData: () => node.lowData,
@@ -703,6 +713,133 @@ onBothPaths("MeetFramesCarrier camera watchdog (#2822)", () => {
     expect(fake.get("a").carrier.canSend()).toBe(true);
     run(fake, 2000);
     expect(fake.get("a").carrier.canSend()).toBe(false);
+    warn.mockRestore();
+  });
+});
+
+onBothPaths("MeetFramesCarrier stalled encoder or camera (#2959)", () => {
+  function liveCamera(id: string): MediaStreamTrack {
+    return {
+      kind: "video",
+      id,
+      readyState: "live",
+      muted: false,
+      enabled: true,
+    } as MediaStreamTrack;
+  }
+
+  /** Tree a → b → c; a's encoder tells how many camera frames reached it. */
+  async function counted() {
+    const fake = call(["a", "b", "c", "d"]);
+    const node = fake.get("a");
+    node.camera = liveCamera("a-camera");
+    node.input = { framesIn: 0, dropped: 0 };
+    node.carrier.setTargets(["b"], ["b", "c"]);
+    fake.get("b").carrier.setRelay("a", ["c"]);
+    fake.get("c").trusted.set("a", "b");
+    fake.get("c").carrier.viaChanged("a");
+    await flush();
+    return { fake, node };
+  }
+
+  async function flush(): Promise<void> {
+    for (let turn = 0; turn < 5; turn += 1) await Promise.resolve();
+  }
+
+  /** `ms` in 100 ms ticks; the camera gives `perTick` frames to the encoder each tick. */
+  async function run(fake: ReturnType<typeof call>, ms: number, perTick: number): Promise<void> {
+    const node = fake.get("a");
+    for (let spent = 0; spent < ms; spent += 100) {
+      if (node.input) node.input.framesIn += perTick;
+      fake.advance(100);
+      fake.tickAll();
+      await flush();
+    }
+  }
+
+  it("starts a new encoder when camera frames reach a stuck one, then opens the camera again", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { fake, node } = await counted();
+    // A camera at 30 fps, an encoder that gives nothing: the encoder is stuck, not the camera.
+    await run(fake, MEET_FRAMES_CAMERA_STALL_MS + 1000, 3);
+    expect(node.encoders).toHaveLength(2);
+    expect(node.encoders[0]?.stop).toHaveBeenCalled();
+    expect(node.encoders[1]?.attach).toHaveBeenCalledWith(node.camera);
+    expect(node.carrier.canSend()).toBe(true);
+    expect(node.cameraStalled).not.toHaveBeenCalled();
+    expect(node.carrier.sending().stall).toMatchObject({ kind: "encoder", action: "restart" });
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("encoder stalled"));
+    // A new encoder that frames again keeps going.
+    for (let seq = 1; seq <= 60; seq += 1) {
+      fake.emit("a", encoded(seq, { key: seq === 1, layer: seq === 1 ? 0 : 2, ref: seq - 1 }));
+      await run(fake, 100, 3);
+    }
+    expect(node.encoders).toHaveLength(2);
+    // Stuck again, twice: after the second new encoder the camera is opened again. The window
+    // that still holds the last good frames ends first.
+    await run(fake, 2 * MEET_FRAMES_CAMERA_STALL_MS, 3);
+    expect(node.encoders).toHaveLength(3);
+    await run(fake, MEET_FRAMES_CAMERA_STALL_MS + 1000, 3);
+    expect(node.encoders).toHaveLength(3);
+    expect(node.carrier.canSend()).toBe(false);
+    expect(node.cameraStalled).toHaveBeenCalledWith(node.camera);
+    expect(node.carrier.sending().stall).toMatchObject({ kind: "encoder", action: "camera" });
+    warn.mockRestore();
+  });
+
+  it("opens the camera again when too few camera frames reach the encoder, and frames come back on the new track", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { fake, node } = await counted();
+    const stalled = node.camera;
+    await run(fake, MEET_FRAMES_CAMERA_STALL_MS + 1000, 0);
+    expect(node.encoders).toHaveLength(1);
+    expect(node.encoders[0]?.stop).toHaveBeenCalled();
+    expect(node.carrier.canSend()).toBe(false);
+    expect(node.cameraStalled).toHaveBeenCalledWith(stalled);
+    expect(node.carrier.sending().stall).toMatchObject({
+      kind: "camera",
+      framesIn: 0,
+      framesOut: 0,
+      action: "camera",
+    });
+    // A new plan before the new track: still no frames.
+    node.carrier.setTargets(["b"], ["b", "c"]);
+    expect(node.encoders).toHaveLength(1);
+    // The camera was opened again: frames come back on the new track, and the tree plans again.
+    node.linksChanged.mockClear();
+    node.camera = liveCamera("a-camera-2");
+    fake.tickAll();
+    expect(node.carrier.canSend()).toBe(true);
+    expect(node.linksChanged).toHaveBeenCalled();
+    expect(node.encoders).toHaveLength(2);
+    expect(node.encoders[1]?.attach).toHaveBeenCalledWith(node.camera);
+    warn.mockRestore();
+  });
+
+  it("brings frames back on a new camera at most twice per call, then stays on direct video", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { fake, node } = await counted();
+    for (let round = 1; round <= 3; round += 1) {
+      await run(fake, MEET_FRAMES_CAMERA_STALL_MS + 1000, 0);
+      expect(node.carrier.canSend()).toBe(false);
+      node.camera = liveCamera(`a-camera-${round + 1}`);
+      fake.tickAll();
+      await flush();
+      expect(node.carrier.canSend()).toBe(round < 3);
+    }
+    expect(node.cameraStalled).toHaveBeenCalledTimes(3);
+    warn.mockRestore();
+  });
+
+  it("brings frames back only for a new track, not the stalled one again", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { fake, node } = await counted();
+    await run(fake, MEET_FRAMES_CAMERA_STALL_MS + 1000, 0);
+    fake.tickAll();
+    expect(node.carrier.canSend()).toBe(false);
+    node.camera = null;
+    fake.tickAll();
+    expect(node.carrier.canSend()).toBe(false);
     warn.mockRestore();
   });
 });
