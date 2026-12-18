@@ -260,10 +260,10 @@ export function Dashboard({ userDisplayName, userEmail, onLogout }: DashboardPro
                 <p className="dashboard__date">{date}</p>
               </header>
               <DashboardSection title="Now & next" rows={keep(o.nowAndNext)} />
+              <DashboardSection title="Birthdays today" rows={keep(birthdays)} />
               <DashboardSection title="Needs you" rows={keep(o.needsYou)} />
               <DashboardSection title="Pick up where you left off" rows={keep(o.recent)} />
               <DashboardSection title="Chats" rows={keep(o.chats)} />
-              <DashboardSection title="Birthdays today" rows={keep(birthdays)} />
               {!data.loading &&
               ![o.nowAndNext, o.needsYou, o.recent, o.chats, birthdays].some(
                 (rows) => keep(rows).length,

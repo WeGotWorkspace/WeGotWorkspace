@@ -20,7 +20,7 @@ export type ContactBirthday = {
 export type BirthdayOccurrence = {
   birthday: ContactBirthday;
   date: Temporal.PlainDate;
-  /** The age reached on `date`; absent without a birth year. */
+  /** The age reached on `date`; absent without a birth year and in the birth year itself. */
   age?: number;
 };
 
@@ -126,7 +126,9 @@ export function birthdayDateInYear(birthday: BirthDate, year: number): Temporal.
 
 /**
  * Every birthday between `start` (inclusive) and `end` (exclusive), oldest date first. A year
- * before the birth year shows nothing; the birth year itself (age 0) is left out too.
+ * before the birth year shows nothing. The birth year itself shows without an age: the date
+ * picker starts in the current year, so a birthday saved without changing the year still
+ * appears (#2934).
  */
 export function birthdayOccurrences(
   birthdays: readonly ContactBirthday[],
@@ -136,7 +138,7 @@ export function birthdayOccurrences(
   const occurrences: BirthdayOccurrence[] = [];
   for (const birthday of birthdays) {
     for (let year = start.year; year <= end.year; year += 1) {
-      if (birthday.year !== undefined && year <= birthday.year) continue;
+      if (birthday.year !== undefined && year < birthday.year) continue;
       const date = birthdayDateInYear(birthday, year);
       if (!date) continue;
       if (Temporal.PlainDate.compare(date, start) < 0) continue;
@@ -144,7 +146,8 @@ export function birthdayOccurrences(
       occurrences.push({
         birthday,
         date,
-        age: birthday.year === undefined ? undefined : year - birthday.year,
+        age:
+          birthday.year === undefined || year === birthday.year ? undefined : year - birthday.year,
       });
     }
   }

@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useConnectivity } from "@/hooks/use-connectivity";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { wgwLiveApiEnabled } from "@/lib/api/wgw/http";
 import { contactBirthdays, type ContactBirthday } from "@/lib/contacts-birthdays/contact-birthdays";
 import type { AddressBook, ContactCard } from "@/lib/models/contacts-types";
 import { subscribeContactsCacheChanged } from "@/lib/offline/contacts/contacts-cache-changed";
+import { getConnectivitySnapshot, subscribeBrowserOnline } from "@/lib/offline/core/browser-online";
 import {
   readContactsBootstrapFromCache,
   readContactsColdDownload,
@@ -25,7 +25,7 @@ export function useContactsCacheSnapshot(username?: string): ContactsSnapshot {
   const account = username?.trim() ?? "";
   const [snapshot, setSnapshot] = useState<ContactsSnapshot>(EMPTY);
   const [cacheComplete, setCacheComplete] = useState(false);
-  const { online } = useConnectivity();
+  const online = useSyncExternalStore(subscribeBrowserOnline, getConnectivitySnapshot, () => true);
   const gen = useRef(0);
 
   const reread = useCallback(async () => {

@@ -34,7 +34,7 @@ See the Task. In short: no CalDAV birthday collection, no reminders, no other an
 - No year (`PartialDate` without `year`, or legacy 1604): name only, no age.
 - `Timestamp` birthdays: take the UTC calendar date.
 - 29 February in a non-leap year: 28 February.
-- Born later than the shown year: not shown that year; age 0 in the birth year is not shown ("(0)" is noise).
+- Born later than the shown year: not shown that year. In the birth year it shows without an age: the date picker starts in the current year, so a birthday saved without changing the year must still appear.
 - Same name + month/day in two shown books: one item (first book in sort order wins).
 - Group cards (`kind: group`) and cards without a name are skipped.
 - Contacts cache missing (never downloaded, offline): Birthdays empty, no error.

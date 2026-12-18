@@ -152,8 +152,12 @@ describe("birthdayOccurrences", () => {
     expect(birthdaysOn(leap, date("2028-02-28"))).toEqual([]);
   });
 
-  it("shows nothing before or in the birth year", () => {
-    expect(birthdayOccurrences(ada, date("1989-01-01"), date("1991-01-01"))).toEqual([]);
+  it("shows nothing before the birth year, and no age in the birth year", () => {
+    expect(birthdayOccurrences(ada, date("1988-01-01"), date("1990-01-01"))).toEqual([]);
+    const [birthYear] = birthdayOccurrences(ada, date("1990-01-01"), date("1991-01-01"));
+    expect(birthYear.date.toString()).toBe("1990-12-10");
+    expect(birthYear.age).toBeUndefined();
+    expect(birthdayTitle(birthYear)).toBe("Ada Lovelace");
   });
 });
 
