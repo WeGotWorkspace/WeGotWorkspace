@@ -19,7 +19,7 @@
 //
 // Usage: node tools/meet-bare/matrix.mjs --device a06m --results <dir>
 //          [--queues <dir>] [--secs 45] [--warm 10] [--seed 1] [--port 5288]
-//          [--room mx] [--thermal <phone thermal jsonl>] [--cells <id,id>] [--mac]
+//          [--room mx] [--thermal <phone thermal jsonl>] [--cells <id,id>] [--mac] [--phase receive|routes]
 // The phone opens: http://<lab>/?role=queue&device=<device>&room=<room>&max=15&hdr=16&stamp=1
 // --mac starts that page itself in a visible Chrome for Testing with a fake camera.
 import { spawn, execFileSync } from "node:child_process";
@@ -87,7 +87,16 @@ const sweep = [
   { render: "canvas" },
   { route: "tree", relays: 2, leave: true },
 ].map((change) => ({ ...BASE, ...change }));
+// --phase receive: the receive-side knobs at 8 and at 10 viewers (the A06
+// breaks at 8 on tiles), drift baseline = the 8-viewer cell.
+const RECEIVE_KNOBS = [{}, { tileFps: 15 }, { tileFps: 10 }, { tileSize: 120 }, { tileSize: 90 }, { visible: 4 }, { render: "canvas" }];
+const phase = arg("--phase", "routes");
+let drift = BASE;
 let cells = sweep;
+if (phase === "receive") {
+  drift = { ...BASE, viewers: 8 };
+  cells = [8, 10].flatMap((viewers) => RECEIVE_KNOBS.map((knob) => ({ ...BASE, viewers, ...knob }))).filter((c) => name(c) !== name(drift));
+}
 if (only) cells = only.map((id) => [BASE, ...sweep].find((c) => name(c) === id)).filter(Boolean);
 // Random order, the baseline first, every 8 cells and last.
 for (let i = cells.length - 1; i > 0; i -= 1) {
@@ -96,10 +105,14 @@ for (let i = cells.length - 1; i > 0; i -= 1) {
 }
 const plan = [];
 cells.forEach((c, i) => {
-  if (i % 8 === 0) plan.push(BASE);
+  if (i % 8 === 0) plan.push(drift);
   plan.push(c);
 });
-plan.push(BASE);
+plan.push(drift);
+if (args.includes("--dry")) {
+  console.log(plan.map((c, i) => `${i + 1} ${name(c)}`).join("\n"));
+  process.exit(0);
+}
 
 /** Bot layout and the phone's queue item for one cell. */
 function layout(c) {
