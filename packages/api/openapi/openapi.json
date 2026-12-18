@@ -15785,6 +15785,87 @@
         "x-wgw-access": "user"
       }
     },
+    "/calendars/working-hours": {
+      "get": {
+        "tags": [
+          "Calendars"
+        ],
+        "summary": "Read my working hours",
+        "description": "The caller's working hours (#2933): a switch, an IANA time zone and at most one range per weekday. Someone who never saved gets off, no timeZone, Monday to Friday 09:00–17:00. No push or /changes: clients read it when the settings pane opens.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The caller's working hours",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarWorkingHours"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/JmapForbidden"
+          }
+        },
+        "x-wgw-access": "user"
+      },
+      "put": {
+        "tags": [
+          "Calendars"
+        ],
+        "summary": "Change my working hours",
+        "description": "Partial update; `days` replaces the whole list. Returns the full working hours. Teammates see the change on TeamMember/get (a new `version`) and CalDAV free/busy marks time outside the hours BUSY-UNAVAILABLE.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CalendarWorkingHoursUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The caller's working hours",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarWorkingHours"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/JmapBadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/JmapForbidden"
+          },
+          "422": {
+            "description": "An unknown timeZone, a day that does not end after it starts, a weekday listed twice, or enabled without a timeZone",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-wgw-access": "user"
+      }
+    },
     "/calendars/reply-mailbox": {
       "get": {
         "tags": [

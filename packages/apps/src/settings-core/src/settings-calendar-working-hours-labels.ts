@@ -1,0 +1,20 @@
+/** Copy of the Working hours section in Settings → Calendar (#2933). */
+export const calendarWorkingHoursLabels = {
+  title: "Working hours",
+  switch: "Use working hours",
+  hint: "When you share your availability, your Teams see time outside these hours as unavailable.",
+  timeZone: "Timezone",
+  timeZoneName: "Working hours timezone",
+  timeZoneHint: "Your hours are in this zone",
+  dayOff: "Not working",
+  dayToggle: (day: string) => `Work on ${day}`,
+  start: (day: string) => `${day} start`,
+  end: (day: string) => `${day} end`,
+  until: "to",
+  loading: "Loading working hours…",
+  offline: "Working hours need a connection. They load again when you are back online.",
+  loadError: "Could not load working hours.",
+  retry: "Try again",
+  saveError: "Could not save working hours",
+  saveOffline: "Working hours need a connection. Try again when you are online.",
+} as const;

@@ -120,14 +120,21 @@ final class TeamAvailabilityPushState
     }
 
     /**
+     * The switch stamp and the working-hours stamp (#2933) in one read. Everyone visible has an
+     * owner row (their switch is on), so a left join from it finds every working-hours row.
+     *
      * @param  list<string>  $userUris
-     * @return array<string, string> principal uri => switch stamp
+     * @return array<string, string> principal uri => switch stamp, then working-hours stamp
      */
     private function ownerStamps(array $userUris): array
     {
         $stamps = [];
-        foreach (CalendarAvailabilityOwner::query()->whereIn('principal_uri', $userUris)->get(['principal_uri', 'updated_at']) as $row) {
-            $stamps[(string) $row->getAttribute('principal_uri')] = (string) $row->getRawOriginal('updated_at');
+        $rows = CalendarAvailabilityOwner::query()
+            ->leftJoin('calendar_working_hours as hours', 'hours.principal_uri', '=', 'calendar_availability_owners.principal_uri')
+            ->whereIn('calendar_availability_owners.principal_uri', $userUris)
+            ->get(['calendar_availability_owners.principal_uri', 'calendar_availability_owners.updated_at', 'hours.updated_at as hours_updated_at']);
+        foreach ($rows as $row) {
+            $stamps[(string) $row->getAttribute('principal_uri')] = $row->getRawOriginal('updated_at').'/'.$row->getRawOriginal('hours_updated_at');
         }
 
         return $stamps;

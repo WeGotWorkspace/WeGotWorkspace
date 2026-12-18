@@ -36,6 +36,7 @@ use App\Http\Controllers\Api\V1\Calendars\CalendarReplyMailboxController;
 use App\Http\Controllers\Api\V1\Calendars\CalendarRsvpController;
 use App\Http\Controllers\Api\V1\Calendars\CalendarSchedulingNotificationsController;
 use App\Http\Controllers\Api\V1\Calendars\CalendarSubscriptionsController;
+use App\Http\Controllers\Api\V1\Calendars\CalendarWorkingHoursController;
 use App\Http\Controllers\Api\V1\Chat\ChatChannelsController;
 use App\Http\Controllers\Api\V1\Chat\ChatFileAccessController;
 use App\Http\Controllers\Api\V1\Chat\ChatImagesController;
@@ -336,6 +337,8 @@ Route::middleware(['wgw.auth', 'throttle:wgw-api', 'wgw.role:user'])->group(func
             ->where('id', '[A-Za-z0-9-]+')->middleware('wgw.not-external');
         Route::get('calendars/availability', [CalendarAvailabilityController::class, 'show'])->middleware('wgw.not-external');
         Route::put('calendars/availability', [CalendarAvailabilityController::class, 'update'])->middleware('wgw.not-external');
+        Route::get('calendars/working-hours', [CalendarWorkingHoursController::class, 'show'])->middleware('wgw.not-external');
+        Route::put('calendars/working-hours', [CalendarWorkingHoursController::class, 'update'])->middleware('wgw.not-external');
         Route::get('calendars/availability/public-link', [AvailabilityPublicLinkController::class, 'show'])->middleware('wgw.not-external');
         Route::post('calendars/availability/public-link', [AvailabilityPublicLinkController::class, 'store'])->middleware('wgw.not-external');
         Route::put('calendars/availability/public-link', [AvailabilityPublicLinkController::class, 'regenerate'])->middleware('wgw.not-external');

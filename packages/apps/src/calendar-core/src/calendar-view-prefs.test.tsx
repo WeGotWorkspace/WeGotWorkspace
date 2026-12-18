@@ -6,13 +6,14 @@ import {
   type CalendarViewPrefs,
 } from "@/calendar-core/src/calendar-view-prefs";
 
-/** Every field the pre-#1636 store wrote, in its key order. */
+/** Every field the store writes: the pre-#1636 ones in their key order, then later additions. */
 const oldPrefs: Required<CalendarViewPrefs> = {
   view: "week",
   presentation: "list",
   hiddenCalendarIds: ["work", "family"],
   knownCalendarIds: ["default", "work", "family"],
   hiddenOverlayTaskListIds: ["sprint"],
+  birthdaysHidden: true,
   shownAvailabilityIds: ["alice"],
   availabilityCollapsed: true,
   remindersCollapsed: false,

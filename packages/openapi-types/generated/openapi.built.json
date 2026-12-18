@@ -12224,7 +12224,18 @@
                     },
                     "version": {
                         "type": "string",
-                        "description": "Changes when the person renames or changes their switch, which calendars count, or how much detail they share. A client drops every cached week of this person when it changes."
+                        "description": "Changes when the person renames or changes their switch, which calendars count, how much detail they share, or their working hours. A client drops every cached week of this person when it changes."
+                    },
+                    "workingHours": {
+                        "anyOf": [
+                            {
+                                "$ref": "#/components/schemas/CalendarAvailabilityTeamMemberWorkingHours"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "description": "The person's working hours, or null while they are off (#2933); absent from servers and caches that predate it."
                     }
                 }
             },
@@ -15622,6 +15633,111 @@
                             "federated",
                             "guest"
                         ]
+                    }
+                }
+            },
+            "CalendarWorkingHoursDay": {
+                "type": "object",
+                "required": [
+                    "day",
+                    "start",
+                    "end"
+                ],
+                "additionalProperties": false,
+                "description": "One working day: an ISO weekday and a local wall-time range in the schedule's timeZone. `start` is before `end`; `end` may be `24:00`.",
+                "properties": {
+                    "day": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 7,
+                        "description": "ISO weekday, 1 = Monday, 7 = Sunday."
+                    },
+                    "start": {
+                        "type": "string",
+                        "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d$|^24:00$",
+                        "examples": [
+                            "09:00"
+                        ]
+                    },
+                    "end": {
+                        "type": "string",
+                        "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d$|^24:00$",
+                        "examples": [
+                            "17:00"
+                        ]
+                    }
+                }
+            },
+            "CalendarWorkingHours": {
+                "type": "object",
+                "required": [
+                    "enabled",
+                    "timeZone",
+                    "days"
+                ],
+                "additionalProperties": false,
+                "description": "The caller's working hours (#2933). Default for someone who never saved: off, no timeZone, Monday to Friday 09:00–17:00. Teammates see them on TeamMember/get while on; CalDAV free/busy marks time outside them BUSY-UNAVAILABLE. Kept while off and independent of the availability switch.",
+                "properties": {
+                    "enabled": {
+                        "type": "boolean"
+                    },
+                    "timeZone": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "IANA time zone id the times are read in. Required while enabled."
+                    },
+                    "days": {
+                        "type": "array",
+                        "maxItems": 7,
+                        "items": {
+                            "$ref": "#/components/schemas/CalendarWorkingHoursDay"
+                        },
+                        "description": "At most one range per weekday, sorted by day. A weekday not listed is not a working day."
+                    }
+                }
+            },
+            "CalendarWorkingHoursUpdate": {
+                "type": "object",
+                "additionalProperties": false,
+                "description": "Partial update. Omitted fields keep their value; `days` replaces the whole list. 422 for an unknown timeZone, a day that does not end after it starts, a weekday listed twice, or enabled without a timeZone; nothing is written then.",
+                "properties": {
+                    "enabled": {
+                        "type": "boolean"
+                    },
+                    "timeZone": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "days": {
+                        "type": "array",
+                        "maxItems": 7,
+                        "items": {
+                            "$ref": "#/components/schemas/CalendarWorkingHoursDay"
+                        }
+                    }
+                }
+            },
+            "CalendarAvailabilityTeamMemberWorkingHours": {
+                "type": "object",
+                "required": [
+                    "timeZone",
+                    "days"
+                ],
+                "additionalProperties": false,
+                "description": "A teammate's working hours as they set them (#2933).",
+                "properties": {
+                    "timeZone": {
+                        "type": "string"
+                    },
+                    "days": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/CalendarWorkingHoursDay"
+                        }
                     }
                 }
             },
@@ -31380,6 +31496,87 @@
                         }
                     }
                 }
+            }
+        },
+        "/calendars/working-hours": {
+            "get": {
+                "tags": [
+                    "Calendars"
+                ],
+                "summary": "Read my working hours",
+                "description": "The caller's working hours (#2933): a switch, an IANA time zone and at most one range per weekday. Someone who never saved gets off, no timeZone, Monday to Friday 09:00–17:00. No push or /changes: clients read it when the settings pane opens.",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The caller's working hours",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/CalendarWorkingHours"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/JmapForbidden"
+                    }
+                },
+                "x-wgw-access": "user"
+            },
+            "put": {
+                "tags": [
+                    "Calendars"
+                ],
+                "summary": "Change my working hours",
+                "description": "Partial update; `days` replaces the whole list. Returns the full working hours. Teammates see the change on TeamMember/get (a new `version`) and CalDAV free/busy marks time outside the hours BUSY-UNAVAILABLE.",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CalendarWorkingHoursUpdate"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The caller's working hours",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/CalendarWorkingHours"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/JmapBadRequest"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/JmapForbidden"
+                    },
+                    "422": {
+                        "description": "An unknown timeZone, a day that does not end after it starts, a weekday listed twice, or enabled without a timeZone",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "x-wgw-access": "user"
             }
         },
         "/admin/google-migration": {
