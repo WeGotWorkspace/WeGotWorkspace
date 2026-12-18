@@ -12,6 +12,7 @@ import {
 import {
   connectedFingerprints,
   installCertFingerprintProbe,
+  everyJoinFingerprint,
   trackJoinFingerprints,
 } from "./helpers/rtc-cert-fingerprint";
 import { setRtcTestOverrides } from "./helpers/rtc-test-overrides";
@@ -148,9 +149,15 @@ test("a Team call connects over presence links and a guest in it over PHP", asyn
       expect(fp, `${entry.who}: the join carries a sha-256 fp`).toMatch(
         /^sha-256 [0-9A-F]{2}(:[0-9A-F]{2}){31}$/,
       );
-      const callLinks = (await connectedFingerprints(entry.page)).filter(
-        (link) => link.local === fp,
-      );
+      const links = await connectedFingerprints(entry.page);
+      // Every connected peer connection, in any room, uses a certificate one of its joins named.
+      const announced = everyJoinFingerprint(entry.page);
+      for (const link of links) {
+        expect(announced.has(link.local ?? ""), `${entry.who}: no unannounced certificate`).toBe(
+          true,
+        );
+      }
+      const callLinks = links.filter((link) => link.local === fp);
       expect(new Set(entry.fps).size, `${entry.who}: one certificate per room`).toBe(1);
       expect(
         callLinks.length,
