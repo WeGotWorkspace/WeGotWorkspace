@@ -595,6 +595,15 @@ export class MeetRelayTree {
     return medianBps(this.uplink);
   }
 
+  /** The links' estimates are still warming up (#2961): see `budgetWarmUpMs`. */
+  private budgetWarmingUp(): boolean {
+    if (this.host.fixedBudgetBps() !== null) return false;
+    return (
+      this.budgetSince === null ||
+      this.host.clock.now() - this.budgetSince < MEET_RELAY_TUNING.budgetWarmUpMs
+    );
+  }
+
   /**
    * Whether the budget is a real limit: a fixed budget or the browser's own
    * estimate. The sent-rate fallback only shows what the tab sends now, so
@@ -813,6 +822,7 @@ export class MeetRelayTree {
       paused: this.acked,
       relayBps: plan.relayBps ?? (framesMode ? (this.frames?.sendBitrate() ?? 0) : undefined),
       previous: this.budgetTiers,
+      warmingUp: this.budgetWarmingUp(),
     });
     this.budgetTiers = fit.tiers;
     return fit.sendBps;
