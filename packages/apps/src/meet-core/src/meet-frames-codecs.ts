@@ -16,7 +16,6 @@ import {
 } from "@/lib/rtc/frames/frames-worker-links-client";
 import type { FramesCodecId } from "@/lib/rtc/frames/frames-wire";
 import type { MeetFramesCodecs } from "@/meet-core/src/meet-frames-adapters";
-import { browserWeakDevice } from "@/meet-core/src/meet-relay-stats";
 
 /** A probe of the codec worker that never answers counts as "no". */
 const PROBE_TIMEOUT_MS = 3000;
@@ -108,14 +107,7 @@ export async function createBrowserFramesCodecs(): Promise<MeetFramesCodecs | nu
             };
           }
         : null,
-    // A phone's camera on Chromium prefers VP8 (#2961); a share brings its own tuning.
-    openSender: (hooks, tuning) =>
-      createFramesCodecSender({
-        encodable,
-        ...hooks,
-        tuning,
-        weakDevice: !tuning && browserWeakDevice(),
-      }),
+    openSender: (hooks, tuning) => createFramesCodecSender({ encodable, ...hooks, tuning }),
     openVideoIn: renderPath
       ? ({ idx, rung, sendControl, onFailed, workerLink }) =>
           new FramesVideoIn({

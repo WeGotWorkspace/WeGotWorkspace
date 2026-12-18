@@ -12,11 +12,7 @@ import {
   type FramesSendChoice,
   type FramesSendStep,
 } from "@/lib/rtc/frames/frames-codec-choice";
-import {
-  FRAMES_CODEC_TUNING,
-  framesCameraTuning,
-  type FramesEngine,
-} from "@/lib/rtc/frames/frames-tuning";
+import { FRAMES_CODEC_TUNING, type FramesEngine } from "@/lib/rtc/frames/frames-tuning";
 import type { FramesCodecId } from "@/lib/rtc/frames/frames-wire";
 
 const VP8 = 0;
@@ -160,16 +156,6 @@ describe("gate helpers", () => {
     expect(framesCostLimitMs(FRAMES_CODEC_TUNING, 60)).toBeCloseTo(20, 3);
     expect(framesCostLimitMs(FRAMES_CODEC_TUNING, 0)).toBeCloseTo(20, 3);
     expect(framesCostLimitMs(FRAMES_CODEC_TUNING, Number.NaN)).toBeCloseTo(20, 3);
-  });
-
-  it("sends VP8 only from a phone on Chromium; others keep VP9 first (#2961)", () => {
-    expect(framesCameraTuning("chromium", true).order).toEqual([VP8]);
-    expect(framesStepLadder(framesCameraTuning("chromium", true))).toEqual([
-      { codec: VP8, width: 960, height: 540 },
-      { codec: VP8, width: 640, height: 360 },
-    ]);
-    expect(framesCameraTuning("webkit", true)).toBe(FRAMES_CODEC_TUNING);
-    expect(framesCameraTuning("chromium", false)).toBe(FRAMES_CODEC_TUNING);
   });
 
   it("takes the nearest-rank percentile", () => {

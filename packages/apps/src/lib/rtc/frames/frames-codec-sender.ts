@@ -8,11 +8,7 @@ import {
 } from "@/lib/rtc/frames/frames-codec-choice";
 import { framesCostMemory } from "@/lib/rtc/frames/frames-codec-probe";
 import type { FramesEncodedFrame } from "@/lib/rtc/frames/frames-encoder";
-import {
-  framesCameraTuning,
-  type FramesCodecTuning,
-  type FramesEngine,
-} from "@/lib/rtc/frames/frames-tuning";
+import type { FramesCodecTuning, FramesEngine } from "@/lib/rtc/frames/frames-tuning";
 import type { FramesCodecId } from "@/lib/rtc/frames/frames-wire";
 
 /**
@@ -260,16 +256,13 @@ export function createFramesCodecSender(
     encodable: readonly FramesCodecId[];
     /** Another stream's sizes and frame rate (a share, #2639); the camera's by default. */
     tuning?: FramesCodecTuning;
-    /** A phone (#2961): on Chromium its camera prefers VP8 (`framesCameraTuning`). */
-    weakDevice?: boolean;
   },
 ): FramesCodecSender {
-  const engine = browserFramesEngine();
   const choice = new FramesCodecChoice({
-    engine,
+    engine: browserFramesEngine(),
     encodable: options.encodable,
     memory: framesCostMemory(),
-    tuning: options.tuning ?? framesCameraTuning(engine, options.weakDevice ?? false),
+    tuning: options.tuning,
   });
   return new FramesCodecSender({ choice, switchTo: options.switchTo, reopen: options.reopen });
 }

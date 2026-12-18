@@ -66,19 +66,6 @@ export const FRAMES_CODEC_TUNING = {
 } as const;
 
 /**
- * The camera's codec tuning on this device (#2961). A phone on Chromium sends
- * VP8 only: Android phones like the Galaxy A06 have no hardware VP9 or VP8,
- * and software VP8 costs less at every size (p90 11.8 ms at 640x360, where
- * VP9 fits only at 320x180). The ladder is then VP8 at 960x540, then VP8 at
- * 640x360. VP8 is the fallback of the VP9 + VP8 choice, which every receiver
- * decodes. Other phones (the iPhone's VP9 fits the gate) and desktops keep VP9 first.
- */
-export function framesCameraTuning(engine: FramesEngine, weakDevice: boolean): FramesCodecTuning {
-  if (!weakDevice || engine !== "chromium") return FRAMES_CODEC_TUNING;
-  return { ...FRAMES_CODEC_TUNING, order: [0] };
-}
-
-/**
  * The shape of `FRAMES_CODEC_TUNING` with plain numbers, so a stream with
  * other sizes or another frame rate (a screen share, #2639) can bring its own.
  */
