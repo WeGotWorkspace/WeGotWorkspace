@@ -33,7 +33,14 @@ final class GoogleConnection
     {
         $json = trim((string) config('wgw.google_migration.service_account_key', ''));
 
-        return $json === '' ? null : GoogleServiceAccountKey::fromJson($json);
+        if ($json === '') {
+            return null;
+        }
+        try {
+            return GoogleServiceAccountKey::fromJson($json);
+        } catch (\InvalidArgumentException $e) {
+            throw new \RuntimeException('WGW_GOOGLE_MIGRATION_SERVICE_ACCOUNT_KEY is set but is not a valid service-account key: '.$e->getMessage(), 0, $e);
+        }
     }
 
     public function isHosted(): bool
@@ -76,7 +83,14 @@ final class GoogleConnection
         }
         $json = $this->box->decrypt($blob, self::LABEL);
 
-        return $json === '' ? null : GoogleServiceAccountKey::fromJson($json);
+        if ($json === '') {
+            return null;
+        }
+        try {
+            return GoogleServiceAccountKey::fromJson($json);
+        } catch (\InvalidArgumentException $e) {
+            throw new \RuntimeException('WGW_GOOGLE_MIGRATION_SERVICE_ACCOUNT_KEY is set but is not a valid service-account key: '.$e->getMessage(), 0, $e);
+        }
     }
 
     public function adminEmail(): string

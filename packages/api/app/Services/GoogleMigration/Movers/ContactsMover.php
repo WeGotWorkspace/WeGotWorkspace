@@ -32,7 +32,7 @@ final class ContactsMover implements GoogleMover
         $extras = $step->getJson('extras');
         $groups = (array) ($extras['groups'] ?? []);
         while ($step->cursor['bi'] < $step->cursor['batches']) {
-            $hrefs = array_slice($step->getJson('hrefs'), $step->cursor['bi'] * GoogleWorkspaceReader::VCARD_BATCH, GoogleWorkspaceReader::VCARD_BATCH);
+            $hrefs = array_slice(array_values(array_filter($step->getJson('hrefs'), 'is_string')), $step->cursor['bi'] * GoogleWorkspaceReader::VCARD_BATCH, GoogleWorkspaceReader::VCARD_BATCH);
             $groupMembers = $step->getJson('members');
             $cards = [];
             foreach ($this->google->vcardBatch($job->google_email, $hrefs) as $card) {
@@ -71,7 +71,7 @@ final class ContactsMover implements GoogleMover
         }
         $this->upsert($step, $cards);
         foreach (['extras', 'hrefs', 'members'] as $name) {
-            @unlink($step->scratch($name));
+            $step->forget($name);
         }
 
         return true;

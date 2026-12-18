@@ -110,10 +110,11 @@ final class GoogleMigrationService
                 try {
                     $driveBytes = $reader->driveUsage($u['email'])['usage'];
                 } catch (\Throwable) {
-                    $driveBytes = 0;
+                    // Unknown: never let it slip under the tab cap.
+                    $driveBytes = -1;
                 }
             }
-            $totalDrive += $driveBytes;
+            $totalDrive += max(0, $driveBytes);
             $people[] = $u + $match + ['driveBytes' => $driveBytes, 'selected' => ! $u['suspended'], 'makeAdmin' => $u['isAdmin']];
         }
         $drives = [];
@@ -166,8 +167,8 @@ final class GoogleMigrationService
             throw new \InvalidArgumentException('Choose at least one person.');
         }
         if ($driver === 'tab' && in_array('drive', $types, true)) {
-            $bytes = array_sum(array_map(static fn (array $p): int => (int) ($p['driveBytes'] ?? 0), $people));
-            if ($bytes > self::tabDriveLimit()) {
+            $sizes = array_map(static fn (array $p): int => (int) ($p['driveBytes'] ?? -1), $people);
+            if (min($sizes) < 0 || array_sum($sizes) > self::tabDriveLimit()) {
                 throw new \InvalidArgumentException('Drive is too large to move from an open tab here. Leave Drive out, or move on an install with a worker.');
             }
         }
@@ -459,7 +460,10 @@ final class GoogleMigrationService
         foreach ($organizers as $username) {
             $this->teamRoles->appoint($slug, $username);
         }
-        $widened = array_values(array_filter((array) ($drive['members'] ?? []), static fn (mixed $m): bool => is_array($m) && in_array($m['role'] ?? '', ['reader', 'commenter'], true)));
+        // Only people who were actually added: a reader who was not moved gained nothing.
+        $widened = array_values(array_filter((array) ($drive['members'] ?? []), static fn (mixed $m): bool => is_array($m)
+            && in_array($m['role'] ?? '', ['reader', 'commenter'], true)
+            && isset($accounts[strtolower((string) ($m['email'] ?? ''))])));
         $job = $this->job($run, $reader !== '' ? $reader : $this->connection->adminEmail(), $slug, 'shared_drive', (string) $drive['id'], [
             'name' => $name,
             'projects' => (bool) ($drive['projects'] ?? false),

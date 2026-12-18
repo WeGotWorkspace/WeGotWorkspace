@@ -114,6 +114,8 @@ export function AdminGoogleMigrationPane({
           if (stopped) return;
           setRun(next);
           if (next.status !== "running") return;
+          // Another tab or the worker holds the step: wait instead of spinning.
+          if (next.busy) await new Promise((resolve) => setTimeout(resolve, 3000));
         } catch (error) {
           if (!stopped) showError(error instanceof Error ? error.message : "The move paused.");
           await new Promise((resolve) => setTimeout(resolve, 5000));
@@ -132,20 +134,30 @@ export function AdminGoogleMigrationPane({
     void api.report(runId).then(setReport, () => undefined);
   }, [api, runId, runStatus]);
 
-  const selectedPeople = people.filter((p) => p.selected);
-  const selectedDriveBytes = selectedPeople.reduce((sum, p) => sum + p.driveBytes, 0);
+  // The server's collision holds while the username is the one it checked; a username two
+  // chosen people share is one too.
+  const checked = new Map(inventory?.people.map((p) => [p.email, p]) ?? []);
+  const taken = new Map<string, number>();
+  for (const p of people) if (p.selected) taken.set(p.username, (taken.get(p.username) ?? 0) + 1);
+  const withCollision = people.map((p) => {
+    const original = checked.get(p.email);
+    const collision =
+      original && original.username === p.username && original.collision !== ""
+        ? original.collision
+        : p.selected && (taken.get(p.username) ?? 0) > 1
+          ? "Another person here has this username."
+          : "";
+    return collision === p.collision ? p : { ...p, collision };
+  });
+  const selectedPeople = withCollision.filter((p) => p.selected);
+  const driveUnknown = selectedPeople.some((p) => p.driveBytes < 0);
+  const selectedDriveBytes = selectedPeople.reduce((sum, p) => sum + Math.max(0, p.driveBytes), 0);
   const driveTooBigForTab =
-    driver === "tab" && types.has("drive") && selectedDriveBytes > tabDriveLimit;
+    driver === "tab" && types.has("drive") && (driveUnknown || selectedDriveBytes > tabDriveLimit);
   const collisions = selectedPeople.filter((p) => p.collision !== "");
 
   const updatePerson = (email: string, patch: Partial<GoogleMigrationPerson>) =>
-    setPeople((list) =>
-      list.map((p) =>
-        p.email === email
-          ? { ...p, ...patch, collision: patch.username !== undefined ? "" : p.collision }
-          : p,
-      ),
-    );
+    setPeople((list) => list.map((p) => (p.email === email ? { ...p, ...patch } : p)));
   const updateDrive = (id: string, patch: Partial<GoogleMigrationSharedDrive>) =>
     setDrives((list) => list.map((d) => (d.id === id ? { ...d, ...patch } : d)));
 
@@ -341,7 +353,7 @@ export function AdminGoogleMigrationPane({
           }
         >
           {inventory ? (
-            <DataTable data={people} columns={peopleTable} rowKey={(p) => p.email} />
+            <DataTable data={withCollision} columns={peopleTable} rowKey={(p) => p.email} />
           ) : (
             <FieldLabelRow
               layout="inline"
@@ -405,8 +417,9 @@ export function AdminGoogleMigrationPane({
             below={
               driveTooBigForTab ? (
                 <span className="text-sm text-destructive">
-                  Drive is too large to move from a tab here. Leave Drive out, or move on an install
-                  with a worker.
+                  {driveUnknown
+                    ? "Google did not say how large some Drives are, so they cannot move from a tab. Leave Drive out, or move on an install with a worker."
+                    : "Drive is too large to move from a tab here. Leave Drive out, or move on an install with a worker."}
                 </span>
               ) : undefined
             }

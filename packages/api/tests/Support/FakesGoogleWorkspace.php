@@ -108,7 +108,9 @@ trait FakesGoogleWorkspace
                         'body' => ['list' => ['listItems' => [['text' => ['text' => 'Melk'], 'checked' => true], ['text' => ['text' => 'Brood']]]]]],
                     ['name' => 'notes/k2', 'title' => 'Weg', 'trashed' => true, 'createTime' => '2026-12-17T10:00:00Z'],
                 ]]),
-                str_ends_with($path, '/drive/v3/about') => $json(['storageQuota' => ['usageInDrive' => '10000', 'limit' => '0']]),
+                str_ends_with($path, '/drive/v3/about') => ($this->google['drive_about_fails'] ?? false)
+                    ? Http::response(['error' => ['code' => 400, 'message' => 'Bad Request']], 400)
+                    : $json(['storageQuota' => ['usageInDrive' => '10000', 'limit' => '0']]),
                 str_ends_with($path, '/drive/v3/files/root') => $json(['id' => 'ROOT']),
                 str_ends_with($path, '/drive/v3/drives') => $json(['drives' => $this->google['drives']]),
                 preg_match('#/drive/v3/files/([^/]+)/permissions$#', $path, $m) === 1 => $json(['permissions' => $this->google['permissions'][urldecode($m[1])] ?? []]),

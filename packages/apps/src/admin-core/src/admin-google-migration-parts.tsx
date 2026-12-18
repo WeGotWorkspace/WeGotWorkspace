@@ -142,7 +142,7 @@ export function peopleColumns(
       align: "end",
       muted: true,
       shrink: true,
-      render: (p) => formatBytesCompact(p.driveBytes),
+      render: (p) => (p.driveBytes < 0 ? "Unknown" : formatBytesCompact(p.driveBytes)),
     },
   ];
 }

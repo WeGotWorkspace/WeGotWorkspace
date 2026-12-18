@@ -161,7 +161,11 @@ final class WgwCollectionWriter
 
                     continue;
                 }
-                $tally[$card['outcome']]++;
+                if ($card['outcome'] === 'replaced') {
+                    $tally['replaced']++;
+                } else {
+                    $tally['created']++;
+                }
                 $this->remember($username, 'card', $card['uid'], $card['fp'], $bookApiId);
             }
         }

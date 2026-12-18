@@ -19463,6 +19463,7 @@ export interface components {
             suspended: boolean;
             /** @description Admin in Google. Pre-ticks makeAdmin; the admin confirms (decision C). */
             isAdmin: boolean;
+            /** @description Bytes in the person's own Drive; -1 when Google did not say (counted as over the tab cap). */
             driveBytes: number;
             selected: boolean;
             makeAdmin: boolean;
@@ -19517,6 +19518,8 @@ export interface components {
             pass: number;
             /** @enum {string} */
             driver: "tab" | "worker";
+            /** @description Another step holds this run's lock and nothing ran; wait a few seconds before the next step. */
+            busy?: boolean;
             jobsDone: number;
             jobsTotal: number;
             losses: number;

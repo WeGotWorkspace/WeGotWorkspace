@@ -57,7 +57,7 @@ final class TasksMover implements GoogleMover
                 return false;
             }
         }
-        @unlink($step->scratch('tasks'));
+        $step->forget('tasks');
 
         return true;
     }

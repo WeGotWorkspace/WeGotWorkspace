@@ -180,6 +180,22 @@ final class GoogleMigrationTest extends WgwDatabaseTestCase
             ->assertCreated();
     }
 
+    public function test_an_unknown_drive_size_counts_as_over_the_tab_limit(): void
+    {
+        $this->google['drive_about_fails'] = true;
+        $this->connect();
+        $admin = $this->adminBearerToken();
+        $person = $this->withBearer($admin)->getJson('/api/v1/admin/google-migration/inventory')
+            ->assertOk()
+            ->assertJsonPath('people.0.driveBytes', -1)
+            ->json('people.0');
+
+        $this->withBearer($admin)->postJson('/api/v1/admin/google-migration/runs', ['options' => ['driver' => 'tab', 'people' => [$person]]])
+            ->assertStatus(400);
+        $this->withBearer($admin)->postJson('/api/v1/admin/google-migration/runs', ['options' => ['driver' => 'worker', 'people' => [$person]]])
+            ->assertCreated();
+    }
+
     public function test_a_username_that_belongs_to_another_account_is_refused(): void
     {
         $this->connect();
