@@ -22,7 +22,6 @@ import {
   availabilityWeeksFromResponse,
   dropAvailabilityFor,
   evictAvailabilityWeeks,
-  readAvailabilityWeeks,
   readCachedTeamMembers,
   writeAvailabilityWeeks,
   writeCachedTeamMembers,
@@ -48,6 +47,7 @@ import {
   TEAM_AVAILABILITY_TICK_MS,
   useTeamAvailabilityRefresh,
 } from "@/calendar-core/src/use-team-availability-refresh";
+import { useAvailabilityRows } from "@/calendar-core/src/use-fetched-availability-weeks";
 
 /** Re-exported: the refresh rules live in `use-team-availability-refresh.ts`. */
 export { TEAM_AVAILABILITY_IDLE_GAP_MS, TEAM_AVAILABILITY_TICK_MS };
@@ -252,7 +252,8 @@ function useCachedTeamMembers(
  * the `TeamMember/get` state, the weeks in view and the prefetch window (current week + 4).
  * The 60-second timer is only the backup poll while push is unhealthy, or while the server
  * does not ring the type. Everything fetched goes through the per-week Dexie cache, which is
- * also what paints, online and offline.
+ * also what paints, online and offline; this session's fetches paint over it, so a cache that
+ * is wiped or holds nothing (a shared device, #2642) still shows them.
  */
 export function useTeamAvailability({
   source,
@@ -275,7 +276,6 @@ export function useTeamAvailability({
   const live = !presetMode && Boolean(source) && Boolean(viewer);
   const [members, setMembers] = useState<CachedTeamMembers | null>(null);
   const membersRef = useRef<CachedTeamMembers | null>(null);
-  const [rows, setRows] = useState<AvailabilityWeek[]>([]);
   const [revision, bumpRevision] = useReducer((value: number) => value + 1, 0);
   const { shownIds, toggleShown, setShown, collapsed, toggleCollapsed } = useTeamAvailabilityPrefs(
     preset?.shownIds,
@@ -298,6 +298,12 @@ export function useTeamAvailability({
     [memberList, shownIds],
   );
   const shownKey = shownList.join(",");
+  const { rows, fetched } = useAvailabilityRows(
+    presetMode ? null : viewer,
+    shownList,
+    visibleWeeks,
+    revision,
+  );
 
   const latest = useRef({ shownList, visibleWeeks, shownIds });
   latest.current = { shownList, visibleWeeks, shownIds };
@@ -318,12 +324,13 @@ export function useTeamAvailability({
     const next = { state: response.state, list: response.list };
     if (membersRef.current?.state !== next.state) {
       // Drops the weeks of anyone whose version changed or who left.
+      fetched.keepCurrent(next.list);
       await writeCachedTeamMembers(viewer, next);
       applyMembers(next);
       bumpRevision();
     }
     return next;
-  }, [applyMembers, source, viewer]);
+  }, [applyMembers, fetched, source, viewer]);
 
   const fetchWeeks = useCallback(
     async (ids: readonly string[], weeks: readonly UtcWeekStart[], list: JmapTeamMember[]) => {
@@ -340,16 +347,22 @@ export function useTeamAvailability({
             utcStart: plan.utcStart,
             utcEnd: plan.utcEnd,
           });
-          await writeAvailabilityWeeks(
-            viewer,
-            availabilityWeeksFromResponse(plan, response, versions, nowRef.current()),
+          const answered = availabilityWeeksFromResponse(
+            plan,
+            response,
+            versions,
+            nowRef.current(),
           );
-          await dropAvailabilityFor(viewer, response.notFound);
+          fetched.remember(answered, membersRef.current?.list ?? []);
+          fetched.forget(response.notFound);
+          // The cache is best effort: the weeks above paint even when it keeps nothing.
+          await writeAvailabilityWeeks(viewer, answered).catch(() => 0);
+          await dropAvailabilityFor(viewer, response.notFound).catch(() => undefined);
         }),
       );
       if (plans.length > 0) bumpRevision();
     },
-    [source, viewer],
+    [fetched, source, viewer],
   );
 
   /** True when the pull worked (or had nothing to do); false keeps a doorbell ring pending. */
@@ -392,20 +405,6 @@ export function useTeamAvailability({
       fetchedKeyRef.current = "";
     });
   }, [fetchWeeks, live, membersKnown, online, shownKey, visibleKey]);
-
-  useEffect(() => {
-    if (presetMode || !viewer) return;
-    const { shownList: ids, visibleWeeks: weeks } = latest.current;
-    let cancelled = false;
-    void readAvailabilityWeeks(viewer, ids, weeks)
-      .then((next) => {
-        if (!cancelled) setRows(next);
-      })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-  }, [presetMode, revision, shownKey, viewer, visibleKey]);
 
   const summary = useMemo(() => {
     const weekSet = new Set(visibleWeeks);
