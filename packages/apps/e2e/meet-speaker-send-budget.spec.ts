@@ -52,6 +52,10 @@ import { framesState, freezeReport, pageNow, startFreezeWatch } from "./helpers/
  * `WGW_MEET_SEND_BUDGET_COST_MS_PER_MPX` adds that many ms per megapixel to
  * each frame the phone's camera encoder measures (`wgw.dev.meetFramesCostMsPerMpx`),
  * so the Mac's fast encoder costs what a weak phone's does.
+ *
+ * `WGW_MEET_SEND_BUDGET_BPS=0` fixes no budget (#2961): the phone plans on
+ * its links' own estimates, as on a real phone. Then no viewer may be off, and
+ * the plan plus audio must fit the budget the phone itself measured.
  */
 
 const RUN = process.env.WGW_MEET_SEND_BUDGET === "1";
@@ -104,7 +108,7 @@ async function phoneInit(
 ): Promise<void> {
   await context.addInitScript(
     ([budget, cost]) => {
-      localStorage.setItem("wgw.dev.meetRelayBudgetBps", String(budget));
+      if (budget > 0) localStorage.setItem("wgw.dev.meetRelayBudgetBps", String(budget));
       if (cost > 0) localStorage.setItem("wgw.dev.meetFramesCostMsPerMpx", String(cost));
       const agent =
         "Mozilla/5.0 (Linux; Android 14; SM-A236B) AppleWebKit/537.36 (KHTML, like Gecko) " +
@@ -351,6 +355,7 @@ test("a pinned phone on a weak uplink gets a relay and stays within its budget (
     const phoneState = await treeState(phone.page);
     const result = {
       budgetBps: BUDGET_BPS,
+      planBudgetBps: plans.map((plan) => plan?.budgetBps ?? null),
       rejoined,
       treeEnds,
       framesChoice: await framesChoice(phone.page),
@@ -385,21 +390,26 @@ test("a pinned phone on a weak uplink gets a relay and stays within its budget (
     // Off is the budget's last resort: most viewers still see the phone, and on
     // A23's 1.7 Mbps everyone does.
     expect(pinned.length, "most viewers see the phone").toBeGreaterThan(viewers.length / 2);
-    if (BUDGET_BPS >= 1_500_000) {
-      expect(result.offInWindow, "no viewer off at 1.7 Mbps").toEqual([]);
+    if (BUDGET_BPS >= 1_500_000 || BUDGET_BPS === 0) {
+      expect(result.offInWindow, "no viewer off").toEqual([]);
+      expect(result.offViewers, "every viewer sees the phone").toEqual([]);
     }
     for (const [index, planned] of result.plannedSendBps.entries()) {
       const audio = result.audioReserveBps[index] ?? 0;
+      // Without a fixed budget, the one the phone measured (video budget plus its audio).
+      const budget = BUDGET_BPS || (result.planBudgetBps[index] ?? 0) + audio;
       expect(audio, "the phone reserves its audio").toBeGreaterThan(0);
       expect((planned ?? Infinity) + audio, "plan plus audio fit the budget").toBeLessThanOrEqual(
-        BUDGET_BPS,
+        budget,
       );
     }
     // Media as RTP and data channels count it (packet headers come on top, as on any link).
-    expect(
-      meanVideoBps + mean.audioRtpBps,
-      "the phone's video, direct and frames, plus its audio fit the budget",
-    ).toBeLessThanOrEqual(BUDGET_BPS);
+    if (BUDGET_BPS > 0) {
+      expect(
+        meanVideoBps + mean.audioRtpBps,
+        "the phone's video, direct and frames, plus its audio fit the budget",
+      ).toBeLessThanOrEqual(BUDGET_BPS);
+    }
   } finally {
     for (const tab of tabs) await clickCallButton(tab, "Leave").catch(() => {});
     for (const tab of tabs) await tab.context.close().catch(() => {});
