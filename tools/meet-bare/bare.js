@@ -605,12 +605,14 @@ function bots() {
       recentCandidates.set(message.to, list);
     }
     if (data.back && peer?.back) {
-      const { on, height = 360, maxBitrate = 500_000 } = data.back;
+      const { on, height = 360, maxBitrate = 500_000, fps = null } = data.back;
       try {
         await peer.back.sender.replaceTrack(on ? await backCamera() : null);
         const params = peer.back.sender.getParameters();
         if (!params.encodings?.length) params.encodings = [{}];
         Object.assign(params.encodings[0], { active: on, scaleResolutionDownBy: Math.max(1, 360 / height), maxBitrate });
+        if (fps) params.encodings[0].maxFramerate = fps;
+        else delete params.encodings[0].maxFramerate;
         await peer.back.sender.setParameters(params);
       } catch (error) {
         rec({ k: "event", what: "back-error", peer: message.to, message: String(error) });
@@ -783,6 +785,7 @@ function bots() {
       let decoded = null;
       let size = null;
       let jbMs = null;
+      let backFps = null;
       try {
         for (const s of (await peer.pc.getStats()).values()) {
           if (s.type === "inbound-rtp" && s.kind === "video") {
@@ -794,6 +797,7 @@ function bots() {
             peer.lastJbDelay = s.jitterBufferDelay ?? 0;
             peer.lastJbCount = s.jitterBufferEmittedCount ?? 0;
           }
+          if (s.type === "outbound-rtp" && s.kind === "video" && peer.back && s.framesPerSecond != null) backFps = s.framesPerSecond;
         }
       } catch {
         // Closed.
@@ -806,6 +810,7 @@ function bots() {
         peer.id, peer.pc.connectionState, decoded, size, peer.frames, peer.keys, peer.bytes,
         hdr === 16 ? peer.decodedFrames : null, p(peer.latency, 0.5), p(peer.latency, 0.9),
         p(rtpLat, 0.5), p(rtpLat, 0.9), jbMs, relayTo.length ? Math.round((forwardedBytes * 8) / 1000) : null,
+        backFps, // 14: fps this bot sends back to the phone (its tile)
       ]);
       peer.decodedFrames = 0;
       peer.latency = [];

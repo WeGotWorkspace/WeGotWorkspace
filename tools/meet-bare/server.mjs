@@ -121,6 +121,7 @@ const FILES = {
   "/queue.js": ["queue.js", "text/javascript; charset=utf-8"],
   "/screen.js": ["screen.js", "text/javascript; charset=utf-8"],
   "/stamp-worker.js": ["stamp-worker.js", "text/javascript; charset=utf-8"],
+  "/tile-worker.js": ["tile-worker.js", "text/javascript; charset=utf-8"],
 };
 
 /** room -> id -> SSE response */

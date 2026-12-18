@@ -192,7 +192,7 @@ function dial(id, rejoin = false) {
     tile.srcObject = new MediaStream([event.track]);
     document.getElementById("remote").append(tile);
     void tile.play().catch(() => {});
-    peer.tile = { el: tile, presented: 0 };
+    peer.tile = { el: tile, presented: 0, track: event.track, mode: "video", shown: true, clone: null };
     if ("requestVideoFrameCallback" in HTMLVideoElement.prototype) {
       const tick = () => {
         peer.tile.presented += 1;
@@ -228,6 +228,59 @@ function reparent(lost) {
   tree[to] = [...tree[to], ...orphans];
   send("sender", `${to}x`, { adopt: orphans });
   rec({ k: "event", what: "reparent", lost, to, orphans });
+}
+// Tiles: shown as <video> (default) or drawn from VideoFrames on a canvas by a
+// worker; tiles past `visible` are detached and paused (track kept, as when
+// paging a grid). Counts what is actually presented or drawn.
+let tileWorker = null;
+function tileWorkerFor() {
+  if (tileWorker) return tileWorker;
+  tileWorker = new Worker("./tile-worker.js");
+  tileWorker.onmessage = (event) => {
+    for (const [id, n] of Object.entries(event.data.counts ?? {})) {
+      const peer = peers.get(id);
+      if (peer?.tile) peer.tile.presented += n;
+    }
+  };
+  return tileWorker;
+}
+function setTile(peer, mode, shown) {
+  const tile = peer.tile;
+  if (!tile) return;
+  if (tile.mode === mode && tile.shown === shown) return;
+  if (tile.mode === "canvas") {
+    tileWorkerFor().postMessage({ type: "remove", id: peer.id });
+    tile.clone?.stop();
+    tile.clone = null;
+    tile.canvas?.remove();
+    tile.canvas = null;
+  }
+  tile.el.pause();
+  tile.el.remove();
+  tile.mode = mode;
+  tile.shown = shown;
+  if (!shown) return;
+  const remote = document.getElementById("remote");
+  if (mode === "video") {
+    remote.append(tile.el);
+    void tile.el.play().catch(() => {});
+    return;
+  }
+  if (typeof MediaStreamTrackProcessor !== "function") {
+    rec({ k: "event", what: "canvas-tiles-unsupported" });
+    remote.append(tile.el);
+    void tile.el.play().catch(() => {});
+    tile.mode = "video";
+    return;
+  }
+  tile.clone = tile.track.clone();
+  const canvas = document.createElement("canvas");
+  canvas.style.width = "96px";
+  remote.append(canvas);
+  tile.canvas = canvas;
+  const offscreen = canvas.transferControlToOffscreen();
+  const readable = new MediaStreamTrackProcessor({ track: tile.clone }).readable;
+  tileWorkerFor().postMessage({ type: "add", id: peer.id, readable, canvas: offscreen }, [readable, offscreen]);
 }
 const connected = () => [...peers.values()].filter((p) => p.pc.connectionState === "connected");
 async function setRtp(peer, change) {
@@ -348,7 +401,8 @@ async function runExperiment(exp, position, total) {
   const byIndex = [...peers.values()].sort((a, b) => a.index - b.index);
   byIndex.forEach((peer, i) => {
     peer.recv = i < recvCount;
-    send("sender", peer.id, { back: { on: peer.recv, height: exp.recv?.height ?? 360, maxBitrate: exp.recv?.maxBitrate ?? 500_000 } });
+    send("sender", peer.id, { back: { on: peer.recv, height: exp.recv?.height ?? 360, maxBitrate: exp.recv?.maxBitrate ?? 500_000, fps: exp.recv?.fps ?? null } });
+    setTile(peer, exp.recv?.render ?? "video", peer.recv && i < (exp.recv?.visible ?? recvCount));
     if (peer.tile) peer.tile.presented = 0;
   });
   const roleString = [...roles].sort(([a], [b]) => a.index - b.index).map(([, r]) => (r === "frames" ? "f" : r === "rtp" ? "r" : "-")).join("");
@@ -442,7 +496,7 @@ async function runExperiment(exp, position, total) {
     rafCount = 0;
     const fps = [];
     for (const peer of peers.values()) {
-      if (!peer.recv || !peer.tile) continue;
+      if (!peer.recv || !peer.tile || !peer.tile.shown) continue;
       fps.push(peer.tile.presented);
       peer.tile.presented = 0;
     }

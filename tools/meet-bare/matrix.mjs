@@ -56,11 +56,14 @@ const RUNG = {
   540: { rtp: { height: 540, maxBitrate: 1_200_000 }, frames: "r960" },
 };
 const FRAMES_CFG = { vp8: "vp8-rt", vp9: "ours", h264: "h264-any" };
-const BASE = { route: "mesh", codec: "vp8", rung: 180, viewers: 9, relays: 0, fanout: 0, tiles: true, leave: false };
+// Receive side (the A06's first limit): incoming tile fps and size, how many
+// tiles are drawn (the rest detached, track kept), and <video> vs a worker
+// drawing VideoFrames to canvases. Tiles pass at >= 75% of the fps sent.
+const BASE = { route: "mesh", codec: "vp8", rung: 180, viewers: 9, relays: 0, fanout: 0, tiles: true, leave: false, tileFps: 20, tileSize: 180, visible: null, render: "video" };
 const name = (c) =>
   `${c.route}-${c.codec}-${c.rung}p-${c.viewers}v` +
   (c.relays ? `-${c.relays}r${c.route === "hybrid" ? `x${c.fanout}` : ""}` : "") +
-  (c.tiles ? "" : "-notiles") +
+  (c.tiles ? `-t${c.tileSize}p${c.tileFps}${c.visible ? `v${c.visible}` : ""}${c.render === "canvas" ? "c" : ""}` : "-notiles") +
   (c.leave ? "-leave" : "");
 const sweep = [
   { route: "tree", relays: 2 },
@@ -76,6 +79,12 @@ const sweep = [
   { route: "tree", relays: 1 },
   { route: "tree", relays: 3 },
   { tiles: false },
+  { tileFps: 15 },
+  { tileFps: 10 },
+  { tileSize: 120 },
+  { tileSize: 90 },
+  { visible: 4 },
+  { render: "canvas" },
   { route: "tree", relays: 2, leave: true },
 ].map((change) => ({ ...BASE, ...change }));
 let cells = sweep;
@@ -116,7 +125,9 @@ function layout(c) {
     rtpCodec: c.codec,
     ...(direct.length ? { rtp: RUNG[c.rung].rtp } : {}),
     ...(c.relays ? { frames: { to: c.relays, cfg: FRAMES_CFG[c.codec], rungs: [RUNG[c.rung].frames] }, tree } : {}),
-    ...(c.tiles ? { recv: { count: c.viewers, height: 180, maxBitrate: 150_000 } } : {}),
+    ...(c.tiles
+      ? { recv: { count: c.viewers, height: c.tileSize, maxBitrate: Math.round((150_000 * c.tileSize * c.tileSize) / (180 * 180)), fps: c.tileFps, visible: c.visible ?? c.viewers, render: c.render } }
+      : {}),
   };
   return { relays, leaves: rest.filter((id) => !relays.includes(id)).concat(c.route === "mesh" ? relays : []), tree, item };
 }
@@ -204,6 +215,7 @@ function viewers(prefix, from, to, killAt, orphans) {
   const latRelay = [];
   const latLeaf = [];
   const fwdKbps = [];
+  const backFps = [];
   let freezes = 0;
   const orphanSeconds = new Map();
   for (const file of files) {
@@ -214,6 +226,7 @@ function viewers(prefix, from, to, killAt, orphans) {
     for (const row of rows) {
       for (const p of row.rows) {
         if (isRelay && p[13] != null) fwdKbps.push(p[13]);
+        if (!p[0].endsWith("r") && typeof p[14] === "number" && p[14] > 0) backFps.push(p[14]);
         const viaRelay = p[0].endsWith("r");
         if (orphans && viaRelay && orphans.includes(p[0].slice(0, -1)) && row.wall >= killAt) {
           orphanSeconds.set(p[0], [...(orphanSeconds.get(p[0]) ?? []), { wall: row.wall, fps: p[7] ?? 0 }]);
@@ -257,6 +270,7 @@ function viewers(prefix, from, to, killAt, orphans) {
     latRelay: latRelay.length ? `${pct(latRelay, 0.5)}/${pct(latRelay, 0.9)}` : null,
     latViaRelay: latLeaf.length ? `${pct(latLeaf, 0.5)}/${pct(latLeaf, 0.9)}` : null,
     relayUpKbps: pct(fwdKbps, 0.5),
+    sentTileFps: pct(backFps, 0.5),
     orphanRecoveryS: recovery,
     orphanFreezeS,
   };
@@ -272,7 +286,7 @@ function thermalOf(from, to) {
 
 const COLUMNS = [
   "time", "seq", "cell", "route", "codec", "rung", "viewers", "relays", "fanout", "tiles", "leave",
-  "encMsPerS", "encFramesMsPerS", "rAF", "uploadKbps", "sendFpsP10", "cpuLimitedPct", "rtpCodecUsed", "phoneTileFps", "phoneTileFreezeMaxS",
+  "encMsPerS", "encFramesMsPerS", "rAF", "uploadKbps", "sendFpsP10", "cpuLimitedPct", "rtpCodecUsed", "phoneTileFps", "sentTileFps", "tileRatio", "tilesPass", "phoneTileFreezeMaxS",
   "rtpFps", "relayFps", "viaRelayFps", "viewerFreezeS", "latRtp", "latRelay", "latViaRelay",
   "relayCpu", "relayUpKbps", "orphanRecoveryS", "orphanFreezeS", "thermalMax", "batteryC", "load1", "peersConnected", "error",
 ];
@@ -343,6 +357,8 @@ for (const [seq, c] of plan.entries()) {
     phoneTileFps: row.recvFps,
     phoneTileFreezeMaxS: row.recvMaxFreezeS,
     ...v,
+    tileRatio: v.sentTileFps && row.recvFps != null ? Math.round((Number(row.recvFps) / v.sentTileFps) * 100) / 100 : null,
+    tilesPass: v.sentTileFps && row.recvFps != null ? Number(row.recvFps) >= 0.75 * v.sentTileFps && Number(row.recvMaxFreezeS ?? 0) <= 2 : null,
     relayCpu,
     ...thermalOf(Number(row.startedAt), to),
     peersConnected: row.peersConnected,
@@ -352,7 +368,7 @@ for (const [seq, c] of plan.entries()) {
   appendFileSync(md, `| ${COLUMNS.map((k) => String(out[k] ?? "").replace(/\|/g, "/")).join(" | ")} |\n`);
   console.log(
     `${seq + 1}/${plan.length} ${cell}: enc ${out.encMsPerS} ms/s, rAF ${out.rAF}, up ${out.uploadKbps} kbps, send p10 ${out.sendFpsP10}, ` +
-      `phone tiles ${out.phoneTileFps} | viewers rtp ${out.rtpFps} relay ${out.relayFps} via-relay ${out.viaRelayFps} fps, freeze ${out.viewerFreezeS}s | ` +
+      `phone tiles ${out.phoneTileFps}/${out.sentTileFps} sent (${out.tilesPass ? "pass" : "FAIL"}) | viewers rtp ${out.rtpFps} relay ${out.relayFps} via-relay ${out.viaRelayFps} fps, freeze ${out.viewerFreezeS}s | ` +
       `lat rtp ${out.latRtp} relay ${out.latRelay} via ${out.latViaRelay} | relay ${relayCpu} up ${out.relayUpKbps} kbps` +
       (c.leave ? ` | orphans back after ${out.orphanRecoveryS}s, frozen ${out.orphanFreezeS}s` : "") +
       ` | thermal ${out.thermalMax ?? "?"}`,
