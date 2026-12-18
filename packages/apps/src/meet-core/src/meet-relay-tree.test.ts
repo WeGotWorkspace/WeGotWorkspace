@@ -404,6 +404,24 @@ describe("MeetRelayTree sender", () => {
     expect(Object.keys(fake.tree.state().relays)).toEqual(["v1", "v2"]);
   });
 
+  it("does not hold a weak device to the rate it sends when the browser has no estimate", async () => {
+    const ids = ["v1", "v2", "v3"];
+    const fake = setup(ids, { fixedBudgetBps: () => null, weakDevice: () => true });
+    let bytes = 0;
+    // Like Firefox on Android: no estimate; what goes out sits below what the encoders may send.
+    fake.host.stats.bytesSent = async () => bytes;
+    for (const id of ids) {
+      fake.hints.set(id, { pc: fake.links.get(id)?.pc as RTCPeerConnection, view: SHOWN });
+      await fake.frame(id, { t: "relay-cap", ok: true });
+    }
+    for (let at = 0; at <= MEET_RELAY_TUNING.budgetWindowMs * 4; at += 1_000) {
+      await fake.tick();
+      expect(fake.tree.sendTree().capped?.size ?? 0).toBe(0);
+      fake.advance(1_000);
+      bytes += 5_000;
+    }
+  });
+
   it("keeps the tree when the send rate falls because the tree paused direct video", async () => {
     const ids = ["v1", "v2", "v3", "v4", "v5"];
     const fake = setup(ids, { fixedBudgetBps: () => null });

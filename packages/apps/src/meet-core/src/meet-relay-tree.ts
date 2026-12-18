@@ -110,7 +110,7 @@ export class MeetRelayTree {
   private readonly accepted = new Set<string>();
   /** Children that confirmed relayed frames: their direct link is paused. */
   private readonly acked = new Map<string, string>();
-  private budget: { at: number; bps: number }[] = [];
+  private budget: { at: number; bps: number; est: boolean }[] = [];
   private budgetSince: number | null = null;
   /** Last `bytesSent` per connection, for the send-rate fallback. */
   private sentBytes = new WeakMap<RTCPeerConnection, { at: number; bytes: number }>();
@@ -509,7 +509,7 @@ export class MeetRelayTree {
         sentBps += await this.sentRate(link, now);
         continue;
       }
-      this.budget.push({ at: now, bps });
+      this.budget.push({ at: now, bps, est: true });
       sampled = true;
     }
     // No estimate from the browser (Firefox): what this tab sends now is a
@@ -520,7 +520,7 @@ export class MeetRelayTree {
     // limits are the signals then.
     if (!sampled && this.plan.relays.size > 0) return;
     if (!sampled && sentBps > 0) {
-      this.budget.push({ at: now, bps: sentBps });
+      this.budget.push({ at: now, bps: sentBps, est: false });
       sampled = true;
     }
     if (sampled && this.budgetSince === null) this.budgetSince = now;
@@ -563,6 +563,17 @@ export class MeetRelayTree {
     return values.length % 2
       ? (values[mid] as number)
       : ((values[mid - 1] as number) + (values[mid] as number)) / 2;
+  }
+
+  /**
+   * Whether the budget is a real limit: a fixed budget or the browser's own
+   * estimate. The sent-rate fallback only shows what the tab sends now, so
+   * holding to it would ratchet the send down and never back up.
+   */
+  private budgetIsLimit(): boolean {
+    if (this.host.fixedBudgetBps() !== null) return true;
+    const last = this.budget[this.budget.length - 1];
+    return last?.est === true;
   }
 
   private async viewers(framesMode: boolean): Promise<RelayViewer[]> {
@@ -610,7 +621,7 @@ export class MeetRelayTree {
         // A live share is planned as its own stream, on the frames path only (#2639).
         const share = framesMode && this.frames?.sendingKind() === "share";
         const viewers = await this.viewers(framesMode);
-        const capped = this.host.weakDevice?.() ?? false;
+        const capped = (this.host.weakDevice?.() ?? false) && this.budgetIsLimit();
         this.allDirectBps = viewers
           .filter((viewer) => viewer.view.on)
           .reduce((sum, viewer) => sum + viewer.directBps, 0);

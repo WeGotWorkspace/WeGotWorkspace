@@ -405,4 +405,26 @@ describe("direct send budget (#2839)", () => {
       active: false,
     });
   });
+
+  it("caps a share on a small link at the bottom rung's bitrate", async () => {
+    const video = sender();
+    Object.assign(video.track, {
+      id: "screen",
+      getSettings: () => ({ width: 1920, height: 1080 }),
+    });
+    const link = connection(false, video);
+    const hints: MeetViewHints = new Map([["A", { pc: link.pc, view: pinned }]]);
+    await applyLinks(
+      [{ remoteId: "A", pc: link.pc }],
+      3,
+      limits,
+      { ...prefs, screenTrackId: "screen" },
+      false,
+      hints,
+      { paused: new Set(), uplift: new Map(), capped: new Map([["A", "small"]]) },
+    );
+    expect(video.setParameters.mock.calls.at(-1)?.[0].encodings?.[0]).toMatchObject({
+      maxBitrate: 120_000,
+    });
+  });
 });

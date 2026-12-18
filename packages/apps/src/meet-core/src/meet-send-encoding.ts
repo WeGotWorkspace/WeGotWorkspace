@@ -9,7 +9,7 @@ import {
   type ScreenOptimize,
   type VideoLimits,
 } from "@/meet-core/src/meet-video-sender";
-import { hintPeerCount } from "@/meet-core/src/meet-video-hints";
+import { HINT_RUNGS, hintPeerCount } from "@/meet-core/src/meet-video-hints";
 
 export type MeetEncodingPrefs = {
   lowData: boolean;
@@ -51,6 +51,9 @@ export type MeetSendTree = {
  * tile, so the hint ladder picks its bottom rung at the small frame rate.
  */
 export const BUDGET_SMALL_VIEW: MeetDcView = { on: true, w: 192, h: 108, dpr: 1, feat: false };
+
+/** What a link on the small rung costs, a share included: the bottom hint rung. */
+const SMALL_SHARE_BPS = (HINT_RUNGS[0] as { maxBitrate: number }).maxBitrate;
 
 /** The view a relay link is sized for: a featured 720p tile, so the admin cap alone clamps it. */
 const UPLIFT_VIEW: MeetDcView = { on: true, w: 1280, h: 720, dpr: 1, feat: true };
@@ -100,7 +103,7 @@ export async function applyMeetSendEncodings(
       if (tree?.paused.has(link.remoteId)) view = { on: false };
       else if (upliftBps !== undefined) view = UPLIFT_VIEW;
       else if (capped === "off" && view?.on) view = { on: false };
-      // Only ever lower: a hint already at the bottom rung stays as it is.
+      // A share ignores the view's size, so "small" caps its bitrate at the floor the plan priced.
       else if (capped === "small" && view?.on) view = BUDGET_SMALL_VIEW;
       await applyPeerVideoSenders(pc, {
         // A featured link is ceilinged as if it were the only remote person (#2464).
@@ -116,6 +119,8 @@ export async function applyMeetSendEncodings(
         cameraBlocked,
         view,
         upliftBps,
+        shareCapBps:
+          capped === "small" && view?.on && upliftBps === undefined ? SMALL_SHARE_BPS : undefined,
       });
     }),
   );
