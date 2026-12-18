@@ -85,6 +85,49 @@ While a room is joining or dialling a peer (a Meet call, a document's collab roo
 - An unauthenticated guest (no push stream) gets 10 more polls per `join`, spent first.
 - Server side nothing counts the lane: the budget header only tells the client its numbers, and the room routes' own limits (300 a minute per actor and room) are far above this. An office behind one IP still needs the host to allow it, as before.
 
+### Native clients
+
+A native sync client (WeGotDrive for macOS) has one doorbell loop per signed-in account per device, and it runs all day. Fifteen Macs with two accounts each are 30 loops: 120 requests a minute at 15 s, against the 60 a shared host allows. A client cannot see its neighbours, so the server paces it. A request of a signed-in user with `X-WGW-Native-Device` gets five more numbers behind the browser's three, which browsers ignore:
+
+`X-WGW-Traffic-Budget: background=30; bulk=20; burst=10; native-active=90; native-idle=90; native-background=90; native-jitter=90; native-work=1`
+
+| Number              | Meaning for the client                                                                                                              |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `native-active`     | Seconds between two doorbell reads for two minutes after a local file operation or a ring. At least 6.                              |
+| `native-idle`       | The same when nothing happens. At least 15.                                                                                         |
+| `native-background` | The same with a locked screen, low power or no user. At least 60.                                                                   |
+| `native-jitter`     | After a wake or a network change the first pull and the first doorbell read wait a random time up to this many seconds. At least 5. |
+| `native-work`       | Other background requests a minute for the whole device: change feed, node reads, upload parts. `0` is unpaced.                     |
+
+The client uses the last numbers it heard, keeps them across restarts and is never faster. A person who opens a folder does not wait for them.
+
+- The server counts the loops it saw from an address in the past 20 minutes (`NativeDevices`, in the cache, under a keyed hash of the address) and stretches the intervals so that all loops together stay at `native_doorbell_per_minute`. The longest interval is 10 minutes.
+- A loop that just arrived gets the numbers of the busiest moment of the past 8 days. On Monday morning the first Mac already hears the pace of a full office.
+- One account counts for 8 loops at most, so made-up device ids cannot stop an office.
+
+| Profile    | doorbell / min / address | work / min / address |
+| ---------- | ------------------------ | -------------------- |
+| `shared`   | 20                       | 20                   |
+| `standard` | 240                      | 240                  |
+| `off`      | unpaced                  | unpaced              |
+
+`WGW_TRAFFIC_NATIVE_DOORBELL_PER_MINUTE` and `WGW_TRAFFIC_NATIVE_WORK_PER_MINUTE` override them.
+
+Simulated with the real server code and a virtual clock, `shared` profile, the worst of 12 random starts (`NativeOfficeTrafficTest` holds the first row). Requests are the most in any 60 seconds:
+
+| Office              | all start for the first time | idle | one change rings all | all wake within a minute after a weekend | change everywhere after | after the weekend |
+| ------------------- | ---------------------------- | ---- | -------------------- | ---------------------------------------- | ----------------------- | ----------------- |
+| 15 Macs, 2 accounts | 48                           | 23   | 38                   | 50                                       | 390 s                   | 430 s             |
+| 15 Macs, 1 account  | 32                           | 23   | 38                   | 50                                       | 165 s                   | 225 s             |
+| 5 Macs, 2 accounts  | 27                           | 20   | 40                   | 46                                       | 85 s                    | 140 s             |
+| 30 Macs, 2 accounts | 78                           | 24   | 54                   | 65                                       | 480 s                   | 525 s             |
+
+So a shared host holds about 15 Macs, and a full office pays with minutes of delay. Thirty Macs go over it when they all wake at once.
+
+**A browser, a Mac and a phone on one address.** The native budget is for native clients only. The host counts everything: one working browser at 30 a minute next to a quiet office of Macs is 50, two are over. Native clients do not make room for browsers, because the server cannot tell how many browsers are busy. An office still has to ask its host to allow its address (below). A phone makes no loop: it pulls when its app or the Files picker opens.
+
+**Waking instead of polling (not built).** The doorbell can become a safety net once a server can wake a device. The shape is fixed so it can be added without changing the client: per device a record with `type` (`apns-app` or `apns-fileprovider`), an opaque `device token` and a `secret`, removed with the device. A wake has no content and only means "pull now".
+
 ## JMAP push (event source)
 
 Open apps learn about changes through short-burst requests to `GET /api/v1/jmap/events/{types}/{closeafter}/{ping}` ([architecture/jmap-push.md](architecture/jmap-push.md)). Each request computes the per-type states, answers at once and closes. The client reconnects after `retry:` (`WGW_JMAP_PUSH_RETRY_MS`, default 3000 ms). A request never holds an FPM child open.
@@ -326,7 +369,7 @@ An unhealthy tier 0 only costs latency (the mesh is optional). An unhealthy tier
 | `WGW_TRAFFIC_PROFILE` (governor, #2291)                                                                   | `shared` by default: 30 background, 20 bulk a minute, burst 10.                                                 | `standard` by default: 120 / 120 / 30. Kubernetes uses the image, so it is `standard` too. |
 | `WGW_TRAFFIC_BACKGROUND_PER_MINUTE`, `WGW_TRAFFIC_BULK_PER_MINUTE`, `WGW_TRAFFIC_BURST` (governor, #2291) | Optional overrides of one number of the profile.                                                                | Same.                                                                                      |
 
-The three `WGW_TRAFFIC_*` settings exist in the release that includes the service-worker governor (#2291). The push route also holds a fixed limit of 60 requests a minute per browser and 300 per account; that is not a setting.
+The three `WGW_TRAFFIC_*` settings exist in the release that includes the service-worker governor (#2291). Native clients have `WGW_TRAFFIC_NATIVE_DOORBELL_PER_MINUTE` and `WGW_TRAFFIC_NATIVE_WORK_PER_MINUTE` next to them, both per address. The push route also holds a fixed limit of 60 requests a minute per browser and 300 per account; that is not a setting.
 
 ### Offices: ask the host to allow the office IP
 

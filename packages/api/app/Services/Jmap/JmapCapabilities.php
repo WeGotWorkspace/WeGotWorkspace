@@ -39,6 +39,12 @@ final class JmapCapabilities
     public const FILENODE_VERSION_CHECK = 'https://wegotworkspace.org/jmap/filenode-version-check';
 
     /**
+     * WGW extension to draft-ietf-jmap-filenode-14: `modified` on a
+     * FileNode/set create or update becomes the file's modification time.
+     */
+    public const FILENODE_CLIENT_MODIFIED = 'https://wegotworkspace.org/jmap/filenode-client-modified';
+
+    /**
      * WGW extension to draft-ietf-jmap-filenode-14 (#2063): the FileNode
      * property `shareFlags` { hasShares, hasPublicShare, hasTeamShare } with
      * the caller's own shares on the node.
@@ -52,6 +58,11 @@ final class JmapCapabilities
      * client can page the whole visible tree in a few chained requests.
      */
     public const FILENODE_TREE = 'https://wegotworkspace.org/jmap/filenode-tree';
+
+    /**
+     * The contract with the native client WeGotDrive, with its version ({@see NativeContract}).
+     */
+    public const NATIVE_CLIENT = 'https://wegotworkspace.org/jmap/native-client';
 
     /**
      * Vendor Notes envelope over CalDAV VJOURNAL. There is no IETF Notes

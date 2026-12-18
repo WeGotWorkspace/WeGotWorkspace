@@ -1,0 +1,45 @@
+{
+  "SettingsDeviceList": {
+    "type": "object",
+    "required": ["devices"],
+    "properties": {
+      "devices": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "required": [
+            "id",
+            "label",
+            "clientId",
+            "createdAt",
+            "lastUsedAt",
+            "current"
+          ],
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "label": {
+              "type": "string"
+            },
+            "clientId": {
+              "type": "string"
+            },
+            "createdAt": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "lastUsedAt": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "current": {
+              "type": "boolean",
+              "description": "The device that asks."
+            }
+          }
+        }
+      }
+    }
+  }
+}
