@@ -449,8 +449,17 @@ describe("JmapContactsClient contract batches", () => {
     expect(sizes).toEqual([300, 300, 50]);
   });
 
-  it("the lean projection carries what the list and invitee search read, and no detail", () => {
-    for (const needed of ["name", "emails", "organizations", "uid", "kind", "members", "state"]) {
+  it("the lean projection carries what the list, invitee search and Birthdays read, and no detail", () => {
+    for (const needed of [
+      "name",
+      "emails",
+      "organizations",
+      "uid",
+      "kind",
+      "members",
+      "state",
+      "anniversaries",
+    ]) {
       expect(CONTACT_CARD_PROPERTIES_LEAN).toContain(needed);
     }
     for (const detail of ["phones", "addresses", "notes", "media", "vCardProps"]) {

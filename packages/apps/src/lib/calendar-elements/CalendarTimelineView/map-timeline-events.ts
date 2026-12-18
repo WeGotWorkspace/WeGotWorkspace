@@ -38,7 +38,7 @@ export type CalendarTimelineEvent = TimelineEvent & {
   hasMeeting: boolean;
   rsvp: "" | "needs-action" | "tentative";
   locked?: boolean;
-  overlayKind?: "task" | "availability";
+  overlayKind?: "task" | "birthday" | "availability";
 };
 
 /** A year-view day chip: what its day list needs. */

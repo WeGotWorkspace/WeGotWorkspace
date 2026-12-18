@@ -1,8 +1,8 @@
 {
   "entry": {
-    "gzip": 640881,
-    "brotli": 523604,
-    "reason": "Project collaborators in the entry (#2841 chunk G): the Projects store and filter, the external-account and project-collaborator state every app reads, and the share and Project dialogs the shell shares. Measured in the CI build of #2875; moving the dialogs to a lazy chunk only shifted the bytes into the app routes. Raised to 640881 gzip in #2942 (#2935): the merge base 9bd359e7a already measured 640575, 6.2 KiB of earlier growth on main inside the margin; task tags add 0.3 KiB (the /tasks/tags route now renders Tasks, and tasks-route-search parses tag views). Measured in a local and the CI build of #2942 on 2026-12-18."
+    "gzip": 642426,
+    "brotli": 529724,
+    "reason": "Birthdays on Home (#2934): birthday parsing, the address-book Project scope and the Home rows (+1.9 KiB gzip over main at 640575). Home's Contacts cache reader and live sync load lazily, so the Contacts store and JMAP adapter stay out of the entry. main was already within 0.1 KiB of the old margin. Measured in a local production build of #2943 on 2026-12-18."
   },
   "route:admin": {
     "gzip": 33437,
@@ -10,14 +10,14 @@
     "reason": "Seeded from the CI build of #2781 (2026-12-11)."
   },
   "route:calendar": {
-    "gzip": 331715,
-    "brotli": 206419,
-    "reason": "Project collaborators in the Calendar route (+3.2 KiB gzip, #2841, #2869) plus the persisted wipe re-list mark and per-domain wipe announcements in the live source (+3.8 KiB gzip, #2883); both measured in CI builds on 2026-12-16."
+    "gzip": 335374,
+    "brotli": 209528,
+    "reason": "The Birthdays calendar (#2934): overlay, sidebar row, popover and the shared Contacts download trigger (+2.3 KiB gzip over main), plus the Contacts cache reader that Home now loads lazily and Calendar shares. Measured in a local production build of #2943 on 2026-12-18."
   },
   "route:contacts": {
-    "gzip": 118863,
-    "brotli": 105788,
-    "reason": "Seeded from the CI build of #2781 (2026-12-11)."
+    "gzip": 121028,
+    "brotli": 107617,
+    "reason": "The Contacts cache reader left the entry for a lazy chunk shared with Home (#2934); Contacts now counts it in its route (+0.9 KiB gzip over main, no new code in Contacts). Measured in a local production build of #2943 on 2026-12-18."
   },
   "route:docs": {
     "gzip": 455792,

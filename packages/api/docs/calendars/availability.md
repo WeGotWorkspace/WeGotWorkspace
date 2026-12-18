@@ -27,7 +27,8 @@ Everyone the caller may read: people who share at least one Team with the caller
 | `id` | Username, the same string as the person's JMAP `accountId` |
 | `name` | Display name, or the username |
 | `isSelf` | `true` for the caller |
-| `version` | Hash of the name and the settings stamp; drop that person's cached weeks when it changes |
+| `workingHours` | `{ timeZone, days }` while the person's working hours are on, else `null` (see Working hours below) |
+| `version` | Hash of the name and the settings stamp (switch, calendar choices, working hours); drop that person's cached weeks when it changes |
 
 The response `state` is a hash of every visible (id, version). There is no `TeamMember/changes`. Anyone the caller may not read is in `notFound`, whatever the reason.
 
@@ -83,9 +84,27 @@ PUT body: `{ "enabled"?: boolean, "calendars"?: [{ "calendarId", "include"?, "de
 
 Nothing is written unless the whole body is valid. Choices are kept while the switch is off. There is no push for settings: other devices read them again when their settings pane opens.
 
+## Working hours
+
+#2933. A person's own setting, kept while "Share my availability" is off and independent of it. Teammates only see it through `TeamMember/get` and CalDAV, so only while the switch is on.
+
+| Method | Path | Description |
+| --- | --- | --- |
+| GET | `/calendars/working-hours` | `{ enabled, timeZone, days }` |
+| PUT | `/calendars/working-hours` | Partial update; `days` replaces the whole list; returns the full model |
+
+```json
+{ "enabled": true, "timeZone": "Europe/Amsterdam", "days": [{ "day": 1, "start": "09:00", "end": "17:00" }] }
+```
+
+- `day` is the ISO weekday (1 = Monday). At most one range per day; a day not listed is not a working day. `start` and `end` are `HH:MM` local time in `timeZone`, `end` may be `24:00`.
+- Someone who never saved gets `enabled: false`, `timeZone: null`, Monday to Friday 09:00–17:00.
+- 400: not an object, an unknown field, a wrong type or time format, more than 7 days. 422: an unknown timezone, a range that does not end after it starts, a weekday listed twice, or `enabled: true` without a timezone. Nothing is written unless the whole body is valid.
+- Stored in `calendar_working_hours`; its `updated_at` is part of the settings stamp and of the `TeamAvailability` push state.
+
 ## CalDAV
 
-The outbox free/busy report (`POST` a `VFREEBUSY` `METHOD:REQUEST` to `/calendars/{user}/outbox`) follows the same rules. A target the caller may not read, a window covered by more than 54 UTC weeks, or an incomplete result answers `3.7;Could not find principal`. Otherwise the reply holds the busy time clipped to the requested window, merged, without titles.
+The outbox free/busy report (`POST` a `VFREEBUSY` `METHOD:REQUEST` to `/calendars/{user}/outbox`) follows the same rules. A target the caller may not read, a window covered by more than 54 UTC weeks, or an incomplete result answers `3.7;Could not find principal`. Otherwise the reply holds the busy time clipped to the requested window, merged, without titles. While the target's working hours are on, the time outside them in the window follows as `FREEBUSY;FBTYPE=BUSY-UNAVAILABLE` lines, worked out per local day in their timezone.
 
 ## Operations
 

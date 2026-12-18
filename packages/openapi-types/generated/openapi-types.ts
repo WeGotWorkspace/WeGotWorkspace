@@ -13768,6 +13768,84 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/calendars/working-hours": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read my working hours
+         * @description The caller's working hours (#2933): a switch, an IANA time zone and at most one range per weekday. Someone who never saved gets off, no timeZone, Monday to Friday 09:00–17:00. No push or /changes: clients read it when the settings pane opens.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The caller's working hours */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CalendarWorkingHours"];
+                    };
+                };
+                403: components["responses"]["JmapForbidden"];
+            };
+        };
+        /**
+         * Change my working hours
+         * @description Partial update; `days` replaces the whole list. Returns the full working hours. Teammates see the change on TeamMember/get (a new `version`) and CalDAV free/busy marks time outside the hours BUSY-UNAVAILABLE.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CalendarWorkingHoursUpdate"];
+                };
+            };
+            responses: {
+                /** @description The caller's working hours */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CalendarWorkingHours"];
+                    };
+                };
+                400: components["responses"]["JmapBadRequest"];
+                403: components["responses"]["JmapForbidden"];
+                /** @description An unknown timeZone, a day that does not end after it starts, a weekday listed twice, or enabled without a timeZone */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -17822,8 +17900,10 @@ export interface components {
             isSelf: boolean;
             /** @description The Teams (slugs) this person is in that the caller is in too; absent from servers and caches that predate it. Lets a client narrow the list to one Team, for example the Team of the selected Project. Never names a Team the caller is not in. */
             teamSlugs?: string[];
-            /** @description Changes when the person renames or changes their switch, which calendars count, or how much detail they share. A client drops every cached week of this person when it changes. */
+            /** @description Changes when the person renames or changes their switch, which calendars count, how much detail they share, or their working hours. A client drops every cached week of this person when it changes. */
             version: string;
+            /** @description The person's working hours, or null while they are off (#2933); absent from servers and caches that predate it. */
+            workingHours?: components["schemas"]["CalendarAvailabilityTeamMemberWorkingHours"] | null;
         };
         /** @description TeamMember/get arguments. `ids: null` returns everyone the caller may see. */
         CalendarAvailabilityTeamMemberGetRequest: {
@@ -18813,6 +18893,34 @@ export interface components {
             displayName: string;
             /** @enum {string} */
             origin: "local" | "federated" | "guest";
+        };
+        /** @description One working day: an ISO weekday and a local wall-time range in the schedule's timeZone. `start` is before `end`; `end` may be `24:00`. */
+        CalendarWorkingHoursDay: {
+            /** @description ISO weekday, 1 = Monday, 7 = Sunday. */
+            day: number;
+            /** @example 09:00 */
+            start: string;
+            /** @example 17:00 */
+            end: string;
+        };
+        /** @description The caller's working hours (#2933). Default for someone who never saved: off, no timeZone, Monday to Friday 09:00–17:00. Teammates see them on TeamMember/get while on; CalDAV free/busy marks time outside them BUSY-UNAVAILABLE. Kept while off and independent of the availability switch. */
+        CalendarWorkingHours: {
+            enabled: boolean;
+            /** @description IANA time zone id the times are read in. Required while enabled. */
+            timeZone: string | null;
+            /** @description At most one range per weekday, sorted by day. A weekday not listed is not a working day. */
+            days: components["schemas"]["CalendarWorkingHoursDay"][];
+        };
+        /** @description Partial update. Omitted fields keep their value; `days` replaces the whole list. 422 for an unknown timeZone, a day that does not end after it starts, a weekday listed twice, or enabled without a timeZone; nothing is written then. */
+        CalendarWorkingHoursUpdate: {
+            enabled?: boolean;
+            timeZone?: string | null;
+            days?: components["schemas"]["CalendarWorkingHoursDay"][];
+        };
+        /** @description A teammate's working hours as they set them (#2933). */
+        CalendarAvailabilityTeamMemberWorkingHours: {
+            timeZone: string;
+            days: components["schemas"]["CalendarWorkingHoursDay"][];
         };
     };
     responses: {
