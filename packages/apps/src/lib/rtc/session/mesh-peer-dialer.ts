@@ -61,6 +61,7 @@ export class MeshPeerDialer {
       generate: context.generateCertificate,
       createPeerConnection: context.createPeerConnection,
     });
+    this.certificate.prepare();
   }
 
   /** The certificate's fingerprint for the join; undefined where the browser cannot make one. */
