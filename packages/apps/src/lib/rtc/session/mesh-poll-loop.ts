@@ -147,20 +147,19 @@ export class MeshPollLoop {
     this.kickedTimerPending = !steady;
     // No steady poll: push reads keep the peer alive; a ring or a status change wakes us.
     if (!Number.isFinite(delay)) return;
+    // An abandoned poll (`onSendOk`) must not reschedule: `kick()` armed its replacement.
     this.pollTimer = this.context.scheduleTimeout(() => {
       void this.pollOnce()
-        .then(
-          (owned) => owned,
-          (error: unknown) => {
-            this.handlePollError(error);
-            return true;
-          },
-        )
-        // An abandoned poll (`onSendOk`) must not reschedule: `kick()` armed its replacement.
-        .then((owned) => {
-          if (owned) this.schedule(!this.takeKick());
+        .catch((e: unknown) => this.pollFailedOwned(e))
+        .then((o) => {
+          if (o) this.schedule(!this.takeKick());
         });
     }, delay);
+  }
+
+  private pollFailedOwned(error: unknown): boolean {
+    this.handlePollError(error);
+    return true;
   }
 
   /** Poll as soon as possible. Deferred when a poll is already in flight, never dropped. */
