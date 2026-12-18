@@ -8,7 +8,9 @@ use App\Models\AppSetting;
 use App\Models\CalendarObject;
 use App\Models\CalendarRsvpToken;
 use App\Models\Card;
+use App\Models\GoogleMigrationJob;
 use App\Models\GoogleMigrationRun;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Mail;
 use Tests\Support\AdminTestFixtures;
 use Tests\Support\FakesGoogleWorkspace;
@@ -171,6 +173,37 @@ final class GoogleMigrationTest extends WgwDatabaseTestCase
             ->assertJsonPath('error', fn (string $m): bool => str_contains($m, 'too large'));
         $this->withBearer($admin)->postJson('/api/v1/admin/google-migration/runs', ['options' => ['driver' => 'tab', 'types' => ['calendar'], 'people' => [$person]]])
             ->assertCreated();
+    }
+
+    public function test_a_username_that_belongs_to_another_account_is_refused(): void
+    {
+        $this->connect();
+        $admin = $this->adminBearerToken();
+        $person = $this->withBearer($admin)->getJson('/api/v1/admin/google-migration/inventory')->json('people.0');
+        $person['username'] = 'bob';
+        $person['makeAdmin'] = true;
+
+        $this->withBearer($admin)->postJson('/api/v1/admin/google-migration/runs', ['options' => ['driver' => 'worker', 'people' => [$person]]])
+            ->assertStatus(400)
+            ->assertJsonPath('error', fn (string $m): bool => str_contains($m, 'bob'));
+        $this->assertSame(0, GoogleMigrationRun::query()->count());
+        $this->assertDatabaseMissing('users', ['username' => 'bob', 'is_admin' => 1], 'wgw');
+        $this->assertSame(0, CalendarObject::query()->count());
+    }
+
+    public function test_a_step_does_nothing_while_another_step_holds_the_run(): void
+    {
+        $this->connect();
+        $admin = $this->adminBearerToken();
+        $person = $this->withBearer($admin)->getJson('/api/v1/admin/google-migration/inventory')->json('people.0');
+        $run = $this->withBearer($admin)->postJson('/api/v1/admin/google-migration/runs', ['options' => ['driver' => 'worker', 'people' => [$person]]])->assertCreated()->json();
+
+        $lock = Cache::lock('google-migration-step:'.$run['id'], 60);
+        $this->assertTrue($lock->get());
+        $this->withBearer($admin)->postJson('/api/v1/admin/google-migration/runs/'.$run['id'].'/steps')->assertOk();
+        $lock->release();
+
+        $this->assertSame(0, GoogleMigrationJob::query()->where('status', '!=', 'pending')->count());
     }
 
     private function connect(): void

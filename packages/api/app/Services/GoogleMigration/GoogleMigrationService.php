@@ -27,6 +27,7 @@ use App\Services\GoogleMigration\Wgw\WgwCollectionWriter;
 use App\Services\GoogleMigration\Wgw\WgwDriveWriter;
 use App\Services\Settings\GroupDirectoryService;
 use App\Services\Teams\TeamRoles;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 
 /**
@@ -203,14 +204,24 @@ final class GoogleMigrationService
      */
     public function step(GoogleMigrationRun $run, float $seconds): array
     {
-        $deadline = microtime(true) + $seconds;
-        while ($run->status === 'running' && microtime(true) < $deadline) {
-            $job = $run->jobs()->whereIn('status', ['running', 'pending'])->orderByRaw("case when status = 'running' then 0 else 1 end")->orderBy('id')->first();
-            if ($job === null) {
-                $run->update(['status' => 'done', 'finished_at' => now()]);
-                break;
+        $lock = Cache::lock('google-migration-step:'.$run->id, (int) ceil($seconds) + 60);
+        if (! $lock->get()) {
+            // Another request is already working this run.
+            return $this->progress($run->refresh());
+        }
+
+        try {
+            $deadline = microtime(true) + $seconds;
+            while ($run->refresh()->status === 'running' && microtime(true) < $deadline) {
+                $job = $run->jobs()->whereIn('status', ['running', 'pending'])->orderByRaw("case when status = 'running' then 0 else 1 end")->orderBy('id')->first();
+                if ($job === null) {
+                    GoogleMigrationRun::query()->whereKey($run->id)->where('status', 'running')->update(['status' => 'done', 'finished_at' => now()]);
+                    break;
+                }
+                $this->runJob($job, $deadline);
             }
-            $this->runJob($job, $deadline);
+        } finally {
+            $lock->release();
         }
 
         return $this->progress($run->refresh());
@@ -330,6 +341,16 @@ final class GoogleMigrationService
      */
     private function ensureAccounts(array $people): array
     {
+        // Check every taken username before anything is created: it must be this person's own account.
+        foreach ($people as $email => $p) {
+            $username = strtolower(trim((string) $p['username']));
+            if (User::query()->where('username', $username)->exists()) {
+                $own = Principal::query()->where('uri', 'principals/'.$username)->value('email');
+                if (! is_string($own) || strtolower($own) !== strtolower($email)) {
+                    throw new \InvalidArgumentException("The username {$username} belongs to another account. Choose another.");
+                }
+            }
+        }
         $accounts = [];
         foreach ($people as $email => $p) {
             $username = strtolower(trim((string) $p['username']));

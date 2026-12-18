@@ -21,6 +21,7 @@ use App\Services\Notes\NotebookRepository;
 use App\Services\Notes\NoteRepository;
 use App\Services\Tasks\TaskImportService;
 use App\Services\Tasks\TaskListRepository;
+use Illuminate\Support\Facades\DB;
 use Ramsey\Uuid\Uuid;
 
 /**
@@ -141,32 +142,96 @@ final class WgwCollectionWriter
 
                 continue;
             }
-            $outcome = 'created';
-            if ($existing !== null) {
-                WgwCardBackend::fromConnection()->deleteCard((int) $book->id, (string) $existing->uri);
-                $outcome = 'replaced';
-            }
-            $tally[$outcome]++;
-            $pending[] = $card + ['fp' => $fp, 'outcome' => $outcome];
+            $pending[] = $card + ['fp' => $fp, 'existing' => $existing, 'outcome' => $existing !== null ? 'replaced' : 'created'];
         }
-        foreach (array_chunk($pending, 50) as $batch) {
-            $result = $this->cards->importVcards($username, implode("\r\n", array_column($batch, 'data')), $bookApiId);
-            $failedIdx = [];
-            foreach ($result['errors'] as $error) {
-                $failedIdx[$error['index']] = $error['message'];
+        $max = (int) config('wgw.contacts.import_max_bytes', 8_388_608);
+        foreach ($this->cardBatches($pending, $max) as $batch) {
+            $failed = $this->importCardBatch($username, $book, $bookApiId, $batch);
+            if ($failed !== null && count($batch) > 1) {
+                // One bad card must not cost the others: retry each alone, in its own transaction.
+                $failed = [];
+                foreach ($batch as $card) {
+                    $failed += $this->importCardBatch($username, $book, $bookApiId, [$card]) ?? [];
+                }
             }
-            foreach ($batch as $i => $card) {
-                if (isset($failedIdx[$i])) {
-                    $tally['failed'][] = ['item' => 'contact '.$card['uid'], 'reason' => $failedIdx[$i]];
-                    $tally[$card['outcome']]--;
+            foreach ($batch as $card) {
+                $reason = $failed[$card['uid']] ?? null;
+                if ($reason !== null) {
+                    $tally['failed'][] = ['item' => 'contact '.$card['uid'], 'reason' => $reason];
 
                     continue;
                 }
+                $tally[$card['outcome']]++;
                 $this->remember($username, 'card', $card['uid'], $card['fp'], $bookApiId);
             }
         }
 
         return $tally;
+    }
+
+    /**
+     * Group cards into batches of at most 50 under the import byte cap (a single oversized card is its own batch).
+     *
+     * @param  list<array<string, mixed>>  $cards
+     * @return list<list<array<string, mixed>>>
+     */
+    private function cardBatches(array $cards, int $maxBytes): array
+    {
+        $batches = [];
+        $current = [];
+        $bytes = 0;
+        foreach ($cards as $card) {
+            $size = strlen((string) $card['data']) + 2;
+            if ($current !== [] && (count($current) >= 50 || ($maxBytes > 0 && $bytes + $size > $maxBytes))) {
+                $batches[] = $current;
+                $current = [];
+                $bytes = 0;
+            }
+            $current[] = $card;
+            $bytes += $size;
+        }
+        if ($current !== []) {
+            $batches[] = $current;
+        }
+
+        return $batches;
+    }
+
+    /**
+     * Delete the replaced cards and import the batch in one transaction, so a rejected import
+     * restores them. Returns null when every card went in, else uid => reason.
+     *
+     * @param  list<array<string, mixed>>  $batch
+     * @return array<string, string>|null
+     */
+    private function importCardBatch(string $username, Addressbook $book, string $bookApiId, array $batch): ?array
+    {
+        $errors = [];
+
+        try {
+            DB::connection('wgw')->transaction(function () use ($username, $book, $bookApiId, $batch, &$errors): void {
+                foreach ($batch as $card) {
+                    if ($card['existing'] !== null) {
+                        WgwCardBackend::fromConnection()->deleteCard((int) $book->id, (string) $card['existing']->uri);
+                    }
+                }
+                $result = $this->cards->importVcards($username, implode("\r\n", array_column($batch, 'data')), $bookApiId);
+                foreach ($result['errors'] as $error) {
+                    $errors[(string) ($batch[$error['index']]['uid'] ?? '')] = (string) $error['message'];
+                }
+                if ($errors !== []) {
+                    throw new \RuntimeException('Some cards were rejected.');
+                }
+            });
+        } catch (\Throwable $e) {
+            if ($errors !== []) {
+                return $errors;
+            }
+
+            return array_fill_keys(array_map(static fn (array $c): string => (string) $c['uid'], $batch), $e->getMessage());
+        }
+
+        return null;
     }
 
     /**
@@ -184,12 +249,14 @@ final class WgwCollectionWriter
         if ($item !== null && $item->fingerprint === $fp && $existing !== null) {
             return self::ALREADY;
         }
-        $outcome = self::CREATED;
-        if ($existing !== null) {
-            $this->backends->calBackend()->deleteCalendarObject([(int) $instance->calendarid, (int) $instance->id], (string) $existing->uri);
-            $outcome = self::REPLACED;
-        }
-        $import();
+        $outcome = $existing !== null ? self::REPLACED : self::CREATED;
+        // Delete and import together: a failed import rolls the old copy back.
+        DB::connection('wgw')->transaction(function () use ($existing, $instance, $import): void {
+            if ($existing !== null) {
+                $this->backends->calBackend()->deleteCalendarObject([(int) $instance->calendarid, (int) $instance->id], (string) $existing->uri);
+            }
+            $import();
+        });
         $this->remember($username, $type, $googleId, $fp, (string) $instance->uri);
 
         return $outcome;
