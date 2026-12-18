@@ -149,7 +149,15 @@ const fixedOrder = phase === "grid2";
 if (fixedOrder) {
   // Fixed order, grid-still repeated mid-way as the heat check; at 10 viewers,
   // plus the 15-viewer speaker cell that failed to connect in the receive run.
-  cells = [...GRID2.map((ui) => ({ ...BASE, viewers: 10, ui })), { ...BASE, viewers: 15, tileFps: 15, layout: "speaker" }];
+  // Then the target layout again from cool: mockup and 4-drawn-rest-paused at 12 and 15.
+  cells = [
+    ...GRID2.map((ui) => ({ ...BASE, viewers: 10, ui })),
+    ...[12, 15].flatMap((viewers) => [
+      { ...BASE, viewers, tileFps: 15, layout: "mockup" },
+      { ...BASE, viewers, tileFps: 15, visible: 4, pauseHidden: true },
+    ]),
+    { ...BASE, viewers: 15, tileFps: 15, layout: "speaker" },
+  ];
 }
 if (only) cells = only.map((id) => [BASE, ...sweep, ...cells].find((c) => name(c) === id)).filter(Boolean);
 // Random order, the baseline first, every 8 cells and last.
@@ -378,7 +386,37 @@ writeFileSync(queueFile, "[]\n");
 const mac = args.includes("--mac") ? startMacSender() : null;
 console.log(`${plan.length} cells for ${device}; phone page: /?role=queue&device=${device}&room=${room}&max=15&${COMMON}`);
 let children = [];
+// --cool: before each cell, wait (up to 20 min) until the phone's thermal
+// status (last line of --thermal) is 0, so every cell starts cool.
+const cool = args.includes("--cool");
+async function waitCool(label) {
+  if (!cool || !thermalFile) return null;
+  const start = Date.now();
+  const hot = () => { const last = readJsonl(thermalFile).at(-1); return !(last && last.thermalStatus === 0); };
+  // --adb <serial>: close Chrome while cooling (camera off), reopen the
+  // phone page and tap Start afterwards. Screen stays on (no lock).
+  const serial = arg("--adb", null);
+  const wasHot = hot();
+  if (serial && wasHot) execFileSync("adb", ["-s", serial, "shell", "am", "force-stop", "com.android.chrome"]);
+  for (;;) {
+    const last = readJsonl(thermalFile).at(-1);
+    if (last && last.thermalStatus === 0 && Date.now() - last.wall < 30_000) break;
+    if (Date.now() - start > 20 * 60_000) break;
+    await new Promise((r) => setTimeout(r, 10_000));
+  }
+  if (serial && wasHot) {
+    const url = `http://localhost:${port}/?role=queue&device=${device}&room=${room}&max=15&${COMMON}`;
+    execFileSync("adb", ["-s", serial, "shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", `'${url}'`, "com.android.chrome"]);
+    await new Promise((r) => setTimeout(r, 6000));
+    execFileSync("adb", ["-s", serial, "shell", "input", "tap", "92", "358"]);
+    await new Promise((r) => setTimeout(r, 4000));
+  }
+  const waited = Math.round((Date.now() - start) / 1000);
+  if (waited > 0) console.log(`  ${label}: waited ${waited}s to cool`);
+  return waited;
+}
 for (const [seq, c] of plan.entries()) {
+  await waitCool(name(c));
   const cell = name(c);
   const { relays, leaves, tree, item } = layout(c);
   stopAll(children);
