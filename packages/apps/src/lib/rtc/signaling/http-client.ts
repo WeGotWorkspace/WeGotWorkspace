@@ -36,6 +36,8 @@ export type HttpSignalingJoinInput = {
   sessionKey?: string;
   /** Network class from the pre-check. Only the class, never an address. */
   net?: NetClass;
+  /** Fingerprint of the mesh's certificate (#2546), `sha-256 AB:CD:…`. */
+  fp?: string;
 };
 
 export type HttpSignalingVideoLimits = {
@@ -251,6 +253,7 @@ export class HttpSignalingClient {
     };
     if (input.peerId) body.peerId = input.peerId;
     if (input.net) body.net = input.net;
+    if (input.fp) body.fp = input.fp;
     if (this.caps.length > 0) body.caps = this.caps;
     const browserId = this.getBrowserId?.();
     if (browserId) body.browserId = browserId;

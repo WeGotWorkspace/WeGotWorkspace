@@ -19,6 +19,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $browser_id
  * @property string $caps
  * @property string $net
+ * @property string $fp
  */
 final class MeetPeer extends Model
 {
@@ -39,6 +40,7 @@ final class MeetPeer extends Model
         'browser_id',
         'caps',
         'net',
+        'fp',
         'seen_at',
     ];
 }

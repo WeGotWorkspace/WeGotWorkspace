@@ -112,12 +112,13 @@ final class HttpSignalingStore
     }
 
     /**
-     * @param  array{caps?: string, net?: string, access?: string, room_path?: string}  $facts
-     *                                                                                          Join-time facts: advertised capabilities, measured network class, and
-     *                                                                                          (collab only) the computed access right and the canonical room the
-     *                                                                                          right was resolved from. The access column defaults to `read`, and
-     *                                                                                          only this write can widen it. The push heartbeat (#2287) re-checks
-     *                                                                                          the right on `room_path`, since `room` is only its hash.
+     * Join-time facts: advertised capabilities, measured network class, the certificate
+     * fingerprint (#2546), and (collab only) the computed access right and the canonical room
+     * the right was resolved from. The access column defaults to `read`, and only this write
+     * can widen it. The push heartbeat (#2287) re-checks the right on `room_path`, since
+     * `room` is only its hash.
+     *
+     * @param  array{caps?: string, net?: string, fp?: string, access?: string, room_path?: string}  $facts
      */
     public function upsertPeer(
         string $room,
@@ -140,7 +141,7 @@ final class HttpSignalingStore
             $row['browser_id'] = $browserId ?? '';
             $update[] = 'browser_id';
         }
-        foreach (['caps', 'net'] as $column) {
+        foreach (['caps', 'net', 'fp'] as $column) {
             $row[$column] = $facts[$column] ?? '';
             $update[] = $column;
         }
@@ -272,7 +273,7 @@ final class HttpSignalingStore
      * when the polling actor is authenticated, so guests never see member
      * usernames.
      *
-     * @return list<array{id: string, name: string, user?: string, access?: string, caps?: list<string>, net?: string}>
+     * @return list<array{id: string, name: string, user?: string, access?: string, caps?: list<string>, net?: string, fp?: string}>
      */
     public function peerList(string $room, string $selfId, ?bool $withOwner = null): array
     {
@@ -292,7 +293,7 @@ final class HttpSignalingStore
     /**
      * One roster entry from a peer row selected with {@see rosterColumns()}.
      *
-     * @return array{id: string, name: string, user?: string, access?: string, caps?: list<string>, net?: string}
+     * @return array{id: string, name: string, user?: string, access?: string, caps?: list<string>, net?: string, fp?: string}
      */
     public function rosterEntry(Model $row, bool $withOwner): array
     {
@@ -315,6 +316,10 @@ final class HttpSignalingStore
         if ($net !== '') {
             $peer['net'] = $net;
         }
+        $fp = (string) ($row->getAttribute('fp') ?? '');
+        if ($fp !== '') {
+            $peer['fp'] = $fp;
+        }
 
         return $peer;
     }
@@ -326,7 +331,7 @@ final class HttpSignalingStore
      */
     public function rosterColumns(): array
     {
-        $columns = ['peer_id as id', 'name', 'caps', 'net', 'owner_user'];
+        $columns = ['peer_id as id', 'name', 'caps', 'net', 'fp', 'owner_user'];
         if ($this->policy->rosterIncludesAccess) {
             $columns[] = 'access';
         }
@@ -467,7 +472,7 @@ final class HttpSignalingStore
     }
 
     /**
-     * @return array{peers: list<array{id: string, name: string, user?: string, access?: string, caps?: list<string>, net?: string}>, messages: list<array{id: int, from: string, to: string, type: string, payload: mixed}>, rosterSig: string}
+     * @return array{peers: list<array{id: string, name: string, user?: string, access?: string, caps?: list<string>, net?: string, fp?: string}>, messages: list<array{id: int, from: string, to: string, type: string, payload: mixed}>, rosterSig: string}
      */
     public function pendingMailbox(string $room, string $peerId, ?bool $withOwner = null): array
     {

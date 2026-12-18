@@ -17,6 +17,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property int $seen_at
  * @property string $caps
  * @property string $net
+ * @property string $fp
  * @property string $access
  * @property string $browser_id
  * @property string|null $room_path
@@ -39,6 +40,7 @@ final class CollabPeer extends Model
         'owner_user',
         'caps',
         'net',
+        'fp',
         'access',
         'browser_id',
         'room_path',

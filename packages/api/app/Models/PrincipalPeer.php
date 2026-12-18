@@ -17,6 +17,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property int $seen_at
  * @property string $caps
  * @property string $net
+ * @property string $fp
  */
 final class PrincipalPeer extends Model
 {
@@ -36,6 +37,7 @@ final class PrincipalPeer extends Model
         'owner_user',
         'caps',
         'net',
+        'fp',
         'seen_at',
     ];
 }

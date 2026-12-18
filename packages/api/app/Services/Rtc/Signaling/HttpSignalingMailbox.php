@@ -68,7 +68,7 @@ final class HttpSignalingMailbox
      * immediately. Delete-on-read clients that ignore the extra fields still
      * find the rows on their next poll.
      *
-     * @return array{peers: list<array{id: string, name: string, user?: string, access?: string, caps?: list<string>, net?: string}>, messages: list<array{id: int, from: string, to: string, type: string, payload: mixed}>, rosterSig: string}
+     * @return array{peers: list<array{id: string, name: string, user?: string, access?: string, caps?: list<string>, net?: string, fp?: string}>, messages: list<array{id: int, from: string, to: string, type: string, payload: mixed}>, rosterSig: string}
      */
     public function pendingMailbox(string $room, string $peerId, ?bool $withOwner = null): array
     {
@@ -183,7 +183,7 @@ final class HttpSignalingMailbox
      * order-independent). `seen_at` is deliberately excluded — it changes on
      * every poll touch. The `RtcRoom` push state (#2294) hashes rosters the same way.
      *
-     * @param  list<array{id: string, name: string, user?: string, access?: string, caps?: list<string>, net?: string}>  $peers
+     * @param  list<array{id: string, name: string, user?: string, access?: string, caps?: list<string>, net?: string, fp?: string}>  $peers
      */
     public static function rosterSignature(array $peers): string
     {
@@ -195,6 +195,7 @@ final class HttpSignalingMailbox
                 $peer['access'] ?? '',
                 implode(',', $peer['caps'] ?? []),
                 $peer['net'] ?? '',
+                $peer['fp'] ?? '',
             ]),
             $peers,
         );
