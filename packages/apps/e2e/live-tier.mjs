@@ -115,6 +115,7 @@ export const liveTierSpecs = [
   "meet-opus-dtx",
   "meet-peer-signal",
   "meet-phone-camera-off-repro",
+  "meet-phone-grid-measure",
   "meet-push-heartbeat",
   "meet-reconnect-after-stall",
   "meet-relay-priority",

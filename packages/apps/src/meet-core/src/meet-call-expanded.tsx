@@ -1,4 +1,4 @@
-import { type ReactNode, useCallback, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { MessageSquare } from "lucide-react";
 import { IconButton } from "@/button/src/button";
 import { meetCallBarMeta } from "@/meet-core/src/meet-call-bar";
@@ -12,6 +12,7 @@ import {
 import { MEET_MINI_PLAYER_SPEECH_ON } from "@/meet-core/src/meet-mini-player-subject";
 import { useMeetSpeechLevels } from "@/meet-core/src/use-meet-speech-levels";
 import { MeetCallPagedGrid } from "@/meet-core/src/meet-call-paged-grid";
+import { MeetCallPhoneGrid } from "@/meet-core/src/meet-call-phone-grid";
 import { useMeetCallGrid } from "@/meet-core/src/use-meet-call-grid";
 import type { MeetCallStageRoomProps } from "@/meet-core/src/meet-call-stage";
 import { MeetCallToolbar } from "@/meet-core/src/meet-call-toolbar";
@@ -116,6 +117,9 @@ export function MeetCallExpanded({
   const presenter = sharing ? null : (remotes.find(meetCallPeerScreenSharing) ?? null);
   const featuredPeer = sharing ? null : (presenter ?? pinnedPeer);
   const showFilmstrip = sharing || featuredPeer != null;
+  // A phone stage without a share or pin: two columns that scroll, the rest
+  // of the call in one overflow tile, the self view small on top.
+  const phoneGrid = deviceClass === "phone" && !showFilmstrip;
   // The grid shows everyone, in pages of at most `perPage` people (#2815);
   // the speaker and the pinned person stay on the page the user looks at.
   const { budget, perPage, grid, onActivity, columnsFor, indicator } = useMeetCallGrid({
@@ -126,7 +130,12 @@ export function MeetCallExpanded({
     pinnedId: pinnedPeer && pinnedPeer.id !== self.id ? pinnedPeer.id : null,
     levelsRef: speechSamplesRef,
     shownRef: shownTilesRef,
+    scrolls: phoneGrid,
   });
+  // The phone grid has one page; the overflow tile holds everyone else.
+  useEffect(() => {
+    if (phoneGrid && grid.current !== 0) grid.setCurrent(0);
+  }, [grid, phoneGrid]);
   const stageRef = useRef<HTMLDivElement | null>(null);
   const showSpeaking = useCallback((next: Readonly<Record<string, number>>) => {
     for (const tile of stageRef.current?.querySelectorAll<HTMLElement>("[data-speech-id]") ?? []) {
@@ -308,6 +317,21 @@ export function MeetCallExpanded({
                 </div>
                 <ul className="meet-call-stage__share-peers">{peerTiles}</ul>
               </div>
+            ) : phoneGrid ? (
+              <MeetCallPhoneGrid
+                shown={grid.pages[0] ?? []}
+                overflow={grid.pages.slice(1).flatMap((ids) =>
+                  ids.flatMap((id) => {
+                    const peer = remotes.find((remote) => remote.id === id);
+                    return peer ? [{ id, name: peer.name, stream: peer.stream ?? null }] : [];
+                  }),
+                )}
+                self={renderPeerTile(self)}
+                renderTile={(id) => {
+                  const peer = remotes.find((remote) => remote.id === id);
+                  return peer ? renderPeerTile(peer) : null;
+                }}
+              />
             ) : (
               <MeetCallPagedGrid
                 pages={grid.pages}

@@ -1,0 +1,235 @@
+import fs from "node:fs";
+import path from "node:path";
+import { expect, test, type Page } from "./helpers/live-test";
+import { OWNER } from "./helpers/live-matrix";
+import { deleteTeam } from "./helpers/meet-relay-tree";
+import {
+  hintUsers,
+  linkStats,
+  openCallTab,
+  startCall,
+  teamChannel,
+  type CallTab,
+} from "./helpers/meet-video-stats";
+
+/**
+ * The phone call grid (two columns that scroll, an overflow tile for
+ * everyone else): what each viewer decodes and what a sender uploads, with
+ * every tab at a phone size. A measurement for main against a branch, with
+ * screenshots, not a check:
+ *
+ *   WGW_MEET_PHONE_GRID=1 WGW_APPS_E2E_BASE_URL=http://127.0.0.1:<app port> \
+ *   pnpm --filter @wgw/apps exec playwright test --config playwright.live.config.mjs \
+ *     e2e/meet-phone-grid-measure.spec.ts
+ *
+ * Serve a build with the dev hooks (`define: { "import.meta.env.DEV": "true" }`):
+ * the tile limit is pinned with `wgw.dev.meetVisibleTiles` (default 6), since
+ * one Mac running every tab would drop the live tile budget. Options:
+ * WGW_MEET_PHONE_GRID_PEOPLE (12), _TILES (6), _OUT (JSON), _SHOTS (folder).
+ */
+
+const RUN = process.env.WGW_MEET_PHONE_GRID === "1";
+const env = (key: string, fallback: string) =>
+  process.env[`WGW_MEET_PHONE_GRID_${key}`] ?? fallback;
+const PEOPLE = Number(env("PEOPLE", "12"));
+const TILES = env("TILES", "6");
+const OUT = env("OUT", path.join("test-results", "meet-phone-grid.json"));
+const SHOTS = env("SHOTS", path.join("test-results", "meet-phone-grid"));
+const PHONE = { width: 390, height: 844 };
+
+test.skip(!RUN, "manual measurement: set WGW_MEET_PHONE_GRID=1");
+test.describe.configure({ mode: "serial" });
+test.use({
+  storageState: { cookies: [], origins: [] },
+  actionTimeout: 15_000,
+  launchOptions: {
+    args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream=fps=30"],
+  },
+});
+
+const groups: string[] = [];
+test.afterEach(async () => {
+  for (const group of groups.splice(0)) await deleteTeam(group);
+});
+
+async function micOff(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "Disable audio" }).click();
+  await page.getByRole("button", { name: "Enable audio" }).waitFor({ timeout: 15_000 });
+}
+
+type Decoding = {
+  /** Links whose inbound video decoded frames in the window. */
+  rtpDecoding: number;
+  /** Video elements in view that showed new frames in the window. */
+  shownPlaying: number;
+  videos: number;
+  overflowLabel: string | null;
+  /** Video bytes received per second, all links (kbps). */
+  videoInKbps: number;
+};
+
+async function decoding(page: Page, ms: number): Promise<Decoding> {
+  const frames = () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll("video")].map(
+        (video) => video.getVideoPlaybackQuality().totalVideoFrames,
+      ),
+    );
+  const links0 = await linkStats(page);
+  const f0 = await frames();
+  const t0 = Date.now();
+  await page.waitForTimeout(ms);
+  const links1 = await linkStats(page);
+  const seconds = (Date.now() - t0) / 1000;
+  const shown = await page.evaluate((before) => {
+    return [...document.querySelectorAll("video")].filter((video, index) => {
+      const rect = video.getBoundingClientRect();
+      const inView = rect.width > 2 && rect.height > 2 && rect.bottom > 0 && rect.top < innerHeight;
+      return inView && video.getVideoPlaybackQuality().totalVideoFrames > (before[index] ?? 0);
+    }).length;
+  }, f0);
+  const key = (link: { local: string; remote: string }) => `${link.local}|${link.remote}`;
+  const before = new Map(links0.map((link) => [key(link), link]));
+  let rtpDecoding = 0;
+  let bytes = 0;
+  for (const link of links1) {
+    const was = before.get(key(link));
+    if ((link.in?.framesDecoded ?? 0) > (was?.in?.framesDecoded ?? 0)) rtpDecoding += 1;
+    bytes += (link.in?.bytes ?? 0) - (was?.in?.bytes ?? 0);
+  }
+  return {
+    rtpDecoding,
+    shownPlaying: shown,
+    videos: await page.locator("video").count(),
+    overflowLabel: await page
+      .locator(".meet-call-phone__overflow")
+      .getAttribute("aria-label")
+      .catch(() => null),
+    videoInKbps: Math.round((bytes * 8) / seconds / 1000),
+  };
+}
+
+/** The tab's outbound video: kbps over `ms`, and how many links send video at all. */
+async function upload(page: Page, ms: number) {
+  const sum = (links: Awaited<ReturnType<typeof linkStats>>) =>
+    links.reduce((total, link) => total + (link.out?.bytes ?? 0), 0);
+  const before = await linkStats(page);
+  const t0 = Date.now();
+  await page.waitForTimeout(ms);
+  const after = await linkStats(page);
+  const seconds = (Date.now() - t0) / 1000;
+  const key = (link: { local: string; remote: string }) => `${link.local}|${link.remote}`;
+  const was = new Map(before.map((link) => [key(link), link]));
+  const perLink = after.map((link) => ({
+    active: link.params?.active ?? null,
+    kbps: Math.round(
+      (((link.out?.bytes ?? 0) - (was.get(key(link))?.out?.bytes ?? 0)) * 8) / seconds / 1000,
+    ),
+    height: link.out?.height ?? 0,
+  }));
+  return {
+    kbps: Math.round(((sum(after) - sum(before)) * 8) / seconds / 1000),
+    sendingLinks: perLink.filter((link) => link.kbps > 20).length,
+    perLink,
+  };
+}
+
+test("phone grid: decoders per viewer and the sender's upload", async ({ browser }) => {
+  test.setTimeout(20 * 60_000);
+  const users = [OWNER, ...(await hintUsers(PEOPLE - 1))];
+  const group = `e2e-phone-grid-${Date.now().toString(36)}`;
+  groups.push(group);
+  const channelId = await teamChannel(group, users);
+  const tabs: CallTab[] = [];
+  fs.mkdirSync(SHOTS, { recursive: true });
+  try {
+    for (const user of users) {
+      tabs.push(
+        await openCallTab(browser, user, channelId, {
+          viewport: PHONE,
+          dpr: 2,
+          beforeOpen: async (context) => {
+            await context.addInitScript(
+              (tiles) => localStorage.setItem("wgw.dev.meetVisibleTiles", tiles),
+              TILES,
+            );
+          },
+        }),
+      );
+    }
+    await startCall(tabs);
+    for (const tab of tabs) await micOff(tab.page);
+    const viewer = tabs[0] as CallTab;
+    const sender = tabs.find((tab) => tab.user === "e2e-hint-1") as CallTab;
+    // Everyone joined and links settled.
+    await expect
+      .poll(
+        async () => (await linkStats(viewer.page)).filter((l) => l.state === "connected").length,
+        {
+          timeout: 120_000,
+          message: "the viewer is connected to everyone",
+        },
+      )
+      .toBe(PEOPLE - 1);
+    await viewer.page.waitForTimeout(20_000);
+    await viewer.page.screenshot({ path: path.join(SHOTS, "viewer-top.png") });
+
+    const viewers = tabs.filter((tab) => tab !== sender);
+    const perViewer: Array<Decoding & { user: string }> = [];
+    for (const tab of viewers)
+      perViewer.push({ user: tab.user, ...(await decoding(tab.page, 4000)) });
+    const senderUpload = await upload(sender.page, 10_000);
+
+    // Scroll the viewer's grid to the end: tiles that were away come back.
+    const scrolled = await viewer.page.evaluate(() => {
+      const grid = document.querySelector<HTMLElement>(".meet-call-phone__grid");
+      if (!grid) return false;
+      grid.scrollTop = grid.scrollHeight;
+      return true;
+    });
+    const scrolledAt = Date.now();
+    let resumeMs: number | null = null;
+    if (scrolled) {
+      await expect
+        .poll(
+          async () => {
+            const now = await decoding(viewer.page, 500);
+            return now.shownPlaying;
+          },
+          { timeout: 15_000, message: "tiles scrolled into view play" },
+        )
+        .toBeGreaterThan(0);
+      resumeMs = Date.now() - scrolledAt;
+      await viewer.page.waitForTimeout(3000);
+      await viewer.page.screenshot({ path: path.join(SHOTS, "viewer-scrolled.png") });
+    }
+    const afterScroll = await decoding(viewer.page, 4000);
+
+    const result = {
+      people: PEOPLE,
+      tiles: TILES,
+      perViewer,
+      senderUpload,
+      scrolled,
+      resumeMs,
+      afterScroll,
+      maxRtpDecoding: Math.max(...perViewer.map((row) => row.rtpDecoding)),
+      maxShownPlaying: Math.max(...perViewer.map((row) => row.shownPlaying)),
+    };
+    fs.mkdirSync(path.dirname(OUT), { recursive: true });
+    fs.writeFileSync(OUT, `${JSON.stringify(result, null, 2)}\n`);
+    test.info().annotations.push({
+      type: "result",
+      description: JSON.stringify({ ...result, perViewer: undefined }),
+    });
+  } finally {
+    for (const tab of tabs) {
+      await tab.page
+        .getByRole("button", { name: "Leave" })
+        .first()
+        .click({ timeout: 3000 })
+        .catch(() => {});
+    }
+    for (const tab of tabs) await tab.context.close().catch(() => {});
+  }
+});

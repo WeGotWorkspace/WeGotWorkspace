@@ -1,7 +1,7 @@
 import { cleanup, render } from "@testing-library/react";
 import { useRef } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { useMeetViewReport } from "@/meet-core/src/use-meet-view-report";
+import { MEET_PARTIAL_VIEW, useMeetViewReport } from "@/meet-core/src/use-meet-view-report";
 import { viewRegistryHarness } from "@/meet-core/src/test-utils/view-registry-harness";
 
 type Callback = (
@@ -87,6 +87,35 @@ describe("useMeetViewReport", () => {
     observer!.fire(true, 0.2);
     advance(150);
     expect(sent.at(-1)?.frame).toMatchObject({ on: true });
+  });
+
+  it("asks for the small view while a tile is only partly in view", () => {
+    vi.stubGlobal("IntersectionObserver", FakeIntersectionObserver);
+    const rect = vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockReturnValue({ width: 400, height: 300 } as DOMRect);
+    try {
+      const { registry, sent, advance } = viewRegistryHarness();
+      render(<Tile registry={registry} />);
+      advance(150);
+      expect(sent.at(-1)?.frame).toMatchObject({ on: true, w: 400, h: 300 });
+      const [observer] = FakeIntersectionObserver.instances;
+      // The partial row of the phone grid: a third of the tile in view.
+      observer!.fire(true, 0.3);
+      advance(2_000);
+      expect(sent.at(-1)?.frame).toMatchObject({
+        on: true,
+        w: MEET_PARTIAL_VIEW.w,
+        h: MEET_PARTIAL_VIEW.h,
+      });
+      // Scrolled in: the full size again, after the short step-up wait.
+      advance(1_000);
+      observer!.fire(true, 1);
+      advance(150);
+      expect(sent.at(-1)?.frame).toMatchObject({ on: true, w: 400, h: 300 });
+    } finally {
+      rect.mockRestore();
+    }
   });
 
   it("counts the tile as in view where IntersectionObserver is missing", () => {

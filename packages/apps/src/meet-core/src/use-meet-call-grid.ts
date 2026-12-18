@@ -46,6 +46,11 @@ export function useMeetCallGrid(options: {
   pinnedId: string | null;
   levelsRef: RefObject<Readonly<Record<string, number>>>;
   shownRef: RefObject<number>;
+  /**
+   * The phone grid scrolls: the first page holds the device's tile budget,
+   * whatever fits on screen at once; everyone after that is in its overflow tile.
+   */
+  scrolls?: boolean;
 }) {
   const { body, deviceClass, active, remoteIds, pinnedId, levelsRef, shownRef } = options;
   const size = useMeetStageSize(body);
@@ -58,7 +63,10 @@ export function useMeetCallGrid(options: {
   // A tuning override (#2466) re-pages at once.
   const [, setOverrideTick] = useState(0);
   useMeetVisibleTilesOverrideEvents(setOverrideTick);
-  const perPage = meetTilesPerPage(deviceClass, Math.min(budget, meetRemoteTilesThatFit(size)));
+  const perPage = meetTilesPerPage(
+    deviceClass,
+    options.scrolls ? budget : Math.min(budget, meetRemoteTilesThatFit(size)),
+  );
   const grid = useMeetCallPages({ remoteIds, perPage, pinnedId, levelsRef });
   currentRef.current = grid.current;
   const onActivity = useCallback(() => {
