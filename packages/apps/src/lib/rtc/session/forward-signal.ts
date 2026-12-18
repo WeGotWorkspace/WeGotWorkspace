@@ -37,6 +37,8 @@ export const FWD_ANCHOR_WAIT_MS = 6_000;
 export type ForwardOptions = {
   admit: (peerId: string) => boolean;
   advertise?: () => boolean;
+  /** The app's veto on a roster row as anchor or sponsor (Meet: no lobby knocker). */
+  eligible?: (peer: RtcPeerDescriptor) => boolean;
 };
 
 /** This tab currently advertises cap `fwd` under `options`. */
@@ -165,7 +167,8 @@ export class ForwardSignal {
   private eligible(id: string): boolean {
     if (id === this.host.getMyId()) return this.active();
     const peer = this.rosterPeer(id);
-    return Boolean(peer?.fp) && peer?.caps?.includes("fwd") === true;
+    if (!peer?.fp || peer.caps?.includes("fwd") !== true) return false;
+    return this.options.eligible?.(peer) ?? true;
   }
 
   private choose(to: string): SponsorChoice {

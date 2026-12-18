@@ -52,6 +52,11 @@ export type SponsorChoiceInput = {
   connecting: (id: string) => boolean;
   /** The pair's own link to `id` is up (ICE connected and its mesh channel open). */
   connected: (id: string) => boolean;
+  /**
+   * A rebuild offer (#2947 watchdog, pair not connected): skips the anchor clause so a
+   * stalled anchor link is rebuilt through a surviving channel too.
+   */
+  rebuild?: boolean;
 };
 
 export type SponsorChoice =
@@ -76,12 +81,17 @@ export function chooseSponsor(input: SponsorChoiceInput): SponsorChoice {
   if (!eligible.includes(me)) eligible.push(me);
   const anchorOfTo = anchorOf(room, to, eligible);
   const anchorOfMe = anchorOf(room, me, eligible);
-  if (anchorOfTo === me || anchorOfMe === to) return { kind: "http" };
-  if (anchorOfTo && input.open(anchorOfTo)) return { kind: "sponsor", via: anchorOfTo };
-  if (anchorOfMe && input.open(anchorOfMe)) return { kind: "sponsor", via: anchorOfMe };
+  if (!input.rebuild && (anchorOfTo === me || anchorOfMe === to)) return { kind: "http" };
+  if (anchorOfTo && anchorOfTo !== me && input.open(anchorOfTo))
+    return { kind: "sponsor", via: anchorOfTo };
+  if (anchorOfMe && anchorOfMe !== to && input.open(anchorOfMe)) {
+    return { kind: "sponsor", via: anchorOfMe };
+  }
   const remaining = eligible.filter((id) => id !== me && id !== to && input.open(id));
   const via = anchorOf(room, to, remaining);
   if (via) return { kind: "sponsor", via };
-  if (anchorOfMe && input.connecting(anchorOfMe)) return { kind: "hold", via: anchorOfMe };
+  if (anchorOfMe && anchorOfMe !== to && input.connecting(anchorOfMe)) {
+    return { kind: "hold", via: anchorOfMe };
+  }
   return { kind: "http" };
 }
