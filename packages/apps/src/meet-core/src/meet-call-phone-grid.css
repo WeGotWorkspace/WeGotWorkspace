@@ -1,9 +1,10 @@
 /*
  * Phone call grid (meet-call-phone-grid.tsx). Layout only, no polish: Wouter
- * styles it in Storybook. Two columns; a row is a bit under half the height,
- * so two rows show in full and the next one in part (it scrolls).
+ * styles it in Storybook. Two columns of one tile shape (4:5) that scroll.
+ * Video fills the tile (cover), cropped rather than letterboxed.
  */
 .meet-call-phone {
+  container-type: size;
   position: relative;
   flex: 1 1 auto;
   align-self: stretch;
@@ -13,9 +14,13 @@
 
 .meet-call-phone__grid {
   --meet-call-phone-gap: 0.5rem;
+  /* Half the width, 4:5. In Safari on a 390 px wide phone about two rows and
+     part of the third are in view; the tile budget caps how many there are. */
+  --meet-call-phone-tile-w: calc((100cqw - var(--meet-call-phone-gap)) / 2);
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-auto-rows: calc((100% - 2 * var(--meet-call-phone-gap)) / 2.35);
+  grid-auto-rows: calc(var(--meet-call-phone-tile-w) * 1.25);
+  align-content: start;
   gap: var(--meet-call-phone-gap);
   height: 100%;
   overflow-y: auto;
@@ -26,13 +31,19 @@
 }
 
 .meet-call-phone__grid[data-count="1"] {
-  grid-template-columns: minmax(0, 1fr);
-  grid-auto-rows: 100%;
+  --meet-call-phone-tile-w: min(100cqw, calc(100cqh * 0.8));
+  grid-template-columns: var(--meet-call-phone-tile-w);
+  justify-content: center;
 }
 
 .meet-call-phone__item {
   position: relative;
   min-height: 0;
+}
+
+.meet-call-phone .meet-call-phone__item .meet-peer-tile__stream,
+.meet-call-phone .meet-call-phone__self .meet-peer-tile__stream {
+  object-fit: cover;
 }
 
 .meet-call-phone__item > .meet-peer-tile {

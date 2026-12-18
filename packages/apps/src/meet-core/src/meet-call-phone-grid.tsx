@@ -39,10 +39,11 @@ function MeetPeerAudio({ stream }: { stream: MediaStream | null }) {
 }
 
 /**
- * The call grid on a phone (Wouter's layout, minimal): two columns that
- * scroll, about two full rows and part of the next in view, at most the
- * device's tile budget of tiles, then one tile with an avatar stack for
- * everyone else. The self view is a small picture over the grid.
+ * The call grid on a phone (Wouter's layout, minimal): two columns of 4:5
+ * tiles that scroll, about two full rows and part of the next in view, at
+ * most the device's tile budget of tiles, then one tile with an avatar stack
+ * for everyone else. Video fills its tile (cover). The self view is a small
+ * picture over the grid.
  *
  * Only what is in view costs anything: a tile scrolled away reports "not
  * shown" and its sender pauses video; a tile partly in view asks for the
@@ -54,7 +55,10 @@ export function MeetCallPhoneGrid({ shown, overflow, self, renderTile }: MeetCal
   const more = overflow.length - faces.length;
   return (
     <div className="meet-call-phone">
-      <ul className="meet-call-phone__grid" data-count={shown.length}>
+      <ul
+        className="meet-call-phone__grid"
+        data-count={shown.length + (overflow.length > 0 ? 1 : 0)}
+      >
         {shown.map((id) => (
           <li key={id} className="meet-call-phone__item">
             {renderTile(id)}
