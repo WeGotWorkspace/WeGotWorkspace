@@ -276,6 +276,8 @@ export function useTeamAvailability({
   const live = !presetMode && Boolean(source) && Boolean(viewer);
   const [members, setMembers] = useState<CachedTeamMembers | null>(null);
   const membersRef = useRef<CachedTeamMembers | null>(null);
+  /** The list just fetched while its cache write is in flight; `remember` judges answers by it. */
+  const incomingListRef = useRef<JmapTeamMember[] | null>(null);
   const [revision, bumpRevision] = useReducer((value: number) => value + 1, 0);
   const { shownIds, toggleShown, setShown, collapsed, toggleCollapsed } = useTeamAvailabilityPrefs(
     preset?.shownIds,
@@ -324,9 +326,14 @@ export function useTeamAvailability({
     const next = { state: response.state, list: response.list };
     if (membersRef.current?.state !== next.state) {
       // Drops the weeks of anyone whose version changed or who left.
+      // `membersRef.current.state` stays put until the write succeeds, so a failed write retries.
+      incomingListRef.current = next.list;
       fetched.keepCurrent(next.list);
       await writeCachedTeamMembers(viewer, next);
       applyMembers(next);
+      incomingListRef.current = null;
+      // An answer at the old version that landed during the write is gone before the paint.
+      fetched.keepCurrent(next.list);
       bumpRevision();
     }
     return next;
@@ -353,7 +360,7 @@ export function useTeamAvailability({
             versions,
             nowRef.current(),
           );
-          fetched.remember(answered, membersRef.current?.list ?? []);
+          fetched.remember(answered, incomingListRef.current ?? membersRef.current?.list ?? []);
           fetched.forget(response.notFound);
           // The cache is best effort: the weeks above paint even when it keeps nothing.
           await writeAvailabilityWeeks(viewer, answered).catch(() => 0);
