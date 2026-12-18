@@ -21,6 +21,7 @@ import { SettingsAssistantsPane } from "@/settings-core/src/settings-assistants-
 import { SettingsCalendarAvailabilitySection } from "@/settings-core/src/settings-calendar-availability-section";
 import { SettingsCalendarReplyFolderSection } from "@/settings-core/src/settings-calendar-reply-folder-section";
 import { SettingsCalendarPane } from "@/settings-core/src/settings-calendar-pane";
+import { SettingsCalendarWorkingHoursSection } from "@/settings-core/src/settings-calendar-working-hours-section";
 import {
   SettingsDiagnosticsPane,
   settingsDiagnosticsLabels,
@@ -111,7 +112,7 @@ export function registerBuiltinSettings(): void {
   registerPanel({
     id: "calendar",
     label: "Calendar",
-    description: "Default calendar, timezone, first day of week, and availability",
+    description: "Default calendar, timezone, first day of week, working hours, and availability",
     icon: <CalendarDays className="size-3.5" />,
     group: "apps",
     appId: "calendar",
@@ -219,6 +220,11 @@ export function registerBuiltinSettings(): void {
     forCollaborators: true,
     panelIds: ["calendar"],
     render: () => <SettingsCalendarPane />,
+  });
+  registerSlice({
+    id: "calendar-working-hours",
+    panelIds: ["calendar"],
+    render: () => <SettingsCalendarWorkingHoursSection />,
   });
   registerSlice({
     id: "calendar-reply-folder",
