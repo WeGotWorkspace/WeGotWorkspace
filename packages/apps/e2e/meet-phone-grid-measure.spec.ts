@@ -2,12 +2,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { expect, test, type Page } from "./helpers/live-test";
 import { OWNER } from "./helpers/live-matrix";
+import { phoneCallButton } from "./helpers/meet-android-phone";
 import { deleteTeam } from "./helpers/meet-relay-tree";
 import {
   hintUsers,
   linkStats,
   openCallTab,
-  startCall,
   teamChannel,
   type CallTab,
 } from "./helpers/meet-video-stats";
@@ -53,7 +53,10 @@ test.afterEach(async () => {
 });
 
 async function micOff(page: Page): Promise<void> {
-  await page.getByRole("button", { name: "Disable audio" }).click();
+  await page
+    .getByRole("button", { name: "Disable audio" })
+    .first()
+    .evaluate((node) => (node as HTMLButtonElement).click());
   await page.getByRole("button", { name: "Enable audio" }).waitFor({ timeout: 15_000 });
 }
 
@@ -157,7 +160,10 @@ test("phone grid: decoders per viewer and the sender's upload", async ({ browser
         }),
       );
     }
-    await startCall(tabs);
+    // On a phone the channel list can cover the call buttons: click them directly.
+    for (const [index, tab] of tabs.entries()) {
+      await phoneCallButton(tab.page, index === 0 ? "Meet" : "Join");
+    }
     for (const tab of tabs) await micOff(tab.page);
     const viewer = tabs[0] as CallTab;
     const sender = tabs.find((tab) => tab.user === "e2e-hint-1") as CallTab;
