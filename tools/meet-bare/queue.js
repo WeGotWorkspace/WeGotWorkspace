@@ -1,0 +1,431 @@
+// Bare Meet lab, experiment queue (?role=queue&device=…&room=…). Dev only.
+//
+// The phone opens the page once. It keeps the camera and the peers to the
+// bots open, asks the lab server for the next experiment (GET ./queue/next),
+// runs it, posts a summary (POST ./queue/result) and asks again. The queue is
+// a JSON file on the server, so experiments can be added or reordered while
+// the phone runs.
+//
+// Experiment fields (all optional except id):
+//   id, secs (45), warm (4, seconds left out of the summary)
+//   kind: "call" (default) or "bench" (no peers, encoder only)
+//   peers: bots that get media (0–9, default 9 for call, 0 for bench)
+//   frames: { to: n relays (first n peers), cfg: preset (CONFIGS), rungs: ["r960"] }
+//   bench: { cfg, rung } (shorthand for kind "bench")
+//   rtp: { height, maxBitrate } for every RTP peer (default 360 / 500k)
+//   rtpSplit: [{ count, height, maxBitrate }, …] in peer order (overrides rtp)
+//   clone: true (encoder reads a track clone), path: "auto" | "main" | "worker"
+//   churn: true (send-budget setParameters churn), constraints: true (applyConstraints)
+import {
+  P,
+  room,
+  iceServers,
+  RUNGS,
+  CONFIGS,
+  PIECE_BYTES,
+  HEADER,
+  GATE_MS,
+  preview,
+  controls,
+  rec,
+  upload,
+  status,
+  show,
+  signaling,
+  trackState,
+  sleep,
+  percentile,
+  button,
+  cameraConstraints,
+  previewWatch,
+  startWorker,
+  attachCapture,
+} from "./bare.js";
+
+const device = (P.get("device") ?? "unknown").replace(/[^a-zA-Z0-9._-]/g, "_");
+const MAX_PEERS = 9;
+
+const median = (values) => percentile(values.filter((v) => typeof v === "number"), 0.5);
+const round = (n, digits = 1) => (typeof n === "number" ? Math.round(n * 10 ** digits) / 10 ** digits : n);
+
+status("Tap Start. Then leave this page in front with the screen on.");
+await new Promise((resolve) => (P.get("auto") === "1" ? resolve() : button("Start", resolve)));
+controls.textContent = "";
+let wakeLock = null;
+async function keepAwake() {
+  try {
+    wakeLock = await navigator.wakeLock?.request("screen");
+  } catch {
+    wakeLock = null;
+  }
+}
+await keepAwake();
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && !wakeLock) void keepAwake();
+});
+
+// ---- camera ------------------------------------------------------------------
+
+let stream = null;
+let cam = null;
+const cameraEvents = [];
+async function openCamera() {
+  stream = await navigator.mediaDevices.getUserMedia(cameraConstraints());
+  cam = stream.getVideoTracks()[0];
+  for (const name of ["mute", "unmute", "ended"]) {
+    const track = cam;
+    track.addEventListener(name, () => {
+      cameraEvents.push({ what: `camera-${name}`, wall: Date.now() });
+      rec({ k: "event", what: `camera-${name}`, track: trackState(track) });
+    });
+  }
+  preview.srcObject = stream;
+  await preview.play().catch(() => {});
+  rec({ k: "start", device, settings: cam.getSettings(), label: cam.label });
+}
+await openCamera();
+const watch = previewWatch(preview);
+const { worker, caps } = await startWorker();
+rec({ k: "caps", ...caps, mainProcessor: typeof globalThis.MediaStreamTrackProcessor === "function" });
+
+// ---- peers -------------------------------------------------------------------
+
+const peers = new Map();
+const send = signaling(["sender"], async (message) => {
+  if (message.type === "hello") for (const id of message.peers) dial(id);
+  if (message.type === "join") for (const id of message.ids) dial(id, true);
+  if (message.type === "msg") {
+    const peer = peers.get(message.from);
+    if (!peer) return;
+    try {
+      if (message.data.sdp) await peer.pc.setRemoteDescription(message.data.sdp);
+      if (message.data.cand) await peer.pc.addIceCandidate(message.data.cand);
+    } catch (error) {
+      rec({ k: "event", what: "signal-error", peer: message.from, message: String(error) });
+    }
+  }
+});
+function dial(id, rejoin = false) {
+  if (!id.startsWith("bot")) return;
+  const index = Number(id.slice(3));
+  if (!(index >= 1 && index <= MAX_PEERS)) return;
+  if (peers.has(id)) {
+    if (!rejoin) return;
+    peers.get(id).pc.close();
+  }
+  const pc = new RTCPeerConnection({ iceServers });
+  const video = pc.addTransceiver(cam, { direction: "sendonly", streams: [stream] }).sender;
+  for (const track of stream.getAudioTracks()) pc.addTransceiver(track, { direction: "sendonly", streams: [stream] });
+  const delta = pc.createDataChannel("vdelta", { negotiated: true, id: 2, ordered: false, maxRetransmits: 0 });
+  const key = pc.createDataChannel("vkey", { negotiated: true, id: 3, ordered: true });
+  const peer = { id, index, pc, video, delta, key, role: "off", lastBytes: 0, lastEncoded: 0, framesBytes: 0 };
+  peers.set(id, peer);
+  pc.onicecandidate = (event) => event.candidate && send("sender", id, { cand: event.candidate.toJSON() });
+  pc.onconnectionstatechange = () => rec({ k: "event", what: "pc", peer: id, state: pc.connectionState });
+  void (async () => {
+    await pc.setLocalDescription();
+    send("sender", id, { sdp: pc.localDescription });
+    await setRtp(peer, { active: false });
+  })();
+}
+const connected = () => [...peers.values()].filter((p) => p.pc.connectionState === "connected");
+async function setRtp(peer, change) {
+  try {
+    const params = peer.video.getParameters();
+    if (!params.encodings?.length) params.encodings = [{}];
+    Object.assign(params.encodings[0], change);
+    await peer.video.setParameters(params);
+  } catch (error) {
+    rec({ k: "event", what: "setParameters-error", peer: peer.id, message: String(error) });
+  }
+}
+status("Connecting to the lab bots…");
+for (let i = 0; i < 40 && connected().length < MAX_PEERS; i += 1) await sleep(500);
+rec({ k: "event", what: "peers", connected: connected().length });
+
+// ---- frames out ----------------------------------------------------------------
+
+let frameId = 0;
+function sendChunk(message) {
+  const id = frameId++ >>> 0;
+  const bytes = new Uint8Array(message.buf);
+  const room_ = PIECE_BYTES - HEADER;
+  const count = Math.ceil(bytes.length / room_);
+  if (count > 64) return;
+  const pieces = [];
+  for (let i = 0; i < count; i += 1) {
+    const piece = new Uint8Array(HEADER + Math.min(room_, bytes.length - i * room_));
+    new DataView(piece.buffer).setUint32(0, id);
+    piece[4] = i;
+    piece[5] = count;
+    piece[6] = message.rung === "r960" ? 0 : message.rung === "r640" ? 1 : 2;
+    piece[7] = message.key ? 1 : 0;
+    piece.set(bytes.subarray(i * room_, (i + 1) * room_), HEADER);
+    pieces.push(piece);
+  }
+  for (const peer of peers.values()) {
+    if (peer.role !== "frames") continue;
+    const channel = message.key ? peer.key : peer.delta;
+    if (channel.readyState !== "open" || channel.bufferedAmount > 1_000_000) continue;
+    for (const piece of pieces) channel.send(piece);
+    peer.framesBytes += bytes.length;
+  }
+}
+let workerStats = null;
+let workerConfigured = null;
+worker.onmessage = (message) => {
+  const data = message.data;
+  if (data.type === "stats") workerStats = data;
+  else if (data.type === "chunk") sendChunk(data);
+  else if (data.type === "event") {
+    rec({ k: "event", ...data });
+    if (data.what === "configured") workerConfigured = data;
+    if (data.what === "unsupported") workerConfigured = { unsupported: true, rung: data.rung };
+  }
+};
+
+// ---- one experiment -------------------------------------------------------------------
+
+function rolesFor(exp, kind) {
+  const peerCount = Math.min(MAX_PEERS, exp.peers ?? (kind === "bench" ? 0 : MAX_PEERS));
+  const relays = Math.min(peerCount, exp.frames?.to ?? 0);
+  const roles = new Map();
+  const ordered = [...peers.values()].sort((a, b) => a.index - b.index);
+  ordered.forEach((peer, i) => roles.set(peer, i < relays ? "frames" : i < peerCount ? "rtp" : "off"));
+  return roles;
+}
+
+async function runExperiment(exp, position, total) {
+  const kind = exp.bench ? "bench" : (exp.kind ?? "call");
+  const secs = exp.secs ?? (kind === "bench" ? 30 : 45);
+  const warm = exp.warm ?? 4;
+  const frames = exp.bench ? { to: 0, cfg: exp.bench.cfg, rungs: [exp.bench.rung] } : exp.frames;
+  const encoding = Boolean(frames?.rungs?.length) && (kind === "bench" || (frames.to ?? 0) > 0);
+  status(`Running ${position}/${total}: ${exp.id}. Keep this page in front.`);
+  rec({ k: "variant", v: exp.id, name: exp.id, exp });
+
+  if (cam.readyState !== "live") {
+    rec({ k: "event", what: "camera-reopen" });
+    await openCamera();
+    for (const peer of peers.values()) await peer.video.replaceTrack(cam).catch(() => {});
+  }
+  const camHeight = cam.getSettings().height ?? 720;
+  const camShort = Math.min(camHeight, cam.getSettings().width ?? 1280);
+  const roles = rolesFor(exp, kind);
+  const split = exp.rtpSplit?.flatMap((part) => Array.from({ length: part.count }, () => part)) ?? [];
+  let rtpIndex = 0;
+  for (const [peer, role] of roles) {
+    peer.role = role;
+    if (role === "rtp") {
+      const want = split[rtpIndex++] ?? exp.rtp ?? { height: 360, maxBitrate: 500_000 };
+      await setRtp(peer, {
+        active: true,
+        scaleResolutionDownBy: Math.max(1, camShort / want.height),
+        maxBitrate: want.maxBitrate,
+      });
+    } else await setRtp(peer, { active: false });
+  }
+  const roleString = [...roles].sort(([a], [b]) => a.index - b.index).map(([, r]) => (r === "frames" ? "f" : r === "rtp" ? "r" : "-")).join("");
+
+  let capture = null;
+  workerConfigured = null;
+  if (encoding) {
+    const preset = CONFIGS[frames.cfg ?? "ours"] ?? CONFIGS.ours;
+    capture = attachCapture(
+      worker,
+      caps,
+      cam,
+      exp.clone === true,
+      {
+        type: "start",
+        codec: preset.codec,
+        override: preset.override,
+        send: kind !== "bench",
+        keyEveryMs: Number(P.get("key") ?? 2000),
+        rungs: frames.rungs.map((name) => RUNGS[name]),
+      },
+      exp.path ?? "auto",
+    );
+  }
+
+  const timers = [];
+  if (exp.churn) {
+    let step = 0;
+    timers.push(
+      setInterval(() => {
+        const rtpPeers = [...roles].filter(([, r]) => r === "rtp").map(([p]) => p);
+        if (!rtpPeers.length) return;
+        const peer = rtpPeers[step % rtpPeers.length];
+        const mode = (step + Math.floor(step / rtpPeers.length)) % 3;
+        step += 1;
+        void setRtp(peer, mode === 0 ? { active: false } : mode === 1 ? { active: true, maxBitrate: 120_000 } : { active: true });
+      }, 3000),
+    );
+  }
+  if (exp.constraints) {
+    let flip = false;
+    timers.push(
+      setInterval(() => {
+        flip = !flip;
+        cam.applyConstraints({ ...cameraConstraints().video, frameRate: { ideal: flip ? 24 : 30 } }).catch((error) =>
+          rec({ k: "event", what: "applyConstraints-error", message: String(error) }),
+        );
+      }, 20_000),
+    );
+  }
+
+  // Samples
+  const startedAt = Date.now();
+  const measureFrom = startedAt + warm * 1000;
+  const samples = [];
+  const rtpSamples = [];
+  let lastPresented = watch.presented;
+  for (const peer of peers.values()) peer.framesBytes = 0;
+  const sampler = setInterval(() => {
+    const presented = watch.presented - lastPresented;
+    lastPresented = watch.presented;
+    const w = workerStats;
+    workerStats = null;
+    const row = {
+      k: "s",
+      v: exp.id,
+      cam: trackState(cam),
+      copy: capture?.copy ? trackState(capture.copy) : (w?.track ?? null),
+      shown: presented,
+      lumaPreview: watch.luma,
+      fin: w?.framesIn ?? null,
+      lumaFrames: w?.luma ?? null,
+      enc: w?.rungs.map((r) => [r.rung, r.in, r.out, r.p50, r.p90, r.drop, r.queue, r.state]) ?? null,
+      vis: document.visibilityState,
+    };
+    rec(row);
+    if (Date.now() >= measureFrom) samples.push({ ...row, times: w?.rungs.flatMap((r) => r.times) ?? [] });
+    show(
+      `${exp.id} (${position}/${total})  ${roleString}  path ${capture?.path ?? "-"}\n` +
+        `camera ${cam.readyState} muted=${cam.muted}  preview ${presented * 4} fps  luma ${watch.luma}\n` +
+        `encoder ${w ? w.rungs.map((r) => `${r.rung} in ${r.in * 4}/s out ${r.out * 4}/s p90 ${r.p90} ms`).join(" | ") : "-"}\n` +
+        `peers ${connected().length}/${MAX_PEERS}`,
+    );
+  }, 250);
+  const statsTimer = setInterval(async () => {
+    const row = { k: "rtp", v: exp.id, peers: [] };
+    for (const peer of peers.values()) {
+      if (peer.pc.connectionState !== "connected") continue;
+      try {
+        for (const s of (await peer.video.getStats()).values()) {
+          if (s.type !== "outbound-rtp" || s.kind !== "video") continue;
+          const bytes = s.bytesSent ?? 0;
+          row.peers.push([peer.id, peer.role, Math.round(((bytes - peer.lastBytes) * 8) / 2000), s.framesPerSecond ?? 0, s.qualityLimitationReason ?? null, s.frameHeight ?? null, Math.round((peer.framesBytes * 8) / 2000)]);
+          peer.lastBytes = bytes;
+          peer.framesBytes = 0;
+        }
+      } catch {
+        // Closed.
+      }
+    }
+    rec(row);
+    if (Date.now() >= measureFrom) rtpSamples.push(row);
+  }, 2000);
+
+  await sleep(secs * 1000);
+  clearInterval(sampler);
+  clearInterval(statsTimer);
+  for (const timer of timers) clearInterval(timer);
+  if (encoding) {
+    worker.postMessage({ type: "stop" });
+    capture?.stop();
+  }
+  for (const peer of peers.values()) peer.role = "off";
+
+  // Summary
+  const q = (pred) => round(samples.filter(pred).length / 4);
+  const times = samples.flatMap((s) => s.times);
+  const p90s = samples.flatMap((s) => (s.enc ?? []).map((e) => e[4])).filter((x) => x !== null);
+  const encRow = samples.find((s) => s.enc?.length)?.enc ?? [];
+  const per = (role, field) => rtpSamples.flatMap((r) => r.peers.filter((p) => p[1] === role).map((p) => p[field]));
+  const events = cameraEvents.filter((e) => e.wall >= startedAt);
+  const qlr = {};
+  for (const r of rtpSamples) for (const p of r.peers) if (p[1] === "rtp" && p[4]) qlr[p[4]] = (qlr[p[4]] ?? 0) + 1;
+  return {
+    id: exp.id,
+    kind,
+    device,
+    startedAt,
+    endedAt: Date.now(),
+    warm,
+    secs,
+    roles: roleString,
+    peersConnected: connected().length,
+    path: capture?.path ?? null,
+    cfg: encoding ? (frames.cfg ?? "ours") : null,
+    codec: workerConfigured?.codec ?? (workerConfigured?.unsupported ? "unsupported" : null),
+    latencyMode: workerConfigured?.latencyMode ?? null,
+    hardwareAcceleration: workerConfigured?.hardwareAcceleration ?? null,
+    hwAvailable: workerConfigured?.hwAvailable ?? null,
+    layers: workerConfigured?.scalabilityMode ?? null,
+    encodedSize: workerConfigured?.width ? `${workerConfigured.width}x${workerConfigured.height}` : null,
+    cameraStates: [...new Set(samples.map((s) => (s.cam ?? []).join("/")))].join(" "),
+    muteEvents: events.filter((e) => e.what === "camera-mute").length,
+    endedEvents: events.filter((e) => e.what === "camera-ended").length,
+    mutedS: q((s) => s.cam?.[1] === true),
+    previewFps: median(samples.map((s) => s.shown * 4)),
+    previewZeroS: q((s) => s.shown === 0),
+    darkS: q((s) => s.lumaPreview !== null && s.lumaPreview < 16),
+    hiddenS: q((s) => s.vis !== "visible"),
+    encInFps: encoding ? median(samples.map((s) => (s.fin ?? 0) * 4)) : null,
+    encOutFps: encoding ? encRow.map((e, i) => `${e[0]}:${median(samples.map((s) => (s.enc?.[i]?.[2] ?? 0) * 4))}`).join(" ") : null,
+    encP50: encoding ? round(percentile(times, 0.5)) : null,
+    encP90: encoding ? round(percentile(times, 0.9)) : null,
+    overGatePct: encoding && p90s.length ? Math.round((p90s.filter((x) => x > GATE_MS).length / p90s.length) * 100) : null,
+    encInputZeroS: encoding ? q((s) => s.fin === 0) : null,
+    encOutStallS: encoding ? q((s) => (s.enc ?? []).some((e) => e[1] > 0 && e[2] === 0)) : null,
+    rtpKbpsPerPeer: median(per("rtp", 2)),
+    rtpKbpsMax: per("rtp", 2).length ? Math.max(...per("rtp", 2)) : null,
+    rtpFpsPerPeer: median(per("rtp", 3)),
+    rtpHeights: [...new Set(per("rtp", 5))].join(" "),
+    framesKbpsPerRelay: median(per("frames", 6)),
+    qualityLimits: Object.entries(qlr).map(([k, v]) => `${k}:${v}`).join(" "),
+  };
+}
+
+// ---- loop ----------------------------------------------------------------------
+
+let done = 0;
+for (;;) {
+  let next;
+  try {
+    next = await (await fetch(`./queue/next?device=${device}`, { cache: "no-store" })).json();
+  } catch {
+    next = { wait: true };
+  }
+  if (next.wait || !next.exp) {
+    status(`Waiting for experiments… (${done} done). Keep this page open.`);
+    await upload();
+    await sleep(next.retryMs ?? 10_000);
+    continue;
+  }
+  let summary;
+  try {
+    summary = await runExperiment(next.exp, next.position, next.total);
+  } catch (error) {
+    summary = { id: next.exp.id, device, error: String(error) };
+    rec({ k: "event", what: "experiment-error", id: next.exp.id, message: String(error) });
+  }
+  summary.ua = navigator.userAgent;
+  await upload();
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    try {
+      const res = await fetch("./queue/result", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ device, room, summary }),
+      });
+      if (res.ok) break;
+    } catch {
+      // Retry.
+    }
+    await sleep(2000);
+  }
+  done += 1;
+  await sleep(1500);
+}

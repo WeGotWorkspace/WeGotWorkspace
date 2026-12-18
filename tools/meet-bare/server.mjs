@@ -6,7 +6,7 @@
 // - Logs: POST /log {run, role, ua, lines[]} appends to OUT_DIR/<run>.jsonl.
 // Usage: node tools/meet-bare/server.mjs [--port 5288] [--out <dir>]
 import { createServer } from "node:http";
-import { appendFileSync, mkdirSync, readFileSync, readdirSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -18,13 +18,89 @@ const arg = (name, fallback) => {
 };
 const port = Number(arg("--port", process.env.MEET_BARE_PORT ?? 5288));
 const outDir = arg("--out", process.env.MEET_BARE_OUT ?? join(here, "out"));
+// Experiment queues: <queues>/<device>.json, else <queues>/default.json.
+const queueDir = arg("--queues", process.env.MEET_BARE_QUEUES ?? join(here, "queues"));
+// Results table (results.csv, results.md) and per-device progress.
+const resultsDir = arg("--results", process.env.MEET_BARE_RESULTS ?? outDir);
 mkdirSync(outDir, { recursive: true });
+mkdirSync(resultsDir, { recursive: true });
+
+const COLUMNS = [
+  "time", "device", "id", "kind", "roles", "peersConnected", "path", "cfg", "codec", "latencyMode",
+  "hardwareAcceleration", "hwAvailable", "layers", "encodedSize", "encP50", "encP90", "overGatePct",
+  "encInFps", "encOutFps", "encOutStallS", "encInputZeroS", "cameraStates", "muteEvents", "endedEvents",
+  "mutedS", "previewFps", "previewZeroS", "darkS", "hiddenS", "rtpKbpsPerPeer", "rtpKbpsMax",
+  "rtpFpsPerPeer", "rtpHeights", "framesKbpsPerRelay", "botFps", "botFreezeS", "qualityLimits", "error",
+];
+
+function readJson(file, fallback) {
+  try {
+    return JSON.parse(readFileSync(file, "utf8"));
+  } catch {
+    return fallback;
+  }
+}
+
+function queueFor(device) {
+  const own = join(queueDir, `${device}.json`);
+  return readJson(existsSync(own) ? own : join(queueDir, "default.json"), []);
+}
+
+function progressFile(device) {
+  return join(resultsDir, `progress-${device}.json`);
+}
+
+/** Bot fps over the experiment, from the newest bots log of the room. */
+function botStats(roomName, summary) {
+  const prefix = `bots-${safeName(roomName)}-`;
+  const file = readdirSync(outDir).filter((name) => name.startsWith(prefix)).sort().pop();
+  if (!file || !summary.roles) return { botFps: "", botFreezeS: "" };
+  const from = summary.startedAt + (summary.warm ?? 4) * 1000;
+  const rows = readFileSync(join(outDir, file), "utf8")
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => JSON.parse(line))
+    .filter((row) => row.k === "bots" && row.wall >= from && row.wall <= summary.endedAt);
+  const fps = [];
+  let freezes = 0;
+  [...summary.roles].forEach((role, i) => {
+    if (role === "-") return;
+    const id = `bot${i + 1}`;
+    const values = rows
+      .map((row) => row.rows.find((r) => r[0] === id))
+      .filter(Boolean)
+      .map((r) => (role === "f" ? r[4] : r[2]))
+      .filter((v) => typeof v === "number");
+    freezes += values.filter((v) => v === 0).length;
+    values.sort((a, b) => a - b);
+    fps.push(values.length ? values[values.length >> 1] : "?");
+  });
+  return { botFps: fps.join("/"), botFreezeS: freezes };
+}
+
+function cell(value) {
+  const text = value === null || value === undefined ? "" : String(value);
+  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+function appendResult(roomName, summary) {
+  const row = { time: new Date().toISOString().slice(0, 19), ...summary, ...botStats(roomName, summary) };
+  const csv = join(resultsDir, "results.csv");
+  if (!existsSync(csv)) appendFileSync(csv, COLUMNS.join(",") + "\n");
+  appendFileSync(csv, COLUMNS.map((c) => cell(row[c])).join(",") + "\n");
+  const md = join(resultsDir, "results.md");
+  if (!existsSync(md)) {
+    appendFileSync(md, `| ${COLUMNS.join(" | ")} |\n|${COLUMNS.map(() => "---").join("|")}|\n`);
+  }
+  appendFileSync(md, `| ${COLUMNS.map((c) => String(row[c] ?? "").replace(/\|/g, "/")).join(" | ")} |\n`);
+}
 
 const FILES = {
   "/": ["index.html", "text/html; charset=utf-8"],
   "/index.html": ["index.html", "text/html; charset=utf-8"],
   "/bare.js": ["bare.js", "text/javascript; charset=utf-8"],
   "/encoder-worker.js": ["encoder-worker.js", "text/javascript; charset=utf-8"],
+  "/queue.js": ["queue.js", "text/javascript; charset=utf-8"],
 };
 
 /** room -> id -> SSE response */
@@ -129,6 +205,36 @@ const server = createServer(async (req, res) => {
       const target = room(safeName(body.room)).get(safeName(body.to));
       if (target) push(target, { type: "msg", from: body.from, to: body.to, data: body.data });
       res.writeHead(target ? 204 : 404);
+      res.end();
+      return;
+    }
+    if (method === "GET" && url.pathname === "/queue/next") {
+      const device = safeName(url.searchParams.get("device"));
+      const queue = queueFor(device);
+      const done = new Set(readJson(progressFile(device), { done: [] }).done);
+      const index = queue.findIndex((exp) => !done.has(exp.id));
+      const remaining = queue.filter((exp) => !done.has(exp.id)).length;
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(
+        JSON.stringify(
+          index < 0
+            ? { wait: true, retryMs: 10_000 }
+            : { exp: queue[index], position: queue.length - remaining + 1, total: queue.length },
+        ),
+      );
+      return;
+    }
+    if (method === "POST" && url.pathname === "/queue/result") {
+      const body = JSON.parse(await readBody(req, 256 * 1024));
+      const device = safeName(body.device);
+      const summary = { ...body.summary, device };
+      const file = progressFile(device);
+      const progress = readJson(file, { done: [] });
+      if (!progress.done.includes(summary.id)) progress.done.push(summary.id);
+      writeFileSync(file, JSON.stringify(progress));
+      // The bots upload every 5 s: read their log a little later.
+      setTimeout(() => appendResult(body.room ?? "lab", summary), 6000);
+      res.writeHead(204);
       res.end();
       return;
     }

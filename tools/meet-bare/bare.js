@@ -53,6 +53,8 @@ const CONFIGS = {
   "vp9-sw": { codec: "vp9", override: { hardwareAcceleration: "prefer-software" } },
   "vp8-rt": { codec: "vp8", override: {} },
   "vp8-hw": { codec: "vp8", override: { hardwareAcceleration: "prefer-hardware" } },
+  "vp8-sw": { codec: "vp8", override: { hardwareAcceleration: "prefer-software" } },
+  "vp8-quality": { codec: "vp8", override: { latencyMode: "quality" } },
   "h264-hw": {
     codec: "vp9",
     override: { codec: "avc1.42E01F", avc: { format: "annexb" }, hardwareAcceleration: "prefer-hardware" },
@@ -205,9 +207,13 @@ async function startWorker() {
  * processor-main where the page has MediaStreamTrackProcessor (Chrome), else
  * processor-worker with a clone (Safari). `clone` forces a clone on Chrome too.
  */
-function attachCapture(worker, caps, track, clone, startMessage) {
+function attachCapture(worker, caps, track, clone, startMessage, want = "auto") {
   const mainProcessor = typeof globalThis.MediaStreamTrackProcessor === "function";
-  if (!mainProcessor && caps.workerProcessor) {
+  // `want` forces a path: "worker" (track clone read in the worker) or "main".
+  if ((want === "worker" && !caps.workerProcessor) || (want === "main" && !mainProcessor)) {
+    return { path: `unsupported:${want}`, copy: null, stop() {} };
+  }
+  if ((want === "worker" || !mainProcessor) && caps.workerProcessor) {
     const copy = track.clone();
     worker.postMessage({ ...startMessage, track: copy }, [copy]);
     return { path: "processor-worker", copy: null, stop() {} };
@@ -740,7 +746,35 @@ async function bench() {
 
 // ---- start ---------------------------------------------------------------------
 
-if (role === "sender") void sender().catch((error) => { rec({ k: "event", what: "fatal", message: String(error) }); status(`Error: ${error}`); void upload(true); });
+export {
+  P,
+  room,
+  run,
+  iceServers,
+  RUNGS,
+  CONFIGS,
+  PIECE_BYTES,
+  HEADER,
+  GATE_MS,
+  preview,
+  controls,
+  rec,
+  upload,
+  status,
+  show,
+  signaling,
+  trackState,
+  sleep,
+  percentile,
+  button,
+  cameraConstraints,
+  previewWatch,
+  startWorker,
+  attachCapture,
+};
+
+if (role === "queue") void import("./queue.js");
+else if (role === "sender") void sender().catch((error) => { rec({ k: "event", what: "fatal", message: String(error) }); status(`Error: ${error}`); void upload(true); });
 else if (role === "bots") bots();
 else if (role === "bench") void bench().catch((error) => { rec({ k: "event", what: "fatal", message: String(error) }); status(`Error: ${error}`); void upload(true); });
-else status("Pick a role: ?role=sender, ?role=bots or ?role=bench");
+else status("Pick a role: ?role=queue, ?role=sender, ?role=bots or ?role=bench");
