@@ -103,6 +103,23 @@ final class CollabRosterAccessTest extends WgwDatabaseTestCase
         $this->assertSame('open', $peer->net);
     }
 
+    public function test_join_stores_the_certificate_fingerprint_and_the_roster_returns_it(): void
+    {
+        $this->share('view');
+        $fp = 'sha-256 AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:0F';
+        $this->withBearer($this->carolBearerToken())
+            ->postJson('/api/v1/rooms/'.$this->roomId().'/participants', [
+                'name' => 'Carol',
+                'fp' => strtolower($fp),
+            ])
+            ->assertOk();
+
+        $peers = $this->join($this->userBearerToken(), 'Bob')->json('peers');
+        $carol = collect($peers)->firstWhere('user', 'carol');
+
+        $this->assertSame($fp, $carol['fp']);
+    }
+
     public function test_the_relay_issues_credentials_and_hints_the_target_peer(): void
     {
         $this->setAppSettings([
