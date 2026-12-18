@@ -3,6 +3,7 @@ import { useWorkspaceListKeyboardShortcuts } from "@/hooks/use-workspace-list-ke
 import type { TasksUILabels } from "@/tasks-core/src/tasks-labels";
 import type { TasksAPIOperations, TasksUIData } from "@/lib/models/tasks-types";
 import { buildDisplayTasks, filterTasksBySearch } from "@/tasks-core/src/tasks-task-utils";
+import { withoutNestedSubtasks } from "@/lib/models/task-subtasks";
 import { useTasksExitAnimation } from "@/tasks-core/src/use-tasks-exit-animation";
 import { useTasksIcsImport, type TasksImportedChange } from "@/tasks-core/src/use-tasks-ics-import";
 import { useTasksList } from "@/tasks-core/src/use-tasks-list";
@@ -88,10 +89,11 @@ export function useTasksController({
     ],
   );
 
-  // The list search: a task matches on its title, notes or tags.
+  // The list search: a task matches on its title, notes or tags. A subtask under a
+  // parent row shows in the parent's detail instead (#1415).
   const [searchQuery, setSearchQuery] = useState("");
   const listTasks = useMemo(
-    () => filterTasksBySearch(displayTasks, searchQuery),
+    () => withoutNestedSubtasks(filterTasksBySearch(displayTasks, searchQuery)),
     [displayTasks, searchQuery],
   );
   // The board lists what the list does (status and priority filters); the status filter
@@ -168,6 +170,7 @@ export function useTasksController({
     viewLabel: shell.viewLabel,
     canCreateTask: shell.canCreateTask,
     visibleTasks: shell.visibleTasks,
+    allTasks: shell.tasks,
     showCompletedTasks: shell.showCompletedTasks,
     statusFilter: shell.statusFilter,
     setStatusFilter: shell.setStatusFilter,
@@ -190,6 +193,7 @@ export function useTasksController({
     requestMoveTask: mutations.requestMoveTask,
     activeId: list.activeId,
     activeTask: list.activeTask,
+    openTask: list.openTask,
     closeTask: list.closeTask,
     selectedIds: list.selectedIds,
     selectionMode: list.selectionMode,

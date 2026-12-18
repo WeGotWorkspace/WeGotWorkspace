@@ -183,6 +183,14 @@ export type TasksUILabels = {
   /** One alarm row, numbered from 1. */
   detailAlarm: (number: number) => string;
   assigneeLabel: string;
+  /** Subtasks (#1415): the section in a task's detail and the parent link. */
+  subtasksTitle: string;
+  subtasksProgress: (done: number, total: number) => string;
+  addSubtask: string;
+  addSubtaskWaiting: string;
+  openSubtask: (title: string) => string;
+  deleteSubtask: (title: string) => string;
+  subtaskOf: string;
   assigneeUnassigned: string;
   assigneePeople: (count: number) => string;
   assigneeSearch: string;
@@ -426,6 +434,13 @@ export const defaultTasksLabels: TasksUILabels = {
   detailNotesPlaceholder: "Add notes…",
   detailAlarm: (number) => `Alarm ${number}`,
   assigneeLabel: "Assignee",
+  subtasksTitle: "Subtasks",
+  subtasksProgress: (done, total) => `${done} of ${total} subtasks done`,
+  addSubtask: "Add a subtask",
+  addSubtaskWaiting: "You can add subtasks once this task is saved",
+  openSubtask: (title) => `Open ${title}`,
+  deleteSubtask: (title) => `Delete ${title}`,
+  subtaskOf: "Subtask of",
   assigneeUnassigned: "Unassigned",
   assigneePeople: (count) => `${count} people`,
   assigneeSearch: "Search people",

@@ -15,6 +15,7 @@ import { ViewHeader } from "@/view-header/src/view-header";
 import { RefreshSpinIcon } from "@/refresh-spin/src/refresh-spin-icon";
 import { bindItemDragHandlers } from "@/list-item/src/use-delegated-list-item-events";
 import { WorkspaceList } from "@/workspace-list/src/workspace-list";
+import type { SubtaskProgress } from "@/lib/models/task-subtasks";
 import type { Task, TaskList } from "@/lib/models/tasks-types";
 import type { TasksUILabels } from "@/tasks-core/src/tasks-labels";
 import { canWriteTaskList, taskListDotColor } from "@/lib/models/task-lists";
@@ -44,6 +45,8 @@ export type TasksListPanelProps = {
   viewLabel: string;
   /** Rows to show (view, header filter and search already applied). */
   displayTasks: Task[];
+  /** Done / total subtasks per parent task id (#1415). */
+  subtaskProgress?: ReadonlyMap<string, SubtaskProgress>;
   exitingTaskIds: ReadonlySet<string>;
   taskLists: TaskList[];
   activeId: string;
@@ -190,6 +193,7 @@ export function TasksListPanel({
   onToggleSidebar,
   viewLabel,
   displayTasks,
+  subtaskProgress,
   exitingTaskIds,
   taskLists,
   activeId,
@@ -271,6 +275,7 @@ export function TasksListPanel({
       <TasksListRows
         L={L}
         displayTasks={displayTasks}
+        subtaskProgress={subtaskProgress}
         exitingTaskIds={exitingTaskIds}
         taskLists={taskLists}
         activeId={activeId}
@@ -420,6 +425,7 @@ function TasksQuickAddListMenu({
 function TasksListRows({
   L,
   displayTasks,
+  subtaskProgress,
   exitingTaskIds,
   taskLists,
   activeId,
@@ -437,6 +443,7 @@ function TasksListRows({
   TasksListPanelProps,
   | "L"
   | "displayTasks"
+  | "subtaskProgress"
   | "exitingTaskIds"
   | "taskLists"
   | "activeId"
@@ -476,6 +483,7 @@ function TasksListRows({
           L={L}
           taskList={taskList}
           taskLists={taskLists}
+          subtasks={subtaskProgress?.get(task.id)}
           canMutate={canWriteTaskList(taskList)}
           isTouch={isTouch}
           isExiting={exitingTaskIds.has(task.id)}
@@ -494,6 +502,7 @@ function TasksListRows({
       isItemDragging,
       isTouch,
       listsById,
+      subtaskProgress,
       taskLists,
       toggleComplete,
     ],

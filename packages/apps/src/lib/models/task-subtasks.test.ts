@@ -1,0 +1,72 @@
+import { describe, expect, it } from "vitest";
+import type { Task } from "@/lib/models/tasks-types";
+import {
+  subtaskProgressByParentId,
+  subtaskRelatedTo,
+  subtasksOf,
+  taskParentUid,
+  withoutNestedSubtasks,
+} from "@/lib/models/task-subtasks";
+
+function task(uid: string, parentUid?: string, extra: Partial<Task> = {}): Task {
+  return {
+    "@type": "Task",
+    id: `id-${uid}`,
+    taskListId: "inbox",
+    uid,
+    title: uid,
+    ...(parentUid ? { relatedTo: subtaskRelatedTo(parentUid) } : {}),
+    ...extra,
+  } as Task;
+}
+
+describe("task subtasks", () => {
+  it("reads the parent link and ignores other relations", () => {
+    expect(taskParentUid(task("c", "p"))).toBe("p");
+    expect(
+      taskParentUid(
+        task("c", undefined, {
+          relatedTo: {
+            s: { "@type": "Relation", relation: { sibling: true } },
+            p: { "@type": "Relation", relation: { parent: true } },
+          },
+        }),
+      ),
+    ).toBe("p");
+    expect(
+      taskParentUid(task("c", undefined, { relatedTo: { x: { relation: { child: true } } } })),
+    ).toBeNull();
+    expect(taskParentUid(task("self", "self"))).toBeNull();
+  });
+
+  it("finds the direct children", () => {
+    const tasks = [task("p"), task("a", "p"), task("b", "p"), task("g", "a"), task("x")];
+    expect(subtasksOf(tasks[0]!, tasks).map((t) => t.uid)).toEqual(["a", "b"]);
+  });
+
+  it("counts done and total per parent", () => {
+    const tasks = [
+      task("p"),
+      task("a", "p", { workflowStatus: "completed" }),
+      task("b", "p"),
+      task("orphan", "gone"),
+    ];
+    expect(subtaskProgressByParentId(tasks).get("id-p")).toEqual({ done: 1, total: 2 });
+    expect(subtaskProgressByParentId(tasks).has("id-gone")).toBe(false);
+  });
+
+  it("hides a child whose parent is a row, at any depth", () => {
+    const rows = [task("p"), task("a", "p"), task("g", "a"), task("x")];
+    expect(withoutNestedSubtasks(rows).map((t) => t.uid)).toEqual(["p", "x"]);
+  });
+
+  it("keeps a child whose parent is not in the rows", () => {
+    const rows = [task("a", "p"), task("x")];
+    expect(withoutNestedSubtasks(rows).map((t) => t.uid)).toEqual(["a", "x"]);
+  });
+
+  it("keeps the tasks of a parent loop as rows", () => {
+    const rows = [task("a", "b"), task("b", "a")];
+    expect(withoutNestedSubtasks(rows).map((t) => t.uid)).toEqual(["a", "b"]);
+  });
+});

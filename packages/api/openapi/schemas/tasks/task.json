@@ -55,6 +55,29 @@
     },
     "additionalProperties": false
   },
+  "TaskRelation": {
+    "type": "object",
+    "description": "JSCalendar Relation (RFC 8984 §1.4.10) mapped from the RELATED-TO lines for one UID. Each RELTYPE, lower-cased, is a key of `relation` (no RELTYPE reads as `parent`); other types such as `sibling` or RFC 9253 types are kept.",
+    "properties": {
+      "@type": {
+        "type": "string",
+        "const": "Relation"
+      },
+      "relation": {
+        "type": "object",
+        "propertyNames": {
+          "type": "string",
+          "pattern": "^[a-z0-9-]{1,64}$"
+        },
+        "additionalProperties": {
+          "type": "boolean",
+          "const": true
+        },
+        "description": "Relation types set to true, e.g. {\"parent\": true} for a subtask's link to its parent."
+      }
+    },
+    "additionalProperties": false
+  },
   "TaskParticipant": {
     "type": "object",
     "required": ["@type"],
@@ -120,6 +143,22 @@
         "propertyNames": { "$ref": "#/components/schemas/JmapId" },
         "additionalProperties": { "$ref": "#/components/schemas/TaskParticipant" },
         "description": "Task assignees mapped from ORGANIZER/ATTENDEE."
+      },
+      "relatedTo": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "maxProperties": 64,
+        "propertyNames": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        },
+        "additionalProperties": {
+          "$ref": "#/components/schemas/TaskRelation"
+        },
+        "description": "Related tasks keyed by UID (RELATED-TO, #1415). A subtask has `{\"<parent uid>\": {\"@type\": \"Relation\", \"relation\": {\"parent\": true}}}`. Also in the lean list fields."
       },
       "icsProps": {
         "type": "object",
@@ -216,6 +255,22 @@
         "propertyNames": { "$ref": "#/components/schemas/JmapId" },
         "additionalProperties": { "$ref": "#/components/schemas/TaskParticipant" }
       },
+      "relatedTo": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "maxProperties": 64,
+        "propertyNames": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        },
+        "additionalProperties": {
+          "$ref": "#/components/schemas/TaskRelation"
+        },
+        "description": "Related tasks keyed by UID (RELATED-TO, #1415). Replaces the whole map; null or {} clears it. A link to the task's own UID is refused on create and PUT, and dropped on PATCH. 400 for more than 64 entries or a malformed Relation."
+      },
       "icsProps": {
         "type": "object",
         "additionalProperties": { "type": "string" }
@@ -262,6 +317,22 @@
           "oneOf": [{ "$ref": "#/components/schemas/TaskParticipant" }, { "type": "null" }]
         },
         "description": "JSON merge patch of the participants map, keyed by participant id (`u:<username>`, `e:<email>`, `org`). An entry sets that person, a null entry removes them (#2172)."
+      },
+      "relatedTo": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "maxProperties": 64,
+        "propertyNames": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        },
+        "additionalProperties": {
+          "$ref": "#/components/schemas/TaskRelation"
+        },
+        "description": "Related tasks keyed by UID (RELATED-TO, #1415). Replaces the whole map; null or {} clears it. A link to the task's own UID is refused on create and PUT, and dropped on PATCH. 400 for more than 64 entries or a malformed Relation."
       },
       "icsProps": {
         "type": "object",
