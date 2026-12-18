@@ -43,19 +43,41 @@ export async function connectedFingerprints(page: Page): Promise<ConnectionFinge
   });
 }
 
-/** The `fp` of each join this page posts to `room`, in order. The array fills as they go. */
+const everyFpByPage = new WeakMap<Page, Set<string>>();
+
+function joinFingerprint(request: Request): string | null {
+  if (request.method() !== "POST") return null;
+  if (!/\/api\/v1\/rooms\/[^/]+\/participants\/?$/.test(request.url())) return null;
+  try {
+    const body = JSON.parse(request.postData() ?? "{}") as { fp?: string };
+    return typeof body.fp === "string" ? body.fp : null;
+  } catch {
+    return null; // Not JSON: not a join.
+  }
+}
+
+/**
+ * The `fp` of each join this page posts to `room`, in order. The array fills as they go. It also
+ * starts recording the joins of every room on the page, for `everyJoinFingerprint`.
+ */
 export function trackJoinFingerprints(page: Page, room: string): string[] {
+  if (!everyFpByPage.has(page)) {
+    const every = new Set<string>();
+    everyFpByPage.set(page, every);
+    page.on("request", (request: Request) => {
+      const fp = joinFingerprint(request);
+      if (fp) every.add(fp);
+    });
+  }
   const fps: string[] = [];
   page.on("request", (request: Request) => {
-    if (request.method() !== "POST") return;
-    if (!/\/api\/v1\/rooms\/[^/]+\/participants\/?$/.test(request.url())) return;
-    if (!request.url().includes(`/rooms/${room}/`)) return;
-    try {
-      const body = JSON.parse(request.postData() ?? "{}") as { fp?: string };
-      if (typeof body.fp === "string") fps.push(body.fp);
-    } catch {
-      // Not JSON: not a join.
-    }
+    const fp = joinFingerprint(request);
+    if (fp && request.url().includes(`/rooms/${room}/`)) fps.push(fp);
   });
   return fps;
+}
+
+/** Every `fp` this page's joins sent, in any room (presence, Meet, collab). */
+export function everyJoinFingerprint(page: Page): ReadonlySet<string> {
+  return everyFpByPage.get(page) ?? new Set();
 }

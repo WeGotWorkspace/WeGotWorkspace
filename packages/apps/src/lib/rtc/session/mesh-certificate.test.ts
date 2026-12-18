@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   formatCertFingerprint,
+  MESH_CERTIFICATE_EXPIRY_MARGIN_MS,
   MESH_CERTIFICATE_TIMEOUT_MS,
   MeshCertificate,
 } from "@/lib/rtc/session/mesh-certificate";
@@ -10,7 +11,7 @@ const FP = `sha-256 ${HEX.toUpperCase()}`;
 
 function fakeCertificate(fingerprints?: RTCDtlsFingerprint[]): RTCCertificate {
   return {
-    expires: Date.now() + 1_000,
+    expires: Date.now() + 2 * 24 * 60 * 60 * 1000,
     getFingerprints: fingerprints ? () => fingerprints : undefined,
   } as unknown as RTCCertificate;
 }
@@ -85,6 +86,37 @@ describe("MeshCertificate", () => {
     });
 
     expect(await mesh.fingerprint()).toBeUndefined();
+    expect(mesh.certificates()).toBeUndefined();
+  });
+
+  it("reads a later sha-256 line of the throwaway offer after another algorithm", async () => {
+    const mesh = new MeshCertificate({
+      generate: async () => fakeCertificate(),
+      createPeerConnection: () =>
+        ({
+          createDataChannel: vi.fn(),
+          createOffer: async () => ({
+            type: "offer",
+            sdp: `v=0\r\na=fingerprint:sha-1 AB:CD\r\na=fingerprint:sha-256 ${HEX}\r\n`,
+          }),
+          close: vi.fn(),
+        }) as unknown as RTCPeerConnection,
+    });
+
+    expect(await mesh.fingerprint()).toBe(FP);
+  });
+
+  it("stops handing out a certificate an hour before it expires", async () => {
+    let now = 0;
+    const certificate = {
+      expires: MESH_CERTIFICATE_EXPIRY_MARGIN_MS + 10_000,
+      getFingerprints: () => [{ algorithm: "sha-256", value: HEX }],
+    } as unknown as RTCCertificate;
+    const mesh = new MeshCertificate({ generate: async () => certificate, now: () => now });
+
+    await mesh.fingerprint();
+    expect(mesh.certificates()).toEqual([certificate]);
+    now = 10_000;
     expect(mesh.certificates()).toBeUndefined();
   });
 
