@@ -96,6 +96,7 @@ const api: GoogleMigrationApi = {
     ({
       connection: {
         connected: true,
+        hosted: false,
         clientId: "102524986582119548947",
         serviceAccount: "move@project.iam.gserviceaccount.com",
         adminEmail: "sam@example.org",
@@ -103,7 +104,13 @@ const api: GoogleMigrationApi = {
       run: done,
       tabDriveLimitBytes: 5 * 1024 * MB,
     }) as never,
-  connect: async () => ({ connected: true, clientId: "1", serviceAccount: "", adminEmail: "" }),
+  connect: async () => ({
+    connected: true,
+    hosted: false,
+    clientId: "1",
+    serviceAccount: "",
+    adminEmail: "",
+  }),
   disconnect: async () => undefined,
   test: async () => ({ ok: true, types: [], delegationScopes: [] }) as never,
   inventory: async () => inventory,
@@ -166,7 +173,13 @@ export const NotConnected: Story = {
           ...api,
           state: async () =>
             ({
-              connection: { connected: false, clientId: "", serviceAccount: "", adminEmail: "" },
+              connection: {
+                connected: false,
+                hosted: false,
+                clientId: "",
+                serviceAccount: "",
+                adminEmail: "",
+              },
               run: null,
               tabDriveLimitBytes: 5 * 1024 * MB,
             }) as never,

@@ -139,6 +139,7 @@ final class GoogleHttp
             $type,
             static fn (PendingRequest $r): Response => $r->withOptions(['sink' => $toPath])->timeout(600)->get($url, $query),
             $url,
+            $toPath,
         );
         clearstatcache(true, $toPath);
         $size = is_file($toPath) ? (int) filesize($toPath) : 0;
@@ -150,7 +151,7 @@ final class GoogleHttp
     /**
      * @param  \Closure(PendingRequest): Response  $call
      */
-    private function send(string $subject, string $type, \Closure $call, string $url): Response
+    private function send(string $subject, string $type, \Closure $call, string $url, ?string $sinkPath = null): Response
     {
         $scopes = $this->scopesFor($subject, $type);
         for ($attempt = 0; ; $attempt++) {
@@ -178,7 +179,9 @@ final class GoogleHttp
                     sprintf('%s %d: %s', self::host($url), $response->status(), mb_substr(self::errorMessage($response), 0, 300)),
                 );
             }
-            $this->stats['bytes'] += strlen($response->body());
+            if ($sinkPath === null) {
+                $this->stats['bytes'] += strlen($response->body());
+            }
 
             return $response;
         }

@@ -2,9 +2,10 @@
   "GoogleMigrationConnection": {
     "type": "object",
     "description": "The connected Google Workspace (Epic #2930). The key itself is never returned.",
-    "required": ["connected", "clientId", "serviceAccount", "adminEmail"],
+    "required": ["connected", "hosted", "clientId", "serviceAccount", "adminEmail"],
     "properties": {
       "connected": { "type": "boolean" },
+      "hosted": { "type": "boolean", "description": "True when the server holds the service-account key (hosted service): connect with the admin email only." },
       "clientId": { "type": "string", "description": "Paste into Google Admin → Security → API controls → Domain-wide delegation." },
       "serviceAccount": { "type": "string" },
       "adminEmail": { "type": "string" }
@@ -12,9 +13,9 @@
   },
   "GoogleMigrationConnectRequest": {
     "type": "object",
-    "required": ["key", "adminEmail"],
+    "required": ["adminEmail"],
     "properties": {
-      "key": { "type": "string", "description": "The service-account JSON key file, as text." },
+      "key": { "type": "string", "description": "The service-account JSON key file, as text. Required on self-host; ignored when the server holds the key (hosted)." },
       "adminEmail": { "type": "string", "format": "email", "description": "A Google super admin the server acts as to read the directory." }
     }
   },

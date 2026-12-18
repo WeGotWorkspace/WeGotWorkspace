@@ -15,6 +15,8 @@ final class GoogleWorkspaceReader
 {
     public const DRIVE = 'https://www.googleapis.com/drive/v3';
 
+    public const VCARD_BATCH = 100;
+
     private const CALDAV = 'https://apidata.googleusercontent.com/caldav/v2/';
 
     private const CARDDAV = 'https://www.googleapis.com/carddav/v1/principals/';
@@ -127,26 +129,34 @@ final class GoogleWorkspaceReader
     }
 
     /**
-     * Raw vCards of the person's contacts. Google CardDAV refuses addressbook-query (400),
-     * so list hrefs with PROPFIND and fetch them with multiget in batches of 100.
+     * Hrefs of the person's contacts. Google CardDAV refuses addressbook-query (400), so list
+     * hrefs with PROPFIND and fetch them with multiget in batches of VCARD_BATCH.
      *
-     * @return list<array{href: string, data: string}>
+     * @return list<string>
      */
-    public function vcards(string $subject): array
+    public function vcardHrefs(string $subject): array
     {
         $url = self::CARDDAV.rawurlencode($subject).'/lists/default/';
         $list = $this->http->dav($subject, 'contacts', 'PROPFIND', $url, '<?xml version="1.0"?><d:propfind xmlns:d="DAV:"><d:prop><d:getetag/></d:prop></d:propfind>');
-        $hrefs = array_values(array_filter(DavMultistatus::hrefs($list), static fn (string $h): bool => ! str_ends_with($h, '/')));
-        $cards = [];
-        foreach (array_chunk($hrefs, 100) as $batch) {
-            $body = '<?xml version="1.0"?><c:addressbook-multiget xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:carddav">'
-                .'<d:prop><d:getetag/><c:address-data/></d:prop>'
-                .implode('', array_map(static fn (string $h): string => '<d:href>'.htmlspecialchars($h, ENT_XML1).'</d:href>', $batch))
-                .'</c:addressbook-multiget>';
-            array_push($cards, ...DavMultistatus::parse($this->http->dav($subject, 'contacts', 'REPORT', $url, $body), 'address-data'));
-        }
 
-        return $cards;
+        return array_values(array_filter(DavMultistatus::hrefs($list), static fn (string $h): bool => ! str_ends_with($h, '/')));
+    }
+
+    /**
+     * Raw vCards for one multiget batch.
+     *
+     * @param  list<string>  $hrefs
+     * @return list<array{href: string, data: string}>
+     */
+    public function vcardBatch(string $subject, array $hrefs): array
+    {
+        $url = self::CARDDAV.rawurlencode($subject).'/lists/default/';
+        $body = '<?xml version="1.0"?><c:addressbook-multiget xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:carddav">'
+            .'<d:prop><d:getetag/><c:address-data/></d:prop>'
+            .implode('', array_map(static fn (string $h): string => '<d:href>'.htmlspecialchars($h, ENT_XML1).'</d:href>', $hrefs))
+            .'</c:addressbook-multiget>';
+
+        return DavMultistatus::parse($this->http->dav($subject, 'contacts', 'REPORT', $url, $body), 'address-data');
     }
 
     /**

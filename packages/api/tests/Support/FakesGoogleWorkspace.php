@@ -47,7 +47,11 @@ trait FakesGoogleWorkspace
         ];
         $this->google = [
             'event' => "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Google Inc//Google Calendar 70.9054//EN\r\nBEGIN:VEVENT\r\nDTSTART:20261221T090000Z\r\nDTEND:20261221T100000Z\r\nDTSTAMP:20261217T120000Z\r\nUID:ev1@google.com\r\nORGANIZER;CN=Dana:mailto:dana@acme.test\r\nATTENDEE;CN=Dana;PARTSTAT=ACCEPTED:mailto:dana@acme.test\r\nATTENDEE;CN=Guest;PARTSTAT=NEEDS-ACTION:mailto:guest@outside.example\r\nSUMMARY:Kickoff\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+            'card' => "BEGIN:VCARD\r\nVERSION:3.0\r\nN:Jansen;Kees;;;\r\nFN:Kees Jansen\r\nUID:c1\r\nBDAY;VALUE=DATE,X-APPLE-OMIT-YEAR=1604:1604-12-24\r\nEND:VCARD\r\n",
             'file' => str_repeat('0123456789', 1000),
+            // Shared drives: list of ['id' => ..., 'name' => ...]; permissions by drive id.
+            'drives' => [],
+            'permissions' => [],
         ];
 
         Http::fake(function (Request $request) {
@@ -79,7 +83,7 @@ trait FakesGoogleWorkspace
                 ),
                 str_contains($path, '/carddav/v1/principals/') => Http::response(
                     '<?xml version="1.0"?><d:multistatus xmlns:d="DAV:" xmlns:card="urn:ietf:params:xml:ns:carddav"><d:response><d:href>/carddav/v1/principals/dana@acme.test/lists/default/c1</d:href><d:propstat><d:prop><card:address-data>'
-                    ."BEGIN:VCARD\r\nVERSION:3.0\r\nN:Jansen;Kees;;;\r\nFN:Kees Jansen\r\nUID:c1\r\nBDAY;VALUE=DATE,X-APPLE-OMIT-YEAR=1604:1604-12-24\r\nEND:VCARD\r\n"
+                    .htmlspecialchars($this->google['card'], ENT_XML1)
                     .'</card:address-data></d:prop></d:propstat></d:response></d:multistatus>',
                     207,
                 ),
@@ -106,7 +110,9 @@ trait FakesGoogleWorkspace
                 ]]),
                 str_ends_with($path, '/drive/v3/about') => $json(['storageQuota' => ['usageInDrive' => '10000', 'limit' => '0']]),
                 str_ends_with($path, '/drive/v3/files/root') => $json(['id' => 'ROOT']),
-                str_ends_with($path, '/drive/v3/drives') => $json(['drives' => []]),
+                str_ends_with($path, '/drive/v3/drives') => $json(['drives' => $this->google['drives']]),
+                preg_match('#/drive/v3/files/([^/]+)/permissions$#', $path, $m) === 1 => $json(['permissions' => $this->google['permissions'][urldecode($m[1])] ?? []]),
+                str_ends_with($path, '/drive/v3/files') && str_contains($url, 'driveId=') => $json(['files' => []]),
                 str_ends_with($path, '/drive/v3/files') => $json(['files' => [
                     ['id' => 'F1', 'name' => 'Klanten/2026', 'mimeType' => 'application/vnd.google-apps.folder', 'parents' => ['ROOT']],
                     ['id' => 'F2', 'name' => 'data.bin', 'mimeType' => 'application/octet-stream', 'parents' => ['F1'], 'md5Checksum' => 'x', 'size' => '10000', 'modifiedTime' => $this->google['fileTime'] ?? '2026-12-17T10:00:00Z'],

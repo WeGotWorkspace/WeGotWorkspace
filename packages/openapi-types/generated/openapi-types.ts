@@ -19419,14 +19419,16 @@ export interface components {
         /** @description The connected Google Workspace (Epic #2930). The key itself is never returned. */
         GoogleMigrationConnection: {
             connected: boolean;
+            /** @description True when the server holds the service-account key (hosted service): connect with the admin email only. */
+            hosted: boolean;
             /** @description Paste into Google Admin → Security → API controls → Domain-wide delegation. */
             clientId: string;
             serviceAccount: string;
             adminEmail: string;
         };
         GoogleMigrationConnectRequest: {
-            /** @description The service-account JSON key file, as text. */
-            key: string;
+            /** @description The service-account JSON key file, as text. Required on self-host; ignored when the server holds the key (hosted). */
+            key?: string;
             /**
              * Format: email
              * @description A Google super admin the server acts as to read the directory.

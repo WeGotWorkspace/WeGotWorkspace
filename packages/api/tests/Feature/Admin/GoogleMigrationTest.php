@@ -8,7 +8,14 @@ use App\Models\AppSetting;
 use App\Models\CalendarObject;
 use App\Models\CalendarRsvpToken;
 use App\Models\Card;
+use App\Models\GoogleMigrationJob;
 use App\Models\GoogleMigrationRun;
+use App\Models\Principal;
+use App\Services\Admin\AdminConstants;
+use App\Services\Admin\AdminGroupManagementService;
+use App\Services\GoogleMigration\GoogleMigrationService;
+use App\Services\Settings\GroupDirectoryService;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Mail;
 use Tests\Support\AdminTestFixtures;
 use Tests\Support\FakesGoogleWorkspace;
@@ -173,6 +180,193 @@ final class GoogleMigrationTest extends WgwDatabaseTestCase
             ->assertCreated();
     }
 
+    public function test_a_username_that_belongs_to_another_account_is_refused(): void
+    {
+        $this->connect();
+        $admin = $this->adminBearerToken();
+        $person = $this->withBearer($admin)->getJson('/api/v1/admin/google-migration/inventory')->json('people.0');
+        $person['username'] = 'bob';
+        $person['makeAdmin'] = true;
+
+        $this->withBearer($admin)->postJson('/api/v1/admin/google-migration/runs', ['options' => ['driver' => 'worker', 'people' => [$person]]])
+            ->assertStatus(400)
+            ->assertJsonPath('error', fn (string $m): bool => str_contains($m, 'bob'));
+        $this->assertSame(0, GoogleMigrationRun::query()->count());
+        $this->assertDatabaseMissing('users', ['username' => 'bob', 'is_admin' => 1], 'wgw');
+        $this->assertSame(0, CalendarObject::query()->count());
+    }
+
+    public function test_a_step_does_nothing_while_another_step_holds_the_run(): void
+    {
+        $this->connect();
+        $admin = $this->adminBearerToken();
+        $person = $this->withBearer($admin)->getJson('/api/v1/admin/google-migration/inventory')->json('people.0');
+        $run = $this->withBearer($admin)->postJson('/api/v1/admin/google-migration/runs', ['options' => ['driver' => 'worker', 'people' => [$person]]])->assertCreated()->json();
+
+        $lock = Cache::lock('google-migration-step:'.$run['id'], 60);
+        $this->assertTrue($lock->get());
+        $this->withBearer($admin)->postJson('/api/v1/admin/google-migration/runs/'.$run['id'].'/steps')->assertOk()->assertJsonPath('busy', true);
+        $lock->release();
+
+        $this->assertSame(0, GoogleMigrationJob::query()->where('status', '!=', 'pending')->count());
+    }
+
+    public function test_a_failed_import_keeps_the_copies_from_the_first_pass(): void
+    {
+        $this->connect();
+        $admin = $this->adminBearerToken();
+        $person = $this->withBearer($admin)->getJson('/api/v1/admin/google-migration/inventory')->json('people.0');
+        $person['makeAdmin'] = false;
+        $this->move($admin, [$person]);
+
+        // Same UIDs, but the event is rejected by the importer and the card is over the byte cap.
+        $this->google['event'] = str_replace('SUMMARY:Kickoff', "SUMMARY:Broken\r\nRRULE:FREQ=WHENEVER", $this->google['event']);
+        $this->google['card'] = str_replace('FN:Kees Jansen', 'FN:Changed Name', $this->google['card']);
+        config(['wgw.contacts.import_max_bytes' => 10]);
+        $second = $this->move($admin, [$person]);
+
+        $this->assertStringContainsString('SUMMARY:Kickoff', (string) CalendarObject::query()->where('uid', 'ev1@google.com')->value('calendardata'));
+        $this->assertSame(1, CalendarObject::query()->where('uid', 'ev1@google.com')->count());
+        $card = (string) Card::query()->where('uid', 'c1')->value('carddata');
+        $this->assertStringContainsString('FN:Kees Jansen', $card);
+        $this->assertStringNotContainsString('Changed Name', $card);
+
+        $report = $this->withBearer($admin)->getJson('/api/v1/admin/google-migration/runs/'.$second['id'].'/report')->assertOk();
+        $items = implode("\n", array_column($report->json('losses'), 'item'));
+        $this->assertStringContainsString('event "Broken"', $items);
+        $this->assertStringContainsString('contact c1', $items);
+    }
+
+    public function test_two_people_with_one_username_are_refused(): void
+    {
+        $this->connect();
+        $admin = $this->adminBearerToken();
+        $people = [
+            ['email' => 'a.b@acme.test', 'username' => GoogleMigrationService::usernameFor('a.b@acme.test'), 'name' => 'A B', 'makeAdmin' => true],
+            ['email' => 'a-b@acme.test', 'username' => GoogleMigrationService::usernameFor('a-b@acme.test'), 'name' => 'A-B'],
+        ];
+        $this->assertSame($people[0]['username'], $people[1]['username']);
+
+        $this->withBearer($admin)->postJson('/api/v1/admin/google-migration/runs', ['options' => ['driver' => 'worker', 'types' => ['calendar'], 'people' => $people]])
+            ->assertStatus(400);
+        $this->assertSame(0, GoogleMigrationRun::query()->count());
+        $this->assertDatabaseMissing('users', ['username' => 'a-b'], 'wgw');
+    }
+
+    public function test_contacts_and_tasks_finish_over_several_steps_with_no_time_budget(): void
+    {
+        $this->connect();
+        $admin = $this->adminBearerToken();
+        $person = $this->withBearer($admin)->getJson('/api/v1/admin/google-migration/inventory')->json('people.0');
+        $person['makeAdmin'] = false;
+        $started = $this->withBearer($admin)->postJson('/api/v1/admin/google-migration/runs', ['options' => ['driver' => 'worker', 'types' => ['contacts', 'tasks'], 'people' => [$person]]])->assertCreated()->json();
+        $run = GoogleMigrationRun::query()->findOrFail($started['id']);
+
+        $steps = 0;
+        $progress = [];
+        while ($run->refresh()->status === 'running' && $steps < 40) {
+            $progress = app(GoogleMigrationService::class)->step($run, 0.0);
+            $steps++;
+        }
+
+        $this->assertSame('done', $progress['status']);
+        $this->assertGreaterThan(3, $steps, 'Each step does a small unit and saves its cursor.');
+        $jobs = collect($progress['people'][0]['jobs'])->keyBy('type');
+        $this->assertSame(2, $jobs['contacts']['counts']->contacts_created);
+        $this->assertSame(2, $jobs['tasks']['counts']->tasks_created);
+    }
+
+    public function test_a_shared_drive_becomes_a_team_with_its_members_and_widened_roles(): void
+    {
+        $this->google['drives'] = [['id' => 'D1', 'name' => 'Marketing']];
+        $this->google['permissions']['D1'] = [
+            ['type' => 'user', 'role' => 'organizer', 'emailAddress' => 'dana@acme.test'],
+            ['type' => 'user', 'role' => 'reader', 'emailAddress' => 'kim@acme.test'],
+        ];
+        $this->connect();
+        $admin = $this->adminBearerToken();
+        $inventory = $this->withBearer($admin)->getJson('/api/v1/admin/google-migration/inventory')->assertOk();
+        $this->assertSame('marketing', $inventory->json('sharedDrives.0.team'));
+        $dana = $inventory->json('people.0');
+        $dana['makeAdmin'] = false;
+        $people = [$dana, ['email' => 'kim@acme.test', 'username' => 'kim', 'name' => 'Kim']];
+
+        $run = $this->move($admin, $people, $inventory->json('sharedDrives'), ['drive']);
+        $this->assertSame('done', $run['status']);
+
+        $members = app(GroupDirectoryService::class)->memberPrincipalUris(AdminConstants::GROUP_PREFIX.'marketing');
+        $this->assertContains('principals/dana', $members);
+        $this->assertContains('principals/kim', $members);
+        $report = $this->withBearer($admin)->getJson('/api/v1/admin/google-migration/runs/'.$run['id'].'/report')->assertOk();
+        $reasons = implode("\n", array_column($report->json('losses'), 'reason'));
+        $this->assertStringContainsString('Was reader on "Marketing"', $reasons);
+
+        // The same drive again reuses its Team.
+        $again = $this->move($admin, $people, $inventory->json('sharedDrives'), ['drive']);
+        $this->assertSame('done', $again['status']);
+    }
+
+    public function test_shared_drives_that_share_a_slug_or_hit_an_unrelated_team_are_refused(): void
+    {
+        $this->connect();
+        $admin = $this->adminBearerToken();
+        $dana = ['email' => 'dana@acme.test', 'username' => 'dana', 'name' => 'Dana'];
+        $options = static fn (array $drives): array => ['options' => ['driver' => 'worker', 'types' => ['calendar'], 'people' => [$dana], 'sharedDrives' => $drives]];
+
+        $this->withBearer($admin)->postJson('/api/v1/admin/google-migration/runs', $options([
+            ['id' => 'D1', 'name' => 'Sales', 'members' => []],
+            ['id' => 'D2', 'name' => 'sales', 'members' => []],
+        ]))->assertStatus(400);
+        $this->assertSame(0, GoogleMigrationRun::query()->count());
+        $this->assertDatabaseMissing('users', ['username' => 'dana'], 'wgw');
+
+        app(AdminGroupManagementService::class)->create('support', 'Support');
+        $this->withBearer($admin)->postJson('/api/v1/admin/google-migration/runs', $options([['id' => 'D3', 'name' => 'Support', 'members' => []]]))->assertStatus(400);
+        $this->assertSame(0, GoogleMigrationRun::query()->count());
+        $this->assertDatabaseMissing('users', ['username' => 'dana'], 'wgw');
+    }
+
+    public function test_a_one_character_drive_name_gets_a_valid_team_slug(): void
+    {
+        $this->google['drives'] = [['id' => 'D9', 'name' => 'Q']];
+        $this->connect();
+        $admin = $this->adminBearerToken();
+        $inventory = $this->withBearer($admin)->getJson('/api/v1/admin/google-migration/inventory')->assertOk();
+        $slug = (string) $inventory->json('sharedDrives.0.team');
+        $this->assertGreaterThanOrEqual(2, strlen($slug));
+        $dana = $inventory->json('people.0');
+        $dana['makeAdmin'] = false;
+
+        $run = $this->move($admin, [$dana], $inventory->json('sharedDrives'), ['drive']);
+        $this->assertSame('done', $run['status']);
+        $this->assertTrue(Principal::query()->where('uri', AdminConstants::GROUP_PREFIX.$slug)->exists());
+    }
+
+    public function test_hosted_service_connects_with_the_admin_email_only(): void
+    {
+        config(['wgw.google_migration.service_account_key' => $this->googleKeyJson()]);
+        $admin = $this->adminBearerToken();
+
+        $state = $this->withBearer($admin)->getJson('/api/v1/admin/google-migration')->assertOk();
+        $state->assertJsonPath('connection.hosted', true)->assertJsonPath('connection.connected', false)->assertJsonPath('connection.clientId', '1234567890');
+        $this->assertStringNotContainsString('PRIVATE KEY', (string) $state->getContent());
+
+        $this->withBearer($admin)->putJson('/api/v1/admin/google-migration/connection', ['adminEmail' => 'not-an-email'])->assertStatus(400);
+        $this->withBearer($admin)->putJson('/api/v1/admin/google-migration/connection', ['adminEmail' => 'dana@acme.test'])
+            ->assertOk()
+            ->assertJsonPath('connection.connected', true)
+            ->assertJsonPath('connection.hosted', true);
+        $this->assertNull(AppSetting::getValue('google_migration_key'), 'No customer key is stored on the hosted service.');
+        $this->withBearer($admin)->postJson('/api/v1/admin/google-migration/connection/tests')->assertOk()->assertJsonPath('ok', true);
+    }
+
+    public function test_self_host_still_needs_an_uploaded_key(): void
+    {
+        $admin = $this->adminBearerToken();
+        $this->withBearer($admin)->getJson('/api/v1/admin/google-migration')->assertOk()->assertJsonPath('connection.hosted', false);
+        $this->withBearer($admin)->putJson('/api/v1/admin/google-migration/connection', ['adminEmail' => 'dana@acme.test'])->assertStatus(400);
+    }
+
     private function connect(): void
     {
         $this->withBearer($this->adminBearerToken())
@@ -182,11 +376,14 @@ final class GoogleMigrationTest extends WgwDatabaseTestCase
 
     /**
      * @param  list<array<string, mixed>>  $people
+     * @param  list<array<string, mixed>>  $drives
+     * @param  list<string>|null  $types
      * @return array<string, mixed>
      */
-    private function move(string $token, array $people): array
+    private function move(string $token, array $people, array $drives = [], ?array $types = null): array
     {
-        $run = $this->withBearer($token)->postJson('/api/v1/admin/google-migration/runs', ['options' => ['driver' => 'worker', 'people' => $people]])->assertCreated()->json();
+        $options = ['driver' => 'worker', 'people' => $people, 'sharedDrives' => $drives] + ($types !== null ? ['types' => $types] : []);
+        $run = $this->withBearer($token)->postJson('/api/v1/admin/google-migration/runs', ['options' => $options])->assertCreated()->json();
         for ($i = 0; $i < 10 && $run['status'] === 'running'; $i++) {
             $run = $this->withBearer($token)->postJson('/api/v1/admin/google-migration/runs/'.$run['id'].'/steps')->assertOk()->json();
         }
