@@ -90,6 +90,15 @@ export class MeshCertificate {
   }
 
   /**
+   * The fingerprint while new connections use it: undefined before `fingerprint()` produced
+   * one and once the certificate is about to expire (then this tab neither forwards nor is
+   * forwarded to, since its connections no longer present the roster `fp`).
+   */
+  current(): string | undefined {
+    return this.certificates() ? this.ready?.fp : undefined;
+  }
+
+  /**
    * For `RTCConfiguration.certificates`; empty until `fingerprint()` produced one, and
    * again once it is about to expire (a connection with an expired one fails to build).
    * A connection then uses a certificate of its own; a forwarded signal for it fails the

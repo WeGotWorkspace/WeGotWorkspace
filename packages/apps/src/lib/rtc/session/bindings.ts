@@ -6,6 +6,12 @@ import {
 } from "@/lib/rtc/session/media-send-slots";
 import type { RtcLinkState } from "@/lib/rtc/types";
 
+/** The mesh's look at the channel first (forwarded signaling, #2546); `frame` true consumes it. */
+export type DataChannelTap = {
+  frame: (remoteId: string, json: string) => boolean;
+  open: (remoteId: string) => void;
+};
+
 export type MediaBindingOptions = {
   getLocalStream: () => MediaStream | null;
   onRemoteStream?: (remoteId: string, stream: MediaStream) => void;
@@ -61,16 +67,21 @@ export type DataBindingOptions = {
 
 export function createDataBinding(options: DataBindingOptions) {
   const reassembler = new FrameReassembler();
-  const attachChannel = (remoteId: string, channel: RTCDataChannel) => {
+  const attachChannel = (remoteId: string, channel: RTCDataChannel, tap?: DataChannelTap) => {
     channel.binaryType = "arraybuffer";
-    channel.onopen = () => options.onOpen?.(remoteId, channel);
+    channel.onopen = () => {
+      tap?.open(remoteId);
+      options.onOpen?.(remoteId, channel);
+    };
     channel.onclose = () => {
       reassembler.dropRemote(remoteId);
       options.onClose?.(remoteId);
     };
     channel.onmessage = (event) => {
       const decoded = ingestDataChannelData(reassembler, remoteId, event.data);
-      if (decoded) options.onMessage?.(remoteId, decoded.json, decoded.payload);
+      if (!decoded) return;
+      if (decoded.payload === null && tap?.frame(remoteId, decoded.json)) return;
+      options.onMessage?.(remoteId, decoded.json, decoded.payload);
     };
     return channel;
   };
@@ -78,18 +89,19 @@ export function createDataBinding(options: DataBindingOptions) {
   return {
     kind: "data" as const,
     label: options.label,
-    attachInitiator(pc: RTCPeerConnection, remoteId: string): RTCDataChannel {
-      return attachChannel(remoteId, pc.createDataChannel(options.label));
+    attachInitiator(pc: RTCPeerConnection, remoteId: string, tap?: DataChannelTap): RTCDataChannel {
+      return attachChannel(remoteId, pc.createDataChannel(options.label), tap);
     },
     attachReceiver(
       pc: RTCPeerConnection,
       remoteId: string,
       onChannel?: (channel: RTCDataChannel) => void,
+      tap?: DataChannelTap,
     ): void {
       pc.ondatachannel = (event) => {
         if (event.channel.label !== options.label) return;
         onChannel?.(event.channel);
-        attachChannel(remoteId, event.channel);
+        attachChannel(remoteId, event.channel, tap);
       };
     },
     linkState(channel: RTCDataChannel | null, pc: RTCPeerConnection): RtcLinkState {

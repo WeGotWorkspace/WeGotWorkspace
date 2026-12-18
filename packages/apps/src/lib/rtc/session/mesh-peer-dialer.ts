@@ -19,6 +19,12 @@ export function initialIceMode(
   return settings.forceRelay && settings.turnAvailable ? "relay" : "direct";
 }
 
+/** Sees every mesh-channel text first; `frame` true takes it away from the app. */
+export type MeshFrameTap = {
+  frame: (remoteId: string, raw: string) => boolean;
+  open: (remoteId: string) => void;
+};
+
 /** What the dialer needs from the mesh that owns the peer registry. */
 export type MeshPeerDialerContext = {
   channel: SignalingChannel;
@@ -39,6 +45,8 @@ export type MeshPeerDialerContext = {
   meetEvents?: Pick<RtcPeerMeshOptions, "onMeetData" | "onMeetDataOpen">;
   /** Test clock. Production uses `Date.now` (and `linkTagClock` for link tags). */
   now?: () => number;
+  /** Forwarded-signaling frames (#2546) leave the mesh channel here, before the app sees them. */
+  frameTap?: MeshFrameTap;
   /** Test seam for the mesh certificate. Production uses `RTCPeerConnection.generateCertificate`. */
   generateCertificate?: () => Promise<RTCCertificate>;
 };
@@ -67,6 +75,11 @@ export class MeshPeerDialer {
   /** The certificate's fingerprint for the join; undefined where the browser cannot make one. */
   certFingerprint(): Promise<string | undefined> {
     return this.certificate.fingerprint();
+  }
+
+  /** The fingerprint the join sent, once known. */
+  currentCertFingerprint(): string | undefined {
+    return this.certificate.current();
   }
 
   /** Credentials from a relay request, applied to peer connections created after this. */
@@ -257,10 +270,17 @@ export class MeshPeerDialer {
   private openMeetChannel(pc: RTCPeerConnection, remoteId: string): RTCDataChannel | null {
     if (this.context.channel !== "meet") return null;
     const events = this.context.meetEvents;
+    const tap = this.context.frameTap;
     return openMeetDataChannel(
       pc,
-      (data) => events?.onMeetData?.(remoteId, data, pc),
-      () => events?.onMeetDataOpen?.(remoteId),
+      (data) => {
+        if (tap?.frame(remoteId, data)) return;
+        events?.onMeetData?.(remoteId, data, pc);
+      },
+      () => {
+        tap?.open(remoteId);
+        events?.onMeetDataOpen?.(remoteId);
+      },
     );
   }
 
@@ -274,11 +294,16 @@ export class MeshPeerDialer {
     }
     if (this.context.channel === "meet") return;
     if (initiator) {
-      entry.dataChannel = binding.attachInitiator(pc, remoteId);
+      entry.dataChannel = binding.attachInitiator(pc, remoteId, this.context.frameTap);
       return;
     }
-    binding.attachReceiver(pc, remoteId, (channel) => {
-      entry.dataChannel = channel;
-    });
+    binding.attachReceiver(
+      pc,
+      remoteId,
+      (channel) => {
+        entry.dataChannel = channel;
+      },
+      this.context.frameTap,
+    );
   }
 }
