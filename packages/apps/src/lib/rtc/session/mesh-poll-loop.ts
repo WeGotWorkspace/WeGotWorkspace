@@ -35,6 +35,8 @@ export type MeshPollLoopContext = {
   recover: () => Promise<void>;
   onPollError?: (error: unknown) => void;
   onPollRoundTrip?: (elapsedMs: number) => void;
+  /** A poll got through after one or more failed: signaling works again (#2937). */
+  onPollRecovered?: () => void;
   isVisible: () => boolean;
   log: (event: string, details?: unknown) => void;
   scheduleTimeout: typeof setTimeout;
@@ -61,6 +63,13 @@ export const PRIORITY_POLLS_PER_MINUTE = 6;
 const PRIORITY_WINDOW_MS = 60_000;
 
 /**
+ * A poll in flight this long is taken as hung when a send gets through (#2937):
+ * 5 s after polls failed, else 30 s (the service worker may hold a poll that long).
+ */
+export const STUCK_AFTER_FAIL_MS = 5_000;
+export const STUCK_MS = 30_000;
+
+/**
  * A dial gets priority polls this long after its first kick. Kicks that keep
  * coming after that (a dial that is not going to link) queue as before, until
  * the loop has gone this long without a kick and a new dial starts.
@@ -71,6 +80,13 @@ export class MeshPollLoop {
   private pollTimer: ReturnType<typeof setTimeout> | null = null;
 
   private pollInFlight = false;
+
+  /** The last poll failed; the next one that gets through reports recovery. */
+  private pollFailed = false;
+
+  /** Start of the poll in flight, and its number: an abandoned poll's result is dropped. */
+  private pollStartedAt = 0;
+  private pollGeneration = 0;
 
   private pendingKick = false;
 
@@ -131,11 +147,19 @@ export class MeshPollLoop {
     this.kickedTimerPending = !steady;
     // No steady poll: push reads keep the peer alive; a ring or a status change wakes us.
     if (!Number.isFinite(delay)) return;
+    // An abandoned poll (`onSendOk`) must not reschedule: `kick()` armed its replacement.
     this.pollTimer = this.context.scheduleTimeout(() => {
       void this.pollOnce()
-        .catch((error: unknown) => this.handlePollError(error))
-        .finally(() => this.schedule(!this.takeKick()));
+        .catch((e: unknown) => this.pollFailedOwned(e))
+        .then((o) => {
+          if (o) this.schedule(!this.takeKick());
+        });
     }, delay);
+  }
+
+  private pollFailedOwned(error: unknown): boolean {
+    this.handlePollError(error);
+    return true;
   }
 
   /** Poll as soon as possible. Deferred when a poll is already in flight, never dropped. */
@@ -152,6 +176,23 @@ export class MeshPollLoop {
       return;
     }
     this.schedule(false);
+  }
+
+  /**
+   * A signaling send got through (#2937): HTTP works again. Poll now if polls were
+   * failing, instead of waiting for a ring. A poll still hanging from the outage
+   * (sent into a dead network) is abandoned, not waited out to its 45 s timeout.
+   */
+  onSendOk(): void {
+    const age = Date.now() - this.pollStartedAt;
+    const stuck = this.pollInFlight && age >= (this.pollFailed ? STUCK_AFTER_FAIL_MS : STUCK_MS);
+    if (!this.pollFailed && !stuck) return;
+    if (stuck) {
+      this.context.log("poll-abandoned", { ageMs: age });
+      this.pollGeneration += 1;
+      this.pollInFlight = false;
+    }
+    this.kick();
   }
 
   /** One priority poll for a kick, within its dial's window and the minute's cap. */
@@ -289,31 +330,44 @@ export class MeshPollLoop {
       return;
     }
     this.context.log("poll-failed", { error });
+    this.pollFailed = true;
     this.context.onPollError?.(error);
   }
 
-  private async pollOnce(): Promise<void> {
+  /** Resolves false when the poll was abandoned: a newer poll owns the loop. */
+  private async pollOnce(): Promise<boolean> {
     const peerId = this.context.myId();
-    if (!peerId || this.pollInFlight) return;
+    if (!peerId || this.pollInFlight) return true;
     this.pollInFlight = true;
+    const generation = ++this.pollGeneration;
     const started = Date.now();
+    this.pollStartedAt = started;
     const priority = this.takePriority(started);
     try {
-      const data = await this.context.poll({
-        ...this.context.pollInput(),
-        peerId,
-        ...(priority ? { priority } : {}),
-      });
+      const data = await this.context
+        .poll({ ...this.context.pollInput(), peerId, ...(priority ? { priority } : {}) })
+        .catch((error: unknown) => {
+          if (generation === this.pollGeneration) throw error;
+          return null;
+        });
+      // Abandoned while it hung (`onSendOk`): a newer poll owns the loop.
+      if (data === null || generation !== this.pollGeneration) return false;
       this.context.onPollRoundTrip?.(Math.max(0, Date.now() - started));
+      if (this.pollFailed) {
+        this.pollFailed = false;
+        this.context.log("poll-recovered");
+        this.context.onPollRecovered?.();
+      }
       if (isUnchangedPollResponse(data)) {
         this.context.log("poll-unchanged", { status: 204 });
-        return;
+        return true;
       }
       this.context.log("poll-changed", { status: 200, peerCount: data.peers.length });
       this.context.setRosterSig(typeof data.rosterSig === "string" ? data.rosterSig : null);
       await this.context.onPoll(data);
+      return generation === this.pollGeneration;
     } finally {
-      this.pollInFlight = false;
+      if (generation === this.pollGeneration) this.pollInFlight = false;
     }
   }
 }

@@ -8,6 +8,7 @@ import { decodeJwtExp, decodeJwtPayload } from "@/lib/api/wgw/jwt-exp";
 import { readLoggedOutMarker, setLoggedOutMarker } from "@/lib/api/wgw/logged-out-marker";
 import { appendRefreshFailure } from "@/lib/api/wgw/session-debug";
 import { isFetchNetworkError, readBrowserOnline } from "@/lib/offline/core/browser-online";
+import { markDeviceAnswerPending } from "@/lib/offline/core/storage-policy";
 import * as offlineWipe from "@/lib/offline/core/offline-wipe";
 import { tunnelMutatingHttpMethod } from "@/lib/api/wgw/http-method-tunnel";
 import { sendWgwRequest, type WgwRequestInit } from "@/lib/api/wgw/send-with-upload-progress";
@@ -261,6 +262,7 @@ function tokenResponseFromBody(j: unknown): TokenResponse {
 }
 
 function applyTokens(tokens: TokenResponse, kind: WgwSessionKind): void {
+  if (!accessToken && kind === "member") markDeviceAnswerPending();
   accessToken = tokens.access_token;
   sessionKind = kind;
   accessExpiresAt = resolveAccessExpiresAt(tokens);
@@ -564,9 +566,7 @@ export async function wgwLogout(): Promise<void> {
     }
   }, "revoke");
   setLoggedOutMarker(true);
-  if (!guest) {
-    await offlineWipe.runSignOutWipe();
-  }
+  if (!guest) await offlineWipe.runSignOutWipe();
   clearWgwSession("user_initiated");
 }
 

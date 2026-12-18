@@ -83,6 +83,18 @@ final class IcsJmapTaskConverterTest extends TestCase
         $this->assertSame($tasks[0]['workflowStatus'], $roundTrip[0]['workflowStatus']);
     }
 
+    public function test_several_categories_are_written_as_separate_values_and_read_back_as_tags(): void
+    {
+        $ics = str_replace("\n", "\r\n", (string) file_get_contents("{$this->fixturesDir}/simple-todo.ics"));
+        $task = [...$this->reader->tasksFromIcs($ics)[0], 'categories' => ['client-a', 'waiting', 'Work Stuff']];
+
+        $out = $this->converter->icsFromTask($task);
+
+        $this->assertStringContainsString('CATEGORIES:client-a,waiting,Work Stuff', $out);
+        $this->assertStringNotContainsString('\\,', $out);
+        $this->assertSame(['client-a', 'waiting', 'Work Stuff'], $this->reader->tasksFromIcs($out)[0]['categories']);
+    }
+
     public function test_sort_order_is_the_apple_sort_order_property_and_survives_a_round_trip(): void
     {
         $ics = str_replace("\n", "\r\n", (string) file_get_contents("{$this->fixturesDir}/simple-todo.ics"));

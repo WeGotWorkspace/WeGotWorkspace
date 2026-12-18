@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Services\Calendars\Availability;
 
 use App\Models\Principal;
+use App\Services\Calendars\WorkingHours\WorkingHoursSchedule;
+use App\Services\Calendars\WorkingHours\WorkingHoursStore;
 use App\Services\Teams\TeamColleagues;
 
 /**
@@ -16,7 +18,11 @@ use App\Services\Teams\TeamColleagues;
  * `teamSlugs` lists only Teams the viewer is in too, never a Team the viewer
  * cannot see.
  *
- * @phpstan-type TeamMember array{id: string, name: string, isSelf: bool, version: string, teamSlugs: list<string>}
+ * `workingHours` is the person's working hours (#2933), or null while off.
+ *
+ * @phpstan-import-type WorkingDay from WorkingHoursSchedule
+ *
+ * @phpstan-type TeamMember array{id: string, name: string, isSelf: bool, version: string, teamSlugs: list<string>, workingHours: array{timeZone: string, days: list<WorkingDay>}|null}
  */
 final class AvailabilityTeamMembers
 {
@@ -24,6 +30,7 @@ final class AvailabilityTeamMembers
         private readonly AvailabilityAudience $audience,
         private readonly AvailabilitySettings $settings,
         private readonly TeamColleagues $colleagues,
+        private readonly WorkingHoursStore $workingHours,
     ) {}
 
     /**
@@ -33,7 +40,9 @@ final class AvailabilityTeamMembers
     {
         $list = [];
         $viewerTeams = $this->colleagues->teamSlugsOf($viewer);
-        foreach ($this->audience->visibleTo($viewer) as $username) {
+        $visible = $this->audience->visibleTo($viewer);
+        $schedules = $this->workingHours->forUsers($visible);
+        foreach ($visible as $username) {
             $name = trim((string) (Principal::forUsername($username)->displayname ?? ''));
             $name = $name !== '' ? $name : $username;
             $list[$username] = [
@@ -42,6 +51,7 @@ final class AvailabilityTeamMembers
                 'isSelf' => $username === $viewer,
                 'version' => substr(hash('sha256', $name."\n".($this->settings->settingsStamp($username) ?? '')), 0, 16),
                 'teamSlugs' => array_values(array_intersect($viewerTeams, $this->colleagues->teamSlugsOf($username))),
+                'workingHours' => ($schedules[$username] ?? null)?->forTeammates(),
             ];
         }
 

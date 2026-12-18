@@ -87,21 +87,25 @@ async function dropStaleSubscription(
   await subscription.unsubscribe();
 }
 
+/** One run at a time in this tab: an earlier run must not undo a later one. */
+function enqueueInTab<T>(task: () => Promise<T>): Promise<T> {
+  const run = inTabRun.then(task);
+  inTabRun = run.catch(() => undefined);
+  return run;
+}
+
 /**
  * One subscribe run at a time, in this tab and across tabs. The app starts
  * several runs per load; two runs that both found a stale subscription each
  * replaced it, and the later unsubscribe could drop the earlier run's new
  * subscription, leaving the browser with none. A queued run re-reads the
- * subscription the previous one made and only posts it again.
+ * subscription the previous one made and only posts it again. The caller
+ * already holds the in-tab queue, so only the cross-tab lock is taken here.
  */
 function subscribePushManagerOnce(): Promise<boolean> {
-  const run = inTabRun.then(() =>
-    withCrossTabLock(PUSH_SUBSCRIBE_LOCK, subscribeWithinLimit, {
-      maxWaitMs: PUSH_SUBSCRIBE_MAX_WAIT_MS,
-    }),
-  );
-  inTabRun = run.catch(() => undefined);
-  return run;
+  return withCrossTabLock(PUSH_SUBSCRIBE_LOCK, subscribeWithinLimit, {
+    maxWaitMs: PUSH_SUBSCRIBE_MAX_WAIT_MS,
+  });
 }
 
 /**
@@ -201,31 +205,42 @@ async function subscribePushManager(isCurrent: () => boolean): Promise<boolean> 
  * sweep has a `push_subscriptions` row. Denied stays denied — no re-prompt.
  * Returns false when permission is missing or PushManager subscribe/POST fails.
  */
-async function dropSubscriptionOnSharedDevice(): Promise<void> {
+async function dropSubscriptionOnSharedDevice(stillShared: () => boolean): Promise<void> {
   if (!("serviceWorker" in navigator)) return;
   const registration = await navigator.serviceWorker.getRegistration();
   const subscription = await registration?.pushManager.getSubscription();
-  if (!subscription) return;
+  if (!subscription || !stillShared()) return;
   // Server row first, as on sign-out: a failed delete leaves the subscription for the next try.
   await unsubscribePush(subscription.endpoint);
+  if (!stillShared()) return;
   await subscription.unsubscribe();
 }
 
-export async function ensurePushPermissionAndSubscribe(): Promise<boolean> {
-  // A shared device keeps no push subscription: it would outlive the sign-out wipe and deliver
-  // the next person's notifications to the previous one's browser (#2642). One made before the
-  // device was marked shared is removed, and the worker is told not to make another.
-  const shared = storagePolicyState().profile === "shared";
-  await writeSharedDeviceFlag(shared).catch(() => undefined);
-  if (shared) {
-    await dropSubscriptionOnSharedDevice().catch(() => undefined);
-    return false;
-  }
-  const permission = await currentPermission();
-  if (permission !== "granted") return false;
-  try {
-    return await subscribePushManagerOnce();
-  } catch {
-    return false;
-  }
+/** Until "Whose device is this?" is answered the device counts as shared. */
+function isSharedDevice(): boolean {
+  const state = storagePolicyState();
+  return state.profile === "shared" || state.pendingAnswer === true;
+}
+
+export function ensurePushPermissionAndSubscribe(): Promise<boolean> {
+  // The whole run is queued, and the policy is read once the queue is entered: a run that started
+  // while the question was pending must not drop or flag what the own-device run set up after it.
+  return enqueueInTab(async () => {
+    // A shared device keeps no push subscription: it would outlive the sign-out wipe and deliver
+    // the next person's notifications to the previous one's browser (#2642). One made before the
+    // device was marked shared is removed, and the worker is told not to make another.
+    const shared = isSharedDevice();
+    await writeSharedDeviceFlag(shared).catch(() => undefined);
+    if (shared) {
+      await dropSubscriptionOnSharedDevice(isSharedDevice).catch(() => undefined);
+      return false;
+    }
+    const permission = await currentPermission();
+    if (permission !== "granted") return false;
+    try {
+      return await subscribePushManagerOnce();
+    } catch {
+      return false;
+    }
+  });
 }

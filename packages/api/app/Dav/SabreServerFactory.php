@@ -32,6 +32,7 @@ use App\Dav\Server\SearchIndexPlugin;
 use App\Dav\Server\TaskChangeObserverPlugin;
 use App\Dav\Server\TaskOrganizerPinPlugin;
 use App\Dav\Server\TeamGatedSharingPlugin;
+use App\Dav\Server\VCardRepairPlugin;
 use App\Dav\Server\WebdavWriteGuardPlugin;
 use App\Dav\Server\WgwCalendarBackend;
 use App\Dav\Server\WgwCardBackend;
@@ -165,6 +166,7 @@ final class SabreServerFactory
         }
 
         if ($card) {
+            $server->addPlugin(new VCardRepairPlugin);
             $server->addPlugin(new CardDAV\Plugin);
             $server->addPlugin(new CardDAV\VCFExportPlugin);
             $server->addPlugin(new PropIdEnsuringPlugin(

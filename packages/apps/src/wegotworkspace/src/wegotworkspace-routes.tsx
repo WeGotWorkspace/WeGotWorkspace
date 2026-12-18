@@ -583,9 +583,8 @@ function buildRouteTree(mode: WeGotWorkspaceRouteMode, mockRoutes?: WeGotWorkspa
     getParentRoute: () => wegotworkspaceRootRoute,
     path: "/tasks/tags/$tagSlug",
     head: tasksPwaHead,
-    beforeLoad: () => {
-      throw redirect({ to: "/tasks/state/all" });
-    },
+    validateSearch: validateTasksRouteSearch,
+    component: TasksComponent,
   });
 
   const tasksListRoute = createRoute({

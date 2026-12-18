@@ -65,7 +65,7 @@ A shared host's firewall may block an IP above about 60 requests a minute, and i
 - **Bulk** (marked `X-WGW-Traffic: bulk`: first downloads, prefetch) goes one at a time, `bulk` per minute.
 - **Session reads** (`settings/state`, `me`, `jmap/session`) of one signed-in session share one answer for 15 s; a write drops it.
 - **Everything else** (foreground reads, writes) is never delayed; it takes no token, so a busy download cannot starve the push doorbell.
-- A network error, 429 or 503 brakes background and bulk (2 s doubling to 60 s, or `Retry-After`, at most 5 minutes).
+- A network error, 429 or 503 brakes background and bulk (2 s doubling to 60 s, or `Retry-After`, at most 5 minutes). A brake from a network error ends with the first good answer and never holds the signaling lane or a priority room poll back: after a Wi-Fi stall a call must reconnect at once, and the server was never the problem (#2937).
 
 | Profile    | background / min | bulk / min | burst | Default for                                          |
 | ---------- | ---------------- | ---------- | ----- | ---------------------------------------------------- |
@@ -77,7 +77,7 @@ A shared host's firewall may block an IP above about 60 requests a minute, and i
 
 ### Signaling lane (#2419)
 
-While a room is joining or dialling a peer (a Meet call, a document's collab room `f_…`, the presence mesh `p_…`), the page tells the service worker (`wgw-meet-lane` message, a name kept for older workers: `join`, `negotiating`, `call`, `left`) and the governor lets that room's polls skip the background queue. The push doorbell read skips it while a peer is dialled or a Meet call is on. Once peers are linked, WebRTC carries the work without the server, so a short burst here buys a fast connect. Nothing else is touched: `/changes`, notifications and other paths stay governed, writes were never delayed, and a 429/503 brake still holds the lane back.
+While a room is joining or dialling a peer (a Meet call, a document's collab room `f_…`, the presence mesh `p_…`), the page tells the service worker (`wgw-meet-lane` message, a name kept for older workers: `join`, `negotiating`, `call`, `left`) and the governor lets that room's polls skip the background queue. The push doorbell read skips it while a peer is dialled or a Meet call is on. Once peers are linked, WebRTC carries the work without the server, so a short burst here buys a fast connect. Nothing else is touched: `/changes`, notifications and other paths stay governed, writes were never delayed, and a 429/503 brake still holds the lane back (a network-error brake does not).
 
 - Collab and presence rooms joined the lane in November 2026. Measured on a dev stack (two browsers, one spreadsheet): connect took 7–8 s, sometimes over 30 s, with the service worker on, against 2.5–3.4 s without it. With the lane it is 2.5–3.0 s.
 - The poll lane closes 5 s after the last `join` or `negotiating` signal. A page signals `negotiating` (at most every 2 s) only while a dial is fresh: unlinked for less than `LANE_DIAL_MS` (6 s), and not failed or closed (#2460). A rejoin or a dropped link starts a fresh dial. A peer that died without its leave therefore holds the lane for about 11 s, not the whole first minute. `maxOpenMs` (45 s) caps one opening, but a page that keeps signalling reopens it, so the buckets below are the real cap, not the window. The lane has its own bucket: 10 polls at once, 20 a minute.

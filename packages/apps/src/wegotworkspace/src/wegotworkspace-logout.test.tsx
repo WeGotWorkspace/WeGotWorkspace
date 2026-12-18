@@ -343,7 +343,7 @@ describe("WeGotWorkspaceLogout", () => {
       ...over,
     });
 
-    it("signs out without a prompt when nothing is unsent and the server is reachable", async () => {
+    it("always asks first, saying the saved files and data are deleted, even with nothing unsent", async () => {
       const completeLogout = vi.fn().mockResolvedValue("member_login");
       render(
         <WeGotWorkspaceLogout
@@ -355,8 +355,31 @@ describe("WeGotWorkspaceLogout", () => {
           completeLogout={completeLogout}
         />,
       );
+      expect(await screen.findByText("Sign out and clear this shared device?")).toBeTruthy();
+      expect(
+        screen.getByText("The files and data saved on this device are deleted when you sign out."),
+      ).toBeTruthy();
+      expect(completeLogout).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
       await waitFor(() => expect(completeLogout).toHaveBeenCalledOnce());
-      expect(screen.queryByRole("alertdialog")).toBeNull();
+    });
+
+    it("Cancel on the always-shown shared dialog does not sign out", async () => {
+      const completeLogout = vi.fn().mockResolvedValue("member_login");
+      Object.defineProperty(window.history, "length", { configurable: true, value: 2 });
+      vi.spyOn(window.history, "back").mockImplementation(() => undefined);
+      render(
+        <WeGotWorkspaceLogout
+          readProfile={() => "shared"}
+          planSharedSignOut={async () => plan({})}
+          countUnsyncedChanges={async () => 0}
+          isOnline={() => true}
+          isGuestSession={() => false}
+          completeLogout={completeLogout}
+        />,
+      );
+      fireEvent.click(await screen.findByRole("button", { name: "Cancel" }));
+      expect(completeLogout).not.toHaveBeenCalled();
     });
 
     it("still asks while offline, and cancel does not sign out", async () => {

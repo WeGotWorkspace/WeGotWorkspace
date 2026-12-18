@@ -1,6 +1,7 @@
 import { toRtcConfig } from "@/lib/rtc/config";
 import { rtcSdpMeta } from "@/lib/rtc/log";
 import type { RtcSessionBinding } from "@/lib/rtc/session/bindings";
+import { linkTagClock, localOfferPayload, newLinkTag } from "@/lib/rtc/session/link-tag";
 import { openMeetDataChannel } from "@/lib/rtc/session/meet-data-channel";
 import type { MeshPeerEntry, MeshPeerRegistry } from "@/lib/rtc/session/mesh-peer-registry";
 import type { RtcPeerMeshOptions } from "@/lib/rtc/session/peer-mesh-options";
@@ -35,7 +36,7 @@ export type MeshPeerDialerContext = {
   wirePeerConnection: (remoteId: string, entry: MeshPeerEntry) => void;
   /** Meet channel text and open events. Unused on collab and principal. */
   meetEvents?: Pick<RtcPeerMeshOptions, "onMeetData" | "onMeetDataOpen">;
-  /** Test clock. Production uses `Date.now`. */
+  /** Test clock. Production uses `Date.now` (and `linkTagClock` for link tags). */
   now?: () => number;
 };
 
@@ -91,6 +92,8 @@ export class MeshPeerDialer {
       pendingIce: [],
       signalSent: false,
       dataChannel: this.openMeetChannel(pc, remoteId),
+      localTag: newLinkTag(this.context.now?.() ?? linkTagClock()),
+      offerSeq: 0,
     };
     this.context.peers.add(remoteId, entry);
     this.context.wirePeerConnection(remoteId, entry);
@@ -129,11 +132,15 @@ export class MeshPeerDialer {
     const offer = await pc.createOffer();
     await pc.setLocalDescription(this.context.formatOutbound(offer));
     entry.offeredAtMs = this.now();
+    entry.offerSending = true;
     try {
-      await this.context.sendSignal(remoteId, "offer", pc.localDescription);
+      await this.context.sendSignal(remoteId, "offer", localOfferPayload(entry));
     } catch (error) {
+      entry.offerFailed = true;
       this.context.onRemoteSignalError(remoteId, error);
       throw error;
+    } finally {
+      entry.offerSending = false;
     }
     entry.signalSent = true;
     this.context.log("offer-sent", { remoteId, ...rtcSdpMeta(pc.localDescription) });
@@ -162,7 +169,7 @@ export class MeshPeerDialer {
       const offer = await next.pc.createOffer({ iceRestart: true });
       await next.pc.setLocalDescription(this.context.formatOutbound(offer));
       next.offeredAtMs = this.now();
-      await this.context.sendSignal(remoteId, "offer", next.pc.localDescription);
+      await this.context.sendSignal(remoteId, "offer", localOfferPayload(next));
       next.signalSent = true;
       this.context.log("relay-fallback-offer-sent", { remoteId });
       void logSelectedPairTelemetry(

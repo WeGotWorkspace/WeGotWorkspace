@@ -36,6 +36,18 @@ describe("wipeSharedDeviceLocalStorage", () => {
     expect(Object.keys(localStorage).sort()).toEqual([...kept].sort());
   });
 
+  it("keeps the session keys when a forced clear runs, and still removes everything else", () => {
+    localStorage.setItem("wgw.api.access_token", "token");
+    localStorage.setItem("wgw.api.refresh_token", "refresh");
+    localStorage.setItem("wgw.ui.docs.scroll", "{}");
+    wipeSharedDeviceLocalStorage(localStorage, { keepSession: true });
+    expect(localStorage.getItem("wgw.api.access_token")).toBe("token");
+    expect(localStorage.getItem("wgw.api.refresh_token")).toBe("refresh");
+    expect(localStorage.getItem("wgw.ui.docs.scroll")).toBeNull();
+    wipeSharedDeviceLocalStorage(localStorage);
+    expect(localStorage.getItem("wgw.api.access_token")).toBeNull();
+  });
+
   it("names the kept keys exactly", () => {
     expect(isKeptOnSharedDevice("wgw.ui.calendar.viewPrefs")).toBe(false);
     expect(isKeptOnSharedDevice("wgw.theme")).toBe(true);
@@ -60,10 +72,17 @@ describe("writes after sign-out on a shared device", () => {
     expect(localStorage.getItem("wgw.offline.notes.username")).toBeNull();
   });
 
-  it("stay allowed on an own device after sign-out", () => {
+  it("stay allowed on an own device that is still signed in", () => {
+    localStorage.setItem("wgw.device.storagePolicy", JSON.stringify({ ...SHARED, profile: "own" }));
     localStorage.setItem("wgw.api.logged_out", "1");
     writeDocsScroll("/Docs/a.docx", 120);
     expect(localStorage.getItem(DOCS_SCROLL_STORAGE_KEY)).not.toBeNull();
+  });
+
+  it("are refused after sign-out when the device has no profile", () => {
+    localStorage.setItem("wgw.api.logged_out", "1");
+    writeDocsScroll("/Docs/a.docx", 120);
+    expect(localStorage.getItem(DOCS_SCROLL_STORAGE_KEY)).toBeNull();
   });
 
   it("does not keep the session debug ring", () => {
