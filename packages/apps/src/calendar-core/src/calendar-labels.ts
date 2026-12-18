@@ -296,6 +296,10 @@ export type CalendarUILabels = {
   eventAttendeesAvailabilityBusyUntitled: string;
   /** Busy tooltip time for an all-day period. */
   eventAttendeesAvailabilityAllDay: string;
+  /** #2933: free, but outside the teammate's working hours. */
+  eventAttendeesAvailabilityOutsideHours: string;
+  eventAttendeesAvailabilityWorks: (hours: string, timeZone: string) => string;
+  eventAttendeesAvailabilityDayOff: (weekday: string) => string;
   rsvpAccept: string;
   rsvpMaybe: string;
   rsvpDecline: string;
@@ -618,6 +622,9 @@ export const defaultCalendarLabels: CalendarUILabels = {
   eventAttendeesAvailabilityBusyWith: "Busy at this time",
   eventAttendeesAvailabilityBusyUntitled: "Busy",
   eventAttendeesAvailabilityAllDay: "All day",
+  eventAttendeesAvailabilityOutsideHours: "Outside working hours",
+  eventAttendeesAvailabilityWorks: (hours, timeZone) => `Works ${hours} (${timeZone})`,
+  eventAttendeesAvailabilityDayOff: (weekday) => `Not working on ${weekday}`,
   rsvpAccept: "Accept",
   rsvpMaybe: "Maybe",
   rsvpDecline: "Decline",
