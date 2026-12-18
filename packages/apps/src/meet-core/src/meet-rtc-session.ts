@@ -43,6 +43,7 @@ import {
   browserRelayStats,
   browserWeakDevice,
   MEET_RELAY_DEV_BUDGET_BPS,
+  meetRelayDevBudgetBps,
   meetRelayDevKickIn,
   meetRelayDevOverride,
 } from "@/meet-core/src/meet-relay-stats";
@@ -576,6 +577,7 @@ export class MeetRtcSession {
   private startRelayTree(): void {
     this.tree?.stop();
     const override = meetRelayDevOverride();
+    const devBudget = meetRelayDevBudgetBps();
     this.tree = new MeetRelayTree(
       {
         clock: {
@@ -605,7 +607,7 @@ export class MeetRtcSession {
             .getLocalStream()
             ?.getAudioTracks()
             .some((track) => track.enabled && track.readyState === "live") ?? false,
-        fixedBudgetBps: () => (override ? MEET_RELAY_DEV_BUDGET_BPS : null),
+        fixedBudgetBps: () => devBudget ?? (override ? MEET_RELAY_DEV_BUDGET_BPS : null),
         kickInViewers: meetRelayDevKickIn,
       },
       this.createFramesCarrier(),

@@ -9,7 +9,7 @@ import {
   type ScreenOptimize,
   type VideoLimits,
 } from "@/meet-core/src/meet-video-sender";
-import { hintPeerCount } from "@/meet-core/src/meet-video-hints";
+import { SMALL_LINK_BPS, hintPeerCount } from "@/meet-core/src/meet-video-hints";
 
 export type MeetEncodingPrefs = {
   lowData: boolean;
@@ -39,7 +39,18 @@ export type MeetViewHints = Map<string, StoredViewHint>;
 export type MeetSendTree = {
   paused: ReadonlySet<string>;
   uplift: ReadonlyMap<string, number>;
+  /**
+   * The direct send budget (#2839): links stepped down to the small rung, or
+   * off, so all direct video together fits the uplink. Absent: no cap.
+   */
+  capped?: ReadonlyMap<string, "small" | "off">;
 };
+
+/**
+ * The view a link stepped down to the small rung is sized for: a small grid
+ * tile, so the hint ladder picks its bottom rung at the small frame rate.
+ */
+export const BUDGET_SMALL_VIEW: MeetDcView = { on: true, w: 192, h: 108, dpr: 1, feat: false };
 
 /** The view a relay link is sized for: a featured 720p tile, so the admin cap alone clamps it. */
 const UPLIFT_VIEW: MeetDcView = { on: true, w: 1280, h: 720, dpr: 1, feat: true };
@@ -85,8 +96,12 @@ export async function applyMeetSendEncodings(
       const ceilings = { limits, relayed, lowData: prefs.lowData };
       const upliftBps = tree?.uplift.get(link.remoteId);
       let view = viewHintForLink(link, hints);
+      const capped = tree?.capped?.get(link.remoteId);
       if (tree?.paused.has(link.remoteId)) view = { on: false };
       else if (upliftBps !== undefined) view = UPLIFT_VIEW;
+      else if (capped === "off" && view?.on) view = { on: false };
+      // A share ignores the view's size, so "small" caps its bitrate at the floor the plan priced.
+      else if (capped === "small" && view?.on) view = BUDGET_SMALL_VIEW;
       await applyPeerVideoSenders(pc, {
         // A featured link is ceilinged as if it were the only remote person (#2464).
         profile: effectiveSendProfile({
@@ -101,6 +116,8 @@ export async function applyMeetSendEncodings(
         cameraBlocked,
         view,
         upliftBps,
+        shareCapBps:
+          capped === "small" && view?.on && upliftBps === undefined ? SMALL_LINK_BPS : undefined,
       });
     }),
   );

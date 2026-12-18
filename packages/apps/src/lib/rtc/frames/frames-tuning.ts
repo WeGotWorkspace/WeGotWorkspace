@@ -157,6 +157,17 @@ export const FRAMES_TUNING = {
   mainHeight: 540,
   /** Encode, main rung: target bitrate. */
   mainBitrate: 1_200_000,
+  /**
+   * Relay rungs (#2936): what the camera's main stream drops to when the
+   * sender's uplink budget cannot pay a relay at the main rung, best first.
+   * The first is the main rung. The relay tree prices a relay at the best one
+   * that fits, and the encoder runs that size and bitrate.
+   */
+  relayRungs: [
+    { width: 960, height: 540, bitrate: 1_200_000 },
+    { width: 640, height: 360, bitrate: 500_000 },
+    { width: 320, height: 180, bitrate: 150_000 },
+  ] as readonly { width: number; height: number; bitrate: number }[],
   framerate: 30,
   /** Encode: temporal layers where `isConfigSupported` accepts them. */
   scalabilityMode: "L1T3",
