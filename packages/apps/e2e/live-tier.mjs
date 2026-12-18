@@ -196,6 +196,8 @@ export const liveTierSpecs = [
   "sheets-wrap",
   "sheets-wrap-cell",
   "sheets-wrap-collab",
+  "storage-device-answer-copies-memory",
+  "storage-device-choice-every-signin",
   "storage-forced-signout",
   "storage-lean-chat",
   "storage-lean-contacts",

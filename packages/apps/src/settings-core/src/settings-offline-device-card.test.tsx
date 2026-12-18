@@ -20,7 +20,8 @@ vi.mock("@/lib/offline/core/shared-sign-out-plan", () => ({
   computeSharedSignOutPlan: mocks.plan,
 }));
 
-vi.mock("@/lib/offline/core/device-profile-question", () => ({
+vi.mock("@/lib/offline/core/device-profile-question", async (importActual) => ({
+  ...(await importActual<typeof import("@/lib/offline/core/device-profile-question")>()),
   useDeviceProfileQuestion: () => ({ answer: mocks.answer }),
 }));
 vi.mock("@/lib/offline/core/storage-mode-change", () => ({
