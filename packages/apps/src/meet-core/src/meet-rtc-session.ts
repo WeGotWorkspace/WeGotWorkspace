@@ -47,6 +47,7 @@ import {
   browserWeakDevice,
   MEET_RELAY_DEV_BUDGET_BPS,
   meetRelayDevBudgetBps,
+  meetRelayDevLinkEstimateCapBps,
   meetRelayDevKickIn,
   meetRelayDevOverride,
 } from "@/meet-core/src/meet-relay-stats";
@@ -633,6 +634,7 @@ export class MeetRtcSession {
     this.tree?.stop();
     const override = meetRelayDevOverride();
     const devBudget = meetRelayDevBudgetBps();
+    const devLinkCap = meetRelayDevLinkEstimateCapBps() !== null;
     this.tree = new MeetRelayTree(
       {
         clock: {
@@ -662,7 +664,9 @@ export class MeetRtcSession {
             .getLocalStream()
             ?.getAudioTracks()
             .some((track) => track.enabled && track.readyState === "live") ?? false,
-        fixedBudgetBps: () => devBudget ?? (override ? MEET_RELAY_DEV_BUDGET_BPS : null),
+        // A capped link estimate (#2961) means: plan on the links' own estimates.
+        fixedBudgetBps: () =>
+          devBudget ?? (override && !devLinkCap ? MEET_RELAY_DEV_BUDGET_BPS : null),
         kickInViewers: meetRelayDevKickIn,
       },
       this.createFramesCarrier(),
