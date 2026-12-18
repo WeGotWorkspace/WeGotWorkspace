@@ -51,7 +51,9 @@ export type TasksDetailViewProps = {
   onCreateList?: () => void;
   /** Asks before the task moves to another list; `move` applies it. */
   onConfirmMove?: (listName: string, move: () => void, fromListName?: string) => void;
-  /** Under the fields: the task's comments (#2173). */
+  /** Above the notes: on a subtask, the link to its parent (#1415). */
+  lead?: ReactNode;
+  /** Under the fields: the task's subtasks (#1415) and comments (#2173). */
   footer?: ReactNode;
   /** The list audience for the assignee picker (#2172). */
   loadListMembers?: (taskListId: string) => Promise<TaskListMembersResult>;
@@ -87,6 +89,7 @@ export function TasksDetailView({
   onToggleComplete,
   onCreateList,
   onConfirmMove,
+  lead,
   footer,
   loadListMembers,
   viewerUsername,
@@ -109,6 +112,7 @@ export function TasksDetailView({
       onToggleComplete={onToggleComplete}
       onCreateList={onCreateList}
       onConfirmMove={onConfirmMove}
+      lead={lead}
       footer={footer}
       loadListMembers={loadListMembers}
       viewerUsername={viewerUsername}
@@ -164,6 +168,7 @@ function TasksDetailForm({
   onToggleComplete,
   onCreateList,
   onConfirmMove,
+  lead,
   footer,
   loadListMembers,
   viewerUsername,
@@ -315,6 +320,7 @@ function TasksDetailForm({
         />
       }
     >
+      {lead}
       <TaskTextHoldHint />
       <TaskDescriptionField
         value={form.description}

@@ -1,5 +1,6 @@
 import { memo, useEffect } from "react";
-import { Check, Trash2, X } from "lucide-react";
+import { Check, ListChecks, Trash2, X } from "lucide-react";
+import type { SubtaskProgress } from "@/lib/models/task-subtasks";
 import { ListItem } from "@/list-item/src/list-item";
 import { workspaceListRowPropsEqual } from "@/workspace-list/src/workspace-list-row-props";
 import { CollectionColorDot } from "@/ui/collection-color-dot";
@@ -34,6 +35,8 @@ export type TasksListRowProps = {
   taskList: TaskList | undefined;
   /** All lists, for the name fallback of a list that is not loaded. */
   taskLists: TaskList[];
+  /** Done / total of the task's subtasks, when it has any (#1415). */
+  subtasks?: SubtaskProgress;
   canMutate: boolean;
   isTouch: boolean;
   isExiting: boolean;
@@ -52,8 +55,9 @@ export function TasksListRowMeta({
   L,
   taskList,
   taskLists,
+  subtasks,
   hideStatus = false,
-}: Pick<TasksListRowProps, "task" | "L" | "taskList" | "taskLists"> & {
+}: Pick<TasksListRowProps, "task" | "L" | "taskList" | "taskLists" | "subtasks"> & {
   /** The board shows the status as its column, so a card leaves it out. */
   hideStatus?: boolean;
 }) {
@@ -75,6 +79,17 @@ export function TasksListRowMeta({
           data-severity={dueSeverity ?? undefined}
         >
           <span className="tasks-list-row__meta-text">{dueRelative}</span>
+        </span>
+      ) : null}
+      {subtasks ? (
+        <span
+          className="tasks-list-row__meta-item list-item__meta-segment tasks-list-row__subtasks"
+          aria-label={L.subtasksProgress(subtasks.done, subtasks.total)}
+        >
+          <ListChecks aria-hidden className="tasks-list-row__subtasks-icon" />
+          <span className="tasks-list-row__meta-text">
+            {subtasks.done}/{subtasks.total}
+          </span>
         </span>
       ) : null}
       {showStatus ? (
@@ -126,6 +141,7 @@ export const TasksListRow = memo(function TasksListRow({
   L,
   taskList,
   taskLists,
+  subtasks,
   canMutate,
   isTouch,
   isExiting,
@@ -192,7 +208,15 @@ export const TasksListRow = memo(function TasksListRow({
         date=""
         dateLeading={<TasksListRowMarks task={task} L={L} />}
         text={task.description?.trim() || null}
-        subtitle={<TasksListRowMeta task={task} L={L} taskList={taskList} taskLists={taskLists} />}
+        subtitle={
+          <TasksListRowMeta
+            task={task}
+            L={L}
+            taskList={taskList}
+            taskLists={taskLists}
+            subtasks={subtasks}
+          />
+        }
         leadingControl={completeControl}
         isActive={false}
         isSelected={false}

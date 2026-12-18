@@ -29,18 +29,23 @@ export function useCreateTaskFromForm({
   showMutationError,
 }: UseCreateTaskFromFormArgs) {
   return useCallback(
-    async ({
-      title,
-      description,
-      listId,
-      workflowStatus,
-      priority,
-      due,
-      showWithoutTime,
-      timeZone,
-      alerts,
-      participants,
-    }: TasksTaskFormValue) => {
+    async (
+      {
+        title,
+        description,
+        listId,
+        workflowStatus,
+        priority,
+        due,
+        showWithoutTime,
+        timeZone,
+        alerts,
+        participants,
+      }: TasksTaskFormValue,
+      /** A subtask carries its parent link (#1415). */
+      extra?: { relatedTo?: Task["relatedTo"] },
+    ) => {
+      const relatedTo = extra?.relatedTo;
       if (!operations || !title.trim()) return;
       const targetList = taskLists.find((list) => list.id === listId);
       if (!canWriteTaskList(targetList)) return;
@@ -71,6 +76,7 @@ export function useCreateTaskFromForm({
         categories: [],
         alerts: taskAlerts,
         ...(participants ? { participants } : {}),
+        ...(relatedTo ? { relatedTo } : {}),
       };
 
       setTasks((prev) => [...prev, optimistic]);
@@ -91,6 +97,7 @@ export function useCreateTaskFromForm({
             : {}),
           alerts: taskAlerts,
           ...(participants ? { participants } : {}),
+          ...(relatedTo ? { relatedTo } : {}),
         });
         setTasks((prev) =>
           prev.map((task) => (task.id === tempId ? mergeCreatedTask(optimistic, created) : task)),

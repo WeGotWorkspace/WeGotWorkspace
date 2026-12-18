@@ -16190,6 +16190,10 @@ export interface components {
             participants?: {
                 [key: string]: components["schemas"]["TaskParticipant"];
             };
+            /** @description Related tasks keyed by UID (RELATED-TO, #1415). A subtask has `{"<parent uid>": {"@type": "Relation", "relation": {"parent": true}}}`. Also in the lean list fields. */
+            relatedTo?: {
+                [key: string]: components["schemas"]["TaskRelation"];
+            } | null;
             /** @description Unmapped VTODO properties preserved for round-trip fidelity. */
             icsProps?: {
                 [key: string]: string;
@@ -16228,6 +16232,10 @@ export interface components {
             participants?: {
                 [key: string]: components["schemas"]["TaskParticipant"];
             };
+            /** @description Related tasks keyed by UID (RELATED-TO, #1415). Replaces the whole map; null or {} clears it. A link to the task's own UID is refused with 400 on create, PUT and PATCH. 400 for more than 64 entries or a malformed Relation. */
+            relatedTo?: {
+                [key: string]: components["schemas"]["TaskRelation"];
+            } | null;
             icsProps?: {
                 [key: string]: string;
             };
@@ -16260,6 +16268,10 @@ export interface components {
             participants?: {
                 [key: string]: components["schemas"]["TaskParticipant"] | null;
             };
+            /** @description Related tasks keyed by UID (RELATED-TO, #1415). Replaces the whole map; null or {} clears it. A link to the task's own UID is refused with 400 on create, PUT and PATCH. 400 for more than 64 entries or a malformed Relation. */
+            relatedTo?: {
+                [key: string]: components["schemas"]["TaskRelation"];
+            } | null;
             icsProps?: {
                 [key: string]: string;
             };
@@ -18813,6 +18825,15 @@ export interface components {
             displayName: string;
             /** @enum {string} */
             origin: "local" | "federated" | "guest";
+        };
+        /** @description JSCalendar Relation (RFC 8984 §1.4.10) mapped from the RELATED-TO lines for one UID. Each RELTYPE, lower-cased, is a key of `relation` (no RELTYPE reads as `parent`); other types such as `sibling` or RFC 9253 types are kept. */
+        TaskRelation: {
+            /** @constant */
+            "@type"?: "Relation";
+            /** @description Relation types set to true, e.g. {"parent": true} for a subtask's link to its parent. */
+            relation?: {
+                [key: string]: true;
+            };
         };
     };
     responses: {
