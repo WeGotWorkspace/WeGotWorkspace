@@ -41,6 +41,24 @@ const VARIANTS = {
     constraints: true,
   },
 };
+/**
+ * Bench encoder configs (?cfgs=). "ours" is exactly what frames-encoder.ts
+ * asks for: VP9 "vp09.00.10.08", L1T3 where supported, latencyMode
+ * "realtime", no hardwareAcceleration (= "no-preference").
+ */
+const CONFIGS = {
+  ours: { codec: "vp9", override: {} },
+  "vp9-quality": { codec: "vp9", override: { latencyMode: "quality" } },
+  "vp9-hw": { codec: "vp9", override: { hardwareAcceleration: "prefer-hardware" } },
+  "vp9-sw": { codec: "vp9", override: { hardwareAcceleration: "prefer-software" } },
+  "vp8-rt": { codec: "vp8", override: {} },
+  "vp8-hw": { codec: "vp8", override: { hardwareAcceleration: "prefer-hardware" } },
+  "h264-hw": {
+    codec: "vp9",
+    override: { codec: "avc1.42E01F", avc: { format: "annexb" }, hardwareAcceleration: "prefer-hardware" },
+  },
+  "h264-any": { codec: "vp9", override: { codec: "avc1.42E01F", avc: { format: "annexb" } } },
+};
 const PIECE_BYTES = 16 * 1024;
 const HEADER = 8;
 // Camera ask: the app's 1280x720 unless ?cam=WxH.
@@ -616,7 +634,10 @@ async function bench() {
     // Not fatal.
   }
   const secs = Number(P.get("secs") ?? 20);
-  const codecs = (P.get("codecs") ?? "vp9,vp8").split(",");
+  // ?cfgs= runs config presets instead of plain codecs.
+  const codecs = P.get("cfgs")
+    ? P.get("cfgs").split(",").filter((c) => CONFIGS[c])
+    : (P.get("codecs") ?? "vp9,vp8").split(",");
   const rungs = (P.get("rungs") ?? "r960,r640,r320").split(",").filter((r) => RUNGS[r]);
   // camera: the real path. cpu-full: CPU frames at the camera's size (no
   // camera readback, same scaling). cpu-target: CPU frames already at the
@@ -647,6 +668,8 @@ async function bench() {
       worker.onmessage = (message) => {
         const data = message.data;
         if (data.type === "event") rec({ k: "event", codec, rung: name, ...data });
+        if (data.type === "event" && data.what === "configured") configured = data;
+        if (data.type === "event" && data.what === "unsupported") configured = { unsupported: true };
         if (data.type !== "stats" || !measuring) return;
         const r = data.rungs[0];
         if (!r) return;
@@ -662,7 +685,11 @@ async function bench() {
         }
         rec({ k: "b", source, codec, rung: name, in: r.in, out: r.out, p50: r.p50, p90: r.p90, drop: r.drop, q: r.queue });
       };
-      const start = { type: "start", codec, send: false, keyEveryMs: 2000, rungs: [RUNGS[name]] };
+      const preset = CONFIGS[codec];
+      const start = preset
+        ? { type: "start", codec: preset.codec, override: preset.override, send: false, keyEveryMs: 2000, rungs: [RUNGS[name]] }
+        : { type: "start", codec, send: false, keyEveryMs: 2000, rungs: [RUNGS[name]] };
+      let configured = null;
       let capture;
       if (source === "camera") capture = attachCapture(worker, caps, cam, false, start);
       else {
@@ -696,6 +723,7 @@ async function bench() {
         outFps: Math.round(outFrames / secs),
         drops,
         overGateShare: windows ? Math.round((windowsOver / windows) * 100) / 100 : null,
+        config: configured,
       };
       results.push(row);
       rec({ k: "bench", ...row });

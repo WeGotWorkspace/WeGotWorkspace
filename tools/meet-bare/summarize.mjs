@@ -32,7 +32,9 @@ if (bench.length) {
   console.log(`| source | codec | rung | size | layers | encode p50 ms | p90 ms | max ms | out fps | 3 s windows over gate (${GATE_MS.toFixed(1)} ms) |`);
   console.log("|---|---|---|---|---|---|---|---|---|---|");
   for (const r of bench) {
-    console.log(`| ${r.source ?? "camera"} | ${r.codec} | ${r.rung} | ${r.size} | ${r.sm ?? "none"} | ${r.p50} | ${r.p90} | ${r.max} | ${r.outFps} | ${Math.round((r.overGateShare ?? 0) * 100)}% |`);
+    const c = r.config;
+    const cfg = c?.unsupported ? " (unsupported)" : c?.codec ? ` (${c.codec}, ${c.latencyMode}, ${c.hardwareAcceleration}; hw ${c.hwAvailable ? "yes" : "no"}, sw ${c.swAvailable ? "yes" : "no"})` : "";
+    console.log(`| ${r.source ?? "camera"} | ${r.codec}${cfg} | ${r.rung} | ${r.size} | ${r.sm ?? "none"} | ${r.p50} | ${r.p90} | ${r.max} | ${r.outFps} | ${Math.round((r.overGateShare ?? 0) * 100)}% |`);
   }
   console.log();
 }

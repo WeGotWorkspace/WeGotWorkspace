@@ -59,6 +59,9 @@ function fit(width, height, max) {
   return { width: even(width * scale), height: even(height * scale) };
 }
 
+/** Bench config presets (?cfgs=): overrides on top of our config. */
+let override = {};
+
 async function pickConfig(name, size, bitrate) {
   const base = {
     codec: CODECS[name],
@@ -67,6 +70,7 @@ async function pickConfig(name, size, bitrate) {
     bitrate,
     framerate: 30,
     latencyMode: "realtime",
+    ...override,
   };
   for (const candidate of [{ ...base, scalabilityMode: "L1T3" }, base]) {
     try {
@@ -76,6 +80,19 @@ async function pickConfig(name, size, bitrate) {
     }
   }
   return null;
+}
+
+/** Whether this browser offers a hardware or a software encoder for `cfg`. */
+async function encoderKinds(cfg) {
+  const kinds = {};
+  for (const hardwareAcceleration of ["prefer-hardware", "prefer-software"]) {
+    try {
+      kinds[hardwareAcceleration] = (await VideoEncoder.isConfigSupported({ ...cfg, hardwareAcceleration })).supported === true;
+    } catch {
+      kinds[hardwareAcceleration] = false;
+    }
+  }
+  return kinds;
 }
 
 function event(what, extra = {}) {
@@ -127,7 +144,12 @@ async function configure(rung, frame) {
     rung.enc = enc;
     rung.cfg = cfg;
     rung.forceKey = true;
+    const kinds = await encoderKinds(cfg);
     event("configured", {
+      hardwareAcceleration: cfg.hardwareAcceleration ?? "no-preference",
+      latencyMode: cfg.latencyMode,
+      hwAvailable: kinds["prefer-hardware"],
+      swAvailable: kinds["prefer-software"],
       rung: rung.label,
       codec: cfg.codec,
       width: cfg.width,
@@ -306,6 +328,7 @@ self.onmessage = (message) => {
   if (data.type === "start") {
     closeRungs();
     codec = data.codec ?? "vp9";
+    override = data.override ?? {};
     send = data.send === true;
     keyEveryMs = data.keyEveryMs ?? 0;
     rungs = data.rungs.map(newRung);
