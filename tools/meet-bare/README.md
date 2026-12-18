@@ -73,3 +73,26 @@ node tools/meet-bare/summarize.mjs tools/meet-bare/out/<run>.jsonl [tools/meet-b
 ```
 
 Stop the server and `bots.mjs` with Ctrl+C when done (bots.mjs stops its own Chrome processes).
+
+## Screen-share bench (`?role=screen`)
+
+Judges screen sharing apart from the camera. No camera, no peers: the page
+draws a synthetic 1920x1080 screen (slides with 15 px text, a code block and a
+scrolling pane; a new slide every 6 s; a barcode strip with the frame number)
+and sends it inside the page, either over a loopback RTCPeerConnection pair
+(the app's RTP share: contentHint, codec preference, maxBitrate,
+maxFramerate, scale to the target height, maintain-resolution) or through
+VideoEncoder → VideoDecoder with the link simulated at the item's bitrate.
+
+Per item (`screen-results.csv` in the results folder): encode p50/p90, real
+kbps, text PSNR (small-text area against the same frame drawn again: the
+readability number), and slide-change arrival (first frame of the new slide,
+and first frame within 1 dB of that slide's settled PSNR).
+
+    node tools/meet-bare/make-screen-queue.mjs     # queues/mac-chrome.json + mac-safari.json
+    node tools/meet-bare/server.mjs --results <folder>
+    node tools/meet-bare/screen-run.mjs --browser chrome   # visible Chrome for Testing window
+    node tools/meet-bare/screen-run.mjs --browser safari   # needs Develop › Allow Remote Automation
+
+Bitrate at equal readability: read the sweep (300/600/1200/2500 kbps) per
+codec and size, and compare the kbps each needs to reach the same text PSNR.

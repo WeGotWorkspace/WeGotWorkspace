@@ -25,6 +25,13 @@ const resultsDir = arg("--results", process.env.MEET_BARE_RESULTS ?? outDir);
 mkdirSync(outDir, { recursive: true });
 mkdirSync(resultsDir, { recursive: true });
 
+// Screen-share bench rows (?role=screen) go to screen-results.csv.
+const SCREEN_COLUMNS = [
+  "time", "device", "id", "path", "codec", "hint", "height", "fps", "kbpsCap", "kbps", "sentFps", "recvFps",
+  "encodedHeight", "encP50", "encP90", "textPsnr", "textPsnrP10", "fullPsnr", "slideFirstMs", "slideSharpMs",
+  "slideSharpMaxMs", "slideChanges", "keys", "encoder", "powerEfficient", "codecUsed", "qualityLimits", "readErrors", "error", "ua",
+];
+
 const COLUMNS = [
   "time", "device", "id", "kind", "roles", "peersConnected", "path", "cfg", "codec", "latencyMode",
   "hardwareAcceleration", "hwAvailable", "layers", "encodedSize", "encP50", "encP90", "overGatePct", "overGate20Pct", "frameBudgetMs", "overFramePct",
@@ -85,21 +92,24 @@ function cell(value) {
 }
 
 function appendResult(roomName, summary) {
-  const row = { time: new Date().toISOString().slice(0, 19), ...summary, ...botStats(roomName, summary) };
-  const csv = join(resultsDir, "results.csv");
-  const md = join(resultsDir, "results.md");
+  const screen = summary.kind === "screen";
+  const columns = screen ? SCREEN_COLUMNS : COLUMNS;
+  const row = { time: new Date().toISOString().slice(0, 19), ...summary, ...(screen ? {} : botStats(roomName, summary)) };
+  const base = screen ? "screen-results" : "results";
+  const csv = join(resultsDir, `${base}.csv`);
+  const md = join(resultsDir, `${base}.md`);
   // Columns changed since the file was started: keep the old file aside.
-  if (existsSync(csv) && readFileSync(csv, "utf8").split("\n")[0] !== COLUMNS.join(",")) {
+  if (existsSync(csv) && readFileSync(csv, "utf8").split("\n")[0] !== columns.join(",")) {
     const stamp = Date.now();
-    renameSync(csv, join(resultsDir, `results-${stamp}.csv`));
-    if (existsSync(md)) renameSync(md, join(resultsDir, `results-${stamp}.md`));
+    renameSync(csv, join(resultsDir, `${base}-${stamp}.csv`));
+    if (existsSync(md)) renameSync(md, join(resultsDir, `${base}-${stamp}.md`));
   }
-  if (!existsSync(csv)) appendFileSync(csv, COLUMNS.join(",") + "\n");
-  appendFileSync(csv, COLUMNS.map((c) => cell(row[c])).join(",") + "\n");
+  if (!existsSync(csv)) appendFileSync(csv, columns.join(",") + "\n");
+  appendFileSync(csv, columns.map((c) => cell(row[c])).join(",") + "\n");
   if (!existsSync(md)) {
-    appendFileSync(md, `| ${COLUMNS.join(" | ")} |\n|${COLUMNS.map(() => "---").join("|")}|\n`);
+    appendFileSync(md, `| ${columns.join(" | ")} |\n|${columns.map(() => "---").join("|")}|\n`);
   }
-  appendFileSync(md, `| ${COLUMNS.map((c) => String(row[c] ?? "").replace(/\|/g, "/")).join(" | ")} |\n`);
+  appendFileSync(md, `| ${columns.map((c) => String(row[c] ?? "").replace(/\|/g, "/")).join(" | ")} |\n`);
 }
 
 const FILES = {
@@ -108,6 +118,7 @@ const FILES = {
   "/bare.js": ["bare.js", "text/javascript; charset=utf-8"],
   "/encoder-worker.js": ["encoder-worker.js", "text/javascript; charset=utf-8"],
   "/queue.js": ["queue.js", "text/javascript; charset=utf-8"],
+  "/screen.js": ["screen.js", "text/javascript; charset=utf-8"],
 };
 
 /** room -> id -> SSE response */
