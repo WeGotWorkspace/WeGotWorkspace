@@ -25,6 +25,7 @@ export const liveTierSpecs = [
   "calendar-offline-week-event",
   "calendar-push",
   "calendar-shared-caches",
+  "calendar-team-availability-off-hours",
   "calendar-team-availability-offline",
   "calendar-team-availability-push",
   "calendar-visible-refresh",

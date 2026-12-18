@@ -809,7 +809,7 @@ export function CalendarWorkspace({
           events={surfaceEventsForView ?? surface?.events ?? new Map()}
           taskDueMarkers={taskDueOverlay.overlayEvents}
           birthdayMarkers={birthdays.overlay.events}
-          availabilityBlocks={availability.overlayEvents}
+          {...availability.surface}
           visibleCalendarIds={[...visibleCalendarIds]}
           selectedCalendarId={defaultCalendarId}
           contextValue={surface?.contextValue}

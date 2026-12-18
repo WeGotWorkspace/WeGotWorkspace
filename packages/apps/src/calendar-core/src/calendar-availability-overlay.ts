@@ -7,7 +7,14 @@ import {
   type IANATimeZone,
 } from "@/lib/calendar-engine";
 import { isInstantOrOffset, localToPlainDateTime } from "@/lib/jmap-client/mapping/datetime";
-import type { JmapBusyPeriod } from "@/lib/jmap-client/availability/types";
+import type { JmapBusyPeriod, JmapTeamMember } from "@/lib/jmap-client/availability/types";
+import {
+  addUtcWeeks,
+  utcWeekToWire,
+  type UtcWeekStart,
+} from "@/lib/jmap-client/availability/availability-weeks";
+import type { CalendarBackdrop } from "@/lib/calendar-elements/types/TimeLine";
+import { offHoursWindows } from "@/calendar-core/src/calendar-working-hours";
 import {
   AVAILABILITY_OVERLAY_KIND,
   availabilityCalendarId,
@@ -171,4 +178,31 @@ export function buildAvailabilityOverlayEvents(
     });
   }
   return events;
+}
+
+/**
+ * Each shown teammate's time off work across the visible UTC weeks, as grid backdrops in their
+ * colour (#2933 follow-up). A teammate without working hours gets none: their time is not
+ * marked off. Busy blocks still draw on top, so the backdrop only reads where they have no events.
+ */
+export function buildAvailabilityOffHours(
+  members: readonly JmapTeamMember[] | null,
+  shown: readonly string[],
+  weeks: readonly UtcWeekStart[],
+  colors?: AvailabilityColors,
+): CalendarBackdrop[] {
+  if (!members || shown.length === 0 || weeks.length === 0) return [];
+  const sorted = [...weeks].sort();
+  const from = Temporal.Instant.from(utcWeekToWire(sorted[0]!));
+  const to = Temporal.Instant.from(utcWeekToWire(addUtcWeeks(sorted.at(-1)!, 1)));
+  const shownSet = new Set(shown);
+  const backdrops: CalendarBackdrop[] = [];
+  for (const member of members) {
+    if (!shownSet.has(member.id) || !member.workingHours) continue;
+    const color = availabilityColor(member.id, colors);
+    offHoursWindows(member.workingHours, from, to).forEach((window, index) => {
+      backdrops.push({ key: `${member.id}#off${index}`, ...window, color });
+    });
+  }
+  return backdrops;
 }
