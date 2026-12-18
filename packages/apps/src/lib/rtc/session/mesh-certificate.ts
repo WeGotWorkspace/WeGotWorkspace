@@ -12,6 +12,12 @@ const FP_PATTERN = /^sha-256 [0-9A-F]{2}(?::[0-9A-F]{2}){31}$/;
 /** Generation never holds up a join longer than this; without a certificate the join goes on. */
 export const MESH_CERTIFICATE_TIMEOUT_MS = 2_000;
 
+/** Asked lifetime (browsers may cap it); a presence tab can stay open for weeks. */
+export const MESH_CERTIFICATE_LIFETIME_MS = 365 * 24 * 60 * 60 * 1000;
+
+/** A certificate this close to expiry is no longer handed to new connections. */
+export const MESH_CERTIFICATE_EXPIRY_MARGIN_MS = 60 * 60 * 1000;
+
 export type MeshCertificatePorts = {
   generate?: () => Promise<RTCCertificate>;
   createPeerConnection?: (config: RTCConfiguration) => RTCPeerConnection;
@@ -29,7 +35,11 @@ export function formatCertFingerprint(algorithm: string, value: string): string 
 function defaultGenerate(): Promise<RTCCertificate> | null {
   const ctor = globalThis.RTCPeerConnection as typeof RTCPeerConnection | undefined;
   if (typeof ctor?.generateCertificate !== "function") return null;
-  return ctor.generateCertificate({ name: "ECDSA", namedCurve: "P-256" } as EcKeyGenParams);
+  return ctor.generateCertificate({
+    name: "ECDSA",
+    namedCurve: "P-256",
+    expires: MESH_CERTIFICATE_LIFETIME_MS,
+  } as EcKeyGenParams);
 }
 
 /** The fingerprint from the certificate, or from a throwaway offer where `getFingerprints` is missing. */
@@ -46,8 +56,11 @@ async function fingerprintOf(
   try {
     pc.createDataChannel("fp");
     const offer = await pc.createOffer();
-    const match = /^a=fingerprint:(\S+) (\S+)\s*$/im.exec(offer.sdp ?? "");
-    return match ? formatCertFingerprint(match[1], match[2]) : null;
+    for (const match of (offer.sdp ?? "").matchAll(/^a=fingerprint:(\S+) (\S+)\s*$/gim)) {
+      const fp = formatCertFingerprint(match[1]!, match[2]!);
+      if (fp) return fp;
+    }
+    return null;
   } finally {
     pc.close();
   }
@@ -63,7 +76,12 @@ export class MeshCertificate {
 
   private ready: { certificate: RTCCertificate; fp: string } | null = null;
 
-  constructor(private readonly ports: MeshCertificatePorts = {}) {}
+  constructor(private readonly ports: MeshCertificatePorts & { now?: () => number } = {}) {}
+
+  /** Start generating now, so the join (after the network probe) rarely waits for it. */
+  prepare(): void {
+    this.pending ??= this.create();
+  }
 
   /** The fingerprint to send on the join, generating the certificate on first use. */
   async fingerprint(): Promise<string | undefined> {
@@ -71,9 +89,20 @@ export class MeshCertificate {
     return (await this.pending)?.fp;
   }
 
-  /** For `RTCConfiguration.certificates`; empty until `fingerprint()` produced one. */
+  /**
+   * For `RTCConfiguration.certificates`; empty until `fingerprint()` produced one, and
+   * again once it is about to expire (a connection with an expired one fails to build).
+   * A connection then uses a certificate of its own; a forwarded signal for it fails the
+   * fingerprint check and goes over PHP.
+   */
   certificates(): RTCCertificate[] | undefined {
-    return this.ready ? [this.ready.certificate] : undefined;
+    if (!this.ready) return undefined;
+    const now = this.ports.now?.() ?? Date.now();
+    const expires = this.ready.certificate.expires;
+    if (typeof expires === "number" && expires - MESH_CERTIFICATE_EXPIRY_MARGIN_MS <= now) {
+      return undefined;
+    }
+    return [this.ready.certificate];
   }
 
   private async create(): Promise<{ certificate: RTCCertificate; fp: string } | null> {
