@@ -22,6 +22,7 @@ import type { RtcPeerDescriptor, RtcSettings } from "@/lib/rtc/types";
 import { meetMediaStateFrame, type MeetMediaState } from "@/meet-core/src/meet-data-chat";
 import { announceMeetJoin } from "@/meet-core/src/meet-join-hint";
 import { reopenMeetCamera } from "@/meet-core/src/meet-camera-reopen";
+import { meetCameraFramesEncoded, watchMeetCamera } from "@/meet-core/src/meet-camera-watch";
 import { buildMeetVideoConstraints } from "@/meet-core/src/meet-media-constraints";
 import { formatMeetInboundDescription } from "@/meet-core/src/meet-opus-fmtp";
 import {
@@ -152,6 +153,8 @@ export class MeetRtcSession {
   private framesCarrier: MeetFramesCarrier | null = null;
   /** A stalled camera is being opened again (#2959). */
   private reopeningCamera = false;
+  /** Stops the RTP-side camera watch (#2959), while in a call. */
+  private stopCameraWatch: (() => void) | null = null;
   /** The view hint this tab last sent each remote; a new carrier starts from them. */
   private readonly sentViews = new Map<string, MeetDcView>();
 
@@ -499,6 +502,7 @@ export class MeetRtcSession {
     this.scheduleEncodingRefresh();
     this.viewRegistry.callChanged();
     this.startStatsBeacon();
+    this.startCameraWatch();
     announceMeetJoin(input.room, joined.peers);
     return joined;
   }
@@ -570,7 +574,7 @@ export class MeetRtcSession {
   }
 
   /**
-   * The frames camera watchdog found the camera stalled (#2959): open it
+   * The frames watchdog or the RTP camera watch found the camera stalled (#2959): open it
    * again, one at a time. The new track replaces it on every direct link,
    * and frames come back on it.
    */
@@ -593,6 +597,23 @@ export class MeetRtcSession {
     } finally {
       this.reopeningCamera = false;
     }
+  }
+
+  /** A camera whose RTP encoders code nothing while it looks fine is opened again (#2959). */
+  private startCameraWatch(): void {
+    this.stopCameraWatch?.();
+    this.stopCameraWatch = watchMeetCamera({
+      camera: () => this.cameraTrack(),
+      wanted: () => (this.options.cameraWanted?.() ?? false) && !this.isCameraSendingDisabled(),
+      framesEncoded: (track) => meetCameraFramesEncoded(this.peerConnections(), track),
+      stalled: (track) => {
+        console.warn("[meet] camera stalled: its video encoders code no frames");
+        void this.reopenCamera(track);
+      },
+      now: () => Date.now(),
+      setInterval: (fn, ms) => setInterval(fn, ms),
+      clearInterval: (id) => clearInterval(id as ReturnType<typeof setInterval>),
+    });
   }
 
   /** The camera as the encoder reads it: the local video track that is not the share. */
@@ -683,6 +704,8 @@ export class MeetRtcSession {
     this.statsBeaconGeneration++;
     this.stopStatsBeacon?.();
     this.stopStatsBeacon = null;
+    this.stopCameraWatch?.();
+    this.stopCameraWatch = null;
     this.stopScreenWatch();
     this.tree?.stop();
     if (import.meta.env.DEV && this.tree) {
