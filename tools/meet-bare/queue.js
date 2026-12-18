@@ -60,6 +60,19 @@ requestAnimationFrame(rafTick);
 /** Sent with every queue request: the server holds back items a page cannot run. */
 const LAB_VERSION = 2;
 
+/** Longest run of whole seconds in which one tile showed no frame. */
+function longestZeroRun(perSecond) {
+  let longest = 0;
+  const width = Math.max(0, ...perSecond.map((row) => row.length));
+  for (let tile = 0; tile < width; tile += 1) {
+    let run = 0;
+    for (const row of perSecond) {
+      run = row[tile] === 0 ? run + 1 : 0;
+      longest = Math.max(longest, run);
+    }
+  }
+  return longest;
+}
 const median = (values) => percentile(values.filter((v) => typeof v === "number"), 0.5);
 const round = (n, digits = 1) => (typeof n === "number" ? Math.round(n * 10 ** digits) / 10 ** digits : n);
 
@@ -497,6 +510,11 @@ async function runExperiment(exp, position, total) {
     rtpEncoder: [...new Set(per("rtp", 8).filter(Boolean))].join(" "),
     pageFps: median(rafSamples),
     pageFpsP10: rafSamples.length ? round(percentile([...rafSamples].sort((a, b) => a - b), 0.1)) : null,
+    recvMaxFreezeS: recvCount ? longestZeroRun(recvSamples) : null,
+    cpuLimitedPct: (() => {
+      const all = Object.values(qlr).reduce((x, y) => x + y, 0);
+      return all ? Math.round(((qlr.cpu ?? 0) / all) * 100) : 0;
+    })(),
     recvTiles: recvCount || null,
     recvFps: recvCount ? median(recvSamples.flat()) : null,
     recvFreezeS: recvCount ? recvSamples.flat().filter((v) => v === 0).length : null,

@@ -37,7 +37,7 @@ const COLUMNS = [
   "hardwareAcceleration", "hwAvailable", "layers", "encodedSize", "encP50", "encP90", "overGatePct", "overGate20Pct", "frameBudgetMs", "overFramePct",
   "encInFps", "encOutFps", "encOutStallS", "encInputZeroS", "cameraStates", "muteEvents", "endedEvents",
   "mutedS", "previewFps", "previewZeroS", "darkS", "hiddenS", "rtpKbpsPerPeer", "rtpKbpsMax", "rtpKbpsTotal",
-  "rtpFpsPerPeer", "rtpFpsP10", "rtpHeights", "rtpEncMs", "rtpEncP90", "rtpEncoder", "pageFps", "pageFpsP10", "framesKbpsPerRelay", "botFps", "botFreezeS", "cloneCycles", "cloneDead", "recvTiles", "recvFps", "recvFreezeS", "recvKbps",
+  "rtpFpsPerPeer", "rtpFpsP10", "rtpHeights", "rtpEncMs", "rtpEncP90", "rtpEncoder", "pageFps", "pageFpsP10", "framesKbpsPerRelay", "botFps", "botFreezeS", "cloneCycles", "cloneDead", "recvTiles", "recvFps", "recvFreezeS", "recvMaxFreezeS", "cpuLimitedPct", "recvKbps",
   "qualityLimits", "error",
 ];
 
@@ -110,6 +110,7 @@ function appendResult(roomName, summary) {
     appendFileSync(md, `| ${columns.join(" | ")} |\n|${columns.map(() => "---").join("|")}|\n`);
   }
   appendFileSync(md, `| ${columns.map((c) => String(row[c] ?? "").replace(/\|/g, "/")).join(" | ")} |\n`);
+  appendFileSync(join(resultsDir, `${base}.jsonl`), JSON.stringify(row) + "\n");
 }
 
 const FILES = {
@@ -238,7 +239,7 @@ const server = createServer(async (req, res) => {
       res.end(
         JSON.stringify(
           index < 0
-            ? { wait: true, retryMs: 10_000 }
+            ? { wait: true, retryMs: 2_000 }
             : { exp: queue[index], position: queue.length - remaining + 1, total: queue.length },
         ),
       );
