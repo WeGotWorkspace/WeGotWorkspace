@@ -606,6 +606,7 @@ export class MeetRelayTree {
         // A live share is planned as its own stream, on the frames path only (#2639).
         const share = framesMode && this.frames?.sendingKind() === "share";
         const viewers = await this.viewers(framesMode);
+        const capped = this.host.weakDevice?.() ?? false;
         this.allDirectBps = viewers
           .filter((viewer) => viewer.view.on)
           .reduce((sum, viewer) => sum + viewer.directBps, 0);
@@ -623,13 +624,14 @@ export class MeetRelayTree {
           // A camera on frames may drop to a lower relay rung (#2936); a share keeps its own.
           relayRungs:
             framesMode && !share ? FRAMES_TUNING.relayRungs.map((rung) => rung.bitrate) : undefined,
-          directFloorBps: DIRECT_FLOOR_BPS,
+          // Only a weak device's budget is held to (#2839): see `fitBudget`.
+          directFloorBps: capped ? DIRECT_FLOOR_BPS : undefined,
           relaysKeepDirect: framesMode,
           kickInViewers: this.host.kickInViewers?.() ?? undefined,
           share,
         });
         const budgetBps = this.budgetBps();
-        const plannedSendBps = this.fitBudget(viewers, next, framesMode, budgetBps);
+        const plannedSendBps = this.fitBudget(viewers, next, framesMode, capped ? budgetBps : null);
         // Static check: release builds skip the summary (only the dev stats beacon reads it).
         if (import.meta.env.DEV || import.meta.env.VITE_WGW_MEET_TUNING === "1")
           this.lastPlanInput = {
@@ -738,6 +740,10 @@ export class MeetRelayTree {
    * not fit. Children that took relayed frames cost nothing; planned children
    * still on direct video go last, as they move to the relay soon. Returns
    * what the plan sends in total, in bps.
+   *
+   * Only a weak device (a phone) is held to it, so `budgetBps` is null for any
+   * other: the budget is the median of the links' own estimates, which on a
+   * desktop sits well below what its uplink carries.
    */
   private fitBudget(
     viewers: readonly RelayViewer[],

@@ -1119,11 +1119,15 @@ describe("MeetRelayTree frames carrier (#2634)", () => {
   });
 
   /** Seven viewers pin this phone (the 540 rung, 0.8 Mbps each) on a weak uplink (#2936). */
-  async function pinnedPhone(budgetBps: number) {
+  async function pinnedPhone(budgetBps: number, weak = true) {
     const ids = ["v1", "v2", "v3", "v4", "v5", "v6", "v7"];
     const pinned: MeetDcView = { on: true, w: 960, h: 540, dpr: 1, feat: true };
     const frames = fakeCarrier({ links: ids });
-    const fake = setup(ids, { fixedBudgetBps: () => budgetBps }, frames.carrier);
+    const fake = setup(
+      ids,
+      { fixedBudgetBps: () => budgetBps, weakDevice: () => weak },
+      frames.carrier,
+    );
     for (const id of ids) {
       fake.hints.set(id, { pc: fake.links.get(id)?.pc as RTCPeerConnection, view: pinned });
       await fake.frame(id, { t: "relay-cap", ok: true });
@@ -1155,6 +1159,12 @@ describe("MeetRelayTree frames carrier (#2634)", () => {
     expect(fake.fc.mock.setRelayRung).toHaveBeenLastCalledWith(FRAMES_TUNING.relayRungs[2]);
     expect(fake.framesTo("v1", "relay-plan").at(-1)).toMatchObject({ up: 150_000, c: "frames" });
     expect(fake.refreshEncodings).toHaveBeenCalled();
+  });
+
+  it("holds only a weak device to the budget: a desktop keeps today's plan, uncapped", async () => {
+    const fake = await pinnedPhone(1_700_000, false);
+    expect(fake.tree.state().relays).toEqual({});
+    expect(fake.tree.sendTree().capped?.size ?? 0).toBe(0);
   });
 
   it("frees a child's direct link from the budget once it took relayed frames", async () => {
