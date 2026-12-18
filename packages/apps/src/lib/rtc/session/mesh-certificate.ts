@@ -2,7 +2,7 @@
  * One DTLS certificate per mesh, so every connection of this browser in a room
  * presents the same fingerprint (#2546). The join sends that fingerprint (`fp`);
  * the server stores it on the peer row and returns it on the roster, where a
- * receiver checks a forwarded offer or answer against it. A certificate is never
+ * receiver will check a forwarded offer or answer against it (planned, #2546). A certificate is never
  * stored or reused across rooms, so `fp` cannot follow a person between rooms.
  */
 
@@ -86,14 +86,15 @@ export class MeshCertificate {
   /** The fingerprint to send on the join, generating the certificate on first use. */
   async fingerprint(): Promise<string | undefined> {
     this.pending ??= this.create();
-    return (await this.pending)?.fp;
+    const made = await this.pending;
+    // Once the certificate is withheld, connections use their own: announce no `fp` for them.
+    return made && this.certificates() ? made.fp : undefined;
   }
 
   /**
    * For `RTCConfiguration.certificates`; empty until `fingerprint()` produced one, and
    * again once it is about to expire (a connection with an expired one fails to build).
-   * A connection then uses a certificate of its own; a forwarded signal for it fails the
-   * fingerprint check and goes over PHP.
+   * A connection then uses a certificate of its own; its join then carries no `fp`.
    */
   certificates(): RTCCertificate[] | undefined {
     if (!this.ready) return undefined;

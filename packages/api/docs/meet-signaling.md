@@ -49,10 +49,10 @@ shape and stores anything else as empty, so the column cannot carry free text. O
 join writes it. The roster returns it as `fp` (to guests too: it is a per-join random value, not an
 identity) and the roster signature includes it.
 
-The client makes a new certificate per mesh session and never reuses one across rooms. A receiver
-of a forwarded offer or answer checks its `a=fingerprint` against the sender's roster `fp`, so a
-peer that passes signals on cannot sit in the middle of the media (#2546, spec
-`.agents/specs/2546-forwarded-signaling/`). The capability `fwd` (`RtcPeerCaps::FWD`) marks a peer
+The client makes a new certificate per mesh session and never reuses one across rooms. Planned (#2546, variant S in
+`.agents/specs/2540-peer-link-signaling/`; no client forwards signals yet): a receiver of a
+forwarded offer or answer checks its `a=fingerprint` against the sender's roster `fp`, so a peer
+that passes signals on cannot sit in the middle of the media. The capability `fwd` (`RtcPeerCaps::FWD`) marks a peer
 that forwards and accepts forwarded signals.
 
 ## Channel-linked rooms (chat ACL join policy)
