@@ -14,6 +14,7 @@ import {
   viewNeedPx,
   type ViewerCall,
 } from "@/meet-core/src/meet-video-hints";
+import { MEET_PREFETCH_VIEW } from "@/meet-core/src/use-meet-view-report";
 import { viewRegistryHarness } from "@/meet-core/src/test-utils/view-registry-harness";
 import { effectiveSendProfile, type VideoLimits } from "@/meet-core/src/meet-video-sender";
 
@@ -67,6 +68,27 @@ describe("fpsForView", () => {
     expect(fpsForView(view(400, 239))).toBe(15);
     expect(fpsForView(view(400, 240))).toBe(CAMERA_MAX_FRAMERATE);
     expect(fpsForView(view(121, 76, 2, true))).toBe(CAMERA_MAX_FRAMERATE);
+  });
+});
+
+describe("prefetch view", () => {
+  const prefetch = view(MEET_PREFETCH_VIEW.w, MEET_PREFETCH_VIEW.h, 2);
+
+  it("sends 90p at 5 fps under any ceiling that has video", () => {
+    expect(hintEncodingForView(prefetch, "p720")).toEqual({
+      height: 90,
+      maxBitrate: 50_000,
+      maxFramerate: 5,
+    });
+    expect(hintEncodingForView(prefetch, "p180")).toMatchObject({ height: 90, maxFramerate: 5 });
+    expect(hintEncodingForView(prefetch, "audio")).toBe("paused");
+  });
+
+  it("leaves real tiles, even tiny ones, on the ladder", () => {
+    expect(rungForView(view(56, 32)).height).toBe(180);
+    expect(fpsForView(view(56, 32))).toBe(12);
+    // A featured tile never counts as a prefetch.
+    expect(fpsForView(view(48, 27, 2, true))).toBe(CAMERA_MAX_FRAMERATE);
   });
 });
 

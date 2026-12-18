@@ -1,7 +1,12 @@
 import { cleanup, render } from "@testing-library/react";
 import { useRef } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { MEET_PARTIAL_VIEW, useMeetViewReport } from "@/meet-core/src/use-meet-view-report";
+import {
+  MEET_PARTIAL_VIEW,
+  MEET_PREFETCH_VIEW,
+  MeetViewScrollRoot,
+  useMeetViewReport,
+} from "@/meet-core/src/use-meet-view-report";
 import { viewRegistryHarness } from "@/meet-core/src/test-utils/view-registry-harness";
 
 type Callback = (
@@ -116,6 +121,53 @@ describe("useMeetViewReport", () => {
     } finally {
       rect.mockRestore();
     }
+  });
+
+  it("asks for the prefetch view while a tile is just below a scrolling grid", () => {
+    vi.stubGlobal("IntersectionObserver", FakeIntersectionObserver);
+    const rect = vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockReturnValue({ width: 180, height: 270 } as DOMRect);
+    try {
+      const { registry, sent, advance } = viewRegistryHarness();
+      const root = document.createElement("ul");
+      render(
+        <MeetViewScrollRoot.Provider value={root}>
+          <Tile registry={registry} />
+        </MeetViewScrollRoot.Provider>,
+      );
+      const [inView, near] = FakeIntersectionObserver.instances;
+      expect(near?.observed).toHaveLength(1);
+      // Below the view, inside the prefetch margin: a tiny picture.
+      inView!.fire(false);
+      near!.fire(true);
+      advance(2_000);
+      expect(sent.at(-1)?.frame).toMatchObject({
+        on: true,
+        w: MEET_PREFETCH_VIEW.w,
+        h: MEET_PREFETCH_VIEW.h,
+      });
+      // Further down: nothing.
+      advance(1_000);
+      near!.fire(false);
+      advance(2_000);
+      expect(sent.at(-1)?.frame).toEqual({ t: "view", v: 1, on: false });
+      // Scrolled in: the full size, after the short step-up wait.
+      advance(1_000);
+      near!.fire(true);
+      inView!.fire(true, 1);
+      advance(150);
+      expect(sent.at(-1)?.frame).toMatchObject({ on: true, w: 180, h: 270 });
+    } finally {
+      rect.mockRestore();
+    }
+  });
+
+  it("does not prefetch outside a scrolling grid", () => {
+    vi.stubGlobal("IntersectionObserver", FakeIntersectionObserver);
+    const { registry } = viewRegistryHarness();
+    render(<Tile registry={registry} />);
+    expect(FakeIntersectionObserver.instances).toHaveLength(1);
   });
 
   it("counts the tile as in view where IntersectionObserver is missing", () => {

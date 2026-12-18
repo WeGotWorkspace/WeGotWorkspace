@@ -1,6 +1,7 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { UserAvatar, avatarColorForUserId } from "@/user-avatar/src/user-avatar";
 import { meetLabels } from "@/meet-core/src/meet-labels";
+import { MeetViewScrollRoot } from "@/meet-core/src/use-meet-view-report";
 import "@/meet-core/src/meet-call-phone-grid.css";
 
 /** Faces shown in the overflow tile's stack; the rest is the "+N". */
@@ -47,53 +48,58 @@ function MeetPeerAudio({ stream }: { stream: MediaStream | null }) {
  *
  * Only what is in view costs anything: a tile scrolled away reports "not
  * shown" and its sender pauses video; a tile partly in view asks for the
- * smallest rung (`use-meet-view-report`); people in the overflow tile send
- * audio only.
+ * smallest rung, and the row just below the view a tiny picture at a low
+ * rate, so it is there as soon as it scrolls in (`use-meet-view-report`);
+ * people in the overflow tile send audio only.
  */
 export function MeetCallPhoneGrid({ shown, overflow, self, renderTile }: MeetCallPhoneGridProps) {
   const faces = overflow.slice(0, OVERFLOW_FACES);
   const more = overflow.length - faces.length;
+  const [scrollRoot, setScrollRoot] = useState<HTMLUListElement | null>(null);
   return (
     <div className="meet-call-phone">
-      <ul
-        className="meet-call-phone__grid"
-        data-count={shown.length + (overflow.length > 0 ? 1 : 0)}
-      >
-        {shown.map((id) => (
-          <li key={id} className="meet-call-phone__item">
-            {renderTile(id)}
-          </li>
-        ))}
-        {overflow.length > 0 ? (
-          <li className="meet-call-phone__item">
-            <div
-              className="meet-call-phone__overflow"
-              role="img"
-              aria-label={meetLabels.gridOverflowLabel(overflow.length)}
-            >
-              <span className="meet-call-phone__faces" aria-hidden>
-                {faces.map((person) => (
-                  <UserAvatar
-                    key={person.id}
-                    displayName={person.name}
-                    compact
-                    size="md"
-                    color={avatarColorForUserId(person.id)}
-                  />
-                ))}
-              </span>
-              {more > 0 ? (
-                <span className="meet-call-phone__more" aria-hidden>
-                  {meetLabels.gridMore(more)}
+      <MeetViewScrollRoot.Provider value={scrollRoot}>
+        <ul
+          ref={setScrollRoot}
+          className="meet-call-phone__grid"
+          data-count={shown.length + (overflow.length > 0 ? 1 : 0)}
+        >
+          {shown.map((id) => (
+            <li key={id} className="meet-call-phone__item">
+              {renderTile(id)}
+            </li>
+          ))}
+          {overflow.length > 0 ? (
+            <li className="meet-call-phone__item">
+              <div
+                className="meet-call-phone__overflow"
+                role="img"
+                aria-label={meetLabels.gridOverflowLabel(overflow.length)}
+              >
+                <span className="meet-call-phone__faces" aria-hidden>
+                  {faces.map((person) => (
+                    <UserAvatar
+                      key={person.id}
+                      displayName={person.name}
+                      compact
+                      size="md"
+                      color={avatarColorForUserId(person.id)}
+                    />
+                  ))}
                 </span>
-              ) : null}
-            </div>
-            {overflow.map((person) => (
-              <MeetPeerAudio key={person.id} stream={person.stream} />
-            ))}
-          </li>
-        ) : null}
-      </ul>
+                {more > 0 ? (
+                  <span className="meet-call-phone__more" aria-hidden>
+                    {meetLabels.gridMore(more)}
+                  </span>
+                ) : null}
+              </div>
+              {overflow.map((person) => (
+                <MeetPeerAudio key={person.id} stream={person.stream} />
+              ))}
+            </li>
+          ) : null}
+        </ul>
+      </MeetViewScrollRoot.Provider>
       <div className="meet-call-phone__self">{self}</div>
     </div>
   );

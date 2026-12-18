@@ -26,6 +26,13 @@ export const VIEW_HINT_TUNING = {
   fpsMediumBelowCssPx: 240,
   fpsMedium: 15,
   fpsLarge: CAMERA_MAX_FRAMERATE,
+  /**
+   * A view lower than this (CSS px) is a prefetch: a tile just below what the
+   * viewer sees (`MEET_PREFETCH_VIEW`). No real tile is this small.
+   */
+  prefetchBelowCssPx: 32,
+  /** A prefetched tile only needs a picture ready to show: a few frames a second. */
+  fpsPrefetch: 5,
   /** Receiver: a step up is sent once the view has been still this long. */
   upDebounceMs: 150,
   /** Receiver: a step down is sent only after the lower view held this long. */
@@ -56,6 +63,14 @@ export const HINT_RUNGS: readonly HintRung[] = [
   { height: 720, maxBitrate: 1_200_000 },
 ];
 
+/**
+ * Below the ladder: what a prefetched tile gets (lab, A06, 10 peers: a tile
+ * scrolled in from the prefetch row shows in about 175 ms and is sharp by
+ * about 280 ms, for about 10% more download). Only a prefetch view reaches
+ * it, so the ladder, its bottom rung and every rung step stay as they were.
+ */
+export const PREFETCH_RUNG: HintRung = { height: 90, maxBitrate: 50_000 };
+
 const BOTTOM_RUNG = HINT_RUNGS[0] as HintRung;
 const TOP_RUNG = HINT_RUNGS[HINT_RUNGS.length - 1] as HintRung;
 
@@ -70,15 +85,25 @@ export function viewNeedPx(view: ShownView): number {
   return pictureHeight * Math.min(view.dpr, VIEW_HINT_TUNING.dprCap);
 }
 
-/** The smallest rung whose height is at least `coverFactor × need`; 720 above that. */
+/** A tile just below the view, which asks for a picture ready to scroll in. */
+export function isPrefetchView(view: ShownView): boolean {
+  return !view.feat && view.h < VIEW_HINT_TUNING.prefetchBelowCssPx;
+}
+
+/**
+ * The smallest rung whose height is at least `coverFactor × need`; 720 above
+ * that. A prefetch view gets `PREFETCH_RUNG`.
+ */
 export function rungForView(view: ShownView): HintRung {
+  if (isPrefetchView(view)) return PREFETCH_RUNG;
   const wanted = VIEW_HINT_TUNING.coverFactor * viewNeedPx(view);
   return HINT_RUNGS.find((rung) => rung.height >= wanted) ?? TOP_RUNG;
 }
 
-/** 12, 15 or 24 fps by the tile's CSS height; the featured tile always gets 24. */
+/** 12, 15 or 24 fps by the tile's CSS height; the featured tile always gets 24, a prefetch 5. */
 export function fpsForView(view: ShownView): number {
   if (view.feat) return VIEW_HINT_TUNING.fpsLarge;
+  if (isPrefetchView(view)) return VIEW_HINT_TUNING.fpsPrefetch;
   if (view.h < VIEW_HINT_TUNING.fpsSmallBelowCssPx) return VIEW_HINT_TUNING.fpsSmall;
   if (view.h < VIEW_HINT_TUNING.fpsMediumBelowCssPx) return VIEW_HINT_TUNING.fpsMedium;
   return VIEW_HINT_TUNING.fpsLarge;
@@ -107,6 +132,14 @@ export function clampHintToCeiling(
 ): HintEncoding | null {
   const ceilingHeight = VIDEO_PROFILE_SPECS[ceiling].height;
   if (ceilingHeight === null) return null;
+  // The prefetch rung sits below every ceiling's height.
+  if (rung === PREFETCH_RUNG) {
+    return {
+      height: rung.height,
+      maxBitrate: rung.maxBitrate,
+      maxFramerate: Math.min(fps, CAMERA_MAX_FRAMERATE),
+    };
+  }
   // Every profile height is a rung, so the lower of the two is always on the ladder.
   const cap = Math.min(rung.height, ceilingHeight);
   const applied = HINT_RUNGS.filter((step) => step.height <= cap).at(-1) ?? BOTTOM_RUNG;
