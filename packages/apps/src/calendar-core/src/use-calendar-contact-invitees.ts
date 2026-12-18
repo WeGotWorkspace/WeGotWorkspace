@@ -18,6 +18,8 @@ export type CalendarContactInviteesState = {
   /** The cached address books: Birthdays names a card's book and follows the Project filter. */
   addressBooks: AddressBook[];
   refreshCards: () => void;
+  /** The Contacts first download in this browser is finished. */
+  cacheComplete: boolean;
   /**
    * Starts or joins the shared, paced Contacts first download (Birthdays, #2934). Unlike
    * `refreshCards` it is not tied to a load generation: the cache-changed topic re-reads.
@@ -143,7 +145,13 @@ export function useCalendarContactInvitees(username?: string): CalendarContactIn
     });
   }, [account, readCacheState]);
 
-  return { cards, addressBooks, refreshCards, startDownload: startSharedContactsDownload };
+  return {
+    cards,
+    addressBooks,
+    refreshCards,
+    cacheComplete,
+    startDownload: startSharedContactsDownload,
+  };
 }
 
 function startSharedContactsDownload(): void {

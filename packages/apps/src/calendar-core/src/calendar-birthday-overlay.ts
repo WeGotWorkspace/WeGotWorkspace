@@ -4,12 +4,13 @@ import { BIRTHDAY_OVERLAY_KIND, birthdayOverlayKey } from "@/lib/calendar/calend
 import {
   birthdayOccurrences,
   birthdayTitle,
+  BIRTHDAYS_COLOR,
   type BirthdayOccurrence,
   type ContactBirthday,
 } from "@/lib/contacts-birthdays/contact-birthdays";
 
 /** The Birthdays calendar's fixed color (one of the calendar swatches). */
-export const BIRTHDAYS_CALENDAR_COLOR = "#ec4899";
+export const BIRTHDAYS_CALENDAR_COLOR = BIRTHDAYS_COLOR;
 
 /** Days painted before and after the visible range, so swipes and the month grid's edges are filled. */
 const RANGE_MARGIN_DAYS = 45;

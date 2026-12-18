@@ -4,6 +4,10 @@ exports[`workspace label snapshot > resolved labels match the snapshot: calendar
 {
   "allDay": "All day",
   "appTitle": "Calendar",
+  "birthdayAddressBookLabel": "Address book",
+  "birthdayOpenInContacts": "Open in Contacts",
+  "birthdayTurnsAge": "Turns {age}",
+  "birthdaysCalendar": "Birthdays",
   "calendarColorLabel": "Color",
   "calendarDirectoryGroup": [
     "0 (Team)",
@@ -241,6 +245,7 @@ exports[`workspace label snapshot > resolved labels match the snapshot: calendar
   "noEventsInRange": "No events in this period.",
   "noticeBarLabel": "Needs your attention",
   "openInCalendar": "Open in Calendar",
+  "otherCalendarsSection": "Other",
   "pendingSync": "Pending sync",
   "previousDay": "Previous day",
   "previousMonth": "Previous month",

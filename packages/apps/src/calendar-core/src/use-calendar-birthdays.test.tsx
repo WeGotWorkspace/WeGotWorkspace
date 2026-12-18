@@ -54,7 +54,15 @@ const range = {
 
 function names(args: Partial<CalendarBirthdaysArgs> = {}) {
   const { result } = renderHook(() =>
-    useCalendarBirthdays({ cards, addressBooks, hidden: false, range, online: true, ...args }),
+    useCalendarBirthdays({
+      cards,
+      addressBooks,
+      hidden: false,
+      range,
+      online: true,
+      contactsCacheComplete: false,
+      ...args,
+    }),
   );
   return result.current.markers.map((marker) => marker.occurrence.birthday.name);
 }
@@ -84,11 +92,11 @@ describe("useCalendarBirthdays", () => {
     expect(names({ hidden: true })).toEqual([]);
   });
 
-  it("asks for the shared Contacts download without a cache, only when shown and online", () => {
+  it("asks for the shared Contacts download until the cache is finished, only when shown and online", () => {
     const start = vi.fn();
     names({ cards: [], startContactsDownload: start, hidden: true });
     names({ cards: [], startContactsDownload: start, online: false });
-    names({ startContactsDownload: start });
+    names({ startContactsDownload: start, contactsCacheComplete: true });
     expect(start).not.toHaveBeenCalled();
     const { rerender } = renderHook(() =>
       useCalendarBirthdays({
@@ -97,10 +105,17 @@ describe("useCalendarBirthdays", () => {
         hidden: false,
         range,
         online: true,
+        contactsCacheComplete: false,
         startContactsDownload: start,
       }),
     );
     rerender();
+    expect(start).toHaveBeenCalledTimes(1);
+  });
+
+  it("resumes an unfinished download when some cards are already cached", () => {
+    const start = vi.fn();
+    names({ startContactsDownload: start, contactsCacheComplete: false });
     expect(start).toHaveBeenCalledTimes(1);
   });
 });

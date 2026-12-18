@@ -30,9 +30,11 @@ export type CalendarBirthdaysArgs = {
   /** The calendar's name on list rows ("Birthdays"). */
   calendarName?: string;
   online: boolean;
+  /** This browser's Contacts first download is finished (sync tokens stored). */
+  contactsCacheComplete: boolean;
   /**
-   * Starts (or joins) the shared, paced Contacts first download when this browser has no
-   * contacts cache yet; called while Birthdays is shown, online and without cards. It must
+   * Starts, resumes or joins the shared, paced Contacts first download while this browser's
+   * contacts cache is not finished; called while Birthdays is shown and online. It must
    * be idempotent (`ensureContactsDownloaded` joins a running download and returns at once
    * when the cache is complete); the cache-changed topic brings the cards in.
    */
@@ -50,15 +52,15 @@ export function useCalendarBirthdays({
   range,
   calendarName,
   online,
+  contactsCacheComplete,
   startContactsDownload,
 }: CalendarBirthdaysArgs): BirthdayOverlayModel {
   const birthdays = useScopedContactBirthdays(cards, addressBooks);
-  const noContacts = cards.length === 0;
 
   useEffect(() => {
-    if (hidden || !online || !noContacts || !startContactsDownload) return;
+    if (hidden || !online || contactsCacheComplete || !startContactsDownload) return;
     startContactsDownload();
-  }, [hidden, online, noContacts, startContactsDownload]);
+  }, [hidden, online, contactsCacheComplete, startContactsDownload]);
 
   return useMemo(
     () => (hidden ? EMPTY_BIRTHDAY_OVERLAY : buildBirthdayOverlay(birthdays, range, calendarName)),

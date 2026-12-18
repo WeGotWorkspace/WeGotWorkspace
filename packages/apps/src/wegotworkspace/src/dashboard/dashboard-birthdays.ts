@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { Temporal } from "@js-temporal/polyfill";
 import {
+  BIRTHDAYS_COLOR,
   birthdaysOn,
   contactCardHref,
   type ContactBirthday,
@@ -13,7 +14,6 @@ import { readOfflineContactsUsername } from "@/lib/offline/core/offline-session"
 import type { DashboardRow } from "@/wegotworkspace/src/dashboard/dashboard-model";
 
 /** The Birthdays calendar's color, so a row reads as the same calendar as in Calendar. */
-const BIRTHDAYS_COLOR = "#ec4899";
 
 export function localDate(now: Date): Temporal.PlainDate {
   return Temporal.PlainDate.from({

@@ -113,6 +113,25 @@ describe("contactBirthdays", () => {
     expect(result[0]).toMatchObject({ cardId: "t1", addressBookName: "Personal" });
   });
 
+  it("keeps two people with the same name and day but another birth year", () => {
+    const cards = [
+      card("a1", "Sam", { year: 1980, month: 1, day: 3 }),
+      card("a2", "Sam", { year: 2010, month: 1, day: 3 }, "group-design"),
+    ];
+    expect(contactBirthdays(cards, books)).toHaveLength(2);
+  });
+
+  it("keeps a card in several books while one of them is shown, under that book", () => {
+    const shared = card("s", "Sia", { month: 4, day: 5 }, "default", {
+      addressBookIds: { default: true, "group-design": true },
+    } as Partial<ContactCard>);
+    expect(contactBirthdays([shared], books)[0]).toMatchObject({ addressBookName: "Personal" });
+    expect(contactBirthdays([shared], books, new Set(["default"]))[0]).toMatchObject({
+      addressBookName: "Design",
+    });
+    expect(contactBirthdays([shared], books, new Set(["default", "group-design"]))).toEqual([]);
+  });
+
   it("keeps two people with the same birthday", () => {
     const cards = [card("a", "Ada", { month: 1, day: 3 }), card("b", "Bob", { month: 1, day: 3 })];
     expect(contactBirthdays(cards, books)).toHaveLength(2);

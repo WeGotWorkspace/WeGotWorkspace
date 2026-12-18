@@ -21,7 +21,12 @@ export type CalendarWorkspaceOverlaysArgs = {
   /** Story/test Contacts fixture for Birthdays; live Calendar reads the Contacts cache. */
   contactsBootstrap?: ContactsUIData;
   /** The cached contacts the invitee search already reads. */
-  contacts: { cards: ContactCard[]; addressBooks: AddressBook[]; startDownload: () => void };
+  contacts: {
+    cards: ContactCard[];
+    addressBooks: AddressBook[];
+    cacheComplete: boolean;
+    startDownload: () => void;
+  };
   dateRange: CalendarDateRange;
   online: boolean;
   /** The Birthdays calendar's name on list rows. */
@@ -69,6 +74,7 @@ export function useCalendarWorkspaceOverlays({
     range: dateRange,
     calendarName: birthdaysName,
     online,
+    contactsCacheComplete: Boolean(contactsBootstrap) || contacts.cacheComplete,
     startContactsDownload: contactsBootstrap ? undefined : contacts.startDownload,
   });
 

@@ -68,18 +68,26 @@ export function contactBirthDate(card: ContactCard): BirthDate | null {
   return { month: month as number, day: day as number, year: knownYear };
 }
 
-function firstAddressBookId(card: ContactCard): string | undefined {
-  const ids = Object.entries(card.addressBookIds ?? {})
-    .filter(([, member]) => member)
+/** The color of the Birthdays calendar in Calendar and of the Birthdays dot on Home. */
+export const BIRTHDAYS_COLOR = "#ec4899";
+
+/** The first of a card's address books, in sort order, that the scope shows. */
+function firstShownAddressBookId(
+  card: ContactCard,
+  hidden: ReadonlySet<string>,
+): string | undefined {
+  return Object.entries(card.addressBookIds ?? {})
+    .filter(([id, member]) => member && !hidden.has(id))
     .map(([id]) => id)
-    .sort();
-  return ids[0];
+    .sort()[0];
 }
 
 /**
- * The birthdays of the person cards in the shown address books. The same name with the same
- * birthday in two books counts once (the book that sorts first wins), so a contact copied
- * into a Team address book is not listed twice.
+ * The birthdays of the person cards in the shown address books. A card in several books is
+ * kept when any of them is shown, under the first shown book in sort order. The same name
+ * with the same birth date in two books counts once (the book that sorts first wins), so a
+ * contact copied into a Team address book is not listed twice; a different birth year is a
+ * different person.
  */
 export function contactBirthdays(
   cards: readonly ContactCard[],
@@ -89,18 +97,19 @@ export function contactBirthdays(
   const bookNames = new Map(addressBooks.map((book) => [book.id, book.name?.trim() || book.id]));
   const seen = new Set<string>();
   const birthdays: ContactBirthday[] = [];
-  const ordered = [...cards].sort((a, b) =>
-    (firstAddressBookId(a) ?? "").localeCompare(firstAddressBookId(b) ?? ""),
-  );
-  for (const card of ordered) {
-    if (card.kind === "group") continue;
-    const addressBookId = firstAddressBookId(card);
-    if (!addressBookId || hiddenAddressBookIds.has(addressBookId)) continue;
+  const shown = cards
+    .filter((card) => card.kind !== "group")
+    .map((card) => ({ card, addressBookId: firstShownAddressBookId(card, hiddenAddressBookIds) }))
+    .filter((entry): entry is { card: ContactCard; addressBookId: string } =>
+      Boolean(entry.addressBookId),
+    )
+    .sort((a, b) => a.addressBookId.localeCompare(b.addressBookId));
+  for (const { card, addressBookId } of shown) {
     const birth = contactBirthDate(card);
     if (!birth) continue;
     const name = contactPersonName(card);
     if (!name) continue;
-    const dedupeKey = `${name.toLocaleLowerCase()}|${birth.month}-${birth.day}`;
+    const dedupeKey = `${name.toLocaleLowerCase()}|${birth.year ?? ""}-${birth.month}-${birth.day}`;
     if (seen.has(dedupeKey)) continue;
     seen.add(dedupeKey);
     birthdays.push({

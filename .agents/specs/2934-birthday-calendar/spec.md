@@ -27,7 +27,7 @@ See the Task. In short: no CalDAV birthday collection, no reminders, no other an
 - Overlay rows have no `calendarId`, are merged after the calendar visibility filter, and are render-only everywhere the task overlay is (`isRenderOnlyOverlayKey/Event`, EventsAPI no-op, `locked`).
 - Dates are plain dates (Temporal.PlainDate); all-day, no time zone. The overlay expands only the years the surface can show (visible range ± a margin), never a recurrence rule.
 - Hide pref: `birthdaysHidden` on `CalendarViewPrefs`.
-- Deep-link to a contact: `/contacts?contact={cardId}` (existing Contacts route search) — verify in chunk D.
+- Deep-link to a contact: `/contacts/all/{cardId}` (existing Contacts route).
 
 ## Edge cases
 
