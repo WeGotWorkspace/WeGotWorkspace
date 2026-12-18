@@ -268,5 +268,32 @@
     },
     "secs": 20,
     "warm": 3
+  },
+  {
+    "id": "enc-ours-960-end",
+    "bench": {
+      "cfg": "ours",
+      "rung": "r960"
+    },
+    "secs": 20,
+    "warm": 3
+  },
+  {
+    "id": "enc-ours-640-end",
+    "bench": {
+      "cfg": "ours",
+      "rung": "r640"
+    },
+    "secs": 20,
+    "warm": 3
+  },
+  {
+    "id": "enc-ours-320-end",
+    "bench": {
+      "cfg": "ours",
+      "rung": "r320"
+    },
+    "secs": 20,
+    "warm": 3
   }
 ]
