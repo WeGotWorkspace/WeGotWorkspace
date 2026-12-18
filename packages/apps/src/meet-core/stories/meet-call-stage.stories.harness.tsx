@@ -33,6 +33,12 @@ import {
   STORY_MEET_ROOM_PEERS,
   STORY_MEET_SPEAKERS,
 } from "@/meet-core/stories/meet-pane-stories.fixtures";
+import {
+  storyMixCaptions,
+  storyMixPeers,
+  useStoryMixStreams,
+  type StoryPeerKind,
+} from "@/meet-core/stories/meet-peer-mix.fixtures";
 import { MeetStoryScope } from "@/meet-core/stories/meet-story-scope";
 import { STORY_NOOP } from "@/meet-core/stories/meet-story-shared";
 
@@ -243,6 +249,8 @@ export type MeetCallStageStoryArgs = {
   defaultChatOpen?: boolean;
   sidebarOpen?: boolean;
   screenShare?: boolean;
+  /** When set, replaces `peerCount`: one remote person per entry (phone/desktop video, camera off, weak link). */
+  peerMix?: StoryPeerKind[];
 };
 
 export function MeetCallStageStoryHarness({
@@ -252,7 +260,9 @@ export function MeetCallStageStoryHarness({
   defaultChatOpen = true,
   sidebarOpen: sidebarOpenInitial = false,
   screenShare = false,
+  peerMix,
 }: MeetCallStageStoryArgs) {
+  const mixStreams = useStoryMixStreams(peerMix);
   const localVideoRef = useRef<HTMLVideoElement | null>(null);
   const [layout, setLayout] = useState<MeetCallStageLayout>(layoutInitial);
   const [callActive, setCallActive] = useState(callActiveInitial);
@@ -272,7 +282,9 @@ export function MeetCallStageStoryHarness({
     setChatOpen(defaultChatOpen ?? defaultMeetWorkspacePanelOpen());
   }, [defaultChatOpen]);
   const peerPool = peerCount > STORY_MEET_PEERS.length ? STORY_MEET_ROOM_PEERS : STORY_MEET_PEERS;
-  const peers = peerPool.slice(0, Math.max(0, Math.min(peerCount, peerPool.length)));
+  const peers = peerMix
+    ? storyMixPeers(peerMix, mixStreams)
+    : peerPool.slice(0, Math.max(0, Math.min(peerCount, peerPool.length)));
   const room = buildStoryRoomSlice(
     localVideoRef,
     activeCamera,
@@ -284,6 +296,7 @@ export function MeetCallStageStoryHarness({
       inCall: callActive,
       status: callActive ? "in-call" : "idle",
       screenOn: screenShare,
+      relayTiles: peerMix ? storyMixCaptions(peerMix) : {},
       switchCamera: async (deviceId) => setActiveCamera(deviceId),
       switchMic: async (deviceId) => setActiveMic(deviceId),
     },

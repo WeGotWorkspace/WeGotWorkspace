@@ -4,13 +4,16 @@ import {
   MeetCallStageStoryHarness,
   type MeetCallStageStoryArgs,
 } from "@/meet-core/stories/meet-call-stage.stories.harness";
+import { storyPeerKinds, type StoryPeerKind } from "@/meet-core/stories/meet-peer-mix.fixtures";
 import { meetStoryParameters, storyNumberControl } from "@/meet-core/stories/meet-story-shared";
 
 /**
- * The call stage at a phone size: two columns of 4:5 tiles that scroll, at
- * most the tile budget of tiles (6: two full rows and a partial one), one
- * overflow tile with an avatar stack for everyone else (their video paused,
- * voices on), and the self view small over the grid. Layout only, for design.
+ * The call stage at a phone size (Wouter's mockups): a dark stage in both
+ * themes, two columns of 2:3 tiles that scroll with video zoomed to fill, at
+ * most the tile budget of tiles (6), one overflow tile with an avatar stack
+ * for everyone else (their video paused, voices on), and the self view small
+ * over the grid. People send a live test picture (phone or desktop shape) or
+ * have their camera off.
  */
 const meta = {
   title: "Features/Meet/Phone call grid",
@@ -20,7 +23,7 @@ const meta = {
     layout: "fullscreen",
     ...meetStoryParameters({
       componentDescription:
-        "Phone call grid: 4:5 tiles in two columns, overflow tile with an avatar stack, self view as a small picture.",
+        "Phone call stage: dark in both themes, 2:3 tiles in two columns, overflow tile with an avatar stack, self view as a small picture.",
     }),
   },
   globals: {
@@ -36,7 +39,21 @@ type Story = StoryObj<MeetCallStageStoryArgs>;
 
 const base = { layout: "fullscreen", callActive: true, defaultChatOpen: false } as const;
 
-export const ThreePeople: Story = { name: "3 people", args: { ...base, peerCount: 2 } };
-export const SixPeople: Story = { name: "6 people", args: { ...base, peerCount: 5 } };
-export const TenPeople: Story = { name: "10 people", args: { ...base, peerCount: 9 } };
-export const TwelvePeople: Story = { name: "12 people", args: { ...base, peerCount: 11 } };
+/** Mostly phones, one desktop, one camera off: the mix of a real call. */
+const MIX: StoryPeerKind[] = ["phone", "desktop", "off", "phone", "phone", "phone"];
+const five = { ...base, peerMix: storyPeerKinds(MIX, 4) };
+const twelve = { ...base, peerMix: storyPeerKinds(MIX, 11) };
+const dark = { theme: "dark", viewport: { value: "mobile1", isRotated: false } };
+
+export const FivePeople: Story = { name: "5 people", args: five };
+export const FivePeopleDark: Story = { name: "5 people, dark mode", args: five, globals: dark };
+export const TwelvePeople: Story = { name: "12 people", args: twelve };
+export const TwelvePeopleDark: Story = {
+  name: "12 people, dark mode",
+  args: twelve,
+  globals: dark,
+};
+export const ThreePeopleCamerasOff: Story = {
+  name: "3 people, cameras off",
+  args: { ...base, peerCount: 2 },
+};

@@ -242,6 +242,7 @@ export function MeetCallExpanded({
     <div
       ref={stageRef}
       className={cn("meet-call-stage meet-call-stage--expanded meet-call-expanded", className)}
+      data-layout={phoneGrid ? "phone" : undefined}
     >
       <div className="meet-call-stage__chrome">
         <header className="meet-call-stage__header">
@@ -326,7 +327,7 @@ export function MeetCallExpanded({
                     return peer ? [{ id, name: peer.name, stream: peer.stream ?? null }] : [];
                   }),
                 )}
-                self={renderPeerTile(self)}
+                self={renderPeerTile({ ...self, name: meetLabels.youLabel })}
                 renderTile={(id) => {
                   const peer = remotes.find((remote) => remote.id === id);
                   return peer ? renderPeerTile(peer) : null;
