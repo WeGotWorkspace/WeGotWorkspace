@@ -36,7 +36,7 @@ export type MeshPeerDialerContext = {
   wirePeerConnection: (remoteId: string, entry: MeshPeerEntry) => void;
   /** Meet channel text and open events. Unused on collab and principal. */
   meetEvents?: Pick<RtcPeerMeshOptions, "onMeetData" | "onMeetDataOpen">;
-  /** Test clock. Production uses `Date.now`. */
+  /** Test clock. Production uses `Date.now` (and `linkTagClock` for link tags). */
   now?: () => number;
 };
 

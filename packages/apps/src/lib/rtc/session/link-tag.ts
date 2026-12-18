@@ -26,7 +26,6 @@ export type LinkTags = {
 
 const TAG = /^([0-9a-z]{1,12})\.[0-9a-z]{1,16}$/;
 
-/** A new connection tag: birth time (base 36 ms) and a random part. */
 /**
  * Birth time for a new tag: wall-clock ms at page load plus a clock that never
  * steps back, so a clock fix after the network returns cannot make a rebuilt
@@ -39,6 +38,7 @@ export function linkTagClock(): number {
   return Date.now();
 }
 
+/** A new connection tag: birth time (base 36 ms) and a random part. */
 export function newLinkTag(now = Date.now(), random: () => number = Math.random): string {
   const part = Math.floor(random() * 36 ** 8)
     .toString(36)
