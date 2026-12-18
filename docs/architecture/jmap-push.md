@@ -147,6 +147,7 @@ The `notifications` table has no change column, and `supersede` rewrites rows in
 `wgw-api` is 600/min per account, shared by every tab and device (`WgwApiRateLimiters`). The JWT carries no session id (`sub`, `role`, `iat`, `uid`), so the push route gets its own bucket keyed by user plus the browser id the client already sends for presence (`RtcBrowserId`):
 
 - about 60/min per browser: 20/min of regular reconnects (12/min while the mesh is linked) plus up to 30/min of check-now reconnects, with margin;
+- a native client sends `X-WGW-Native-Device` (32 lower-case hex, made once per device) and gets its own 60/min bucket, next to the browser on the same machine; its `retry:` is never shorter than the `native-active` interval it is told ([Native clients](../realtime-capacity.md#native-clients));
 - a per-account ceiling (for example 300/min), so a client that rotates browser ids cannot escape the limit.
 
 A `429` carries `Retry-After`. The client waits that long and treats push as down meanwhile, so the app polls return to their normal interval. A full bucket never ends in silence. Going offline and back during that wait does not end it early.

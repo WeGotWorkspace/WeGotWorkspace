@@ -202,6 +202,7 @@ final class OpenApiContract
             '{shareId}' => '550e8400-e29b-41d4-a716-446655440001',
             '{inviteId}' => '550e8400-e29b-41d4-a716-446655440002',
             '{clientId}' => '550e8400-e29b-41d4-a716-446655440099',
+            '{deviceId}' => '01ARZ3NDEKTSV4RRFFQ69G5FAV',
             '{notificationId}' => 'missing-notification.ics',
             '{token}' => 'missingrsvptoken',
             '{subjectType}' => 'task',

@@ -83,6 +83,9 @@ return [
         'background_per_minute' => env('WGW_TRAFFIC_BACKGROUND_PER_MINUTE'),
         'bulk_per_minute' => env('WGW_TRAFFIC_BULK_PER_MINUTE'),
         'burst' => env('WGW_TRAFFIC_BURST'),
+        // All native clients behind one address together, for the doorbell and for what follows it.
+        'native_doorbell_per_minute' => env('WGW_TRAFFIC_NATIVE_DOORBELL_PER_MINUTE'),
+        'native_work_per_minute' => env('WGW_TRAFFIC_NATIVE_WORK_PER_MINUTE'),
     ],
     /**
      * JMAP event source (RFC 8620 §7.3, #1660), short-burst only: every

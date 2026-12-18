@@ -132,6 +132,9 @@ final class OwnershipRegistry
         $noObject = [
             'GET /health' => 'Liveness probe.',
             'GET /capabilities' => 'Static instance capabilities.',
+            'GET /native/discovery' => 'Static instance document, read before sign-in.',
+            'POST /native/tokens' => 'Tokens for whoever holds the code and its PKCE verifier, or the refresh token (NativeSignInTest).',
+            'POST /native/tokens/revocations' => 'Signs out the device whose refresh token is presented (NativeSignInTest).',
             'POST /csp-reports' => 'Browser CSP report sink.',
             'GET /.well-known/jwks.json' => 'Public signing keys.',
             'GET /oidc/callback' => 'Pre-auth redirect URI; the flow is bound to the browser by its own cookie and holds no user data.',
