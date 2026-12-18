@@ -4,6 +4,7 @@ import { resetNetClass } from "@/lib/rtc/net-probe";
 import { netClassForJoin } from "@/lib/rtc/net-probe-session";
 import { IceOutbound, peerAcceptsIceBatch } from "@/lib/rtc/session/ice-batch";
 import { IceRecovery, RECOVERY_TIMEOUT_MS } from "@/lib/rtc/session/ice-recovery";
+import { linkTagBirth, localOfferPayload } from "@/lib/rtc/session/link-tag";
 import type { MeshPeerEntry } from "@/lib/rtc/session/mesh-peer-registry";
 import { MeshRelay } from "@/lib/rtc/session/mesh-relay";
 import type { RtcPeerMeshOptions } from "@/lib/rtc/session/peer-mesh-options";
@@ -40,6 +41,8 @@ export type MeshConnectivityHost = {
   log: (event: string, details?: unknown) => void;
   relayWaitMs?: (remoteId: string) => number | undefined;
   postRelay?: RelayRequestClient["postRelay"];
+  /** New connection and offer for a stuck pair (#2937). Leave out to never rebuild. */
+  rebuildPeer?: (remoteId: string) => void;
 };
 
 export type MeshConnectivity = {
@@ -68,6 +71,10 @@ export type MeshSurface = {
   onGiveUp: (remoteId: string, entry: MeshPeerEntry) => void;
   /** Per-pair relay wait (Meet: link vs PHP signaling). Undefined: the default wait. */
   relayWaitMs?: (remoteId: string) => number | undefined;
+  /** Close and forget one pair locally (no `onPeerRemoved`). */
+  removePeer: (remoteId: string) => void;
+  /** Dial one pair: a new connection, and an offer on the offering side. */
+  connectTo: (remoteId: string, name: string) => Promise<void>;
   kickPoll: () => void;
   log: (event: string, details?: unknown) => void;
   sessionKey: () => string | null;
@@ -112,6 +119,7 @@ export function hostFromSurface(surface: MeshSurface): MeshConnectivityHost {
     kickPoll: () => surface.kickPoll(),
     log: (event, details) => surface.log(event, details),
     relayWaitMs: surface.relayWaitMs,
+    rebuildPeer: stuckPeerRebuilder(surface),
     postRelay:
       typeof relayFn === "function"
         ? (roomId, body) =>
@@ -121,6 +129,30 @@ export function hostFromSurface(surface: MeshSurface): MeshConnectivityHost {
               sessionKey: surface.sessionKey() ?? undefined,
             })
         : undefined,
+  };
+}
+
+/**
+ * Meet only: replace a stuck pair's connection (#2937). Drop it and dial again,
+ * which makes a new connection (new tag) and sends a fresh offer. Offering side
+ * only; a connected pair, or one no longer on the roster, is left alone.
+ */
+export function stuckPeerRebuilder(surface: MeshSurface): ((remoteId: string) => void) | undefined {
+  if (surface.options.channel !== "meet") return undefined;
+  return (remoteId) => {
+    const entry = surface.peerEntry(remoteId);
+    if (!entry || !surface.isInitiator(remoteId)) return;
+    if (entry.pc.connectionState === "connected") return;
+    if (!surface.getRoomPeers().some((peer) => peer.id === remoteId)) return;
+    surface.log("peer-rebuild", {
+      remoteId,
+      connectionState: entry.pc.connectionState,
+      iceConnectionState: entry.pc.iceConnectionState,
+    });
+    surface.removePeer(remoteId);
+    void surface.connectTo(remoteId, entry.name).catch((error: unknown) => {
+      surface.log("peer-rebuild-failed", { remoteId, message: String(error) });
+    });
   };
 }
 
@@ -157,6 +189,12 @@ export function buildMeshConnectivity(host: MeshConnectivityHost): MeshConnectiv
     },
     relayWaitMs: host.relayWaitMs,
     isConnected: (remoteId) => host.peerEntry(remoteId)?.pc.connectionState === "connected",
+    rebuild: host.rebuildPeer,
+    connectionAgeMs: (remoteId) => {
+      const tag = host.peerEntry(remoteId)?.localTag;
+      const born = tag === undefined ? null : linkTagBirth(tag);
+      return born === null ? undefined : Math.max(0, Date.now() - born);
+    },
     schedule: host.schedule,
     cancel: host.cancel,
   });
@@ -178,6 +216,7 @@ export function buildMeshConnectivity(host: MeshConnectivityHost): MeshConnectiv
       host.onRelayOutcome?.(remoteId, name, outcome);
     },
     onApplied: (remoteId) => {
+      recovery.onRelayApplied(remoteId);
       host.schedule(() => {
         const entry = host.peerEntry(remoteId);
         if (!entry) return;
@@ -205,7 +244,7 @@ export async function restartPeerIce(host: MeshConnectivityHost, remoteId: strin
   if (!host.isInitiator(remoteId)) return;
   const offer = await entry.pc.createOffer({ iceRestart: true });
   await entry.pc.setLocalDescription(host.formatOutbound(offer));
-  await host.sendOffer(remoteId, entry.pc.localDescription);
+  await host.sendOffer(remoteId, localOfferPayload(entry));
 }
 
 export function bindNetworkRecovery(host: MeshConnectivityHost, recovery: IceRecovery): () => void {
@@ -277,7 +316,10 @@ export async function addPeerRelaySlot(
   const mid = slot.mid;
   if (!mid || !pc.localDescription) return null;
   const answered = waitForStable(host, pc, RELAY_SLOT_ANSWER_MS);
-  await host.sendOffer(remoteId, withRelaySlotStream(pc.localDescription, mid));
+  await host.sendOffer(
+    remoteId,
+    localOfferPayload(entry, withRelaySlotStream(pc.localDescription, mid)),
+  );
   host.log("relay-slot-offered", { remoteId, mid });
   return (await answered) ? mid : null;
 }

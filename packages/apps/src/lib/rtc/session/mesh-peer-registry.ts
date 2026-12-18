@@ -17,6 +17,11 @@ export type MeshPeerEntry = {
   signalSent: boolean;
   /** `Date.now` when the local offer was set. The dialer skips a second offer for 10s. */
   offeredAtMs?: number;
+  /** Which connection a signal belongs to (#2937), see `link-tag.ts`. */
+  localTag?: string;
+  offerSeq?: number;
+  remoteTag?: string;
+  remoteSeq?: number;
   remoteStream?: MediaStream;
   dataChannel?: RTCDataChannel | null;
   /** Roster capabilities. `yjs-http` selects the HTTP fallback. */

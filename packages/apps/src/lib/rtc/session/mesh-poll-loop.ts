@@ -35,6 +35,8 @@ export type MeshPollLoopContext = {
   recover: () => Promise<void>;
   onPollError?: (error: unknown) => void;
   onPollRoundTrip?: (elapsedMs: number) => void;
+  /** A poll got through after one or more failed: signaling works again (#2937). */
+  onPollRecovered?: () => void;
   isVisible: () => boolean;
   log: (event: string, details?: unknown) => void;
   scheduleTimeout: typeof setTimeout;
@@ -71,6 +73,9 @@ export class MeshPollLoop {
   private pollTimer: ReturnType<typeof setTimeout> | null = null;
 
   private pollInFlight = false;
+
+  /** The last poll failed; the next one that gets through reports recovery. */
+  private pollFailed = false;
 
   private pendingKick = false;
 
@@ -289,6 +294,7 @@ export class MeshPollLoop {
       return;
     }
     this.context.log("poll-failed", { error });
+    this.pollFailed = true;
     this.context.onPollError?.(error);
   }
 
@@ -305,6 +311,11 @@ export class MeshPollLoop {
         ...(priority ? { priority } : {}),
       });
       this.context.onPollRoundTrip?.(Math.max(0, Date.now() - started));
+      if (this.pollFailed) {
+        this.pollFailed = false;
+        this.context.log("poll-recovered");
+        this.context.onPollRecovered?.();
+      }
       if (isUnchangedPollResponse(data)) {
         this.context.log("poll-unchanged", { status: 204 });
         return;

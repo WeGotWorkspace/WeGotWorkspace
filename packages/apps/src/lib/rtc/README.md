@@ -62,6 +62,25 @@ Suite presence (`presence-core`) dials the workspace principal room from **one s
 
 On `connectionState === "failed"`, initiator **recreates** the peer connection in relay-only mode and sends a fresh offer (not `setConfiguration` + `restartIce`).
 
+## Reconnect after a stall (#2937)
+
+Every `RTCPeerConnection` gets a tag (`session/link-tag.ts`): its birth time and a random part.
+Offers carry the sender's tag (`lid`) and the offer's number on that connection (`seq`); an answer
+names the offer it answers (`re`, `rn`); each ICE candidate carries its connection's tag. Older
+clients send no tags and are handled as before.
+
+- An answer to another offer than the connection's latest one is ignored.
+- Candidates of a connection the entry no longer talks to are ignored; those of a newer one wait.
+- An offer from a newer remote connection replaces the local one with a fresh connection; an offer
+  from an older one is ignored. Of several offers from one sender in one poll, only the last counts.
+- Meet only, offering side: a link still not `connected` 12 s after its offer, ICE restart or
+  relay apply is rebuilt (new connection, new offer), backing off to 60 s. When a poll gets through
+  after failed ones, links that are still down are rebuilt at once.
+
+The ladder for one link: ICE restart after 2 s `disconnected`, a relay request (when TURN is
+configured), then a rebuild. Mac e2e: `e2e/meet-reconnect-after-stall.spec.ts` (manual, cuts one
+person's network for about 70 s).
+
 ## Meet invariants
 
 These rules are enforced in product code and covered by unit tests under `session/peer-mesh.test.ts` and `meet-core/src/meet-rtc-session.test.ts`:

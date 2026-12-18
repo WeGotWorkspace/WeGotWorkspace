@@ -81,7 +81,17 @@ export class MeshSignalInbox {
     const signals = sortRtcSignalMessages(
       data.messages.filter((message) => message.type !== "chat"),
     );
+    const lastOffer = new Map<string, HttpSignalingPollMessage>();
+    for (const message of signals)
+      if (message.type === "offer") lastOffer.set(message.from, message);
     for (const message of signals) {
+      // A later offer from the same sender replaces this one (#2937): after a
+      // stall the mailbox holds every offer the other side made meanwhile, and
+      // answering each would only build connections to throw away.
+      if (message.type === "offer" && lastOffer.get(message.from) !== message) {
+        this.ports.log("offer-ignored", { from: message.from, reason: "superseded" });
+        continue;
+      }
       const peerName = data.peers.find((peer) => peer.id === message.from)?.name ?? "Peer";
       try {
         await this.dispatch(message, peerName);

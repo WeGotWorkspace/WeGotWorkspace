@@ -138,3 +138,25 @@ describe("MeshSignalInbox", () => {
     expect(ports.handleOffer).toHaveBeenNthCalledWith(2, "ghost-9", "Peer", {});
   });
 });
+
+describe("MeshSignalInbox superseded offers (#2937)", () => {
+  it("answers only the last offer per sender in one poll", async () => {
+    const { ports, inbox } = createInbox();
+    await inbox.applySignals(
+      poll([
+        { id: 1, from: "host-1", type: "offer", payload: { sdp: "old" } },
+        { id: 2, from: "host-1", type: "ice", payload: { candidates: [] } },
+        { id: 3, from: "host-2", type: "offer", payload: { sdp: "other" } },
+        { id: 4, from: "host-1", type: "offer", payload: { sdp: "new" } },
+      ]),
+    );
+    expect(ports.handleOffer).toHaveBeenCalledTimes(2);
+    expect(ports.handleOffer).toHaveBeenCalledWith("host-1", "Host", { sdp: "new" });
+    expect(ports.handleOffer).toHaveBeenCalledWith("host-2", "Peer", { sdp: "other" });
+    expect(ports.handleIce).toHaveBeenCalledTimes(1);
+    expect(ports.log).toHaveBeenCalledWith("offer-ignored", {
+      from: "host-1",
+      reason: "superseded",
+    });
+  });
+});

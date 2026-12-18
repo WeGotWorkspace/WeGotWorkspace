@@ -1,6 +1,13 @@
 import { rtcSdpMeta } from "@/lib/rtc/log";
 import { icePayloadCandidates } from "@/lib/rtc/session/ice-batch";
 import type { MeshPeerEntry } from "@/lib/rtc/session/mesh-peer-registry";
+import {
+  candidateMatches,
+  isOlderLinkTag,
+  localAnswerPayload,
+  readLinkTags,
+  untagCandidate,
+} from "@/lib/rtc/session/link-tag";
 import { flushPendingIce, safeSetRemoteDescription } from "@/lib/rtc/session/sdp";
 
 /**
@@ -21,6 +28,11 @@ export type MeshSdpExchange = {
   prepareAnswer?: (pc: RTCPeerConnection) => Promise<void>;
   /** Close listeners and drop the map slot. Used when the pc is already `closed`. */
   dropPeer: (remoteId: string) => void;
+  /**
+   * The answer came from a connection the other side made after ours (#2937): it
+   * rebuilt its end, so the offering side starts a fresh connection too.
+   */
+  rebuildPeer?: (remoteId: string) => void;
   log: (event: string, details?: unknown) => void;
 };
 
@@ -74,7 +86,11 @@ export async function acceptMeshOffer(
       return;
     }
   }
+  const tags = readLinkTags(payload);
+  const carried = dropReplacedLink(exchange, from, tags.lid);
+  if (!carried) return;
   const entry = exchange.getPeer(from) ?? exchange.createEntry(from, peerName, false);
+  entry.pendingIce.push(...carried);
   if (isRepeatedOffer(entry.pc, sdp)) {
     // The same offer again (a presence link, then PHP after a late answer):
     // send the answer we already have, do not renegotiate.
@@ -84,12 +100,40 @@ export async function acceptMeshOffer(
   }
   await rollBackIfUnstable(entry.pc);
   await applyRemoteDescription(exchange, from, entry.pc, sdp);
-  await flushPendingIce(entry.pc, entry.pendingIce);
+  entry.remoteTag = tags.lid;
+  entry.remoteSeq = tags.seq;
+  await flushPendingIce(entry.pc, entry.pendingIce, entry.remoteTag);
   await exchange.prepareAnswer?.(entry.pc);
   const answer = await entry.pc.createAnswer();
   const formatted = exchange.formatOutbound(answer);
   await entry.pc.setLocalDescription(formatted);
   await sendAnswer(exchange, from, entry);
+}
+
+/**
+ * An offer from another connection than the one this entry answered (#2937).
+ * A newer one means the other side rebuilt its end: drop ours, so the offer
+ * lands on a fresh connection instead of renegotiating a dead one. An older
+ * one is a leftover of a connection the other side has already replaced.
+ * Returns null when the offer is to be ignored, else the candidates of the
+ * offering connection that came before its offer, for the fresh entry.
+ */
+function dropReplacedLink(
+  exchange: MeshSdpExchange,
+  from: string,
+  offered: string | undefined,
+): RTCIceCandidateInit[] | null {
+  const entry = exchange.getPeer(from);
+  const known = entry?.remoteTag;
+  if (!entry || offered === undefined || known === undefined || offered === known) return [];
+  if (isOlderLinkTag(offered, known)) {
+    exchange.log("offer-ignored", { from, reason: "older-link" });
+    return null;
+  }
+  exchange.log("peer-link-replaced", { remoteId: from, side: "answerer" });
+  const early = entry.pendingIce.filter((candidate) => readLinkTags(candidate).lid === offered);
+  exchange.dropPeer(from);
+  return early;
 }
 
 function isRepeatedOffer(pc: RTCPeerConnection, offer: RTCSessionDescriptionInit): boolean {
@@ -119,7 +163,7 @@ async function sendAnswer(
   entry: MeshPeerEntry,
 ): Promise<void> {
   try {
-    await exchange.sendSignal(from, "answer", entry.pc.localDescription);
+    await exchange.sendSignal(from, "answer", localAnswerPayload(entry));
   } catch (error) {
     exchange.onSignalError(from, error);
     return;
@@ -151,8 +195,31 @@ export async function acceptMeshAnswer(
     });
     return;
   }
+  const tags = readLinkTags(payload);
+  if (!answersCurrentOffer(entry, tags)) {
+    exchange.log("answer-ignored", { remoteId: from, reason: "other-offer", ...tags });
+    return;
+  }
+  if (tags.lid !== undefined && entry.remoteTag !== undefined && tags.lid !== entry.remoteTag) {
+    // Our offer renegotiates a connection the other side has replaced: its new
+    // one answered. Start over on a fresh connection on both ends.
+    exchange.log("peer-link-replaced", { remoteId: from, side: "offerer" });
+    exchange.rebuildPeer?.(from);
+    return;
+  }
   await applyRemoteDescription(exchange, from, entry.pc, sdp);
-  await flushPendingIce(entry.pc, entry.pendingIce);
+  if (tags.lid !== undefined) entry.remoteTag = tags.lid;
+  await flushPendingIce(entry.pc, entry.pendingIce, entry.remoteTag);
+}
+
+/**
+ * An answer that names an offer must name this connection's latest one. An
+ * answer from an older client names none and is taken as before.
+ */
+function answersCurrentOffer(entry: MeshPeerEntry, tags: ReturnType<typeof readLinkTags>): boolean {
+  if (tags.re === undefined || entry.localTag === undefined) return true;
+  if (tags.re !== entry.localTag) return false;
+  return tags.rn === undefined || tags.rn === entry.offerSeq;
 }
 
 export async function acceptMeshIce(
@@ -162,15 +229,28 @@ export async function acceptMeshIce(
 ): Promise<void> {
   const entry = exchange.getPeer(from);
   if (!entry) return;
+  let stale = 0;
   for (const candidate of icePayloadCandidates(payload)) {
+    // Candidates of a connection this entry no longer talks to (#2937). A newer
+    // one's wait with the pending ones: its offer may still be on its way.
+    if (!candidateMatches(candidate, entry.remoteTag)) {
+      const lid = readLinkTags(candidate).lid;
+      if (lid !== undefined && entry.remoteTag && isOlderLinkTag(entry.remoteTag, lid)) {
+        entry.pendingIce.push(candidate);
+      } else {
+        stale += 1;
+      }
+      continue;
+    }
     if (!entry.pc.remoteDescription) {
       entry.pendingIce.push(candidate);
       continue;
     }
     try {
-      await entry.pc.addIceCandidate(candidate);
+      await entry.pc.addIceCandidate(untagCandidate(candidate));
     } catch {
       if (!entry.pc.remoteDescription) entry.pendingIce.push(candidate);
     }
   }
+  if (stale > 0) exchange.log("ice-ignored", { from, reason: "other-link", count: stale });
 }

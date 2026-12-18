@@ -458,3 +458,28 @@ describe("MeshPollLoop Meet call lane signals (#2419)", () => {
     loop.stop();
   });
 });
+
+describe("MeshPollLoop.onPollRecovered (#2937)", () => {
+  it("reports the first poll that gets through after failed ones, once", async () => {
+    const onPollRecovered = vi.fn();
+    let fail = true;
+    const poll = vi.fn(async () => {
+      if (fail) throw new TypeError("Failed to fetch");
+      return { peers: [], messages: [] };
+    });
+    const { loop, scheduled } = createLoop({ poll, onPollRecovered });
+    const runNext = async () => {
+      scheduled.at(-1)?.fn();
+      await flushMicrotasks();
+    };
+    loop.schedule(false);
+    await runNext();
+    await runNext();
+    expect(onPollRecovered).not.toHaveBeenCalled();
+    fail = false;
+    await runNext();
+    expect(onPollRecovered).toHaveBeenCalledTimes(1);
+    await runNext();
+    expect(onPollRecovered).toHaveBeenCalledTimes(1);
+  });
+});

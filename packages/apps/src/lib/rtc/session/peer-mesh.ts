@@ -10,8 +10,10 @@ import {
   bindNetworkRecovery,
   buildMeshConnectivity,
   hostFromSurface,
+  stuckPeerRebuilder,
   type MeshSurface,
 } from "@/lib/rtc/session/mesh-connectivity";
+import { tagLocalCandidate } from "@/lib/rtc/session/link-tag";
 import { enqueueMeshJoin } from "@/lib/rtc/session/mesh-join-queue";
 import type { MeshRelay } from "@/lib/rtc/session/mesh-relay";
 import { piggybackPoll } from "@/lib/rtc/session/send-piggyback";
@@ -55,7 +57,6 @@ import {
   DEFAULT_RTC_POLL_INTERVALS,
   type RtcLinkState,
   type RtcPeerDescriptor,
-  type RtcPollIntervals,
   type TurnCredentials,
 } from "@/lib/rtc/types";
 
@@ -151,7 +152,7 @@ export class RtcPeerMesh {
         acceptMeshOffer(this.sdpExchange(), from, peerName, payload),
       handleAnswer: (from, payload) => acceptMeshAnswer(this.sdpExchange(), from, payload),
       handleIce: (from, payload) => acceptMeshIce(this.sdpExchange(), from, payload),
-      handleBye: (from) => this.handleBye(from),
+      handleBye: async (from) => this.removePeer(from, "bye"),
       handleRelayHint: () => this.schedulePoll(false),
       log: (event, details) => this.log(event, details),
     });
@@ -171,9 +172,10 @@ export class RtcPeerMesh {
         this.lastRosterSig = sig;
       },
       onPoll: (data) => this.onPoll(data),
-      pollIntervals: () => this.pollIntervals(),
+      pollIntervals: () => this.options.pollIntervals ?? DEFAULT_RTC_POLL_INTERVALS,
       cadence: () => this.pollCadenceSnapshot(),
       onPollRoundTrip: () => this.linkSignal?.onPollCycle(),
+      onPollRecovered: () => this.recovery?.onSignalingBack(this.peers.ids()),
       shouldRecover: (error) => Boolean(options.recoverOnUnknownPeer && isUnknownPeerError(error)),
       recover: () => this.recoverUnknownPeer(),
       onPollError: options.onPollError,
@@ -197,10 +199,6 @@ export class RtcPeerMesh {
 
   private log(event: string, details?: unknown): void {
     rtcLog({ channel: this.options.channel, peerId: this.myId }, event, details);
-  }
-
-  private pollIntervals(): RtcPollIntervals {
-    return this.options.pollIntervals ?? DEFAULT_RTC_POLL_INTERVALS;
   }
 
   isInitiator(remoteId: string): boolean {
@@ -354,6 +352,7 @@ export class RtcPeerMesh {
 
   private removePeer(remoteId: string, reason: "bye" | "roster" | "local" = "local"): void {
     this.iceOut?.drop(remoteId);
+    this.recovery?.forget(remoteId);
     const name = this.peers.close(remoteId);
     if (name === null) return;
     this.log("peer-removed", { remoteId, reason });
@@ -370,7 +369,7 @@ export class RtcPeerMesh {
       log: (event, details) => this.log(event, details),
       sendIceCandidate: (id, candidate) => {
         this.ensureConnectivity();
-        this.iceOut?.note(id, candidate);
+        this.iceOut?.note(id, tagLocalCandidate(entry, candidate));
       },
       onConnected: (id) => {
         this.recovery?.onConnected(id);
@@ -403,13 +402,10 @@ export class RtcPeerMesh {
       onSignalError: (id, error) => this.handleRemoteSignalError(id, error),
       onSignaled: (id) => this.recovery?.onSignaled(id),
       dropPeer: (id) => this.removePeer(id),
+      rebuildPeer: stuckPeerRebuilder(this.surface()),
       prepareAnswer: (pc) => this.peers.prepareAnswer(pc),
       log: (event, details) => this.log(event, details),
     };
-  }
-
-  private async handleBye(from: string): Promise<void> {
-    this.removePeer(from, "bye");
   }
 
   private rtcSignalsEnabled(): boolean {
@@ -692,6 +688,8 @@ export class RtcPeerMesh {
       restartWithRelay: (id, entry) => this.dialer.restartWithRelay(id, entry),
       onGiveUp: (id, entry) => this.handleConnectionFailed(id, entry),
       relayWaitMs: (id) => this.linkSignal?.relayWaitMs(id),
+      removePeer: (id) => this.removePeer(id),
+      connectTo: (id, name) => this.dialer.connectTo(id, name),
       kickPoll: () => this.kickPoll(),
       log: (event, details) => this.log(event, details),
       sessionKey: () => this.sessionKey,
