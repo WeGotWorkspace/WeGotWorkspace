@@ -17,6 +17,29 @@ export type TasksUILabels = {
   /** Your own row in the sidebar: your display name, marked as you. */
   assignedToMeRow: (displayName: string) => string;
   sidebarSharedWithMe: string;
+  /** The sidebar's Tags section: the tags in use, as chips (#2935). */
+  sidebarTags: string;
+  /** Shown when a newly typed tag is outside a-z and hyphen. */
+  tagCharsetHint: string;
+  toastTagAdded: (tag: string) => string;
+  toastTagRemoved: (tag: string) => string;
+  /** Tasks dropped on a tag in the sidebar. */
+  toastTasksTagged: (count: number, tag: string) => string;
+  toastTagUndone: string;
+  toastTagRemovalUndone: string;
+  /** Header pencil on a tag view: opens the rename tag dialog. */
+  editTag: string;
+  renameTagTitle: string;
+  renameTagDescription: string;
+  renameTagNameLabel: string;
+  renameTagConfirm: string;
+  /** Shown when the new name is already a tag: the two will merge. */
+  renameTagMergeHint: (tag: string) => string;
+  tagRenamed: (tag: string, count: number) => string;
+  tagRenamedSomeSkipped: (tag: string, count: number, skipped: number) => string;
+  tagRenameInvalidMessage: string;
+  tagRenameReadOnlyMessage: string;
+  tagRenameUndone: string;
   stateAll: string;
   newTaskMenu: string;
   addList: string;
@@ -262,6 +285,25 @@ export const defaultTasksLabels: TasksUILabels = {
   assigneeMeTag: "(Me)",
   assignedToMeRow: (displayName) => `${displayName} (Me)`,
   sidebarSharedWithMe: workspaceLabels.sharing.sharedWithMe,
+  sidebarTags: "Tags",
+  tagCharsetHint: "Use letters a–z and -",
+  toastTagAdded: (tag) => `Added ${tag}`,
+  toastTagRemoved: (tag) => `Removed ${tag}`,
+  toastTasksTagged: (count, tag) => `Tagged ${count} task${count === 1 ? "" : "s"} with ${tag}`,
+  toastTagUndone: "Tag assignment undone.",
+  toastTagRemovalUndone: "Tag removal undone.",
+  editTag: "Edit tag",
+  renameTagTitle: "Rename tag",
+  renameTagDescription: "Every task with this tag gets the new name.",
+  renameTagNameLabel: "Tag name",
+  renameTagConfirm: "Rename",
+  renameTagMergeHint: (tag) => `“${tag}” already exists. The two tags will be merged.`,
+  tagRenamed: (tag, count) => `Renamed to “${tag}” on ${count} task${count === 1 ? "" : "s"}`,
+  tagRenamedSomeSkipped: (tag, count, skipped) =>
+    `Renamed to “${tag}” on ${count} task${count === 1 ? "" : "s"}. ${skipped} read-only task${skipped === 1 ? "" : "s"} kept the old tag.`,
+  tagRenameInvalidMessage: "A tag may only use letters a–z and -",
+  tagRenameReadOnlyMessage: "Every task with this tag is read-only, so nothing was renamed.",
+  tagRenameUndone: "Tag rename undone.",
   stateAll: "All Tasks",
   newTaskMenu: workspaceLabels.list.moreCreateOptions,
   addList: "Create list",

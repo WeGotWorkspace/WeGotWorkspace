@@ -8,7 +8,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
-import { ChevronDown, CircleDashed } from "lucide-react";
+import { ChevronDown, CircleDashed, Pencil } from "lucide-react";
 import { Button, IconButton } from "@/button/src/button";
 import { Input } from "@/ui/input";
 import { ViewHeader } from "@/view-header/src/view-header";
@@ -89,6 +89,8 @@ export type TasksListPanelProps = {
   /** The List / Board switch in the header; without it there is none. */
   viewMode?: TasksViewMode;
   onViewModeChange?: (mode: TasksViewMode) => void;
+  /** Set only on a tag view: opens the rename dialog for that tag (#2935). */
+  onEditTag?: () => void;
 };
 
 type TasksPaneHeaderProps = Pick<
@@ -109,6 +111,7 @@ type TasksPaneHeaderProps = Pick<
   | "searchInputRef"
   | "viewMode"
   | "onViewModeChange"
+  | "onEditTag"
 > & { count: number; countLabel: string; searchHidden: boolean };
 
 /** The pane header the list and the board share: title, count, view switch, filters, search. */
@@ -132,6 +135,7 @@ export function TasksPaneHeader({
   searchHidden,
   viewMode,
   onViewModeChange,
+  onEditTag,
 }: TasksPaneHeaderProps) {
   return (
     <ViewHeader
@@ -151,6 +155,15 @@ export function TasksPaneHeader({
       }
       actions={
         <div className="tasks-list-panel__header-actions flex items-center gap-2">
+          {onEditTag ? (
+            <IconButton
+              label={L.editTag}
+              onClick={onEditTag}
+              icon={<Pencil className="size-4" />}
+              size="md"
+              variant="outline"
+            />
+          ) : null}
           <TasksFilterMenu
             L={L}
             statusFilter={statusFilter}
@@ -224,6 +237,7 @@ export function TasksListPanel({
   isItemDragging,
   viewMode,
   onViewModeChange,
+  onEditTag,
 }: TasksListPanelProps) {
   const multiSelecting = selectionMode || selectedIds.length > 1;
   const count = multiSelecting ? selectedIds.length : displayTasks.length;
@@ -250,6 +264,7 @@ export function TasksListPanel({
         searchHidden={multiSelecting}
         viewMode={viewMode}
         onViewModeChange={onViewModeChange}
+        onEditTag={onEditTag}
       />
     ),
     listTop: (

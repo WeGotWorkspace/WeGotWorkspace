@@ -218,6 +218,7 @@ export const liveTierSpecs = [
   "tasks-live-text",
   "tasks-push",
   "tasks-reload-queued-create",
+  "tasks-tags-offline",
   "tasks-thread-live",
   "traffic-hidden-tab-recovery",
   "two-factor",
