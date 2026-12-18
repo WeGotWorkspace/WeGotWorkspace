@@ -253,7 +253,8 @@ export function AdminGoogleMigrationPane({
                       await api.disconnect();
                       setConnection({
                         connected: false,
-                        clientId: "",
+                        hosted: connection?.hosted === true,
+                        clientId: connection?.hosted === true ? connection.clientId : "",
                         serviceAccount: "",
                         adminEmail: "",
                       });
@@ -269,27 +270,29 @@ export function AdminGoogleMigrationPane({
           </>
         ) : (
           <>
-            <FieldLabelRow
-              layout="inline"
-              label="Service-account key"
-              description="The JSON key of a Google Cloud service account with domain-wide delegation. It is stored encrypted and never shown again."
-            >
-              <label className="flex items-center gap-2">
-                <input
-                  type="file"
-                  accept="application/json,.json"
-                  className="text-sm"
-                  aria-label="Service-account key file"
-                  onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    if (!file) return;
-                    setKeyName(file.name);
-                    void file.text().then(setKeyText);
-                  }}
-                />
-                {keyName ? <Tag label={keyName} /> : null}
-              </label>
-            </FieldLabelRow>
+            {connection?.hosted === true ? null : (
+              <FieldLabelRow
+                layout="inline"
+                label="Service-account key"
+                description="The JSON key of a Google Cloud service account with domain-wide delegation. It is stored encrypted and never shown again."
+              >
+                <label className="flex items-center gap-2">
+                  <input
+                    type="file"
+                    accept="application/json,.json"
+                    className="text-sm"
+                    aria-label="Service-account key file"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+                      setKeyName(file.name);
+                      void file.text().then(setKeyText);
+                    }}
+                  />
+                  {keyName ? <Tag label={keyName} /> : null}
+                </label>
+              </FieldLabelRow>
+            )}
             <FieldLabelRow
               layout="inline"
               label="Google super admin"
@@ -306,7 +309,11 @@ export function AdminGoogleMigrationPane({
               <Button
                 variant="outline"
                 size="sm"
-                disabled={keyText === "" || adminEmail === "" || busy !== null}
+                disabled={
+                  (connection?.hosted !== true && keyText === "") ||
+                  adminEmail === "" ||
+                  busy !== null
+                }
                 onClick={() =>
                   guard("connect", async () => {
                     setConnection(await api.connect(keyText, adminEmail));

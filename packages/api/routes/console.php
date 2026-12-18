@@ -737,6 +737,10 @@ Artisan::command('wgw:google-migration:run {run? : run id, default the running o
         $progress = $migration->step($run, 60);
         $this->line(sprintf('%s: %d/%d jobs, %d losses', $progress['status'], $progress['jobsDone'], $progress['jobsTotal'], $progress['losses']));
         $run->refresh();
+        if ($progress['busy'] ?? false) {
+            // An admin's open tab holds the step lock: wait instead of spinning.
+            sleep(5);
+        }
     }
 
     return 0;

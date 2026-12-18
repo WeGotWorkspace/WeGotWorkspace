@@ -18,36 +18,74 @@ final class ContactsMover implements GoogleMover
     public function step(MoveStep $step): bool
     {
         $job = $step->job;
-        $extras = $this->google->peopleExtras($job->google_email);
-        $cards = [];
-        $groupMembers = [];
-        foreach ($this->google->vcards($job->google_email) as $card) {
-            $uid = Slug::icsUid($card['data']);
-            if ($uid === null) {
-                $step->loss('contact '.basename($card['href']), 'No UID in the vCard.');
-
-                continue;
+        if (! isset($step->cursor['batches'])) {
+            // Fetch the listing once; each later step resumes from a CardDAV batch index.
+            $step->putJson('extras', $this->google->peopleExtras($job->google_email));
+            $hrefs = $this->google->vcardHrefs($job->google_email);
+            $step->putJson('hrefs', $hrefs);
+            $step->putJson('members', []);
+            $step->cursor = ['batches' => (int) ceil(count($hrefs) / GoogleWorkspaceReader::VCARD_BATCH), 'bi' => 0];
+            if (! $step->timeLeft()) {
+                return false;
             }
-            $person = $extras['people'][$uid] ?? null;
-            $data = $card['data'];
-            if (is_array($person)) {
-                $data = self::enrich($data, $person);
-                foreach ((array) ($person['memberships'] ?? []) as $m) {
-                    $group = $m['contactGroupMembership']['contactGroupResourceName'] ?? null;
-                    if (is_string($group) && isset($extras['groups'][$group])) {
-                        $groupMembers[$group][] = $uid;
+        }
+        $extras = $step->getJson('extras');
+        $groups = (array) ($extras['groups'] ?? []);
+        while ($step->cursor['bi'] < $step->cursor['batches']) {
+            $hrefs = array_slice($step->getJson('hrefs'), $step->cursor['bi'] * GoogleWorkspaceReader::VCARD_BATCH, GoogleWorkspaceReader::VCARD_BATCH);
+            $groupMembers = $step->getJson('members');
+            $cards = [];
+            foreach ($this->google->vcardBatch($job->google_email, $hrefs) as $card) {
+                $uid = Slug::icsUid($card['data']);
+                if ($uid === null) {
+                    $step->loss('contact '.basename($card['href']), 'No UID in the vCard.');
+
+                    continue;
+                }
+                $person = $extras['people'][$uid] ?? null;
+                $data = $card['data'];
+                if (is_array($person)) {
+                    $data = self::enrich($data, $person);
+                    foreach ((array) ($person['memberships'] ?? []) as $m) {
+                        $group = $m['contactGroupMembership']['contactGroupResourceName'] ?? null;
+                        if (is_string($group) && isset($groups[$group])) {
+                            $groupMembers[$group][] = $uid;
+                        }
                     }
                 }
+                $cards[] = ['uid' => $uid, 'data' => $data];
             }
-            $cards[] = ['uid' => $uid, 'data' => $data];
-        }
-        foreach ($extras['groups'] as $resource => $name) {
-            $members = $groupMembers[$resource] ?? [];
-            $cards[] = ['uid' => 'google-group-'.substr($resource, strrpos($resource, '/') + 1), 'data' => self::groupCard($resource, $name, $members)];
-            $step->count('groups');
+            $this->upsert($step, $cards);
+            $step->putJson('members', $groupMembers);
+            $step->cursor['bi']++;
+            if (! $step->timeLeft()) {
+                return false;
+            }
         }
 
-        $tally = $this->wgw->upsertCards($job->username, $cards);
+        $groupMembers = $step->getJson('members');
+        $cards = [];
+        foreach ($groups as $resource => $name) {
+            $cards[] = ['uid' => 'google-group-'.substr($resource, strrpos($resource, '/') + 1), 'data' => self::groupCard($resource, $name, $groupMembers[$resource] ?? [])];
+            $step->count('groups');
+        }
+        $this->upsert($step, $cards);
+        foreach (['extras', 'hrefs', 'members'] as $name) {
+            @unlink($step->scratch($name));
+        }
+
+        return true;
+    }
+
+    /**
+     * @param  list<array{uid: string, data: string}>  $cards
+     */
+    private function upsert(MoveStep $step, array $cards): void
+    {
+        if ($cards === []) {
+            return;
+        }
+        $tally = $this->wgw->upsertCards($step->job->username, $cards);
         $step->count('contacts_created', $tally['created']);
         $step->count('contacts_replaced', $tally['replaced']);
         $step->count('contacts_already_there', $tally['already_there']);
@@ -55,8 +93,6 @@ final class ContactsMover implements GoogleMover
             $step->count('contacts_failed');
             $step->loss($failed['item'], $failed['reason']);
         }
-
-        return true;
     }
 
     /**

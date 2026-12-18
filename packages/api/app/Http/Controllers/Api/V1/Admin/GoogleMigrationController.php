@@ -34,11 +34,12 @@ final class GoogleMigrationController
     {
         $key = $request->input('key');
         $admin = $request->input('adminEmail');
-        if (! is_string($key) || $key === '' || ! is_string($admin) || filter_var($admin, FILTER_VALIDATE_EMAIL) === false) {
-            throw new ApiHttpException(400, 'Send the service-account key file and the email of a Google super admin.', 'bad_request');
+        $hosted = $this->connection->isHosted();
+        if (! is_string($admin) || filter_var($admin, FILTER_VALIDATE_EMAIL) === false || (! $hosted && (! is_string($key) || $key === ''))) {
+            throw new ApiHttpException(400, $hosted ? 'Send the email of a Google super admin.' : 'Send the service-account key file and the email of a Google super admin.', 'bad_request');
         }
         try {
-            $this->connection->save($key, $admin);
+            $this->connection->save(is_string($key) ? $key : null, $admin);
         } catch (\InvalidArgumentException $e) {
             throw new ApiHttpException(400, $e->getMessage(), 'bad_request');
         }

@@ -124,7 +124,7 @@ final class GoogleMigrationService
                     $members[] = ['email' => $p['email'], 'role' => $p['role']];
                 }
             }
-            $drives[] = $d + ['team' => $this->teamSlugFor($d['name']), 'members' => $members, 'projects' => false, 'selected' => true];
+            $drives[] = $d + ['team' => $this->driveSlug((string) $d['id'], $d['name']), 'members' => $members, 'projects' => false, 'selected' => true];
         }
         $groups = [];
         try {
@@ -172,6 +172,7 @@ final class GoogleMigrationService
             }
         }
 
+        $drives = $this->selectedDrives((array) ($options['sharedDrives'] ?? []));
         $accounts = $this->ensureAccounts($people);
         $previous = GoogleMigrationRun::query()->orderByDesc('id')->first();
         $run = GoogleMigrationRun::query()->create([
@@ -187,11 +188,8 @@ final class GoogleMigrationService
                 $this->job($run, $email, $username, $type, '', $cursor);
             }
         }
-        foreach ((array) ($options['sharedDrives'] ?? []) as $d) {
-            if (! is_array($d) || ! ($d['selected'] ?? true) || ! is_string($d['id'] ?? null)) {
-                continue;
-            }
-            $this->startSharedDrive($run, $adminUsername, $d, $accounts);
+        foreach ($drives as $selected) {
+            $this->startSharedDrive($run, $adminUsername, $selected['drive'], $selected['slug'], $accounts);
         }
 
         return $run;
@@ -204,15 +202,19 @@ final class GoogleMigrationService
      */
     public function step(GoogleMigrationRun $run, float $seconds): array
     {
-        $lock = Cache::lock('google-migration-step:'.$run->id, (int) ceil($seconds) + 60);
+        // The TTL covers the longest single operation (a Drive download may take 600 s).
+        $lock = Cache::lock('google-migration-step:'.$run->id, max((int) ceil($seconds), 600) + 120);
         if (! $lock->get()) {
             // Another request is already working this run.
-            return $this->progress($run->refresh());
+            return $this->progress($run->refresh()) + ['busy' => true];
         }
 
         try {
             $deadline = microtime(true) + $seconds;
-            while ($run->refresh()->status === 'running' && microtime(true) < $deadline) {
+            // Every step runs at least one job slice, so a tiny budget still makes progress.
+            $first = true;
+            while ($run->refresh()->status === 'running' && ($first || microtime(true) < $deadline)) {
+                $first = false;
                 $job = $run->jobs()->whereIn('status', ['running', 'pending'])->orderByRaw("case when status = 'running' then 0 else 1 end")->orderBy('id')->first();
                 if ($job === null) {
                     GoogleMigrationRun::query()->whereKey($run->id)->where('status', 'running')->update(['status' => 'done', 'finished_at' => now()]);
@@ -341,9 +343,14 @@ final class GoogleMigrationService
      */
     private function ensureAccounts(array $people): array
     {
-        // Check every taken username before anything is created: it must be this person's own account.
+        // Check every username before anything is created: unique in the request, and if taken, this person's own account.
+        $seen = [];
         foreach ($people as $email => $p) {
             $username = strtolower(trim((string) $p['username']));
+            if (isset($seen[$username])) {
+                throw new \InvalidArgumentException("The username {$username} is used for more than one person. Choose another.");
+            }
+            $seen[$username] = true;
             if (User::query()->where('username', $username)->exists()) {
                 $own = Principal::query()->where('uri', 'principals/'.$username)->value('email');
                 if (! is_string($own) || strtolower($own) !== strtolower($email)) {
@@ -374,12 +381,53 @@ final class GoogleMigrationService
     }
 
     /**
+     * Validate every selected shared drive's Team slug before anything is created: no two drives
+     * share one, and an existing Team is reused only by the drive an earlier run mapped to it.
+     *
+     * @param  array<mixed>  $drives
+     * @return list<array{drive: array<string, mixed>, slug: string}>
+     */
+    private function selectedDrives(array $drives): array
+    {
+        $selected = [];
+        $seen = [];
+        foreach ($drives as $d) {
+            if (! is_array($d) || ! ($d['selected'] ?? true) || ! is_string($d['id'] ?? null)) {
+                continue;
+            }
+            $slug = $this->driveSlug($d['id'], (string) ($d['team'] ?? $d['name'] ?? ''));
+            if (isset($seen[$slug])) {
+                throw new \InvalidArgumentException("More than one shared drive would become the Team {$slug}. Rename one.");
+            }
+            $seen[$slug] = true;
+            $taken = Principal::query()->where('uri', AdminConstants::GROUP_PREFIX.$slug)->exists();
+            if ($taken && ! GoogleMigrationJob::query()->where('type', 'shared_drive')->where('target', $d['id'])->where('username', $slug)->exists()) {
+                throw new \InvalidArgumentException("The Team {$slug} already exists and is not this shared drive. Rename the Team.");
+            }
+            $selected[] = ['drive' => $d, 'slug' => $slug];
+        }
+
+        return $selected;
+    }
+
+    /** A valid Team slug for a shared drive: a too-short or empty name gets a stable suffix from the drive id. */
+    private function driveSlug(string $driveId, string $name): string
+    {
+        $clean = trim((string) preg_replace('/[^a-z0-9_-]+/', '-', strtolower(Str::ascii($name))), '-_');
+        $clean = substr($clean, 0, 56);
+        if (preg_match('/^[a-z0-9][a-z0-9_-]{1,62}$/', $clean) !== 1) {
+            $clean = ($clean === '' ? 'team' : $clean).'-'.substr(hash('sha256', $driveId), 0, 6);
+        }
+
+        return $clean;
+    }
+
+    /**
      * @param  array<string, mixed>  $drive
      * @param  array<string, string>  $accounts
      */
-    private function startSharedDrive(GoogleMigrationRun $run, string $adminUsername, array $drive, array $accounts): void
+    private function startSharedDrive(GoogleMigrationRun $run, string $adminUsername, array $drive, string $slug, array $accounts): void
     {
-        $slug = $this->teams->normalizeSlug((string) ($drive['team'] ?? $this->teamSlugFor((string) ($drive['name'] ?? 'team'))));
         $name = (string) ($drive['name'] ?? $slug);
         $members = [];
         $organizers = [];
@@ -465,11 +513,6 @@ final class GoogleMigrationService
         $name = trim((string) preg_replace('/[^a-z0-9_-]+/', '-', Str::ascii($local)), '-_');
 
         return substr($name === '' ? 'user' : $name, 0, 63);
-    }
-
-    private function teamSlugFor(string $name): string
-    {
-        return substr(Str::slug(Str::ascii($name)) ?: 'team', 0, 60);
     }
 
     private static function position(GoogleMigrationJob $job): string

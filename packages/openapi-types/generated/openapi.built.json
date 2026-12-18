@@ -15630,6 +15630,7 @@
                 "description": "The connected Google Workspace (Epic #2930). The key itself is never returned.",
                 "required": [
                     "connected",
+                    "hosted",
                     "clientId",
                     "serviceAccount",
                     "adminEmail"
@@ -15637,6 +15638,10 @@
                 "properties": {
                     "connected": {
                         "type": "boolean"
+                    },
+                    "hosted": {
+                        "type": "boolean",
+                        "description": "True when the server holds the service-account key (hosted service): connect with the admin email only."
                     },
                     "clientId": {
                         "type": "string",
@@ -15653,13 +15658,12 @@
             "GoogleMigrationConnectRequest": {
                 "type": "object",
                 "required": [
-                    "key",
                     "adminEmail"
                 ],
                 "properties": {
                     "key": {
                         "type": "string",
-                        "description": "The service-account JSON key file, as text."
+                        "description": "The service-account JSON key file, as text. Required on self-host; ignored when the server holds the key (hosted)."
                     },
                     "adminEmail": {
                         "type": "string",
