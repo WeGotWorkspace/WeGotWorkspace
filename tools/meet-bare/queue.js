@@ -229,6 +229,15 @@ function reparent(lost) {
   send("sender", `${to}x`, { adopt: orphans });
   rec({ k: "event", what: "reparent", lost, to, orphans });
 }
+function tileSpec(recv, index) {
+  if (!recv?.layout) return null;
+  let at = 0;
+  for (const spec of recv.layout) {
+    if (index < at + spec.count) return spec;
+    at += spec.count;
+  }
+  return { name: "hidden" };
+}
 // Tiles: shown as <video> (default) or drawn from VideoFrames on a canvas by a
 // worker; tiles past `visible` are detached and paused (track kept, as when
 // paging a grid). Counts what is actually presented or drawn.
@@ -401,11 +410,17 @@ async function runExperiment(exp, position, total) {
   const byIndex = [...peers.values()].sort((a, b) => a.index - b.index);
   byIndex.forEach((peer, i) => {
     peer.recv = i < recvCount;
-    const shown = peer.recv && i < (exp.recv?.visible ?? recvCount);
+    // recv.layout: tile classes in order, e.g. [{ name: "full", count: 4, height: 360, fps: 15,
+    // maxBitrate }, { name: "partial", count: 2, … }]; every tile after them is hidden and paused.
+    const spec = tileSpec(exp.recv, i);
+    const shown = peer.recv && (spec ? spec.name !== "hidden" : i < (exp.recv?.visible ?? recvCount));
     // pauseHidden: the bot stops sending for a tile this phone does not show.
-    const sending = peer.recv && (shown || !exp.recv?.pauseHidden);
-    send("sender", peer.id, { back: { on: sending, height: exp.recv?.height ?? 360, maxBitrate: exp.recv?.maxBitrate ?? 500_000, fps: exp.recv?.fps ?? null } });
+    const sending = peer.recv && (shown || !(exp.recv?.pauseHidden || exp.recv?.layout));
+    const want = spec && spec.name !== "hidden" ? spec : exp.recv ?? {};
+    send("sender", peer.id, { back: { on: sending, height: want.height ?? 360, maxBitrate: want.maxBitrate ?? 500_000, fps: want.fps ?? null } });
+    peer.tileClass = spec?.name ?? (shown ? "all" : "hidden");
     setTile(peer, exp.recv?.render ?? "video", shown);
+    if (peer.tile) peer.tile.el.style.width = spec?.css ?? "96px";
     if (peer.tile) peer.tile.presented = 0;
   });
   const roleString = [...roles].sort(([a], [b]) => a.index - b.index).map(([, r]) => (r === "frames" ? "f" : r === "rtp" ? "r" : "-")).join("");
@@ -493,6 +508,7 @@ async function runExperiment(exp, position, total) {
   const rtpSamples = [];
   const recvSamples = [];
   const rafSamples = [];
+  const byClass = {};
   rafCount = 0;
   const recvTimer = setInterval(() => {
     if (Date.now() >= measureFrom) rafSamples.push(rafCount);
@@ -501,6 +517,7 @@ async function runExperiment(exp, position, total) {
     for (const peer of peers.values()) {
       if (!peer.recv || !peer.tile || !peer.tile.shown) continue;
       fps.push(peer.tile.presented);
+      if (Date.now() >= measureFrom) (byClass[peer.tileClass] ??= []).push(peer.tile.presented);
       peer.tile.presented = 0;
     }
     if (Date.now() >= measureFrom && recvCount) recvSamples.push(fps);
@@ -661,6 +678,7 @@ async function runExperiment(exp, position, total) {
     recvFreezeS: recvCount ? recvSamples.flat().filter((v) => v === 0).length : null,
     recvKbps: recvCount ? median(rtpSamples.map((r) => r.inKbps)) : null,
     decodeFpsShown: median(rtpSamples.flatMap((r) => r.decShown ?? [])),
+    recvFpsByClass: Object.entries(byClass).map(([name, list]) => `${name}:${median(list)}`).join(" "),
     decodeFpsHidden: median(rtpSamples.flatMap((r) => r.decHidden ?? [])),
     qualityLimits: Object.entries(qlr).map(([k, v]) => `${k}:${v}`).join(" "),
   };

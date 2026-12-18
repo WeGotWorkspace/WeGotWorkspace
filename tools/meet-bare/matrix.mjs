@@ -59,11 +59,26 @@ const FRAMES_CFG = { vp8: "vp8-rt", vp9: "ours", h264: "h264-any" };
 // Receive side (the A06's first limit): incoming tile fps and size, how many
 // tiles are drawn (the rest detached, track kept), and <video> vs a worker
 // drawing VideoFrames to canvases. Tiles pass at >= 75% of the fps sent.
-const BASE = { route: "mesh", codec: "vp8", rung: 180, viewers: 9, relays: 0, fanout: 0, tiles: true, leave: false, tileFps: 20, tileSize: 180, visible: null, render: "video", pauseHidden: false };
+const BASE = { route: "mesh", codec: "vp8", rung: 180, viewers: 9, relays: 0, fanout: 0, tiles: true, leave: false, tileFps: 20, tileSize: 180, visible: null, render: "video", pauseHidden: false, layout: null };
+// Wouter's phone mockup: 2-column grid, 4 full tiles (half the screen wide,
+// so 360p/15), one partly visible row (2 tiles 180p/10), everyone else no
+// video (paused at the sender). "speaker": the first full tile is the active
+// speaker at 540p.
+const LAYOUTS = {
+  mockup: [
+    { name: "full", count: 4, height: 360, fps: 15, maxBitrate: 500_000, css: "48vw" },
+    { name: "partial", count: 2, height: 180, fps: 10, maxBitrate: 150_000, css: "48vw" },
+  ],
+  speaker: [
+    { name: "speaker", count: 1, height: 540, fps: 15, maxBitrate: 1_200_000, css: "48vw" },
+    { name: "full", count: 3, height: 360, fps: 15, maxBitrate: 500_000, css: "48vw" },
+    { name: "partial", count: 2, height: 180, fps: 10, maxBitrate: 150_000, css: "48vw" },
+  ],
+};
 const name = (c) =>
   `${c.route}-${c.codec}-${c.rung}p-${c.viewers}v` +
   (c.relays ? `-${c.relays}r${c.route === "hybrid" ? `x${c.fanout}` : ""}` : "") +
-  (c.tiles ? `-t${c.tileSize}p${c.tileFps}${c.visible ? `v${c.visible}` : ""}${c.render === "canvas" ? "c" : ""}${c.pauseHidden ? "p" : ""}` : "-notiles") +
+  (c.tiles ? `-t${c.tileSize}p${c.tileFps}${c.visible ? `v${c.visible}` : ""}${c.render === "canvas" ? "c" : ""}${c.pauseHidden ? "p" : ""}${c.layout ? `-${c.layout}` : ""}` : "-notiles") +
   (c.leave ? "-leave" : "");
 const sweep = [
   { route: "tree", relays: 2 },
@@ -103,6 +118,7 @@ if (phase === "receive") {
       const c = { ...BASE, viewers, tileFps: 15, ...knob };
       if (!cells.some((x) => name(x) === name(c))) cells.push(c);
     }
+    for (const layout of ["mockup", "speaker"]) cells.push({ ...BASE, viewers, tileFps: 15, layout });
   }
 }
 if (only) cells = only.map((id) => [BASE, ...sweep].find((c) => name(c) === id)).filter(Boolean);
@@ -147,7 +163,7 @@ function layout(c) {
     ...(direct.length ? { rtp: RUNG[c.rung].rtp } : {}),
     ...(c.relays ? { frames: { to: c.relays, cfg: FRAMES_CFG[c.codec], rungs: [RUNG[c.rung].frames] }, tree } : {}),
     ...(c.tiles
-      ? { recv: { count: c.viewers, height: c.tileSize, maxBitrate: Math.round((150_000 * c.tileSize * c.tileSize) / (180 * 180)), fps: c.tileFps, visible: c.visible ?? c.viewers, render: c.render, pauseHidden: c.pauseHidden } }
+      ? { recv: { count: c.viewers, height: c.tileSize, maxBitrate: Math.round((150_000 * c.tileSize * c.tileSize) / (180 * 180)), fps: c.tileFps, visible: c.visible ?? c.viewers, render: c.render, pauseHidden: c.pauseHidden, ...(c.layout ? { layout: LAYOUTS[c.layout] } : {}) } }
       : {}),
   };
   return { relays, leaves: rest.filter((id) => !relays.includes(id)).concat(c.route === "mesh" ? relays : []), tree, item };
@@ -307,7 +323,7 @@ function thermalOf(from, to) {
 
 const COLUMNS = [
   "time", "seq", "cell", "route", "codec", "rung", "viewers", "relays", "fanout", "tiles", "leave",
-  "encMsPerS", "encFramesMsPerS", "rAF", "uploadKbps", "sendFpsP10", "cpuLimitedPct", "rtpCodecUsed", "phoneTileFps", "decodeFpsShown", "decodeFpsHidden", "recvKbps", "sentTileFps", "tileRatio", "tilesPass", "phoneTileFreezeMaxS",
+  "encMsPerS", "encFramesMsPerS", "rAF", "uploadKbps", "sendFpsP10", "cpuLimitedPct", "rtpCodecUsed", "phoneTileFps", "decodeFpsShown", "decodeFpsHidden", "recvFpsByClass", "recvKbps", "sentTileFps", "tileRatio", "tilesPass", "phoneTileFreezeMaxS",
   "rtpFps", "relayFps", "viaRelayFps", "viewerFreezeS", "latRtp", "latRelay", "latViaRelay",
   "relayCpu", "relayUpKbps", "orphanRecoveryS", "orphanFreezeS", "thermalMax", "batteryC", "load1", "peersConnected", "error",
 ];
@@ -379,10 +395,16 @@ for (const [seq, c] of plan.entries()) {
     phoneTileFreezeMaxS: row.recvMaxFreezeS,
     decodeFpsShown: row.decodeFpsShown,
     decodeFpsHidden: row.decodeFpsHidden,
+    recvFpsByClass: row.recvFpsByClass,
     recvKbps: row.recvKbps,
     ...v,
     tileRatio: v.sentTileFps && row.recvFps != null ? Math.round((Number(row.recvFps) / v.sentTileFps) * 100) / 100 : null,
-    tilesPass: v.sentTileFps && row.recvFps != null ? Number(row.recvFps) >= 0.75 * v.sentTileFps && Number(row.recvMaxFreezeS ?? 0) <= 2 : null,
+    tilesPass: c.layout
+      ? LAYOUTS[c.layout].every((spec) => {
+          const got = Number((String(row.recvFpsByClass ?? "").match(new RegExp(`${spec.name}:([0-9.]+)`)) ?? [])[1]);
+          return got >= 0.75 * spec.fps;
+        }) && Number(row.recvMaxFreezeS ?? 0) <= 2
+      : v.sentTileFps && row.recvFps != null ? Number(row.recvFps) >= 0.75 * v.sentTileFps && Number(row.recvMaxFreezeS ?? 0) <= 2 : null,
     relayCpu,
     ...thermalOf(Number(row.startedAt), to),
     peersConnected: row.peersConnected,

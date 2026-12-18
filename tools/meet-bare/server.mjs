@@ -37,7 +37,7 @@ const COLUMNS = [
   "hardwareAcceleration", "hwAvailable", "layers", "encodedSize", "encP50", "encP90", "overGatePct", "overGate20Pct", "frameBudgetMs", "overFramePct",
   "encInFps", "encOutFps", "encOutStallS", "encInputZeroS", "cameraStates", "muteEvents", "endedEvents",
   "mutedS", "previewFps", "previewZeroS", "darkS", "hiddenS", "rtpKbpsPerPeer", "rtpKbpsMax", "rtpKbpsTotal",
-  "rtpFpsPerPeer", "rtpFpsP10", "rtpHeights", "rtpEncMs", "rtpEncP90", "rtpEncoder", "pageFps", "pageFpsP10", "encMsPerSecRtp", "encMsPerSecFrames", "uploadKbps", "clockOffsetMs", "framesKbpsPerRelay", "botFps", "botFreezeS", "cloneCycles", "cloneDead", "recvTiles", "recvFps", "recvFreezeS", "recvMaxFreezeS", "cpuLimitedPct", "decodeFpsShown", "decodeFpsHidden", "recvKbps",
+  "rtpFpsPerPeer", "rtpFpsP10", "rtpHeights", "rtpEncMs", "rtpEncP90", "rtpEncoder", "pageFps", "pageFpsP10", "encMsPerSecRtp", "encMsPerSecFrames", "uploadKbps", "clockOffsetMs", "framesKbpsPerRelay", "botFps", "botFreezeS", "cloneCycles", "cloneDead", "recvTiles", "recvFps", "recvFreezeS", "recvMaxFreezeS", "cpuLimitedPct", "decodeFpsShown", "decodeFpsHidden", "recvFpsByClass", "recvKbps",
   "qualityLimits", "error",
 ];
 

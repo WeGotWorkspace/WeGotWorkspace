@@ -570,7 +570,7 @@ function bots() {
   let backTrack = null;
   const backCamera = () =>
     (backTrack ??= navigator.mediaDevices
-      .getUserMedia({ audio: false, video: { width: 640, height: 360, frameRate: 30 } })
+      .getUserMedia({ audio: false, video: { width: 960, height: 540, frameRate: 30 } })
       .then((s) => s.getVideoTracks()[0]));
   // Over a tunnel a candidate can overtake its offer and land on the old
   // connection. Keep the last few seconds of candidates per bot and add them
@@ -610,7 +610,7 @@ function bots() {
         await peer.back.sender.replaceTrack(on ? await backCamera() : null);
         const params = peer.back.sender.getParameters();
         if (!params.encodings?.length) params.encodings = [{}];
-        Object.assign(params.encodings[0], { active: on, scaleResolutionDownBy: Math.max(1, 360 / height), maxBitrate });
+        Object.assign(params.encodings[0], { active: on, scaleResolutionDownBy: Math.max(1, 540 / height), maxBitrate });
         if (fps) params.encodings[0].maxFramerate = fps;
         else delete params.encodings[0].maxFramerate;
         await peer.back.sender.setParameters(params);
