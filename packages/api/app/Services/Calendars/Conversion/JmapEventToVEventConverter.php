@@ -328,7 +328,8 @@ final class JmapEventToVEventConverter
         }
 
         if (isset($event['categories']) && is_array($event['categories']) && $event['categories'] !== []) {
-            $vevent->add('CATEGORIES', implode(',', array_map('strval', $event['categories'])));
+            // An array keeps them separate values; one joined string gets its commas escaped.
+            $vevent->add('CATEGORIES', array_values(array_map('strval', $event['categories'])));
         }
 
         if (isset($event['color']) && is_string($event['color']) && trim($event['color']) !== '') {
