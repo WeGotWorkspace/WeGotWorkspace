@@ -1,7 +1,6 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Activity,
-  Copy,
   FolderTree,
   KeyRound,
   Loader2,
@@ -12,8 +11,7 @@ import {
   Users,
 } from "lucide-react";
 import { Button } from "@/button/src/button";
-import { IconButton } from "@/button/src/icon-button";
-import { DataTable, type DataTableColumn } from "@/data-table/src/data-table";
+import { DataTable } from "@/data-table/src/data-table";
 import { useAppToast } from "@/hooks/use-app-toast";
 import {
   googleMigrationApi,
@@ -27,70 +25,26 @@ import {
   type GoogleMigrationSharedDrive,
 } from "@/lib/api/wgw/google-migration";
 import { formatBytesCompact } from "@/lib/files/file-name-utils";
-import { copyShareText } from "@/share-ui/share-path-utils";
-import { Tag, type TagTone } from "@/tag/src/tag";
+import { Tag } from "@/tag/src/tag";
 import { Checkbox } from "@/ui/checkbox";
 import { CollectionGhostSelectTrigger } from "@/ui/collection-ghost-select";
 import { Select, SelectContent, SelectItem, SelectValue } from "@/ui/select";
 import { FieldLabelRow } from "@/ui/field-label-row";
 import { Input } from "@/ui/input";
 import { WorkspacePageSection } from "@/workspace-shell/src/workspace-page";
-
-const TYPES = [
-  { id: "calendar", label: "Calendars" },
-  { id: "contacts", label: "Contacts" },
-  { id: "tasks", label: "Tasks" },
-  { id: "keep", label: "Keep notes" },
-  { id: "drive", label: "Drive" },
-] as const;
-type MoveType = (typeof TYPES)[number]["id"];
-
-const JOB_LABEL: Record<string, string> = {
-  calendar: "Calendars",
-  contacts: "Contacts",
-  tasks: "Tasks",
-  keep: "Keep",
-  drive: "Drive",
-  shared_drive: "Team Drive",
-};
-
-const STATUS_TONE: Record<string, TagTone | undefined> = {
-  done: "success",
-  failed: "danger",
-  running: "pending",
-  pending: undefined,
-};
-
-/** The first number in a job's counters people care about. */
-function jobSummary(type: string, counts: Record<string, number>): string {
-  const n = (key: string) => counts[key] ?? 0;
-  const moved = (prefix: string) =>
-    n(`${prefix}_created`) + n(`${prefix}_replaced`) + n(`${prefix}_already_there`);
-  switch (type) {
-    case "calendar":
-      return `${moved("events")} events`;
-    case "contacts":
-      return `${moved("contacts")} cards`;
-    case "tasks":
-      return `${moved("tasks")} tasks`;
-    case "keep":
-      return `${moved("notes")} notes`;
-    default:
-      return `${n("files") + n("exports") + n("files_already_there")} files`;
-  }
-}
-
-function useCopy(): (text: string) => void {
-  const { showSuccess } = useAppToast();
-  return useCallback(
-    (text: string) => {
-      void copyShareText(text).then((ok) => {
-        if (ok) showSuccess("Copied");
-      });
-    },
-    [showSuccess],
-  );
-}
+import {
+  CopyValue,
+  DEFAULT_SCOPES,
+  driveColumns,
+  lossColumns,
+  peopleColumns,
+  progressColumns,
+  ProgressBar,
+  statusLabel,
+  TYPES,
+  useCopy,
+  type MoveType,
+} from "@/admin-core/src/admin-google-migration-parts";
 
 export type AdminGoogleMigrationPaneProps = {
   api?: GoogleMigrationApi;
@@ -226,182 +180,8 @@ export function AdminGoogleMigrationPane({
       );
     });
 
-  const peopleColumns: DataTableColumn<GoogleMigrationPerson>[] = useMemo(
-    () => [
-      {
-        key: "pick",
-        header: "",
-        shrink: true,
-        render: (p) => (
-          <Checkbox
-            aria-label={`Move ${p.email}`}
-            checked={p.selected}
-            onCheckedChange={(v) => updatePerson(p.email, { selected: v === true })}
-          />
-        ),
-      },
-      {
-        key: "google",
-        header: "In Google",
-        render: (p) => (
-          <div className="flex flex-col">
-            <span>{p.name}</span>
-            <span className="text-muted-foreground text-xs">{p.email}</span>
-          </div>
-        ),
-      },
-      {
-        key: "account",
-        header: "Account here",
-        render: (p) => (
-          <div className="flex flex-col gap-1">
-            <div className="flex items-center gap-2">
-              <Input
-                size="sm"
-                aria-label={`Username for ${p.email}`}
-                value={p.username}
-                disabled={p.account === "existing"}
-                onChange={(e) => updatePerson(p.email, { username: e.target.value.toLowerCase() })}
-              />
-              <Tag className="shrink-0" label={p.account === "existing" ? "Existing" : "New"} />
-            </div>
-            {p.collision ? <span className="text-xs text-destructive">{p.collision}</span> : null}
-            {p.suspended ? (
-              <span className="text-muted-foreground text-xs">Suspended in Google</span>
-            ) : null}
-          </div>
-        ),
-      },
-      {
-        key: "admin",
-        header: "Admin",
-        shrink: true,
-        render: (p) => (
-          <div className="flex items-center gap-2">
-            <Checkbox
-              aria-label={`Make ${p.email} an admin`}
-              checked={p.makeAdmin}
-              onCheckedChange={(v) => updatePerson(p.email, { makeAdmin: v === true })}
-            />
-            {p.isAdmin ? <Tag label="Admin in Google" /> : null}
-          </div>
-        ),
-      },
-      {
-        key: "drive",
-        header: "Drive",
-        align: "end",
-        muted: true,
-        shrink: true,
-        render: (p) => formatBytesCompact(p.driveBytes),
-      },
-    ],
-    // updatePerson only calls setPeople.
-
-    [],
-  );
-
-  const driveColumns: DataTableColumn<GoogleMigrationSharedDrive>[] = useMemo(
-    () => [
-      {
-        key: "pick",
-        header: "",
-        shrink: true,
-        render: (d) => (
-          <Checkbox
-            aria-label={`Move ${d.name}`}
-            checked={d.selected}
-            onCheckedChange={(v) => updateDrive(d.id, { selected: v === true })}
-          />
-        ),
-      },
-      { key: "name", header: "Shared drive", render: (d) => d.name },
-      {
-        key: "team",
-        header: "Becomes Team",
-        render: (d) => (
-          <Input
-            size="sm"
-            aria-label={`Team for ${d.name}`}
-            value={d.team}
-            onChange={(e) => updateDrive(d.id, { team: e.target.value.toLowerCase() })}
-          />
-        ),
-      },
-      {
-        key: "members",
-        header: "People",
-        align: "end",
-        muted: true,
-        shrink: true,
-        render: (d) => String(d.members.length),
-      },
-      {
-        key: "projects",
-        header: "Top folders as Projects",
-        shrink: true,
-        render: (d) => (
-          <Checkbox
-            aria-label={`Make the top folders of ${d.name} Projects`}
-            checked={d.projects}
-            onCheckedChange={(v) => updateDrive(d.id, { projects: v === true })}
-          />
-        ),
-      },
-    ],
-
-    [],
-  );
-
-  type ProgressRow = GoogleMigrationProgress["people"][number];
-  const progressColumns: DataTableColumn<ProgressRow>[] = useMemo(
-    () => [
-      {
-        key: "who",
-        header: "Who",
-        render: (row) => (
-          <div className="flex flex-col">
-            <span>{row.google}</span>
-            <span className="text-muted-foreground text-xs">
-              {row.kind === "team" ? `Team ${row.username}` : row.username}
-            </span>
-          </div>
-        ),
-      },
-      {
-        key: "jobs",
-        header: "Progress",
-        render: (row) => (
-          <div className="flex flex-wrap gap-1">
-            {row.jobs.map((job) => (
-              <Tag
-                key={job.type}
-                dot
-                tone={STATUS_TONE[job.status]}
-                label={`${JOB_LABEL[job.type] ?? job.type}: ${job.status === "pending" ? "waiting" : jobSummary(job.type, job.counts)}${job.position && job.status === "running" ? ` (${job.position})` : ""}`}
-              />
-            ))}
-          </div>
-        ),
-      },
-    ],
-    [],
-  );
-
-  type LossRow = GoogleMigrationReport["losses"][number];
-  const lossColumns: DataTableColumn<LossRow>[] = useMemo(
-    () => [
-      { key: "who", header: "Who", muted: true, shrink: true, render: (row) => row.who },
-      { key: "item", header: "Item", render: (row) => row.item },
-      {
-        key: "reason",
-        header: "What happened",
-        cellClassName: "whitespace-normal",
-        render: (row) => row.reason,
-      },
-    ],
-    [],
-  );
+  const peopleTable = useMemo(() => peopleColumns(updatePerson), []);
+  const driveTable = useMemo(() => driveColumns(updateDrive), []);
 
   const connected = connection?.connected === true;
   const running = run?.status === "running";
@@ -564,7 +344,7 @@ export function AdminGoogleMigrationPane({
           }
         >
           {inventory ? (
-            <DataTable data={people} columns={peopleColumns} rowKey={(p) => p.email} />
+            <DataTable data={people} columns={peopleTable} rowKey={(p) => p.email} />
           ) : (
             <FieldLabelRow
               layout="inline"
@@ -579,7 +359,7 @@ export function AdminGoogleMigrationPane({
 
       {inventory && drives.length > 0 ? (
         <WorkspacePageSection title="Shared drives" icon={<FolderTree aria-hidden />}>
-          <DataTable data={drives} columns={driveColumns} rowKey={(d) => d.id} />
+          <DataTable data={drives} columns={driveTable} rowKey={(d) => d.id} />
           <FieldLabelRow
             layout="inline"
             label="How they move"
@@ -619,6 +399,7 @@ export function AdminGoogleMigrationPane({
           <FieldLabelRow
             layout="inline"
             label="Runs from"
+            htmlFor="google-migration-driver"
             description={
               driver === "tab"
                 ? `This tab moves everything while it stays open. Drive of the chosen people: ${formatBytesCompact(selectedDriveBytes)}; up to ${formatBytesCompact(tabDriveLimit)} can move from a tab.`
@@ -745,58 +526,5 @@ export function AdminGoogleMigrationPane({
         </WorkspacePageSection>
       ) : null}
     </>
-  );
-}
-
-const DEFAULT_SCOPES = [
-  "https://www.googleapis.com/auth/admin.directory.user.readonly",
-  "https://www.googleapis.com/auth/admin.directory.group.readonly",
-  "https://www.googleapis.com/auth/calendar.readonly",
-  "https://www.googleapis.com/auth/carddav",
-  "https://www.googleapis.com/auth/contacts.readonly",
-  "https://www.googleapis.com/auth/tasks.readonly",
-  "https://www.googleapis.com/auth/keep.readonly",
-  "https://www.googleapis.com/auth/drive.readonly",
-];
-
-function statusLabel(run: GoogleMigrationProgress): string {
-  if (run.status === "running") return "Moving";
-  if (run.status === "cancelled") return "Cancelled";
-  return run.losses > 0 ? `Done, ${run.losses} things to look at` : "Done";
-}
-
-function CopyValue({
-  value,
-  short,
-  onCopy,
-}: {
-  value: string;
-  short?: string;
-  onCopy: (v: string) => void;
-}): ReactNode {
-  return (
-    <div className="flex items-center gap-2">
-      <code className="text-sm truncate max-w-[22rem]" title={value}>
-        {short ?? value}
-      </code>
-      <IconButton
-        type="button"
-        label="Copy"
-        icon={<Copy className="size-3.5" aria-hidden />}
-        size="sm"
-        variant="outline"
-        disabled={!value}
-        onClick={() => onCopy(value)}
-      />
-    </div>
-  );
-}
-
-function ProgressBar({ done, total }: { done: number; total: number }): ReactNode {
-  const percent = total > 0 ? Math.max(2, Math.round((done / total) * 100)) : 0;
-  return (
-    <div className="admin-updates-progress-track">
-      <div className="admin-updates-progress-fill" style={{ width: `${percent}%` }} />
-    </div>
   );
 }
