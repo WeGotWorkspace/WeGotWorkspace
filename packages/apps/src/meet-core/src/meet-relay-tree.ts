@@ -15,6 +15,7 @@ import {
   type RelayPriority,
 } from "@/lib/rtc/session/relay-priority";
 import { MeetAudioSendMeter, videoBudgetBps } from "@/meet-core/src/meet-relay-audio";
+import { relayDirectBps } from "@/meet-core/src/meet-relay-direct";
 import { MeetRelayChild } from "@/meet-core/src/meet-relay-child";
 import { MeetRelayForward } from "@/meet-core/src/meet-relay-forward";
 import type { MeetFramesCarrier } from "@/meet-core/src/meet-relay-frames-carrier";
@@ -32,9 +33,6 @@ import {
 } from "@/meet-core/src/meet-relay-plan";
 import { MeetRelaySlots } from "@/meet-core/src/meet-relay-slots";
 import type { MeetSendTree } from "@/meet-core/src/meet-send-encoding";
-import { hintEncodingForView, hintPeerCount } from "@/meet-core/src/meet-video-hints";
-import { VIDEO_PROFILE_SPECS } from "@/lib/rtc/video-profile";
-import { effectiveSendProfile } from "@/meet-core/src/meet-video-sender";
 
 export type { MeetRelayTreeHost } from "@/meet-core/src/meet-relay-host";
 
@@ -603,7 +601,7 @@ export class MeetRelayTree {
         view: stored.view,
         cap: cap && cap.pc === pc && framesReady ? cap.ok : null,
         link: { connected: linkConnected(pc), relayed },
-        directBps: directBps(stored.view, {
+        directBps: relayDirectBps(stored.view, {
           remotePeers,
           limits,
           relayed,
@@ -794,29 +792,4 @@ export class MeetRelayTree {
     this.sentTreeSig = sig;
     this.host.refreshEncodings();
   }
-}
-
-/**
- * What a viewer's direct link sends today: its hint within today's ceiling. A
- * live share ignores the hint's size and sends the profile's bitrate.
- */
-function directBps(
-  view: MeetDcView,
-  call: {
-    remotePeers: number;
-    limits: ReturnType<MeetRelayTreeHost["limits"]>;
-    relayed: boolean;
-    lowData: boolean;
-    sharing: boolean;
-  },
-): number {
-  const profile = effectiveSendProfile({
-    remotePeers: hintPeerCount(view, call.remotePeers),
-    limits: call.limits,
-    relayed: call.relayed,
-    lowData: call.lowData,
-  });
-  if (call.sharing && view.on) return VIDEO_PROFILE_SPECS[profile].maxBitrate ?? 0;
-  const encoding = hintEncodingForView(view, profile);
-  return encoding === "paused" ? 0 : encoding.maxBitrate;
 }
