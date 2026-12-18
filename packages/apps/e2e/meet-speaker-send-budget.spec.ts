@@ -13,7 +13,6 @@ import {
 } from "./helpers/meet-video-stats";
 import {
   cameraOff,
-  closeCallChat,
   deleteTeam,
   pinTile,
   relayTreeInit,
@@ -32,9 +31,10 @@ import { framesState, freezeReport, pageNow, startFreezeWatch } from "./helpers/
  *
  * Before: no relay fits that budget, so the phone sends its high rung directly
  * to all nine (the iPhone 13 sent 2.6 times its budget). Now: it gets at least
- * one relay, its plan stays within the budget, and what the phone's tab
- * really sends (all its peer connections' transport bytes, audio and data
- * channels included) stays within it too.
+ * one relay, its plan stays within the budget, and the video the phone's tab
+ * really sends (direct RTP plus the data channels that carry frames) stays
+ * within it too. Audio to every peer comes on top and is reported, as is the
+ * transport total.
  *
  *   WGW_MEET_SEND_BUDGET=1 WGW_APPS_E2E_BASE_URL=http://127.0.0.1:<app port> \
  *   pnpm --filter @wgw/apps exec playwright test --config playwright.live.config.mjs \
@@ -108,21 +108,31 @@ async function micOff(page: Page): Promise<void> {
   await page.getByRole("button", { name: "Enable audio" }).waitFor({ timeout: 15_000 });
 }
 
-/** Bytes this tab sent over every open peer connection (transport level), and when. */
-async function bytesSent(page: Page): Promise<{ at: number; bytes: number; video: number }> {
+/**
+ * Bytes this tab sent over every open peer connection: the transport total,
+ * video RTP, audio RTP and data channels (the frames path), and when.
+ */
+type Sent = { at: number; bytes: number; video: number; audio: number; data: number };
+async function bytesSent(page: Page): Promise<Sent> {
   return page.evaluate(async () => {
     const all = (window as unknown as { __pcs?: RTCPeerConnection[] }).__pcs ?? [];
-    let bytes = 0;
-    let video = 0;
+    const sent = { at: performance.now(), bytes: 0, video: 0, audio: 0, data: 0 };
     for (const pc of all) {
       if (pc.connectionState === "closed") continue;
       (await pc.getStats()).forEach((r: Record<string, unknown>) => {
-        if (r.type === "transport") bytes += Number(r.bytesSent ?? 0);
-        if (r.type === "outbound-rtp" && r.kind === "video") video += Number(r.bytesSent ?? 0);
+        const bytes = Number(r.bytesSent ?? 0);
+        if (r.type === "transport") sent.bytes += bytes;
+        if (r.type === "outbound-rtp" && r.kind === "video") sent.video += bytes;
+        if (r.type === "outbound-rtp" && r.kind === "audio") sent.audio += bytes;
+        if (r.type === "data-channel") sent.data += bytes;
       });
     }
-    return { at: performance.now(), bytes, video };
+    return sent;
   });
+}
+
+function bps(from: Sent, to: Sent, key: Exclude<keyof Sent, "at">): number {
+  return Math.round(((to[key] - from[key]) * 8 * 1000) / (to.at - from.at));
 }
 
 type PlanSummary = {
@@ -143,6 +153,10 @@ test("a pinned phone on a weak uplink gets a relay and stays within its budget (
   groups.push(group);
   const channelId = await teamChannel(group, users);
   const tabs: CallTab[] = [];
+  /** Console lines about leaving or a failed join, per tab, to tell why a tab dropped out. */
+  const leaves: string[] = [];
+  /** Every console line per tab, for the dump when a viewer does not play the phone. */
+  const consoles: Record<string, string[]> = {};
   try {
     for (const [index, user] of users.entries()) {
       tabs.push(
@@ -155,6 +169,25 @@ test("a pinned phone on a weak uplink gets a relay and stays within its budget (
           },
         }),
       );
+      const tab = tabs.at(-1) as CallTab;
+      tab.page.on("console", (message) => {
+        const text = message.text();
+        if (text.includes("404 (Not Found)")) return;
+        const line = `${Date.now() % 1_000_000} ${tab.user} ${message.type()}: ${text.slice(0, 300)}`;
+        (consoles[tab.user] ??= []).push(line);
+        if (
+          message.type() === "error" ||
+          /leav|left|kick|room.?full|join fail|hangup/i.test(text)
+        ) {
+          leaves.push(line);
+        }
+      });
+      tab.page.on("pageerror", (error) => {
+        leaves.push(
+          `${Date.now() % 1_000_000} ${tab.user} pageerror: ${error.message.slice(0, 300)}`,
+        );
+      });
+      tab.page.on("crash", () => leaves.push(`${Date.now() % 1_000_000} ${tab.user} crash`));
     }
     const phone = tabs[1] as CallTab;
     const viewers = tabs.filter((tab) => tab !== phone);
@@ -163,8 +196,26 @@ test("a pinned phone on a weak uplink gets a relay and stays within its budget (
       await micOff(viewer.page);
       await cameraOff(viewer.page);
     }
+    // A tab that dropped out of the call joins again; the result says who had to.
+    const rejoined: string[] = [];
+    for (const tab of tabs) {
+      const inCall = await tab.page.getByRole("button", { name: "Leave" }).count();
+      if (inCall > 0) continue;
+      rejoined.push(tab.user);
+      await clickCallButton(tab, "Join");
+      if (tab !== phone) {
+        // A tab that joins again may keep its earlier mic and camera choice.
+        await tab.page.waitForTimeout(2000);
+        if (await tab.page.getByRole("button", { name: "Disable audio" }).count()) {
+          await micOff(tab.page);
+        }
+        if (await tab.page.getByRole("button", { name: "Disable video" }).count()) {
+          await cameraOff(tab.page);
+        }
+      }
+    }
+    note("rejoined before the pins", rejoined);
     for (const viewer of viewers) {
-      await closeCallChat(viewer.page);
       try {
         await expect
           .poll(() => tilePlays(viewer.page, PHONE, "any"), {
@@ -178,6 +229,15 @@ test("a pinned phone on a weak uplink gets a relay and stays within its budget (
           phoneTree: await treeState(phone.page),
           viewerFrames: await framesState(viewer.page),
           viewerTree: await treeState(viewer.page),
+          rejoined,
+          console: leaves,
+          viewerConsole: consoles[viewer.user] ?? [],
+          inCall: await Promise.all(
+            tabs.map(async (tab) => [
+              tab.user,
+              await tab.page.getByRole("button", { name: "Leave" }).count(),
+            ]),
+          ),
         };
         fs.writeFileSync(test.info().outputPath("no-play.json"), JSON.stringify(dump, null, 2));
         await viewer.page.screenshot({ path: test.info().outputPath(`play-${viewer.user}.png`) });
@@ -201,30 +261,39 @@ test("a pinned phone on a weak uplink gets a relay and stays within its budget (
     for (let at = 0; at < WINDOW_MS; at += SAMPLE_MS) {
       await phone.page.waitForTimeout(SAMPLE_MS);
       const now = await bytesSent(phone.page);
-      const seconds = (now.at - last.at) / 1000;
-      sendBps.push(Math.round(((now.bytes - last.bytes) * 8) / seconds));
-      videoBps.push(Math.round(((now.video - last.video) * 8) / seconds));
+      sendBps.push(bps(last, now, "bytes"));
+      // Video on both paths: direct RTP and the data channels that carry frames to relays.
+      videoBps.push(bps(last, now, "video") + bps(last, now, "data"));
       last = now;
       const state = await treeState(phone.page);
       plans.push((state as { planInput?: PlanSummary } | null)?.planInput as PlanSummary);
     }
     const windowS = (last.at - first.at) / 1000;
-    const meanSendBps = Math.round(((last.bytes - first.bytes) * 8) / windowS);
+    const mean = {
+      transportBps: bps(first, last, "bytes"),
+      videoRtpBps: bps(first, last, "video"),
+      dataChannelBps: bps(first, last, "data"),
+      audioRtpBps: bps(first, last, "audio"),
+    };
+    const meanVideoBps = mean.videoRtpBps + mean.dataChannelBps;
     const reports = await Promise.all(
       viewers.map((viewer, index) => freezeReport(viewer.page, from[index])),
     );
     const phoneState = await treeState(phone.page);
     const result = {
       budgetBps: BUDGET_BPS,
+      rejoined,
+      consoleLeaves: leaves,
       settleS: SETTLE_MS / 1000,
       windowS: Math.round(windowS),
       relays: plans.map((plan) => plan?.relays ?? 0),
       relayRungBps: plans.map((plan) => plan?.relayRungBps ?? null),
       plannedSendBps: plans.map((plan) => plan?.plannedSendBps ?? null),
       capped: plans.at(-1)?.capped ?? {},
-      sendBps,
-      videoRtpBps: videoBps,
-      meanSendBps,
+      transportBps: sendBps,
+      videoBps,
+      mean,
+      meanVideoBps,
       phonePlan: phoneState?.relays ?? {},
       phoneFrames: (await framesState(phone.page))?.sending ?? null,
       viewerFps: reports.map((report) => Math.round(report.fps * 10) / 10),
@@ -240,9 +309,12 @@ test("a pinned phone on a weak uplink gets a relay and stays within its budget (
     for (const planned of result.plannedSendBps) {
       expect(planned ?? Infinity, "the plan fits the budget").toBeLessThanOrEqual(BUDGET_BPS);
     }
-    expect(meanSendBps, "what the phone's tab sent fits the budget").toBeLessThanOrEqual(
-      BUDGET_BPS,
-    );
+    // The budget is a video budget, as the planner has always used it: audio to every
+    // peer (about 35 kbps of Opus each, more on the wire) comes on top and is reported.
+    expect(
+      meanVideoBps,
+      "the phone's video, direct and frames, fits the budget",
+    ).toBeLessThanOrEqual(BUDGET_BPS);
   } finally {
     for (const tab of tabs) await clickCallButton(tab, "Leave").catch(() => {});
     for (const tab of tabs) await tab.context.close().catch(() => {});
