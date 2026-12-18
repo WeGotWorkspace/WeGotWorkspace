@@ -1,0 +1,226 @@
+import fs from "node:fs";
+import path from "node:path";
+import type { Page } from "@playwright/test";
+import { expect, test } from "./helpers/live-test";
+import { OWNER } from "./helpers/live-matrix";
+import {
+  clickCallButton,
+  hintUsers,
+  openCallTab,
+  startCall,
+  teamChannel,
+  type CallTab,
+} from "./helpers/meet-video-stats";
+import {
+  cameraOff,
+  closeCallChat,
+  deleteTeam,
+  pinTile,
+  relayTreeInit,
+  setRelaySwitch,
+  treeState,
+} from "./helpers/meet-relay-tree";
+import { framesState, freezeReport, pageNow, startFreezeWatch } from "./helpers/meet-video-frames";
+
+/**
+ * A phone speaker on a weak uplink (#2839, #2936), on one Mac: 10 people, the
+ * phone (mobile user agent, coarse pointer: a weak device that never relays)
+ * is the only camera, speaks, and the other nine pin it. The phone's uplink
+ * budget is fixed at a phone's measured value (`wgw.dev.meetRelayBudgetBps`,
+ * default 1.7 Mbps, the Galaxy A23 on home Wi-Fi).
+ *
+ * Before: no relay fits that budget, so the phone sends its high rung directly
+ * to all nine (the iPhone 13 sent 2.6 times its budget). Now: it gets at least
+ * one relay, its plan stays within the budget, and what the phone's tab
+ * really sends (all its peer connections' transport bytes, audio and data
+ * channels included) stays within it too.
+ *
+ *   WGW_MEET_SEND_BUDGET=1 WGW_APPS_E2E_BASE_URL=http://127.0.0.1:<app port> \
+ *   pnpm --filter @wgw/apps exec playwright test --config playwright.live.config.mjs \
+ *     e2e/meet-speaker-send-budget.spec.ts
+ *
+ * Serve a production build that keeps the dev hooks (`define:
+ * { "import.meta.env.DEV": "true" }`): ten tabs on the dev server are too slow.
+ * `WGW_MEET_SEND_BUDGET_BPS` sets the budget, `WGW_MEET_SEND_BUDGET_SETTLE_S`
+ * (default 25) and `WGW_MEET_SEND_BUDGET_WINDOW_S` (default 30) the wait after
+ * the pins and the measured window, `WGW_MEET_SEND_BUDGET_OUT` the JSON result.
+ */
+
+const RUN = process.env.WGW_MEET_SEND_BUDGET === "1";
+const BUDGET_BPS = Number(process.env.WGW_MEET_SEND_BUDGET_BPS ?? 1_700_000);
+const SETTLE_MS = Number(process.env.WGW_MEET_SEND_BUDGET_SETTLE_S ?? 25) * 1000;
+const WINDOW_MS = Number(process.env.WGW_MEET_SEND_BUDGET_WINDOW_S ?? 30) * 1000;
+const OUT =
+  process.env.WGW_MEET_SEND_BUDGET_OUT ??
+  path.join("test-results", "meet-speaker-send-budget.json");
+const PHONE = "Hint 1";
+const VIEWPORT = { width: 1280, height: 800 };
+const SAMPLE_MS = 5000;
+
+test.skip(!RUN, "manual e2e: set WGW_MEET_SEND_BUDGET=1");
+test.describe.configure({ mode: "serial" });
+test.use({
+  storageState: { cookies: [], origins: [] },
+  actionTimeout: 15_000,
+  launchOptions: {
+    args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream=fps=30"],
+  },
+});
+
+const groups: string[] = [];
+test.afterEach(async () => {
+  for (const group of groups.splice(0)) await deleteTeam(group);
+});
+
+function note(type: string, value: unknown): void {
+  test.info().annotations.push({ type, description: JSON.stringify(value) });
+}
+
+/** Before the page opens: every remote tile on one page. */
+async function allTilesInit(context: CallTab["context"]): Promise<void> {
+  await context.addInitScript(() => localStorage.setItem("wgw.dev.meetVisibleTiles", "9"));
+}
+
+/** Before the page opens: a phone (user agent, coarse pointer) with a fixed uplink budget. */
+async function phoneInit(context: CallTab["context"], budgetBps: number): Promise<void> {
+  await context.addInitScript((budget) => {
+    localStorage.setItem("wgw.dev.meetRelayBudgetBps", String(budget));
+    const agent =
+      "Mozilla/5.0 (Linux; Android 14; SM-A236B) AppleWebKit/537.36 (KHTML, like Gecko) " +
+      "Chrome/131.0.0.0 Mobile Safari/537.36";
+    Object.defineProperty(Navigator.prototype, "userAgent", { get: () => agent });
+    const original = window.matchMedia.bind(window);
+    window.matchMedia = (query: string) => {
+      const list = original(query);
+      const fine = /\(\s*pointer\s*:\s*fine\s*\)/.test(query);
+      const coarse = /\(\s*pointer\s*:\s*coarse\s*\)/.test(query);
+      if (!fine && !coarse) return list;
+      return new Proxy(list, {
+        get: (target, key) => (key === "matches" ? coarse : Reflect.get(target, key, target)),
+      });
+    };
+  }, budgetBps);
+}
+
+async function micOff(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "Disable audio" }).click();
+  await page.getByRole("button", { name: "Enable audio" }).waitFor({ timeout: 15_000 });
+}
+
+/** Bytes this tab sent over every open peer connection (transport level), and when. */
+async function bytesSent(page: Page): Promise<{ at: number; bytes: number; video: number }> {
+  return page.evaluate(async () => {
+    const all = (window as unknown as { __pcs?: RTCPeerConnection[] }).__pcs ?? [];
+    let bytes = 0;
+    let video = 0;
+    for (const pc of all) {
+      if (pc.connectionState === "closed") continue;
+      (await pc.getStats()).forEach((r: Record<string, unknown>) => {
+        if (r.type === "transport") bytes += Number(r.bytesSent ?? 0);
+        if (r.type === "outbound-rtp" && r.kind === "video") video += Number(r.bytesSent ?? 0);
+      });
+    }
+    return { at: performance.now(), bytes, video };
+  });
+}
+
+type PlanSummary = {
+  budgetBps: number | null;
+  relays: number;
+  relayRungBps: number | null;
+  capped: Record<string, string>;
+  plannedSendBps: number;
+};
+
+test("a pinned phone on a weak uplink gets a relay and stays within its budget (#2936)", async ({
+  browser,
+}) => {
+  test.setTimeout(600_000);
+  await setRelaySwitch(true);
+  const users = [OWNER, ...(await hintUsers(9))];
+  const group = `e2e-send-budget-${Date.now().toString(36)}`;
+  groups.push(group);
+  const channelId = await teamChannel(group, users);
+  const tabs: CallTab[] = [];
+  try {
+    for (const [index, user] of users.entries()) {
+      tabs.push(
+        await openCallTab(browser, user, channelId, {
+          viewport: VIEWPORT,
+          beforeOpen: async (context) => {
+            await relayTreeInit(true)(context);
+            await allTilesInit(context);
+            if (index === 1) await phoneInit(context, BUDGET_BPS);
+          },
+        }),
+      );
+    }
+    const phone = tabs[1] as CallTab;
+    const viewers = tabs.filter((tab) => tab !== phone);
+    await startCall(tabs);
+    for (const viewer of viewers) {
+      await micOff(viewer.page);
+      await cameraOff(viewer.page);
+    }
+    for (const viewer of viewers) {
+      await closeCallChat(viewer.page);
+      await pinTile(viewer.page, PHONE);
+    }
+    await phone.page.waitForTimeout(SETTLE_MS);
+    for (const viewer of viewers) await startFreezeWatch(viewer.page, PHONE);
+    const from = await Promise.all(viewers.map((viewer) => pageNow(viewer.page)));
+    const plans: PlanSummary[] = [];
+    const sendBps: number[] = [];
+    const videoBps: number[] = [];
+    let last = await bytesSent(phone.page);
+    const first = last;
+    for (let at = 0; at < WINDOW_MS; at += SAMPLE_MS) {
+      await phone.page.waitForTimeout(SAMPLE_MS);
+      const now = await bytesSent(phone.page);
+      const seconds = (now.at - last.at) / 1000;
+      sendBps.push(Math.round(((now.bytes - last.bytes) * 8) / seconds));
+      videoBps.push(Math.round(((now.video - last.video) * 8) / seconds));
+      last = now;
+      const state = await treeState(phone.page);
+      plans.push((state as { planInput?: PlanSummary } | null)?.planInput as PlanSummary);
+    }
+    const windowS = (last.at - first.at) / 1000;
+    const meanSendBps = Math.round(((last.bytes - first.bytes) * 8) / windowS);
+    const reports = await Promise.all(
+      viewers.map((viewer, index) => freezeReport(viewer.page, from[index])),
+    );
+    const phoneState = await treeState(phone.page);
+    const result = {
+      budgetBps: BUDGET_BPS,
+      settleS: SETTLE_MS / 1000,
+      windowS: Math.round(windowS),
+      relays: plans.map((plan) => plan?.relays ?? 0),
+      relayRungBps: plans.map((plan) => plan?.relayRungBps ?? null),
+      plannedSendBps: plans.map((plan) => plan?.plannedSendBps ?? null),
+      capped: plans.at(-1)?.capped ?? {},
+      sendBps,
+      videoRtpBps: videoBps,
+      meanSendBps,
+      phonePlan: phoneState?.relays ?? {},
+      phoneFrames: (await framesState(phone.page))?.sending ?? null,
+      viewerFps: reports.map((report) => Math.round(report.fps * 10) / 10),
+      viewerFreezes: reports.map((report) => report.freezes),
+    };
+    note("result", result);
+    fs.mkdirSync(path.dirname(OUT), { recursive: true });
+    fs.writeFileSync(OUT, `${JSON.stringify(result, null, 2)}\n`);
+
+    expect(Math.min(...result.relays), "the phone keeps at least one relay").toBeGreaterThanOrEqual(
+      1,
+    );
+    for (const planned of result.plannedSendBps) {
+      expect(planned ?? Infinity, "the plan fits the budget").toBeLessThanOrEqual(BUDGET_BPS);
+    }
+    expect(meanSendBps, "what the phone's tab sent fits the budget").toBeLessThanOrEqual(
+      BUDGET_BPS,
+    );
+  } finally {
+    for (const tab of tabs) await clickCallButton(tab, "Leave").catch(() => {});
+    for (const tab of tabs) await tab.context.close().catch(() => {});
+  }
+});

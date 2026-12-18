@@ -110,6 +110,27 @@ export const MEET_RELAY_DEV_BUDGET_BPS = 10_000_000;
  */
 export const MEET_RELAY_DEV_KICK_IN_KEY = "wgw.dev.meetRelayKickIn";
 
+/**
+ * Development builds only, for the weak-uplink e2e (#2936): this tab's
+ * outgoing budget in bps, as if its uplink measured that, whatever the
+ * browser estimates. Unset in every other build.
+ */
+export const MEET_RELAY_DEV_BUDGET_KEY = "wgw.dev.meetRelayBudgetBps";
+
+export function meetRelayDevBudgetBps(): number | null {
+  if (!import.meta.env.DEV) return null;
+  try {
+    const raw = globalThis.localStorage?.getItem(MEET_RELAY_DEV_BUDGET_KEY)?.trim();
+    if (!raw) return null;
+    const value = Number(raw);
+    return Number.isInteger(value) && value > 0 && value <= MEET_RELAY_DEV_BUDGET_BPS
+      ? value
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 export function meetRelayDevKickIn(): number | null {
   if (!import.meta.env.DEV) return null;
   try {
