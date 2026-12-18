@@ -62,8 +62,7 @@ async function setBirthday(cardId: string, date: Date | null): Promise<void> {
   ]);
   const current = (got.list as Array<{ anniversaries?: Record<string, unknown> }>)[0];
   const [key] = Object.keys(current?.anniversaries ?? {});
-  expect(key, "the card has a birthday to change").toBeTruthy();
-  const anniversaries = date ? { [key!]: birthday(date).b1 } : null;
+  const anniversaries = date ? { [key ?? "b1"]: birthday(date).b1 } : null;
   const [[, result]] = await contactsJmap([
     [
       "ContactCard/set",
@@ -150,6 +149,19 @@ test("Calendar downloads contacts itself and keeps birthdays live; Home lists to
     // And clears it: the card goes.
     await setBirthday(cardId!, null);
     await expect(anyBirthdayCard(calendar, cardId!)).toHaveCount(0, { timeout: 20_000 });
+
+    // Home by itself, with no Calendar tab: its own (lazily loaded) sync brings a birthday set
+    // today by another client, without a reload.
+    await calendar.close();
+    const homeAlone = await context.newPage();
+    const homeConnected = pushConnected(context);
+    await homeAlone.goto("/today");
+    await expect(homeAlone.getByRole("heading", { level: 1 })).toBeVisible({ timeout: 30_000 });
+    await homeConnected;
+    await setBirthday(cardId!, now);
+    await expect(homeAlone.getByRole("region", { name: "Birthdays" })).toContainText(name, {
+      timeout: 20_000,
+    });
   } finally {
     await context.close();
     await destroyContactCards(cardId ? [cardId] : []);

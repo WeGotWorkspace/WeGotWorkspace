@@ -29,6 +29,7 @@ import {
 } from "@/wegotworkspace/src/dashboard/dashboard-route";
 import type { DashboardRow } from "@/wegotworkspace/src/dashboard/dashboard-model";
 import { useDashboardData } from "@/wegotworkspace/src/dashboard/use-dashboard-data";
+import { ContactsCacheLiveSync } from "@/lib/contacts-birthdays/contacts-cache-live-sync";
 import { useDashboardBirthdayRows } from "@/wegotworkspace/src/dashboard/dashboard-birthdays";
 import "@/wegotworkspace/src/dashboard/dashboard.css";
 
@@ -153,7 +154,7 @@ export type DashboardProps = {
 export function Dashboard({ userDisplayName, userEmail, onLogout }: DashboardProps): ReactElement {
   const now = useMinuteClock();
   const data = useDashboardData(now, userEmail);
-  const birthdays = useDashboardBirthdayRows(now);
+  const { rows: birthdays, liveSync: birthdaysSync } = useDashboardBirthdayRows(now);
   // The view and the activity filter live in the URL, like the other apps' views and filters.
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (r) => r.location.pathname });
@@ -253,6 +254,7 @@ export function Dashboard({ userDisplayName, userEmail, onLogout }: DashboardPro
       }
       main={
         <div className="dashboard__column">
+          <ContactsCacheLiveSync {...birthdaysSync} />
           {view === "overview" ? (
             <>
               <header className="dashboard__header">

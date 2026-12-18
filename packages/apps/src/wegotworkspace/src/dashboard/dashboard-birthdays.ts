@@ -11,9 +11,8 @@ import {
   useScopedContactBirthdays,
 } from "@/lib/contacts-birthdays/use-contact-birthdays";
 import { readOfflineContactsUsername } from "@/lib/offline/core/offline-session";
+import type { UseContactsLiveInboundArgs } from "@/lib/offline/contacts/use-contacts-live-inbound";
 import type { DashboardRow } from "@/wegotworkspace/src/dashboard/dashboard-model";
-
-/** The Birthdays calendar's color, so a row reads as the same calendar as in Calendar. */
 
 export function localDate(now: Date): Temporal.PlainDate {
   return Temporal.PlainDate.from({
@@ -40,12 +39,22 @@ export function birthdayRows(
 
 /**
  * Today's birthdays from the Contacts offline cache, narrowed by the suite Project filter.
- * Home never downloads contacts: without a cache the list is empty.
+ * Home never downloads contacts: without a cache the list is empty. Render
+ * `ContactsCacheLiveSync` with `liveSync` to keep it current.
  */
-export function useDashboardBirthdayRows(now: Date): DashboardRow[] {
-  const { cards, addressBooks } = useContactsCacheSnapshot(readOfflineContactsUsername() ?? "");
+export function useDashboardBirthdayRows(now: Date): {
+  rows: DashboardRow[];
+  liveSync: UseContactsLiveInboundArgs;
+} {
+  const { cards, addressBooks, liveSync } = useContactsCacheSnapshot(
+    readOfflineContactsUsername() ?? "",
+  );
   const birthdays = useScopedContactBirthdays(cards, addressBooks);
   // The minute clock ticks every minute; the rows only change with the day.
   const day = localDate(now).toString();
-  return useMemo(() => birthdayRows(birthdays, Temporal.PlainDate.from(day)), [birthdays, day]);
+  const rows = useMemo(
+    () => birthdayRows(birthdays, Temporal.PlainDate.from(day)),
+    [birthdays, day],
+  );
+  return { rows, liveSync };
 }
