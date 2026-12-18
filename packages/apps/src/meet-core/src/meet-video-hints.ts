@@ -57,6 +57,9 @@ export const HINT_RUNGS: readonly HintRung[] = [
 ];
 
 const BOTTOM_RUNG = HINT_RUNGS[0] as HintRung;
+
+/** What a link on the send budget's small rung costs, a share included: the bottom hint rung. */
+export const SMALL_LINK_BPS = BOTTOM_RUNG.maxBitrate;
 const TOP_RUNG = HINT_RUNGS[HINT_RUNGS.length - 1] as HintRung;
 
 export type ShownView = Extract<MeetDcView, { on: true }>;

@@ -33,6 +33,7 @@ import {
 import { MeetRelaySlots } from "@/meet-core/src/meet-relay-slots";
 import type { MeetSendTree } from "@/meet-core/src/meet-send-encoding";
 import { hintEncodingForView, hintPeerCount } from "@/meet-core/src/meet-video-hints";
+import { VIDEO_PROFILE_SPECS } from "@/lib/rtc/video-profile";
 import { effectiveSendProfile } from "@/meet-core/src/meet-video-sender";
 
 export type { MeetRelayTreeHost } from "@/meet-core/src/meet-relay-host";
@@ -602,7 +603,13 @@ export class MeetRelayTree {
         view: stored.view,
         cap: cap && cap.pc === pc && framesReady ? cap.ok : null,
         link: { connected: linkConnected(pc), relayed },
-        directBps: directBps(stored.view, { remotePeers, limits, relayed, lowData }),
+        directBps: directBps(stored.view, {
+          remotePeers,
+          limits,
+          relayed,
+          lowData,
+          sharing: this.host.sharing(),
+        }),
       });
     }
     return viewers;
@@ -789,7 +796,10 @@ export class MeetRelayTree {
   }
 }
 
-/** What a viewer's direct link sends today: its hint within today's ceiling. */
+/**
+ * What a viewer's direct link sends today: its hint within today's ceiling. A
+ * live share ignores the hint's size and sends the profile's bitrate.
+ */
 function directBps(
   view: MeetDcView,
   call: {
@@ -797,6 +807,7 @@ function directBps(
     limits: ReturnType<MeetRelayTreeHost["limits"]>;
     relayed: boolean;
     lowData: boolean;
+    sharing: boolean;
   },
 ): number {
   const profile = effectiveSendProfile({
@@ -805,6 +816,7 @@ function directBps(
     relayed: call.relayed,
     lowData: call.lowData,
   });
+  if (call.sharing && view.on) return VIDEO_PROFILE_SPECS[profile].maxBitrate ?? 0;
   const encoding = hintEncodingForView(view, profile);
   return encoding === "paused" ? 0 : encoding.maxBitrate;
 }

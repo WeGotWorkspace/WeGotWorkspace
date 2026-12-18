@@ -1182,6 +1182,24 @@ describe("MeetRelayTree frames carrier (#2634)", () => {
     expect(fake.refreshEncodings).toHaveBeenCalled();
   });
 
+  it("prices a live share at its profile bitrate, not the small tile's camera rung", async () => {
+    const ids = Array.from({ length: 9 }, (_, i) => `v${i + 1}`);
+    const fake = setup(ids, { fixedBudgetBps: () => 1_700_000, weakDevice: () => true });
+    fake.state.sharing = true;
+    for (const id of ids) {
+      fake.hints.set(id, { pc: fake.links.get(id)?.pc as RTCPeerConnection, view: SHOWN });
+    }
+    await fake.tick();
+    const capped = fake.tree.sendTree().capped;
+    // A non-featured share with several remotes sends 500 kbps; the small rung sends 120 kbps.
+    const sent = ids.reduce((sum, id) => {
+      const tier = capped?.get(id);
+      return sum + (tier === "off" ? 0 : tier === "small" ? 120_000 : 500_000);
+    }, 0);
+    expect(sent).toBeLessThanOrEqual(1_700_000);
+    expect(ids.some((id) => capped?.has(id))).toBe(true);
+  });
+
   it("holds only a weak device to the budget: a desktop keeps today's plan, uncapped", async () => {
     const fake = await pinnedPhone(1_700_000, false);
     expect(fake.tree.state().relays).toEqual({});

@@ -1,7 +1,7 @@
 import type { MeetDcView } from "@/lib/rtc/session/meet-data-channel";
 import { MEET_RELAY_MAX_KIDS, type MeetRelayLimitation } from "@/lib/rtc/session/meet-relay-frames";
 import { fitSendBudget, sendBudgetCost, type SendBudgetTier } from "@/lib/rtc/session/send-budget";
-import { HINT_RUNGS } from "@/meet-core/src/meet-video-hints";
+import { SMALL_LINK_BPS } from "@/meet-core/src/meet-video-hints";
 
 /**
  * Relay tree planner (#2562, spec `.agents/specs/2561-meet-relay-tree/`). Pure:
@@ -304,7 +304,7 @@ export function planRelayTree(input: RelayPlanInput): RelayPlan {
 }
 
 /** The direct send budget's floor (#2839): the bottom hint rung. */
-export const DIRECT_FLOOR_BPS = (HINT_RUNGS[0] as { maxBitrate: number }).maxBitrate;
+export const DIRECT_FLOOR_BPS = SMALL_LINK_BPS;
 
 /**
  * The direct send budget for a plan (#2839): what is left of the budget after

@@ -9,7 +9,7 @@ import {
   type ScreenOptimize,
   type VideoLimits,
 } from "@/meet-core/src/meet-video-sender";
-import { HINT_RUNGS, hintPeerCount } from "@/meet-core/src/meet-video-hints";
+import { SMALL_LINK_BPS, hintPeerCount } from "@/meet-core/src/meet-video-hints";
 
 export type MeetEncodingPrefs = {
   lowData: boolean;
@@ -51,9 +51,6 @@ export type MeetSendTree = {
  * tile, so the hint ladder picks its bottom rung at the small frame rate.
  */
 export const BUDGET_SMALL_VIEW: MeetDcView = { on: true, w: 192, h: 108, dpr: 1, feat: false };
-
-/** What a link on the small rung costs, a share included: the bottom hint rung. */
-const SMALL_SHARE_BPS = (HINT_RUNGS[0] as { maxBitrate: number }).maxBitrate;
 
 /** The view a relay link is sized for: a featured 720p tile, so the admin cap alone clamps it. */
 const UPLIFT_VIEW: MeetDcView = { on: true, w: 1280, h: 720, dpr: 1, feat: true };
@@ -120,7 +117,7 @@ export async function applyMeetSendEncodings(
         view,
         upliftBps,
         shareCapBps:
-          capped === "small" && view?.on && upliftBps === undefined ? SMALL_SHARE_BPS : undefined,
+          capped === "small" && view?.on && upliftBps === undefined ? SMALL_LINK_BPS : undefined,
       });
     }),
   );
