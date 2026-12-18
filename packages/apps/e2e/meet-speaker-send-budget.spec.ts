@@ -215,14 +215,28 @@ test("a pinned phone on a weak uplink gets a relay and stays within its budget (
       }
     }
     note("rejoined before the pins", rejoined);
+    // A viewer the budget has no room for is capped "off" by the phone's plan
+    // (#2839): it shows no video to pin. Every other viewer plays and pins the phone.
+    const offViewers: string[] = [];
+    const pinned: CallTab[] = [];
+    const cappedOff = async (viewer: CallTab): Promise<boolean> => {
+      const me = (await treeState(viewer.page))?.me;
+      const plan = (await treeState(phone.page))?.planInput as PlanSummary | undefined;
+      return !!me && plan?.capped?.[me] === "off";
+    };
     for (const viewer of viewers) {
       try {
         await expect
-          .poll(() => tilePlays(viewer.page, PHONE, "any"), {
-            timeout: 90_000,
-            message: `${viewer.user} plays the phone`,
-          })
-          .toBe(true);
+          .poll(
+            async () =>
+              (await tilePlays(viewer.page, PHONE, "any"))
+                ? "plays"
+                : (await cappedOff(viewer))
+                  ? "off"
+                  : null,
+            { timeout: 90_000, message: `${viewer.user} plays the phone or is capped off` },
+          )
+          .not.toBeNull();
       } catch (error) {
         const dump = {
           viewer: viewer.user,
@@ -243,6 +257,11 @@ test("a pinned phone on a weak uplink gets a relay and stays within its budget (
         await viewer.page.screenshot({ path: test.info().outputPath(`play-${viewer.user}.png`) });
         throw error;
       }
+      if (!(await tilePlays(viewer.page, PHONE, "any"))) {
+        offViewers.push(viewer.user);
+        continue;
+      }
+      pinned.push(viewer);
       try {
         await pinTile(viewer.page, PHONE);
       } catch (error) {
@@ -251,8 +270,8 @@ test("a pinned phone on a weak uplink gets a relay and stays within its budget (
       }
     }
     await phone.page.waitForTimeout(SETTLE_MS);
-    for (const viewer of viewers) await startFreezeWatch(viewer.page, PHONE);
-    const from = await Promise.all(viewers.map((viewer) => pageNow(viewer.page)));
+    for (const viewer of pinned) await startFreezeWatch(viewer.page, PHONE);
+    const from = await Promise.all(pinned.map((viewer) => pageNow(viewer.page)));
     const plans: PlanSummary[] = [];
     const sendBps: number[] = [];
     const videoBps: number[] = [];
@@ -277,12 +296,13 @@ test("a pinned phone on a weak uplink gets a relay and stays within its budget (
     };
     const meanVideoBps = mean.videoRtpBps + mean.dataChannelBps;
     const reports = await Promise.all(
-      viewers.map((viewer, index) => freezeReport(viewer.page, from[index])),
+      pinned.map((viewer, index) => freezeReport(viewer.page, from[index])),
     );
     const phoneState = await treeState(phone.page);
     const result = {
       budgetBps: BUDGET_BPS,
       rejoined,
+      offViewers,
       consoleLeaves: leaves,
       settleS: SETTLE_MS / 1000,
       windowS: Math.round(windowS),
@@ -307,6 +327,10 @@ test("a pinned phone on a weak uplink gets a relay and stays within its budget (
     expect(Math.min(...result.relays), "the phone keeps at least one relay").toBeGreaterThanOrEqual(
       1,
     );
+    // Off is the budget's last resort: most viewers still see the phone, and on
+    // A23's 1.7 Mbps everyone does.
+    expect(pinned.length, "most viewers see the phone").toBeGreaterThan(viewers.length / 2);
+    if (BUDGET_BPS >= 1_500_000) expect(offViewers, "no viewer off at 1.7 Mbps").toEqual([]);
     for (const [index, planned] of result.plannedSendBps.entries()) {
       const audio = result.audioReserveBps[index] ?? 0;
       expect(audio, "the phone reserves its audio").toBeGreaterThan(0);
