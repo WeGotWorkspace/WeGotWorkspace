@@ -594,6 +594,9 @@ export class MeetRtcSession {
         replaceVideoTrack: (track) => this.replaceVideoTrack(track),
       });
       console.warn(`[meet] camera reopen after a stall: ${result}`);
+      // The self-view shows the same stream; Safari does not follow a script track swap.
+      const stream = this.options.getLocalStream();
+      if (result === "reopened" && stream) rebindVideoElements(stream);
     } finally {
       this.reopeningCamera = false;
     }

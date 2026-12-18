@@ -293,8 +293,12 @@ test("a camera that stops while it sends frames is opened again and video comes 
       expect(report.fps, `${viewers[index]?.user} sees moving video`).toBeGreaterThan(10);
     }
     // The beacon tells the camera track's state: live, not muted, enabled.
-    const last = beacon.at(-1) as { camera?: unknown } | undefined;
+    const last = beacon.at(-1) as
+      { camera?: unknown; tiles?: Array<{ n: string; fps: number }> } | undefined;
     expect(last?.camera).toEqual(["live", false, true]);
+    // The speaker's own self-view plays the new camera.
+    const self = last?.tiles?.find((tile) => tile.n === SPEAKER);
+    expect(self?.fps ?? 0, "the self-view moves again").toBeGreaterThan(10);
   } catch (error) {
     // What the speaker's frames sender and beacon saw, to tell why it failed.
     const speaker = tabs[1];
