@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import {
   Bot,
   Bug,
@@ -21,7 +22,6 @@ import { SettingsAssistantsPane } from "@/settings-core/src/settings-assistants-
 import { SettingsCalendarAvailabilitySection } from "@/settings-core/src/settings-calendar-availability-section";
 import { SettingsCalendarReplyFolderSection } from "@/settings-core/src/settings-calendar-reply-folder-section";
 import { SettingsCalendarPane } from "@/settings-core/src/settings-calendar-pane";
-import { SettingsCalendarWorkingHoursSection } from "@/settings-core/src/settings-calendar-working-hours-section";
 import {
   SettingsDiagnosticsPane,
   settingsDiagnosticsLabels,
@@ -52,6 +52,13 @@ import {
 } from "@/settings-core/src/settings-registry";
 
 /** Idempotent. Call from the SPA shell and from story-scope — not a side-effect import. */
+// The form, its API client and the mock source stay out of the entry chunk until the panel opens.
+const SettingsCalendarWorkingHoursSection = lazy(() =>
+  import("@/settings-core/src/settings-calendar-working-hours-section").then((module) => ({
+    default: module.SettingsCalendarWorkingHoursSection,
+  })),
+);
+
 export function registerBuiltinSettings(): void {
   if (!markBuiltinSettingsRegistered()) return;
 
@@ -224,7 +231,11 @@ export function registerBuiltinSettings(): void {
   registerSlice({
     id: "calendar-working-hours",
     panelIds: ["calendar"],
-    render: () => <SettingsCalendarWorkingHoursSection />,
+    render: () => (
+      <Suspense fallback={null}>
+        <SettingsCalendarWorkingHoursSection />
+      </Suspense>
+    ),
   });
   registerSlice({
     id: "calendar-reply-folder",
