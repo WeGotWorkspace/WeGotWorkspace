@@ -104,6 +104,7 @@ function row(window: WindowCost): Record<string, unknown> {
 
 test("a 10-person call: what it costs the subject's page", async ({ browser, browserName }) => {
   test.skip(browserName !== "chromium", "CDP counters");
+  test.skip(!!process.env.WGW_MEET_CALL_COST_BARE_URL, "the bare page run only");
   test.setTimeout(30 * 60_000 + HEAP_MS);
   await setRelaySwitch(true);
   const users = [OWNER, ...(await hintUsers(OTHERS))];
@@ -224,5 +225,52 @@ test("a 10-person call: what it costs the subject's page", async ({ browser, bro
         .catch(() => {});
     }
     for (const tab of tabs) await tab.context.close().catch(() => {});
+  }
+});
+
+/**
+ * The same counters on the bare lab's sender page (`tools/meet-bare`, #2965),
+ * for comparison. Start its server and bots first, then point
+ * WGW_MEET_CALL_COST_BARE_URL at the sender, for example
+ * `http://127.0.0.1:5288/?role=sender&room=lab&n=9&variants=2&secs=600&auto=1`.
+ */
+test("the bare lab sender page under the same counters", async ({ browser, browserName }) => {
+  const url = process.env.WGW_MEET_CALL_COST_BARE_URL;
+  test.skip(!url || browserName !== "chromium", "set WGW_MEET_CALL_COST_BARE_URL");
+  test.setTimeout(20 * 60_000);
+  const context = await browser.newContext({ viewport: VIEWPORT });
+  await context.grantPermissions(["camera", "microphone"]);
+  await costInit(context);
+  try {
+    const page = await context.newPage();
+    await page.goto(url as string);
+    // Peers connect and the frames encoder starts.
+    await page.waitForTimeout(Number(env("BARE_WARMUP_MS", "40000")));
+    const cost = await PageCost.attach(page);
+    const windows: WindowCost[] = [];
+    for (const rate of RATES) {
+      await cost.throttle(rate);
+      await page.waitForTimeout(SETTLE_MS);
+      windows.push(await cost.window(rate, WINDOW_MS));
+    }
+    await cost.throttle(PROFILE_RATE);
+    await page.waitForTimeout(SETTLE_MS);
+    const profile = await cost.profile(15_000);
+    await browser.startTracing(page, {
+      categories: ["devtools.timeline", "toplevel", "blink.user_timing"],
+    });
+    await page.evaluate(() => performance.mark("call-cost-subject"));
+    await page.waitForTimeout(8000);
+    const traceJson = (await browser.stopTracing()).toString("utf8");
+    const markPid =
+      (JSON.parse(traceJson).traceEvents as Array<{ name?: string; pid?: number }>).find(
+        (event) => event.name === "call-cost-subject",
+      )?.pid ?? null;
+    await cost.throttle(1);
+    const result = { bare: url, windows, profile, trace: traceSummary(traceJson, markPid, 8) };
+    fs.mkdirSync(path.dirname(OUT), { recursive: true });
+    fs.writeFileSync(OUT, `${JSON.stringify(result, null, 2)}\n`);
+  } finally {
+    await context.close();
   }
 });
