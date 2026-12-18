@@ -69,9 +69,13 @@ function isLocal(req) {
 
 const server = createServer(async (req, res) => {
   const url = new URL(req.url ?? "/", "http://lab");
+  // The page also lives under /bare-lab/, a path no app run ever had.
+  if (url.pathname === "/bare-lab") url.pathname = "/";
+  else if (url.pathname.startsWith("/bare-lab/")) url.pathname = url.pathname.slice("/bare-lab".length);
+  const method = req.method === "HEAD" ? "GET" : req.method;
   res.setHeader("cache-control", "no-store");
   try {
-    if (req.method === "GET" && url.pathname === "/sw.js") {
+    if (method === "GET" && url.pathname === "/sw.js") {
       // A tunnel host may carry the app's service worker from an earlier run.
       // Its update check fetches this script: the new worker removes itself
       // and reloads open pages, so the bare page is served from the network.
@@ -86,14 +90,14 @@ const server = createServer(async (req, res) => {
       );
       return;
     }
-    if (req.method === "GET" && FILES[url.pathname]) {
+    if (method === "GET" && FILES[url.pathname]) {
       const [file, type] = FILES[url.pathname];
       // Drop what an earlier app run left on this origin (service worker, caches).
       res.writeHead(200, type.startsWith("text/html") ? { "content-type": type, "clear-site-data": '"cache", "storage"' } : { "content-type": type });
       res.end(readFileSync(join(here, file)));
       return;
     }
-    if (req.method === "GET" && url.pathname === "/sig") {
+    if (method === "GET" && url.pathname === "/sig") {
       const name = safeName(url.searchParams.get("room"));
       const ids = (url.searchParams.get("id") ?? "").split(",").map(safeName).filter(Boolean);
       const peers = room(name);
@@ -120,7 +124,7 @@ const server = createServer(async (req, res) => {
       });
       return;
     }
-    if (req.method === "POST" && url.pathname === "/sig") {
+    if (method === "POST" && url.pathname === "/sig") {
       const body = JSON.parse(await readBody(req, 256 * 1024));
       const target = room(safeName(body.room)).get(safeName(body.to));
       if (target) push(target, { type: "msg", from: body.from, to: body.to, data: body.data });
@@ -128,7 +132,7 @@ const server = createServer(async (req, res) => {
       res.end();
       return;
     }
-    if (req.method === "POST" && url.pathname === "/log") {
+    if (method === "POST" && url.pathname === "/log") {
       const body = JSON.parse(await readBody(req));
       const file = join(outDir, `${safeName(body.run)}.jsonl`);
       const head = { run: body.run, role: body.role, ua: body.ua, final: body.final === true };
@@ -138,12 +142,14 @@ const server = createServer(async (req, res) => {
       res.end();
       return;
     }
-    if (req.method === "GET" && url.pathname === "/runs" && isLocal(req)) {
+    if (method === "GET" && url.pathname === "/runs" && isLocal(req)) {
       res.writeHead(200, { "content-type": "application/json" });
       res.end(JSON.stringify(readdirSync(outDir).filter((name) => name.endsWith(".jsonl"))));
       return;
     }
-    res.writeHead(404);
+    // Anything else (an old app on a reused tunnel host calling its API):
+    // tell the browser to drop that origin's storage, service worker included.
+    res.writeHead(404, { "clear-site-data": '"cache", "storage"' });
     res.end();
   } catch (error) {
     res.writeHead(400);
