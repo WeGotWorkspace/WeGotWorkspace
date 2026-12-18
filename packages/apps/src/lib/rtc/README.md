@@ -85,7 +85,7 @@ clients send no tags and are handled as before.
   the signaling lane or a priority room poll back (`docs/realtime-capacity.md`).
 
 The ladder for one link: ICE restart after 2 s `disconnected`, a relay request (when TURN is
-configured), then a rebuild. Mac e2e: `e2e/meet-reconnect-after-stall.spec.ts` (manual, cuts one
+configured), then a rebuild. e2e: `e2e/meet-reconnect-after-stall.spec.ts` (live tier with 3 people; cuts one
 person's network for about 70 s; modes `network`, `browser`).
 
 ## Meet invariants

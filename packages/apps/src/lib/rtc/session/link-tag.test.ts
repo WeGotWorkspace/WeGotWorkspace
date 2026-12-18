@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
+  linkTagClock,
   candidateMatches,
   isOlderLinkTag,
   linkTagBirth,
@@ -82,5 +83,16 @@ describe("link tags", () => {
     expect(candidateMatches(tagged, newLinkTag(2_000))).toBe(false);
     expect(candidateMatches(tagged, undefined)).toBe(true);
     expect(candidateMatches(candidate, tag)).toBe(true);
+  });
+});
+
+describe("linkTagClock (#2937)", () => {
+  it("counts from the page's start on a clock that never steps back", () => {
+    const now = vi.spyOn(Date, "now").mockReturnValue(0);
+    const first = linkTagClock();
+    const second = linkTagClock();
+    expect(second).toBeGreaterThanOrEqual(first);
+    expect(first).toBeGreaterThan(1_600_000_000_000);
+    now.mockRestore();
   });
 });

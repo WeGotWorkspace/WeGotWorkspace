@@ -1,7 +1,7 @@
 import { toRtcConfig } from "@/lib/rtc/config";
 import { rtcSdpMeta } from "@/lib/rtc/log";
 import type { RtcSessionBinding } from "@/lib/rtc/session/bindings";
-import { localOfferPayload, newLinkTag } from "@/lib/rtc/session/link-tag";
+import { linkTagClock, localOfferPayload, newLinkTag } from "@/lib/rtc/session/link-tag";
 import { openMeetDataChannel } from "@/lib/rtc/session/meet-data-channel";
 import type { MeshPeerEntry, MeshPeerRegistry } from "@/lib/rtc/session/mesh-peer-registry";
 import type { RtcPeerMeshOptions } from "@/lib/rtc/session/peer-mesh-options";
@@ -92,7 +92,7 @@ export class MeshPeerDialer {
       pendingIce: [],
       signalSent: false,
       dataChannel: this.openMeetChannel(pc, remoteId),
-      localTag: newLinkTag(this.now()),
+      localTag: newLinkTag(this.context.now?.() ?? linkTagClock()),
       offerSeq: 0,
     };
     this.context.peers.add(remoteId, entry);

@@ -93,6 +93,8 @@ type Message = { type: "offer" | "answer" | "ice"; payload: unknown };
 let clock = 1_000;
 
 class Side {
+  /** Meet rebuilds a replaced link; collab and presence have no rebuild port. */
+  canRebuild = true;
   readonly entries = new Map<string, MeshPeerEntry>();
   readonly inbox: Message[] = [];
   readonly logs: string[] = [];
@@ -176,7 +178,7 @@ class Side {
       onSignalError: () => undefined,
       onSignaled: () => undefined,
       dropPeer: () => this.drop(),
-      rebuildPeer: () => void this.dial(),
+      ...(this.canRebuild ? { rebuildPeer: () => void this.dial() } : {}),
       log: (event) => this.logs.push(event),
     };
   }
@@ -316,6 +318,22 @@ describe("signals of a replaced connection (#2937)", () => {
     expect(offerer.pc()).not.toBe(restarted);
     await answerer.read();
     await offerer.read();
+    expect(paired(offerer.pc(), answerer.pc())).toBe(true);
+  });
+
+  it("applies that answer as before on a channel without a rebuild (collab, presence)", async () => {
+    const { offerer, answerer } = pair(true);
+    offerer.canRebuild = false;
+    await offerer.dial();
+    await answerer.read();
+    await offerer.read();
+    answerer.create(false);
+    await offerer.restartIce();
+    await answerer.read();
+    const restarted = offerer.pc();
+    await offerer.read();
+    expect(offerer.logs).not.toContain("peer-link-replaced");
+    expect(offerer.pc()).toBe(restarted);
     expect(paired(offerer.pc(), answerer.pc())).toBe(true);
   });
 });

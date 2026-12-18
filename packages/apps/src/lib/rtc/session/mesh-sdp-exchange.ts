@@ -200,11 +200,17 @@ export async function acceptMeshAnswer(
     exchange.log("answer-ignored", { remoteId: from, reason: "other-offer", ...tags });
     return;
   }
-  if (tags.lid !== undefined && entry.remoteTag !== undefined && tags.lid !== entry.remoteTag) {
+  if (
+    exchange.rebuildPeer &&
+    tags.lid !== undefined &&
+    entry.remoteTag !== undefined &&
+    tags.lid !== entry.remoteTag
+  ) {
     // Our offer renegotiates a connection the other side has replaced: its new
-    // one answered. Start over on a fresh connection on both ends.
+    // one answered. Start over on a fresh connection on both ends. Channels
+    // without a rebuild (collab, presence) apply the answer as before.
     exchange.log("peer-link-replaced", { remoteId: from, side: "offerer" });
-    exchange.rebuildPeer?.(from);
+    exchange.rebuildPeer(from);
     return;
   }
   await applyRemoteDescription(exchange, from, entry.pc, sdp);
