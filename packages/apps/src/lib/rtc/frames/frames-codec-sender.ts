@@ -26,7 +26,6 @@ import type { FramesCodecId } from "@/lib/rtc/frames/frames-wire";
  *   `reopen`; so does a switch the encoder could not make.
  * - Encode times feed the gate only once the encoder runs the current step:
  *   frames encoded before a switch still come out after it.
- *
  * - While a lower relay rung runs the encoder below the step's size
  *   (`setScaled`), encode times do not feed the gate (#2959).
  * - The gate counts both rungs (#2638): while the small rung runs, each
