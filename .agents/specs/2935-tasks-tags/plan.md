@@ -84,7 +84,7 @@ None — every choice for this work is made.
 - [ ] Vitest: tag hook (add, remove, undo, drop, rename, read-only skip), route parse/target, sidebar section, quick add with tag, detail editor.
 - [ ] Storybook: the detail story shows tags.
 - [ ] Apps done gate (pre-push).
-- [ ] Own browser e2e on the live stack: tag a task, reload, open the tag from the sidebar, add a task there, drop a task on the chip, rename, undo, and check the VTODO has `CATEGORIES`.
+- [x] Own browser e2e on the live stack: tag a task, reload, open the tag from the sidebar, add a task there, drop a task on the chip, rename, undo, and check the VTODO has `CATEGORIES`.
 
 ## Follow-ups
 

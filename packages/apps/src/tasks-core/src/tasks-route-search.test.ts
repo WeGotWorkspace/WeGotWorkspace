@@ -33,6 +33,8 @@ describe("tasks-route-search", () => {
   it("reads a tag view from a tag path (#2935)", () => {
     expect(tasksViewFromLocation("/tasks/tags/focus", {})).toBe("tag:focus");
     expect(tasksViewFromLocation("/tasks/tags/My%20Tag", {})).toBe("tag:My Tag");
+    // A tag with a bare "%" (another CalDAV app) does not throw on the second decode.
+    expect(tasksViewFromLocation("/tasks/tags/100%25", {})).toBe("tag:100%");
     expect(tasksViewFromLocation("/tasks/tags", { tagSlug: "client-a" })).toBe("tag:client-a");
     expect(tasksViewFromLocation("/tasks/tags", {})).toBe("state:all");
   });

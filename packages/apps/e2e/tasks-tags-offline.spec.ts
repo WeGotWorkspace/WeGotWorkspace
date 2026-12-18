@@ -1,9 +1,10 @@
-// Tag edits on a task made offline and seen from a second tab (#2935).
+// Tags on tasks across a lost connection and two tabs (live app and API, #2935).
 //
-// Tab A adds a tag offline (the chip shows, one `update` is queued), reloads while
-// still offline (the chip stays), reconnects (the server holds the tag). Tab B, which
-// never reloaded, lists the tag in the sidebar and in its tag view. Renaming the tag
-// and pressing Undo puts the old name back on the server and in both tabs.
+// Tab A tags a task while its write cannot reach the server (the request fails at the
+// network, as on a flaky connection), reloads with the write still queued, then gets its
+// connection back. The server ends up with the tag, and tab B (same account, its own
+// browser cache, never reloaded) lists it in its sidebar and finds the task under it.
+// Tab A then renames the tag and presses Undo: the server and both tabs keep the old tag.
 import { expect, test } from "./helpers/live-test";
 import {
   api,
@@ -15,105 +16,127 @@ import {
   OWNER,
   tabCache,
   waitForTasks,
+  type Tab,
 } from "./helpers/tasks-matrix";
 
 test.use({ storageState: { cookies: [], origins: [] }, actionTimeout: 15_000 });
 
-// The dev server has no service worker, so a reload needs the page and the session: only the
-// Tasks writes are cut at the network, as a flaky connection does (the matrix's `holdRequests`).
-const offlineApi = "**/api/v1/tasks/**";
+/** Letters only, so the tag follows the a–z and hyphen rule. */
+function caseId(): string {
+  return Array.from({ length: 6 }, () =>
+    String.fromCharCode(97 + Math.floor(Math.random() * 26)),
+  ).join("");
+}
 
 async function serverCategories(taskId: string): Promise<string[]> {
   const res = await api(OWNER, "GET", `/tasks/items/${encodeURIComponent(taskId)}`);
-  const categories = (res.json as { categories?: string[] | Record<string, boolean> | null })
-    .categories;
-  if (!categories) return [];
-  return (Array.isArray(categories) ? categories : Object.keys(categories)).sort();
+  return [...((res.json as { categories?: string[] }).categories ?? [])].sort();
 }
 
-test("a tag added offline survives a reload, syncs, and a rename can be undone", async ({
+function sidebarTag(tab: Tab, tag: string) {
+  return tab.getByRole("region", { name: "Tags" }).getByRole("button", { name: tag, exact: true });
+}
+
+/** Open the task in the list's view, in the detail pane. */
+async function openTask(tab: Tab, listId: string, title: string) {
+  await tab.goto(`/tasks/lists/${encodeURIComponent(listId)}`);
+  await waitForTasks(tab);
+  await tab
+    .locator(".tasks-list-row")
+    .filter({ has: tab.locator(".list-item__title").getByText(title, { exact: true }) })
+    .locator(".list-item__button")
+    .click();
+  const detail = tab.locator(".tasks-detail-view");
+  await expect(detail.getByRole("textbox", { name: "Task name" })).toHaveValue(title);
+  return detail;
+}
+
+test("a tag added while the write is held survives a reload, lands, and reaches a second tab; rename + undo keeps it", async ({
   browser,
 }) => {
-  test.setTimeout(180_000);
-  const id = `tgo${Date.now().toString(36)}`;
+  test.setTimeout(240_000);
+  const id = caseId();
   const title = `T ${id}`;
+  const tag = `tag-${id}`;
+  const renamed = `renamed-${id}`;
   const events: string[] = [];
-  const context = await openUser(browser, OWNER);
+  const contextA = await openUser(browser, OWNER);
   const contextB = await openUser(browser, OWNER);
   try {
     const listId = await createList(`L ${id}`);
     const task = await createTask(listId, title);
-    const a = await openTasksTab(context, "A", events);
+    const a = await openTasksTab(contextA, "A", events);
     const b = await openTasksTab(contextB, "B", events);
-    const open = async (tab: typeof a) => {
-      await tab.goto(`/tasks/lists/${encodeURIComponent(listId)}`);
-      await waitForTasks(tab);
-      await tab
-        .locator(".tasks-list-row")
-        .filter({ has: tab.locator(".list-item__title").getByText(title, { exact: true }) })
-        .locator(".list-item__button")
-        .click();
-    };
-    await open(a);
-    await b.goto(`/tasks/lists/${encodeURIComponent(listId)}`);
-    await waitForTasks(b);
 
-    await context.route(offlineApi, (route) =>
-      route.request().method() === "GET" ? route.fallback() : route.abort("internetdisconnected"),
-    );
-    const detail = a.locator(".tasks-detail-view");
+    // Tab A: the task's writes fail at the network, so the tag stays queued.
+    const held = /\/api\/v1\/tasks\/items\/[^/?]+$/;
+    // The app tunnels PATCH through POST (`X-HTTP-Method-Override`).
+    await contextA.route(held, async (route) => {
+      const request = route.request();
+      const sent = (await request.headerValue("x-http-method-override")) ?? request.method();
+      if (sent === "PATCH") await route.abort("internetdisconnected");
+      else await route.fallback();
+    });
+    const detail = await openTask(a, listId, title);
     await detail.getByRole("button", { name: "Add tag" }).click();
-    await a.keyboard.type("client-a", { delay: 25 });
+    await a.keyboard.type(tag);
     await a.keyboard.press("Enter");
-    await expect(detail.getByText("client-a", { exact: true })).toBeVisible();
+    await expect(detail.locator(".tag").getByText(tag, { exact: true })).toBeVisible();
     await expect
-      .poll(async () => (await tabCache(a, id)).outbox, { message: "one update is queued" })
-      .toEqual(["update"]);
+      .poll(async () => (await tabCache(a, id)).outbox, { message: "the tag edit is queued" })
+      .toEqual(expect.arrayContaining([expect.stringMatching(/^update/)]));
+    expect(await serverCategories(task.id), "not on the server yet").toEqual([]);
 
+    // A reload with the write still held: the chip comes back from the queue.
     await a.reload();
     await waitForTasks(a);
-    await a
-      .locator(".tasks-list-row")
-      .filter({ has: a.locator(".list-item__title").getByText(title, { exact: true }) })
-      .locator(".list-item__button")
-      .click();
-    await expect(
-      a.locator(".tasks-detail-view").getByText("client-a", { exact: true }),
-    ).toBeVisible();
+    const reopened = await openTask(a, listId, title);
+    await expect(reopened.locator(".tag").getByText(tag, { exact: true })).toBeVisible();
 
-    await context.unroute(offlineApi);
+    // The connection is back: the queued write lands.
+    await contextA.unroute(held);
     await expect
       .poll(() => serverCategories(task.id), { message: "the server has the tag", timeout: 60_000 })
-      .toEqual(["client-a"]);
-
-    // Tab B did not reload: the tag arrives by sync.
-    const sidebarTag = (tab: typeof a, name: string) =>
-      tab.getByRole("button", { name, exact: true });
-    await expect(sidebarTag(b, "client-a").first()).toBeVisible({ timeout: 60_000 });
-    await sidebarTag(b, "client-a").first().click();
-    await expect(b).toHaveURL(/\/tasks\/tags\/client-a/);
-    await expect(b.locator(".list-item__title").getByText(title, { exact: true })).toHaveCount(1);
-
-    // Rename in tab A, then Undo.
-    await a.goto("/tasks/tags/client-a");
-    await waitForTasks(a);
-    await a.getByRole("button", { name: "Edit tag" }).click();
-    const dialog = a.getByRole("dialog");
-    await dialog.locator("input").fill("client-b");
-    await dialog.getByRole("button", { name: "Rename" }).click();
-    await expect
-      .poll(() => serverCategories(task.id), { message: "renamed", timeout: 60_000 })
-      .toEqual(["client-b"]);
-    await a.getByRole("button", { name: "Undo" }).click();
-    await expect
-      .poll(() => serverCategories(task.id), { message: "undone", timeout: 60_000 })
-      .toEqual(["client-a"]);
+      .toEqual([tag]);
     await expect.poll(async () => (await tabCache(a, id)).outbox, { timeout: 30_000 }).toEqual([]);
-    await expect(sidebarTag(a, "client-a").first()).toBeVisible({ timeout: 60_000 });
-    await expect(sidebarTag(b, "client-a").first()).toBeVisible({ timeout: 60_000 });
-    await expect(sidebarTag(b, "client-b")).toHaveCount(0, { timeout: 60_000 });
+
+    // Tab B, never reloaded: the sidebar lists the tag, and its view lists the task.
+    await expect(sidebarTag(b, tag)).toBeVisible({ timeout: 60_000 });
+    await sidebarTag(b, tag).click();
+    await expect(b).toHaveURL(new RegExp(`/tasks/tags/${tag}$`));
+    await expect(b.locator(".list-item__title").getByText(title, { exact: true })).toBeVisible();
+
+    // Tab A: rename the tag from its view, then Undo from the toast.
+    await sidebarTag(a, tag).click();
+    await expect(a).toHaveURL(new RegExp(`/tasks/tags/${tag}$`));
+    await a.getByRole("button", { name: "Edit tag" }).click();
+    const name = a.getByRole("textbox", { name: "Tag name" });
+    await name.fill(renamed);
+    await a.getByRole("button", { name: "Rename", exact: true }).click();
+    await expect(a).toHaveURL(new RegExp(`/tasks/tags/${renamed}$`));
+    await a.getByRole("button", { name: "Undo" }).click();
+    await expect(a).toHaveURL(new RegExp(`/tasks/tags/${tag}$`));
+
+    // Settled: the server and both tabs hold the old tag, not the new one.
+    await expect
+      .poll(() => serverCategories(task.id), {
+        message: "the server is back on the old tag",
+        timeout: 60_000,
+      })
+      .toEqual([tag]);
+    await expect.poll(async () => (await tabCache(a, id)).outbox, { timeout: 30_000 }).toEqual([]);
+    for (const tab of [a, b]) {
+      await expect(sidebarTag(tab, tag), `${tab.tag} lists the old tag`).toBeVisible({
+        timeout: 60_000,
+      });
+      await expect(sidebarTag(tab, renamed), `${tab.tag} has no renamed tag`).toHaveCount(0, {
+        timeout: 60_000,
+      });
+    }
+    await expect(b.locator(".list-item__title").getByText(title, { exact: true })).toBeVisible();
+    expect(events.filter((event) => /page error/.test(event))).toEqual([]);
   } finally {
-    await context.close().catch(() => undefined);
+    await contextA.close().catch(() => undefined);
     await contextB.close().catch(() => undefined);
     await cleanUpCase(id).catch(() => undefined);
   }

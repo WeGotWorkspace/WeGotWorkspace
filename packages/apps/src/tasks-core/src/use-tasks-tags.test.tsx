@@ -32,7 +32,7 @@ const data: TasksUIData = {
       id: "task-read-only",
       uid: "task-read-only",
       taskListId: "shared-inbox",
-      categories: ["work"],
+      categories: ["work", "shared-only"],
     },
   ],
 };
@@ -99,7 +99,7 @@ beforeEach(() => {
 describe("useTasksTags", () => {
   it("lists the tags in use A–Z", () => {
     const { result } = renderTasks(createOperations());
-    expect(result.current.tags.tagsInUse).toEqual(["errands", "review", "work"]);
+    expect(result.current.tags.tagsInUse).toEqual(["errands", "review", "shared-only", "work"]);
   });
 
   it("adds a tag at once, on the task's save chain, and Undo takes only that tag off", async () => {
@@ -202,6 +202,16 @@ describe("useTasksTags", () => {
     const { result } = renderTasks(operations);
     act(() => result.current.tags.renameTag("work", "Client A"));
     expect(toast.showError).toHaveBeenCalledWith("A tag may only use letters a–z and -");
+    expect(operations.patchTask).not.toHaveBeenCalled();
+  });
+
+  it("says so when every task with the tag is read-only", () => {
+    const operations = createOperations();
+    const { result } = renderTasks(operations);
+    act(() => result.current.tags.renameTag("shared-only", "mine"));
+    expect(toast.showError).toHaveBeenCalledWith(
+      "Every task with this tag is read-only, so nothing was renamed.",
+    );
     expect(operations.patchTask).not.toHaveBeenCalled();
   });
 });
