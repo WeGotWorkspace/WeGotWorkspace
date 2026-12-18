@@ -59,11 +59,11 @@ const FRAMES_CFG = { vp8: "vp8-rt", vp9: "ours", h264: "h264-any" };
 // Receive side (the A06's first limit): incoming tile fps and size, how many
 // tiles are drawn (the rest detached, track kept), and <video> vs a worker
 // drawing VideoFrames to canvases. Tiles pass at >= 75% of the fps sent.
-const BASE = { route: "mesh", codec: "vp8", rung: 180, viewers: 9, relays: 0, fanout: 0, tiles: true, leave: false, tileFps: 20, tileSize: 180, visible: null, render: "video" };
+const BASE = { route: "mesh", codec: "vp8", rung: 180, viewers: 9, relays: 0, fanout: 0, tiles: true, leave: false, tileFps: 20, tileSize: 180, visible: null, render: "video", pauseHidden: false };
 const name = (c) =>
   `${c.route}-${c.codec}-${c.rung}p-${c.viewers}v` +
   (c.relays ? `-${c.relays}r${c.route === "hybrid" ? `x${c.fanout}` : ""}` : "") +
-  (c.tiles ? `-t${c.tileSize}p${c.tileFps}${c.visible ? `v${c.visible}` : ""}${c.render === "canvas" ? "c" : ""}` : "-notiles") +
+  (c.tiles ? `-t${c.tileSize}p${c.tileFps}${c.visible ? `v${c.visible}` : ""}${c.render === "canvas" ? "c" : ""}${c.pauseHidden ? "p" : ""}` : "-notiles") +
   (c.leave ? "-leave" : "");
 const sweep = [
   { route: "tree", relays: 2 },
@@ -96,6 +96,14 @@ let cells = sweep;
 if (phase === "receive") {
   drift = { ...BASE, viewers: 8 };
   cells = [8, 10].flatMap((viewers) => RECEIVE_KNOBS.map((knob) => ({ ...BASE, viewers, ...knob }))).filter((c) => name(c) !== name(drift));
+  // A phone shows 4–6 people at once: all drawn / 4 drawn + rest detached /
+  // 4 drawn + the rest paused at the sender, at 15 fps tiles, 10–15 viewers.
+  for (const viewers of [10, 12, 15]) {
+    for (const knob of [{}, { visible: 4 }, { visible: 4, pauseHidden: true }]) {
+      const c = { ...BASE, viewers, tileFps: 15, ...knob };
+      if (!cells.some((x) => name(x) === name(c))) cells.push(c);
+    }
+  }
 }
 if (only) cells = only.map((id) => [BASE, ...sweep].find((c) => name(c) === id)).filter(Boolean);
 // Random order, the baseline first, every 8 cells and last.
@@ -139,7 +147,7 @@ function layout(c) {
     ...(direct.length ? { rtp: RUNG[c.rung].rtp } : {}),
     ...(c.relays ? { frames: { to: c.relays, cfg: FRAMES_CFG[c.codec], rungs: [RUNG[c.rung].frames] }, tree } : {}),
     ...(c.tiles
-      ? { recv: { count: c.viewers, height: c.tileSize, maxBitrate: Math.round((150_000 * c.tileSize * c.tileSize) / (180 * 180)), fps: c.tileFps, visible: c.visible ?? c.viewers, render: c.render } }
+      ? { recv: { count: c.viewers, height: c.tileSize, maxBitrate: Math.round((150_000 * c.tileSize * c.tileSize) / (180 * 180)), fps: c.tileFps, visible: c.visible ?? c.viewers, render: c.render, pauseHidden: c.pauseHidden } }
       : {}),
   };
   return { relays, leaves: rest.filter((id) => !relays.includes(id)).concat(c.route === "mesh" ? relays : []), tree, item };
@@ -299,7 +307,7 @@ function thermalOf(from, to) {
 
 const COLUMNS = [
   "time", "seq", "cell", "route", "codec", "rung", "viewers", "relays", "fanout", "tiles", "leave",
-  "encMsPerS", "encFramesMsPerS", "rAF", "uploadKbps", "sendFpsP10", "cpuLimitedPct", "rtpCodecUsed", "phoneTileFps", "sentTileFps", "tileRatio", "tilesPass", "phoneTileFreezeMaxS",
+  "encMsPerS", "encFramesMsPerS", "rAF", "uploadKbps", "sendFpsP10", "cpuLimitedPct", "rtpCodecUsed", "phoneTileFps", "decodeFpsShown", "decodeFpsHidden", "recvKbps", "sentTileFps", "tileRatio", "tilesPass", "phoneTileFreezeMaxS",
   "rtpFps", "relayFps", "viaRelayFps", "viewerFreezeS", "latRtp", "latRelay", "latViaRelay",
   "relayCpu", "relayUpKbps", "orphanRecoveryS", "orphanFreezeS", "thermalMax", "batteryC", "load1", "peersConnected", "error",
 ];
@@ -369,6 +377,9 @@ for (const [seq, c] of plan.entries()) {
     rtpCodecUsed: row.rtpCodecUsed,
     phoneTileFps: row.recvFps,
     phoneTileFreezeMaxS: row.recvMaxFreezeS,
+    decodeFpsShown: row.decodeFpsShown,
+    decodeFpsHidden: row.decodeFpsHidden,
+    recvKbps: row.recvKbps,
     ...v,
     tileRatio: v.sentTileFps && row.recvFps != null ? Math.round((Number(row.recvFps) / v.sentTileFps) * 100) / 100 : null,
     tilesPass: v.sentTileFps && row.recvFps != null ? Number(row.recvFps) >= 0.75 * v.sentTileFps && Number(row.recvMaxFreezeS ?? 0) <= 2 : null,

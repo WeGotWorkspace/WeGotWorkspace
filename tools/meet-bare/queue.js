@@ -401,8 +401,11 @@ async function runExperiment(exp, position, total) {
   const byIndex = [...peers.values()].sort((a, b) => a.index - b.index);
   byIndex.forEach((peer, i) => {
     peer.recv = i < recvCount;
-    send("sender", peer.id, { back: { on: peer.recv, height: exp.recv?.height ?? 360, maxBitrate: exp.recv?.maxBitrate ?? 500_000, fps: exp.recv?.fps ?? null } });
-    setTile(peer, exp.recv?.render ?? "video", peer.recv && i < (exp.recv?.visible ?? recvCount));
+    const shown = peer.recv && i < (exp.recv?.visible ?? recvCount);
+    // pauseHidden: the bot stops sending for a tile this phone does not show.
+    const sending = peer.recv && (shown || !exp.recv?.pauseHidden);
+    send("sender", peer.id, { back: { on: sending, height: exp.recv?.height ?? 360, maxBitrate: exp.recv?.maxBitrate ?? 500_000, fps: exp.recv?.fps ?? null } });
+    setTile(peer, exp.recv?.render ?? "video", shown);
     if (peer.tile) peer.tile.presented = 0;
   });
   const roleString = [...roles].sort(([a], [b]) => a.index - b.index).map(([, r]) => (r === "frames" ? "f" : r === "rtp" ? "r" : "-")).join("");
@@ -541,6 +544,10 @@ async function runExperiment(exp, position, total) {
           if (s.type !== "inbound-rtp") continue;
           row.inKbps += Math.round((((s.bytesReceived ?? 0) - peer.lastIn) * 8) / 2000);
           peer.lastIn = s.bytesReceived ?? 0;
+          // Decoder work per incoming stream, shown or not (does a detached tile still decode?).
+          const decodedFps = ((s.framesDecoded ?? 0) - (peer.lastInDecoded ?? 0)) / 2;
+          peer.lastInDecoded = s.framesDecoded ?? 0;
+          if (peer.recv) (peer.tile?.shown ? (row.decShown ??= []) : (row.decHidden ??= [])).push(decodedFps);
         }
         for (const s of (await peer.video.getStats()).values()) {
           if (s.type !== "outbound-rtp" || s.kind !== "video") continue;
@@ -653,6 +660,8 @@ async function runExperiment(exp, position, total) {
     recvFps: recvCount ? median(recvSamples.flat()) : null,
     recvFreezeS: recvCount ? recvSamples.flat().filter((v) => v === 0).length : null,
     recvKbps: recvCount ? median(rtpSamples.map((r) => r.inKbps)) : null,
+    decodeFpsShown: median(rtpSamples.flatMap((r) => r.decShown ?? [])),
+    decodeFpsHidden: median(rtpSamples.flatMap((r) => r.decHidden ?? [])),
     qualityLimits: Object.entries(qlr).map(([k, v]) => `${k}:${v}`).join(" "),
   };
 }
