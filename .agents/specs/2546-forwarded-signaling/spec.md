@@ -92,9 +92,9 @@ P's anchor; the sender's choice reaches a sponsor with no channel to the receive
 3. B is S's anchor, or S is B's anchor, or B or S is not eligible: send over PHP.
 4. S has an open channel to anchor(B), and anchor(B) ≠ S: send through anchor(B).
 5. S has an open channel to anchor(S), and anchor(S) ≠ B: send through anchor(S).
-6. S has an open channel to another eligible peer R ≠ B: send through the R with the lowest
-   `cyrb53(R + "\n" + B + "\n" + R')` over those R' (the same hash as the anchor choice, with P = B),
-   so senders that share open peers pick the same remaining sponsor for B.
+6. S has open channels to other eligible peers Q ≠ B: send through the Q with the lowest
+   `cyrb53(room + "\n" + B + "\n" + Q)` among them (the anchor hash with P = B), so senders that
+   share open peers pick the same remaining sponsor for B.
 7. S has no open channel at all and anchor(S) is still connecting: hold (step 2 of How it works).
 8. Otherwise: PHP.
 
