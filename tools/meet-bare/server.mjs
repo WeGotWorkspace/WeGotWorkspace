@@ -71,9 +71,25 @@ const server = createServer(async (req, res) => {
   const url = new URL(req.url ?? "/", "http://lab");
   res.setHeader("cache-control", "no-store");
   try {
+    if (req.method === "GET" && url.pathname === "/sw.js") {
+      // A tunnel host may carry the app's service worker from an earlier run.
+      // Its update check fetches this script: the new worker removes itself
+      // and reloads open pages, so the bare page is served from the network.
+      res.writeHead(200, { "content-type": "text/javascript; charset=utf-8", "clear-site-data": '"cache", "storage"' });
+      res.end(
+        "self.addEventListener('install', () => self.skipWaiting());\n" +
+          "self.addEventListener('activate', (event) => event.waitUntil((async () => {\n" +
+          "  for (const key of await caches.keys()) await caches.delete(key);\n" +
+          "  await self.registration.unregister();\n" +
+          "  for (const client of await self.clients.matchAll({ type: 'window' })) client.navigate(client.url);\n" +
+          "})()));\n",
+      );
+      return;
+    }
     if (req.method === "GET" && FILES[url.pathname]) {
       const [file, type] = FILES[url.pathname];
-      res.writeHead(200, { "content-type": type });
+      // Drop what an earlier app run left on this origin (service worker, caches).
+      res.writeHead(200, type.startsWith("text/html") ? { "content-type": type, "clear-site-data": '"cache", "storage"' } : { "content-type": type });
       res.end(readFileSync(join(here, file)));
       return;
     }
