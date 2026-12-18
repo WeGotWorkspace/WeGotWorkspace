@@ -85,9 +85,11 @@ Displaces new import sources (iCloud, Microsoft 365) until chunk H lands.
 
 ## Open decisions
 
-- [ ] **H — where the run executes.** Decision 1 of the import queue says no server worker. A whole organization (tens of GB of Drive) will not finish in an admin's tab on shared hosting.
-  - Proposal: one step runner on the server, driven by whichever drives it on that install — a queue worker on SaaS/Docker, the admin's open tab on shared hosting (Apple-archive style steps). Same steps, two drivers.
-  - Needs a product-lead decision because it amends decision 1 for this flow.
+- [x] **H — where the run executes.** Decided (product lead, 2026-12-18): one step runner on the server, two drivers.
+  - SaaS and Docker: a queue worker runs every service, Drive included.
+  - Shared hosting: the admin's open tab drives the steps (Apple-archive style) for Calendar, Contacts, Tasks and Notes. Drive is excluded by default.
+  - Drive on shared hosting only when small: the dry run shows the total Drive size first; under a threshold the tab may move it, above it we advise SaaS or Docker. The threshold is set in chunk H.
+  - Amends import-queue decision 1 for this flow only. A cron driver on shared hosting is not in scope.
 - [x] **B — self-host credentials.** Decided (product lead, 2026-12-18): self-host uploads its own key, with our step-by-step guide for domain verification, the org-policy override and enabling the APIs.
   - Rejected alternative: a hosted relay through our service, because their data would pass through us.
 - [ ] **B — to verify:** Google CalDAV with `calendar.readonly` and CardDAV with `carddav` alone. The spike used the read-write `calendar` scope.
@@ -96,13 +98,13 @@ Displaces new import sources (iCloud, Microsoft 365) until chunk H lands.
   - (b) Convert during the move in the driving tab.
 
   Chosen: (a) now, with a later "convert all" action.
-- [ ] **G — Projects and Groups.**
-  - Proposal: every shared drive becomes a Team.
-  - Optional per drive: its top-level folders become Projects.
+- [x] **G — Projects and Groups.** Decided (product lead, 2026-12-18):
+  - Default: every shared drive becomes its own Team, with the drive's members.
+  - Optional per drive: the admin turns its top-level folders into Projects inside that one Team. The mapping screen warns that every Team member then sees every Project.
   - Google Groups are offered as Team suggestions, never created silently.
-- [ ] **C — roles.** Proposal: never grant admin automatically; the admin ticks it per person.
+- [x] **C — roles.** Decided (product lead, 2026-12-18): admin is never granted silently. People who were Google super admin show "Admin in Google" with the admin box pre-ticked; the admin confirms before the run.
 
-No chunk starts while its checkbox is open. A, B (except the to-verify item), C (except roles) and F can start now.
+No chunk starts while its checkbox is open. Every chunk can start; only the B to-verify item is still open.
 
 ## Invariants
 

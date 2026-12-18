@@ -58,6 +58,7 @@ The admin maps Google people to accounts, watches progress per person, reads a l
 
 **Shared hosting**
 - The 60 requests/min/IP inbound ban limits how often a browser may poll progress. It does not limit outbound calls to Google.
+- No worker: the admin's open tab drives the steps. Drive is excluded by default; the dry run shows its total size, and only a Drive under the threshold may move this way (plan, decision H).
 
 **Idempotency**
 - Fixed UIDs (Google `iCalUID`, vCard `UID`, `google-task-<id>`, `google-keep-<id>`) and fixed Drive paths, so a re-run overwrites instead of duplicating.
@@ -94,3 +95,4 @@ The admin maps Google people to accounts, watches progress per person, reads a l
 **People**
 - A Google person whose username is already taken: when the email matches, link to that account; otherwise ask the admin for a username. This happened in the spike: a test account already existed.
 - Suspended Google people are listed but not selected by default.
+- Google super admins show "Admin in Google" with the admin box pre-ticked. Admin is granted only after the admin confirms (plan, decision C).
