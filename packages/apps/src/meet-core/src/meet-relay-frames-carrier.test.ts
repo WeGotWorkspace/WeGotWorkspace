@@ -800,7 +800,13 @@ describe("MeetFramesCarrier codec choice, recovery and lip sync", () => {
     const fake = tree(["a", "b", "c", "d"], { dec: { b: [0, 1], c: [0] } });
     expect(fake.get("a").sender.receivers).toEqual([[0, 1], [0]]);
     // The encoder opened on the step the choice picked.
-    expect(fake.get("a").encoders[0]?.step).toEqual(VP8_STEP);
+    // The main rung's bitrate rides along: no relay rung was priced (#2936).
+    expect(fake.get("a").encoders[0]?.step).toEqual({
+      codec: VP8_STEP.codec,
+      width: 960,
+      height: 540,
+      bitrate: FRAMES_TUNING.mainBitrate,
+    });
   });
 
   it("switches the running encoder in place and re-announces the stream", async () => {
@@ -809,12 +815,42 @@ describe("MeetFramesCarrier codec choice, recovery and lip sync", () => {
     fake.emit("a", encoded(1, { key: true }));
     const vp9: FramesSendStep = { codec: 1, width: 960, height: 540 };
     await expect(node.sender.hooks.switchTo(vp9)).resolves.toBe(true);
-    expect(node.encoders[0]?.setStep).toHaveBeenCalledWith(vp9);
+    expect(node.encoders[0]?.setStep).toHaveBeenCalledWith({
+      ...vp9,
+      bitrate: FRAMES_TUNING.mainBitrate,
+    });
     fake.emit("a", { ...encoded(2, { key: true }), codec: 1, configChange: true });
     expect(node.encoders).toHaveLength(1);
     expect(fake.get("c").videoIns[0]?.infos.at(-1)).toMatchObject({ sender: "a", codec: 1 });
     expect(fake.get("c").carrier.receiving().a?.codec).toBe(1);
     expect(node.sender.frames).toBe(2);
+  });
+
+  it("runs the relay rung the tree priced, in place, and goes back to the main rung (#2936)", () => {
+    const fake = tree();
+    const node = fake.get("a");
+    const encoder = node.encoders[0];
+    const reduced = FRAMES_TUNING.relayRungs[1]!;
+    node.carrier.setRelayRung(reduced);
+    expect(encoder?.setStep).toHaveBeenLastCalledWith({
+      codec: 0,
+      width: 640,
+      height: 360,
+      bitrate: 500_000,
+    });
+    expect(node.carrier.sendBitrate()).toBe(500_000);
+    expect(node.carrier.relayRung()).toBe(reduced);
+    // The same rung again changes nothing.
+    node.carrier.setRelayRung({ ...reduced });
+    expect(encoder?.setStep).toHaveBeenCalledTimes(1);
+    node.carrier.setRelayRung(null);
+    expect(encoder?.setStep).toHaveBeenLastCalledWith({
+      codec: 0,
+      width: 960,
+      height: 540,
+      bitrate: FRAMES_TUNING.mainBitrate,
+    });
+    expect(node.carrier.sendBitrate()).toBe(FRAMES_TUNING.mainBitrate);
   });
 
   it("leaves frames for the RTP tree when the choice says so, and comes back", () => {
@@ -976,6 +1012,49 @@ describe("MeetFramesCarrier rungs (#2638)", () => {
     fake.emit("a", smallFrame(2, { layer: 2, ref: 1 }));
     expect(c.videoIns[0]?.pushedRungs).toEqual([0, 0, 1, 1]);
     expect(c.carrier.receiving().a).toMatchObject({ want: "small", rung: 1 });
+  });
+
+  it("sends no small rung beside a relay rung below main, and gives it back after (#2936)", () => {
+    const fake = smallTree();
+    const a = fake.get("a");
+    expect(a.carrier.sending().rungs.b).toEqual([1]);
+    // The plan priced the relay at one lower rung: the relay gets that stream alone.
+    a.carrier.setRelayRung(FRAMES_TUNING.relayRungs[2]!);
+    expect(a.carrier.sending().rungs.b).toEqual([0]);
+    for (let ms = 0; ms <= FRAMES_TUNING.smallLingerMs; ms += 1000) {
+      fake.advance(1000);
+      fake.tickAll();
+    }
+    expect(a.encoders[0]?.setSmall).toHaveBeenLastCalledWith(false);
+    // A want for the small rung while blocked keeps the relay on main.
+    a.carrier.setRelayRung(FRAMES_TUNING.relayRungs[1]!);
+    expect(a.carrier.sending().rungs.b).toEqual([0]);
+    // Back on the main rung: the relay's ask for the small rung holds again.
+    a.carrier.setRelayRung(null);
+    expect(a.encoders[0]?.setSmall).toHaveBeenLastCalledWith(true);
+    expect(a.carrier.sending().rungs.b).toEqual([0, 1]);
+  });
+
+  it("gives the relay's children the small rung back after a block that outlasts the relay's gone check (#2936)", () => {
+    const fake = smallTree();
+    const a = fake.get("a");
+    const b = fake.get("b");
+    const c = fake.get("c");
+    a.carrier.setRelayRung(FRAMES_TUNING.relayRungs[2]!);
+    // Main keeps arriving at the relay, small does not, for longer than the relay's gone check.
+    for (let seq = 2; seq <= 40; seq += 1) {
+      fake.advance(100);
+      fake.emit("a", encoded(seq, { layer: 2, ref: 1 }));
+      fake.tickAll();
+    }
+    expect(b.carrier.relaying().rungs.c).toEqual([1]);
+    expect(b.carrier.relaying().askedUp).not.toBe("main");
+    a.carrier.setRelayRung(null);
+    expect(a.carrier.sending().rungs.b).toContain(1);
+    fake.emit("a", smallFrame(2, { key: true }));
+    fake.emit("a", encoded(41, { key: true }));
+    expect(b.carrier.relaying().rungs.c).toEqual([1]);
+    expect(c.carrier.receiving().a).toMatchObject({ want: "small" });
   });
 
   it("a big tile goes back to main the same way; the small encoder closes after the linger", () => {
@@ -1245,14 +1324,15 @@ describe("MeetFramesCarrier rungs (#2638)", () => {
     fake.emit("a", encoded(3, { key: true }));
     expect(c.videoIns[0]?.pushedRungs.at(-1)).toBe(0);
     expect(c.videoIns[0]?.frames.at(-1)?.seq).toBe(3);
-    // The relay hears no small rung any more while main goes on: its children go back to main.
+    // The relay hears no small rung any more while main goes on: its children get main too,
+    // and keep their small want.
     for (let seq = 4; seq <= 7; seq += 1) {
       fake.advance(350);
       fake.emit("a", encoded(seq, { layer: 2, ref: 3 }));
     }
     fake.emit("a", encoded(8, { key: true }));
     fake.tickAll();
-    expect(fake.get("b").carrier.relaying().rungs.c).toEqual([0]);
+    expect(fake.get("b").carrier.relaying().rungs.c).toEqual([1]);
     fake.emit("a", encoded(9, { layer: 2, ref: 8 }));
     expect(c.videoIns[0]?.frames.slice(-2).map((frame) => frame.seq)).toEqual([8, 9]);
     expect(c.videoIns[0]?.pushedRungs.at(-1)).toBe(0);

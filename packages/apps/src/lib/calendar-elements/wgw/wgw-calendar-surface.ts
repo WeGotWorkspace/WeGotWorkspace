@@ -3,6 +3,7 @@ import { css, html, LitElement } from "lit";
 import type { CalendarEventsMap as EventsMap } from "@/lib/calendar-engine";
 import type { PendingCreateGeometry } from "../CalendarTimelineView/pendingOccurrenceGeometry.js";
 import type { CalendarViewGroup } from "../CalendarViewGroup/CalendarViewGroup.js";
+import type { CalendarBackdrop } from "../types/TimeLine.js";
 import { eventsAPIContext, type EventsAPIContextValue } from "../context/EventsAPIContext.js";
 import "../CalendarViewGroup/CalendarViewGroup.js";
 import { filterVisibleCalendarEventsKeepingOverlay } from "@/lib/calendar/calendar-render-overlay";
@@ -51,6 +52,7 @@ export class WgwCalendarSurface extends LitElement {
       taskDueMarkers: { attribute: false },
       birthdayMarkers: { attribute: false },
       availabilityBlocks: { attribute: false },
+      availabilityOffHours: { attribute: false },
       visibleCalendarIds: { attribute: false },
       pendingCreateIntent: { attribute: false },
       selectedEventKey: { type: String, attribute: "selected-event-key" },
@@ -72,6 +74,8 @@ export class WgwCalendarSurface extends LitElement {
   birthdayMarkers: EventsMap = new Map();
   /** Teammates' read-only busy blocks (`availability:{username}`); merged after the filter too. */
   availabilityBlocks: EventsMap = new Map();
+  /** Teammates' off-hours, shaded behind the day/week grid; never events. */
+  availabilityOffHours: CalendarBackdrop[] = [];
   visibleCalendarIds?: string[];
   /** Create-dialog range while the React editor is open (drag-create preview persist). */
   pendingCreateIntent: PendingCreateGeometry | null = null;
@@ -136,6 +140,7 @@ export class WgwCalendarSurface extends LitElement {
     return html`
       <calendar-view-group
         .events=${this.#visibleEvents}
+        .backdrops=${this.availabilityOffHours}
         view=${this.view}
         presentation=${this.presentation}
         start-date=${this.startDate}

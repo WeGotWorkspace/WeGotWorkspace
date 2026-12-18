@@ -356,3 +356,75 @@ describe("featured view hints (#2464)", () => {
     });
   });
 });
+
+describe("direct send budget (#2839)", () => {
+  const prefs = { lowData: false, screenMode: "text" as const, screenTrackId: null };
+  const pinned = { on: true as const, w: 1280, h: 720, dpr: 2, feat: true };
+
+  it("steps a capped link down to the bottom rung, turns an off link off, leaves the rest", async () => {
+    const camera = { kind: "video", id: "cam", enabled: true, contentHint: "" };
+    const [a, b, c] = [sender(camera), sender(camera), sender(camera)];
+    const [linkA, linkB, linkC] = [
+      connection(false, a),
+      connection(false, b),
+      connection(false, c),
+    ];
+    const hints: MeetViewHints = new Map([
+      ["A", { pc: linkA.pc, view: pinned }],
+      ["B", { pc: linkB.pc, view: pinned }],
+      ["C", { pc: linkC.pc, view: pinned }],
+    ]);
+    await applyLinks(
+      [
+        { remoteId: "A", pc: linkA.pc },
+        { remoteId: "B", pc: linkB.pc },
+        { remoteId: "C", pc: linkC.pc },
+      ],
+      9,
+      limits,
+      prefs,
+      true,
+      hints,
+      {
+        paused: new Set(),
+        uplift: new Map(),
+        capped: new Map([
+          ["B", "small"],
+          ["C", "off"],
+        ]),
+      },
+    );
+    expect(a.setParameters.mock.calls.at(-1)?.[0].encodings?.[0]).toMatchObject({
+      maxBitrate: 1_200_000,
+    });
+    expect(b.setParameters.mock.calls.at(-1)?.[0].encodings?.[0]).toMatchObject({
+      maxBitrate: 120_000,
+      maxFramerate: 12,
+    });
+    expect(c.setParameters.mock.calls.at(-1)?.[0].encodings?.[0]).toMatchObject({
+      active: false,
+    });
+  });
+
+  it("caps a share on a small link at the bottom rung's bitrate", async () => {
+    const video = sender();
+    Object.assign(video.track, {
+      id: "screen",
+      getSettings: () => ({ width: 1920, height: 1080 }),
+    });
+    const link = connection(false, video);
+    const hints: MeetViewHints = new Map([["A", { pc: link.pc, view: pinned }]]);
+    await applyLinks(
+      [{ remoteId: "A", pc: link.pc }],
+      3,
+      limits,
+      { ...prefs, screenTrackId: "screen" },
+      false,
+      hints,
+      { paused: new Set(), uplift: new Map(), capped: new Map([["A", "small"]]) },
+    );
+    expect(video.setParameters.mock.calls.at(-1)?.[0].encodings?.[0]).toMatchObject({
+      maxBitrate: 120_000,
+    });
+  });
+});

@@ -39,6 +39,9 @@ export class MeetFramesOwnRungs {
   private readonly announces = new Map<FramesRung, FramesStreamAnnounce>();
   private readonly router: FramesRungRouter;
   private readonly smallSwitch: FramesSmallRungSwitch;
+  /** What each target asked for, kept while the small rung is blocked. */
+  private readonly asked = new Map<string, FramesRung[]>();
+  private smallBlocked = false;
 
   constructor(private readonly deps: MeetFramesOwnRungsDeps) {
     const fans = new Map<FramesRung, FramesFan>(
@@ -59,16 +62,38 @@ export class MeetFramesOwnRungs {
 
   /** A new target, on `rungs` (what it asked before), else main. */
   addTarget(id: string, rungs: FramesRung[]): void {
-    this.router.addLink(id, rungs);
+    this.asked.set(id, rungs);
+    this.router.addLink(id, this.allowed(rungs));
   }
 
   removeTarget(id: string): void {
+    this.asked.delete(id);
     this.router.removeLink(id);
   }
 
   /** A `{t: "rung"}` from a target for this tab's camera. */
   setWant(id: string, rungs: FramesRung[]): void {
-    this.router.setWant(id, rungs);
+    this.asked.set(id, rungs);
+    this.router.setWant(id, this.allowed(rungs));
+  }
+
+  /**
+   * The send budget (#2936): a relay priced below the main rung carries that
+   * one stream, so no target gets the small rung on top; one that asked for it
+   * gets the main rung, which is no larger then. Unblocked, every target gets
+   * what it asked for again.
+   */
+  blockSmall(blocked: boolean): void {
+    if (blocked === this.smallBlocked) return;
+    this.smallBlocked = blocked;
+    if (blocked) this.router.lost(FRAMES_RUNG_SMALL);
+    for (const [id, rungs] of this.asked) this.router.setWant(id, this.allowed(rungs));
+  }
+
+  private allowed(rungs: FramesRung[]): FramesRung[] {
+    if (!this.smallBlocked) return rungs;
+    const kept = rungs.filter((rung) => rung !== FRAMES_RUNG_SMALL);
+    return kept.length > 0 ? kept : [FRAMES_RUNG_MAIN];
   }
 
   /** The rungs `id` gets now. */

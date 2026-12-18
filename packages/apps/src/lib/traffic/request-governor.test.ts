@@ -16,6 +16,7 @@ type Overrides = {
 
 function harness(overrides: Overrides = {}) {
   let clock = 0;
+  let fail = overrides.fail ?? false;
   const sent: string[] = [];
   const governor = new RequestGovernor({
     backgroundPerMinute: 30,
@@ -30,17 +31,25 @@ function harness(overrides: Overrides = {}) {
     fetch: async (request) => {
       if (request.signal.aborted) throw new DOMException("The operation was aborted", "AbortError");
       sent.push(new URL(request.url).pathname);
-      if (overrides.fail) throw new TypeError("Failed to fetch");
+      if (fail) throw new TypeError("Failed to fetch");
       return new Response("{}", { status: overrides.status ?? 200, headers: overrides.headers });
     },
   });
-  return { governor, sent, advance: (ms: number) => (clock += ms), now: () => clock };
+  return {
+    governor,
+    sent,
+    advance: (ms: number) => (clock += ms),
+    now: () => clock,
+    setFail: (value: boolean) => (fail = value),
+  };
 }
 
 const get = (path: string, headers: Record<string, string> = {}) =>
   new Request(`https://suite.test/api/v1${path}`, { headers });
 const signedIn = (path: string, token = "token-a") =>
   get(path, { Authorization: `Bearer ${token}` });
+const priority = (path: string) =>
+  get(path, { Authorization: "Bearer token-a", "X-WGW-Traffic": "priority" });
 
 describe("classifyRequest", () => {
   const url = (path: string) => new URL(`https://suite.test${path}`);
@@ -225,9 +234,6 @@ describe("RequestGovernor background budget", () => {
 });
 
 describe("RequestGovernor priority room polls (#2804)", () => {
-  const priority = (path: string) =>
-    get(path, { Authorization: "Bearer token-a", "X-WGW-Traffic": "priority" });
-
   it("accepts the marker only on a room poll read", () => {
     const url = (path: string) => new URL(`https://suite.test${path}`);
     expect(classifyRequest("GET", url("/api/v1/rooms/abc/events"), "/api/v1", "priority")).toBe(
@@ -433,6 +439,41 @@ describe("RequestGovernor brake", () => {
     const before = now();
     await expect(governor.handle(get("/rooms/a/events"), "background")).rejects.toThrow();
     expect(now() - before).toBeGreaterThanOrEqual(2_000);
+  });
+
+  it("lets the signaling lane and priority polls through a network brake (#2937)", async () => {
+    const { governor, now, setFail } = harness({ fail: true, burst: 50 });
+    // A minute without network: the brake has grown to a minute.
+    for (let index = 0; index < 8; index += 1) {
+      await expect(governor.handle(get("/notifications"), "background")).rejects.toThrow();
+    }
+    setFail(false);
+    const back = now();
+    await governor.handle(priority("/rooms/r/events"), "priority");
+    governor.signalLane("negotiating");
+    await governor.handle(get("/rooms/r/events"), "background");
+    expect(now()).toBe(back);
+  });
+
+  it("ends a network brake with the first good answer", async () => {
+    const { governor, now, setFail } = harness({ fail: true, burst: 50 });
+    for (let index = 0; index < 8; index += 1) {
+      await expect(governor.handle(get("/notifications"), "background")).rejects.toThrow();
+    }
+    setFail(false);
+    await governor.handle(priority("/rooms/r/events"), "priority");
+    const after = now();
+    await governor.handle(get("/notifications"), "background");
+    expect(now()).toBe(after);
+  });
+
+  it("keeps a server brake on the lane, also when the network fails during it", async () => {
+    const { governor, now, setFail } = harness({ status: 503 });
+    await governor.handle(get("/rooms/r/events"), "background");
+    setFail(true);
+    governor.signalLane("negotiating");
+    await expect(governor.handle(priority("/rooms/r/events"), "priority")).rejects.toThrow();
+    expect(now()).toBeGreaterThan(0);
   });
 
   it("follows Retry-After but waits no longer than the poll maximum", async () => {

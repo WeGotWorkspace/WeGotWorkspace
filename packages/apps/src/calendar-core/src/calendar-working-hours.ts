@@ -4,7 +4,7 @@ import type { CalendarAvailabilityTeamMemberWorkingHours } from "@wgw/openapi-ty
 /** A teammate's working hours as `TeamMember/get` lists them (#2933). */
 export type TeammateWorkingHours = CalendarAvailabilityTeamMemberWorkingHours;
 
-type Window = { start: Temporal.Instant; end: Temporal.Instant };
+export type TimeWindow = { start: Temporal.Instant; end: Temporal.Instant };
 
 function wallTime(date: Temporal.PlainDate, time: string, zone: string): Temporal.Instant {
   if (time === "24:00") return date.add({ days: 1 }).toZonedDateTime(zone).toInstant();
@@ -16,9 +16,9 @@ function workingWindows(
   hours: TeammateWorkingHours,
   first: Temporal.PlainDate,
   last: Temporal.PlainDate,
-): Window[] {
+): TimeWindow[] {
   const byDay = new Map(hours.days.map((day) => [day.day, day]));
-  const windows: Window[] = [];
+  const windows: TimeWindow[] = [];
   for (
     let date = first;
     Temporal.PlainDate.compare(date, last) <= 0;
@@ -60,6 +60,39 @@ export function withinWorkingHours(
   } catch {
     return true;
   }
+}
+
+/**
+ * The teammate's time off work inside [from, to): the gaps between their working windows, read
+ * per local day in their own zone (#2933 follow-up, drawn on the Team availability grid). A day
+ * without hours is off as a whole. An unknown zone gives none: never shade on data we cannot read.
+ */
+export function offHoursWindows(
+  hours: TeammateWorkingHours,
+  from: Temporal.Instant,
+  to: Temporal.Instant,
+): TimeWindow[] {
+  if (Temporal.Instant.compare(to, from) <= 0) return [];
+  let windows: TimeWindow[];
+  try {
+    const first = from.toZonedDateTimeISO(hours.timeZone).toPlainDate().subtract({ days: 1 });
+    const last = to.toZonedDateTimeISO(hours.timeZone).toPlainDate();
+    windows = workingWindows(hours, first, last);
+  } catch {
+    return [];
+  }
+  const gaps: TimeWindow[] = [];
+  let cursor = from;
+  for (const window of windows) {
+    if (Temporal.Instant.compare(window.end, cursor) <= 0) continue;
+    if (Temporal.Instant.compare(window.start, to) >= 0) break;
+    if (Temporal.Instant.compare(window.start, cursor) > 0) {
+      gaps.push({ start: cursor, end: window.start });
+    }
+    cursor = window.end;
+  }
+  if (Temporal.Instant.compare(cursor, to) < 0) gaps.push({ start: cursor, end: to });
+  return gaps;
 }
 
 /**

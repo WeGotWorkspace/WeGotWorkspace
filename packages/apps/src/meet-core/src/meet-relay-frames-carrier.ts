@@ -40,6 +40,7 @@ import {
   MEET_FRAMES_CAMERA_STALL_MS,
   MEET_FRAMES_TAIL_MS,
   MeetFramesOwnSender,
+  type FramesRelayRung,
   type MeetFramesKind,
   type MeetFramesShareSource,
 } from "@/meet-core/src/meet-frames-own-sender";
@@ -205,6 +206,16 @@ export class MeetFramesCarrier implements MeetRelayFramesSource {
   /** Target bitrate of the own stream: what one relay link costs the sender. */
   sendBitrate(): number {
     return this.own.sendBitrate();
+  }
+
+  /** The relay rung the tree priced (#2936), null for the main rung. */
+  setRelayRung(rung: FramesRelayRung | null): void {
+    this.own.setRelayRung(rung);
+  }
+
+  /** The relay rung in force (#2936). */
+  relayRung(): FramesRelayRung | null {
+    return this.own.relayRungNow();
   }
 
   /** Frame channels to `remoteId` are open both ways. */
