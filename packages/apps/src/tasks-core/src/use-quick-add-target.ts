@@ -11,7 +11,7 @@ import {
   type TaskWorkflowStatus,
 } from "@/tasks-core/src/tasks-task-utils";
 import { useTasksNewTaskPrefs } from "@/lib/tasks-new-task-prefs";
-import { isValidNewTag, normalizeTag } from "@/lib/tags/tag-rules";
+import { normalizeTag } from "@/lib/tags/tag-rules";
 import { tagOfView } from "@/tasks-core/src/tasks-tags";
 import { useAssigneeTargetLists } from "@/tasks-core/src/use-assignee-target-lists";
 
@@ -97,7 +97,7 @@ export function useQuickAddTarget({
         ...(assignee
           ? { participants: { [memberParticipantId(assignee)]: assigneeParticipant(assignee) } }
           : {}),
-        ...(viewTag && isValidNewTag(viewTag) ? { categories: [normalizeTag(viewTag)] } : {}),
+        ...(viewTag ? { categories: [normalizeTag(viewTag)] } : {}),
       });
     },
     [colleague, createTask, meMember, newTaskPrefs, selected, targets.options, view, viewTag],
