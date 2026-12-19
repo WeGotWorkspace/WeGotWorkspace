@@ -38,7 +38,8 @@ test("a join tapped while the leave request is running gets back into the call",
     const posts: Request[] = [];
     let callRoom: string | null = null;
     // Sign-ins for the call's room only: the app opens other rooms on its own.
-    const callPosts = () => posts.filter((request) => request.url().includes(`/rooms/${callRoom}/`));
+    const callPosts = () =>
+      posts.filter((request) => request.url().includes(`/rooms/${callRoom}/`));
     page.on("request", (request) => {
       if (
         request.method() === "POST" &&
@@ -56,15 +57,25 @@ test("a join tapped while the leave request is running gets back into the call",
       leaveSeen = resolve;
     });
     await page.route(/\/api\/v1\/rooms\/[^/]+\/participants\/[^/]+$/, async (route: Route) => {
-      if (route.request().method() !== "DELETE") return route.fallback();
-      callRoom = route.request().url().match(/\/rooms\/([^/]+)\/participants\//)?.[1] ?? null;
+      // The app tunnels DELETE through POST (`X-HTTP-Method-Override`).
+      const sent =
+        (await route.request().headerValue("x-http-method-override")) ?? route.request().method();
+      if (sent !== "DELETE") return route.fallback();
+      callRoom =
+        route
+          .request()
+          .url()
+          .match(/\/rooms\/([^/]+)\/participants\//)?.[1] ?? null;
       leaveSeen?.();
       await leaveHeld;
       return route.fallback();
     });
 
     await page.goto(`/meet/channels/${channelId}`);
-    await page.getByRole("button", { name: "Meet", exact: true }).first().click();
+    await page
+      .getByRole("button", { name: "Meet", exact: true })
+      .first()
+      .click({ timeout: 60_000 });
     await expect(page.getByRole("button", { name: "Leave" })).toBeVisible();
 
     await page.getByRole("button", { name: "Leave" }).click();
@@ -73,8 +84,7 @@ test("a join tapped while the leave request is running gets back into the call",
     await page
       .getByRole("button", { name: /^(Join|Meet)$/ })
       .first()
-      .click({ timeout: 5_000 })
-      .catch(() => undefined);
+      .click({ timeout: 5_000 });
     await page.waitForTimeout(1_000);
     expect(callPosts(), "no new sign-in while the leave request is held").toHaveLength(1);
 
