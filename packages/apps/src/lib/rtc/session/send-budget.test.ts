@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { fitSendBudget, sendBudgetCost, type SendBudgetLink } from "@/lib/rtc/session/send-budget";
+import {
+  fitSendBudget,
+  fitSendBudgetSteps,
+  sendBudgetCost,
+  type SendBudgetLink,
+} from "@/lib/rtc/session/send-budget";
 
 const SMALL = 120_000;
 
@@ -80,5 +85,48 @@ describe("fitSendBudget", () => {
     const tiers = fitSendBudget(links, 150_000, SMALL);
     expect(tiers.get("pin")).toBe("small");
     expect(tiers.get("kid")).toBe("small");
+  });
+});
+
+describe("fitSendBudgetSteps", () => {
+  const STEPS = [800_000, 500_000, 250_000];
+  const stepped = (id: string, wantBps: number, rank = 0): SendBudgetLink => ({
+    id,
+    wantBps,
+    rank,
+    stepsBps: STEPS.filter((bps) => bps < wantBps),
+  });
+
+  it("steps a link that does not fit in full to the best rung that fits", () => {
+    const links = [stepped("a", 1_200_000, 1), stepped("b", 1_200_000)];
+    // 1.4 Mbps: a stays full (it was), b takes the small rung in what is left.
+    const fit = fitSendBudgetSteps(links, 1_400_000, SMALL, new Map([["a", "full"]]));
+    expect(fit.tiers.get("a")).toBe("full");
+    expect(fit.steps.get("b")).toBeUndefined();
+    const tight = fitSendBudgetSteps(links, 1_100_000, SMALL);
+    expect(tight.steps.get("a")).toBe(800_000);
+    expect(tight.tiers.get("b")).toBe("small");
+    expect(sendBudgetCost(links, tight.tiers, SMALL, tight.steps)).toBeLessThanOrEqual(1_100_000);
+  });
+
+  it("moves up a rung only within the headroom, but holds a rung it already has", () => {
+    const links = [stepped("a", 1_200_000)];
+    // 850 kbps: 800 kbps is above 90% of it, so a link coming from the small rung waits.
+    const up = fitSendBudgetSteps(links, 850_000, SMALL, new Map([["a", "small"]]));
+    expect(up.steps.get("a")).toBe(500_000);
+    const held = fitSendBudgetSteps(
+      links,
+      850_000,
+      SMALL,
+      new Map([["a", "small"]]),
+      new Map([["a", 800_000]]),
+    );
+    expect(held.steps.get("a")).toBe(800_000);
+  });
+
+  it("without steps it is fitSendBudget", () => {
+    const fit = fitSendBudgetSteps(IPHONE_WIFI_LINKS, 2_280_000, SMALL);
+    expect(fit.tiers).toEqual(fitSendBudget(IPHONE_WIFI_LINKS, 2_280_000, SMALL));
+    expect(fit.steps.size).toBe(0);
   });
 });
