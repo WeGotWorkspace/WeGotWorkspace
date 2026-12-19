@@ -28,7 +28,7 @@ import {
   myDriveDocSearchPath,
   seedDocAtPath,
 } from "./helpers/docs-live";
-import { deleteDriveFile, putDriveFile } from "./helpers/drive-seed";
+import { deleteDriveFile, seedDriveFolder } from "./helpers/drive-seed";
 import { api, OWNER } from "./helpers/live-matrix";
 import { waitForNotesListReady } from "./helpers/notes-live";
 import { holdRequests, SYNC_FAILED, SYNC_FAILED_FILES, syncNoticeRow } from "./helpers/sync-notice";
@@ -302,13 +302,17 @@ test("Drive: a star that cannot sync shows Retry sync under the header until it 
 }) => {
   test.setTimeout(240_000);
   const fileName = `sync-notice-${RUN}.txt`;
-  const apiPath = `/${myDriveDocSearchPath(fileName)}`;
-  await putDriveFile(apiPath, "sync notice\n", "text/plain");
+  // A folder of its own keeps the list to one file. In the root of My Drive the file
+  // sits among every file the other specs left, far down a list that mounts only the
+  // rows near the viewport.
+  const folder = `Sync notice ${RUN}`;
+  const folderApiPath = `/${myDriveDocSearchPath(folder)}`;
+  await seedDriveFolder(folderApiPath, [fileName]);
   const tile = page
     .getByText(fileName, { exact: true })
     .locator("xpath=ancestor::*[.//button[@aria-label='More actions']][1]");
   const open = async () => {
-    await page.goto("/drive?view=folder&path=My%20Drive");
+    await page.goto(`/drive?view=folder&path=${encodeURIComponent(`My Drive/${folder}`)}`);
     await expect(page.getByText(fileName, { exact: true })).toBeVisible({ timeout: 30_000 });
   };
   try {
@@ -321,7 +325,7 @@ test("Drive: a star that cannot sync shows Retry sync under the header until it 
       await expect(page.getByText(fileName, { exact: true })).toBeVisible({ timeout: 30_000 });
     });
   } finally {
-    await deleteDriveFile(apiPath).catch(() => undefined);
+    await deleteDriveFile(folderApiPath).catch(() => undefined);
   }
 });
 

@@ -1,17 +1,31 @@
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "./helpers/live-test";
 import { E2E_USERNAME, expectOfflineIndicator } from "./helpers/notes-live";
+import { expectFolderKnownOffline } from "./helpers/drive-upload-live";
+import { seedDriveFolder } from "./helpers/drive-seed";
 
 const WAITING = "Waiting for a connection";
 
-async function openMyDrive(page: Page): Promise<void> {
-  await page.goto("/drive?view=folder&path=My%20Drive");
+/**
+ * A folder of its own for this run. In the root of My Drive a picked file lands
+ * among every file and folder the other specs left, far down a list that mounts
+ * only the rows near the viewport, so its row and menu cannot be reached.
+ */
+const WORK_FOLDER = `e2e-upload-queue-${Date.now().toString(36)}`;
+const WORK_URL = `/drive?view=folder&path=${encodeURIComponent(`My Drive/${WORK_FOLDER}`)}`;
+let workFolderMade = false;
+
+async function openWorkFolder(page: Page): Promise<void> {
+  if (!workFolderMade) {
+    await seedDriveFolder(`/users/${E2E_USERNAME}/${WORK_FOLDER}`, []);
+    workFolderMade = true;
+  }
+  await page.goto(WORK_URL);
   await expect(uploadInput(page)).toBeAttached({ timeout: 30_000 });
   await expect(page.locator('[data-connectivity="online"]')).toBeVisible({ timeout: 30_000 });
   // Wait until the folder listing has painted before going offline.
   await expect(page.getByText("Loading folder…")).toHaveCount(0, { timeout: 30_000 });
-  // The folder listing is written to the offline cache just after it paints.
-  await page.waitForTimeout(3_000);
+  await expectFolderKnownOffline(page, WORK_FOLDER);
 }
 
 function uploadInput(page: Page) {
@@ -89,22 +103,25 @@ function uniqueName(label: string): string {
   return `e2e-upload-${label}-${Date.now()}.txt`;
 }
 
-/** Files in My Drive on the server. Needs the page to be online. */
+/** Files in the work folder on the server. Needs the page to be online. */
 async function serverFiles(page: Page): Promise<{ name: string; size?: number }[]> {
-  return page.evaluate(async (username) => {
-    const token = localStorage.getItem("wgw.api.access_token");
-    const response = await fetch(
-      `/api/v1/files/children?path=${encodeURIComponent(`/users/${username}`)}`,
-      {
-        headers: { Authorization: `Bearer ${token}` },
-      },
-    );
-    if (!response.ok) throw new Error(`Listing failed (${response.status})`);
-    const payload = (await response.json()) as {
-      data: { files: { name: string; size?: number }[] };
-    };
-    return payload.data.files;
-  }, E2E_USERNAME);
+  return page.evaluate(
+    async ([username, folder]) => {
+      const token = localStorage.getItem("wgw.api.access_token");
+      const response = await fetch(
+        `/api/v1/files/children?path=${encodeURIComponent(`/users/${username}/${folder}`)}`,
+        {
+          headers: { Authorization: `Bearer ${token}` },
+        },
+      );
+      if (!response.ok) throw new Error(`Listing failed (${response.status})`);
+      const payload = (await response.json()) as {
+        data: { files: { name: string; size?: number }[] };
+      };
+      return payload.data.files;
+    },
+    [E2E_USERNAME, WORK_FOLDER],
+  );
 }
 
 async function serverNames(page: Page): Promise<string[]> {
@@ -137,7 +154,7 @@ test.describe("Drive upload queue (live app)", () => {
 
   test("offline upload survives a reload and uploads once when back online", async ({ page }) => {
     const name = uniqueName("offline");
-    await openMyDrive(page);
+    await openWorkFolder(page);
 
     await goOfflineKeepingShell(page);
     await pickFile(page, name);
@@ -157,7 +174,7 @@ test.describe("Drive upload queue (live app)", () => {
 
   test("a reload during the upload resumes it without a duplicate", async ({ page }) => {
     const name = uniqueName("reload");
-    await openMyDrive(page);
+    await openWorkFolder(page);
 
     // Hold the transfer so the reload lands while the item is still in flight.
     await page.route("**/jmap/upload**", () => new Promise<void>(() => {}));
@@ -181,13 +198,14 @@ test.describe("Drive upload queue (live app)", () => {
     // Five parts: four full ones and a short tail.
     const buffer = Buffer.alloc(4 * partSize + 100);
     for (let i = 0; i < buffer.length; i += 1) buffer[i] = (i * 31 + (i >> 8)) & 0xff;
-    await openMyDrive(page);
+    await openWorkFolder(page);
     await page.evaluate(
       ([username, size]) => localStorage.setItem(`wgw-drive-part-size:${username}`, size),
       [E2E_USERNAME, String(partSize)],
     );
-    await page.reload();
-    await expect(uploadInput(page)).toBeAttached({ timeout: 30_000 });
+    // Open the folder again, as a reload does, and wait until the app is ready: a file
+    // picked while the folder still loads is not taken up.
+    await openWorkFolder(page);
 
     let seen = 0;
     let acknowledged = 0;
@@ -223,9 +241,9 @@ test.describe("Drive upload queue (live app)", () => {
     page,
   }) => {
     const name = uniqueName("tabs");
-    await openMyDrive(page);
+    await openWorkFolder(page);
     const other = await page.context().newPage();
-    await openMyDrive(other);
+    await openWorkFolder(other);
 
     // Offline keeps the placeholder on screen long enough to assert it.
     await goOfflineKeepingShell(page);
@@ -246,9 +264,9 @@ test.describe("Drive upload queue (live app)", () => {
     page,
   }) => {
     const name = uniqueName("uploads-view");
-    await openMyDrive(page);
+    await openWorkFolder(page);
     const other = await page.context().newPage();
-    await openMyDrive(other);
+    await openWorkFolder(other);
 
     // Both tabs report offline: the second tab's status comes from its own connectivity.
     await goOfflineKeepingShell(page);
@@ -288,7 +306,7 @@ test.describe("Drive upload queue (live app)", () => {
     page,
   }) => {
     const name = uniqueName("cancel");
-    await openMyDrive(page);
+    await openWorkFolder(page);
 
     await goOfflineKeepingShell(page);
     await pickFile(page, name);
@@ -310,7 +328,7 @@ test.describe("Drive upload queue (live app)", () => {
 
   test("downloads a file that is still uploading from this device's copy", async ({ page }) => {
     const name = uniqueName("download");
-    await openMyDrive(page);
+    await openWorkFolder(page);
     await goOfflineKeepingShell(page);
     await pickFile(page, name);
     await expect(status(page, WAITING)).toHaveCount(1);
@@ -324,7 +342,7 @@ test.describe("Drive upload queue (live app)", () => {
 
     // A second tab of the same account shares the stored copy.
     const other = await page.context().newPage();
-    await other.goto("/drive?view=folder&path=My%20Drive");
+    await other.goto(WORK_URL);
     await markOffline(other, true);
     await expect(other.getByText(name, { exact: true })).toBeVisible({ timeout: 30_000 });
     expect(await downloadFromTile(other, name)).toEqual({ name, text: pickedBytes(name) });
