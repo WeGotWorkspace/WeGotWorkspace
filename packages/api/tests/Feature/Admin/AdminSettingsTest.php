@@ -247,7 +247,7 @@ final class AdminSettingsTest extends WgwDatabaseTestCase
             ->assertJsonPath('mcp.enabled', true);
     }
 
-    public function test_meet_max_peers_is_eight_or_twelve(): void
+    public function test_meet_max_peers_is_twelve(): void
     {
         $token = $this->adminBearerToken();
 
@@ -255,7 +255,7 @@ final class AdminSettingsTest extends WgwDatabaseTestCase
             ->getJson('/api/v1/admin/state')
             ->assertOk()
             ->assertJsonPath('rtc.maxPeers', null)
-            ->assertJsonPath('rtc.maxPeersWithoutRelayTree', 8)
+            ->assertJsonPath('rtc.maxPeersWithoutRelayTree', 12)
             ->assertJsonPath('rtc.maxPeersWithRelayTree', 12);
 
         $this->withBearer($token)
@@ -264,11 +264,11 @@ final class AdminSettingsTest extends WgwDatabaseTestCase
         $this->assertSame('12', (string) AppSetting::getValue(SettingKeys::MEET_MAX_PEERS));
         $this->withBearer($token)->getJson('/api/v1/admin/state')->assertJsonPath('rtc.maxPeers', 12);
 
-        // Anything else snaps: 8 or less to 8, above to 12.
+        // Anything else snaps to 12, the cap with or without the relay tree.
         $this->withBearer($token)
             ->putJson('/api/v1/admin/settings', ['values' => [SettingKeys::MEET_MAX_PEERS => 6]])
             ->assertOk();
-        $this->withBearer($token)->getJson('/api/v1/admin/state')->assertJsonPath('rtc.maxPeers', 8);
+        $this->withBearer($token)->getJson('/api/v1/admin/state')->assertJsonPath('rtc.maxPeers', 12);
         $this->withBearer($token)
             ->putJson('/api/v1/admin/settings', ['values' => [SettingKeys::MEET_MAX_PEERS => '40']])
             ->assertOk();

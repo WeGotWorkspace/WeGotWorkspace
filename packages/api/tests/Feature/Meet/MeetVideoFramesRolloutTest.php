@@ -41,18 +41,18 @@ final class MeetVideoFramesRolloutTest extends WgwDatabaseTestCase
         $this->join('peer-13')->assertStatus(409)->assertJsonPath('code', 'room_full');
     }
 
-    public function test_a_release_build_with_the_switch_off_serves_no_frames_and_eight(): void
+    public function test_a_release_build_with_the_switch_off_serves_no_frames_and_twelve(): void
     {
         $this->pinMeetBuild('0.1.131');
 
-        $this->assertJoinLimits(videoFrames: false, relayTree: false, maxPeers: 8);
+        $this->assertJoinLimits(videoFrames: false, relayTree: false, maxPeers: 12);
     }
 
     public function test_a_beta_build_serves_no_frames(): void
     {
         $this->pinMeetBuild('1.3.0-beta.1');
 
-        $this->assertJoinLimits(videoFrames: false, relayTree: false, maxPeers: 8);
+        $this->assertJoinLimits(videoFrames: false, relayTree: false, maxPeers: 12);
     }
 
     public function test_a_release_build_with_the_switch_on_serves_the_tree_and_twelve_but_no_frames(): void
@@ -85,12 +85,12 @@ final class MeetVideoFramesRolloutTest extends WgwDatabaseTestCase
         $this->assertJoinLimits(videoFrames: true, relayTree: true, maxPeers: 12);
     }
 
-    public function test_an_admin_choice_of_eight_still_holds_on_an_edge_build(): void
+    public function test_a_stored_choice_of_eight_reads_as_twelve_on_an_edge_build(): void
     {
         $this->pinMeetBuild('0.1.132-edge.57');
         $this->setAppSettings([SettingKeys::MEET_MAX_PEERS => '8']);
 
-        $this->assertJoinLimits(videoFrames: true, relayTree: true, maxPeers: 8);
+        $this->assertJoinLimits(videoFrames: true, relayTree: true, maxPeers: 12);
     }
 
     public function test_admin_state_still_shows_the_stored_switch_on_an_edge_build(): void

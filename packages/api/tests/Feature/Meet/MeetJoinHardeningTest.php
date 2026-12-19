@@ -108,12 +108,12 @@ final class MeetJoinHardeningTest extends WgwDatabaseTestCase
 
     public function test_join_advertises_the_configured_peer_ceiling(): void
     {
-        $this->setAppSettings([SettingKeys::MEET_MAX_PEERS => '8']);
+        $this->setAppSettings([SettingKeys::MEET_MAX_PEERS => '12']);
 
         $this->postJson($this->meetRoomPath('/participants'), [
             'peerId' => 'alice-peer',
             'name' => 'Alice',
-        ])->assertOk()->assertJsonPath('rtc.limits.maxPeers', 8);
+        ])->assertOk()->assertJsonPath('rtc.limits.maxPeers', 12);
     }
 
     public function test_join_advertises_the_video_ceilings(): void
@@ -159,15 +159,15 @@ final class MeetJoinHardeningTest extends WgwDatabaseTestCase
             ->assertJsonPath('rtc.limits.maxVideoProfileRelay', 'p270');
     }
 
-    public function test_an_old_small_peer_ceiling_snaps_to_eight(): void
+    public function test_an_old_small_peer_ceiling_snaps_to_twelve(): void
     {
-        // Before #2627 an admin could store 2 to 15; now the choice is 8 or 12.
+        // Before #2627 an admin could store 2 to 15; both caps are 12 now.
         $this->setAppSettings([SettingKeys::MEET_MAX_PEERS => '2']);
 
         $this->postJson($this->meetRoomPath('/participants'), [
             'peerId' => 'alice-peer',
             'name' => 'Alice',
-        ])->assertOk()->assertJsonPath('rtc.limits.maxPeers', 8);
+        ])->assertOk()->assertJsonPath('rtc.limits.maxPeers', 12);
     }
 
     public function test_a_guest_roster_never_leaks_usernames(): void

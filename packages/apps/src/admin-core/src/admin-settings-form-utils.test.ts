@@ -66,7 +66,7 @@ describe("adminSettingsFormToMap", () => {
     const { data } = createAdminAppBootstrap();
     const form = buildAdminSettingsFormState(data);
     expect(form.maxPeers).toBe("");
-    expect(form.maxPeersWithoutRelayTree).toBe(8);
+    expect(form.maxPeersWithoutRelayTree).toBe(12);
     expect(form.maxPeersWithRelayTree).toBe(12);
     expect(adminSettingsFormToMap(form).meet_max_peers).toBe("");
 

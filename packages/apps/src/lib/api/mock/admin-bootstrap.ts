@@ -79,7 +79,7 @@ const DEFAULT_DATA: AdminUIData = {
     turnSecretSet: false,
     turnStaticCredentialsPresent: false,
     maxPeers: null,
-    maxPeersWithoutRelayTree: 8,
+    maxPeersWithoutRelayTree: 12,
     maxPeersWithRelayTree: 12,
     maxVideoProfile: "p720",
     maxVideoProfileRelay: "p360",

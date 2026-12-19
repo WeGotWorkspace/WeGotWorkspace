@@ -71,6 +71,14 @@
   @apply flex flex-wrap items-center gap-6;
 }
 
+/* A fixed value in a field row where a control would sit: the size and ink of a select's value. */
+:is(.admin-workspace, .admin-dialog-surface) .admin-row-readonly {
+  font-size: var(--input-font-size-md, 0.875rem);
+  line-height: 1.25rem;
+  color: var(--workspace-foreground);
+  white-space: nowrap;
+}
+
 /* A row caption: the same size, weight and ink as the labels of the field rows. */
 :is(.admin-workspace, .admin-dialog-surface) .admin-updates-stat-label--strong {
   @apply font-medium;

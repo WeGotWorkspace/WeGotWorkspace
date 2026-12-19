@@ -8,7 +8,7 @@ export const IMIP_HOURLY_LIMIT_DEFAULT = 100;
 export const IMIP_DAILY_LIMIT_DEFAULT = 300;
 
 /** Matches RtcSettingsService::MEET_MAX_PEERS_WITHOUT_RELAY_TREE (`maxPeersWithoutRelayTree`). */
-export const MEET_MAX_PEERS_WITHOUT_RELAY_TREE = 8;
+export const MEET_MAX_PEERS_WITHOUT_RELAY_TREE = 12;
 
 /** Matches RtcSettingsService::MEET_MAX_PEERS_WITH_RELAY_TREE (`maxPeersWithRelayTree`). */
 export const MEET_MAX_PEERS_WITH_RELAY_TREE = 12;

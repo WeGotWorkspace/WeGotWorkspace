@@ -21,15 +21,16 @@ final class RtcSettingsService
     private const LEGACY_TURN_CREDENTIAL_KEY = 'rtc_turn_credential';
 
     /**
-     * People per call while "Pass video on in large calls" is off. Without the
-     * relay tree the speaker uploads about 0.5 Mbps per viewer: 8 people is about
-     * 3.5 Mbps, which most connections carry (#2545, #2627, docs/realtime-capacity.md).
+     * People per call while "Pass video on in large calls" is off. Measured on a
+     * release build (plain mesh, a Galaxy A06 as one of the people): 12 holds with
+     * room to spare, 13 and 14 passed too, so 12 it is until phone round 3 and the
+     * slow call screen at 13 or more are done (docs/realtime-capacity.md).
      */
-    public const MEET_MAX_PEERS_WITHOUT_RELAY_TREE = 8;
+    public const MEET_MAX_PEERS_WITHOUT_RELAY_TREE = 12;
 
     /**
      * People per call while the relay tree is on: the speaker then uploads about
-     * 1.4 Mbps whatever the size. Requests stay the limit: a Team member who joins
+     * 1.4 Mbps whatever the size. Not measured above 12, so the same as without it. Requests stay the limit: a Team member who joins
      * costs each member about 2 requests in the join minute, a guest about 5.
      */
     public const MEET_MAX_PEERS_WITH_RELAY_TREE = 12;
@@ -104,11 +105,10 @@ final class RtcSettingsService
 
     /**
      * Peers allowed in one meeting room: the one place that resolves the cap.
-     * Admin picks 8 or 12; 12 needs the relay tree (the switch, or a build that
-     * serves video frames). The server serves
-     * min(choice, 12 with the tree on / 8 with it off), so turning the tree off
-     * drops a stored 12 to 8 and turning it back on restores it. No choice means
-     * the highest the switch allows. Changes reach new joins only.
+     * The server serves min(choice, the cap for the relay tree on or off). Both
+     * caps are 12 for now, so a stored choice reads as 12 and admin shows no
+     * choice. No choice means the highest the switch allows. Changes reach new
+     * joins only.
      */
     public function meetMaxPeers(): int
     {
@@ -123,7 +123,7 @@ final class RtcSettingsService
         return $this->effectiveRelayTree() ? self::MEET_MAX_PEERS_WITH_RELAY_TREE : self::MEET_MAX_PEERS_WITHOUT_RELAY_TREE;
     }
 
-    /** The admin's choice (8 or 12), or null while none is stored. */
+    /** The admin's choice (one of the two caps), or null while none is stored. */
     public function storedMeetMaxPeers(): ?int
     {
         $value = self::normalizeMeetMaxPeers(AppSetting::getValue(SettingKeys::MEET_MAX_PEERS, ''));
@@ -132,8 +132,9 @@ final class RtcSettingsService
     }
 
     /**
-     * What admin stores: '8', '12', or '' for "no choice". Values from before
-     * #2627 (2 to 15) snap: 8 or less becomes 8, anything above becomes 12.
+     * What admin stores: one of the two caps, or '' for "no choice". Other values
+     * snap: up to the cap without the relay tree becomes that cap, anything above
+     * becomes the cap with it. While both caps are 12 everything becomes 12.
      */
     public static function normalizeMeetMaxPeers(mixed $raw): string
     {

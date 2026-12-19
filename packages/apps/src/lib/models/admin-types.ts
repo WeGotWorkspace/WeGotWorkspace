@@ -95,7 +95,7 @@ export type AdminRtcSettings = {
   turnSecretSet: boolean;
   /** Credentials left over from the removed static TURN fields. */
   turnStaticCredentialsPresent: boolean;
-  /** People per call as the admin chose it (8 or 12), or null while none is stored. */
+  /** People per call as the admin chose it (one of the two caps), or null while none is stored. */
   maxPeers: number | null;
   /** The most people per call while `relayTree` is off. */
   maxPeersWithoutRelayTree: number;

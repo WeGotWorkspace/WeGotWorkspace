@@ -39,7 +39,7 @@ function VideoProfileSelect({
   );
 }
 
-/** 8 or 12 people. The higher choice needs "Pass video on in large calls". */
+/** The cap without or with "Pass video on in large calls"; the higher one needs the switch. */
 function MaxPeersSelect({
   value,
   low,
@@ -72,8 +72,15 @@ export function AdminRealtimeCollaborationPane({
   const form = controller.settingsForm;
   const { choose } = useAdminSettingsEditor();
   const relayReady = form.turnSecretSet && splitIceUrlRows(form.turnUrls).some((url) => url !== "");
-  // What the server serves: a stored 12 shows 8 while the switch is off.
+  // What the server serves: a stored higher cap shows the lower one while the switch is off.
   const maxPeers = effectiveMaxPeers(form);
+  // With both caps the same there is nothing to choose.
+  const onlyCap =
+    form.maxPeersWithoutRelayTree === form.maxPeersWithRelayTree
+      ? form.maxPeersWithRelayTree
+      : null;
+  const costs =
+    "Each Team member who joins costs everyone in the call about 2 requests, each guest about 5.";
 
   return (
     <>
@@ -92,20 +99,26 @@ export function AdminRealtimeCollaborationPane({
         <p className="workspace-page-section__lead">
           Shared hosts often block a browser that sends more than 60 requests a minute.
         </p>
-        <FieldLabelRow
-          layout="inline"
-          label="People per call"
-          description={`Each Team member who joins costs everyone in the call about 2 requests, each guest about 5. ${form.maxPeersWithRelayTree} needs Pass video on.`}
-          htmlFor="admin-realtime-max-peers"
-        >
-          <MaxPeersSelect
-            value={maxPeers}
-            low={form.maxPeersWithoutRelayTree}
-            high={form.maxPeersWithRelayTree}
-            highAllowed={form.relayTree}
-            onChange={(next) => choose({ maxPeers: next })}
-          />
-        </FieldLabelRow>
+        {onlyCap !== null ? (
+          <FieldLabelRow layout="inline" label="People per call" description={costs}>
+            <span className="admin-row-readonly">Up to {onlyCap} people per call</span>
+          </FieldLabelRow>
+        ) : (
+          <FieldLabelRow
+            layout="inline"
+            label="People per call"
+            description={`${costs} ${form.maxPeersWithRelayTree} needs Pass video on.`}
+            htmlFor="admin-realtime-max-peers"
+          >
+            <MaxPeersSelect
+              value={maxPeers}
+              low={form.maxPeersWithoutRelayTree}
+              high={form.maxPeersWithRelayTree}
+              highAllowed={form.relayTree}
+              onChange={(next) => choose({ maxPeers: next })}
+            />
+          </FieldLabelRow>
+        )}
         <FeatureRow
           label="Pass video on in large calls"
           desc="With more than four people, fast computers pass video on, so the person everyone watches uploads less."

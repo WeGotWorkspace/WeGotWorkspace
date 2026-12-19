@@ -59,6 +59,21 @@ describe("AdminRealtimeCollaborationPane", () => {
     expect(options[1]!.getAttribute("aria-disabled")).toBe("true");
   });
 
+  it("shows the cap as a plain line, with no choice, while both caps are the same", () => {
+    const limits = { maxPeersWithoutRelayTree: 12, maxPeersWithRelayTree: 12 };
+    for (const relayTree of [false, true]) {
+      const { unmount } = render(
+        <RealtimePaneHarness form={{ ...limits, maxPeers: "8", relayTree }} />,
+      );
+      expect(screen.getByText("People per call")).toBeTruthy();
+      expect(screen.getByText("Up to 12 people per call")).toBeTruthy();
+      expect(screen.getByText(/each guest about 5\.$/)).toBeTruthy();
+      expect(screen.queryByText(/needs Pass video on/)).toBeNull();
+      expect(screen.queryByRole("combobox", { name: /People per call/ })).toBeNull();
+      unmount();
+    }
+  });
+
   it("shows a stored 12 as 8 while video is not passed on, and as 12 while it is", () => {
     const limits = { maxPeers: "12", maxPeersWithoutRelayTree: 8, maxPeersWithRelayTree: 12 };
     const { unmount } = render(<RealtimePaneHarness form={{ ...limits, relayTree: false }} />);
