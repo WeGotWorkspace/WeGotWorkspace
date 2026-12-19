@@ -92,6 +92,7 @@ export const liveTierSpecs = [
   "inbound-sync-tasks-drive",
   "meet-adhoc-two-users",
   "meet-audio-only-camera",
+  "meet-call-cost-measure",
   "meet-call-doorbell",
   "meet-call-setup-lane",
   "meet-camera-stall",

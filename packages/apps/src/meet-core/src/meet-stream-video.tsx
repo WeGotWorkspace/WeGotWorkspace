@@ -1,6 +1,9 @@
 import { useEffect, useRef } from "react";
 import { cn } from "@/lib/utils";
 
+/** While frames look right, the blank-frame watch looks this often instead of every frame. */
+const GOOD_FRAME_RECHECK_MS = 300;
+
 type MeetStreamVideoProps = {
   stream: MediaStream | null;
   className?: string;
@@ -70,30 +73,53 @@ export function MeetStreamVideo({
     let badFrames = 0;
     let rafId = 0;
     let intervalId = 0;
+    let timeoutId = 0;
+    // A good frame tells the tile only after a bad spell: a state set per
+    // frame per tile is work the main thread does 30 times a second for
+    // every video. A bad spell is told every time, since the tile can reset
+    // itself to viable on its own (new stream, camera back).
+    let viable: boolean | null = null;
+    const report = (next: boolean) => {
+      if (next && viable === true) return;
+      viable = next;
+      notify(next);
+    };
 
-    const applyMetrics = () => {
+    const applyMetrics = (): boolean => {
       const w = el.videoWidth;
       const h = el.videoHeight;
       if (w > 2 && h > 2) {
         badFrames = 0;
-        notify(true);
-      } else if (el.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
-        badFrames += 1;
-        if (badFrames >= 12) notify(false);
+        report(true);
+        return true;
       }
+      if (el.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
+        badFrames += 1;
+        if (badFrames >= 12) report(false);
+      }
+      return false;
     };
 
     const onLoaded = () => {
       badFrames = 0;
-      notify(true);
+      report(true);
     };
 
     el.addEventListener("loadeddata", onLoaded);
 
     if (typeof el.requestVideoFrameCallback === "function") {
+      // A good frame: look again in a while. A bad one: look at the next
+      // frame, so 12 bad frames in a row still turn the tile to the avatar.
       const tick: VideoFrameRequestCallback = () => {
-        applyMetrics();
-        rafId = el.requestVideoFrameCallback(tick);
+        rafId = 0;
+        if (applyMetrics()) {
+          timeoutId = window.setTimeout(() => {
+            timeoutId = 0;
+            rafId = el.requestVideoFrameCallback(tick);
+          }, GOOD_FRAME_RECHECK_MS);
+        } else {
+          rafId = el.requestVideoFrameCallback(tick);
+        }
       };
       rafId = el.requestVideoFrameCallback(tick);
     } else {
@@ -106,6 +132,7 @@ export function MeetStreamVideo({
         el.cancelVideoFrameCallback(rafId);
       }
       if (intervalId) window.clearInterval(intervalId);
+      if (timeoutId) window.clearTimeout(timeoutId);
       notify(true);
     };
   }, [stream, watching]);
