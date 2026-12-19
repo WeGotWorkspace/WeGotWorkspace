@@ -131,6 +131,7 @@ export const liveTierSpecs = [
   "meet-video-hints",
   "meet-video-hints-measure",
   "meet-video-mirror",
+  "meet-view-hint-faults",
   "meet-webcodecs-phone-probe",
   "mesh-check-now",
   "notes-collab-access-lost",

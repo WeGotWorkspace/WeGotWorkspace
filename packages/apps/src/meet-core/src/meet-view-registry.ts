@@ -224,15 +224,19 @@ export class MeetViewRegistry {
   }
 
   /**
-   * Heartbeat (`VIEW_HINT_TUNING.refreshMs`): every open link hears its
-   * current view again, so a frame that was lost, or a sender that forgot,
-   * heals without waiting for the next change. A link with a step pending
-   * waits for that step instead.
+   * Heartbeat (`VIEW_HINT_TUNING.refreshMs`): every link hears its current
+   * view again, so a frame that was lost, a channel whose opening went
+   * unnoticed, or a sender that forgot, heals without waiting for the next
+   * change. A link with a step pending waits for that step instead; a closed
+   * channel drops the frame and nothing counts as sent.
    */
   refresh(): void {
+    if (!this.transport) return;
     for (const [remoteId, state] of this.remotes) {
-      if (state.left || !state.open || state.pending) continue;
-      if (this.deps.now() - state.sentAt < VIEW_HINT_TUNING.refreshMs) continue;
+      if (state.left || state.pending) continue;
+      // Half a period: a frame sent just after the last beat is still
+      // repeated on this one, so a loss heals within one period.
+      if (this.deps.now() - state.sentAt < VIEW_HINT_TUNING.refreshMs / 2) continue;
       this.send(remoteId, state, this.viewFor(remoteId, state));
     }
   }
@@ -441,10 +445,12 @@ export class MeetViewRegistry {
     if (!transport) return;
     // Re-enters through recheckFeatured -> evaluate -> fire -> send; minIntervalMs ends the loop.
     if (transport.send(remoteId, meetDcViewFrame(view)) === false) {
-      // Dropped: the sender heard nothing. channelOpened sends it again.
+      // Dropped: the sender heard nothing. channelOpened, or the next
+      // heartbeat, sends it again.
       state.open = false;
       return;
     }
+    state.open = true;
     state.sent = view;
     state.sentAt = this.deps.now();
     // The tile's own size, not a featured request lowered for the total.
