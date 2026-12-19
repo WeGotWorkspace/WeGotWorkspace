@@ -1,4 +1,5 @@
 import { MeetMeshSendBudget } from "@/meet-core/src/meet-mesh-send-budget";
+import { MeetViewLog, meetSendReason, meetViewSummary } from "@/meet-core/src/meet-view-log";
 import { meetStatsBeaconTarget } from "@/meet-core/src/meet-stats-link";
 import { signalLane } from "@/lib/traffic/signaling-lane-client";
 import { createMediaBinding } from "@/lib/rtc/session/bindings";
@@ -173,14 +174,23 @@ export class MeetRtcSession {
   private stopStatsBeacon: (() => void) | null = null;
   private statsBeaconGeneration = 0;
 
+  /** View frames sent and heard, and video on or off per link with the cause. */
+  private readonly viewLog = new MeetViewLog();
+  /** Per link, the last logged send state ("on" or "off"). */
+  private readonly sendStates = new Map<string, string>();
+
   private readonly viewTransport: MeetViewTransport = {
     send: (remoteId, frame) => {
       const channel = this.mesh?.getDataChannel(remoteId);
       // Dropped while the channel is not open: the registry sends it again on open.
-      if (!channel || channel.readyState !== "open") return false;
+      if (!channel || channel.readyState !== "open") {
+        this.viewLog.add(remoteId, "sent", "dropped: channel not open");
+        return false;
+      }
       this.mesh?.sendJsonTo(remoteId, frame);
       // The same view picks the camera rung this tab asks a relay for (#2638).
       const view = parseMeetDcView(JSON.stringify(frame));
+      this.viewLog.add(remoteId, "sent", meetViewSummary(view));
       if (!view) return;
       this.sentViews.set(remoteId, view);
       this.framesCarrier?.setView(remoteId, view);
@@ -320,6 +330,7 @@ export class MeetRtcSession {
     const now = Date.now();
     const before = this.viewHints.get(remoteId);
     this.viewHints.set(remoteId, { pc, view, at: now });
+    this.viewLog.add(remoteId, "heard", meetViewSummary(view), now);
     // A heartbeat repeating what is applied only refreshes the hint's age.
     if (
       before &&
@@ -381,12 +392,30 @@ export class MeetRtcSession {
     void this.drainEncodingRefresh();
   }
 
+  /** One console line and log entry per link whose video goes on or off, with the cause. */
+  private logSendStates(links: readonly MeetSendLink[]): void {
+    const cameraOn = (this.options.cameraWanted?.() ?? false) && !this.isCameraSendingDisabled();
+    const tree = this.tree?.sendTree() ?? null;
+    for (const { remoteId, pc } of links) {
+      const { on, why } = meetSendReason({ remoteId, pc, cameraOn, hints: this.viewHints, tree });
+      const state = on ? "on" : "off";
+      if (this.sendStates.get(remoteId) !== state) {
+        this.sendStates.set(remoteId, state);
+        // Camera off is every link at once: the log is enough.
+        if (cameraOn)
+          console.info(`[meet] send video to ${remoteId}: ${on ? "on" : "OFF"} (${why})`);
+      }
+      this.viewLog.add(remoteId, "send", `${state}: ${why.replace(/, heard [0-9.]+s ago/, "")}`);
+    }
+  }
+
   private async drainEncodingRefresh(): Promise<void> {
     try {
       while (this.encodingDirty) {
         this.encodingDirty = false;
         const links = this.sendLinks();
         if (links.length === 0) continue;
+        this.logSendStates(links);
         try {
           await applyMeetSendEncodings(
             links,
@@ -531,6 +560,9 @@ export class MeetRtcSession {
     this.startStatsBeacon();
     this.startCameraWatch();
     this.startViewHeartbeat();
+    // Every build: the stability runs read why a link paused.
+    (globalThis as { __wgwMeetViewLog?: () => unknown }).__wgwMeetViewLog = () =>
+      this.viewLog.snapshot();
     announceMeetJoin(input.room, joined.peers);
     return joined;
   }
@@ -800,6 +832,8 @@ export class MeetRtcSession {
   async leave(opts?: { sendBye?: boolean }): Promise<void> {
     this.stopViewHeartbeat?.();
     this.stopViewHeartbeat = null;
+    this.viewLog.clear();
+    this.sendStates.clear();
     this.statsBeaconGeneration++;
     this.stopStatsBeacon?.();
     this.stopStatsBeacon = null;
