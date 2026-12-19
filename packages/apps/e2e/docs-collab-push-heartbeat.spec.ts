@@ -8,6 +8,7 @@
 import { expect, test, type Page, type Request } from "./helpers/live-test";
 import { openUser, OWNER, putDoc, removeQuietly, TEAMMATE } from "./helpers/docs-matrix";
 import { docsUrlForFile } from "./helpers/docs-live";
+import { setRtcTestOverrides } from "./helpers/rtc-test-overrides";
 
 test.use({ storageState: { cookies: [], origins: [] } });
 test.describe.configure({ timeout: 240_000 });
@@ -46,6 +47,8 @@ test.describe("Docs: the push read is the room heartbeat", () => {
       await putDoc(OWNER, front, "# Front\n\nFront intro.\n");
       await putDoc(OWNER, back, "# Back\n\nBack intro.\n");
 
+      // The room logs each doorbell ring: a poll that follows one is the room answering it.
+      await setRtcTestOverrides(owner, { debug: true, forceRelay: false });
       const tab1 = await owner.newPage();
       await tab1.goto(docsUrlForFile(front));
       await expect(tab1.locator(".ProseMirror")).toContainText("Front intro.", { timeout: 30_000 });
@@ -57,6 +60,10 @@ test.describe("Docs: the push read is the room heartbeat", () => {
       const backRoomPolls: number[] = [];
       tab2.on("request", (request) => {
         if (isRoomPoll(request)) backRoomPolls.push(Date.now());
+      });
+      const backRings: number[] = [];
+      tab2.on("console", (message) => {
+        if (message.text().includes("[doorbell-ring]")) backRings.push(Date.now());
       });
       const namedPeers: string[] = [];
       owner.on("request", (request) => {
@@ -78,14 +85,19 @@ test.describe("Docs: the push read is the room heartbeat", () => {
       const quietFrom = Date.now();
       await tab1.waitForTimeout(QUIET_MS);
 
-      // No steady poll from the quiet room: a 30 s heartbeat would poll at least 3
-      // times here. A ring (any room change of this user, such as the teammate's
-      // presence) still makes it poll once, so allow two.
+      // No steady poll from the quiet room: a 30 s heartbeat would poll at least 3 times here,
+      // unprompted. A ring (any room change of this user: a teammate's presence, or an earlier
+      // spec's peers timing out) makes every room poll once, so those polls are not counted.
+      const unprompted = backRoomPolls.filter(
+        (at) => !backRings.some((ring) => at >= ring - 1_000 && at - ring <= 5_000),
+      );
       console.log(
         "back room polls at (s):",
         backRoomPolls.map((at) => Math.round((at - quietFrom) / 1000)),
+        "rings at (s):",
+        backRings.map((at) => Math.round((at - quietFrom) / 1000)),
       );
-      expect(backRoomPolls.length).toBeLessThanOrEqual(2);
+      expect(unprompted, "the quiet room polled without a ring").toEqual([]);
       const quietReads = namedPeers.slice(pushReadsBefore);
       expect(quietReads.length).toBeGreaterThan(10);
       expect(quietReads.every((value) => (value.match(/collab:/g)?.length ?? 0) >= 2)).toBe(true);
