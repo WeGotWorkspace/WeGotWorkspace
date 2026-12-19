@@ -4,6 +4,7 @@ import { meetTuningAllowed } from "@/meet-core/src/meet-visible-tiles";
 import {
   MEET_TILE_BUDGET_TUNING,
   initialMeetTileBudget,
+  meetTileBudgetFloor,
   nextMeetTileBudget,
   readMeetTileBudgetDevice,
   startMeetTileBudget,
@@ -115,8 +116,9 @@ export function useMeetTileBudget(options: {
   canApplyRef?: RefObject<() => boolean>;
 }): number {
   const { active, root, shownRef, canApplyRef } = options;
-  const [budget, setBudget] = useState(() => initialMeetTileBudget(readMeetTileBudgetDevice()));
-  const stateRef = useRef(startMeetTileBudget(budget, Date.now()));
+  const [device] = useState(readMeetTileBudgetDevice);
+  const [budget, setBudget] = useState(() => initialMeetTileBudget(device));
+  const stateRef = useRef(startMeetTileBudget(budget, Date.now(), meetTileBudgetFloor(device)));
 
   useEffect(() => {
     if (!active) return;

@@ -3,6 +3,7 @@ import {
   MEET_TILE_BUDGET_TUNING as T,
   initialMeetTileBudget,
   judgeMeetTileSample,
+  meetTileBudgetFloor,
   nextMeetTileBudget,
   readMeetTileBudgetDevice,
   startMeetTileBudget,
@@ -72,14 +73,19 @@ describe("initialMeetTileBudget", () => {
 });
 
 describe("judgeMeetTileSample", () => {
-  it("reads drops, decode queue, page frame rate and main-thread lag", () => {
+  it("reads drops, decode queue and main-thread lag", () => {
     expect(judgeMeetTileSample(smooth)).toBe("ok");
     expect(judgeMeetTileSample({ ...smooth, dropped: 60 })).toBe("behind");
     expect(judgeMeetTileSample({ ...smooth, dropped: 200 })).toBe("severe");
     expect(judgeMeetTileSample({ ...smooth, queueMax: T.behindQueue })).toBe("behind");
-    expect(judgeMeetTileSample({ ...smooth, drawnFps: 20 })).toBe("behind");
+    expect(judgeMeetTileSample({ ...smooth, lagMs: 200 })).toBe("behind");
     expect(judgeMeetTileSample({ ...smooth, lagMs: 200 })).toBe("behind");
     expect(judgeMeetTileSample({ ...smooth, lagMs: 500 })).toBe("severe");
+  });
+
+  it("does not call a page that draws less often behind while its videos keep up", () => {
+    // 5 desktop windows on one Mac: 17–24 drawn frames per second, few drops.
+    expect(judgeMeetTileSample({ ...smooth, drawnFps: 17, lagMs: 67, dropped: 8 })).toBe("ok");
   });
 
   it("ignores the drop share of a handful of frames", () => {
@@ -120,6 +126,33 @@ describe("nextMeetTileBudget", () => {
   it("never goes below the minimum, and does not blame tiles when none are shown", () => {
     expect(run(settled(T.min), twice({ lagMs: 500, shown: 2 }), 0).state.budget).toBe(T.min);
     expect(run(settled(6), twice({ lagMs: 500, shown: 0 }), 0).state.budget).toBe(6);
+  });
+
+  it("stops at the floor when behind; only a severe sample goes below it", () => {
+    const desktop = (budget: number) => startMeetTileBudget(budget, -T.settleMs, T.floorDesktop);
+    expect(run(desktop(12), twice({ dropped: 60, shown: 9 }), 0).state.budget).toBe(9);
+    expect(run(desktop(12), twice({ dropped: 60, shown: 12 }), 0).state.budget).toBe(11);
+    expect(run(desktop(9), twice({ dropped: 60, shown: 9 }), 0).state.budget).toBe(9);
+    expect(run(desktop(9), twice({ dropped: 200, shown: 9 }), 0).state.budget).toBe(7);
+    const phone = startMeetTileBudget(6, -T.settleMs, T.floorTouch);
+    const behind = run(phone, [...twice({ lagMs: 200, shown: 6 })], 0);
+    expect(behind.state.budget).toBe(5);
+    const again = run(behind.state, [{ shown: 5 }], behind.now + T.settleMs);
+    const floor = run(again.state, twice({ lagMs: 200, shown: 5 }), again.now);
+    expect(floor.state.budget).toBe(4);
+    const held = run(floor.state, [{ shown: 4 }], floor.now + T.settleMs);
+    expect(run(held.state, twice({ lagMs: 200, shown: 4 }), held.now).state.budget).toBe(4);
+    expect(run(held.state, twice({ lagMs: 500, shown: 4 }), held.now).state.budget).toBe(2);
+  });
+
+  it("keeps the floor at the start on a device that starts lower", () => {
+    expect(startMeetTileBudget(3, 0, T.floorTouch).floor).toBe(3);
+    expect(startMeetTileBudget(12, 0, T.floorDesktop).floor).toBe(9);
+  });
+
+  it("puts the floor at 9 tiles on a desktop and 4 on a touch screen", () => {
+    expect(meetTileBudgetFloor({ coarsePointer: false })).toBe(9);
+    expect(meetTileBudgetFloor({ coarsePointer: true })).toBe(4);
   });
 
   it("does not judge samples while tiles settle after a change", () => {
