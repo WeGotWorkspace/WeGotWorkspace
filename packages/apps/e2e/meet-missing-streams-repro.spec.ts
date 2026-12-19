@@ -235,24 +235,23 @@ async function sample(page: Page): Promise<LinkSample[]> {
   });
 }
 
-/** The stage's tile budget, its pages and the budget trace (tuning builds only). */
+/** The stage's tile budget, its first screen, the grid order and the budget trace (tuning builds only). */
 async function stage(page: Page) {
   return page.evaluate(() => {
     const root = document.querySelector<HTMLElement>("[data-tile-budget]");
-    const scroller = document.querySelector<HTMLElement>(".meet-call-pages__scroller");
+    const grid = document.querySelector<HTMLElement>(".meet-call-scroll-grid");
     return {
       budget: root?.dataset.tileBudget ?? null,
+      firstScreen: root?.dataset.firstScreen ?? null,
       layout: document.querySelector<HTMLElement>(".meet-call-expanded")?.dataset.layout ?? null,
-      currentPage: scroller?.dataset.currentPage ?? null,
-      pages: [...document.querySelectorAll<HTMLElement>(".meet-call-pages__page")].map((ul) =>
-        [...ul.querySelectorAll(".meet-call-stage__grid-item")].map(
-          (li) =>
-            li.querySelector(".meet-peer-tile__name")?.textContent ??
-            li.textContent?.slice(0, 20) ??
-            "",
-        ),
+      scrollTop: grid?.scrollTop ?? null,
+      order: [...(grid?.querySelectorAll(":scope > li") ?? [])].map(
+        (li) =>
+          li.querySelector(".meet-peer-tile__name")?.textContent ??
+          li.textContent?.slice(0, 20) ??
+          "",
       ),
-      roster: [...document.querySelectorAll(".meet-call-stage__grid-item")].length,
+      roster: grid?.querySelectorAll(":scope > li").length ?? 0,
       trace: (
         (
           globalThis as {

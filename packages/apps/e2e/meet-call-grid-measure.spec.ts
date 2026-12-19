@@ -14,18 +14,21 @@ import {
 } from "./helpers/meet-video-stats";
 
 /**
- * The phone call grid (two columns that scroll, one tile per person): what
- * each viewer decodes, also at several scroll positions, and what a sender
- * uploads, with every tab at a phone size. A measurement for main against a branch, with
- * screenshots, not a check:
+ * The call grid (one scrolling list, a tile per person, on every device):
+ * what each viewer decodes, also at several scroll positions, how fast a
+ * tile scrolled in shows a picture, and what a sender uploads, with every tab
+ * at a phone size or at a desktop size. A measurement for main against a
+ * branch, with screenshots, not a check:
  *
  *   WGW_MEET_PHONE_GRID=1 WGW_APPS_E2E_BASE_URL=http://127.0.0.1:<app port> \
  *   pnpm --filter @wgw/apps exec playwright test --config playwright.live.config.mjs \
- *     e2e/meet-phone-grid-measure.spec.ts
+ *     e2e/meet-call-grid-measure.spec.ts
  *
  * Serve a build with the dev hooks (`define: { "import.meta.env.DEV": "true" }`).
- * Options: WGW_MEET_PHONE_GRID_PEOPLE (12), _TILES (empty: no pin; a number
- * pins `wgw.dev.meetVisibleTiles`), _OUT (JSON), _SHOTS (folder).
+ * Options: WGW_MEET_PHONE_GRID_PEOPLE (12), _VIEW (phone | desktop), _TILES
+ * (empty: no pin; a number pins `wgw.dev.meetVisibleTiles`, the first
+ * screen's remote tiles, so a desktop grid of few people scrolls too), _OUT
+ * (JSON), _SHOTS (folder).
  */
 
 const RUN = process.env.WGW_MEET_PHONE_GRID === "1";
@@ -33,10 +36,15 @@ const env = (key: string, fallback: string) =>
   process.env[`WGW_MEET_PHONE_GRID_${key}`] ?? fallback;
 const PEOPLE = Number(env("PEOPLE", "12"));
 const TILES = env("TILES", "");
+const VIEW = env("VIEW", "phone");
 const OUT = env("OUT", path.join("test-results", "meet-phone-grid.json"));
 const SHOTS = env("SHOTS", path.join("test-results", "meet-phone-grid"));
 // An iPhone in Safari with its bars: two full rows and part of the third.
 const PHONE = { width: 390, height: 664 };
+// A laptop browser window; the chat panel beside the call.
+const DESKTOP = { width: 1440, height: 900 };
+const VIEWPORT = VIEW === "desktop" ? DESKTOP : PHONE;
+const DPR = VIEW === "desktop" ? 1 : 2;
 
 test.skip(!RUN, "manual measurement: set WGW_MEET_PHONE_GRID=1");
 test.describe.configure({ mode: "serial" });
@@ -143,7 +151,7 @@ async function decoding(page: Page, ms: number): Promise<Decoding> {
  */
 async function scrollIn(page: Page) {
   return page.evaluate(async () => {
-    const grid = document.querySelector<HTMLElement>(".meet-call-phone__grid");
+    const grid = document.querySelector<HTMLElement>(".meet-call-scroll-grid");
     if (!grid) return null;
     const bottom = grid.getBoundingClientRect().bottom;
     const away = [...grid.querySelectorAll<HTMLVideoElement>("li video")].filter(
@@ -211,7 +219,7 @@ async function upload(page: Page, ms: number) {
   };
 }
 
-test("phone grid: decoders per viewer and the sender's upload", async ({ browser }) => {
+test("call grid: decoders per viewer, scroll-in and the sender's upload", async ({ browser }) => {
   test.setTimeout(20 * 60_000);
   const users = [OWNER, ...(await hintUsers(PEOPLE - 1))];
   const group = `e2e-phone-grid-${Date.now().toString(36)}`;
@@ -223,8 +231,8 @@ test("phone grid: decoders per viewer and the sender's upload", async ({ browser
     for (const user of users) {
       tabs.push(
         await openCallTab(browser, user, channelId, {
-          viewport: PHONE,
-          dpr: 2,
+          viewport: VIEWPORT,
+          dpr: DPR,
           beforeOpen: async (context) => {
             if (!TILES) return;
             await context.addInitScript(
@@ -276,7 +284,7 @@ test("phone grid: decoders per viewer and the sender's upload", async ({ browser
     const sweep: Array<{ at: number; rtpDecoding: number; inHeights: number[] }> = [];
     for (const at of [0, 0.33, 0.66, 1]) {
       await viewer.page.evaluate((share) => {
-        const grid = document.querySelector<HTMLElement>(".meet-call-phone__grid");
+        const grid = document.querySelector<HTMLElement>(".meet-call-scroll-grid");
         if (grid) grid.scrollTop = share * (grid.scrollHeight - grid.clientHeight);
       }, at);
       await viewer.page.waitForTimeout(3500);
@@ -286,6 +294,7 @@ test("phone grid: decoders per viewer and the sender's upload", async ({ browser
 
     const result = {
       people: PEOPLE,
+      view: VIEW,
       tiles: TILES,
       perViewer,
       senderUpload,

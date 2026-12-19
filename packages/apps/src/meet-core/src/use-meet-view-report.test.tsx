@@ -18,7 +18,10 @@ class FakeIntersectionObserver {
   readonly observed: Element[] = [];
   disconnected = false;
 
-  constructor(readonly callback: Callback) {
+  constructor(
+    readonly callback: Callback,
+    readonly options?: IntersectionObserverInit,
+  ) {
     FakeIntersectionObserver.instances.push(this);
   }
 
@@ -132,12 +135,14 @@ describe("useMeetViewReport", () => {
       const { registry, sent, advance } = viewRegistryHarness();
       const root = document.createElement("ul");
       render(
-        <MeetViewScrollRoot.Provider value={root}>
+        <MeetViewScrollRoot.Provider value={{ root, rowPx: 282 }}>
           <Tile registry={registry} />
         </MeetViewScrollRoot.Provider>,
       );
       const [inView, near] = FakeIntersectionObserver.instances;
       expect(near?.observed).toHaveLength(1);
+      // The band below the grid is one row of it.
+      expect(near?.options).toMatchObject({ root, rootMargin: "0px 0px 282px 0px" });
       // Below the view, inside the prefetch margin: a tiny picture.
       inView!.fire(false);
       near!.fire(true);

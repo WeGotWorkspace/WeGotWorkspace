@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { MeetSelfPreviewPiP } from "@/meet-core/src/meet-self-preview-pip";
 import { meetLabels } from "@/meet-core/src/meet-labels";
-import { MeetViewScrollRoot } from "@/meet-core/src/use-meet-view-report";
+import { MeetCallScrollGrid } from "@/meet-core/src/meet-call-scroll-grid";
 import "@/meet-core/src/meet-call-phone-grid.css";
 
 export type MeetCallPhoneGridSelf = {
@@ -17,6 +17,8 @@ export type MeetCallPhoneGridProps = {
   /** The self view: the call's draggable picture, small over the grid. */
   self: MeetCallPhoneGridSelf;
   renderTile: (id: string) => ReactNode;
+  /** The user scrolled or touched the grid. */
+  onActivity?: () => void;
 };
 
 const ignore = () => {};
@@ -53,30 +55,21 @@ function MeetPhoneSelfView({ name, stream, videoOn, micOn }: MeetCallPhoneGridSe
 }
 
 /**
- * The call grid on a phone (Wouter's layout): two columns of 2:3 tiles that
- * scroll, one tile per person, about two full rows and part of the next in
- * view. Video fills its tile (cover). The self view is the call's draggable
- * picture over the grid.
- *
- * Only what is in view costs anything (`use-meet-view-report`): a tile in
- * view gets video for its size, a tile partly in view the smallest rung, the
- * row just below the view a tiny picture at a low rate (so it is there as
- * soon as it scrolls in), and every other tile reports "not shown": its
- * sender pauses video and the tile shows the avatar. Voices keep playing.
+ * The call grid on a phone (Wouter's layout): the shared scrolling grid
+ * (`MeetCallScrollGrid`) in two columns of 2:3 tiles, about two full rows and
+ * part of the next in view. Video fills its tile (cover). The self view is the
+ * call's draggable picture over the grid.
  */
-export function MeetCallPhoneGrid({ shown, self, renderTile }: MeetCallPhoneGridProps) {
-  const [scrollRoot, setScrollRoot] = useState<HTMLUListElement | null>(null);
+export function MeetCallPhoneGrid({ shown, self, renderTile, onActivity }: MeetCallPhoneGridProps) {
   return (
     <div className="meet-call-phone">
-      <MeetViewScrollRoot.Provider value={scrollRoot}>
-        <ul ref={setScrollRoot} className="meet-call-phone__grid" data-count={shown.length}>
-          {shown.map((id) => (
-            <li key={id} className="meet-call-phone__item">
-              {renderTile(id)}
-            </li>
-          ))}
-        </ul>
-      </MeetViewScrollRoot.Provider>
+      <MeetCallScrollGrid
+        ids={shown}
+        renderTile={renderTile}
+        className="meet-call-phone__grid"
+        itemClassName="meet-call-phone__item"
+        onActivity={onActivity}
+      />
       <MeetPhoneSelfView {...self} />
     </div>
   );

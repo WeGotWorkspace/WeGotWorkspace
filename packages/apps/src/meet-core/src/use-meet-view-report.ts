@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, type RefObject } from "react";
+import { createContext, useContext, useEffect, useRef, type RefObject } from "react";
 import { meetViewRegistry, type MeetViewRegistry } from "@/meet-core/src/meet-view-registry";
 
 /** The share of a tile that must be on screen for it to count as shown. */
@@ -21,16 +21,19 @@ export const MEET_PARTIAL_VIEW = { w: 160, h: 90 } as const;
 export const MEET_PREFETCH_VIEW = { w: 48, h: 27 } as const;
 
 /**
- * How far below a scrolling grid a tile counts as "just below the view": about
- * one row of the phone grid.
+ * The element the call grid scrolls in, and the height of one of its rows
+ * with the gap (CSS px). A tile not in view but within one row below it is
+ * "just below the view" and asks for the prefetch view. A row height of 0
+ * (not measured yet) counts half the grid's height.
  */
-const PREFETCH_MARGIN = "0px 0px 50% 0px";
+export type MeetViewScroll = { root: HTMLElement; rowPx: number };
 
-/**
- * The element a grid scrolls in (the phone grid). Tiles inside it that are
- * not in view but within `PREFETCH_MARGIN` below it ask for the prefetch view.
- */
-export const MeetViewScrollRoot = createContext<HTMLElement | null>(null);
+export const MeetViewScrollRoot = createContext<MeetViewScroll | null>(null);
+
+/** The prefetch band below a scrolling grid: one row. */
+export function meetPrefetchMargin(rowPx: number): string {
+  return rowPx > 0 ? `0px 0px ${Math.round(rowPx)}px 0px` : "0px 0px 50% 0px";
+}
 
 /**
  * Report how large this element shows `remoteId`'s video, so that sender can
@@ -46,20 +49,32 @@ export const MeetViewScrollRoot = createContext<HTMLElement | null>(null);
  * view. A video inside the element that is in picture-in-picture counts as
  * one small shown tile, also while the tab is hidden or scrolled away.
  */
+export type MeetViewState = "hidden" | "prefetch" | "partial" | "full";
+
 export function useMeetViewReport(
   remoteId: string | null,
   ref: RefObject<HTMLElement | null>,
-  options: { featured: boolean; trackInView?: boolean },
+  options: {
+    featured: boolean;
+    trackInView?: boolean;
+    /** Each change of what the tile reports (a tile out of view shows its avatar). */
+    onState?: (state: MeetViewState) => void;
+  },
   registry: MeetViewRegistry = meetViewRegistry,
 ): void {
   const { featured } = options;
+  const onStateRef = useRef(options.onState);
+  onStateRef.current = options.onState;
   const trackInView = !featured && options.trackInView !== false;
-  const scrollRoot = useContext(MeetViewScrollRoot);
+  const scroll = useContext(MeetViewScrollRoot);
+  const scrollRoot = scroll?.root ?? null;
+  const prefetchMargin = meetPrefetchMargin(scroll?.rowPx ?? 0);
   useEffect(() => {
     const element = ref.current;
     if (!remoteId || !element) return;
     const entry = registry.register(remoteId, { featured });
-    let shown = !trackInView;
+    // Without IntersectionObserver every tile counts as in view.
+    let shown = !trackInView || typeof IntersectionObserver === "undefined";
     let partial = false;
     let near = false;
     const prefetch = () => !shown && near;
@@ -76,18 +91,22 @@ export function useMeetViewReport(
       entry.update({ w: rect.width, h: rect.height });
     };
     // Which of hidden / prefetch / partial / full the tile is in.
-    const report = () =>
+    const report = (): MeetViewState =>
       prefetch() ? "prefetch" : !shown ? "hidden" : partial ? "partial" : "full";
-    const sync = (before: string) => {
+    const sync = (before: MeetViewState) => {
       entry.setInView(shown || prefetch());
-      if (report() !== before) measure();
+      const now = report();
+      if (now === before) return;
+      measure();
+      onStateRef.current?.(now);
     };
     measure();
+    onStateRef.current?.(report());
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
     observer?.observe(element);
     // The viewport as root: an ancestor that scrolls clips the intersection too.
-    // A tile that only touches the clip edge (the first tile of the next grid
-    // page, #2815) counts as intersecting with ratio 0: it needs a visible
+    // A tile that only touches the clip edge (the first tile below a scrolling
+    // grid, #2815) counts as intersecting with ratio 0: it needs a visible
     // share, and the second threshold makes that share fire a callback.
     const inView =
       !trackInView || typeof IntersectionObserver === "undefined"
@@ -116,7 +135,7 @@ export function useMeetViewReport(
               near = last.isIntersecting;
               sync(before);
             },
-            { root: scrollRoot, rootMargin: PREFETCH_MARGIN, threshold: [0] },
+            { root: scrollRoot, rootMargin: prefetchMargin, threshold: [0] },
           );
     nearView?.observe(element);
     // Both events bubble from the video element inside this one.
@@ -135,5 +154,5 @@ export function useMeetViewReport(
       element.removeEventListener("leavepictureinpicture", syncPictureInPicture);
       entry.unregister();
     };
-  }, [featured, ref, registry, remoteId, scrollRoot, trackInView]);
+  }, [featured, prefetchMargin, ref, registry, remoteId, scrollRoot, trackInView]);
 }

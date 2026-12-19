@@ -56,6 +56,15 @@ async function clickFirst(canvasElement: HTMLElement, name: string) {
   await userEvent.click(button!);
 }
 
+/** Scroll the call grid about halfway down, once it has more rows than fit. */
+async function scrollPartway(canvasElement: HTMLElement) {
+  await waitFor(() => {
+    const grid = canvasElement.querySelector<HTMLElement>(".meet-call-scroll-grid");
+    if (!grid || grid.scrollHeight <= grid.clientHeight) throw new Error("grid not ready");
+    grid.scrollTop = Math.round((grid.scrollHeight - grid.clientHeight) * 0.45);
+  });
+}
+
 // Desktop, 1440 × 900
 
 export const Desktop5: Story = {
@@ -116,11 +125,21 @@ export const Desktop12Dark: Story = {
 
 // Laptop, 1280 × 800
 
-/** Next to the chat the grid fits 7 per page here, so people 8 and 9 are on page 2. */
+/** Next to the chat everyone fits the first screen here. */
 export const Laptop9: Story = {
   name: "Laptop 1280: 9 people next to the chat",
   args: { peerMix: people(9) },
   globals: laptop,
+};
+
+/** More people than the first screen holds: the grid scrolls, here partway down. */
+export const Laptop12Scrolled: Story = {
+  name: "Laptop 1280: 12 people next to the chat, scrolled partway",
+  args: { peerMix: people(12) },
+  globals: laptop,
+  play: async ({ canvasElement }) => {
+    await scrollPartway(canvasElement);
+  },
 };
 
 // Phone, 390 × 844
@@ -136,11 +155,7 @@ export const Phone12Scrolled: Story = {
   args: { peerMix: people(12), selfCamera: "phone" },
   globals: phone,
   play: async ({ canvasElement }) => {
-    await waitFor(() => {
-      const grid = canvasElement.querySelector<HTMLElement>(".meet-call-phone__grid");
-      if (!grid || grid.scrollHeight <= grid.clientHeight) throw new Error("grid not ready");
-      grid.scrollTop = Math.round((grid.scrollHeight - grid.clientHeight) * 0.45);
-    });
+    await scrollPartway(canvasElement);
   },
 };
 

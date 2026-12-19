@@ -1,6 +1,6 @@
 /**
  * How many remote video tiles this device may show at once (#2815). A weak
- * phone shows fewer tiles per page and the user swipes to the rest; video on
+ * phone shows fewer tiles at once and the user scrolls to the rest; video on
  * screen is never frozen to save work. Tiles off screen cost nothing: their
  * senders pause video to this viewer (#2464).
  *
@@ -9,7 +9,7 @@
  * floor (9 tiles on a desktop, the phone layout's 4 full tiles on a touch
  * screen); only a severe sample goes below it. It goes down fast when the device
  * falls behind (two bad samples in a row), and up one tile at a time after a long calm stretch with a
- * full page. A device that falls behind again right after a step up waits
+ * full first screen. A device that falls behind again right after a step up waits
  * twice as long before the next one, so it does not flip-flop.
  */
 
@@ -47,7 +47,7 @@ export const MEET_TILE_BUDGET_TUNING = {
    * this window are not judged.
    */
   settleMs: 8000,
-  /** A full page must run smoothly this long before one more tile is tried. */
+  /** A full first screen must run smoothly this long before one more tile is tried. */
   upAfterMs: 30_000,
   /** The longest the wait for a step up can grow to. */
   upAfterMaxMs: 240_000,
@@ -145,9 +145,9 @@ export type MeetTileBudgetState = {
   budget: number;
   /** When the budget last changed (or the call started). */
   changedAt: number;
-  /** Start of the current smooth stretch with a full page; null when there is none. */
+  /** Start of the current smooth stretch with a full first screen; null when there is none. */
   calmSince: number | null;
-  /** How long a smooth full page must last before a step up. */
+  /** How long a smooth full first screen must last before a step up. */
   upWaitMs: number;
   /** The direction of the last change. */
   last: "up" | "down" | null;
@@ -217,7 +217,7 @@ export function nextMeetTileBudget(
     };
   }
   if (verdict === "unknown") return state;
-  // Only a full page shows whether one more tile would still run smoothly.
+  // Only a full first screen shows whether one more tile would still run smoothly.
   if (sample.shown < state.budget) return { ...state, calmSince: null, behindRun: 0 };
   const calmSince = state.calmSince ?? now;
   if (now - calmSince < state.upWaitMs || state.budget >= t.max) {
