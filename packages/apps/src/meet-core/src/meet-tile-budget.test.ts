@@ -79,7 +79,6 @@ describe("judgeMeetTileSample", () => {
     expect(judgeMeetTileSample({ ...smooth, dropped: 200 })).toBe("severe");
     expect(judgeMeetTileSample({ ...smooth, queueMax: T.behindQueue })).toBe("behind");
     expect(judgeMeetTileSample({ ...smooth, lagMs: 200 })).toBe("behind");
-    expect(judgeMeetTileSample({ ...smooth, lagMs: 200 })).toBe("behind");
     expect(judgeMeetTileSample({ ...smooth, lagMs: 500 })).toBe("severe");
   });
 

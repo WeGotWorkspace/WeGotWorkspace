@@ -32,8 +32,8 @@ export const MEET_TILE_BUDGET_TUNING = {
   /** Longest main-thread gap (ms) that takes two tiles off at once. */
   severeLagMs: 400,
   /**
-   * Lowest budget a "behind" sample reaches on a desktop: Wouter's up to 9
-   * visible tiles. Only a severe sample goes lower.
+   * Lowest budget a "behind" sample reaches on a desktop: the most tiles the
+   * desktop grid shows at once (9). Only a severe sample goes lower.
    */
   floorDesktop: 9,
   /** The same on a touch screen: the phone layout's 4 full tiles. */
@@ -229,7 +229,6 @@ export function nextMeetTileBudget(
     budget: state.budget + 1,
     changedAt: now,
     calmSince: null,
-    upWaitMs: state.upWaitMs,
     last: "up",
     behindRun: 0,
   };
