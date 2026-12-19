@@ -427,4 +427,20 @@ describe("direct send budget (#2839)", () => {
       maxBitrate: 120_000,
     });
   });
+
+  it("steps a pinned link down to a hint rung and keeps the featured frame rate", async () => {
+    const video = sender();
+    const link = connection(false, video);
+    const hints: MeetViewHints = new Map([["A", { pc: link.pc, view: pinned }]]);
+    await applyLinks([{ remoteId: "A", pc: link.pc }], 3, limits, prefs, true, hints, {
+      paused: new Set(),
+      uplift: new Map(),
+      capped: new Map(),
+      steps: new Map([["A", 500_000]]),
+    });
+    expect(video.setParameters.mock.calls.at(-1)?.[0].encodings?.[0]).toMatchObject({
+      maxBitrate: 500_000,
+      maxFramerate: 24,
+    });
+  });
 });

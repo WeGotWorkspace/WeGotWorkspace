@@ -5,7 +5,7 @@ import {
   type SendBudgetLink,
   type SendBudgetTier,
 } from "@/lib/rtc/session/send-budget";
-import type { VideoProfile } from "@/lib/rtc/video-profile";
+import { VIDEO_PROFILE_SPECS, type VideoProfile } from "@/lib/rtc/video-profile";
 import { MeetAudioSendMeter, videoBudgetBps } from "@/meet-core/src/meet-relay-audio";
 import { linkConnected } from "@/meet-core/src/meet-relay-host";
 import type { MeetRelayStats } from "@/meet-core/src/meet-relay-stats";
@@ -49,6 +49,8 @@ export type MeetMeshSendBudgetHost = {
   /** The ceiling a link with this view is sent within (peer count, admin, low data). */
   ceiling: (view: MeetDcView | null) => VideoProfile;
   cameraOn: () => boolean;
+  /** A screen share is live: it goes to every viewer, camera on or off. */
+  sharing: () => boolean;
   micOn: () => boolean;
   /** A fixed budget (development builds' e2e), or null. */
   fixedBudgetBps: () => number | null;
@@ -60,11 +62,16 @@ const STEP_RUNGS_BPS = HINT_RUNGS.map((rung) => rung.maxBitrate)
   .filter((bps) => bps > SMALL_LINK_BPS)
   .sort((a, b) => b - a);
 
-/** The budget's links: every connected link that is shown this sender's camera. */
+/**
+ * The budget's links: every connected link that is shown this sender's camera,
+ * or its live share. A share ignores the view's size and costs the profile's
+ * bitrate (as `relayDirectBps` prices it); only a view that is off costs nothing.
+ */
 export function meshBudgetLinks(
   links: ReadonlyArray<{ id: string; pc: RTCPeerConnection | null }>,
   hints: ReadonlyMap<string, StoredViewHint>,
   ceiling: (view: MeetDcView | null) => VideoProfile,
+  sharing = false,
 ): SendBudgetLink[] {
   const out: SendBudgetLink[] = [];
   for (const { id, pc } of links) {
@@ -72,7 +79,10 @@ export function meshBudgetLinks(
     const stored = hints.get(id);
     const view = stored && stored.pc === pc ? stored.view : null;
     if (view && !view.on) continue;
-    const wantBps = viewBitrateBps(view, ceiling(view));
+    const profile = ceiling(view);
+    const wantBps = sharing
+      ? (VIDEO_PROFILE_SPECS[profile].maxBitrate ?? 0)
+      : viewBitrateBps(view, profile);
     if (wantBps <= 0) continue;
     out.push({
       id,
@@ -160,6 +170,8 @@ export class MeetMeshSendBudget {
     try {
       await this.sample();
       this.fit();
+    } catch {
+      // One bad sample skips this fit; the next tick tries again.
     } finally {
       this.sampling = false;
     }
@@ -212,9 +224,11 @@ export class MeetMeshSendBudget {
   }
 
   private fit(): void {
-    const links = this.host.cameraOn()
-      ? meshBudgetLinks(this.host.links(), this.host.hints(), this.host.ceiling)
-      : [];
+    const sharing = this.host.sharing();
+    const links =
+      sharing || this.host.cameraOn()
+        ? meshBudgetLinks(this.host.links(), this.host.hints(), this.host.ceiling, sharing)
+        : [];
     const audioBps = this.audio.reserveBps();
     const budgetBps = videoBudgetBps(this.budgetBps(), audioBps);
     const fit = fitSendBudgetSteps(links, budgetBps, SMALL_LINK_BPS, this.tiers, this.steps);

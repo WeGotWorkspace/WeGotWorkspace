@@ -34,7 +34,7 @@ function harness(views: MeetDcView[], options: { estimate?: number; fixed?: numb
   // Audio: one 32 kbps stream per link, from bytes counters.
   const audioBytes = new Map<RTCPeerConnection, number>();
   const refresh = vi.fn();
-  const state = { camera: true, fixed: options.fixed ?? null };
+  const state = { camera: true, sharing: false, fixed: options.fixed ?? null };
   const budget = new MeetMeshSendBudget({
     clock: { now: () => now, setInterval: () => 0, clearInterval: () => {} },
     stats: {
@@ -49,6 +49,7 @@ function harness(views: MeetDcView[], options: { estimate?: number; fixed?: numb
     hints: () => hints,
     ceiling: () => "p720",
     cameraOn: () => state.camera,
+    sharing: () => state.sharing,
     micOn: () => true,
     fixedBudgetBps: () => state.fixed,
     refreshEncodings: refresh,
@@ -155,6 +156,17 @@ describe("MeetMeshSendBudget", () => {
     h.state.camera = false;
     await h.run(MESH_SEND_BUDGET_TUNING.windowMs + 2000);
     expect(h.budget.state().caps).toEqual({});
+  });
+
+  it("a live share is held to the budget with the camera off", async () => {
+    const h = harness(Array(8).fill(GRID), { estimate: 100_000 });
+    h.state.camera = false;
+    h.state.sharing = true;
+    await h.run(MESH_SEND_BUDGET_TUNING.windowMs + 2000);
+    const state = h.budget.state();
+    expect(state.plannedBps).toBeGreaterThan(0);
+    expect(state.plannedBps).toBeLessThanOrEqual(state.budgetBps as number);
+    expect(Object.keys(state.caps).length).toBeGreaterThan(0);
   });
 
   it("a fixed budget (development e2e) holds at once", async () => {

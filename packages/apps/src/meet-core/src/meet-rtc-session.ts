@@ -655,11 +655,8 @@ export class MeetRtcSession {
           remotePeers: hintPeerCount(view, this.remotePeerCount()),
         }),
       cameraOn: () => (this.options.cameraWanted?.() ?? false) && !this.isCameraSendingDisabled(),
-      micOn: () =>
-        this.options
-          .getLocalStream()
-          ?.getAudioTracks()
-          .some((track) => track.enabled && track.readyState === "live") ?? false,
+      sharing: () => Boolean(this.encoding.screenTrackId),
+      micOn: () => this.micLive(),
       fixedBudgetBps: () => devBudget,
       refreshEncodings: () => this.scheduleEncodingRefresh(),
     });
@@ -667,6 +664,15 @@ export class MeetRtcSession {
     // Development builds expose it for the e2e.
     if (import.meta.env.DEV)
       (globalThis as { __wgwMeshBudget?: unknown }).__wgwMeshBudget = this.meshBudget;
+  }
+
+  private micLive(): boolean {
+    return (
+      this.options
+        .getLocalStream()
+        ?.getAudioTracks()
+        .some((track) => track.enabled && track.readyState === "live") ?? false
+    );
   }
 
   private startRelayTree(): void {
@@ -697,11 +703,7 @@ export class MeetRtcSession {
         rebind: rebindVideoElements,
         mayRelay: browserMayRelay,
         weakDevice: browserWeakDevice,
-        micOn: () =>
-          this.options
-            .getLocalStream()
-            ?.getAudioTracks()
-            .some((track) => track.enabled && track.readyState === "live") ?? false,
+        micOn: () => this.micLive(),
         fixedBudgetBps: () => devBudget ?? (override ? MEET_RELAY_DEV_BUDGET_BPS : null),
         kickInViewers: meetRelayDevKickIn,
       },
@@ -751,6 +753,9 @@ export class MeetRtcSession {
     this.stopCameraWatch = null;
     this.stopScreenWatch();
     this.meshBudget?.stop();
+    if (import.meta.env.DEV && this.meshBudget) {
+      (globalThis as { __wgwMeshBudget?: unknown }).__wgwMeshBudget = null;
+    }
     this.meshBudget = null;
     this.tree?.stop();
     if (import.meta.env.DEV && this.tree) {
