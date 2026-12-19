@@ -69,7 +69,7 @@ const KICK_IN = Number(env("KICK_IN", "2"));
 const VIEWPORT = { width: 1280, height: 800 };
 /** The relay tree and frames (1) or plain RTP like a release build (0). */
 const RELAY = env("RELAY", "1") === "1";
-/** Fake camera frame rate; 15 keeps ten full app tabs on one Mac out of overload. */
+/** Fake camera frame rate. Default 30; lower it when ten full app tabs overload one Mac. */
 const FAKE_FPS = Number(env("FAKE_FPS", "30"));
 /** The other tabs' window: small windows decode the same streams for less paint. */
 const OTHERS_VIEWPORT = env("OTHERS_SMALL", "0") === "1" ? { width: 640, height: 400 } : VIEWPORT;
