@@ -30,6 +30,7 @@ import {
   applyMeetSendEncodings,
   cameraSendingDisabled,
   DEFAULT_ENCODING_PREFS,
+  meetViewHintStale,
   type MeetEncodingPrefs,
   type MeetSendLink,
   type MeetViewHints,
@@ -162,18 +163,28 @@ export class MeetRtcSession {
   /** The view hint this tab last sent each remote; a new carrier starts from them. */
   private readonly sentViews = new Map<string, MeetDcView>();
 
+  /**
+   * View heartbeat, while in a call: this tab repeats its views to every open
+   * link, and as a sender re-applies a link whose "not shown" went stale.
+   */
+  private stopViewHeartbeat: (() => void) | null = null;
+
   /** Real-device stats beacon (tuning builds, turned on per browser), while in a call. */
   private stopStatsBeacon: (() => void) | null = null;
   private statsBeaconGeneration = 0;
 
   private readonly viewTransport: MeetViewTransport = {
     send: (remoteId, frame) => {
+      const channel = this.mesh?.getDataChannel(remoteId);
+      // Dropped while the channel is not open: the registry sends it again on open.
+      if (!channel || channel.readyState !== "open") return false;
       this.mesh?.sendJsonTo(remoteId, frame);
       // The same view picks the camera rung this tab asks a relay for (#2638).
       const view = parseMeetDcView(JSON.stringify(frame));
       if (!view) return;
       this.sentViews.set(remoteId, view);
       this.framesCarrier?.setView(remoteId, view);
+      return true;
     },
     // The receiver keeps its own total within today's (#2464).
     call: () => ({
@@ -306,7 +317,18 @@ export class MeetRtcSession {
    * the last frame.
    */
   private acceptViewHint(remoteId: string, pc: RTCPeerConnection, view: MeetDcView): void {
-    this.viewHints.set(remoteId, { pc, view });
+    const now = Date.now();
+    const before = this.viewHints.get(remoteId);
+    this.viewHints.set(remoteId, { pc, view, at: now });
+    // A heartbeat repeating what is applied only refreshes the hint's age.
+    if (
+      before &&
+      before.pc === pc &&
+      !meetViewHintStale(before, now) &&
+      JSON.stringify(before.view) === JSON.stringify(view)
+    ) {
+      return;
+    }
     this.tree?.replanSoon();
     if (this.hintTimers.has(remoteId)) return;
     const last = this.hintApplyAt.get(remoteId) ?? Number.NEGATIVE_INFINITY;
@@ -508,6 +530,7 @@ export class MeetRtcSession {
     this.viewRegistry.callChanged();
     this.startStatsBeacon();
     this.startCameraWatch();
+    this.startViewHeartbeat();
     announceMeetJoin(input.room, joined.peers);
     return joined;
   }
@@ -605,6 +628,33 @@ export class MeetRtcSession {
     } finally {
       this.reopeningCamera = false;
     }
+  }
+
+  /**
+   * Every `VIEW_HINT_TUNING.refreshMs`: the viewer side repeats each open
+   * link's current view (a lost frame heals), and the sender side re-applies
+   * encodings once a heard "not shown" goes stale, so that link gets the
+   * small rung instead of staying paused on a hint nobody repeats.
+   */
+  private startViewHeartbeat(): void {
+    this.stopViewHeartbeat?.();
+    const staleSeen = new Set<string>();
+    const timer = setInterval(() => {
+      this.viewRegistry.refresh();
+      const now = Date.now();
+      let changed = false;
+      for (const [remoteId, stored] of this.viewHints) {
+        const stale = meetViewHintStale(stored, now);
+        if (stale === staleSeen.has(remoteId)) continue;
+        if (stale) staleSeen.add(remoteId);
+        else staleSeen.delete(remoteId);
+        changed ||= stale;
+      }
+      for (const remoteId of staleSeen)
+        if (!this.viewHints.has(remoteId)) staleSeen.delete(remoteId);
+      if (changed) this.scheduleEncodingRefresh();
+    }, VIEW_HINT_TUNING.refreshMs);
+    this.stopViewHeartbeat = () => clearInterval(timer);
   }
 
   /** A camera whose RTP encoders code nothing while it looks fine is opened again (#2959). */
@@ -746,6 +796,8 @@ export class MeetRtcSession {
   }
 
   async leave(opts?: { sendBye?: boolean }): Promise<void> {
+    this.stopViewHeartbeat?.();
+    this.stopViewHeartbeat = null;
     this.statsBeaconGeneration++;
     this.stopStatsBeacon?.();
     this.stopStatsBeacon = null;

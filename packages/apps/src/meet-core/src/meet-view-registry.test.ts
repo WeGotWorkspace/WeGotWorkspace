@@ -57,6 +57,43 @@ describe("MeetViewRegistry", () => {
     expect(sent).toHaveLength(3);
   });
 
+  it("repeats the current view to an open link every refresh period (heartbeat)", () => {
+    const { registry, sent, advance } = harness();
+    const tile = registry.register("ada", { featured: false });
+    tile.update({ w: 640, h: 360 });
+    registry.channelOpened("ada");
+    expect(sent).toHaveLength(1);
+    // Sent just now: nothing to repeat yet.
+    registry.refresh();
+    expect(sent).toHaveLength(1);
+    advance(VIEW_HINT_TUNING.refreshMs);
+    registry.refresh();
+    expect(sent).toHaveLength(2);
+    expect(sent.at(-1)?.frame).toEqual(sent[0]?.frame);
+    // "Not shown" is repeated too, so the sender knows it is still current.
+    tile.setInView(false);
+    advance(VIEW_HINT_TUNING.downHoldMs);
+    expect(sent.at(-1)?.frame).toEqual({ t: "view", v: 1, on: false });
+    advance(VIEW_HINT_TUNING.refreshMs);
+    registry.refresh();
+    expect(sent.at(-1)?.frame).toEqual({ t: "view", v: 1, on: false });
+    expect(sent).toHaveLength(4);
+  });
+
+  it("sends a dropped view again once the channel opens", () => {
+    const { registry, sent, advance, state } = harness();
+    registry.channelOpened("ada");
+    state.drop = true;
+    const tile = registry.register("ada", { featured: false });
+    tile.update({ w: 640, h: 360 });
+    advance(VIEW_HINT_TUNING.refreshMs * 2);
+    registry.refresh();
+    expect(sent).toEqual([]);
+    state.drop = false;
+    registry.channelOpened("ada");
+    expect(sent.at(-1)?.frame).toMatchObject({ on: true, w: 640, h: 360 });
+  });
+
   it("ignores a size change inside the band", () => {
     const { registry, sent, advance } = harness();
     const tile = registry.register("ada", { featured: false });
@@ -225,7 +262,9 @@ describe("MeetViewRegistry", () => {
         registry.detach();
         for (const tile of tiles) tile.unregister();
         registry.attach({
-          send: (remoteId, frame) => sent.push({ remoteId, frame: { ...frame }, at: 0 }),
+          send: (remoteId, frame) => {
+            sent.push({ remoteId, frame: { ...frame }, at: 0 });
+          },
           call: () => call,
         });
       }

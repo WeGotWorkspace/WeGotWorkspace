@@ -42,8 +42,13 @@ import { profileForPeerCount } from "@/meet-core/src/meet-video-sender";
 export type MeetViewCall = { remotePeers: number; maxVideoProfile: VideoProfile };
 
 export type MeetViewTransport = {
-  /** Send on the Meet data channel to this remote; dropped while it is closed. */
-  send: (remoteId: string, frame: MeetDcViewFrame) => void;
+  /**
+   * Send on the Meet data channel to this remote. Returns false when the frame
+   * was dropped (the channel is not open): the view then still counts as
+   * unsent and goes out once the channel opens. A transport that returns
+   * nothing counts as delivered.
+   */
+  send: (remoteId: string, frame: MeetDcViewFrame) => boolean | void;
   /** The call now. Absent: no viewer total is kept (featured views go out as measured). */
   call?: () => MeetViewCall;
 };
@@ -216,6 +221,20 @@ export class MeetViewRegistry {
   /** The document was hidden or shown again (`visibilitychange`). */
   visibilityChanged(): void {
     for (const remoteId of [...this.remotes.keys()]) this.evaluate(remoteId, true);
+  }
+
+  /**
+   * Heartbeat (`VIEW_HINT_TUNING.refreshMs`): every open link hears its
+   * current view again, so a frame that was lost, or a sender that forgot,
+   * heals without waiting for the next change. A link with a step pending
+   * waits for that step instead.
+   */
+  refresh(): void {
+    for (const [remoteId, state] of this.remotes) {
+      if (state.left || !state.open || state.pending) continue;
+      if (this.deps.now() - state.sentAt < VIEW_HINT_TUNING.refreshMs) continue;
+      this.send(remoteId, state, this.viewFor(remoteId, state));
+    }
   }
 
   /** People joined or left, or the limits changed: the viewer total moved. */
@@ -421,7 +440,11 @@ export class MeetViewRegistry {
     const transport = this.transport;
     if (!transport) return;
     // Re-enters through recheckFeatured -> evaluate -> fire -> send; minIntervalMs ends the loop.
-    transport.send(remoteId, meetDcViewFrame(view));
+    if (transport.send(remoteId, meetDcViewFrame(view)) === false) {
+      // Dropped: the sender heard nothing. channelOpened sends it again.
+      state.open = false;
+      return;
+    }
     state.sent = view;
     state.sentAt = this.deps.now();
     // The tile's own size, not a featured request lowered for the total.

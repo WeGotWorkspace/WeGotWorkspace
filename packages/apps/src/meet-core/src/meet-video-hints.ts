@@ -40,6 +40,18 @@ export const VIEW_HINT_TUNING = {
   /** Both sides: at most 4 frames (receiver) or applies (sender) per second per link. */
   minIntervalMs: 250,
   /**
+   * Receiver: every open link hears the current view again this often, even
+   * when nothing changed (a heartbeat of a few bytes), so a lost or stale view
+   * frame heals on its own.
+   */
+  refreshMs: 5000,
+  /**
+   * Sender: a "not shown" heard longer ago than this, with no frame since,
+   * counts as a small shown tile: a stale hint never keeps video off. Two
+   * missed heartbeats and a margin.
+   */
+  staleOffMs: 12_000,
+  /**
    * A remote video in picture-in-picture counts as one small shown tile
    * (#2464), in CSS pixels: about the size of a default browser PiP window.
    */

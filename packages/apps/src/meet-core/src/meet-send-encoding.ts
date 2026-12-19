@@ -31,8 +31,18 @@ export const DEFAULT_ENCODING_PREFS: MeetEncodingPrefs = {
 /** One remote person and the peer connection the mesh holds for them now. */
 export type MeetSendLink = { remoteId: string; pc: RTCPeerConnection };
 
-/** A view hint and the connection whose data channel it arrived on. */
-export type StoredViewHint = { pc: RTCPeerConnection; view: MeetDcView };
+/**
+ * A view hint, the connection whose data channel it arrived on, and when it
+ * arrived (ms; the viewer repeats its view every `VIEW_HINT_TUNING.refreshMs`).
+ */
+export type StoredViewHint = { pc: RTCPeerConnection; view: MeetDcView; at?: number };
+
+/**
+ * What a stale "not shown" counts as: a small shown tile. A sender that has
+ * heard no fresh hint from a connected viewer sends it the small rung rather
+ * than nothing, so a lost or stale hint never freezes a tile that is in view.
+ */
+export const STALE_OFF_VIEW: MeetDcView = { on: true, w: 160, h: 90, dpr: 1, feat: false };
 
 export type MeetViewHints = Map<string, StoredViewHint>;
 
@@ -81,14 +91,26 @@ const UPLIFT_VIEW: MeetDcView = { on: true, w: 1280, h: 720, dpr: 1, feat: true 
 
 /**
  * The hint for this link, or null. A hint that came in on another connection
- * (one that was replaced, or one that is not current yet) does not apply.
+ * (one that was replaced, or one that is not current yet) does not apply. A
+ * "not shown" older than `VIEW_HINT_TUNING.staleOffMs` counts as a small
+ * shown tile (`STALE_OFF_VIEW`).
  */
 export function viewHintForLink(
   link: MeetSendLink,
   hints: ReadonlyMap<string, StoredViewHint>,
+  now: number = Date.now(),
 ): MeetDcView | null {
   const stored = hints.get(link.remoteId);
-  return stored && stored.pc === link.pc ? stored.view : null;
+  if (!stored || stored.pc !== link.pc) return null;
+  if (meetViewHintStale(stored, now)) return STALE_OFF_VIEW;
+  return stored.view;
+}
+
+/** A "not shown" heard too long ago, with no frame since. */
+export function meetViewHintStale(stored: StoredViewHint, now: number): boolean {
+  return (
+    !stored.view.on && stored.at !== undefined && now - stored.at > VIEW_HINT_TUNING.staleOffMs
+  );
 }
 
 /**

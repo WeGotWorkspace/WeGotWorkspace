@@ -9,15 +9,16 @@ export type SentViewFrame = { remoteId: string; frame: Record<string, unknown>; 
 
 /**
  * A view registry on a manual clock and timers, so nothing waits for real
- * time. `state` changes the receiver's dpr and document visibility; `call`
- * turns on the viewer total.
+ * time. `state` changes the receiver's dpr and document visibility, and
+ * `drop` makes the transport drop frames (a closed channel); `call` turns on
+ * the viewer total.
  */
 export function viewRegistryHarness(options: { dpr?: number; call?: MeetViewCall } = {}) {
   let now = 0;
   let nextId = 1;
   const timers = new Map<number, { at: number; fn: () => void }>();
   const sent: SentViewFrame[] = [];
-  const state = { dpr: options.dpr ?? 1, hidden: false };
+  const state = { dpr: options.dpr ?? 1, hidden: false, drop: false };
   const registry = new MeetViewRegistry({
     now: () => now,
     setTimeout: (fn, ms) => {
@@ -33,7 +34,11 @@ export function viewRegistryHarness(options: { dpr?: number; call?: MeetViewCall
   });
   const call = options.call;
   registry.attach({
-    send: (remoteId, frame) => sent.push({ remoteId, frame: { ...frame }, at: now }),
+    send: (remoteId, frame) => {
+      if (state.drop) return false;
+      sent.push({ remoteId, frame: { ...frame }, at: now });
+      return true;
+    },
     ...(call ? { call: () => call } : {}),
   });
   const advance = (ms: number) => {

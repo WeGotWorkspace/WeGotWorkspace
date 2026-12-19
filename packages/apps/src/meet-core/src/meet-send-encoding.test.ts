@@ -3,8 +3,11 @@ import { VIDEO_PROFILE_SPECS } from "@/lib/rtc/video-profile";
 import type { MeetDcView } from "@/lib/rtc/session/meet-data-channel";
 import {
   applyMeetSendEncodings as applyLinks,
+  STALE_OFF_VIEW,
+  viewHintForLink,
   type MeetViewHints,
 } from "@/meet-core/src/meet-send-encoding";
+import { VIEW_HINT_TUNING } from "@/meet-core/src/meet-video-hints";
 import type { VideoLimits } from "@/meet-core/src/meet-video-sender";
 
 /** Today's callers had one remote per connection; the id does not matter there. */
@@ -300,6 +303,34 @@ describe("applyMeetSendEncodings", () => {
         encodings: [{ ...today?.encodings?.[0], active: false }],
       });
     });
+  });
+});
+
+describe("stale view hints", () => {
+  const pc = {} as RTCPeerConnection;
+  const link = { remoteId: "ada", pc };
+  const shown: MeetDcView = { on: true, w: 640, h: 360, dpr: 1, feat: false };
+
+  it("keeps a fresh not-shown hint, and counts a stale one as a small shown tile", () => {
+    const hints: MeetViewHints = new Map([["ada", { pc, view: { on: false }, at: 1_000 }]]);
+    expect(viewHintForLink(link, hints, 1_000 + VIEW_HINT_TUNING.staleOffMs)).toEqual({
+      on: false,
+    });
+    expect(viewHintForLink(link, hints, 1_001 + VIEW_HINT_TUNING.staleOffMs)).toEqual(
+      STALE_OFF_VIEW,
+    );
+  });
+
+  it("never ages a shown view, a hint without a time, or a hint from another connection", () => {
+    const late = 1_000_000;
+    expect(viewHintForLink(link, new Map([["ada", { pc, view: shown, at: 0 }]]), late)).toEqual(
+      shown,
+    );
+    expect(viewHintForLink(link, new Map([["ada", { pc, view: { on: false } }]]), late)).toEqual({
+      on: false,
+    });
+    const other = { pc: {} as RTCPeerConnection, view: { on: false } as MeetDcView, at: 0 };
+    expect(viewHintForLink(link, new Map([["ada", other]]), late)).toBeNull();
   });
 });
 
