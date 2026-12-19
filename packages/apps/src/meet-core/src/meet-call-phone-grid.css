@@ -78,10 +78,6 @@
   --user-avatar-radius: 9999px;
 }
 
-.meet-call-phone .meet-peer-tile .meet-peer-tile__stream {
-  object-fit: cover;
-}
-
 .meet-call-phone .meet-peer-tile .meet-peer-tile__fill {
   background-image: none;
 }

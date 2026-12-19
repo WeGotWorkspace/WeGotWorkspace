@@ -7,13 +7,26 @@ import { STORY_MEET_ROOM_PEERS } from "@/meet-core/stories/meet-pane-stories.fix
  * - `desktop`: camera on, landscape 16:9 video
  * - `off`: camera off (avatar)
  * - `reconnecting` / `unreachable`: no video, status caption under the avatar
+ * - `screen`: shares a 16:10 screen (it takes the big area for everyone)
  */
-export type StoryPeerKind = "phone" | "desktop" | "off" | "reconnecting" | "unreachable";
+export type StoryPeerKind = "phone" | "desktop" | "off" | "reconnecting" | "unreachable" | "screen";
 
-const SIZE: Record<"phone" | "desktop", { w: number; h: number; hue: number }> = {
+type StoryPicture = "phone" | "desktop" | "screen";
+
+const SIZE: Record<StoryPicture, { w: number; h: number; hue: number }> = {
   phone: { w: 360, h: 640, hue: 28 },
   desktop: { w: 640, h: 360, hue: 215 },
+  screen: { w: 960, h: 600, hue: 150 },
 };
+
+const PICTURE_TITLE: Record<StoryPicture, string> = {
+  phone: "Phone 9:16",
+  desktop: "Desktop 16:9",
+  screen: "Shared screen 16:10",
+};
+
+const pictureOf = (kind: StoryPeerKind): StoryPicture | null =>
+  kind === "phone" || kind === "desktop" || kind === "screen" ? kind : null;
 
 /** Repeat a short pattern up to `count` remote people (name pool: `STORY_MEET_ROOM_PEERS`). */
 export function storyPeerKinds(pattern: StoryPeerKind[], count: number): StoryPeerKind[] {
@@ -21,7 +34,7 @@ export function storyPeerKinds(pattern: StoryPeerKind[], count: number): StoryPe
 }
 
 /** Moving test picture so a tile is visibly "live" and its aspect ratio is obvious. */
-function drawStream(kind: "phone" | "desktop", label: string): MediaStream | null {
+function drawStream(kind: StoryPicture, label: string): MediaStream | null {
   const { w, h, hue } = SIZE[kind];
   const canvas = document.createElement("canvas");
   canvas.width = w;
@@ -43,7 +56,7 @@ function drawStream(kind: "phone" | "desktop", label: string): MediaStream | nul
     ctx.fillStyle = "#fff";
     ctx.font = `${Math.round(Math.min(w, h) / 12)}px sans-serif`;
     ctx.textAlign = "center";
-    ctx.fillText(`${kind === "phone" ? "Phone 9:16" : "Desktop 16:9"}`, w / 2, h / 2);
+    ctx.fillText(PICTURE_TITLE[kind], w / 2, h / 2);
     ctx.fillText(label, w / 2, h / 2 + Math.min(w, h) / 9);
   };
   paint();
@@ -84,11 +97,12 @@ export function useStoryMixStreams(kinds: StoryPeerKind[] | undefined): (MediaSt
       setStreams([]);
       return;
     }
-    const made = kinds.map((kind, i) =>
-      kind === "phone" || kind === "desktop"
-        ? drawStream(kind, STORY_MEET_ROOM_PEERS[i % STORY_MEET_ROOM_PEERS.length]!.name)
-        : null,
-    );
+    const made = kinds.map((kind, i) => {
+      const picture = pictureOf(kind);
+      return picture
+        ? drawStream(picture, STORY_MEET_ROOM_PEERS[i % STORY_MEET_ROOM_PEERS.length]!.name)
+        : null;
+    });
     setStreams(made);
     return () => made.forEach((s) => s?.getTracks().forEach((t) => t.stop()));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -100,18 +114,19 @@ export function storyMixPeers(kinds: StoryPeerKind[], streams: (MediaStream | nu
   return kinds.map((kind, i) => {
     const base = STORY_MEET_ROOM_PEERS[i % STORY_MEET_ROOM_PEERS.length]!;
     const live = kind === "phone" || kind === "desktop";
+    const screen = kind === "screen";
     const down = kind === "reconnecting" || kind === "unreachable";
     return {
       ...base,
       id: `peer-${i + 1}`,
-      stream: live ? (streams[i] ?? null) : null,
+      stream: live || screen ? (streams[i] ?? null) : null,
       connectionState: (kind === "unreachable"
         ? "failed"
         : kind === "reconnecting"
           ? "connecting"
           : "connected") as RTCPeerConnectionState,
       remoteMedia: { camera: live, mic: !down },
-      disclosedMedia: { camera: live, mic: !down },
+      disclosedMedia: { camera: live, mic: !down, screen },
     };
   });
 }

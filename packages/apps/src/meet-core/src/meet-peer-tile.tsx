@@ -9,6 +9,7 @@ import { Tag } from "@/tag/src/tag";
 import { meetLabels } from "@/meet-core/src/meet-labels";
 import { usePeerStreamPresence } from "@/meet-core/src/use-peer-stream-presence";
 import { useMeetViewReport } from "@/meet-core/src/use-meet-view-report";
+import { useMeetTileFit } from "@/meet-core/src/meet-tile-fit";
 import { cn } from "@/lib/utils";
 
 type MeetPeerTileProps = {
@@ -143,6 +144,7 @@ export function MeetPeerTile({
   const tileRef = useRef<HTMLDivElement | null>(null);
   const reportsView = !self && playbackStream !== null && !omitPlayback && !hideVideo;
   useMeetViewReport(reportsView ? (remoteId ?? null) : null, tileRef, { featured });
+  const fit = useMeetTileFit(tileRef, { screen: Boolean(disclosedMedia?.screen), featured });
   const playbackMuted = muted ?? isSelfMute;
   const canForceMute = !isSelfMute && typeof onMuteParticipant === "function";
   const canToggleMute = isSelfMute || canForceMute;
@@ -187,6 +189,7 @@ export function MeetPeerTile({
       // The stage flips `data-speaking` in the DOM on speech changes (#2640);
       // the ring and the tag follow it in CSS.
       data-speech-id={userId}
+      data-fit={fit}
       data-speaking={speaking ? "" : undefined}
     >
       {playbackStream && !omitPlayback ? (
