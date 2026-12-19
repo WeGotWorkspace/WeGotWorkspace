@@ -32,8 +32,7 @@ export const MEET_TILE_BUDGET_TUNING = {
   /** Longest main-thread gap (ms) that takes two tiles off at once. */
   severeLagMs: 400,
   /**
-   * Lowest budget a "behind" sample reaches on a desktop: the most tiles the
-   * desktop grid shows at once (9). Only a severe sample goes lower.
+   * Lowest budget a "behind" sample reaches on a desktop: 9 tiles. Only a severe sample goes lower.
    */
   floorDesktop: 9,
   /** The same on a touch screen: the phone layout's 4 full tiles. */
