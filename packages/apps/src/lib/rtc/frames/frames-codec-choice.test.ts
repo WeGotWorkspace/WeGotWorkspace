@@ -146,8 +146,16 @@ describe("gate helpers", () => {
     ]);
   });
 
-  it("allows 40% of a 30 fps frame interval", () => {
-    expect(framesCostLimitMs()).toBeCloseTo(13.333, 3);
+  it("allows 60% of a 30 fps frame interval (#2961)", () => {
+    expect(framesCostLimitMs()).toBeCloseTo(20, 3);
+  });
+
+  it("allows 60% of the camera's own frame interval, never more than the tuning's rate", () => {
+    // The Galaxy A06's camera runs at 20 fps: 50 ms per frame.
+    expect(framesCostLimitMs(FRAMES_CODEC_TUNING, 20)).toBeCloseTo(30, 3);
+    expect(framesCostLimitMs(FRAMES_CODEC_TUNING, 60)).toBeCloseTo(20, 3);
+    expect(framesCostLimitMs(FRAMES_CODEC_TUNING, 0)).toBeCloseTo(20, 3);
+    expect(framesCostLimitMs(FRAMES_CODEC_TUNING, Number.NaN)).toBeCloseTo(20, 3);
   });
 
   it("takes the nearest-rank percentile", () => {
@@ -294,7 +302,7 @@ describe("FramesCodecChoice", () => {
 
     it("goes back to RTP when the re-probe is still too slow, and stays there", () => {
       const memory = new MapMemory();
-      for (const step of [VP9_MAIN, VP8_MAIN, VP8_SMALL]) memory.set(step as FramesSendStep, 20);
+      for (const step of [VP9_MAIN, VP8_MAIN, VP8_SMALL]) memory.set(step as FramesSendStep, 25);
       const { choice, encode } = setup({ memory });
       choice.setReceivers([BOTH]);
       expect(encode(30, 3100)).toEqual(RTP);
@@ -302,9 +310,22 @@ describe("FramesCodecChoice", () => {
       expect(encode(30, 70_000)).toEqual(RTP);
     });
 
+    it("judges against a slower camera's own frame interval (#2961)", () => {
+      const memory = new MapMemory();
+      // 25 ms: over 60% of a 30 fps interval, under 60% of a 20 fps one.
+      memory.set(VP9_MAIN as FramesSendStep, 25);
+      const { choice, encode } = setup({ memory });
+      choice.setReceivers([BOTH]);
+      expect(choice.current()).toEqual(VP8_MAIN);
+      expect(choice.setSourceFrameRate(20)).toEqual(VP9_MAIN);
+      expect(choice.limit()).toBeCloseTo(30, 3);
+      expect(encode(25, 3100)).toEqual(VP9_MAIN);
+      expect(encode(35, 3100)).toEqual(VP8_MAIN);
+    });
+
     it("steps down past a step remembered as too slow", () => {
       const memory = new MapMemory();
-      memory.set(VP8_MAIN as FramesSendStep, 20);
+      memory.set(VP8_MAIN as FramesSendStep, 25);
       const { choice, encode } = setup({ memory });
       choice.setReceivers([BOTH]);
       expect(encode(30, 3100)).toEqual(VP8_SMALL);

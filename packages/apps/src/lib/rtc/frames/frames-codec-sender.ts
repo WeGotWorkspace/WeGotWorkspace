@@ -44,7 +44,7 @@ export type FramesCodecChoiceLike = Pick<
   FramesCodecChoice,
   "current" | "setReceivers" | "recordEncode" | "tick"
 > &
-  Partial<Pick<FramesCodecChoice, "costP90Ms" | "gate">>;
+  Partial<Pick<FramesCodecChoice, "costP90Ms" | "gate" | "setSourceFrameRate">>;
 
 export type FramesCodecSenderOptions = {
   choice: FramesCodecChoiceLike;
@@ -159,6 +159,12 @@ export class FramesCodecSender {
   setReceivers(receivers: readonly (readonly FramesCodecId[])[]): void {
     if (this.closed) return;
     this.apply(this.options.choice.setReceivers(receivers));
+  }
+
+  /** The camera's own frame rate (#2961): the gate allows a share of its frame interval. */
+  setSourceFrameRate(fps: number | undefined): void {
+    if (this.closed || !this.options.choice.setSourceFrameRate) return;
+    this.apply(this.options.choice.setSourceFrameRate(fps));
   }
 
   /** The small rung opened or closed: the gate counts it from now on, or no longer. */

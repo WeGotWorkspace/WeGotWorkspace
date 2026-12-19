@@ -38,6 +38,13 @@ export const MEET_RELAY_TUNING = {
   healthDropMs: 5000,
   /** The outgoing budget is the median over this window. */
   budgetWindowMs: 5000,
+  /**
+   * A weak device's links start their estimates low and grow them as they
+   * send (#2961). For this long after the first sample its send budget steps
+   * viewers down to the small rung, never off: a viewer sees the speaker from
+   * the start, and the budget grows from there.
+   */
+  budgetWarmUpMs: 30_000,
   /** The sender re-plans at least this often. */
   replanIntervalMs: 1000,
   /** A browser announces `relay-cap {ok: true}` only with at least this many logical cores. */
@@ -326,6 +333,8 @@ export function fitPlanBudget(input: {
   /** What one relay link costs; the RTP uplift when absent. */
   relayBps?: number;
   previous?: ReadonlyMap<string, SendBudgetTier>;
+  /** The budget still warms up (#2961): every link keeps at least the small rung. */
+  warmingUp?: boolean;
 }): { tiers: Map<string, SendBudgetTier>; sendBps: number } {
   const { plan, framesMode } = input;
   const children = new Set([...plan.relays.values()].flat());
@@ -341,8 +350,9 @@ export function fitPlanBudget(input: {
       wantBps: viewer.directBps,
       // A planned child goes last even when it pins this sender: relayed frames come soon.
       rank: children.has(viewer.id) ? -1 : viewer.view.on && viewer.view.feat ? 1 : 0,
-      // Until its relayed frames show, its direct video is all it has.
-      keepSmall: children.has(viewer.id),
+      // Until its relayed frames show, its direct video is all it has; and no
+      // viewer goes off while the budget warms up.
+      keepSmall: children.has(viewer.id) || (input.warmingUp ?? false),
     }));
   const relayBps = plan.relays.size * (input.relayBps ?? MEET_RELAY_TUNING.upliftBps);
   const left = input.budgetBps === null ? null : Math.max(0, input.budgetBps - relayBps);

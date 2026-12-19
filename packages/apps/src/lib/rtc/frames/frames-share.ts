@@ -85,5 +85,7 @@ export function framesShareCodecTuning(rung: FramesShareRung): FramesCodecTuning
     framerate: rung.framerate,
     probeBitrate: rung.bitrate,
     gateMinSamples: Math.max(4, Math.ceil(windowFrames / 2)),
+    // A share's gate stays where it was (#2961 only moved the camera's).
+    gateShareOfInterval: 0.4,
   };
 }

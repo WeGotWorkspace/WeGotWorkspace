@@ -40,8 +40,14 @@ export const FRAMES_CODEC_TUNING = {
   /** Bitrate the capability probes ask about, main rung. */
   probeBitrate: 1_200_000,
 
-  /** Gate: step down when the p90 encode time per frame is above this share of the frame interval… */
-  gateShareOfInterval: 0.4,
+  /**
+   * Gate: step down when the p90 encode time per frame is above this share of
+   * the camera's frame interval (`framesCostLimitMs`)… 60% leaves headroom and
+   * fits what real phones encode (#2961): the iPhone 13 codes 960x540 at a p90
+   * of 16–18 ms (limit 20 ms at 30 fps), and the Galaxy A06's camera runs at
+   * 20 fps (limit 30 ms). A screen share keeps 40% (`framesShareCodecTuning`).
+   */
+  gateShareOfInterval: 0.6,
   /** …over a window this long, once a step has run this long. */
   gateWindowMs: 3000,
   gatePercentile: 0.9,

@@ -5,9 +5,30 @@ import {
   MEET_RELAY_DEV_KICK_IN_KEY,
   deviceMayRelay,
   deviceWeak,
+  MEET_RELAY_DEV_LINK_ESTIMATE_KEY,
   meetRelayDevBudgetBps,
   meetRelayDevKickIn,
+  meetRelayDevLinkEstimateCapBps,
 } from "./meet-relay-stats";
+
+describe("meetRelayDevLinkEstimateCapBps (#2961)", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    localStorage.removeItem(MEET_RELAY_DEV_LINK_ESTIMATE_KEY);
+  });
+
+  it("caps each link's estimate in development builds only", () => {
+    vi.stubEnv("DEV", true);
+    expect(meetRelayDevLinkEstimateCapBps()).toBeNull();
+    localStorage.setItem(MEET_RELAY_DEV_LINK_ESTIMATE_KEY, "900000");
+    expect(meetRelayDevLinkEstimateCapBps()).toBe(900_000);
+    localStorage.setItem(MEET_RELAY_DEV_LINK_ESTIMATE_KEY, "-1");
+    expect(meetRelayDevLinkEstimateCapBps()).toBeNull();
+    vi.stubEnv("DEV", false);
+    localStorage.setItem(MEET_RELAY_DEV_LINK_ESTIMATE_KEY, "900000");
+    expect(meetRelayDevLinkEstimateCapBps()).toBeNull();
+  });
+});
 
 describe("meetRelayDevBudgetBps (#2936)", () => {
   beforeEach(() => {

@@ -58,7 +58,9 @@ async function selectedPair(pc: RTCPeerConnection): Promise<Stat | null> {
 export const browserRelayStats: MeetRelayStats = {
   outgoingBitrate: async (pc) => {
     const value = (await selectedPair(pc))?.availableOutgoingBitrate;
-    return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : null;
+    if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) return null;
+    const cap = meetRelayDevLinkEstimateCapBps();
+    return cap === null ? value : Math.min(value, cap);
   },
   bytesSent: async (pc) => {
     let total = 0;
@@ -135,10 +137,18 @@ export const MEET_RELAY_DEV_KICK_IN_KEY = "wgw.dev.meetRelayKickIn";
  */
 export const MEET_RELAY_DEV_BUDGET_KEY = "wgw.dev.meetRelayBudgetBps";
 
-export function meetRelayDevBudgetBps(): number | null {
+/**
+ * Development builds only, for the weak-uplink e2e (#2961): each link's
+ * `availableOutgoingBitrate` is read as at most this many bps, as a phone's
+ * links estimate one link's worth of its uplink. Unlike the fixed budget,
+ * the tab still sums and medians its links' estimates. Unset in every other build.
+ */
+export const MEET_RELAY_DEV_LINK_ESTIMATE_KEY = "wgw.dev.meetLinkEstimateCapBps";
+
+function meetRelayDevBps(key: string): number | null {
   if (!import.meta.env.DEV) return null;
   try {
-    const raw = globalThis.localStorage?.getItem(MEET_RELAY_DEV_BUDGET_KEY)?.trim();
+    const raw = globalThis.localStorage?.getItem(key)?.trim();
     if (!raw) return null;
     const value = Number(raw);
     return Number.isInteger(value) && value > 0 && value <= MEET_RELAY_DEV_BUDGET_BPS
@@ -147,6 +157,14 @@ export function meetRelayDevBudgetBps(): number | null {
   } catch {
     return null;
   }
+}
+
+export function meetRelayDevBudgetBps(): number | null {
+  return meetRelayDevBps(MEET_RELAY_DEV_BUDGET_KEY);
+}
+
+export function meetRelayDevLinkEstimateCapBps(): number | null {
+  return meetRelayDevBps(MEET_RELAY_DEV_LINK_ESTIMATE_KEY);
 }
 
 export function meetRelayDevKickIn(): number | null {

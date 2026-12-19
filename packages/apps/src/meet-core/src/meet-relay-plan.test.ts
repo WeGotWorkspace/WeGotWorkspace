@@ -432,6 +432,24 @@ describe("planRelayTree on a weak uplink (#2936)", () => {
     expect([...free.tiers.values()].every((tier) => tier === "full")).toBe(true);
   });
 
+  it("switches no viewer off while the budget warms up, only down to the small rung (#2961)", () => {
+    const viewers = [...bots, ...phones];
+    const plan = { relays: new Map(), direct: viewers.map((v) => v.id), drops: [] };
+    const fit = (warmingUp: boolean) =>
+      fitPlanBudget({
+        viewers,
+        plan,
+        framesMode: true,
+        budgetBps: 500_000,
+        paused: new Set(),
+        warmingUp,
+      });
+    expect([...fit(false).tiers.values()]).toContain("off");
+    const warm = fit(true);
+    expect([...warm.tiers.values()]).not.toContain("off");
+    expect(warm.tiers.get("b1")).toBe("small");
+  });
+
   it("stays all-direct without a floor, as before", () => {
     expect(planRelayTree(call(430_000, { relayRungs: RUNGS })).relays.size).toBe(0);
   });

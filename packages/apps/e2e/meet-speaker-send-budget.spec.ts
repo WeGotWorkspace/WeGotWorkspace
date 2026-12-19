@@ -52,6 +52,14 @@ import { framesState, freezeReport, pageNow, startFreezeWatch } from "./helpers/
  * `WGW_MEET_SEND_BUDGET_COST_MS_PER_MPX` adds that many ms per megapixel to
  * each frame the phone's camera encoder measures (`wgw.dev.meetFramesCostMsPerMpx`),
  * so the Mac's fast encoder costs what a weak phone's does.
+ *
+ * `WGW_MEET_SEND_BUDGET_LINK_CAP_BPS` caps each link's own estimate
+ * (`wgw.dev.meetLinkEstimateCapBps`), as a phone's links estimate about one
+ * link's worth of its uplink; use it with no fixed budget.
+ *
+ * `WGW_MEET_SEND_BUDGET_BPS=0` fixes no budget (#2961): the phone plans on
+ * its links' own estimates, as on a real phone. Then no viewer may be off, and
+ * the plan plus audio must fit the budget the phone itself measured.
  */
 
 const RUN = process.env.WGW_MEET_SEND_BUDGET === "1";
@@ -65,6 +73,9 @@ const OUT =
   path.join("test-results", "meet-speaker-send-budget.json");
 const TREE_ENDS = Number(process.env.WGW_MEET_SEND_BUDGET_TREE_ENDS ?? 0);
 const COST_MS_PER_MPX = Number(process.env.WGW_MEET_SEND_BUDGET_COST_MS_PER_MPX ?? 0);
+const LINK_CAP_BPS = Number(process.env.WGW_MEET_SEND_BUDGET_LINK_CAP_BPS ?? 0);
+/** No viewer may stay off longer than this, from the call's start on (#2961). */
+const OFF_DIP_MAX_MS = 3000;
 /** How long the hidden viewers stay hidden, and then shown, per tree end. */
 const TREE_GONE_MS = 6000;
 const TREE_BACK_MS = 15_000;
@@ -101,10 +112,12 @@ async function phoneInit(
   context: CallTab["context"],
   budgetBps: number,
   costMsPerMpx: number,
+  linkCapBps: number,
 ): Promise<void> {
   await context.addInitScript(
-    ([budget, cost]) => {
-      localStorage.setItem("wgw.dev.meetRelayBudgetBps", String(budget));
+    ([budget, cost, linkCap]) => {
+      if (budget > 0) localStorage.setItem("wgw.dev.meetRelayBudgetBps", String(budget));
+      if (linkCap > 0) localStorage.setItem("wgw.dev.meetLinkEstimateCapBps", String(linkCap));
       if (cost > 0) localStorage.setItem("wgw.dev.meetFramesCostMsPerMpx", String(cost));
       const agent =
         "Mozilla/5.0 (Linux; Android 14; SM-A236B) AppleWebKit/537.36 (KHTML, like Gecko) " +
@@ -121,7 +134,7 @@ async function phoneInit(
         });
       };
     },
-    [budgetBps, costMsPerMpx] as const,
+    [budgetBps, costMsPerMpx, linkCapBps] as const,
   );
 }
 
@@ -194,7 +207,7 @@ test("a pinned phone on a weak uplink gets a relay and stays within its budget (
           beforeOpen: async (context) => {
             await relayTreeInit(true)(context);
             await allTilesInit(context);
-            if (index === 1) await phoneInit(context, BUDGET_BPS, COST_MS_PER_MPX);
+            if (index === 1) await phoneInit(context, BUDGET_BPS, COST_MS_PER_MPX, LINK_CAP_BPS);
             else if (TREE_ENDS > 0) await allowHiding(context);
           },
         }),
@@ -222,6 +235,31 @@ test("a pinned phone on a weak uplink gets a relay and stays within its budget (
     const phone = tabs[1] as CallTab;
     const viewers = tabs.filter((tab) => tab !== phone);
     await startCall(tabs);
+    // Every stretch the phone's plan keeps a viewer off, from the start (#2961).
+    const offDips: Array<{ id: string; ms: number }> = [];
+    const offFrom = new Map<string, number>();
+    let sampling = true;
+    const sampler = (async () => {
+      while (sampling) {
+        const plan = (await treeState(phone.page).catch(() => null))?.planInput as
+          PlanSummary | undefined;
+        const now = Date.now();
+        const off = new Set(
+          Object.entries(plan?.capped ?? {})
+            .filter(([, tier]) => tier === "off")
+            .map(([id]) => id),
+        );
+        for (const id of off) if (!offFrom.has(id)) offFrom.set(id, now);
+        for (const [id, since] of [...offFrom]) {
+          if (off.has(id)) continue;
+          offDips.push({ id, ms: now - since });
+          offFrom.delete(id);
+        }
+        // The page closed (the test failed and cleans up): stop sampling.
+        if (phone.page.isClosed()) return;
+        await new Promise((resolve) => setTimeout(resolve, 500));
+      }
+    })();
     for (const viewer of viewers) {
       await micOff(viewer.page);
       await cameraOff(viewer.page);
@@ -337,6 +375,9 @@ test("a pinned phone on a weak uplink gets a relay and stays within its budget (
       const state = await treeState(phone.page);
       plans.push((state as { planInput?: PlanSummary } | null)?.planInput as PlanSummary);
     }
+    sampling = false;
+    await sampler;
+    for (const [id, since] of offFrom) offDips.push({ id, ms: Date.now() - since });
     const windowS = (last.at - first.at) / 1000;
     const mean = {
       transportBps: bps(first, last, "bytes"),
@@ -351,10 +392,13 @@ test("a pinned phone on a weak uplink gets a relay and stays within its budget (
     const phoneState = await treeState(phone.page);
     const result = {
       budgetBps: BUDGET_BPS,
+      linkCapBps: LINK_CAP_BPS,
+      planBudgetBps: plans.map((plan) => plan?.budgetBps ?? null),
       rejoined,
       treeEnds,
       framesChoice: await framesChoice(phone.page),
       offViewers,
+      offDips,
       offInWindow: Object.entries(plans.at(-1)?.capped ?? {})
         .filter(([, tier]) => tier === "off")
         .map(([id]) => id),
@@ -385,21 +429,30 @@ test("a pinned phone on a weak uplink gets a relay and stays within its budget (
     // Off is the budget's last resort: most viewers still see the phone, and on
     // A23's 1.7 Mbps everyone does.
     expect(pinned.length, "most viewers see the phone").toBeGreaterThan(viewers.length / 2);
-    if (BUDGET_BPS >= 1_500_000) {
-      expect(result.offInWindow, "no viewer off at 1.7 Mbps").toEqual([]);
+    if (BUDGET_BPS >= 1_500_000 || BUDGET_BPS === 0) {
+      expect(result.offInWindow, "no viewer off").toEqual([]);
+      expect(result.offViewers, "every viewer sees the phone").toEqual([]);
+      expect(
+        Math.max(0, ...offDips.map((dip) => dip.ms)),
+        "no viewer off longer than 3 s, from the call's start",
+      ).toBeLessThanOrEqual(OFF_DIP_MAX_MS);
     }
     for (const [index, planned] of result.plannedSendBps.entries()) {
       const audio = result.audioReserveBps[index] ?? 0;
+      // Without a fixed budget, the one the phone measured (video budget plus its audio).
+      const budget = BUDGET_BPS || (result.planBudgetBps[index] ?? 0) + audio;
       expect(audio, "the phone reserves its audio").toBeGreaterThan(0);
       expect((planned ?? Infinity) + audio, "plan plus audio fit the budget").toBeLessThanOrEqual(
-        BUDGET_BPS,
+        budget,
       );
     }
     // Media as RTP and data channels count it (packet headers come on top, as on any link).
-    expect(
-      meanVideoBps + mean.audioRtpBps,
-      "the phone's video, direct and frames, plus its audio fit the budget",
-    ).toBeLessThanOrEqual(BUDGET_BPS);
+    if (BUDGET_BPS > 0) {
+      expect(
+        meanVideoBps + mean.audioRtpBps,
+        "the phone's video, direct and frames, plus its audio fit the budget",
+      ).toBeLessThanOrEqual(BUDGET_BPS);
+    }
   } finally {
     for (const tab of tabs) await clickCallButton(tab, "Leave").catch(() => {});
     for (const tab of tabs) await tab.context.close().catch(() => {});
