@@ -201,7 +201,13 @@
   --color-workspace-home-bg: var(--workspace-home-bg);
 }
 
-:root {
+/*
+ * Also on a dark part of the page (`data-theme="dark"`, the call screen): these
+ * tokens read the scheme where they are declared, so that part re-declares them
+ * from its dark scheme instead of inheriting the page's light values.
+ */
+:root,
+[data-theme="dark"] {
   --radius: 0.625rem;
   /* Every menu and dropdown option (DropdownMenu, Select, sidebar rows, slash menu):
      one type size, set here only. Do not set font-size on an option elsewhere. */
@@ -442,14 +448,16 @@
 
 /*
  * Dark theme (beta). `theme-preference.ts` resolves Auto / Light / Dark to
- * `data-theme` on <html> before first paint, so only one selector is needed.
- * Paper is neutral near-black; ink is Soft. Everything downstream derives.
+ * `data-theme` on <html> before first paint. Any element can set
+ * `data-theme="dark"` too: that part of the page is dark in both themes (the
+ * call screen). Paper is neutral near-black; ink is Soft. Everything downstream
+ * derives, in every derive scope (workspace-derive.css) inside it.
  */
-:root[data-theme="dark"] {
+[data-theme="dark"] {
   color-scheme: dark;
 }
 
-:where(:root[data-theme="dark"], :root[data-theme="dark"] *) {
+:where([data-theme="dark"], [data-theme="dark"] *) {
   /* Dark paper: `--scheme-*` come from `foundations/scheme-colors.json` (generated CSS). */
   /* Track-change chips (editor marks + review-card previews). */
   --track-ins-fg: oklch(0.88 0.18 152);

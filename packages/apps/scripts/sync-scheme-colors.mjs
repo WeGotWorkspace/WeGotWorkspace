@@ -64,8 +64,9 @@ ${declarations(colors.media, [
 ])}
 }
 
-/* Dark paper. Declared after light: both are zero-specificity, so order decides. */
-:where(:root[data-theme="dark"], :root[data-theme="dark"] *) {
+/* Dark paper: the whole page, or one part of it (a call screen) that sets
+   data-theme="dark". Declared after light: both are zero-specificity, so order decides. */
+:where([data-theme="dark"], [data-theme="dark"] *) {
 ${declarations(colors.dark, SCHEME_TOKENS)}
 }
 `;

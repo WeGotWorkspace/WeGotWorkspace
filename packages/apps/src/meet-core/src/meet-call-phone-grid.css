@@ -15,12 +15,11 @@
   --meet-call-phone-tile-surface: color-mix(in oklch, var(--media-ink) 7%, var(--media-surface));
 }
 
-/* The area around the grid is dark in both themes: the media pair a tile
-   already uses. The header and the controls stay as on every other stage. */
+/* The whole call screen is dark in both themes: the stage sets
+   data-theme="dark" (styles.css), so header, grid and controls keep their
+   shape and only take the dark scheme. */
 .meet-call-expanded[data-layout="phone"] .meet-call-stage__body {
   padding-inline: var(--meet-call-phone-gap);
-  background-color: var(--media-surface);
-  color: var(--media-ink);
 }
 
 .meet-call-phone {
@@ -61,8 +60,7 @@
   min-height: 0;
 }
 
-.meet-call-phone__item > .meet-peer-tile,
-.meet-call-phone__self > .meet-peer-tile {
+.meet-call-phone__item > .meet-peer-tile {
   height: 100%;
 }
 
@@ -137,19 +135,33 @@
   font-weight: 600;
 }
 
-/* Self view: small and rounded, bottom right, just above the controls. */
-.meet-call-phone__self {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  z-index: 2;
-  width: 24%;
-  aspect-ratio: 2 / 3;
+/* Self view: the call's draggable picture (meet-self-preview-pip), small and
+   rounded. Its shape follows the camera: portrait on a phone, landscape on a
+   laptop; the width keeps both about the same size. */
+.meet-call-expanded[data-layout="phone"] .meet-call-phone .meet-pip {
+  width: 24cqw;
+  border: 0;
   border-radius: var(--meet-call-phone-radius);
   box-shadow: 0 0 0 1px var(--meet-pip-border);
+  background-color: var(--meet-call-phone-tile-surface);
 }
 
-/* The toolbar has the mic; the self view only shows the picture and "You". */
-.meet-call-phone__self .meet-peer-tile__control {
-  display: none;
+.meet-call-expanded[data-layout="phone"] .meet-call-phone .meet-pip[data-shape="portrait"],
+.meet-call-expanded[data-layout="phone"] .meet-call-phone .meet-pip:not([data-shape]) {
+  aspect-ratio: 2 / 3;
+}
+
+.meet-call-expanded[data-layout="phone"] .meet-call-phone .meet-pip[data-shape="landscape"] {
+  width: 40cqw;
+}
+
+.meet-call-expanded[data-layout="phone"] .meet-call-phone .meet-pip__video {
+  object-fit: cover;
+}
+
+.meet-call-expanded[data-layout="phone"] .meet-call-phone .meet-pip__label {
+  border-radius: 9999px;
+  font-size: 0.75rem;
+  background-color: color-mix(in oklch, var(--media-surface) 55%, transparent);
+  color: var(--media-ink);
 }

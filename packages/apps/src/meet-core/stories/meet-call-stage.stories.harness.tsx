@@ -37,6 +37,7 @@ import {
   storyMixCaptions,
   storyMixPeers,
   useStoryMixStreams,
+  useStorySelfCamera,
   type StoryPeerKind,
 } from "@/meet-core/stories/meet-peer-mix.fixtures";
 import { MeetStoryScope } from "@/meet-core/stories/meet-story-scope";
@@ -251,6 +252,8 @@ export type MeetCallStageStoryArgs = {
   screenShare?: boolean;
   /** When set, replaces `peerCount`: one remote person per entry (phone/desktop video, camera off, weak link). */
   peerMix?: StoryPeerKind[];
+  /** The story's own camera on, as a phone (portrait) or laptop (landscape) test picture. */
+  selfCamera?: "phone" | "desktop";
 };
 
 export function MeetCallStageStoryHarness({
@@ -261,8 +264,10 @@ export function MeetCallStageStoryHarness({
   sidebarOpen: sidebarOpenInitial = false,
   screenShare = false,
   peerMix,
+  selfCamera,
 }: MeetCallStageStoryArgs) {
   const mixStreams = useStoryMixStreams(peerMix);
+  const selfStream = useStorySelfCamera(selfCamera);
   const localVideoRef = useRef<HTMLVideoElement | null>(null);
   const [layout, setLayout] = useState<MeetCallStageLayout>(layoutInitial);
   const [callActive, setCallActive] = useState(callActiveInitial);
@@ -297,6 +302,7 @@ export function MeetCallStageStoryHarness({
       status: callActive ? "in-call" : "idle",
       screenOn: screenShare,
       relayTiles: peerMix ? storyMixCaptions(peerMix) : {},
+      ...(selfCamera ? { videoOn: true, getLocalStream: () => selfStream } : {}),
       switchCamera: async (deviceId) => setActiveCamera(deviceId),
       switchMic: async (deviceId) => setActiveMic(deviceId),
     },

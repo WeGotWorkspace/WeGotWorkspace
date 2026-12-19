@@ -7,6 +7,7 @@ import { MeetCallPhoneGrid } from "@/meet-core/src/meet-call-phone-grid";
 import { meetLabels } from "@/meet-core/src/meet-labels";
 
 const stream = {} as MediaStream;
+const self = { name: "Sam", stream: null, videoOn: false, micOn: true };
 
 describe("MeetCallPhoneGrid", () => {
   it("shows a tile per shown person, one overflow tile with a stack, and the self view", () => {
@@ -16,7 +17,7 @@ describe("MeetCallPhoneGrid", () => {
       <MeetCallPhoneGrid
         shown={["a", "b", "c", "d"]}
         overflow={overflow}
-        self={<div data-testid="self" />}
+        self={self}
         renderTile={(id) => <div data-testid={`tile-${id}`} />}
       />,
     );
@@ -27,7 +28,11 @@ describe("MeetCallPhoneGrid", () => {
     // Everyone in the overflow keeps their voice: one audio element each, no video.
     expect(container.querySelectorAll("audio")).toHaveLength(5);
     expect(container.querySelectorAll("video")).toHaveLength(0);
-    expect(container.querySelector(".meet-call-phone__self [data-testid='self']")).not.toBeNull();
+    // The self view is the call's draggable picture, named "You", without the
+    // browser's own picture-in-picture button.
+    const pip = container.querySelector(".meet-call-phone > .meet-pip");
+    expect(pip?.textContent).toContain(meetLabels.youLabel);
+    expect(screen.queryByRole("button", { name: meetLabels.openSystemPip })).toBeNull();
   });
 
   it("has no overflow tile when everyone has a tile", () => {
@@ -35,7 +40,7 @@ describe("MeetCallPhoneGrid", () => {
       <MeetCallPhoneGrid
         shown={["a", "b"]}
         overflow={[]}
-        self={<div />}
+        self={self}
         renderTile={(id) => <div data-testid={`tile-${id}`} />}
       />,
     );

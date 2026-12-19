@@ -243,6 +243,8 @@ export function MeetCallExpanded({
       ref={stageRef}
       className={cn("meet-call-stage meet-call-stage--expanded meet-call-expanded", className)}
       data-layout={phoneGrid ? "phone" : undefined}
+      // In a call on a phone the whole screen is dark, also in the light theme.
+      data-theme={phoneGrid ? "dark" : undefined}
     >
       <div className="meet-call-stage__chrome">
         <header className="meet-call-stage__header">
@@ -327,7 +329,12 @@ export function MeetCallExpanded({
                     return peer ? [{ id, name: peer.name, stream: peer.stream ?? null }] : [];
                   }),
                 )}
-                self={renderPeerTile({ ...self, name: meetLabels.youLabel })}
+                self={{
+                  name: self.name,
+                  stream: self.stream,
+                  videoOn: room.controller.videoOn,
+                  micOn: room.controller.micOn,
+                }}
                 renderTile={(id) => {
                   const peer = remotes.find((remote) => remote.id === id);
                   return peer ? renderPeerTile(peer) : null;

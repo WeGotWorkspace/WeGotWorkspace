@@ -61,6 +61,21 @@ function drawStream(kind: "phone" | "desktop", label: string): MediaStream | nul
 }
 
 /** One live test stream per camera-on person; stopped on unmount or when the mix changes. */
+/** The story's own camera: a test picture of a phone (portrait) or laptop (landscape) camera. */
+export function useStorySelfCamera(kind: "phone" | "desktop" | undefined): MediaStream | null {
+  const [stream, setStream] = useState<MediaStream | null>(null);
+  useEffect(() => {
+    if (!kind) {
+      setStream(null);
+      return;
+    }
+    const made = drawStream(kind, "You");
+    setStream(made);
+    return () => made?.getTracks().forEach((t) => t.stop());
+  }, [kind]);
+  return stream;
+}
+
 export function useStoryMixStreams(kinds: StoryPeerKind[] | undefined): (MediaStream | null)[] {
   const key = kinds?.join(",") ?? "";
   const [streams, setStreams] = useState<(MediaStream | null)[]>([]);

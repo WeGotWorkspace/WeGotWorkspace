@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { MeetSelfPreviewPiP } from "@/meet-core/src/meet-self-preview-pip";
 import { UserAvatar, avatarColorForUserId } from "@/user-avatar/src/user-avatar";
 import { meetLabels } from "@/meet-core/src/meet-labels";
 import { MeetViewScrollRoot } from "@/meet-core/src/use-meet-view-report";
@@ -9,13 +10,20 @@ const OVERFLOW_FACES = 3;
 
 export type MeetCallPhoneGridPerson = { id: string; name: string; stream: MediaStream | null };
 
+export type MeetCallPhoneGridSelf = {
+  name: string;
+  stream: MediaStream | null;
+  videoOn: boolean;
+  micOn: boolean;
+};
+
 export type MeetCallPhoneGridProps = {
   /** Remote people with a tile, in order (the speaker and the pinned person included). */
   shown: readonly string[];
   /** Everyone else: one avatar-stack tile, audio only. */
   overflow: readonly MeetCallPhoneGridPerson[];
-  /** The self tile, drawn small over the grid. */
-  self: ReactNode;
+  /** The self view: the call's draggable picture, small over the grid. */
+  self: MeetCallPhoneGridSelf;
   renderTile: (id: string) => ReactNode;
 };
 
@@ -39,12 +47,45 @@ function MeetPeerAudio({ stream }: { stream: MediaStream | null }) {
   return <audio ref={ref} autoPlay />;
 }
 
+const ignore = () => {};
+
+/**
+ * The self view on a phone: the call's draggable picture (no second self-view
+ * component), without the browser's own picture-in-picture, snapping to a
+ * corner. Its shape follows the camera.
+ */
+function MeetPhoneSelfView({ name, stream, videoOn, micOn }: MeetCallPhoneGridSelf) {
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  useEffect(() => {
+    const node = videoRef.current;
+    if (!node || !videoOn) return;
+    node.srcObject = stream;
+    return () => {
+      node.srcObject = null;
+    };
+  }, [stream, videoOn]);
+  return (
+    <MeetSelfPreviewPiP
+      name={name}
+      label={meetLabels.youLabel}
+      videoOn={videoOn && stream !== null}
+      micOn={micOn}
+      videoRef={videoRef}
+      onInfo={ignore}
+      onError={ignore}
+      systemPip={false}
+      snapToCorner
+      initialCorner="bottom-right"
+    />
+  );
+}
+
 /**
  * The call grid on a phone (Wouter's layout, minimal): two columns of 4:5
  * tiles that scroll, about two full rows and part of the next in view, at
  * most the device's tile budget of tiles, then one tile with an avatar stack
- * for everyone else. Video fills its tile (cover). The self view is a small
- * picture over the grid.
+ * for everyone else. Video fills its tile (cover). The self view is the
+ * call's draggable picture over the grid.
  *
  * Only what is in view costs anything: a tile scrolled away reports "not
  * shown" and its sender pauses video; a tile partly in view asks for the
@@ -100,7 +141,7 @@ export function MeetCallPhoneGrid({ shown, overflow, self, renderTile }: MeetCal
           ) : null}
         </ul>
       </MeetViewScrollRoot.Provider>
-      <div className="meet-call-phone__self">{self}</div>
+      <MeetPhoneSelfView {...self} />
     </div>
   );
 }
