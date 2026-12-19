@@ -19,6 +19,7 @@ import {
   treeState,
 } from "./helpers/meet-relay-tree";
 import { framesState, smallTreeInit } from "./helpers/meet-video-frames";
+import { phoneCallButton } from "./helpers/meet-android-phone";
 import { costInit, PageCost, traceSummary, type WindowCost } from "./helpers/meet-page-cost";
 
 /**
@@ -66,6 +67,12 @@ const SUBJECT = "Hint 1";
 const OTHERS = Number(env("OTHERS", "9"));
 const KICK_IN = Number(env("KICK_IN", "2"));
 const VIEWPORT = { width: 1280, height: 800 };
+/** The relay tree and frames (1) or plain RTP like a release build (0). */
+const RELAY = env("RELAY", "1") === "1";
+/** Fake camera frame rate; 15 keeps ten full app tabs on one Mac out of overload. */
+const FAKE_FPS = Number(env("FAKE_FPS", "30"));
+/** The other tabs' window: small windows decode the same streams for less paint. */
+const OTHERS_VIEWPORT = env("OTHERS_SMALL", "0") === "1" ? { width: 640, height: 400 } : VIEWPORT;
 
 test.skip(!RUN, "manual measurement: set WGW_MEET_CALL_COST=1");
 test.describe.configure({ mode: "serial" });
@@ -73,7 +80,7 @@ test.use({
   storageState: { cookies: [], origins: [] },
   actionTimeout: 15_000,
   launchOptions: {
-    args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream=fps=30"],
+    args: ["--use-fake-ui-for-media-stream", `--use-fake-device-for-media-stream=fps=${FAKE_FPS}`],
   },
 });
 
@@ -83,7 +90,10 @@ test.afterEach(async () => {
 });
 
 async function micOff(page: Page): Promise<void> {
-  await page.getByRole("button", { name: "Disable audio" }).click();
+  await page
+    .getByRole("button", { name: "Disable audio" })
+    .first()
+    .evaluate((node) => (node as HTMLButtonElement).click());
   await page.getByRole("button", { name: "Enable audio" }).waitFor({ timeout: 15_000 });
 }
 
@@ -106,20 +116,24 @@ test("a 10-person call: what it costs the subject's page", async ({ browser, bro
   test.skip(browserName !== "chromium", "CDP counters");
   test.skip(!!process.env.WGW_MEET_CALL_COST_BARE_URL, "the bare page run only");
   test.setTimeout(30 * 60_000 + HEAP_MS);
-  await setRelaySwitch(true);
+  await setRelaySwitch(RELAY);
   const users = [OWNER, ...(await hintUsers(OTHERS))];
   const group = `e2e-call-cost-${Date.now().toString(36)}`;
   groups.push(group);
   const channelId = await teamChannel(group, users);
   const tabs: CallTab[] = [];
+  const t0 = Date.now();
+  const mark = (what: string) =>
+    console.log(`call-cost +${Math.round((Date.now() - t0) / 1000)}s ${what}`);
   try {
     for (const [index, user] of users.entries()) {
+      mark(`open ${user}`);
       tabs.push(
         await openCallTab(browser, user, channelId, {
-          viewport: VIEWPORT,
+          viewport: index === 1 ? VIEWPORT : OTHERS_VIEWPORT,
           beforeOpen: async (context) => {
-            await relayTreeInit(true)(context);
-            await smallTreeInit(KICK_IN)(context);
+            await relayTreeInit(RELAY)(context);
+            if (RELAY) await smallTreeInit(KICK_IN)(context);
             if (index !== 1) return;
             await costInit(context);
             if (BEACON) {
@@ -133,7 +147,14 @@ test("a 10-person call: what it costs the subject's page", async ({ browser, bro
     }
     const subject = tabs[1] as CallTab;
     const others = tabs.filter((tab) => tab !== subject);
-    await startCall(tabs);
+    // Small windows open the channel list over the call buttons: click them directly.
+    if (OTHERS_VIEWPORT === VIEWPORT) await startCall(tabs);
+    else {
+      for (const [index, tab] of tabs.entries()) {
+        await phoneCallButton(tab.page, index === 0 ? "Meet" : "Join");
+        mark(`joined ${tab.user}`);
+      }
+    }
     for (const other of others) {
       await micOff(other.page);
       if (SCENARIO === "send") await cameraOff(other.page);
@@ -148,13 +169,16 @@ test("a 10-person call: what it costs the subject's page", async ({ browser, bro
           .toBe(true);
         await pinTile(other.page, SUBJECT);
       }
-      await expect
-        .poll(async () => (await framesState(subject.page))?.sending?.targets.length ?? 0, {
-          timeout: 90_000,
-          message: "the subject sends frames to a relay",
-        })
-        .toBeGreaterThan(0);
+      if (RELAY) {
+        await expect
+          .poll(async () => (await framesState(subject.page))?.sending?.targets.length ?? 0, {
+            timeout: 90_000,
+            message: "the subject sends frames to a relay",
+          })
+          .toBeGreaterThan(0);
+      }
     }
+    mark("in call, measuring");
     const cost = await PageCost.attach(subject.page);
     await subject.page.waitForTimeout(SETTLE_MS);
     const windows: WindowCost[] = [];
@@ -202,6 +226,8 @@ test("a 10-person call: what it costs the subject's page", async ({ browser, bro
     const frames = await framesState(subject.page);
     const result = {
       scenario: SCENARIO,
+      relay: RELAY,
+      fakeFps: FAKE_FPS,
       beacon: BEACON,
       baseURL: test.info().project.use.baseURL,
       windows,
