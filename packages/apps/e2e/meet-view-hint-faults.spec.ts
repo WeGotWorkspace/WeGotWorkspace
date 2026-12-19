@@ -76,7 +76,12 @@ function viewFrameDropper(dropMs: number): void {
   }
   const send = RTCDataChannel.prototype.send;
   RTCDataChannel.prototype.send = function (this: RTCDataChannel, data: never) {
-    const text = typeof data === "string" ? data : "";
+    // The mesh sends frames as bytes (JSON header plus optional payload).
+    const value = data as unknown;
+    let text = "";
+    if (typeof value === "string") text = value;
+    else if (value instanceof ArrayBuffer) text = new TextDecoder().decode(value);
+    else if (ArrayBuffer.isView(value)) text = new TextDecoder().decode(value as ArrayBufferView);
     if (w.__wgwDropViews && text.includes('"t":"view"')) {
       w.__wgwDroppedViews = (w.__wgwDroppedViews ?? 0) + 1;
       return;
