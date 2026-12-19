@@ -56,12 +56,15 @@ async function clickFirst(canvasElement: HTMLElement, name: string) {
   await userEvent.click(button!);
 }
 
-/** Scroll the call grid about halfway down, once it has more rows than fit. */
-async function scrollPartway(canvasElement: HTMLElement) {
+/**
+ * Scroll the call grid, once it has more rows than fit: `share` of the way
+ * down (1 = the end, where the last row sits clear above the call controls).
+ */
+async function scrollPartway(canvasElement: HTMLElement, share = 0.45) {
   await waitFor(() => {
     const grid = canvasElement.querySelector<HTMLElement>(".meet-call-scroll-grid");
     if (!grid || grid.scrollHeight <= grid.clientHeight) throw new Error("grid not ready");
-    grid.scrollTop = Math.round((grid.scrollHeight - grid.clientHeight) * 0.45);
+    grid.scrollTop = Math.round((grid.scrollHeight - grid.clientHeight) * share);
   });
 }
 
@@ -77,6 +80,16 @@ export const Desktop12: Story = {
   name: "Desktop 1440: 12 people next to the chat",
   args: { peerMix: people(12) },
   globals: desktop,
+};
+
+/** Scrolled to the end: the last row sits clear above the floating call controls. */
+export const Desktop12ScrolledToEnd: Story = {
+  name: "Desktop 1440: 12 people next to the chat, scrolled to the end",
+  args: { peerMix: people(12) },
+  globals: desktop,
+  play: async ({ canvasElement }) => {
+    await scrollPartway(canvasElement, 1);
+  },
 };
 
 export const Desktop12ChatClosed: Story = {

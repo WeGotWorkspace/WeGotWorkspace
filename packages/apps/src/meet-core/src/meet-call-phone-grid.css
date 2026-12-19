@@ -52,7 +52,11 @@
 }
 
 .meet-call-phone__grid[data-count="1"] {
-  --meet-call-phone-tile-w: min(100cqw, calc(100cqh / var(--meet-call-phone-tile-aspect)));
+  /* One person fills the stage above the controls. */
+  --meet-call-phone-tile-w: min(
+    100cqw,
+    calc((100cqh - var(--meet-call-dock-clearance)) / var(--meet-call-phone-tile-aspect))
+  );
   grid-template-columns: var(--meet-call-phone-tile-w);
   justify-content: center;
 }
@@ -99,6 +103,18 @@
 
 .meet-call-phone .meet-peer-tile:has(> .meet-peer-tile__fill) .meet-peer-tile__name {
   --tag-bg: transparent;
+}
+
+/* The self view's room: the stage above the call controls (the grid itself
+   runs on under them). */
+.meet-call-phone__pip-area {
+  position: absolute;
+  inset: 0 0 var(--meet-call-dock-clearance) 0;
+  pointer-events: none;
+}
+
+.meet-call-phone__pip-area > * {
+  pointer-events: auto;
 }
 
 /* Self view: the call's draggable picture (meet-self-preview-pip), small and

@@ -24,7 +24,7 @@ describe("MeetCallPhoneGrid", () => {
     expect(container.querySelector("audio")).toBeNull();
     // The self view is the call's draggable picture, named "You", without the
     // browser's own picture-in-picture button.
-    const pip = container.querySelector(".meet-call-phone > .meet-pip");
+    const pip = container.querySelector(".meet-call-phone__pip-area > .meet-pip");
     expect(pip?.textContent).toContain(meetLabels.youLabel);
     expect(screen.queryByRole("button", { name: meetLabels.openSystemPip })).toBeNull();
   });

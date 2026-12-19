@@ -57,8 +57,9 @@ function MeetPhoneSelfView({ name, stream, videoOn, micOn }: MeetCallPhoneGridSe
 /**
  * The call grid on a phone (Wouter's layout): the shared scrolling grid
  * (`MeetCallScrollGrid`) in two columns of 2:3 tiles, about two full rows and
- * part of the next in view. Video fills its tile (cover). The self view is the
- * call's draggable picture over the grid.
+ * part of the next in view, scrolling under the call controls. Video fills
+ * its tile (cover). The self view is the call's draggable picture over the
+ * grid, kept clear of the controls.
  */
 export function MeetCallPhoneGrid({ shown, self, renderTile, onActivity }: MeetCallPhoneGridProps) {
   return (
@@ -70,7 +71,10 @@ export function MeetCallPhoneGrid({ shown, self, renderTile, onActivity }: MeetC
         itemClassName="meet-call-phone__item"
         onActivity={onActivity}
       />
-      <MeetPhoneSelfView {...self} />
+      {/* The self view moves within the stage above the call controls. */}
+      <div className="meet-call-phone__pip-area">
+        <MeetPhoneSelfView {...self} />
+      </div>
     </div>
   );
 }

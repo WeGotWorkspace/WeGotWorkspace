@@ -168,6 +168,41 @@ describe("useMeetViewReport", () => {
     }
   });
 
+  it("counts a tile under the call controls as partly in view, and full once clear of them", () => {
+    vi.stubGlobal("IntersectionObserver", FakeIntersectionObserver);
+    const rect = vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockReturnValue({ width: 307, height: 232 } as DOMRect);
+    try {
+      const { registry, sent, advance } = viewRegistryHarness();
+      const root = document.createElement("ul");
+      render(
+        <MeetViewScrollRoot.Provider value={{ root, rowPx: 248, coveredPx: 92 }}>
+          <Tile registry={registry} />
+        </MeetViewScrollRoot.Provider>,
+      );
+      const [inView, , clear] = FakeIntersectionObserver.instances;
+      // The grid without the band the controls cover.
+      expect(clear?.options).toMatchObject({ root, rootMargin: "0px 0px -92px 0px" });
+      // On screen, but most of it under the controls: the small view, never hidden.
+      inView!.fire(true, 1);
+      clear!.fire(true, 0.4);
+      advance(2_000);
+      expect(sent.at(-1)?.frame).toMatchObject({
+        on: true,
+        w: MEET_PARTIAL_VIEW.w,
+        h: MEET_PARTIAL_VIEW.h,
+      });
+      // Scrolled clear of the controls: the full size.
+      advance(1_000);
+      clear!.fire(true, 1);
+      advance(2_000);
+      expect(sent.at(-1)?.frame).toMatchObject({ on: true, w: 307, h: 232 });
+    } finally {
+      rect.mockRestore();
+    }
+  });
+
   it("does not prefetch outside a scrolling grid", () => {
     vi.stubGlobal("IntersectionObserver", FakeIntersectionObserver);
     const { registry } = viewRegistryHarness();

@@ -32,7 +32,10 @@ function rowHeight(root: HTMLElement): number {
  * tile in view gets video for its size, a tile partly in view the smallest
  * rung, the row just below the view a tiny picture at a low rate (so it is
  * there as soon as it scrolls in), and every other tile reports "not shown",
- * so its sender pauses video and the tile shows the avatar.
+ * so its sender pauses video and the tile shows the avatar. The list runs on
+ * under the floating call controls; its end padding (the controls' height)
+ * lets the last row scroll clear of them, and a tile under them counts as
+ * partly in view.
  */
 export function MeetCallScrollGrid({
   ids,
@@ -45,13 +48,18 @@ export function MeetCallScrollGrid({
 }: MeetCallScrollGridProps) {
   const [root, setRoot] = useState<HTMLUListElement | null>(null);
   const [rowPx, setRowPx] = useState(0);
+  const [coveredPx, setCoveredPx] = useState(0);
   const count = ids.length + (lead ? 1 : 0);
 
   useEffect(() => {
     if (!root) return;
     // Whole pixels in 8 px steps: a re-measure that changes nothing visible
     // does not restart every tile's observers.
-    const measure = () => setRowPx(Math.round(rowHeight(root) / 8) * 8);
+    const measure = () => {
+      setRowPx(Math.round(rowHeight(root) / 8) * 8);
+      // The end padding is the band the floating call controls cover.
+      setCoveredPx(Math.round(Number.parseFloat(getComputedStyle(root).paddingBottom) || 0));
+    };
     measure();
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
     observer?.observe(root);
@@ -70,7 +78,10 @@ export function MeetCallScrollGrid({
     };
   }, [root, onActivity]);
 
-  const scroll = useMemo(() => (root ? { root, rowPx } : null), [root, rowPx]);
+  const scroll = useMemo(
+    () => (root ? { root, rowPx, coveredPx } : null),
+    [root, rowPx, coveredPx],
+  );
 
   return (
     <MeetViewScrollRoot.Provider value={scroll}>

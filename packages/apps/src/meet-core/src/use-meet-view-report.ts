@@ -21,18 +21,26 @@ export const MEET_PARTIAL_VIEW = { w: 160, h: 90 } as const;
 export const MEET_PREFETCH_VIEW = { w: 48, h: 27 } as const;
 
 /**
- * The element the call grid scrolls in, and the height of one of its rows
- * with the gap (CSS px). A tile not in view but within one row below it is
- * "just below the view" and asks for the prefetch view. A row height of 0
- * (not measured yet) counts half the grid's height.
+ * The element the call grid scrolls in, the height of one of its rows with
+ * the gap, and the band at its bottom that the floating call controls cover
+ * (CSS px). A tile not in view but within one row below it is "just below
+ * the view" and asks for the prefetch view. A row height of 0 (not measured
+ * yet) counts half the grid's height. A tile under the controls is still in
+ * view, but only partly: it is full only when three quarters of it are clear
+ * of them.
  */
-export type MeetViewScroll = { root: HTMLElement; rowPx: number };
+export type MeetViewScroll = { root: HTMLElement; rowPx: number; coveredPx?: number };
 
 export const MeetViewScrollRoot = createContext<MeetViewScroll | null>(null);
 
 /** The prefetch band below a scrolling grid: one row. */
 export function meetPrefetchMargin(rowPx: number): string {
   return rowPx > 0 ? `0px 0px ${Math.round(rowPx)}px 0px` : "0px 0px 50% 0px";
+}
+
+/** The part of a scrolling grid clear of the call controls at its bottom. */
+export function meetClearMargin(coveredPx: number): string {
+  return `0px 0px ${-Math.max(0, Math.round(coveredPx))}px 0px`;
 }
 
 /**
@@ -68,6 +76,7 @@ export function useMeetViewReport(
   const trackInView = !featured && options.trackInView !== false;
   const scroll = useContext(MeetViewScrollRoot);
   const scrollRoot = scroll?.root ?? null;
+  const coveredPx = scroll?.coveredPx ?? 0;
   const prefetchMargin = meetPrefetchMargin(scroll?.rowPx ?? 0);
   useEffect(() => {
     const element = ref.current;
@@ -77,6 +86,12 @@ export function useMeetViewReport(
     let shown = !trackInView || typeof IntersectionObserver === "undefined";
     let partial = false;
     let near = false;
+    // Share of the tile clear of the call controls; null when nothing covers the grid.
+    let clearRatio: number | null = null;
+    let viewRatio = 0;
+    const fullness = () => {
+      partial = shown && (clearRatio ?? viewRatio) < FULL_RATIO;
+    };
     const prefetch = () => !shown && near;
     const measure = () => {
       if (prefetch()) {
@@ -117,7 +132,8 @@ export function useMeetViewReport(
               if (!last) return;
               const before = report();
               shown = last.isIntersecting && last.intersectionRatio >= SHOWN_RATIO;
-              partial = shown && last.intersectionRatio < FULL_RATIO;
+              viewRatio = last.intersectionRatio;
+              fullness();
               sync(before);
             },
             { threshold: [0, SHOWN_RATIO, FULL_RATIO] },
@@ -138,6 +154,27 @@ export function useMeetViewReport(
             { root: scrollRoot, rootMargin: prefetchMargin, threshold: [0] },
           );
     nearView?.observe(element);
+    // The grid above the call controls: a tile under them is only partly in view.
+    const clearView =
+      !inView || !scrollRoot || coveredPx <= 0
+        ? null
+        : new IntersectionObserver(
+            (entries) => {
+              const last = entries.at(-1);
+              if (!last) return;
+              const before = report();
+              clearRatio = last.isIntersecting ? last.intersectionRatio : 0;
+              fullness();
+              sync(before);
+            },
+            {
+              root: scrollRoot,
+              rootMargin: meetClearMargin(coveredPx),
+              threshold: [0, FULL_RATIO],
+            },
+          );
+    if (clearView) clearRatio = 0;
+    clearView?.observe(element);
     // Both events bubble from the video element inside this one.
     const syncPictureInPicture = () => {
       const pip = typeof document === "undefined" ? null : document.pictureInPictureElement;
@@ -150,9 +187,10 @@ export function useMeetViewReport(
       observer?.disconnect();
       inView?.disconnect();
       nearView?.disconnect();
+      clearView?.disconnect();
       element.removeEventListener("enterpictureinpicture", syncPictureInPicture);
       element.removeEventListener("leavepictureinpicture", syncPictureInPicture);
       entry.unregister();
     };
-  }, [featured, prefetchMargin, ref, registry, remoteId, scrollRoot, trackInView]);
+  }, [coveredPx, featured, prefetchMargin, ref, registry, remoteId, scrollRoot, trackInView]);
 }
