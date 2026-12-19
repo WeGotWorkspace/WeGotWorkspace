@@ -1,17 +1,12 @@
 /*
  * Phone call stage (meet-call-phone-grid.tsx, `data-layout="phone"` on the
- * expanded stage). Wouter's phone mockups: a dark stage in both themes, two
+ * expanded stage). Wouter's phone mockups: dark around the grid in both themes, two
  * columns of 2:3 portrait tiles that scroll, video zoomed to fill (cover),
  * no edges, only the speaker outlined, the self view a small picture.
  */
 
-/* Dark in both themes: the stage takes the media pair a tile already uses, and
-   is a derive scope, so its buttons and washes turn dark with it. */
+/* Tokens of the phone stage. */
 .meet-call-expanded[data-layout="phone"] {
-  --workspace-surface: var(--media-surface);
-  --workspace-foreground: var(--media-ink);
-  --workspace-accent: var(--media-ink);
-  --workspace-accent-foreground: var(--media-surface);
   /* One tile shape: height = width × this (2:3). */
   --meet-call-phone-tile-aspect: 1.5;
   --meet-call-phone-gap: 0.5rem;
@@ -20,12 +15,12 @@
   --meet-call-phone-tile-surface: color-mix(in oklch, var(--media-ink) 7%, var(--media-surface));
 }
 
-.meet-call-expanded[data-layout="phone"] .meet-call-stage__header {
-  padding: 0.5rem 0.5rem 0.5rem 0.25rem;
-}
-
+/* The area around the grid is dark in both themes: the media pair a tile
+   already uses. The header and the controls stay as on every other stage. */
 .meet-call-expanded[data-layout="phone"] .meet-call-stage__body {
   padding-inline: var(--meet-call-phone-gap);
+  background-color: var(--media-surface);
+  color: var(--media-ink);
 }
 
 .meet-call-phone {
@@ -157,26 +152,4 @@
 /* The toolbar has the mic; the self view only shows the picture and "You". */
 .meet-call-phone__self .meet-peer-tile__control {
   display: none;
-}
-
-/* Controls: a row of round dark buttons and the red leave button, no bar behind them. */
-.meet-call-expanded[data-layout="phone"] .meet-call-stage__dock .meet-workspace__toolbar {
-  gap: 0.75rem;
-  padding: 0;
-  background: none;
-  box-shadow: none;
-}
-
-.meet-call-expanded[data-layout="phone"] .meet-workspace__toolbar .floating-action-bar__spacer {
-  display: none;
-}
-
-.meet-call-expanded[data-layout="phone"] .meet-workspace__toolbar .icon-button {
-  width: 3rem;
-  height: 3rem;
-  border-radius: 9999px;
-}
-
-.meet-call-expanded[data-layout="phone"] .meet-workspace__toolbar .button--variant-outline {
-  background-color: var(--meet-call-phone-tile-surface);
 }
