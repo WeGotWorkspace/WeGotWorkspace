@@ -25,6 +25,16 @@ return [
         'record' => filter_var(env('WGW_VERSIONS_RECORD', true), FILTER_VALIDATE_BOOL),
     ],
 
+    // Google Workspace move (Epic #2930). A step is one call from the admin's tab, or one
+    // round of `wgw:google-migration:run`. Above the Drive limit an open tab may not move Drive.
+    'google_migration' => [
+        'step_seconds' => (float) env('WGW_GOOGLE_MIGRATION_STEP_SECONDS', 20),
+        'tab_drive_max_bytes' => (int) env('WGW_GOOGLE_MIGRATION_TAB_DRIVE_MAX_BYTES', 5 * 1024 * 1024 * 1024),
+        // Hosted service: the operator's own service-account key (JSON). When set, an admin connects
+        // with the Google admin email only; empty means self-host uploads a key.
+        'service_account_key' => (string) env('WGW_GOOGLE_MIGRATION_SERVICE_ACCOUNT_KEY', ''),
+    ],
+
     /**
      * JMAP envelope blob store (RFC 8620 §6). maxSizeUpload is advertised on
      * the Session resource and enforced on POST /jmap/upload; PHP-level

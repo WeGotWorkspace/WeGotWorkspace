@@ -4,6 +4,7 @@ export const ADMIN_DEFAULT_SECTION: AdminSection = "users";
 
 export const ADMIN_SECTIONS = [
   "users",
+  "google-migration",
   "email-delivery",
   "collaboration",
   "calendar",
