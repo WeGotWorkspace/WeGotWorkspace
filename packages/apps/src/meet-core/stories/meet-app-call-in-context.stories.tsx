@@ -56,14 +56,6 @@ async function clickFirst(canvasElement: HTMLElement, name: string) {
   await userEvent.click(button!);
 }
 
-/**
- * A story mounts straight into the call, which leaves the chat panel open; on
- * a phone, joining keeps it closed. Close it to show the call as joined.
- */
-async function joinedOnPhone(canvasElement: HTMLElement) {
-  await clickFirst(canvasElement, meetLabels.toggleChatHide);
-}
-
 // Desktop, 1440 × 900
 
 export const Desktop5: Story = {
@@ -137,9 +129,6 @@ export const Phone5: Story = {
   name: "Phone 390: in a call, 5 people",
   args: { peerMix: people(5), selfCamera: "phone" },
   globals: phone,
-  play: async ({ canvasElement }) => {
-    await joinedOnPhone(canvasElement);
-  },
 };
 
 export const Phone12Scrolled: Story = {
@@ -147,7 +136,6 @@ export const Phone12Scrolled: Story = {
   args: { peerMix: people(12), selfCamera: "phone" },
   globals: phone,
   play: async ({ canvasElement }) => {
-    await joinedOnPhone(canvasElement);
     await waitFor(() => {
       const grid = canvasElement.querySelector<HTMLElement>(".meet-call-phone__grid");
       if (!grid || grid.scrollHeight <= grid.clientHeight) throw new Error("grid not ready");
@@ -162,7 +150,6 @@ export const PhonePinned: Story = {
   args: { peerMix: people(5), selfCamera: "phone" },
   globals: phone,
   play: async ({ canvasElement }) => {
-    await joinedOnPhone(canvasElement);
     await pin(canvasElement, "Alex Morgan");
   },
 };
@@ -172,7 +159,6 @@ export const PhoneChatOpen: Story = {
   args: { peerMix: people(5), selfCamera: "phone" },
   globals: phone,
   play: async ({ canvasElement }) => {
-    await joinedOnPhone(canvasElement);
     await clickFirst(canvasElement, meetLabels.toggleChatShow);
   },
 };
