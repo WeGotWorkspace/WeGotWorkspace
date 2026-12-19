@@ -285,6 +285,10 @@ const ALLOWED = {
     "no network: relay tree ticks read local WebRTC stats and send data channel frames to peers",
     3,
   ],
+  "meet-core/src/meet-mesh-send-budget.ts::setInterval": [
+    "no-network",
+    "no network: samples the local WebRTC send estimate once a second while joined without a relay tree, and re-fits the mesh links' send caps",
+  ],
   "meet-core/src/use-meet-now-clock.ts::setInterval": [
     "local-ui",
     "no network: clock",
