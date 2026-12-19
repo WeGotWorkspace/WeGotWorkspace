@@ -5,7 +5,9 @@
  * senders pause video to this viewer (#2464).
  *
  * The budget starts from a cautious guess about the device, then follows the
- * call's own signals every few seconds. It goes down fast when the device
+ * call's own signals every few seconds. Falling behind takes it no lower than a
+ * floor (9 tiles on a desktop, the phone layout's 4 full tiles on a touch
+ * screen); only a severe sample goes below it. It goes down fast when the device
  * falls behind (two bad samples in a row), and up one tile at a time after a long calm stretch with a
  * full page. A device that falls behind again right after a step up waits
  * twice as long before the next one, so it does not flip-flop.
@@ -29,8 +31,12 @@ export const MEET_TILE_BUDGET_TUNING = {
   behindLagMs: 150,
   /** Longest main-thread gap (ms) that takes two tiles off at once. */
   severeLagMs: 400,
-  /** Page frames per second below which the device falls behind (a 30 Hz low-power screen stays above). */
-  behindDrawnFps: 24,
+  /**
+   * Lowest budget a "behind" sample reaches on a desktop: 9 tiles. Only a severe sample goes lower.
+   */
+  floorDesktop: 9,
+  /** The same on a touch screen: the phone layout's 4 full tiles. */
+  floorTouch: 4,
   /**
    * Bad samples in a row before a step down: one stall (a join, a keyframe
    * storm) is not a slow device, two in a row are.
@@ -101,7 +107,12 @@ export type MeetTileBudgetSample = {
   dropped: number;
   /** Longest frames-path decode queue seen in the sample. */
   queueMax: number;
-  /** Frames the page drew per second while measured; null when not measured. */
+  /**
+   * Frames the page drew per second while measured; null when not measured.
+   * Traced only, not judged: a page drawing less often while its videos drop no
+   * frames is not falling behind (5 desktop windows on one Mac drew 17–24 per
+   * second with 0–8% dropped, and the old 24 cut-off took them to 2 tiles).
+   */
   drawnFps: number | null;
   /** Longest main-thread gap (ms) while measured; null when not measured. */
   lagMs: number | null;
@@ -122,8 +133,7 @@ export function judgeMeetTileSample(sample: MeetTileBudgetSample): MeetTileBudge
   if (
     (dropRatio ?? 0) >= t.behindDropRatio ||
     sample.queueMax >= t.behindQueue ||
-    (sample.lagMs ?? 0) >= t.behindLagMs ||
-    (sample.drawnFps !== null && sample.drawnFps < t.behindDrawnFps)
+    (sample.lagMs ?? 0) >= t.behindLagMs
   ) {
     return "behind";
   }
@@ -143,11 +153,29 @@ export type MeetTileBudgetState = {
   last: "up" | "down" | null;
   /** Bad samples in a row so far. */
   behindRun: number;
+  /** Lowest budget a "behind" sample reaches; a severe one goes lower. */
+  floor: number;
 };
 
-export function startMeetTileBudget(budget: number, now: number): MeetTileBudgetState {
+/** The floor for this device: 9 tiles on a desktop, 4 on a touch screen. */
+export function meetTileBudgetFloor(device: Pick<MeetTileBudgetDevice, "coarsePointer">): number {
+  const t = MEET_TILE_BUDGET_TUNING;
+  return device.coarsePointer ? t.floorTouch : t.floorDesktop;
+}
+
+/**
+ * The starting state. The floor is never above the start: a weak device that
+ * starts at 3 tiles keeps 3 as its floor.
+ */
+export function startMeetTileBudget(
+  budget: number,
+  now: number,
+  floor: number = MEET_TILE_BUDGET_TUNING.min,
+): MeetTileBudgetState {
+  const start = clampBudget(budget);
   return {
-    budget: clampBudget(budget),
+    budget: start,
+    floor: Math.min(start, clampBudget(floor)),
     changedAt: now,
     calmSince: null,
     upWaitMs: MEET_TILE_BUDGET_TUNING.upAfterMs,
@@ -172,12 +200,21 @@ export function nextMeetTileBudget(
       return { ...state, calmSince: null, behindRun };
     }
     const step = verdict === "severe" ? 2 : 1;
-    const budget = clampBudget(Math.min(state.budget, sample.shown) - step);
+    const lower = clampBudget(Math.min(state.budget, sample.shown) - step);
+    const budget = verdict === "severe" ? lower : Math.max(state.floor, lower);
     if (budget >= state.budget) return { ...state, calmSince: null, behindRun };
     // Behind again right after a step up: wait longer before the next try.
     const upWaitMs =
       state.last === "up" ? Math.min(t.upAfterMaxMs, state.upWaitMs * 2) : state.upWaitMs;
-    return { budget, changedAt: now, calmSince: null, upWaitMs, last: "down", behindRun: 0 };
+    return {
+      ...state,
+      budget,
+      changedAt: now,
+      calmSince: null,
+      upWaitMs,
+      last: "down",
+      behindRun: 0,
+    };
   }
   if (verdict === "unknown") return state;
   // Only a full page shows whether one more tile would still run smoothly.
@@ -187,10 +224,10 @@ export function nextMeetTileBudget(
     return { ...state, calmSince, behindRun: 0 };
   }
   return {
+    ...state,
     budget: state.budget + 1,
     changedAt: now,
     calmSince: null,
-    upWaitMs: state.upWaitMs,
     last: "up",
     behindRun: 0,
   };
