@@ -70,6 +70,8 @@ type Decoding = {
   overflowLabel: string | null;
   /** Video bytes received per second, all links (kbps). */
   videoInKbps: number;
+  /** Inbound frame height of each link that decoded in the window, smallest first. */
+  inHeights: number[];
 };
 
 async function decoding(page: Page, ms: number): Promise<Decoding> {
@@ -96,9 +98,13 @@ async function decoding(page: Page, ms: number): Promise<Decoding> {
   const before = new Map(links0.map((link) => [key(link), link]));
   let rtpDecoding = 0;
   let bytes = 0;
+  const inHeights: number[] = [];
   for (const link of links1) {
     const was = before.get(key(link));
-    if ((link.in?.framesDecoded ?? 0) > (was?.in?.framesDecoded ?? 0)) rtpDecoding += 1;
+    if ((link.in?.framesDecoded ?? 0) > (was?.in?.framesDecoded ?? 0)) {
+      rtpDecoding += 1;
+      inHeights.push(link.in?.height ?? 0);
+    }
     bytes += (link.in?.bytes ?? 0) - (was?.in?.bytes ?? 0);
   }
   return {
@@ -110,7 +116,51 @@ async function decoding(page: Page, ms: number): Promise<Decoding> {
       .getAttribute("aria-label")
       .catch(() => null),
     videoInKbps: Math.round((bytes * 8) / seconds / 1000),
+    inHeights: inHeights.sort((a, b) => a - b),
   };
+}
+
+/**
+ * Scroll the grid to the end and time, for each tile that was wholly below
+ * the view, its first new frame and its first frame of at least 180 px (ms
+ * after the scroll; null when none came within 8 s).
+ */
+async function scrollIn(page: Page) {
+  return page.evaluate(async () => {
+    const grid = document.querySelector<HTMLElement>(".meet-call-phone__grid");
+    if (!grid) return null;
+    const bottom = grid.getBoundingClientRect().bottom;
+    const away = [...grid.querySelectorAll<HTMLVideoElement>("li video")].filter(
+      (video) => video.getBoundingClientRect().top >= bottom,
+    );
+    const t0 = performance.now();
+    grid.scrollTop = grid.scrollHeight;
+    const tiles = await Promise.all(
+      away.map(
+        (video) =>
+          new Promise<{ firstMs: number | null; sharpMs: number | null; height: number }>(
+            (resolve) => {
+              let firstMs: number | null = null;
+              const timer = setTimeout(
+                () => resolve({ firstMs, sharpMs: null, height: video.videoHeight }),
+                8000,
+              );
+              const tick: VideoFrameRequestCallback = (now, meta) => {
+                if (firstMs === null) firstMs = Math.round(now - t0);
+                if (meta.height >= 180) {
+                  clearTimeout(timer);
+                  resolve({ firstMs, sharpMs: Math.round(now - t0), height: meta.height });
+                  return;
+                }
+                video.requestVideoFrameCallback(tick);
+              };
+              video.requestVideoFrameCallback(tick);
+            },
+          ),
+      ),
+    );
+    return { away: away.length, tiles };
+  });
 }
 
 /** The tab's outbound video: kbps over `ms`, and how many links send video at all. */
@@ -188,25 +238,10 @@ test("phone grid: decoders per viewer and the sender's upload", async ({ browser
     const senderUpload = await upload(sender.page, 10_000);
 
     // Scroll the viewer's grid to the end: tiles that were away come back.
-    const scrolled = await viewer.page.evaluate(() => {
-      const grid = document.querySelector<HTMLElement>(".meet-call-phone__grid");
-      if (!grid) return false;
-      grid.scrollTop = grid.scrollHeight;
-      return true;
-    });
-    const scrolledAt = Date.now();
-    let resumeMs: number | null = null;
+    const viewerBefore = await decoding(viewer.page, 4000);
+    const scrolledIn = await scrollIn(viewer.page);
+    const scrolled = scrolledIn !== null;
     if (scrolled) {
-      await expect
-        .poll(
-          async () => {
-            const now = await decoding(viewer.page, 500);
-            return now.shownPlaying;
-          },
-          { timeout: 15_000, message: "tiles scrolled into view play" },
-        )
-        .toBeGreaterThan(0);
-      resumeMs = Date.now() - scrolledAt;
       await viewer.page.waitForTimeout(3000);
       await viewer.page.screenshot({ path: path.join(SHOTS, "viewer-scrolled.png") });
     }
@@ -218,7 +253,8 @@ test("phone grid: decoders per viewer and the sender's upload", async ({ browser
       perViewer,
       senderUpload,
       scrolled,
-      resumeMs,
+      viewerBefore,
+      scrolledIn,
       afterScroll,
       maxRtpDecoding: Math.max(...perViewer.map((row) => row.rtpDecoding)),
       maxShownPlaying: Math.max(...perViewer.map((row) => row.shownPlaying)),
