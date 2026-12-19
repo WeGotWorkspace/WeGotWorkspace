@@ -14,7 +14,8 @@ import { hintUsers, openCallTab, teamChannel, type CallTab } from "./helpers/mee
  * ways. Links pair up across tabs by ICE ufrag. A diagnosis, not a check.
  *
  * Manual: WGW_MEET_MISSING=1, PEOPLE (5), VIEW desktop|phone, WAIT_MS (20000),
- * TILES (empty: the tile budget decides), CPU_RATE (1: slow the first tab's CPU).
+ * TILES (empty: the tile budget decides), CPU_RATE (1: slow the first tab's CPU),
+ * BLOCK_MS (0: block the first tab's main thread every 600 ms).
  */
 
 const RUN = process.env.WGW_MEET_MISSING === "1";
@@ -26,6 +27,8 @@ const WAIT_MS = Number(env("WAIT_MS", "20000"));
 const TILES = env("TILES", "");
 /** Slow the first tab's CPU this many times (CDP), to force "severe" samples; 1 = off. */
 const CPU_RATE = Number(env("CPU_RATE", "1"));
+/** Block the first tab's main thread this long every 600 ms (a device far behind); 0 = off. */
+const BLOCK_MS = Number(env("BLOCK_MS", "0"));
 const OUT = env("OUT", path.join("test-results", "meet-missing-streams.json"));
 const VIEWPORT =
   VIEW === "phone" ? { width: 390, height: 664, dpr: 2 } : { width: 1280, height: 800, dpr: 1 };
@@ -327,6 +330,16 @@ test("missing streams: per link, what was asked, sent and decoded", async ({ bro
       const cdp = await tabs[0]!.context.newCDPSession(tabs[0]!.page);
       await cdp.send("Emulation.setCPUThrottlingRate", { rate: CPU_RATE });
     }
+    if (BLOCK_MS > 0) {
+      await tabs[0]!.page.evaluate((ms) => {
+        window.setInterval(() => {
+          const until = performance.now() + ms;
+          while (performance.now() < until) {
+            // Busy: the page cannot draw or run anything else.
+          }
+        }, 600);
+      }, BLOCK_MS);
+    }
     await tabs[0]!.page.waitForTimeout(WAIT_MS);
     const first = await Promise.all(tabs.map((tab) => sample(tab.page)));
     await tabs[0]!.page.waitForTimeout(3000);
@@ -387,7 +400,7 @@ test("missing streams: per link, what was asked, sent and decoded", async ({ bro
     fs.mkdirSync(path.dirname(OUT), { recursive: true });
     fs.writeFileSync(
       OUT,
-      `${JSON.stringify({ people: PEOPLE, view: VIEW, tiles: TILES, cpuRate: CPU_RATE, result }, null, 2)}\n`,
+      `${JSON.stringify({ people: PEOPLE, view: VIEW, tiles: TILES, cpuRate: CPU_RATE, blockMs: BLOCK_MS, result }, null, 2)}\n`,
     );
   } finally {
     for (const tab of tabs) await tab.context.close().catch(() => {});
