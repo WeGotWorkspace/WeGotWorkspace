@@ -93,8 +93,6 @@ export const meetLabels = {
   gridMore: (count: number) => `+${count}`,
   gridMoreLabel: (count: number, page: number, total: number) =>
     `${count} more ${count === 1 ? "person" : "people"}, show page ${page} of ${total}`,
-  gridOverflowLabel: (count: number) =>
-    `${count} more ${count === 1 ? "person" : "people"} in the call`,
   pinParticipant: (name: string) => `Pin ${name}`,
   unpinParticipant: (name: string) => `Unpin ${name}`,
   mutePeer: (name: string) => `Mute ${name}`,

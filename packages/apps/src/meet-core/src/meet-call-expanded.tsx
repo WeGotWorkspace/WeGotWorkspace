@@ -117,8 +117,8 @@ export function MeetCallExpanded({
   const presenter = sharing ? null : (remotes.find(meetCallPeerScreenSharing) ?? null);
   const featuredPeer = sharing ? null : (presenter ?? pinnedPeer);
   const showFilmstrip = sharing || featuredPeer != null;
-  // A phone stage without a share or pin: two columns that scroll, the rest
-  // of the call in one overflow tile, the self view small on top.
+  // A phone stage without a share or pin: two columns that scroll, one tile
+  // per person, the self view small on top.
   const phoneGrid = deviceClass === "phone" && !showFilmstrip;
   // The grid shows everyone, in pages of at most `perPage` people (#2815);
   // the speaker and the pinned person stay on the page the user looks at.
@@ -132,7 +132,7 @@ export function MeetCallExpanded({
     shownRef: shownTilesRef,
     scrolls: phoneGrid,
   });
-  // The phone grid has one page; the overflow tile holds everyone else.
+  // The phone grid shows everyone on one scrolling page.
   useEffect(() => {
     if (phoneGrid && grid.current !== 0) grid.setCurrent(0);
   }, [grid, phoneGrid]);
@@ -323,13 +323,7 @@ export function MeetCallExpanded({
               </div>
             ) : phoneGrid ? (
               <MeetCallPhoneGrid
-                shown={grid.pages[0] ?? []}
-                overflow={grid.pages.slice(1).flatMap((ids) =>
-                  ids.flatMap((id) => {
-                    const peer = remotes.find((remote) => remote.id === id);
-                    return peer ? [{ id, name: peer.name, stream: peer.stream ?? null }] : [];
-                  }),
-                )}
+                shown={grid.pages.flat()}
                 self={{
                   name: self.name,
                   stream: self.stream,

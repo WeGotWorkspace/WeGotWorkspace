@@ -14,26 +14,25 @@ import {
 } from "./helpers/meet-video-stats";
 
 /**
- * The phone call grid (two columns that scroll, an overflow tile for
- * everyone else): what each viewer decodes and what a sender uploads, with
- * every tab at a phone size. A measurement for main against a branch, with
+ * The phone call grid (two columns that scroll, one tile per person): what
+ * each viewer decodes, also at several scroll positions, and what a sender
+ * uploads, with every tab at a phone size. A measurement for main against a branch, with
  * screenshots, not a check:
  *
  *   WGW_MEET_PHONE_GRID=1 WGW_APPS_E2E_BASE_URL=http://127.0.0.1:<app port> \
  *   pnpm --filter @wgw/apps exec playwright test --config playwright.live.config.mjs \
  *     e2e/meet-phone-grid-measure.spec.ts
  *
- * Serve a build with the dev hooks (`define: { "import.meta.env.DEV": "true" }`):
- * the tile limit is pinned with `wgw.dev.meetVisibleTiles` (default 6), since
- * one Mac running every tab would drop the live tile budget. Options:
- * WGW_MEET_PHONE_GRID_PEOPLE (12), _TILES (6), _OUT (JSON), _SHOTS (folder).
+ * Serve a build with the dev hooks (`define: { "import.meta.env.DEV": "true" }`).
+ * Options: WGW_MEET_PHONE_GRID_PEOPLE (12), _TILES (empty: no pin; a number
+ * pins `wgw.dev.meetVisibleTiles`), _OUT (JSON), _SHOTS (folder).
  */
 
 const RUN = process.env.WGW_MEET_PHONE_GRID === "1";
 const env = (key: string, fallback: string) =>
   process.env[`WGW_MEET_PHONE_GRID_${key}`] ?? fallback;
 const PEOPLE = Number(env("PEOPLE", "12"));
-const TILES = env("TILES", "6");
+const TILES = env("TILES", "");
 const OUT = env("OUT", path.join("test-results", "meet-phone-grid.json"));
 const SHOTS = env("SHOTS", path.join("test-results", "meet-phone-grid"));
 // An iPhone in Safari with its bars: two full rows and part of the third.
@@ -227,6 +226,7 @@ test("phone grid: decoders per viewer and the sender's upload", async ({ browser
           viewport: PHONE,
           dpr: 2,
           beforeOpen: async (context) => {
+            if (!TILES) return;
             await context.addInitScript(
               (tiles) => localStorage.setItem("wgw.dev.meetVisibleTiles", tiles),
               TILES,
@@ -271,6 +271,19 @@ test("phone grid: decoders per viewer and the sender's upload", async ({ browser
     }
     const afterScroll = await decoding(viewer.page, 4000);
 
+    // Scroll through the grid: at each position, how many links decode and at
+    // what height (in view full, partly in view small, the row below 90p).
+    const sweep: Array<{ at: number; rtpDecoding: number; inHeights: number[] }> = [];
+    for (const at of [0, 0.33, 0.66, 1]) {
+      await viewer.page.evaluate((share) => {
+        const grid = document.querySelector<HTMLElement>(".meet-call-phone__grid");
+        if (grid) grid.scrollTop = share * (grid.scrollHeight - grid.clientHeight);
+      }, at);
+      await viewer.page.waitForTimeout(3500);
+      const row = await decoding(viewer.page, 2500);
+      sweep.push({ at, rtpDecoding: row.rtpDecoding, inHeights: row.inHeights });
+    }
+
     const result = {
       people: PEOPLE,
       tiles: TILES,
@@ -280,6 +293,7 @@ test("phone grid: decoders per viewer and the sender's upload", async ({ browser
       viewerBefore,
       scrolledIn,
       afterScroll,
+      sweep,
       maxRtpDecoding: Math.max(...perViewer.map((row) => row.rtpDecoding)),
       maxShownPlaying: Math.max(...perViewer.map((row) => row.shownPlaying)),
     };
