@@ -20,7 +20,7 @@ import { HINT_RUNGS, SMALL_LINK_BPS, viewBitrateBps } from "@/meet-core/src/meet
  * at the 540 rung: about 5.5 Mbps up).
  *
  * The budget is the sum of every link's `availableOutgoingBitrate` (one
- * link's estimate is not the uplink, #2944), its median over a window, less a
+ * link's estimate is not the uplink), its median over a window, less a
  * margin: on a shared uplink the links' estimates together read above it.
  * Audio comes off first and is never touched. The video links share the rest
  * through `fitSendBudget`: featured (pinned or speaker) views first, then the
