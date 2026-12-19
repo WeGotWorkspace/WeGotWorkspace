@@ -243,8 +243,9 @@ export function MeetCallExpanded({
       ref={stageRef}
       className={cn("meet-call-stage meet-call-stage--expanded meet-call-expanded", className)}
       data-layout={phoneGrid ? "phone" : undefined}
-      // In a call on a phone the whole screen is dark, also in the light theme.
-      data-theme={phoneGrid ? "dark" : undefined}
+      // In a call the whole screen is dark, also in the light theme. Menus that
+      // open from it follow (ui/portal-theme-vars).
+      data-theme="dark"
     >
       <div className="meet-call-stage__chrome">
         <header className="meet-call-stage__header">
