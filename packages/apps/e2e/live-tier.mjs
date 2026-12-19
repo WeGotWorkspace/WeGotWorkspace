@@ -28,6 +28,7 @@ export const liveTierSpecs = [
   "calendar-team-availability-off-hours",
   "calendar-team-availability-offline",
   "calendar-team-availability-push",
+  "calendar-team-availability-shared",
   "calendar-visible-refresh",
   "contacts-detail-pass",
   "contacts-first-download",

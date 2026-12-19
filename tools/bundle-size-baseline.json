@@ -55,8 +55,8 @@
     "reason": "Seeded from the CI build of #2781 (2026-12-11)."
   },
   "total": {
-    "gzip": 2902909,
+    "gzip": 2932014,
     "brotli": 2368800,
-    "reason": "The in-memory storage mode (#2885, 2026-12-16): the memory offline adapters in the entry (+4 KiB gzip) and the lazy fake-indexeddb chunk, which is loaded only when an app is off but counts in the total. Version history (#2879) already used the old margin."
+    "reason": "Raised with product-lead (code owner) approval, 2026-12-19: earlier merges grew main ~28.6 KiB gzip over the previous baseline (2902909), leaving ~0.4 KiB of margin; the shared-device team availability fix (#2952) adds 495 B (in-memory fetched weeks in the calendar route)."
   }
 }
