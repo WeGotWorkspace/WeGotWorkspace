@@ -1,0 +1,77 @@
+[
+ {
+  "id": "v1-rtp-only",
+  "peers": 9,
+  "secs": 300,
+  "rtp": {
+   "height": 360,
+   "maxBitrate": 500000
+  }
+ },
+ {
+  "id": "v2-frames-960",
+  "peers": 9,
+  "secs": 300,
+  "frames": {
+   "to": 3,
+   "rungs": [
+    "r960"
+   ]
+  },
+  "rtp": {
+   "height": 360,
+   "maxBitrate": 500000
+  }
+ },
+ {
+  "id": "v3-frames-320-150k",
+  "peers": 9,
+  "secs": 300,
+  "frames": {
+   "to": 3,
+   "rungs": [
+    "r320"
+   ]
+  },
+  "rtp": {
+   "height": 360,
+   "maxBitrate": 500000
+  }
+ },
+ {
+  "id": "v4-frames-960-clone-churn",
+  "peers": 9,
+  "secs": 300,
+  "frames": {
+   "to": 3,
+   "rungs": [
+    "r960"
+   ]
+  },
+  "rtp": {
+   "height": 360,
+   "maxBitrate": 500000
+  },
+  "clone": true,
+  "churn": true
+ },
+ {
+  "id": "v5-two-rungs-constraints",
+  "peers": 9,
+  "secs": 300,
+  "frames": {
+   "to": 3,
+   "rungs": [
+    "r960",
+    "r320"
+   ]
+  },
+  "rtp": {
+   "height": 360,
+   "maxBitrate": 500000
+  },
+  "clone": true,
+  "churn": true,
+  "constraints": true
+ }
+]
