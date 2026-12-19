@@ -538,9 +538,8 @@ export class RtcPeerMesh {
   }
 
   /**
-   * Re-dial room peers after a collab reuse path ends (principal DC gone /
-   * ack timeout). Poll may return 204 while the roster is unchanged, so this
-   * must not wait for the next poll cycle.
+   * Re-dial room peers when a collab reuse path ends (principal DC gone or ack timeout): a
+   * poll may return 204 with the roster unchanged, so this cannot wait for the next poll.
    */
   retryRoomPeerConnections(): void {
     if (this.activeEpoch !== this.sessionEpoch) return;
@@ -660,6 +659,7 @@ export class RtcPeerMesh {
       peerId,
       sessionKey: this.sessionKey ?? undefined,
       net,
+      fp: await this.dialer.certFingerprint(),
     });
   }
 

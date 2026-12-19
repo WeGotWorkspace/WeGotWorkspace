@@ -15,8 +15,11 @@ final class RtcPeerCaps
     /** The peer acks delivered rows with `since`, so its mailbox survives a lost poll response. */
     public const SINCE_ACK = 'since-ack';
 
+    /** The peer forwards offer, answer and ICE for others and accepts forwarded ones (#2546). */
+    public const FWD = 'fwd';
+
     /** @var list<string> */
-    public const KNOWN = ['bin', 'ice-batch', 'ticket', 'meet-dc', 'yjs-http', 'relay-jit', self::SINCE_ACK];
+    public const KNOWN = ['bin', 'ice-batch', 'ticket', 'meet-dc', 'yjs-http', 'relay-jit', self::SINCE_ACK, self::FWD];
 
     private const MAX_LENGTH = 190;
 

@@ -9,6 +9,7 @@ use App\Services\Rtc\RtcRelayService;
 use App\Services\Rtc\RtcSettingsService;
 use App\Services\Rtc\Signaling\HttpSignalingStore;
 use App\Services\Rtc\Signaling\RtcBrowserId;
+use App\Services\Rtc\Signaling\RtcCertFingerprint;
 use App\Services\Rtc\Signaling\RtcNetClass;
 use App\Services\Rtc\Signaling\RtcPeerCaps;
 use App\Services\Rtc\Signaling\RtcPushHeartbeat;
@@ -116,6 +117,7 @@ final class DocCollabSignalingService
             $this->store->upsertPeer($roomKey, $peerId, $name, $ownerMarker, $now, $browserId, [
                 'caps' => RtcPeerCaps::encode($body['caps'] ?? null),
                 'net' => RtcNetClass::normalize($body['net'] ?? null),
+                'fp' => RtcCertFingerprint::normalize($body['fp'] ?? null),
                 'access' => $access,
                 'room_path' => $room,
             ]);

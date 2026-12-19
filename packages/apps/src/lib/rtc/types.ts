@@ -14,7 +14,7 @@ export type IceMode = "direct" | "relay";
  * of `RtcPeerCaps::KNOWN` on the server, which drops anything it does not know.
  */
 export type RtcPeerCap =
-  "bin" | "ice-batch" | "ticket" | "meet-dc" | "yjs-http" | "relay-jit" | "since-ack";
+  "bin" | "ice-batch" | "ticket" | "meet-dc" | "yjs-http" | "relay-jit" | "since-ack" | "fwd";
 
 export type RtcSettings = {
   stunUrls: string;
@@ -61,6 +61,11 @@ export type RtcPeerDescriptor = {
   caps?: RtcPeerCap[];
   /** Network class the peer measured. Never an address. */
   net?: NetClass;
+  /**
+   * SHA-256 fingerprint of the one certificate the peer uses for every
+   * connection in this room (`sha-256 AB:CD:…`), written by its own join (#2546).
+   */
+  fp?: string;
 };
 
 export type RtcLinkState = "connected" | "connecting" | "failed" | "disconnected" | "closed";

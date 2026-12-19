@@ -9,6 +9,12 @@ import {
   openGuest,
   waitForInCall,
 } from "./helpers/meet-guest-chat";
+import {
+  connectedFingerprints,
+  installCertFingerprintProbe,
+  everyJoinFingerprint,
+  trackJoinFingerprints,
+} from "./helpers/rtc-cert-fingerprint";
 import { setRtcTestOverrides } from "./helpers/rtc-test-overrides";
 
 /**
@@ -45,6 +51,8 @@ type Member = {
   posts: SignalPost[];
   /** `peer-link-signal-fallback` events (RTC debug log): the answer wait resent over PHP. */
   fallbacks: string[];
+  /** `fp` of each join this page sent to the call room (#2546). */
+  joinFps: string[];
   /** Times (ms) of this page's POSTs to the room's `/relay` endpoint (the TURN ask). */
   relayPosts: number[];
   peerId: string;
@@ -101,7 +109,9 @@ test("a Team call connects over presence links and a guest in it over PHP", asyn
 
     const guest = await openGuest(browser);
     contexts.push(guest.context);
+    await installCertFingerprintProbe(guest.context);
     const guestPosts = trackSignalPosts(guest.page, channel.room);
+    const guestFps = trackJoinFingerprints(guest.page, channel.room);
     await knockAsGuest(guest.page, channel.room, "Guest");
     const knockedAt = Date.now();
     await expect(meetLobby(members[0]!.page)).toBeVisible({ timeout: 60_000 });
@@ -127,6 +137,38 @@ test("a Team call connects over presence links and a guest in it over PHP", asyn
     console.log(
       `[meet-peer-signal] guest connected; guest PHP signal posts ${guestPosts.length}, members to guest ${toGuest.length}`,
     );
+
+    // #2546: each browser presents the certificate its join named, on every connection.
+    const everyone = [
+      ...members.map((member) => ({ who: member.user, page: member.page, fps: member.joinFps })),
+      { who: "guest", page: guest.page, fps: guestFps },
+    ];
+    const joined = new Set(everyone.map((entry) => entry.fps.at(-1)));
+    for (const entry of everyone) {
+      const fp = entry.fps.at(-1);
+      expect(fp, `${entry.who}: the join carries a sha-256 fp`).toMatch(
+        /^sha-256 [0-9A-F]{2}(:[0-9A-F]{2}){31}$/,
+      );
+      const links = await connectedFingerprints(entry.page);
+      // Every connected peer connection, in any room, uses a certificate one of its joins named.
+      const announced = everyJoinFingerprint(entry.page);
+      for (const link of links) {
+        expect(announced.has(link.local ?? ""), `${entry.who}: no unannounced certificate`).toBe(
+          true,
+        );
+      }
+      const callLinks = links.filter((link) => link.local === fp);
+      expect(new Set(entry.fps).size, `${entry.who}: one certificate per room`).toBe(1);
+      expect(
+        callLinks.length,
+        `${entry.who}: call links use the join certificate`,
+      ).toBeGreaterThanOrEqual(3);
+      for (const link of callLinks) {
+        expect(joined.has(link.remote ?? ""), `${entry.who}: the far end is a joined fp`).toBe(
+          true,
+        );
+      }
+    }
   } finally {
     for (const context of contexts) await context.close();
   }
@@ -268,13 +310,14 @@ async function relayCounts(page: Page): Promise<{ in: number; out: number }> {
 async function openWindow(member: OpenedMember, room: string): Promise<OpenedMember> {
   const page = await member.context.newPage();
   const posts = trackSignalPosts(page, room);
+  const joinFps = trackJoinFingerprints(page, room);
   const relayPosts = trackRelayPosts(page, room);
   const fallbacks: string[] = [];
   page.on("console", (message) => {
     if (message.text().includes("[peer-link-signal-fallback]")) fallbacks.push(message.text());
   });
   await page.goto("/meet");
-  return { ...member, page, posts, fallbacks, relayPosts };
+  return { ...member, page, posts, fallbacks, joinFps, relayPosts };
 }
 
 type PeerSignalWindow = Window & {
@@ -294,16 +337,18 @@ async function openMember(
   await context.grantPermissions(["camera", "microphone"]);
   await setRtcTestOverrides(context, { debug: true, forceRelay: false });
   await installMeetDataChannelProbe(context);
+  await installCertFingerprintProbe(context);
   await context.addInitScript(tapPresenceChannels);
   const page = await context.newPage();
   const posts = trackSignalPosts(page, channel.room);
+  const joinFps = trackJoinFingerprints(page, channel.room);
   const relayPosts = trackRelayPosts(page, channel.room);
   const fallbacks: string[] = [];
   page.on("console", (message) => {
     if (message.text().includes("[peer-link-signal-fallback]")) fallbacks.push(message.text());
   });
   await page.goto("/meet");
-  return { user, context, page, posts, fallbacks, relayPosts };
+  return { user, context, page, posts, fallbacks, joinFps, relayPosts };
 }
 
 /** Join the call from the open Meet app (no reload, so the presence links stay up). */

@@ -17880,7 +17880,7 @@ export interface components {
          * @description Wire capability a peer advertises at join. Stored on the peer row and mirrored on rosters.
          * @enum {string}
          */
-        RtcPeerCapability: "bin" | "ice-batch" | "ticket" | "meet-dc" | "yjs-http" | "relay-jit" | "since-ack";
+        RtcPeerCapability: "bin" | "ice-batch" | "ticket" | "meet-dc" | "yjs-http" | "relay-jit" | "since-ack" | "fwd";
         /**
          * @description Collaboration rights computed by the server at join from the drive share rights. Fail-closed: a peer row without a server-written value reads as `read`.
          * @enum {string}
@@ -17894,6 +17894,7 @@ export interface components {
             access?: components["schemas"]["RtcPeerAccess"];
             caps?: components["schemas"]["RtcPeerCapability"][];
             net?: components["schemas"]["RtcNetClass"];
+            fp?: components["schemas"]["RtcCertFingerprint"];
         };
         /** @description Server-side ceilings for the room, advertised on the meeting join response. */
         RtcRoomLimits: {
@@ -17962,6 +17963,7 @@ export interface components {
             name?: string;
             net?: components["schemas"]["RtcNetClass"];
             caps?: components["schemas"]["RtcPeerCapability"][];
+            fp?: components["schemas"]["RtcCertFingerprint"];
             /** @description Opaque per-browser-profile token used to evict leftover peers from the same browser. */
             browserId?: string;
             /** @description Server-issued guest session key from an earlier join. 64 hex characters: 16 random bytes plus the leading HMAC-SHA256 under APP_KEY. A caller-chosen key is ignored. */
@@ -19241,6 +19243,8 @@ export interface components {
                 current: boolean;
             }[];
         };
+        /** @description SHA-256 fingerprint of the one certificate the browser uses for every connection in this room, as WebRTC writes it in `a=fingerprint`. Written only by the peer's own join; a value of any other shape is stored as empty. Receivers checking forwarded offers and answers against it is planned. */
+        RtcCertFingerprint: string;
     };
     responses: {
         /** @description Invalid request */

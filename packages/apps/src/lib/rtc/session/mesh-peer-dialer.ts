@@ -2,6 +2,7 @@ import { toRtcConfig } from "@/lib/rtc/config";
 import { rtcSdpMeta } from "@/lib/rtc/log";
 import type { RtcSessionBinding } from "@/lib/rtc/session/bindings";
 import { linkTagClock, localOfferPayload, newLinkTag } from "@/lib/rtc/session/link-tag";
+import { MeshCertificate } from "@/lib/rtc/session/mesh-certificate";
 import { openMeetDataChannel } from "@/lib/rtc/session/meet-data-channel";
 import type { MeshPeerEntry, MeshPeerRegistry } from "@/lib/rtc/session/mesh-peer-registry";
 import type { RtcPeerMeshOptions } from "@/lib/rtc/session/peer-mesh-options";
@@ -38,6 +39,8 @@ export type MeshPeerDialerContext = {
   meetEvents?: Pick<RtcPeerMeshOptions, "onMeetData" | "onMeetDataOpen">;
   /** Test clock. Production uses `Date.now` (and `linkTagClock` for link tags). */
   now?: () => number;
+  /** Test seam for the mesh certificate. Production uses `RTCPeerConnection.generateCertificate`. */
+  generateCertificate?: () => Promise<RTCCertificate>;
 };
 
 /**
@@ -50,7 +53,21 @@ export class MeshPeerDialer {
 
   private loggedMissingRelayCredentials = false;
 
-  constructor(private readonly context: MeshPeerDialerContext) {}
+  /** One certificate for every connection of this mesh (#2546). */
+  private readonly certificate: MeshCertificate;
+
+  constructor(private readonly context: MeshPeerDialerContext) {
+    this.certificate = new MeshCertificate({
+      generate: context.generateCertificate,
+      createPeerConnection: context.createPeerConnection,
+    });
+    this.certificate.prepare();
+  }
+
+  /** The certificate's fingerprint for the join; undefined where the browser cannot make one. */
+  certFingerprint(): Promise<string | undefined> {
+    return this.certificate.fingerprint();
+  }
 
   /** Credentials from a relay request, applied to peer connections created after this. */
   setTurn(turn: TurnCredentials | null): void {
@@ -226,6 +243,8 @@ export class MeshPeerDialer {
       iceCandidatePoolSize: this.context.iceCandidatePoolSize,
       turn: this.turn,
     });
+    const certificates = this.certificate.certificates();
+    if (certificates) config.certificates = certificates;
     this.context.log("pc-created", {
       remoteId,
       mode,

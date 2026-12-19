@@ -55,8 +55,8 @@
     "reason": "Seeded from the CI build of #2781 (2026-12-11)."
   },
   "total": {
-    "gzip": 2902909,
-    "brotli": 2368800,
-    "reason": "The in-memory storage mode (#2885, 2026-12-16): the memory offline adapters in the entry (+4 KiB gzip) and the lazy fake-indexeddb chunk, which is loaded only when an app is off but counts in the total. Version history (#2879) already used the old margin."
+    "gzip": 2932089,
+    "brotli": 2393669,
+    "reason": "Every RTC mesh announces its DTLS certificate fingerprint on join (#2964): the small mesh-certificate module, while the rest of the growth comes from other routes that already used the old margin; measured in the CI build of #2956 on 2026-12-18. Before that: The in-memory storage mode (#2885, 2026-12-16): the memory offline adapters in the entry (+4 KiB gzip) and the lazy fake-indexeddb chunk, which is loaded only when an app is off but counts in the total. Version history (#2879) already used the old margin."
   }
 }

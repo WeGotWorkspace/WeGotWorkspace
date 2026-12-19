@@ -10,6 +10,7 @@ use App\Services\Rtc\RtcRelayService;
 use App\Services\Rtc\RtcSettingsService;
 use App\Services\Rtc\Signaling\HttpSignalingStore;
 use App\Services\Rtc\Signaling\RtcBrowserId;
+use App\Services\Rtc\Signaling\RtcCertFingerprint;
 use App\Services\Rtc\Signaling\RtcNetClass;
 use App\Services\Rtc\Signaling\RtcPeerCaps;
 use App\Services\Rtc\Signaling\RtcPushHeartbeat;
@@ -100,6 +101,7 @@ final class PrincipalSignalingService
             $this->store->upsertPeer($room, $peerId, $name, $ownerMarker, time(), $browserId, [
                 'caps' => RtcPeerCaps::encode($body['caps'] ?? null),
                 'net' => RtcNetClass::normalize($body['net'] ?? null),
+                'fp' => RtcCertFingerprint::normalize($body['fp'] ?? null),
             ]);
             if ($browserId !== null) {
                 $this->store->deletePeersForBrowser($room, $browserId, $peerId);

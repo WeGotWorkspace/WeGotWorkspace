@@ -32,7 +32,11 @@ function stubPc(): RTCPeerConnection {
   return pc as unknown as RTCPeerConnection;
 }
 
-function harness(options?: { forceRelay?: boolean; turnAvailable?: boolean }) {
+function harness(options?: {
+  forceRelay?: boolean;
+  turnAvailable?: boolean;
+  generateCertificate?: () => Promise<RTCCertificate>;
+}) {
   const peers = new MeshPeerRegistry(undefined);
   const logs: Array<{ event: string; details?: unknown }> = [];
   const configs: RTCConfiguration[] = [];
@@ -63,6 +67,7 @@ function harness(options?: { forceRelay?: boolean; turnAvailable?: boolean }) {
     },
     wirePeerConnection: () => undefined,
     now: () => now,
+    generateCertificate: options?.generateCertificate ?? (() => Promise.reject(new Error("none"))),
   });
   return {
     dialer,
@@ -160,5 +165,28 @@ describe("MeshPeerDialer offer pending", () => {
           (row.details as { reason?: string } | undefined)?.reason === "offer-pending",
       ),
     ).toEqual([]);
+  });
+});
+
+describe("MeshPeerDialer certificate (#2546)", () => {
+  const value = Array.from({ length: 32 }, () => "ab").join(":");
+  const certificate = {
+    getFingerprints: () => [{ algorithm: "sha-256", value }],
+  } as unknown as RTCCertificate;
+
+  it("gives every connection of the mesh the one certificate behind the join fingerprint", async () => {
+    const { dialer, configs } = harness({ generateCertificate: async () => certificate });
+    expect(await dialer.certFingerprint()).toBe(`sha-256 ${value.toUpperCase()}`);
+    await dialer.connectTo("peer-z", "Ada");
+    await dialer.connectTo("peer-y", "Bea");
+    expect(configs).toHaveLength(2);
+    for (const config of configs) expect(config.certificates?.[0]).toBe(certificate);
+  });
+
+  it("leaves the browser's own certificate when none could be made", async () => {
+    const { dialer, configs } = harness();
+    expect(await dialer.certFingerprint()).toBeUndefined();
+    await dialer.connectTo("peer-z", "Ada");
+    expect(configs[0]?.certificates).toBeUndefined();
   });
 });
