@@ -6,7 +6,13 @@ import {
   meshBudgetLinks,
 } from "@/meet-core/src/meet-mesh-send-budget";
 import { budgetStepView, type StoredViewHint } from "@/meet-core/src/meet-send-encoding";
-import { HINT_RUNGS, SMALL_LINK_BPS, rungForView } from "@/meet-core/src/meet-video-hints";
+import {
+  HINT_RUNGS,
+  SMALL_LINK_BPS,
+  VIEW_HINT_TUNING,
+  fpsForView,
+  rungForView,
+} from "@/meet-core/src/meet-video-hints";
 
 const GRID: MeetDcView = { on: true, w: 640, h: 360, dpr: 2, feat: false };
 const FEATURED: MeetDcView = { on: true, w: 1280, h: 720, dpr: 2, feat: true };
@@ -63,6 +69,9 @@ describe("budgetStepView", () => {
       expect(view?.on && rungForView(view)).toEqual(rung);
     }
     expect(budgetStepView(123)).toBeNull();
+    // A pinned view stepped down keeps the featured frame rate.
+    const pinned = budgetStepView(500_000, true);
+    expect(pinned?.on && pinned.feat && fpsForView(pinned)).toBe(VIEW_HINT_TUNING.fpsLarge);
   });
 });
 

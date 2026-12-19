@@ -59,14 +59,15 @@ export type MeetSendTree = {
 /**
  * The view a link stepped to a hint rung is sized for: a tile whose need
  * lands just inside that rung, so the hint ladder picks it (and its frame
- * rate). Null for a bitrate that is not a hint rung.
+ * rate). A featured view stays featured: a lower size, at the featured
+ * frame rate. Null for a bitrate that is not a hint rung.
  */
-export function budgetStepView(bps: number): MeetDcView | null {
+export function budgetStepView(bps: number, feat = false): MeetDcView | null {
   const rung = HINT_RUNGS.find((candidate) => candidate.maxBitrate === bps);
   if (!rung) return null;
   // Just under the rung's height, after the cover factor: above the rung below.
   const h = (rung.height / VIEW_HINT_TUNING.coverFactor) * 0.99;
-  return { on: true, w: Math.round((h * 16) / 9), h: Math.round(h), dpr: 1, feat: false };
+  return { on: true, w: Math.round((h * 16) / 9), h: Math.round(h), dpr: 1, feat };
 }
 
 /**
@@ -121,7 +122,8 @@ export async function applyMeetSendEncodings(
       let view = viewHintForLink(link, hints);
       const capped = tree?.capped?.get(link.remoteId);
       const stepBps = tree?.steps?.get(link.remoteId);
-      const stepView = stepBps === undefined ? null : budgetStepView(stepBps);
+      const stepView =
+        stepBps === undefined ? null : budgetStepView(stepBps, Boolean(view?.on && view.feat));
       if (tree?.paused.has(link.remoteId)) view = { on: false };
       else if (upliftBps !== undefined) view = UPLIFT_VIEW;
       else if (capped === "off" && view?.on) view = { on: false };

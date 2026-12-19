@@ -3,6 +3,7 @@ import path from "node:path";
 import { test, type Page } from "./helpers/live-test";
 import { OWNER } from "./helpers/live-matrix";
 import {
+  clickCallButton,
   hintUsers,
   openCallTab,
   startCall,
@@ -154,9 +155,17 @@ test("the plain mesh holds a sender to its shaped uplink: audio on, pinned views
   const sender = tabs[1] as CallTab;
   const viewers = tabs.filter((tab) => tab !== sender);
   await startCall(tabs);
+  // A tab that dropped out of the call joins again.
+  for (const tab of tabs) {
+    if ((await tab.page.getByRole("button", { name: "Leave" }).count()) > 0) continue;
+    await clickCallButton(tab, "Join");
+    await tab.page.getByRole("button", { name: "Leave" }).first().waitFor({ timeout: 30_000 });
+  }
   for (const viewer of viewers) {
     await micOff(viewer.page);
-    await cameraOff(viewer.page);
+    if ((await viewer.page.getByRole("button", { name: "Disable video" }).count()) > 0) {
+      await cameraOff(viewer.page);
+    }
   }
   const pinned = viewers.slice(0, PINNED);
   for (const viewer of pinned) await pinTile(viewer.page, SENDER);
