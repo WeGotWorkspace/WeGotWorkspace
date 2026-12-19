@@ -65,25 +65,38 @@ export function useMeetMutations({
 
   const leave = useCallback(
     async (opts?: { preserveEndedMessage?: boolean }) => {
-      await meetRtc.leave();
-      stopLocalMedia();
+      // Hold the join slot while leaving: the call still reads as joined until the leave
+      // request is done, and a join tapped in that window would otherwise be dropped as
+      // "already in this call". It waits for the leave instead, then joins.
+      const slot = room.joinInFlightRef ?? { current: null };
+      let release = (): void => {};
+      const leaving = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      slot.current = leaving;
+      try {
+        await meetRtc.leave();
+        stopLocalMedia();
 
-      room.setStatus("idle");
-      room.setRoomCode(null);
-      room.setSelfId(null);
-      room.setStartedAt(null);
-      room.resetIdleMediaDefaults();
-      room.setPeers([]);
-      room.setChatMessages([]);
-      room.setWaitingForAdmission(false);
-      room.setKnockers([]);
-      if (!opts?.preserveEndedMessage) {
-        room.setEndedMessage(null);
+        room.setStatus("idle");
+        room.setRoomCode(null);
+        room.setSelfId(null);
+        room.setStartedAt(null);
+        room.resetIdleMediaDefaults();
+        room.setPeers([]);
+        room.setChatMessages([]);
+        room.setWaitingForAdmission(false);
+        room.setKnockers([]);
+        if (!opts?.preserveEndedMessage) {
+          room.setEndedMessage(null);
+        }
+        room.resetPeerMaps();
+        room.roomCodeRef.current = null;
+        room.selfIdRef.current = null;
+      } finally {
+        release();
+        if (slot.current === leaving) slot.current = null;
       }
-      room.resetPeerMaps();
-      room.roomCodeRef.current = null;
-      room.selfIdRef.current = null;
-      if (room.joinInFlightRef) room.joinInFlightRef.current = null;
     },
     // Room setters/refs are stable; omit the room object to avoid recreating leave every render.
     [meetRtc, stopLocalMedia],

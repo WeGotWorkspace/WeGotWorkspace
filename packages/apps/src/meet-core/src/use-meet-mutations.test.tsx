@@ -190,6 +190,60 @@ describe("useMeetMutations joinRoom", () => {
   );
 });
 
+describe("useMeetMutations join right after leave", () => {
+  it("joins again when Join is tapped while the leave request is still running", async () => {
+    const session = createSessionStub();
+    const room = createRoomStub();
+    room.statusRef.current = "in-call";
+    room.roomCodeRef.current = "chat-general";
+    room.setStatus = vi.fn((status) => {
+      room.statusRef.current =
+        typeof status === "function"
+          ? status(room.statusRef.current)
+          : (status as typeof room.statusRef.current);
+    });
+    let finishLeave: (() => void) | undefined;
+    session.meetRtc.leave = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          finishLeave = resolve;
+        }),
+    );
+    const leaveRef = { current: null as null | (() => Promise<void>) };
+    const { result } = renderHook(() =>
+      useMeetMutations({ room, session, canModerateKnocks: false, leaveRef, persistentCall: true }),
+    );
+
+    const leaving = result.current.leave();
+    // The call still reads as joined: before the fix this join was dropped as "already in the call".
+    const joining = result.current.joinRoom("chat-general");
+    await Promise.resolve();
+    expect(session.meetRtc.join).not.toHaveBeenCalled();
+
+    finishLeave?.();
+    await leaving;
+    await joining;
+
+    expect(session.meetRtc.join).toHaveBeenCalledTimes(1);
+    expect(room.statusRef.current).toBe("in-call");
+    expect(room.joinInFlightRef?.current).toBeNull();
+  });
+
+  it("frees the join slot when the leave request fails", async () => {
+    const session = createSessionStub();
+    const room = createRoomStub();
+    session.meetRtc.leave = vi.fn().mockRejectedValue(new Error("offline"));
+    const leaveRef = { current: null as null | (() => Promise<void>) };
+    const { result } = renderHook(() =>
+      useMeetMutations({ room, session, canModerateKnocks: false, leaveRef, persistentCall: true }),
+    );
+
+    await expect(result.current.leave()).rejects.toThrow("offline");
+
+    expect(room.joinInFlightRef?.current).toBeNull();
+  });
+});
+
 describe("useMeetMutations requestJoin", () => {
   it("does not mint a second knock peer while waiting for admission", async () => {
     const session = createSessionStub();
