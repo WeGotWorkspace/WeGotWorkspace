@@ -14,7 +14,7 @@ import { hintUsers, openCallTab, teamChannel, type CallTab } from "./helpers/mee
  * ways. Links pair up across tabs by ICE ufrag. A diagnosis, not a check.
  *
  * Manual: WGW_MEET_MISSING=1, PEOPLE (5), VIEW desktop|phone, WAIT_MS (20000),
- * TILES (empty: the tile budget decides).
+ * TILES (empty: the tile budget decides), CPU_RATE (1: slow the first tab's CPU).
  */
 
 const RUN = process.env.WGW_MEET_MISSING === "1";
@@ -24,6 +24,8 @@ const VIEW = env("VIEW", "desktop");
 const WAIT_MS = Number(env("WAIT_MS", "20000"));
 /** Fixed tiles per page (tuning override, bypasses the tile budget); empty = the budget decides. */
 const TILES = env("TILES", "");
+/** Slow the first tab's CPU this many times (CDP), to force "severe" samples; 1 = off. */
+const CPU_RATE = Number(env("CPU_RATE", "1"));
 const OUT = env("OUT", path.join("test-results", "meet-missing-streams.json"));
 const VIEWPORT =
   VIEW === "phone" ? { width: 390, height: 664, dpr: 2 } : { width: 1280, height: 800, dpr: 1 };
@@ -321,6 +323,10 @@ test("missing streams: per link, what was asked, sent and decoded", async ({ bro
         .first()
         .evaluate((node) => (node as HTMLButtonElement).click());
     }
+    if (CPU_RATE > 1) {
+      const cdp = await tabs[0]!.context.newCDPSession(tabs[0]!.page);
+      await cdp.send("Emulation.setCPUThrottlingRate", { rate: CPU_RATE });
+    }
     await tabs[0]!.page.waitForTimeout(WAIT_MS);
     const first = await Promise.all(tabs.map((tab) => sample(tab.page)));
     await tabs[0]!.page.waitForTimeout(3000);
@@ -381,7 +387,7 @@ test("missing streams: per link, what was asked, sent and decoded", async ({ bro
     fs.mkdirSync(path.dirname(OUT), { recursive: true });
     fs.writeFileSync(
       OUT,
-      `${JSON.stringify({ people: PEOPLE, view: VIEW, tiles: TILES, result }, null, 2)}\n`,
+      `${JSON.stringify({ people: PEOPLE, view: VIEW, tiles: TILES, cpuRate: CPU_RATE, result }, null, 2)}\n`,
     );
   } finally {
     for (const tab of tabs) await tab.context.close().catch(() => {});
