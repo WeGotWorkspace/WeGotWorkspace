@@ -5,6 +5,7 @@ import { OWNER } from "./helpers/live-matrix";
 import { phoneCallButton } from "./helpers/meet-android-phone";
 import { deleteTeam } from "./helpers/meet-relay-tree";
 import {
+  encoderLimits,
   hintUsers,
   linkStats,
   openCallTab,
@@ -72,6 +73,8 @@ type Decoding = {
   videoInKbps: number;
   /** Inbound frame height of each link that decoded in the window, smallest first. */
   inHeights: number[];
+  /** Animation frames the page gets in one second (60 when it renders, less when throttled). */
+  rafPerS: number;
 };
 
 async function decoding(page: Page, ms: number): Promise<Decoding> {
@@ -117,6 +120,20 @@ async function decoding(page: Page, ms: number): Promise<Decoding> {
       .catch(() => null),
     videoInKbps: Math.round((bytes * 8) / seconds / 1000),
     inHeights: inHeights.sort((a, b) => a - b),
+    rafPerS: await page.evaluate(
+      () =>
+        new Promise<number>((resolve) => {
+          let frames = 0;
+          const start = performance.now();
+          const tick = (now: number) => {
+            frames += 1;
+            if (now - start < 1000) requestAnimationFrame(tick);
+            else resolve(frames);
+          };
+          requestAnimationFrame(tick);
+          setTimeout(() => resolve(frames), 3000);
+        }),
+    ),
   };
 }
 
@@ -180,8 +197,15 @@ async function upload(page: Page, ms: number) {
       (((link.out?.bytes ?? 0) - (was.get(key(link))?.out?.bytes ?? 0)) * 8) / seconds / 1000,
     ),
     height: link.out?.height ?? 0,
+    encodedFps:
+      Math.round(
+        (((link.out?.framesEncoded ?? 0) - (was.get(key(link))?.out?.framesEncoded ?? 0)) /
+          seconds) *
+          10,
+      ) / 10,
   }));
   return {
+    limits: await encoderLimits(page),
     kbps: Math.round(((sum(after) - sum(before)) * 8) / seconds / 1000),
     sendingLinks: perLink.filter((link) => link.kbps > 20).length,
     perLink,
