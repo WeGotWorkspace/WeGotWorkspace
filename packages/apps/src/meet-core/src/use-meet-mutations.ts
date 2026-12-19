@@ -38,13 +38,12 @@ export type UseMeetMutationsArgs = {
   persistentCall?: boolean;
 };
 
-/**
- * What a failed join shows and rethrows. A full room (`room_full`) gets plain
- * words; every other error passes through as thrown.
- */
+const leaveSlots = new WeakSet<Promise<void>>();
+
 /**
  * Run `work` holding the join slot, so joins queue behind it. A join waits for the previous
- * holder first; a leave does not (it never waits on a join that may hang).
+ * holder first. A leave does not wait on a join (it may hang), but it does wait on an earlier
+ * leave, so the slot only frees once every in-flight leave has finished its reset.
  */
 async function holdJoinSlot(
   ref: { current: Promise<void> | null } | undefined,
@@ -58,8 +57,10 @@ async function holdJoinSlot(
     release = resolve;
   });
   slot.current = current;
+  if (!waitForPrevious) leaveSlots.add(current);
   try {
-    if (waitForPrevious && previous) await previous.catch(() => undefined);
+    if (previous && (waitForPrevious || leaveSlots.has(previous)))
+      await previous.catch(() => undefined);
     await work();
   } finally {
     release();
@@ -67,6 +68,10 @@ async function holdJoinSlot(
   }
 }
 
+/**
+ * What a failed join shows and rethrows. A full room (`room_full`) gets plain
+ * words; every other error passes through as thrown.
+ */
 function meetJoinFailure(error: unknown, fallback: string): { message: string; error: unknown } {
   if (isMeetRoomFullError(error)) {
     return {
