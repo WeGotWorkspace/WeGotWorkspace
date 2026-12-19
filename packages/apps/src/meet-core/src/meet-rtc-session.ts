@@ -631,8 +631,10 @@ export class MeetRtcSession {
   }
 
   /**
-   * Every `VIEW_HINT_TUNING.refreshMs`: the viewer side repeats each open
-   * link's current view (a lost frame heals), and the sender side re-applies
+   * Every `VIEW_HINT_TUNING.settleTickMs` the view registry ticks: each open
+   * link hears its current view once per `refreshMs`, every tick while the
+   * call settles (a lost frame or a missed visibility event heals). The
+   * sender side re-applies
    * encodings once a heard "not shown" goes stale, so that link gets the
    * small rung instead of staying paused on a hint nobody repeats.
    */
@@ -640,7 +642,7 @@ export class MeetRtcSession {
     this.stopViewHeartbeat?.();
     const staleSeen = new Set<string>();
     const timer = setInterval(() => {
-      this.viewRegistry.refresh();
+      this.viewRegistry.tick();
       const now = Date.now();
       let changed = false;
       for (const [remoteId, stored] of this.viewHints) {
@@ -653,7 +655,7 @@ export class MeetRtcSession {
       for (const remoteId of staleSeen)
         if (!this.viewHints.has(remoteId)) staleSeen.delete(remoteId);
       if (changed) this.scheduleEncodingRefresh();
-    }, VIEW_HINT_TUNING.refreshMs);
+    }, VIEW_HINT_TUNING.settleTickMs);
     this.stopViewHeartbeat = () => clearInterval(timer);
   }
 

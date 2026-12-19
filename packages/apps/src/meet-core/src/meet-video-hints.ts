@@ -46,6 +46,15 @@ export const VIEW_HINT_TUNING = {
    */
   refreshMs: 5000,
   /**
+   * Viewer: after something that moves tiles (a join or leave, a channel
+   * opening, the grid reflowing, the page shown again) the call settles for
+   * this long, and meanwhile each tile measures again and each link hears
+   * its view every `settleTickMs`: a missed visibility event or a lost frame
+   * heals within that, not within `refreshMs`.
+   */
+  settleMs: 10_000,
+  settleTickMs: 1000,
+  /**
    * Sender: a "not shown" heard longer ago than this, with no frame since,
    * counts as a small shown tile: a stale hint never keeps video off. Two
    * missed heartbeats and a margin.

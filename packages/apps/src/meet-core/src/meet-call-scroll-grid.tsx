@@ -1,3 +1,4 @@
+import { meetViewRegistry } from "@/meet-core/src/meet-view-registry";
 import { type CSSProperties, type ReactNode, useEffect, useMemo, useState } from "react";
 import { MeetViewScrollRoot } from "@/meet-core/src/use-meet-view-report";
 import { cn } from "@/lib/utils";
@@ -50,6 +51,14 @@ export function MeetCallScrollGrid({
   const [rowPx, setRowPx] = useState(0);
   const [coveredPx, setCoveredPx] = useState(0);
   const count = ids.length + (lead ? 1 : 0);
+  const order = ids.join("|");
+
+  // Tiles moved (a join or leave, a new order, a new row height or controls
+  // band): every tile measures again shortly and the view reports settle,
+  // so a visibility event the observers missed costs no frozen tile.
+  useEffect(() => {
+    if (root) meetViewRegistry.settle();
+  }, [root, order, rowPx, coveredPx]);
 
   useEffect(() => {
     if (!root) return;

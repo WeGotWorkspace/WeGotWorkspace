@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { parseMeetDcView } from "@/lib/rtc/session/meet-data-channel";
 import { VIEW_HINT_TUNING } from "@/meet-core/src/meet-video-hints";
 import { viewRegistryHarness } from "@/meet-core/src/test-utils/view-registry-harness";
@@ -78,6 +78,39 @@ describe("MeetViewRegistry", () => {
     registry.refresh();
     expect(sent.at(-1)?.frame).toEqual({ t: "view", v: 1, on: false });
     expect(sent).toHaveLength(4);
+  });
+
+  it("settle: every tile measures again once, shortly after a burst of changes", () => {
+    const { registry, advance } = harness();
+    const recheck = vi.fn();
+    registry.register("ada", { featured: false, recheck });
+    registry.register("bob", { featured: false, recheck });
+    registry.settle();
+    registry.settle();
+    expect(recheck).not.toHaveBeenCalled();
+    advance(300);
+    expect(recheck).toHaveBeenCalledTimes(2);
+  });
+
+  it("tick: a beat every tick while the call settles, then one per refresh period", () => {
+    const { registry, sent, advance } = harness();
+    registry.register("ada", { featured: false }).update({ w: 640, h: 360 });
+    // A channel opening settles the call.
+    registry.channelOpened("ada");
+    expect(sent).toHaveLength(1);
+    for (let i = 0; i < 4; i += 1) {
+      advance(VIEW_HINT_TUNING.settleTickMs);
+      registry.tick();
+    }
+    expect(sent).toHaveLength(5);
+    advance(VIEW_HINT_TUNING.settleMs);
+    registry.tick();
+    const settled = sent.length;
+    for (let i = 0; i < 10; i += 1) {
+      advance(VIEW_HINT_TUNING.settleTickMs);
+      registry.tick();
+    }
+    expect(sent.length - settled).toBe(2);
   });
 
   it("sends a dropped view again once the channel opens", () => {

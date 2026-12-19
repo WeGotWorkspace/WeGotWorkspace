@@ -41,6 +41,9 @@ import { profileForPeerCount } from "@/meet-core/src/meet-video-sender";
 /** What the registry needs from the call for the viewer total. */
 export type MeetViewCall = { remotePeers: number; maxVideoProfile: VideoProfile };
 
+/** After a change that may move tiles, the re-check waits this long: the visibility observers report first. */
+const SETTLE_RECHECK_MS = 250;
+
 export type MeetViewTransport = {
   /**
    * Send on the Meet data channel to this remote. Returns false when the frame
@@ -149,6 +152,10 @@ export class MeetViewRegistry {
   constructor(private readonly deps: MeetViewRegistryDeps) {}
 
   /** The call session connects the registry to its data channels. */
+  private settleUntil = Number.NEGATIVE_INFINITY;
+  private lastBeat = Number.NEGATIVE_INFINITY;
+  private recheckQueued = false;
+
   attach(transport: MeetViewTransport): void {
     this.transport = transport;
   }
@@ -220,6 +227,7 @@ export class MeetViewRegistry {
    * the hold, so a tile that mounts right after the channel costs nothing.
    */
   channelOpened(remoteId: string): void {
+    this.settle();
     const state = this.state(remoteId);
     this.cancel(state);
     state.left = false;
@@ -233,6 +241,7 @@ export class MeetViewRegistry {
 
   /** The document was hidden or shown again (`visibilitychange`). */
   visibilityChanged(): void {
+    this.settle();
     for (const remoteId of [...this.remotes.keys()]) this.evaluate(remoteId, true);
   }
 
@@ -244,15 +253,51 @@ export class MeetViewRegistry {
    * channel drops the frame and nothing counts as sent.
    */
   refresh(): void {
-    for (const state of this.remotes.values()) {
-      for (const element of state.elements.values()) element.recheck?.();
+    this.beat(VIEW_HINT_TUNING.refreshMs);
+  }
+
+  /**
+   * Call every `VIEW_HINT_TUNING.settleTickMs`. While the call settles
+   * (`settle`), each tick is a beat; otherwise one beat per `refreshMs`.
+   */
+  tick(): void {
+    const now = this.deps.now();
+    const settling = now < this.settleUntil;
+    if (!settling && now - this.lastBeat < VIEW_HINT_TUNING.refreshMs) return;
+    this.beat(settling ? VIEW_HINT_TUNING.settleTickMs : VIEW_HINT_TUNING.refreshMs);
+  }
+
+  /**
+   * Tiles may have moved (a join or leave, the grid reflowed): every tile
+   * measures again shortly, after the visibility observers had their turn,
+   * and the call settles for `settleMs`.
+   */
+  settle(): void {
+    this.settleUntil = this.deps.now() + VIEW_HINT_TUNING.settleMs;
+    if (this.recheckQueued) return;
+    this.recheckQueued = true;
+    this.deps.setTimeout(() => {
+      this.recheckQueued = false;
+      this.recheckAll();
+    }, SETTLE_RECHECK_MS);
+  }
+
+  private recheckAll(): void {
+    for (const state of [...this.remotes.values()]) {
+      for (const element of [...state.elements.values()]) element.recheck?.();
     }
+  }
+
+  /** Every tile measures again, then every link hears its view (not one sent within half `period`). */
+  private beat(period: number): void {
+    this.lastBeat = this.deps.now();
+    this.recheckAll();
     if (!this.transport) return;
     for (const [remoteId, state] of this.remotes) {
       if (state.left || state.pending) continue;
       // Half a period: a frame sent just after the last beat is still
       // repeated on this one, so a loss heals within one period.
-      if (this.deps.now() - state.sentAt < VIEW_HINT_TUNING.refreshMs / 2) continue;
+      if (this.deps.now() - state.sentAt < period / 2) continue;
       this.send(remoteId, state, this.viewFor(remoteId, state));
     }
   }
@@ -268,6 +313,7 @@ export class MeetViewRegistry {
    * goes when its last tile unmounts.
    */
   peerLeft(remoteId: string): void {
+    this.settle();
     const state = this.remotes.get(remoteId);
     if (!state) return;
     this.cancel(state);

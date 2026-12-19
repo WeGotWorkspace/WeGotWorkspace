@@ -123,8 +123,16 @@ export function useMeetViewReport(
       const share = meetVisibleShare(element);
       const nowShown = share >= SHOWN_RATIO;
       if (nowShown === shown) return;
-      // Evidence for the stability runs: the observers had it wrong.
-      console.info(`[meet] view re-check: ${remoteId} ${nowShown ? "in view" : "out of view"}`);
+      // Evidence for the stability runs: the observers had it wrong, and
+      // what they last said.
+      const ago = (at: number) =>
+        at < 0 ? "never" : `${Math.round((performance.now() - at) / 100) / 10}s ago`;
+      console.info(
+        `[meet] view re-check: ${remoteId} ${nowShown ? "in view" : "out of view"}` +
+          ` (share ${share.toFixed(2)}; in-view observer ${seen.inView}, ${ago(seen.inViewAt)};` +
+          ` near ${near}, ${ago(seen.nearAt)}; connected ${element.isConnected};` +
+          ` observing since ${ago(seen.since)})`,
+      );
       shown = nowShown;
       viewRatio = share;
       if (scrollRoot && coveredPx > 0)
@@ -135,6 +143,8 @@ export function useMeetViewReport(
     const entry = registry.register(remoteId, { featured, recheck: () => recheck() });
     // Without IntersectionObserver every tile counts as in view.
     let shown = !trackInView || typeof IntersectionObserver === "undefined";
+    // What the observers last said, for the re-check's log line.
+    const seen = { inView: "silent", inViewAt: -1, nearAt: -1, since: performance.now() };
     let partial = false;
     let near = false;
     // Share of the tile clear of the call controls; null when nothing covers the grid.
@@ -182,6 +192,8 @@ export function useMeetViewReport(
               const last = entries.at(-1);
               if (!last) return;
               const before = report();
+              seen.inView = `${last.isIntersecting ? "intersecting" : "not intersecting"} ${last.intersectionRatio.toFixed(2)}`;
+              seen.inViewAt = performance.now();
               shown = last.isIntersecting && last.intersectionRatio >= SHOWN_RATIO;
               viewRatio = last.intersectionRatio;
               fullness();
@@ -199,6 +211,7 @@ export function useMeetViewReport(
               const last = entries.at(-1);
               if (!last) return;
               const before = report();
+              seen.nearAt = performance.now();
               near = last.isIntersecting;
               sync(before);
             },

@@ -57,8 +57,8 @@ function link() {
       return true;
     },
   });
-  // The session's heartbeat runs on its own interval, from the join.
-  let nextBeat = VIEW_HINT_TUNING.refreshMs;
+  // The session ticks the registry on its own interval, from the join.
+  let nextBeat = VIEW_HINT_TUNING.settleTickMs;
   const advance = (ms: number) => {
     const end = now + ms;
     for (;;) {
@@ -68,8 +68,8 @@ function link() {
       const beatDue = nextBeat <= end && (!due || nextBeat <= due[1].at);
       if (beatDue) {
         now = nextBeat;
-        nextBeat += VIEW_HINT_TUNING.refreshMs;
-        registry.refresh();
+        nextBeat += VIEW_HINT_TUNING.settleTickMs;
+        registry.tick();
         continue;
       }
       if (!due) break;
@@ -92,11 +92,17 @@ function link() {
     }
     return Number.POSITIVE_INFINITY;
   };
-  const tile = registry.register("ada", { featured: false });
+  // Where the tile really is; the observers may not have said so.
+  const geometry = { inView: true };
+  const tile = registry.register("ada", {
+    featured: false,
+    recheck: () => tile.setInView(geometry.inView),
+  });
   tile.update({ w: 183, h: 275 });
   return {
     registry,
     wire,
+    geometry,
     tile,
     hints,
     advance,
@@ -121,8 +127,13 @@ function link() {
 const HEAL_MS =
   VIEW_HINT_TUNING.refreshMs + VIEW_HINT_TUNING.upDebounceMs + VIEW_HINT_TUNING.minIntervalMs;
 
+/** The settle tick plus the step-up debounce and the per-link rate limit: under 2 s. */
+const SETTLED_HEAL_MS =
+  VIEW_HINT_TUNING.settleTickMs + VIEW_HINT_TUNING.upDebounceMs + VIEW_HINT_TUNING.minIntervalMs;
+
 /** Hide the tile until the sender has heard "not shown". */
 function hearOff(l: ReturnType<typeof link>) {
+  l.geometry.inView = false;
   l.tile.setInView(false);
   l.advance(VIEW_HINT_TUNING.downHoldMs + VIEW_HINT_TUNING.minIntervalMs);
   expect(l.sending()).toBe(false);
@@ -143,6 +154,7 @@ describe("view hints under faults", () => {
     const l = link();
     l.tile.setInView(false);
     l.advance(3_000);
+    l.geometry.inView = true;
     l.tile.setInView(true);
     l.advance(1_000);
     l.open();
@@ -155,6 +167,7 @@ describe("view hints under faults", () => {
     hearOff(l);
     // The channel closes and opens again without an open event reaching the registry.
     l.wire.mode = "closed";
+    l.geometry.inView = true;
     l.tile.setInView(true);
     l.advance(1_000);
     l.wire.mode = "open";
@@ -166,6 +179,7 @@ describe("view hints under faults", () => {
     l.open();
     hearOff(l);
     l.wire.mode = "lossy";
+    l.geometry.inView = true;
     l.tile.setInView(true);
     l.advance(VIEW_HINT_TUNING.upDebounceMs + VIEW_HINT_TUNING.minIntervalMs);
     l.wire.mode = "open";
@@ -177,6 +191,7 @@ describe("view hints under faults", () => {
     const l = link();
     l.open();
     hearOff(l);
+    l.geometry.inView = true;
     l.tile.setInView(true);
     l.renegotiate();
     // Old hints do not apply to the new connection: today's profile, so video.
@@ -190,6 +205,7 @@ describe("view hints under faults", () => {
     l.open();
     hearOff(l);
     l.wire.mode = "stalled";
+    l.geometry.inView = true;
     l.tile.setInView(true);
     l.advance(15_000);
     l.endStall();
@@ -201,6 +217,7 @@ describe("view hints under faults", () => {
     l.open();
     hearOff(l);
     l.wire.mode = "closed";
+    l.geometry.inView = true;
     l.tile.setInView(true);
     l.advance(15_000);
     l.wire.mode = "open";
@@ -213,6 +230,7 @@ describe("view hints under faults", () => {
     hearOff(l);
     // The viewer goes silent (an old client, or a wire that stays lossy).
     l.wire.mode = "lossy";
+    l.geometry.inView = true;
     l.tile.setInView(true);
     const waited = l.msUntilSending(VIEW_HINT_TUNING.staleOffMs + 1_000);
     expect(waited).toBeLessThanOrEqual(VIEW_HINT_TUNING.staleOffMs + 50);
@@ -226,5 +244,52 @@ describe("view hints under faults", () => {
     hearOff(l);
     l.advance(VIEW_HINT_TUNING.staleOffMs * 5);
     expect(l.sending()).toBe(false);
+  });
+
+  it("a tile that comes into view without an observer event heals within 2 s of the grid reflowing", () => {
+    const l = link();
+    l.open();
+    hearOff(l);
+    l.advance(VIEW_HINT_TUNING.settleMs);
+    // The grid reflowed and moved the tile into view; the observers said nothing.
+    l.geometry.inView = true;
+    l.registry.settle();
+    expect(SETTLED_HEAL_MS).toBeLessThan(2_000);
+    expect(l.msUntilSending(2_000)).toBeLessThan(2_000);
+  });
+
+  it("the same miss with no grid event at all heals within one heartbeat", () => {
+    const l = link();
+    l.open();
+    hearOff(l);
+    l.advance(VIEW_HINT_TUNING.settleMs);
+    l.geometry.inView = true;
+    expect(l.msUntilSending(HEAL_MS)).toBeLessThanOrEqual(HEAL_MS);
+  });
+
+  it("a lost shown-hint while the call settles (joins) heals within 2 s", () => {
+    const l = link();
+    l.open();
+    hearOff(l);
+    l.registry.settle();
+    l.wire.mode = "lossy";
+    l.geometry.inView = true;
+    l.tile.setInView(true);
+    l.advance(VIEW_HINT_TUNING.upDebounceMs + VIEW_HINT_TUNING.minIntervalMs);
+    l.wire.mode = "open";
+    expect(l.sending()).toBe(false);
+    expect(l.msUntilSending(2_000)).toBeLessThan(2_000);
+  });
+
+  it("settled, a link that changes nothing hears its view once per heartbeat, not every tick", () => {
+    const l = link();
+    const frames: number[] = [];
+    l.registry.attach({ send: () => void frames.push(l.now()) });
+    l.open();
+    l.advance(VIEW_HINT_TUNING.settleMs + VIEW_HINT_TUNING.refreshMs);
+    const start = frames.length;
+    l.advance(VIEW_HINT_TUNING.refreshMs * 4);
+    expect(frames.length - start).toBeLessThanOrEqual(4);
+    expect(frames.length - start).toBeGreaterThanOrEqual(3);
   });
 });
