@@ -9,7 +9,7 @@
  * A link may name rungs between what it wants and the small rung
  * (`stepsBps`): one that cannot go back to full then takes the best of those
  * that fits, so a budget a little short of a full link steps it down instead
- * of dropping it to the small rung (the plain mesh, #2969).
+ * of dropping it to the small rung (the plain mesh).
  *
  * Pure: the caller says what each link wants and how important it is.
  */
