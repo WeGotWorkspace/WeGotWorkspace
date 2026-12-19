@@ -327,8 +327,8 @@ const ALLOWED = {
   ],
   "meet-core/src/meet-rtc-session.ts::setInterval": [
     "no-network",
-    "no network: re-applies a share's encoding when its capture size changes, only while sharing; the relay tree's and the camera watch's clocks",
-    3,
+    "no network: re-applies a share's encoding when its capture size changes, only while sharing; the relay tree's, the camera watch's and the mesh send budget's clocks",
+    4,
   ],
   "lib/rtc/frames/stories/frames-lip-sync-harness.ts::setInterval": [
     "no-network",
