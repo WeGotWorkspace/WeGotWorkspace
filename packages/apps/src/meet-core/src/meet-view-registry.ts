@@ -73,7 +73,14 @@ export type MeetViewEntry = {
   unregister: () => void;
 };
 
-type ElementView = { w: number; h: number; featured: boolean; pip: boolean; inView: boolean };
+type ElementView = {
+  w: number;
+  h: number;
+  featured: boolean;
+  pip: boolean;
+  inView: boolean;
+  recheck?: () => void;
+};
 
 type Pending = { kind: "up" | "down" | "forced"; timer: unknown };
 
@@ -158,7 +165,12 @@ export class MeetViewRegistry {
     }
   }
 
-  register(remoteId: string, options: { featured: boolean }): MeetViewEntry {
+  /**
+   * `recheck`: the element measures again whether it is in view, on every
+   * heartbeat (`refresh`), so a missed visibility event never leaves it
+   * marked as scrolled away.
+   */
+  register(remoteId: string, options: { featured: boolean; recheck?: () => void }): MeetViewEntry {
     const id = this.nextElementId++;
     const state = this.state(remoteId);
     state.elements.set(id, {
@@ -167,6 +179,7 @@ export class MeetViewRegistry {
       featured: options.featured,
       pip: false,
       inView: true,
+      recheck: options.recheck,
     });
     this.changed(remoteId);
     return {
@@ -231,6 +244,9 @@ export class MeetViewRegistry {
    * channel drops the frame and nothing counts as sent.
    */
   refresh(): void {
+    for (const state of this.remotes.values()) {
+      for (const element of state.elements.values()) element.recheck?.();
+    }
     if (!this.transport) return;
     for (const [remoteId, state] of this.remotes) {
       if (state.left || state.pending) continue;

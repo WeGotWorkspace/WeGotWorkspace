@@ -234,7 +234,7 @@ describe("MeetPeerTile view report", () => {
       stream: audioOnlyStream(),
       disclosedMedia: { camera: false, mic: true },
     });
-    expect(register).toHaveBeenCalledWith("ada", { featured: false });
+    expect(register).toHaveBeenCalledWith("ada", expect.objectContaining({ featured: false }));
     const entry = register.mock.results[0]?.value as { unregister: () => void };
     const unregister = vi.spyOn(entry, "unregister");
     unmount();

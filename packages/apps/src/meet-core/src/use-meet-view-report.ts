@@ -59,6 +59,39 @@ export function meetClearMargin(coveredPx: number): string {
  */
 export type MeetViewState = "hidden" | "prefetch" | "partial" | "full";
 
+/**
+ * The share of `element` that is on screen: inside the window and every
+ * ancestor that clips overflow (and, with `bottomInset`, above that band at
+ * the bottom of `root`). 0 for an element with no size or one inside a
+ * hidden ancestor. The geometric check behind the heartbeat's re-check.
+ */
+export function meetVisibleShare(
+  element: HTMLElement,
+  root: HTMLElement | null = null,
+  bottomInset = 0,
+): number {
+  const rect = element.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0) return 0;
+  let left = Math.max(rect.left, 0);
+  let top = Math.max(rect.top, 0);
+  let right = Math.min(rect.right, window.innerWidth);
+  let bottom = Math.min(rect.bottom, window.innerHeight);
+  for (let parent = element.parentElement; parent; parent = parent.parentElement) {
+    const style = getComputedStyle(parent);
+    if (style.display === "none" || style.visibility === "hidden") return 0;
+    if (style.contentVisibility === "hidden") return 0;
+    if (style.overflowX === "visible" && style.overflowY === "visible") continue;
+    const clip = parent.getBoundingClientRect();
+    left = Math.max(left, clip.left);
+    top = Math.max(top, clip.top);
+    right = Math.min(right, clip.right);
+    bottom = Math.min(bottom, clip.bottom - (parent === root ? bottomInset : 0));
+  }
+  const width = Math.max(0, right - left);
+  const height = Math.max(0, bottom - top);
+  return (width * height) / (rect.width * rect.height);
+}
+
 export function useMeetViewReport(
   remoteId: string | null,
   ref: RefObject<HTMLElement | null>,
@@ -81,7 +114,25 @@ export function useMeetViewReport(
   useEffect(() => {
     const element = ref.current;
     if (!remoteId || !element) return;
-    const entry = registry.register(remoteId, { featured });
+    // The heartbeat's re-check, against a missed visibility event (a tile
+    // that came into view by reflow, or out of a hidden surface): geometry
+    // wins over what the observers last said.
+    const recheck = () => {
+      if (!trackInView || typeof IntersectionObserver === "undefined") return;
+      const before = report();
+      const share = meetVisibleShare(element);
+      const nowShown = share >= SHOWN_RATIO;
+      if (nowShown === shown) return;
+      // Evidence for the stability runs: the observers had it wrong.
+      console.info(`[meet] view re-check: ${remoteId} ${nowShown ? "in view" : "out of view"}`);
+      shown = nowShown;
+      viewRatio = share;
+      if (scrollRoot && coveredPx > 0)
+        clearRatio = meetVisibleShare(element, scrollRoot, coveredPx);
+      fullness();
+      sync(before);
+    };
+    const entry = registry.register(remoteId, { featured, recheck: () => recheck() });
     // Without IntersectionObserver every tile counts as in view.
     let shown = !trackInView || typeof IntersectionObserver === "undefined";
     let partial = false;

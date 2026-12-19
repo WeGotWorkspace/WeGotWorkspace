@@ -203,6 +203,59 @@ describe("useMeetViewReport", () => {
     }
   });
 
+  it("the heartbeat's re-check corrects a tile the observers missed coming into view", () => {
+    vi.stubGlobal("IntersectionObserver", FakeIntersectionObserver);
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
+      left: 0,
+      top: 0,
+      right: 180,
+      bottom: 270,
+      width: 180,
+      height: 270,
+    } as DOMRect);
+    try {
+      const { registry, sent, advance } = viewRegistryHarness();
+      render(<Tile registry={registry} />);
+      const [inView] = FakeIntersectionObserver.instances;
+      // The observers said "out of view" and then never fired again.
+      inView!.fire(false);
+      advance(3_000);
+      expect(sent.at(-1)?.frame).toEqual({ t: "view", v: 1, on: false });
+      // The tile is on screen: the next heartbeat measures it and reports it.
+      registry.refresh();
+      advance(500);
+      expect(sent.at(-1)?.frame).toMatchObject({ on: true, w: 180, h: 270 });
+      expect(info).toHaveBeenCalledOnce();
+    } finally {
+      rect.mockRestore();
+      info.mockRestore();
+    }
+  });
+
+  it("the re-check leaves a tile that is really out of view alone", () => {
+    vi.stubGlobal("IntersectionObserver", FakeIntersectionObserver);
+    const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
+      left: 0,
+      top: 2_000,
+      right: 180,
+      bottom: 2_270,
+      width: 180,
+      height: 270,
+    } as DOMRect);
+    try {
+      const { registry, sent, advance } = viewRegistryHarness();
+      render(<Tile registry={registry} />);
+      FakeIntersectionObserver.instances[0]!.fire(false);
+      advance(3_000);
+      registry.refresh();
+      advance(500);
+      expect(sent.at(-1)?.frame).toEqual({ t: "view", v: 1, on: false });
+    } finally {
+      rect.mockRestore();
+    }
+  });
+
   it("does not prefetch outside a scrolling grid", () => {
     vi.stubGlobal("IntersectionObserver", FakeIntersectionObserver);
     const { registry } = viewRegistryHarness();
