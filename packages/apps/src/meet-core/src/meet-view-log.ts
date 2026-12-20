@@ -95,3 +95,38 @@ export function meetSendReason(input: {
     why: `view ${meetViewSummary(hint.view)}${capped ? ` (budget: ${capped})` : ""}`,
   };
 }
+
+/**
+ * Per link, whether video goes on or off and why: a log entry on every
+ * apply, one console line when the state changes (camera off is every link
+ * at once, so the log is enough).
+ */
+export class MeetSendStateLog {
+  private readonly states = new Map<string, string>();
+
+  constructor(private readonly log: MeetViewLog) {}
+
+  note(
+    links: readonly { remoteId: string; pc: RTCPeerConnection }[],
+    context: {
+      cameraOn: boolean;
+      hints: ReadonlyMap<string, StoredViewHint>;
+      tree: MeetSendTree | null;
+    },
+  ): void {
+    for (const { remoteId, pc } of links) {
+      const { on, why } = meetSendReason({ remoteId, pc, ...context });
+      const state = on ? "on" : "off";
+      if (this.states.get(remoteId) !== state) {
+        this.states.set(remoteId, state);
+        if (context.cameraOn)
+          console.info(`[meet] send video to ${remoteId}: ${on ? "on" : "OFF"} (${why})`);
+      }
+      this.log.add(remoteId, "send", `${state}: ${why.replace(/, heard [0-9.]+s ago/, "")}`);
+    }
+  }
+
+  clear(): void {
+    this.states.clear();
+  }
+}

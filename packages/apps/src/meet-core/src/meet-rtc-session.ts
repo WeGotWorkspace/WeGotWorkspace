@@ -1,5 +1,6 @@
 import { MeetMeshSendBudget } from "@/meet-core/src/meet-mesh-send-budget";
-import { MeetViewLog, meetSendReason, meetViewSummary } from "@/meet-core/src/meet-view-log";
+import { MeetSendStateLog, MeetViewLog, meetViewSummary } from "@/meet-core/src/meet-view-log";
+import { startMeetViewHeartbeat } from "@/meet-core/src/meet-view-heartbeat";
 import { meetStatsBeaconTarget } from "@/meet-core/src/meet-stats-link";
 import { signalLane } from "@/lib/traffic/signaling-lane-client";
 import { createMediaBinding } from "@/lib/rtc/session/bindings";
@@ -176,8 +177,7 @@ export class MeetRtcSession {
 
   /** View frames sent and heard, and video on or off per link with the cause. */
   private readonly viewLog = new MeetViewLog();
-  /** Per link, the last logged send state ("on" or "off"). */
-  private readonly sendStates = new Map<string, string>();
+  private readonly sendStates = new MeetSendStateLog(this.viewLog);
 
   private readonly viewTransport: MeetViewTransport = {
     send: (remoteId, frame) => {
@@ -392,30 +392,17 @@ export class MeetRtcSession {
     void this.drainEncodingRefresh();
   }
 
-  /** One console line and log entry per link whose video goes on or off, with the cause. */
-  private logSendStates(links: readonly MeetSendLink[]): void {
-    const cameraOn = (this.options.cameraWanted?.() ?? false) && !this.isCameraSendingDisabled();
-    const tree = this.tree?.sendTree() ?? null;
-    for (const { remoteId, pc } of links) {
-      const { on, why } = meetSendReason({ remoteId, pc, cameraOn, hints: this.viewHints, tree });
-      const state = on ? "on" : "off";
-      if (this.sendStates.get(remoteId) !== state) {
-        this.sendStates.set(remoteId, state);
-        // Camera off is every link at once: the log is enough.
-        if (cameraOn)
-          console.info(`[meet] send video to ${remoteId}: ${on ? "on" : "OFF"} (${why})`);
-      }
-      this.viewLog.add(remoteId, "send", `${state}: ${why.replace(/, heard [0-9.]+s ago/, "")}`);
-    }
-  }
-
   private async drainEncodingRefresh(): Promise<void> {
     try {
       while (this.encodingDirty) {
         this.encodingDirty = false;
         const links = this.sendLinks();
         if (links.length === 0) continue;
-        this.logSendStates(links);
+        this.sendStates.note(links, {
+          cameraOn: (this.options.cameraWanted?.() ?? false) && !this.isCameraSendingDisabled(),
+          hints: this.viewHints,
+          tree: this.tree?.sendTree() ?? null,
+        });
         try {
           await applyMeetSendEncodings(
             links,
@@ -662,33 +649,13 @@ export class MeetRtcSession {
     }
   }
 
-  /**
-   * Every `VIEW_HINT_TUNING.settleTickMs` the view registry ticks: each open
-   * link hears its current view once per `refreshMs`, every tick while the
-   * call settles (a lost frame or a missed visibility event heals). The
-   * sender side re-applies
-   * encodings once a heard "not shown" goes stale, so that link gets the
-   * small rung instead of staying paused on a hint nobody repeats.
-   */
   private startViewHeartbeat(): void {
     this.stopViewHeartbeat?.();
-    const staleSeen = new Set<string>();
-    const timer = setInterval(() => {
-      this.viewRegistry.tick();
-      const now = Date.now();
-      let changed = false;
-      for (const [remoteId, stored] of this.viewHints) {
-        const stale = meetViewHintStale(stored, now);
-        if (stale === staleSeen.has(remoteId)) continue;
-        if (stale) staleSeen.add(remoteId);
-        else staleSeen.delete(remoteId);
-        changed ||= stale;
-      }
-      for (const remoteId of staleSeen)
-        if (!this.viewHints.has(remoteId)) staleSeen.delete(remoteId);
-      if (changed) this.scheduleEncodingRefresh();
-    }, VIEW_HINT_TUNING.settleTickMs);
-    this.stopViewHeartbeat = () => clearInterval(timer);
+    this.stopViewHeartbeat = startMeetViewHeartbeat({
+      tick: () => this.viewRegistry.tick(),
+      hints: this.viewHints,
+      onStale: () => this.scheduleEncodingRefresh(),
+    });
   }
 
   /** A camera whose RTP encoders code nothing while it looks fine is opened again (#2959). */
