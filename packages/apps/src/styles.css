@@ -441,7 +441,8 @@
   --color-sync-pending: oklch(from #2b65d0 l c h);
 }
 
-:root[data-theme="dark"] {
+:root[data-theme="dark"],
+[data-theme="dark"] {
   --color-sync-pending: #6d9cf2;
   --color-sync-pending: oklch(from #6d9cf2 l c h);
 }

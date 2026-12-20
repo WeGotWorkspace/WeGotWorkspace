@@ -168,11 +168,11 @@ export class MeetViewRegistry {
 
   constructor(private readonly deps: MeetViewRegistryDeps) {}
 
-  /** The call session connects the registry to its data channels. */
   private settleUntil = Number.NEGATIVE_INFINITY;
   private lastBeat = Number.NEGATIVE_INFINITY;
   private recheckQueued = false;
 
+  /** The call session connects the registry to its data channels. */
   attach(transport: MeetViewTransport): void {
     this.transport = transport;
   }

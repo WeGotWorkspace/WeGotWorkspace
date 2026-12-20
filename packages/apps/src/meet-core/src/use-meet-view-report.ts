@@ -91,7 +91,20 @@ export function useMeetViewReport(
       const before = report();
       const share = meetVisibleShare(element);
       const nowShown = share >= SHOWN_RATIO;
-      if (nowShown === shown) return;
+      const clear = () => {
+        viewRatio = share;
+        if (scrollRoot && coveredPx > 0)
+          clearRatio = meetVisibleShare(element, scrollRoot, coveredPx);
+        fullness();
+      };
+      // Shown either way: only full vs partial can have been missed.
+      if (nowShown === shown) {
+        if (shown) {
+          clear();
+          sync(before);
+        }
+        return;
+      }
       // Evidence for the stability runs: the observers had it wrong, and
       // what they last said.
       const ago = (at: number) =>
@@ -103,17 +116,9 @@ export function useMeetViewReport(
           ` observing since ${ago(seen.since)})`,
       );
       shown = nowShown;
-      viewRatio = share;
-      if (scrollRoot && coveredPx > 0)
-        clearRatio = meetVisibleShare(element, scrollRoot, coveredPx);
-      fullness();
+      clear();
       sync(before);
     };
-    const entry = registry.register(remoteId, {
-      featured,
-      recheck: () => recheck(),
-      node: () => element,
-    });
     // Without IntersectionObserver every tile counts as in view.
     let shown = !trackInView || typeof IntersectionObserver === "undefined";
     // What the observers last said, for the re-check's log line.
@@ -149,6 +154,12 @@ export function useMeetViewReport(
       measure();
       onStateRef.current?.(now);
     };
+    // Registered after the state it reads: the registry may call recheck from now on.
+    const entry = registry.register(remoteId, {
+      featured,
+      recheck: () => recheck(),
+      node: () => element,
+    });
     measure();
     onStateRef.current?.(report());
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
