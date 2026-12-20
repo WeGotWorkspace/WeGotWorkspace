@@ -32,6 +32,40 @@ describe("MeetViewRegistry", () => {
     expect(sent.at(-1)?.at).toBe(500);
   });
 
+  it("caps a touch grid tile at 360p/15, never a featured one, and flags a letterboxed tile", () => {
+    const { registry, sent, advance, state } = harness(2);
+    state.touch = true;
+    const grid = registry.register("ada", { featured: false });
+    grid.update({ w: 183, h: 274 });
+    const pinned = registry.register("bob", { featured: true, contain: true });
+    pinned.update({ w: 390, h: 600 });
+    advance(500);
+    const last = (id: string) => sent.filter((entry) => entry.remoteId === id).at(-1)?.frame;
+    expect(last("ada")).toMatchObject({ w: 183, h: 274, maxH: 360, maxFps: 15 });
+    expect(last("ada")).not.toHaveProperty("contain");
+    expect(last("bob")).toMatchObject({ feat: true, contain: true });
+    expect(last("bob")).not.toHaveProperty("maxH");
+    // The frame survives the wire: the sender reads the caps back.
+    expect(parseMeetDcView(JSON.stringify(last("ada")))).toMatchObject({ maxH: 360, maxFps: 15 });
+    // The pinned tile turns to fill (cover): the flag goes.
+    pinned.setContain(false);
+    advance(3_000);
+    expect(last("bob")).not.toHaveProperty("contain");
+  });
+
+  it("caps a tile only partly in view at 180p/10, on any device", () => {
+    const { registry, sent, advance } = harness(2);
+    const tile = registry.register("ada", { featured: false });
+    tile.update({ w: 160, h: 90, partial: true });
+    advance(500);
+    expect(sent.at(-1)?.frame).toMatchObject({ maxH: 180, maxFps: 10 });
+    // A desktop grid tile fully in view has no cap.
+    tile.update({ w: 640, h: 360 });
+    advance(500);
+    expect(sent.at(-1)?.frame).toMatchObject({ w: 640, h: 360 });
+    expect(sent.at(-1)?.frame).not.toHaveProperty("maxH");
+  });
+
   it("sends a step down only after the hold", () => {
     const { registry, sent, advance } = harness();
     const tile = registry.register("ada", { featured: false });

@@ -3,14 +3,20 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { MEET_VIEW_TILE_ATTR, meetViewTiles } from "@/meet-core/src/meet-visible-share";
 import { VIEW_HINT_TUNING } from "@/meet-core/src/meet-video-hints";
 import { viewRegistryHarness } from "@/meet-core/src/test-utils/view-registry-harness";
+import { setRtcDebugEnabled } from "@/lib/rtc/debug";
 
 const node = (connected = true) => ({ isConnected: connected }) as unknown as Element;
 
 /** The stability runs' freeze: a tile on screen while the registry says "not shown". */
 describe("view registry DOM check", () => {
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    setRtcDebugEnabled(false);
+  });
 
   it("turns a remote on whose tile is on screen while its element says out of view, and says why", () => {
+    // The evidence line is for the Meet debug flag only.
+    setRtcDebugEnabled(true);
     const log = vi.spyOn(console, "info").mockImplementation(() => {});
     const { registry, sent, advance, state } = viewRegistryHarness();
     const stale = node(false);
@@ -46,6 +52,7 @@ describe("view registry DOM check", () => {
   });
 
   it("turns on a remote whose tile on screen never registered", () => {
+    setRtcDebugEnabled(true);
     const log = vi.spyOn(console, "info").mockImplementation(() => {});
     const { registry, sent, advance, state } = viewRegistryHarness();
     registry.channelOpened("bob");
@@ -56,6 +63,18 @@ describe("view registry DOM check", () => {
     advance(VIEW_HINT_TUNING.upDebounceMs + VIEW_HINT_TUNING.minIntervalMs);
     expect(sent.at(-1)?.frame).toMatchObject({ on: true, w: 183, h: 275 });
     expect(log.mock.calls.at(-1)?.[0]).toContain("registered: none");
+  });
+
+  it("turns the tile on without a log line when the Meet debug flag is off", () => {
+    const log = vi.spyOn(console, "info").mockImplementation(() => {});
+    const { registry, sent, advance, state } = viewRegistryHarness();
+    registry.channelOpened("bob");
+    advance(VIEW_HINT_TUNING.downHoldMs + VIEW_HINT_TUNING.minIntervalMs);
+    state.tiles.bob = [{ node: node(), share: 1, w: 183, h: 275 }];
+    registry.refresh();
+    advance(VIEW_HINT_TUNING.upDebounceMs + VIEW_HINT_TUNING.minIntervalMs);
+    expect(sent.at(-1)?.frame).toMatchObject({ on: true, w: 183, h: 275 });
+    expect(log).not.toHaveBeenCalled();
   });
 
   it("leaves a remote alone that a registered element reports, and a hidden page", () => {

@@ -35,7 +35,7 @@
 
 .meet-call-phone__grid {
   /* Half the width, 2:3. In Safari on a 390 px wide phone about two rows are
-     in view; everyone has a tile and the grid scrolls. */
+     in view. Everyone has a tile; only tiles in view get video. */
   --meet-call-phone-tile-w: calc((100cqw - var(--meet-call-phone-gap)) / 2);
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

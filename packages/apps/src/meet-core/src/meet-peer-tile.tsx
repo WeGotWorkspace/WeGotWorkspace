@@ -141,11 +141,12 @@ export function MeetPeerTile({
   // low-data avatar tile reports nothing, so its sender sends audio only.
   const tileRef = useRef<HTMLDivElement | null>(null);
   const reportsView = !self && playbackStream !== null && !omitPlayback && !hideVideo;
+  const fit = useMeetTileFit(tileRef, { screen: Boolean(disclosedMedia?.screen), featured });
   useMeetViewReport(reportsView ? (remoteId ?? null) : null, tileRef, {
     featured,
+    contain: fit === "contain",
     onState: onViewState,
   });
-  const fit = useMeetTileFit(tileRef, { screen: Boolean(disclosedMedia?.screen), featured });
   const playbackMuted = muted ?? isSelfMute;
   const canForceMute = !isSelfMute && typeof onMuteParticipant === "function";
   const canToggleMute = isSelfMute || canForceMute;

@@ -1,4 +1,4 @@
-import type { MeetDcView } from "@/lib/rtc/session/meet-data-channel";
+import type { MeetDcShownView, MeetDcView } from "@/lib/rtc/session/meet-data-channel";
 import { VIDEO_PROFILE_SPECS, type VideoProfile } from "@/lib/rtc/video-profile";
 
 /**
@@ -65,6 +65,16 @@ export const VIEW_HINT_TUNING = {
    * (#2464), in CSS pixels: about the size of a default browser PiP window.
    */
   pictureInPictureTile: { w: 320, h: 180 },
+  /**
+   * Viewer caps (the receiver puts them on its view frame). Measured on the
+   * slowest phone we test (Galaxy A06, 10 people): it decodes 4 tiles at
+   * 360p/15 plus 2 at 180p/10 smoothly. So on a touch device a grid tile
+   * asks for at most 360p at 15 fps, and a tile only partly in view (under
+   * the call controls) at most 180p at 10 fps, whatever its size. A featured
+   * tile (pinned or the speaker on the stage) has no cap.
+   */
+  touchGridCap: { maxH: 360, maxFps: 15 },
+  partialCap: { maxH: 180, maxFps: 10 },
 } as const;
 
 /** The camera is 16:9. */
@@ -98,37 +108,28 @@ const TOP_RUNG = HINT_RUNGS[HINT_RUNGS.length - 1] as HintRung;
 /** What a link on the send budget's small rung costs, a share included: the bottom hint rung. */
 export const SMALL_LINK_BPS = BOTTOM_RUNG.maxBitrate;
 
-export type ShownView = Extract<MeetDcView, { on: true }>;
+export type ShownView = MeetDcShownView;
 
 /**
- * CSS pixels of picture height a tile shows. A camera tile fills its tile
- * (`object-fit: cover`, see `meetTileFit`), so the picture is as tall as the
- * tile or the 16:9 picture at the tile's width, whichever is taller. The
- * featured tile may letterbox (contain) when the camera's orientation differs,
- * so it is sized for the smaller picture; the viewer reshapes a featured tile
- * that fills with cover (`coverFeaturedTile`). A featured camera of unknown
- * orientation stays contain.
+ * CSS pixels of picture height the tile shows. A camera fills its tile
+ * (`object-fit: cover`), so the picture is as tall as the taller of the tile
+ * and the width's 16:9 height; a letterboxed tile (`contain`) shows the
+ * shorter of the two.
  */
-function pictureHeightCss(view: ShownView): number {
-  const atWidth = view.w * CAMERA_ASPECT;
-  return view.feat ? Math.min(view.h, atWidth) : Math.max(view.h, atWidth);
-}
-
-/**
- * A featured camera tile that fills with cover (the camera faces the same way
- * as the tile, see `meetTileFit`) shows the taller cover picture. The registry
- * does not send the camera's orientation, so the viewer reports the tile
- * reshaped: as tall as the cover picture and wide enough that the featured
- * rule (`min`) scores that height. Sender and viewer then agree.
- */
-export function coverFeaturedTile(size: { w: number; h: number }): { w: number; h: number } {
-  const h = Math.ceil(Math.max(size.h, size.w * CAMERA_ASPECT));
-  return { w: Math.max(size.w, Math.ceil(h / CAMERA_ASPECT)), h };
+function pictureHeightPx(view: ShownView): number {
+  const byWidth = view.w * CAMERA_ASPECT;
+  return view.contain ? Math.min(view.h, byWidth) : Math.max(view.h, byWidth);
 }
 
 /** Device pixels of picture height the tile can show, dpr capped. */
 export function viewNeedPx(view: ShownView): number {
-  return pictureHeightCss(view) * Math.min(view.dpr, VIEW_HINT_TUNING.dprCap);
+  return pictureHeightPx(view) * Math.min(view.dpr, VIEW_HINT_TUNING.dprCap);
+}
+
+/** The highest rung at or below the viewer's `maxH`, or null without a cap. */
+function capRung(view: ShownView): HintRung | null {
+  if (view.maxH === undefined) return null;
+  return [...HINT_RUNGS].reverse().find((rung) => rung.height <= view.maxH!) ?? BOTTOM_RUNG;
 }
 
 /** A tile just below the view, which asks for a picture ready to scroll in. */
@@ -143,16 +144,25 @@ export function isPrefetchView(view: ShownView): boolean {
 export function rungForView(view: ShownView): HintRung {
   if (isPrefetchView(view)) return PREFETCH_RUNG;
   const wanted = VIEW_HINT_TUNING.coverFactor * viewNeedPx(view);
-  return HINT_RUNGS.find((rung) => rung.height >= wanted) ?? TOP_RUNG;
+  const rung = HINT_RUNGS.find((step) => step.height >= wanted) ?? TOP_RUNG;
+  const cap = capRung(view);
+  return cap && cap.height < rung.height ? cap : rung;
 }
 
-/** 12, 15 or 24 fps by the tile's CSS height; the featured tile always gets 24, a prefetch 5. */
+/**
+ * 12, 15 or 24 fps by the tile's CSS height, then the viewer's `maxFps`; the
+ * featured tile always gets 24, a prefetch 5.
+ */
 export function fpsForView(view: ShownView): number {
   if (view.feat) return VIEW_HINT_TUNING.fpsLarge;
   if (isPrefetchView(view)) return VIEW_HINT_TUNING.fpsPrefetch;
-  if (view.h < VIEW_HINT_TUNING.fpsSmallBelowCssPx) return VIEW_HINT_TUNING.fpsSmall;
-  if (view.h < VIEW_HINT_TUNING.fpsMediumBelowCssPx) return VIEW_HINT_TUNING.fpsMedium;
-  return VIEW_HINT_TUNING.fpsLarge;
+  const bySize =
+    view.h < VIEW_HINT_TUNING.fpsSmallBelowCssPx
+      ? VIEW_HINT_TUNING.fpsSmall
+      : view.h < VIEW_HINT_TUNING.fpsMediumBelowCssPx
+        ? VIEW_HINT_TUNING.fpsMedium
+        : VIEW_HINT_TUNING.fpsLarge;
+  return Math.min(bySize, view.maxFps ?? bySize);
 }
 
 /**
@@ -160,6 +170,9 @@ export function fpsForView(view: ShownView): number {
  * tile resting on a boundary does not flap. Shared by receiver and sender.
  */
 export function rungStepDownClears(view: ShownView, lower: HintRung): boolean {
+  // Down to the viewer's cap: no band, the cap is not a size near a boundary.
+  const cap = capRung(view);
+  if (cap && lower.height >= cap.height) return true;
   return (
     VIEW_HINT_TUNING.coverFactor * viewNeedPx(view) <= VIEW_HINT_TUNING.stepDownBand * lower.height
   );
@@ -267,7 +280,7 @@ export function viewerTotalBps(
  * reports this instead of the real tile size to ask for one rung less.
  */
 function largestViewForRung(view: ShownView, rung: HintRung): ShownView {
-  const pictureHeight = pictureHeightCss(view);
+  const pictureHeight = pictureHeightPx(view);
   const wantedPicture =
     rung.height / VIEW_HINT_TUNING.coverFactor / Math.min(view.dpr, VIEW_HINT_TUNING.dprCap);
   const scale = Math.min(1, wantedPicture / pictureHeight);

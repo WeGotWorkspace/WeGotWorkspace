@@ -226,10 +226,51 @@ describe("useMeetViewReport", () => {
       registry.refresh();
       advance(500);
       expect(sent.at(-1)?.frame).toMatchObject({ on: true, w: 180, h: 270 });
-      expect(info).toHaveBeenCalledOnce();
+      // The evidence line is for the Meet debug flag only.
+      expect(info).not.toHaveBeenCalled();
     } finally {
       rect.mockRestore();
       info.mockRestore();
+    }
+  });
+
+  it("the heartbeat's re-check corrects a tile the observers left at partial", () => {
+    vi.stubGlobal("IntersectionObserver", FakeIntersectionObserver);
+    const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
+      left: 0,
+      top: 0,
+      right: 180,
+      bottom: 270,
+      width: 180,
+      height: 270,
+    } as DOMRect);
+    try {
+      const { registry, sent, advance } = viewRegistryHarness();
+      const root = document.createElement("ul");
+      render(
+        <MeetViewScrollRoot.Provider value={{ root, rowPx: 286, coveredPx: 92 }}>
+          <Tile registry={registry} />
+        </MeetViewScrollRoot.Provider>,
+      );
+      const [inView, , clear] = FakeIntersectionObserver.instances;
+      // The observers last said: under the controls. Then they never fired again.
+      inView!.fire(true, 1);
+      clear!.fire(true, 0.4);
+      advance(2_000);
+      expect(sent.at(-1)?.frame).toMatchObject({
+        on: true,
+        w: MEET_PARTIAL_VIEW.w,
+        h: MEET_PARTIAL_VIEW.h,
+        maxH: 180,
+        maxFps: 10,
+      });
+      // The tile is fully clear: the next heartbeat measures it and reports full.
+      registry.refresh();
+      advance(500);
+      expect(sent.at(-1)?.frame).toMatchObject({ on: true, w: 180, h: 270 });
+      expect(sent.at(-1)?.frame).not.toHaveProperty("maxH");
+    } finally {
+      rect.mockRestore();
     }
   });
 

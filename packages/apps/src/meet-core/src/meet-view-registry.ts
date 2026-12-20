@@ -3,6 +3,7 @@ import {
   meetViewTiles,
   type MeetViewTile,
 } from "@/meet-core/src/meet-visible-share";
+import { isRtcDebugEnabled } from "@/lib/rtc/debug";
 import {
   MEET_DC_VIEW_DPR_MAX,
   MEET_DC_VIEW_DPR_MIN,
@@ -12,9 +13,7 @@ import {
   type MeetDcViewFrame,
 } from "@/lib/rtc/session/meet-data-channel";
 import { clampVideoProfile, type VideoProfile } from "@/lib/rtc/video-profile";
-import { meetTileFit } from "@/meet-core/src/meet-tile-fit";
 import {
-  coverFeaturedTile,
   fitFeaturedView,
   fpsForView,
   rungForView,
@@ -76,11 +75,18 @@ export type MeetViewRegistryDeps = {
    * on screen (`meetViewTiles`). Absent: no DOM check.
    */
   tiles?: (remoteId: string) => MeetViewTile[];
+  /** A touch device (`(pointer: coarse)`): grid tiles get `VIEW_HINT_TUNING.touchGridCap`. */
+  touch?: () => boolean;
 };
 
 export type MeetViewEntry = {
-  /** The element's size in CSS pixels (`getBoundingClientRect`). */
-  update: (size: { w: number; h: number }) => void;
+  /**
+   * The element's size in CSS pixels (`getBoundingClientRect`); `partial`
+   * when only part of the tile is in view (under the call controls).
+   */
+  update: (size: { w: number; h: number; partial?: boolean }) => void;
+  /** The tile letterboxes the camera (`object-fit: contain`) instead of filling it. */
+  setContain: (on: boolean) => void;
   /** The element holds the document's picture-in-picture video. */
   setPictureInPicture: (on: boolean) => void;
   /** Whether any of the element is in view; false once it is scrolled away. */
@@ -92,6 +98,8 @@ type ElementView = {
   w: number;
   h: number;
   featured: boolean;
+  partial: boolean;
+  contain: boolean;
   pip: boolean;
   inView: boolean;
   recheck?: () => void;
@@ -198,7 +206,12 @@ export class MeetViewRegistry {
    */
   register(
     remoteId: string,
-    options: { featured: boolean; recheck?: () => void; node?: () => Element | null },
+    options: {
+      featured: boolean;
+      contain?: boolean;
+      recheck?: () => void;
+      node?: () => Element | null;
+    },
   ): MeetViewEntry {
     const id = this.nextElementId++;
     const state = this.state(remoteId);
@@ -206,6 +219,8 @@ export class MeetViewRegistry {
       w: 0,
       h: 0,
       featured: options.featured,
+      partial: false,
+      contain: options.contain === true,
       pip: false,
       inView: true,
       recheck: options.recheck,
@@ -218,6 +233,13 @@ export class MeetViewRegistry {
         if (!element) return;
         element.w = size.w;
         element.h = size.h;
+        element.partial = size.partial === true;
+        this.changed(remoteId);
+      },
+      setContain: (on) => {
+        const element = state.elements.get(id);
+        if (!element || element.contain === on) return;
+        element.contain = on;
         this.changed(remoteId);
       },
       setPictureInPicture: (on) => {
@@ -364,7 +386,10 @@ export class MeetViewRegistry {
       }
       const tile = onScreen.reduce((a, b) => (b.share > a.share ? b : a));
       state.domTile = { w: tile.w, h: tile.h };
-      if (before) continue;
+      if (before || !isRtcDebugEnabled()) {
+        this.changed(remoteId);
+        continue;
+      }
       const held = [...state.elements.values()].map((element) => {
         const node = element.node?.() ?? null;
         return `{in view ${element.inView}, same node ${node === tile.node}, in page ${node?.isConnected ?? "?"}}`;
@@ -442,8 +467,9 @@ export class MeetViewRegistry {
     const hidden = this.deps.documentHidden?.() === true;
     let shown = false;
     let featured = false;
-    let largest: { w: number; h: number } | null = null;
-    const consider = (size: { w: number; h: number }) => {
+    type Considered = { w: number; h: number; partial?: boolean; contain?: boolean };
+    let largest: Considered | null = null;
+    const consider = (size: Considered) => {
       if (size.w <= 0 || size.h <= 0) return;
       if (!largest || size.w * size.h > largest.w * largest.h) largest = size;
     };
@@ -456,9 +482,7 @@ export class MeetViewRegistry {
       if (hidden || !element.inView) continue;
       shown = true;
       featured ||= element.featured;
-      consider(
-        element.featured && this.fillsWithCover(element) ? coverFeaturedTile(element) : element,
-      );
+      consider(element);
     }
     // A tile on screen that no registered element reports (the DOM check).
     if (!shown && !hidden && state.domTile) {
@@ -466,28 +490,24 @@ export class MeetViewRegistry {
       consider(state.domTile);
     }
     if (!shown) return { on: false };
-    const size: { w: number; h: number } = largest ?? state.lastSize ?? { w: 1, h: 1 };
+    const size: Considered = largest ?? state.lastSize ?? { w: 1, h: 1 };
+    // What this viewer can use (VIEW_HINT_TUNING): none for a featured tile.
+    const cap = featured
+      ? null
+      : size.partial
+        ? VIEW_HINT_TUNING.partialCap
+        : this.deps.touch?.()
+          ? VIEW_HINT_TUNING.touchGridCap
+          : null;
     return {
       on: true,
       w: clampSize(size.w),
       h: clampSize(size.h),
       dpr: clampDpr(this.deps.dpr()),
       feat: featured,
+      ...(size.contain ? { contain: true } : {}),
+      ...(cap ? { maxH: cap.maxH, maxFps: cap.maxFps } : {}),
     };
-  }
-
-  /** A featured camera whose frame is known and faces the way its tile does fills it (cover). */
-  private fillsWithCover(element: ElementView): boolean {
-    const video = element.node?.()?.querySelector("video");
-    if (!video || video.videoWidth <= 0 || video.videoHeight <= 0) return false;
-    return (
-      meetTileFit({
-        screen: false,
-        featured: true,
-        video: { width: video.videoWidth, height: video.videoHeight },
-        tile: { width: element.w, height: element.h },
-      }) === "cover"
-    );
   }
 
   /** The view to report: what is shown, with a featured request fitted to the viewer total. */
@@ -654,6 +674,7 @@ export const meetViewRegistry = new MeetViewRegistry({
   setTimeout: (fn, ms) => globalThis.setTimeout(fn, ms),
   clearTimeout: (id) => globalThis.clearTimeout(id as ReturnType<typeof setTimeout>),
   dpr: () => (typeof window === "undefined" ? 1 : window.devicePixelRatio),
+  touch: () => Boolean(globalThis.matchMedia?.("(pointer: coarse)").matches),
   documentHidden: () => typeof document !== "undefined" && document.visibilityState === "hidden",
   tiles: meetViewTiles,
 });

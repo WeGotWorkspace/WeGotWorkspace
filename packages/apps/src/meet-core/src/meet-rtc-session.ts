@@ -1,5 +1,6 @@
 import { MeetMeshSendBudget } from "@/meet-core/src/meet-mesh-send-budget";
 import { MeetSendStateLog, MeetViewLog, meetViewSummary } from "@/meet-core/src/meet-view-log";
+import { isRtcDebugEnabled } from "@/lib/rtc/debug";
 import { startMeetViewHeartbeat } from "@/meet-core/src/meet-view-heartbeat";
 import { meetStatsBeaconTarget } from "@/meet-core/src/meet-stats-link";
 import { signalLane } from "@/lib/traffic/signaling-lane-client";
@@ -547,9 +548,11 @@ export class MeetRtcSession {
     this.startStatsBeacon();
     this.startCameraWatch();
     this.startViewHeartbeat();
-    // Every build: the stability runs read why a link paused.
-    (globalThis as { __wgwMeetViewLog?: () => unknown }).__wgwMeetViewLog = () =>
-      this.viewLog.snapshot();
+    // With the Meet debug flag on (Admin → Real-time collaboration, or the
+    // test override) the stability runs read why a link paused.
+    if (isRtcDebugEnabled())
+      (globalThis as { __wgwMeetViewLog?: () => unknown }).__wgwMeetViewLog = () =>
+        this.viewLog.snapshot();
     announceMeetJoin(input.room, joined.peers);
     return joined;
   }

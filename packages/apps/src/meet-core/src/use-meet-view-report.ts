@@ -1,5 +1,10 @@
 import { createContext, useContext, useEffect, useRef, type RefObject } from "react";
-import { meetViewRegistry, type MeetViewRegistry } from "@/meet-core/src/meet-view-registry";
+import {
+  meetViewRegistry,
+  type MeetViewEntry,
+  type MeetViewRegistry,
+} from "@/meet-core/src/meet-view-registry";
+import { isRtcDebugEnabled } from "@/lib/rtc/debug";
 import { MEET_SHOWN_RATIO, meetVisibleShare } from "@/meet-core/src/meet-visible-share";
 
 export { meetVisibleShare };
@@ -67,6 +72,8 @@ export function useMeetViewReport(
   options: {
     featured: boolean;
     trackInView?: boolean;
+    /** The tile letterboxes its camera (`object-fit: contain`) instead of filling it. */
+    contain?: boolean;
     /** Each change of what the tile reports (a tile out of view shows its avatar). */
     onState?: (state: MeetViewState) => void;
   },
@@ -75,6 +82,13 @@ export function useMeetViewReport(
   const { featured } = options;
   const onStateRef = useRef(options.onState);
   onStateRef.current = options.onState;
+  const containRef = useRef(options.contain === true);
+  containRef.current = options.contain === true;
+  const entryRef = useRef<MeetViewEntry | null>(null);
+  const contain = options.contain === true;
+  useEffect(() => {
+    entryRef.current?.setContain(contain);
+  }, [contain]);
   const trackInView = !featured && options.trackInView !== false;
   const scroll = useContext(MeetViewScrollRoot);
   const scrollRoot = scroll?.root ?? null;
@@ -105,16 +119,18 @@ export function useMeetViewReport(
         }
         return;
       }
-      // Evidence for the stability runs: the observers had it wrong, and
-      // what they last said.
-      const ago = (at: number) =>
-        at < 0 ? "never" : `${Math.round((performance.now() - at) / 100) / 10}s ago`;
-      console.info(
-        `[meet] view re-check: ${remoteId} ${nowShown ? "in view" : "out of view"}` +
-          ` (share ${share.toFixed(2)}; in-view observer ${seen.inView}, ${ago(seen.inViewAt)};` +
-          ` near ${near}, ${ago(seen.nearAt)}; connected ${element.isConnected};` +
-          ` observing since ${ago(seen.since)})`,
-      );
+      // Evidence for the stability runs (Meet debug flag only): the
+      // observers had it wrong, and what they last said.
+      if (isRtcDebugEnabled()) {
+        const ago = (at: number) =>
+          at < 0 ? "never" : `${Math.round((performance.now() - at) / 100) / 10}s ago`;
+        console.info(
+          `[meet] view re-check: ${remoteId} ${nowShown ? "in view" : "out of view"}` +
+            ` (share ${share.toFixed(2)}; in-view observer ${seen.inView}, ${ago(seen.inViewAt)};` +
+            ` near ${near}, ${ago(seen.nearAt)}; connected ${element.isConnected};` +
+            ` observing since ${ago(seen.since)})`,
+        );
+      }
       shown = nowShown;
       clear();
       sync(before);
@@ -138,7 +154,7 @@ export function useMeetViewReport(
         return;
       }
       if (partial) {
-        entry.update(MEET_PARTIAL_VIEW);
+        entry.update({ ...MEET_PARTIAL_VIEW, partial: true });
         return;
       }
       const rect = element.getBoundingClientRect();
@@ -157,9 +173,11 @@ export function useMeetViewReport(
     // Registered after the state it reads: the registry may call recheck from now on.
     const entry = registry.register(remoteId, {
       featured,
+      contain: containRef.current,
       recheck: () => recheck(),
       node: () => element,
     });
+    entryRef.current = entry;
     measure();
     onStateRef.current?.(report());
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
@@ -239,6 +257,7 @@ export function useMeetViewReport(
       element.removeEventListener("enterpictureinpicture", syncPictureInPicture);
       element.removeEventListener("leavepictureinpicture", syncPictureInPicture);
       entry.unregister();
+      if (entryRef.current === entry) entryRef.current = null;
     };
   }, [coveredPx, featured, prefetchMargin, ref, registry, remoteId, scrollRoot, trackInView]);
 }

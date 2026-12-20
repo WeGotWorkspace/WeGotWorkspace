@@ -10,7 +10,7 @@ export type SentViewFrame = { remoteId: string; frame: Record<string, unknown>; 
 
 /**
  * A view registry on a manual clock and timers, so nothing waits for real
- * time. `state` changes the receiver's dpr, document visibility and the
+ * time. `state` changes the receiver's dpr, touch, document visibility and the
  * page's tiles (the DOM check), and
  * `drop` makes the transport drop frames (a closed channel); `call` turns on
  * the viewer total.
@@ -24,6 +24,8 @@ export function viewRegistryHarness(options: { dpr?: number; call?: MeetViewCall
     dpr: options.dpr ?? 1,
     hidden: false,
     drop: false,
+    /** A touch device: grid tiles carry the touch caps. */
+    touch: false,
     /** The page's tiles per remote, for the DOM check. */
     tiles: {} as Record<string, MeetViewTile[]>,
   };
@@ -39,6 +41,7 @@ export function viewRegistryHarness(options: { dpr?: number; call?: MeetViewCall
     },
     dpr: () => state.dpr,
     documentHidden: () => state.hidden,
+    touch: () => state.touch,
     tiles: (remoteId) => state.tiles[remoteId] ?? [],
   });
   const call = options.call;
