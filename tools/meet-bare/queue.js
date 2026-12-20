@@ -142,6 +142,28 @@ rec({ k: "caps", ...caps, mainProcessor: typeof globalThis.MediaStreamTrackProce
 const peers = new Map();
 // RTP codec for the next dials (matrix cells set it per cell; null = browser default).
 let rtpCodec = null;
+// Codec this phone asks to RECEIVE in (set on the back transceiver; null = default).
+let recvCodec = null;
+// Codec names: vp8, vp9, av1, h264 (any), h264-cb (constrained baseline 42e0..), h264-ch (constrained high 640c..).
+function codecPrefs(all, name) {
+  const [base, profile] = name.split("-");
+  let want = all.filter((c) => c.mimeType.toLowerCase() === `video/${base}`);
+  if (base === "h264" && profile) {
+    const prefix = profile === "cb" ? "42e0" : profile === "ch" ? "640c" : profile === "b" ? "4200" : "4d";
+    const exact = want.filter((c) => (c.sdpFmtpLine ?? "").includes(`profile-level-id=${prefix}`));
+    if (exact.length) want = exact;
+  }
+  return want.length ? [...want, ...all.filter((c) => /rtx|red|ulpfec|flexfec/i.test(c.mimeType))] : null;
+}
+// Long tasks (main thread blocked > 50 ms), counted per cell.
+let longTasks = [];
+try {
+  new PerformanceObserver((list) => {
+    for (const e of list.getEntries()) longTasks.push({ at: performance.timeOrigin + e.startTime, ms: e.duration });
+  }).observe({ type: "longtask", buffered: false });
+} catch {
+  // Not supported (Safari).
+}
 // Relay tree of the running cell ({ bot1: [children], … }) for re-parenting.
 let tree = null;
 const send = signaling(["sender"], async (message) => {
@@ -169,15 +191,20 @@ function dial(id, rejoin = false) {
   const pc = new RTCPeerConnection({ iceServers });
   const videoTx = pc.addTransceiver(cam, { direction: "sendonly", streams: [stream] });
   if (rtpCodec) {
-    const all = RTCRtpSender.getCapabilities("video")?.codecs ?? [];
-    const want = all.filter((c) => c.mimeType.toLowerCase() === `video/${rtpCodec}`);
-    if (want.length) videoTx.setCodecPreferences([...want, ...all.filter((c) => /rtx|red|ulpfec|flexfec/i.test(c.mimeType))]);
+    const prefs = codecPrefs(RTCRtpSender.getCapabilities("video")?.codecs ?? [], rtpCodec);
+    if (prefs) videoTx.setCodecPreferences(prefs);
+    else rec({ k: "event", what: "codec-not-offered", dir: "send", codec: rtpCodec });
   }
   const video = videoTx.sender;
   if (stampWorker) video.transform = new RTCRtpScriptTransform(stampWorker, { side: "send", id, offset: clockOffset });
   for (const track of stream.getAudioTracks()) pc.addTransceiver(track, { direction: "sendonly", streams: [stream] });
   // Receive side: the bot answers this m-line sendonly and sends once asked.
   const back = pc.addTransceiver("video", { direction: "recvonly" });
+  if (recvCodec) {
+    const prefs = codecPrefs(RTCRtpReceiver.getCapabilities("video")?.codecs ?? [], recvCodec);
+    if (prefs) back.setCodecPreferences(prefs);
+    else rec({ k: "event", what: "codec-not-offered", dir: "recv", codec: recvCodec });
+  }
   const delta = pc.createDataChannel("vdelta", { negotiated: true, id: 2, ordered: false, maxRetransmits: 0 });
   const key = pc.createDataChannel("vkey", { negotiated: true, id: 3, ordered: true });
   const peer = { id, index, pc, video, back, delta, key, role: "off", lastBytes: 0, lastEncoded: 0, framesBytes: 0, lastIn: 0, tile: null, recv: false };
@@ -374,8 +401,9 @@ async function runExperiment(exp, position, total) {
   rec({ k: "variant", v: exp.id, name: exp.id, exp });
   tree = exp.tree ? structuredClone(exp.tree) : null;
   // Matrix cells: a new RTP codec means new connections; then wait for the bots the cell needs.
-  if ((exp.rtpCodec ?? null) !== rtpCodec) {
+  if ((exp.rtpCodec ?? null) !== rtpCodec || (exp.recvCodec ?? null) !== recvCodec) {
     rtpCodec = exp.rtpCodec ?? null;
+    recvCodec = exp.recvCodec ?? null;
     for (const id of [...peers.keys()]) dial(id, true);
   }
   if (exp.needPeers) {
@@ -588,6 +616,15 @@ async function runExperiment(exp, position, total) {
           const decodedFps = ((s.framesDecoded ?? 0) - (peer.lastInDecoded ?? 0)) / 2;
           peer.lastInDecoded = s.framesDecoded ?? 0;
           if (peer.recv) (grid || peer.tile?.shown ? (row.decShown ??= []) : (row.decHidden ??= [])).push(decodedFps);
+          // Decoder path: implementation, hardware flag, codec, ms per decoded frame.
+          const decFrames = (s.framesDecoded ?? 0) - (peer.lastDecFrames ?? 0);
+          const decMs = decFrames > 0 ? Math.round((((s.totalDecodeTime ?? 0) - (peer.lastDecTime ?? 0)) * 1000 * 10) / decFrames) / 10 : null;
+          peer.lastDecFrames = s.framesDecoded ?? 0;
+          peer.lastDecTime = s.totalDecodeTime ?? 0;
+          if (peer.recv && decFrames > 0) {
+            const mime = s.codecId ? (await peer.back.receiver.getStats()).get(s.codecId)?.mimeType ?? null : null;
+            (row.dec ??= []).push([s.decoderImplementation ?? null, s.powerEfficientDecoder ?? null, mime, decMs]);
+          }
         }
         for (const s of (await peer.video.getStats()).values()) {
           if (s.type !== "outbound-rtp" || s.kind !== "video") continue;
@@ -599,7 +636,7 @@ async function runExperiment(exp, position, total) {
           const encMsPerS = Math.round((((s.totalEncodeTime ?? 0) - (peer.lastEncodeTimeAll ?? 0)) * 1000) / 2);
           peer.lastEncodeTimeAll = s.totalEncodeTime ?? 0;
           const codecName = s.codecId ? (await peer.video.getStats()).get(s.codecId)?.mimeType ?? null : null;
-          row.peers.push([peer.id, peer.role, Math.round(((bytes - peer.lastBytes) * 8) / 2000), s.framesPerSecond ?? 0, s.qualityLimitationReason ?? null, s.frameHeight ?? null, Math.round((peer.framesBytes * 8) / 2000), encMs, s.encoderImplementation ?? null, encMsPerS, codecName]);
+          row.peers.push([peer.id, peer.role, Math.round(((bytes - peer.lastBytes) * 8) / 2000), s.framesPerSecond ?? 0, s.qualityLimitationReason ?? null, s.frameHeight ?? null, Math.round((peer.framesBytes * 8) / 2000), encMs, s.encoderImplementation ?? null, encMsPerS, codecName, s.powerEfficientEncoder ?? null]);
           peer.lastBytes = bytes;
           peer.framesBytes = 0;
         }
@@ -636,6 +673,8 @@ async function runExperiment(exp, position, total) {
   const encRow = samples.find((s) => s.enc?.length)?.enc ?? [];
   const per = (role, field) => rtpSamples.flatMap((r) => r.peers.filter((p) => p[1] === role).map((p) => p[field]));
   const events = cameraEvents.filter((e) => e.wall >= startedAt);
+  const cellLongTasks = longTasks.filter((t) => t.at >= measureFrom);
+  longTasks = [];
   const frameMs = 1000 / (median(samples.map((s) => (s.fin ?? 0) * 4)) || 30);
   const qlr = {};
   for (const r of rtpSamples) for (const p of r.peers) if (p[1] === "rtp" && p[4]) qlr[p[4]] = (qlr[p[4]] ?? 0) + 1;
@@ -694,6 +733,16 @@ async function runExperiment(exp, position, total) {
     uploadKbps: median(rtpSamples.map((r) => r.peers.reduce((sum, p) => sum + (p[1] === "rtp" ? p[2] : 0), 0) + (r.framesKbps ?? 0))),
     clockOffsetMs: clockOffset,
     rtpCodecUsed: [...new Set(rtpSamples.flatMap((r) => r.peers.map((p) => p[10])).filter(Boolean))].join(" "),
+    encPowerEfficient: [...new Set(rtpSamples.flatMap((r) => r.peers.map((p) => p[11])).filter((x) => x != null))].join(" "),
+    qlrSplit: (() => {
+      const all = Object.values(qlr).reduce((x, y) => x + y, 0);
+      return all ? Object.entries(qlr).map(([k, n]) => `${k}:${Math.round((n / all) * 100)}%`).join(" ") : null;
+    })(),
+    recvDecoder: [...new Set(rtpSamples.flatMap((r) => (r.dec ?? []).map((d) => `${d[0]}${d[1] ? " hw" : d[1] === false ? " sw" : ""}`)))].join(", "),
+    recvCodecUsed: [...new Set(rtpSamples.flatMap((r) => (r.dec ?? []).map((d) => d[2])).filter(Boolean))].join(" "),
+    decodeMsPerFrame: median(rtpSamples.flatMap((r) => (r.dec ?? []).map((d) => d[3]).filter((x) => x != null))),
+    longTasks: cellLongTasks.length,
+    longTaskMsPerS: round(cellLongTasks.reduce((sum, t) => sum + t.ms, 0) / Math.max(1, secs - (measureFrom - startedAt) / 1000), 0),
     pageFps: median(rafSamples),
     pageFpsP10: rafSamples.length ? round(percentile([...rafSamples].sort((a, b) => a - b), 0.1)) : null,
     recvMaxFreezeS: recvCount ? longestZeroRun(recvSamples) : null,

@@ -37,7 +37,7 @@ const COLUMNS = [
   "hardwareAcceleration", "hwAvailable", "layers", "encodedSize", "encP50", "encP90", "overGatePct", "overGate20Pct", "frameBudgetMs", "overFramePct",
   "encInFps", "encOutFps", "encOutStallS", "encInputZeroS", "cameraStates", "muteEvents", "endedEvents",
   "mutedS", "previewFps", "previewZeroS", "darkS", "hiddenS", "rtpKbpsPerPeer", "rtpKbpsMax", "rtpKbpsTotal",
-  "rtpFpsPerPeer", "rtpFpsP10", "rtpHeights", "rtpEncMs", "rtpEncP90", "rtpEncoder", "pageFps", "pageFpsP10", "encMsPerSecRtp", "encMsPerSecFrames", "uploadKbps", "clockOffsetMs", "framesKbpsPerRelay", "botFps", "botFreezeS", "cloneCycles", "cloneDead", "recvTiles", "recvFps", "recvFreezeS", "recvMaxFreezeS", "cpuLimitedPct", "decodeFpsShown", "decodeFpsHidden", "recvFpsByClass", "tileFirstFrameMs", "tileClassChanges", "tileFirstFrameSplit", "tileUpgradeMs", "recvKbps",
+  "rtpFpsPerPeer", "rtpFpsP10", "rtpHeights", "rtpEncMs", "rtpEncP90", "rtpEncoder", "pageFps", "pageFpsP10", "encMsPerSecRtp", "encMsPerSecFrames", "uploadKbps", "clockOffsetMs", "framesKbpsPerRelay", "botFps", "botFreezeS", "cloneCycles", "cloneDead", "recvTiles", "recvFps", "recvFreezeS", "recvMaxFreezeS", "cpuLimitedPct", "decodeFpsShown", "decodeFpsHidden", "recvFpsByClass", "tileFirstFrameMs", "tileClassChanges", "tileFirstFrameSplit", "tileUpgradeMs", "encPowerEfficient", "qlrSplit", "recvDecoder", "recvCodecUsed", "decodeMsPerFrame", "longTasks", "longTaskMsPerS", "recvKbps",
   "qualityLimits", "error",
 ];
 
@@ -93,9 +93,11 @@ function cell(value) {
 
 function appendResult(roomName, summary) {
   const screen = summary.kind === "screen";
-  const columns = screen ? SCREEN_COLUMNS : COLUMNS;
-  const row = { time: new Date().toISOString().slice(0, 19), ...summary, ...(screen ? {} : botStats(roomName, summary)) };
-  const base = screen ? "screen-results" : "results";
+  // Other benches (kind "codecbits", …) get their own files, columns from the row.
+  const other = summary.kind && !screen;
+  const columns = screen ? SCREEN_COLUMNS : other ? ["time", ...Object.keys(summary)] : COLUMNS;
+  const row = { time: new Date().toISOString().slice(0, 19), ...summary, ...(screen || other ? {} : botStats(roomName, summary)) };
+  const base = screen ? "screen-results" : other ? `${summary.kind}-results` : "results";
   const csv = join(resultsDir, `${base}.csv`);
   const md = join(resultsDir, `${base}.md`);
   // Columns changed since the file was started: keep the old file aside.
@@ -123,6 +125,7 @@ const FILES = {
   "/stamp-worker.js": ["stamp-worker.js", "text/javascript; charset=utf-8"],
   "/tile-worker.js": ["tile-worker.js", "text/javascript; charset=utf-8"],
   "/grid.js": ["grid.js", "text/javascript; charset=utf-8"],
+  "/codecbits.js": ["codecbits.js", "text/javascript; charset=utf-8"],
 };
 
 /** room -> id -> SSE response */

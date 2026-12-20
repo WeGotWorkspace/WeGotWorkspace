@@ -1,0 +1,698 @@
+[
+  {
+    "id": "mxckj9-1-mesh-vp8-180p-10v-t180p20-grid-still",
+    "kind": "call",
+    "warm": 10,
+    "secs": 45,
+    "peers": 10,
+    "needPeers": [
+      "bot1",
+      "bot2",
+      "bot3",
+      "bot4",
+      "bot5",
+      "bot6",
+      "bot7",
+      "bot8",
+      "bot9",
+      "bot10"
+    ],
+    "rtpCodec": "vp8",
+    "rtp": {
+      "height": 180,
+      "maxBitrate": 150000
+    },
+    "recv": {
+      "count": 10,
+      "height": 180,
+      "maxBitrate": 150000,
+      "fps": 20,
+      "visible": 10,
+      "render": "video",
+      "pauseHidden": false,
+      "ui": "grid",
+      "grid": {
+        "maxTiles": 7,
+        "speaker": 0,
+        "cameraOff": [
+          2
+        ],
+        "scrollEveryS": 0
+      }
+    }
+  },
+  {
+    "id": "mxckj9-2-mesh-vp8-180p-10v-t180p20-grid-still-contain",
+    "kind": "call",
+    "warm": 10,
+    "secs": 45,
+    "peers": 10,
+    "needPeers": [
+      "bot1",
+      "bot2",
+      "bot3",
+      "bot4",
+      "bot5",
+      "bot6",
+      "bot7",
+      "bot8",
+      "bot9",
+      "bot10"
+    ],
+    "rtpCodec": "vp8",
+    "rtp": {
+      "height": 180,
+      "maxBitrate": 150000
+    },
+    "recv": {
+      "count": 10,
+      "height": 180,
+      "maxBitrate": 150000,
+      "fps": 20,
+      "visible": 10,
+      "render": "video",
+      "pauseHidden": false,
+      "ui": "grid",
+      "grid": {
+        "maxTiles": 7,
+        "speaker": 0,
+        "cameraOff": [
+          2
+        ],
+        "scrollEveryS": 0,
+        "fit": "contain"
+      }
+    }
+  },
+  {
+    "id": "mxckj9-3-mesh-vp8-180p-10v-t180p20-grid-still-plain",
+    "kind": "call",
+    "warm": 10,
+    "secs": 45,
+    "peers": 10,
+    "needPeers": [
+      "bot1",
+      "bot2",
+      "bot3",
+      "bot4",
+      "bot5",
+      "bot6",
+      "bot7",
+      "bot8",
+      "bot9",
+      "bot10"
+    ],
+    "rtpCodec": "vp8",
+    "rtp": {
+      "height": 180,
+      "maxBitrate": 150000
+    },
+    "recv": {
+      "count": 10,
+      "height": 180,
+      "maxBitrate": 150000,
+      "fps": 20,
+      "visible": 10,
+      "render": "video",
+      "pauseHidden": false,
+      "ui": "grid",
+      "grid": {
+        "maxTiles": 7,
+        "speaker": 0,
+        "cameraOff": [
+          2
+        ],
+        "scrollEveryS": 0,
+        "plain": true
+      }
+    }
+  },
+  {
+    "id": "mxckj9-4-mesh-vp8-180p-10v-t180p20-grid-still-nopip",
+    "kind": "call",
+    "warm": 10,
+    "secs": 45,
+    "peers": 10,
+    "needPeers": [
+      "bot1",
+      "bot2",
+      "bot3",
+      "bot4",
+      "bot5",
+      "bot6",
+      "bot7",
+      "bot8",
+      "bot9",
+      "bot10"
+    ],
+    "rtpCodec": "vp8",
+    "rtp": {
+      "height": 180,
+      "maxBitrate": 150000
+    },
+    "recv": {
+      "count": 10,
+      "height": 180,
+      "maxBitrate": 150000,
+      "fps": 20,
+      "visible": 10,
+      "render": "video",
+      "pauseHidden": false,
+      "ui": "grid",
+      "grid": {
+        "maxTiles": 7,
+        "speaker": 0,
+        "cameraOff": [
+          2
+        ],
+        "scrollEveryS": 0,
+        "pip": false
+      }
+    }
+  },
+  {
+    "id": "mxckj9-5-mesh-vp8-180p-10v-t180p20-grid-still-nolabels",
+    "kind": "call",
+    "warm": 10,
+    "secs": 45,
+    "peers": 10,
+    "needPeers": [
+      "bot1",
+      "bot2",
+      "bot3",
+      "bot4",
+      "bot5",
+      "bot6",
+      "bot7",
+      "bot8",
+      "bot9",
+      "bot10"
+    ],
+    "rtpCodec": "vp8",
+    "rtp": {
+      "height": 180,
+      "maxBitrate": 150000
+    },
+    "recv": {
+      "count": 10,
+      "height": 180,
+      "maxBitrate": 150000,
+      "fps": 20,
+      "visible": 10,
+      "render": "video",
+      "pauseHidden": false,
+      "ui": "grid",
+      "grid": {
+        "maxTiles": 7,
+        "speaker": 0,
+        "cameraOff": [
+          2
+        ],
+        "scrollEveryS": 0,
+        "labels": false
+      }
+    }
+  },
+  {
+    "id": "mxckj9-6-mesh-vp8-180p-10v-t180p20-grid-still-alloff",
+    "kind": "call",
+    "warm": 10,
+    "secs": 45,
+    "peers": 10,
+    "needPeers": [
+      "bot1",
+      "bot2",
+      "bot3",
+      "bot4",
+      "bot5",
+      "bot6",
+      "bot7",
+      "bot8",
+      "bot9",
+      "bot10"
+    ],
+    "rtpCodec": "vp8",
+    "rtp": {
+      "height": 180,
+      "maxBitrate": 150000
+    },
+    "recv": {
+      "count": 10,
+      "height": 180,
+      "maxBitrate": 150000,
+      "fps": 20,
+      "visible": 10,
+      "render": "video",
+      "pauseHidden": false,
+      "ui": "grid",
+      "grid": {
+        "maxTiles": 7,
+        "speaker": 0,
+        "cameraOff": [
+          2
+        ],
+        "scrollEveryS": 0,
+        "fit": "contain",
+        "plain": true,
+        "pip": false,
+        "labels": false
+      }
+    }
+  },
+  {
+    "id": "mxckj9-7-mesh-vp8-180p-10v-t180p20-grid",
+    "kind": "call",
+    "warm": 10,
+    "secs": 45,
+    "peers": 10,
+    "needPeers": [
+      "bot1",
+      "bot2",
+      "bot3",
+      "bot4",
+      "bot5",
+      "bot6",
+      "bot7",
+      "bot8",
+      "bot9",
+      "bot10"
+    ],
+    "rtpCodec": "vp8",
+    "rtp": {
+      "height": 180,
+      "maxBitrate": 150000
+    },
+    "recv": {
+      "count": 10,
+      "height": 180,
+      "maxBitrate": 150000,
+      "fps": 20,
+      "visible": 10,
+      "render": "video",
+      "pauseHidden": false,
+      "ui": "grid",
+      "grid": {
+        "maxTiles": 7,
+        "speaker": 0,
+        "cameraOff": [
+          2
+        ],
+        "scrollEveryS": 8
+      }
+    }
+  },
+  {
+    "id": "mxckj9-8-mesh-vp8-180p-10v-t180p20-grid-prefetch",
+    "kind": "call",
+    "warm": 10,
+    "secs": 45,
+    "peers": 10,
+    "needPeers": [
+      "bot1",
+      "bot2",
+      "bot3",
+      "bot4",
+      "bot5",
+      "bot6",
+      "bot7",
+      "bot8",
+      "bot9",
+      "bot10"
+    ],
+    "rtpCodec": "vp8",
+    "rtp": {
+      "height": 180,
+      "maxBitrate": 150000
+    },
+    "recv": {
+      "count": 10,
+      "height": 180,
+      "maxBitrate": 150000,
+      "fps": 20,
+      "visible": 10,
+      "render": "video",
+      "pauseHidden": false,
+      "ui": "grid",
+      "grid": {
+        "maxTiles": 7,
+        "speaker": 0,
+        "cameraOff": [
+          2
+        ],
+        "scrollEveryS": 8,
+        "prefetch": true
+      }
+    }
+  },
+  {
+    "id": "mxckj9-9-mesh-vp8-180p-10v-t180p20-grid-avatar",
+    "kind": "call",
+    "warm": 10,
+    "secs": 45,
+    "peers": 10,
+    "needPeers": [
+      "bot1",
+      "bot2",
+      "bot3",
+      "bot4",
+      "bot5",
+      "bot6",
+      "bot7",
+      "bot8",
+      "bot9",
+      "bot10"
+    ],
+    "rtpCodec": "vp8",
+    "rtp": {
+      "height": 180,
+      "maxBitrate": 150000
+    },
+    "recv": {
+      "count": 10,
+      "height": 180,
+      "maxBitrate": 150000,
+      "fps": 20,
+      "visible": 10,
+      "render": "video",
+      "pauseHidden": false,
+      "ui": "grid",
+      "grid": {
+        "maxTiles": 7,
+        "speaker": 0,
+        "cameraOff": [
+          2
+        ],
+        "scrollEveryS": 8,
+        "avatarUntilFrame": true
+      }
+    }
+  },
+  {
+    "id": "mxckj9-10-mesh-vp8-180p-10v-t180p20-grid-still",
+    "kind": "call",
+    "warm": 10,
+    "secs": 45,
+    "peers": 10,
+    "needPeers": [
+      "bot1",
+      "bot2",
+      "bot3",
+      "bot4",
+      "bot5",
+      "bot6",
+      "bot7",
+      "bot8",
+      "bot9",
+      "bot10"
+    ],
+    "rtpCodec": "vp8",
+    "rtp": {
+      "height": 180,
+      "maxBitrate": 150000
+    },
+    "recv": {
+      "count": 10,
+      "height": 180,
+      "maxBitrate": 150000,
+      "fps": 20,
+      "visible": 10,
+      "render": "video",
+      "pauseHidden": false,
+      "ui": "grid",
+      "grid": {
+        "maxTiles": 7,
+        "speaker": 0,
+        "cameraOff": [
+          2
+        ],
+        "scrollEveryS": 0
+      }
+    }
+  },
+  {
+    "id": "mxckj9-11-mesh-vp8-180p-10v-t180p20-grid",
+    "kind": "call",
+    "warm": 10,
+    "secs": 45,
+    "peers": 10,
+    "needPeers": [
+      "bot1",
+      "bot2",
+      "bot3",
+      "bot4",
+      "bot5",
+      "bot6",
+      "bot7",
+      "bot8",
+      "bot9",
+      "bot10"
+    ],
+    "rtpCodec": "vp8",
+    "rtp": {
+      "height": 180,
+      "maxBitrate": 150000
+    },
+    "recv": {
+      "count": 10,
+      "height": 180,
+      "maxBitrate": 150000,
+      "fps": 20,
+      "visible": 10,
+      "render": "video",
+      "pauseHidden": false,
+      "ui": "grid",
+      "grid": {
+        "maxTiles": 7,
+        "speaker": 0,
+        "cameraOff": [
+          2
+        ],
+        "scrollEveryS": 8
+      }
+    }
+  },
+  {
+    "id": "mxckj9-12-mesh-vp8-180p-12v-t180p15-mockup",
+    "kind": "call",
+    "warm": 10,
+    "secs": 45,
+    "peers": 12,
+    "needPeers": [
+      "bot1",
+      "bot2",
+      "bot3",
+      "bot4",
+      "bot5",
+      "bot6",
+      "bot7",
+      "bot8",
+      "bot9",
+      "bot10",
+      "bot11",
+      "bot12"
+    ],
+    "rtpCodec": "vp8",
+    "rtp": {
+      "height": 180,
+      "maxBitrate": 150000
+    },
+    "recv": {
+      "count": 12,
+      "height": 180,
+      "maxBitrate": 150000,
+      "fps": 15,
+      "visible": 12,
+      "render": "video",
+      "pauseHidden": false,
+      "layout": [
+        {
+          "name": "full",
+          "count": 4,
+          "height": 360,
+          "fps": 15,
+          "maxBitrate": 500000,
+          "css": "48vw"
+        },
+        {
+          "name": "partial",
+          "count": 2,
+          "height": 180,
+          "fps": 10,
+          "maxBitrate": 150000,
+          "css": "48vw"
+        }
+      ]
+    }
+  },
+  {
+    "id": "mxckj9-13-mesh-vp8-180p-12v-t180p15v4p",
+    "kind": "call",
+    "warm": 10,
+    "secs": 45,
+    "peers": 12,
+    "needPeers": [
+      "bot1",
+      "bot2",
+      "bot3",
+      "bot4",
+      "bot5",
+      "bot6",
+      "bot7",
+      "bot8",
+      "bot9",
+      "bot10",
+      "bot11",
+      "bot12"
+    ],
+    "rtpCodec": "vp8",
+    "rtp": {
+      "height": 180,
+      "maxBitrate": 150000
+    },
+    "recv": {
+      "count": 12,
+      "height": 180,
+      "maxBitrate": 150000,
+      "fps": 15,
+      "visible": 4,
+      "render": "video",
+      "pauseHidden": true
+    }
+  },
+  {
+    "id": "mxckj9-14-mesh-vp8-180p-15v-t180p15-mockup",
+    "kind": "call",
+    "warm": 10,
+    "secs": 45,
+    "peers": 15,
+    "needPeers": [
+      "bot1",
+      "bot2",
+      "bot3",
+      "bot4",
+      "bot5",
+      "bot6",
+      "bot7",
+      "bot8",
+      "bot9",
+      "bot10",
+      "bot11",
+      "bot12",
+      "bot13",
+      "bot14",
+      "bot15"
+    ],
+    "rtpCodec": "vp8",
+    "rtp": {
+      "height": 180,
+      "maxBitrate": 150000
+    },
+    "recv": {
+      "count": 15,
+      "height": 180,
+      "maxBitrate": 150000,
+      "fps": 15,
+      "visible": 15,
+      "render": "video",
+      "pauseHidden": false,
+      "layout": [
+        {
+          "name": "full",
+          "count": 4,
+          "height": 360,
+          "fps": 15,
+          "maxBitrate": 500000,
+          "css": "48vw"
+        },
+        {
+          "name": "partial",
+          "count": 2,
+          "height": 180,
+          "fps": 10,
+          "maxBitrate": 150000,
+          "css": "48vw"
+        }
+      ]
+    }
+  },
+  {
+    "id": "mxckj9-15-mesh-vp8-180p-15v-t180p15v4p",
+    "kind": "call",
+    "warm": 10,
+    "secs": 45,
+    "peers": 15,
+    "needPeers": [
+      "bot1",
+      "bot2",
+      "bot3",
+      "bot4",
+      "bot5",
+      "bot6",
+      "bot7",
+      "bot8",
+      "bot9",
+      "bot10",
+      "bot11",
+      "bot12",
+      "bot13",
+      "bot14",
+      "bot15"
+    ],
+    "rtpCodec": "vp8",
+    "rtp": {
+      "height": 180,
+      "maxBitrate": 150000
+    },
+    "recv": {
+      "count": 15,
+      "height": 180,
+      "maxBitrate": 150000,
+      "fps": 15,
+      "visible": 4,
+      "render": "video",
+      "pauseHidden": true
+    }
+  },
+  {
+    "id": "mxckj9-17-mesh-vp8-180p-10v-t180p20-grid-still",
+    "kind": "call",
+    "warm": 10,
+    "secs": 45,
+    "peers": 10,
+    "needPeers": [
+      "bot1",
+      "bot2",
+      "bot3",
+      "bot4",
+      "bot5",
+      "bot6",
+      "bot7",
+      "bot8",
+      "bot9",
+      "bot10"
+    ],
+    "rtpCodec": "vp8",
+    "rtp": {
+      "height": 180,
+      "maxBitrate": 150000
+    },
+    "recv": {
+      "count": 10,
+      "height": 180,
+      "maxBitrate": 150000,
+      "fps": 20,
+      "visible": 10,
+      "render": "video",
+      "pauseHidden": false,
+      "ui": "grid",
+      "grid": {
+        "maxTiles": 7,
+        "speaker": 0,
+        "cameraOff": [
+          2
+        ],
+        "scrollEveryS": 0
+      }
+    }
+  }
+]

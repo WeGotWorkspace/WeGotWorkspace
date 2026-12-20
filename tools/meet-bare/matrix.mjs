@@ -65,6 +65,9 @@ const BASE = { route: "mesh", codec: "vp8", rung: 180, viewers: 9, relays: 0, fa
 const GRID = {
   grid: { maxTiles: 7, speaker: 0, cameraOff: [2], scrollEveryS: 8 },
   "grid-still": { maxTiles: 7, speaker: 0, cameraOff: [2], scrollEveryS: 0 },
+  // Release layout (2026-12-19): 4 full 360p/15 + 2 partial 180p/10 + the
+  // prefetch row 90p/5, no speaker tile, everyone else paused at the sender.
+  release: { maxTiles: 9, speaker: -1, cameraOff: [], scrollEveryS: 0, prefetch: true },
   // Why is the grid dearer than bare tiles: one factor off at a time (still).
   "grid-still-contain": { maxTiles: 7, speaker: 0, cameraOff: [2], scrollEveryS: 0, fit: "contain" },
   "grid-still-plain": { maxTiles: 7, speaker: 0, cameraOff: [2], scrollEveryS: 0, plain: true },
@@ -108,7 +111,7 @@ const LAYOUTS = {
   ],
 };
 const name = (c) =>
-  `${c.route}-${c.codec}-${c.rung}p-${c.viewers}v` +
+  `${c.route}-${c.codec}${c.recvCodec ? `-r${c.recvCodec}` : ""}-${c.rung}p-${c.viewers}v` +
   (c.relays ? `-${c.relays}r${c.route === "hybrid" ? `x${c.fanout}` : ""}` : "") +
   (c.tiles ? `-t${c.tileSize}p${c.tileFps}${c.visible ? `v${c.visible}` : ""}${c.render === "canvas" ? "c" : ""}${c.pauseHidden ? "p" : ""}${c.layout ? `-${c.layout}` : ""}${c.ui ? `-${c.ui}` : ""}` : "-notiles") +
   (c.leave ? "-leave" : "");
@@ -155,6 +158,22 @@ if (phase === "receive") {
   }
   cells.push({ ...BASE, viewers: 10, ui: "grid-still" });
 }
+// --phase codec (2026-12-19): codec round on the release route (RTP mesh) and
+// the release layout, 10 and 12 peers, phone sends 360p. One factor: the
+// codec, both directions (codec = what the phone sends, recvCodec = what it
+// asks to receive); plus split cells (send one, receive another) for a
+// per-link choice. Baseline VP8 every 4 cells, random order.
+const CODEC_SET = (arg("--codecs", "vp8,h264-cb,h264-ch,vp9,av1")).split(",");
+const CODEC_SPLITS = (arg("--splits", "vp8/h264-cb,h264-cb/vp8")).split(",").filter(Boolean).map((x) => x.split("/"));
+if (phase === "codec") {
+  const at = (viewers, send, recv) => ({ ...BASE, rung: 360, viewers, codec: send, recvCodec: recv, ui: "release" });
+  drift = null;
+  cells = [10, 12].flatMap((viewers) => [
+    ...CODEC_SET.filter((x) => x !== "vp8").map((x) => at(viewers, x, x)),
+    ...CODEC_SPLITS.map(([send, recv]) => at(viewers, send, recv)),
+  ]);
+}
+const codecBase = (viewers) => ({ ...BASE, rung: 360, viewers, codec: "vp8", recvCodec: "vp8", ui: "release" });
 const fixedOrder = phase === "grid2" || phase === "lean";
 if (phase === "lean") {
   cells = [12, 15].flatMap((viewers) => ["lean3", "full12"].map((layout) => ({ ...BASE, viewers, tileFps: 15, layout })));
@@ -180,11 +199,13 @@ for (let i = fixedOrder ? 0 : cells.length - 1; i > 0; i -= 1) {
   [cells[i], cells[j]] = [cells[j], cells[i]];
 }
 const plan = [];
+const every = phase === "codec" ? 4 : 8;
+const driftFor = (c) => (phase === "codec" ? codecBase(c?.viewers ?? 10) : drift ?? cells[0]);
 cells.forEach((c, i) => {
-  if (i % 8 === 0 && !only) plan.push(drift ?? cells[0]);
+  if (i % every === 0 && !only) plan.push(driftFor(c));
   plan.push(c);
 });
-if (!only) plan.push(drift ?? cells[0]);
+if (!only) plan.push(driftFor(cells.at(-1)));
 if (args.includes("--dry")) {
   console.log(plan.map((c, i) => `${i + 1} ${name(c)}`).join("\n"));
   process.exit(0);
@@ -212,6 +233,7 @@ function layout(c) {
     peers,
     needPeers: ids.slice(0, peers),
     rtpCodec: c.codec,
+    ...(c.recvCodec ? { recvCodec: c.recvCodec } : {}),
     ...(direct.length ? { rtp: RUNG[c.rung].rtp } : {}),
     ...(c.relays ? { frames: { to: c.relays, cfg: FRAMES_CFG[c.codec], rungs: [RUNG[c.rung].frames] }, tree } : {}),
     ...(c.tiles
@@ -415,7 +437,7 @@ function thermalOf(from, to) {
 
 const COLUMNS = [
   "time", "seq", "cell", "route", "codec", "rung", "viewers", "relays", "fanout", "tiles", "leave",
-  "encMsPerS", "encFramesMsPerS", "rAF", "uploadKbps", "sendFpsP10", "cpuLimitedPct", "rtpCodecUsed", "phoneTileFps", "decodeFpsShown", "decodeFpsHidden", "recvFpsByClass", "tileFirstFrameMs", "tileFirstFrameSplit", "tileUpgradeMs", "recvKbps", "sentTileFps", "tileRatio", "tilesPass", "phoneTileFreezeMaxS",
+  "encMsPerS", "encFramesMsPerS", "rAF", "uploadKbps", "sendFpsP10", "cpuLimitedPct", "rtpCodecUsed", "phoneTileFps", "decodeFpsShown", "decodeFpsHidden", "recvDecoder", "recvCodecUsed", "decodeMsPerFrame", "encPowerEfficient", "qlrSplit", "longTasks", "longTaskMsPerS", "recvFpsByClass", "tileFirstFrameMs", "tileFirstFrameSplit", "tileUpgradeMs", "recvKbps", "sentTileFps", "tileRatio", "tilesPass", "phoneTileFreezeMaxS",
   "rtpFps", "relayFps", "viaRelayFps", "viewerFreezeS", "allFrozenS", "latRtp", "latRelay", "latViaRelay",
   "relayCpu", "relayUpKbps", "orphanRecoveryS", "orphanFreezeS", "thermalMax", "batteryC", "load1", "peersConnected", "error",
 ];
@@ -523,6 +545,15 @@ for (const [seq, c] of plan.entries()) {
     sendFpsP10: row.rtpFpsP10,
     cpuLimitedPct: row.cpuLimitedPct,
     rtpCodecUsed: row.rtpCodecUsed,
+    recvDecoder: row.recvDecoder,
+    recvCodecUsed: row.recvCodecUsed,
+    decodeMsPerFrame: row.decodeMsPerFrame,
+    encPowerEfficient: row.encPowerEfficient,
+    encoderImpl: row.rtpEncoder,
+    encMsPerFrame: row.rtpEncMs,
+    qlrSplit: row.qlrSplit,
+    longTasks: row.longTasks,
+    longTaskMsPerS: row.longTaskMsPerS,
     phoneTileFps: row.recvFps,
     phoneTileFreezeMaxS: row.recvMaxFreezeS,
     decodeFpsShown: row.decodeFpsShown,
@@ -535,7 +566,7 @@ for (const [seq, c] of plan.entries()) {
     ...v,
     tileRatio: v.sentTileFps && row.recvFps != null ? Math.round((Number(row.recvFps) / v.sentTileFps) * 100) / 100 : null,
     tilesPass: c.layout || c.ui
-      ? (c.ui ? GRID_CLASSES : LAYOUTS[c.layout]).every((spec) => {
+      ? (c.ui ? GRID_CLASSES.filter((x) => GRID[c.ui].speaker !== -1 || x.name !== "speaker") : LAYOUTS[c.layout]).every((spec) => {
           const got = Number((String(row.recvFpsByClass ?? "").match(new RegExp(`${spec.name}:([0-9.]+)`)) ?? [])[1]);
           return !Number.isNaN(got) && got >= 0.75 * spec.fps;
         }) && Number(row.recvMaxFreezeS ?? 0) <= 2

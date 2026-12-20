@@ -971,6 +971,7 @@ export {
 
 if (role === "queue") void import("./queue.js");
 else if (role === "screen") void import("./screen.js");
+else if (role === "codecbits") void import("./codecbits.js").then((m) => m.codecbits()).catch((error) => { rec({ k: "event", what: "fatal", message: String(error) }); status(`Error: ${error}`); void upload(true); });
 else if (role === "sender") void sender().catch((error) => { rec({ k: "event", what: "fatal", message: String(error) }); status(`Error: ${error}`); void upload(true); });
 else if (role === "bots") bots();
 else if (role === "bench") void bench().catch((error) => { rec({ k: "event", what: "fatal", message: String(error) }); status(`Error: ${error}`); void upload(true); });
