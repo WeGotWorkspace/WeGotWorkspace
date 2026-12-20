@@ -94,7 +94,7 @@ function cell(value) {
 function appendResult(roomName, summary) {
   const screen = summary.kind === "screen";
   // Other benches (kind "codecbits", …) get their own files, columns from the row.
-  const other = summary.kind && !screen;
+  const other = summary.kind === "codecbits";
   const columns = screen ? SCREEN_COLUMNS : other ? ["time", ...Object.keys(summary)] : COLUMNS;
   const row = { time: new Date().toISOString().slice(0, 19), ...summary, ...(screen || other ? {} : botStats(roomName, summary)) };
   const base = screen ? "screen-results" : other ? `${summary.kind}-results` : "results";

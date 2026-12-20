@@ -118,6 +118,10 @@ function show(text) {
   outEl.textContent = text;
 }
 
+// Page errors go to the log, so a cell that stops reporting says why.
+addEventListener("error", (e) => rec({ k: "event", what: "page-error", msg: String(e.message), at: `${e.filename}:${e.lineno}` }));
+addEventListener("unhandledrejection", (e) => rec({ k: "event", what: "page-error", msg: String(e.reason?.stack ?? e.reason).slice(0, 400) }));
+
 // ---- signaling ---------------------------------------------------------------
 
 function signaling(ids, onMessage) {
