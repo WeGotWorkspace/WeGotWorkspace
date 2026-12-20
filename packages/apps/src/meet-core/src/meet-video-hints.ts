@@ -67,7 +67,7 @@ export const VIEW_HINT_TUNING = {
   pictureInPictureTile: { w: 320, h: 180 },
 } as const;
 
-/** Tiles draw video with `object-fit: contain`; the camera is 16:9. */
+/** The camera is 16:9. */
 const CAMERA_ASPECT = 9 / 16;
 
 export type HintRung = { height: number; maxBitrate: number };
@@ -100,10 +100,21 @@ export const SMALL_LINK_BPS = BOTTOM_RUNG.maxBitrate;
 
 export type ShownView = Extract<MeetDcView, { on: true }>;
 
-/** Device pixels of picture height the tile can show: contain fit, dpr capped. */
+/**
+ * CSS pixels of picture height a tile shows. A camera tile fills its tile
+ * (`object-fit: cover`, see `meetTileFit`), so the picture is as tall as the
+ * tile or the 16:9 picture at the tile's width, whichever is taller. The
+ * featured tile may letterbox (contain) when the camera's orientation differs,
+ * so it is sized for the smaller picture.
+ */
+function pictureHeightCss(view: ShownView): number {
+  const atWidth = view.w * CAMERA_ASPECT;
+  return view.feat ? Math.min(view.h, atWidth) : Math.max(view.h, atWidth);
+}
+
+/** Device pixels of picture height the tile can show, dpr capped. */
 export function viewNeedPx(view: ShownView): number {
-  const pictureHeight = Math.min(view.h, view.w * CAMERA_ASPECT);
-  return pictureHeight * Math.min(view.dpr, VIEW_HINT_TUNING.dprCap);
+  return pictureHeightCss(view) * Math.min(view.dpr, VIEW_HINT_TUNING.dprCap);
 }
 
 /** A tile just below the view, which asks for a picture ready to scroll in. */
@@ -242,7 +253,7 @@ export function viewerTotalBps(
  * reports this instead of the real tile size to ask for one rung less.
  */
 function largestViewForRung(view: ShownView, rung: HintRung): ShownView {
-  const pictureHeight = Math.min(view.h, view.w * CAMERA_ASPECT);
+  const pictureHeight = pictureHeightCss(view);
   const wantedPicture =
     rung.height / VIEW_HINT_TUNING.coverFactor / Math.min(view.dpr, VIEW_HINT_TUNING.dprCap);
   const scale = Math.min(1, wantedPicture / pictureHeight);

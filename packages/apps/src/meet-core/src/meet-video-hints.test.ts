@@ -29,12 +29,18 @@ function ceiling(input: Partial<Parameters<typeof effectiveSendProfile>[0]>) {
 }
 
 describe("rungForView", () => {
-  it("picks the smallest rung that covers the tile in contain fit", () => {
-    // Docked filmstrip tile from the spec: min(76, 121 × 9/16) × 2 = 136 px → 180.
-    expect(viewNeedPx(view(121, 76, 2))).toBeCloseTo(136.1, 1);
+  it("picks the smallest rung that covers the tile", () => {
+    // Docked filmstrip tile: a camera fills it, so max(76, 121 × 9/16) × 2 = 152 px → 180.
+    expect(viewNeedPx(view(121, 76, 2))).toBeCloseTo(152, 1);
     expect(rungForView(view(121, 76, 2)).height).toBe(180);
-    // A tall, narrow tile is limited by its width: 100 × 9/16 = 56 px.
-    expect(rungForView(view(100, 400)).height).toBe(180);
+    // A tall, narrow camera tile is covered: the picture is the tile's 400 px.
+    expect(rungForView(view(100, 400)).height).toBe(360);
+    // Phone grid tile 183 × 274 at dpr 2 needs 548 px → 540.
+    expect(viewNeedPx(view(183, 274, 2))).toBe(548);
+    expect(rungForView(view(183, 274, 2)).height).toBe(540);
+    // The featured tile may letterbox: it stays sized for the 100 × 9/16 picture.
+    expect(viewNeedPx(view(100, 400, 1, true))).toBeCloseTo(56.25, 2);
+    expect(rungForView(view(100, 400, 1, true)).height).toBe(180);
     // 0.85 × 360 = 306 fits the 360 rung; 0.85 × 330 = 280.5 needs more than 270.
     expect(rungForView(view(640, 360)).height).toBe(360);
     expect(rungForView(view(587, 330)).height).toBe(360);
