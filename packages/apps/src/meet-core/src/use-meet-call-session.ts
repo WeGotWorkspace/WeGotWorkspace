@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import { useAppToast } from "@/hooks/use-app-toast";
-import { useShowAdminApp } from "@/app-switch-button/src/use-show-admin-app";
+import { useMeetRelayAdminRef } from "@/meet-core/src/use-meet-relay-admin";
 import { usePresenceStoreContext } from "@/presence-core/src/presence-provider";
 import { presentMeetRelayOutcome } from "@/meet-core/src/meet-relay-present";
 import { parseUrlList } from "@/lib/rtc/config";
@@ -61,10 +61,7 @@ export function useMeetCallSession({
   callStore,
 }: UseMeetCallSessionArgs) {
   const toast = useAppToast();
-  // An admin also reads where to set up a TURN server when the relay is unavailable.
-  const showAdmin = useShowAdminApp();
-  const adminRef = useRef(false);
-  adminRef.current = showAdmin && !isGuestSession;
+  const adminRef = useMeetRelayAdminRef(isGuestSession);
   const presence = usePresenceStoreContext();
   const cameraBlockedRef = useRef(false);
   const [cameraSendingDisabled, setCameraSendingDisabled] = useState(false);
@@ -196,10 +193,8 @@ export function useMeetCallSession({
         admin: adminRef.current,
       });
       if (presented.toast) toast.show(presented.toast, { severity: "warning" });
-      const tile = presented.tile;
-      if (tile) {
-        setRelayTiles((current) => ({ ...current, [tile.peerId]: tile.message }));
-      }
+      const { tile } = presented;
+      if (tile) setRelayTiles((current) => ({ ...current, [tile.peerId]: tile.message }));
     },
     cameraWanted: () => room.videoOnRef.current && !cameraBlockedRef.current,
     onVideoLimits: (limits) => {
