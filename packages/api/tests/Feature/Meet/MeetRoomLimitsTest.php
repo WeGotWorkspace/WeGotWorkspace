@@ -23,8 +23,8 @@ final class MeetRoomLimitsTest extends WgwDatabaseTestCase
 
     public function test_without_the_relay_tree_a_call_lets_twelve_in_and_turns_the_thirteenth_away(): void
     {
-        $this->setAppSettings([SettingKeys::MEET_MAX_PEERS => '', SettingKeys::MEET_RELAY_TREE => false]);
-        $this->assertSame(12, RtcSettingsService::MEET_MAX_PEERS_WITHOUT_RELAY_TREE);
+        $this->setAppSettings([SettingKeys::MEET_RELAY_TREE => false]);
+        $this->assertSame(12, RtcSettingsService::MEET_MAX_PEERS);
         $this->joinPeers(12);
 
         $this->assertRoomFull('peer-13');
@@ -32,32 +32,15 @@ final class MeetRoomLimitsTest extends WgwDatabaseTestCase
 
     public function test_with_the_relay_tree_a_call_lets_twelve_in_and_turns_the_thirteenth_away(): void
     {
-        $this->setAppSettings([SettingKeys::MEET_MAX_PEERS => '', SettingKeys::MEET_RELAY_TREE => true]);
-        $this->assertSame(12, RtcSettingsService::MEET_MAX_PEERS_WITH_RELAY_TREE);
+        $this->setAppSettings([SettingKeys::MEET_RELAY_TREE => true]);
         $this->joinPeers(12);
 
         $this->assertRoomFull('peer-13');
     }
 
-    public function test_a_stored_choice_of_eight_reads_as_twelve(): void
+    public function test_a_choice_stored_by_an_older_release_is_ignored(): void
     {
-        $this->setAppSettings([SettingKeys::MEET_MAX_PEERS => '8', SettingKeys::MEET_RELAY_TREE => false]);
-        $this->joinPeers(12);
-
-        $this->assertRoomFull('peer-13');
-    }
-
-    public function test_a_choice_of_twelve_holds_while_the_relay_tree_is_off(): void
-    {
-        $this->setAppSettings([SettingKeys::MEET_MAX_PEERS => '12', SettingKeys::MEET_RELAY_TREE => false]);
-        $this->joinPeers(12);
-
-        $this->assertRoomFull('peer-13');
-    }
-
-    public function test_a_choice_of_twelve_holds_while_the_relay_tree_is_on(): void
-    {
-        $this->setAppSettings([SettingKeys::MEET_MAX_PEERS => '12', SettingKeys::MEET_RELAY_TREE => true]);
+        $this->setAppSettings(['meet_max_peers' => '8', SettingKeys::MEET_RELAY_TREE => false]);
         $this->joinPeers(12);
 
         $this->assertRoomFull('peer-13');
@@ -65,7 +48,7 @@ final class MeetRoomLimitsTest extends WgwDatabaseTestCase
 
     public function test_a_guest_who_reloads_gets_back_into_a_full_call(): void
     {
-        $this->setAppSettings([SettingKeys::MEET_MAX_PEERS => '', SettingKeys::MEET_RELAY_TREE => false]);
+        $this->setAppSettings([SettingKeys::MEET_RELAY_TREE => false]);
         $sessionKeys = $this->joinPeers(12);
         $this->assertRoomFull('peer-13');
 
@@ -102,7 +85,7 @@ final class MeetRoomLimitsTest extends WgwDatabaseTestCase
 
     public function test_a_team_member_who_reloads_gets_back_in_but_not_from_another_device(): void
     {
-        $this->setAppSettings([SettingKeys::MEET_MAX_PEERS => '', SettingKeys::MEET_RELAY_TREE => false]);
+        $this->setAppSettings([SettingKeys::MEET_RELAY_TREE => false]);
         $token = $this->userBearerToken();
         $this->withBearer($token)->postJson($this->meetRoomPath('/participants'), [
             'peerId' => 'member-peer',
@@ -135,7 +118,7 @@ final class MeetRoomLimitsTest extends WgwDatabaseTestCase
 
     public function test_a_rejoin_that_beats_its_own_leave_keeps_its_place(): void
     {
-        $this->setAppSettings([SettingKeys::MEET_MAX_PEERS => '', SettingKeys::MEET_RELAY_TREE => false]);
+        $this->setAppSettings([SettingKeys::MEET_RELAY_TREE => false]);
         $sessionKeys = $this->joinPeers(12);
 
         // The new page joins before the old page's leave lands: its browser's old row is replaced.

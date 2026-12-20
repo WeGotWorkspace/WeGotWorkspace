@@ -21,7 +21,7 @@ final class MeetVideoFramesRolloutTest extends WgwDatabaseTestCase
     {
         parent::setUp();
         $this->setUpMeetFixtures();
-        $this->setAppSettings([SettingKeys::MEET_MAX_PEERS => '', SettingKeys::MEET_RELAY_TREE => false]);
+        $this->setAppSettings([SettingKeys::MEET_RELAY_TREE => false]);
     }
 
     public function test_an_edge_build_serves_frames_and_the_relay_tree_without_the_switch(): void
@@ -81,14 +81,6 @@ final class MeetVideoFramesRolloutTest extends WgwDatabaseTestCase
     public function test_once_released_every_build_serves_frames(): void
     {
         $this->pinMeetBuild('0.1.131', released: true);
-
-        $this->assertJoinLimits(videoFrames: true, relayTree: true, maxPeers: 12);
-    }
-
-    public function test_a_stored_choice_of_eight_reads_as_twelve_on_an_edge_build(): void
-    {
-        $this->pinMeetBuild('0.1.132-edge.57');
-        $this->setAppSettings([SettingKeys::MEET_MAX_PEERS => '8']);
 
         $this->assertJoinLimits(videoFrames: true, relayTree: true, maxPeers: 12);
     }

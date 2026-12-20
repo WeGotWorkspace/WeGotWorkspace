@@ -3,7 +3,6 @@ import { defaultMailDeliveryState } from "@/lib/models/admin-mail-delivery";
 import {
   adminSettingsFormToMap,
   buildAdminSettingsFormState,
-  effectiveMaxPeers,
 } from "@/admin-core/src/admin-settings-form-utils";
 import { createAdminAppBootstrap } from "@/lib/api/mock/admin-bootstrap";
 
@@ -62,26 +61,11 @@ describe("adminSettingsFormToMap", () => {
     expect(values.mcp_enabled).toBe(false);
   });
 
-  it("keeps following the default cap until the admin picks a number", () => {
+  it("never sends a people-per-call setting: the cap is fixed on the server", () => {
     const { data } = createAdminAppBootstrap();
-    const form = buildAdminSettingsFormState(data);
-    expect(form.maxPeers).toBe("");
-    expect(form.maxPeersWithoutRelayTree).toBe(12);
-    expect(form.maxPeersWithRelayTree).toBe(12);
-    expect(adminSettingsFormToMap(form).meet_max_peers).toBe("");
-
-    const chosen = buildAdminSettingsFormState({ ...data, rtc: { ...data.rtc, maxPeers: 12 } });
-    expect(chosen.maxPeers).toBe("12");
-    expect(adminSettingsFormToMap(chosen).meet_max_peers).toBe("12");
-  });
-
-  it("works out people per call like the server: the choice, capped by the switch", () => {
-    const limits = { maxPeersWithoutRelayTree: 8, maxPeersWithRelayTree: 12 };
-    expect(effectiveMaxPeers({ ...limits, maxPeers: "", relayTree: false })).toBe(8);
-    expect(effectiveMaxPeers({ ...limits, maxPeers: "", relayTree: true })).toBe(12);
-    expect(effectiveMaxPeers({ ...limits, maxPeers: "12", relayTree: false })).toBe(8);
-    expect(effectiveMaxPeers({ ...limits, maxPeers: "12", relayTree: true })).toBe(12);
-    expect(effectiveMaxPeers({ ...limits, maxPeers: "8", relayTree: true })).toBe(8);
+    expect(adminSettingsFormToMap(buildAdminSettingsFormState(data))).not.toHaveProperty(
+      "meet_max_peers",
+    );
   });
 
   it("round-trips rtc diagnostics switches", () => {

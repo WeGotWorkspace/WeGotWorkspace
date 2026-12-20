@@ -14396,15 +14396,6 @@ export interface components {
             /** @description Whether credentials from the removed static TURN username and password settings still exist. */
             turnStaticCredentialsPresent: boolean;
             /**
-             * @description People per call as the admin chose it (setting meet_max_peers: 8 or 12), or null while none is stored. Calls get min(maxPeers, 12 while relayTree is on, else 8); null means that limit. Older stored values snap: 8 or less becomes 8, above becomes 12. Saving an empty meet_max_peers clears the choice.
-             * @enum {integer|null}
-             */
-            maxPeers: 8 | 12 | null;
-            /** @description The most people a call holds while relayTree is off (8). */
-            maxPeersWithoutRelayTree: number;
-            /** @description The most people a call holds while relayTree is on (12). */
-            maxPeersWithRelayTree: number;
-            /**
              * @description Highest camera profile Meet may select. Clients still pick the profile automatically.
              * @enum {string}
              */
@@ -17897,7 +17888,7 @@ export interface components {
         };
         /** @description Server-side ceilings for the room, advertised on the meeting join response. */
         RtcRoomLimits: {
-            /** @description Peers allowed in the room: min(the admin's `meet_max_peers` choice of 8 or 12, 12 while `relayTree` is on (the switch, or `videoFrames`), else 8). Without a choice, that limit. */
+            /** @description Peers allowed in the room: 12, fixed, with or without `relayTree`. */
             maxPeers: number;
             /**
              * @description Highest camera profile Meet may select. Clients still pick the profile automatically.

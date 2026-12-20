@@ -95,12 +95,6 @@ export type AdminRtcSettings = {
   turnSecretSet: boolean;
   /** Credentials left over from the removed static TURN fields. */
   turnStaticCredentialsPresent: boolean;
-  /** People per call as the admin chose it (one of the two caps), or null while none is stored. */
-  maxPeers: number | null;
-  /** The most people per call while `relayTree` is off. */
-  maxPeersWithoutRelayTree: number;
-  /** The most people per call while `relayTree` is on. */
-  maxPeersWithRelayTree: number;
   /** Highest video profile any client on this instance may send. */
   maxVideoProfile: string;
   /** Highest video profile a sender may use while its pair is relayed. */
