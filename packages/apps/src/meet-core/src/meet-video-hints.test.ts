@@ -4,6 +4,7 @@ import type { MeetDcView } from "@/lib/rtc/session/meet-data-channel";
 import {
   CAMERA_MAX_FRAMERATE,
   clampHintToCeiling,
+  coverFeaturedTile,
   fitFeaturedView,
   fpsForView,
   hintEncodingForView,
@@ -38,7 +39,7 @@ describe("rungForView", () => {
     // Phone grid tile 183 × 274 at dpr 2 needs 548 px → 540.
     expect(viewNeedPx(view(183, 274, 2))).toBe(548);
     expect(rungForView(view(183, 274, 2)).height).toBe(540);
-    // The featured tile may letterbox: it stays sized for the 100 × 9/16 picture.
+    // A featured tile of unknown orientation may letterbox: it stays sized for the 100 × 9/16 picture.
     expect(viewNeedPx(view(100, 400, 1, true))).toBeCloseTo(56.25, 2);
     expect(rungForView(view(100, 400, 1, true)).height).toBe(180);
     // 0.85 × 360 = 306 fits the 360 rung; 0.85 × 330 = 280.5 needs more than 270.
@@ -48,6 +49,18 @@ describe("rungForView", () => {
     expect(rungForView(view(564, 317)).height).toBe(270);
     // Above 720 the rung is 720.
     expect(rungForView(view(4000, 2000, 2)).height).toBe(720);
+  });
+
+  it("sizes a featured camera that fills with cover for the cover picture", () => {
+    // Portrait camera on the 491 × 720 stage at dpr 2: cover needs 1440 px → 720.
+    const tile = coverFeaturedTile({ w: 491, h: 720 });
+    expect(tile.h).toBe(720);
+    expect(viewNeedPx({ on: true, ...tile, dpr: 2, feat: true })).toBe(1440);
+    expect(rungForView({ on: true, ...tile, dpr: 2, feat: true }).height).toBe(720);
+    // A wide tile keeps its width and is as tall as the 16:9 picture at that width.
+    const wide = coverFeaturedTile({ w: 1600, h: 600 });
+    expect(wide).toEqual({ w: 1600, h: 900 });
+    expect(viewNeedPx({ on: true, ...wide, dpr: 1, feat: true })).toBe(900);
   });
 
   it("caps the display ratio at 2", () => {

@@ -12,7 +12,9 @@ import {
   type MeetDcViewFrame,
 } from "@/lib/rtc/session/meet-data-channel";
 import { clampVideoProfile, type VideoProfile } from "@/lib/rtc/video-profile";
+import { meetTileFit } from "@/meet-core/src/meet-tile-fit";
 import {
+  coverFeaturedTile,
   fitFeaturedView,
   fpsForView,
   rungForView,
@@ -454,7 +456,9 @@ export class MeetViewRegistry {
       if (hidden || !element.inView) continue;
       shown = true;
       featured ||= element.featured;
-      consider(element);
+      consider(
+        element.featured && this.fillsWithCover(element) ? coverFeaturedTile(element) : element,
+      );
     }
     // A tile on screen that no registered element reports (the DOM check).
     if (!shown && !hidden && state.domTile) {
@@ -470,6 +474,20 @@ export class MeetViewRegistry {
       dpr: clampDpr(this.deps.dpr()),
       feat: featured,
     };
+  }
+
+  /** A featured camera whose frame is known and faces the way its tile does fills it (cover). */
+  private fillsWithCover(element: ElementView): boolean {
+    const video = element.node?.()?.querySelector("video");
+    if (!video || video.videoWidth <= 0 || video.videoHeight <= 0) return false;
+    return (
+      meetTileFit({
+        screen: false,
+        featured: true,
+        video: { width: video.videoWidth, height: video.videoHeight },
+        tile: { width: element.w, height: element.h },
+      }) === "cover"
+    );
   }
 
   /** The view to report: what is shown, with a featured request fitted to the viewer total. */

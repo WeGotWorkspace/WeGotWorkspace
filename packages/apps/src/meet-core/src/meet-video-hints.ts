@@ -105,11 +105,25 @@ export type ShownView = Extract<MeetDcView, { on: true }>;
  * (`object-fit: cover`, see `meetTileFit`), so the picture is as tall as the
  * tile or the 16:9 picture at the tile's width, whichever is taller. The
  * featured tile may letterbox (contain) when the camera's orientation differs,
- * so it is sized for the smaller picture.
+ * so it is sized for the smaller picture; the viewer reshapes a featured tile
+ * that fills with cover (`coverFeaturedTile`). A featured camera of unknown
+ * orientation stays contain.
  */
 function pictureHeightCss(view: ShownView): number {
   const atWidth = view.w * CAMERA_ASPECT;
   return view.feat ? Math.min(view.h, atWidth) : Math.max(view.h, atWidth);
+}
+
+/**
+ * A featured camera tile that fills with cover (the camera faces the same way
+ * as the tile, see `meetTileFit`) shows the taller cover picture. The registry
+ * does not send the camera's orientation, so the viewer reports the tile
+ * reshaped: as tall as the cover picture and wide enough that the featured
+ * rule (`min`) scores that height. Sender and viewer then agree.
+ */
+export function coverFeaturedTile(size: { w: number; h: number }): { w: number; h: number } {
+  const h = Math.ceil(Math.max(size.h, size.w * CAMERA_ASPECT));
+  return { w: Math.max(size.w, Math.ceil(h / CAMERA_ASPECT)), h };
 }
 
 /** Device pixels of picture height the tile can show, dpr capped. */
