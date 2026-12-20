@@ -162,6 +162,21 @@ const preview: Preview = {
           styles: { width: "390px", height: "844px" },
           type: "mobile",
         },
+        phone390: {
+          name: "Phone 390",
+          styles: { width: "390px", height: "844px" },
+          type: "mobile",
+        },
+        laptop1280: {
+          name: "Laptop 1280",
+          styles: { width: "1280px", height: "800px" },
+          type: "desktop",
+        },
+        desktop1440: {
+          name: "Desktop 1440",
+          styles: { width: "1440px", height: "900px" },
+          type: "desktop",
+        },
       },
     },
 

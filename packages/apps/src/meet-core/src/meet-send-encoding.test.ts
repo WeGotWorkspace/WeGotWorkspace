@@ -3,8 +3,11 @@ import { VIDEO_PROFILE_SPECS } from "@/lib/rtc/video-profile";
 import type { MeetDcView } from "@/lib/rtc/session/meet-data-channel";
 import {
   applyMeetSendEncodings as applyLinks,
+  STALE_OFF_VIEW,
+  viewHintForLink,
   type MeetViewHints,
 } from "@/meet-core/src/meet-send-encoding";
+import { VIEW_HINT_TUNING } from "@/meet-core/src/meet-video-hints";
 import type { VideoLimits } from "@/meet-core/src/meet-video-sender";
 
 /** Today's callers had one remote per connection; the id does not matter there. */
@@ -303,6 +306,34 @@ describe("applyMeetSendEncodings", () => {
   });
 });
 
+describe("stale view hints", () => {
+  const pc = {} as RTCPeerConnection;
+  const link = { remoteId: "ada", pc };
+  const shown: MeetDcView = { on: true, w: 640, h: 360, dpr: 1, feat: false };
+
+  it("keeps a fresh not-shown hint, and counts a stale one as a small shown tile", () => {
+    const hints: MeetViewHints = new Map([["ada", { pc, view: { on: false }, at: 1_000 }]]);
+    expect(viewHintForLink(link, hints, 1_000 + VIEW_HINT_TUNING.staleOffMs)).toEqual({
+      on: false,
+    });
+    expect(viewHintForLink(link, hints, 1_001 + VIEW_HINT_TUNING.staleOffMs)).toEqual(
+      STALE_OFF_VIEW,
+    );
+  });
+
+  it("never ages a shown view, a hint without a time, or a hint from another connection", () => {
+    const late = 1_000_000;
+    expect(viewHintForLink(link, new Map([["ada", { pc, view: shown, at: 0 }]]), late)).toEqual(
+      shown,
+    );
+    expect(viewHintForLink(link, new Map([["ada", { pc, view: { on: false } }]]), late)).toEqual({
+      on: false,
+    });
+    const other = { pc: {} as RTCPeerConnection, view: { on: false } as MeetDcView, at: 0 };
+    expect(viewHintForLink(link, new Map([["ada", other]]), late)).toBeNull();
+  });
+});
+
 describe("featured view hints (#2464)", () => {
   const prefs = { lowData: false, screenMode: "text" as const, screenTrackId: null };
   const large = { on: true as const, w: 1280, h: 720, dpr: 2 };
@@ -442,5 +473,35 @@ describe("direct send budget (#2839)", () => {
       maxBitrate: 500_000,
       maxFramerate: 24,
     });
+  });
+
+  it("keeps a viewer's frame-rate cap when the budget steps its link down", async () => {
+    const video = sender();
+    const link = connection(false, video);
+    const grid = { on: true, w: 180, h: 320, dpr: 2, feat: false, maxH: 360, maxFps: 15 } as const;
+    const hints: MeetViewHints = new Map([["A", { pc: link.pc, view: grid }]]);
+    await applyLinks([{ remoteId: "A", pc: link.pc }], 3, limits, prefs, true, hints, {
+      paused: new Set(),
+      uplift: new Map(),
+      capped: new Map(),
+      steps: new Map([["A", 250_000]]),
+    });
+    const enc = video.setParameters.mock.calls.at(-1)?.[0].encodings?.[0];
+    expect(enc?.maxFramerate).toBeLessThanOrEqual(15);
+  });
+
+  it("keeps a partial tile's frame-rate cap when the budget caps its link small", async () => {
+    const video = sender();
+    const link = connection(false, video);
+    const partial = { on: true, w: 180, h: 320, dpr: 2, feat: false, maxFps: 10 } as const;
+    const hints: MeetViewHints = new Map([["A", { pc: link.pc, view: partial }]]);
+    await applyLinks([{ remoteId: "A", pc: link.pc }], 3, limits, prefs, true, hints, {
+      paused: new Set(),
+      uplift: new Map(),
+      capped: new Map([["A", "small"]]),
+      steps: new Map(),
+    });
+    const enc = video.setParameters.mock.calls.at(-1)?.[0].encodings?.[0];
+    expect(enc?.maxFramerate).toBeLessThanOrEqual(10);
   });
 });

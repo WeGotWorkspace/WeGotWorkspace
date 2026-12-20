@@ -84,6 +84,41 @@ describe("parseMeetDcView", () => {
     ).toEqual({ on: true, w: 8192, h: 8192, dpr: 4, feat: true });
   });
 
+  it("carries the fit and the viewer's caps, and drops bad ones", () => {
+    const capped = {
+      on: true as const,
+      w: 183,
+      h: 274,
+      dpr: 2,
+      feat: false,
+      contain: true,
+      maxH: 360,
+      maxFps: 15,
+    };
+    expect(parseMeetDcView(JSON.stringify(meetDcViewFrame(capped)))).toEqual(capped);
+    // Absent fields stay absent; a false contain is not sent.
+    expect(
+      meetDcViewFrame({ ...capped, contain: false, maxH: undefined, maxFps: undefined }),
+    ).toEqual({
+      t: "view",
+      v: 1,
+      on: true,
+      w: 183,
+      h: 274,
+      dpr: 2,
+      feat: false,
+    });
+    for (const bad of [
+      { contain: "yes" },
+      { maxH: 0 },
+      { maxH: 1.5 },
+      { maxFps: 0 },
+      { maxFps: 61 },
+      { maxFps: 7.5 },
+    ])
+      expect(parseMeetDcView(JSON.stringify({ ...shown, ...bad }))).toBeNull();
+  });
+
   it("drops a view frame over 256 bytes before parsing", () => {
     const parse = vi.spyOn(JSON, "parse");
     const padded = JSON.stringify({ ...shown, pad: "x".repeat(MEET_DC_VIEW_MAX_BYTES) });

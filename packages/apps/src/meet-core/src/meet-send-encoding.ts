@@ -31,8 +31,18 @@ export const DEFAULT_ENCODING_PREFS: MeetEncodingPrefs = {
 /** One remote person and the peer connection the mesh holds for them now. */
 export type MeetSendLink = { remoteId: string; pc: RTCPeerConnection };
 
-/** A view hint and the connection whose data channel it arrived on. */
-export type StoredViewHint = { pc: RTCPeerConnection; view: MeetDcView };
+/**
+ * A view hint, the connection whose data channel it arrived on, and when it
+ * arrived (ms; the viewer repeats its view every `VIEW_HINT_TUNING.refreshMs`).
+ */
+export type StoredViewHint = { pc: RTCPeerConnection; view: MeetDcView; at?: number };
+
+/**
+ * What a stale "not shown" counts as: a small shown tile. A sender that has
+ * heard no fresh hint from a connected viewer sends it the small rung rather
+ * than nothing, so a lost or stale hint never freezes a tile that is in view.
+ */
+export const STALE_OFF_VIEW: MeetDcView = { on: true, w: 160, h: 90, dpr: 1, feat: false };
 
 export type MeetViewHints = Map<string, StoredViewHint>;
 
@@ -79,16 +89,38 @@ export const BUDGET_SMALL_VIEW: MeetDcView = { on: true, w: 192, h: 108, dpr: 1,
 /** The view a relay link is sized for: a featured 720p tile, so the admin cap alone clamps it. */
 const UPLIFT_VIEW: MeetDcView = { on: true, w: 1280, h: 720, dpr: 1, feat: true };
 
+/** A budget's replacement view still honours the viewer's own `maxH` and `maxFps`. */
+function keepViewCaps(replacement: MeetDcView, viewer: MeetDcView): MeetDcView {
+  if (!replacement.on || !viewer.on) return replacement;
+  return {
+    ...replacement,
+    ...(viewer.maxH !== undefined ? { maxH: viewer.maxH } : {}),
+    ...(viewer.maxFps !== undefined ? { maxFps: viewer.maxFps } : {}),
+  };
+}
+
 /**
  * The hint for this link, or null. A hint that came in on another connection
- * (one that was replaced, or one that is not current yet) does not apply.
+ * (one that was replaced, or one that is not current yet) does not apply. A
+ * "not shown" older than `VIEW_HINT_TUNING.staleOffMs` counts as a small
+ * shown tile (`STALE_OFF_VIEW`).
  */
 export function viewHintForLink(
   link: MeetSendLink,
   hints: ReadonlyMap<string, StoredViewHint>,
+  now: number = Date.now(),
 ): MeetDcView | null {
   const stored = hints.get(link.remoteId);
-  return stored && stored.pc === link.pc ? stored.view : null;
+  if (!stored || stored.pc !== link.pc) return null;
+  if (meetViewHintStale(stored, now)) return STALE_OFF_VIEW;
+  return stored.view;
+}
+
+/** A "not shown" heard too long ago, with no frame since. */
+export function meetViewHintStale(stored: StoredViewHint, now: number): boolean {
+  return (
+    !stored.view.on && stored.at !== undefined && now - stored.at > VIEW_HINT_TUNING.staleOffMs
+  );
 }
 
 /**
@@ -128,8 +160,8 @@ export async function applyMeetSendEncodings(
       else if (upliftBps !== undefined) view = UPLIFT_VIEW;
       else if (capped === "off" && view?.on) view = { on: false };
       // A share ignores the view's size, so "small" caps its bitrate at the floor the plan priced.
-      else if (capped === "small" && view?.on) view = BUDGET_SMALL_VIEW;
-      else if (stepView && view?.on) view = stepView;
+      else if (capped === "small" && view?.on) view = keepViewCaps(BUDGET_SMALL_VIEW, view);
+      else if (stepView && view?.on) view = keepViewCaps(stepView, view);
       await applyPeerVideoSenders(pc, {
         // A featured link is ceilinged as if it were the only remote person (#2464).
         profile: effectiveSendProfile({

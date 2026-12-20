@@ -1,4 +1,4 @@
-import type { MeetDcView } from "@/lib/rtc/session/meet-data-channel";
+import type { MeetDcShownView, MeetDcView } from "@/lib/rtc/session/meet-data-channel";
 import { VIDEO_PROFILE_SPECS, type VideoProfile } from "@/lib/rtc/video-profile";
 
 /**
@@ -26,6 +26,13 @@ export const VIEW_HINT_TUNING = {
   fpsMediumBelowCssPx: 240,
   fpsMedium: 15,
   fpsLarge: CAMERA_MAX_FRAMERATE,
+  /**
+   * A view lower than this (CSS px) is a prefetch: a tile just below what the
+   * viewer sees (`MEET_PREFETCH_VIEW`). No real tile is this small.
+   */
+  prefetchBelowCssPx: 32,
+  /** A prefetched tile only needs a picture ready to show: a few frames a second. */
+  fpsPrefetch: 5,
   /** Receiver: a step up is sent once the view has been still this long. */
   upDebounceMs: 150,
   /** Receiver: a step down is sent only after the lower view held this long. */
@@ -33,13 +40,44 @@ export const VIEW_HINT_TUNING = {
   /** Both sides: at most 4 frames (receiver) or applies (sender) per second per link. */
   minIntervalMs: 250,
   /**
+   * Receiver: every open link hears the current view again this often, even
+   * when nothing changed (a heartbeat of a few bytes), so a lost or stale view
+   * frame heals on its own.
+   */
+  refreshMs: 5000,
+  /**
+   * Viewer: after something that moves tiles (a join or leave, a channel
+   * opening, the grid reflowing, the page shown again) the call settles for
+   * this long, and meanwhile each tile measures again and each link hears
+   * its view every `settleTickMs`: a missed visibility event or a lost frame
+   * heals within that, not within `refreshMs`.
+   */
+  settleMs: 10_000,
+  settleTickMs: 1000,
+  /**
+   * Sender: a "not shown" heard longer ago than this, with no frame since,
+   * counts as a small shown tile: a stale hint never keeps video off. Two
+   * missed heartbeats and a margin.
+   */
+  staleOffMs: 12_000,
+  /**
    * A remote video in picture-in-picture counts as one small shown tile
    * (#2464), in CSS pixels: about the size of a default browser PiP window.
    */
   pictureInPictureTile: { w: 320, h: 180 },
+  /**
+   * Viewer caps (the receiver puts them on its view frame). Measured on the
+   * slowest phone we test (Galaxy A06, 10 people): it decodes 4 tiles at
+   * 360p/15 plus 2 at 180p/10 smoothly. So on a touch device a grid tile
+   * asks for at most 360p at 15 fps, and a tile only partly in view (under
+   * the call controls) at most 180p at 10 fps, whatever its size. A featured
+   * tile (pinned or the speaker on the stage) has no cap.
+   */
+  touchGridCap: { maxH: 360, maxFps: 15 },
+  partialCap: { maxH: 180, maxFps: 10 },
 } as const;
 
-/** Tiles draw video with `object-fit: contain`; the camera is 16:9. */
+/** The camera is 16:9. */
 const CAMERA_ASPECT = 9 / 16;
 
 export type HintRung = { height: number; maxBitrate: number };
@@ -56,32 +94,75 @@ export const HINT_RUNGS: readonly HintRung[] = [
   { height: 720, maxBitrate: 1_200_000 },
 ];
 
+/**
+ * Below the ladder: what a prefetched tile gets (lab, A06, 10 peers: a tile
+ * scrolled in from the prefetch row shows in about 175 ms and is sharp by
+ * about 280 ms, for about 10% more download). Only a prefetch view reaches
+ * it, so the ladder, its bottom rung and every rung step stay as they were.
+ */
+export const PREFETCH_RUNG: HintRung = { height: 90, maxBitrate: 50_000 };
+
 const BOTTOM_RUNG = HINT_RUNGS[0] as HintRung;
 const TOP_RUNG = HINT_RUNGS[HINT_RUNGS.length - 1] as HintRung;
 
 /** What a link on the send budget's small rung costs, a share included: the bottom hint rung. */
 export const SMALL_LINK_BPS = BOTTOM_RUNG.maxBitrate;
 
-export type ShownView = Extract<MeetDcView, { on: true }>;
+export type ShownView = MeetDcShownView;
 
-/** Device pixels of picture height the tile can show: contain fit, dpr capped. */
+/**
+ * CSS pixels of picture height the tile shows. A camera fills its tile
+ * (`object-fit: cover`), so the picture is as tall as the taller of the tile
+ * and the width's 16:9 height; a letterboxed tile (`contain`) shows the
+ * shorter of the two.
+ */
+function pictureHeightPx(view: ShownView): number {
+  const byWidth = view.w * CAMERA_ASPECT;
+  return view.contain ? Math.min(view.h, byWidth) : Math.max(view.h, byWidth);
+}
+
+/** Device pixels of picture height the tile can show, dpr capped. */
 export function viewNeedPx(view: ShownView): number {
-  const pictureHeight = Math.min(view.h, view.w * CAMERA_ASPECT);
-  return pictureHeight * Math.min(view.dpr, VIEW_HINT_TUNING.dprCap);
+  return pictureHeightPx(view) * Math.min(view.dpr, VIEW_HINT_TUNING.dprCap);
 }
 
-/** The smallest rung whose height is at least `coverFactor × need`; 720 above that. */
+/** The highest rung at or below the viewer's `maxH`, or null without a cap. */
+function capRung(view: ShownView): HintRung | null {
+  if (view.maxH === undefined) return null;
+  return [...HINT_RUNGS].reverse().find((rung) => rung.height <= view.maxH!) ?? BOTTOM_RUNG;
+}
+
+/** A tile just below the view, which asks for a picture ready to scroll in. */
+export function isPrefetchView(view: ShownView): boolean {
+  return !view.feat && view.h < VIEW_HINT_TUNING.prefetchBelowCssPx;
+}
+
+/**
+ * The smallest rung whose height is at least `coverFactor × need`; 720 above
+ * that. A prefetch view gets `PREFETCH_RUNG`.
+ */
 export function rungForView(view: ShownView): HintRung {
+  if (isPrefetchView(view)) return PREFETCH_RUNG;
   const wanted = VIEW_HINT_TUNING.coverFactor * viewNeedPx(view);
-  return HINT_RUNGS.find((rung) => rung.height >= wanted) ?? TOP_RUNG;
+  const rung = HINT_RUNGS.find((step) => step.height >= wanted) ?? TOP_RUNG;
+  const cap = capRung(view);
+  return cap && cap.height < rung.height ? cap : rung;
 }
 
-/** 12, 15 or 24 fps by the tile's CSS height; the featured tile always gets 24. */
+/**
+ * 12, 15 or 24 fps by the tile's CSS height, then the viewer's `maxFps`; the
+ * featured tile always gets 24, a prefetch 5.
+ */
 export function fpsForView(view: ShownView): number {
   if (view.feat) return VIEW_HINT_TUNING.fpsLarge;
-  if (view.h < VIEW_HINT_TUNING.fpsSmallBelowCssPx) return VIEW_HINT_TUNING.fpsSmall;
-  if (view.h < VIEW_HINT_TUNING.fpsMediumBelowCssPx) return VIEW_HINT_TUNING.fpsMedium;
-  return VIEW_HINT_TUNING.fpsLarge;
+  if (isPrefetchView(view)) return VIEW_HINT_TUNING.fpsPrefetch;
+  const bySize =
+    view.h < VIEW_HINT_TUNING.fpsSmallBelowCssPx
+      ? VIEW_HINT_TUNING.fpsSmall
+      : view.h < VIEW_HINT_TUNING.fpsMediumBelowCssPx
+        ? VIEW_HINT_TUNING.fpsMedium
+        : VIEW_HINT_TUNING.fpsLarge;
+  return Math.min(bySize, view.maxFps ?? bySize);
 }
 
 /**
@@ -89,6 +170,9 @@ export function fpsForView(view: ShownView): number {
  * tile resting on a boundary does not flap. Shared by receiver and sender.
  */
 export function rungStepDownClears(view: ShownView, lower: HintRung): boolean {
+  // Down to the viewer's cap: no band, the cap is not a size near a boundary.
+  const cap = capRung(view);
+  if (cap && lower.height >= cap.height) return true;
   return (
     VIEW_HINT_TUNING.coverFactor * viewNeedPx(view) <= VIEW_HINT_TUNING.stepDownBand * lower.height
   );
@@ -107,6 +191,14 @@ export function clampHintToCeiling(
 ): HintEncoding | null {
   const ceilingHeight = VIDEO_PROFILE_SPECS[ceiling].height;
   if (ceilingHeight === null) return null;
+  // The prefetch rung sits below every ceiling's height.
+  if (rung === PREFETCH_RUNG) {
+    return {
+      height: rung.height,
+      maxBitrate: rung.maxBitrate,
+      maxFramerate: Math.min(fps, CAMERA_MAX_FRAMERATE),
+    };
+  }
   // Every profile height is a rung, so the lower of the two is always on the ladder.
   const cap = Math.min(rung.height, ceilingHeight);
   const applied = HINT_RUNGS.filter((step) => step.height <= cap).at(-1) ?? BOTTOM_RUNG;
@@ -188,7 +280,7 @@ export function viewerTotalBps(
  * reports this instead of the real tile size to ask for one rung less.
  */
 function largestViewForRung(view: ShownView, rung: HintRung): ShownView {
-  const pictureHeight = Math.min(view.h, view.w * CAMERA_ASPECT);
+  const pictureHeight = pictureHeightPx(view);
   const wantedPicture =
     rung.height / VIEW_HINT_TUNING.coverFactor / Math.min(view.dpr, VIEW_HINT_TUNING.dprCap);
   const scale = Math.min(1, wantedPicture / pictureHeight);

@@ -301,9 +301,9 @@ const ALLOWED = {
     "local-ui",
     "no network: judges the tile budget every 4 s from stats the call already read (#2815)",
   ],
-  "meet-core/src/use-meet-call-pages.ts::setInterval": [
+  "meet-core/src/use-meet-call-grid-order.ts::setInterval": [
     "local-ui",
-    "no network: while the grid has pages, moves the speaker onto the current page on each 100 ms level sample",
+    "no network: while the call grid holds more people than the first screen, moves the speaker into view on each 100 ms level sample",
   ],
   "lib/presence/project-room-views.ts::setInterval": [
     "no-network",
@@ -325,14 +325,26 @@ const ALLOWED = {
     "local-ui",
     "no network: clock",
   ],
+  "meet-core/src/meet-session-camera.ts::setInterval": [
+    "no-network",
+    "no network: the camera watch's clock while in a call (#2959)",
+  ],
+  "meet-core/src/meet-view-heartbeat.ts::setInterval": [
+    "no-network",
+    "no network: repeats each link's view hint over its data channel while in a call, so a lost frame heals (#2463)",
+  ],
+  "meet-core/stories/meet-peer-mix.fixtures.ts::setInterval": [
+    "local-ui",
+    "Storybook fixture: paints a fake camera canvas, no server",
+  ],
   "meet-core/src/meet-camera-watch.ts::setInterval": [
     "no-network",
     "no network: reads the camera's RTP encoder stats to find a stalled camera (#2959)",
   ],
   "meet-core/src/meet-rtc-session.ts::setInterval": [
     "no-network",
-    "no network: re-applies a share's encoding when its capture size changes, only while sharing; the relay tree's, the camera watch's and the mesh send budget's clocks",
-    4,
+    "no network: re-applies a share's encoding when its capture size changes, only while sharing; the relay tree's and the mesh send budget's clocks",
+    3,
   ],
   "lib/rtc/frames/stories/frames-lip-sync-harness.ts::setInterval": [
     "no-network",

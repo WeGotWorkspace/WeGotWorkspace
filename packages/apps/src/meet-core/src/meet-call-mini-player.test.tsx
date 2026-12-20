@@ -238,7 +238,10 @@ describe("MeetCallMiniPlayer view report", () => {
       expect(previewVideo()?.srcObject).toBeTruthy();
       expect(live()).toEqual([{ remoteId: "felix", featured: false }]);
     });
-    expect(meetViewRegistry.register).toHaveBeenLastCalledWith("felix", { featured: false });
+    expect(meetViewRegistry.register).toHaveBeenLastCalledWith(
+      "felix",
+      expect.objectContaining({ featured: false }),
+    );
   });
 
   it("the mini player registers its subject while it shows the avatar", async () => {
@@ -253,7 +256,10 @@ describe("MeetCallMiniPlayer view report", () => {
 
     await waitFor(() => {
       expect(document.querySelector(".meet-mini-player__preview")?.textContent).toContain("FB");
-      expect(register).toHaveBeenLastCalledWith("felix", { featured: false });
+      expect(register).toHaveBeenLastCalledWith(
+        "felix",
+        expect.objectContaining({ featured: false }),
+      );
     });
     expect(previewVideo()).toBeNull();
   });
