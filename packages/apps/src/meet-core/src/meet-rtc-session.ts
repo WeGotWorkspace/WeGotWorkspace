@@ -25,9 +25,7 @@ import type { HttpSignalingFetch, HttpSignalingPollResult } from "@/lib/rtc/sign
 import type { RtcPeerDescriptor, RtcSettings } from "@/lib/rtc/types";
 import { meetMediaStateFrame, type MeetMediaState } from "@/meet-core/src/meet-data-chat";
 import { announceMeetJoin } from "@/meet-core/src/meet-join-hint";
-import { reopenMeetCamera } from "@/meet-core/src/meet-camera-reopen";
-import { meetCameraFramesEncoded, watchMeetCamera } from "@/meet-core/src/meet-camera-watch";
-import { buildMeetVideoConstraints } from "@/meet-core/src/meet-media-constraints";
+import { MeetSessionCamera, rebindVideoElements } from "@/meet-core/src/meet-session-camera";
 import { formatMeetInboundDescription } from "@/meet-core/src/meet-opus-fmtp";
 import {
   applyMeetSendEncodings,
@@ -117,20 +115,6 @@ export type MeetRtcSessionOptions = {
   relayTree?: MeetRelayFrameSink;
 };
 
-/**
- * After a track swap inside a remote stream (relay tree child), re-assign the
- * stream to every video element that shows it: script track changes fire no
- * event the element reacts to.
- */
-function rebindVideoElements(stream: MediaStream): void {
-  if (typeof document === "undefined") return;
-  for (const element of Array.from(document.querySelectorAll("video"))) {
-    if (element.srcObject !== stream) continue;
-    element.srcObject = stream;
-    void element.play().catch(() => {});
-  }
-}
-
 export class MeetRtcSession {
   private mesh: RtcPeerMesh | null = null;
 
@@ -159,10 +143,15 @@ export class MeetRtcSession {
 
   /** The relay tree's frames carrier, while the call has one (#2634). */
   private framesCarrier: MeetFramesCarrier | null = null;
-  /** A stalled camera is being opened again (#2959). */
-  private reopeningCamera = false;
-  /** Stops the RTP-side camera watch (#2959), while in a call. */
-  private stopCameraWatch: (() => void) | null = null;
+  /** The camera the encoder reads, and its stall recovery (#2959). */
+  private readonly camera = new MeetSessionCamera({
+    stream: () => (this.mesh ? this.options.getLocalStream() : null),
+    localStream: () => this.options.getLocalStream(),
+    wanted: () => (this.options.cameraWanted?.() ?? false) && !this.isCameraSendingDisabled(),
+    screenTrackId: () => this.encoding.screenTrackId,
+    replaceVideoTrack: (track) => this.replaceVideoTrack(track),
+    peerConnections: () => this.peerConnections(),
+  });
   /** The view hint this tab last sent each remote; a new carrier starts from them. */
   private readonly sentViews = new Map<string, MeetDcView>();
 
@@ -546,7 +535,7 @@ export class MeetRtcSession {
     this.scheduleEncodingRefresh();
     this.viewRegistry.callChanged();
     this.startStatsBeacon();
-    this.startCameraWatch();
+    this.camera.startWatch();
     this.startViewHeartbeat();
     // With the Meet debug flag on (Admin → Real-time collaboration, or the
     // test override) the stability runs read why a link paused.
@@ -587,9 +576,9 @@ export class MeetRtcSession {
       myId: () => this.getMyId(),
       pc: (id) => this.getPeerConnection(id),
       sendMeet: (id, text) => this.mesh?.sendJsonTo(id, JSON.parse(text)),
-      camera: () => this.cameraTrack(),
+      camera: () => this.camera.track(),
       share: () => this.frameShare(),
-      cameraStalled: (track) => void this.reopenCamera(track),
+      cameraStalled: (track) => void this.camera.reopen(track),
       trustedRelay: (sender) => this.tree?.child.relayOf(sender) ?? null,
       linksChanged: () => this.tree?.replanSoon(),
       audioReceiver: (sender) => audioReceiverOf(this.getPeerConnection(sender)),
@@ -623,35 +612,6 @@ export class MeetRtcSession {
     return { track, ceilingHeight: VIDEO_PROFILE_SPECS[profile].height, lowData };
   }
 
-  /**
-   * The frames watchdog or the RTP camera watch found the camera stalled (#2959): open it
-   * again, one at a time. The new track replaces it on every direct link,
-   * and frames come back on it.
-   */
-  private async reopenCamera(stalled: MediaStreamTrack): Promise<void> {
-    if (this.reopeningCamera) return;
-    this.reopeningCamera = true;
-    try {
-      const result = await reopenMeetCamera(stalled, {
-        stream: () => (this.mesh ? this.options.getLocalStream() : null),
-        wanted: () => (this.options.cameraWanted?.() ?? false) && !this.isCameraSendingDisabled(),
-        sharing: () => Boolean(this.encoding.screenTrackId),
-        open: (deviceId) =>
-          navigator.mediaDevices.getUserMedia({
-            audio: false,
-            video: buildMeetVideoConstraints(deviceId),
-          }),
-        replaceVideoTrack: (track) => this.replaceVideoTrack(track),
-      });
-      console.warn(`[meet] camera reopen after a stall: ${result}`);
-      // The self-view shows the same stream; Safari does not follow a script track swap.
-      const stream = this.options.getLocalStream();
-      if (result === "reopened" && stream) rebindVideoElements(stream);
-    } finally {
-      this.reopeningCamera = false;
-    }
-  }
-
   private startViewHeartbeat(): void {
     this.stopViewHeartbeat?.();
     this.stopViewHeartbeat = startMeetViewHeartbeat({
@@ -659,33 +619,6 @@ export class MeetRtcSession {
       hints: this.viewHints,
       onStale: () => this.scheduleEncodingRefresh(),
     });
-  }
-
-  /** A camera whose RTP encoders code nothing while it looks fine is opened again (#2959). */
-  private startCameraWatch(): void {
-    this.stopCameraWatch?.();
-    this.stopCameraWatch = watchMeetCamera({
-      camera: () => this.cameraTrack(),
-      wanted: () => (this.options.cameraWanted?.() ?? false) && !this.isCameraSendingDisabled(),
-      framesEncoded: (track) => meetCameraFramesEncoded(this.peerConnections(), track),
-      stalled: (track) => {
-        console.warn("[meet] camera stalled: its video encoders code no frames");
-        void this.reopenCamera(track);
-      },
-      now: () => Date.now(),
-      setInterval: (fn, ms) => setInterval(fn, ms),
-      clearInterval: (id) => clearInterval(id as ReturnType<typeof setInterval>),
-    });
-  }
-
-  /** The camera as the encoder reads it: the local video track that is not the share. */
-  private cameraTrack(): MediaStreamTrack | null {
-    const screenId = this.encoding.screenTrackId;
-    const track = this.options
-      .getLocalStream()
-      ?.getVideoTracks()
-      .find((candidate) => candidate.id !== screenId && candidate.readyState === "live");
-    return track ?? null;
   }
 
   /** Without the relay tree, the plain mesh's send budget holds this tab's total upload. */
@@ -807,8 +740,7 @@ export class MeetRtcSession {
     this.statsBeaconGeneration++;
     this.stopStatsBeacon?.();
     this.stopStatsBeacon = null;
-    this.stopCameraWatch?.();
-    this.stopCameraWatch = null;
+    this.camera.stopWatching();
     this.stopScreenWatch();
     this.meshBudget?.stop();
     if (import.meta.env.DEV && this.meshBudget) {
