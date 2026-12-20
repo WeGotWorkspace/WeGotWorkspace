@@ -96,6 +96,7 @@ export const liveTierSpecs = [
   "meet-call-cost-measure",
   "meet-call-doorbell",
   "meet-call-grid-measure",
+  "meet-call-scroll-grid",
   "meet-call-setup-lane",
   "meet-camera-stall",
   "meet-chat-files",
