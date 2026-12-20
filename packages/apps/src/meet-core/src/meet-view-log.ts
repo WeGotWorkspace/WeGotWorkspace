@@ -8,8 +8,8 @@ import {
 /**
  * A short history per remote of the view frames this tab sent and heard, and
  * of its video to that remote going on or off with the cause. Small and kept
- * in every build, so a stability run can read why a link paused
- * (`globalThis.__wgwMeetViewLog()`). A repeat of the last entry (a
+ * in every build; while the Meet debug flag is on, a stability run can read why
+ * a link paused (`globalThis.__wgwMeetViewLog()`). A repeat of the last entry (a
  * heartbeat) only moves its time and counts up.
  */
 export type MeetViewLogEntry = {

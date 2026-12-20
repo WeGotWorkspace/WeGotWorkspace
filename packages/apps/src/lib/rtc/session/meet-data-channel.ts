@@ -56,11 +56,6 @@ export function isMeetDcPoke(raw: string): boolean {
 }
 
 /**
- * How the receiver shows the sender it sends this frame to (#2463). One frame
- * describes one sender: the connection it travels on. `w` and `h` are CSS
- * pixels; they are read only when `on` is true.
- */
-/**
  * A shown view. Optional, from viewers that send them (older senders ignore
  * them): `contain` when the tile letterboxes the camera (a share, or a
  * featured camera whose orientation differs from the tile) instead of
@@ -78,6 +73,11 @@ export type MeetDcShownView = {
   maxFps?: number;
 };
 
+/**
+ * How the receiver shows the sender it sends this frame to (#2463). One frame
+ * describes one sender: the connection it travels on. `w` and `h` are CSS
+ * pixels; they are read only when `on` is true.
+ */
 export type MeetDcView = { on: false } | MeetDcShownView;
 
 export const MEET_DC_VIEW_TYPE = "view";
