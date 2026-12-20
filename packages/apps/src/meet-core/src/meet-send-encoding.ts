@@ -89,6 +89,16 @@ export const BUDGET_SMALL_VIEW: MeetDcView = { on: true, w: 192, h: 108, dpr: 1,
 /** The view a relay link is sized for: a featured 720p tile, so the admin cap alone clamps it. */
 const UPLIFT_VIEW: MeetDcView = { on: true, w: 1280, h: 720, dpr: 1, feat: true };
 
+/** A budget's replacement view still honours the viewer's own `maxH` and `maxFps`. */
+function keepViewCaps(replacement: MeetDcView, viewer: MeetDcView): MeetDcView {
+  if (!replacement.on || !viewer.on) return replacement;
+  return {
+    ...replacement,
+    ...(viewer.maxH !== undefined ? { maxH: viewer.maxH } : {}),
+    ...(viewer.maxFps !== undefined ? { maxFps: viewer.maxFps } : {}),
+  };
+}
+
 /**
  * The hint for this link, or null. A hint that came in on another connection
  * (one that was replaced, or one that is not current yet) does not apply. A
@@ -150,8 +160,8 @@ export async function applyMeetSendEncodings(
       else if (upliftBps !== undefined) view = UPLIFT_VIEW;
       else if (capped === "off" && view?.on) view = { on: false };
       // A share ignores the view's size, so "small" caps its bitrate at the floor the plan priced.
-      else if (capped === "small" && view?.on) view = BUDGET_SMALL_VIEW;
-      else if (stepView && view?.on) view = stepView;
+      else if (capped === "small" && view?.on) view = keepViewCaps(BUDGET_SMALL_VIEW, view);
+      else if (stepView && view?.on) view = keepViewCaps(stepView, view);
       await applyPeerVideoSenders(pc, {
         // A featured link is ceilinged as if it were the only remote person (#2464).
         profile: effectiveSendProfile({
