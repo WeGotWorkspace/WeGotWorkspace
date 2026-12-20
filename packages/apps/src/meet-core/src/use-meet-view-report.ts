@@ -1,8 +1,10 @@
 import { createContext, useContext, useEffect, useRef, type RefObject } from "react";
 import { meetViewRegistry, type MeetViewRegistry } from "@/meet-core/src/meet-view-registry";
+import { MEET_SHOWN_RATIO, meetVisibleShare } from "@/meet-core/src/meet-visible-share";
 
-/** The share of a tile that must be on screen for it to count as shown. */
-const SHOWN_RATIO = 0.01;
+export { meetVisibleShare };
+
+const SHOWN_RATIO = MEET_SHOWN_RATIO;
 
 /** Below this share on screen a shown tile is partly in view: it asks for the small view. */
 const FULL_RATIO = 0.75;
@@ -59,39 +61,6 @@ export function meetClearMargin(coveredPx: number): string {
  */
 export type MeetViewState = "hidden" | "prefetch" | "partial" | "full";
 
-/**
- * The share of `element` that is on screen: inside the window and every
- * ancestor that clips overflow (and, with `bottomInset`, above that band at
- * the bottom of `root`). 0 for an element with no size or one inside a
- * hidden ancestor. The geometric check behind the heartbeat's re-check.
- */
-export function meetVisibleShare(
-  element: HTMLElement,
-  root: HTMLElement | null = null,
-  bottomInset = 0,
-): number {
-  const rect = element.getBoundingClientRect();
-  if (rect.width <= 0 || rect.height <= 0) return 0;
-  let left = Math.max(rect.left, 0);
-  let top = Math.max(rect.top, 0);
-  let right = Math.min(rect.right, window.innerWidth);
-  let bottom = Math.min(rect.bottom, window.innerHeight);
-  for (let parent = element.parentElement; parent; parent = parent.parentElement) {
-    const style = getComputedStyle(parent);
-    if (style.display === "none" || style.visibility === "hidden") return 0;
-    if (style.contentVisibility === "hidden") return 0;
-    if (style.overflowX === "visible" && style.overflowY === "visible") continue;
-    const clip = parent.getBoundingClientRect();
-    left = Math.max(left, clip.left);
-    top = Math.max(top, clip.top);
-    right = Math.min(right, clip.right);
-    bottom = Math.min(bottom, clip.bottom - (parent === root ? bottomInset : 0));
-  }
-  const width = Math.max(0, right - left);
-  const height = Math.max(0, bottom - top);
-  return (width * height) / (rect.width * rect.height);
-}
-
 export function useMeetViewReport(
   remoteId: string | null,
   ref: RefObject<HTMLElement | null>,
@@ -140,7 +109,11 @@ export function useMeetViewReport(
       fullness();
       sync(before);
     };
-    const entry = registry.register(remoteId, { featured, recheck: () => recheck() });
+    const entry = registry.register(remoteId, {
+      featured,
+      recheck: () => recheck(),
+      node: () => element,
+    });
     // Without IntersectionObserver every tile counts as in view.
     let shown = !trackInView || typeof IntersectionObserver === "undefined";
     // What the observers last said, for the re-check's log line.

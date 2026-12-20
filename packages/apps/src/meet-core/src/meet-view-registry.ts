@@ -1,4 +1,9 @@
 import {
+  MEET_SHOWN_RATIO,
+  meetViewTiles,
+  type MeetViewTile,
+} from "@/meet-core/src/meet-visible-share";
+import {
   MEET_DC_VIEW_DPR_MAX,
   MEET_DC_VIEW_DPR_MIN,
   MEET_DC_VIEW_SIZE_MAX,
@@ -64,6 +69,11 @@ export type MeetViewRegistryDeps = {
   dpr: () => number;
   /** `document.visibilityState === "hidden"`. Absent: always visible. */
   documentHidden?: () => boolean;
+  /**
+   * The tiles on the page that show this remote's video, each with its share
+   * on screen (`meetViewTiles`). Absent: no DOM check.
+   */
+  tiles?: (remoteId: string) => MeetViewTile[];
 };
 
 export type MeetViewEntry = {
@@ -83,6 +93,8 @@ type ElementView = {
   pip: boolean;
   inView: boolean;
   recheck?: () => void;
+  /** The element itself, for the DOM check's evidence. */
+  node?: () => Element | null;
 };
 
 type Pending = { kind: "up" | "down" | "forced"; timer: unknown };
@@ -99,6 +111,11 @@ type RemoteState = {
   /** The data channel opened in the current attach; leftovers of an earlier call are not. */
   open: boolean;
   pending: Pending | null;
+  /**
+   * A tile of this remote that is on screen while no registered element
+   * says so (the DOM check): its size, until a check finds none in view.
+   */
+  domTile: { w: number; h: number } | null;
 };
 
 type Step = "up" | "down" | "same";
@@ -177,7 +194,10 @@ export class MeetViewRegistry {
    * heartbeat (`refresh`), so a missed visibility event never leaves it
    * marked as scrolled away.
    */
-  register(remoteId: string, options: { featured: boolean; recheck?: () => void }): MeetViewEntry {
+  register(
+    remoteId: string,
+    options: { featured: boolean; recheck?: () => void; node?: () => Element | null },
+  ): MeetViewEntry {
     const id = this.nextElementId++;
     const state = this.state(remoteId);
     state.elements.set(id, {
@@ -187,6 +207,7 @@ export class MeetViewRegistry {
       pip: false,
       inView: true,
       recheck: options.recheck,
+      node: options.node,
     });
     this.changed(remoteId);
     return {
@@ -282,16 +303,30 @@ export class MeetViewRegistry {
     }, SETTLE_RECHECK_MS);
   }
 
+  /**
+   * Every tile measures again now. For the grid right after it reordered
+   * (a layout effect): IntersectionObserver misses some keyed moves, so a
+   * tile moved into view must not wait for the observers or the next beat.
+   */
+  recheckNow(): void {
+    this.recheckAll();
+  }
+
   private recheckAll(): void {
     for (const state of [...this.remotes.values()]) {
       for (const element of [...state.elements.values()]) element.recheck?.();
     }
   }
 
-  /** Every tile measures again, then every link hears its view (not one sent within half `period`). */
+  /**
+   * Every tile measures again, the page's own tiles are checked against what
+   * the registry reports, then every link hears its view (not one sent
+   * within half `period`).
+   */
   private beat(period: number): void {
     this.lastBeat = this.deps.now();
     this.recheckAll();
+    this.domCheck();
     if (!this.transport) return;
     for (const [remoteId, state] of this.remotes) {
       if (state.left || state.pending) continue;
@@ -300,6 +335,56 @@ export class MeetViewRegistry {
       if (this.deps.now() - state.sentAt < period / 2) continue;
       this.send(remoteId, state, this.viewFor(remoteId, state));
     }
+  }
+
+  /**
+   * The page is the truth: a remote reported not shown while one of its
+   * tiles is on screen counts as shown at that tile's size, and the console
+   * says what the registry held for it (stability evidence: a tile that
+   * never registered, an element no longer in the page, or one whose
+   * observers missed the move). Found again on every beat until a
+   * registered element reports it, or no tile of it is on screen.
+   */
+  private domCheck(): void {
+    const tiles = this.deps.tiles;
+    if (!tiles || this.deps.documentHidden?.() === true) return;
+    for (const [remoteId, state] of [...this.remotes]) {
+      if (state.left) continue;
+      const before = state.domTile;
+      const reported = this.reportedShown(state);
+      const onScreen = reported
+        ? []
+        : tiles(remoteId).filter((tile) => tile.share >= MEET_SHOWN_RATIO);
+      if (onScreen.length === 0) {
+        state.domTile = null;
+        if (before) this.changed(remoteId);
+        continue;
+      }
+      const tile = onScreen.reduce((a, b) => (b.share > a.share ? b : a));
+      state.domTile = { w: tile.w, h: tile.h };
+      if (before) continue;
+      const held = [...state.elements.values()].map((element) => {
+        const node = element.node?.() ?? null;
+        return `{in view ${element.inView}, same node ${node === tile.node}, in page ${node?.isConnected ?? "?"}}`;
+      });
+      console.info(
+        `[meet] view DOM check: ${remoteId} tile on screen (share ${tile.share.toFixed(2)})` +
+          ` but reported not shown; registered: ${held.length === 0 ? "none" : held.join(", ")}`,
+      );
+      this.changed(remoteId);
+    }
+  }
+
+  /** Whether a registered element (not the DOM check) counts this remote as shown. */
+  private reportedShown(state: RemoteState): boolean {
+    for (const element of state.elements.values()) if (element.pip || element.inView) return true;
+    return false;
+  }
+
+  /** The elements registered for this remote (evidence and tests), null where unknown. */
+  nodes(remoteId: string): Array<Element | null> {
+    const state = this.remotes.get(remoteId);
+    return state ? [...state.elements.values()].map((element) => element.node?.() ?? null) : [];
   }
 
   /** People joined or left, or the limits changed: the viewer total moved. */
@@ -337,6 +422,7 @@ export class MeetViewRegistry {
         left: false,
         open: false,
         pending: null,
+        domTile: null,
       };
       this.remotes.set(remoteId, state);
     }
@@ -369,6 +455,11 @@ export class MeetViewRegistry {
       shown = true;
       featured ||= element.featured;
       consider(element);
+    }
+    // A tile on screen that no registered element reports (the DOM check).
+    if (!shown && !hidden && state.domTile) {
+      shown = true;
+      consider(state.domTile);
     }
     if (!shown) return { on: false };
     const size: { w: number; h: number } = largest ?? state.lastSize ?? { w: 1, h: 1 };
@@ -466,6 +557,15 @@ export class MeetViewRegistry {
       this.cancel(state);
       return;
     }
+    if (step === "up" && state.sent?.on === false) {
+      // Back in view from "not shown" (scrolled in, a join moved it up): the
+      // sender is paused, so every millisecond here is a frozen tile. No
+      // resize burst to wait out and no rate limit; the hold before "not
+      // shown" already keeps a flapping tile to one frame per hold.
+      this.cancel(state);
+      this.send(remoteId, state, view);
+      return;
+    }
     if (step === "up") {
       // Debounce: a resize burst ends in one frame for the settled size.
       if (!restart && state.pending?.kind === "up") return;
@@ -537,6 +637,7 @@ export const meetViewRegistry = new MeetViewRegistry({
   clearTimeout: (id) => globalThis.clearTimeout(id as ReturnType<typeof setTimeout>),
   dpr: () => (typeof window === "undefined" ? 1 : window.devicePixelRatio),
   documentHidden: () => typeof document !== "undefined" && document.visibilityState === "hidden",
+  tiles: meetViewTiles,
 });
 
 // A hidden tab reports nothing shown (#2464). Its own senders are not touched.

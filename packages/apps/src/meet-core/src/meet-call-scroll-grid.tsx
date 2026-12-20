@@ -1,5 +1,13 @@
 import { meetViewRegistry } from "@/meet-core/src/meet-view-registry";
-import { type CSSProperties, type ReactNode, useEffect, useMemo, useState } from "react";
+import {
+  type CSSProperties,
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { MeetViewScrollRoot } from "@/meet-core/src/use-meet-view-report";
 import { cn } from "@/lib/utils";
 import "@/meet-core/src/meet-call-scroll-grid.css";
@@ -59,6 +67,17 @@ export function MeetCallScrollGrid({
   useEffect(() => {
     if (root) meetViewRegistry.settle();
   }, [root, order, rowPx, coveredPx]);
+
+  // A new order: every tile measures where it is now, before the browser
+  // paints. IntersectionObserver misses some keyed moves (stability runs: a
+  // swapped pair kept each other's state until the heartbeat's re-check), so
+  // a tile moved into view resumes without waiting for it.
+  const lastOrder = useRef(order);
+  useLayoutEffect(() => {
+    if (lastOrder.current === order) return;
+    lastOrder.current = order;
+    meetViewRegistry.recheckNow();
+  }, [order]);
 
   useEffect(() => {
     if (!root) return;

@@ -1,4 +1,5 @@
 import type { vi } from "vitest";
+import type { MeetViewTile } from "@/meet-core/src/meet-visible-share";
 import {
   MeetViewRegistry,
   meetViewRegistry,
@@ -9,7 +10,8 @@ export type SentViewFrame = { remoteId: string; frame: Record<string, unknown>; 
 
 /**
  * A view registry on a manual clock and timers, so nothing waits for real
- * time. `state` changes the receiver's dpr and document visibility, and
+ * time. `state` changes the receiver's dpr, document visibility and the
+ * page's tiles (the DOM check), and
  * `drop` makes the transport drop frames (a closed channel); `call` turns on
  * the viewer total.
  */
@@ -18,7 +20,13 @@ export function viewRegistryHarness(options: { dpr?: number; call?: MeetViewCall
   let nextId = 1;
   const timers = new Map<number, { at: number; fn: () => void }>();
   const sent: SentViewFrame[] = [];
-  const state = { dpr: options.dpr ?? 1, hidden: false, drop: false };
+  const state = {
+    dpr: options.dpr ?? 1,
+    hidden: false,
+    drop: false,
+    /** The page's tiles per remote, for the DOM check. */
+    tiles: {} as Record<string, MeetViewTile[]>,
+  };
   const registry = new MeetViewRegistry({
     now: () => now,
     setTimeout: (fn, ms) => {
@@ -31,6 +39,7 @@ export function viewRegistryHarness(options: { dpr?: number; call?: MeetViewCall
     },
     dpr: () => state.dpr,
     documentHidden: () => state.hidden,
+    tiles: (remoteId) => state.tiles[remoteId] ?? [],
   });
   const call = options.call;
   registry.attach({

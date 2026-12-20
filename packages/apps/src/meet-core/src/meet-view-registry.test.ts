@@ -354,7 +354,7 @@ describe("MeetViewRegistry", () => {
       expect(sent).toHaveLength(4);
     });
 
-    it("reports shown again through the up path when visible", () => {
+    it("reports shown again at once when visible", () => {
       const { registry, sent, advance, state } = harness();
       const ada = registry.register("ada", { featured: false });
       ada.update({ w: 640, h: 360 });
@@ -365,11 +365,10 @@ describe("MeetViewRegistry", () => {
       expect(sent.at(-1)?.frame).toEqual(off);
       advance(1_000);
 
+      // A paused link resumes at once: no up debounce after "off".
       state.hidden = false;
       registry.visibilityChanged();
-      advance(VIEW_HINT_TUNING.upDebounceMs - 1);
-      expect(sent).toHaveLength(2);
-      advance(1);
+      expect(sent).toHaveLength(3);
       expect(sent.at(-1)?.frame).toEqual({
         t: "view",
         v: 1,
@@ -453,11 +452,9 @@ describe("MeetViewRegistry", () => {
       expect(sent.at(-1)).toEqual({ remoteId: "ada", frame: off, at: 8_150 });
       advance(1_000);
 
-      // Scrolled back: shown again through the up path, at its own size.
+      // Scrolled back: shown again at once (no up debounce after "off"), at its own size.
       ada.setInView(true);
-      advance(VIEW_HINT_TUNING.upDebounceMs - 1);
-      expect(sent).toHaveLength(2);
-      advance(1);
+      expect(sent).toHaveLength(3);
       expect(sent.at(-1)?.frame).toMatchObject({ on: true, w: 640, h: 360 });
     });
 

@@ -276,14 +276,17 @@ describe("featured link (#2464)", () => {
     expect(sent.at(-1)).toMatchObject({ remoteId: "ada", at: 2_150 });
     expect(rungOf(sent.at(-1)?.frame)).toBe(540);
 
-    // Bob's tile turns on: Ada's request drops at once, before Bob's own frame.
+    // Bob's tile turns on: his paused link resumes at once and Ada's request
+    // drops in the same moment, without the hold.
     advance(2_850);
+    const before = sent.length;
     const bob = registry.register("bob", { featured: false });
     bob.update({ w: 640, h: 360 });
-    expect(sent.at(-1)).toMatchObject({ remoteId: "ada", at: 5_000 });
-    expect(rungOf(sent.at(-1)?.frame)).toBe(360);
-    advance(150);
-    expect(sent.at(-1)).toMatchObject({ remoteId: "bob", frame: { on: true }, at: 5_150 });
+    const now = sent.slice(before);
+    expect(now.find((f) => f.remoteId === "bob")).toMatchObject({ frame: { on: true }, at: 5_000 });
+    const adaNow = now.filter((f) => f.remoteId === "ada").at(-1);
+    expect(adaNow).toMatchObject({ at: 5_000 });
+    expect(rungOf(adaNow?.frame)).toBe(360);
   });
 
   it("keeps the featured request when someone leaves while their tile is still mounted", () => {

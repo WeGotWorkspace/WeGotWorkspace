@@ -190,6 +190,8 @@ export function MeetPeerTile({
       // The stage flips `data-speaking` in the DOM on speech changes (#2640);
       // the ring and the tag follow it in CSS.
       data-speech-id={userId}
+      // The view registry's DOM check finds the tile by its remote (#2815).
+      data-meet-view={reportsView && remoteId ? remoteId : undefined}
       data-fit={fit}
       data-speaking={speaking ? "" : undefined}
     >
