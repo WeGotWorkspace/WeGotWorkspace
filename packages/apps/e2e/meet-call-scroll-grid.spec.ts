@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "./helpers/live-test";
-import { api, OWNER } from "./helpers/live-matrix";
+import { OWNER } from "./helpers/live-matrix";
 import { phoneCallButton } from "./helpers/meet-android-phone";
 import { deleteTeam } from "./helpers/meet-relay-tree";
 import {
@@ -109,14 +109,6 @@ async function scrollGrid(page: Page, to: "top" | "bottom"): Promise<void> {
   }, to);
 }
 
-async function setRoomCap(value: string): Promise<void> {
-  // Ten people must fit whatever the instance default is. Builds where the cap
-  // is fixed (no admin setting) refuse the write: then the fixed cap applies.
-  await api(OWNER, "PUT", "/admin/settings", { values: { meet_max_peers: value } }).catch(
-    () => undefined,
-  );
-}
-
 test.use({
   storageState: { cookies: [], origins: [] },
   actionTimeout: 15_000,
@@ -133,7 +125,6 @@ test("phone call grid: away tiles pause, scrolled-in tiles decode, a speaker com
   const team = `e2e-scroll-grid-${Date.now().toString(36)}`;
   const channelId = await teamChannel(team, [OWNER, ...hints]);
   const tabs: CallTab[] = [];
-  await setRoomCap("12");
   try {
     for (const [index, user] of [OWNER, ...hints].entries()) {
       tabs.push(
@@ -303,7 +294,6 @@ test("phone call grid: away tiles pause, scrolled-in tiles decode, a speaker com
         .catch(() => undefined);
     }
     for (const tab of tabs) await tab.context.close();
-    await setRoomCap("");
     await deleteTeam(team);
   }
 });
