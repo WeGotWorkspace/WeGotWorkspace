@@ -152,9 +152,12 @@ test("phone call grid: away tiles pause, scrolled-in tiles decode, a speaker com
         { timeout: 120_000, message: "the viewer is connected to everyone" },
       )
       .toBe(others.length);
+    // A tile for every remote person (on a phone, this tab's own view is the corner picture).
     await expect
-      .poll(async () => Object.keys(await places(viewer.page)).length, { timeout: 60_000 })
-      .toBe(others.length + 1);
+      .poll(async () => Object.keys(await places(viewer.page)).filter(byName).length, {
+        timeout: 60_000,
+      })
+      .toBe(others.length);
 
     /** Frames the viewer decoded from each sender over `WINDOW_MS`. */
     const decoded = async (): Promise<Record<string, number>> => {
