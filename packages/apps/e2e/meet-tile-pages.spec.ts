@@ -160,11 +160,6 @@ async function setOverride(page: Page, value: number | null): Promise<void> {
   );
 }
 
-async function setRoomCap(value: string): Promise<void> {
-  const res = await api(OWNER, "PUT", "/admin/settings", { values: { meet_max_peers: value } });
-  if (res.status >= 300) throw new Error(`room cap ${res.status} ${JSON.stringify(res.json)}`);
-}
-
 async function shot(page: Page, name: string): Promise<void> {
   // Every tile of the page shown is on screen: none runs off the stage.
   expect((await grid(page)).clipped, `${name}: tiles off the stage`).toBe(0);
@@ -181,8 +176,6 @@ test("ten people page by the tile budget; off-page tiles get no video; a speaker
   const team = `e2e-pages-${Date.now().toString(36)}`;
   const channelId = await teamChannel(team, [OWNER, ...hints]);
   const tabs: CallTab[] = [];
-  // Ten people must fit whatever the instance default is.
-  await setRoomCap("12");
   try {
     for (const user of [OWNER, ...hints]) {
       const tab = await openCallTab(browser, user, channelId, { viewport: DESKTOP });
@@ -340,7 +333,6 @@ test("ten people page by the tile budget; off-page tiles get no video; a speaker
     });
   } finally {
     await closeTabs(tabs);
-    await setRoomCap("");
     await removeTeam(team);
   }
 });
@@ -386,7 +378,6 @@ test("with the relay tree on, an off-page sender costs no decode or draw", async
   const team = `e2e-pages-relay-${Date.now().toString(36)}`;
   const channelId = await teamChannel(team, [OWNER, ...hints]);
   const tabs: CallTab[] = [];
-  await setRoomCap("12");
   try {
     for (const user of [OWNER, ...hints]) {
       const tab = await openCallTab(browser, user, channelId, { viewport: DESKTOP });
@@ -459,7 +450,6 @@ test("with the relay tree on, an off-page sender costs no decode or draw", async
     }
   } finally {
     await closeTabs(tabs);
-    await setRoomCap("");
     await removeTeam(team);
   }
 });
@@ -486,7 +476,6 @@ test("everyone with the camera on gets a video tile, in the grid and beside a pi
   const team = `e2e-pages-cam-${Date.now().toString(36)}`;
   const channelId = await teamChannel(team, [OWNER, ...hints]);
   const tabs: CallTab[] = [];
-  await setRoomCap("12");
   try {
     for (const user of [OWNER, ...hints]) {
       const tab = await openCallTab(browser, user, channelId, { viewport: DESKTOP });
@@ -529,7 +518,6 @@ test("everyone with the camera on gets a video tile, in the grid and beside a pi
     expect(besidePin.named, "a tile for everyone beside a pin").toEqual(everyone);
   } finally {
     await closeTabs(tabs);
-    await setRoomCap("");
     await removeTeam(team);
   }
 });
