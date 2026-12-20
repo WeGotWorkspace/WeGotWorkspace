@@ -194,11 +194,23 @@ export async function codecbits() {
   button.textContent = "Start";
   button.style.cssText = "font-size:20px;padding:10px 20px";
   document.body.append(button);
-  await new Promise((r) => button.addEventListener("click", r, { once: true }));
+  await new Promise((r) => (P.get("auto") === "1" ? r() : button.addEventListener("click", r, { once: true })));
   button.remove();
   status("Capturing 2 s of camera…");
   const clip = await captureClip();
   const refs = clip.map((b) => luma(b));
+  // Clip stats: a dark, flat or still clip makes every codec look the same.
+  const meanOf = (y) => y.reduce((x, v) => x + v, 0) / y.length;
+  const clipMeanY = Math.round(meanOf(refs[0]));
+  const clipSdY = Math.round(Math.sqrt(refs[0].reduce((x, v) => x + (v - clipMeanY) ** 2, 0) / refs[0].length));
+  const clipMotion = Math.round(meanOf(refs.at(-1).map((v, i) => Math.abs(v - refs[0][i]))) * 10) / 10;
+  const clipStats = { clipMeanY, clipSdY, clipMotion };
+  if (clipMeanY < 30 || clipSdY < 12) {
+    status(`Camera clip too dark or flat (mean ${clipMeanY}, sd ${clipSdY}). Point the camera at a normal lit scene and reload.`);
+    rec({ k: "event", what: "clip-rejected", ...clipStats });
+    await upload(true);
+    return;
+  }
   const results = [];
   for (const codec of CODECS) {
     const caps = await capabilities(codec);
@@ -212,6 +224,7 @@ export async function codecbits() {
       kind: "codecbits",
       id: `bits-${codec.name}`,
       codec: codec.name,
+      ...clipStats,
       ...caps,
       supported: ok.length > 0,
       ...Object.fromEntries(TARGETS.map((t) => [`kbpsAt${t}dB`, ok.length ? bitsFor(ok, t) : null])),
