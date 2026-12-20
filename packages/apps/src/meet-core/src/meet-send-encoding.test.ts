@@ -478,7 +478,7 @@ describe("direct send budget (#2839)", () => {
   it("keeps a viewer's frame-rate cap when the budget steps its link down", async () => {
     const video = sender();
     const link = connection(false, video);
-    const grid = { on: true, w: 180, h: 320, dpr: 2, maxH: 360, maxFps: 15 } as const;
+    const grid = { on: true, w: 180, h: 320, dpr: 2, feat: false, maxH: 360, maxFps: 15 } as const;
     const hints: MeetViewHints = new Map([["A", { pc: link.pc, view: grid }]]);
     await applyLinks([{ remoteId: "A", pc: link.pc }], 3, limits, prefs, true, hints, {
       paused: new Set(),
@@ -493,7 +493,7 @@ describe("direct send budget (#2839)", () => {
   it("keeps a partial tile's frame-rate cap when the budget caps its link small", async () => {
     const video = sender();
     const link = connection(false, video);
-    const partial = { on: true, w: 180, h: 320, dpr: 2, maxFps: 10 } as const;
+    const partial = { on: true, w: 180, h: 320, dpr: 2, feat: false, maxFps: 10 } as const;
     const hints: MeetViewHints = new Map([["A", { pc: link.pc, view: partial }]]);
     await applyLinks([{ remoteId: "A", pc: link.pc }], 3, limits, prefs, true, hints, {
       paused: new Set(),
