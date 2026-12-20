@@ -285,6 +285,10 @@ const ALLOWED = {
     "no network: relay tree ticks read local WebRTC stats and send data channel frames to peers",
     3,
   ],
+  "meet-core/src/meet-mesh-send-budget.ts::setInterval": [
+    "no-network",
+    "no network: samples the local WebRTC send estimate once a second while joined without a relay tree, and re-fits the mesh links' send caps",
+  ],
   "meet-core/src/use-meet-now-clock.ts::setInterval": [
     "local-ui",
     "no network: clock",
@@ -327,8 +331,8 @@ const ALLOWED = {
   ],
   "meet-core/src/meet-rtc-session.ts::setInterval": [
     "no-network",
-    "no network: re-applies a share's encoding when its capture size changes, only while sharing; the relay tree's and the camera watch's clocks",
-    3,
+    "no network: re-applies a share's encoding when its capture size changes, only while sharing; the relay tree's, the camera watch's and the mesh send budget's clocks",
+    4,
   ],
   "lib/rtc/frames/stories/frames-lip-sync-harness.ts::setInterval": [
     "no-network",

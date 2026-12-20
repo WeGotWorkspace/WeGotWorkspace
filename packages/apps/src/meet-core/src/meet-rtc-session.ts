@@ -1,3 +1,4 @@
+import { MeetMeshSendBudget } from "@/meet-core/src/meet-mesh-send-budget";
 import { meetStatsBeaconTarget } from "@/meet-core/src/meet-stats-link";
 import { signalLane } from "@/lib/traffic/signaling-lane-client";
 import { createMediaBinding } from "@/lib/rtc/session/bindings";
@@ -33,7 +34,7 @@ import {
   type MeetSendLink,
   type MeetViewHints,
 } from "@/meet-core/src/meet-send-encoding";
-import { VIEW_HINT_TUNING } from "@/meet-core/src/meet-video-hints";
+import { VIEW_HINT_TUNING, hintPeerCount } from "@/meet-core/src/meet-video-hints";
 import { createBrowserFramesCodecs } from "@/meet-core/src/meet-frames-codecs";
 import { audioReceiverOf, browserAudioExtraMs } from "@/meet-core/src/meet-frames-lip-sync";
 import {
@@ -57,6 +58,7 @@ import {
 } from "@/meet-core/src/meet-view-registry";
 import { VIDEO_PROFILE_SPECS } from "@/lib/rtc/video-profile";
 import {
+  effectiveSendProfile,
   effectiveShareProfile,
   screenCaptureHeight,
   videoLimitsFromJoin,
@@ -138,6 +140,8 @@ export class MeetRtcSession {
 
   /** Relay tree (#2562): only while the admin switch or the development override is on. */
   private tree: MeetRelayTree | null = null;
+  /** The plain mesh's send budget, while there is no relay tree. */
+  private meshBudget: MeetMeshSendBudget | null = null;
 
   private screenWatch: { timer: ReturnType<typeof setInterval>; trackId: string } | null = null;
 
@@ -369,7 +373,7 @@ export class MeetRtcSession {
             this.encoding,
             this.options.cameraWanted?.() ?? false,
             this.viewHints,
-            this.tree?.sendTree() ?? null,
+            this.tree?.sendTree() ?? this.meshBudget?.sendTree() ?? null,
           );
         } catch {
           // A sender that is not ready yet is applied again on the next connect.
@@ -499,6 +503,7 @@ export class MeetRtcSession {
     this.disableLocalCameraIfRequired();
     this.options.onVideoLimits?.(this.limits);
     if (this.limits.relayTree) this.startRelayTree();
+    else this.startMeshBudget();
     this.scheduleEncodingRefresh();
     this.viewRegistry.callChanged();
     this.startStatsBeacon();
@@ -629,6 +634,47 @@ export class MeetRtcSession {
     return track ?? null;
   }
 
+  /** Without the relay tree, the plain mesh's send budget holds this tab's total upload. */
+  private startMeshBudget(): void {
+    this.meshBudget?.stop();
+    const devBudget = meetRelayDevBudgetBps();
+    this.meshBudget = new MeetMeshSendBudget({
+      clock: {
+        now: () => Date.now(),
+        setInterval: (fn, ms) => setInterval(fn, ms),
+        clearInterval: (id) => clearInterval(id as ReturnType<typeof setInterval>),
+      },
+      stats: browserRelayStats,
+      links: () => this.sendLinks().map((link) => ({ id: link.remoteId, pc: link.pc })),
+      hints: () => this.viewHints,
+      ceiling: (view) =>
+        effectiveSendProfile({
+          limits: this.limits ?? DEFAULT_VIDEO_LIMITS,
+          relayed: false,
+          lowData: this.encoding.lowData,
+          remotePeers: hintPeerCount(view, this.remotePeerCount()),
+        }),
+      cameraOn: () => (this.options.cameraWanted?.() ?? false) && !this.isCameraSendingDisabled(),
+      sharing: () => Boolean(this.encoding.screenTrackId),
+      micOn: () => this.micLive(),
+      fixedBudgetBps: () => devBudget,
+      refreshEncodings: () => this.scheduleEncodingRefresh(),
+    });
+    this.meshBudget.start();
+    // Development builds expose it for the e2e.
+    if (import.meta.env.DEV)
+      (globalThis as { __wgwMeshBudget?: unknown }).__wgwMeshBudget = this.meshBudget;
+  }
+
+  private micLive(): boolean {
+    return (
+      this.options
+        .getLocalStream()
+        ?.getAudioTracks()
+        .some((track) => track.enabled && track.readyState === "live") ?? false
+    );
+  }
+
   private startRelayTree(): void {
     this.tree?.stop();
     const override = meetRelayDevOverride();
@@ -657,11 +703,7 @@ export class MeetRtcSession {
         rebind: rebindVideoElements,
         mayRelay: browserMayRelay,
         weakDevice: browserWeakDevice,
-        micOn: () =>
-          this.options
-            .getLocalStream()
-            ?.getAudioTracks()
-            .some((track) => track.enabled && track.readyState === "live") ?? false,
+        micOn: () => this.micLive(),
         fixedBudgetBps: () => devBudget ?? (override ? MEET_RELAY_DEV_BUDGET_BPS : null),
         kickInViewers: meetRelayDevKickIn,
       },
@@ -710,6 +752,11 @@ export class MeetRtcSession {
     this.stopCameraWatch?.();
     this.stopCameraWatch = null;
     this.stopScreenWatch();
+    this.meshBudget?.stop();
+    if (import.meta.env.DEV && this.meshBudget) {
+      (globalThis as { __wgwMeshBudget?: unknown }).__wgwMeshBudget = null;
+    }
+    this.meshBudget = null;
     this.tree?.stop();
     if (import.meta.env.DEV && this.tree) {
       (globalThis as { __wgwRelayTree?: unknown }).__wgwRelayTree = null;

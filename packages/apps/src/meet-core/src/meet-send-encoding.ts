@@ -9,7 +9,12 @@ import {
   type ScreenOptimize,
   type VideoLimits,
 } from "@/meet-core/src/meet-video-sender";
-import { SMALL_LINK_BPS, hintPeerCount } from "@/meet-core/src/meet-video-hints";
+import {
+  HINT_RUNGS,
+  SMALL_LINK_BPS,
+  VIEW_HINT_TUNING,
+  hintPeerCount,
+} from "@/meet-core/src/meet-video-hints";
 
 export type MeetEncodingPrefs = {
   lowData: boolean;
@@ -44,7 +49,26 @@ export type MeetSendTree = {
    * off, so all direct video together fits the uplink. Absent: no cap.
    */
   capped?: ReadonlyMap<string, "small" | "off">;
+  /**
+   * The plain mesh's send budget: links stepped down to a hint rung between
+   * full and small, by that rung's bitrate. Absent: none.
+   */
+  steps?: ReadonlyMap<string, number>;
 };
+
+/**
+ * The view a link stepped to a hint rung is sized for: a tile whose need
+ * lands just inside that rung, so the hint ladder picks it (and its frame
+ * rate). A featured view stays featured: a lower size, at the featured
+ * frame rate. Null for a bitrate that is not a hint rung.
+ */
+export function budgetStepView(bps: number, feat = false): MeetDcView | null {
+  const rung = HINT_RUNGS.find((candidate) => candidate.maxBitrate === bps);
+  if (!rung) return null;
+  // Just under the rung's height, after the cover factor: above the rung below.
+  const h = (rung.height / VIEW_HINT_TUNING.coverFactor) * 0.99;
+  return { on: true, w: Math.round((h * 16) / 9), h: Math.round(h), dpr: 1, feat };
+}
 
 /**
  * The view a link stepped down to the small rung is sized for: a small grid
@@ -97,11 +121,15 @@ export async function applyMeetSendEncodings(
       const upliftBps = tree?.uplift.get(link.remoteId);
       let view = viewHintForLink(link, hints);
       const capped = tree?.capped?.get(link.remoteId);
+      const stepBps = tree?.steps?.get(link.remoteId);
+      const stepView =
+        stepBps === undefined ? null : budgetStepView(stepBps, Boolean(view?.on && view.feat));
       if (tree?.paused.has(link.remoteId)) view = { on: false };
       else if (upliftBps !== undefined) view = UPLIFT_VIEW;
       else if (capped === "off" && view?.on) view = { on: false };
       // A share ignores the view's size, so "small" caps its bitrate at the floor the plan priced.
       else if (capped === "small" && view?.on) view = BUDGET_SMALL_VIEW;
+      else if (stepView && view?.on) view = stepView;
       await applyPeerVideoSenders(pc, {
         // A featured link is ceilinged as if it were the only remote person (#2464).
         profile: effectiveSendProfile({
@@ -117,7 +145,13 @@ export async function applyMeetSendEncodings(
         view,
         upliftBps,
         shareCapBps:
-          capped === "small" && view?.on && upliftBps === undefined ? SMALL_LINK_BPS : undefined,
+          upliftBps !== undefined || !view?.on
+            ? undefined
+            : capped === "small"
+              ? SMALL_LINK_BPS
+              : stepView
+                ? stepBps
+                : undefined,
       });
     }),
   );
