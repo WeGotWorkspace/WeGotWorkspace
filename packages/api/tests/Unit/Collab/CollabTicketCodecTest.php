@@ -10,7 +10,7 @@ use PHPUnit\Framework\TestCase;
 
 /**
  * Contract C2 wire format. The browser verifies with
- * `crypto.subtle.verify({name: 'ECDSA', hash: 'SHA-256'}, …)`, which only
+ * `crypto.subtle.verify({name: 'ECDSA', hash: 'SHA-384'}, …)`, which only
  * accepts IEEE P1363 (r‖s), so the DER that `openssl_sign` emits has to be
  * converted byte-exactly before it leaves the server.
  */

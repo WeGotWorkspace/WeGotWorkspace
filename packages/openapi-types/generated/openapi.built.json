@@ -11549,11 +11549,11 @@
                                     },
                                     "x": {
                                         "type": "string",
-                                        "description": "base64url, 32 bytes."
+                                        "description": "base64url, 48 bytes."
                                     },
                                     "y": {
                                         "type": "string",
-                                        "description": "base64url, 32 bytes."
+                                        "description": "base64url, 48 bytes."
                                     },
                                     "kid": {
                                         "type": "string"

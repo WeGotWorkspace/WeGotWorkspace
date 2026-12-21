@@ -110,8 +110,11 @@ final class CollabTicketKeyring
      */
     private function read(): ?array
     {
-        $kid = trim((string) AppSetting::getValue(self::KID_SETTING, ''));
-        $sealed = trim((string) AppSetting::getValue(self::PRIVATE_PEM_SETTING, ''));
+        $stored = AppSetting::query()
+            ->whereIn('name', [self::PRIVATE_PEM_SETTING, self::KID_SETTING])
+            ->pluck('value', 'name');
+        $kid = trim((string) ($stored[self::KID_SETTING] ?? ''));
+        $sealed = trim((string) ($stored[self::PRIVATE_PEM_SETTING] ?? ''));
         if ($kid === '' || $sealed === '') {
             return null;
         }
@@ -149,13 +152,23 @@ final class CollabTicketKeyring
             throw new \RuntimeException('Could not generate a collaboration ticket key.');
         }
 
-        AppSetting::query()->insertOrIgnore([
+        $claim = [
             ['name' => self::KID_SETTING, 'value' => bin2hex(random_bytes(8))],
             ['name' => self::PRIVATE_PEM_SETTING, 'value' => Crypt::encryptString($pem)],
-        ]);
+        ];
+        AppSetting::query()->insertOrIgnore($claim);
 
         $published = $this->read();
-        if ($published === null) {
+        if ($published === null || $published['curve'] !== self::CURVE) {
+            // A leftover row (a P-256 PEM without its kid, or an unreadable one)
+            // blocked the claim: clear what is stored and claim again.
+            AppSetting::query()
+                ->whereIn('name', [self::PRIVATE_PEM_SETTING, self::KID_SETTING])
+                ->delete();
+            AppSetting::query()->insertOrIgnore($claim);
+            $published = $this->read();
+        }
+        if ($published === null || $published['curve'] !== self::CURVE) {
             throw new \RuntimeException('Could not store the collaboration ticket key.');
         }
 

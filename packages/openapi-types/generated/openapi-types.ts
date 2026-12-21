@@ -17935,9 +17935,9 @@ export interface components {
                     kty: "EC";
                     /** @enum {string} */
                     crv: "P-384";
-                    /** @description base64url, 32 bytes. */
+                    /** @description base64url, 48 bytes. */
                     x: string;
-                    /** @description base64url, 32 bytes. */
+                    /** @description base64url, 48 bytes. */
                     y: string;
                     kid: string;
                     /** @enum {string} */

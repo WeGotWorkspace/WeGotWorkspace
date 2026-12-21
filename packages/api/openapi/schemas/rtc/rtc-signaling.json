@@ -142,8 +142,8 @@
             "properties": {
               "kty": { "type": "string", "enum": ["EC"] },
               "crv": { "type": "string", "enum": ["P-384"] },
-              "x": { "type": "string", "description": "base64url, 32 bytes." },
-              "y": { "type": "string", "description": "base64url, 32 bytes." },
+              "x": { "type": "string", "description": "base64url, 48 bytes." },
+              "y": { "type": "string", "description": "base64url, 48 bytes." },
               "kid": { "type": "string" },
               "alg": { "type": "string", "enum": ["ES384"] },
               "use": { "type": "string", "enum": ["sig"] }

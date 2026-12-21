@@ -76,7 +76,7 @@ final class CollabTicketCodec
 
     /**
      * @param  array<string, mixed>  $payload
-     * @param  string  $p1363Signature  64 raw bytes (r‖s)
+     * @param  string  $p1363Signature  96 raw bytes (r‖s)
      */
     public static function assemble(array $payload, string $p1363Signature): string
     {
