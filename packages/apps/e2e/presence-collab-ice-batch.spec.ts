@@ -35,6 +35,17 @@ import { setRtcTestOverrides } from "./helpers/rtc-test-overrides";
  * older build served on that URL (same API). Every link opens, and every ICE
  * post the new clients send to member 4 holds one candidate.
  *
+ * Measured 2026-12-21 (production preview build, local API without STUN, so
+ * two host candidates per side; presence, 4 people, two rounds each):
+ *
+ *   phase                        main          this change
+ *   open: signaling posts        36            24 (12 SDP + 12 ICE batches)
+ *   40 s stall, 90 s after       55            28-31; links back 3.9 s -> 0.9 s
+ *   vanished member, 90 s        18            6-12
+ *
+ * The batched count does not grow with the number of candidates; the spike
+ * (about six candidates per side) measured 84 -> 24 for the open.
+ *
  * Counting run (before/after, production preview build): set
  * `WGW_ICE_BATCH_OLD_APP_URL` to a main build and `WGW_ICE_BATCH_OLD_MEMBERS=4`
  * to open every member on it (before), or leave it unset (after). Each test
@@ -143,8 +154,11 @@ function advertiseWithoutIceBatch(): void {
 /** Init script: open data channels per label (`presence`, `collab`). */
 function tapChannels(): void {
   const open: Record<string, Set<RTCDataChannel>> = {};
+  const connections: Record<string, Set<RTCPeerConnection>> = {};
   (window as unknown as { __iceBatchOpen: typeof open }).__iceBatchOpen = open;
-  const wire = (channel: RTCDataChannel) => {
+  (window as unknown as { __iceBatchPcs: typeof connections }).__iceBatchPcs = connections;
+  const wire = (channel: RTCDataChannel, connection: RTCPeerConnection) => {
+    (connections[channel.label] ??= new Set()).add(connection);
     const set = (open[channel.label] ??= new Set());
     if (channel.readyState === "open") set.add(channel);
     channel.addEventListener("open", () => set.add(channel));
@@ -154,12 +168,12 @@ function tapChannels(): void {
   const createDataChannel = Native.prototype.createDataChannel;
   Native.prototype.createDataChannel = function (...args) {
     const channel = createDataChannel.apply(this, args);
-    wire(channel);
+    wire(channel, this);
     return channel;
   };
   const Tapped = function (this: unknown, ...args: ConstructorParameters<typeof Native>) {
     const connection = new Native(...args);
-    connection.addEventListener("datachannel", (event) => wire(event.channel));
+    connection.addEventListener("datachannel", (event) => wire(event.channel, connection));
     return connection;
   } as unknown as typeof RTCPeerConnection;
   Tapped.prototype = Native.prototype;
@@ -179,20 +193,53 @@ async function openLinks(page: Page, kind: Kind): Promise<number> {
     .catch(() => 0);
 }
 
+/** Connections that carry a `kind` channel and are `connected` right now. */
+async function connectedLinks(page: Page, kind: Kind): Promise<number> {
+  return page
+    .evaluate((label) => {
+      const pcs = (window as unknown as { __iceBatchPcs?: Record<string, Set<RTCPeerConnection>> })
+        .__iceBatchPcs?.[label];
+      return [...(pcs ?? [])].filter((pc) => pc.connectionState === "connected").length;
+    }, kind)
+    .catch(() => 0);
+}
+
 async function linksUp(
   members: readonly Member[],
   kind: Kind,
   what: string,
   want = members.length - 1,
 ): Promise<void> {
+  // A link is up when its data channel is open and its connection connected.
+  const up = async (page: Page) =>
+    Math.min(await openLinks(page, kind), await connectedLinks(page, kind));
   for (const member of members) {
     await expect
-      .poll(() => openLinks(member.page, kind), {
+      .poll(() => up(member.page), {
         timeout: LINK_MS,
         message: `${member.user} ${kind} links ${what}`,
       })
       .toBeGreaterThanOrEqual(want);
   }
+}
+
+/**
+ * Ms until every member has fewer than all its links connected, or null if not
+ * within `limitMs`. A data channel can stay `open` through a stall while its
+ * connection is already `disconnected`, so this reads the connections.
+ */
+async function linksDropped(
+  members: readonly Member[],
+  kind: Kind,
+  limitMs: number,
+): Promise<number | null> {
+  const start = Date.now();
+  while (Date.now() - start < limitMs) {
+    const open = await Promise.all(members.map((member) => connectedLinks(member.page, kind)));
+    if (open.every((count) => count < members.length - 1)) return Date.now() - start;
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+  }
+  return null;
 }
 
 async function iceUsers(stamp: string, count: number): Promise<string[]> {
@@ -413,9 +460,18 @@ for (const kind of ["presence", "collab"] as const) {
 
         // Everyone's network stalls (one browser), then comes back.
         const pids = stallTargets(server.process().pid ?? 0);
+        const stalled = Date.now();
         signal(pids, "SIGSTOP");
-        await new Promise((resolve) => setTimeout(resolve, STALL_MS));
+        // The links must really go down during the stall, or "they came back"
+        // proves nothing. The pages keep running, so they can still be read.
+        phases.droppedAfterMs = await linksDropped(members, kind, STALL_MS);
+        await new Promise((resolve) =>
+          setTimeout(resolve, Math.max(0, stalled + STALL_MS - Date.now())),
+        );
         signal(pids, "SIGCONT");
+        if (STALL_MS >= 30_000) {
+          expect(phases.droppedAfterMs, `${kind} links dropped during the stall`).not.toBeNull();
+        }
         t = Date.now();
         await linksUp(members, kind, "after the stall");
         phases.backAfterStallMs = Date.now() - t;

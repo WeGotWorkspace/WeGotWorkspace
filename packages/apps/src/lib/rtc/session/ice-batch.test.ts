@@ -1,13 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import {
-  ICE_BATCH_MS,
-  icePayloadCandidates,
-  IceOutbound,
-  peerAcceptsIceBatch,
-} from "@/lib/rtc/session/ice-batch";
+import { ICE_BATCH_MS, icePayloadCandidates, IceOutbound } from "@/lib/rtc/session/ice-batch";
+import { buildMeshConnectivity } from "@/lib/rtc/session/mesh-connectivity";
 import { createRtcSignalingClient } from "@/lib/rtc/signaling/create-client";
 import type { HttpSignalingFetch } from "@/lib/rtc/signaling/http-client";
-import type { RtcPeerCap } from "@/lib/rtc/types";
+import type { RtcPeerCap, RtcPeerDescriptor, RtcSettings } from "@/lib/rtc/types";
 
 const one = { candidate: "candidate:1 1 udp 1 1.1.1.1 9 typ host", sdpMid: "0" };
 const two = { candidate: "candidate:2 1 udp 1 1.1.1.1 9 typ host", sdpMid: "0" };
@@ -59,17 +55,44 @@ describe("ice-batch cap negotiation on presence and collab (#2981)", () => {
     collab: ["bin", "yjs-http", "relay-jit"],
   };
 
-  /** One sender toward one receiver: the messages on the wire and what the receiver applies. */
-  function exchange(receiverCaps: RtcPeerCap[] | undefined, sends: { batches: boolean }) {
+  /**
+   * One sender toward one receiver through the mesh's real wiring
+   * (`buildMeshConnectivity`): the receiver is on the sender's roster with
+   * `receiverCaps` (`undefined`: not on the roster yet). Returns the messages
+   * on the wire and what the receiver applies.
+   */
+  function exchange(receiverCaps: RtcPeerCap[] | undefined) {
     vi.useFakeTimers();
     const wire: unknown[] = [];
-    const outbound = new IceOutbound({
-      acceptsBatch: () => sends.batches && peerAcceptsIceBatch(receiverCaps),
-      send: (_remoteId, payload) => wire.push(payload),
+    const roster: RtcPeerDescriptor[] =
+      receiverCaps === undefined ? [] : [{ id: "peer", name: "Bo", caps: receiverCaps }];
+    const { iceOut } = buildMeshConnectivity({
+      room: "room-1",
+      channel: "principal",
+      settings: () => ({}) as RtcSettings,
+      schedule: setTimeout,
+      cancel: clearTimeout,
+      localPeerId: () => "me",
+      localNet: () => undefined,
+      setLocalNet: () => undefined,
+      roomPeers: () => roster,
+      peerEntry: () => undefined,
+      peerIds: () => [],
+      peerConnection: () => null,
+      isInitiator: () => true,
+      sendIce: (_remoteId, payload) => wire.push(payload),
+      sendOffer: async () => undefined,
+      formatOutbound: (description) => description,
+      setTurn: () => undefined,
+      relayCredentials: () => null,
+      onRelayGiveUp: () => undefined,
+      kickPoll: () => undefined,
+      log: () => undefined,
     });
-    outbound.note("peer", one);
-    outbound.note("peer", two);
+    iceOut.note("peer", one);
+    iceOut.note("peer", two);
     vi.advanceTimersByTime(ICE_BATCH_MS);
+    iceOut.dispose();
     vi.useRealTimers();
     return { wire, applied: wire.flatMap((payload) => icePayloadCandidates(payload)) };
   }
@@ -80,26 +103,32 @@ describe("ice-batch cap negotiation on presence and collab (#2981)", () => {
     });
 
     it(`${channel}: new to new sends one batch`, async () => {
-      const { wire, applied } = exchange(await joinCaps(channel), { batches: true });
+      const { wire, applied } = exchange(await joinCaps(channel));
       expect(wire).toEqual([{ candidates: [one, two] }]);
       expect(applied).toEqual([one, two]);
     });
 
     it(`${channel}: new to old trickles one candidate per message`, () => {
-      const { wire, applied } = exchange(OLD_CAPS[channel], { batches: true });
+      const { wire, applied } = exchange(OLD_CAPS[channel]);
       expect(wire).toEqual([one, two]);
       expect(applied).toEqual([one, two]);
     });
 
     it(`${channel}: a peer not on the roster yet gets trickle`, () => {
-      const { wire } = exchange(undefined, { batches: true });
+      const { wire } = exchange(undefined);
       expect(wire).toEqual([one, two]);
     });
 
-    it(`${channel}: old to new (an old client trickles) still applies every candidate`, async () => {
-      const { wire, applied } = exchange(await joinCaps(channel), { batches: false });
-      expect(wire).toEqual([one, two]);
+    it(`${channel}: old to new, a released client batches toward the new one`, async () => {
+      // Clients since Meet's batching share this sender: they batch toward any
+      // peer that advertises the cap, whatever caps they advertise themselves.
+      const { wire, applied } = exchange(await joinCaps(channel));
+      expect(wire).toEqual([{ candidates: [one, two] }]);
       expect(applied).toEqual([one, two]);
+    });
+
+    it(`${channel}: old to new, a client without batching still gets every candidate applied`, () => {
+      expect([one, two].flatMap((payload) => icePayloadCandidates(payload))).toEqual([one, two]);
     });
   }
 });
