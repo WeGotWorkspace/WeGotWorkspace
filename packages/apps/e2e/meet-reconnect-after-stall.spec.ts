@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import {
@@ -19,6 +18,7 @@ import {
 } from "./helpers/meet-video-stats";
 import { cameraOff, deleteTeam } from "./helpers/meet-relay-tree";
 import { setRtcTestOverrides } from "./helpers/rtc-test-overrides";
+import { processTree, signal, stallTargets } from "./helpers/network-stall";
 
 /**
  * Reconnect after a network stall (#2937), on one machine. One person's network
@@ -72,52 +72,6 @@ const groups: string[] = [];
 test.afterEach(async () => {
   for (const group of groups.splice(0)) await deleteTeam(group);
 });
-
-/** Every process under `pid`, the browser itself first. */
-function processTree(pid: number): number[] {
-  const all = [pid];
-  for (let index = 0; index < all.length; index += 1) {
-    let out = "";
-    try {
-      out = execFileSync("pgrep", ["-P", String(all[index])], { encoding: "utf8" });
-    } catch {
-      continue;
-    }
-    for (const line of out.split("\n")) {
-      const child = Number(line.trim());
-      if (child > 0 && !all.includes(child)) all.push(child);
-    }
-  }
-  return all;
-}
-
-/** The processes to pause: the network service only, or the whole browser. */
-function stallTargets(browserPid: number): number[] {
-  const all = processTree(browserPid);
-  if (MODE === "browser") return all;
-  const network = all.filter((pid) => {
-    try {
-      const command = execFileSync("ps", ["-o", "command=", "-p", String(pid)], {
-        encoding: "utf8",
-      });
-      return command.includes("--utility-sub-type=network.mojom.NetworkService");
-    } catch {
-      return false;
-    }
-  });
-  if (network.length === 0) throw new Error("no network service process found");
-  return network;
-}
-
-function signal(pids: readonly number[], name: "SIGSTOP" | "SIGCONT"): void {
-  for (const pid of pids) {
-    try {
-      process.kill(pid, name);
-    } catch {
-      // A helper process that already exited.
-    }
-  }
-}
 
 type LinkCount = { media: number; connected: number; states: string[] };
 
@@ -187,7 +141,7 @@ test("every link comes back after one person's network stalls for a minute (#293
       })
       .toBe(true);
 
-    const pids = stallTargets(server.process().pid ?? 0);
+    const pids = stallTargets(server.process().pid ?? 0, MODE);
     const pausedAt = Date.now();
     signal(pids, "SIGSTOP");
     const others = tabs.filter((tab) => tab !== victim);
