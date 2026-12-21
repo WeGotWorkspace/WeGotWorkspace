@@ -125,11 +125,13 @@ updates:
       - dependency-name: jsdom
         versions:
           - ">=31.1.0"
-      # 1.13.1 pulls in argparse 3 (PSF-2.0), which the license policy does not
-      # allow. Lift this when a release drops it.
-      - dependency-name: mammoth
+      # tiptap-markdown (the editor) still needs markdown-it 14, so markdown-it
+      # 15 in the read-only view ships a second copy (+40 KiB gzip in the Docs,
+      # Tasks, Meet and Sheets routes). Lift this when tiptap-markdown moves to
+      # 15, or in the PR that moves both.
+      - dependency-name: markdown-it
         versions:
-          - ">=1.13.1"
+          - ">=15.0.0"
       # CI runs Node 24. Node 25 and 26 types accept APIs that runtime does
       # not have.
       - dependency-name: "@types/node"
