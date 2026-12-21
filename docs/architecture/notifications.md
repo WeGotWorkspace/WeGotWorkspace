@@ -181,7 +181,7 @@ How `check-now` works:
 
 - Writes that come from an active collab room (Yjs saves of a note or doc being edited together) send no check-now: the Yjs channel has delivered the content, and the event source catches the metadata within its retry.
 - The receiving hub reconnects its event source at once. It allows at most one early reconnect per 2 s, so even a storm of writes costs each browser at most 30 extra requests a minute.
-- Built (#1662): the writer's audience comes from `X-Wgw-Notified` (active news: the server names the users this request notified) and from the cached `shareWith` user grants of the collection (silent news, `lib/offline/core/collection-check-now.ts`). Group grants, group collections and Drive have no member list on the client, so they nudge nobody. Meet chat sends its check-now to the same channel `members` as its previews (`meet-mesh-sot.ts`).
+- Built (#1662): the writer's audience comes from `X-Wgw-Notified` (active news: the server names the users this request notified, filtered to names the writer may already see, `NotifiedAudience`, #2978) and from the cached `shareWith` user grants of the collection (silent news, `lib/offline/core/collection-check-now.ts`). Group grants, group collections and Drive have no member list on the client, so they nudge nobody. Meet chat sends its check-now to the same channel `members` as its previews (`meet-mesh-sot.ts`).
 - The chat preview kinds stay as they are, under rule 9.
 
 ### Rule 9: when a transport may carry content

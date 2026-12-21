@@ -321,7 +321,7 @@ After a write lands, the writing tab sends `{ "v": 1, "kind": "check-now" }` ove
 - Writes that come from an active collab room (Yjs saves) send no check-now. The Yjs channel has delivered the content already, and the event source catches the metadata within its retry.
 - The writer throttles (about one per 2 s); the receiver allows at most one early reconnect per 2 s.
 - Without a mesh (WebRTC blocked, room full at 32 peers), nothing changes: the event source still delivers within `retry`.
-- The server names who a request notified in the `X-Wgw-Notified` response header (`NotifiedRecipients`); the client sends `check-now` to exactly them (`lib/api/wgw/notified-header.ts`). The app write paths add the cached `shareWith` users of the collection.
+- The server names who a request notified in the `X-Wgw-Notified` response header (`NotifiedRecipients`), filtered to names the writer may already see (`NotifiedAudience`, #2978: Team mates and collaborators of their live Projects; nothing for a guest or federated writer); the client sends `check-now` to exactly them (`lib/api/wgw/notified-header.ts`). The app write paths add the cached `shareWith` users of the collection.
 
 ### Interval by mesh state
 

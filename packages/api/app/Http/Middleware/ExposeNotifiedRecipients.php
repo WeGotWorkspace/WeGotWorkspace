@@ -15,7 +15,8 @@ use Symfony\Component\HttpFoundation\Response;
  * Only names from events whose actor is the authenticated user, and only on a
  * successful response; the header is never set on a read that notified no one.
  * Only names the caller may already see ({@see NotifiedAudience}): none for a
- * guest or federated caller, never a guest's `gst-` name for a member.
+ * guest or federated caller; for a member, never the `gst-` name of a guest who is
+ * only on a file share (a Project collaborator the member already sees may be named).
  */
 final class ExposeNotifiedRecipients
 {

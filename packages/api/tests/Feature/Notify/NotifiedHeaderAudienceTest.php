@@ -17,7 +17,8 @@ use Tests\Support\WgwDatabaseTestCase;
 
 /**
  * `X-Wgw-Notified` names only people the writer may already see (#1662, Epic #2840): a guest
- * learns no member's username, and a member learns no guest's `gst-` name. A colleague is
+ * learns no member's username, and a member learns no file-share guest's `gst-` name (Project
+ * collaborators: see ProjectCollaboratorNotifiedAudienceTest). A colleague is
  * still named, so the writer's tab can wake them.
  *
  * bob owns plan.md and shares it; everyone local shares one Team.
