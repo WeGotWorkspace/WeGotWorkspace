@@ -27,7 +27,7 @@ Draws from the per-browser request budget of Epic #2284 (30 / 10 / 4 a minute on
 - One bell leader per browser: the hub in `path: packages/apps/src/lib/jmap-client/push/jmap-push-hub.ts:1`, using the lock helper in `web-locks-leader.ts`.
 - A linked mesh already stretches the bell to 5 s. `path: packages/apps/src/lib/api/wgw/jmap-push.ts:149`; `path: packages/apps/src/lib/jmap-client/push/mesh-retry-interval.ts:22`
 - Room authorisation for Team and Project rooms. `path: packages/api/app/Services/Principal/PrincipalRoomAuthorizer.php:39`
-- `X-Wgw-Notified` is filtered to the writer's audience by #2978 (PR #2979). `path: packages/api/app/Services/Notify/NotifiedAudience.php:1` (after #2979 merges)
+- `X-Wgw-Notified` is filtered to the writer's audience by #2978 (PR #2979). `path: packages/api/app/Services/Notify/NotifiedAudience.php:1` (lands with #2978 / PR #2979; until then `NotifiedRecipients` is unfiltered)
 - The ack routes. `path: packages/api/routes/api.php:211`, `:212`
 - Atomic windowed counters after #2975/#2976. `cmd: git log --oneline origin/main -- packages/api/app/Http/RateLimiting`
 
@@ -61,7 +61,7 @@ Considered: a new "my shared files" room for guests with no document open — re
 ## Invariants
 
 - A peer without `ice-batch` still gets trickle candidates and links up. A wrong change leaves old clients without links during rollout. Proof: `path: packages/apps/src/lib/rtc/session/ice-batch.test.ts` (case added by #2981: a peer without the cap gets one candidate per message), plus the e2e old/new mix in #2981.
-- `X-Wgw-Notified` never names a guest to a member nor a member to a guest. A wrong change leaks usernames. Proof: `path: packages/api/tests/Feature/Notify/NotifiedHeaderAudienceTest.php` `test_a_guest_replying_learns_no_member_names`.
+- `X-Wgw-Notified` never names a guest to a member nor a member to a guest. A wrong change leaks usernames. Proof: `path: packages/api/tests/Feature/Notify/NotifiedHeaderAudienceTest.php` `test_a_guest_replying_learns_no_member_names` (lands with #2978 / PR #2979).
 - A wake carries only `v` and `kind`. A wrong change leaks ids to guests in a doc room. Proof: `path: packages/apps/src/presence-core/src/presence-envelope.test.ts` `round-trips check-now and strips anything but the kind`.
 - The bell stays the safety net: a missed wake is caught at the next read, never later than one slow interval. Proof: the peer-drop cells of #2983 (`cmd: node tools/traffic-bare/drop-lab.mjs`, ported from the spike branch).
 - Any server counter added or touched is windowed (window in the key) and atomic, with a concurrency test. A wrong change makes a "per minute" count grow forever. Proof: `cmd: php vendor/bin/phpunit --filter Concurrency` in the chunk that adds it.

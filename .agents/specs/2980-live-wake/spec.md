@@ -15,6 +15,7 @@ Evidence labels, as in #2525:
 - **R**: read from code on `origin/main`.
 - **M**: measured in the spike (cell named).
 - **G**: assumed.
+- **E**: estimated from a spike cell (cell named), not measured end to end.
 
 ## Summary for the product lead
 
@@ -24,7 +25,7 @@ Evidence labels, as in #2525:
 
 **What is missing.**
 1. Wakes only reach people the writer's tab can *name*. Team-wide collections, a sharee's own writes, task comments and Drive are not named today, so they wait for the bell (R, #2523 section 8, "wake gaps").
-2. Guests are in no presence room at all. They sit only in the collab room of a document they have open (R, `PrincipalRoomAuthorizer`, #2840). Nobody can wake them, so they always wait for the bell.
+2. A file-share guest (no Project grant) is in no Team or Project room. They sit only in the collab room of a document they have open (R, `PrincipalRoomAuthorizer`, #2840). With no document open nobody can wake them, so they wait for the bell. A guest who is a Project collaborator (#2841) does hold the Project room (`p_projects.{id}`), like any collaborator.
 3. Collaborators have a Project room (R, #2841), but nothing sends wakes into it.
 
 **The change.** A wake goes to a **room**, not to a list of names: the room whose roster is the audience of the write.
@@ -49,7 +50,7 @@ The server already decides who is on each roster, so the wake carries nothing bu
 | Change by a linked colleague, member receiver | 0.2–0.8 s if named, else bell (M: A-base unannounced, median 2.7 s, max 5.9 s) | p50 0.0 s / p95 1.1 s + pull (M X13) |
 | Same, guest receiver with the document open | bell only | sub-second |
 | Same, collaborator receiver | bell only | sub-second |
-| Change from outside the UI (DAV, MCP, cron) | bell, max one interval | bell, max one slow interval (15 s, #2523) |
+| Change from outside the UI (DAV, MCP, cron) | bell, max one interval | bell, max one slow interval (15 s, this Epic; #2523 proposes 10 s) |
 | Bell reads per linked person per minute | 12 (M: A-base steady) | 4 at 15 s (E from X2); a guest's bare total incl. wakes 20 → 7.7 at a 10 s slow class (M X13); lower at 15 s |
 
 ## Layers
@@ -76,7 +77,7 @@ The server already decides who is on each roster, so the wake carries nothing bu
 
 ### 3. Who wakes whom (targeting)
 
-- The writer's tab picks the **room** whose roster covers the write's audience. The app declares which one (section "How apps plug in"). It sends the wake to every linked peer in that room except its own tab.
+- The writer's tab picks the **room** whose roster covers the write's audience. The app declares which one (section "How apps plug in"). It sends the wake to every linked peer in that room except peers of the writer's own username (today's `sendToUsernames` already skips them, and an inbound `check-now` from self is dropped), so own-device wakes stay out until #2523 question 10.
 - **Personal shares** keep today's named wakes: user grants from `shareWith`, sent over the Team room. A personal share is only possible between people who share a Team (decided 2026-11-26).
 - **Server-named targets (`X-Wgw-Notified`)**: keep them for members, but filter them (see Security). An external writer gets no header; the room wake replaces it.
 - **Own other devices:** not woken by this Epic. #2980 keeps own devices waking each other out of scope until product answers #2523 question 10; until then those edits reach the writer's other devices through the bell.
@@ -110,9 +111,9 @@ The server already decides who is on each roster, so the wake carries nothing bu
   - `PrincipalRoomAuthorizer` covers Team and Project rooms (R).
   - `CollabJoinAuthorizer` covers documents (R).
   - Revocation removes the peer at the next poll, send or heartbeat (R, #2840 "Live editing").
-- **Guests:** they hold only collab rooms (R).
+- **Guests:** a file-share guest with no Project grant holds only collab rooms (R). A guest who is a Project collaborator holds the Project room always, the same as any collaborator (R: `PrincipalRoomAuthorizer`, `ProjectRoomAccessTest`; see Collaborators below).
   - A guest with a document open is woken by writes in that document (thread replies, mentions, comments). Their bell then shows only `docs.thread_activity` / `docs.mentioned` / `sheets.mentioned` / `chat.mentioned` rows (R, `ExternalNotifications`).
-  - A guest with no document open has no room. They stay on the bell at the normal interval: 3 s active, median about 1.5 s. This is the one place where external users are slower than members. Accepted (decision 2026-12-21): a guest's only surfaces are files.
+  - A file-share guest with no document open and no Project room has no room. They stay on the bell at the normal interval: 3 s active, median about 1.5 s. This is the one place where external users are slower than members. Accepted (decision 2026-12-21): such a guest's only surfaces are files.
 - **Collaborators:** they hold the Project room always (R). Writes in Project items wake the Project room, and the collaborator's bell carries only Project state (R, #2841 push-state hash includes the collaborator set). This is the same UX as members.
 - **`X-Wgw-Notified` today (R, `NotifiedRecipients`):** it names every principal whose inbox the write changed, unfiltered.
   - A guest who replies in a thread gets back the usernames of the members it notified.
@@ -125,7 +126,7 @@ The wake budget lives in the browser. Any server-side limiter that this work add
 
 ## How apps plug in
 
-The declaration lives in `LIVE_SOURCES` (#2525 section 2.1; R: `packages/apps/src/lib/live/sources.ts:13`). `LiveSourceDeclaration` gains the Tier 0 wake as **`tier0.wakeRoom`**, the field path #2980 and the #2525 target shape use (today's `sources.ts` has no `tier0` object yet; #2982 adds it):
+The declaration lives in `LIVE_SOURCES` (#2525 section 2.1; R: `packages/apps/src/lib/live/sources.ts:13`). `LiveSourceDeclaration` gains the Tier 0 wake as **`tier0.wakeRoom`**, the field path #2980 names (#2525 section 2.1 has `tier0.kind` and `tier0.coverage`; today's `sources.ts` has no `tier0` object yet; #2982 adds it):
 - `"team"`: a Team-owned collection, plus personal-share names.
 - `"project"`: an item of a Project with collaborators. Members wake both the Team room and the Project room; receivers dedupe through the wake gap.
 - `"doc"`: the document's collab room.
@@ -145,7 +146,7 @@ The declaration lives in `LIVE_SOURCES` (#2525 section 2.1; R: `packages/apps/sr
 | Drive (Team folder) | `team` | Drive gap | silent today |
 | Bell / notifications | rides the bell read | – | no own wake |
 | Dashboard (Home) | consumer only | – | reads the same feed |
-| Guests | `doc` only | – | no room when no doc is open |
+| Guests | `doc`; `project` when a Project collaborator | – | a file-share guest has no room when no doc is open |
 | Collaborators | `project` (+ `doc`) | – | |
 | Cross-tab | leader forwards | – | exists (M) |
 
@@ -200,5 +201,5 @@ Shared code (shared by default, `src/lib`):
 ## Step 4: fewer requests per change (#2986)
 
 - One JMAP request per sync round with result references: 4 → 1 requests, same result, 22 % faster (M X7).
-- One read-marker post that also clears the caller's inbox rows, replacing `POST notifications/ack` and `notifications/local-ack` (R: `packages/api/routes/api.php:211`, `:212`; E X8). The server marks only the caller's own rows.
+- One read-marker post that also clears the caller's inbox rows, replacing `POST notifications/ack` and `notifications/local-ack` (R: `packages/api/routes/api.php:211`, `:212`; E X8). The server marks only the caller's own rows. The per-id routes `notifications/{id}/ack` and `notifications/{id}/local-ack` (`:213`, `:214`) stay unchanged in this Epic; #2986 says whether they fold in.
 - Per chat message in a Team of 10: ~80 → ~27 requests (E X7 + X8).
