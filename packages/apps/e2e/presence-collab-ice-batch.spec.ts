@@ -39,7 +39,6 @@ import { setRtcTestOverrides } from "./helpers/rtc-test-overrides";
  * `WGW_ICE_BATCH_OLD_APP_URL` to a main build and `WGW_ICE_BATCH_OLD_MEMBERS=4`
  * to open every member on it (before), or leave it unset (after). Each test
  * writes its post counts per phase to `WGW_ICE_BATCH_OUT` (JSON).
- * The collab cases run with `WGW_ICE_BATCH_COLLAB=1` (see the skip below).
  * `WGW_ICE_BATCH_LOGS` keeps each member's `[rtc]` console log in that folder.
  * `WGW_ICE_BATCH_STALL_S` (default 40) is the stall; `WGW_ICE_BATCH_WATCH_S`
  * (default 0, counting runs 90) how long traffic is watched after a recovery.
@@ -53,7 +52,6 @@ const OLD_APP = process.env.WGW_ICE_BATCH_OLD_APP_URL;
 const OLD_MEMBERS = Number(process.env.WGW_ICE_BATCH_OLD_MEMBERS ?? 1);
 const OUT = process.env.WGW_ICE_BATCH_OUT ?? path.join("test-results", "ice-batch-2981.json");
 const LOGS = process.env.WGW_ICE_BATCH_LOGS;
-const COLLAB = process.env.WGW_ICE_BATCH_COLLAB === "1";
 const LINK_MS = 120_000;
 /** How long to watch traffic after a recovery; 0 outside counting runs. */
 const WATCH_MS = Number(process.env.WGW_ICE_BATCH_WATCH_S ?? 0) * 1000;
@@ -160,7 +158,10 @@ function tapChannels(): void {
     return channel;
   };
   const Tapped = function (this: unknown, ...args: ConstructorParameters<typeof Native>) {
-    const connection = new Native(...args);
+    // No candidate pool: Chrome emits pooled candidates with a ufrag no description
+    // carries, and a guest pair that only gets those never completes DTLS.
+    const [config, ...rest] = args;
+    const connection = new Native({ ...config, iceCandidatePoolSize: 0 }, ...rest);
     connection.addEventListener("datachannel", (event) => wire(event.channel));
     return connection;
   } as unknown as typeof RTCPeerConnection;
@@ -383,12 +384,7 @@ async function withBrowser(run: (browser: Browser, server: BrowserServer) => Pro
 }
 
 for (const kind of ["presence", "collab"] as const) {
-  // A guest's collab link can stall on main too: Chrome emits pooled candidates
-  // with a ufrag no description carries, and a pair that only gets those never
-  // completes DTLS. Until that is fixed the collab cases run on request only.
-  const skipCollab = kind === "collab" && !COLLAB;
   test(`${kind}: new clients batch ICE; links survive a stall and a vanished member`, async () => {
-    test.skip(skipCollab, "collab cases: set WGW_ICE_BATCH_COLLAB=1");
     const allOld = OLD_APP !== undefined && OLD_MEMBERS >= PEOPLE;
     const old = allOld ? "build" : "no";
     const phases: Record<string, unknown> = { allOld };
@@ -448,7 +444,6 @@ for (const kind of ["presence", "collab"] as const) {
   });
 
   test(`${kind}: old/new mix, a member without ice-batch gets one candidate per post`, async () => {
-    test.skip(skipCollab, "collab cases: set WGW_ICE_BATCH_COLLAB=1");
     test.skip(OLD_APP !== undefined && OLD_MEMBERS >= PEOPLE, "counting run: every member is old");
     const posts: Post[] = [];
     const peers = new Map<string, string>();
