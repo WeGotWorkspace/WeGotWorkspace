@@ -1,4 +1,4 @@
-Source: #2980 (body-hash: fc14ab5e)
+Source: #2980 (body-hash: 7aecc7c6)
 Goal: WeGotWorkspace/Product#153 (traffic budget); related WeGotWorkspace/Product#149 (live)
 
 # Lighter, faster live sync: room wakes, calm reconnects, fewer requests per change
