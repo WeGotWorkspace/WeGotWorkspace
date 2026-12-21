@@ -27,7 +27,7 @@
     "test:unit": "vitest run --project unit",
     "test:jsdom": "node scripts/run-jsdom.mjs",
     "test:storybook": "vitest run --project storybook",
-    "test:storybook:ci": "STORYBOOK_VITEST_SMOKE=1 vitest run --project storybook",
+    "test:storybook:ci": "STORYBOOK_VITEST_CI=1 vitest run --project storybook",
     "test:done-gate": "node scripts/done-gate.mjs",
     "test:e2e": "playwright test",
     "test:e2e:live": "playwright test --config playwright.live.config.mjs",
