@@ -78,13 +78,13 @@
     "concurrently": "^10.1.0",
     "husky": "^9.1.7",
     "jscpd": "4.3.0",
-    "lint-staged": "^17.6.3",
-    "turbo": "^2.11.13"
+    "lint-staged": "^17.7.0",
+    "turbo": "^2.11.14"
   },
   "pnpm": {
     "overrides": {
-      "@tiptap/core": "3.35.1",
-      "@tiptap/pm": "3.35.1",
+      "@tiptap/core": "3.35.2",
+      "@tiptap/pm": "3.35.2",
       "body-parser@2": "^2.4.0",
       "brace-expansion@1": "^1.1.18",
       "brace-expansion@2": "^2.1.4",
