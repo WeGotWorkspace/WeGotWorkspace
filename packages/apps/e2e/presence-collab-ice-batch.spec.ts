@@ -158,10 +158,7 @@ function tapChannels(): void {
     return channel;
   };
   const Tapped = function (this: unknown, ...args: ConstructorParameters<typeof Native>) {
-    // No candidate pool: Chrome emits pooled candidates with a ufrag no description
-    // carries, and a guest pair that only gets those never completes DTLS.
-    const [config, ...rest] = args;
-    const connection = new Native({ ...config, iceCandidatePoolSize: 0 }, ...rest);
+    const connection = new Native(...args);
     connection.addEventListener("datachannel", (event) => wire(event.channel));
     return connection;
   } as unknown as typeof RTCPeerConnection;

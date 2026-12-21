@@ -17,8 +17,8 @@ import {
   type CallTab,
 } from "./helpers/meet-video-stats";
 import { cameraOff, deleteTeam } from "./helpers/meet-relay-tree";
-import { setRtcTestOverrides } from "./helpers/rtc-test-overrides";
 import { processTree, signal, stallTargets } from "./helpers/network-stall";
+import { setRtcTestOverrides } from "./helpers/rtc-test-overrides";
 
 /**
  * Reconnect after a network stall (#2937), on one machine. One person's network
