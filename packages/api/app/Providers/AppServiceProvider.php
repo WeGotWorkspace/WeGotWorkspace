@@ -29,6 +29,8 @@ use App\Support\AppVersion;
 use App\Support\CspFormActions;
 use App\Support\CspNonce;
 use App\Support\SqliteTextLobStatement;
+use App\Support\WindowedRateLimiter;
+use Illuminate\Cache\RateLimiter;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Events\ConnectionEstablished;
 use Illuminate\Foundation\Events\DiagnosingHealth;
@@ -57,6 +59,8 @@ class AppServiceProvider extends ServiceProvider
                 $app->make(NotifyListener::class),
             ]);
         });
+        // Every rate limit counts per window, so a counter that lost its expiry cannot stick (#2975).
+        $this->app->extend(RateLimiter::class, static fn (RateLimiter $limiter): WindowedRateLimiter => WindowedRateLimiter::replacing($limiter));
         $this->app->singleton(WebPushSender::class, MinishlinkWebPushSender::class);
         $this->app->singleton(NotifiedRecipients::class);
         $this->app->bind(MeetVideoFramesGate::class, static fn ($app): MeetVideoFramesGate => new MeetVideoFramesGate(
