@@ -128,7 +128,7 @@ The wake budget lives in the browser. Any server-side limiter that this work add
 
 The declaration lives in `LIVE_SOURCES` (#2525 section 2.1; R: `packages/apps/src/lib/live/sources.ts:13`). `LiveSourceDeclaration` gains the Tier 0 wake as **`tier0.wakeRoom`**, the field path #2980 names (#2525 section 2.1 has `tier0.kind` and `tier0.coverage`; today's `sources.ts` has no `tier0` object yet; #2982 adds it):
 - `"team"`: a Team-owned collection, plus personal-share names.
-- `"project"`: any item of a Project with collaborators, in every app (Tasks, Calendar, Notes, Chat, task comments, the Project's Drive folder). A member writer wakes both the Team room and the Project room; a collaborator writer wakes the Project room; receivers dedupe through the wake gap. How a collaborator's write reaches members who do not have the Project open is an open decision (Decision 5).
+- `"project"`: any item of a Project with collaborators, in every app (Tasks, Calendar, Notes, Chat, task comments, the Project's Drive folder). A member writer wakes both the Team room and the Project room; a collaborator writer wakes the Project room; receivers dedupe through the wake gap. A member in both rooms relays a collaborator's wake once to the Team room (Decision 5).
 - `"doc"`: the document's collab room.
 - `"meet"`: the call's room.
 - `"own"`: reserved. Personal data would wake only own devices, but that waits for #2523 question 10 (out of scope for #2980). Until then personal sources declare no wake and use the bell.
@@ -171,10 +171,7 @@ Shared code (shared by default, `src/lib`):
 2. The #2523 slow class on `shared` is **15 s**, not 10 s. It gets an 8-person call and an office of 10 under 60 requests a minute per address; changes from outside the UI take up to 15 s.
 3. Wake budget: 20 early reads a minute per browser (X13: 10 already dropped wakes at ~7 changes a minute).
 4. Open: should own devices wake each other (#2523 question 10)? The open decision `own` in the plan waits for this answer; nothing is built for it in #2980.
-5. Open: how does a collaborator's Project write reach members who do not have the Project open? Today (#2841) a collaborator's events go only to the Project room, and the collaborator is not in the Team room, so after the 15 s slow class those members wait up to 15 s. Options:
-   - A (recommended): relay. A member who is in both the Project room and the Team room forwards a collaborator's wake once to the Team room (deduped by the wake gap, no ids). If no member has the Project open, members wait for the bell (up to 15 s).
-   - B: members hold every live Project room of their Teams while signed in. Always fast, but more links and more signaling requests per address, which works against the #2284 budget.
-   - C: accept the bell (up to 15 s) for this case.
+5. A collaborator's Project write reaches members who do not have the Project open by **relay** (decided 2026-12-21). A member whose tab is in both the Project room and the Team room forwards a collaborator's wake once to that Team room: content-free, no ids, deduped by the wake gap, never forwarded again. If no member has the Project open, members get the change at their next bell read (up to 15 s). Rejected: members holding every live Project room while signed in (more links and signaling requests per address, against #2284); accepting the bell for every case.
 
 ## Measured vs assumed (summary)
 

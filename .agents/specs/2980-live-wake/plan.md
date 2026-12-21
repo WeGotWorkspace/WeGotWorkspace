@@ -57,7 +57,7 @@ Considered: a new "my shared files" room for file-share guests with no document 
 ## Open decisions
 
 - [ ] `own`: own devices waking each other (#2523 question 10). Not started until product answers.
-- [ ] `collab-to-members`: how a collaborator's Project write reaches members without the Project open (spec Decision 5, options A relay / B members hold every Project room / C bell). Blocks the `project` part of #2983.
+- [x] `collab-to-members`: relay (decided 2026-12-21, spec Decision 5). A member in both the Project room and the Team room forwards a collaborator's wake once to the Team room; built in #2982 (the relay lives in `src/lib`), declared through `project` in #2983.
 
 ## Invariants
 
@@ -80,7 +80,7 @@ Considered: a new "my shared files" room for file-share guests with no document 
 ### Chunk `wake-layer`: shared room-wake layer (#2982)
 - **Skill:** live-source, client-transport
 - **Inputs:** `packages/apps/src/lib/jmap-client/push/mesh-check-now.ts:43`; `packages/apps/src/lib/live/sources.ts:13`
-- **Done when:** #2982 acceptance criteria; conformance test fails a source with a Tier 0 wake and no `tier0.wakeRoom`.
+- **Done when:** #2982 acceptance criteria; conformance test fails a source with a Tier 0 wake and no `tier0.wakeRoom`. The relay test passes: a collaborator write reaches a member who has only the Team room open, via one member in both rooms, forwarded once.
 - **Verify with:** `pnpm --dir packages/apps exec vitest run src/lib/live`
 - **Parallel with:** `ice-batch`, `one-request`.
 
