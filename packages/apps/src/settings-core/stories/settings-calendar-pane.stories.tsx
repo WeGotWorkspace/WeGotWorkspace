@@ -22,9 +22,7 @@ export const Display: Story = {
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const calendarTrigger = await canvas.findByRole("button", {
-      name: /Default calendar: Personal/i,
-    });
+    const calendarTrigger = await canvas.findByRole("combobox", { name: "Default calendar" });
     const timezone = canvas.getByRole("combobox", { name: "Timezone" });
     const weekStart = canvas.getByRole("combobox", { name: "Week starts on" });
     const visibleHours = canvas.getByRole("combobox", { name: "Visible hours" });

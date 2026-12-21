@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, userEvent, within } from "storybook/test";
+import { expect, userEvent, waitFor, within } from "storybook/test";
 import {
   createMockCalendarAvailabilitySettingsOperations,
   mockCalendarAvailabilitySettings,
@@ -100,21 +100,19 @@ export const OnWithThreeCalendars: Story = {
   },
 };
 
-/** Turning the switch on and saving keeps the pane on, with Save disabled again. */
+/** Turning the switch on saves by itself (the autosave norm): no Save button, the pane stays on. */
+const turnOnOperations = createMockCalendarAvailabilitySettingsOperations();
+
 export const TurnOnAndSave: Story = {
-  render: story(createMockCalendarAvailabilitySettingsOperations()),
+  render: story(turnOnOperations),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const save = await canvas.findByRole("button", { name: "Save" });
-    await expect(save).toBeDisabled();
-    await userEvent.click(canvas.getByRole("switch", { name: labels.switch }));
-    await expect(canvas.getByText("Editorial", { selector: "span" })).toBeInTheDocument();
-    await userEvent.click(save);
-    await expect(await canvas.findByRole("button", { name: "Save" })).toBeDisabled();
-    await expect(canvas.getByRole("switch", { name: labels.switch })).toHaveAttribute(
-      "aria-checked",
-      "true",
-    );
+    const toggle = await canvas.findByRole("switch", { name: labels.switch });
+    await expect(canvas.queryByRole("button", { name: "Save" })).toBeNull();
+    await userEvent.click(toggle);
+    await expect(await canvas.findByRole("combobox", { name: "Editorial" })).toBeInTheDocument();
+    await waitFor(async () => expect((await turnOnOperations.load()).enabled).toBe(true));
+    await expect(toggle).toHaveAttribute("aria-checked", "true");
   },
 };
 
