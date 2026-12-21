@@ -1,0 +1,204 @@
+Source: #2980 (body-hash: 67bcff05)
+Goal: WeGotWorkspace/Product#153 (traffic budget); related WeGotWorkspace/Product#149 (live)
+
+# Lighter, faster live sync: room wakes, calm reconnects, fewer requests per change
+
+The core of this Epic is step 2, room wakes: one suite-wide way for peers to say "check your feed". Steps 1, 3 and 4 are smaller and have their own sections at the end.
+
+**Status:** from the overnight traffic spike of 2026-12-21 (bare harness and app, cells X1–X13; the raw notes and scripts stay outside the repository, on spike branch `claude/traffic-spike-fcf42f`, which is not merged). It extends
+#2525 live architecture (`.agents/specs/2525-live-architecture/`) Tier 0 and
+#2523 bell cadence (`.agents/specs/2523-bell-cadence-profiles/`) section 8.
+It sits next to #2546 variant S (`.agents/specs/2546-forwarded-signaling/`).
+Both specs were read from `origin/main` at `fa14e666d`.
+
+Evidence labels, as in #2525:
+- **R**: read from code on `origin/main`.
+- **M**: measured in the spike (cell named).
+- **G**: assumed.
+
+## Summary for the product lead
+
+**What exists.**
+- Colleagues already wake each other: after a write, the writer's tab sends a content-free `check-now` over the Team presence data channel, and the receiver asks the server at once (R, #1662).
+- The bell (doorbell) is the safety net and the only route for changes made outside the browser (R, #2525).
+
+**What is missing.**
+1. Wakes only reach people the writer's tab can *name*. Team-wide collections, a sharee's own writes, task comments and Drive are not named today, so they wait for the bell (R, #2523 section 8, "wake gaps").
+2. Guests are in no presence room at all. They sit only in the collab room of a document they have open (R, `PrincipalRoomAuthorizer`, #2840). Nobody can wake them, so they always wait for the bell.
+3. Collaborators have a Project room (R, #2841), but nothing sends wakes into it.
+
+**The change.** A wake goes to a **room**, not to a list of names: the room whose roster is the audience of the write.
+- Team collection: the Team room.
+- Project item: the Project room.
+- An open document or sheet: its collab room.
+
+The server already decides who is on each roster, so the wake carries nothing but "check your feed". Each receiver reads its *own* feed, and the server decides what it gets.
+
+- This closes most of the wake gaps.
+- It gives guests and collaborators the same sub-second path as members, wherever they share a room with the writer.
+- It lets the bell slow down to its #2523 slow class (15 s, decided 2026-12-21) for everyone who is linked.
+
+**What it costs.**
+- One early bell read per woken person per write. That person's next regular read is pushed back, so a quiet minute costs the same as today.
+- At most one early read per wake gap (2 s), even under a flood of wakes.
+
+## Goal
+
+| | today | after |
+|---|---|---|
+| Change by a linked colleague, member receiver | 0.2–0.8 s if named, else bell (M: A-base unannounced, median 2.7 s, max 5.9 s) | p50 0.0 s / p95 1.1 s + pull (M X13) |
+| Same, guest receiver with the document open | bell only | sub-second |
+| Same, collaborator receiver | bell only | sub-second |
+| Change from outside the UI (DAV, MCP, cron) | bell, max one interval | bell, max one slow interval (15 s, #2523) |
+| Bell reads per linked person per minute | 12 (M: A-base steady) | 4 at 15 s (E from X2); bare total incl. wakes 20 → 7–10 at 10 s (M X13) |
+
+## Layers
+
+### 1. Transport (exists; no new channel)
+
+- **Data channels in rooms the user is already in (R):**
+  - Team room (`p_g.{slug}`, `principal` mesh): members.
+  - Project room (`p_projects.{id}`): members with the Project open, and collaborators always.
+  - Collab room (`f_…`, `collab` mesh): everyone with the document open, including guests.
+  - Meet room: call participants.
+  - No new room, no multiplexing of rooms (decided for #2841 on 2026-12-12).
+- **Cross-tab (R, M):** one Web Locks leader per browser holds the bell (`web-locks-leader.ts`). M: the tabs phase of A-base adds no bell reads. A wake that any tab receives is forwarded to the leader over the existing BroadcastChannel.
+- **Server:** the bell (`GET jmap/events`, Tier 1) and its slow class (#2523). Unchanged.
+- **#2546 variant S** uses the same data channels to carry signaling. Room wakes ride the same `RtcPeerMesh` and its send queue, so a link that variant S sets up carries wakes at once.
+
+### 2. The wake envelope (one shape)
+
+- `{ v: 1, kind: "check-now" }`. This is exactly today's presence envelope (R, `presence-envelope.ts`: the parser strips every other field, tested).
+- **No ids, titles, paths, collections, counts or usernames. Ever.**
+  - The only information is "someone in this room wrote something", plus the sender, whom the receiver already knows from the roster.
+  - This holds for guests and collaborators by construction: they learn nothing that the room roster has not already shown them.
+- Envelope `v: 2` is not planned. Any wish for scoped wakes ("only Tasks changed") must go through a new spec with a per-receiver authorisation argument.
+
+### 3. Who wakes whom (targeting)
+
+- The writer's tab picks the **room** whose roster covers the write's audience. The app declares which one (section "How apps plug in"). It sends the wake to every linked peer in that room except its own tab.
+- **Personal shares** keep today's named wakes: user grants from `shareWith`, sent over the Team room. A personal share is only possible between people who share a Team (decided 2026-11-26).
+- **Server-named targets (`X-Wgw-Notified`)**: keep them for members, but filter them (see Security). An external writer gets no header; the room wake replaces it.
+- **Own other devices:** the writer also wakes its own username (#2523 question 10, recommended there). Own peers are on the same Team rooms.
+- **Over-waking is allowed; missing a wake is not fatal.**
+  - A receiver outside the audience does one early read that answers "nothing new" (one request, no data).
+  - A receiver that misses a wake gets the change at its next bell read.
+
+### 4. Receiving, coalescing and the budget
+
+- A wake makes the bell reconnect now (today's `onCheckNow`, R). The bell answers with the state of *this* user; the existing pull then fetches only what this user may see.
+- **At most one early read per wake gap** (2 s on `shared`, #2523). Wakes inside the gap are merged into one read at the end of the gap.
+- **Wake budget per receiver:** at most 20 early reads a minute (M X13: at 10/min a few wakes were already ignored at ~7 changes a minute; under a flood with 3/min the cost stayed flat and latency fell back to the slow bell, p95 9.5 s, nothing lost). Above the budget, wakes are ignored until the next regular read. This bounds what a hostile or buggy peer can make a browser spend: 6 regular + 20 early, still under the 30 a minute per-browser budget (4 regular at 15 s).
+- An early read pushes the next regular read back by one interval. So a busy room costs about one read per wake gap, and a quiet room costs nothing extra.
+
+### 5. Election and fallback (no leader)
+
+- **No leader election between people.** Each browser keeps its own bell. The knock lab (X6) shows that a leader saves little (54 vs 74 a minute at high churn), and it needs a new shared wake endpoint that leaks who has news when.
+- **Peer drop:**
+  - The link heartbeat is lost after 3.5 s for every real drop (M: X3 drop lab, all modes).
+  - A lost link takes the browser out of the slow class at once (#2523 "a lost link counts at once").
+  - The browser is then bounded by the normal interval (3 s).
+  - **Blind spot (M, X3 js-pause):** a peer whose JavaScript hangs keeps a `connected` link forever and sends no wakes. Its *own* writes then also stop, because its JS is hung. A change written by *another* peer still wakes everyone else. Worst case: one slow interval (15 s).
+- **Split groups (G, X6 `split` not yet run):** each side wakes its own side. The other side gets the change at its next bell read.
+- **Stall and reconnect (M, A-base / B-icebatch):** wakes are lost while a link is down. The bell catches up at the normal interval. Nothing is replayed over RTC.
+- **Room above 32 peers, or WebRTC blocked:** no link, so no slow class. The bell stays at the normal interval (#2523 section 8: the safe failure).
+
+### 6. Authorisation scope
+
+- The wake moves no data. Content and rights stay on the server: the receiver's bell read and pull are authorised per user, as today.
+- **Room membership is the only scope, and it is server-decided:**
+  - `PrincipalRoomAuthorizer` covers Team and Project rooms (R).
+  - `CollabJoinAuthorizer` covers documents (R).
+  - Revocation removes the peer at the next poll, send or heartbeat (R, #2840 "Live editing").
+- **Guests:** they hold only collab rooms (R).
+  - A guest with a document open is woken by writes in that document (thread replies, mentions, comments). Their bell then shows only `docs.thread_activity` / `docs.mentioned` / `sheets.mentioned` rows (R, `ExternalNotifications`).
+  - A guest with no document open has no room. They stay on the bell at the normal interval: 3 s active, median about 1.5 s. This is the one place where external users are slower than members. Accepted (decision 2026-12-21): a guest's only surfaces are files.
+- **Collaborators:** they hold the Project room always (R). Writes in Project items wake the Project room, and the collaborator's bell carries only Project state (R, #2841 push-state hash includes the collaborator set). This is the same UX as members.
+- **`X-Wgw-Notified` today (R, `NotifiedRecipients`):** it names every principal whose inbox the write changed, unfiltered.
+  - A guest who replies in a thread gets back the usernames of the members it notified.
+  - A member gets back the `gst-` username of a guest whom another member invited.
+  - Guests have no directory (#2840), so this is a small leak. **Fixed first, as #2978:** the header names only the writer's own visible audience (Team mates by real membership, collaborators of a Project whose audience includes the writer). A guest or federated writer gets no header.
+
+### 7. Server counters (if any are added)
+
+The wake budget lives in the browser. Any server-side limiter that this work adds or touches must count in windowed buckets (window id in the key) with an atomic increment: APCu/Redis, or SQL upsert. A file-cache `increment` can lose its expiry under concurrent writes (meet-stability, 2026-12-21), and then a "per minute" count never resets.
+
+## How apps plug in
+
+The declaration lives in `LIVE_SOURCES` (#2525 section 2.1; R: `packages/apps/src/lib/live/sources.ts:13`). `LiveSourceDeclaration` gains one field for the Tier 0 wake, **`wakeRoom`**:
+- `"team"`: a Team-owned collection, plus personal-share names.
+- `"project"`: an item of a Project with collaborators. Members wake both the Team room and the Project room; receivers dedupe through the wake gap.
+- `"doc"`: the document's collab room.
+- `"meet"`: the call's room.
+- `"own"`: personal data; only own devices are woken.
+
+| App / surface | wakeRoom | covers today's gap | notes |
+|---|---|---|---|
+| Team presence | – | – | is the transport itself |
+| Meet (call, channel chat) | `meet` + `team`/`project` | – | `call-active` / `meet-join-hint` exist (R) |
+| Chat (Team channel) | `team` | Team grants | DMs: named wake (two people) |
+| Chat (Project channel) | `project` | collaborators | #2841 already sends hints to both rooms |
+| Tasks, Calendar, Notes (Team) | `team` | Team grants, sharee writes | today only `shareWith` users (R) |
+| Task comments | `team` / `project` | comments gap (#2521) | |
+| Docs/Sheets content | `doc` (Yjs is Tier 0 content) | – | exists |
+| Docs/Sheets threads, mentions | `doc` + `team` | guests in doc | |
+| Drive (Team folder) | `team` | Drive gap | silent today |
+| Bell / notifications | rides the bell read | – | no own wake |
+| Dashboard (Home) | consumer only | – | reads the same feed |
+| Guests | `doc` only | – | no room when no doc is open |
+| Collaborators | `project` (+ `doc`) | – | |
+| Cross-tab | leader forwards | – | exists (M) |
+
+Shared code (shared by default, `src/lib`):
+- `src/lib/live/wake/` holds the room picker, the send after a write (replacing `checkNowAfterWrite` and `sendMeshCheckNow`), the receive coalescer and budget, and the port to the presence/collab/meet meshes.
+- Apps only declare `wakeRoom`.
+
+## Fit with existing decisions
+
+- #2525: Tier 0 "wake". The bell never disappears, and peers send hints only. Unchanged.
+- #2523 section 8: this work closes the wake gaps that block the slow class going from 5 s to 15 s. "Complete" stays per room roster.
+- #2284 / traffic budget: the per-browser budget stays 30 / 10 / 4 a minute. The wake budget sits inside it.
+- #2546 variant S: same meshes. Fewer PHP dials means links come up sooner, and so do wakes.
+- Live architecture decisions (2026-12-01): Team room wake-only; guests get a limited bell. Both are kept.
+- #2841: no multiplexing. Members in both rooms send to both rooms, and receivers coalesce.
+
+## Decisions (2026-12-21)
+
+1. A guest with no document open waits for the bell (about 1.5 s median, 3 s worst while active). Accepted.
+2. The #2523 slow class on `shared` is **15 s**, not 10 s. It gets an 8-person call and an office of 10 under 60 requests a minute per address; changes from outside the UI take up to 15 s.
+3. Wake budget: 20 early reads a minute per browser (X13: 10 already dropped wakes at ~7 changes a minute).
+4. Open: should own devices wake each other (#2523 question 10)? Chunk `own` in the plan waits for this answer.
+
+## Measured vs assumed (summary)
+
+- **M:**
+  - bell rates with and without a held link (A-base, C1);
+  - cross-tab leader;
+  - drop detection 3.5 s;
+  - js-pause blind spot;
+  - self-heal of stalls;
+  - knock-lab leader cost.
+- **R:**
+  - who is in which room;
+  - envelope stripping;
+  - `X-Wgw-Notified` contents.
+- **M (bare, X13):** room wakes p50 0.0 s / p95 1.1 s for members, a guest and a collaborator; 0 missed in 9 drop cells; 162 → 76 requests a minute; budget holds under a flood.
+- **G:** the app's pull time on top (0.1–0.8 s), the app plumbing for Project/collab rooms, and real network latency.
+
+## Step 1: ICE batching on presence and collab (#2981)
+
+- Meet sends trickle ICE candidates in batches of 150 ms (`ice-batch` cap); the `principal` and `collab` channels do not, so every candidate is one HTTP post (R: `packages/apps/src/lib/rtc/signaling/create-client.ts:41`, `:42`, `:45`).
+- The shared batcher and the payload parser already accept one candidate, `{candidates: [...]}` or an array (R: `packages/apps/src/lib/rtc/session/ice-batch.ts:16`), and a sender batches only toward a peer whose caps include `ice-batch` (R: `ice-batch.ts:25`). So an old peer keeps trickle ICE in both directions.
+- M X4 (4 people): open posts 84 → 24; stall recovery 292 → 126 posts, 397 → 229 requests in 90 s; vanished peer 60 → 18 posts; links back 5 s → 4 s.
+- Security: same route, same auth, fewer bodies.
+
+## Step 3: calm reconnects (#2985)
+
+- **Stall (M X4, X4b):** every presence pair flushes the three offers it built during the outage when signaling returns, while links heal by themselves within 1 s of resume (M X3b). Rule: make no offer while signaling is down; once it is back, wait 2–3 s before offering. A real network change (new address) still restarts, 2–3 s later (G: loopback cannot test it).
+- **Ghost redial (M X11):** after a browser vanishes, survivors keep dialing it fast; main sends 494–501 requests in the 90 s after a lid closes, against 315–391 for v0.1.136. Rule: stop the fast cadence after the second failed dial. This touches #2937 (reconnect after stall).
+
+## Step 4: fewer requests per change (#2986)
+
+- One JMAP request per sync round with result references: 4 → 1 requests, same result, 22 % faster (M X7).
+- One read-marker post that also clears the caller's inbox rows, replacing `POST notifications/ack` and `notifications/local-ack` (R: `packages/api/routes/api.php:211`, `:212`; E X8). The server marks only the caller's own rows.
+- Per chat message in a Team of 10: ~80 → ~27 requests (E X7 + X8).
