@@ -37,7 +37,7 @@ Considered: extending today's named wakes (`X-Wgw-Notified` + `sendMeshCheckNow`
 
 Considered: a leader that knocks the server for everyone (X6) — rejected: fewer savings than room wakes, worse latency, and a new endpoint that tells a room who has news.
 
-Considered: a new "my shared files" room for guests with no document open — rejected: nobody shares that room, so it would need a server-side wake; the bell at 3 s is accepted (decision 2026-12-21).
+Considered: a new "my shared files" room for file-share guests with no document open — rejected: nobody shares that room, so it would need a server-side wake; the bell at 3 s is accepted (decision 2026-12-21).
 
 ## Affected packages
 
@@ -57,6 +57,7 @@ Considered: a new "my shared files" room for guests with no document open — re
 ## Open decisions
 
 - [ ] `own`: own devices waking each other (#2523 question 10). Not started until product answers.
+- [ ] `collab-to-members`: how a collaborator's Project write reaches members without the Project open (spec Decision 5, options A relay / B members hold every Project room / C bell). Blocks the `project` part of #2983.
 
 ## Invariants
 
