@@ -50,8 +50,9 @@ updates:
     # add it to minimumReleaseAgeExclude in that PR.
     cooldown:
       default-days: 3
-    # Keep vitest and @vitest/* on the same major. The storybook and vitest
-    # groups must come first, otherwise the npm group (pattern "*") catches those packages.
+    # Keep vitest and @vitest/* on the same major. The storybook and
+    # vitest groups must come first, otherwise the npm group (pattern "*")
+    # catches those packages.
     # tools/check-vitest-versions.mjs enforces the same constraint in CI.
     # Held majors are tracked in #968. Remove an ignore only in the PR that
     # upgrades that package. Lift the Vitest ignores together so vitest and
@@ -124,12 +125,13 @@ updates:
       - dependency-name: "@radix-ui/react-select"
         versions:
           - ">=2.3.0"
-      # 31.2.0 breaks three print-frame unit tests. Recheck on the next minor.
+      # 31.2.0 breaks three print-frame unit tests, so jsdom stays on 31.0.x.
+      # Lift this in the PR that fixes those tests.
       - dependency-name: jsdom
         versions:
           - ">=31.1.0"
       # 1.13.1 pulls in argparse 3 (PSF-2.0), which the license policy does not
-      # allow. Recheck when a release drops it.
+      # allow. Lift this when a release drops it.
       - dependency-name: mammoth
         versions:
           - ">=1.13.1"
