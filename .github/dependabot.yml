@@ -120,11 +120,6 @@ updates:
       - dependency-name: react-day-picker
         versions:
           - ">=10.0.0"
-      # 2.3 leaves the listbox open across the next query, so getByRole
-      # misses the dialog button while the rest of the dialog is hidden.
-      - dependency-name: "@radix-ui/react-select"
-        versions:
-          - ">=2.3.0"
       # 31.2.0 breaks three print-frame unit tests, so jsdom stays on 31.0.x.
       # Lift this in the PR that fixes those tests.
       - dependency-name: jsdom
@@ -135,12 +130,6 @@ updates:
       - dependency-name: mammoth
         versions:
           - ">=1.13.1"
-      # The Radix minor and patch bumps grow the apps entry chunk past its gzip
-      # budget. Lift this in the PR that makes room in the budget.
-      - dependency-name: "@radix-ui/*"
-        update-types:
-          - "version-update:semver-minor"
-          - "version-update:semver-patch"
       # CI runs Node 24. Node 25 and 26 types accept APIs that runtime does
       # not have.
       - dependency-name: "@types/node"
