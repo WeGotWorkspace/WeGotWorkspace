@@ -289,7 +289,10 @@ export class DocsRtcSession {
       room: options.room,
       rtcSettings: applyRtcDebugOverrides(this.options.rtcSettings),
       binding,
-      iceCandidatePoolSize: 2,
+      // No candidate pool, as presence and Meet: Chrome sometimes emits pooled
+      // candidates with a ufrag no description carries, and a pair that gets
+      // only those never completes DTLS (#2981).
+      iceCandidatePoolSize: 0,
       pollIntervals: this.pollIntervals,
       signaling: {
         apiBase: options.apiBase,
