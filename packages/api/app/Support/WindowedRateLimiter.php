@@ -38,9 +38,7 @@ final class WindowedRateLimiter extends RateLimiter
         $key = $this->cleanRateLimiterKey($key);
         $endsAt = $this->availableAt($decaySeconds);
 
-        $this->cache->add($key.':timer', $endsAt, $decaySeconds);
-        // The timer can expire between the add and this read; the next add starts a new window.
-        $window = $this->windowEnd($key) ?? $endsAt;
+        $window = $this->openWindow($key, $endsAt, $decaySeconds);
         $counter = $this->counterKey($key, $window);
         $ttl = max(1, $window - $this->currentTime()) + self::COUNTER_GRACE_SECONDS;
 
@@ -80,6 +78,30 @@ final class WindowedRateLimiter extends RateLimiter
         $this->cache->forget($key);
 
         return $window === null || $this->cache->forget($this->counterKey($key, $window));
+    }
+
+    /**
+     * The end of the current window. The caller that wins the timer `add` owns `$endsAt`; a loser
+     * reads the winner's value. `FileStore::add` returns false on lock contention and a read can
+     * miss a timer still being written, so retry before falling back to the local `$endsAt`
+     * (only reached when the timer keeps expiring or stays unreadable).
+     */
+    private function openWindow(string $key, int $endsAt, int $decaySeconds): int
+    {
+        for ($try = 0; $try < 5; $try++) {
+            if ($this->cache->add($key.':timer', $endsAt, $decaySeconds)) {
+                return $endsAt;
+            }
+
+            $window = $this->windowEnd($key);
+            if ($window !== null) {
+                return $window;
+            }
+
+            usleep(1000);
+        }
+
+        return $endsAt;
     }
 
     private function windowEnd(string $key): ?int

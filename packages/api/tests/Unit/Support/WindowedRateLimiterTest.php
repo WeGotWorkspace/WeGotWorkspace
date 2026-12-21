@@ -97,6 +97,15 @@ final class WindowedRateLimiterTest extends TestCase
         $this->assertSame(0, $limiter->availableIn(self::KEY));
     }
 
+    public function test_increment_adds_the_given_amount_within_one_window(): void
+    {
+        $limiter = new WindowedRateLimiter($this->cache);
+
+        $this->assertSame(500, $limiter->increment(self::KEY, 60, 500));
+        $this->assertSame(800, $limiter->increment(self::KEY, 60, 300));
+        $this->assertSame(800, (int) $limiter->attempts(self::KEY));
+    }
+
     public function test_a_live_counter_expires_a_little_after_its_window(): void
     {
         $limiter = new WindowedRateLimiter($this->cache);
