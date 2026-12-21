@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Middleware;
 
+use App\Services\Notify\NotifiedAudience;
 use App\Services\Notify\NotifiedRecipients;
 use Closure;
 use Illuminate\Http\Request;
@@ -13,10 +14,15 @@ use Symfony\Component\HttpFoundation\Response;
  * Names the users the caller's own writes notified in `X-Wgw-Notified` (#1662).
  * Only names from events whose actor is the authenticated user, and only on a
  * successful response; the header is never set on a read that notified no one.
+ * Only names the caller may already see ({@see NotifiedAudience}): none for a
+ * guest or federated caller, never a guest's `gst-` name for a member.
  */
 final class ExposeNotifiedRecipients
 {
-    public function __construct(private NotifiedRecipients $recipients) {}
+    public function __construct(
+        private NotifiedRecipients $recipients,
+        private NotifiedAudience $audience,
+    ) {}
 
     /**
      * @param  Closure(Request): Response  $next
@@ -33,7 +39,7 @@ final class ExposeNotifiedRecipients
         if ($username === '') {
             return $response;
         }
-        $names = $this->recipients->notifiedBy($username);
+        $names = $this->audience->visibleTo($username, $this->recipients->notifiedBy($username));
         if ($names !== []) {
             $response->headers->set(NotifiedRecipients::HEADER, implode(',', $names));
         }
