@@ -29,7 +29,7 @@ Draws from the per-browser request budget of Epic #2284 (30 / 10 / 4 a minute on
 - Room authorisation for Team and Project rooms. `path: packages/api/app/Services/Principal/PrincipalRoomAuthorizer.php:39`
 - `X-Wgw-Notified` is filtered to the writer's audience by #2978 (PR #2979). `path: packages/api/app/Services/Notify/NotifiedAudience.php:1` (on main since PR #2979)
 - The ack routes. `path: packages/api/routes/api.php:211`, `:212`
-- Atomic windowed counters after #2975/#2976. `cmd: git log --oneline origin/main -- packages/api/app/Http/RateLimiting`
+- Atomic windowed counters after #2975/#2976. `path: packages/api/app/Support/WindowedRateLimiter.php`; concurrency test `path: packages/api/tests/Unit/Support/WindowedRateLimiterTest.php`
 
 ## Considered
 
