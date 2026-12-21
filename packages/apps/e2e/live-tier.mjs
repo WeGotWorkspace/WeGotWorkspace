@@ -161,6 +161,7 @@ export const liveTierSpecs = [
   "notifications-read-batch",
   "notifications-time-zone",
   "notifications-toast",
+  "presence-collab-ice-batch",
   "presence-offline-start",
   "presence-second-tab-keeps-mesh",
   "presence-team-rooms",
