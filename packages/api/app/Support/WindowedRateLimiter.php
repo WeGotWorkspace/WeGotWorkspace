@@ -86,7 +86,7 @@ final class WindowedRateLimiter extends RateLimiter
      * miss a timer still being written, so retry before falling back to the local `$endsAt`
      * (only reached when the timer keeps expiring or stays unreadable).
      */
-    private function openWindow(string $key, int $endsAt, int $decaySeconds): int
+    private function openWindow(string $key, int $endsAt, \DateTimeInterface|\DateInterval|int $decaySeconds): int
     {
         for ($try = 0; $try < 5; $try++) {
             if ($this->cache->add($key.':timer', $endsAt, $decaySeconds)) {

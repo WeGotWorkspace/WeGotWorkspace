@@ -106,6 +106,44 @@ final class WindowedRateLimiterTest extends TestCase
         $this->assertSame(800, (int) $limiter->attempts(self::KEY));
     }
 
+    public function test_a_hit_counts_in_the_window_another_request_is_still_opening(): void
+    {
+        // Another request holds the timer: our add fails and the first read finds no timer yet,
+        // then the other request's window (ending later than ours would) becomes visible.
+        $otherWindowEnd = now()->getTimestamp() + 45;
+        $store = new class(new Filesystem, $this->dir, self::KEY.':timer', $otherWindowEnd) extends FileStore
+        {
+            private bool $timerHidden = true;
+
+            public function __construct(Filesystem $files, string $directory, private string $timer, private int $otherEnd)
+            {
+                parent::__construct($files, $directory);
+            }
+
+            public function add($key, $value, $seconds)
+            {
+                return $key === $this->timer ? false : parent::add($key, $value, $seconds);
+            }
+
+            public function get($key)
+            {
+                if ($key === $this->timer && $this->timerHidden) {
+                    $this->timerHidden = false;
+                    parent::put($key, $this->otherEnd, 45);
+
+                    return null;
+                }
+
+                return parent::get($key);
+            }
+        };
+        $limiter = new WindowedRateLimiter(new Repository($store));
+
+        $this->assertSame(1, $limiter->hit(self::KEY, 60));
+        $this->assertSame(1, (int) $limiter->attempts(self::KEY), 'the hit counts in the window attempts reads');
+        $this->assertSame(1, (int) $this->cache->get(self::KEY.':'.$otherWindowEnd));
+    }
+
     public function test_a_live_counter_expires_a_little_after_its_window(): void
     {
         $limiter = new WindowedRateLimiter($this->cache);
