@@ -119,7 +119,7 @@ function collabJwkFromPublication(
 ): DocsCollabTicketJwk | null {
   if (!published) return null;
   const { jwk, kid } = published;
-  if (jwk.kty !== "EC" || jwk.crv !== "P-256" || jwk.kid !== kid || jwk.x === "" || jwk.y === "") {
+  if (jwk.kty !== "EC" || jwk.crv !== "P-384" || jwk.kid !== kid || jwk.x === "" || jwk.y === "") {
     return null;
   }
   return {

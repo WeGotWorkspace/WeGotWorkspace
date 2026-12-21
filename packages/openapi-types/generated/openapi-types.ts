@@ -17934,14 +17934,14 @@ export interface components {
                     /** @enum {string} */
                     kty: "EC";
                     /** @enum {string} */
-                    crv: "P-256";
+                    crv: "P-384";
                     /** @description base64url, 32 bytes. */
                     x: string;
                     /** @description base64url, 32 bytes. */
                     y: string;
                     kid: string;
                     /** @enum {string} */
-                    alg?: "ES256";
+                    alg?: "ES384";
                     /** @enum {string} */
                     use?: "sig";
                 };

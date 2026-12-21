@@ -8,7 +8,7 @@ namespace App\Services\Collab;
  * Contract C2 wire format for the collaboration ticket:
  * `base64url(JSON payload) . "." . base64url(signature)`.
  *
- * The signature is ECDSA P-256 / SHA-256 in IEEE P1363 form (r‖s, 64 bytes),
+ * The signature is ECDSA P-384 / SHA-384 in IEEE P1363 form (r‖s, 96 bytes),
  * because that is the only encoding `crypto.subtle.verify` accepts. PHP's
  * `openssl_sign` emits DER, so {@see derToP1363()} rewrites it before the
  * ticket leaves the server.
@@ -37,7 +37,7 @@ final class CollabTicketCodec
      */
     public const HANDOVER_SECONDS = 30;
 
-    private const COORDINATE_BYTES = 32;
+    private const COORDINATE_BYTES = 48;
 
     /**
      * @return array{v: int, kid: string, room: string, user: string, peer: string, access: string, iat: int, exp: int}
@@ -136,7 +136,7 @@ final class CollabTicketCodec
     public static function p1363ToDer(string $signature): string
     {
         if (strlen($signature) !== self::COORDINATE_BYTES * 2) {
-            throw new \RuntimeException('A P1363 ECDSA signature is 64 bytes.');
+            throw new \RuntimeException('A P1363 ECDSA signature is 96 bytes.');
         }
 
         $body = self::derInteger(substr($signature, 0, self::COORDINATE_BYTES))
@@ -203,7 +203,7 @@ final class CollabTicketCodec
     {
         $trimmed = ltrim($value, "\x00");
         if (strlen($trimmed) > self::COORDINATE_BYTES) {
-            throw new \RuntimeException('ECDSA signature component wider than the P-256 curve.');
+            throw new \RuntimeException('ECDSA signature component wider than the P-384 curve.');
         }
 
         return str_pad($trimmed, self::COORDINATE_BYTES, "\x00", STR_PAD_LEFT);

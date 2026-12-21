@@ -8,7 +8,7 @@ use App\Models\AppSetting;
 use Illuminate\Support\Facades\Crypt;
 
 /**
- * The ECDSA P-256 pair that signs collaboration tickets (contract C2).
+ * The ECDSA P-384 pair that signs collaboration tickets (contract C2).
  *
  * The pair is generated on first use and kept in `app_settings`: the private
  * PEM encrypted with the application key, the key id in the clear. Only the
@@ -22,7 +22,9 @@ final class CollabTicketKeyring
 
     public const KID_SETTING = 'collab_ticket_kid';
 
-    private const COORDINATE_BYTES = 32;
+    private const COORDINATE_BYTES = 48;
+
+    private const CURVE = 'secp384r1';
 
     /**
      * Read through to the stored pair on every call. Laravel memoises the
@@ -33,7 +35,14 @@ final class CollabTicketKeyring
      */
     public function current(): array
     {
-        return $this->read() ?? $this->generate();
+        $pair = $this->read();
+        if ($pair !== null && $pair['curve'] !== self::CURVE) {
+            $this->retire($pair['sealed']);
+            $pair = null;
+        }
+        $pair ??= $this->generate();
+
+        return ['kid' => $pair['kid'], 'pem' => $pair['pem']];
     }
 
     /**
@@ -57,11 +66,11 @@ final class CollabTicketKeyring
 
         return [
             'kty' => 'EC',
-            'crv' => 'P-256',
+            'crv' => 'P-384',
             'x' => CollabTicketCodec::base64UrlEncode($this->coordinate($curve['x'])),
             'y' => CollabTicketCodec::base64UrlEncode($this->coordinate($curve['y'])),
             'kid' => $pair['kid'],
-            'alg' => 'ES256',
+            'alg' => 'ES384',
             'use' => 'sig',
         ];
     }
@@ -79,7 +88,25 @@ final class CollabTicketKeyring
     }
 
     /**
-     * @return array{kid: string, pem: string}|null
+     * Installs from before P-384 hold a P-256 pair. Only the request that still
+     * finds that exact sealed key removes it, so concurrent requests end up
+     * adopting one new pair instead of deleting each other's.
+     */
+    private function retire(string $sealed): void
+    {
+        AppSetting::query()->getConnection()->transaction(function () use ($sealed): void {
+            $removed = AppSetting::query()
+                ->where('name', self::PRIVATE_PEM_SETTING)
+                ->where('value', $sealed)
+                ->delete();
+            if ($removed > 0) {
+                AppSetting::query()->where('name', self::KID_SETTING)->delete();
+            }
+        });
+    }
+
+    /**
+     * @return array{kid: string, pem: string, sealed: string, curve: string|null}|null
      */
     private function read(): ?array
     {
@@ -95,7 +122,14 @@ final class CollabTicketKeyring
             return null;
         }
 
-        return openssl_pkey_get_private($pem) === false ? null : ['kid' => $kid, 'pem' => $pem];
+        $key = openssl_pkey_get_private($pem);
+        if ($key === false) {
+            return null;
+        }
+        $details = openssl_pkey_get_details($key);
+        $curve = is_array($details) ? ($details['ec']['curve_name'] ?? null) : null;
+
+        return ['kid' => $kid, 'pem' => $pem, 'sealed' => $sealed, 'curve' => is_string($curve) ? $curve : null];
     }
 
     /**
@@ -103,12 +137,12 @@ final class CollabTicketKeyring
      * the row is only claimed when it is still empty and the loser adopts the
      * pair the winner published rather than signing with an orphan key.
      *
-     * @return array{kid: string, pem: string}
+     * @return array{kid: string, pem: string, sealed: string, curve: string|null}
      */
     private function generate(): array
     {
         $resource = openssl_pkey_new([
-            'curve_name' => 'prime256v1',
+            'curve_name' => self::CURVE,
             'private_key_type' => OPENSSL_KEYTYPE_EC,
         ]);
         if ($resource === false || ! openssl_pkey_export($resource, $pem)) {
