@@ -10,7 +10,7 @@ A collaboration reuse envelope may carry an optional `ticket`. When that field i
 
 ## Non-goals
 
-- Changing the C2 ticket format, lifetime, refresh, or revocation.
+- Changing the C2 ticket lifetime, refresh, or revocation. The signature moved from ES256 to ES384 in #3003.
 - Changing the update filter or the authorship check.
 - Making `ticket` required on `open` or `ack`.
 

@@ -133,6 +133,17 @@ final class CollabTicketTest extends WgwDatabaseTestCase
         $this->assertNotSame('legacy-kid', $jwk['kid']);
     }
 
+    /** A request that lost the race holds the stale sealed key; it must leave the winner's pair alone. */
+    public function test_retiring_a_stale_key_keeps_the_pair_another_request_published(): void
+    {
+        $keyring = app(CollabTicketKeyring::class);
+        $published = $keyring->current();
+
+        (new \ReflectionMethod($keyring, 'retire'))->invoke($keyring, Crypt::encryptString('stale'));
+
+        $this->assertSame($published, $keyring->current());
+    }
+
     public function test_the_room_configuration_publishes_the_public_jwk_with_its_kid(): void
     {
         $jwk = $this->publishedJwk();
