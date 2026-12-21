@@ -1,4 +1,4 @@
-Source: #2980 (body-hash: 67bcff05)
+Source: #2980 (body-hash: fc14ab5e)
 Goal: WeGotWorkspace/Product#153 (traffic budget); related WeGotWorkspace/Product#149 (live)
 
 # Lighter, faster live sync: room wakes, calm reconnects, fewer requests per change
@@ -47,7 +47,7 @@ The server already decides who is on each roster, so the wake carries nothing bu
 
 | | today | after |
 |---|---|---|
-| Change by a linked colleague, member receiver | 0.2–0.8 s if named, else bell (M: A-base unannounced, median 2.7 s, max 5.9 s) | p50 0.0 s / p95 1.1 s + pull (M X13) |
+| Change by a linked colleague, member receiver | 0.2–0.8 s if named, else bell (M: A-base unannounced, median 2.7 s, max 5.9 s) | p50 0.0 s / p95 1.1 s + pull (M X13); a collaborator's Project write when no member has the Project open: next bell read (Decision 5) |
 | Same, guest receiver with the document open | bell only | sub-second |
 | Same, collaborator receiver | bell only | sub-second |
 | Change from outside the UI (DAV, MCP, cron) | bell, max one interval | bell, max one slow interval (15 s, this Epic; #2523 proposes 10 s) |
@@ -78,6 +78,7 @@ The server already decides who is on each roster, so the wake carries nothing bu
 ### 3. Who wakes whom (targeting)
 
 - The writer's tab picks the **room** whose roster covers the write's audience. The app declares which one (section "How apps plug in"). It sends the wake to every linked peer in that room except peers of the writer's own username (today's `sendToUsernames` already skips them, and an inbound `check-now` from self is dropped), so own-device wakes stay out until #2523 question 10.
+- **Relay for collaborator writes (Decision 5):** a collaborator is not in the Team room, so a member whose tab is in both the Project room and that Project's Team room forwards a collaborator's Project-room wake to the Team room. Every such member relays, once per received wake, never a relayed wake again; receivers merge the copies in one wake gap, so N relays cost one early read. If no member has the Project open, members get the change at their next bell read (accepted exception in #2980).
 - **Personal shares** keep today's named wakes: user grants from `shareWith`, sent over the Team room. A personal share is only possible between people who share a Team (decided 2026-11-26).
 - **Server-named targets (`X-Wgw-Notified`)**: keep them for members, but filter them (see Security). An external writer gets no header; the room wake replaces it.
 - **Own other devices:** not woken by this Epic. #2980 keeps own devices waking each other out of scope until product answers #2523 question 10; until then those edits reach the writer's other devices through the bell.
@@ -87,7 +88,7 @@ The server already decides who is on each roster, so the wake carries nothing bu
 
 ### 4. Receiving, coalescing and the budget
 
-- A wake makes the bell reconnect now through today's path (R): `subscribeMeshCheckNow` (`packages/apps/src/lib/jmap-client/push/mesh-check-now.ts`) → `MeshCheckNowTransport` → the hub's `wake` → `reconnectNow("check-now")` (`jmap-push-hub.ts`). The bell answers with the state of *this* user; the existing pull then fetches only what this user may see.
+- A wake makes the bell reconnect now through today's path (R): `subscribeMeshCheckNow` (`packages/apps/src/lib/jmap-client/push/mesh-check-now.ts`) → `MeshCheckNowTransport` → the hub's `wake` → `reconnectNow("check-now")` (`jmap-push-hub.ts`). Today's listener takes no arguments (`subscribeMeshCheckNow(() => void)`, `presence-store.ts` `emitCheckNow`); #2982 extends the port with the inbound room and the sender, so a member in both rooms can tell a collaborator's Project-room wake from a Team-room wake. The bell answers with the state of *this* user; the existing pull then fetches only what this user may see.
 - **At most one early read per wake gap** (2 s on `shared`, #2523). Wakes inside the gap are merged into one read at the end of the gap.
 - **Wake budget per receiver:** at most 20 early reads a minute (M X13: at 10/min a few wakes were already ignored at ~7 changes a minute; under a flood with 3/min the cost stayed flat and latency fell back to the slow bell, p95 9.5 s, nothing lost). Above the budget, wakes are ignored until the next regular read. This bounds what a hostile or buggy peer can make a browser spend: 4 regular (15 s) + 20 early = 24, still under the 30 a minute per-browser budget.
 - An early read pushes the next regular read back by one interval. So a busy room costs about one read per wake gap, and a quiet room costs nothing extra.
@@ -113,8 +114,8 @@ The server already decides who is on each roster, so the wake carries nothing bu
   - Revocation removes the peer at the next poll, send or heartbeat (R, #2840 "Live editing").
 - **Guests:** a file-share guest with no Project grant holds only collab rooms (R). A guest who is a Project collaborator holds the Project room always, the same as any collaborator (R: `PrincipalRoomAuthorizer`, `ProjectRoomAccessTest`; see Collaborators below).
   - A guest with a document open is woken by writes in that document (thread replies, mentions, comments). Their bell then shows only `docs.thread_activity` / `docs.mentioned` / `sheets.mentioned` / `chat.mentioned` rows (R, `ExternalNotifications`).
-  - A file-share guest with no document open and no Project room has no room. They stay on the bell at the normal interval: 3 s active, median about 1.5 s. This is the one place where external users are slower than members. Accepted (decision 2026-12-21): such a guest's only surfaces are files.
-- **Collaborators:** they hold the Project room always (R). Writes in Project items wake the Project room, and the collaborator's bell carries only Project state (R, #2841 push-state hash includes the collaborator set). This is the same UX as members.
+  - A file-share guest with no document open and no Project room has no room. They stay on the bell at the normal interval: 3 s active, median about 1.5 s. This and the relay fallback (Decision 5) are the only accepted bell waits. Accepted (decision 2026-12-21): such a guest's only surfaces are files.
+- **Collaborators:** they hold the Project room always (R). Writes in Project items wake the Project room, and the collaborator's bell carries only Project state (R, #2841 push-state hash includes the collaborator set). This is the same UX as members. Members who do not have the Project open get a collaborator's write through the relay (section 3).
 - **`X-Wgw-Notified` today (R, `NotifiedRecipients`):** it names every principal whose inbox the write changed, unfiltered.
   - A guest who replies in a thread gets back the usernames of the members it notified.
   - A member gets back the `gst-` username of a guest whom another member invited.
@@ -143,7 +144,7 @@ The declaration lives in `LIVE_SOURCES` (#2525 section 2.1; R: `packages/apps/sr
 | Tasks, Calendar, Notes (Project) | `project` | collaborators | |
 | Task comments | `team` / `project` | comments gap (#2521) | |
 | Docs/Sheets content | `doc` (Yjs is Tier 0 content) | – | exists |
-| Docs/Sheets threads, mentions | `doc` + `team` | guests in doc | |
+| Docs/Sheets threads, mentions | `doc` + `team`; `doc` + `project` for a Project document | guests in doc, collaborators | |
 | Drive (Team folder) | `team` | Drive gap | silent today |
 | Drive (Project folder) | `project` | Drive gap, collaborators | silent today |
 | Bell / notifications | rides the bell read | – | no own wake |
