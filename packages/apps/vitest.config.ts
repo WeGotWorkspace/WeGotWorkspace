@@ -114,7 +114,9 @@ export default defineConfig({
         ],
         test: {
           name: "storybook",
-          testTimeout: 30_000,
+          // 90 s: the `Wide` sheet story (10,000 × 30) takes about a minute to load (#3000);
+          // the plugin has no per-story timeout.
+          testTimeout: 90_000,
           // CI run: all story files share one iframe per browser page.
           // With isolation, every file gets a fresh iframe, and after roughly
           // 60–150 heavy story files on one page Chromium resets all of that

@@ -151,10 +151,10 @@ export const TenThousandRows: Story = {
 };
 
 /**
- * Spike 8: 10,000 rows × 30 columns, rows and columns windowed. Out of the test run until
- * #3000 (load time grows with rows²; this one takes about a minute).
+ * Spike 8: 10,000 rows × 30 columns, rows and columns windowed. Load time grows with rows²
+ * (#3000); this one takes about a minute, so the Storybook Vitest `testTimeout` is 90 s.
  */
-export const Wide: Story = { tags: ["!test"], args: { seed: wideSeed(10_000, 30) } };
+export const Wide: Story = { args: { seed: wideSeed(10_000, 30) } };
 
 /** Spike 8: the one-input focus model (aria-activedescendant) instead of roving cell focus. */
 export const DescendantFocus: Story = { args: { focusModel: "descendant" } };
