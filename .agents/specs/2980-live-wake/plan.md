@@ -24,7 +24,7 @@ Draws from the per-browser request budget of Epic #2284 (30 / 10 / 4 a minute on
 - The wake envelope is `{v:1, kind:"check-now"}` and the parser rebuilds it with no other field. `path: packages/apps/src/presence-core/src/presence-envelope.ts:68`, `:165`
 - Named wakes today. `path: packages/apps/src/lib/jmap-client/push/mesh-check-now.ts:43`; `path: packages/apps/src/lib/offline/core/collection-check-now.ts:128`
 - The live-source declaration has no wake field yet. `path: packages/apps/src/lib/live/sources.ts:13`, `:67`
-- One bell leader per browser. `path: packages/apps/src/lib/jmap-client/push/web-locks-leader.ts:1`
+- One bell leader per browser: the hub in `path: packages/apps/src/lib/jmap-client/push/jmap-push-hub.ts:1`, using the lock helper in `web-locks-leader.ts`.
 - A linked mesh already stretches the bell to 5 s. `path: packages/apps/src/lib/api/wgw/jmap-push.ts:149`; `path: packages/apps/src/lib/jmap-client/push/mesh-retry-interval.ts:22`
 - Room authorisation for Team and Project rooms. `path: packages/api/app/Services/Principal/PrincipalRoomAuthorizer.php:39`
 - `X-Wgw-Notified` is filtered to the writer's audience by #2978 (PR #2979). `path: packages/api/app/Services/Notify/NotifiedAudience.php:1` (after #2979 merges)
@@ -79,7 +79,7 @@ Considered: a new "my shared files" room for guests with no document open — re
 ### Chunk `wake-layer`: shared room-wake layer (#2982)
 - **Skill:** live-source, client-transport
 - **Inputs:** `packages/apps/src/lib/jmap-client/push/mesh-check-now.ts:43`; `packages/apps/src/lib/live/sources.ts:13`
-- **Done when:** #2982 acceptance criteria; conformance test fails a source with a Tier 0 wake and no `wakeRoom`.
+- **Done when:** #2982 acceptance criteria; conformance test fails a source with a Tier 0 wake and no `tier0.wakeRoom`.
 - **Verify with:** `pnpm --dir packages/apps exec vitest run src/lib/live`
 - **Parallel with:** `ice-batch`, `one-request`.
 
