@@ -458,11 +458,15 @@ export class PresenceStore implements MeshCheckNowPort {
     this.session?.broadcast({ v: 1, kind: "presence", status });
   }
 
+  /** Bumped per role transition so a slow, stale one cannot overwrite a newer one. */
+  private roleGeneration = 0;
+
   private async onBecomeLeader(): Promise<void> {
     if (this.stopped) return;
     this.isMeshLeader = true;
+    const generation = ++this.roleGeneration;
     await this.detachSession();
-    if (this.stopped) return;
+    if (this.stopped || generation !== this.roleGeneration) return;
     this.signalRelay?.becomeLeader();
     this.attachRealSession();
     this.joined = false;
@@ -479,8 +483,9 @@ export class PresenceStore implements MeshCheckNowPort {
     this.isMeshLeader = false;
     this.unsubscribeVisibility?.();
     this.unsubscribeVisibility = null;
+    const generation = ++this.roleGeneration;
     await this.detachSession();
-    if (this.stopped) return;
+    if (this.stopped || generation !== this.roleGeneration) return;
     this.attachFollowerSession();
     this.joined = false;
     this.update({ status: "waiting" });

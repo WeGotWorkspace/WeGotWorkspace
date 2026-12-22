@@ -502,6 +502,7 @@ describe("PrincipalTabCoordinator async BroadcastChannel", () => {
     expect(reloaded.meshLeader).toBe(false);
     expect(reloaded.leaderTabId).toBe("tab-b");
     expect(followerB.meshLeader).toBe(true);
+    leaderA.stop();
     followerB.stop();
     reloaded.stop();
   });
