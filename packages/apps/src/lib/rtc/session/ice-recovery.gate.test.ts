@@ -8,7 +8,7 @@ import {
 import { HEAL_WAIT_MS, OfferGate } from "@/lib/rtc/session/offer-gate";
 
 /** Recovery behind an offer gate (#2985): what a mesh does during and after an outage. */
-function gated(options: { initiator?: boolean } = {}) {
+function gated(options: { initiator?: boolean; linked?: string[] } = {}) {
   const connected = new Set<string>();
   const links = new Map<string, RebuildLinkState>();
   const kickPoll = vi.fn();
@@ -36,6 +36,8 @@ function gated(options: { initiator?: boolean } = {}) {
     dialOk,
     gate,
   });
+  // The pairs linked before: what follows is recovery, not a first dial.
+  for (const id of options.linked ?? ["peer-a", "peer-b"]) recovery.onConnected(id);
   return {
     recovery,
     gate,
@@ -260,5 +262,28 @@ describe("IceRecovery behind the offer gate (#2985)", () => {
     vi.advanceTimersByTime(HEAL_WAIT_MS);
     // A new address: even a pair that still reads connected restarts.
     expect(r.restartIce.mock.calls.map((call) => call[0])).toEqual(["peer-a", "peer-b"]);
+  });
+
+  it("does not count failed first dials: a pair still joining keeps the fast dial", () => {
+    const r = gated({ linked: [] });
+    r.gate.noteOk();
+    vi.advanceTimersByTime(5_000);
+    // A crowded join: the first connection fails, the rebuild fails again.
+    r.links.set("peer-a", { offerSending: false, broken: true });
+    r.recovery.onFailed("peer-a");
+    vi.advanceTimersByTime(REBUILD_FAILED_MS);
+    expect(r.rebuild).toHaveBeenCalledTimes(1);
+    // Its rebuild fails too; the next one follows the #2937 backoff.
+    r.recovery.onFailed("peer-a");
+    vi.advanceTimersByTime(60_000);
+    expect(r.rebuild.mock.calls.length).toBeGreaterThanOrEqual(2);
+    expect(r.dialFailed).not.toHaveBeenCalled();
+    // Linked once, a later failure counts.
+    r.recovery.onConnected("peer-a");
+    vi.advanceTimersByTime(5_000);
+    r.recovery.onFailed("peer-a");
+    r.gate.noteOk();
+    vi.advanceTimersByTime(0);
+    expect(r.dialFailed).toHaveBeenCalledWith("peer-a", 1);
   });
 });

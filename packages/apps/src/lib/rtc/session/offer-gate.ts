@@ -14,6 +14,12 @@
  *
  * Signaling "answered": a poll or a send of this mesh got a response from the
  * server. A failed poll marks it down until the next response.
+ *
+ * Only recovery is held, never a join: a pair that has not linked yet is a dial,
+ * and an answer just before the drop counts as signaling being up. In a call
+ * that is busy joining, sends answer all the time; held steps there cost the
+ * 10-person join 10 s (#2985 follow-up). An outage still holds: ICE needs about
+ * 5 s without packets to drop a link, longer than `RECENT_ANSWER_MS`.
  */
 
 /** After signaling comes back, how long a link gets to heal before an offer. */
@@ -21,6 +27,9 @@ export const HEAL_WAIT_MS = 2_500;
 
 /** An answer this soon after a step started waiting: signaling was up, no heal wait. */
 export const QUICK_ANSWER_MS = 2_000;
+
+/** An answer this soon before a pair went down still says signaling is up. */
+export const RECENT_ANSWER_MS = 2_000;
 
 /** While a step waits for signaling, the mesh is asked to poll this often. */
 export const WAIT_KICK_MS = 10_000;
@@ -59,6 +68,9 @@ export class OfferGate {
 
   /** A network change: every pair waits for an answer after this, and the heal wait. */
   private heldSince = Number.NEGATIVE_INFINITY;
+
+  /** Pairs that linked at least once: only their steps are recovery. */
+  private readonly linked = new Set<string>();
 
   /** When each pair's link went down (disconnected or failed). */
   private readonly downAt = new Map<string, number>();
@@ -114,6 +126,7 @@ export class OfferGate {
 
   /** The pair's link is up: nothing deferred for it is needed any more. */
   noteUp(remoteId: string): void {
+    this.linked.add(remoteId);
     this.downAt.delete(remoteId);
     this.dropDeferred(remoteId);
   }
@@ -128,16 +141,16 @@ export class OfferGate {
   }
 
   /**
-   * True when a recovery step for the pair may run now: signaling answered
-   * after the pair went down, and no heal wait is running.
+   * True when a step for the pair may run now: the pair never linked (a dial,
+   * not a recovery), or signaling answered after (or just before) the pair went
+   * down and no heal wait is running.
    */
   ready(remoteId: string): boolean {
+    if (!this.linked.has(remoteId)) return true;
     if (this.failed || this.now() < this.healUntil) return false;
     const since = this.downAt.get(remoteId) ?? Number.NEGATIVE_INFINITY;
-    // A poll answered in the same instant as the drop still counts (fake clocks).
-    return (
-      this.lastOkAt > Number.NEGATIVE_INFINITY && this.lastOkAt >= Math.max(since, this.heldSince)
-    );
+    if (this.lastOkAt === Number.NEGATIVE_INFINITY || this.lastOkAt < this.heldSince) return false;
+    return this.lastOkAt >= since - RECENT_ANSWER_MS;
   }
 
   /**
@@ -170,6 +183,7 @@ export class OfferGate {
     this.deferred.clear();
     this.deferredAt.clear();
     this.downAt.clear();
+    this.linked.clear();
     if (this.flushTimer !== null) this.cancel(this.flushTimer);
     this.flushTimer = null;
     this.clearKick();
