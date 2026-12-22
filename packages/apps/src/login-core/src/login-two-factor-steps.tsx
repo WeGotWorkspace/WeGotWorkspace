@@ -100,7 +100,7 @@ export function LoginReplaceStep({
   const [code, setCode] = useState("");
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    void signIn.confirmReplacement(code);
+    void signIn.confirmAuthenticator(code);
   };
   return (
     <form className="login-screen__form" onSubmit={submit} noValidate>
@@ -117,6 +117,75 @@ export function LoginReplaceStep({
       />
       <ClockHint show={signIn.wrongCode} />
       <SubmitButton busy={signIn.busy} label={labels.verify} busyLabel={labels.verifying} />
+    </form>
+  );
+}
+
+function formatDeadline(iso: string | null): string | null {
+  if (!iso) return null;
+  const at = Date.parse(iso);
+  if (Number.isNaN(at)) return null;
+  return new Intl.DateTimeFormat(undefined, { day: "numeric", month: "long" }).format(at);
+}
+
+/**
+ * The setup the admin policy asks for (#3049): a new authenticator, confirmed with a code from
+ * it. Until the policy's deadline it has a Skip.
+ */
+export function LoginSetupStep({
+  signIn,
+  secret,
+  skippable,
+  deadline,
+}: {
+  signIn: LoginSignIn;
+  secret: { secret: string; otpauthUri: string };
+  skippable: boolean;
+  deadline: string | null;
+}) {
+  const [code, setCode] = useState("");
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    void signIn.confirmAuthenticator(code);
+  };
+  const day = formatDeadline(deadline);
+  return (
+    <form className="login-screen__form" onSubmit={submit} noValidate>
+      <p className="login-screen__lead">{labels.setupLead}</p>
+      <p className="login-screen__hint">
+        {skippable ? labels.setupUntil(day) : labels.setupRequiredNow}
+      </p>
+      <div className="login-screen__qr">
+        <AuthenticatorQrCode uri={secret.otpauthUri} />
+      </div>
+      <AuthenticatorSecretField secret={secret.secret} />
+      <TwoFactorCodeField
+        value={code}
+        onChange={setCode}
+        disabled={signIn.busy}
+        describedBy={signIn.error ? LOGIN_ERROR_ID : undefined}
+      />
+      <ClockHint show={signIn.wrongCode} />
+      <SubmitButton busy={signIn.busy} label={labels.turnOn} busyLabel={labels.verifying} />
+      <p className="login-screen__hint login-screen__links">
+        {skippable ? (
+          <button
+            type="button"
+            className="login-screen__link"
+            disabled={signIn.busy}
+            onClick={() => void signIn.skipSetup()}
+          >
+            {labels.skipSetup}
+          </button>
+        ) : null}
+        <button
+          type="button"
+          className="login-screen__link login-screen__link--muted"
+          onClick={signIn.startOver}
+        >
+          {labels.startOver}
+        </button>
+      </p>
     </form>
   );
 }

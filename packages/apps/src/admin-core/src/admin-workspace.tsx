@@ -25,6 +25,7 @@ import { AdminRealtimeCollaborationPane } from "@/admin-core/src/admin-realtime-
 import { AdminSearchPane } from "@/admin-core/src/admin-search-pane";
 import { AdminStoragePane } from "@/admin-core/src/admin-storage-pane";
 import { AdminMcpPane } from "@/admin-core/src/admin-mcp-pane";
+import { AdminSecurityPane } from "@/admin-core/src/admin-security-pane";
 import { AdminCalendarPane } from "@/admin-core/src/admin-calendar-pane";
 import { AdminGeneralPane } from "@/admin-core/src/admin-general-pane";
 import { useWebRootProbe } from "@/admin-core/src/admin-web-root-probe";
@@ -173,6 +174,9 @@ export function AdminWorkspace(props: AdminWorkspaceProps) {
                 onEditGroup={setEditGroupId}
                 onDeleteGroup={setDeleteGroupId}
               />
+            ) : null}
+            {controller.section === "security" ? (
+              <AdminSecurityPane operations={props.operations} />
             ) : null}
             {controller.section === "email-delivery" ? (
               <AdminEmailDeliveryPane controller={controller} />

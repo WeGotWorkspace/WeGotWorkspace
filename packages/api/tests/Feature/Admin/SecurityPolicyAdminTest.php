@@ -199,7 +199,7 @@ final class SecurityPolicyAdminTest extends WgwDatabaseTestCase
 
         $rows = Notification::query()->where('domain', 'security')->get();
         $this->assertSame(['bob'], $rows->pluck('principal')->all());
-        $this->assertSame('/?settings=security', $rows->first()?->navigate);
+        $this->assertSame('/settings/security', $rows->first()?->navigate);
         $this->assertStringContainsString('app password', (string) $rows->first()?->title);
 
         // Saving it again changes nothing and sends nothing.

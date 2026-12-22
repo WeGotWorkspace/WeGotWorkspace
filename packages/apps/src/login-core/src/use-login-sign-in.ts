@@ -14,6 +14,13 @@ export type LoginStep =
   | { kind: "password" }
   | { kind: "code"; challenge: string; recovery: boolean }
   | { kind: "replace"; challenge: string; secret: AuthenticatorSecret }
+  | {
+      kind: "setup";
+      challenge: string;
+      secret: AuthenticatorSecret;
+      skippable: boolean;
+      deadline: string | null;
+    }
   | { kind: "codes"; codes: string[]; done: SignInStep };
 
 function formatTime(ms: number): string {
@@ -62,14 +69,19 @@ export type LoginSignIn = {
   submitPassword: (username: string, password: string) => Promise<void>;
   submitCode: (value: string) => Promise<void>;
   setRecovery: (recovery: boolean) => void;
-  confirmReplacement: (code: string) => Promise<void>;
+  /** A code from the new authenticator, after a recovery code or in the required setup. */
+  confirmAuthenticator: (code: string) => Promise<void>;
+  /** The required setup's Skip, while the policy still allows it (#3049). */
+  skipSetup: () => Promise<void>;
   finishCodes: () => void;
   startOver: () => void;
 };
 
 /**
  * The login screen's steps (#2274): the password, then for a user with two-factor on a code
- * or a recovery code, and after a recovery code a new authenticator and its recovery codes.
+ * or a recovery code, and after a recovery code a new authenticator and its recovery codes. A user
+ * the admin policy asks to turn two-factor on (#3049) gets the new authenticator right after the
+ * password, with a Skip until the policy's deadline.
  * `onSignedIn` runs once, with the final `ok` step (the assistant's redirect, if any).
  */
 export function useLoginSignIn(
@@ -122,6 +134,11 @@ export function useLoginSignIn(
       setStep({ kind: "code", challenge: next.challenge, recovery: false });
       return;
     }
+    if (next.status === "mfa_setup_required") {
+      const { challenge, secret, skippable, deadline } = next;
+      setStep({ kind: "setup", challenge, secret, skippable, deadline });
+      return;
+    }
     setStep({ kind: "replace", challenge: next.challenge, secret: next.secret });
   };
 
@@ -154,20 +171,27 @@ export function useLoginSignIn(
       setWrongCode(false);
       setStep((current) => (current.kind === "code" ? { ...current, recovery } : current));
     },
-    confirmReplacement: (code) =>
+    confirmAuthenticator: (code) =>
       run(async () => {
-        if (step.kind !== "replace") return;
+        if (step.kind !== "replace" && step.kind !== "setup") return;
         if (!isCompleteTotpCode(code)) {
           setError(labels.codeRequired);
           return;
         }
-        const result = await operations.confirmReplacement(step.challenge, code);
-        if (result.step.status !== "ok") throw new Error("replacement did not sign in");
+        const confirm =
+          step.kind === "setup" ? operations.confirmSetup : operations.confirmReplacement;
+        const result = await confirm(step.challenge, code);
+        if (result.step.status !== "ok") throw new Error("new authenticator did not sign in");
         if (result.recoveryCodes.length === 0) {
           await onSignedIn(result.step);
           return;
         }
         setStep({ kind: "codes", codes: result.recoveryCodes, done: result.step });
+      }),
+    skipSetup: () =>
+      run(async () => {
+        if (step.kind !== "setup" || !step.skippable) return;
+        await advance(await operations.skipSetup(step.challenge));
       }),
     finishCodes: () => {
       if (step.kind === "codes") void run(async () => onSignedIn(step.done));

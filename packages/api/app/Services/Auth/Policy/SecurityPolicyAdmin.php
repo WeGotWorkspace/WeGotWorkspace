@@ -168,7 +168,7 @@ final class SecurityPolicyAdmin
                 'recipients' => $recipients,
                 'title' => 'Create an app password for your calendar and contacts apps',
                 'body' => 'A calendar, contacts or files app signs in with your account password. Your workspace accepts only app passwords '.$when.'. Create one in Settings → Security.',
-                'navigate' => '/?settings=security',
+                'navigate' => '/settings/security',
                 'tag' => 'security.app_password_needed',
                 // One row per policy change, so a later change notifies again.
                 'dedupe_key' => 'security.app_password_needed:'.Carbon::now()->getTimestamp(),

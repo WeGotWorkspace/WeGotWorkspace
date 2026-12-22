@@ -12,6 +12,12 @@ export const MOCK_SIGN_IN = {
   password: "storybook-dev",
   /** Signs in with a second step; any other username signs in with the password alone. */
   twoFactorUser: "alice",
+  /** The admin policy asks this user to set up two-factor; they can still skip (#3049). */
+  setupUser: "setup",
+  /** Same, after the deadline: no skip. */
+  setupNowUser: "setup-now",
+  /** The deadline the mock setup step names. */
+  setupDeadline: "2026-12-29T09:00:00Z",
   code: "123456",
   /** Answers the 429 of the per-user pause. */
   throttledCode: "999999",
@@ -49,7 +55,8 @@ function refused(status: number, code: string, reason: SignInError["reason"]): S
 
 /**
  * The login screen's steps without a server (#2274 stories and tests): the password, then for
- * `alice` a code or a recovery code, then after a recovery code a new authenticator (its secret comes with the step). `redirect`
+ * `alice` a code or a recovery code, then after a recovery code a new authenticator (its secret comes with the step).
+ * `setup` and `setup-now` get the setup step the admin policy asks for (#3049), with and without Skip. `redirect`
  * is the assistant connect target the `ok` step carries.
  */
 export function createMockSignInOperations(
@@ -72,7 +79,18 @@ export function createMockSignInOperations(
       if (password === MOCK_SIGN_IN.password && username === "throttled") {
         throw refused(429, "throttled", "throttled");
       }
-      return username.trim() === MOCK_SIGN_IN.twoFactorUser
+      const name = username.trim();
+      if (name === MOCK_SIGN_IN.setupUser || name === MOCK_SIGN_IN.setupNowUser) {
+        const skippable = name === MOCK_SIGN_IN.setupUser;
+        return {
+          status: "mfa_setup_required",
+          challenge: challenge(),
+          secret: mockSecret(),
+          skippable,
+          deadline: MOCK_SIGN_IN.setupDeadline,
+        };
+      }
+      return name === MOCK_SIGN_IN.twoFactorUser
         ? { status: "mfa_required", challenge: challenge() }
         : ok;
     },
@@ -102,6 +120,17 @@ export function createMockSignInOperations(
         throw refused(401, "mfa_code_invalid", "invalid_code");
       }
       return { step: ok, recoveryCodes: [...MOCK_SIGN_IN.recoveryCodes] };
+    },
+    confirmSetup: async (_challenge, code) => {
+      await wait();
+      if (normalizeTotpCode(code) !== MOCK_SIGN_IN.code) {
+        throw refused(401, "mfa_code_invalid", "invalid_code");
+      }
+      return { step: ok, recoveryCodes: [...MOCK_SIGN_IN.recoveryCodes] };
+    },
+    skipSetup: async () => {
+      await wait();
+      return ok;
     },
   };
 }
