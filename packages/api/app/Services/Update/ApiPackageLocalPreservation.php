@@ -33,9 +33,19 @@ final class ApiPackageLocalPreservation
             if (! is_file($path)) {
                 continue;
             }
+            // packages/api is deleted right after this. A file we could not
+            // copy would be gone, and a fresh .env means a new APP_KEY and the
+            // default database: the install looks empty. Stop before that.
             $tmp = tempnam(sys_get_temp_dir(), 'wgw-preserve-');
             if ($tmp === false || ! @copy($path, $tmp)) {
-                continue;
+                if ($tmp !== false) {
+                    @unlink($tmp);
+                }
+                $this->discard($files);
+                throw new \RuntimeException(
+                    'Could not keep packages/api/'.$relative.' aside before replacing packages/api (temp dir '
+                    .sys_get_temp_dir().'). Nothing was changed.'
+                );
             }
             $files[$relative] = $tmp;
         }
@@ -66,16 +76,21 @@ final class ApiPackageLocalPreservation
      */
     public function restore(string $apiRoot, array $preserved): void
     {
+        // Every file and directory is tried; a failure is reported once at
+        // the end, and its temp copy is kept (the only one left besides the
+        // update backup).
+        $failed = [];
         foreach ($preserved['files'] as $relative => $tmp) {
             if (! is_file($tmp)) {
                 continue;
             }
             $dest = $apiRoot.'/'.$relative;
             $dir = dirname($dest);
-            if (! is_dir($dir) && ! @mkdir($dir, 0775, true)) {
+            if ((! is_dir($dir) && ! @mkdir($dir, 0775, true)) || ! @copy($tmp, $dest)) {
+                $failed[$relative] = $tmp;
+
                 continue;
             }
-            @copy($tmp, $dest);
             @unlink($tmp);
         }
 
@@ -94,7 +109,16 @@ final class ApiPackageLocalPreservation
             $this->copyTree($tmpDir, $dest);
         }
 
-        $this->cleanupSnapshot($preserved);
+        $this->cleanupSnapshot(['files' => [], 'dirs' => [], 'tempBase' => $preserved['tempBase'] ?? null]);
+        if ($failed !== []) {
+            $where = [];
+            foreach ($failed as $relative => $tmp) {
+                $where[] = 'packages/api/'.$relative.' (copy at '.$tmp.')';
+            }
+            throw new \RuntimeException(
+                'Could not restore '.implode(', ', $where).'. The update backup has them too.'
+            );
+        }
     }
 
     /**
@@ -186,5 +210,15 @@ final class ApiPackageLocalPreservation
             $this->removeTree($path.'/'.$item);
         }
         @rmdir($path);
+    }
+
+    /**
+     * @param  array<string, string>  $files
+     */
+    private function discard(array $files): void
+    {
+        foreach ($files as $tmp) {
+            @unlink($tmp);
+        }
     }
 }
