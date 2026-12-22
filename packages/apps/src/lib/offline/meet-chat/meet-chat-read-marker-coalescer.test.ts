@@ -30,6 +30,20 @@ describe("createReadMarkerCoalescer (#2986)", () => {
     ]);
   });
 
+  it("sends at most 100 ids per post and the rest on the next one", async () => {
+    const send = vi.fn(async () => true);
+    const coalescer = createReadMarkerCoalescer(send);
+    const ids = Array.from({ length: 230 }, (_, i) => `n${i}`);
+
+    const carried = coalescer.request("c1", ids);
+    await vi.advanceTimersByTimeAsync(READ_MARKER_COALESCE_MS);
+
+    expect(
+      send.mock.calls.map((call) => (call as unknown as [string, string[]])[1].length),
+    ).toEqual([100, 100, 30]);
+    await expect(carried).resolves.toBe(true);
+  });
+
   it("waits for the post in flight before the next one for the same channel", async () => {
     let release: () => void = () => undefined;
     const order: string[] = [];

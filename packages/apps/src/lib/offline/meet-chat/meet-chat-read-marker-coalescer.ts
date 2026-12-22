@@ -8,6 +8,9 @@
  */
 export const READ_MARKER_COALESCE_MS = 750;
 
+/** `ChatReadMarkerPutRequest` accepts at most this many `notificationIds`. */
+const MAX_IDS_PER_POST = 100;
+
 /** What one post for a channel carries: the inbox rows it should clear. */
 export type ReadMarkerSend = (channelId: string, notificationIds: string[]) => Promise<boolean>;
 
@@ -68,7 +71,15 @@ export function createReadMarkerCoalescer(
     let carried = false;
     const post = (async () => {
       try {
-        carried = await send(channelId, [...entry.ids]);
+        // The server refuses more than 100 ids in one post, and that 400 would drop the marker too.
+        const ids = [...entry.ids];
+        carried = true;
+        let from = 0;
+        do {
+          const sent = await send(channelId, ids.slice(from, from + MAX_IDS_PER_POST));
+          carried = carried && sent;
+          from += MAX_IDS_PER_POST;
+        } while (from < ids.length);
       } catch {
         carried = false;
       }

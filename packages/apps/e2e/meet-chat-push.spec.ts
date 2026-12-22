@@ -163,9 +163,14 @@ async function inboundReady(tab: Page): Promise<void> {
         if (!response.url().endsWith("/api/v1/jmap")) return false;
         const calls = (response.request().postDataJSON() as { methodCalls?: unknown[][] } | null)
           ?.methodCalls;
-        if (calls?.length !== 1) return false;
-        const [method, args] = calls[0] as [string, { ids?: unknown[] }];
-        return method === "ChatMessage/get" && args?.ids?.length === 0;
+        if (!calls?.length) return false;
+        // The catch-up is one request: empty `ChatChannel/get` and `ChatMessage/get` together.
+        return calls.every(([method, args]) => {
+          const ids = (args as { ids?: unknown[] } | undefined)?.ids;
+          return (
+            (method === "ChatChannel/get" || method === "ChatMessage/get") && ids?.length === 0
+          );
+        });
       },
       { timeout: 60_000 },
     );
