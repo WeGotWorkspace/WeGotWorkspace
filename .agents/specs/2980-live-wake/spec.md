@@ -1,4 +1,4 @@
-Source: #2980 (body-hash: fc14ab5e)
+Source: #2980 (body-hash: 7aecc7c6)
 Goal: WeGotWorkspace/Product#153 (traffic budget); related WeGotWorkspace/Product#149 (live)
 
 # Lighter, faster live sync: room wakes, calm reconnects, fewer requests per change
@@ -89,7 +89,8 @@ The server already decides who is on each roster, so the wake carries nothing bu
 ### 4. Receiving, coalescing and the budget
 
 - A wake makes the bell reconnect now through today's path (R): `subscribeMeshCheckNow` (`packages/apps/src/lib/jmap-client/push/mesh-check-now.ts`) → `MeshCheckNowTransport` → the hub's `wake` → `reconnectNow("check-now")` (`jmap-push-hub.ts`). Today's listener takes no arguments (`subscribeMeshCheckNow(() => void)`, `presence-store.ts` `emitCheckNow`); #2982 extends the port with the inbound room and the sender, so a member in both rooms can tell a collaborator's Project-room wake from a Team-room wake. The bell answers with the state of *this* user; the existing pull then fetches only what this user may see.
-- **At most one early read per wake gap** (2 s on `shared`, #2523). Wakes inside the gap are merged into one read at the end of the gap.
+- **At most one early read per wake gap** (2 s on `shared`, #2523). The first wake reads at once. Wakes within 500 ms of a read are copies of the same write (relays from several members, or the same wake over two rooms; one hop takes milliseconds) and are dropped, so N relays cost one early read. Later wakes inside the gap are merged into one read at the end of the gap, so a second write never waits for the regular read (decided in #2982, 2026-12-22).
+- **Once per browser:** presence hands every inbound envelope to every window, so only the window that dials the mesh admits the wake (or forwards it to the bell leader); the other windows' copies are ignored by the hub (#2982).
 - **Wake budget per receiver:** at most 20 early reads a minute (M X13: at 10/min a few wakes were already ignored at ~7 changes a minute; under a flood with 3/min the cost stayed flat and latency fell back to the slow bell, p95 9.5 s, nothing lost). Above the budget, wakes are ignored until the next regular read. This bounds what a hostile or buggy peer can make a browser spend: 4 regular (15 s) + 20 early = 24, still under the 30 a minute per-browser budget.
 - An early read pushes the next regular read back by one interval. So a busy room costs about one read per wake gap, and a quiet room costs nothing extra.
 

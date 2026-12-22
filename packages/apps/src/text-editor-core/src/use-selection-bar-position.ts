@@ -85,9 +85,18 @@ export function useSelectionBarPosition(
   editor: Editor | null,
 ): TextEditorFloatingBarPosition | null {
   const [position, setPosition] = useState<TextEditorFloatingBarPosition | null>(null);
+  // Bumped when an editor that was not mounted yet gets its view.
+  const [mounts, setMounts] = useState(0);
 
   useEffect(() => {
     if (!editor) return;
+    // `isDestroyed` is also true before the view mounts. Reading `editor.view` then
+    // throws, and a swapped editor can be destroyed before this effect runs (#1738).
+    if (editor.isDestroyed) {
+      const onMount = () => setMounts((n) => n + 1);
+      editor.on("mount", onMount);
+      return () => void editor.off("mount", onMount);
+    }
     const dom = editor.view.dom;
     let pointerDown = false;
     let frame = 0;
@@ -143,12 +152,13 @@ export function useSelectionBarPosition(
       window.removeEventListener("pointercancel", onUp);
       unsubscribeLayout();
     };
-  }, [editor]);
+  }, [editor, mounts]);
 
   // The first frame guesses the bar's width; once it is on screen, settle on the real one.
   const shown = position !== null;
   useEffect(() => {
-    if (shown && editor) editor.view.dom.dispatchEvent(new Event(REMEASURE_EVENT));
+    if (shown && editor && !editor.isDestroyed)
+      editor.view.dom.dispatchEvent(new Event(REMEASURE_EVENT));
   }, [shown, editor]);
 
   return editor ? position : null;

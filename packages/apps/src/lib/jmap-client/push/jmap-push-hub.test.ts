@@ -3,6 +3,7 @@ import {
   isPushMessage,
   JmapPushHub,
   type EventSourceContext,
+  type JmapPushHubOptions,
   type PushMessage,
 } from "./jmap-push-hub";
 import { resetTierCounters, summarizeTierEvent } from "./tier-counters";
@@ -74,8 +75,10 @@ function browser() {
       inCall?: boolean;
       wakeTransports?: () => PushTransport[];
       noLocks?: boolean;
+      roomWakeTiming?: JmapPushHubOptions["roomWakeTiming"];
     } = {},
   ) => {
+    const roomWakeListeners = new Set<(wake?: { heardOnOwnMesh?: boolean }) => void>();
     const view = visibility(opts.visible ?? true);
     const call = visibility(opts.inCall ?? false);
     const focus = windowFocus();
@@ -107,9 +110,18 @@ function browser() {
         };
       },
       wakeTransports: opts.wakeTransports,
+      roomWakes: (listener) => {
+        roomWakeListeners.add(listener);
+        return () => roomWakeListeners.delete(listener);
+      },
+      roomWakeTiming: opts.roomWakeTiming,
     });
     hubs.push(hub);
-    return { hub, view, call, focus };
+    /** A peer's room wake reached this tab's mesh. */
+    const roomWake = (wake?: { heardOnOwnMesh?: boolean }) => {
+      for (const listener of roomWakeListeners) listener(wake);
+    };
+    return { hub, view, call, focus, roomWake, roomWakeListeners };
   };
   const live = () => streams.filter((stream) => !stream.stopped);
   return { locks, bus, streams, live, tab, hubs };
@@ -622,6 +634,90 @@ describe("JmapPushHub", () => {
       leave();
       await settle();
       expect(stopMesh).toHaveBeenCalled();
+    });
+
+    it("a room wake in a tab that does not lead reaches the leader over the topic", async () => {
+      const b = browser();
+      const a = b.tab("a");
+      const c = b.tab("c");
+      cleanup.push(a.hub.subscribe(["Note"], vi.fn()), c.hub.subscribe(["Note"], vi.fn()));
+      await settle();
+      expect(a.hub.leading).toBe(true);
+
+      c.roomWake();
+      await settle();
+      expect(b.live()[0]!.reconnectNow).toHaveBeenCalledTimes(1);
+      expect(b.live()[0]!.reconnectNow).toHaveBeenCalledWith("check-now");
+    });
+
+    it("listens for room wakes only while the tab has a subscriber", async () => {
+      const b = browser();
+      const a = b.tab("a");
+      expect(a.roomWakeListeners.size).toBe(0);
+      const leave = a.hub.subscribe(["Note"], vi.fn());
+      expect(a.roomWakeListeners.size).toBe(1);
+      leave();
+      expect(a.roomWakeListeners.size).toBe(0);
+    });
+
+    it("the leader merges room wakes from every tab: one early read per gap, 20 a minute", async () => {
+      let now = 0;
+      const timers: Array<{ at: number; run: () => void }> = [];
+      const timing: JmapPushHubOptions["roomWakeTiming"] = {
+        now: () => now,
+        setTimeoutFn: (run, ms) => {
+          const timer = { at: now + ms, run };
+          timers.push(timer);
+          return timer;
+        },
+        clearTimeoutFn: (timer) => timers.splice(timers.indexOf(timer as never), 1),
+      };
+      const advance = (ms: number) => {
+        now += ms;
+        for (const timer of timers.filter((t) => t.at <= now)) {
+          timers.splice(timers.indexOf(timer), 1);
+          timer.run();
+        }
+      };
+      const b = browser();
+      const a = b.tab("a", { roomWakeTiming: timing });
+      const c = b.tab("c", { roomWakeTiming: timing });
+      const d = b.tab("d", { roomWakeTiming: timing });
+      cleanup.push(
+        a.hub.subscribe(["Note"], vi.fn()),
+        c.hub.subscribe(["Note"], vi.fn()),
+        d.hub.subscribe(["Note"], vi.fn()),
+      );
+      await settle();
+      const stream = b.live()[0]!;
+      const readsAt: number[] = [];
+      stream.reconnectNow.mockImplementation(() => readsAt.push(now));
+
+      // The same wake reaches all three tabs (presence hands envelopes to every window).
+      // Only the window that dialed the mesh heard it on its own; the others got a copy.
+      a.roomWake({ heardOnOwnMesh: false });
+      c.roomWake({ heardOnOwnMesh: true });
+      d.roomWake({ heardOnOwnMesh: false });
+      await settle();
+      expect(readsAt).toEqual([0]);
+      advance(2_000);
+      expect(readsAt).toEqual([0]);
+
+      // A flood for 90 s, every 500 ms in some tab: never two reads within 2 s, never 21 in a minute.
+      for (let t = 0; t < 90_000; t += 500) {
+        [a, c, d][(t / 500) % 3]!.roomWake();
+        await settle();
+        advance(500);
+      }
+      for (let i = 1; i < readsAt.length; i++) {
+        expect(readsAt[i]! - readsAt[i - 1]!).toBeGreaterThanOrEqual(2_000);
+      }
+      for (const first of readsAt) {
+        expect(readsAt.filter((t) => t >= first && t < first + 60_000).length).toBeLessThanOrEqual(
+          20,
+        );
+      }
+      expect(readsAt.length).toBeGreaterThan(20);
     });
 
     it("a wake in another tab reaches the leader", async () => {

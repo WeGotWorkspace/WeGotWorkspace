@@ -53,6 +53,7 @@ Considered: a new "my shared files" room for file-share guests with no document 
 4. `slow-class` (#2984) after `wake-apps`.
 5. `calm-reconnect` (#2985): after the Meet release; independent of 2–4.
 6. `one-request` (#2986): independent of 2–5.
+7. `recheck`: after steps 1–3 (`ice-batch`, `wake-layer`, `wake-apps`, `slow-class`, `calm-reconnect`) are on main.
 
 ## Open decisions
 
@@ -111,6 +112,13 @@ Considered: a new "my shared files" room for file-share guests with no document 
 - **Done when:** #2986 acceptance criteria.
 - **Verify with:** API feature tests (`composer done-gate` shards); golden test for the sync round.
 - **Parallel with:** `ice-batch`, `wake-layer`, `wake-apps`, `calm-reconnect`.
+
+### Chunk `recheck`: re-checks after steps 1–3, and the variant S decision
+- **Skill:** testing, live-source, meet
+- **Inputs:** the "Re-check after steps 1–3" section of #2980 (absorbed #2290, #2472, #2720, #2243, #2604, #2457); #2546 for variant S; traffic harness `packages/apps/e2e/traffic-budget.spec.ts`
+- **Done when:** every absorbed item is re-measured on a production preview build and either met or recreated as a Task from its section; the app-open burst (one Team, 6–15 people opening at once) is measured and the numbers are put to Wouter for the #2546 variant S decision.
+- **Verify with:** harness runs on AC power with `pmset` logged; results posted on #2980.
+- **Parallel with:** `one-request`. Starts after `ice-batch`, `wake-apps`, `slow-class` and `calm-reconnect` are on main.
 
 ### Chunk V: cross-chunk verify
 - Read-only verifier per [developer/multitask-verifier.md](../../skills/developer/multitask-verifier.md); done when it reports `PASS` or `PASS_WITH_NITS` and the harness numbers in the Epic's Done when are measured.

@@ -4,7 +4,9 @@ import { setTrafficJitterSource } from "@/lib/traffic/jitter";
 import {
   LIVE_ADAPTER_SOURCES,
   LIVE_SOURCES,
+  liveSourceTier0Problem,
   type LiveAdapterSourceName,
+  type LiveSourceDeclaration,
   type LiveSourceName,
 } from "./sources";
 import { useLivePull } from "./use-live-pull";
@@ -79,6 +81,10 @@ describe.each(NAMES)("live source %s", (name) => {
   it("declares a coalescing gap when it can ring often", () => {
     if (HIGH_RATE.includes(name)) expect(source.coalesce.minGapMs).toBeGreaterThan(0);
     expect(source.coalesce.minGapMs).toBeGreaterThanOrEqual(0);
+  });
+
+  it("names its wake room when it declares a Tier 0 wake (#2982)", () => {
+    expect(liveSourceTier0Problem(source)).toBeNull();
   });
 
   it("pulls once per ring, and rings inside the gap cost at most one more pull", async () => {
@@ -181,5 +187,33 @@ describe("the declarations as a whole", () => {
       }
     }
     expect(doubles).toEqual(["CalendarEvent"]);
+  });
+});
+
+describe("the Tier 0 wake contract (#2982)", () => {
+  const base: LiveSourceDeclaration = { pushTypes: ["Task"], coalesce: { minGapMs: 0 } };
+  // The cast stands in for a declaration that slipped past the type, as a JS caller or a loose
+  // spread could produce.
+  const loose = (tier0: unknown) => ({ ...base, tier0 }) as LiveSourceDeclaration;
+
+  it("fails a source with a Tier 0 wake and no tier0.wakeRoom", () => {
+    expect(liveSourceTier0Problem(loose({ kind: "wake" }))).toMatch(/no tier0\.wakeRoom/);
+    expect(liveSourceTier0Problem(loose({ kind: "content" }))).toMatch(/no tier0\.wakeRoom/);
+  });
+
+  it("fails an unknown wake room or kind, and a room on a source without a wake", () => {
+    expect(liveSourceTier0Problem(loose({ kind: "wake", wakeRoom: "everyone" }))).toMatch(
+      /not one of team, project, doc, meet, own/,
+    );
+    expect(liveSourceTier0Problem(loose({ kind: "ring" }))).not.toBeNull();
+    expect(liveSourceTier0Problem(loose({ kind: "none", wakeRoom: "team" }))).not.toBeNull();
+  });
+
+  it("passes every declared room, no wake, and no tier0 yet", () => {
+    for (const wakeRoom of ["team", "project", "doc", "meet", "own"] as const) {
+      expect(liveSourceTier0Problem({ ...base, tier0: { kind: "wake", wakeRoom } })).toBeNull();
+    }
+    expect(liveSourceTier0Problem({ ...base, tier0: { kind: "none" } })).toBeNull();
+    expect(liveSourceTier0Problem(base)).toBeNull();
   });
 });

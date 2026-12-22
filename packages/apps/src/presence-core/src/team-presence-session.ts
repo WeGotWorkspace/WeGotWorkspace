@@ -137,6 +137,26 @@ export class TeamPresenceSession implements PresenceMeshSession {
     return fallback;
   }
 
+  sendToRoom(room: string, envelope: PresenceEnvelope, selfUsername: string): void {
+    const session = this.rooms.get(room)?.session;
+    if (!session) return;
+    const self = selfUsername.trim().toLowerCase();
+    for (const peer of session.getRoomPeers()) {
+      const username = (peer.user ?? "").trim().toLowerCase();
+      if (username === "" || username === self || !session.isLinked(peer.id)) continue;
+      session.sendTo(peer.id, envelope);
+    }
+  }
+
+  hasPeerInRoom(room: string, username: string): boolean {
+    const key = username.trim().toLowerCase();
+    const session = this.rooms.get(room)?.session;
+    return (
+      session?.getRoomPeers().some((peer) => (peer.user ?? "").trim().toLowerCase() === key) ??
+      false
+    );
+  }
+
   isLinked(peerId: string): boolean {
     return this.roomOfPeer(peerId)?.isLinked(peerId) ?? false;
   }
@@ -158,7 +178,7 @@ export class TeamPresenceSession implements PresenceMeshSession {
           session.getRoomPeers().find((peer) => peer.id === event.peerId)?.user ?? event.peerId;
         if (!this.options.acceptEnvelope(sender, room, event.envelope)) return;
       }
-      this.emit(event);
+      this.emit(event.type === "envelope" ? { ...event, room } : event);
     });
     this.rooms.set(room, { session, unsubscribe });
     if (this.joinName !== null) {

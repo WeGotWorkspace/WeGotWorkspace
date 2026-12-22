@@ -22,7 +22,13 @@ export class FollowerPresenceSession implements PresenceMeshSession {
 
   private readonly listeners = new Set<(event: PresenceMeshEvent) => void>();
 
-  constructor(private readonly publishOut: (envelope: PresenceEnvelope, peerId?: string) => void) {}
+  constructor(
+    private readonly publishOut: (
+      envelope: PresenceEnvelope,
+      peerId?: string,
+      room?: string,
+    ) => void,
+  ) {}
 
   async join(): Promise<{ peerId: string; superseded?: true }> {
     return { peerId: this.selfPeerId ?? "follower-proxy" };
@@ -40,6 +46,11 @@ export class FollowerPresenceSession implements PresenceMeshSession {
 
   sendTo(peerId: string, envelope: PresenceEnvelope): void {
     this.publishOut(envelope, peerId);
+  }
+
+  /** The leader window holds the rooms; it sends the wake to the room's peers. */
+  sendToRoom(room: string, envelope: PresenceEnvelope): void {
+    this.publishOut(envelope, undefined, room);
   }
 
   getRoomPeers(): RtcPeerDescriptor[] {
@@ -78,8 +89,10 @@ export class FollowerPresenceSession implements PresenceMeshSession {
     this.emit({ type: "roster" });
   }
 
-  applyEnvelope(peerId: string, envelope: PresenceEnvelope): void {
-    this.emit({ type: "envelope", peerId, envelope });
+  applyEnvelope(peerId: string, envelope: PresenceEnvelope, room?: string): void {
+    this.emit(
+      room ? { type: "envelope", peerId, envelope, room } : { type: "envelope", peerId, envelope },
+    );
   }
 
   private emit(event: PresenceMeshEvent): void {

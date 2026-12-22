@@ -18,6 +18,11 @@ import { API, tokenFor } from "./helpers/notifications-live";
 
 const BODY = "Plan for the expired state check";
 
+// The comment poll goes through the traffic governor in the service worker (#2291), and a
+// worker's own requests are not routable. Without the worker the page's `fetch` is the
+// request, so the route below sees every poll.
+test.use({ serviceWorkers: "block" });
+
 /** A comment from another session, straight to the API. */
 async function addComment(token: string, apiPath: string, text: string): Promise<void> {
   const response = await fetch(`${API}/api/v1/files/threads?path=${encodeURIComponent(apiPath)}`, {
