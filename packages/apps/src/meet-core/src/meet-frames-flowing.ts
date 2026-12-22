@@ -49,27 +49,34 @@ export function watchMeetFramesFlowing(
 
   let frameId = 0;
   // The element's own decoded-frame counter is the signal #2801 measured, and
-  // it counts on a tile that is still hidden (1px, transparent). Frame
-  // callbacks run when a frame reaches the compositor, which a hidden element
-  // may never do, so they only serve a browser without the counter.
-  const hasCounter = typeof el.getVideoPlaybackQuality === "function";
-  const hasCallbacks = !hasCounter && typeof el.requestVideoFrameCallback === "function";
+  // it counts on a tile that is still hidden (1px, transparent). Firefox leaves
+  // `totalVideoFrames` at 0 for a MediaStream video but counts `mozPaintedFrames`,
+  // and Safari leaves it at 0 for a frames-pipeline track. So the counter is the
+  // larger of the two, and frame callbacks (which a hidden element may never
+  // run) keep counting until the counter has moved once.
+  const counter = () => {
+    const video = el as HTMLVideoElement & { mozPaintedFrames?: number };
+    const decoded = video.getVideoPlaybackQuality?.().totalVideoFrames ?? 0;
+    return Math.max(decoded, video.mozPaintedFrames ?? 0);
+  };
+  let last = counter();
+  let counterMoved = false;
+  const hasCallbacks = typeof el.requestVideoFrameCallback === "function";
   if (hasCallbacks) {
     const tick: VideoFrameRequestCallback = () => {
       if (stopped) return;
-      frames(1);
+      if (!counterMoved) frames(1);
       frameId = el.requestVideoFrameCallback(tick);
     };
     frameId = el.requestVideoFrameCallback(tick);
   }
-  const total = () => el.getVideoPlaybackQuality?.().totalVideoFrames ?? 0;
-  let last = hasCounter ? total() : 0;
   const intervalId = window.setInterval(() => {
-    if (hasCounter) {
-      const next = total();
-      if (next > last) frames(next - last);
-      last = next;
+    const next = counter();
+    if (next > last) {
+      counterMoved = true;
+      frames(next - last);
     }
+    last = next;
     stall();
   }, FLOW_POLL_MS);
   return () => {

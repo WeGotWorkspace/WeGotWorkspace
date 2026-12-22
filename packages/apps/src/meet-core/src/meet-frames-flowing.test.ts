@@ -138,4 +138,40 @@ describe("watchMeetFramesFlowing (#2801)", () => {
     expect(onFlowing).toHaveBeenCalledTimes(1);
     expect(onFlowing).toHaveBeenLastCalledWith(true);
   });
+
+  it("keeps counting frame callbacks when the quality counter stays at 0", () => {
+    let t = 0;
+    const { el, present } = frameElement();
+    // Safari with a frames-pipeline track: the counter exists but never moves.
+    (el as unknown as { getVideoPlaybackQuality: () => unknown }).getVideoPlaybackQuality = () => ({
+      totalVideoFrames: 0,
+    });
+    const onFlowing = vi.fn();
+    watchMeetFramesFlowing(el, onFlowing, () => t);
+    for (let i = 0; i < FLOW_FRAMES; i += 1) {
+      t += 66;
+      present();
+    }
+    expect(onFlowing).toHaveBeenCalledTimes(1);
+    expect(onFlowing).toHaveBeenLastCalledWith(true);
+  });
+
+  it("counts mozPaintedFrames when totalVideoFrames stays at 0", () => {
+    vi.useFakeTimers();
+    let t = 0;
+    let painted = 0;
+    const el = {
+      getVideoPlaybackQuality: () => ({ totalVideoFrames: 0 }),
+      get mozPaintedFrames() {
+        return painted;
+      },
+    } as unknown as HTMLVideoElement;
+    const onFlowing = vi.fn();
+    watchMeetFramesFlowing(el, onFlowing, () => t);
+    painted = FLOW_FRAMES;
+    t += 250;
+    vi.advanceTimersByTime(250);
+    expect(onFlowing).toHaveBeenCalledTimes(1);
+    expect(onFlowing).toHaveBeenLastCalledWith(true);
+  });
 });
