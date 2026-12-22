@@ -11,13 +11,13 @@ final class InstallerEnvChecker
 {
     public const MIN_PHP = '8.3.0';
 
+    /** Driver for checks run before the database is chosen: either PDO driver will do. */
+    public const ANY_DRIVER = 'any';
+
     public function __construct(
         private AppPaths $paths,
         private InstallerWindow $window,
     ) {}
-
-    /** Driver for checks run before the database is chosen: either PDO driver will do. */
-    public const ANY_DRIVER = 'any';
 
     /**
      * @param  string  $dbDriver  `sqlite`, `mysql`, or {@see self::ANY_DRIVER} before the Database step

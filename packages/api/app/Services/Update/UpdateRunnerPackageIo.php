@@ -565,8 +565,4 @@ final class UpdateRunnerPackageIo
             $this->files->rmRecursive($path);
         }
     }
-
-    /**
-     * @param  list<string>  $paths
-     */
 }
