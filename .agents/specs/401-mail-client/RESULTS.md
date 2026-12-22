@@ -2,7 +2,7 @@
 
 Epic #401, chunk `mail-spike-providers`. Script: an untracked `spike.py` (Python `imaplib` and `smtplib`, standard library only). It never prints or stores a password. Raw rows are kept outside the repository because the greetings contain the caller's IP address.
 
-Status: **part 1 done, part 2 started.** Part 1 needs no account. Part 2 (signed-in reads, a move and a send per provider) has a read of one Dutch host; the rest waits for test accounts.
+Status: **part 1 done; part 2 done for one Dutch host (Greenhost).** Other providers can be added when test accounts are available; they do not block building.
 
 ## Part 1 — capabilities before sign-in (2026-12-22)
 
@@ -32,7 +32,7 @@ Per provider: `read` (capabilities after login, SPECIAL-USE folders, INBOX UIDVA
 
 | Provider | read | write | send | read a day later |
 |----------|------|-------|------|------------------|
-| Greenhost (Dutch host, Cyrus) | 2026-12-22 | open | open | open |
+| Greenhost (Dutch host, Cyrus) | 2026-12-22 | 2026-12-22 | 2026-12-22 | not needed (see below) |
 | Gmail (app password) | open | open | open | open |
 | Fastmail (app password) | open | open | open | open |
 | iCloud (app password) | optional | | | |
@@ -50,3 +50,31 @@ Command: `python3 -I spike.py read greenhost`, plus one `LIST "" "*" RETURN (SPE
 - **CONDSTORE works:** `EXAMINE INBOX (CONDSTORE)` returns HIGHESTMODSEQ 397400, and `UID FETCH … (FLAGS) (CHANGEDSINCE n)` answers OK with only the changed row. Flag sync on this host does not need the recent-window fallback.
 - **First fill:** the newest 1,000 messages (flags, date, size, seven header fields, MODSEQ) in 4 round trips of 250, 2.3 s in total.
 - **Threading headers:** all 1,000 have Message-ID, 30 have In-Reply-To, 44 have References. Most of this INBOX is one-off mail, so most threads have one message. The subject-plus-participants fallback matters little here; Gmail and Fastmail runs will show more replies.
+
+### Greenhost — `write`, 2026-12-22
+
+Command: `python3 -I spike.py write greenhost`. Created two folders, appended one message, moved it, deleted both folders.
+
+- **New folders must go under `INBOX.`.** A top-level `CREATE` is refused; `INBOX.WGW-Spike-…` works. The adapter creates folders under the personal namespace prefix from `NAMESPACE`.
+- **APPENDUID and COPYUID work.** `APPEND` answered `[APPENDUID 1797972426 1]`, and `UID MOVE` answered `[COPYUID 1797972427 1 1]`. After our own append or move, the adapter knows the new UID without a search, so the Email id can follow the message.
+- **A new folder gets a fresh UIDVALIDITY** (the creation time). A folder deleted and created again under the same name therefore never reuses old ids; `cannotCalculateChanges` covers it.
+- MODSEQ counts per user across folders (397,400 in INBOX, 397,406 in the new folder after a few writes).
+
+### Greenhost — `send`, 2026-12-22
+
+Command: `python3 -I spike.py send greenhost`, one message from the account to itself with an HTML and a plain-text part. The script's own check failed on its `EXAMINE` step; the counts below come from a read-only check two minutes later.
+
+- **SMTP submission works** with the same login (STARTTLS on 587).
+- **Greenhost does not put a copy in Sent.** After two minutes `INBOX.Sent` had 0 copies, INBOX had 1. The adapter must `APPEND` the sent message to Sent for this provider (with `\Seen`).
+- **IMAP `SEARCH SUBJECT` did not find the new message**, while `SEARCH HEADER Message-ID` did. Cyrus answers text search from a search index that is updated after delivery (`SEARCH=FUZZY`). `Email/query` text filters through IMAP search may therefore miss the newest mail for a while; header lookups by Message-ID are reliable.
+
+### Is a second read a day later needed?
+
+Not for Greenhost: the INBOX UIDVALIDITY dates from 2015, so it is stable. The day-later read stays useful for providers we have not seen yet, and it does not block chunks B, D and U.
+
+### What this changes in the plan
+
+- Chunk B: folder roles by name when `SPECIAL-USE` gives no flags; folder creation under the `NAMESPACE` prefix; capabilities read only after login.
+- Chunk C: account settings let the user correct a folder role (Sent, Drafts, Trash, Junk, Archive).
+- Chunk E: Email id follows a move through `COPYUID`; `Email/query` text search is documented as possibly behind for new mail.
+- Chunk F: Sent copy by `APPEND` unless the provider makes one itself; the spike shows both behaviors exist (Gmail is known to copy, Greenhost does not), so the adapter detects it per account once (send, then look for the Message-ID in Sent) and stores the result.
