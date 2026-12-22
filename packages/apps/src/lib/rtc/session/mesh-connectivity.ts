@@ -3,7 +3,11 @@ import type { NetClass } from "@/lib/rtc/net-probe";
 import { resetNetClass } from "@/lib/rtc/net-probe";
 import { netClassForJoin } from "@/lib/rtc/net-probe-session";
 import { IceOutbound, peerAcceptsIceBatch } from "@/lib/rtc/session/ice-batch";
-import { IceRecovery, RECOVERY_TIMEOUT_MS } from "@/lib/rtc/session/ice-recovery";
+import {
+  GIVE_UP_AFTER_FAILED_DIALS,
+  IceRecovery,
+  RECOVERY_TIMEOUT_MS,
+} from "@/lib/rtc/session/ice-recovery";
 import { localOfferPayload } from "@/lib/rtc/session/link-tag";
 import { OfferGate } from "@/lib/rtc/session/offer-gate";
 import type { MeshPeerEntry } from "@/lib/rtc/session/mesh-peer-registry";
@@ -129,7 +133,11 @@ export function hostFromSurface(surface: MeshSurface): MeshConnectivityHost {
     log: (event, details) => surface.log(event, details),
     relayWaitMs: surface.relayWaitMs,
     rebuildPeer: stuckPeerRebuilder(surface),
-    noteDialFailed: (remoteId, count) => surface.dialClock?.noteFailedDial(remoteId, count),
+    noteDialFailed: (remoteId, count) => {
+      // The poll stops dialling this peer fast from here on (#2985); live specs read it.
+      if (count === GIVE_UP_AFTER_FAILED_DIALS) surface.log("peer-given-up", { remoteId, count });
+      surface.dialClock?.noteFailedDial(remoteId, count);
+    },
     noteDialOk: (remoteId) => surface.dialClock?.noteDialOk(remoteId),
     postRelay:
       typeof relayFn === "function"
