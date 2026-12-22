@@ -129,8 +129,9 @@ const LIVE_PULL_SOURCES = {
     coalesce: { minGapMs: 0 },
     tier0: { kind: "wake", wakeRoom: ["team", "project"] },
   },
-  // `ThreadEntry` rings on every comment, reply, edit and reaction in any readable scope, and a
-  // pull is a JMAP-class request the governor does not delay, so the gap is the only brake (#2581).
+  // `ThreadEntry` rings on every comment, reply, edit and reaction in any readable scope. A pull
+  // (`/changes`) is in the worker governor's background class (#2291); the gap is this source's
+  // own brake (#2581).
   // Task comments wake the list's Team or Project room; Docs and Sheets threads (their own feed)
   // wake the document's room as well.
   ThreadEntry: {
