@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Services\Calendars\Imip;
+namespace App\Services\Imap;
 
 /**
  * Finds the calendar part in a parsed BODYSTRUCTURE (RFC 3501 7.4.2), so

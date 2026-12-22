@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Services\Calendars\Imip;
+namespace App\Services\Imap;
 
 /**
  * What one FETCH tells about a message before any body is read.

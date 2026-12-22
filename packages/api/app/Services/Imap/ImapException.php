@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Services\Calendars\Imip;
+namespace App\Services\Imap;
 
 /**
  * A mailbox could not be read. `errorCode` is what the settings show; the
@@ -22,8 +22,17 @@ final class ImapException extends \RuntimeException
 
     public const PROTOCOL_ERROR = 'protocol_error';
 
-    public function __construct(public readonly string $errorCode, string $message)
-    {
+    /** The server refused a command it understood (NO), for example a CREATE outside the personal namespace. */
+    public const COMMAND_FAILED = 'command_failed';
+
+    /**
+     * @param  ?string  $responseCode  the server's bracketed code on a NO or BAD (`CANNOT`, `ALREADYEXISTS`, `TRYCREATE`, …), upper-case
+     */
+    public function __construct(
+        public readonly string $errorCode,
+        string $message,
+        public readonly ?string $responseCode = null,
+    ) {
         parent::__construct($message);
     }
 }

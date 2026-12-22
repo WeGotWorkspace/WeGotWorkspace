@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace Tests\Unit\Calendars\Imip;
+namespace Tests\Unit\Imap;
 
-use App\Services\Calendars\Imip\ImapClient;
-use App\Services\Calendars\Imip\ImapEndpoint;
-use App\Services\Calendars\Imip\ImapException;
+use App\Services\Imap\ImapClient;
+use App\Services\Imap\ImapEndpoint;
+use App\Services\Imap\ImapException;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\FakeImapServer;
 
