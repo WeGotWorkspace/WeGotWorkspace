@@ -26,5 +26,5 @@ Do not record chunk completion here. The GitHub issue and the test or file that 
 ## Notes
 
 - Chunk `id` values match `plan.md`. Order: A first; B, D and U in parallel; then C; then E; then F and G in parallel; then H; then I after the UI review; V last.
-- C and I start only within the scope that the open decisions in `plan.md` allow (personal account, one per user).
+- Scope per 2026-12-22: one personal mailbox per user, one Team mailbox per Team, no OAuth, rich-text compose.
 - On scope change: update Epic #401 first, then re-sync spec, plan and tasks and the `Source:` body-hash in spec.md.

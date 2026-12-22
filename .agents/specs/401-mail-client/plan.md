@@ -19,6 +19,7 @@ See spec.md. In short: no mail server, no IDLE, no server-side mail copy, no att
 - Mail client removed; `/mail` redirects to `/` with 302. `path: packages/api/docs/mail/README.md:25`
 - Stream-socket IMAP client with STARTTLS, EXAMINE (UIDVALIDITY), folder list, UID SEARCH, summaries and section fetch, read-only. `path: packages/api/app/Services/Calendars/Imip/ImapClient.php:12`, `:59`, `:87`, `:147`, `:172`, `:207`
 - Fake IMAP server for tests. `path: packages/api/tests/Support/FakeImapServer.php:1`
+- Team admin role check for Team-owned resources. `path: packages/api/app/Services/Teams/TeamRoles.php:46`, `:70`
 - Encrypted per-user IMAP credentials for the Calendar reply mailbox. `path: packages/api/app/Services/Calendars/Imip/ImipMailboxSettings.php:14`, secret box `path: packages/api/app/Support/DataDirSecretBox.php:15`
 - SMTP transport normalization for System email. `path: packages/api/app/Services/MailDelivery/MailDeliverySmtpTransport.php:10`
 - Vendor capability `urn:wgw:jmap:mail` with `Mailbox/get` over the reply mailbox's folders. `path: packages/api/app/Services/Jmap/Capabilities/MailCapabilityProvider.php:10`, `path: packages/api/app/Services/Jmap/Methods/MailboxGetMethod.php:18`
@@ -66,10 +67,7 @@ Considered: PR #792 (closed, 2026-10-26) — not reopened; it is built on `ext-i
 
 ## Open decisions
 
-- [ ] Team mailboxes in the first version (chunk C account owner, chunk H defaults, chunk I sidebar). Until decided, C builds personal accounts only and keeps `owner` as a column.
-- [ ] More than one personal account in the first version (chunk C, chunk I). Until decided, C allows one personal account per user.
-- [ ] OAuth sign-in for Google and Microsoft (chunk C). Without it, Microsoft 365 users cannot connect. A spike result from A feeds this.
-- [ ] Compose editor: shared rich-text editor or plain text first (chunk I).
+None. Decided 2026-12-22 with the product lead (Epic #401, Decisions): one personal mailbox per user and one Team mailbox per Team; no OAuth in this Epic (phase 2); compose with the shared rich-text editor.
 
 ## Invariants
 
@@ -105,7 +103,7 @@ Considered: PR #792 (closed, 2026-10-26) — not reopened; it is built on `ext-i
 - **id:** `mail-accounts`
 - **Skill:** api, security
 - **Inputs:** reply-mailbox credential storage. `path: packages/api/app/Services/Calendars/Imip/ImipMailboxSettings.php:41`
-- **Done when:** table `mail_accounts` (owner, display name, email, IMAP endpoint and login, SMTP endpoint and login, encrypted secrets, status). REST settings endpoints in OpenAPI: create, read (no secrets), update (omit password keeps it), delete (removes index rows), test connection (IMAP login and SMTP EHLO plus AUTH). Private-host and TLS rules as for iMIP. Rate limit on test. One personal account per user until the open decision says otherwise.
+- **Done when:** table `mail_accounts` with a unique owner (a user or a Team), display name, email, IMAP endpoint and login, SMTP endpoint and login, encrypted secrets, status). REST settings endpoints in OpenAPI: create, read (no secrets), update (omit password keeps it), delete (removes index rows), test connection (IMAP login and SMTP EHLO plus AUTH). Private-host and TLS rules as for iMIP. Rate limit on test. At most one account per user and one per Team, enforced by a unique key. Only a Team admin may write the Team account; members get it in their JMAP session and lose it when they leave the Team. Password or app password only.
 - **Verify with:** `cd packages/api && php scripts/done-gate.php`
 - **Parallel with:** none
 
@@ -168,7 +166,7 @@ Considered: PR #792 (closed, 2026-10-26) — not reopened; it is built on `ext-i
 - **id:** `mail-app-wiring`
 - **Skill:** workspace, apps-ui
 - **Inputs:** the `/mail` redirect to remove. `path: packages/api/docs/mail/README.md:25`
-- **Done when:** the live `operations` source on the offline layer; route and app rail; `mailClient` and `availability.mail` true when an account exists; Settings Mail pane with account setup, connection test and the two storage windows with an estimated size; tested by Playwright in the real app with screenshots. Waits for the product lead's UI review before merge.
+- **Done when:** the live `operations` source on the offline layer; compose on the shared rich-text editor with an HTML and plain-text body; sidebar with the personal mailbox and the user's Team mailboxes; route and app rail; `mailClient` and `availability.mail` true when an account exists; Settings Mail pane with personal account setup, connection test and the two storage windows with an estimated size; Team mailbox setup for Team admins; tested by Playwright in the real app with screenshots. Waits for the product lead's UI review before merge.
 - **Verify with:** `pnpm test:apps-done-gate`; Playwright run in the real app.
 - **Parallel with:** none
 
