@@ -1,3 +1,9 @@
+import {
+  browserWebLocks,
+  heldLockSuffixes,
+  holdWebLock,
+  type WebLocks,
+} from "@/lib/jmap-client/push/web-locks-leader";
 import type { RtcPeerDescriptor } from "@/lib/rtc/types";
 import type { PresenceEnvelope } from "@/presence-core/src/presence-types";
 import {
@@ -15,9 +21,18 @@ export const PRINCIPAL_TAB_PING_INTERVAL_MS = 2000;
  *
  * Do **not** use this as a lease to steal leadership — Chrome throttles timers in
  * background tabs, so a hidden leader's pings go silent while the tab is still alive.
- * Sticky handoff is resign / `pagehide` / `tab-leave` only.
+ * Sticky handoff is resign / `pagehide` / `tab-leave`, or a silent leader whose
+ * alive lock is gone (see `PRINCIPAL_TAB_ALIVE_LOCK_PREFIX`).
  */
 export const PRINCIPAL_LEADER_STALE_MS = 6000;
+/**
+ * Each tab holds the Web Lock `PREFIX + tabId` while it lives. The browser releases it
+ * when the tab goes away by any route: a crash, a killed renderer, a discarded tab, which
+ * all skip `pagehide`. A follower whose leader went silent asks whether the lock is still
+ * held; when it is not, the leader is gone and the follower elects again. A throttled
+ * background leader still holds its lock and keeps leadership.
+ */
+export const PRINCIPAL_TAB_ALIVE_LOCK_PREFIX = "wgw.principal.tab.alive.";
 /**
  * Wait this long after `start()` before claiming leadership. BroadcastChannel
  * delivery is async — without a listen window a second tab elects itself, then
@@ -284,10 +299,17 @@ export class PrincipalTabCoordinator {
    */
   private departed = false;
 
+  /** Releases this tab's alive lock. */
+  private releaseAlive: (() => void) | null = null;
+
+  /** At most one alive-lock query at a time. */
+  private livenessCheck: Promise<void> | null = null;
+
   constructor(
     private readonly handlers: PrincipalTabSyncHandlers,
     readonly tabId: string = createPrincipalTabId(),
     private readonly channelName: string = PRINCIPAL_TAB_CHANNEL,
+    private readonly locks: WebLocks | null = browserWebLocks(),
   ) {
     this.onVisibilityChange = () => {
       if (this.departed) return;
@@ -299,6 +321,7 @@ export class PrincipalTabCoordinator {
     this.onPageHide = () => {
       if (this.departed) return;
       this.departed = true;
+      this.dropAlive();
       if (this.isLeader) this.handlers.onOwnerPageHide?.();
       this.resignLeadership();
       this.post({ type: "tab-leave", tabId: this.tabId, at: Date.now() });
@@ -307,6 +330,7 @@ export class PrincipalTabCoordinator {
     this.onPageShow = (event) => {
       if (!event.persisted || !this.departed) return;
       this.departed = false;
+      this.holdAlive();
       this.visible = document.visibilityState === "visible";
       this.knownLeaderId = null;
       this.beginElectionGrace();
@@ -323,6 +347,7 @@ export class PrincipalTabCoordinator {
 
   start(): void {
     this.departed = false;
+    this.holdAlive();
     try {
       this.channel = new BroadcastChannel(this.channelName);
       this.channel.onmessage = (event) => this.handleMessage(event.data);
@@ -342,6 +367,39 @@ export class PrincipalTabCoordinator {
     }
   }
 
+  private holdAlive(): void {
+    if (!this.locks || this.releaseAlive) return;
+    this.releaseAlive = holdWebLock(this.locks, PRINCIPAL_TAB_ALIVE_LOCK_PREFIX + this.tabId);
+  }
+
+  private dropAlive(): void {
+    this.releaseAlive?.();
+    this.releaseAlive = null;
+  }
+
+  /**
+   * The known leader has been silent past the stale mark: when its alive lock is no longer
+   * held, it died without a goodbye, so forget it and elect again.
+   */
+  private checkLeaderAlive(): void {
+    const leaderId = this.knownLeaderId;
+    if (!this.locks || this.livenessCheck || !leaderId || leaderId === this.tabId) return;
+    const seen = this.tabs.get(leaderId);
+    if (seen && !isPrincipalTabStale(seen.lastSeen)) return;
+    this.livenessCheck = heldLockSuffixes(this.locks, PRINCIPAL_TAB_ALIVE_LOCK_PREFIX)
+      .then((alive) => {
+        if (alive.has(leaderId) || this.departed || this.knownLeaderId !== leaderId) return;
+        this.tabs.delete(leaderId);
+        this.handlers.onTabGone?.(leaderId);
+        this.knownLeaderId = null;
+        this.runElection();
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        this.livenessCheck = null;
+      });
+  }
+
   /** Ping, then collect peer pings before electing (BC delivery is async). */
   private beginElectionGrace(): void {
     this.electionReady = false;
@@ -358,6 +416,7 @@ export class PrincipalTabCoordinator {
   }
 
   stop(): void {
+    this.dropAlive();
     if (this.graceTimer) clearTimeout(this.graceTimer);
     this.graceTimer = null;
     this.electionReady = false;
@@ -541,6 +600,7 @@ export class PrincipalTabCoordinator {
     if (!shouldLead && this.isLeader) {
       this.resignLeadership();
     }
+    this.checkLeaderAlive();
   }
 
   private resignLeadership(): void {
