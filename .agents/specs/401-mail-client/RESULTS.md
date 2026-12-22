@@ -2,7 +2,7 @@
 
 Epic #401, chunk `mail-spike-providers`. Script: an untracked `spike.py` (Python `imaplib` and `smtplib`, standard library only). It never prints or stores a password. Raw rows are kept outside the repository because the greetings contain the caller's IP address.
 
-Status: **part 1 of 2.** Part 1 needs no account. Part 2 (signed-in reads, a move and a send per provider) waits for test accounts.
+Status: **part 1 done, part 2 started.** Part 1 needs no account. Part 2 (signed-in reads, a move and a send per provider) has a read of one Dutch host; the rest waits for test accounts.
 
 ## Part 1 — capabilities before sign-in (2026-12-22)
 
@@ -30,9 +30,23 @@ Command: `python3 -I spike.py probe` (TLS on port 993, greeting plus `CAPABILITY
 
 Per provider: `read` (capabilities after login, SPECIAL-USE folders, INBOX UIDVALIDITY, UIDNEXT, HIGHESTMODSEQ, `CHANGEDSINCE`, time and round trips to fetch the newest 1,000 headers, share of messages with Message-ID, In-Reply-To, References), `write` (creates two `WGW-Spike-*` folders, appends one message, moves it, reports UIDPLUS `COPYUID`, deletes both folders), `send` (SMTP to the account itself with HTML and plain text, then counts copies in Sent and INBOX after 15 seconds). `read` runs again a day later to compare UIDVALIDITY.
 
-| Provider | Done | Notes |
-|----------|------|-------|
-| Gmail (app password) | no | |
-| Fastmail (app password) | no | |
-| A Dutch shared host | no | |
-| iCloud (app password) | optional | |
+| Provider | read | write | send | read a day later |
+|----------|------|-------|------|------------------|
+| Greenhost (Dutch host, Cyrus) | 2026-12-22 | open | open | open |
+| Gmail (app password) | open | open | open | open |
+| Fastmail (app password) | open | open | open | open |
+| iCloud (app password) | optional | | | |
+
+### Greenhost — `read`, 2026-12-22
+
+Command: `python3 -I spike.py read greenhost`, plus one `LIST "" "*" RETURN (SPECIAL-USE)`. Mailbox with 9,116 messages in INBOX and 9 folders.
+
+- **Server:** Cyrus IMAP (advertises `XCONVERSATIONS`, `X-REPLICATION`). Password login over TLS works; login took 255 ms.
+- **Before login it shows almost nothing** (`UIDPLUS IDLE LITERAL+ NAMESPACE`). **After login it has everything chunk E wants:** CONDSTORE, QRESYNC, MOVE, UIDPLUS, SPECIAL-USE, OBJECTID, ESEARCH, SORT, `THREAD=REFERENCES`, `PREVIEW=FUZZY`, COMPRESS=DEFLATE. So capabilities must always be read after login, never from the greeting.
+- **`SPECIAL-USE` is advertised, but no folder carries a role flag**, also not with `RETURN (SPECIAL-USE)`. Sent, Drafts, Trash, Junk and Archive exist only by name (`INBOX.Sent`, `INBOX.Trash`, …). The adapter needs a name fallback for roles, and the account settings need a way to correct a role.
+- **Folders live under `INBOX.` with `.` as separator** (Cyrus personal namespace). Display names must strip the namespace prefix; nested folders work (`INBOX.Test.Inner`).
+- **`LOGINDISABLED` appears after login.** Cyrus lists it once the session is authenticated. The adapter must not read it as "this server refuses passwords" after login.
+- **UIDVALIDITY of INBOX is 1434620090** (a timestamp from June 2015): stable for years on this host.
+- **CONDSTORE works:** `EXAMINE INBOX (CONDSTORE)` returns HIGHESTMODSEQ 397400, and `UID FETCH … (FLAGS) (CHANGEDSINCE n)` answers OK with only the changed row. Flag sync on this host does not need the recent-window fallback.
+- **First fill:** the newest 1,000 messages (flags, date, size, seven header fields, MODSEQ) in 4 round trips of 250, 2.3 s in total.
+- **Threading headers:** all 1,000 have Message-ID, 30 have In-Reply-To, 44 have References. Most of this INBOX is one-off mail, so most threads have one message. The subject-plus-participants fallback matters little here; Gmail and Fastmail runs will show more replies.
