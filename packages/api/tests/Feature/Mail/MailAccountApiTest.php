@@ -6,6 +6,8 @@ namespace Tests\Feature\Mail;
 
 use App\Models\MailAccount;
 use App\Models\Principal;
+use App\Services\Admin\AdminGroupManagementService;
+use App\Services\Admin\AdminUserProvisionerService;
 use App\Services\Calendars\HostIpResolver;
 use App\Services\Calendars\Imip\ImipEndpointResolver;
 use App\Services\Imap\ImapEndpoint;
@@ -163,6 +165,37 @@ final class MailAccountApiTest extends WgwDatabaseTestCase
         $this->asUser('bob')->deleteJson('/api/v1/mail/account')->assertNoContent();
         $this->assertSame(0, MailAccount::query()->count());
         $this->asUser('bob')->deleteJson('/api/v1/mail/account')->assertNoContent();
+    }
+
+    public function test_a_stored_smtp_password_is_not_sent_to_a_new_smtp_host(): void
+    {
+        $this->putAccount('bob', 'mail/account', $this->body(['smtp' => ['password' => 'mailbox-pass']]))->assertOk();
+        $logins = $this->smtp->logins;
+
+        $body = $this->body(['imap' => ['host' => 'imap2.example.test'], 'smtp' => ['host' => 'smtp.attacker.example']]);
+        unset($body['smtp']['password']);
+        $this->putAccount('bob', 'mail/account', $body)->assertStatus(400);
+        $this->assertSame($logins, $this->smtp->logins);
+    }
+
+    public function test_deleting_a_user_removes_the_mail_account(): void
+    {
+        $this->putAccount('dave', 'mail/account', $this->body())->assertOk();
+        $this->assertSame(1, MailAccount::query()->count());
+
+        $this->app->make(AdminUserProvisionerService::class)->delete('dave');
+
+        $this->assertSame(0, MailAccount::query()->count());
+    }
+
+    public function test_deleting_a_team_removes_its_mail_account(): void
+    {
+        $this->putAccount('bob', 'teams/t1/mail/account', $this->body())->assertOk();
+        $this->assertSame(1, MailAccount::query()->count());
+
+        $this->app->make(AdminGroupManagementService::class)->delete('t1');
+
+        $this->assertSame(0, MailAccount::query()->count());
     }
 
     public function test_one_personal_account_per_user_and_one_per_team(): void

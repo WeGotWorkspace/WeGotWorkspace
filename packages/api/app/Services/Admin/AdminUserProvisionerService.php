@@ -10,6 +10,7 @@ use App\Models\CalendarReplyMailbox;
 use App\Models\GroupMember;
 use App\Models\GuestIdentity;
 use App\Models\GuestSignInLink;
+use App\Models\MailAccount;
 use App\Models\Principal;
 use App\Models\User;
 use App\Services\Auth\AppPasswordService;
@@ -20,6 +21,7 @@ use App\Services\Identity\EmailAddress;
 use App\Services\Identity\PrincipalEmailGuard;
 use App\Services\Identity\ReservedUsername;
 use App\Services\Installer\InstallerSeeder;
+use App\Services\Mail\MailAccountStore;
 use App\Services\Projects\ProjectCollaborators;
 use App\Services\Settings\GroupDirectoryService;
 use App\Services\Teams\TeamMembershipReader;
@@ -217,6 +219,11 @@ final class AdminUserProvisionerService
         $this->sessions->revokeAll($username);
         User::query()->where('username', $username)->delete();
         CalendarReplyMailbox::query()->where('username', $username)->delete();
+        $mailStore = app(MailAccountStore::class);
+        $mailAccount = $mailStore->find(MailAccount::OWNER_USER, $username);
+        if ($mailAccount !== null) {
+            $mailStore->delete($mailAccount);
+        }
         CalendarAvailabilityLink::query()->where('principal_uri', 'principals/'.$username)->delete();
         $this->appPasswords->forgetUser($username);
         $this->mfa->forget($username);

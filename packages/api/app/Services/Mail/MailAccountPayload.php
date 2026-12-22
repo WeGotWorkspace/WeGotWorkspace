@@ -80,6 +80,10 @@ final class MailAccountPayload
                     || $existing->smtp_host !== $fields['smtp_host'] || $existing->smtp_port !== $fields['smtp_port'])) {
                 throw new ApiHttpException(400, 'imap.password is required when a host or port changes.', 'bad_request');
             }
+            if (! $smtpPasswordGiven && (string) $existing->smtp_password_enc !== ''
+                && ($existing->smtp_host !== $fields['smtp_host'] || $existing->smtp_port !== $fields['smtp_port'])) {
+                throw new ApiHttpException(400, 'smtp.password is required when the SMTP host or port changes.', 'bad_request');
+            }
             $imapLoginPassword = $imapPassword ?? $this->store->imap($existing)->password;
             $smtpLoginPassword = $smtpPassword ?? ($smtpPasswordGiven ? $imapLoginPassword : (
                 (string) $existing->smtp_password_enc !== '' ? $this->store->smtp($existing)->password : $imapLoginPassword
