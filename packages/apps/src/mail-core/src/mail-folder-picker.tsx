@@ -6,7 +6,8 @@ import {
   DestinationPickerNewFolderRow,
   type DestinationPickerNewFolderControl,
 } from "@/destination-picker/src/destination-picker-new-folder";
-import { handlePickerListKeyDown, refocusListAfterNavigation } from "@/hooks/list-item-focus";
+import { refocusListAfterNavigation } from "@/hooks/list-item-focus";
+import { handlePickerListKeyDown } from "@/hooks/picker-list-keydown";
 import type { MailMailbox } from "@/lib/models/mail-types";
 import { cn } from "@/lib/utils";
 import { PathBreadcrumb } from "@/path-breadcrumb/src/path-breadcrumb";

@@ -39,7 +39,8 @@ import {
   isDriveTrashApiPath,
   isDriveTrashFolderName,
 } from "@/lib/files/drive-path-utils";
-import { handlePickerListKeyDown, refocusListAfterNavigation } from "@/hooks/list-item-focus";
+import { refocusListAfterNavigation } from "@/hooks/list-item-focus";
+import { handlePickerListKeyDown } from "@/hooks/picker-list-keydown";
 import { useListSort } from "@/hooks/use-list-sort";
 import {
   DRIVE_LIST_DEFAULT_SORT,

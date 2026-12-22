@@ -31,7 +31,7 @@ describe("mailSidebarAccounts", () => {
   it("shows at most one mailbox per Team and one personal mailbox", () => {
     const ids = mailSidebarAccounts([
       personal("me"),
-      personal("me-2"),
+      personal("me-again"),
       team("support", "t1"),
       team("support-2", "t1"),
     ]).map((account) => account.id);
