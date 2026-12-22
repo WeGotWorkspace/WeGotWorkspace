@@ -222,7 +222,10 @@ test("when the leader tab crashes, the other tab takes the mesh over and wakes s
 
     const cdp = await mateContext.newCDPSession(mateTab);
     const crashedAt = Date.now();
-    await cdp.send("Page.crash").catch(() => undefined);
+    // The renderer dies before it can answer, so the reply never comes: do not wait for it.
+    const crashed = new Promise<void>((resolve) => mateTab.once("crash", () => resolve()));
+    void cdp.send("Page.crash").catch(() => undefined);
+    await crashed;
     await expect
       .poll(() => openNow(secondTab), { timeout: 60_000, intervals: [250] })
       .toBeGreaterThanOrEqual(1);
