@@ -2,7 +2,11 @@
  * @vitest-environment jsdom
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { FLOW_FRAMES, watchMeetFramesFlowing } from "@/meet-core/src/meet-frames-flowing";
+import {
+  FLOW_FRAMES,
+  FLOW_STALL_MS,
+  watchMeetFramesFlowing,
+} from "@/meet-core/src/meet-frames-flowing";
 
 /** A video element whose frames the test presents at a chosen time. */
 function frameElement() {
@@ -34,9 +38,34 @@ describe("watchMeetFramesFlowing (#2801)", () => {
       present();
     }
     expect(onFlowing).toHaveBeenCalledTimes(1);
+    expect(onFlowing).toHaveBeenLastCalledWith(true);
     t += 66;
     present();
     expect(onFlowing).toHaveBeenCalledTimes(1);
+  });
+
+  it("tells when flowing frames stop, and when they flow again", () => {
+    vi.useFakeTimers();
+    let t = 0;
+    const { el, present } = frameElement();
+    const onFlowing = vi.fn();
+    watchMeetFramesFlowing(el, onFlowing, () => t);
+    for (let i = 0; i < FLOW_FRAMES; i += 1) {
+      t += 66;
+      present();
+    }
+    expect(onFlowing).toHaveBeenLastCalledWith(true);
+    // The camera goes off before any announcement changed: no frames.
+    t += FLOW_STALL_MS + 300;
+    vi.advanceTimersByTime(FLOW_STALL_MS + 300);
+    expect(onFlowing).toHaveBeenLastCalledWith(false);
+    expect(onFlowing).toHaveBeenCalledTimes(2);
+    for (let i = 0; i < FLOW_FRAMES; i += 1) {
+      t += 66;
+      present();
+    }
+    expect(onFlowing).toHaveBeenLastCalledWith(true);
+    expect(onFlowing).toHaveBeenCalledTimes(3);
   });
 
   it("ignores black frames at about one a second from a disabled track", () => {
@@ -82,5 +111,6 @@ describe("watchMeetFramesFlowing (#2801)", () => {
     t += 250;
     vi.advanceTimersByTime(250);
     expect(onFlowing).toHaveBeenCalledTimes(1);
+    expect(onFlowing).toHaveBeenLastCalledWith(true);
   });
 });

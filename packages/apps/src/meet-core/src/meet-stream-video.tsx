@@ -23,11 +23,11 @@ type MeetStreamVideoProps = {
    */
   onFirstFrame?: () => void;
   /**
-   * Called once when frames arrive at a camera's pace (#2801): a tile whose
-   * camera is announced off shows the picture without waiting for the
-   * announcement that it is on again.
+   * Told `true` when frames arrive at a camera's pace and `false` when they
+   * stop again (#2801): a tile whose camera is announced off shows the picture
+   * without waiting for the announcement that it is on again.
    */
-  onFramesFlowing?: () => void;
+  onFramesFlowing?: (flowing: boolean) => void;
 };
 
 export function MeetStreamVideo({
@@ -180,7 +180,7 @@ export function MeetStreamVideo({
   useEffect(() => {
     const el = ref.current;
     if (!el || !stream || !wantsFlow) return;
-    return watchMeetFramesFlowing(el, () => onFramesFlowingRef.current?.());
+    return watchMeetFramesFlowing(el, (flowing) => onFramesFlowingRef.current?.(flowing));
   }, [stream, wantsFlow]);
 
   if (!stream) return null;

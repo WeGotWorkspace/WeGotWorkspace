@@ -5,55 +5,69 @@
  */
 export const FLOW_FRAMES = 4;
 export const FLOW_WINDOW_MS = 1000;
-/** Without frame callbacks, read the element's frame count this often. */
+/** Flowing frames that stop for this long: the camera went off again. */
+export const FLOW_STALL_MS = 1500;
+/** How often a stall is looked for, and frames are counted without frame callbacks. */
 const FLOW_POLL_MS = 250;
 
 /**
- * Call `onFlowing` once, when `el` presents frames at a camera's pace. Returns
- * the stop function. A tile whose camera is announced off uses this to show
- * the picture with the first frames, before the announcement that the camera
- * is on again comes in over the server.
+ * Tell `onChange(true)` when `el` presents frames at a camera's pace, and
+ * `onChange(false)` when those frames stop again. Returns the stop function.
+ * A tile whose camera is announced off uses this to show the picture with the
+ * first frames, before the announcement that the camera is on comes in over
+ * the server, and to hide it again when the frames stop before any
+ * announcement changed (on and off read together).
  */
 export function watchMeetFramesFlowing(
   el: HTMLVideoElement,
-  onFlowing: () => void,
+  onChange: (flowing: boolean) => void,
   now: () => number = () => performance.now(),
 ): () => void {
   let stopped = false;
+  let flowing = false;
+  let lastFrame = -Infinity;
   const seen: number[] = [];
-  const frame = (count = 1): boolean => {
+  const frames = (count: number) => {
     const at = now();
+    lastFrame = at;
+    if (flowing) return;
     for (let i = 0; i < count; i += 1) seen.push(at);
     while (seen.length > 0 && at - (seen[0] ?? at) > FLOW_WINDOW_MS) seen.shift();
-    if (seen.length < FLOW_FRAMES) return false;
-    stopped = true;
-    onFlowing();
-    return true;
+    if (seen.length < FLOW_FRAMES) return;
+    flowing = true;
+    seen.length = 0;
+    onChange(true);
+  };
+  const stall = () => {
+    if (!flowing || now() - lastFrame <= FLOW_STALL_MS) return;
+    flowing = false;
+    onChange(false);
   };
 
-  if (typeof el.requestVideoFrameCallback === "function") {
-    let id = 0;
+  let frameId = 0;
+  const hasCallbacks = typeof el.requestVideoFrameCallback === "function";
+  if (hasCallbacks) {
     const tick: VideoFrameRequestCallback = () => {
-      if (stopped || frame()) return;
-      id = el.requestVideoFrameCallback(tick);
+      if (stopped) return;
+      frames(1);
+      frameId = el.requestVideoFrameCallback(tick);
     };
-    id = el.requestVideoFrameCallback(tick);
-    return () => {
-      stopped = true;
-      el.cancelVideoFrameCallback?.(id);
-    };
+    frameId = el.requestVideoFrameCallback(tick);
   }
-
   // Without frame callbacks: new frames counted by the element.
   const total = () => el.getVideoPlaybackQuality?.().totalVideoFrames ?? 0;
-  let last = total();
+  let last = hasCallbacks ? 0 : total();
   const intervalId = window.setInterval(() => {
-    const next = total();
-    if (next > last && frame(next - last)) window.clearInterval(intervalId);
-    last = next;
+    if (!hasCallbacks) {
+      const next = total();
+      if (next > last) frames(next - last);
+      last = next;
+    }
+    stall();
   }, FLOW_POLL_MS);
   return () => {
     stopped = true;
     window.clearInterval(intervalId);
+    if (hasCallbacks) el.cancelVideoFrameCallback?.(frameId);
   };
 }

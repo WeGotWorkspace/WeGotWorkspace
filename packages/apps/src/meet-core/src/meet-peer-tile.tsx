@@ -107,9 +107,8 @@ export function MeetPeerTile({
   const onFirstFrame = useCallback(() => setFramed(true), []);
   // Camera announced off, but frames arrive at a camera's pace again (#2801):
   // the camera is back. The announcement comes over the server seconds later;
-  // show the picture now.
+  // show the picture now, and hide it again if the frames stop first.
   const [cameraBack, setCameraBack] = useState(false);
-  const onFramesFlowing = useCallback(() => setCameraBack(true), []);
 
   useEffect(() => {
     setRemoteVideoOk(true);
@@ -122,6 +121,8 @@ export function MeetPeerTile({
 
   // A screen share replaces the peer's video track — render it even when the
   // camera toggle is announced as off.
+  const cameraAnnouncedOff =
+    !!disclosedMedia && !disclosedMedia.camera && !disclosedMedia.screen && !hideVideo;
   const showRemoteVideo =
     !hideVideo &&
     !omitPlayback &&
@@ -215,11 +216,7 @@ export function MeetPeerTile({
             muted={playbackMuted}
             onPresentationViable={showRemoteVideo ? onPresentationViable : undefined}
             onFirstFrame={showRemoteVideo && !self && !away ? onFirstFrame : undefined}
-            onFramesFlowing={
-              !showRemoteVideo && !self && !away && !hideVideo && disclosedMedia
-                ? onFramesFlowing
-                : undefined
-            }
+            onFramesFlowing={cameraAnnouncedOff && !self && !away ? setCameraBack : undefined}
             className={cn(
               "meet-peer-tile__stream h-full w-full",
               !showRemoteVideo && "pointer-events-none absolute h-px w-px opacity-0",

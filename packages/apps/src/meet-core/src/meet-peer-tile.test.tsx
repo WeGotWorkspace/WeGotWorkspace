@@ -329,6 +329,46 @@ describe("MeetPeerTile view report", () => {
     }
   });
 
+  it("hides the picture again when the frames stop before any announcement changed (#2801)", () => {
+    vi.useFakeTimers();
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(() => Promise.resolve());
+    const videoTrack = {
+      kind: "video",
+      readyState: "live",
+      enabled: true,
+      muted: false,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    };
+    const stream = {
+      getTracks: () => [videoTrack],
+      getVideoTracks: () => [videoTrack],
+      getAudioTracks: () => [],
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    } as unknown as MediaStream;
+    const frames = stubFrameCallbacks();
+    try {
+      const { container } = renderTile({
+        name: "Ada",
+        remoteId: "ada",
+        stream,
+        disclosedMedia: { camera: false, mic: true },
+      });
+      const media = () => container.querySelector(".meet-peer-tile__media")!;
+      for (let i = 0; i < 4; i += 1) act(() => frames.present());
+      expect(media().classList.contains("sr-only")).toBe(false);
+      // On and off came in together: the announcement still says off, and the frames stop.
+      act(() => {
+        vi.advanceTimersByTime(2_000);
+      });
+      expect(media().classList.contains("sr-only")).toBe(true);
+    } finally {
+      frames.restore();
+      vi.useRealTimers();
+    }
+  });
+
   it("hides the picture again when the camera is announced off after frames flowed (#2801)", () => {
     vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(() => Promise.resolve());
     const videoTrack = {
