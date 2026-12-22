@@ -4,7 +4,7 @@
  * black ones). Nothing on the track tells, so the frames camera watchdog
  * (`meet-frames-own-sender.ts`) does, and this replaces the track:
  *
- * - a new camera track from the same device, opened before the old one stops
+ * - a new camera track from the same device, opened before the old one stops,
  *   takes the old one's place in the local stream,
  *   so the self-view and the frames sender follow it;
  * - the direct video senders get it with `replaceTrack`, unless a screen
