@@ -29,6 +29,6 @@ trait InteractsWithImapTestServer
         if (getenv('WGW_TEST_IMAP_REQUIRED') === '1') {
             $this->fail('The IMAP test server is not reachable at '.$where.' and WGW_TEST_IMAP_REQUIRED=1.');
         }
-        $this->markTestSkipped('IMAP test server not reachable at '.$where.' (docker compose -f compose.dev.yml --profile mail up -d dovecot).');
+        $this->markTestSkipped('IMAP test server not reachable at '.$where.' (docker compose -f compose.dev.yml --profile imap up -d dovecot).');
     }
 }

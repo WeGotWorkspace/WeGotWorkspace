@@ -81,7 +81,7 @@ If MySQL runs on the **host** (e.g. MAMP on port 8889), use **`host.docker.inter
 docker compose -f compose.dev.yml --profile mail up -d
 ```
 
-Mailhog: SMTP `localhost:1025`, UI http://127.0.0.1:8025. The same profile starts `dovecot`, a seeded IMAP server for Mail contract tests (TLS `localhost:1993`, STARTTLS `localhost:1143`); start it alone with `... --profile mail up -d --build --wait dovecot`. See [packages/api/docs/mail/imap-test-server.md](../packages/api/docs/mail/imap-test-server.md).
+Mailhog: SMTP `localhost:1025`, UI http://127.0.0.1:8025. The separate `imap` profile starts `dovecot` (team-sim does not enable it), a seeded IMAP server for Mail contract tests (TLS `localhost:1993`, STARTTLS `localhost:1143`); start it alone with `... --profile imap up -d --build --wait dovecot`. See [packages/api/docs/mail/imap-test-server.md](../packages/api/docs/mail/imap-test-server.md).
 
 ## CI / Playwright
 
