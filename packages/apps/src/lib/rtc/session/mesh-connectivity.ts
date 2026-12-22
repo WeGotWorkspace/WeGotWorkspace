@@ -5,9 +5,11 @@ import { netClassForJoin } from "@/lib/rtc/net-probe-session";
 import { IceOutbound, peerAcceptsIceBatch } from "@/lib/rtc/session/ice-batch";
 import { IceRecovery, RECOVERY_TIMEOUT_MS } from "@/lib/rtc/session/ice-recovery";
 import { localOfferPayload } from "@/lib/rtc/session/link-tag";
+import { OfferGate } from "@/lib/rtc/session/offer-gate";
 import type { MeshPeerEntry } from "@/lib/rtc/session/mesh-peer-registry";
 import { MeshRelay } from "@/lib/rtc/session/mesh-relay";
 import type { RtcPeerMeshOptions } from "@/lib/rtc/session/peer-mesh-options";
+import type { RosterPeerClock } from "@/lib/rtc/session/roster-peer-clock";
 import type { RtcPeerDescriptor, RtcSettings } from "@/lib/rtc/types";
 import type { RelayRequestClient, RelayRequestOutcome } from "@/lib/rtc/session/relay-request";
 
@@ -37,6 +39,11 @@ export type MeshConnectivityHost = {
   relayCredentials: () => ReturnType<MeshRelay["credentials"]>;
   onRelayOutcome?: (remoteId: string, name: string, outcome: RelayRequestOutcome) => void;
   onRelayGiveUp: (remoteId: string, entry: MeshPeerEntry) => void;
+  /** Failed dials of a pair, and its reconnect (`IceRecovery`, #2985): for the poll cadence. */
+  noteDialFailed?: (remoteId: string, count: number) => void;
+  noteDialOk?: (remoteId: string) => void;
+  /** A link still `failed` after the relay ask: re-dial over TURN once, else give up. */
+  onStillFailed?: (remoteId: string, entry: MeshPeerEntry) => void;
   kickPoll: () => void;
   log: (event: string, details?: unknown) => void;
   relayWaitMs?: (remoteId: string) => number | undefined;
@@ -49,6 +56,8 @@ export type MeshConnectivity = {
   iceOut: IceOutbound;
   relay: MeshRelay;
   recovery: IceRecovery;
+  /** No recovery offer while signaling is down (#2985). */
+  gate: OfferGate;
 };
 
 export type MeshSurface = {
@@ -73,6 +82,8 @@ export type MeshSurface = {
   relayWaitMs?: (remoteId: string) => number | undefined;
   /** Close and forget one pair locally (no `onPeerRemoved`). */
   removePeer: (remoteId: string) => void;
+  /** Counts failed dials and reconnects per pair, for the poll cadence (#2985). */
+  dialClock?: Pick<RosterPeerClock, "noteFailedDial" | "noteDialOk">;
   /** Dial one pair: a new connection, and an offer on the offering side. */
   connectTo: (remoteId: string, name: string) => Promise<void>;
   kickPoll: () => void;
@@ -116,10 +127,17 @@ export function hostFromSurface(surface: MeshSurface): MeshConnectivityHost {
         if (!retried) surface.onGiveUp(remoteId, entry);
       });
     },
+    onStillFailed: (remoteId, entry) => {
+      void surface.restartWithRelay(remoteId, entry).then((retried) => {
+        if (!retried) surface.onGiveUp(remoteId, entry);
+      });
+    },
     kickPoll: () => surface.kickPoll(),
     log: (event, details) => surface.log(event, details),
     relayWaitMs: surface.relayWaitMs,
     rebuildPeer: stuckPeerRebuilder(surface),
+    noteDialFailed: (remoteId, count) => surface.dialClock?.noteFailedDial(remoteId, count),
+    noteDialOk: (remoteId) => surface.dialClock?.noteDialOk(remoteId),
     postRelay:
       typeof relayFn === "function"
         ? (roomId, body) =>
@@ -165,6 +183,12 @@ export function buildMeshConnectivity(host: MeshConnectivityHost): MeshConnectiv
     cancel: host.cancel,
   });
   const relayBox: { current: MeshRelay | null } = { current: null };
+  const gate = new OfferGate({
+    kickPoll: () => host.kickPoll(),
+    schedule: host.schedule,
+    cancel: host.cancel,
+    log: (event, details) => host.log(event, details),
+  });
   const recovery = new IceRecovery({
     isInitiator: (remoteId) => host.isInitiator(remoteId),
     remoteNet: (remoteId) => host.roomPeers().find((peer) => peer.id === remoteId)?.net,
@@ -200,6 +224,17 @@ export function buildMeshConnectivity(host: MeshConnectivityHost): MeshConnectiv
         broken: failed || entry.offerFailed === true,
       };
     },
+    failed: (remoteId) => {
+      // A relay ask is under way: its apply re-dials (`onRelayGiveUp`), not this.
+      if (relayBox.current?.hasRequested(remoteId)) return;
+      const entry = host.peerEntry(remoteId);
+      const failed =
+        entry?.pc.connectionState === "failed" || entry?.pc.iceConnectionState === "failed";
+      if (entry && failed) host.onStillFailed?.(remoteId, entry);
+    },
+    dialFailed: host.noteDialFailed,
+    dialOk: host.noteDialOk,
+    gate,
     schedule: host.schedule,
     cancel: host.cancel,
   });
@@ -235,7 +270,7 @@ export function buildMeshConnectivity(host: MeshConnectivityHost): MeshConnectiv
     log: (event, details) => host.log(event, details),
   });
   relayBox.current = relay;
-  return { iceOut, relay, recovery };
+  return { iceOut, relay, recovery, gate };
 }
 
 export async function restartPeerIce(host: MeshConnectivityHost, remoteId: string): Promise<void> {
