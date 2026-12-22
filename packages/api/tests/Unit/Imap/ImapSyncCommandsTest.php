@@ -107,6 +107,42 @@ final class ImapSyncCommandsTest extends TestCase
         $this->assertSame('UID FETCH 1:* (UID FLAGS INTERNALDATE RFC822.SIZE MODSEQ) (CHANGEDSINCE 99)', $server->verbs()[3]);
     }
 
+    public function test_fetch_meta_skips_modseq_in_a_nomodseq_folder(): void
+    {
+        $server = $this->dovecot();
+        $server->noModSeq = true;
+        $server->messages = [4 => ['flags' => ['\\Seen']]];
+        $client = $this->loggedIn($server);
+        $client->select('INBOX');
+
+        $result = $client->fetchMeta('1:*');
+
+        $this->assertSame([4], array_keys($result->messages));
+        $this->assertNull($result->messages[4]->modSeq);
+        $this->assertSame('UID FETCH 1:* (UID FLAGS INTERNALDATE RFC822.SIZE)', $server->verbs()[3]);
+    }
+
+    public function test_fetch_meta_refuses_changed_since_in_a_nomodseq_folder(): void
+    {
+        $server = $this->dovecot();
+        $server->noModSeq = true;
+        $client = $this->loggedIn($server);
+        $client->select('INBOX');
+
+        $this->expectException(ImapException::class);
+        $client->fetchMeta('1:*', changedSince: 5);
+    }
+
+    public function test_fetch_meta_refuses_vanished_without_changed_since(): void
+    {
+        $client = $this->loggedIn($this->dovecot());
+        $client->enableQresync();
+        $client->select('INBOX');
+
+        $this->expectException(ImapException::class);
+        $client->fetchMeta('1:*', vanished: true);
+    }
+
     public function test_fetch_meta_with_qresync_reports_vanished_uids(): void
     {
         $server = $this->dovecot();

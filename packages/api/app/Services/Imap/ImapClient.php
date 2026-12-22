@@ -44,6 +44,9 @@ final class ImapClient
     /** @var array<string, true> extensions the server confirmed with `* ENABLED` */
     private array $enabled = [];
 
+    /** Whether the open folder reported HIGHESTMODSEQ; false after `[NOMODSEQ]`, null when unknown or no folder is open. */
+    private ?bool $folderHasModSeq = null;
+
     public function __construct(ImapTransport $transport)
     {
         $this->connection = new ImapConnection($transport);
@@ -307,7 +310,14 @@ final class ImapClient
     public function fetchMeta(string $uidSet, array $headerFields = [], ?int $changedSince = null, bool $vanished = false): ImapFetchResult
     {
         $items = ['UID', 'FLAGS', 'INTERNALDATE', 'RFC822.SIZE'];
-        $condStore = $changedSince !== null || $this->hasCapability('CONDSTORE') || $this->isEnabled('QRESYNC');
+        if ($vanished && $changedSince === null) {
+            throw new ImapException(ImapException::PROTOCOL_ERROR, 'VANISHED needs a CHANGEDSINCE mod-sequence.');
+        }
+        if ($changedSince !== null && $this->folderHasModSeq === false) {
+            throw new ImapException(ImapException::PROTOCOL_ERROR, 'The open folder has no mod-sequences, so CHANGEDSINCE is not possible.');
+        }
+        // RFC 7162 §3.1.2.2: after [NOMODSEQ] the server rejects MODSEQ, so ask only when the open folder has them.
+        $condStore = $this->folderHasModSeq ?? ($changedSince !== null || $this->hasCapability('CONDSTORE') || $this->isEnabled('QRESYNC'));
         if ($condStore) {
             $items[] = 'MODSEQ';
         }
@@ -512,6 +522,8 @@ final class ImapClient
         if ($uidValidity === null) {
             throw new ImapException(ImapException::PROTOCOL_ERROR, 'The mail server did not report UIDVALIDITY.');
         }
+        // Without (CONDSTORE) in the command the answer says nothing about the folder.
+        $this->folderHasModSeq = $condStore ? $highestModSeq !== null : null;
 
         return new ImapMailboxStatus(
             uidValidity: $uidValidity,

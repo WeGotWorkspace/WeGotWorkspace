@@ -273,6 +273,9 @@ final class FakeImapServer implements ImapTransport
 
     private function fetch(string $tag, string $set, string $items, ?int $changedSince, bool $vanished): string
     {
+        if ($this->noModSeq && ($changedSince !== null || preg_match('/\bMODSEQ\b/i', $items) === 1)) {
+            return $tag." BAD [CLIENTBUG] MODSEQ not allowed in a NOMODSEQ mailbox\r\n";
+        }
         $messages = $this->messagesIn($this->selected ?? $this->folder);
         $out = '';
         if ($vanished && $this->vanished !== []) {
