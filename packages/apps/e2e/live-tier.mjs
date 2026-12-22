@@ -300,6 +300,7 @@ export const pwaTierSpecPattern =
 /**
  * Traffic budget measurement (#2292): several minutes per scenario against the
  * live stack. `playwright.traffic.config.mjs` runs it. Not part of the
- * Storybook or live tier.
+ * Storybook or live tier. `chat-message-request-budget` (#2986) counts what
+ * one chat message costs its readers.
  */
-export const trafficTierSpecPattern = /traffic-budget\.spec\.ts/;
+export const trafficTierSpecPattern = /(traffic-budget|chat-message-request-budget)\.spec\.ts/;
