@@ -433,7 +433,8 @@ export async function toggleChatReaction(
 
 export async function putChatReadMarker(
   channelId: string,
-  body: { lastReadTs: string; lastReadUid: string },
+  /** `notificationIds`: the caller's inbox rows to mark read in the same post (#2986). */
+  body: { lastReadTs: string; lastReadUid: string; notificationIds?: string[] },
   opts?: MeetChatRequestOpts,
 ): Promise<void> {
   await requestChatJson(

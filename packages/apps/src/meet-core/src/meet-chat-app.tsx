@@ -387,9 +387,17 @@ function MeetChatLiveWorkspace({
     return meetNavigatePathFromSelection(selectedChannelId, row);
   }, [channels, selectedChannelId]);
 
+  // Inbox rows for the open channel go with its read-marker post (#2986).
+  const clearChannelNotifications = operationsWithMesh?.clearChannelNotifications;
+  const carryWithReadMarker = useMemo(() => {
+    if (!clearChannelNotifications || !selectedChannelId) return undefined;
+    return (ids: string[]) => clearChannelNotifications(selectedChannelId, ids);
+  }, [clearChannelNotifications, selectedChannelId]);
+
   useNotificationsMarkReadOnConsume({
     navigate: selectedSuiteNavigate,
     caughtUp,
+    carry: carryWithReadMarker,
   });
 
   const resolveDmRoom = useCallback(
