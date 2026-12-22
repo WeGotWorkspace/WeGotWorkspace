@@ -169,13 +169,8 @@ describe("MeshPeerDialer offer pending", () => {
 });
 
 describe("MeshPeerDialer failed connection (#2985)", () => {
-  function failedDial(mayHeal: boolean) {
-    const setup = harness({ mayReplaceFailed: () => !mayHeal });
-    return setup;
-  }
-
   it("keeps a failed connection that may still heal (signaling was down)", async () => {
-    const { dialer, peers, offers, logs, advance } = failedDial(true);
+    const { dialer, peers, offers, logs, advance } = harness({ mayReplaceFailed: () => false });
     await dialer.connectTo("peer-z", "Ada");
     const first = peers.get("peer-z");
     if (!first) throw new Error("missing entry");
@@ -191,7 +186,7 @@ describe("MeshPeerDialer failed connection (#2985)", () => {
   });
 
   it("replaces a failed connection once signaling has shown it will not heal", async () => {
-    const { dialer, peers, offers, advance } = failedDial(false);
+    const { dialer, peers, offers, advance } = harness({ mayReplaceFailed: () => true });
     await dialer.connectTo("peer-z", "Ada");
     const first = peers.get("peer-z");
     if (!first) throw new Error("missing entry");

@@ -313,8 +313,14 @@ export class IceRecovery {
   /** `outage`: signaling was down, so the broken link is not the peer's failed dial. */
   private rebuildNow(remoteId: string, outage = false): void {
     if (!this.ports.rebuild || !this.ports.isInitiator(remoteId)) return;
-    const again = (afterOutage: boolean) => this.rebuildNow(remoteId, outage || afterOutage);
-    if (!this.gateOpen(remoteId, "rebuild", again)) return;
+    this.gated(remoteId, "rebuild", (deferred, afterOutage) => {
+      if (deferred && this.ports.isConnected?.(remoteId) === true) return;
+      this.rebuildStep(remoteId, outage || afterOutage);
+    });
+  }
+
+  private rebuildStep(remoteId: string, outage: boolean): void {
+    if (!this.ports.rebuild) return;
     this.clear(this.rebuildTimers, remoteId);
     this.clear(this.disconnectTimers, remoteId);
     const count = (this.rebuilds.get(remoteId) ?? 0) + 1;
@@ -322,6 +328,9 @@ export class IceRecovery {
     // failed dial, once per connection, unless signaling was down (#2985).
     this.countFailure(remoteId, outage);
     this.failureCounted.delete(remoteId);
+    // The new connection is a fresh dial over working signaling: its failures
+    // count, even for a pair that broke in an outage (a peer that vanished then).
+    if (!outage) this.brokeInOutage.delete(remoteId);
     // The mesh drops the old connection, which `forget`s the pair: count after.
     this.ports.rebuild(remoteId);
     this.rebuilds.set(remoteId, count);
@@ -358,17 +367,6 @@ export class IceRecovery {
     const count = (this.failedDials.get(remoteId) ?? 0) + 1;
     this.failedDials.set(remoteId, count);
     this.ports.dialFailed?.(remoteId, count);
-  }
-
-  /**
-   * True when the gate lets the step run now. Otherwise the step is handed to
-   * the gate, which calls it again once it opens.
-   */
-  private gateOpen(remoteId: string, kind: string, again: (outage: boolean) => void): boolean {
-    const gate = this.ports.gate;
-    if (!gate || gate.ready(remoteId)) return true;
-    gate.run(remoteId, kind, (_deferred, outage) => again(outage));
-    return false;
   }
 
   private armGiveUp(remoteId: string): void {

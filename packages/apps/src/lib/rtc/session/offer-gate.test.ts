@@ -116,6 +116,27 @@ describe("OfferGate (#2985)", () => {
     expect(step).toHaveBeenCalledWith(true, true);
   });
 
+  it("a quick answer during a heal wait does not cut the wait short", () => {
+    const { gate: g } = gate();
+    g.noteOk();
+    g.noteDown("peer-a");
+    g.noteFailed();
+    const step = vi.fn();
+    g.run("peer-a", "failed", step);
+    g.noteOk();
+    vi.advanceTimersByTime(500);
+    g.noteDown("peer-b");
+    const other = vi.fn();
+    g.run("peer-b", "restart", other);
+    g.noteOk();
+    vi.advanceTimersByTime(HEAL_WAIT_MS - 501);
+    expect(step).not.toHaveBeenCalled();
+    expect(other).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(step).toHaveBeenCalledWith(true, true);
+    expect(other).toHaveBeenCalledTimes(1);
+  });
+
   it("a network change restarts every pair, 2–3 s after signaling answers", () => {
     const { gate: g } = gate();
     g.noteOk();

@@ -196,6 +196,24 @@ describe("IceRecovery behind the offer gate (#2985)", () => {
     expect(r.dialFailed).not.toHaveBeenCalled();
   });
 
+  it("counts a peer that vanished during an outage, from its first rebuild on", () => {
+    const r = gated();
+    r.gate.noteOk();
+    vi.advanceTimersByTime(3_000);
+    stall(r, 40);
+    r.gate.noteOk();
+    vi.advanceTimersByTime(HEAL_WAIT_MS + REBUILD_FAILED_MS);
+    // The outage's own failure and rebuild: not the peer's.
+    expect(r.rebuild).toHaveBeenCalledTimes(1);
+    expect(r.dialFailed).not.toHaveBeenCalled();
+    // The rebuilt connection never links: its rebuilds are the peer's failed dials.
+    for (let i = 0; i < 6 && r.dialFailed.mock.calls.length < 2; i += 1) {
+      r.gate.noteOk();
+      vi.advanceTimersByTime(60_000);
+    }
+    expect(r.dialFailed).toHaveBeenLastCalledWith("peer-a", 2);
+  });
+
   it("counts on the answering side too, which never offers", () => {
     const r = gated({ initiator: false });
     r.gate.noteOk();

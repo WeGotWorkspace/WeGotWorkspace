@@ -42,8 +42,6 @@ export type MeshConnectivityHost = {
   /** Failed dials of a pair, and its reconnect (`IceRecovery`, #2985): for the poll cadence. */
   noteDialFailed?: (remoteId: string, count: number) => void;
   noteDialOk?: (remoteId: string) => void;
-  /** A link still `failed` after the relay ask: re-dial over TURN once, else give up. */
-  onStillFailed?: (remoteId: string, entry: MeshPeerEntry) => void;
   kickPoll: () => void;
   log: (event: string, details?: unknown) => void;
   relayWaitMs?: (remoteId: string) => number | undefined;
@@ -123,11 +121,6 @@ export function hostFromSurface(surface: MeshSurface): MeshConnectivityHost {
     relayCredentials: () => null,
     onRelayOutcome: surface.options.onRelayOutcome,
     onRelayGiveUp: (remoteId, entry) => {
-      void surface.restartWithRelay(remoteId, entry).then((retried) => {
-        if (!retried) surface.onGiveUp(remoteId, entry);
-      });
-    },
-    onStillFailed: (remoteId, entry) => {
       void surface.restartWithRelay(remoteId, entry).then((retried) => {
         if (!retried) surface.onGiveUp(remoteId, entry);
       });
@@ -230,7 +223,8 @@ export function buildMeshConnectivity(host: MeshConnectivityHost): MeshConnectiv
       const entry = host.peerEntry(remoteId);
       const failed =
         entry?.pc.connectionState === "failed" || entry?.pc.iceConnectionState === "failed";
-      if (entry && failed) host.onStillFailed?.(remoteId, entry);
+      // Still `failed` after the relay ask: re-dial over TURN once, else give up.
+      if (entry && failed) host.onRelayGiveUp(remoteId, entry);
     },
     dialFailed: host.noteDialFailed,
     dialOk: host.noteDialOk,

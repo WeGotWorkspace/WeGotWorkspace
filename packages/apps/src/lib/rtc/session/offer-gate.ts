@@ -199,14 +199,16 @@ export class OfferGate {
     this.kickTimer = null;
   }
 
+  /** Flush after `delay`, but never before a running heal wait is over. */
   private armFlush(delay: number): void {
     if (this.flushTimer !== null) this.cancel(this.flushTimer);
+    const due = Math.max(this.now() + delay, this.healUntil);
     this.flushTimer = this.schedule(
       () => {
         this.flushTimer = null;
         this.flush();
       },
-      Math.max(0, delay),
+      Math.max(0, due - this.now()),
     );
   }
 

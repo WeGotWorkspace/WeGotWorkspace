@@ -14,6 +14,7 @@ import { hintUsers, openCallTab, startCall, teamChannel } from "./helpers/meet-v
 import { deleteTeam } from "./helpers/meet-relay-tree";
 import { processTree, signal, stallTargets } from "./helpers/network-stall";
 import { setRtcTestOverrides } from "./helpers/rtc-test-overrides";
+import { HEAL_WAIT_MS } from "../src/lib/rtc/session/offer-gate";
 
 /**
  * Calm reconnects (#2985). Team members in one audio call, every one in the same
@@ -210,6 +211,8 @@ function count(hits: readonly Hit[], from: number, to: number) {
     requests: inPhase.length,
     signalingPosts: posts.length,
     offers: posts.filter((hit) => hit.type === "offer").length,
+    /** Room polls, room posts and relay asks: what live sync sends. */
+    liveSync: inPhase.filter((hit) => hit.route.includes("/rooms/")).length,
     roomPolls: inPhase.filter((hit) => hit.method === "GET" && hit.route.endsWith("/events"))
       .length,
     posts: by(posts, (hit) => `${hit.channel}:${hit.type}`),
@@ -283,17 +286,30 @@ test(`calm reconnects: ${PEOPLE} people, a 40 s stall, then a vanished browser (
     mark("vanished", t);
 
     if (BASELINE) return;
+    type Counted = ReturnType<typeof count>;
+    const stall = result.stall as Counted;
+    const recover = result.recover as Counted;
+    const vanished = result.vanished as Counted;
     expect(dropped, "the links went down during the stall").toBe(true);
+    expect(stall.offers, "no offer while signaling is down").toBe(0);
     expect(backMs, "every link is back after the stall").not.toBeNull();
     expect(stillUp, "the links stay up after the stall").toBe(true);
     // Healed links need no new offer. A link still down after the heal wait gets
     // one restart: at most one offer per pair in each mesh (presence and Meet).
     // Main queued about three per pair during the stall and sent them on resume.
     const pairs = (PEOPLE * (PEOPLE - 1)) / 2;
-    expect(
-      (result.recover as ReturnType<typeof count>).offers,
-      "offers after the resume",
-    ).toBeLessThanOrEqual(pairs * 2);
+    expect(recover.offers, "offers after the resume").toBeLessThanOrEqual(pairs * 2);
+    // Links that survived come back by themselves, before the heal wait is over.
+    if (recover.offers === 0) {
+      expect(backMs!, "surviving links back before any offer").toBeLessThan(HEAL_WAIT_MS);
+    }
+    // The counting run guards the table above (main: 534–540 and 529–546).
+    if (PEOPLE >= 8 && WATCH_MS >= 90_000) {
+      expect(recover.liveSync, "live sync, 90 s after the resume").toBeLessThanOrEqual(400);
+      expect(vanished.liveSync, "live sync, 90 s after a browser vanished").toBeLessThanOrEqual(
+        260,
+      );
+    }
     expect(survivorsUp, "the others stay linked after one vanished").toBe(true);
   } finally {
     signal(processTree(server.process().pid ?? 0), "SIGCONT");
