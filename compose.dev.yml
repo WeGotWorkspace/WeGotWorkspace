@@ -71,4 +71,15 @@ services:
       - "1025:1025"
       - "8025:8025"
 
+  # IMAP test server for Mail contract tests (Epic #401): two seeded users,
+  # TLS on 993 and STARTTLS on 143, reseeded on every start.
+  # packages/api/docs/mail/imap-test-server.md
+  dovecot:
+    profiles: ["mail"]
+    build:
+      context: docker/dovecot
+    ports:
+      - "${WGW_TEST_IMAP_PORT:-1993}:993"
+      - "${WGW_TEST_IMAP_STARTTLS_PORT:-1143}:143"
+
 volumes: {}

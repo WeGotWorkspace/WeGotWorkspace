@@ -1,0 +1,3 @@
+# Test accounts only. Format: user:{scheme}password (Dovecot passwd-file).
+alice@example.test:{PLAIN}alice-imap-test
+bob@example.test:{PLAIN}bob-imap-test
