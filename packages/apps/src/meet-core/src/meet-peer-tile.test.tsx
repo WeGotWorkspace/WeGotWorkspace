@@ -360,7 +360,7 @@ describe("MeetPeerTile view report", () => {
       expect(media().classList.contains("sr-only")).toBe(false);
       // On and off came in together: the announcement still says off, and the frames stop.
       act(() => {
-        vi.advanceTimersByTime(2_000);
+        vi.advanceTimersByTime(2_500);
       });
       expect(media().classList.contains("sr-only")).toBe(true);
     } finally {

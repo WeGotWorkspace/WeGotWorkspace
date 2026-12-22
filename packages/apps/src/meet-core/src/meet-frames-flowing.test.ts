@@ -68,6 +68,28 @@ describe("watchMeetFramesFlowing (#2801)", () => {
     expect(onFlowing).toHaveBeenCalledTimes(3);
   });
 
+  it("hides again when flowing frames drop to a black-frame pace", () => {
+    vi.useFakeTimers();
+    let t = 0;
+    let total = 0;
+    const el = {
+      getVideoPlaybackQuality: () => ({ totalVideoFrames: total }),
+    } as unknown as HTMLVideoElement;
+    const onFlowing = vi.fn();
+    watchMeetFramesFlowing(el, onFlowing, () => t);
+    const tick = (newFrames: number) => {
+      total += newFrames;
+      t += 250;
+      vi.advanceTimersByTime(250);
+    };
+    for (let i = 0; i < 4; i += 1) tick(4);
+    expect(onFlowing).toHaveBeenLastCalledWith(true);
+    // One frame a second from here on: the camera is not sending a picture.
+    for (let i = 0; i < 16; i += 1) tick(i % 4 === 0 ? 1 : 0);
+    expect(onFlowing).toHaveBeenLastCalledWith(false);
+    expect(onFlowing).toHaveBeenCalledTimes(2);
+  });
+
   it("ignores black frames at about one a second from a disabled track", () => {
     let t = 0;
     const { el, present } = frameElement();

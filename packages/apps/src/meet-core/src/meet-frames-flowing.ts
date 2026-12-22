@@ -5,8 +5,13 @@
  */
 export const FLOW_FRAMES = 4;
 export const FLOW_WINDOW_MS = 1000;
-/** Flowing frames that stop for this long: the camera went off again. */
-export const FLOW_STALL_MS = 1500;
+/**
+ * Flowing frames that drop below `FLOW_KEEP_FRAMES` within this long: the
+ * camera went off again. A pace, not just "a frame": black frames at about
+ * one a second must not keep the picture up.
+ */
+export const FLOW_STALL_MS = 2000;
+export const FLOW_KEEP_FRAMES = 3;
 /** How often a stall is looked for, and frames are counted. */
 const FLOW_POLL_MS = 250;
 
@@ -25,21 +30,19 @@ export function watchMeetFramesFlowing(
 ): () => void {
   let stopped = false;
   let flowing = false;
-  let lastFrame = -Infinity;
+  // Frame times within the last `FLOW_STALL_MS` (the longer of the two windows).
   const seen: number[] = [];
+  const within = (at: number, ms: number) => seen.filter((t) => at - t < ms).length;
   const frames = (count: number) => {
     const at = now();
-    lastFrame = at;
-    if (flowing) return;
     for (let i = 0; i < count; i += 1) seen.push(at);
-    while (seen.length > 0 && at - (seen[0] ?? at) > FLOW_WINDOW_MS) seen.shift();
-    if (seen.length < FLOW_FRAMES) return;
+    while (seen.length > 0 && at - (seen[0] ?? at) >= FLOW_STALL_MS) seen.shift();
+    if (flowing || within(at, FLOW_WINDOW_MS) < FLOW_FRAMES) return;
     flowing = true;
-    seen.length = 0;
     onChange(true);
   };
   const stall = () => {
-    if (!flowing || now() - lastFrame <= FLOW_STALL_MS) return;
+    if (!flowing || within(now(), FLOW_STALL_MS) >= FLOW_KEEP_FRAMES) return;
     flowing = false;
     onChange(false);
   };
