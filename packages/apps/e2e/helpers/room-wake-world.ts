@@ -198,13 +198,17 @@ export async function leadCommentsOnTask(world: WakeWorld, text: string): Promis
 }
 
 /** The lead replies in the document's comment (the app's own write path). */
-export async function leadRepliesInDoc(world: WakeWorld, text: string): Promise<number> {
-  const done = world.leadDoc.waitForResponse(
+export async function leadRepliesInDoc(
+  world: WakeWorld,
+  text: string,
+  tab: Tab = world.leadDoc,
+): Promise<number> {
+  const done = tab.waitForResponse(
     (response) =>
       response.request().method() === "POST" &&
       /\/files\/threads\/[^/]+\/replies$/.test(new URL(response.url()).pathname),
   );
-  const input = world.leadDoc.getByRole("textbox", { name: "Reply…" });
+  const input = tab.getByRole("textbox", { name: "Reply…" });
   await input.fill(text);
   await input.press("Enter");
   expect((await done).status()).toBeLessThan(300);
