@@ -708,10 +708,13 @@ export class MeetRtcSession {
     // Static check, so a release build drops the beacon (and its import) from the bundle.
     if (!import.meta.env.DEV && import.meta.env.VITE_WGW_MEET_TUNING !== "1") return;
     const generation = ++this.statsBeaconGeneration;
+    // Load the beacon only when a link turned it on. Every join of every development
+    // build (and every test) used to load it; a test could end before that load
+    // finished, and loading after teardown fails the run.
+    const target = meetStatsBeaconTarget();
+    if (!target) return;
     void import("@/meet-core/src/meet-stats-beacon").then(({ startMeetStatsBeacon }) => {
       if (generation !== this.statsBeaconGeneration) return;
-      const target = meetStatsBeaconTarget();
-      if (!target) return;
       this.stopStatsBeacon = startMeetStatsBeacon(
         {
           connections: () => this.sendLinks(),
