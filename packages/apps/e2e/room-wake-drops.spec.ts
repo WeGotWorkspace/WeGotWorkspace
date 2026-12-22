@@ -7,6 +7,7 @@ import {
   type BrowserServer,
   type CDPSession,
 } from "./helpers/live-test";
+import { DEFAULT_PUSH_TIMING } from "../src/lib/jmap-client/push/event-source-transport";
 import type { Tab } from "./helpers/live-matrix";
 import { dropMesh } from "./helpers/mesh-spy";
 import {
@@ -28,14 +29,18 @@ import {
  * not make extra requests when it returns. The writer drops in some cells, a receiver in
  * others; the guest and the collaborator are among the receivers.
  *
- * The bell is unchanged by this Epic until #2984: 3 s without a held link, 5 s with one. A
- * change one interval late shows within 5 s + one pull.
+ * The bound is read from the app's bell timing, so a later change to the bell (#2984) moves it
+ * with the app: the longest interval of a visible tab (a held mesh link, or a user idle for a
+ * while, which the receivers in these cells become) plus one pull.
  */
 
 test.use({ storageState: { cookies: [], origins: [] }, actionTimeout: 15_000 });
 
 type Who = "lead" | Receiver;
-const BELL_INTERVAL_MS = 5_000;
+const BELL_INTERVAL_MS = Math.max(
+  DEFAULT_PUSH_TIMING.retryMs * DEFAULT_PUSH_TIMING.meshLinkedFactor,
+  DEFAULT_PUSH_TIMING.idleRetryMs,
+);
 const PULL_MS = 1_500;
 const BOUND_MS = BELL_INTERVAL_MS + PULL_MS;
 const DROP_MS = Number(process.env.WGW_ROOM_WAKE_DROP_MS ?? 40_000);
