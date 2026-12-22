@@ -107,18 +107,16 @@ async function uploadRounds(browser: Browser, receiver: "mate" | "collaborator")
       });
       expect((await done).status()).toBeLessThan(300);
       const at = Date.now();
-      if (receiver === "mate") {
-        await expect
-          .poll(() => seenAt(mateTab, name), { timeout: SEEN_MS, intervals: [50] })
-          .not.toBeNull();
-      }
+      await expect
+        .poll(() => seenAt(mateTab, name), { timeout: SEEN_MS, intervals: [50] })
+        .not.toBeNull();
       await expect
         .poll(() => firstReadAfter(mateReads, at), { timeout: SEEN_MS, intervals: [50] })
         .not.toBeNull();
       const readMs = firstReadAfter(mateReads, at)! - at;
       samples.push({
         readMs,
-        uiMs: receiver === "mate" ? (await seenAt(mateTab, name))! - at : readMs,
+        uiMs: (await seenAt(mateTab, name))! - at,
       });
     }
 
