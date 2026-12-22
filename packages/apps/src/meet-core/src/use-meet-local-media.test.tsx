@@ -189,7 +189,7 @@ function useHarness(
     videoOnRef,
     screenOnRef,
   });
-  return { media, setMicOn, setVideoOn, videoOn };
+  return { media, setMicOn, setVideoOn, micOn, videoOn };
 }
 
 describe("useMeetLocalMedia join without focus", () => {
@@ -593,6 +593,7 @@ describe("useMeetLocalMedia join with mic and camera off (#2951)", () => {
       await Promise.resolve();
     });
 
+    expect(result.current.micOn).toBe(false);
     expect(spies.setError).toHaveBeenCalledWith("Permission denied");
     expect(spies.announceMediaPresence).not.toHaveBeenCalled();
     expect(spies.replaceAudioTrack).not.toHaveBeenCalled();

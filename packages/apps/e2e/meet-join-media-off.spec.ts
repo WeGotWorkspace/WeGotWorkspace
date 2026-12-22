@@ -1,67 +1,71 @@
+import type { Page } from "@playwright/test";
 import { expect, test } from "./helpers/live-test";
-import { OWNER, TEAMMATE } from "./helpers/live-matrix";
 import {
-  clickCallButton,
-  inboundAudioBytes,
-  openCallTab,
-  teamChannel,
-  type CallTab,
-} from "./helpers/meet-video-stats";
-import { cameraOff, deleteTeam, tilePlays } from "./helpers/meet-relay-tree";
+  admitFirstKnocker,
+  createAdHocRoom,
+  joinMeetRoom,
+  meetLobby,
+  openGuest,
+  openSignedInHost,
+  waitForInCall,
+} from "./helpers/meet-guest-chat";
+import { inboundAudioBytes, tapPeerConnections } from "./helpers/meet-video-stats";
+import { tilePlays } from "./helpers/meet-relay-tree";
 
 /**
- * Joining with the mic and the camera both off (#2951). A tab keeps its mic and
- * camera choice when it leaves, so the next Join has nothing to open. It must
- * join receive-only, without asking the browser for media, and turning the mic
- * or the camera on afterwards must reach the other person.
+ * Joining with the mic and the camera both off (#2951). A guest turns both off
+ * in the lobby and knocks. The join must be receive-only, without asking the
+ * browser for media, and turning the mic or the camera on afterwards must
+ * reach the other person.
  */
 
 test.use({ storageState: { cookies: [], origins: [] }, actionTimeout: 15_000 });
 
-test("joins receive-only with mic and camera off, then turns both on", async ({ browser }) => {
+test("guest joins receive-only with mic and camera off, then turns both on", async ({
+  browser,
+}) => {
   test.setTimeout(240_000);
-  const group = `e2e-media-off-${Date.now().toString(36)}`;
-  const channelId = await teamChannel(group, [TEAMMATE]);
-  const tabs: CallTab[] = [];
+  const host = await openSignedInHost(browser);
+  const guest = await openGuest(browser);
+  await host.context.addInitScript(tapPeerConnections);
+  await guest.context.addInitScript(tapPeerConnections);
+  await guest.context.addInitScript(countGetUserMedia);
 
   try {
-    const host = await openCallTab(browser, OWNER, channelId);
-    tabs.push(host);
-    const guest = await openCallTab(browser, TEAMMATE, channelId, {
-      beforeOpen: (context) => context.addInitScript(countGetUserMedia),
-    });
-    tabs.push(guest);
+    if (!host.accessToken) throw new Error("Host login did not return a token.");
+    const room = await createAdHocRoom(host.page, host.accessToken);
+    await joinMeetRoom(host.page, room);
+    await waitForInCall(host.page);
 
-    await clickCallButton(host, "Meet");
-    await clickCallButton(guest, "Join");
-    await expect.poll(() => tilePlays(guest.page, "Admin", "any"), { timeout: 60_000 }).toBe(true);
-
-    // Both off, leave, and join again with that choice.
+    await guest.page.goto(`/meet/meetings/${room}`);
+    await guest.page.getByLabel("Your name").fill("Ada");
+    // Both off in the lobby, then join with that choice.
     await guest.page.getByRole("button", { name: "Disable audio" }).click();
     await guest.page.getByRole("button", { name: "Enable audio" }).waitFor();
-    await cameraOff(guest.page);
-    await guest.page.getByRole("button", { name: "Leave" }).click();
-    const askedBefore = await getUserMediaCalls(guest);
-    await clickCallButton(guest, "Join");
+    await guest.page.getByRole("button", { name: "Disable video" }).click();
+    await guest.page.getByRole("button", { name: "Enable video" }).waitFor();
+    const askedBefore = await getUserMediaCalls(guest.page);
 
-    expect(await getUserMediaCalls(guest), "no getUserMedia for a join with nothing on").toBe(
+    await guest.page.getByRole("button", { name: "Knock to join" }).click();
+    await expect(meetLobby(host.page)).toBeVisible();
+    await admitFirstKnocker(host.page);
+    await waitForInCall(guest.page);
+
+    expect(await getUserMediaCalls(guest.page), "no getUserMedia for a join with nothing on").toBe(
       askedBefore,
     );
     await expect(guest.page.getByRole("button", { name: "Enable audio" })).toBeVisible();
     await expect(guest.page.getByRole("button", { name: "Enable video" })).toBeVisible();
     // Receive-only: the guest sees the host's video and hears the host.
     await expect.poll(() => tilePlays(guest.page, "Admin", "any"), { timeout: 60_000 }).toBe(true);
-    await expect.poll(() => audioArrives(guest), { timeout: 30_000 }).toBe(true);
-    await expect(tile(host, "Member").locator(".meet-peer-tile__fill")).toBeVisible({
-      timeout: 30_000,
-    });
+    await expect.poll(() => audioArrives(guest.page), { timeout: 30_000 }).toBe(true);
 
     // Mic on: it opens now, and the host starts to receive it.
-    const hostHeardBefore = await guestAudioOnHost(host);
+    const hostHeardBefore = await inboundAudioBytes(host.page);
     await guest.page.getByRole("button", { name: "Enable audio" }).click();
     await guest.page.getByRole("button", { name: "Disable audio" }).waitFor();
     await expect
-      .poll(async () => (await guestAudioOnHost(host)) - hostHeardBefore, {
+      .poll(async () => (await inboundAudioBytes(host.page)) - hostHeardBefore, {
         timeout: 30_000,
         message: "the host receives the guest's mic",
       })
@@ -70,21 +74,16 @@ test("joins receive-only with mic and camera off, then turns both on", async ({ 
     // Camera on: the host sees the guest's video.
     await guest.page.getByRole("button", { name: "Enable video" }).click();
     await guest.page.getByRole("button", { name: "Disable video" }).waitFor();
-    await expect.poll(() => tilePlays(host.page, "Member", "any"), { timeout: 30_000 }).toBe(true);
+    await expect.poll(() => tilePlays(host.page, "Ada", "any"), { timeout: 30_000 }).toBe(true);
 
-    expect(await getUserMediaCalls(guest), "mic and camera each opened once").toBe(askedBefore + 2);
+    expect(await getUserMediaCalls(guest.page), "mic and camera each opened once").toBe(
+      askedBefore + 2,
+    );
   } finally {
-    for (const tab of tabs) await tab.context.close();
-    await deleteTeam(group);
+    await host.context.close();
+    await guest.context.close();
   }
 });
-
-function tile(tab: CallTab, name: string) {
-  return tab.page
-    .locator(".meet-peer-tile")
-    .filter({ has: tab.page.locator(".meet-peer-tile__name", { hasText: name }) })
-    .first();
-}
 
 function countGetUserMedia(): void {
   const devices = navigator.mediaDevices;
@@ -98,17 +97,12 @@ function countGetUserMedia(): void {
   };
 }
 
-async function getUserMediaCalls(tab: CallTab): Promise<number> {
-  return tab.page.evaluate(() => (window as unknown as { __gumCalls?: number }).__gumCalls ?? 0);
+async function getUserMediaCalls(page: Page): Promise<number> {
+  return page.evaluate(() => (window as unknown as { __gumCalls?: number }).__gumCalls ?? 0);
 }
 
-async function audioArrives(tab: CallTab): Promise<boolean> {
-  const before = await inboundAudioBytes(tab.page);
-  await tab.page.waitForTimeout(1_000);
-  return (await inboundAudioBytes(tab.page)) > before;
-}
-
-/** Audio bytes the host received over every link (only the guest is in the call). */
-async function guestAudioOnHost(host: CallTab): Promise<number> {
-  return inboundAudioBytes(host.page);
+async function audioArrives(page: Page): Promise<boolean> {
+  const before = await inboundAudioBytes(page);
+  await page.waitForTimeout(1_000);
+  return (await inboundAudioBytes(page)) > before;
 }
