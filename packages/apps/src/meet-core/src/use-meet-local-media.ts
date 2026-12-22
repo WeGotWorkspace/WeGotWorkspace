@@ -127,7 +127,12 @@ export function useMeetLocalMedia({
     [cameraAllowed, micOnRef, videoOnRef],
   );
 
+  const cameraSwitchRef = useRef<Promise<void> | null>(null);
+
   const ensureLocalMedia = useCallback(async () => {
+    // A switch in flight leaves the stream without a camera for a moment: wait,
+    // or an empty video list reads as "open the camera again".
+    if (cameraSwitchRef.current) await cameraSwitchRef.current.catch(() => undefined);
     const mic = micOnRef.current;
     const video = videoOnRef.current && cameraAllowed();
     const current = localStreamRef.current;
@@ -379,8 +384,6 @@ export function useMeetLocalMedia({
     [localStreamRef, micOnRef, refreshDeviceList, meetRtc, setError, setSelectedMicId],
   );
 
-  const cameraSwitchRef = useRef<Promise<void> | null>(null);
-
   /**
    * Switch cameras (#3018). Stop the old camera first, then open the new one:
    * a phone that can open one camera at a time (Galaxy A06) rejects a second
@@ -400,7 +403,11 @@ export function useMeetLocalMedia({
 
         const place = async (track: MediaStreamTrack): Promise<boolean> => {
           // Off during the prompt (#2779), or the call ended: keep nothing open.
-          if (!currentMediaWanted().video || localStreamRef.current !== stream) {
+          if (
+            !currentMediaWanted().video ||
+            localStreamRef.current !== stream ||
+            stream.getVideoTracks().length > 0
+          ) {
             track.stop();
             return false;
           }
