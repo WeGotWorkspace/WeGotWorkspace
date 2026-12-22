@@ -37,13 +37,20 @@ test("guest joins receive-only with mic and camera off, then turns both on", asy
     await joinMeetRoom(host.page, room);
     await waitForInCall(host.page);
 
+    // The lobby opens with the devices refused, so it holds no local stream
+    // (the preview's getUserMedia fails). The guest turns mic and camera off,
+    // the devices are allowed again, and the join has nothing to open: the
+    // path that failed with "At least one of audio and video must be requested".
     await guest.page.goto(`/meet/meetings/${room}`);
     await guest.page.getByLabel("Your name").fill("Ada");
-    // Both off in the lobby, then join with that choice.
+    await expect.poll(() => getUserMediaCalls(guest.page)).toBeGreaterThan(0);
     await guest.page.getByRole("button", { name: "Disable audio" }).click();
     await guest.page.getByRole("button", { name: "Enable audio" }).waitFor();
     await guest.page.getByRole("button", { name: "Disable video" }).click();
     await guest.page.getByRole("button", { name: "Enable video" }).waitFor();
+    await guest.page.evaluate(() => {
+      (window as unknown as { __gumRefused: boolean }).__gumRefused = false;
+    });
     const askedBefore = await getUserMediaCalls(guest.page);
 
     await guest.page.getByRole("button", { name: "Knock to join" }).click();
@@ -89,10 +96,15 @@ function countGetUserMedia(): void {
   const devices = navigator.mediaDevices;
   if (!devices) return;
   const native = devices.getUserMedia.bind(devices);
-  const state = window as unknown as { __gumCalls: number };
+  const state = window as unknown as { __gumCalls: number; __gumRefused: boolean };
   state.__gumCalls = 0;
+  // Refused until the spec allows the devices: like a declined permission prompt.
+  state.__gumRefused = true;
   devices.getUserMedia = (constraints?: MediaStreamConstraints) => {
     state.__gumCalls += 1;
+    if (state.__gumRefused) {
+      return Promise.reject(new DOMException("Permission denied", "NotAllowedError"));
+    }
     return native(constraints);
   };
 }
