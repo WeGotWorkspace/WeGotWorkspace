@@ -93,6 +93,27 @@ describe("useDriveServerFolder (#2983)", () => {
     expect(names).not.toContain("a.md");
   });
 
+  it("writes no rows from an open listing that ends after a newer refresh", async () => {
+    let resolveOpen!: (data: DriveUIData) => void;
+    const changeDir = vi.fn(
+      (..._args: unknown[]) =>
+        new Promise<DriveUIData>((resolve) => {
+          resolveOpen = resolve;
+        }),
+    );
+    const { setFiles } = setup(changeDir);
+    await waitFor(() => expect(changeDir).toHaveBeenCalledTimes(1));
+    const resolveFirst = resolveOpen;
+
+    changeDir.mockResolvedValueOnce(listing("b.md"));
+    await act(async () => void (await ring("s1")));
+    expect(setFiles).toHaveBeenCalledTimes(1);
+
+    await act(async () => resolveFirst(listing("a.md")));
+    // The stale open listing writes nothing, so a.md does not come back.
+    expect(setFiles).toHaveBeenCalledTimes(1);
+  });
+
   it("keeps the rows, shows no error and answers false when the refresh fails", async () => {
     const changeDir = vi.fn(async (..._args: unknown[]) => listing());
     const { showError } = setup(changeDir);
