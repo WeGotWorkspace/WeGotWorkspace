@@ -175,6 +175,8 @@ export const liveTierSpecs = [
   "projects-room-reads-shared",
   "push-mesh-interval",
   "queued-write-reload",
+  "room-wake-apps",
+  "room-wake-drops",
   "room-wake-relay",
   "rtc-idle-poll",
   "settings-calendar-availability",
