@@ -1,5 +1,5 @@
-import { docsCollabRoomKey } from "@/lib/collab/docs-collab-persistence";
 import { normalizeApiVirtualPath } from "@/lib/files/api-path";
+import { normalizeOfflinePath } from "@/lib/offline/core/offline-path";
 import { projectsStore } from "@/lib/projects/projects-store";
 import { SHARE_GROUP_PREFIX } from "@/lib/sharing/collection-share";
 import type { WakeTarget } from "./wake-rooms";
@@ -115,7 +115,8 @@ export function documentWakeTargets(
 ): WakeTarget[] {
   if (!path) return [];
   return [
-    { room: "doc", collabRoom: docsCollabRoomKey(path) },
+    // `docsCollabRoomKey(path)`, without loading the collab persistence (Yjs) into every app.
+    { room: "doc", collabRoom: normalizeOfflinePath(path) },
     ...drivePathWakeTargets(path, projects),
   ];
 }

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { docsCollabRoomKey } from "@/lib/collab/docs-collab-persistence";
 import {
   addressBookWakeTargets,
   collectionWakeTargets,
@@ -78,5 +79,14 @@ describe("wake targets (#2983)", () => {
     expect(documentWakeTargets("/users/ada/private.md", projects)).toEqual([
       { room: "doc", collabRoom: "users/ada/private.md" },
     ]);
+  });
+
+  it("names the doc room as the collab session does", () => {
+    for (const path of ["/groups/studio/Launch/brief.md", "users/ada//x.md", "/Shared/a b.md"]) {
+      expect(documentWakeTargets(path, [])[0]).toEqual({
+        room: "doc",
+        collabRoom: docsCollabRoomKey(path),
+      });
+    }
   });
 });
