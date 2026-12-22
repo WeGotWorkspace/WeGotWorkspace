@@ -597,6 +597,20 @@ final class InstallerWizardTest extends TestCase
         $this->assertAdminCanSignIn('admin', 'longpassword');
     }
 
+    public function test_requirements_do_not_ask_for_the_placeholder_mysql_driver(): void
+    {
+        $this->postAction('welcome_next')->assertOk();
+
+        // The wizard sends mysql before anyone chose a database.
+        $labels = array_column(
+            (array) $this->postAction('requirements_check', ['db_driver' => 'mysql'])->assertOk()->json('state.checks'),
+            'label',
+        );
+
+        $this->assertContains('Database driver (pdo_sqlite or pdo_mysql)', $labels);
+        $this->assertNotContains('Extension: pdo_mysql', $labels);
+    }
+
     public function test_install_before_database_is_configured_is_rejected(): void
     {
         $this->postAction('welcome_next')->assertOk()->assertJsonPath('state.step', 'requirements');
