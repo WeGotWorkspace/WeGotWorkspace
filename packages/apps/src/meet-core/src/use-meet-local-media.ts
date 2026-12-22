@@ -28,6 +28,11 @@ import {
 } from "@/meet-core/src/meet-local-mic";
 import type { useMeetRtc } from "@/meet-core/src/use-meet-rtc";
 import { useMeetMediaDevices } from "@/meet-core/src/use-meet-media-devices";
+import {
+  queueMeetCameraSwitch,
+  settleMeetCameraSwitch,
+  switchMeetCamera,
+} from "@/meet-core/src/meet-camera-switch";
 
 /** Screen share is always optimized for detail. There is no user choice. */
 const SCREEN_MODE: ScreenOptimize = "text";
@@ -127,7 +132,10 @@ export function useMeetLocalMedia({
     [cameraAllowed, micOnRef, videoOnRef],
   );
 
+  const cameraSwitchRef = useRef<Promise<void> | null>(null);
+
   const ensureLocalMedia = useCallback(async () => {
+    if (cameraSwitchRef.current) await settleMeetCameraSwitch(cameraSwitchRef);
     const mic = micOnRef.current;
     const video = videoOnRef.current && cameraAllowed();
     const current = localStreamRef.current;
@@ -379,45 +387,42 @@ export function useMeetLocalMedia({
     [localStreamRef, micOnRef, refreshDeviceList, meetRtc, setError, setSelectedMicId],
   );
 
+  // Old camera off first (#3018); quick taps run one after the other.
   const switchCamera = useCallback(
-    async (deviceId: string) => {
-      setSelectedCamId(deviceId);
-      const stream = localStreamRef.current;
-      if (!stream) return;
-      try {
-        const updated = await navigator.mediaDevices.getUserMedia({
-          audio: false,
-          video: buildMeetVideoConstraints(deviceId),
-        });
-        const track = updated.getVideoTracks()[0];
-        if (!track) return;
-        if (!currentMediaWanted().video) return track.stop(); // off during the prompt (#2779)
-        track.contentHint = CAMERA_CONTENT_HINT;
-        const previous = stream.getVideoTracks()[0];
-        if (previous && previous.id !== track.id) {
-          stream.removeTrack(previous);
-          previous.stop();
-        }
-        if (!stream.getVideoTracks().includes(track)) stream.addTrack(track);
-        cameraTrackRef.current = track;
-        if (!screenOn) {
-          await meetRtc.replaceVideoTrack(track);
-          if (localVideoRef.current) localVideoRef.current.srcObject = stream;
-        }
-        void refreshDeviceList();
-      } catch (e) {
-        setError(e instanceof Error ? e.message : "Could not switch camera.");
-      }
-    },
+    (deviceId: string) =>
+      queueMeetCameraSwitch(cameraSwitchRef, () =>
+        switchMeetCamera(deviceId, {
+          stream: () => localStreamRef.current,
+          selectedId: selectedCamId,
+          wanted: () => currentMediaWanted().video,
+          sharing: () => screenStreamRef.current !== null,
+          cameraTrack: cameraTrackRef,
+          replaceVideoTrack: meetRtc.replaceVideoTrack,
+          preview: (stream) => {
+            if (localVideoRef.current) localVideoRef.current.srcObject = stream;
+          },
+          select: setSelectedCamId,
+          error: setError,
+          cameraLost: () => {
+            setVideoOn(false);
+            void announceMediaPresence(micOnRef.current, false);
+          },
+          switched: () => void refreshDeviceList(),
+        }),
+      ),
     [
+      announceMediaPresence,
       cameraTrackRef,
       currentMediaWanted,
       localStreamRef,
-      refreshDeviceList,
       meetRtc,
-      screenOn,
+      micOnRef,
+      refreshDeviceList,
+      screenStreamRef,
+      selectedCamId,
       setError,
       setSelectedCamId,
+      setVideoOn,
     ],
   );
 

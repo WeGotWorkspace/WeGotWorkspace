@@ -14,23 +14,28 @@ import { WAKE_ROOM_KINDS, type WakeRoomKind } from "@/lib/live/wake/wake-rooms";
 
 /**
  * Tier 0 of a source (#2525 section 2.1): how peers tell this browser about a change before the
- * bell does. A `wake` names the room whose roster is the write's audience (`tier0.wakeRoom`,
- * #2980 "How apps plug in"); the writer's tab wakes that room after a write. `own` is reserved
- * until #2523 question 10 is answered: nothing sends to it.
+ * bell does. A `wake` names the room (or rooms) whose roster is the write's audience
+ * (`tier0.wakeRoom`, #2980 "How apps plug in"); the writer's tab wakes that room after a write
+ * (`src/lib/live/wake/wake-targets.ts` picks it per item). A source whose items are Team-owned
+ * or Project items names both: a Project item wakes the Project room and its Team room. `own`
+ * is reserved until #2523 question 10 is answered: nothing sends to it.
  */
+export type LiveTier0WakeRoom = WakeRoomKind | readonly WakeRoomKind[];
+
 export type LiveTier0Declaration =
+  /** No wake: the bell (or a by-name wake from the server's `X-Wgw-Notified`) brings it. */
   | { kind: "none" }
-  | { kind: "wake"; wakeRoom: WakeRoomKind }
+  | { kind: "wake"; wakeRoom: LiveTier0WakeRoom }
   /** The data itself travels peer to peer (Yjs); the room it travels in also carries wakes. */
-  | { kind: "content"; wakeRoom: WakeRoomKind };
+  | { kind: "content"; wakeRoom: LiveTier0WakeRoom };
 
 export type LiveSourceDeclaration = {
   /** Push types this source rings for; must exist in the server registry. */
   pushTypes: readonly string[];
   /** Rings per pull: leading + trailing edge with this minimum gap; 0 folds only what the hub folds. */
   coalesce: { minGapMs: number };
-  /** Tier 0 wake; absent means none yet (the apps declare theirs in #2983). */
-  tier0?: LiveTier0Declaration;
+  /** Tier 0 wake (#2983): every source says which room wakes it, or `none`. */
+  tier0: LiveTier0Declaration;
 };
 
 /**
@@ -40,16 +45,21 @@ export type LiveSourceDeclaration = {
  */
 export function liveSourceTier0Problem(declaration: LiveSourceDeclaration): string | null {
   const tier0 = declaration.tier0 as { kind?: unknown; wakeRoom?: unknown } | undefined;
-  if (tier0 === undefined) return null;
+  if (tier0 === undefined) return "declares no tier0";
   if (tier0.kind === "none") {
     return tier0.wakeRoom === undefined ? null : "tier0.kind none declares a wakeRoom";
   }
   if (tier0.kind !== "wake" && tier0.kind !== "content")
     return "tier0.kind is not none, wake or content";
   if (tier0.wakeRoom === undefined) return `tier0.kind ${tier0.kind} declares no tier0.wakeRoom`;
-  if (!WAKE_ROOM_KINDS.includes(tier0.wakeRoom as WakeRoomKind)) {
-    return `tier0.wakeRoom ${String(tier0.wakeRoom)} is not one of ${WAKE_ROOM_KINDS.join(", ")}`;
+  const rooms: unknown[] = Array.isArray(tier0.wakeRoom) ? tier0.wakeRoom : [tier0.wakeRoom];
+  if (rooms.length === 0) return `tier0.kind ${tier0.kind} declares no tier0.wakeRoom`;
+  for (const room of rooms) {
+    if (!WAKE_ROOM_KINDS.includes(room as WakeRoomKind)) {
+      return `tier0.wakeRoom ${String(room)} is not one of ${WAKE_ROOM_KINDS.join(", ")}`;
+    }
   }
+  if (new Set(rooms).size !== rooms.length) return "tier0.wakeRoom names a room twice";
   return null;
 }
 
@@ -62,24 +72,30 @@ export type LiveAdapterSourceDeclaration = LiveSourceDeclaration & {
 
 export const LIVE_ADAPTER_SOURCES = {
   Notes: {
+    tier0: { kind: "wake", wakeRoom: ["team", "project"] },
     pushTypes: ["Note", "Notebook"],
     seatApp: "notes",
     coalesce: { minGapMs: 0 },
     backup: { intervalMs: 10_000 },
   },
   Calendar: {
+    tier0: { kind: "wake", wakeRoom: ["team", "project"] },
     pushTypes: ["CalendarEvent", "Calendar"],
     seatApp: "calendar",
     coalesce: { minGapMs: 0 },
     backup: { intervalMs: 10_000 },
   },
   Contacts: {
+    // Team address books (`group-{slug}`); Projects have none.
+    tier0: { kind: "wake", wakeRoom: "team" },
     pushTypes: ["AddressBook", "ContactCard"],
     seatApp: "contacts",
     coalesce: { minGapMs: 0 },
     backup: { intervalMs: 10_000 },
   },
   MeetChat: {
+    // Team and Project channels; a DM is woken by name (`X-Wgw-Notified`).
+    tier0: { kind: "wake", wakeRoom: ["team", "project"] },
     pushTypes: ["ChatChannel", "ChatMessage"],
     seatApp: "meet-chat",
     coalesce: { minGapMs: 0 },
@@ -89,15 +105,50 @@ export const LIVE_ADAPTER_SOURCES = {
 
 /** Sources with their own pull and backup poll (they keep those where they are). */
 const LIVE_PULL_SOURCES = {
-  MeetCallActivity: { pushTypes: ["MeetCall"], coalesce: { minGapMs: 0 } },
-  CalendarInvitations: { pushTypes: ["CalendarEvent"], coalesce: { minGapMs: 0 } },
-  NotificationsInbox: { pushTypes: ["Notification"], coalesce: { minGapMs: 0 } },
-  DriveFileNodes: { pushTypes: ["FileNode"], coalesce: { minGapMs: 0 } },
-  // `ThreadEntry` rings on every comment, reply, edit and reaction in any readable scope, and a
-  // pull is a JMAP-class request the governor does not delay, so the gap is the only brake (#2581).
-  ThreadEntry: { pushTypes: ["ThreadEntry"], coalesce: { minGapMs: 2_000 } },
-  Tasks: { pushTypes: ["Task", "TaskList"], coalesce: { minGapMs: 0 } },
-  Projects: { pushTypes: ["Project"], coalesce: { minGapMs: 0 } },
+  // `call-active` / `meet-join-hint` already travel in the Team and Project rooms (presence).
+  MeetCallActivity: {
+    pushTypes: ["MeetCall"],
+    coalesce: { minGapMs: 0 },
+    tier0: { kind: "wake", wakeRoom: ["team", "project"] },
+  },
+  // An invitation is personal: the server names the invitees (`X-Wgw-Notified`).
+  CalendarInvitations: {
+    pushTypes: ["CalendarEvent"],
+    coalesce: { minGapMs: 0 },
+    tier0: { kind: "none" },
+  },
+  // Rides the bell read; mentions and replies name their people (`X-Wgw-Notified`).
+  NotificationsInbox: {
+    pushTypes: ["Notification"],
+    coalesce: { minGapMs: 0 },
+    tier0: { kind: "none" },
+  },
+  // Team folders (`/groups/{slug}`) and Project folders.
+  DriveFileNodes: {
+    pushTypes: ["FileNode"],
+    coalesce: { minGapMs: 0 },
+    tier0: { kind: "wake", wakeRoom: ["team", "project"] },
+  },
+  // `ThreadEntry` rings on every comment, reply, edit and reaction in any readable scope. A pull
+  // (`/changes`) is in the worker governor's background class (#2291); the gap is this source's
+  // own brake (#2581).
+  // Task comments wake the list's Team or Project room; Docs and Sheets threads (their own feed)
+  // wake the document's room as well.
+  ThreadEntry: {
+    pushTypes: ["ThreadEntry"],
+    coalesce: { minGapMs: 2_000 },
+    tier0: { kind: "wake", wakeRoom: ["team", "project", "doc"] },
+  },
+  Tasks: {
+    pushTypes: ["Task", "TaskList"],
+    coalesce: { minGapMs: 0 },
+    tier0: { kind: "wake", wakeRoom: ["team", "project"] },
+  },
+  Projects: {
+    pushTypes: ["Project"],
+    coalesce: { minGapMs: 0 },
+    tier0: { kind: "wake", wakeRoom: ["team", "project"] },
+  },
 } as const satisfies Record<string, LiveSourceDeclaration>;
 
 export const LIVE_SOURCES = {

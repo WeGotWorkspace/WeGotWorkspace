@@ -291,6 +291,42 @@ function privateJoined(store: object): boolean {
   return (store as unknown as { joined: boolean }).joined;
 }
 
+describe("PresenceStore role transitions", () => {
+  it("keeps the newer become when a stale resign's leave settles late", async () => {
+    let releaseLeave: () => void = () => {};
+    const sessions: FakeSession[] = [];
+    const createSession = () => {
+      const session = new FakeSession();
+      if (sessions.length === 0) {
+        session.leave = () =>
+          new Promise<void>((resolve) => {
+            releaseLeave = resolve;
+          });
+      }
+      sessions.push(session);
+      return session;
+    };
+    const store = createPresenceStore({ createSession, joinMode: "eager", visibility: null });
+    store.start(SELF);
+    const internals = store as unknown as {
+      onResignLeader(): Promise<void>;
+      onBecomeLeader(): Promise<void>;
+      session: unknown;
+      followerSession: unknown;
+    };
+
+    const resign = internals.onResignLeader();
+    const become = internals.onBecomeLeader();
+    await flushMicrotasks();
+    releaseLeave();
+    await Promise.all([resign, become]);
+
+    expect(sessions).toHaveLength(2);
+    expect(internals.session).toBe(sessions[1]);
+    expect(internals.followerSession).toBeNull();
+  });
+});
+
 describe("PresenceStore superseded join", () => {
   it("ignores a join that resolves after onResignLeader replaces the session", async () => {
     const session = new HandResolvedSession();
