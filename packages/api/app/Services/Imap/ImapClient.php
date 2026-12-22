@@ -5,89 +5,154 @@ declare(strict_types=1);
 namespace App\Services\Imap;
 
 /**
- * The few IMAP4rev1 (RFC 3501) commands reply ingest needs. The folder is
- * opened with EXAMINE and every body fetch uses BODY.PEEK, so nothing in
- * the mailbox changes: no flags, no moves, no deletes.
+ * IMAP4rev1 (RFC 3501) client over a plain stream socket, with the
+ * extensions Mail syncs with: CONDSTORE and QRESYNC (RFC 7162), UIDPLUS
+ * (RFC 4315), MOVE (RFC 6851), SPECIAL-USE (RFC 6154), NAMESPACE (RFC 2342)
+ * and ENABLE (RFC 5161).
+ *
+ * Inbound iMIP uses only the read side: EXAMINE, LIST, UID SEARCH and
+ * BODY.PEEK fetches, so nothing in its mailbox changes. Every response is
+ * read within the byte caps of {@see ImapConnection}.
  */
 final class ImapClient
 {
-    /** Longest single response line accepted (a long UID SEARCH result). */
-    private const MAX_LINE_BYTES = 1_048_576;
-
-    /** Largest literal accepted; message bodies above the size cap are never fetched. */
-    private const MAX_LITERAL_BYTES = 2_097_152;
-
-    /** Largest whole response to one command. */
-    private const MAX_RESPONSE_BYTES = 8_388_608;
-
     /** Most folders listed; a mailbox with more lists the first ones the server sends. */
     public const MAX_FOLDERS = 500;
 
     /**
-     * Header fields fetched per message. `DKIM-SIGNATURE` tells whether a
-     * DKIM check is worth downloading the whole message for.
+     * Header fields fetched per message for iMIP. `DKIM-SIGNATURE` tells
+     * whether a DKIM check is worth downloading the whole message for.
      */
     public const HEADER_FIELDS = ['FROM', 'SENDER', 'MESSAGE-ID', 'AUTHENTICATION-RESULTS', 'DKIM-SIGNATURE'];
 
-    private int $tagCounter = 0;
+    /** Most header fields one metadata fetch may ask for. */
+    public const MAX_HEADER_FIELDS = 32;
 
-    private bool $connected = false;
+    /** Largest message APPEND sends. */
+    public const MAX_APPEND_BYTES = 52_428_800;
 
-    public function __construct(private readonly ImapTransport $transport) {}
+    public const FLAGS_ADD = '+';
+
+    public const FLAGS_REMOVE = '-';
+
+    public const FLAGS_REPLACE = '';
+
+    private const FLAG_PATTERN = '/^\\\\?[^\x00-\x20\x7f-\xff(){%*"\\\\\]]{1,128}$/';
+
+    private readonly ImapConnection $connection;
+
+    /** @var array<string, true> extensions the server confirmed with `* ENABLED` */
+    private array $enabled = [];
+
+    public function __construct(ImapTransport $transport)
+    {
+        $this->connection = new ImapConnection($transport);
+    }
 
     /** Connect, upgrade to TLS when asked, and log in. */
     public function connect(ImapEndpoint $endpoint, string $login, string $password): void
     {
-        $this->transport->open($endpoint);
-        $this->connected = true;
-        $greeting = $this->readLogicalLine(self::MAX_RESPONSE_BYTES);
-        if (preg_match('/^\* (OK|PREAUTH)\b/i', $greeting) !== 1) {
-            $this->close();
-
-            throw new ImapException(ImapException::CONNECT_FAILED, 'The mail server refused the connection.');
-        }
-        if ($endpoint->security === ImapEndpoint::SECURITY_STARTTLS) {
-            $this->command('STARTTLS', ImapException::TLS_FAILED);
-            $this->transport->startTls();
-        }
-        $this->login($login, $password);
+        $this->enabled = [];
+        $this->connection->connect($endpoint, $login, $password);
     }
 
     /**
+     * Capabilities after login, upper-case. A server may list `LOGINDISABLED`
+     * here once the session is authenticated (Cyrus does); that is not a
+     * refusal of the login that already worked.
+     *
+     * @return list<string>
+     */
+    public function capabilities(): array
+    {
+        return $this->connection->capabilities();
+    }
+
+    public function hasCapability(string $name): bool
+    {
+        return $this->connection->hasCapability($name);
+    }
+
+    /**
+     * ENABLE (RFC 5161) the $extensions the server offers; nothing is sent
+     * when it offers none of them or has no ENABLE.
+     *
+     * @param  list<string>  $extensions
+     * @return list<string> the extensions now enabled, upper-case
+     */
+    public function enable(array $extensions): array
+    {
+        $wanted = array_values(array_filter(
+            array_unique(array_map('strtoupper', $extensions)),
+            fn (string $name): bool => preg_match('/^[A-Z0-9=\-]+$/', $name) === 1 && $this->hasCapability($name),
+        ));
+        if ($wanted === [] || ! $this->hasCapability('ENABLE')) {
+            return [];
+        }
+        $response = $this->connection->command('ENABLE '.implode(' ', $wanted), ImapException::PROTOCOL_ERROR);
+        foreach ($response->untagged as $line) {
+            if (preg_match('/^\* ENABLED\b(.*)$/i', $line, $match) !== 1) {
+                continue;
+            }
+            foreach (preg_split('/\s+/', trim($match[1])) ?: [] as $name) {
+                if (in_array(strtoupper($name), $wanted, true)) {
+                    $this->enabled[strtoupper($name)] = true;
+                }
+            }
+        }
+
+        return array_values(array_intersect($wanted, array_keys($this->enabled)));
+    }
+
+    /** ENABLE QRESYNC when offered (it implies CONDSTORE). True when it is on. */
+    public function enableQresync(): bool
+    {
+        return in_array('QRESYNC', $this->enable(['QRESYNC']), true);
+    }
+
+    public function isEnabled(string $extension): bool
+    {
+        return isset($this->enabled[strtoupper($extension)]);
+    }
+
+    /**
+     * Open a folder read-only for iMIP. No CONDSTORE parameter, so this
+     * never needs the post-login capability list.
+     *
      * @return array{uidvalidity: int, uidnext: int|null, exists: int}
      */
     public function examine(string $folder): array
     {
-        $response = $this->command('EXAMINE '.$this->quote($this->mailboxName($folder)), ImapException::FOLDER_MISSING);
-        $uidValidity = null;
-        $uidNext = null;
-        $exists = 0;
-        foreach ($response as $line) {
-            if (preg_match('/^\* OK \[UIDVALIDITY (\d+)\]/i', $line, $match) === 1) {
-                $uidValidity = (int) $match[1];
-            } elseif (preg_match('/^\* OK \[UIDNEXT (\d+)\]/i', $line, $match) === 1) {
-                $uidNext = (int) $match[1];
-            } elseif (preg_match('/^\* (\d+) EXISTS/i', $line, $match) === 1) {
-                $exists = (int) $match[1];
-            }
-        }
-        if ($uidValidity === null) {
-            throw new ImapException(ImapException::PROTOCOL_ERROR, 'The mail server did not report UIDVALIDITY.');
-        }
+        $status = $this->openFolder('EXAMINE', $folder, false);
 
-        return ['uidvalidity' => $uidValidity, 'uidnext' => $uidNext, 'exists' => $exists];
+        return ['uidvalidity' => $status->uidValidity, 'uidnext' => $status->uidNext, 'exists' => $status->exists];
     }
 
     /**
-     * The folders that can be opened, names decoded to UTF-8, INBOX first and the rest
-     * sorted. LIST reads names only: nothing in the mailbox is opened or changed.
+     * SELECT (or EXAMINE when $readOnly) with CONDSTORE when the server
+     * offers it, so HIGHESTMODSEQ comes back for flag sync.
+     */
+    public function select(string $folder, bool $readOnly = false): ImapMailboxStatus
+    {
+        $condStore = $this->hasCapability('CONDSTORE') || $this->hasCapability('QRESYNC');
+
+        return $this->openFolder($readOnly ? 'EXAMINE' : 'SELECT', $folder, $condStore);
+    }
+
+    /**
+     * The folders that can be opened, names decoded to UTF-8, INBOX first and
+     * the rest sorted, each with its role ({@see ImapFolderRoles}). With
+     * $specialUse and a server that offers SPECIAL-USE, LIST asks for the
+     * special-use flags explicitly (`RETURN (SPECIAL-USE)`); without it a
+     * plain LIST, which is what iMIP sends.
      *
      * @return list<ImapFolder>
      */
-    public function folders(): array
+    public function folders(bool $specialUse = false): array
     {
+        $command = $specialUse && $this->hasCapability('SPECIAL-USE') ? 'LIST "" "*" RETURN (SPECIAL-USE)' : 'LIST "" "*"';
         $folders = [];
-        foreach ($this->command('LIST "" "*"', ImapException::PROTOCOL_ERROR) as $line) {
+        foreach ($this->connection->command($command, ImapException::PROTOCOL_ERROR)->untagged as $line) {
             if (preg_match('/^\* LIST /i', $line) !== 1) {
                 continue;
             }
@@ -103,7 +168,7 @@ final class ImapClient
             if (in_array('\\noselect', $flags, true) || in_array('\\nonexistent', $flags, true)) {
                 continue;
             }
-            $folder = $this->folderName($name);
+            $folder = ImapMailboxName::decode($name);
             if ($folder === null) {
                 continue;
             }
@@ -117,7 +182,35 @@ final class ImapClient
         unset($folders['INBOX']);
         uksort($folders, 'strnatcasecmp');
 
-        return $inbox !== null ? [$inbox, ...array_values($folders)] : array_values($folders);
+        return ImapFolderRoles::assign($inbox !== null ? [$inbox, ...array_values($folders)] : array_values($folders));
+    }
+
+    /**
+     * NAMESPACE (RFC 2342). Without the extension, or with a reply that does
+     * not parse, one personal root namespace with the delimiter of
+     * `LIST "" ""`.
+     */
+    public function namespaces(): ImapNamespaces
+    {
+        if ($this->hasCapability('NAMESPACE')) {
+            foreach ($this->connection->command('NAMESPACE', ImapException::PROTOCOL_ERROR)->untagged as $line) {
+                if (preg_match('/^\* NAMESPACE (.*)$/is', $line, $match) === 1) {
+                    $parsed = ImapNamespaces::parse($match[1]);
+                    if ($parsed !== null) {
+                        return $parsed;
+                    }
+                }
+            }
+        }
+        $delimiter = null;
+        foreach ($this->connection->command('LIST "" ""', ImapException::PROTOCOL_ERROR)->untagged as $line) {
+            $parsed = preg_match('/^\* LIST /i', $line) === 1 ? ImapResponseParser::parse(substr($line, 2)) : [];
+            if (is_string($parsed[2] ?? null) && strlen($parsed[2]) === 1) {
+                $delimiter = $parsed[2];
+            }
+        }
+
+        return new ImapNamespaces([new ImapNamespace('', $delimiter)]);
     }
 
     /** Highest UID in the examined folder, 0 when it is empty. */
@@ -130,7 +223,7 @@ final class ImapClient
             return $uidNext - 1;
         }
         $highest = 0;
-        foreach ($this->command('UID FETCH * (UID)', ImapException::PROTOCOL_ERROR) as $line) {
+        foreach ($this->connection->command('UID FETCH * (UID)', ImapException::PROTOCOL_ERROR)->untagged as $line) {
             if (preg_match('/^\* \d+ FETCH \(.*\bUID (\d+)/i', $line, $match) === 1) {
                 $highest = max($highest, (int) $match[1]);
             }
@@ -147,7 +240,7 @@ final class ImapClient
     public function uidsAfter(int $afterUid): array
     {
         $uids = [];
-        foreach ($this->command('UID SEARCH UID '.($afterUid + 1).':*', ImapException::PROTOCOL_ERROR) as $line) {
+        foreach ($this->connection->command('UID SEARCH UID '.($afterUid + 1).':*', ImapException::PROTOCOL_ERROR)->untagged as $line) {
             if (preg_match('/^\* SEARCH\b(.*)$/i', $line, $match) !== 1) {
                 continue;
             }
@@ -164,7 +257,7 @@ final class ImapClient
     }
 
     /**
-     * Size, structure and the selected header fields for each UID.
+     * Size, structure and the iMIP header fields for each UID.
      *
      * @param  list<int>  $uids
      * @return array<int, ImapMessageSummary>
@@ -175,13 +268,13 @@ final class ImapClient
             return [];
         }
         $headerItem = 'BODY.PEEK[HEADER.FIELDS ('.implode(' ', self::HEADER_FIELDS).')]';
-        $response = $this->command(
+        $response = $this->connection->command(
             'UID FETCH '.implode(',', $uids).' (UID RFC822.SIZE BODYSTRUCTURE '.$headerItem.')',
             ImapException::PROTOCOL_ERROR,
         );
         $out = [];
-        foreach ($this->fetchItems($response) as $items) {
-            $uid = isset($items['UID']) && is_string($items['UID']) && ctype_digit($items['UID']) ? (int) $items['UID'] : null;
+        foreach (ImapFetchResponse::items($response->untagged) as $items) {
+            $uid = ImapFetchResponse::uid($items);
             if ($uid === null) {
                 continue;
             }
@@ -203,14 +296,54 @@ final class ImapClient
         return $out;
     }
 
+    /**
+     * Flags, internal date, size, mod-sequence and the asked header fields
+     * of the messages in $uidSet (`1:*` for all). With $changedSince only
+     * messages whose mod-sequence is higher (CONDSTORE); with $vanished as
+     * well, the UIDs expunged since then (QRESYNC must be enabled).
+     *
+     * @param  list<string>  $headerFields  e.g. `['MESSAGE-ID', 'REFERENCES']`; empty fetches no headers
+     */
+    public function fetchMeta(string $uidSet, array $headerFields = [], ?int $changedSince = null, bool $vanished = false): ImapFetchResult
+    {
+        $items = ['UID', 'FLAGS', 'INTERNALDATE', 'RFC822.SIZE'];
+        $condStore = $changedSince !== null || $this->hasCapability('CONDSTORE') || $this->isEnabled('QRESYNC');
+        if ($condStore) {
+            $items[] = 'MODSEQ';
+        }
+        if ($headerFields !== []) {
+            $items[] = 'BODY.PEEK[HEADER.FIELDS ('.implode(' ', $this->checkedHeaderFields($headerFields)).')]';
+        }
+        $command = 'UID FETCH '.ImapUidSet::check($uidSet).' ('.implode(' ', $items).')';
+        if ($changedSince !== null) {
+            if ($changedSince < 0) {
+                throw new ImapException(ImapException::PROTOCOL_ERROR, 'A mod-sequence cannot be negative.');
+            }
+            if ($vanished && ! $this->isEnabled('QRESYNC')) {
+                throw new ImapException(ImapException::PROTOCOL_ERROR, 'VANISHED needs QRESYNC enabled.');
+            }
+            $command .= ' (CHANGEDSINCE '.$changedSince.($vanished ? ' VANISHED' : '').')';
+        }
+        $response = $this->connection->command($command, ImapException::PROTOCOL_ERROR);
+        $messages = [];
+        foreach (ImapFetchResponse::items($response->untagged) as $fetched) {
+            $meta = ImapFetchResponse::meta($fetched, $headerFields !== []);
+            if ($meta !== null) {
+                $messages[$meta->uid] = $meta;
+            }
+        }
+
+        return new ImapFetchResult($messages, $vanished ? $this->vanished($response) : []);
+    }
+
     /** The raw (still transfer-encoded) bytes of one body section. */
     public function section(int $uid, string $section): ?string
     {
         if (preg_match('/^\d+(\.\d+)*$/', $section) !== 1) {
             throw new ImapException(ImapException::PROTOCOL_ERROR, 'Invalid body section.');
         }
-        $response = $this->command('UID FETCH '.$uid.' (UID BODY.PEEK['.$section.'])', ImapException::PROTOCOL_ERROR);
-        foreach ($this->fetchItems($response) as $items) {
+        $response = $this->connection->command('UID FETCH '.$uid.' (UID BODY.PEEK['.$section.'])', ImapException::PROTOCOL_ERROR);
+        foreach (ImapFetchResponse::items($response->untagged) as $items) {
             if (($items['UID'] ?? null) !== (string) $uid) {
                 continue;
             }
@@ -228,8 +361,8 @@ final class ImapClient
      */
     public function message(int $uid): ?string
     {
-        $response = $this->command('UID FETCH '.$uid.' (UID BODY.PEEK[])', ImapException::PROTOCOL_ERROR);
-        foreach ($this->fetchItems($response) as $items) {
+        $response = $this->connection->command('UID FETCH '.$uid.' (UID BODY.PEEK[])', ImapException::PROTOCOL_ERROR);
+        foreach (ImapFetchResponse::items($response->untagged) as $items) {
             if (($items['UID'] ?? null) !== (string) $uid) {
                 continue;
             }
@@ -241,198 +374,209 @@ final class ImapClient
         return null;
     }
 
+    /**
+     * UID STORE with `.SILENT`, so the server sends no FETCH back.
+     * $operation is {@see FLAGS_ADD}, {@see FLAGS_REMOVE} or {@see FLAGS_REPLACE}.
+     *
+     * @param  list<string>  $flags
+     */
+    public function store(string $uidSet, string $operation, array $flags): void
+    {
+        if (! in_array($operation, [self::FLAGS_ADD, self::FLAGS_REMOVE, self::FLAGS_REPLACE], true)) {
+            throw new ImapException(ImapException::PROTOCOL_ERROR, 'Unknown flag operation.');
+        }
+        $this->connection->command(
+            'UID STORE '.ImapUidSet::check($uidSet).' '.$operation.'FLAGS.SILENT ('.implode(' ', $this->checkedFlags($flags)).')',
+            ImapException::COMMAND_FAILED,
+        );
+    }
+
+    /** UID COPY to $target; the new UIDs when the server reports COPYUID. */
+    public function copy(string $uidSet, string $target): ?ImapCopyUid
+    {
+        $response = $this->connection->command(
+            'UID COPY '.ImapUidSet::check($uidSet).' '.ImapMailboxName::quoted($target),
+            ImapException::COMMAND_FAILED,
+        );
+
+        return ImapCopyUid::from($response);
+    }
+
+    /**
+     * Move to $target: UID MOVE when offered, else COPY, STORE `\Deleted`
+     * and UID EXPUNGE (UIDPLUS). Without UIDPLUS the fallback ends with a
+     * plain EXPUNGE, which also removes any other message in the folder
+     * that is already marked `\Deleted`.
+     */
+    public function move(string $uidSet, string $target): ?ImapCopyUid
+    {
+        $uidSet = ImapUidSet::check($uidSet);
+        if ($this->hasCapability('MOVE')) {
+            $response = $this->connection->command(
+                'UID MOVE '.$uidSet.' '.ImapMailboxName::quoted($target),
+                ImapException::COMMAND_FAILED,
+            );
+
+            return ImapCopyUid::from($response);
+        }
+        $copied = $this->copy($uidSet, $target);
+        $this->store($uidSet, self::FLAGS_ADD, ['\\Deleted']);
+        $this->expunge($uidSet);
+
+        return $copied;
+    }
+
+    /**
+     * Remove the `\Deleted` messages in $uidSet: UID EXPUNGE with UIDPLUS,
+     * else a plain EXPUNGE of every `\Deleted` message in the folder.
+     */
+    public function expunge(string $uidSet): void
+    {
+        $command = $this->hasCapability('UIDPLUS') ? 'UID EXPUNGE '.ImapUidSet::check($uidSet) : 'EXPUNGE';
+        $this->connection->command($command, ImapException::COMMAND_FAILED);
+    }
+
+    /**
+     * APPEND a whole RFC 5322 message to $folder with $flags (for example
+     * `\Seen` for a Sent copy, `\Draft` for a draft). The new UID when the
+     * server reports APPENDUID.
+     *
+     * @param  list<string>  $flags
+     */
+    public function append(string $folder, string $message, array $flags = [], ?\DateTimeInterface $internalDate = null): ?ImapAppendUid
+    {
+        if ($message === '' || strlen($message) > self::MAX_APPEND_BYTES) {
+            throw new ImapException(ImapException::PROTOCOL_ERROR, 'The message is empty or too large to append.');
+        }
+        $command = 'APPEND '.ImapMailboxName::quoted($folder).' ('.implode(' ', $this->checkedFlags($flags)).')';
+        if ($internalDate !== null) {
+            $command .= ' "'.$internalDate->format('d-M-Y H:i:s O').'"';
+        }
+
+        return ImapAppendUid::from($this->connection->commandWithLiteral($command, $message, ImapException::COMMAND_FAILED));
+    }
+
+    /**
+     * CREATE the folder with this full name. Use {@see namespaces()} to put
+     * it under the personal prefix: some servers refuse top-level folders.
+     */
+    public function createFolder(string $name): void
+    {
+        $this->connection->command('CREATE '.ImapMailboxName::quoted($name), ImapException::COMMAND_FAILED);
+    }
+
+    public function renameFolder(string $from, string $to): void
+    {
+        $this->connection->command(
+            'RENAME '.ImapMailboxName::quoted($from).' '.ImapMailboxName::quoted($to),
+            ImapException::COMMAND_FAILED,
+        );
+    }
+
+    public function deleteFolder(string $name): void
+    {
+        $this->connection->command('DELETE '.ImapMailboxName::quoted($name), ImapException::COMMAND_FAILED);
+    }
+
     public function logout(): void
     {
-        if (! $this->connected) {
-            return;
-        }
-        try {
-            $this->command('LOGOUT', ImapException::PROTOCOL_ERROR);
-        } catch (ImapException) {
-            // Closing anyway.
-        }
-        $this->close();
+        $this->connection->logout();
     }
 
     public function close(): void
     {
-        $this->transport->close();
-        $this->connected = false;
+        $this->connection->close();
     }
 
-    private function login(string $login, string $password): void
+    private function openFolder(string $verb, string $folder, bool $condStore): ImapMailboxStatus
     {
-        $tag = $this->nextTag();
-        $this->sendWithArguments($tag, 'LOGIN', [$login, $password], ImapException::AUTH_FAILED);
-        $this->readTagged($tag, ImapException::AUTH_FAILED);
+        $response = $this->connection->command(
+            $verb.' '.ImapMailboxName::quoted($folder).($condStore ? ' (CONDSTORE)' : ''),
+            ImapException::FOLDER_MISSING,
+        );
+        $uidValidity = null;
+        $uidNext = null;
+        $exists = 0;
+        $highestModSeq = null;
+        foreach ($response->untagged as $line) {
+            if (preg_match('/^\* OK \[UIDVALIDITY (\d{1,10})\]/i', $line, $match) === 1) {
+                $uidValidity = (int) $match[1];
+            } elseif (preg_match('/^\* OK \[UIDNEXT (\d{1,10})\]/i', $line, $match) === 1) {
+                $uidNext = (int) $match[1];
+            } elseif (preg_match('/^\* OK \[HIGHESTMODSEQ (\d{1,19})\]/i', $line, $match) === 1) {
+                $highestModSeq = (int) $match[1];
+            } elseif (preg_match('/^\* (\d{1,10}) EXISTS/i', $line, $match) === 1) {
+                $exists = (int) $match[1];
+            }
+        }
+        if ($uidValidity === null) {
+            throw new ImapException(ImapException::PROTOCOL_ERROR, 'The mail server did not report UIDVALIDITY.');
+        }
+
+        return new ImapMailboxStatus(
+            uidValidity: $uidValidity,
+            uidNext: $uidNext,
+            exists: $exists,
+            highestModSeq: $highestModSeq,
+            readOnly: $verb === 'EXAMINE' || ImapResponse::codeName($response->tagged) === 'READ-ONLY',
+        );
     }
 
     /**
-     * Send `tag NAME arg arg`, using a synchronizing literal for any argument
-     * that a quoted string cannot carry (8-bit bytes).
+     * UIDs from `* VANISHED (EARLIER) set` lines.
      *
-     * @param  list<string>  $arguments
+     * @return list<int>
      */
-    private function sendWithArguments(string $tag, string $name, array $arguments, string $errorCode): void
+    private function vanished(ImapResponse $response): array
     {
-        $line = $tag.' '.$name;
-        foreach ($arguments as $argument) {
-            if (preg_match('/[\x00\r\n]/', $argument) === 1) {
-                throw new ImapException($errorCode, 'The value contains characters IMAP cannot send.');
-            }
-            if (preg_match('/[\x80-\xff]/', $argument) !== 1) {
-                $line .= ' '.$this->quote($argument);
-
+        $uids = [];
+        foreach ($response->untagged as $line) {
+            if (preg_match('/^\* VANISHED \(EARLIER\) (\S+)$/i', $line, $match) !== 1) {
                 continue;
             }
-            $this->transport->write($line.' {'.strlen($argument)."}\r\n");
-            $continuation = $this->readLogicalLine(self::MAX_LINE_BYTES);
-            if (! str_starts_with($continuation, '+')) {
-                throw new ImapException($errorCode, 'The mail server did not accept the value.');
+            $expanded = ImapUidSet::expand($match[1], ImapUidSet::MAX_EXPANDED - count($uids));
+            if ($expanded === null) {
+                throw new ImapException(ImapException::PROTOCOL_ERROR, 'The mail server reported too many or invalid vanished UIDs.');
             }
-            $line = $argument;
+            array_push($uids, ...$expanded);
         }
-        $this->transport->write($line."\r\n");
+        $uids = array_values(array_unique($uids));
+        sort($uids);
+
+        return $uids;
     }
 
     /**
-     * @return list<string> untagged lines (without CRLF)
-     */
-    private function command(string $command, string $errorCode): array
-    {
-        $tag = $this->nextTag();
-        $this->transport->write($tag.' '.$command."\r\n");
-
-        return $this->readTagged($tag, $errorCode);
-    }
-
-    /**
+     * @param  list<string>  $flags
      * @return list<string>
      */
-    private function readTagged(string $tag, string $errorCode): array
+    private function checkedFlags(array $flags): array
     {
-        $untagged = [];
-        $budget = self::MAX_RESPONSE_BYTES;
-        while (true) {
-            $line = $this->readLogicalLine($budget);
-            $budget -= strlen($line);
-            if (str_starts_with($line, $tag.' ')) {
-                $status = strtoupper((string) strtok(substr($line, strlen($tag) + 1), ' '));
-                if ($status !== 'OK') {
-                    throw new ImapException($errorCode, 'The mail server answered '.$status.'.');
-                }
-
-                return $untagged;
-            }
-            if (preg_match('/^\* BYE\b/i', $line) === 1) {
-                $this->close();
-
-                throw new ImapException(ImapException::CONNECT_FAILED, 'The mail server closed the session.');
-            }
-            if (str_starts_with($line, '* ')) {
-                $untagged[] = $line;
+        foreach ($flags as $flag) {
+            if (preg_match(self::FLAG_PATTERN, $flag) !== 1) {
+                throw new ImapException(ImapException::PROTOCOL_ERROR, 'Invalid message flag.');
             }
         }
-    }
 
-    /** One response line with any literals inline, without the final CRLF. */
-    private function readLogicalLine(int $budget): string
-    {
-        $raw = '';
-        while (true) {
-            $line = $this->transport->readLine(self::MAX_LINE_BYTES);
-            $raw .= $line;
-            if (preg_match('/\{(\d{1,9})\+?\}\r?\n$/', $line, $match) !== 1) {
-                break;
-            }
-            $size = (int) $match[1];
-            if ($size > self::MAX_LITERAL_BYTES) {
-                throw new ImapException(ImapException::PROTOCOL_ERROR, 'The mail server sent a literal above the size cap.');
-            }
-            $raw .= $this->transport->read($size);
-            if (strlen($raw) > $budget) {
-                throw new ImapException(ImapException::PROTOCOL_ERROR, 'The mail server response is too large.');
-            }
-        }
-        if (strlen($raw) > $budget) {
-            throw new ImapException(ImapException::PROTOCOL_ERROR, 'The mail server response is too large.');
-        }
-
-        return rtrim($raw, "\r\n");
+        return array_values(array_unique($flags));
     }
 
     /**
-     * FETCH item maps (`KEY => value`) from untagged `* n FETCH (...)` lines.
-     *
-     * @param  list<string>  $lines
-     * @return list<array<string, mixed>>
+     * @param  list<string>  $fields
+     * @return list<string>
      */
-    private function fetchItems(array $lines): array
+    private function checkedHeaderFields(array $fields): array
     {
-        $out = [];
-        foreach ($lines as $line) {
-            if (preg_match('/^\* \d+ FETCH /i', $line) !== 1) {
-                continue;
+        $fields = array_values(array_unique(array_map('strtoupper', $fields)));
+        if (count($fields) > self::MAX_HEADER_FIELDS) {
+            throw new ImapException(ImapException::PROTOCOL_ERROR, 'Too many header fields.');
+        }
+        foreach ($fields as $field) {
+            if (preg_match('/^[A-Z0-9\-]{1,76}$/', $field) !== 1) {
+                throw new ImapException(ImapException::PROTOCOL_ERROR, 'Invalid header field name.');
             }
-            $parsed = ImapResponseParser::parse(substr($line, 2));
-            $list = $parsed[2] ?? null;
-            if (! is_array($list)) {
-                continue;
-            }
-            $items = [];
-            for ($i = 0; $i + 1 < count($list); $i += 2) {
-                $key = $list[$i];
-                if (! is_string($key)) {
-                    continue;
-                }
-                $items[$this->itemKey($key)] = $list[$i + 1];
-            }
-            $out[] = $items;
         }
 
-        return $out;
-    }
-
-    /** `body.peek[1.2]` and `BODY[1.2]<0>` both become `BODY[1.2]`; other keys upper-case. */
-    private function itemKey(string $key): string
-    {
-        $upper = strtoupper($key);
-        if (preg_match('/^BODY(?:\.PEEK)?(\[[^\]]*\])/', $upper, $match) === 1) {
-            return 'BODY'.$match[1];
-        }
-
-        return $upper;
-    }
-
-    private function quote(string $value): string
-    {
-        return '"'.str_replace(['\\', '"'], ['\\\\', '\\"'], $value).'"';
-    }
-
-    private function mailboxName(string $folder): string
-    {
-        if (preg_match('/[\x80-\xff]/', $folder) !== 1) {
-            return $folder;
-        }
-
-        return mb_convert_encoding($folder, 'UTF7-IMAP', 'UTF-8');
-    }
-
-    /** A listed name as UTF-8 (modified UTF-7 per RFC 3501 5.1.3); null when it is not valid. */
-    private function folderName(string $name): ?string
-    {
-        if (! str_contains($name, '&')) {
-            return preg_match('/[\x00-\x1f\x7f-\xff]/', $name) === 1 ? null : $name;
-        }
-        $decoded = mb_convert_encoding($name, 'UTF-8', 'UTF7-IMAP');
-
-        return mb_check_encoding($decoded, 'UTF-8') && preg_match('/[\x00-\x1f]/', $decoded) !== 1 ? $decoded : null;
-    }
-
-    private function nextTag(): string
-    {
-        $this->tagCounter++;
-
-        return 'W'.$this->tagCounter;
+        return $fields;
     }
 }
