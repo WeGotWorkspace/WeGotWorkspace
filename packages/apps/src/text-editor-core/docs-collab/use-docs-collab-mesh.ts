@@ -189,7 +189,6 @@ export function useDocsCollabMesh({
         settleRefusedRoomPoll(refs, urls, setDocStatus);
         return;
       }
-
       const ydoc = refs.ydocRef.current;
       const awareness = refs.awarenessRef.current;
       if (!ydoc || !awareness) return;

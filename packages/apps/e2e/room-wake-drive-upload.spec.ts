@@ -9,8 +9,9 @@ import { firstReadAfter, percentile, seenAt, watchForText } from "./helpers/room
 /**
  * #2983 (Epic #2980): a Drive upload through the UI's queue wakes the Team and Project rooms of
  * the folder it lands in. The lead uploads files into the Project's Drive folder with the upload
- * picker (the queue, not a direct `uploadFiles` call); the mate has the folder open and sees each
- * file within the wake latency, without waiting for a bell interval.
+ * picker (the queue, not a direct `uploadFiles` call); the mate, and in a second cell the
+ * Project collaborator, has the folder open and sees each file within the wake latency, without
+ * waiting for a bell interval.
  *
  * Run on a production preview build (APP_ENV=production). Bar as in `room-wake-apps`: the mate's
  * first bell read after the upload finished within 1.1 s at p95, the file listed one pull later.
@@ -128,14 +129,10 @@ async function uploadRounds(browser: Browser, receiver: "mate" | "collaborator")
     expect(percentile(reads, 95), `drive upload → ${receiver}: read p95`).toBeLessThanOrEqual(
       READ_P95_MS,
     );
-    // A collaborator's Drive listing has no FileNode feed for the Project folder yet, so only the
-    // wake (the read) is asserted for them; the Team mate also sees the file.
-    if (receiver === "mate") {
-      expect(
-        percentile(pulls, 95),
-        `drive upload → ${receiver}: UI after the read, p95`,
-      ).toBeLessThanOrEqual(PULL_P95_MS);
-    }
+    expect(
+      percentile(pulls, 95),
+      `drive upload → ${receiver}: UI after the read, p95`,
+    ).toBeLessThanOrEqual(PULL_P95_MS);
   } finally {
     await Promise.all([leadContext.close(), mateContext.close()]).catch(() => {});
   }
