@@ -80,6 +80,7 @@ final class MailAccountPayload
                     || $existing->smtp_host !== $fields['smtp_host'] || $existing->smtp_port !== $fields['smtp_port'])) {
                 throw new ApiHttpException(400, 'imap.password is required when a host or port changes.', 'bad_request');
             }
+            // A separately stored SMTP password only ever goes to the host it was saved for.
             if (! $smtpPasswordGiven && (string) $existing->smtp_password_enc !== ''
                 && ($existing->smtp_host !== $fields['smtp_host'] || $existing->smtp_port !== $fields['smtp_port'])) {
                 throw new ApiHttpException(400, 'smtp.password is required when the SMTP host or port changes.', 'bad_request');
@@ -116,21 +117,14 @@ final class MailAccountPayload
             }
             throw $exception;
         }
-        $account->status = MailAccount::STATUS_OK;
-        $account->last_error_code = null;
-        $account->next_fetch_at = time();
-        $account->updated_at = time();
-        $account->save();
+        $this->store->markOk($account);
 
         return $this->show($ownerType, $ownerId);
     }
 
     public function delete(string $ownerType, string $ownerId): void
     {
-        $account = $this->store->find($ownerType, $ownerId);
-        if ($account !== null) {
-            $this->store->delete($account);
-        }
+        $this->store->deleteOwner($ownerType, $ownerId);
     }
 
     /** @return array<string, mixed> */

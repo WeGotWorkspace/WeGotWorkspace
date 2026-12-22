@@ -219,11 +219,7 @@ final class AdminUserProvisionerService
         $this->sessions->revokeAll($username);
         User::query()->where('username', $username)->delete();
         CalendarReplyMailbox::query()->where('username', $username)->delete();
-        $mailStore = app(MailAccountStore::class);
-        $mailAccount = $mailStore->find(MailAccount::OWNER_USER, $username);
-        if ($mailAccount !== null) {
-            $mailStore->delete($mailAccount);
-        }
+        app(MailAccountStore::class)->deleteOwner(MailAccount::OWNER_USER, $username);
         CalendarAvailabilityLink::query()->where('principal_uri', 'principals/'.$username)->delete();
         $this->appPasswords->forgetUser($username);
         $this->mfa->forget($username);

@@ -96,14 +96,34 @@ class MailAccountStore
         $account->last_error_code = null;
         $account->next_fetch_at = $now;
         $account->updated_at = $now;
-        if ($serverChanged) {
-            // Another server is another mailbox: nothing indexed for the old one may survive.
-            $account->sent_copy = MailAccount::SENT_COPY_UNKNOWN;
-            $this->dropIndex($account);
-        }
-        $account->save();
+        DB::connection('wgw')->transaction(function () use ($account, $serverChanged): void {
+            if ($serverChanged) {
+                // Another server is another mailbox: nothing indexed for the old one may survive.
+                $account->sent_copy = MailAccount::SENT_COPY_UNKNOWN;
+                $this->dropIndex($account);
+            }
+            $account->save();
+        });
 
         return $account;
+    }
+
+    public function markOk(MailAccount $account): void
+    {
+        $account->status = MailAccount::STATUS_OK;
+        $account->last_error_code = null;
+        $account->next_fetch_at = time();
+        $account->updated_at = time();
+        $account->save();
+    }
+
+    /** Remove an owner's account and its index, when the user or the Team itself is deleted. */
+    public function deleteOwner(string $ownerType, string $ownerId): void
+    {
+        $account = $this->find($ownerType, $ownerId);
+        if ($account !== null) {
+            $this->delete($account);
+        }
     }
 
     public function markNeedsAttention(MailAccount $account, string $errorCode): void

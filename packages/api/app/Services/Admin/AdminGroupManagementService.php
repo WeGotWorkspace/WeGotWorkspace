@@ -127,13 +127,8 @@ final class AdminGroupManagementService
 
             $this->driveShares->revokeAllUnderPath('/groups/'.$slug);
             $this->driveShares->removeGrantsToGroup($slug);
+            app(MailAccountStore::class)->deleteOwner(MailAccount::OWNER_TEAM, $slug);
         });
-
-        $mailStore = app(MailAccountStore::class);
-        $mailAccount = $mailStore->find(MailAccount::OWNER_TEAM, $slug);
-        if ($mailAccount !== null) {
-            $mailStore->delete($mailAccount);
-        }
 
         $groupFiles = $this->groupFiles->pathForSlug($slug);
         if (is_dir($groupFiles)) {

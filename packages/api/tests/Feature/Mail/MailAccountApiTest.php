@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\Mail;
 
 use App\Models\MailAccount;
+use App\Models\MailMailbox;
 use App\Models\Principal;
 use App\Services\Admin\AdminGroupManagementService;
 use App\Services\Admin\AdminUserProvisionerService;
@@ -133,6 +134,47 @@ final class MailAccountApiTest extends WgwDatabaseTestCase
         $this->assertSame($opens, $this->imap->opens);
     }
 
+    public function test_a_stored_smtp_password_never_goes_to_a_new_smtp_host(): void
+    {
+        $this->smtp->password = 'smtp-pass';
+        $this->putAccount('bob', 'mail/account', $this->body(['smtp' => ['password' => 'smtp-pass']]))->assertOk();
+        $logins = $this->smtp->logins;
+
+        $moved = $this->body([
+            'imap' => ['host' => 'imap.other.example', 'password' => 'mailbox-pass'],
+            'smtp' => ['host' => 'smtp.attacker.example'],
+        ]);
+        unset($moved['smtp']['password']);
+        $this->putAccount('bob', 'mail/account', $moved)->assertStatus(400);
+        $this->assertSame($logins, $this->smtp->logins);
+
+        $this->putAccount('bob', 'mail/account', $this->body(['smtp' => ['password' => 'smtp-pass']]))->assertOk();
+    }
+
+    public function test_deleting_the_user_removes_their_account_and_its_index(): void
+    {
+        $this->putAccount('bob', 'mail/account', $this->body())->assertOk();
+        $this->indexSomething();
+
+        app(AdminUserProvisionerService::class)->delete('bob');
+
+        $this->assertSame(0, MailAccount::query()->count());
+        $this->assertSame(0, MailMailbox::query()->count());
+    }
+
+    public function test_deleting_the_team_removes_its_account_and_its_index(): void
+    {
+        $this->putAccount('bob', 'mail/account', $this->body())->assertOk();
+        $this->putAccount('bob', 'teams/t1/mail/account', $this->body())->assertOk();
+        $this->indexSomething();
+
+        app(AdminGroupManagementService::class)->delete('t1');
+
+        $this->assertSame(['user'], MailAccount::query()->pluck('owner_type')->all());
+        $personal = MailAccount::query()->value('id');
+        $this->assertSame([$personal], MailMailbox::query()->distinct()->pluck('account_id')->all());
+    }
+
     public function test_private_hosts_are_refused_by_default(): void
     {
         $this->app->forgetInstance(ImipEndpointResolver::class);
@@ -167,37 +209,6 @@ final class MailAccountApiTest extends WgwDatabaseTestCase
         $this->asUser('bob')->deleteJson('/api/v1/mail/account')->assertNoContent();
     }
 
-    public function test_a_stored_smtp_password_is_not_sent_to_a_new_smtp_host(): void
-    {
-        $this->putAccount('bob', 'mail/account', $this->body(['smtp' => ['password' => 'mailbox-pass']]))->assertOk();
-        $logins = $this->smtp->logins;
-
-        $body = $this->body(['imap' => ['host' => 'imap2.example.test'], 'smtp' => ['host' => 'smtp.attacker.example']]);
-        unset($body['smtp']['password']);
-        $this->putAccount('bob', 'mail/account', $body)->assertStatus(400);
-        $this->assertSame($logins, $this->smtp->logins);
-    }
-
-    public function test_deleting_a_user_removes_the_mail_account(): void
-    {
-        $this->putAccount('dave', 'mail/account', $this->body())->assertOk();
-        $this->assertSame(1, MailAccount::query()->count());
-
-        $this->app->make(AdminUserProvisionerService::class)->delete('dave');
-
-        $this->assertSame(0, MailAccount::query()->count());
-    }
-
-    public function test_deleting_a_team_removes_its_mail_account(): void
-    {
-        $this->putAccount('bob', 'teams/t1/mail/account', $this->body())->assertOk();
-        $this->assertSame(1, MailAccount::query()->count());
-
-        $this->app->make(AdminGroupManagementService::class)->delete('t1');
-
-        $this->assertSame(0, MailAccount::query()->count());
-    }
-
     public function test_one_personal_account_per_user_and_one_per_team(): void
     {
         $this->putAccount('bob', 'mail/account', $this->body())->assertOk();
@@ -229,6 +240,17 @@ final class MailAccountApiTest extends WgwDatabaseTestCase
             $this->putAccount('bob', 'mail/account', $this->body(['imap' => ['password' => 'wrong']]))->assertStatus(422);
         }
         $this->putAccount('bob', 'mail/account', $this->body())->assertStatus(429)->assertHeader('Retry-After');
+    }
+
+    /** One folder row in the index of every stored account. */
+    private function indexSomething(): void
+    {
+        foreach (MailAccount::query()->get() as $account) {
+            MailMailbox::query()->create([
+                'account_id' => $account->id, 'imap_name' => 'INBOX', 'name_hash' => sha1('INBOX'), 'name' => 'Inbox',
+                'role' => 'inbox', 'sort_order' => 0, 'fully_indexed' => false, 'total_emails' => 0, 'unread_emails' => 0,
+            ]);
+        }
     }
 
     /**

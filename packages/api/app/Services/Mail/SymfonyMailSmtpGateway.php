@@ -8,7 +8,6 @@ use App\Services\Calendars\Imip\ImipEndpointResolver;
 use App\Services\Imap\ImapException;
 use Symfony\Component\Mailer\Envelope;
 use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
-use Symfony\Component\Mailer\Transport\Smtp\EsmtpTransport;
 use Symfony\Component\Mailer\Transport\Smtp\Stream\SocketStream;
 use Symfony\Component\Mime\Address;
 use Symfony\Component\Mime\RawMessage;
@@ -30,9 +29,14 @@ final class SymfonyMailSmtpGateway implements MailSmtpGateway
         $transport = $this->transport($smtp);
         try {
             $transport->start();
+            $offersAuth = $transport->offersAuth();
             $transport->stop();
         } catch (TransportExceptionInterface $exception) {
             throw $this->failure($exception);
+        }
+        if (! $offersAuth) {
+            // Without AUTH, Symfony never sends the password: the test would pass without checking it.
+            throw new MailSmtpException(MailSmtpException::AUTH_FAILED, 'The sending server does not offer sign-in.');
         }
     }
 
@@ -53,7 +57,7 @@ final class SymfonyMailSmtpGateway implements MailSmtpGateway
         }
     }
 
-    private function transport(MailServerSettings $smtp): EsmtpTransport
+    private function transport(MailServerSettings $smtp): MailEsmtpTransport
     {
         try {
             $endpoint = $this->resolver->resolve($smtp->host, $smtp->port, $smtp->security);
@@ -72,7 +76,8 @@ final class SymfonyMailSmtpGateway implements MailSmtpGateway
             'verify_peer_name' => $endpoint->verifyCertificate,
             'allow_self_signed' => ! $endpoint->verifyCertificate,
         ]]);
-        $transport = new EsmtpTransport($endpoint->connectIp, $endpoint->port, $smtp->security === 'ssl', null, null, $stream);
+        $address = str_contains($endpoint->connectIp, ':') ? '['.$endpoint->connectIp.']' : $endpoint->connectIp;
+        $transport = new MailEsmtpTransport($address, $endpoint->port, $smtp->security === 'ssl', null, null, $stream);
         $transport->setAutoTls(true);
         $transport->setRequireTls(true);
         $transport->setUsername($smtp->login);
@@ -87,7 +92,8 @@ final class SymfonyMailSmtpGateway implements MailSmtpGateway
         if (stripos($message, 'authenticate') !== false || $exception->getCode() === 535) {
             return new MailSmtpException(MailSmtpException::AUTH_FAILED, 'The mail server did not accept this username and password for sending.');
         }
-        if (stripos($message, 'TLS') !== false || stripos($message, 'crypto') !== false || stripos($message, 'SSL') !== false) {
+        // Case-sensitive: Symfony's connect error names the `ssl://` or `tls://` URL on every failure.
+        if (str_contains($message, 'TLS') || stripos($message, 'crypto') !== false || stripos($message, 'certificate') !== false) {
             return new MailSmtpException(MailSmtpException::TLS_FAILED, 'A secure connection to the sending server failed.');
         }
         if ($exception->getCode() >= 500 && $exception->getCode() < 600) {
