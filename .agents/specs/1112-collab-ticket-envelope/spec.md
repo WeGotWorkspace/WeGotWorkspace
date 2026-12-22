@@ -10,7 +10,7 @@ A collaboration reuse envelope may carry an optional `ticket`. When that field i
 
 ## Non-goals
 
-- Changing the C2 ticket format, lifetime, refresh, or revocation.
+- Changing the C2 ticket lifetime, refresh, or revocation. The signature moved from ES256 to ES384 in #3003.
 - Changing the update filter or the authorship check.
 - Making `ticket` required on `open` or `ack`.
 
@@ -24,7 +24,7 @@ A collaboration reuse envelope may carry an optional `ticket`. When that field i
 
 - `ticket` stays optional on `CollabReuseEnvelope`. An empty string is not stored.
 - `required` on `RtcRoomConfiguration` stays `["rtc"]`.
-- `collabTicket.jwk` matches `CollabTicketKeyring::publicJwk()`: EC P-256, `x` and `y` base64url, no private material.
+- `collabTicket.jwk` matches `CollabTicketKeyring::publicJwk()`: EC P-384, `x` and `y` base64url, no private material.
 - Verification stays fail-closed: a present ticket that does not verify is dropped, and the roster is not a second chance for that envelope.
 - Counted source files stay under 800 lines. Do not rebaseline.
 

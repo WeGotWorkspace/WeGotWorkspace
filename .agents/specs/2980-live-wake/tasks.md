@@ -15,6 +15,7 @@ Do not record chunk completion here. The GitHub issue and the test or file that 
 | `slow-class` | builder (#2984) | live-source | `packages/apps/src/lib/jmap-client/push/mesh-retry-interval.ts` | `packages/apps/e2e/traffic-budget.spec.ts` |
 | `calm-reconnect` | builder (#2985) | meet, client-transport | `packages/apps/src/lib/rtc/` | stall + lid-close cells |
 | `one-request` | builder (#2986) | api, client-transport | `packages/api/app/Http/Controllers/Api/V1/Notify/NotificationsController.php`, JMAP sync round | `composer done-gate` shards + Vitest |
+| `recheck` | measurer (#2980 re-check section) | testing, live-source, meet | `packages/apps/e2e/traffic-budget.spec.ts`, #2546 | harness on a production preview build |
 
 ## Notes
 
