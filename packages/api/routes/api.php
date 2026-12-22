@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\V1\Admin\GroupsController as AdminGroupsController;
 use App\Http\Controllers\Api\V1\Admin\MailDeliveryTestController as AdminMailDeliveryTestController;
 use App\Http\Controllers\Api\V1\Admin\MfaResetsController as AdminMfaResetsController;
 use App\Http\Controllers\Api\V1\Admin\SearchJobController as AdminSearchJobController;
+use App\Http\Controllers\Api\V1\Admin\SecurityPolicyController as AdminSecurityPolicyController;
 use App\Http\Controllers\Api\V1\Admin\SettingsController as AdminSettingsController;
 use App\Http\Controllers\Api\V1\Admin\StateController as AdminStateController;
 use App\Http\Controllers\Api\V1\Admin\StorageController as AdminStorageController;
@@ -140,6 +141,10 @@ Route::get('jmap/folder-download-ticket/{secret}/{name}', [JmapFolderDownloadTic
 Route::post('auth/mfa-challenges/{challenge}/verification', [MfaChallengeController::class, 'verify'])
     ->where('challenge', '[A-Za-z0-9]{1,128}');
 Route::post('auth/mfa-challenges/{challenge}/replacement', [MfaChallengeController::class, 'replace'])
+    ->where('challenge', '[A-Za-z0-9]{1,128}');
+Route::post('auth/mfa-challenges/{challenge}/setup', [MfaChallengeController::class, 'setUp'])
+    ->where('challenge', '[A-Za-z0-9]{1,128}');
+Route::post('auth/mfa-challenges/{challenge}/skip', [MfaChallengeController::class, 'skip'])
     ->where('challenge', '[A-Za-z0-9]{1,128}');
 Route::post('auth/password-resets/{token}', ConsumePasswordResetController::class)
     ->where('token', '[A-Fa-f0-9]+');
@@ -555,6 +560,9 @@ Route::middleware(['wgw.auth', 'throttle:wgw-api', 'wgw.role:admin', 'wgw.not-ex
         ->where('group', '[a-z0-9_-]+');
     Route::put('settings/app-url', AdminAppUrlController::class);
     Route::put('settings', AdminSettingsController::class);
+    Route::get('security-policy', [AdminSecurityPolicyController::class, 'show']);
+    Route::put('security-policy', [AdminSecurityPolicyController::class, 'update']);
+    Route::get('security-policy/impact', [AdminSecurityPolicyController::class, 'impact']);
     Route::post('mail-delivery/test', AdminMailDeliveryTestController::class);
     Route::get('updates/state', AdminUpdateStateController::class);
     Route::get('updates/progress', AdminUpdateProgressController::class);

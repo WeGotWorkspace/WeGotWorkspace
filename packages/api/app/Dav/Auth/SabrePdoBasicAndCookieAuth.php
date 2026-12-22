@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Services\Auth\AppPasswordScope;
 use App\Services\Auth\LoginIdentifierResolver;
 use App\Services\Auth\LoginRateLimiter;
+use App\Services\Auth\Policy\SecurityPolicy;
 use App\Services\Auth\ProtocolCredentials;
 use Sabre\DAV\Auth\Backend\PDOBasicAuth;
 use Sabre\HTTP\RequestInterface;
@@ -59,6 +60,10 @@ final class SabrePdoBasicAndCookieAuth extends PDOBasicAuth
 
     public function validateUserPass($username, $password)
     {
+        // Protocol sign-in off (#3049): refused without counting, so no client is throttled for it.
+        if (app(SecurityPolicy::class)->protocolOff()) {
+            return false;
+        }
         $limiter = app(LoginRateLimiter::class);
         $ip = request()->ip();
         $clientIp = is_string($ip) ? $ip : '';

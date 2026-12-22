@@ -1,9 +1,13 @@
 <?php
 
+use App\Exceptions\ApiHttpException;
 use App\Http\RateLimiting\WgwApiRateLimiters;
+use App\Models\SecurityPolicyChange;
 use App\Models\User;
 use App\Services\Auth\Mfa\AuthChallengeService;
 use App\Services\Auth\Mfa\UserMfaService;
+use App\Services\Auth\Policy\SecurityPolicy;
+use App\Services\Auth\Policy\SecurityPolicyWriter;
 use App\Services\Calendars\Availability\AvailabilityCachePruner;
 use App\Services\Calendars\DefaultCalendarColorMigrator;
 use App\Services\Calendars\Imip\ImipMailboxPoller;
@@ -138,6 +142,34 @@ Artisan::command('wgw:mfa:reset {username}', function (UserMfaService $mfa): int
 
     return Command::SUCCESS;
 })->purpose('Turn off two-factor sign-in for one user (lost phone or unreadable secret)');
+
+Artisan::command('wgw:security-policy {--two-factor= : off, admins or everyone} {--protocol= : account_password_allowed, app_passwords_only or off} {--grace-days= : 0 to 90}', function (SecurityPolicy $policy, SecurityPolicyWriter $writer): int {
+    // The admin security policy (#3049) from the server, for an admin who
+    // cannot reach the web app. Every change is logged with actor `cli`.
+    $values = [];
+    foreach (['two-factor' => 'twoFactor', 'protocol' => 'protocolSignIn', 'grace-days' => 'graceDays'] as $option => $key) {
+        $value = $this->option($option);
+        if (is_string($value) && $value !== '') {
+            $values[$key] = $value;
+        }
+    }
+    if ($values !== []) {
+        try {
+            $changed = $writer->save($values, SecurityPolicyChange::ACTOR_CLI);
+        } catch (ApiHttpException $e) {
+            $this->error($e->getMessage());
+
+            return Command::FAILURE;
+        }
+        $this->info($changed === [] ? 'Nothing changed.' : 'Changed: '.implode(', ', $changed).'.');
+        $policy = app(SecurityPolicy::class);
+    }
+    $this->line('Two-factor: '.$policy->twoFactor().($policy->twoFactorDeadline() !== null ? ' (no skipping from '.$policy->twoFactorDeadline()->toIso8601String().')' : ''));
+    $this->line('Protocol sign-in: '.$policy->protocol().($policy->protocolDeadline() !== null ? ' (account password refused from '.$policy->protocolDeadline()->toIso8601String().')' : ''));
+    $this->line('Grace days: '.$policy->graceDays());
+
+    return Command::SUCCESS;
+})->purpose('Show or change the admin security policy (required two-factor, DAV sign-in)');
 
 Artisan::command('wgw:jwt-keys', function (InstallerJwtKeyGenerator $jwtKeys): int {
     $jwtKeys->ensureKeys();

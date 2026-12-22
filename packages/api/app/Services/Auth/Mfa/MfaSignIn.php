@@ -8,7 +8,10 @@ use App\Exceptions\ApiHttpException;
 use App\Models\AuthChallenge;
 use App\Models\User;
 use App\Services\Auth\LoginRateLimiter;
+use App\Services\Auth\Policy\SecurityPolicy;
 use App\Services\Auth\UserEnabledGuard;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 
 /**
  * The step after a correct password for a user with two-factor on (#2273),
@@ -20,6 +23,11 @@ use App\Services\Auth\UserEnabledGuard;
  * counts on the address only), the user-and-address limit, the enabled check,
  * the per-user code lock, a spent code (refused, not counted), then the
  * attempt on the challenge and the code.
+ *
+ * A user the admin two-factor policy covers (#3049) and who has it off gets a
+ * `setup` challenge instead, with a new secret: confirming a code turns
+ * two-factor on before they sign in; before the policy's deadline they may
+ * skip, which is counted on their user row.
  */
 final class MfaSignIn
 {
@@ -33,20 +41,35 @@ final class MfaSignIn
     ) {}
 
     /**
-     * The `mfa_required` answer for a user with two-factor on, or null.
+     * The `mfa_required` answer for a user with two-factor on, the
+     * `mfa_setup_required` answer for a user the policy covers without it, or
+     * null.
      *
-     * @return array{status: 'mfa_required', challenge: string, client: string}|null
+     * @return array{status: 'mfa_required', challenge: string, client: string}|array{status: 'mfa_setup_required', challenge: string, client: string, secret: string, otpauth_uri: string, skippable: bool, deadline: string|null}|null
      */
-    public function challengeAfterPassword(string $username, string $client): ?array
+    public function challengeAfterPassword(string $username, string $client, string $host = ''): ?array
     {
-        if (! $this->mfa->isEnabled($username)) {
+        if ($this->mfa->isEnabled($username)) {
+            return [
+                'status' => 'mfa_required',
+                'challenge' => $this->challenges->issue($username, AuthChallenge::KIND_LOGIN, $client),
+                'client' => $client,
+            ];
+        }
+        $policy = app(SecurityPolicy::class);
+        if (! $policy->coversTwoFactor($username)) {
             return null;
         }
+        $secret = $this->totp->generateSecret();
 
         return [
-            'status' => 'mfa_required',
-            'challenge' => $this->challenges->issue($username, AuthChallenge::KIND_LOGIN, $client),
+            'status' => 'mfa_setup_required',
+            'challenge' => $this->challenges->issue($username, AuthChallenge::KIND_SETUP, $client, $secret),
             'client' => $client,
+            'secret' => $secret,
+            'otpauth_uri' => $this->totp->provisioningUri($host, $username, $secret),
+            'skippable' => ! $policy->twoFactorGraceOver(),
+            'deadline' => $policy->twoFactorDeadline()?->copy()->utc()->toIso8601String(),
         ];
     }
 
@@ -122,6 +145,62 @@ final class MfaSignIn
         $this->limiter->rememberAddress($username, $ip);
 
         return ['username' => $username, 'recovery_codes' => $recoveryCodes];
+    }
+
+    /**
+     * A code from the new secret on a `setup` challenge: turns two-factor on,
+     * stores new recovery codes and ends every older session before the caller
+     * signs in.
+     *
+     * @return array{username: string, recovery_codes: list<string>}
+     */
+    public function setUp(string $id, string $client, string $code, string $ip): array
+    {
+        $challenge = $this->open($id, $client, AuthChallenge::KIND_SETUP, $ip);
+        $this->reserve($challenge);
+        $username = $challenge->username;
+        $secret = $this->mfa->readPendingSecret($challenge);
+
+        $step = $this->codes->matchNewSecret($username, $secret, $code);
+        if ($step === null) {
+            $this->refuse($challenge, $ip);
+        }
+        $this->challenges->consume($challenge);
+        $this->mfa->startSetup($username, $secret);
+        $recoveryCodes = $this->mfa->enable($username, $step);
+        $this->limiter->reset($username, $ip);
+        $this->limiter->rememberAddress($username, $ip);
+
+        return ['username' => $username, 'recovery_codes' => $recoveryCodes];
+    }
+
+    /**
+     * Signs in without setting up two-factor, only before the policy's
+     * deadline. A skip by a user the policy still covers is counted.
+     *
+     * @return array{username: string, epoch: int|null}
+     */
+    public function skip(string $id, string $client, string $ip): array
+    {
+        $challenge = $this->open($id, $client, AuthChallenge::KIND_SETUP, $ip);
+        $username = $challenge->username;
+        $policy = app(SecurityPolicy::class);
+        $covered = $policy->coversTwoFactor($username);
+        if ($covered && $policy->twoFactorGraceOver()) {
+            throw new ApiHttpException(403, 'Set up two-factor sign-in to continue. The time to skip it has ended.', 'mfa_setup_required');
+        }
+        $epoch = $this->accessTokenEpoch($username);
+        $this->challenges->consume($challenge);
+        if ($covered) {
+            User::query()->where('username', $username)->update([
+                'mfa_setup_skips' => DB::raw('mfa_setup_skips + 1'),
+                'mfa_setup_skipped_at' => Carbon::now(),
+            ]);
+        }
+        $this->limiter->reset($username, $ip);
+        $this->limiter->rememberAddress($username, $ip);
+
+        return ['username' => $username, 'epoch' => $epoch];
     }
 
     /**

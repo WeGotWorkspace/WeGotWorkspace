@@ -29,7 +29,8 @@ final class AuthTokenService
 
     /**
      * Tokens for a user without two-factor; for a user with it on, the
-     * `mfa_required` challenge and no tokens.
+     * `mfa_required` challenge and no tokens; for a user the admin policy asks
+     * to set it up (#3049), the `mfa_setup_required` challenge and no tokens.
      *
      * @return array{
      *   access_token: string,
@@ -39,9 +40,9 @@ final class AuthTokenService
      *   refresh_expires_in: int,
      *   role: 'guest'|'user'|'admin',
      *   username: string
-     * }|array{status: 'mfa_required', challenge: string, client: string}
+     * }|array{status: 'mfa_required', challenge: string, client: string}|array{status: 'mfa_setup_required', challenge: string, client: string, secret: string, otpauth_uri: string, skippable: bool, deadline: string|null}
      */
-    public function issueFromCredentials(string $identifier, string $password, string $ip): array
+    public function issueFromCredentials(string $identifier, string $password, string $ip, string $host = ''): array
     {
         $typed = strtolower(trim($identifier));
         if ($typed === '' || $password === '') {
@@ -73,7 +74,7 @@ final class AuthTokenService
 
         $this->rateLimiter->reset($username, $ip);
 
-        $challenge = $this->mfa->challengeAfterPassword($username, AuthChallenge::CLIENT_SPA);
+        $challenge = $this->mfa->challengeAfterPassword($username, AuthChallenge::CLIENT_SPA, $host);
         if ($challenge !== null) {
             return $challenge;
         }
