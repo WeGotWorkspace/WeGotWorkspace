@@ -130,21 +130,8 @@ final class MfaSignIn
      */
     public function replace(string $id, string $client, string $code, string $ip): array
     {
-        $challenge = $this->open($id, $client, AuthChallenge::KIND_REPLACE, $ip);
-        $this->reserve($challenge);
-        $username = $challenge->username;
-        $secret = $this->mfa->readPendingSecret($challenge);
-
-        $step = $this->codes->matchNewSecret($username, $secret, $code);
-        if ($step === null) {
-            $this->refuse($challenge, $ip);
-        }
-        $this->challenges->consume($challenge);
-        $recoveryCodes = $this->mfa->replace($username, $secret, $step);
-        $this->limiter->reset($username, $ip);
-        $this->limiter->rememberAddress($username, $ip);
-
-        return ['username' => $username, 'recovery_codes' => $recoveryCodes];
+        return $this->confirmNewSecret($id, $client, AuthChallenge::KIND_REPLACE, $code, $ip,
+            fn (string $username, string $secret, int $step): array => $this->mfa->replace($username, $secret, $step));
     }
 
     /**
@@ -156,7 +143,24 @@ final class MfaSignIn
      */
     public function setUp(string $id, string $client, string $code, string $ip): array
     {
-        $challenge = $this->open($id, $client, AuthChallenge::KIND_SETUP, $ip);
+        return $this->confirmNewSecret($id, $client, AuthChallenge::KIND_SETUP, $code, $ip,
+            function (string $username, string $secret, int $step): array {
+                $this->mfa->startSetup($username, $secret);
+
+                return $this->mfa->enable($username, $step);
+            });
+    }
+
+    /**
+     * Checks a code against the challenge's pending secret, then stores it
+     * with `$store` (which answers the new recovery codes).
+     *
+     * @param  \Closure(string, string, int): list<string>  $store
+     * @return array{username: string, recovery_codes: list<string>}
+     */
+    private function confirmNewSecret(string $id, string $client, string $kind, string $code, string $ip, \Closure $store): array
+    {
+        $challenge = $this->open($id, $client, $kind, $ip);
         $this->reserve($challenge);
         $username = $challenge->username;
         $secret = $this->mfa->readPendingSecret($challenge);
@@ -166,8 +170,7 @@ final class MfaSignIn
             $this->refuse($challenge, $ip);
         }
         $this->challenges->consume($challenge);
-        $this->mfa->startSetup($username, $secret);
-        $recoveryCodes = $this->mfa->enable($username, $step);
+        $recoveryCodes = $store($username, $secret, $step);
         $this->limiter->reset($username, $ip);
         $this->limiter->rememberAddress($username, $ip);
 

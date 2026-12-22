@@ -186,7 +186,7 @@ final class SecurityPolicyAdmin
      */
     private function changes(): array
     {
-        return SecurityPolicyChange::query()
+        return array_values(SecurityPolicyChange::query()
             ->orderByDesc('id')
             ->limit(self::CHANGES_SHOWN)
             ->get()
@@ -197,8 +197,7 @@ final class SecurityPolicyAdmin
                 'newValue' => $row->new_value,
                 'at' => $row->created_at->copy()->utc()->toIso8601String(),
             ])
-            ->values()
-            ->all();
+            ->all());
     }
 
     /**
