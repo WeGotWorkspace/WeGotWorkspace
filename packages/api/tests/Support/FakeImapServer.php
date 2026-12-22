@@ -53,7 +53,7 @@ final class FakeImapServer implements ImapTransport
     /** When set, CREATE of a name outside this prefix is refused (`NO [CANNOT]`), as Cyrus does for top-level folders. */
     public ?string $createPrefix = null;
 
-    /** Answer `NO [NOMODSEQ]` style: no HIGHESTMODSEQ even when CONDSTORE is offered. */
+    /** The folder answers `[NOMODSEQ]`: no HIGHESTMODSEQ, and a FETCH with MODSEQ or CHANGEDSINCE gets BAD. */
     public bool $noModSeq = false;
 
     public int $highestModSeq = 100;
@@ -273,8 +273,9 @@ final class FakeImapServer implements ImapTransport
 
     private function fetch(string $tag, string $set, string $items, ?int $changedSince, bool $vanished): string
     {
-        if ($this->noModSeq && ($changedSince !== null || preg_match('/\bMODSEQ\b/i', $items) === 1)) {
-            return $tag." BAD [CLIENTBUG] MODSEQ not allowed in a NOMODSEQ mailbox\r\n";
+        if ($this->noModSeq && ($changedSince !== null || str_contains($items, 'MODSEQ'))) {
+            // RFC 7162 3.1.2.2: a NOMODSEQ folder rejects MODSEQ and CHANGEDSINCE.
+            return $tag." BAD Mailbox does not support mod-sequences\r\n";
         }
         $messages = $this->messagesIn($this->selected ?? $this->folder);
         $out = '';

@@ -44,8 +44,15 @@ final class ImapClient
     /** @var array<string, true> extensions the server confirmed with `* ENABLED` */
     private array $enabled = [];
 
-    /** Whether the open folder reported HIGHESTMODSEQ; false after `[NOMODSEQ]`, null when unknown or no folder is open. */
-    private ?bool $folderHasModSeq = null;
+    /** Whether a folder is open (ENABLE is only allowed before that, RFC 5161 3.1). */
+    private bool $folderOpen = false;
+
+    /**
+     * Whether the open folder reported HIGHESTMODSEQ. A folder that answers
+     * `[NOMODSEQ]` must not be asked for MODSEQ or CHANGEDSINCE: the server
+     * rejects such a FETCH with BAD (RFC 7162 3.1.2.2).
+     */
+    private bool $folderHasModSeq = false;
 
     public function __construct(ImapTransport $transport)
     {
@@ -56,6 +63,8 @@ final class ImapClient
     public function connect(ImapEndpoint $endpoint, string $login, string $password): void
     {
         $this->enabled = [];
+        $this->folderOpen = false;
+        $this->folderHasModSeq = false;
         $this->connection->connect($endpoint, $login, $password);
     }
 
@@ -78,7 +87,8 @@ final class ImapClient
 
     /**
      * ENABLE (RFC 5161) the $extensions the server offers; nothing is sent
-     * when it offers none of them or has no ENABLE.
+     * when it offers none of them or has no ENABLE. Call it before the first
+     * SELECT: ENABLE is only valid in the authenticated state.
      *
      * @param  list<string>  $extensions
      * @return list<string> the extensions now enabled, upper-case
@@ -91,6 +101,9 @@ final class ImapClient
         ));
         if ($wanted === [] || ! $this->hasCapability('ENABLE')) {
             return [];
+        }
+        if ($this->folderOpen) {
+            throw new ImapException(ImapException::PROTOCOL_ERROR, 'ENABLE must come before a folder is opened.');
         }
         $response = $this->connection->command('ENABLE '.implode(' ', $wanted), ImapException::PROTOCOL_ERROR);
         foreach ($response->untagged as $line) {
@@ -304,21 +317,22 @@ final class ImapClient
      * of the messages in $uidSet (`1:*` for all). With $changedSince only
      * messages whose mod-sequence is higher (CONDSTORE); with $vanished as
      * well, the UIDs expunged since then (QRESYNC must be enabled).
+     * MODSEQ is asked only when the open folder reported HIGHESTMODSEQ;
+     * $changedSince on a folder without mod-sequences is refused before
+     * anything is sent.
      *
      * @param  list<string>  $headerFields  e.g. `['MESSAGE-ID', 'REFERENCES']`; empty fetches no headers
      */
     public function fetchMeta(string $uidSet, array $headerFields = [], ?int $changedSince = null, bool $vanished = false): ImapFetchResult
     {
         $items = ['UID', 'FLAGS', 'INTERNALDATE', 'RFC822.SIZE'];
+        if ($changedSince !== null && ! $this->folderHasModSeq) {
+            throw new ImapException(ImapException::PROTOCOL_ERROR, 'This folder has no mod-sequences, so CHANGEDSINCE cannot be used.');
+        }
         if ($vanished && $changedSince === null) {
-            throw new ImapException(ImapException::PROTOCOL_ERROR, 'VANISHED needs a CHANGEDSINCE mod-sequence.');
+            throw new ImapException(ImapException::PROTOCOL_ERROR, 'VANISHED needs CHANGEDSINCE.');
         }
-        if ($changedSince !== null && $this->folderHasModSeq === false) {
-            throw new ImapException(ImapException::PROTOCOL_ERROR, 'The open folder has no mod-sequences, so CHANGEDSINCE is not possible.');
-        }
-        // RFC 7162 §3.1.2.2: after [NOMODSEQ] the server rejects MODSEQ, so ask only when the open folder has them.
-        $condStore = $this->folderHasModSeq ?? ($changedSince !== null || $this->hasCapability('CONDSTORE') || $this->isEnabled('QRESYNC'));
-        if ($condStore) {
+        if ($this->folderHasModSeq) {
             $items[] = 'MODSEQ';
         }
         if ($headerFields !== []) {
@@ -414,9 +428,9 @@ final class ImapClient
 
     /**
      * Move to $target: UID MOVE when offered, else COPY, STORE `\Deleted`
-     * and UID EXPUNGE (UIDPLUS). Without UIDPLUS the fallback ends with a
-     * plain EXPUNGE, which also removes any other message in the folder
-     * that is already marked `\Deleted`.
+     * and UID EXPUNGE (UIDPLUS). Without UIDPLUS the source copies stay
+     * marked `\Deleted` and nothing is expunged: a plain EXPUNGE would also
+     * remove messages another client marked `\Deleted` but kept.
      */
     public function move(string $uidSet, string $target): ?ImapCopyUid
     {
@@ -431,7 +445,9 @@ final class ImapClient
         }
         $copied = $this->copy($uidSet, $target);
         $this->store($uidSet, self::FLAGS_ADD, ['\\Deleted']);
-        $this->expunge($uidSet);
+        if ($this->hasCapability('UIDPLUS')) {
+            $this->expunge($uidSet);
+        }
 
         return $copied;
     }
@@ -500,6 +516,9 @@ final class ImapClient
 
     private function openFolder(string $verb, string $folder, bool $condStore): ImapMailboxStatus
     {
+        // A failed SELECT leaves no folder open (RFC 3501 6.3.1).
+        $this->folderOpen = false;
+        $this->folderHasModSeq = false;
         $response = $this->connection->command(
             $verb.' '.ImapMailboxName::quoted($folder).($condStore ? ' (CONDSTORE)' : ''),
             ImapException::FOLDER_MISSING,
@@ -522,8 +541,8 @@ final class ImapClient
         if ($uidValidity === null) {
             throw new ImapException(ImapException::PROTOCOL_ERROR, 'The mail server did not report UIDVALIDITY.');
         }
-        // Without (CONDSTORE) in the command the answer says nothing about the folder.
-        $this->folderHasModSeq = $condStore ? $highestModSeq !== null : null;
+        $this->folderOpen = true;
+        $this->folderHasModSeq = $highestModSeq !== null;
 
         return new ImapMailboxStatus(
             uidValidity: $uidValidity,
