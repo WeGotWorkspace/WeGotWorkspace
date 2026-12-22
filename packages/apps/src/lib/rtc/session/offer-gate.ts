@@ -10,7 +10,10 @@
  * pair went down. A healthy mesh has that answer at once: the drop itself asks
  * for a poll. When the step had to wait, and the answer was slow, failed first
  * or followed a network change, signaling was down: the step then also waits
- * `HEAL_WAIT_MS` after the answer, and runs only if the link is still down.
+ * `HEAL_WAIT_MS` after the answer, and runs only if the link is still down. A
+ * link that reached `failed` meanwhile waits only `FAILED_HEAL_WAIT_MS`: if it
+ * heals, it does so right after the answer. After a network change every pair
+ * waits the full `HEAL_WAIT_MS`.
  *
  * Signaling "answered": a poll or a send of this mesh got a response from the
  * server. A failed poll marks it down until the next response.
@@ -18,6 +21,13 @@
 
 /** After signaling comes back, how long a link gets to heal before an offer. */
 export const HEAL_WAIT_MS = 2_500;
+
+/**
+ * The heal wait of a pair whose link went `failed` while signaling was down.
+ * Such a link comes back as `disconnected` on resume and heals within a few
+ * hundred ms of signaling's answer if it can (4 people), or not at all (8).
+ */
+export const FAILED_HEAL_WAIT_MS = 800;
 
 /** An answer this soon after a step started waiting: signaling was up, no heal wait. */
 export const QUICK_ANSWER_MS = 2_000;
@@ -54,14 +64,20 @@ export class OfferGate {
   /** The network changed: the next answer starts the heal wait. */
   private held = false;
 
-  /** No recovery step before this (the heal wait after signaling came back). */
-  private healUntil = Number.NEGATIVE_INFINITY;
+  /** When signaling came back after being down: the heal waits count from here. */
+  private backAt = Number.NEGATIVE_INFINITY;
+
+  /** The last comeback followed a network change: every pair gets the full wait. */
+  private backFromNetwork = false;
 
   /** A network change: every pair waits for an answer after this, and the heal wait. */
   private heldSince = Number.NEGATIVE_INFINITY;
 
   /** When each pair's link went down (disconnected or failed). */
   private readonly downAt = new Map<string, number>();
+
+  /** Pairs whose link reached `failed` since it went down. */
+  private readonly failedLinks = new Set<string>();
 
   /** Deferred steps per pair, by kind; a later step of a kind replaces the earlier one. */
   private readonly deferred = new Map<string, Map<string, Step>>();
@@ -70,6 +86,8 @@ export class OfferGate {
   private readonly deferredAt = new Map<string, number>();
 
   private flushTimer: ReturnType<typeof setTimeout> | null = null;
+
+  private flushDue = Number.POSITIVE_INFINITY;
 
   private kickTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -80,9 +98,14 @@ export class OfferGate {
     const now = this.now();
     const waited = this.waitingSince === null ? null : now - this.waitingSince;
     if (this.failed || this.held || (waited !== null && waited >= QUICK_ANSWER_MS)) {
-      this.healUntil = now + HEAL_WAIT_MS;
-      this.ports.log?.("offer-gate-back", { waitedMs: waited, healWaitMs: HEAL_WAIT_MS });
-      this.armFlush(HEAL_WAIT_MS);
+      this.backAt = now;
+      this.backFromNetwork = this.held;
+      this.ports.log?.("offer-gate-back", {
+        waitedMs: waited,
+        healWaitMs: HEAL_WAIT_MS,
+        failedHealWaitMs: this.held ? HEAL_WAIT_MS : FAILED_HEAL_WAIT_MS,
+      });
+      this.armFlush(this.held ? HEAL_WAIT_MS : FAILED_HEAL_WAIT_MS);
     } else if (waited !== null) {
       this.armFlush(0);
     }
@@ -107,14 +130,19 @@ export class OfferGate {
     this.held = true;
   }
 
-  /** The pair's link went down; the first moment counts until it is up again. */
-  noteDown(remoteId: string): void {
+  /**
+   * The pair's link went down; the first moment counts until it is up again.
+   * `failed`: it reached `failed` (a shorter heal wait once signaling is back).
+   */
+  noteDown(remoteId: string, failed = false): void {
     if (!this.downAt.has(remoteId)) this.downAt.set(remoteId, this.now());
+    if (failed) this.failedLinks.add(remoteId);
   }
 
   /** The pair's link is up: nothing deferred for it is needed any more. */
   noteUp(remoteId: string): void {
     this.downAt.delete(remoteId);
+    this.failedLinks.delete(remoteId);
     this.dropDeferred(remoteId);
   }
 
@@ -132,7 +160,7 @@ export class OfferGate {
    * after the pair went down, and no heal wait is running.
    */
   ready(remoteId: string): boolean {
-    if (this.failed || this.now() < this.healUntil) return false;
+    if (this.failed || this.now() < this.healEnd(remoteId)) return false;
     const since = this.downAt.get(remoteId) ?? Number.NEGATIVE_INFINITY;
     // A poll answered in the same instant as the drop still counts (fake clocks).
     return (
@@ -158,8 +186,8 @@ export class OfferGate {
     }
     if (!steps.has(kind)) this.ports.log?.("offer-gate-deferred", { remoteId, kind });
     steps.set(kind, step);
-    if (this.now() < this.healUntil) {
-      this.armFlush(this.healUntil - this.now());
+    if (this.now() < this.healEnd(remoteId)) {
+      this.armFlush(this.healEnd(remoteId) - this.now());
       return false;
     }
     this.startWaiting();
@@ -170,8 +198,10 @@ export class OfferGate {
     this.deferred.clear();
     this.deferredAt.clear();
     this.downAt.clear();
+    this.failedLinks.clear();
     if (this.flushTimer !== null) this.cancel(this.flushTimer);
     this.flushTimer = null;
+    this.flushDue = Number.POSITIVE_INFINITY;
     this.clearKick();
   }
 
@@ -199,16 +229,27 @@ export class OfferGate {
     this.kickTimer = null;
   }
 
-  /** Flush after `delay`, but never before a running heal wait is over. */
+  /** The end of the pair's heal wait (in the past when none runs). */
+  private healEnd(remoteId: string): number {
+    const short = !this.backFromNetwork && this.failedLinks.has(remoteId);
+    return this.backAt + (short ? FAILED_HEAL_WAIT_MS : HEAL_WAIT_MS);
+  }
+
+  /** Flush after `delay`; an earlier flush already armed stays. */
   private armFlush(delay: number): void {
-    if (this.flushTimer !== null) this.cancel(this.flushTimer);
-    const due = Math.max(this.now() + delay, this.healUntil);
+    const due = this.now() + Math.max(0, delay);
+    if (this.flushTimer !== null) {
+      if (this.flushDue <= due) return;
+      this.cancel(this.flushTimer);
+    }
+    this.flushDue = due;
     this.flushTimer = this.schedule(
       () => {
         this.flushTimer = null;
+        this.flushDue = Number.POSITIVE_INFINITY;
         this.flush();
       },
-      Math.max(0, due - this.now()),
+      Math.max(0, delay),
     );
   }
 
@@ -217,11 +258,19 @@ export class OfferGate {
     for (const [remoteId, steps] of [...this.deferred]) {
       if (!this.ready(remoteId)) continue;
       // A heal wait that ended after the step started waiting: an outage.
-      const outage = this.healUntil >= (this.deferredAt.get(remoteId) ?? Number.POSITIVE_INFINITY);
+      const outage =
+        this.backAt + HEAL_WAIT_MS >= (this.deferredAt.get(remoteId) ?? Number.POSITIVE_INFINITY);
       this.dropDeferred(remoteId);
       for (const step of steps.values()) step(true, outage);
     }
-    if (this.deferred.size > 0) this.startWaiting();
+    if (this.deferred.size === 0) return;
+    // Pairs still in their heal wait go when it ends; the rest wait for signaling.
+    const now = this.now();
+    const healing = [...this.deferred.keys()]
+      .map((remoteId) => this.healEnd(remoteId))
+      .filter((end) => end > now);
+    if (healing.length > 0) this.armFlush(Math.min(...healing) - now);
+    else this.startWaiting();
   }
 
   private dropDeferred(remoteId: string): void {

@@ -5,7 +5,7 @@ import {
   REBUILD_FAILED_MS,
   type RebuildLinkState,
 } from "@/lib/rtc/session/ice-recovery";
-import { HEAL_WAIT_MS, OfferGate } from "@/lib/rtc/session/offer-gate";
+import { FAILED_HEAL_WAIT_MS, HEAL_WAIT_MS, OfferGate } from "@/lib/rtc/session/offer-gate";
 
 /** Recovery behind an offer gate (#2985): what a mesh does during and after an outage. */
 function gated(options: { initiator?: boolean } = {}) {
@@ -100,13 +100,13 @@ describe("IceRecovery behind the offer gate (#2985)", () => {
     expect(r.dialFailed).not.toHaveBeenCalled();
   });
 
-  it("recovers a link still down once the heal wait is over, once", () => {
+  it("recovers a link that failed in the outage after the short heal wait, once", () => {
     const r = gated();
     r.gate.noteOk();
     vi.advanceTimersByTime(3_000);
     stall(r, 40);
     r.gate.noteOk();
-    vi.advanceTimersByTime(HEAL_WAIT_MS - 1);
+    vi.advanceTimersByTime(FAILED_HEAL_WAIT_MS - 1);
     expect(r.restartIce).not.toHaveBeenCalled();
     vi.advanceTimersByTime(1);
     expect(r.restartIce).toHaveBeenCalledTimes(1);
@@ -116,6 +116,20 @@ describe("IceRecovery behind the offer gate (#2985)", () => {
     vi.advanceTimersByTime(REBUILD_FAILED_MS);
     expect(r.rebuild).toHaveBeenCalledTimes(1);
     expect(r.dialFailed).not.toHaveBeenCalled();
+  });
+
+  it("gives a link that was only disconnected the full heal wait", () => {
+    const r = gated();
+    r.gate.noteOk();
+    vi.advanceTimersByTime(3_000);
+    r.recovery.onDisconnected("peer-a");
+    r.gate.noteFailed();
+    vi.advanceTimersByTime(10_000);
+    r.gate.noteOk();
+    vi.advanceTimersByTime(HEAL_WAIT_MS - 1);
+    expect(r.restartIce).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(r.restartIce).toHaveBeenCalledTimes(1);
   });
 
   it("restarts as before when signaling answered after the drop", () => {

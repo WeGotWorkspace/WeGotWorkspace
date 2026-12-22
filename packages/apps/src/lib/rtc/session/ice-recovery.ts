@@ -239,7 +239,7 @@ export class IceRecovery {
    * clearing the disconnect timer used to leave them failed for good).
    */
   onFailed(remoteId: string): void {
-    this.ports.gate?.noteDown(remoteId);
+    this.ports.gate?.noteDown(remoteId, true);
     this.clear(this.disconnectTimers, remoteId);
     // During an outage a `failed` link heals by itself on resume (#2985, spike
     // X3b): no relay ask and no rebuild until signaling is back and the heal

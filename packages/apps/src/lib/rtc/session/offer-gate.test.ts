@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  FAILED_HEAL_WAIT_MS,
   HEAL_WAIT_MS,
   OfferGate,
   QUICK_ANSWER_MS,
@@ -153,6 +154,60 @@ describe("OfferGate (#2985)", () => {
     vi.advanceTimersByTime(1);
     expect(a).toHaveBeenCalledTimes(1);
     expect(b).toHaveBeenCalledTimes(1);
+  });
+
+  it("a link that failed in the outage waits only the short heal wait", () => {
+    const { gate: g } = gate();
+    g.noteOk();
+    g.noteDown("peer-a");
+    g.noteDown("peer-a", true);
+    g.noteDown("peer-b");
+    g.noteFailed();
+    const a = vi.fn();
+    const b = vi.fn();
+    g.run("peer-a", "failed", a);
+    g.run("peer-b", "restart", b);
+    g.noteOk();
+    vi.advanceTimersByTime(FAILED_HEAL_WAIT_MS - 1);
+    expect(a).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(a).toHaveBeenCalledWith(true, true);
+    // Only disconnected: the full wait, it may still heal by itself.
+    expect(b).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(HEAL_WAIT_MS - FAILED_HEAL_WAIT_MS);
+    expect(b).toHaveBeenCalledWith(true, true);
+  });
+
+  it("a network change keeps the full heal wait, even for a failed link", () => {
+    const { gate: g } = gate();
+    g.noteOk();
+    g.noteDown("peer-a", true);
+    vi.advanceTimersByTime(100);
+    g.hold();
+    const a = vi.fn();
+    g.run("peer-a", "network", a);
+    vi.advanceTimersByTime(100);
+    g.noteOk();
+    vi.advanceTimersByTime(HEAL_WAIT_MS - 1);
+    expect(a).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(a).toHaveBeenCalledTimes(1);
+  });
+
+  it("a link up again forgets that it failed", () => {
+    const { gate: g } = gate();
+    g.noteOk();
+    g.noteDown("peer-a", true);
+    g.noteUp("peer-a");
+    g.noteDown("peer-a");
+    g.noteFailed();
+    const a = vi.fn();
+    g.run("peer-a", "restart", a);
+    g.noteOk();
+    vi.advanceTimersByTime(HEAL_WAIT_MS - 1);
+    expect(a).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(a).toHaveBeenCalledTimes(1);
   });
 
   it("forgets a pair's steps when its connection closes, but not when it went down", () => {
