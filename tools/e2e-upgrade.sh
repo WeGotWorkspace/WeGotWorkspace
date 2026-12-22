@@ -157,8 +157,8 @@ run_migrator() {
     -v "${VOL_CONFIG}:/wgw-config-vol" \
     "$image" -c '
       set -eu
-      /usr/local/bin/wgw-install-seed-config.sh
-      ln -sfn /wgw-config-vol/api.env /var/www/html/packages/api/.env
+      # The migrator links packages/api/.env to api.env itself; no manual
+      # link here, so this exercises the real migrator path.
       /usr/local/bin/wgw-install-migrate.sh
       test -f /var/www/html/wgw-content/.installed
     '
