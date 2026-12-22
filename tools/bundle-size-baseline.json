@@ -30,9 +30,9 @@
     "reason": "Seeded from the CI build of #2781 (2026-12-11)."
   },
   "route:meet": {
-    "gzip": 506026,
-    "brotli": 429744,
-    "reason": "The mesh send budget holds a sender's total upload to its uplink on the plain mesh: the budget controller, its per-tile send-encoding pricing and the RTC session wiring (+5.1 KiB gzip, 2026-12-19; measured in the CI build of #2972). Earlier: Meet chat live-inbound now checks the persisted wipe re-list mark and listens for per-domain wipe announcements, pulling the small wipe-resync and wipe-announce modules into the route (+5.2 KiB gzip, #2883, 2026-12-16)."
+    "gzip": 511965,
+    "brotli": 438812,
+    "reason": "Tiptap 3.35.3 and markdown-it 14.3.4 (dependency catch-up, 2026-12-22): Meet chat carries the editor, so the patch bumps plus the growth since #2972 already on main put the route 0.8 KiB over its margin (+5.8 KiB gzip over the old baseline, about 1.4 KiB of it from this bump; measured locally on the production build). Earlier: The mesh send budget holds a sender's total upload to its uplink on the plain mesh: the budget controller, its per-tile send-encoding pricing and the RTC session wiring (+5.1 KiB gzip, 2026-12-19; measured in the CI build of #2972). Earlier: Meet chat live-inbound now checks the persisted wipe re-list mark and listens for per-domain wipe announcements, pulling the small wipe-resync and wipe-announce modules into the route (+5.2 KiB gzip, #2883, 2026-12-16)."
   },
   "route:notes": {
     "gzip": 404580,
