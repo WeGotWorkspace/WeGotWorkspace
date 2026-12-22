@@ -712,6 +712,25 @@ describe("useMeetLocalMedia camera switch (#3018)", () => {
     expect(spies.announceMediaPresence).toHaveBeenLastCalledWith(true, false);
   });
 
+  it("keeps the new camera when sending it fails (no session in the lobby)", async () => {
+    const phone = oneCameraPhone();
+    const front = phone.camera("front");
+    const { mediaHolders, spies, hook } = callWith(front, phone.events);
+    spies.replaceVideoTrack.mockRejectedValue(new Error("Meet RTC session is not active"));
+
+    await act(async () => {
+      await hook.result.current.media.switchCamera("back");
+    });
+
+    expect(phone.events).toEqual(["stop front", "open back"]);
+    const tracks = mediaHolders.localStream.current!.getVideoTracks();
+    expect(tracks).toHaveLength(1);
+    expect(tracks[0]?.getSettings().deviceId).toBe("back");
+    expect(mediaHolders.cameraTrack.current).toBe(tracks[0]);
+    expect(hook.result.current.media.selectedCamId).toBe("back");
+    expect(hook.result.current.videoOn).toBe(true);
+  });
+
   it("runs two quick taps one after the other", async () => {
     const phone = oneCameraPhone();
     const front = phone.camera("front");

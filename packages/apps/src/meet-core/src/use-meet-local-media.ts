@@ -409,7 +409,13 @@ export function useMeetLocalMedia({
           stream.addTrack(track);
           cameraTrackRef.current = track;
           if (!screenStreamRef.current) {
-            await meetRtc.replaceVideoTrack(track);
+            // The camera is open and in the stream either way (no session in the
+            // lobby): a failed sender swap must not reopen or close the camera.
+            try {
+              await meetRtc.replaceVideoTrack(track);
+            } catch (e) {
+              setError(e instanceof Error ? e.message : "Could not switch camera.");
+            }
             if (localVideoRef.current) localVideoRef.current.srcObject = stream;
           }
           return true;
@@ -427,10 +433,9 @@ export function useMeetLocalMedia({
         stream.removeTrack(previous);
         previous.stop();
         if (cameraTrackRef.current === previous) cameraTrackRef.current = null;
+        let opened: MediaStreamTrack;
         try {
-          await place(await open(deviceId));
-          setSelectedCamId(deviceId);
-          void refreshDeviceList();
+          opened = await open(deviceId);
         } catch (e) {
           setError(e instanceof Error ? e.message : "Could not switch camera.");
           try {
@@ -443,7 +448,11 @@ export function useMeetLocalMedia({
             setVideoOn(false);
             void announceMediaPresence(micOnRef.current, false);
           }
+          return;
         }
+        await place(opened);
+        setSelectedCamId(deviceId);
+        void refreshDeviceList();
       };
       const busy = cameraSwitchRef.current;
       const next = (busy ? busy.then(run, run) : run()).finally(() => {
