@@ -1,0 +1,62 @@
+Source: #401 (body-hash: 3f005e59)
+Goal: WeGotWorkspace/Product#18
+
+# Mail client for your own IMAP and SMTP account
+
+Technical translation of Epic #401 after its restart on 2026-12-22. It replaces the M1/M2 plan in `packages/api/docs/mail/jmap-mail-decision.md` where they differ. The earlier spec stays in `.agents/specs/archive/2026/452-jmap-envelope-mail/`.
+
+## Goal
+
+A Mail app (`mail-core`) that reads and sends mail through the user's existing provider. The app speaks a fixed RFC 8621 subset to our `/jmap` endpoint. The server adapts that subset to IMAP and SMTP, keeps a small per-account index so `/changes` and `threadId` are honest, and streams bodies and attachments from the provider. The client mirrors a per-mailbox window into IndexedDB through the device storage policy (#2642), queues writes in the outbox, and learns about new mail from the doorbell.
+
+## Non-goals
+
+- A mail server of our own on any install route. Hosting mail is a later decision.
+- IMAP IDLE, NOTIFY or any connection that outlives one request or one scheduler run.
+- Storing a copy of messages on the server. Only the index below is stored.
+- Storing attachments on the device.
+- S/MIME, PGP, Sieve, `VacationResponse`, MDN, `SearchSnippet`.
+- Supporting third-party JMAP clients against the IMAP adapter.
+- OAuth sign-in. Phase 2; until then Microsoft 365 accounts cannot connect.
+- More than one mailbox per user or per Team.
+- Changing inbound iMIP (`calendar_reply_mailboxes`) or System email (`mail_delivery_*`). A Mail account does not replace the Calendar reply mailbox in this Epic.
+
+## Affected packages
+
+- packages/api: shared IMAP client, mail accounts, JMAP mail methods, mail blob resolver, scheduler fetch, doorbell source, OpenAPI.
+- packages/apps: `lib/jmap-client/mail`, `lib/offline/mail`, storage policy, `mail-core` (from `feat/mail-ui`), Settings Mail pane, route and app rail.
+- docs: `packages/api/docs/mail/`, the decision doc status line.
+
+## Technical constraints
+
+- **JMAP surface.** Capability `urn:ietf:params:jmap:mail` plus `urn:ietf:params:jmap:submission`. Methods: `Mailbox/get|changes|set`, `Email/query|get|changes|set`, `Thread/get`, `Identity/get`, `EmailSubmission/set`, `/jmap/upload` for drafts and attachments, `/jmap/download` with an `mb-` resolver that streams from IMAP. The existing vendor capability `urn:wgw:jmap:mail` (the Calendar reply mailbox's folder list) stays as it is.
+- **Accounts.** Each user has at most one personal mailbox, and each Team at most one Team mailbox (decided 2026-12-22). Each mailbox is one JMAP account; the account id never contains a host or a login. A user's session lists their personal account plus the Team accounts of the Teams they belong to.
+- **Team mailbox access.** A Team admin (`TeamRoles::isTeamAdmin`) connects, edits and removes the Team mailbox. Every Team member reads it and sends from its identity. Losing membership removes the account from the session at once.
+- **Sign-in.** Password or app password over TLS. No OAuth in this Epic.
+- **Ids.** Email ids are opaque server ids mapped to `(account, mailbox, uidvalidity, uid)` in the index. A move with the `MOVE` extension and `UIDPLUS` keeps the Email id. Without those it is destroyed and created, which RFC 8621 allows. A UIDVALIDITY change answers `cannotCalculateChanges` for that account and never serves the wrong message for an old id.
+- **State.** Per account and mailbox: UIDVALIDITY, UIDNEXT, HIGHESTMODSEQ when the provider has CONDSTORE. With CONDSTORE, flag changes come from `CHANGEDSINCE`. Without it, flags are compared in a recent window per mailbox, and older flag changes appear on refetch. QRESYNC is used when present and never required.
+- **Threads.** `thread_key` from the normalized root of References and In-Reply-To. Fallback: normalized subject plus participants inside a time window. Threads span mailboxes of one account.
+- **Index tables.** Account, mailbox state, message rows (ids, uid, flags, thread key, internal date, size, preview fields needed for `Email/query` sort and filter). No bodies, no attachment bytes. Rows are deleted when the account is removed.
+- **Credentials.** Encrypted with `DataDirSecretBox` under their own key label, never returned by the API. TLS required (`ssl` or `starttls`). Private hosts refused unless the existing iMIP override allows them.
+- **Connections.** One IMAP session per `/jmap` POST and per scheduler run per account, opened lazily, closed at the end. SMTP opens per submission.
+- **Fetching.** The scheduler fetches each account at a calm pace with a per-account interval and a per-instance concurrency cap. A user action in the app may trigger one immediate fetch of the open mailbox. A change rings the doorbell. The app never polls. All of this stays inside the request budget for shared hosting (Epic #2284).
+- **Sending.** `EmailSubmission/set` sends through SMTP with Symfony mailer, then appends to Sent unless the spike shows the provider already does (Gmail does). Envelope From must match one of the account's identities.
+- **Offline.** `mail` joins `STORAGE_APPS`. Its budget is per mailbox: preview window (1, 2, 5, 10 years or all) and full-message window (1 month, 3 months, 1 year or all). Defaults: personal previews all, full 3 months; team mailbox previews 1 year, full 1 month. Shared device: `off`. Attachments are never written. Lowering a window wipes the older part after a confirm with counts. Every write goes through the storage gate.
+- **Outbox.** Flag changes, moves, deletes and sends are outbox rows. A send in `off` mode needs a connection.
+- **Compose.** The suite's shared rich-text editor (`text-editor-core`). Sending builds `multipart/alternative` with HTML and a plain-text part. Replies quote the original as HTML; a plain-text original is quoted as text.
+- **UI.** `mail-core` from `feat/mail-ui` keeps its pipeline: `operations` → controller → panes, and panes never import `@/lib/api/wgw`. Showing it in the app needs a UI review by the product lead.
+- **File size.** No counted source file over 800 lines.
+
+## Edge cases
+
+- UIDVALIDITY changes while the app is offline with queued flag changes: the queued rows fail as `notFound` and the user sees which ones were not applied.
+- A message moved by another mail program: with MOVE and UIDPLUS it keeps its id, otherwise it disappears and reappears, and an open detail view follows it by Message-ID.
+- Provider without CONDSTORE and a very large mailbox: first fill is paged and lazy per mailbox; flag sync covers only the window.
+- Provider that copies sent mail to Sent itself: no double copy.
+- Wrong password or revoked app password: the account shows "needs attention", fetching stops for that account, other accounts go on.
+- A message larger than the body limit: the preview shows, the body downloads on demand and is not stored offline.
+- HTML mail with remote images: images stay blocked until the user allows them (the existing `mail-html-frame` behavior).
+- Shared device sign-out with unsent mail in the outbox: the sign-out confirm counts it.
+- Team mailbox removed or a member leaves the Team: the local copy of that mailbox is wiped on the next connection.
+- Two Team members change the same message at once: last write wins on flags; a move of an already moved message answers `notFound` and the client refetches.
+- A Team admin changes the Team mailbox password while members have queued sends: the queued sends retry with the new secret; members never see it.
