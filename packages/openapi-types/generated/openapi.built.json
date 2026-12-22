@@ -10693,6 +10693,17 @@
                     "lastReadUid": {
                         "type": "string",
                         "description": "ULID of the last read message — tiebreak for equal timestamps; unread = (createdAt, uid) > (lastReadTs, lastReadUid)."
+                    },
+                    "notificationIds": {
+                        "type": "array",
+                        "maxItems": 100,
+                        "uniqueItems": true,
+                        "items": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 64
+                        },
+                        "description": "The caller's inbox rows this marker covers (#2986). They are marked read (and local-acked) in the same request, so no separate POST /notifications/ack or /notifications/local-ack is needed. Ids that are not the caller's are ignored."
                     }
                 }
             },
