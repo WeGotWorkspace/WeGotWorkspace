@@ -300,8 +300,21 @@ for (const cell of CELLS) {
             .not.toBeNull()
             .catch(() => {});
           const ms = at === null ? null : at - w.at;
-          if (ms === null || ms > BOUND_MS)
-            late.push(`${text} → ${receiver.who}: ${ms ?? "never"}`);
+          if (ms === null || ms > BOUND_MS) {
+            // What the receiver did around the write, to tell a slow bell from a slow pull.
+            const person = world.people[receiver.who];
+            const around = (list: number[]) =>
+              list.filter((t) => t >= w.at - 6_000 && t <= w.at + 12_000).map((t) => t - w.at);
+            const trail = person.requests
+              .filter(
+                (r) =>
+                  r.at >= w.at - 1_000 && r.at <= w.at + 12_000 && !r.path.includes("/events/"),
+              )
+              .map((r) => `+${r.at - w.at} ${r.path}`);
+            late.push(
+              `${text} → ${receiver.who}: ${ms ?? "never"} (bell reads ${around(person.reads).join(",")}; ${trail.join(", ")})`,
+            );
+          }
           if (ms !== null) delays.push(ms);
         }
       };
