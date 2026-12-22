@@ -379,45 +379,92 @@ export function useMeetLocalMedia({
     [localStreamRef, micOnRef, refreshDeviceList, meetRtc, setError, setSelectedMicId],
   );
 
+  const cameraSwitchRef = useRef<Promise<void> | null>(null);
+
+  /**
+   * Switch cameras (#3018). Stop the old camera first, then open the new one:
+   * a phone that can open one camera at a time (Galaxy A06) rejects a second
+   * with `NotReadableError`. If the new camera does not open, the old one is
+   * opened again. The selection follows the camera that really sends. Taps
+   * run one after the other.
+   */
   const switchCamera = useCallback(
-    async (deviceId: string) => {
-      setSelectedCamId(deviceId);
-      const stream = localStreamRef.current;
-      if (!stream) return;
-      try {
-        const updated = await navigator.mediaDevices.getUserMedia({
-          audio: false,
-          video: buildMeetVideoConstraints(deviceId),
-        });
-        const track = updated.getVideoTracks()[0];
-        if (!track) return;
-        if (!currentMediaWanted().video) return track.stop(); // off during the prompt (#2779)
-        track.contentHint = CAMERA_CONTENT_HINT;
-        const previous = stream.getVideoTracks()[0];
-        if (previous && previous.id !== track.id) {
-          stream.removeTrack(previous);
-          previous.stop();
+    (deviceId: string) => {
+      const run = async () => {
+        const stream = localStreamRef.current;
+        const previous = stream?.getVideoTracks()[0];
+        // No camera open (camera off, or before the lobby): the next open uses the choice.
+        if (!stream || !previous) return setSelectedCamId(deviceId);
+        const previousId = previous.getSettings?.().deviceId || selectedCamId;
+        if (previousId === deviceId) return setSelectedCamId(deviceId);
+
+        const place = async (track: MediaStreamTrack): Promise<boolean> => {
+          // Off during the prompt (#2779), or the call ended: keep nothing open.
+          if (!currentMediaWanted().video || localStreamRef.current !== stream) {
+            track.stop();
+            return false;
+          }
+          track.contentHint = CAMERA_CONTENT_HINT;
+          track.enabled = previous.enabled;
+          stream.addTrack(track);
+          cameraTrackRef.current = track;
+          if (!screenStreamRef.current) {
+            await meetRtc.replaceVideoTrack(track);
+            if (localVideoRef.current) localVideoRef.current.srcObject = stream;
+          }
+          return true;
+        };
+        const open = async (id: string | null) => {
+          const opened = await navigator.mediaDevices.getUserMedia({
+            audio: false,
+            video: buildMeetVideoConstraints(id ?? undefined),
+          });
+          const track = opened.getVideoTracks()[0];
+          if (!track) throw new Error("Could not switch camera.");
+          return track;
+        };
+
+        stream.removeTrack(previous);
+        previous.stop();
+        if (cameraTrackRef.current === previous) cameraTrackRef.current = null;
+        try {
+          await place(await open(deviceId));
+          setSelectedCamId(deviceId);
+          void refreshDeviceList();
+        } catch (e) {
+          setError(e instanceof Error ? e.message : "Could not switch camera.");
+          try {
+            await place(await open(previousId));
+            setSelectedCamId(previousId);
+          } catch {
+            // Neither camera opens: the camera is off now, and says so.
+            releaseMeetCamera(stream);
+            cameraTrackRef.current = null;
+            setVideoOn(false);
+            void announceMediaPresence(micOnRef.current, false);
+          }
         }
-        if (!stream.getVideoTracks().includes(track)) stream.addTrack(track);
-        cameraTrackRef.current = track;
-        if (!screenOn) {
-          await meetRtc.replaceVideoTrack(track);
-          if (localVideoRef.current) localVideoRef.current.srcObject = stream;
-        }
-        void refreshDeviceList();
-      } catch (e) {
-        setError(e instanceof Error ? e.message : "Could not switch camera.");
-      }
+      };
+      const busy = cameraSwitchRef.current;
+      const next = (busy ? busy.then(run, run) : run()).finally(() => {
+        if (cameraSwitchRef.current === next) cameraSwitchRef.current = null;
+      });
+      cameraSwitchRef.current = next;
+      return next;
     },
     [
+      announceMediaPresence,
       cameraTrackRef,
       currentMediaWanted,
       localStreamRef,
-      refreshDeviceList,
       meetRtc,
-      screenOn,
+      micOnRef,
+      refreshDeviceList,
+      screenStreamRef,
+      selectedCamId,
       setError,
       setSelectedCamId,
+      setVideoOn,
     ],
   );
 
