@@ -8,6 +8,7 @@ import {
   type CDPSession,
 } from "./helpers/live-test";
 import { DEFAULT_PUSH_TIMING } from "../src/lib/jmap-client/push/event-source-transport";
+import { DEFAULT_GOVERNOR_OPTIONS } from "../src/lib/traffic/request-governor";
 import type { Tab } from "./helpers/live-matrix";
 import { dropMesh } from "./helpers/mesh-spy";
 import {
@@ -43,6 +44,12 @@ const BELL_INTERVAL_MS = Math.max(
 );
 const PULL_MS = 1_500;
 const BOUND_MS = BELL_INTERVAL_MS + PULL_MS;
+/**
+ * One token of the worker's traffic governor (#2291). A `/changes` pull is in its background
+ * class, shared with the room polls; while the writer's links flap, the receiver's mesh polls
+ * its rooms and the pull can wait for a token (#2983). Only the flap cell allows for it.
+ */
+const GOVERNOR_WAIT_MS = 60_000 / DEFAULT_GOVERNOR_OPTIONS.backgroundPerMinute;
 const DROP_MS = Number(process.env.WGW_ROOM_WAKE_DROP_MS ?? 40_000);
 const WRITE_EVERY_MS = 5_000;
 /** The window before the drop and after it that the request counts compare. */
@@ -58,6 +65,8 @@ type Cell = {
   /** The victim has a browser of its own (its processes get stopped). */
   ownBrowser?: boolean;
   drop: (world: WakeWorld, ctx: { server: BrowserServer | null }) => Promise<Drop>;
+  /** Extra delay this cell allows on top of one bell interval and one pull. */
+  slackMs?: number;
 };
 
 function processTree(pid: number): number[] {
@@ -211,6 +220,7 @@ const CELLS: Cell[] = [
     mode: "flap",
     victim: "lead",
     writer: "lead",
+    slackMs: GOVERNOR_WAIT_MS,
     drop: async (world) => {
       const started = Date.now();
       const stop = keepCut(
@@ -269,6 +279,7 @@ for (const cell of CELLS) {
       browserFor: own ? { [cell.victim]: own } : {},
     });
     let restored = false;
+    const bound = BOUND_MS + (cell.slackMs ?? 0);
     let drop: Drop | null = null;
     try {
       const victim = world.people[cell.victim];
@@ -294,13 +305,13 @@ for (const cell of CELLS) {
           let at: number | null = null;
           await expect
             .poll(async () => (at = await seenAt(tab, text)), {
-              timeout: BOUND_MS + 2_000,
+              timeout: bound + 2_000,
               intervals: [100],
             })
             .not.toBeNull()
             .catch(() => {});
           const ms = at === null ? null : at - w.at;
-          if (ms === null || ms > BOUND_MS) {
+          if (ms === null || ms > bound) {
             // What the receiver did around the write, to tell a slow bell from a slow pull.
             const person = world.people[receiver.who];
             const around = (list: number[]) =>
@@ -361,7 +372,7 @@ for (const cell of CELLS) {
             .catch(() => false);
         };
         await expect
-          .poll(shown, { timeout: BOUND_MS + 10_000, intervals: [200] })
+          .poll(shown, { timeout: bound + 10_000, intervals: [200] })
           .toBe(true)
           .catch(() => victimMissed.push(w.text));
       }
