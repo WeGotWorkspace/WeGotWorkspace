@@ -86,6 +86,23 @@ function handlers() {
   };
 }
 
+/** The listeners one window would run; jsdom shares `window`, so call them per tab. */
+function pageEvents(coordinator: PrincipalTabCoordinator) {
+  const tab = coordinator as unknown as {
+    onPageHide: () => void;
+    onVisibilityChange: () => void;
+    onPageShow: (event: { persisted: boolean }) => void;
+  };
+  return {
+    // A reload in Chrome: `pagehide`, then `visibilitychange` while the page unloads.
+    unload: () => {
+      tab.onPageHide();
+      tab.onVisibilityChange();
+    },
+    restore: () => tab.onPageShow({ persisted: true }),
+  };
+}
+
 function advanceElectionGrace(): void {
   vi.advanceTimersByTime(PRINCIPAL_ELECTION_GRACE_MS);
 }
@@ -264,6 +281,44 @@ describe("PrincipalTabCoordinator", () => {
     expect(b.onBecomeLeader).toHaveBeenCalledTimes(1);
   });
 
+  it("a page back from the back/forward cache joins as a follower of the sitting leader", () => {
+    const a = handlers();
+    const b = handlers();
+    const leaderA = new PrincipalTabCoordinator(a, "tab-a");
+    const followerB = new PrincipalTabCoordinator(b, "tab-b");
+    leaderA.start();
+    followerB.start();
+    advanceElectionGrace();
+
+    pageEvents(leaderA).unload();
+    vi.advanceTimersByTime(PRINCIPAL_TAB_PING_INTERVAL_MS);
+    expect(followerB.meshLeader).toBe(true);
+
+    pageEvents(leaderA).restore();
+    advanceElectionGrace();
+    vi.advanceTimersByTime(PRINCIPAL_TAB_PING_INTERVAL_MS * 3);
+    expect(leaderA.meshLeader).toBe(false);
+    expect(leaderA.leaderTabId).toBe("tab-b");
+    expect(followerB.meshLeader).toBe(true);
+    leaderA.stop();
+    followerB.stop();
+  });
+
+  it("a page back from the back/forward cache leads again when it is the only tab", () => {
+    const a = handlers();
+    const only = new PrincipalTabCoordinator(a, "tab-a");
+    only.start();
+    advanceElectionGrace();
+    pageEvents(only).unload();
+    expect(only.meshLeader).toBe(false);
+
+    pageEvents(only).restore();
+    advanceElectionGrace();
+    expect(only.meshLeader).toBe(true);
+    expect(a.onBecomeLeader).toHaveBeenCalledTimes(2);
+    only.stop();
+  });
+
   it("does not become leader when the sticky leader stops pinging (timer throttle)", () => {
     const a = handlers();
     const b = handlers();
@@ -409,6 +464,46 @@ describe("PrincipalTabCoordinator async BroadcastChannel", () => {
     vi.unstubAllGlobals();
     DeferredBroadcastChannel.peers = [];
     DeferredBroadcastChannel.queue = [];
+  });
+
+  it("a reloading leader with the lowest id does not take leadership back as it unloads", () => {
+    const a = handlers();
+    const b = handlers();
+    const leaderA = new PrincipalTabCoordinator(a, "tab-a");
+    const followerB = new PrincipalTabCoordinator(b, "tab-b");
+    leaderA.start();
+    followerB.start();
+    DeferredBroadcastChannel.flush();
+    advanceElectionGrace();
+    DeferredBroadcastChannel.flush();
+    expect(leaderA.meshLeader).toBe(true);
+    expect(followerB.leaderTabId).toBe("tab-a");
+
+    // The page posts its goodbye and anything else in the same task, then it is gone.
+    pageEvents(leaderA).unload();
+    (leaderA as unknown as { channel: DeferredBroadcastChannel | null }).channel?.close();
+    DeferredBroadcastChannel.flush();
+    vi.advanceTimersByTime(PRINCIPAL_TAB_PING_INTERVAL_MS * 3);
+    DeferredBroadcastChannel.flush();
+
+    expect(followerB.meshLeader).toBe(true);
+    expect(followerB.leaderTabId).toBe("tab-b");
+    expect(b.onResignLeader).not.toHaveBeenCalled();
+
+    // The reloaded page (a new tab id that sorts first) follows the sitting leader.
+    const c = handlers();
+    const reloaded = new PrincipalTabCoordinator(c, "tab-0");
+    reloaded.start();
+    DeferredBroadcastChannel.flush();
+    advanceElectionGrace();
+    DeferredBroadcastChannel.flush();
+    vi.advanceTimersByTime(PRINCIPAL_TAB_PING_INTERVAL_MS * 3);
+    DeferredBroadcastChannel.flush();
+    expect(reloaded.meshLeader).toBe(false);
+    expect(reloaded.leaderTabId).toBe("tab-b");
+    expect(followerB.meshLeader).toBe(true);
+    followerB.stop();
+    reloaded.stop();
   });
 
   it("second tab does not become leader when existing leader pings arrive before grace ends", () => {
