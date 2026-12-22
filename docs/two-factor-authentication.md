@@ -2,7 +2,7 @@
 
 Two-factor sign-in asks for a second thing when you sign in: a 6-digit code from an authenticator app on your phone. Someone who learns your password still cannot sign in without your phone.
 
-It is off until you turn it on, for each person separately. Nothing changes for anyone who leaves it off.
+It is off until you turn it on, for each person separately. Nothing changes for anyone who leaves it off, unless an admin requires it for everyone or for admins (see [Required by your workspace](#required-by-your-workspace)).
 
 You need an authenticator app, for example the one built into your phone's password manager, Google Authenticator, Microsoft Authenticator, 2FAS or Aegis. Any app that supports "TOTP" codes works.
 
@@ -27,6 +27,18 @@ After your username and password, the sign-in page asks for the code from your a
 Signing in to WeGotWorkspace once keeps you signed in on that device as before. You are not asked for a code again until you sign out or your session ends.
 
 Connecting an AI assistant uses the same two steps: your password, then a code (see [Connect an AI assistant](mcp-connect.md)).
+
+## Required by your workspace
+
+An admin can require two-factor sign-in. If you don't have it yet, the sign-in page asks you to set it up right after your password:
+
+1. Scan the QR code with your authenticator app, or type the setup key.
+2. Enter the 6-digit code it shows and click **Turn on**.
+3. Save your recovery codes, tick **I saved these codes somewhere safe**, and click **Continue**.
+
+Until the date the page shows, you can click **Skip for now** and sign in with your password alone. After that date, you need to set it up to sign in.
+
+Your workspace can also accept only app passwords from calendar, contacts and files apps. If such an app still uses your account password, you get a notification with the date it stops working. Make an app password for it before then (see below).
 
 ## App passwords for calendar and contacts apps
 
@@ -74,6 +86,45 @@ After 10 wrong codes within an hour, code entry is locked for an hour, also for 
 Calendar and contacts apps that keep sending a wrong or old password are slowed down the same way as before. That never blocks a correct app password, so your other apps keep syncing.
 
 ## For admins
+
+### Require two-factor and app passwords
+
+Open **Admin → Security**. The settings apply to everyone in this workspace.
+
+**Require two-factor sign-in**
+
+- **Nobody** (default): each person decides.
+- **Admins**: every admin must have two-factor sign-in.
+- **Everyone**: every user must have it.
+
+To pick **Admins** or **Everyone**, turn on two-factor for your own account first. That way, a rule you save can never lock you out.
+
+People the rule covers who don't have it yet are asked to set it up the next time they sign in. Until the grace period ends, they can skip it. People who are already signed in stay signed in until their session ends. The page lists who still needs to set it up, and how often each person skipped.
+
+Guests and people from other servers are never covered: they don't sign in with a password here. An admin reset still works while a rule is on; that person is asked to set up two-factor again at their next sign-in.
+
+**How apps sign in** (calendar, contacts and files apps, like Apple Calendar, Thunderbird, DAVx⁵, Finder or Windows Explorer)
+
+- **Account password or app password** (default).
+- **App passwords only**: the account password stops working for these apps when the grace period ends. Everyone who used their account password in such an app in the last 30 days gets a notification to make an app password.
+- **Off**: these apps cannot sign in at all, not even with an app password, starting right away.
+
+The web app, the WeGotDrive app and AI assistants are not affected by this setting. Once the two-factor grace period has ended, a person the two-factor rule covers can only use app passwords in these apps too, whatever this setting says.
+
+**Grace period**: the number of days (0 to 90, default 7) before a stricter rule is enforced. 0 enforces it at once. The grace period starts when you make a rule stricter, and does not restart when you loosen it again.
+
+Before a stricter rule is saved, you see who it affects. Every change is listed under **Recent changes** with who made it and when.
+
+The same settings from the server:
+
+```bash
+cd packages/api
+php artisan wgw:security-policy --two-factor=everyone --grace-days=14
+php artisan wgw:security-policy --protocol=app_passwords_only
+php artisan wgw:security-policy            # shows the current settings
+```
+
+Values: `--two-factor=off|admins|everyone`, `--protocol=account_password_allowed|app_passwords_only|off`, `--grace-days=0..90`. Changes from the command line are listed with `cli` as who made them. This is also the way back if you lose access to every admin account.
 
 ### Reset someone's two-factor
 

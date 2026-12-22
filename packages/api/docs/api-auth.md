@@ -133,6 +133,8 @@ Users can turn on an authenticator app (TOTP, RFC 6238: SHA-1, 6 digits, 30 seco
 | Refresh (`POST /auth/refresh`) | no code | no code |
 | Re-entering the password in Settings | account password | account password (not a sign-in) |
 
+An admin can require two-factor and limit protocol sign-in; see [Admin security policy](#admin-security-policy-3049).
+
 ```text
 browser                         API
    │  POST /auth/token {username, password}
@@ -244,3 +246,60 @@ php artisan wgw:mfa:reset USERNAME
 ```
 
 Both delete the authenticator, the recovery codes and open challenges without reading the secret (so they work after an APP_KEY change), then end every session. The user signs in with the password and can set up two-factor again.
+
+### Admin security policy (#3049)
+
+Admins can require two-factor sign-in and restrict how protocol clients sign in. The policy is install-wide: one install is one tenant on SaaS. It lives in `app_settings` (`two_factor_policy`, `protocol_sign_in_policy`, `security_policy_grace_days`, plus the `*_since` times) and is read by `App\Services\Auth\Policy\SecurityPolicy`.
+
+| Setting | Values | Default |
+| --- | --- | --- |
+| `twoFactor` | `off`, `admins`, `everyone` | `off` |
+| `protocolSignIn` | `account_password_allowed`, `app_passwords_only`, `off` | `account_password_allowed` |
+| `graceDays` | 0–90 | 7 |
+
+The deadline of a rule is its `since` time plus `graceDays`. `since` is set when a rule becomes stricter, kept when it is loosened but not off, and cleared when it is off. Only enabled local users are covered (`origin` local); guests and federated people never are.
+
+**Forced setup at sign-in.** A covered user without two-factor gets, instead of tokens, on `/auth/token` (and `/oauth/session`):
+
+```json
+{
+  "status": "mfa_setup_required",
+  "challenge": "<64 hex>",
+  "client": "spa",
+  "secret": "<base32>",
+  "otpauth_uri": "otpauth://totp/…",
+  "skippable": true,
+  "deadline": "2026-12-30T10:00:00+00:00"
+}
+```
+
+- `POST /api/v1/auth/mfa-challenges/{challenge}/setup` with `{ "code": "123456" }` turns two-factor on and answers the token answer plus `recovery_codes`. On `/oauth/session`: `{ challenge, code, intent }`.
+- `POST /api/v1/auth/mfa-challenges/{challenge}/skip` (no body) answers the token answer while `skippable`; after the deadline 403 `mfa_setup_required`. On `/oauth/session`: `{ challenge, skip: true, intent }`. Each skip is counted (`users.mfa_setup_skips`, `mfa_setup_skipped_at`) for the admin's list.
+- The challenge rules above apply (10 minutes, 5 tries, per-user code lockout). The policy is checked at sign-in only: a refresh token issued before the rule keeps working until the session ends.
+
+**Protocol sign-in (DAV and Meet Basic).**
+
+| `protocolSignIn` | Account password | App password |
+| --- | --- | --- |
+| `account_password_allowed` | works (unless two-factor is on) | works |
+| `app_passwords_only` | works until the deadline, then 401 | works |
+| `off` | 401 at once | 401 at once |
+
+With `off`, Basic is refused before the protocol sign-in limiter and the verified-password memory, so it does not count as a failed attempt. A browser session that reaches DAV with its cookie is not a protocol client and keeps working. After the two-factor deadline, a user the two-factor rule covers is also refused the account password over Basic, whatever `protocolSignIn` says.
+
+**Admin routes** (admins only):
+
+| Route | Body | Answer |
+| --- | --- | --- |
+| `GET /api/v1/admin/security-policy` | | `{ twoFactor, protocolSignIn, graceDays, twoFactorDeadline, protocolDeadline, affected, changes }` |
+| `GET /api/v1/admin/security-policy/impact?twoFactor=…&protocolSignIn=…` | | `{ twoFactorPending, davAccountPassword, davClients }`, each a list of `{ username, displayName, skips, lastSkippedAt }` |
+| `PUT /api/v1/admin/security-policy` | any of `twoFactor`, `protocolSignIn`, `graceDays` | the state above; 409 `mfa_required_for_policy` when an admin without two-factor saves `admins` or `everyone`; 422 `invalid_request` for an unknown value |
+
+The generic settings routes cannot change these keys. Every change is a row in `security_policy_changes` (actor, setting, old and new value, time) and a `security_policy_changed` log line. Switching to `app_passwords_only` sends the inbox notification `security.app_password_needed` to everyone who used the account password over DAV in the last 30 days.
+
+From the server (actor `cli`, no two-factor check, the way back when no admin can sign in):
+
+```bash
+php artisan wgw:security-policy --two-factor=everyone --protocol=app_passwords_only --grace-days=14
+php artisan wgw:security-policy   # show
+```

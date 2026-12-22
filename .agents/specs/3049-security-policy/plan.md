@@ -56,7 +56,7 @@ None — every choice for this work is made.
 
 ## Invariants
 
-- With both policies at their defaults nothing changes: sign-in, DAV Basic with the account password, Meet Basic. Proof: `path: packages/api/tests/Feature/Auth/SecurityPolicyDefaultsTest.php`
+- With both policies at their defaults nothing changes: sign-in, DAV Basic with the account password, Meet Basic. Proof: `path: packages/api/tests/Feature/Admin/SecurityPolicyAdminTest.php`
 - Two-factor on still refuses the account password over DAV, also from APCu memory. Proof: `path: packages/api/tests/Feature/Auth/ProtocolSignInPolicyTest.php`
 - Browser-session DAV keeps working with protocol `off`. Proof: `path: packages/api/tests/Feature/Auth/ProtocolSignInPolicyTest.php`
 - A covered user never gets tokens after the deadline without confirming a code. Proof: `path: packages/api/tests/Feature/Auth/TwoFactorPolicySignInTest.php`
