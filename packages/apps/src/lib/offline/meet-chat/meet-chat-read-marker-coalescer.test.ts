@@ -65,6 +65,39 @@ describe("createReadMarkerCoalescer (#2986)", () => {
     expect(order).toEqual(["start n1", "end n1", "start n2", "end n2"]);
   });
 
+  it("never runs two posts of one channel at once, also with two windows queued", async () => {
+    const releases: Array<() => void> = [];
+    let running = 0;
+    let most = 0;
+    const send = vi.fn(async () => {
+      running += 1;
+      most = Math.max(most, running);
+      await new Promise<void>((resolve) => releases.push(resolve));
+      running -= 1;
+      return true;
+    });
+    const coalescer = createReadMarkerCoalescer(send);
+
+    const a = coalescer.request("c1", ["a"]);
+    await vi.advanceTimersByTimeAsync(READ_MARKER_COALESCE_MS);
+    const b = coalescer.request("c1", ["b"]);
+    await vi.advanceTimersByTimeAsync(READ_MARKER_COALESCE_MS);
+    const c = coalescer.request("c1", ["c"]);
+    await vi.advanceTimersByTimeAsync(READ_MARKER_COALESCE_MS);
+    for (let i = 0; i < 3; i++) {
+      await vi.waitFor(() => expect(releases.length).toBe(i + 1));
+      releases[i]!();
+    }
+
+    await expect(Promise.all([a, b, c])).resolves.toEqual([true, true, true]);
+    expect(most).toBe(1);
+    expect(send.mock.calls.map((call) => (call as unknown as [string, string[]])[1])).toEqual([
+      ["a"],
+      ["b"],
+      ["c"],
+    ]);
+  });
+
   it("resolves false and never rejects when the post fails", async () => {
     const coalescer = createReadMarkerCoalescer(async () => {
       throw new Error("offline");

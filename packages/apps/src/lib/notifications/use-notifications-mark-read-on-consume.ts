@@ -88,7 +88,11 @@ export function useNotificationsMarkReadOnConsume({
     return registerConsumer({
       match: (item) =>
         matcher(navigateRef.current, docsRef.current, caughtUpRef.current)?.(item) ?? false,
-      carry: (ids) => carryRef.current?.(ids) ?? Promise.resolve(false),
+      // Without a carrier (Docs) the rows go straight to the ack queue.
+      get carry() {
+        const carry = carryRef.current;
+        return carry ? (ids: string[]) => carry(ids) : undefined;
+      },
     });
   }, [registerConsumer]);
 

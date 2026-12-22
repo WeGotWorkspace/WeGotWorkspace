@@ -43,7 +43,8 @@ export function createReadMarkerCoalescer(
   delayMs: number = READ_MARKER_COALESCE_MS,
 ): ReadMarkerCoalescer {
   const pending = new Map<string, Pending>();
-  const inFlight = new Map<string, Promise<void>>();
+  /** Per channel, the last post scheduled; the next one starts after it. */
+  const tails = new Map<string, Promise<void>>();
 
   const onPageHide = () => flushAll();
   const onVisibility = () => {
@@ -60,34 +61,40 @@ export function createReadMarkerCoalescer(
     }
   };
 
-  const run = async (channelId: string) => {
+  /** Sends one window's ids; true when every post carried them. */
+  const post = async (channelId: string, ids: string[]): Promise<boolean> => {
+    try {
+      // The server refuses more than 100 ids in one post, and that 400 would drop the marker too.
+      let carried = true;
+      let from = 0;
+      do {
+        const sent = await send(channelId, ids.slice(from, from + MAX_IDS_PER_POST));
+        carried = carried && sent;
+        from += MAX_IDS_PER_POST;
+      } while (from < ids.length);
+      return carried;
+    } catch {
+      return false;
+    }
+  };
+
+  const run = (channelId: string): Promise<void> => {
     const entry = pending.get(channelId);
-    if (!entry) return;
+    if (!entry) return Promise.resolve();
     clearTimeout(entry.timer);
     pending.delete(channelId);
     if (pending.size === 0) listen(false);
-    const previous = inFlight.get(channelId);
-    if (previous) await previous;
-    let carried = false;
-    const post = (async () => {
-      try {
-        // The server refuses more than 100 ids in one post, and that 400 would drop the marker too.
-        const ids = [...entry.ids];
-        carried = true;
-        let from = 0;
-        do {
-          const sent = await send(channelId, ids.slice(from, from + MAX_IDS_PER_POST));
-          carried = carried && sent;
-          from += MAX_IDS_PER_POST;
-        } while (from < ids.length);
-      } catch {
-        carried = false;
-      }
-    })();
-    inFlight.set(channelId, post);
-    await post;
-    if (inFlight.get(channelId) === post) inFlight.delete(channelId);
-    for (const resolve of entry.waiters) resolve(carried);
+    // Chain on the channel's tail, so its posts go strictly one after another.
+    const previous = tails.get(channelId) ?? Promise.resolve();
+    const tail = previous.then(async () => {
+      const carried = await post(channelId, [...entry.ids]);
+      for (const resolve of entry.waiters) resolve(carried);
+    });
+    tails.set(channelId, tail);
+    void tail.then(() => {
+      if (tails.get(channelId) === tail) tails.delete(channelId);
+    });
+    return tail;
   };
 
   const flushAll = () => {
