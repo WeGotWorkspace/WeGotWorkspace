@@ -52,7 +52,7 @@
   "route:tasks": {
     "gzip": 476279,
     "brotli": 408137,
-    "reason": "Live room wake in the docs collab session (#2983, 2026-12-22): DocsCollabRoomWake, its hook and the tab-sync wake forward ship in the collab chunk Tasks loads (+0.7 KiB gzip over main at 475606; main was already 4.6 KiB over the seeded baseline). Measured in CI run 51120549433. Earlier: Seeded from the CI build of #2781 (2026-12-11)."
+    "reason": "Live room wake in the docs collab session (#2983, 2026-12-22): DocsCollabRoomWake, its hook and the tab-sync wake forward ship in the collab chunk Tasks loads (+0.7 KiB gzip over main at 475606; main was already 4.5 KiB over the seeded baseline). Measured in CI run 51120549433. Earlier: Seeded from the CI build of #2781 (2026-12-11)."
   },
   "total": {
     "gzip": 2932014,
