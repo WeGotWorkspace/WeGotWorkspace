@@ -1,0 +1,22 @@
+import type { MailAPIOperations } from "@/lib/models/mail-types";
+
+/**
+ * Operations for Storybook: every write succeeds at once and nothing is stored,
+ * because the controller already holds the state. They exist so the undo queue
+ * (execute, then revert on Undo) runs the same way it does against a backend.
+ */
+export function createMockMailOperations(): Required<MailAPIOperations> {
+  return {
+    updateThreads: async () => {},
+    deleteThreads: async () => {},
+    sendMessage: async () => {},
+    saveDraft: async () => {},
+    createMailbox: async ({ accountId, parentId, name }) => ({
+      id: `${accountId}:f-${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${Date.now()}`,
+      accountId,
+      role: null,
+      name,
+      parentId,
+    }),
+  };
+}

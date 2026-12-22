@@ -1,0 +1,144 @@
+import { parseTimestamp } from "@/lib/datetime/format-list-date";
+import type {
+  MailAddress,
+  MailMessage,
+  MailThread,
+  MailThreadPatch,
+} from "@/lib/models/mail-types";
+
+export function lastMessage(thread: MailThread): MailMessage {
+  return thread.messages[thread.messages.length - 1];
+}
+
+/** The date the list shows and sorts by: the newest message. */
+export function threadDate(thread: MailThread): string {
+  return lastMessage(thread).date;
+}
+
+export function threadUnread(thread: MailThread): boolean {
+  return thread.messages.some((message) => message.unread);
+}
+
+export function threadHasAttachments(thread: MailThread): boolean {
+  return thread.messages.some((message) => message.attachments.length > 0);
+}
+
+export function threadIsDraft(thread: MailThread): boolean {
+  return thread.messages.every((message) => message.draft === true);
+}
+
+/** Newest first; ties break on id so the order is stable. */
+export function compareThreadsDesc(a: MailThread, b: MailThread): number {
+  const da = parseTimestamp(threadDate(a)) ?? 0;
+  const db = parseTimestamp(threadDate(b)) ?? 0;
+  if (da !== db) return db - da;
+  return b.id.localeCompare(a.id);
+}
+
+export function addressLabel(address: MailAddress): string {
+  return address.name?.trim() || address.email;
+}
+
+export function firstName(address: MailAddress): string {
+  return addressLabel(address).split(/\s+/)[0] ?? address.email;
+}
+
+export function isMe(address: MailAddress, myEmails: ReadonlySet<string>): boolean {
+  return myEmails.has(address.email.toLowerCase());
+}
+
+/**
+ * Who the row is about: the latest sender that is not you, or the first
+ * recipient when you wrote every message (Sent, Drafts).
+ */
+export function threadCorrespondent(
+  thread: MailThread,
+  myEmails: ReadonlySet<string>,
+): MailAddress {
+  for (let i = thread.messages.length - 1; i >= 0; i -= 1) {
+    const from = thread.messages[i].from;
+    if (!isMe(from, myEmails)) return from;
+  }
+  return lastMessage(thread).to[0] ?? lastMessage(thread).from;
+}
+
+/** "Priya, me, Sam" — each person once, in order of first appearance. */
+export function threadParticipantsLabel(
+  thread: MailThread,
+  myEmails: ReadonlySet<string>,
+  meLabel: string,
+): string {
+  const seen = new Set<string>();
+  const names: string[] = [];
+  for (const message of thread.messages) {
+    const key = message.from.email.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    names.push(isMe(message.from, myEmails) ? meLabel : firstName(message.from));
+  }
+  return names.join(", ");
+}
+
+/** First line of the newest message, for the second line of a row. */
+export function threadPreview(thread: MailThread): string {
+  return lastMessage(thread).body.find((line) => line.trim().length > 0) ?? "";
+}
+
+export function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+/** Applies a thread-level change. Only the set fields of the patch apply. */
+export function applyThreadPatch(thread: MailThread, patch: MailThreadPatch): MailThread {
+  let next: MailThread = { ...thread };
+  if (patch.mailboxId !== undefined) next.mailboxId = patch.mailboxId;
+  if (patch.starred !== undefined) next.starred = patch.starred;
+  if (patch.tags !== undefined) next.tags = patch.tags;
+  if (patch.snoozedUntil !== undefined) next.snoozedUntil = patch.snoozedUntil;
+  if (patch.read !== undefined) {
+    const messages = thread.messages.map((message, index) => ({
+      ...message,
+      unread: patch.read ? false : index === thread.messages.length - 1,
+    }));
+    next = { ...next, messages };
+  }
+  return next;
+}
+
+/** The fields `patch` sets, read from `thread`: what Undo puts back. */
+export function inversePatch(thread: MailThread, patch: MailThreadPatch): MailThreadPatch {
+  const inverse: MailThreadPatch = {};
+  if (patch.mailboxId !== undefined) inverse.mailboxId = thread.mailboxId;
+  if (patch.starred !== undefined) inverse.starred = thread.starred;
+  if (patch.tags !== undefined) inverse.tags = thread.tags;
+  if (patch.snoozedUntil !== undefined) inverse.snoozedUntil = thread.snoozedUntil;
+  if (patch.read !== undefined) inverse.read = !threadUnread(thread);
+  return inverse;
+}
+
+/**
+ * Puts `before` back for the fields `patch` set, on the thread as it is now, so a
+ * message that arrived in between stays. Read state returns message by message.
+ */
+export function undoThreadPatch(
+  current: MailThread,
+  before: MailThread,
+  patch: MailThreadPatch,
+): MailThread {
+  const undone = applyThreadPatch(current, inversePatch(before, patch));
+  if (patch.read === undefined) return undone;
+  return {
+    ...undone,
+    messages: undone.messages.map((message, index) => ({
+      ...message,
+      unread: before.messages[index]?.unread ?? message.unread,
+    })),
+  };
+}
+
+/** Every tag on any conversation, sorted. */
+export function mailTagsInUse(threads: readonly MailThread[]): string[] {
+  return [...new Set(threads.flatMap((thread) => thread.tags))].sort((a, b) => a.localeCompare(b));
+}

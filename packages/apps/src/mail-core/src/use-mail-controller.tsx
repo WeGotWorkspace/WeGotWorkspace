@@ -1,0 +1,79 @@
+import { useCallback, useRef } from "react";
+import { useWorkspaceListKeyboardShortcuts } from "@/hooks/use-workspace-list-keyboard-shortcuts";
+import type { MailAPIOperations, MailUIData } from "@/lib/models/mail-types";
+import type { WorkspaceSession } from "@/lib/workspace/workspace-session";
+import type { MailUILabels } from "@/mail-core/src/mail-labels";
+import { useMailCompose } from "@/mail-core/src/use-mail-compose";
+import { useMailList } from "@/mail-core/src/use-mail-list";
+import { useMailMutations } from "@/mail-core/src/use-mail-mutations";
+import { useMailShell } from "@/mail-core/src/use-mail-shell";
+import { useMailShortcuts } from "@/mail-core/src/use-mail-shortcuts";
+
+export type UseMailControllerArgs = {
+  data: MailUIData;
+  session: WorkspaceSession;
+  labels?: Partial<MailUILabels>;
+  operations?: MailAPIOperations;
+  now?: Date;
+  initialView?: string;
+  initialThreadId?: string;
+  onViewChange?: (view: string) => void;
+  onThreadChange?: (threadId: string) => void;
+};
+
+/** Mail workspace controller: shell state, list and selection, thread actions, compose. */
+export function useMailController(args: UseMailControllerArgs) {
+  const shell = useMailShell(args);
+  // The list marks a thread read when it opens; the action lives in the mutations slice.
+  const openedRef = useRef<(id: string) => void>(() => {});
+  const list = useMailList({
+    shell,
+    initialThreadId: args.initialThreadId,
+    onThreadChange: args.onThreadChange,
+    onOpened: (id) => openedRef.current(id),
+  });
+  const mutations = useMailMutations({ shell, list });
+  openedRef.current = mutations.markOpenedRead;
+  const composer = useMailCompose({ shell, list });
+
+  const selectView = useCallback(
+    (next: string) => {
+      shell.setSearchQuery("");
+      shell.setView(next);
+    },
+    [shell],
+  );
+
+  const answer = (mode: "reply" | "replyAll" | "forward") => {
+    if (list.active) composer.openAnswer(mode, list.active);
+  };
+
+  useWorkspaceListKeyboardShortcuts({
+    searchInputRef: shell.searchInputRef,
+    selectedCount: list.selectedIds.length,
+    selectionMode: list.selectionMode,
+    onRequestDeleteSelection: () => mutations.deleteThreads(),
+    onNavigateList: list.navigateListByKeyboard,
+    onUndoQueuedAction: list.undoLatest,
+  });
+  useMailShortcuts(
+    {
+      compose: () => composer.openNew(),
+      archive: () => mutations.archive(),
+      trash: () => mutations.deleteThreads(),
+      star: () => {
+        const [id] = mutations.targetIds();
+        if (id) mutations.toggleStar(id);
+      },
+      reply: () => answer("reply"),
+      replyAll: () => answer("replyAll"),
+      forward: () => answer("forward"),
+      toggleRead: () => mutations.toggleRead(),
+    },
+    composer.compose === null,
+  );
+
+  return { shell, list, mutations, composer, selectView };
+}
+
+export type MailControllerState = ReturnType<typeof useMailController>;

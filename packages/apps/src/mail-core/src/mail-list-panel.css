@@ -1,0 +1,64 @@
+@import "../../styles.css" reference;
+
+.mail-list-panel__loading {
+  @apply flex min-h-48 items-center justify-center;
+}
+
+.mail-list-panel__list {
+  --list-item-intrinsic-block-size: 6.75rem;
+}
+
+/* Unread rows read heavier: the subject and the people, plus a dot before the date. */
+.mail-list-panel__list .list-item__button:has(.mail-list__unread-dot) .list-item__title,
+.mail-list-panel__list .list-item__button:has(.mail-list__unread-dot) .mail-list__people-names {
+  @apply font-semibold;
+}
+
+.mail-list__people {
+  @apply inline-flex min-w-0 items-center gap-1.5;
+}
+
+.mail-list__people-names {
+  @apply truncate;
+}
+
+.mail-list__draft {
+  @apply shrink-0 font-medium;
+  color: var(--color-error);
+}
+
+.mail-list__count {
+  @apply shrink-0 rounded-full px-1.5 text-xs leading-5;
+  background: color-mix(in oklab, var(--workspace-foreground) 8%, transparent);
+  color: color-mix(in oklab, var(--workspace-foreground) 70%, transparent);
+}
+
+.mail-list__unread-dot {
+  @apply inline-block size-2 rounded-full;
+  background: var(--workspace-selected-mark-background);
+}
+
+.mail-list__mark {
+  @apply inline-flex items-center;
+  color: color-mix(in oklab, var(--workspace-foreground) 60%, transparent);
+}
+
+.mail-list__mark--star {
+  color: var(--workspace-accent);
+}
+
+.mail-list__account,
+.mail-list__label {
+  @apply inline-flex items-center;
+}
+
+/* The filter button: a dot while a quick filter is on. */
+.mail-list-panel__filter-icon {
+  @apply relative inline-flex;
+}
+
+.mail-list-panel__filter-dot {
+  @apply absolute -right-1 -top-1 size-2 rounded-full;
+  background-color: var(--workspace-accent);
+  box-shadow: 0 0 0 2px var(--workspace-surface);
+}
