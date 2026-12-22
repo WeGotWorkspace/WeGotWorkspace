@@ -1,8 +1,9 @@
+import type { Browser, BrowserContext } from "@playwright/test";
 import { expect, test } from "./helpers/live-test";
 import type { Tab } from "./helpers/live-matrix";
 import { api, openUser } from "./helpers/live-matrix";
 import { meshOpen, recordPushRequests, spyOnMesh } from "./helpers/mesh-spy";
-import { collaboratorWorld, ok } from "./helpers/project-collaborators";
+import { collaboratorWorld, ok, openGuest } from "./helpers/project-collaborators";
 import { firstReadAfter, percentile, seenAt, watchForText } from "./helpers/room-wake-world";
 
 /**
@@ -39,17 +40,29 @@ async function openFolder(tab: Tab, url: string): Promise<void> {
   await tab.waitForTimeout(3_000);
 }
 
-test("a Drive upload from the queue wakes a Team mate who has the Project folder open", async ({
-  browser,
-}) => {
-  test.setTimeout(600_000);
+/** Channels open on either tab: one tab per browser is the presence leader and holds the mesh. */
+async function meshOn(a: Tab, b: Tab): Promise<number> {
+  return a === b ? meshOpen(a) : (await meshOpen(a)) + (await meshOpen(b));
+}
+
+async function openChannel(context: BrowserContext, channelId: string): Promise<Tab> {
+  const tab = (await context.newPage()) as Tab;
+  await tab.goto(`/meet/channels/${encodeURIComponent(channelId)}`);
+  return tab;
+}
+
+async function uploadRounds(browser: Browser, receiver: "mate" | "collaborator"): Promise<void> {
   const world = await collaboratorWorld();
   const full = (await ok(api(world.lead, "GET", `/projects/${world.project.id}`))) as {
-    resources: { driveFolderPath: string };
+    resources: { driveFolderPath: string; channelId: string };
   };
   const url = folderUrl(full.resources.driveFolderPath);
   const leadContext = await openUser(browser, world.lead);
-  const mateContext = await openUser(browser, world.mate);
+  // The mate holds the Team room; the collaborator holds only the Project room.
+  const mateContext =
+    receiver === "mate"
+      ? await openUser(browser, world.mate)
+      : await openGuest(browser, world.guest);
   try {
     for (const context of [leadContext, mateContext]) await context.addInitScript(spyOnMesh);
     const mateReads = recordPushRequests(mateContext);
@@ -58,9 +71,18 @@ test("a Drive upload from the queue wakes a Team mate who has the Project folder
     await openFolder(leadTab, url);
     await openFolder(mateTab, url);
 
-    // The lead is linked to the mate's Team room.
+    // A Project collaborator is not in the Team room: both sides hold the Project room through
+    // its channel, as in `room-wake-apps`.
+    const leadMesh =
+      receiver === "mate" ? leadTab : await openChannel(leadContext, full.resources.channelId);
+    const mateMesh =
+      receiver === "mate" ? mateTab : await openChannel(mateContext, full.resources.channelId);
+    // The lead is linked to the receiver's room, and the receiver to the lead.
     await expect
-      .poll(() => meshOpen(leadTab), { timeout: 120_000, intervals: [500] })
+      .poll(() => meshOn(leadTab, leadMesh), { timeout: 120_000, intervals: [500] })
+      .toBeGreaterThanOrEqual(1);
+    await expect
+      .poll(() => meshOn(mateTab, mateMesh), { timeout: 120_000, intervals: [500] })
       .toBeGreaterThanOrEqual(1);
     await leadTab.waitForTimeout(15_000);
 
@@ -85,28 +107,52 @@ test("a Drive upload from the queue wakes a Team mate who has the Project folder
       });
       expect((await done).status()).toBeLessThan(300);
       const at = Date.now();
-      await expect
-        .poll(() => seenAt(mateTab, name), { timeout: SEEN_MS, intervals: [50] })
-        .not.toBeNull();
+      if (receiver === "mate") {
+        await expect
+          .poll(() => seenAt(mateTab, name), { timeout: SEEN_MS, intervals: [50] })
+          .not.toBeNull();
+      }
       await expect
         .poll(() => firstReadAfter(mateReads, at), { timeout: SEEN_MS, intervals: [50] })
         .not.toBeNull();
       const readMs = firstReadAfter(mateReads, at)! - at;
-      samples.push({ readMs, uiMs: (await seenAt(mateTab, name))! - at });
+      samples.push({
+        readMs,
+        uiMs: receiver === "mate" ? (await seenAt(mateTab, name))! - at : readMs,
+      });
     }
 
     const reads = samples.map((s) => s.readMs);
     const pulls = samples.map((s) => s.uiMs - s.readMs);
-    const line = `drive upload → mate (n=${samples.length}): read p95 ${percentile(reads, 95)} ms; UI after read p95 ${percentile(pulls, 95)} ms`;
+    const line = `drive upload → ${receiver} (n=${samples.length}): read p95 ${percentile(reads, 95)} ms; UI after read p95 ${percentile(pulls, 95)} ms`;
     test.info().annotations.push({ type: "latency", description: line });
     console.log(`[room-wake-drive-upload] ${line}`);
-    expect(percentile(reads, 95), "drive upload → mate: read p95").toBeLessThanOrEqual(
+    expect(percentile(reads, 95), `drive upload → ${receiver}: read p95`).toBeLessThanOrEqual(
       READ_P95_MS,
     );
-    expect(percentile(pulls, 95), "drive upload → mate: UI after the read, p95").toBeLessThanOrEqual(
-      PULL_P95_MS,
-    );
+    // A collaborator's Drive listing has no FileNode feed for the Project folder yet, so only the
+    // wake (the read) is asserted for them; the Team mate also sees the file.
+    if (receiver === "mate") {
+      expect(
+        percentile(pulls, 95),
+        `drive upload → ${receiver}: UI after the read, p95`,
+      ).toBeLessThanOrEqual(PULL_P95_MS);
+    }
   } finally {
     await Promise.all([leadContext.close(), mateContext.close()]).catch(() => {});
   }
+}
+
+test("a Drive upload from the queue wakes a Team mate who has the Project folder open", async ({
+  browser,
+}) => {
+  test.setTimeout(600_000);
+  await uploadRounds(browser, "mate");
+});
+
+test("a Drive upload from the queue wakes a Project collaborator who has the folder open", async ({
+  browser,
+}) => {
+  test.setTimeout(600_000);
+  await uploadRounds(browser, "collaborator");
 });
