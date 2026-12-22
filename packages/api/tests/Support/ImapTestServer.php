@@ -41,7 +41,10 @@ final readonly class ImapTestServer
         );
     }
 
-    /** True when both ports accept a TCP connection and send an IMAP greeting. */
+    /**
+     * True when the STARTTLS port sends an IMAP greeting and the TLS port
+     * accepts a TCP connection (no handshake: a cheap probe, not a TLS check).
+     */
     public function reachable(float $timeoutSeconds = 1.0): bool
     {
         return $this->greets($this->starttlsPort, $timeoutSeconds)

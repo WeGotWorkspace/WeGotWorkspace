@@ -52,7 +52,7 @@ begin_mailbox() {
 }
 
 # add_message <uid> <hours after BASE_EPOCH> <maildir flags, sorted: D F R S T>
-# The message itself comes on stdin.
+# The message itself comes on stdin, with LF line ends.
 add_message() {
     if [ "$1" -ne "$CUR_NEXT" ]; then
         echo "seed: UID $1 out of order (expected $CUR_NEXT) in $CUR_DIR" >&2
@@ -61,7 +61,8 @@ add_message() {
     epoch=$((BASE_EPOCH + $2 * 3600))
     base="$epoch.M${1}P1.wgw-seed"
     file="$CUR_DIR/cur/$base:2,$3"
-    cat > "$file"
+    # Stored with CRLF line ends, as a real provider stores RFC 5322 mail.
+    sed 's/$/\r/' > "$file"
     touch -d "@$epoch" "$file"
     CUR_LIST="$CUR_LIST$1 :$base
 "
