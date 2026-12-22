@@ -20,8 +20,12 @@ import {
 import {
   buildMeetAudioConstraints,
   buildMeetVideoConstraints,
-  meetLocalMediaGumConstraints,
 } from "@/meet-core/src/meet-media-constraints";
+import {
+  openMeetLocalStream,
+  openMissingMeetMic,
+  useMeetMicToggle,
+} from "@/meet-core/src/meet-local-mic";
 import type { useMeetRtc } from "@/meet-core/src/use-meet-rtc";
 import { useMeetMediaDevices } from "@/meet-core/src/use-meet-media-devices";
 
@@ -123,32 +127,14 @@ export function useMeetLocalMedia({
     [cameraAllowed, micOnRef, videoOnRef],
   );
 
-  /** Mic on after a join without it: open only the mic and fill the links' audio slot. */
-  const addMissingMic = useCallback(
-    async (current: MediaStream) => {
-      const updated = await navigator.mediaDevices.getUserMedia({
-        audio: buildMeetAudioConstraints(selectedMicId ?? undefined),
-        video: false,
-      });
-      const track = updated.getAudioTracks()[0];
-      if (!track) return;
-      const stale = localStreamRef.current !== current || current.getAudioTracks().length > 0;
-      if (stale || !currentMediaWanted().mic) {
-        track.stop();
-        return;
-      }
-      current.addTrack(track);
-      await meetRtc.replaceAudioTrack(track);
-    },
-    [currentMediaWanted, localStreamRef, meetRtc, selectedMicId],
-  );
-
   const ensureLocalMedia = useCallback(async () => {
     const mic = micOnRef.current;
     const video = videoOnRef.current && cameraAllowed();
     const current = localStreamRef.current;
     if (current) {
-      if (mic && current.getAudioTracks().length === 0) await addMissingMic(current);
+      if (mic && current.getAudioTracks().length === 0) {
+        await openMissingMeetMic(current, { localStreamRef, micOnRef, selectedMicId, meetRtc });
+      }
       if (video && current.getVideoTracks().length === 0) {
         const updated = await navigator.mediaDevices.getUserMedia({
           audio: false,
@@ -173,25 +159,7 @@ export function useMeetLocalMedia({
       syncMeetLocalTrackEnabled(current, currentMediaWanted());
       return current;
     }
-    if (!mic && !video) {
-      // Nothing wanted (#2951): `getUserMedia` rejects a request for neither,
-      // so join receive-only. The links reserve empty send slots, and turning
-      // the mic or camera on later opens it and fills them.
-      const empty = new MediaStream();
-      localStreamRef.current = empty;
-      cameraTrackRef.current = null;
-      if (localVideoRef.current) localVideoRef.current.srcObject = empty;
-      void refreshDeviceList();
-      return empty;
-    }
-    const stream = await navigator.mediaDevices.getUserMedia(
-      meetLocalMediaGumConstraints({
-        micOn: mic,
-        videoOn: video,
-        micId: selectedMicId,
-        camId: selectedCamId,
-      }),
-    );
+    const stream = await openMeetLocalStream(mic, video, selectedMicId, selectedCamId);
     if (!currentMediaWanted().video) releaseMeetCamera(stream);
     localStreamRef.current = stream;
     cameraTrackRef.current = stream.getVideoTracks()[0] ?? null;
@@ -201,7 +169,6 @@ export function useMeetLocalMedia({
     void refreshDeviceList(); // Never await: Firefox holds the list until the page has focus.
     return stream;
   }, [
-    addMissingMic,
     cameraAllowed,
     cameraTrackRef,
     currentMediaWanted,
@@ -225,40 +192,16 @@ export function useMeetLocalMedia({
     if (localVideoRef.current) localVideoRef.current.srcObject = null;
   }, [cameraTrackRef, localStreamRef, screenStreamRef]);
 
-  const toggleMic = useCallback(() => {
-    const next = !micOnRef.current;
-    // Write first: `ensureLocalMedia` reads `micOnRef` to decide on opening the mic.
-    setMicOn(next);
-    const stream = localStreamRef.current;
-    if (next && stream && stream.getAudioTracks().length === 0) {
-      // Joined without the mic (#2951): open it now.
-      void ensureLocalMedia().then(
-        (opened) => {
-          const wanted = currentMediaWanted();
-          syncMeetLocalTrackEnabled(opened, wanted);
-          void announceMediaPresence(wanted.mic, wanted.video);
-        },
-        (e: unknown) => {
-          setMicOn(false);
-          setError(e instanceof Error ? e.message : String(e));
-        },
-      );
-      return;
-    }
-    stream?.getAudioTracks().forEach((track) => {
-      track.enabled = next;
-    });
-    void announceMediaPresence(next, videoOnRef.current);
-  }, [
-    announceMediaPresence,
-    currentMediaWanted,
-    ensureLocalMedia,
-    localStreamRef,
+  const toggleMic = useMeetMicToggle({
     micOnRef,
-    setError,
-    setMicOn,
     videoOnRef,
-  ]);
+    localStreamRef,
+    setMicOn,
+    setError,
+    ensureLocalMedia,
+    currentMediaWanted,
+    announceMediaPresence,
+  });
 
   /** Host remote-mute: force the local mic off. No-op when already muted. */
   const muteMic = useCallback((): boolean => {
