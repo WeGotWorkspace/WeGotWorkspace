@@ -137,6 +137,7 @@ function holders(stream: MediaStream | null): MeetLocalMediaHolders {
 
 /** Mirrors `MeetCallStore`: the setter writes the ref synchronously, then renders. */
 type HarnessSpies = {
+  replaceAudioTrack: Mock<(track: MediaStreamTrack) => Promise<void>>;
   replaceVideoTrack: Mock<(track: MediaStreamTrack) => Promise<void>>;
   announceMediaPresence: Mock<(mic: boolean, camera: boolean, screen?: boolean) => Promise<void>>;
   setError: Mock<(value: string | null) => void>;
@@ -144,6 +145,7 @@ type HarnessSpies = {
 
 function harnessSpies(): HarnessSpies {
   return {
+    replaceAudioTrack: vi.fn(async () => undefined),
     replaceVideoTrack: vi.fn(async () => undefined),
     announceMediaPresence: vi.fn(async () => undefined),
     setError: vi.fn(),
@@ -170,7 +172,7 @@ function useHarness(
   }, []);
   const media = useMeetLocalMedia({
     meetRtc: {
-      replaceAudioTrack: vi.fn(async () => undefined),
+      replaceAudioTrack: spies.replaceAudioTrack,
       replaceVideoTrack: spies.replaceVideoTrack,
       setEncodingPrefs: vi.fn(),
     } as unknown as MeetRtc,
@@ -187,7 +189,7 @@ function useHarness(
     videoOnRef,
     screenOnRef,
   });
-  return { media, setMicOn, setVideoOn, videoOn };
+  return { media, setMicOn, setVideoOn, micOn, videoOn };
 }
 
 describe("useMeetLocalMedia join without focus", () => {
@@ -462,5 +464,138 @@ describe("useMeetLocalMedia camera state", () => {
 
     expect(screen.stop).toHaveBeenCalled();
     expect(spies.replaceVideoTrack).toHaveBeenCalledWith(camera);
+  });
+});
+
+describe("useMeetLocalMedia join with mic and camera off (#2951)", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  function stubEmptyMediaStream() {
+    vi.stubGlobal(
+      "MediaStream",
+      vi.fn(function MediaStream() {
+        return fakeStream();
+      }),
+    );
+  }
+
+  it("joins receive-only without asking the browser for media", async () => {
+    stubEmptyMediaStream();
+    stubMediaDevices(async () => {
+      throw new TypeError("At least one of audio and video must be requested");
+    });
+    const mediaHolders = holders(null);
+    const { result } = renderHook(() => useHarness({ mic: false, video: false }, mediaHolders));
+
+    let stream: MediaStream | null = null;
+    await act(async () => {
+      stream = await result.current.media.ensureLocalMedia();
+    });
+
+    expect(navigator.mediaDevices.getUserMedia).not.toHaveBeenCalled();
+    expect(stream).not.toBeNull();
+    expect(stream!.getTracks()).toEqual([]);
+    expect(mediaHolders.localStream.current).toBe(stream);
+    expect(mediaHolders.cameraTrack.current).toBeNull();
+
+    // A second call (the retry, or the join after the lobby) keeps the same stream.
+    await act(async () => {
+      expect(await result.current.media.ensureLocalMedia()).toBe(stream);
+    });
+    expect(navigator.mediaDevices.getUserMedia).not.toHaveBeenCalled();
+  });
+
+  it("opens only the mic and sends it when the mic is turned on after that join", async () => {
+    stubEmptyMediaStream();
+    const mic = fakeTrack("audio", "mic");
+    stubMediaDevices(async () => fakeStream(mic));
+    const mediaHolders = holders(null);
+    const spies = harnessSpies();
+    const { result } = renderHook(() =>
+      useHarness({ mic: false, video: false }, mediaHolders, spies),
+    );
+    await act(async () => {
+      await result.current.media.ensureLocalMedia();
+    });
+
+    await act(async () => {
+      result.current.media.toggleMic();
+      await Promise.resolve();
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(navigator.mediaDevices.getUserMedia).toHaveBeenCalledWith(
+      expect.objectContaining({ audio: expect.any(Object), video: false }),
+    );
+    const local = mediaHolders.localStream.current!;
+    expect(local.getAudioTracks()).toEqual([mic]);
+    expect(local.getVideoTracks()).toEqual([]);
+    expect(mic.enabled).toBe(true);
+    expect(spies.replaceAudioTrack).toHaveBeenCalledWith(mic);
+    expect(spies.announceMediaPresence).toHaveBeenLastCalledWith(true, false);
+
+    // Off again only mutes: the mic stays open, like a join with the mic on.
+    act(() => result.current.media.toggleMic());
+    expect(mic.enabled).toBe(false);
+    expect(navigator.mediaDevices.getUserMedia).toHaveBeenCalledTimes(1);
+    expect(spies.announceMediaPresence).toHaveBeenLastCalledWith(false, false);
+  });
+
+  it("opens the camera when it is turned on after that join", async () => {
+    stubEmptyMediaStream();
+    const camera = fakeTrack("video", "cam");
+    stubMediaDevices(async () => fakeStream(camera));
+    const mediaHolders = holders(null);
+    const spies = harnessSpies();
+    const { result } = renderHook(() =>
+      useHarness({ mic: false, video: false }, mediaHolders, spies),
+    );
+    await act(async () => {
+      await result.current.media.ensureLocalMedia();
+    });
+
+    await act(async () => {
+      result.current.media.toggleVideo();
+      await Promise.resolve();
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(navigator.mediaDevices.getUserMedia).toHaveBeenCalledWith(
+      expect.objectContaining({ audio: false, video: expect.any(Object) }),
+    );
+    expect(mediaHolders.localStream.current!.getVideoTracks()).toEqual([camera]);
+    expect(spies.replaceVideoTrack).toHaveBeenCalledWith(camera);
+    expect(spies.announceMediaPresence).toHaveBeenLastCalledWith(false, true);
+  });
+
+  it("turns the mic toggle back off when the mic cannot be opened", async () => {
+    stubEmptyMediaStream();
+    stubMediaDevices(async () => {
+      throw new Error("Permission denied");
+    });
+    const mediaHolders = holders(null);
+    const spies = harnessSpies();
+    const { result } = renderHook(() =>
+      useHarness({ mic: false, video: false }, mediaHolders, spies),
+    );
+    await act(async () => {
+      await result.current.media.ensureLocalMedia();
+    });
+
+    await act(async () => {
+      result.current.media.toggleMic();
+      await Promise.resolve();
+    });
+
+    expect(result.current.micOn).toBe(false);
+    expect(spies.setError).toHaveBeenCalledWith("Permission denied");
+    expect(spies.announceMediaPresence).not.toHaveBeenCalled();
+    expect(spies.replaceAudioTrack).not.toHaveBeenCalled();
   });
 });

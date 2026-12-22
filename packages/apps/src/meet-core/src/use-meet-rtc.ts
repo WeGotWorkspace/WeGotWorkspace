@@ -114,18 +114,20 @@ export function useMeetRtc(options: UseMeetRtcOptions) {
     [getSessionRef],
   );
 
+  // Before the join there are no links yet: the join sends what the local
+  // stream holds then, so a track opened in the lobby needs no replace.
   const replaceAudioTrack = useCallback(
     async (track: MediaStreamTrack) => {
-      await requireSession().replaceAudioTrack(track);
+      await getSessionRef().current?.replaceAudioTrack(track);
     },
-    [requireSession],
+    [getSessionRef],
   );
 
   const replaceVideoTrack = useCallback(
     async (track: MediaStreamTrack) => {
-      await requireSession().replaceVideoTrack(track);
+      await getSessionRef().current?.replaceVideoTrack(track);
     },
-    [requireSession],
+    [getSessionRef],
   );
 
   const getPeerConnection = useCallback(
