@@ -157,7 +157,6 @@ export class PresenceStore implements MeshCheckNowPort {
   private stopped = false;
 
   private isMeshLeader = false;
-
   /** Bumped per role transition so a slow, stale one cannot overwrite a newer one. */
   private roleGeneration = 0;
 
@@ -337,11 +336,8 @@ export class PresenceStore implements MeshCheckNowPort {
     }
 
     this.attachRealSession();
-    if (this.options.joinMode === "eager" || this.isVisible()) {
-      void this.joinNow();
-    } else {
-      this.update({ status: "waiting" });
-    }
+    if (this.options.joinMode === "eager" || this.isVisible()) void this.joinNow();
+    else this.update({ status: "waiting" });
     this.installLazyVisibility();
   }
 
@@ -471,11 +467,8 @@ export class PresenceStore implements MeshCheckNowPort {
     this.attachRealSession();
     this.joined = false;
     this.installLazyVisibility();
-    if (this.options.joinMode === "eager" || this.isVisible()) {
-      void this.joinNow();
-    } else {
-      this.update({ status: "waiting" });
-    }
+    if (this.options.joinMode === "eager" || this.isVisible()) void this.joinNow();
+    else this.update({ status: "waiting" });
   }
 
   private async onResignLeader(): Promise<void> {
