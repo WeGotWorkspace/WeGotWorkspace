@@ -183,7 +183,10 @@ test("a wake in a browser with two tabs costs one early read, also after the lea
 
     await oneEarlyRead();
     await mateTab.reload();
-    await expect.poll(() => openNow(mateTab), { timeout: 90_000 }).toBeGreaterThanOrEqual(1);
+    // The mesh may move to the other tab (cross-window leader); either tab holding it is fine.
+    await expect
+      .poll(async () => (await openNow(mateTab)) + (await openNow(secondTab)), { timeout: 90_000 })
+      .toBeGreaterThanOrEqual(1);
     const readsAfterReload = mateReads.length;
     await expect
       .poll(() => mateReads.length, { timeout: 60_000 })
