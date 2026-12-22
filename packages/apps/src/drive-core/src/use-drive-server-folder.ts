@@ -6,7 +6,10 @@ import {
   type Dispatch,
   type SetStateAction,
 } from "react";
-import { mergeDriveFolderListing } from "@/drive-core/src/drive-batch-utils";
+import {
+  mergeDriveFolderListing,
+  refreshDriveFolderListing,
+} from "@/drive-core/src/drive-batch-utils";
 import type { DriveFile, ViewKey } from "@/lib/files/drive-models";
 import { apiPathFromUiPath, uiPathFromApiPath } from "@/lib/files/drive-path-utils";
 import type { DriveAPIOperations } from "@/lib/files/drive-types";
@@ -62,19 +65,36 @@ export function useDriveServerFolder({
   groupRootsRef.current = groupRootNames;
   const open = enabled && !!operations && folderViewPath !== null;
 
-  // Someone else's change: list the open folder again, quietly.
-  const [wave, setWave] = useState(0);
-  const handledWaveRef = useRef(0);
-  const pushedRef = useRef<string | null>(null);
+  // Someone else's change: list the open folder again, quietly. The hub does not
+  // replay the current state to a new subscriber, so the first ring may already
+  // be the change: it lists too, and only a state already listed for is skipped.
+  const latestRef = useRef({ operations, folderViewPath, currentUsername });
+  latestRef.current = { operations, folderViewPath, currentUsername };
+  const handledStateRef = useRef<string | null>(null);
   useLivePull(
     "DriveFileNodes",
-    ({ states }) => {
+    async ({ states }) => {
       const pushed = states.FileNode;
-      if (pushed === undefined) return true;
-      const before = pushedRef.current;
-      pushedRef.current = pushed;
-      if (before !== null && before !== pushed) setWave((value) => value + 1);
-      return true;
+      if (pushed === undefined || pushed === handledStateRef.current) return true;
+      const {
+        operations: ops,
+        folderViewPath: folder,
+        currentUsername: username,
+      } = latestRef.current;
+      if (!ops || folder === null) return true;
+      try {
+        const data = await ops.changeDir(
+          apiPathFromUiPath(folder, username, groupRootsRef.current),
+        );
+        // The folder moved on while this listing was on its way: it is not this folder's.
+        if (latestRef.current.folderViewPath === folder)
+          setFiles((previous) => refreshDriveFolderListing(previous, data, username, false));
+        handledStateRef.current = pushed;
+        return true;
+      } catch {
+        // Not confirmed: the server sends the type again.
+        return false;
+      }
     },
     { enabled: open },
   );
@@ -88,10 +108,7 @@ export function useDriveServerFolder({
       setLoadedPath(folderViewPath);
       return;
     }
-    // A refresh after a push keeps the rows on screen when it fails.
-    const refresh = wave !== handledWaveRef.current;
-    handledWaveRef.current = wave;
-    if (!refresh) setFailedPath(null);
+    setFailedPath(null);
     const controller = new AbortController();
     const apiPath = apiPathFromUiPath(folderViewPath, currentUsername, groupRootsRef.current);
     void operations
@@ -104,21 +121,12 @@ export function useDriveServerFolder({
           callbacks.current.commitView({ type: "folder", path: resolved });
       })
       .catch((error: unknown) => {
-        if (controller.signal.aborted || refresh) return;
+        if (controller.signal.aborted) return;
         setFailedPath(folderViewPath);
         callbacks.current.showError(error instanceof Error ? error.message : String(error));
       });
     return () => controller.abort();
-  }, [
-    attempt,
-    bootFolderPath,
-    currentUsername,
-    enabled,
-    folderViewPath,
-    operations,
-    setFiles,
-    wave,
-  ]);
+  }, [attempt, bootFolderPath, currentUsername, enabled, folderViewPath, operations, setFiles]);
 
   const retry = useCallback(() => setAttempt((value) => value + 1), []);
   const failed = open && failedPath === folderViewPath;
