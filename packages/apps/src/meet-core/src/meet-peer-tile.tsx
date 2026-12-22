@@ -141,7 +141,7 @@ export function MeetPeerTile({
   const playbackStream = stream && stream.getTracks().length > 0 ? stream : null;
   useEffect(() => {
     setCameraBack(false);
-  }, [disclosedMedia?.camera, playbackStream, away]);
+  }, [disclosedMedia?.camera, playbackStream, away, hideVideo]);
   useEffect(() => {
     setFramed(false);
   }, [playbackStream, showRemoteVideo, away]);

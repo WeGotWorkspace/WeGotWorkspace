@@ -94,11 +94,14 @@ describe("watchMeetFramesFlowing (#2801)", () => {
     expect(onFlowing).not.toHaveBeenCalled();
   });
 
-  it("counts the element's frames when frame callbacks are missing", () => {
+  it("counts the element's frames even when frame callbacks never fire", () => {
     vi.useFakeTimers();
     let t = 0;
     let total = 0;
     const el = {
+      // A hidden tile may never reach the compositor: no callback runs.
+      requestVideoFrameCallback: () => 1,
+      cancelVideoFrameCallback: vi.fn(),
       getVideoPlaybackQuality: () => ({ totalVideoFrames: total }),
     } as unknown as HTMLVideoElement;
     const onFlowing = vi.fn();

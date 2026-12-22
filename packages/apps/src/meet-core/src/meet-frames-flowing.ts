@@ -7,7 +7,7 @@ export const FLOW_FRAMES = 4;
 export const FLOW_WINDOW_MS = 1000;
 /** Flowing frames that stop for this long: the camera went off again. */
 export const FLOW_STALL_MS = 1500;
-/** How often a stall is looked for, and frames are counted without frame callbacks. */
+/** How often a stall is looked for, and frames are counted. */
 const FLOW_POLL_MS = 250;
 
 /**
@@ -45,7 +45,12 @@ export function watchMeetFramesFlowing(
   };
 
   let frameId = 0;
-  const hasCallbacks = typeof el.requestVideoFrameCallback === "function";
+  // The element's own decoded-frame counter is the signal #2801 measured, and
+  // it counts on a tile that is still hidden (1px, transparent). Frame
+  // callbacks run when a frame reaches the compositor, which a hidden element
+  // may never do, so they only serve a browser without the counter.
+  const hasCounter = typeof el.getVideoPlaybackQuality === "function";
+  const hasCallbacks = !hasCounter && typeof el.requestVideoFrameCallback === "function";
   if (hasCallbacks) {
     const tick: VideoFrameRequestCallback = () => {
       if (stopped) return;
@@ -54,11 +59,10 @@ export function watchMeetFramesFlowing(
     };
     frameId = el.requestVideoFrameCallback(tick);
   }
-  // Without frame callbacks: new frames counted by the element.
   const total = () => el.getVideoPlaybackQuality?.().totalVideoFrames ?? 0;
-  let last = hasCallbacks ? 0 : total();
+  let last = hasCounter ? total() : 0;
   const intervalId = window.setInterval(() => {
-    if (!hasCallbacks) {
+    if (hasCounter) {
       const next = total();
       if (next > last) frames(next - last);
       last = next;
