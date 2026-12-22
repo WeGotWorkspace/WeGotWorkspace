@@ -335,10 +335,18 @@ for (const cell of CELLS) {
         const receiver = receiversOf(world, w).find((r) => r.who === cell.victim);
         if (!receiver) continue;
         const tab = receiver.tab();
-        const shown = async () =>
-          await tab
+        // A thread folds older replies away; open them, as a reader would.
+        const shown = async () => {
+          const earlier = tab.getByRole("button", { name: /^Show \d+ earlier repl/ });
+          if (await earlier.count().catch(() => 0))
+            await earlier
+              .first()
+              .click()
+              .catch(() => {});
+          return await tab
             .evaluate((text) => document.body.innerText.includes(text), w.text)
             .catch(() => false);
+        };
         await expect
           .poll(shown, { timeout: BOUND_MS + 10_000, intervals: [200] })
           .toBe(true)
@@ -358,6 +366,20 @@ for (const cell of CELLS) {
       test.info().annotations.push({ type: "drop", description: summary });
       console.log(`[room-wake-drops] ${summary}`);
       if (late.length) console.log(`[room-wake-drops] late: ${late.join("; ")}`);
+      if (victimMissed.length) {
+        const trail = victim.requests
+          .filter((request) => request.at >= backAt - 2_000)
+          .map((request) => `+${request.at - backAt} ${request.path}`);
+        console.log(`[room-wake-drops] victim requests from its return: ${trail.join(", ")}`);
+        const page = await world.people[cell.victim].context.pages()[0];
+        const state = await page
+          ?.evaluate(() => ({
+            reply: Boolean(document.querySelector('[placeholder="Reply…"], [aria-label="Reply…"]')),
+            text: document.body.innerText.slice(-1500),
+          }))
+          .catch((error: unknown) => ({ reply: false, text: String(error) }));
+        console.log(`[room-wake-drops] victim page: ${JSON.stringify(state)}`);
+      }
 
       expect(late, "changes later than one bell interval").toEqual([]);
       expect(victimMissed, "changes the victim never got").toEqual([]);

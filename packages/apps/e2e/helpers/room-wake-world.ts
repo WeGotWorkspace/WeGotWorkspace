@@ -231,7 +231,7 @@ export async function openWakeWorld(
   };
   const taskTitle = `Wake task ${run}`;
   const task = (await ok(
-    api(lead, "POST", "/tasks/tasks", {
+    api(lead, "POST", "/tasks/items", {
       taskListIds: { [full.resources.taskListId]: true },
       title: taskTitle,
     }),
