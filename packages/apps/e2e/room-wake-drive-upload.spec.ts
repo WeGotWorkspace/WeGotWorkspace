@@ -1,4 +1,4 @@
-import type { Browser, BrowserContext } from "@playwright/test";
+import type { Browser, BrowserContext } from "./helpers/live-test";
 import { expect, test } from "./helpers/live-test";
 import type { Tab } from "./helpers/live-matrix";
 import { api, openUser } from "./helpers/live-matrix";
