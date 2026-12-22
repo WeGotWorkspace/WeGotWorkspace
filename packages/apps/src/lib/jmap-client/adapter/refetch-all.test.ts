@@ -82,9 +82,10 @@ function setup(testCase: Case, fetchOverride?: (fetch: JmapFetch) => JmapFetch) 
   return { server, client, hooks, adapter };
 }
 
+/** Explicit-id and get-all calls; a get whose ids reference a `/changes` result (#2986) is neither. */
 function getCalls(server: MockJmapServer, type: string) {
   return server.methodCalls
-    .filter(([name]) => name === `${type}/get`)
+    .filter(([name, args]) => name === `${type}/get` && !("#ids" in args))
     .map(([, args]) => args.ids as string[] | null | undefined);
 }
 
@@ -116,7 +117,8 @@ describe.each(cases)("$type refetch after cannotCalculateChanges", (testCase) =>
     server.beforeRequest = (calls) => {
       // First explicit-id get: the listing is done, the bodies are not.
       const bodies = calls.filter(
-        ([name, args]) => name === `${testCase.type}/get` && (args.ids as string[]).length > 0,
+        ([name, args]) =>
+          name === `${testCase.type}/get` && Array.isArray(args.ids) && args.ids.length > 0,
       );
       if (!bodies.length) return;
       server.beforeRequest = null;
