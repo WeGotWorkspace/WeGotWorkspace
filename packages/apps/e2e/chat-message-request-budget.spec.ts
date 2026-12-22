@@ -40,7 +40,8 @@ test.use({ storageState: { cookies: [], origins: [] }, actionTimeout: 20_000 });
 /** The follow-up a message causes, as counted in the spike's X8 cell. */
 const FOLLOW_UP = [
   "POST /jmap",
-  "PUT /chat/channels/:id/read-marker",
+  // Sent as POST with a method override, like the other chat writes.
+  "POST /chat/channels/:id/read-marker",
   "GET /notifications",
   "POST /notifications/ack",
   "POST /notifications/local-ack",
