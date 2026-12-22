@@ -235,7 +235,7 @@ final class TasksImportTest extends WgwDatabaseTestCase
             ->assertJsonPath('code', 'payload_too_large');
     }
 
-    public function test_imported_tasks_are_indexed_and_fire_one_mutation_event_each(): void
+    public function test_imported_tasks_stay_out_of_search_and_fire_one_mutation_event_each(): void
     {
         $events = [];
         app(EventDispatch::class)->listen(new class($events) implements WorkspaceEventListener
@@ -254,12 +254,8 @@ final class TasksImportTest extends WgwDatabaseTestCase
             $this->vtodo('indexed-two@example.test', 'Searchable import two'),
         ))->assertCreated();
 
-        $rows = DB::connection('wgw')->table('search_documents')
-            ->where('source_type', 'caldav')
-            ->where('owner_username', 'bob')
-            ->where('title', 'like', 'Searchable import%')
-            ->count();
-        $this->assertSame(2, $rows);
+        // Tasks are not copied into search (#3035).
+        $this->assertSame(0, DB::connection('wgw')->table('search_documents')->where('source_type', 'caldav')->count());
 
         $taskEvents = array_values(array_filter(
             $events,

@@ -44,7 +44,7 @@ final class UnifiedSearchEndpointsTest extends WgwDatabaseTestCase
         parent::tearDown();
     }
 
-    public function test_unified_search_returns_file_calendar_and_contact_hits(): void
+    public function test_unified_search_returns_file_and_contact_hits_but_no_calendar_objects(): void
     {
         app(WgwStorage::class)->files()->put('users/alice/project-plan.md', "# Project plan\nAlpha launch notes");
 
@@ -107,8 +107,10 @@ final class UnifiedSearchEndpointsTest extends WgwDatabaseTestCase
         $this->assertIsArray($results);
         $sourceTypes = array_map(static fn (array $row): string => (string) ($row['sourceType'] ?? ''), $results);
         $this->assertContains('file', $sourceTypes);
-        $this->assertContains('caldav', $sourceTypes);
         $this->assertContains('carddav', $sourceTypes);
+        // A reindex leaves calendar objects out of search (#3035).
+        $this->assertNotContains('caldav', $sourceTypes);
+        $this->assertSame(0, DB::connection('wgw')->table('search_documents')->where('source_type', 'caldav')->count());
     }
 
     public function test_unified_search_browse_lists_markdown_without_query_in_modified_desc_order(): void
@@ -462,63 +464,6 @@ final class UnifiedSearchEndpointsTest extends WgwDatabaseTestCase
                 'limit' => 20,
             ]));
         $scoped->assertOk()->assertJsonPath('data.results', []);
-    }
-
-    public function test_unified_search_indexes_calendar_events_for_group_principals(): void
-    {
-        $group = $this->seedWgwGroup('principals/groups/administrators', 'Administrators');
-        $alice = Principal::forUsername('alice');
-        $this->assertNotNull($alice);
-        $this->addPrincipalToGroup($group, $alice);
-
-        DB::connection('wgw')->table('calendars')->insert([
-            'id' => 9,
-            'synctoken' => 1,
-            'components' => 'VEVENT',
-        ]);
-        DB::connection('wgw')->table('calendarinstances')->insert([
-            'id' => 9,
-            'calendarid' => 9,
-            'principaluri' => 'principals/groups/administrators',
-            'access' => 1,
-            'uri' => 'team',
-            'displayname' => 'Team Calendar',
-        ]);
-        DB::connection('wgw')->table('calendarobjects')->insert([
-            'calendardata' => "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:grp-1\r\nSUMMARY:Group Standup\r\nDESCRIPTION:Daily sync for admins\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
-            'uri' => 'group-standup.ics',
-            'calendarid' => 9,
-            'lastmodified' => time(),
-            'etag' => '"g1"',
-            'size' => 170,
-            'componenttype' => 'VEVENT',
-            'firstoccurence' => time(),
-            'lastoccurence' => time(),
-            'uid' => 'grp-1',
-        ]);
-
-        $this->reindexAll();
-
-        $indexed = DB::connection('wgw')
-            ->table('search_documents')
-            ->where('source_type', 'caldav')
-            ->where('source_key', 'groups/administrators|team|group-standup.ics')
-            ->first();
-
-        $this->assertNotNull($indexed);
-        $this->assertSame('Group Standup', $indexed->title);
-
-        $token = $this->issueBearerToken();
-        $response = $this->withBearer($token)
-            ->getJson('/api/v1/search/results?'.http_build_query([
-                'q' => 'standup',
-                'sources' => ['caldav'],
-                'limit' => 20,
-            ]));
-
-        $response->assertOk();
-        $sourceKeys = array_column((array) $response->json('data.results'), 'sourceKey');
-        $this->assertContains('groups/administrators|team|group-standup.ics', $sourceKeys);
     }
 
     public function test_unified_search_indexes_markdown_body_as_plain_text(): void
