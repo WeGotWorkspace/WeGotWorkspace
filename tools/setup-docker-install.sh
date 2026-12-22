@@ -43,7 +43,7 @@ Commands (default: install):
   install          Create wegotworkspace/, download assets, pull, up -d, wait for health
   start            docker compose up -d (after stop)
   stop             docker compose down
-  restart          docker compose restart
+  restart          Recreate containers so .env changes apply (up -d --force-recreate)
   status           Show install dir, image tag, health, compose profile
   check            Compare installed tag to the channel's latest release
   upgrade [ver]    Backup, update image tag, pull, up -d, health check
@@ -499,9 +499,45 @@ read_http_port() {
   printf '%s' "${WGW_HTTP_PORT:-8080}"
 }
 
+# The address the web port is published on (WGW_HTTP_BIND), as a URL host.
+# Unset or a wildcard bind is reached on loopback; any other address is the
+# only one Docker listens on, so the health check must use it (#2754).
+read_http_host() {
+  load_env
+  bind="${WGW_HTTP_BIND:-}"
+  case "$bind" in
+    "" | 0.0.0.0 | "::" | "[::]") printf '127.0.0.1' ;;
+    \[*) printf '%s' "$bind" ;;
+    *:*) printf '[%s]' "$bind" ;;
+    *) printf '%s' "$bind" ;;
+  esac
+}
+
+http_base_url() {
+  printf 'http://%s:%s' "$(read_http_host)" "$(read_http_port)"
+}
+
+# Keep the lifecycle script next to the stack, as the docs and --help say
+# (`cd wegotworkspace && bash setup.sh ...`). Install writes it, upgrade
+# refreshes it to the target release's copy (#2753). Written to a temp file and
+# moved into place, so a running `bash setup.sh upgrade` keeps reading its own
+# (unlinked) copy. A release without the asset only warns: the stack matters more.
+save_setup_script() {
+  [ "$WGW_LOCAL" -eq 1 ] && return 0
+  dest="${WGW_INSTALL_DIR}/setup.sh"
+  tmp="${dest}.download.$$"
+  if (fetch_asset "setup.sh" "$tmp") && [ -s "$tmp" ] && head -n 1 "$tmp" | grep -q '^#!'; then
+    chmod 755 "$tmp"
+    mv -f "$tmp" "$dest"
+    log "Saved ${dest}"
+  else
+    rm -f "$tmp"
+    log "Warning: could not download setup.sh; get it from ${WGW_RELEASE_BASE} if you need it."
+  fi
+}
+
 wait_for_health() {
-  port=$1
-  url="http://127.0.0.1:${port}/api/v1/health"
+  url="$(http_base_url)/api/v1/health"
   log "Waiting for health at ${url} ..."
   i=0
   while [ "$i" -lt 60 ]; do
@@ -515,11 +551,13 @@ wait_for_health() {
 }
 
 print_success() {
+  host=$(read_http_host)
+  [ "$host" = "127.0.0.1" ] && host=localhost
   port=$(read_http_port)
   load_env
   profiles="${COMPOSE_PROFILES:-mysql}"
   printf '\nWeGotWorkspace is running.\n'
-  printf 'Open http://localhost:%s/install/ to finish setup.\n' "$port"
+  printf 'Open http://%s:%s/install/ to finish setup.\n' "$host" "$port"
   if [ "$profiles" = "mysql" ]; then
     printf 'MySQL wizard defaults: host db, database and user wgw, password MARIADB_PASSWORD in %s/%s\n' "$WGW_INSTALL_DIR" "$ENV_FILE"
   else
@@ -541,7 +579,7 @@ cmd_install() {
     apply_http_port "${WGW_INSTALL_DIR}/${ENV_FILE}"
     log "Building and starting stack..."
     compose up -d --build
-    wait_for_health "$(read_http_port)"
+    wait_for_health
     print_success
     return 0
   fi
@@ -559,6 +597,13 @@ cmd_install() {
 
   mkdir -p "$WGW_INSTALL_DIR"
 
+  # The compose project name is fixed, so a second install on the same host
+  # (another directory) gets the first one's database and files. Say so.
+  if [ -z "${kept_db_passwords:-}" ] && docker volume inspect "${COMPOSE_PROJECT_NAME:-wegotworkspace}_wgw-db" >/dev/null 2>&1; then
+    log "Warning: Docker volumes of an earlier install (${COMPOSE_PROJECT_NAME:-wegotworkspace}_*) exist on this host; this install will use that data."
+    log "  For a separate install, set COMPOSE_PROJECT_NAME to another name in the environment and in ${ENV_FILE}."
+  fi
+
   if [ "$WGW_VERSION" = "latest" ] && [ "$(update_channel)" != "stable" ]; then
     WGW_VERSION=$(resolve_latest_version)
     log "Newest $(update_channel) release: ${WGW_VERSION}"
@@ -566,6 +611,7 @@ cmd_install() {
 
   fetch_asset "docker-compose.yml" "${WGW_INSTALL_DIR}/${COMPOSE_FILE}"
   fetch_env_example "${WGW_INSTALL_DIR}/${ENV_FILE}.example"
+  save_setup_script
 
   write_env_from_example "${WGW_INSTALL_DIR}/${ENV_FILE}" "${WGW_INSTALL_DIR}/${ENV_FILE}.example"
   save_update_channel "${WGW_INSTALL_DIR}/${ENV_FILE}"
@@ -578,7 +624,7 @@ cmd_install() {
   log "Starting stack..."
   compose up -d
 
-  wait_for_health "$(read_http_port)"
+  wait_for_health
   print_success
 }
 
@@ -587,7 +633,7 @@ cmd_start() {
   install_dir_from_cwd
   [ -f "${WGW_INSTALL_DIR}/${COMPOSE_FILE}" ] || die "Not installed. Run install first."
   compose up -d
-  wait_for_health "$(read_http_port)"
+  wait_for_health
   print_success
 }
 
@@ -603,8 +649,10 @@ cmd_restart() {
   check_docker
   install_dir_from_cwd
   [ -f "${WGW_INSTALL_DIR}/${COMPOSE_FILE}" ] || die "Not installed."
-  compose restart
-  wait_for_health "$(read_http_port)"
+  # `compose restart` keeps the old containers and their old config, so a
+  # changed .env (port, bind, image) would not apply (#2755).
+  compose up -d --force-recreate
+  wait_for_health
   print_success
 }
 
@@ -660,14 +708,12 @@ cmd_status() {
   image="${WGW_IMAGE:-ghcr.io/wegotworkspace/wegotworkspace:${WGW_VERSION:-latest}}"
   tag=$(printf '%s' "$image" | sed 's/.*://')
   profiles="${COMPOSE_PROFILES:-mysql}"
-  port=$(read_http_port)
-
   log "Install directory: ${WGW_INSTALL_DIR}"
   log "WGW_IMAGE: ${image}"
   log "Image tag: ${tag}"
   log "Compose profile: ${profiles}"
 
-  url="http://127.0.0.1:${port}/api/v1/health"
+  url="$(http_base_url)/api/v1/health"
   if curl -fsS "$url" 2>/dev/null | grep -q '"status":"ok"'; then
     log "Health: ok (${url})"
   else
@@ -752,6 +798,7 @@ cmd_upgrade() {
 
   WGW_VERSION="$target"
   fetch_asset "docker-compose.yml" "${WGW_INSTALL_DIR}/${COMPOSE_FILE}"
+  save_setup_script
 
   pull_images
 
@@ -760,7 +807,7 @@ cmd_upgrade() {
   log "Recreating stack (migrator runs before web)..."
   compose up -d
 
-  wait_for_health "$(read_http_port)"
+  wait_for_health
   log "Upgrade to ${target} complete."
   print_success
 }
