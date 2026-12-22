@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Services\Calendars\Imip;
+namespace App\Services\Imap;
 
 /**
  * The calendar body part found in a message's BODYSTRUCTURE.

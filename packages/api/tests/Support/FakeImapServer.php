@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Tests\Support;
 
-use App\Services\Calendars\Imip\ImapEndpoint;
-use App\Services\Calendars\Imip\ImapException;
-use App\Services\Calendars\Imip\ImapTransport;
+use App\Services\Imap\ImapEndpoint;
+use App\Services\Imap\ImapException;
+use App\Services\Imap\ImapTransport;
 
 /**
  * In-memory IMAP server behind {@see ImapTransport} for tests: LOGIN,

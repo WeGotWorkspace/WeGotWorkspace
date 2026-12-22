@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Services\Calendars\Imip;
+namespace App\Services\Imap;
 
 /**
  * The few IMAP4rev1 (RFC 3501) commands reply ingest needs. The folder is

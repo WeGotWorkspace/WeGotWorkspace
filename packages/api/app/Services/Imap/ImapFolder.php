@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Services\Calendars\Imip;
+namespace App\Services\Imap;
 
 /** One folder from IMAP LIST (RFC 3501 7.2.2), its name decoded to UTF-8. */
 final class ImapFolder

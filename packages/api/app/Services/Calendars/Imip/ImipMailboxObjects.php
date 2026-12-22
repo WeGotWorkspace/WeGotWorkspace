@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services\Calendars\Imip;
 
+use App\Services\Imap\ImapFolder;
+
 /**
  * IMAP folders as JMAP Mailbox objects (RFC 8621 §2) for vendor
  * `urn:wgw:jmap:mail` Mailbox/get: `id`, `name`, `parentId`, `role`,

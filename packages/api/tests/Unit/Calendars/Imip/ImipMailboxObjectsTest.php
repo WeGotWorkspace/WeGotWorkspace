@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Tests\Unit\Calendars\Imip;
 
-use App\Services\Calendars\Imip\ImapFolder;
 use App\Services\Calendars\Imip\ImipMailboxObjects;
+use App\Services\Imap\ImapFolder;
 use PHPUnit\Framework\TestCase;
 
 final class ImipMailboxObjectsTest extends TestCase
