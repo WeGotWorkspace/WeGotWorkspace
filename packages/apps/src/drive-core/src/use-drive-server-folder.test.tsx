@@ -35,7 +35,7 @@ function listing(...names: string[]): DriveUIData {
 
 function setup(changeDir = vi.fn(async (..._args: unknown[]) => listing())) {
   const showError = vi.fn();
-  const operations = { changeDir } as unknown as DriveAPIOperations;
+  const operations = { changeDir, listDirectory: changeDir } as unknown as DriveAPIOperations;
   const setFiles = vi.fn();
   const commitView = vi.fn();
   const groupRootNames = new Set(["acme"]);
@@ -111,6 +111,26 @@ describe("useDriveServerFolder (#2983)", () => {
 
     await act(async () => resolveFirst(listing("a.md")));
     // The stale open listing writes nothing, so a.md does not come back.
+    expect(setFiles).toHaveBeenCalledTimes(1);
+  });
+
+  it("applies an open listing when the newer refresh failed", async () => {
+    let resolveOpen!: (data: DriveUIData) => void;
+    const changeDir = vi.fn(
+      (..._args: unknown[]) =>
+        new Promise<DriveUIData>((resolve) => {
+          resolveOpen = resolve;
+        }),
+    );
+    const { setFiles } = setup(changeDir);
+    await waitFor(() => expect(changeDir).toHaveBeenCalledTimes(1));
+    const resolveFirst = resolveOpen;
+
+    changeDir.mockRejectedValueOnce(new Error("offline"));
+    await act(async () => void (await ring("s1")));
+    expect(setFiles).not.toHaveBeenCalled();
+
+    await act(async () => resolveFirst(listing("a.md")));
     expect(setFiles).toHaveBeenCalledTimes(1);
   });
 

@@ -71,8 +71,9 @@ export function useDriveServerFolder({
   const latestRef = useRef({ operations, folderViewPath, currentUsername });
   latestRef.current = { operations, folderViewPath, currentUsername };
   const handledStateRef = useRef<string | null>(null);
-  // One ticket per listing: a listing that ends after a newer one started writes no rows.
+  // One ticket per listing; a listing writes no rows once a newer one has written its own.
   const listingTicketRef = useRef(0);
+  const writtenTicketRef = useRef(0);
   useLivePull(
     "DriveFileNodes",
     async ({ states }) => {
@@ -86,12 +87,15 @@ export function useDriveServerFolder({
       if (!ops || folder === null) return true;
       const ticket = ++listingTicketRef.current;
       try {
-        const data = await ops.changeDir(
+        // listDirectory: a late pull must not move the operations' working directory.
+        const data = await ops.listDirectory(
           apiPathFromUiPath(folder, username, groupRootsRef.current),
         );
-        // The folder moved on, or a newer listing started: this one is not the latest.
-        if (latestRef.current.folderViewPath === folder && ticket === listingTicketRef.current)
+        // The folder moved on, or a newer listing already wrote rows.
+        if (latestRef.current.folderViewPath === folder && ticket > writtenTicketRef.current) {
+          writtenTicketRef.current = ticket;
           setFiles((previous) => refreshDriveFolderListing(previous, data, username, false));
+        }
         handledStateRef.current = pushed;
         return true;
       } catch {
@@ -119,8 +123,10 @@ export function useDriveServerFolder({
       .changeDir(apiPath, { signal: controller.signal })
       .then((data) => {
         const resolved = uiPathFromApiPath(data.cwd, currentUsername);
-        if (ticket === listingTicketRef.current)
+        if (ticket > writtenTicketRef.current) {
+          writtenTicketRef.current = ticket;
           setFiles((previous) => mergeDriveFolderListing(previous, data, currentUsername));
+        }
         setLoadedPath(resolved);
         if (resolved !== folderViewPath)
           callbacks.current.commitView({ type: "folder", path: resolved });
