@@ -61,7 +61,10 @@ export type PrincipalTabMessage =
       envelope: PresenceEnvelope;
       /** When set, leader `sendTo`s this peer; otherwise broadcasts. */
       peerId?: string;
-      /** A room wake (#2982): the leader wakes this room's peers instead of broadcasting. */
+      /**
+       * A room wake (#2982): the leader wakes this room's peers instead of broadcasting. A leader
+       * tab on an older build ignores `room` and broadcasts the content-free wake until reload.
+       */
       room?: string;
     }
   | {

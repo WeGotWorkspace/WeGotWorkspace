@@ -203,8 +203,10 @@ describe("mesh check-now reconnects the event source", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(fetch).toHaveBeenCalledTimes(2);
 
+    // Past the copy window: a new write, held until the gap ends.
+    await vi.advanceTimersByTimeAsync(600);
     for (let i = 0; i < 10; i++) mesh.receive();
-    await vi.advanceTimersByTimeAsync(1_999);
+    await vi.advanceTimersByTimeAsync(1_399);
     expect(fetch).toHaveBeenCalledTimes(2);
     // The merged wake fires when the gap ends, well before the regular read 3 s after the last one.
     await vi.advanceTimersByTimeAsync(50);

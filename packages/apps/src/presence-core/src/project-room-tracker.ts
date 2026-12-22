@@ -1,3 +1,4 @@
+import { teamWakeRoom } from "@/lib/live/wake/wake-rooms";
 import { projectsStore, type ProjectsStore } from "@/lib/projects/projects-store";
 import {
   PresenceEnvelopeDedupe,
@@ -97,7 +98,7 @@ export class ProjectRoomTracker {
       .getSnapshot()
       .projects.find((entry) => presenceProjectRoom(entry.id) === projectRoom);
     if (!project || !this.teamSlugs.has(project.teamSlug)) return null;
-    return `${GROUP_ROOM_PREFIX}${project.teamSlug}`;
+    return teamWakeRoom(project.teamSlug);
   };
 
   /** A Project room refused us (collaborator removed, Project archived): read the list again. */

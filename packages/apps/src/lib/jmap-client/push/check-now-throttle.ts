@@ -2,7 +2,8 @@
 export const CHECK_NOW_THROTTLE_MS = 2_000;
 
 export type CheckNowThrottleOptions = {
-  send: (usernames: string[]) => void;
+  /** Usernames, or room tokens for room wakes (#2982). */
+  send: (keys: string[]) => void;
   windowMs?: number;
   /** Key of an entry; default trims and lower-cases a username. Room tokens keep their case. */
   normalize?: (key: string) => string;
@@ -18,7 +19,7 @@ export type CheckNowThrottleOptions = {
  * lower-cased username, so one peer never gets two nudges for one window.
  */
 export class CheckNowThrottle {
-  readonly #send: (usernames: string[]) => void;
+  readonly #send: (keys: string[]) => void;
   readonly #windowMs: number;
   readonly #normalize: (key: string) => string;
   readonly #now: () => number;

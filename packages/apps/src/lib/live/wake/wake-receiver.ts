@@ -6,12 +6,21 @@ export const WAKE_BUDGET = 20;
 
 export const WAKE_BUDGET_WINDOW_MS = 60_000;
 
+/**
+ * Wakes this soon after a read count as copies of the wake that caused it: the same write heard
+ * from several relaying members, or over two rooms. One relay hop takes milliseconds, so N relays
+ * cost one early read (#2980 Decision 5). A later wake inside the gap is a new write and gets the
+ * trailing read.
+ */
+export const WAKE_COPY_WINDOW_MS = 500;
+
 export type RoomWakeReceiverOptions = {
   /** One early bell read. The leader's event source reconnects now. */
   fire: () => void;
   gapMs?: number;
   budget?: number;
   budgetWindowMs?: number;
+  copyWindowMs?: number;
   now?: () => number;
   setTimeoutFn?: (callback: () => void, ms: number) => unknown;
   clearTimeoutFn?: (handle: unknown) => void;
@@ -20,9 +29,9 @@ export type RoomWakeReceiverOptions = {
 /**
  * The receive side of room wakes, run by the bell leader of the browser (spec section 4).
  *
- * - Coalescer: the first wake fires at once; more wakes inside the gap merge into one read when
- *   the gap ends, so a flood costs at most one early read per gap and the last write never waits
- *   for the regular read.
+ * - Coalescer: the first wake fires at once. Copies that land within {@link WAKE_COPY_WINDOW_MS}
+ *   are dropped; later wakes inside the gap merge into one read when the gap ends, so a flood
+ *   costs at most one early read per gap and the last write never waits for the regular read.
  * - Budget: at most {@link WAKE_BUDGET} early reads in any {@link WAKE_BUDGET_WINDOW_MS}. Above
  *   that, wakes are dropped; the regular bell read catches up. This bounds what a hostile or buggy
  *   peer can make a browser spend (4 regular + 20 early stays under 30 a minute).
@@ -34,6 +43,7 @@ export class RoomWakeReceiver {
   readonly #gapMs: number;
   readonly #budget: number;
   readonly #windowMs: number;
+  readonly #copyWindowMs: number;
   readonly #now: () => number;
   readonly #setTimeout: (callback: () => void, ms: number) => unknown;
   readonly #clearTimeout: (handle: unknown) => void;
@@ -48,6 +58,7 @@ export class RoomWakeReceiver {
     this.#gapMs = options.gapMs ?? WAKE_GAP_MS;
     this.#budget = options.budget ?? WAKE_BUDGET;
     this.#windowMs = options.budgetWindowMs ?? WAKE_BUDGET_WINDOW_MS;
+    this.#copyWindowMs = options.copyWindowMs ?? WAKE_COPY_WINDOW_MS;
     this.#now = options.now ?? (() => Date.now());
     this.#setTimeout = options.setTimeoutFn ?? ((callback, ms) => setTimeout(callback, ms));
     this.#clearTimeout =
@@ -58,6 +69,7 @@ export class RoomWakeReceiver {
   admit(): void {
     if (this.#disposed || this.#timer !== null) return;
     const now = this.#now();
+    if (now - this.#lastFiredAt < this.#copyWindowMs) return;
     const wait = this.#lastFiredAt + this.#gapMs - now;
     if (wait <= 0) {
       this.#tryFire(now);

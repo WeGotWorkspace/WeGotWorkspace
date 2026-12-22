@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EventSourceTransport } from "@/lib/jmap-client/push/event-source-transport";
-import { RoomWakeReceiver, WAKE_BUDGET, WAKE_BUDGET_WINDOW_MS, WAKE_GAP_MS } from "./wake-receiver";
+import {
+  RoomWakeReceiver,
+  WAKE_BUDGET,
+  WAKE_BUDGET_WINDOW_MS,
+  WAKE_COPY_WINDOW_MS,
+  WAKE_GAP_MS,
+} from "./wake-receiver";
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -16,18 +22,20 @@ describe("RoomWakeReceiver", () => {
     expect(WAKE_BUDGET_WINDOW_MS).toBe(60_000);
   });
 
-  it("fires the first wake at once and merges a flood inside the gap into one read at its end", () => {
+  it("fires the first wake at once and merges later wakes inside the gap into one read at its end", () => {
     const fire = vi.fn();
     const receiver = new RoomWakeReceiver({ fire });
     receiver.admit();
     expect(fire).toHaveBeenCalledTimes(1);
 
+    // From the end of the copy window to 1.5 s: new writes, merged into one trailing read.
+    vi.advanceTimersByTime(WAKE_COPY_WINDOW_MS);
     for (let i = 0; i < 50; i++) {
-      vi.advanceTimersByTime(10);
       receiver.admit();
+      vi.advanceTimersByTime(10);
     }
     expect(fire).toHaveBeenCalledTimes(1);
-    vi.advanceTimersByTime(WAKE_GAP_MS - 500 - 1);
+    vi.advanceTimersByTime(WAKE_GAP_MS - WAKE_COPY_WINDOW_MS - 500 - 1);
     expect(fire).toHaveBeenCalledTimes(1);
     vi.advanceTimersByTime(1);
     expect(fire).toHaveBeenCalledTimes(2);
@@ -35,6 +43,19 @@ describe("RoomWakeReceiver", () => {
     // Quiet afterwards: no more reads.
     vi.advanceTimersByTime(10_000);
     expect(fire).toHaveBeenCalledTimes(2);
+  });
+
+  it("treats wakes right after a read as copies: N relays of one write cost one early read", () => {
+    const fire = vi.fn();
+    const receiver = new RoomWakeReceiver({ fire });
+    // One collaborator write, relayed by five members over a few milliseconds.
+    receiver.admit();
+    for (let i = 0; i < 4; i++) {
+      vi.advanceTimersByTime(20);
+      receiver.admit();
+    }
+    vi.advanceTimersByTime(10_000);
+    expect(fire).toHaveBeenCalledTimes(1);
   });
 
   it("never fires two reads closer than the gap, whatever the arrival pattern", () => {
@@ -102,6 +123,7 @@ describe("RoomWakeReceiver", () => {
     const fire = vi.fn();
     const receiver = new RoomWakeReceiver({ fire });
     receiver.admit();
+    vi.advanceTimersByTime(WAKE_COPY_WINDOW_MS);
     receiver.admit();
     receiver.dispose();
     vi.advanceTimersByTime(WAKE_GAP_MS);

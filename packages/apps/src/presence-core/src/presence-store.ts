@@ -665,10 +665,7 @@ export class PresenceStore implements MeshCheckNowPort {
     }
 
     if (toPresenceCheckNowEvent(envelope, senderUsername)) {
-      this.emitCheckNow(
-        { room: room ?? null, sender: senderUsername, heardOnOwnMesh: dialing },
-        dialing,
-      );
+      this.emitCheckNow({ room: room ?? null, sender: senderUsername, heardOnOwnMesh: dialing });
     }
   }
 
@@ -676,8 +673,8 @@ export class PresenceStore implements MeshCheckNowPort {
     for (const listener of this.meetListeners) listener(event);
   }
 
-  private emitCheckNow(wake: InboundWake, dialing: boolean): void {
-    this.roomWakes.onInbound(wake, dialing);
+  private emitCheckNow(wake: InboundWake): void {
+    this.roomWakes.onInbound(wake, wake.heardOnOwnMesh === true);
     for (const listener of this.checkNowListeners) listener(wake);
   }
 
