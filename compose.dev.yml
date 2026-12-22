@@ -72,9 +72,9 @@ services:
       - "8025:8025"
 
   # IMAP test server for Mail contract tests (Epic #401): two seeded users,
-  # TLS on 993 and STARTTLS on 143, reseeded on every start.
-  # packages/api/docs/mail/imap-test-server.md
-  # Own profile: team-sim enables `mail` and must not publish these host ports.
+  # TLS on 993 and STARTTLS on 143, reseeded on every start. Its own `imap`
+  # profile, not `mail`: team-sim starts `mail` on checkouts of any age and
+  # must not bind these host ports. packages/api/docs/mail/imap-test-server.md
   dovecot:
     profiles: ["imap"]
     build:

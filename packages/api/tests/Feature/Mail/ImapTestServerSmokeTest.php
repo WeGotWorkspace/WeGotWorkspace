@@ -122,8 +122,9 @@ final class ImapTestServerSmokeTest extends TestCase
         $raw = $client->message($uid);
         $this->assertIsString($raw);
         $end = strpos($raw, "\r\n\r\n");
+        $this->assertIsInt($end, 'The seed must be stored with CRLF line ends.');
 
-        return MailHeaders::parse($end === false ? $raw : substr($raw, 0, $end));
+        return MailHeaders::parse(substr($raw, 0, $end));
     }
 
     private function address(?string $from): ?string

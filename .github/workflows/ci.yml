@@ -133,12 +133,12 @@ jobs:
         run: git fetch --depth=1 origin +refs/heads/main:refs/remotes/origin/main
 
       # Dovecot IMAP test server for Mail contract tests (Epic #401), the same
-      # compose service as the local `mail` profile. A step, not a job
+      # compose service as the local `imap` profile. A step, not a job
       # service: it is built from docker/dovecot, which a job service cannot
       # do. WGW_TEST_IMAP_REQUIRED turns its skip into a failure here.
       # packages/api/docs/mail/imap-test-server.md
       - name: Start IMAP test server
-        run: docker compose -f compose.dev.yml --profile mail up -d --build --wait --wait-timeout 120 dovecot
+        run: docker compose -f compose.dev.yml --profile imap up -d --build --wait --wait-timeout 120 dovecot
 
       # Shard 1 also runs the file-size ratchet, greenfield-guard, PHPStan
       # level 8, and the Architecture suite; later shards run only their
@@ -154,7 +154,7 @@ jobs:
 
       - name: IMAP test server log
         if: failure()
-        run: docker compose -f compose.dev.yml --profile mail logs --no-color dovecot | tail -200
+        run: docker compose -f compose.dev.yml --profile imap logs --no-color dovecot | tail -200
 
   apps-quality:
     needs: gate

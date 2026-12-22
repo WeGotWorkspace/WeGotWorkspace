@@ -1,6 +1,6 @@
 # IMAP test server
 
-A Dovecot server with two seeded mailboxes, for Mail client contract tests ([Epic #401](https://github.com/WeGotWorkspace/WeGotWorkspace/issues/401)). It runs in the dev compose `imap` profile (a profile of its own, so team-sim, which enables `mail`, never publishes its host ports), and in the CI `api-quality` job. It is a test fixture: fixed passwords, a self-signed certificate, and every start throws away all mail and writes the seed again.
+A Dovecot server with two seeded mailboxes, for Mail client contract tests ([Epic #401](https://github.com/WeGotWorkspace/WeGotWorkspace/issues/401)). It runs in the dev compose `imap` profile, and in the CI `api-quality` job. It has its own profile rather than `mail` (Mailhog) because team-sim starts `mail` and must not take the IMAP host ports. It is a test fixture: fixed passwords, a self-signed certificate, and every start throws away all mail and writes the seed again.
 
 Files: [`docker/dovecot/`](../../../../docker/dovecot/) (`Dockerfile`, `dovecot.conf`, `users`, `seed.sh`). PHPUnit side: [`tests/Support/InteractsWithImapTestServer.php`](../../tests/Support/InteractsWithImapTestServer.php), [`ImapTestServer.php`](../../tests/Support/ImapTestServer.php), [`ImapTestSeed.php`](../../tests/Support/ImapTestSeed.php). Smoke test: [`tests/Feature/Mail/ImapTestServerSmokeTest.php`](../../tests/Feature/Mail/ImapTestServerSmokeTest.php).
 
