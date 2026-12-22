@@ -442,6 +442,26 @@ final class UpdateRunnerPackageIo
         }
     }
 
+    /**
+     * Workbox runtime files carry a content hash in their name. Drop the old
+     * ones at the install root once the release's own are in place, so the
+     * root does not collect a copy per update.
+     */
+    public function removeStaleWorkboxFiles(string $sourceRoot, string $targetRoot): void
+    {
+        $shipped = glob($sourceRoot.'/workbox-*.js');
+        if (! is_array($shipped) || $shipped === []) {
+            return;
+        }
+        $keep = array_map('basename', $shipped);
+        $installed = glob($targetRoot.'/workbox-*.js');
+        foreach (is_array($installed) ? $installed : [] as $file) {
+            if (! in_array(basename($file), $keep, true)) {
+                @unlink($file);
+            }
+        }
+    }
+
     public function backupApiEnvFile(string $backupDir): void
     {
         $apiRoot = $this->apiEnv->apiPackageRoot($this->install->installRoot());

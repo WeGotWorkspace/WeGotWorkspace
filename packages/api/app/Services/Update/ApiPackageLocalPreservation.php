@@ -33,9 +33,16 @@ final class ApiPackageLocalPreservation
             if (! is_file($path)) {
                 continue;
             }
+            // packages/api is deleted right after this. A file we could not
+            // copy would be gone, and a fresh .env means a new APP_KEY and the
+            // default database: the install looks empty. Stop before that.
             $tmp = tempnam(sys_get_temp_dir(), 'wgw-preserve-');
             if ($tmp === false || ! @copy($path, $tmp)) {
-                continue;
+                $this->discard($files);
+                throw new \RuntimeException(
+                    'Could not keep packages/api/'.$relative.' aside before replacing packages/api (temp dir '
+                    .sys_get_temp_dir().'). Nothing was changed.'
+                );
             }
             $files[$relative] = $tmp;
         }
@@ -75,7 +82,13 @@ final class ApiPackageLocalPreservation
             if (! is_dir($dir) && ! @mkdir($dir, 0775, true)) {
                 continue;
             }
-            @copy($tmp, $dest);
+            if (! @copy($tmp, $dest)) {
+                // Keep the temp copy: it is the only one left besides the
+                // update backup.
+                throw new \RuntimeException(
+                    'Could not restore packages/api/'.$relative.'. A copy is at '.$tmp.' and in the update backup.'
+                );
+            }
             @unlink($tmp);
         }
 
@@ -186,5 +199,15 @@ final class ApiPackageLocalPreservation
             $this->removeTree($path.'/'.$item);
         }
         @rmdir($path);
+    }
+
+    /**
+     * @param  array<string, string>  $files
+     */
+    private function discard(array $files): void
+    {
+        foreach ($files as $tmp) {
+            @unlink($tmp);
+        }
     }
 }
