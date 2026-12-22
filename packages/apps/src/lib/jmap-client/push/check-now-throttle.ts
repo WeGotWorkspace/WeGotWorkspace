@@ -4,6 +4,8 @@ export const CHECK_NOW_THROTTLE_MS = 2_000;
 export type CheckNowThrottleOptions = {
   send: (usernames: string[]) => void;
   windowMs?: number;
+  /** Key of an entry; default trims and lower-cases a username. Room tokens keep their case. */
+  normalize?: (key: string) => string;
   now?: () => number;
   setTimeoutFn?: (callback: () => void, ms: number) => unknown;
   clearTimeoutFn?: (handle: unknown) => void;
@@ -18,6 +20,7 @@ export type CheckNowThrottleOptions = {
 export class CheckNowThrottle {
   readonly #send: (usernames: string[]) => void;
   readonly #windowMs: number;
+  readonly #normalize: (key: string) => string;
   readonly #now: () => number;
   readonly #setTimeout: (callback: () => void, ms: number) => unknown;
   readonly #clearTimeout: (handle: unknown) => void;
@@ -28,6 +31,7 @@ export class CheckNowThrottle {
   constructor(options: CheckNowThrottleOptions) {
     this.#send = options.send;
     this.#windowMs = options.windowMs ?? CHECK_NOW_THROTTLE_MS;
+    this.#normalize = options.normalize ?? ((key) => key.trim().toLowerCase());
     this.#now = options.now ?? (() => Date.now());
     this.#setTimeout = options.setTimeoutFn ?? ((callback, ms) => setTimeout(callback, ms));
     this.#clearTimeout =
@@ -38,7 +42,7 @@ export class CheckNowThrottle {
     const now = this.#now();
     const due: string[] = [];
     for (const raw of usernames) {
-      const username = raw.trim().toLowerCase();
+      const username = this.#normalize(raw);
       if (!username || due.includes(username)) continue;
       if (this.#isDue(username, now)) {
         this.#pending.delete(username);

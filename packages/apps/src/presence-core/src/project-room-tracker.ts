@@ -3,6 +3,7 @@ import {
   PresenceEnvelopeDedupe,
   ProjectRoomLinger,
   planProjectRooms,
+  presenceProjectRoom,
   roomsForBroadcast,
 } from "@/presence-core/src/presence-project-rooms";
 import type { PresenceEnvelope } from "@/presence-core/src/presence-types";
@@ -85,6 +86,19 @@ export class ProjectRoomTracker {
 
   acceptEnvelope = (sender: string, room: string, envelope: PresenceEnvelope): boolean =>
     this.dedupe.accept(sender, room, envelope);
+
+  /**
+   * The Team room of a Project room, when that Team is one of this user's own (a member), else
+   * null (a collaborator, or a Project not in the list). The collaborator relay reads it (#2982).
+   */
+  teamRoomOf = (projectRoom: string): string | null => {
+    if (!this.linger.rooms().includes(projectRoom)) return null;
+    const project = this.store
+      .getSnapshot()
+      .projects.find((entry) => presenceProjectRoom(entry.id) === projectRoom);
+    if (!project || !this.teamSlugs.has(project.teamSlug)) return null;
+    return `${GROUP_ROOM_PREFIX}${project.teamSlug}`;
+  };
 
   /** A Project room refused us (collaborator removed, Project archived): read the list again. */
   refused(room: string): void {

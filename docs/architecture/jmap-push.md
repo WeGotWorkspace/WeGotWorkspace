@@ -209,9 +209,9 @@ A "something changed" marker per user or per install, so a check could skip the 
   │  • publishes to every tab over a crossTabTopic                            │
   └──────▲─────────────────────────────────────────▲──────────────────────────┘
          │ transport (truth, always on)            │ transport (messenger)
-  EventSourceTransport                      MeshCheckNowTransport
-  SSE over fetch, bearer auth,              presence data channel: "check now",
-  Last-Event-ID, honours retry              no payload → hub reconnects at once
+  EventSourceTransport                      room wakes (roomWakes)
+  SSE over fetch, bearer auth,              mesh data channel: "check now",
+  Last-Event-ID, honours retry              no payload → leader reconnects early
 ```
 
 ### Transport contract
@@ -315,11 +315,21 @@ Every client poll needs a reason: `tools/network-polls-ratchet.test.mjs` (run by
 
 ## Mesh "check now"
 
-After a write lands, the writing tab sends `{ "v": 1, "kind": "check-now" }` over the presence data channel, the same mesh that carries chat acceleration (`meet-core/src/meet-mesh-sot.ts`). A peer's `MeshCheckNowTransport` calls `sink.wake()`, and the hub reconnects at once instead of waiting for `retry`. That brings in-suite changes to well under a second (0.2–0.4 s locally, [notifications.md](notifications.md#measured-1668)). It replaced `channel-changed` and `notify-hint`. Targets, throttles and the preview rule are in [notifications.md](notifications.md#the-mesh-as-messenger).
+After a write lands, the writing tab sends `{ "v": 1, "kind": "check-now" }` over the presence data channel, the same mesh that carries chat acceleration (`meet-core/src/meet-mesh-sot.ts`). A peer's hub gets the wake through `roomWakes` (`subscribeMeshCheckNow`), and the bell leader reconnects at once instead of waiting for `retry`. That brings in-suite changes to well under a second (0.2–0.4 s locally, [notifications.md](notifications.md#measured-1668)). It replaced `channel-changed` and `notify-hint`. Targets, throttles and the preview rule are in [notifications.md](notifications.md#the-mesh-as-messenger).
 
 - It goes only to a targeted set: for active news, the usernames the notifying mutation returns (from #1607); otherwise the peers who share at least one collection with the writer. When the writer does not know, it sends nothing; the event source catches the change within `retry`.
 - Writes that come from an active collab room (Yjs saves) send no check-now. The Yjs channel has delivered the content already, and the event source catches the metadata within its retry.
 - The writer throttles (about one per 2 s); the receiver allows at most one early reconnect per 2 s.
+
+### Room wakes (#2982)
+
+Epic #2980 moves wakes from named users to rooms (`.agents/specs/2980-live-wake/spec.md`). The shared layer is `packages/apps/src/lib/live/wake/`:
+
+- **Envelope** (`wake-envelope.ts`): exactly `{ v: 1, kind: "check-now" }`. The parser drops every other field, so a wake never carries an id, title, path, collection, count or username.
+- **Room picker and send** (`wake-rooms.ts`, `wake-after-write.ts`): a write wakes the room whose roster is its audience: `team` (`groups.{slug}`), `project` (`projects.{id}`, plus its Team room for a member writer), `doc` (the collab room) or `meet`. `own` is reserved and sends nothing. Every linked peer of the room gets the wake except the writer's own peers, at most once per room per 2 s. A room the tab does not hold is skipped. Sources declare their room as `tier0.wakeRoom` in `lib/live/sources.ts`; the conformance test fails a Tier 0 wake without one.
+- **Port** (`lib/jmap-client/push/mesh-check-now.ts`): any number of meshes register; an inbound wake reaches listeners with its room and sender. The presence mesh registers today; collab and Meet plug in the same way.
+- **Receive** (`wake-receiver.ts`): every subscribed tab listens; a tab that does not lead forwards the wake to the leader over the hub's topic. The leader runs all of them through one receiver: the first wake reads at once, more wakes inside the 2 s gap merge into one read at its end, and at most 20 early reads in any minute. Above that, wakes are dropped and the regular read catches up. An early read pushes the next regular read back by one interval. Nothing is counted on the server.
+- **Relay** (`wake-relay.ts`, #2980 Decision 5): a collaborator holds the Project room but no Team room. A member whose mesh window holds both forwards a collaborator's Project-room wake once to the Team room. A Team-room wake is never relayed, so a relayed wake is never forwarded again.
 - Without a mesh (WebRTC blocked, room full at 32 peers), nothing changes: the event source still delivers within `retry`.
 - The server names who a request notified in the `X-Wgw-Notified` response header (`NotifiedRecipients`), filtered to names the writer may already see (`NotifiedAudience`, #2978: Team mates and collaborators of their live Projects; nothing for a guest or federated writer); the client sends `check-now` to exactly them (`lib/api/wgw/notified-header.ts`). The app write paths add the cached `shareWith` users of the collection.
 

@@ -61,12 +61,16 @@ export type PrincipalTabMessage =
       envelope: PresenceEnvelope;
       /** When set, leader `sendTo`s this peer; otherwise broadcasts. */
       peerId?: string;
+      /** A room wake (#2982): the leader wakes this room's peers instead of broadcasting. */
+      room?: string;
     }
   | {
       type: "envelope-in";
       fromTab: string;
       peerId: string;
       envelope: PresenceEnvelope;
+      /** The room it came in on. Missing from a leader on an older build. */
+      room?: string;
     }
   | ({ type: "roster-state"; fromTab: string } & PrincipalRosterSnapshot)
   | PrincipalSignalTabMessage;
@@ -78,8 +82,13 @@ export type PrincipalTabSyncHandlers = {
     fromTab: string;
     envelope: PresenceEnvelope;
     peerId?: string;
+    room?: string;
   }) => void;
-  onEnvelopeFromLeader: (msg: { peerId: string; envelope: PresenceEnvelope }) => void;
+  onEnvelopeFromLeader: (msg: {
+    peerId: string;
+    envelope: PresenceEnvelope;
+    room?: string;
+  }) => void;
   onRosterFromLeader: (snapshot: PrincipalRosterSnapshot) => void;
   /**
    * Leader only: a tab this leader did not know yet pinged. The leader relays its
@@ -171,14 +180,20 @@ export function isPrincipalTabMessage(value: unknown): value is PrincipalTabMess
     return typeof msg.tabId === "string";
   }
   if (msg.type === "envelope-out") {
-    return typeof msg.fromTab === "string" && !!msg.envelope && typeof msg.envelope === "object";
+    return (
+      typeof msg.fromTab === "string" &&
+      !!msg.envelope &&
+      typeof msg.envelope === "object" &&
+      (msg.room === undefined || typeof msg.room === "string")
+    );
   }
   if (msg.type === "envelope-in") {
     return (
       typeof msg.fromTab === "string" &&
       typeof msg.peerId === "string" &&
       !!msg.envelope &&
-      typeof msg.envelope === "object"
+      typeof msg.envelope === "object" &&
+      (msg.room === undefined || typeof msg.room === "string")
     );
   }
   if (msg.type === "roster-state") {
@@ -339,19 +354,26 @@ export class PrincipalTabCoordinator {
   }
 
   /** Follower → leader: ask the leader to broadcast or send an envelope on the mesh. */
-  publishEnvelopeOut(envelope: PresenceEnvelope, peerId?: string): void {
+  publishEnvelopeOut(envelope: PresenceEnvelope, peerId?: string, room?: string): void {
     this.post({
       type: "envelope-out",
       fromTab: this.tabId,
       envelope,
       ...(peerId ? { peerId } : {}),
+      ...(room ? { room } : {}),
     });
   }
 
   /** Leader → followers: relay an inbound mesh envelope. */
-  publishEnvelopeIn(peerId: string, envelope: PresenceEnvelope): void {
+  publishEnvelopeIn(peerId: string, envelope: PresenceEnvelope, room?: string): void {
     if (!this.isLeader) return;
-    this.post({ type: "envelope-in", fromTab: this.tabId, peerId, envelope });
+    this.post({
+      type: "envelope-in",
+      fromTab: this.tabId,
+      peerId,
+      envelope,
+      ...(room ? { room } : {}),
+    });
   }
 
   /** Signal relay traffic (#2544); the receiving side filters by role. */
@@ -403,6 +425,7 @@ export class PrincipalTabCoordinator {
           fromTab: data.fromTab,
           envelope: data.envelope,
           peerId: data.peerId,
+          room: data.room,
         });
       }
       return;
@@ -411,7 +434,11 @@ export class PrincipalTabCoordinator {
     if (data.type === "envelope-in") {
       if (data.fromTab === this.tabId) return;
       if (!this.isLeader) {
-        this.handlers.onEnvelopeFromLeader({ peerId: data.peerId, envelope: data.envelope });
+        this.handlers.onEnvelopeFromLeader({
+          peerId: data.peerId,
+          envelope: data.envelope,
+          room: data.room,
+        });
       }
       return;
     }

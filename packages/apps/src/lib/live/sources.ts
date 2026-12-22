@@ -1,3 +1,5 @@
+import { WAKE_ROOM_KINDS, type WakeRoomKind } from "@/lib/live/wake/wake-rooms";
+
 /**
  * What each live source listens to, in one place (#2586, Epic #2525 chunk 5).
  * A source states its push types, its coalescing gap and, for adapter-pulled
@@ -10,12 +12,46 @@
  * unchanged by this declaration: it names them, it does not move them.
  */
 
+/**
+ * Tier 0 of a source (#2525 section 2.1): how peers tell this browser about a change before the
+ * bell does. A `wake` names the room whose roster is the write's audience (`tier0.wakeRoom`,
+ * #2980 "How apps plug in"); the writer's tab wakes that room after a write. `own` is reserved
+ * until #2523 question 10 is answered: nothing sends to it.
+ */
+export type LiveTier0Declaration =
+  | { kind: "none" }
+  | { kind: "wake"; wakeRoom: WakeRoomKind }
+  /** The data itself travels peer to peer (Yjs); the room it travels in also carries wakes. */
+  | { kind: "content"; wakeRoom: WakeRoomKind };
+
 export type LiveSourceDeclaration = {
   /** Push types this source rings for; must exist in the server registry. */
   pushTypes: readonly string[];
   /** Rings per pull: leading + trailing edge with this minimum gap; 0 folds only what the hub folds. */
   coalesce: { minGapMs: number };
+  /** Tier 0 wake; absent means none yet (the apps declare theirs in #2983). */
+  tier0?: LiveTier0Declaration;
 };
+
+/**
+ * Why a declaration breaks the Tier 0 contract, or null. A source with a Tier 0 wake (or content)
+ * must name its `wakeRoom`, one of {@link WAKE_ROOM_KINDS}; one without a wake names none.
+ * Read by the conformance test for every entry of `LIVE_SOURCES`.
+ */
+export function liveSourceTier0Problem(declaration: LiveSourceDeclaration): string | null {
+  const tier0 = declaration.tier0 as { kind?: unknown; wakeRoom?: unknown } | undefined;
+  if (tier0 === undefined) return null;
+  if (tier0.kind === "none") {
+    return tier0.wakeRoom === undefined ? null : "tier0.kind none declares a wakeRoom";
+  }
+  if (tier0.kind !== "wake" && tier0.kind !== "content")
+    return "tier0.kind is not none, wake or content";
+  if (tier0.wakeRoom === undefined) return `tier0.kind ${tier0.kind} declares no tier0.wakeRoom`;
+  if (!WAKE_ROOM_KINDS.includes(tier0.wakeRoom as WakeRoomKind)) {
+    return `tier0.wakeRoom ${String(tier0.wakeRoom)} is not one of ${WAKE_ROOM_KINDS.join(", ")}`;
+  }
+  return null;
+}
 
 export type LiveAdapterSourceDeclaration = LiveSourceDeclaration & {
   /** Seat key of the shared seat (one syncing tab per browser, the other tabs re-read the cache). */

@@ -238,6 +238,8 @@ export function PresenceProvider({ children }: { children: ReactNode }) {
         joinMode: decidePresenceJoinMode(readPresenceEnvironment()),
         // Phase 4 (#695): one principal dial per user across windows/tabs.
         crossWindowLeader: true,
+        // A collaborator's Project-room wake is relayed once to the Team room (#2980 Decision 5).
+        wakeRelayTeamRoomOf: projectRooms.teamRoomOf,
       });
       activeStore = presenceStore;
       lastTeamCheckAt = Date.now();

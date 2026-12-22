@@ -110,6 +110,20 @@ class FakeSession implements PresenceMeshSession {
     this.sentTo.push({ peerId, envelope });
   }
 
+  /** Room wakes sent (#2982). */
+  roomSends: Array<{ room: string; envelope: PresenceEnvelope; self: string }> = [];
+
+  sendToRoom(room: string, envelope: PresenceEnvelope, self: string): void {
+    this.roomSends.push({ room, envelope, self });
+  }
+
+  /** Users with a peer per room, for the collaborator relay. */
+  roomUsers = new Map<string, string[]>();
+
+  hasPeerInRoom(room: string, username: string): boolean {
+    return this.roomUsers.get(room)?.includes(username) ?? false;
+  }
+
   getRoomPeers(): RtcPeerDescriptor[] {
     return this.peers;
   }
@@ -940,7 +954,7 @@ describe("PresenceStore cross-window leadership", () => {
     await Promise.resolve();
   }
 
-  function setupLeaderPair() {
+  function setupLeaderPair(wakeRelayTeamRoomOf?: (room: string) => string | null) {
     const sessions: FakeSession[] = [];
     const createSession = () => {
       const session = new FakeSession();
@@ -953,6 +967,7 @@ describe("PresenceStore cross-window leadership", () => {
       visibility: null,
       crossWindowLeader: true,
       createTabCoordinator: (handlers) => new PrincipalTabCoordinator(handlers, "tab-a"),
+      wakeRelayTeamRoomOf,
     });
     const storeB = createPresenceStore({
       createSession,
@@ -960,6 +975,7 @@ describe("PresenceStore cross-window leadership", () => {
       visibility: null,
       crossWindowLeader: true,
       createTabCoordinator: (handlers) => new PrincipalTabCoordinator(handlers, "tab-b"),
+      wakeRelayTeamRoomOf,
     });
     return { storeA, storeB, sessions };
   }
@@ -1047,6 +1063,52 @@ describe("PresenceStore cross-window leadership", () => {
     expect(leaderSession.sentTo).toEqual([
       { peerId: "bob-aaa111", envelope: { v: 1, kind: "check-now" } },
     ]);
+  });
+
+  it("sends a follower's room wake through the leader mesh session (#2982)", async () => {
+    const { storeA, storeB, sessions } = setupLeaderPair();
+    storeA.start(SELF);
+    storeB.start(SELF);
+    await settle();
+
+    storeB.sendRoomWake("groups.studio");
+    storeB.sendRoomWake("f_not-a-presence-room");
+    await drain();
+
+    expect(sessions).toHaveLength(1);
+    expect(sessions[0]!.roomSends).toEqual([
+      { room: "groups.studio", envelope: { v: 1, kind: "check-now" }, self: SELF.username },
+    ]);
+  });
+
+  it("hands an inbound wake's room and sender to every window; only the leader relays (#2982)", async () => {
+    const { storeA, storeB, sessions } = setupLeaderPair((room) =>
+      room === "projects.p1" ? "groups.studio" : null,
+    );
+    storeA.start(SELF);
+    storeB.start(SELF);
+    await settle();
+    const leaderWakes = vi.fn();
+    const followerWakes = vi.fn();
+    storeA.subscribeCheckNow(leaderWakes);
+    storeB.subscribeCheckNow(followerWakes);
+
+    const leaderSession = sessions[0]!;
+    leaderSession.peers = [{ id: "carol-1", name: "Carol", user: "carol" }];
+    leaderSession.emit({ type: "roster" });
+    await drain();
+    leaderSession.emit({
+      type: "envelope",
+      peerId: "carol-1",
+      envelope: { v: 1, kind: "check-now" },
+      room: "projects.p1",
+    });
+    await drain();
+
+    expect(leaderWakes).toHaveBeenCalledWith({ room: "projects.p1", sender: "carol" });
+    expect(followerWakes).toHaveBeenCalledWith({ room: "projects.p1", sender: "carol" });
+    // One relay for the browser, from the window that dials the mesh.
+    expect(leaderSession.roomSends.map((send) => send.room)).toEqual(["groups.studio"]);
   });
 
   it("a follower window knows whether the leader's mesh is linked (#1943)", async () => {
