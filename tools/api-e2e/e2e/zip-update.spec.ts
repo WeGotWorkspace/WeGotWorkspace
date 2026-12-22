@@ -191,15 +191,31 @@ test("Admin update replaces the running app, keeps data and sign-ins", async ({
     return;
   }
 
-  // Apache serves these without PHP; they must be the candidate's bytes.
+  // Apache serves these without PHP; they must be the candidate's bytes. An
+  // older updater leaves the old ones, and the candidate's first API request
+  // replaces them (RootShellSync). PHP's OPcache may run the old code for a
+  // few seconds after the swap (revalidate_freq), so keep making requests
+  // like a returning user would, within a bound.
   for (const file of ["sw.js", "index.html"]) {
-    const served = await request.get(`/${file}`, {
-      headers: { "Cache-Control": "no-cache" },
-    });
-    expect(served.status(), file).toBe(200);
-    expect(sha256(await served.body()), `${file} served after the update`).toBe(
-      sha256(readFileSync(`${candidateRoot}/${file}`)),
-    );
+    const want = sha256(readFileSync(`${candidateRoot}/${file}`));
+    await expect
+      .poll(
+        async () => {
+          await request.get("/api/v1/health");
+          const served = await request.get(`/${file}`, {
+            headers: { "Cache-Control": "no-cache" },
+          });
+          return served.status() === 200
+            ? sha256(await served.body())
+            : `HTTP ${served.status()}`;
+        },
+        {
+          message: `${file} served after the update`,
+          timeout: 30_000,
+          intervals: [1_000],
+        },
+      )
+      .toBe(want);
   }
 
   // The returning browser moves to the new worker without closing its tabs.

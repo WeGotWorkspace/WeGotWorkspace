@@ -110,4 +110,58 @@ final class UpdateRootFilesTest extends WgwDatabaseTestCase
             $this->assertTrue($ops->apply(['version' => '0.2.0'])['ok']);
         });
     }
+
+    public function test_env_that_cannot_be_put_aside_stops_before_any_file_changes(): void
+    {
+        $env = $this->installRoot.'/packages/api/.env';
+        chmod($env, 0000);
+        if (is_readable($env)) {
+            chmod($env, 0644);
+            $this->markTestSkipped('Running as root: an unreadable file cannot be simulated.');
+        }
+        $fixture = $this->releaseFixture;
+        $this->assertNotNull($fixture);
+        $this->publishRelease('0.2.0', $fixture->zip($this->releaseTree()));
+
+        $ops = $this->operations();
+        $ops->check();
+        try {
+            $this->withBackupDatabase(function () use ($ops): void {
+                $ops->apply(['version' => '0.2.0']);
+            });
+            $this->fail('apply() should stop when .env cannot be put aside.');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('packages/api/.env', $e->getMessage());
+        } finally {
+            chmod($env, 0644);
+        }
+
+        $this->assertStringContainsString('old-index', (string) file_get_contents($this->installRoot.'/index.php'));
+        $this->assertSame("0.1.0\n", file_get_contents($this->installRoot.'/VERSION'));
+        $this->assertSame("apps-old\n", file_get_contents($this->installRoot.'/packages/apps/marker.txt'));
+        $this->assertStringContainsString('LOCAL_MARKER=keep-me', (string) file_get_contents($env));
+    }
+
+    public function test_state_marks_a_release_that_needs_newer_php_incompatible(): void
+    {
+        $fixture = $this->releaseFixture;
+        $this->assertNotNull($fixture);
+        $this->publishRelease('0.2.0', $fixture->zip($this->releaseTree()), manifestExtra: ['min_php' => '99.0.0']);
+
+        $state = $this->operations()->check();
+
+        $this->assertFalse($state['compatible']);
+        $this->assertContains('PHP for the new release', array_column($state['checks'], 'label'));
+    }
+
+    public function test_state_adds_no_row_when_the_host_meets_the_release_php(): void
+    {
+        $fixture = $this->releaseFixture;
+        $this->assertNotNull($fixture);
+        $this->publishRelease('0.2.0', $fixture->zip($this->releaseTree()), manifestExtra: ['min_php' => '8.3.0']);
+
+        $state = $this->operations()->check();
+
+        $this->assertNotContains('PHP for the new release', array_column($state['checks'], 'label'));
+    }
 }

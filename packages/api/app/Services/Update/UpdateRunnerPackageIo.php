@@ -411,7 +411,38 @@ final class UpdateRunnerPackageIo
     public function applyPaths(string $sourceRoot, string $targetRoot, array $paths): void
     {
         $preservation = new ApiPackageLocalPreservation;
+        $empty = ['files' => [], 'dirs' => [], 'tempBase' => null];
+        // Taken before any path is touched: when .env cannot be put aside the
+        // update stops with every file still the installed release's.
+        $apiSnapshot = in_array('packages/api', $paths, true) && file_exists($sourceRoot.'/packages/api')
+            ? $preservation->snapshot($targetRoot.'/packages/api')
+            : $empty;
 
+        try {
+            $this->applyPathsWithSnapshot($sourceRoot, $targetRoot, $paths, $preservation, $apiSnapshot);
+        } catch (\Throwable $e) {
+            if (($apiSnapshot['removed'] ?? false) !== true) {
+                // packages/api was never touched: its own .env is still there.
+                $preservation->cleanupSnapshot($apiSnapshot);
+            } elseif (($apiSnapshot['restored'] ?? false) !== true && $apiSnapshot['files'] !== []) {
+                $this->store->appendLog('Kept install-local packages/api files at '
+                    .implode(', ', array_values($apiSnapshot['files'])).' (also in the update backup).');
+            }
+            throw $e;
+        }
+    }
+
+    /**
+     * @param  list<string>  $paths
+     * @param  array{files: array<string, string>, dirs: array<string, string>, tempBase: ?string, removed?: bool, restored?: bool}  $apiSnapshot
+     */
+    private function applyPathsWithSnapshot(
+        string $sourceRoot,
+        string $targetRoot,
+        array $paths,
+        ApiPackageLocalPreservation $preservation,
+        array &$apiSnapshot,
+    ): void {
         foreach ($paths as $relative) {
             $src = $sourceRoot.'/'.$relative;
             if (! file_exists($src)) {
@@ -419,14 +450,18 @@ final class UpdateRunnerPackageIo
             }
             $dest = $targetRoot.'/'.$relative;
             $preserved = $relative === 'packages/api'
-                ? $preservation->snapshot($dest)
+                ? $apiSnapshot
                 : ['files' => [], 'dirs' => [], 'tempBase' => null];
             $hadLocalState = $preserved['files'] !== [] || $preserved['dirs'] !== [];
+            if ($relative === 'packages/api') {
+                $apiSnapshot['removed'] = true;
+            }
             $this->files->rmRecursive($dest);
             self::copyRecursive($src, $dest);
             if ($relative === 'packages/api') {
                 if ($hadLocalState) {
                     $preservation->restore($dest, $preserved);
+                    $apiSnapshot['restored'] = true;
                     $this->store->appendLog('Preserved install-local packages/api state (.env, logs, sessions).');
                 } else {
                     $preservation->cleanupSnapshot($preserved);

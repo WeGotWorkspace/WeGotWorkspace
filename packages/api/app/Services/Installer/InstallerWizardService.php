@@ -115,7 +115,7 @@ final class InstallerWizardService
     private function actionRequirementsNext(string $webBase, array $payload): array
     {
         $driver = $this->normalizeDriver($payload['db_driver'] ?? 'sqlite');
-        $checks = $this->env->checkAll($this->checksDriver('requirements', $driver));
+        $checks = $this->env->checkAll($this->env->driverToCheck('requirements', $driver, $this->installEnv->hasDatabaseFromEnv()));
         if (! $this->env->allPassed($checks)) {
             $state = $this->wizardState();
             $state['step'] = 'requirements';
@@ -151,12 +151,6 @@ final class InstallerWizardService
             return ['ok' => false, 'error' => $e->getMessage(), 'error_code' => $e->errorCode, 'state' => $this->runtimeState($webBase)];
         } catch (\RuntimeException $e) {
             return ['ok' => false, 'error' => $e->getMessage(), 'state' => $this->runtimeState($webBase)];
-        }
-        $missingDriver = $this->env->missingDriverMessage((string) $db['driver']);
-        if ($missingDriver !== null) {
-            $this->persistDatabaseDraft($db);
-
-            return ['ok' => false, 'error' => $missingDriver, 'state' => $this->runtimeState($webBase)];
         }
         $blocked = $this->blockedDatabaseHost($webBase, $db);
         if ($blocked !== null) {
@@ -197,12 +191,6 @@ final class InstallerWizardService
             return ['ok' => false, 'error' => $e->getMessage(), 'error_code' => $e->errorCode, 'state' => $this->runtimeState($webBase)];
         } catch (\RuntimeException $e) {
             return ['ok' => false, 'error' => $e->getMessage(), 'state' => $this->runtimeState($webBase)];
-        }
-        $missingDriver = $this->env->missingDriverMessage((string) $db['driver']);
-        if ($missingDriver !== null) {
-            $this->persistDatabaseDraft($db);
-
-            return ['ok' => false, 'error' => $missingDriver, 'state' => $this->runtimeState($webBase)];
         }
         $blocked = $this->blockedDatabaseHost($webBase, $db);
         if ($blocked !== null) {
@@ -491,7 +479,7 @@ final class InstallerWizardService
             'enable_calendars' => (bool) ($state['enable_calendars'] ?? true),
             'enable_contacts' => (bool) ($state['enable_contacts'] ?? true),
             'show_browser_ui' => (bool) ($state['show_browser_ui'] ?? false),
-            'checks' => $this->env->checkAll($this->checksDriver($step, $driver)),
+            'checks' => $this->env->checkAll($this->env->driverToCheck($step, $driver, $this->installEnv->hasDatabaseFromEnv())),
             'db_from_env' => $this->installEnv->hasDatabaseFromEnv(),
             'data_dir' => $this->dataDirs->describe($state),
         ];
@@ -582,7 +570,11 @@ final class InstallerWizardService
      */
     private function blockedDatabaseHost(string $webBase, array $db): ?array
     {
-        $message = $this->hosts->blockMessage($db);
+        $message = $this->env->missingDriverMessage((string) $db['driver']);
+        if ($message !== null) {
+            $this->persistDatabaseDraft($db);
+        }
+        $message ??= $this->hosts->blockMessage($db);
         if ($message === null) {
             return null;
         }
@@ -684,22 +676,6 @@ final class InstallerWizardService
         }
 
         return InstallerEnvWriter::mysqlPdo($db);
-    }
-
-    /**
-     * Until the Database step is done nobody has chosen a database (the
-     * wizard sends `mysql` as a placeholder), so a host with only pdo_sqlite
-     * must not fail the requirements. The Database step checks the driver it
-     * gets ({@see InstallerEnvChecker::missingDriverMessage()}). When the
-     * database comes from the env, or once it is chosen, check that driver.
-     */
-    private function checksDriver(string $step, string $driver): string
-    {
-        if (in_array($step, ['welcome', 'requirements', 'database'], true) && ! $this->installEnv->hasDatabaseFromEnv()) {
-            return InstallerEnvChecker::ANY_DRIVER;
-        }
-
-        return $driver;
     }
 
     private function normalizeDriver(mixed $driver): string

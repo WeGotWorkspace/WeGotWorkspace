@@ -7,9 +7,9 @@
 #                 to the candidate. Gates the updater code this revision ships,
 #                 which is what runs the next update on every install.
 #   MODE=release  the published release before the candidate, updated by its
-#                 own (older) updater. Gates data, migrations and sign-ins.
-#                 Service worker checks run only when that release already
-#                 ships root PWA files on update (0.1.138 and later).
+#                 own (older) updater. Gates data, migrations and sign-ins, and
+#                 that the candidate's first request puts its app shell at the
+#                 root even when the old updater left the old one there.
 #
 # Input: an unsigned candidate ZIP (node tools/build-wegotworkspace-release.mjs),
 # found in dist/releases or named by WGW_ZIP_UPDATE_CANDIDATE. Everything else
@@ -66,10 +66,6 @@ max_version() {
   printf '%s\n%s\n' "$1" "$2" | sort -t. -k1,1n -k2,2n -k3,3n | tail -1
 }
 
-version_at_least() {
-  [[ "$(max_version "$1" "$2")" == "$1" ]]
-}
-
 if [[ -z "$CANDIDATE" ]]; then
   CANDIDATE="$(find "$ROOT/dist/releases" -maxdepth 1 -name 'wegotworkspace-deploy-*.zip' -print 2>/dev/null | head -1 || true)"
 fi
@@ -91,7 +87,7 @@ if [[ "$MODE" == "release" ]]; then
   unzip -q "$PREVIOUS" -d "$WORK/installed"
   INSTALLED_VERSION="$(tr -d '[:space:]' <"$WORK/installed/VERSION")"
   TARGET_VERSION="$(bump_patch "$(max_version "$INSTALLED_VERSION" "$CANDIDATE_VERSION")")"
-  if version_at_least "$INSTALLED_VERSION" "0.1.138"; then CHECK_SW=1; else CHECK_SW=0; fi
+  CHECK_SW=1
 else
   # Same build on both sides; only VERSION and the sw.js marker differ.
   cp -R "$WORK/candidate/." "$WORK/installed/"
@@ -103,8 +99,11 @@ fi
 printf '%s\n' "$TARGET_VERSION" >"$WORK/candidate/VERSION"
 echo "Mode ${MODE}: ${INSTALLED_VERSION} -> ${TARGET_VERSION} (service worker checks: ${CHECK_SW})"
 
-# The previous build's worker is recognisable from inside the worker.
-printf '\nself.__WGW_E2E_PREVIOUS_BUILD = true;\n' >>"$WORK/installed/sw.js"
+# The previous build's worker is recognisable from inside the worker. The
+# shell dist copy gets the marker too: the root shell is synced from it.
+for sw in "$WORK/installed/sw.js" "$WORK/installed/packages/apps/shell/dist/sw.js"; do
+  [[ -f "$sw" ]] && printf '\nself.__WGW_E2E_PREVIOUS_BUILD = true;\n' >>"$sw"
+done
 
 # Throwaway CA, TLS cert for updates.test, and release signing key.
 openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=zip-update-e2e CA" \

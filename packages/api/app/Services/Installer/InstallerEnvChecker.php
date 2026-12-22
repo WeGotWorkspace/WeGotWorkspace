@@ -111,6 +111,22 @@ final class InstallerEnvChecker
     }
 
     /**
+     * Until the Database step is done nobody has chosen a database (the
+     * wizard sends `mysql` as a placeholder), so a host with only pdo_sqlite
+     * must not fail the requirements. The Database step checks the driver it
+     * gets ({@see self::missingDriverMessage()}). When the database comes
+     * from the env, or once it is chosen, check that driver.
+     */
+    public function driverToCheck(string $step, string $driver, bool $databaseFromEnv): string
+    {
+        if (! $databaseFromEnv && in_array($step, ['welcome', 'requirements', 'database'], true)) {
+            return self::ANY_DRIVER;
+        }
+
+        return $driver;
+    }
+
+    /**
      * Why the chosen database cannot be used on this PHP, or null when it can.
      */
     public function missingDriverMessage(string $dbDriver): ?string

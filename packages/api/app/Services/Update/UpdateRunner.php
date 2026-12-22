@@ -51,6 +51,10 @@ final class UpdateRunner
         $hasRequiredMetadata = self::hasRequiredReleaseMetadata($latest);
         $driver = $this->packages->wgwDriver();
         $checks = $this->envChecker->checkAll($driver === 'mysql' ? 'mysql' : 'sqlite');
+        $releasePhp = ReleaseRequirements::phpCheck($latest);
+        if ($releasePhp !== null) {
+            $checks[] = $releasePhp;
+        }
         $compatible = $this->envChecker->allPassed($checks);
         $checks = array_merge($checks, $this->files->capacityChecks($this->install->installRoot(), readQuota: $installChannel !== 'docker'));
         $progress = $this->progressFields($state);
@@ -264,11 +268,7 @@ final class UpdateRunner
             if (! is_array($latest)) {
                 throw new \InvalidArgumentException('No valid release metadata found. Point WGW_UPDATE_FEED_URL to manifest.json or GitHub releases/latest API URL.');
             }
-            $state['latest'] = self::normalizeRequiredReleaseMetadata($latest);
-            // Kept for apply(): the PHP floor the release declares.
-            if (is_string($latest['min_php'] ?? null) && trim($latest['min_php']) !== '') {
-                $state['latest']['min_php'] = trim($latest['min_php']);
-            }
+            $state['latest'] = ReleaseRequirements::withMinPhp(self::normalizeRequiredReleaseMetadata($latest), $latest);
             $state['last_check_error'] = null;
         } catch (\Throwable $e) {
             $state['last_check_error'] = $e->getMessage();
@@ -289,13 +289,8 @@ final class UpdateRunner
     {
         self::assertWebUpdaterAllowed();
         self::ensureRateLimit('apply', 30);
-        $this->assertHostMeetsReleasePhp();
-        // The whole update runs inside this request: download, extract,
-        // backup, file swap, migrations. On shared hosts that easily passes
-        // max_execution_time, and a request killed mid-swap leaves a
-        // half-copied packages/api. Same guard as PendingSchemaMigrations.
-        @set_time_limit(0);
-        @ignore_user_abort(true);
+        ReleaseRequirements::assertHostMeetsPhp($this->store->read()['latest'] ?? null);
+        ReleaseRequirements::letRequestFinish();
         // The stored check can be from another channel: never install a
         // release that does not move this install forward.
         $checkedVersion = $this->packages->latestFromState()['version'];
@@ -371,7 +366,7 @@ final class UpdateRunner
             self::writeStatus('extracting', $beforeVersion, $targetVersion);
             $this->packages->extractPackage($this->store->absolutePath($this->store->packageKey()), $this->store->absolutePath($this->store->stagingKey()), $beforeVersion, $targetVersion);
             $releaseRoot = $this->packages->resolveReleaseRoot($this->store->absolutePath($this->store->stagingKey()));
-            $replacePaths = [...$replacePaths, ...self::rootPwaPaths($releaseRoot)];
+            $replacePaths = [...$replacePaths, ...ReleaseRequirements::rootServedPaths($releaseRoot)];
 
             self::writeStatus('backing_up', $beforeVersion, $targetVersion);
             @mkdir($backupDir, 0775, true);
@@ -386,6 +381,7 @@ final class UpdateRunner
             $this->packages->removeLegacySourceTrees($this->install->installRoot());
             $this->packages->removeStaleWorkboxFiles($releaseRoot, $this->install->installRoot());
             file_put_contents($this->install->installRoot().'/VERSION', $targetVersion."\n", LOCK_EX);
+            ReleaseRequirements::dropCompiledCode();
 
             self::writeStatus('running_migrations', $beforeVersion, $targetVersion);
             $this->configMigrator->migrateIfNeeded();
@@ -445,48 +441,6 @@ final class UpdateRunner
         }
 
         return $result;
-    }
-
-    /**
-     * Root files Apache serves directly, before the rewrite to index.php
-     * (`.htaccess`: `!-f`). The release ships the PWA shell beside index.php;
-     * if the update leaves them, browsers keep the old service worker forever
-     * and fresh ones register a worker whose precache points at deleted
-     * assets. sw.js comes last, so a browser that sees the new worker also
-     * finds the new shell and assets. packages/.htaccess is the deny file for
-     * the package tree (#1279).
-     *
-     * @return list<string>
-     */
-    public static function rootPwaPaths(string $releaseRoot): array
-    {
-        $paths = ['packages/.htaccess', 'index.html'];
-        $workbox = glob($releaseRoot.'/workbox-*.js');
-        foreach (is_array($workbox) ? $workbox : [] as $file) {
-            $paths[] = basename($file);
-        }
-        $paths[] = 'sw.js';
-
-        return array_values(array_filter(
-            $paths,
-            static fn (string $relative): bool => file_exists($releaseRoot.'/'.$relative),
-        ));
-    }
-
-    /**
-     * Refuse a release that needs a newer PHP than this host runs. The
-     * manifest carries `min_php`; without this check the first release that
-     * raises the floor would install itself and break the site.
-     */
-    private function assertHostMeetsReleasePhp(): void
-    {
-        $latest = $this->store->read()['latest'] ?? null;
-        $minPhp = is_array($latest) && is_string($latest['min_php'] ?? null) ? trim($latest['min_php']) : '';
-        if ($minPhp !== '' && version_compare(PHP_VERSION, $minPhp, '<')) {
-            throw new \InvalidArgumentException(
-                'This release needs PHP '.$minPhp.' or newer; this host runs PHP '.PHP_VERSION.'. Upgrade PHP first.'
-            );
-        }
     }
 
     /**
