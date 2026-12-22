@@ -146,8 +146,8 @@ function countChatChanges(tab: Page): { stop: () => number } {
 
 /**
  * Resolves once the live inbound sync runs and the first catch-up is done.
- * Its first calls are a lone `ChatChannel/get` and `ChatMessage/get` with no
- * ids. A message before the catch-up settles lands through it instead of
+ * Its first call is one request with empty `ChatChannel/get` and `ChatMessage/get`.
+ * A message before the catch-up settles lands through it instead of
  * push, so the spec would prove nothing.
  */
 async function inboundReady(tab: Page): Promise<void> {
