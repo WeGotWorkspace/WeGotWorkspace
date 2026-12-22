@@ -27,6 +27,7 @@ type World = {
   guestTab: Tab;
   leadTab: Tab;
   mateTab: Tab;
+  mateContext: BrowserContext;
   leadReads: number[];
   mateReads: number[];
   contexts: BrowserContext[];
@@ -58,7 +59,7 @@ async function openWorld(browser: Parameters<typeof openUser>[0]): Promise<World
   // Both members' bells are running.
   await expect.poll(() => mateReads.length, { timeout: 60_000 }).toBeGreaterThan(1);
   await expect.poll(() => leadReads.length, { timeout: 60_000 }).toBeGreaterThan(1);
-  return { guestTab, leadTab, mateTab, leadReads, mateReads, contexts };
+  return { guestTab, leadTab, mateTab, mateContext, leadReads, mateReads, contexts };
 }
 
 /** Waits until `ms` after the browser's last bell read, so the next regular read is far off. */
@@ -142,6 +143,52 @@ test("a flood of collaborator wakes costs the member one early read per 2 s", as
     for (let i = 1; i < inFlood.length; i += 1) {
       expect(inFlood[i]! - inFlood[i - 1]!).toBeGreaterThanOrEqual(1_900);
     }
+  } finally {
+    for (const context of world.contexts) await context.close();
+  }
+});
+
+test("a wake in a browser with two tabs costs one early read, also after the leader reloads", async ({
+  browser,
+}) => {
+  test.setTimeout(300_000);
+  const world = await openWorld(browser);
+  try {
+    const { guestTab, mateTab, mateContext, mateReads } = world;
+    const secondTab = (await mateContext.newPage()) as Tab;
+    await secondTab.goto("/meet");
+    const readsBeforeSecond = mateReads.length;
+    await expect
+      .poll(() => mateReads.length, { timeout: 60_000 })
+      .toBeGreaterThan(readsBeforeSecond + 1);
+
+    const oneEarlyRead = async (): Promise<void> => {
+      await guestTab.waitForTimeout(2_500);
+      await afterLastRead(mateReads, 500);
+      const before = mateReads.length;
+      const sentAt = Date.now();
+      expect(await sendWakeFrame(guestTab)).toBe(1);
+      await expect
+        .poll(() => mateReads.length, { timeout: 5_000, intervals: [20] })
+        .toBeGreaterThan(before);
+      const early = mateReads[before]!;
+      expect(early - sentAt).toBeLessThan(EARLY_BOUND_MS);
+      // The regular read is 5 s out: a read in this window is the duplicate from a second tab.
+      await guestTab.waitForTimeout(3_000);
+      const extra = mateReads.filter(
+        (at, i) => i > before && at >= early + 100 && at <= early + 3_000,
+      );
+      expect(extra, "reads after the early one").toEqual([]);
+    };
+
+    await oneEarlyRead();
+    await mateTab.reload();
+    await expect.poll(() => openNow(mateTab), { timeout: 90_000 }).toBeGreaterThanOrEqual(1);
+    const readsAfterReload = mateReads.length;
+    await expect
+      .poll(() => mateReads.length, { timeout: 60_000 })
+      .toBeGreaterThan(readsAfterReload + 1);
+    await oneEarlyRead();
   } finally {
     for (const context of world.contexts) await context.close();
   }

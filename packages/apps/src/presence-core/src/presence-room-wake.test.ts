@@ -141,8 +141,8 @@ describe("room wakes over presence", () => {
 
     carol.store.sendRoomWake("projects.p1");
 
-    expect(mia.wakes).toEqual([{ room: "projects.p1", sender: "carol" }]);
-    expect(max.wakes).toEqual([{ room: "groups.studio", sender: "mia" }]);
+    expect(mia.wakes).toEqual([{ room: "projects.p1", sender: "carol", heardOnOwnMesh: true }]);
+    expect(max.wakes).toEqual([{ room: "groups.studio", sender: "mia", heardOnOwnMesh: true }]);
     expect(carol.wakes).toEqual([]);
     expect(net.log).toEqual(["projects.p1 carol->mia", "groups.studio mia->max"]);
   });
@@ -179,8 +179,8 @@ describe("room wakes over presence", () => {
     mia.store.sendRoomWake("groups.studio");
     mia.store.sendRoomWake("projects.p1");
 
-    expect(carol.wakes).toEqual([{ room: "projects.p1", sender: "mia" }]);
-    expect(max.wakes).toEqual([{ room: "groups.studio", sender: "mia" }]);
+    expect(carol.wakes).toEqual([{ room: "projects.p1", sender: "mia", heardOnOwnMesh: true }]);
+    expect(max.wakes).toEqual([{ room: "groups.studio", sender: "mia", heardOnOwnMesh: true }]);
     expect(net.log).toEqual(["groups.studio mia->max", "projects.p1 mia->carol"]);
   });
 
@@ -195,7 +195,7 @@ describe("room wakes over presence", () => {
     mia.store.sendRoomWake("f_doc");
 
     expect(miaPhone.wakes).toEqual([]);
-    expect(max.wakes).toEqual([{ room: "groups.studio", sender: "mia" }]);
+    expect(max.wakes).toEqual([{ room: "groups.studio", sender: "mia", heardOnOwnMesh: true }]);
     expect(net.log).toEqual(["groups.studio mia->max"]);
   });
 

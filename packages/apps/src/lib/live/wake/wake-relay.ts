@@ -5,6 +5,11 @@ export type InboundWake = {
   /** Room token, or null from a tab on an older build that did not say. */
   room: string | null;
   sender: string;
+  /**
+   * False when this window only got a copy of an envelope another window dialed in (presence
+   * hands every inbound envelope to every window). Absent means it heard the wake on its own mesh.
+   */
+  heardOnOwnMesh?: boolean;
 };
 
 export type WakeRelayOptions = {

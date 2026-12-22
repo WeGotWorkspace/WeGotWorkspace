@@ -159,7 +159,7 @@ function createHub(): JmapPushHub {
         },
       }),
     // A peer's room wake reconnects the stream early: one read per wake gap, 20 a minute (#2982).
-    roomWakes: (listener) => subscribeMeshCheckNow(() => listener()),
+    roomWakes: (listener) => subscribeMeshCheckNow((wake) => listener(wake)),
   });
 }
 

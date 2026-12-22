@@ -665,7 +665,10 @@ export class PresenceStore implements MeshCheckNowPort {
     }
 
     if (toPresenceCheckNowEvent(envelope, senderUsername)) {
-      this.emitCheckNow({ room: room ?? null, sender: senderUsername }, dialing);
+      this.emitCheckNow(
+        { room: room ?? null, sender: senderUsername, heardOnOwnMesh: dialing },
+        dialing,
+      );
     }
   }
 

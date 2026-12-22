@@ -99,7 +99,7 @@ export type JmapPushHubOptions = {
    * not lead forwards each wake to the leader over the topic, and the leader runs all of them
    * through one {@link RoomWakeReceiver} (one early read per wake gap, 20 a minute).
    */
-  roomWakes?: (listener: () => void) => () => void;
+  roomWakes?: (listener: (wake?: { heardOnOwnMesh?: boolean }) => void) => () => void;
   /** Overrides for the leader's {@link RoomWakeReceiver} (tests). */
   roomWakeTiming?: Omit<RoomWakeReceiverOptions, "fire">;
   /** Fires when the page goes away, to say bye before the locks drop. */
@@ -236,7 +236,8 @@ export class JmapPushHub {
       }),
     );
     if (this.#options.focus) cleanups.push(this.#options.focus.subscribe(() => this.#publishTab()));
-    if (this.#options.roomWakes) cleanups.push(this.#options.roomWakes(() => this.#onRoomWake()));
+    if (this.#options.roomWakes)
+      cleanups.push(this.#options.roomWakes((wake) => this.#onRoomWake(wake)));
     cleanups.push(() => releaseVisible?.());
 
     const awake = this.#options.awake;
@@ -444,8 +445,11 @@ export class JmapPushHub {
   }
 
   /** A peer's room wake reached this tab: the leader admits it, any other tab forwards it. */
-  #onRoomWake(): void {
+  #onRoomWake(wake?: { heardOnOwnMesh?: boolean }): void {
     if (!this.#active) return;
+    // A copy of an envelope another window dialed in: that window admits or forwards it, so the
+    // browser admits each wake once.
+    if (wake?.heardOnOwnMesh === false) return;
     if (this.#roomWakeReceiver) {
       this.#roomWakeReceiver.admit();
       return;

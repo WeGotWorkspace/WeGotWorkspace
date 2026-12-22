@@ -78,7 +78,7 @@ function browser() {
       roomWakeTiming?: JmapPushHubOptions["roomWakeTiming"];
     } = {},
   ) => {
-    const roomWakeListeners = new Set<() => void>();
+    const roomWakeListeners = new Set<(wake?: { heardOnOwnMesh?: boolean }) => void>();
     const view = visibility(opts.visible ?? true);
     const call = visibility(opts.inCall ?? false);
     const focus = windowFocus();
@@ -118,8 +118,8 @@ function browser() {
     });
     hubs.push(hub);
     /** A peer's room wake reached this tab's mesh. */
-    const roomWake = () => {
-      for (const listener of roomWakeListeners) listener();
+    const roomWake = (wake?: { heardOnOwnMesh?: boolean }) => {
+      for (const listener of roomWakeListeners) listener(wake);
     };
     return { hub, view, call, focus, roomWake, roomWakeListeners };
   };
@@ -694,13 +694,14 @@ describe("JmapPushHub", () => {
       stream.reconnectNow.mockImplementation(() => readsAt.push(now));
 
       // The same wake reaches all three tabs (presence hands envelopes to every window).
-      a.roomWake();
-      c.roomWake();
-      d.roomWake();
+      // Only the window that dialed the mesh heard it on its own; the others got a copy.
+      a.roomWake({ heardOnOwnMesh: false });
+      c.roomWake({ heardOnOwnMesh: true });
+      d.roomWake({ heardOnOwnMesh: false });
       await settle();
       expect(readsAt).toEqual([0]);
       advance(2_000);
-      expect(readsAt).toEqual([0, 2_000]);
+      expect(readsAt).toEqual([0]);
 
       // A flood for 90 s, every 500 ms in some tab: never two reads within 2 s, never 21 in a minute.
       for (let t = 0; t < 90_000; t += 500) {

@@ -1105,8 +1105,16 @@ describe("PresenceStore cross-window leadership", () => {
     });
     await drain();
 
-    expect(leaderWakes).toHaveBeenCalledWith({ room: "projects.p1", sender: "carol" });
-    expect(followerWakes).toHaveBeenCalledWith({ room: "projects.p1", sender: "carol" });
+    expect(leaderWakes).toHaveBeenCalledWith({
+      room: "projects.p1",
+      sender: "carol",
+      heardOnOwnMesh: true,
+    });
+    expect(followerWakes).toHaveBeenCalledWith({
+      room: "projects.p1",
+      sender: "carol",
+      heardOnOwnMesh: false,
+    });
     // One relay for the browser, from the window that dials the mesh.
     expect(leaderSession.roomSends.map((send) => send.room)).toEqual(["groups.studio"]);
   });
