@@ -16,9 +16,9 @@ export type WorkspaceAppId = (typeof WORKSPACE_APP_IDS)[number];
 
 /**
  * Future app icons stored under `/app-icons/` but not wired in the home grid or switcher yet.
- * Source artwork: reminders and ai (vector SVG in `src/assets/app-icons/`).
+ * Source artwork: reminders, ai and mail (vector SVG in `src/assets/app-icons/`).
  */
-export const WORKSPACE_FUTURE_APP_ICON_IDS = ["reminders", "ai"] as const;
+export const WORKSPACE_FUTURE_APP_ICON_IDS = ["reminders", "ai", "mail"] as const;
 
 /** Sampled from launcher tile artwork. PWA window chrome uses `WORKSPACE_PWA_THEME_COLORS`. */
 export const WORKSPACE_APP_ACCENT: Record<WorkspaceAppId, string> = {

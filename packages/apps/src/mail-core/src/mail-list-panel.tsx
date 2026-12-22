@@ -1,0 +1,189 @@
+import { MailFilterMenu } from "@/mail-core/src/mail-filter-menu";
+import { mailFiltersActive, type MailListFilters } from "@/mail-core/src/mail-list-model";
+import {
+  useCallback,
+  useMemo,
+  useRef,
+  type MouseEvent as ReactMouseEvent,
+  type ReactNode,
+  type RefObject,
+} from "react";
+import { Inbox } from "lucide-react";
+import { bindItemDragHandlers } from "@/list-item/src/use-delegated-list-item-events";
+import type { MailAccount, MailThread } from "@/lib/models/mail-types";
+import { ViewHeader } from "@/view-header/src/view-header";
+import { WorkspaceList } from "@/workspace-list/src/workspace-list";
+import { LoadingSpinner } from "@/loading-spinner/src/loading-spinner";
+import { MailListRow } from "@/mail-core/src/mail-list-row";
+import type { MailUILabels } from "@/mail-core/src/mail-labels";
+import "@/mail-core/src/mail-list-panel.css";
+
+/** A row before it is measured: sender line, subject, a two-line preview and the gap under it. */
+const MAIL_ROW_ESTIMATE_PX = 108;
+const threadKey = (thread: MailThread) => thread.id;
+const threadRowEstimate = () => MAIL_ROW_ESTIMATE_PX;
+
+export type MailListPanelProps = {
+  L: MailUILabels;
+  sidebarOpen: boolean;
+  onToggleSidebar: () => void;
+  viewLabel: string;
+  threads: MailThread[];
+  accounts: readonly MailAccount[];
+  myEmails: ReadonlySet<string>;
+  /** The list mixes accounts (All inboxes, Starred, search): rows show their account. */
+  showAccount: boolean;
+  searching: boolean;
+  listLoading: boolean;
+  filters: MailListFilters;
+  threaded: boolean;
+  onToggleFilter: (key: keyof MailListFilters) => void;
+  onSetThreaded: (threaded: boolean) => void;
+  searchQuery: string;
+  setSearchQuery: (value: string) => void;
+  searchInputRef: RefObject<HTMLInputElement | null>;
+  selectedIds: string[];
+  selectionMode: boolean;
+  activeId: string;
+  isTouch: boolean;
+  isItemDragging: (id: string) => boolean;
+  handleSelect: (id: string, e: ReactMouseEvent) => void;
+  enterSelectionFor: (id: string) => void;
+  itemDragHandlers: (id: string) => Record<string, unknown>;
+  toggleStar: (id: string) => void;
+  archive: (ids: string[]) => void;
+  selectionBar: ReactNode;
+};
+
+/** The conversation list column: header with search, rows, empty and loading states. */
+export function MailListPanel({
+  L,
+  sidebarOpen,
+  onToggleSidebar,
+  viewLabel,
+  threads,
+  accounts,
+  myEmails,
+  showAccount,
+  searching,
+  listLoading,
+  filters,
+  threaded,
+  onToggleFilter,
+  onSetThreaded,
+  searchQuery,
+  setSearchQuery,
+  searchInputRef,
+  selectedIds,
+  selectionMode,
+  activeId,
+  isTouch,
+  isItemDragging,
+  handleSelect,
+  enterSelectionFor,
+  itemDragHandlers,
+  toggleStar,
+  archive,
+  selectionBar,
+}: MailListPanelProps) {
+  const multiSelecting = selectionMode || selectedIds.length > 1;
+  const headerCount = multiSelecting ? selectedIds.length : threads.length;
+  const headerCountLabel = multiSelecting ? L.listSelected(headerCount) : L.listItems(headerCount);
+
+  const handlersRef = useRef({ toggleStar, archive });
+  handlersRef.current = { toggleStar, archive };
+  const onToggleStar = useCallback((id: string) => handlersRef.current.toggleStar(id), []);
+  const onArchive = useCallback((id: string) => handlersRef.current.archive([id]), []);
+
+  const accountById = useMemo(
+    () => new Map(accounts.map((account) => [account.id, account])),
+    [accounts],
+  );
+  const renderThread = useCallback(
+    (thread: MailThread) => (
+      <MailListRow
+        thread={thread}
+        L={L}
+        myEmails={myEmails}
+        account={
+          showAccount && accounts.length > 1 ? (accountById.get(thread.accountId) ?? null) : null
+        }
+        isTouch={isTouch}
+        dragging={isItemDragging(thread.id)}
+        onToggleStar={onToggleStar}
+        onArchive={onArchive}
+      />
+    ),
+    [
+      L,
+      myEmails,
+      showAccount,
+      accounts.length,
+      accountById,
+      isTouch,
+      isItemDragging,
+      onToggleStar,
+      onArchive,
+    ],
+  );
+  const paintActiveId = !multiSelecting && selectedIds.includes(activeId) ? activeId : "";
+  const pinnedKeys = useMemo(() => (activeId ? [activeId] : []), [activeId]);
+
+  return {
+    header: (
+      <ViewHeader
+        sidebarOpen={sidebarOpen}
+        onToggleSidebar={onToggleSidebar}
+        title={viewLabel}
+        titleSuffix={
+          <span className="view-header__title-count" aria-label={headerCountLabel}>
+            ({headerCount})
+          </span>
+        }
+        actions={
+          <MailFilterMenu
+            L={L}
+            filters={filters}
+            threaded={threaded}
+            onToggleFilter={onToggleFilter}
+            onSetThreaded={onSetThreaded}
+          />
+        }
+        searchPlaceholder={L.searchPlaceholder}
+        searchValue={searchQuery}
+        onSearchInput={setSearchQuery}
+        searchInputRef={searchInputRef}
+        searchHidden={multiSelecting}
+      />
+    ),
+    listContent: listLoading ? (
+      <div className="mail-list-panel__loading" aria-busy>
+        <LoadingSpinner size="lg" label={L.listLoading} />
+      </div>
+    ) : (
+      <WorkspaceList
+        className="mail-list-panel__list"
+        items={threads}
+        getKey={threadKey}
+        renderItem={renderThread}
+        estimateSize={threadRowEstimate}
+        pinnedKeys={pinnedKeys}
+        isTouch={isTouch}
+        activeId={paintActiveId}
+        selectedIds={selectedIds}
+        selectionMode={multiSelecting}
+        onItemClick={handleSelect}
+        onItemLongPress={enterSelectionFor}
+        {...bindItemDragHandlers(itemDragHandlers)}
+      />
+    ),
+    hasItems: listLoading || threads.length > 0,
+    emptyLabel: searching
+      ? L.emptySearch
+      : mailFiltersActive(filters)
+        ? L.emptyFiltered
+        : L.emptyList,
+    emptyIcon: <Inbox className="size-12" />,
+    floatingActionBar: selectionBar,
+  };
+}

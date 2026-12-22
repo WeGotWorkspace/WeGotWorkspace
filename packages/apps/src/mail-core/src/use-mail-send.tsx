@@ -1,0 +1,137 @@
+import { useCallback, type MutableRefObject } from "react";
+import { Send } from "lucide-react";
+import { formatListDateTime } from "@/lib/datetime/format-list-date";
+import type { MailAddress, MailThread } from "@/lib/models/mail-types";
+import {
+  canSendDraft,
+  composedMessage,
+  draftSendInput,
+  nextMailLocalId,
+  type MailComposeDraft,
+} from "@/mail-core/src/mail-compose-model";
+import type { MailComposePlacement, MailComposeState } from "@/mail-core/src/use-mail-compose";
+import type { MailListState } from "@/mail-core/src/use-mail-list";
+import type { MailShellState } from "@/mail-core/src/use-mail-shell";
+
+/**
+ * Send now (held for the Undo window; Undo takes it back and reopens the draft) or later
+ * (kept in Drafts until then).
+ */
+export function useMailSend({
+  shell,
+  list,
+  composeRef,
+  clearSaveTimer,
+  persistDraft,
+  startCompose,
+  endCompose,
+  accountAddress,
+}: {
+  shell: MailShellState;
+  list: MailListState;
+  composeRef: MutableRefObject<MailComposeState | null>;
+  clearSaveTimer: () => void;
+  persistDraft: () => void;
+  startCompose: (
+    draft: MailComposeDraft,
+    placement: MailComposePlacement,
+    draftThreadId: string | null,
+  ) => void;
+  endCompose: () => void;
+  accountAddress: (accountId: string) => MailAddress;
+}) {
+  const { L, operations, threads, setThreads, clock, show } = shell;
+  const { queueMutation } = list;
+
+  return useCallback(
+    (sendAt?: Date): boolean => {
+      const state = composeRef.current;
+      if (!state || !canSendDraft(state.draft)) return false;
+      clearSaveTimer();
+      const { draft, draftThreadId } = state;
+      if (sendAt) {
+        persistDraft();
+        endCompose();
+        show(L.toastScheduled(formatListDateTime(sendAt.toISOString())), {
+          icon: <Send className="size-4" />,
+        });
+        void operations?.sendMessage?.(draftSendInput(draft, sendAt));
+        return true;
+      }
+      const sentId = nextMailLocalId();
+      const message = composedMessage(draft, {
+        id: `${sentId}-m`,
+        from: accountAddress(draft.accountId),
+        date: clock().toISOString(),
+        isDraft: false,
+      });
+      const answered = draft.threadId
+        ? threads.find((thread) => thread.id === draft.threadId)
+        : null;
+      const createdThread: MailThread | null = answered
+        ? null
+        : {
+            id: sentId,
+            accountId: draft.accountId,
+            mailboxId: `${draft.accountId}:sent`,
+            subject: draft.subject,
+            messages: [message],
+            starred: false,
+            tags: [],
+            snoozedUntil: null,
+          };
+      setThreads((prev) => {
+        const withoutDraft = draftThreadId ? prev.filter((t) => t.id !== draftThreadId) : prev;
+        if (createdThread) return [createdThread, ...withoutDraft];
+        return withoutDraft.map((thread) =>
+          thread.id === draft.threadId
+            ? { ...thread, messages: [...thread.messages, message] }
+            : thread,
+        );
+      });
+      endCompose();
+      queueMutation({
+        key: `mail:send:${sentId}`,
+        irreversible: true,
+        toastMessage: L.toastSent,
+        icon: <Send className="size-4" />,
+        execute: async () => {
+          await operations?.sendMessage?.(draftSendInput(draft));
+        },
+        undo: () => {
+          setThreads((prev) =>
+            createdThread
+              ? prev.filter((t) => t.id !== sentId)
+              : prev.map((thread) =>
+                  thread.id === draft.threadId
+                    ? { ...thread, messages: thread.messages.filter((m) => m.id !== message.id) }
+                    : thread,
+                ),
+          );
+          startCompose(
+            draft,
+            draft.mode === "forward" || draft.mode === "new" ? "dialog" : "inline",
+            null,
+          );
+        },
+        undoToastMessage: L.toastUndone,
+      });
+      return true;
+    },
+    [
+      L,
+      accountAddress,
+      clearSaveTimer,
+      clock,
+      composeRef,
+      endCompose,
+      operations,
+      persistDraft,
+      queueMutation,
+      setThreads,
+      show,
+      startCompose,
+      threads,
+    ],
+  );
+}
