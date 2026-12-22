@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Http\Controllers\Api\V1\Admin\AppUrlController as AdminAppUrlController;
+use App\Http\Controllers\Api\V1\Admin\GoogleMigrationController as AdminGoogleMigrationController;
 use App\Http\Controllers\Api\V1\Admin\GroupMemberController as AdminGroupMemberController;
 use App\Http\Controllers\Api\V1\Admin\GroupsController as AdminGroupsController;
 use App\Http\Controllers\Api\V1\Admin\MailDeliveryTestController as AdminMailDeliveryTestController;
@@ -570,6 +571,17 @@ Route::middleware(['wgw.auth', 'throttle:wgw-api', 'wgw.role:admin', 'wgw.not-ex
         ->where('jobId', '[a-z0-9_-]+');
     Route::get('backups/{name}', [AdminUpdateBackupController::class, 'show']);
     Route::delete('backups/{name}', [AdminUpdateBackupController::class, 'destroy']);
+    // Move a whole Google Workspace organization (Epic #2930).
+    Route::get('google-migration', [AdminGoogleMigrationController::class, 'show']);
+    Route::put('google-migration/connection', [AdminGoogleMigrationController::class, 'connect']);
+    Route::delete('google-migration/connection', [AdminGoogleMigrationController::class, 'disconnect']);
+    Route::post('google-migration/connection/tests', [AdminGoogleMigrationController::class, 'test']);
+    Route::get('google-migration/inventory', [AdminGoogleMigrationController::class, 'inventory']);
+    Route::post('google-migration/runs', [AdminGoogleMigrationController::class, 'start']);
+    Route::get('google-migration/runs/{runId}', [AdminGoogleMigrationController::class, 'showRun'])->where('runId', '[0-9]+');
+    Route::post('google-migration/runs/{runId}/steps', [AdminGoogleMigrationController::class, 'step'])->where('runId', '[0-9]+');
+    Route::delete('google-migration/runs/{runId}', [AdminGoogleMigrationController::class, 'cancel'])->where('runId', '[0-9]+');
+    Route::get('google-migration/runs/{runId}/report', [AdminGoogleMigrationController::class, 'report'])->where('runId', '[0-9]+');
     Route::put('groups/{group}/members/{username}', [AdminGroupMemberController::class, 'store']);
     Route::delete('groups/{group}/members/{username}', [AdminGroupMemberController::class, 'destroy']);
 });

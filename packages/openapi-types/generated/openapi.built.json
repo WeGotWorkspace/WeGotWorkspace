@@ -15955,6 +15955,530 @@
                         }
                     }
                 }
+            },
+            "GoogleMigrationConnection": {
+                "type": "object",
+                "description": "The connected Google Workspace (Epic #2930). The key itself is never returned.",
+                "required": [
+                    "connected",
+                    "hosted",
+                    "clientId",
+                    "serviceAccount",
+                    "adminEmail"
+                ],
+                "properties": {
+                    "connected": {
+                        "type": "boolean"
+                    },
+                    "hosted": {
+                        "type": "boolean",
+                        "description": "True when the server holds the service-account key (hosted service): connect with the admin email only."
+                    },
+                    "clientId": {
+                        "type": "string",
+                        "description": "Paste into Google Admin → Security → API controls → Domain-wide delegation."
+                    },
+                    "serviceAccount": {
+                        "type": "string"
+                    },
+                    "adminEmail": {
+                        "type": "string"
+                    }
+                }
+            },
+            "GoogleMigrationConnectRequest": {
+                "type": "object",
+                "required": [
+                    "adminEmail"
+                ],
+                "properties": {
+                    "key": {
+                        "type": "string",
+                        "description": "The service-account JSON key file, as text. Required on self-host; ignored when the server holds the key (hosted)."
+                    },
+                    "adminEmail": {
+                        "type": "string",
+                        "format": "email",
+                        "description": "A Google super admin the server acts as to read the directory."
+                    }
+                }
+            },
+            "GoogleMigrationState": {
+                "type": "object",
+                "required": [
+                    "connection",
+                    "run",
+                    "tabDriveLimitBytes"
+                ],
+                "properties": {
+                    "connection": {
+                        "$ref": "#/components/schemas/GoogleMigrationConnection"
+                    },
+                    "run": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/GoogleMigrationProgress"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ]
+                    },
+                    "tabDriveLimitBytes": {
+                        "type": "integer"
+                    }
+                }
+            },
+            "GoogleMigrationAccessTest": {
+                "type": "object",
+                "required": [
+                    "ok",
+                    "types",
+                    "delegationScopes"
+                ],
+                "properties": {
+                    "ok": {
+                        "type": "boolean"
+                    },
+                    "types": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "required": [
+                                "type",
+                                "ok",
+                                "scope",
+                                "readonly",
+                                "error"
+                            ],
+                            "properties": {
+                                "type": {
+                                    "type": "string"
+                                },
+                                "ok": {
+                                    "type": "boolean"
+                                },
+                                "scope": {
+                                    "type": "string"
+                                },
+                                "readonly": {
+                                    "type": "boolean",
+                                    "description": "False when only the read-write scope is delegated."
+                                },
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "delegationScopes": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                }
+            },
+            "GoogleMigrationPerson": {
+                "type": "object",
+                "required": [
+                    "email",
+                    "name",
+                    "username",
+                    "account",
+                    "collision",
+                    "suspended",
+                    "isAdmin",
+                    "driveBytes",
+                    "selected",
+                    "makeAdmin"
+                ],
+                "properties": {
+                    "email": {
+                        "type": "string"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "aliases": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "username": {
+                        "type": "string"
+                    },
+                    "account": {
+                        "type": "string",
+                        "enum": [
+                            "existing",
+                            "new"
+                        ]
+                    },
+                    "collision": {
+                        "type": "string"
+                    },
+                    "suspended": {
+                        "type": "boolean"
+                    },
+                    "isAdmin": {
+                        "type": "boolean",
+                        "description": "Admin in Google. Pre-ticks makeAdmin; the admin confirms (decision C)."
+                    },
+                    "driveBytes": {
+                        "type": "integer",
+                        "description": "Bytes in the person's own Drive; -1 when Google did not say (counted as over the tab cap)."
+                    },
+                    "selected": {
+                        "type": "boolean"
+                    },
+                    "makeAdmin": {
+                        "type": "boolean"
+                    }
+                }
+            },
+            "GoogleMigrationSharedDrive": {
+                "type": "object",
+                "required": [
+                    "id",
+                    "name",
+                    "team",
+                    "members",
+                    "projects",
+                    "selected"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "team": {
+                        "type": "string"
+                    },
+                    "members": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "required": [
+                                "email",
+                                "role"
+                            ],
+                            "properties": {
+                                "email": {
+                                    "type": "string"
+                                },
+                                "role": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "projects": {
+                        "type": "boolean",
+                        "description": "Top-level folders become Projects of the Team (decision G)."
+                    },
+                    "selected": {
+                        "type": "boolean"
+                    }
+                }
+            },
+            "GoogleMigrationInventory": {
+                "type": "object",
+                "required": [
+                    "people",
+                    "sharedDrives",
+                    "groupSuggestions",
+                    "driveBytes",
+                    "tabDriveLimitBytes"
+                ],
+                "properties": {
+                    "people": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/GoogleMigrationPerson"
+                        }
+                    },
+                    "sharedDrives": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/GoogleMigrationSharedDrive"
+                        }
+                    },
+                    "groupSuggestions": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "required": [
+                                "email",
+                                "name",
+                                "members"
+                            ],
+                            "properties": {
+                                "email": {
+                                    "type": "string"
+                                },
+                                "name": {
+                                    "type": "string"
+                                },
+                                "members": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "string"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "driveBytes": {
+                        "type": "integer"
+                    },
+                    "tabDriveLimitBytes": {
+                        "type": "integer"
+                    }
+                }
+            },
+            "GoogleMigrationStartRequest": {
+                "type": "object",
+                "required": [
+                    "options"
+                ],
+                "properties": {
+                    "options": {
+                        "type": "object",
+                        "required": [
+                            "people"
+                        ],
+                        "properties": {
+                            "driver": {
+                                "type": "string",
+                                "enum": [
+                                    "tab",
+                                    "worker"
+                                ]
+                            },
+                            "types": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string",
+                                    "enum": [
+                                        "calendar",
+                                        "contacts",
+                                        "tasks",
+                                        "keep",
+                                        "drive"
+                                    ]
+                                }
+                            },
+                            "people": {
+                                "type": "array",
+                                "items": {
+                                    "$ref": "#/components/schemas/GoogleMigrationPerson"
+                                }
+                            },
+                            "sharedDrives": {
+                                "type": "array",
+                                "items": {
+                                    "$ref": "#/components/schemas/GoogleMigrationSharedDrive"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "GoogleMigrationJob": {
+                "type": "object",
+                "required": [
+                    "type",
+                    "status",
+                    "counts",
+                    "losses",
+                    "error",
+                    "position"
+                ],
+                "properties": {
+                    "type": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "pending",
+                            "running",
+                            "done",
+                            "failed"
+                        ]
+                    },
+                    "counts": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "integer"
+                        }
+                    },
+                    "losses": {
+                        "type": "integer"
+                    },
+                    "error": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "position": {
+                        "type": "string"
+                    }
+                }
+            },
+            "GoogleMigrationProgress": {
+                "type": "object",
+                "required": [
+                    "id",
+                    "status",
+                    "pass",
+                    "driver",
+                    "jobsDone",
+                    "jobsTotal",
+                    "losses",
+                    "startedAt",
+                    "finishedAt",
+                    "people"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "running",
+                            "done",
+                            "cancelled"
+                        ]
+                    },
+                    "pass": {
+                        "type": "integer"
+                    },
+                    "driver": {
+                        "type": "string",
+                        "enum": [
+                            "tab",
+                            "worker"
+                        ]
+                    },
+                    "busy": {
+                        "type": "boolean",
+                        "description": "Another step holds this run's lock and nothing ran; wait a few seconds before the next step."
+                    },
+                    "jobsDone": {
+                        "type": "integer"
+                    },
+                    "jobsTotal": {
+                        "type": "integer"
+                    },
+                    "losses": {
+                        "type": "integer"
+                    },
+                    "startedAt": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "finishedAt": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "people": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "required": [
+                                "google",
+                                "username",
+                                "kind",
+                                "jobs"
+                            ],
+                            "properties": {
+                                "google": {
+                                    "type": "string"
+                                },
+                                "username": {
+                                    "type": "string"
+                                },
+                                "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                        "person",
+                                        "team"
+                                    ]
+                                },
+                                "jobs": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/GoogleMigrationJob"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "GoogleMigrationReport": {
+                "type": "object",
+                "required": [
+                    "id",
+                    "pass",
+                    "status",
+                    "totals",
+                    "losses"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "pass": {
+                        "type": "integer"
+                    },
+                    "status": {
+                        "type": "string"
+                    },
+                    "totals": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "integer"
+                        }
+                    },
+                    "losses": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "required": [
+                                "who",
+                                "type",
+                                "item",
+                                "reason"
+                            ],
+                            "properties": {
+                                "who": {
+                                    "type": "string"
+                                },
+                                "type": {
+                                    "type": "string"
+                                },
+                                "item": {
+                                    "type": "string"
+                                },
+                                "reason": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    }
+                }
             }
         },
         "responses": {
@@ -31505,6 +32029,374 @@
                     }
                 },
                 "x-wgw-access": "user"
+            }
+        },
+        "/admin/google-migration": {
+            "get": {
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "Google Workspace move: connection and latest run",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/GoogleMigrationState"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden"
+                    }
+                },
+                "x-wgw-access": "admin"
+            }
+        },
+        "/admin/google-migration/connection": {
+            "put": {
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "Connect a Google Workspace with a service-account key",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/GoogleMigrationConnectRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    },
+                    "400": {
+                        "description": "Not a service-account key"
+                    },
+                    "403": {
+                        "description": "Forbidden"
+                    }
+                },
+                "x-wgw-access": "admin"
+            },
+            "delete": {
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "Forget the Google Workspace connection",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    },
+                    "403": {
+                        "description": "Forbidden"
+                    }
+                },
+                "x-wgw-access": "admin"
+            }
+        },
+        "/admin/google-migration/connection/tests": {
+            "post": {
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "Test delegated access per data type",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/GoogleMigrationAccessTest"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden"
+                    },
+                    "409": {
+                        "description": "Not connected"
+                    },
+                    "422": {
+                        "description": "Google refused"
+                    }
+                },
+                "x-wgw-access": "admin"
+            }
+        },
+        "/admin/google-migration/inventory": {
+            "get": {
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "Google people, shared drives and groups with proposed accounts and Teams",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/GoogleMigrationInventory"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden"
+                    },
+                    "409": {
+                        "description": "Not connected"
+                    },
+                    "422": {
+                        "description": "Google refused"
+                    },
+                    "502": {
+                        "description": "Google unavailable"
+                    }
+                },
+                "x-wgw-access": "admin"
+            }
+        },
+        "/admin/google-migration/runs": {
+            "post": {
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "Start a Google Workspace move",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/GoogleMigrationStartRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/GoogleMigrationProgress"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid choices or a move already running"
+                    },
+                    "403": {
+                        "description": "Forbidden"
+                    }
+                },
+                "x-wgw-access": "admin"
+            }
+        },
+        "/admin/google-migration/runs/{runId}": {
+            "get": {
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "Progress of a Google Workspace move",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "runId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/GoogleMigrationProgress"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden"
+                    },
+                    "404": {
+                        "description": "Not found"
+                    }
+                },
+                "x-wgw-access": "admin"
+            },
+            "delete": {
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "Cancel a Google Workspace move",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "runId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/GoogleMigrationProgress"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden"
+                    },
+                    "404": {
+                        "description": "Not found"
+                    }
+                },
+                "x-wgw-access": "admin"
+            }
+        },
+        "/admin/google-migration/runs/{runId}/steps": {
+            "post": {
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "Advance a Google Workspace move by one bounded step",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "runId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/GoogleMigrationProgress"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden"
+                    },
+                    "404": {
+                        "description": "Not found"
+                    },
+                    "502": {
+                        "description": "Google unavailable"
+                    }
+                },
+                "x-wgw-access": "admin"
+            }
+        },
+        "/admin/google-migration/runs/{runId}/report": {
+            "get": {
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "Moved counts and losses of a Google Workspace move",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "runId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/GoogleMigrationReport"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden"
+                    },
+                    "404": {
+                        "description": "Not found"
+                    }
+                },
+                "x-wgw-access": "admin"
             }
         }
     }

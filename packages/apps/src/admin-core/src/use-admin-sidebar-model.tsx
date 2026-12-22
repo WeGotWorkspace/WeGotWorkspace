@@ -2,6 +2,7 @@ import {
   Activity,
   ArrowUpCircle,
   CalendarDays,
+  CloudDownload,
   DatabaseBackup,
   HardDrive,
   MessagesSquare,
@@ -46,6 +47,14 @@ const ADMIN_SECTIONS_MODEL: readonly AdminSectionDescriptor[] = [
     label: "Users & Teams",
     description: "Who can sign in, and the Teams they share calendars, files and contacts with.",
     icon: <Users className="size-3.5" />,
+  },
+  {
+    id: "google-migration",
+    group: "people",
+    label: "Move from Google",
+    description:
+      "Bring a Google Workspace organization over: people, calendars, contacts, tasks, notes and Drive.",
+    icon: <CloudDownload className="size-3.5" />,
   },
   {
     id: "email-delivery",

@@ -23,6 +23,7 @@ import { AdminUpdatesPane } from "@/admin-core/src/admin-updates-pane";
 import { AdminUsersPane } from "@/admin-core/src/admin-users-pane";
 import { AdminRealtimeCollaborationPane } from "@/admin-core/src/admin-realtime-collaboration-pane";
 import { AdminSearchPane } from "@/admin-core/src/admin-search-pane";
+import { AdminGoogleMigrationPane } from "@/admin-core/src/admin-google-migration-pane";
 import { AdminStoragePane } from "@/admin-core/src/admin-storage-pane";
 import { AdminMcpPane } from "@/admin-core/src/admin-mcp-pane";
 import { AdminCalendarPane } from "@/admin-core/src/admin-calendar-pane";
@@ -194,6 +195,7 @@ export function AdminWorkspace(props: AdminWorkspaceProps) {
               />
             ) : null}
             {controller.section === "search" ? <AdminSearchPane controller={controller} /> : null}
+            {controller.section === "google-migration" ? <AdminGoogleMigrationPane /> : null}
             {controller.section === "storage" ? (
               <AdminStoragePane
                 operations={props.operations}

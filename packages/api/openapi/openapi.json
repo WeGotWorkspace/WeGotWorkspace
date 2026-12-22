@@ -2803,6 +2803,374 @@
     }
   },
   "paths": {
+    "/admin/google-migration": {
+      "get": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Google Workspace move: connection and latest run",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoogleMigrationState"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        },
+        "x-wgw-access": "admin"
+      }
+    },
+    "/admin/google-migration/connection": {
+      "put": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Connect a Google Workspace with a service-account key",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GoogleMigrationConnectRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Not a service-account key"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        },
+        "x-wgw-access": "admin"
+      },
+      "delete": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Forget the Google Workspace connection",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        },
+        "x-wgw-access": "admin"
+      }
+    },
+    "/admin/google-migration/connection/tests": {
+      "post": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Test delegated access per data type",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoogleMigrationAccessTest"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not connected"
+          },
+          "422": {
+            "description": "Google refused"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        },
+        "x-wgw-access": "admin"
+      }
+    },
+    "/admin/google-migration/inventory": {
+      "get": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Google people, shared drives and groups with proposed accounts and Teams",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoogleMigrationInventory"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not connected"
+          },
+          "422": {
+            "description": "Google refused"
+          },
+          "502": {
+            "description": "Google unavailable"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        },
+        "x-wgw-access": "admin"
+      }
+    },
+    "/admin/google-migration/runs": {
+      "post": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Start a Google Workspace move",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GoogleMigrationStartRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoogleMigrationProgress"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid choices or a move already running"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        },
+        "x-wgw-access": "admin"
+      }
+    },
+    "/admin/google-migration/runs/{runId}": {
+      "get": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Progress of a Google Workspace move",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "runId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoogleMigrationProgress"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        },
+        "x-wgw-access": "admin"
+      },
+      "delete": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Cancel a Google Workspace move",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "runId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoogleMigrationProgress"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        },
+        "x-wgw-access": "admin"
+      }
+    },
+    "/admin/google-migration/runs/{runId}/steps": {
+      "post": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Advance a Google Workspace move by one bounded step",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "runId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoogleMigrationProgress"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "502": {
+            "description": "Google unavailable"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        },
+        "x-wgw-access": "admin"
+      }
+    },
+    "/admin/google-migration/runs/{runId}/report": {
+      "get": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Moved counts and losses of a Google Workspace move",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "runId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoogleMigrationReport"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        },
+        "x-wgw-access": "admin"
+      }
+    },
     "/projects": {
       "get": {
         "tags": [

@@ -14104,6 +14104,500 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/google-migration": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Google Workspace move: connection and latest run */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["GoogleMigrationState"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/google-migration/connection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Connect a Google Workspace with a service-account key */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["GoogleMigrationConnectRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not a service-account key */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        post?: never;
+        /** Forget the Google Workspace connection */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/google-migration/connection/tests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Test delegated access per data type */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["GoogleMigrationAccessTest"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not connected */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Google refused */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/google-migration/inventory": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Google people, shared drives and groups with proposed accounts and Teams */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["GoogleMigrationInventory"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not connected */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Google refused */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Google unavailable */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/google-migration/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start a Google Workspace move */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["GoogleMigrationStartRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["GoogleMigrationProgress"];
+                    };
+                };
+                /** @description Invalid choices or a move already running */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/google-migration/runs/{runId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Progress of a Google Workspace move */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    runId: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["GoogleMigrationProgress"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        /** Cancel a Google Workspace move */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    runId: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["GoogleMigrationProgress"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/google-migration/runs/{runId}/steps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Advance a Google Workspace move by one bounded step */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    runId: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["GoogleMigrationProgress"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Google unavailable */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/google-migration/runs/{runId}/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Moved counts and losses of a Google Workspace move */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    runId: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["GoogleMigrationReport"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -19232,6 +19726,137 @@ export interface components {
                 lastUsedAt: string;
                 /** @description The device that asks. */
                 current: boolean;
+            }[];
+        };
+        /** @description The connected Google Workspace (Epic #2930). The key itself is never returned. */
+        GoogleMigrationConnection: {
+            connected: boolean;
+            /** @description True when the server holds the service-account key (hosted service): connect with the admin email only. */
+            hosted: boolean;
+            /** @description Paste into Google Admin → Security → API controls → Domain-wide delegation. */
+            clientId: string;
+            serviceAccount: string;
+            adminEmail: string;
+        };
+        GoogleMigrationConnectRequest: {
+            /** @description The service-account JSON key file, as text. Required on self-host; ignored when the server holds the key (hosted). */
+            key?: string;
+            /**
+             * Format: email
+             * @description A Google super admin the server acts as to read the directory.
+             */
+            adminEmail: string;
+        };
+        GoogleMigrationState: {
+            connection: components["schemas"]["GoogleMigrationConnection"];
+            run: components["schemas"]["GoogleMigrationProgress"] | null;
+            tabDriveLimitBytes: number;
+        };
+        GoogleMigrationAccessTest: {
+            ok: boolean;
+            types: {
+                type: string;
+                ok: boolean;
+                scope: string;
+                /** @description False when only the read-write scope is delegated. */
+                readonly: boolean;
+                error: string;
+            }[];
+            delegationScopes: string[];
+        };
+        GoogleMigrationPerson: {
+            email: string;
+            name: string;
+            aliases?: string[];
+            username: string;
+            /** @enum {string} */
+            account: "existing" | "new";
+            collision: string;
+            suspended: boolean;
+            /** @description Admin in Google. Pre-ticks makeAdmin; the admin confirms (decision C). */
+            isAdmin: boolean;
+            /** @description Bytes in the person's own Drive; -1 when Google did not say (counted as over the tab cap). */
+            driveBytes: number;
+            selected: boolean;
+            makeAdmin: boolean;
+        };
+        GoogleMigrationSharedDrive: {
+            id: string;
+            name: string;
+            team: string;
+            members: {
+                email: string;
+                role: string;
+            }[];
+            /** @description Top-level folders become Projects of the Team (decision G). */
+            projects: boolean;
+            selected: boolean;
+        };
+        GoogleMigrationInventory: {
+            people: components["schemas"]["GoogleMigrationPerson"][];
+            sharedDrives: components["schemas"]["GoogleMigrationSharedDrive"][];
+            groupSuggestions: {
+                email: string;
+                name: string;
+                members: string[];
+            }[];
+            driveBytes: number;
+            tabDriveLimitBytes: number;
+        };
+        GoogleMigrationStartRequest: {
+            options: {
+                /** @enum {string} */
+                driver?: "tab" | "worker";
+                types?: ("calendar" | "contacts" | "tasks" | "keep" | "drive")[];
+                people: components["schemas"]["GoogleMigrationPerson"][];
+                sharedDrives?: components["schemas"]["GoogleMigrationSharedDrive"][];
+            };
+        };
+        GoogleMigrationJob: {
+            type: string;
+            /** @enum {string} */
+            status: "pending" | "running" | "done" | "failed";
+            counts: {
+                [key: string]: number;
+            };
+            losses: number;
+            error: string | null;
+            position: string;
+        };
+        GoogleMigrationProgress: {
+            id: number;
+            /** @enum {string} */
+            status: "running" | "done" | "cancelled";
+            pass: number;
+            /** @enum {string} */
+            driver: "tab" | "worker";
+            /** @description Another step holds this run's lock and nothing ran; wait a few seconds before the next step. */
+            busy?: boolean;
+            jobsDone: number;
+            jobsTotal: number;
+            losses: number;
+            startedAt: string | null;
+            finishedAt: string | null;
+            people: {
+                google: string;
+                username: string;
+                /** @enum {string} */
+                kind: "person" | "team";
+                jobs: components["schemas"]["GoogleMigrationJob"][];
+            }[];
+        };
+        GoogleMigrationReport: {
+            id: number;
+            pass: number;
+            status: string;
+            totals: {
+                [key: string]: number;
+            };
+            losses: {
+                who: string;
+                type: string;
+                item: string;
+                reason: string;
             }[];
         };
     };

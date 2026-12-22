@@ -2,6 +2,7 @@ import type { WgwAdminSecurityWarning } from "@/lib/api/wgw";
 
 export type AdminSection =
   | "users"
+  | "google-migration"
   | "email-delivery"
   | "collaboration"
   | "calendar"
