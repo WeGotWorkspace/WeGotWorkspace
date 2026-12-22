@@ -10,6 +10,7 @@ import { mergeDriveFolderListing } from "@/drive-core/src/drive-batch-utils";
 import type { DriveFile, ViewKey } from "@/lib/files/drive-models";
 import { apiPathFromUiPath, uiPathFromApiPath } from "@/lib/files/drive-path-utils";
 import type { DriveAPIOperations } from "@/lib/files/drive-types";
+import { useLivePull } from "@/lib/live/use-live-pull";
 
 export type UseDriveServerFolderArgs = {
   /** False when the view reads the local tree instead. */
@@ -34,9 +35,11 @@ export type DriveServerFolderState = {
 };
 
 /**
- * Folder rows for sessions without a local tree (share-link guests): one
- * `changeDir` per opened folder. Members never get here; their folders come
- * from the tree (#2063 C3).
+ * Folder rows for sessions without a local tree (share-link guests, people from
+ * outside): one `changeDir` per opened folder, and one more when a pushed
+ * `FileNode` state differs from the last one, so someone else's change shows
+ * without navigating (#2983). Members never get here; their folders come from
+ * the tree (#2063 C3).
  */
 export function useDriveServerFolder({
   enabled,
@@ -57,6 +60,24 @@ export function useDriveServerFolder({
   callbacks.current = { commitView, showError };
   const groupRootsRef = useRef(groupRootNames);
   groupRootsRef.current = groupRootNames;
+  const open = enabled && !!operations && folderViewPath !== null;
+
+  // Someone else's change: list the open folder again, quietly.
+  const [wave, setWave] = useState(0);
+  const handledWaveRef = useRef(0);
+  const pushedRef = useRef<string | null>(null);
+  useLivePull(
+    "DriveFileNodes",
+    ({ states }) => {
+      const pushed = states.FileNode;
+      if (pushed === undefined) return true;
+      const before = pushedRef.current;
+      pushedRef.current = pushed;
+      if (before !== null && before !== pushed) setWave((value) => value + 1);
+      return true;
+    },
+    { enabled: open },
+  );
 
   useEffect(() => {
     if (!enabled || !operations || !currentUsername.trim()) return;
@@ -67,7 +88,10 @@ export function useDriveServerFolder({
       setLoadedPath(folderViewPath);
       return;
     }
-    setFailedPath(null);
+    // A refresh after a push keeps the rows on screen when it fails.
+    const refresh = wave !== handledWaveRef.current;
+    handledWaveRef.current = wave;
+    if (!refresh) setFailedPath(null);
     const controller = new AbortController();
     const apiPath = apiPathFromUiPath(folderViewPath, currentUsername, groupRootsRef.current);
     void operations
@@ -80,15 +104,23 @@ export function useDriveServerFolder({
           callbacks.current.commitView({ type: "folder", path: resolved });
       })
       .catch((error: unknown) => {
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted || refresh) return;
         setFailedPath(folderViewPath);
         callbacks.current.showError(error instanceof Error ? error.message : String(error));
       });
     return () => controller.abort();
-  }, [attempt, bootFolderPath, currentUsername, enabled, folderViewPath, operations, setFiles]);
+  }, [
+    attempt,
+    bootFolderPath,
+    currentUsername,
+    enabled,
+    folderViewPath,
+    operations,
+    setFiles,
+    wave,
+  ]);
 
   const retry = useCallback(() => setAttempt((value) => value + 1), []);
-  const open = enabled && !!operations && folderViewPath !== null;
   const failed = open && failedPath === folderViewPath;
   return { pending: open && !failed && loadedPath !== folderViewPath, failed, retry };
 }
