@@ -265,8 +265,9 @@ export class MockJmapServer {
   #handleRequest(methodCalls: JmapInvocation[]): JmapResponse {
     const methodResponses: JmapInvocation[] = [];
     for (const [name, rawArgs, callId] of methodCalls) {
-      const args = this.#resolveReferences(rawArgs, methodResponses);
       try {
+        // A reference to an errored call fails this call only (RFC 8620 §3.7).
+        const args = this.#resolveReferences(rawArgs, methodResponses);
         const result = this.#dispatch(name, args);
         methodResponses.push([name, result, callId]);
       } catch (error) {
@@ -355,8 +356,19 @@ export class MockJmapServer {
     const created = new Set<string>();
     const updated = new Set<string>();
     const destroyed = new Set<string>();
+    // `maxChanges` (like the WGW chat/notes feeds): stop once that many ids are
+    // listed and report the state reached, with `hasMoreChanges`.
+    const maxChanges = typeof args.maxChanges === "number" ? args.maxChanges : Infinity;
+    let newState = this.state;
+    let hasMoreChanges = false;
     for (const entry of this.#changeLog) {
       if (entry.type !== type || entry.state <= sinceState) continue;
+      const listed = created.size + updated.size + destroyed.size;
+      if (listed >= maxChanges && !created.has(entry.id) && !updated.has(entry.id)) {
+        hasMoreChanges = true;
+        break;
+      }
+      newState = String(entry.state);
       if (entry.kind === "created") created.add(entry.id);
       else if (entry.kind === "updated") {
         if (!created.has(entry.id)) updated.add(entry.id);
@@ -369,8 +381,8 @@ export class MockJmapServer {
     return {
       accountId: ACCOUNT_ID,
       oldState: String(sinceState),
-      newState: this.state,
-      hasMoreChanges: false,
+      newState: hasMoreChanges ? newState : this.state,
+      hasMoreChanges,
       created: [...created],
       updated: [...updated],
       destroyed: [...destroyed],

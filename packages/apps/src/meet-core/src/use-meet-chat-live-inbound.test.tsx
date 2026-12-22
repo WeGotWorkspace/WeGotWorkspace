@@ -40,16 +40,56 @@ vi.mock("@/lib/api/wgw/http", async (importOriginal) => {
   return { ...actual, wgwLiveApiEnabled: () => true };
 });
 
-vi.mock("@/lib/api/wgw/meet-chat-jmap", () => ({
-  createMeetChatJmapClient: () => ({
-    isConnected: true,
-    connect: vi.fn(),
-    primaryAccountId: () => "bob",
-    getState: (_account: string, type: string) => mocks.states.get(type),
-  }),
-}));
+/**
+ * The adapter sends a round as one JMAP request (#2986). This client answers
+ * each call from the per-method mocks, so the tests still count changes and
+ * gets per type.
+ */
+vi.mock("@/lib/api/wgw/meet-chat-jmap", () => {
+  type Call = [string, Record<string, unknown>, string];
+  const byMethod = (name: string) =>
+    ({
+      "ChatChannel/get": mocks.getChannels,
+      "ChatMessage/get": mocks.getMessages,
+      "ChatChannel/changes": mocks.channelChanges,
+      "ChatMessage/changes": mocks.messageChanges,
+    })[name]!;
+  let callId = 0;
+  return {
+    createMeetChatJmapClient: () => ({
+      isConnected: true,
+      connect: vi.fn(),
+      session: { capabilities: {} },
+      primaryAccountId: () => "bob",
+      nextCallId: () => `c${++callId}`,
+      getState: (_account: string, type: string) => mocks.states.get(type),
+      setState: (_account: string, type: string, state: string) => mocks.states.set(type, state),
+      recordGetState: (_account: string, type: string, state: string) => {
+        if (!mocks.states.has(type)) mocks.states.set(type, state);
+      },
+      request: async (calls: Call[]) => {
+        const methodResponses: Call[] = [];
+        for (const [name, args, id] of calls) {
+          const ref = args["#ids"] as { resultOf: string; path: string } | undefined;
+          if (ref) {
+            const source = methodResponses.find(([, , sourceId]) => sourceId === ref.resultOf);
+            const ids = (source?.[1] as Record<string, string[]>)[ref.path.slice(1)] ?? [];
+            const result = ids.length ? await byMethod(name)("bob", ids) : { list: [], state: "" };
+            methodResponses.push([name, result, id]);
+          } else if (name.endsWith("/changes")) {
+            methodResponses.push([name, await byMethod(name)("bob", args.sinceState), id]);
+          } else {
+            methodResponses.push([name, await byMethod(name)("bob", args.ids), id]);
+          }
+        }
+        return { methodResponses, sessionState: "s" };
+      },
+    }),
+  };
+});
 
 vi.mock("@/lib/jmap-client/chat/JmapChatClient", () => ({
+  CHAT_USING: ["urn:ietf:params:jmap:core", "urn:wgw:jmap:chat"],
   JmapChatClient: class {
     getChannels = mocks.getChannels;
     getMessages = mocks.getMessages;
