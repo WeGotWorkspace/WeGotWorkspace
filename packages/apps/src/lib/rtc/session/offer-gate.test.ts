@@ -3,12 +3,17 @@ import {
   HEAL_WAIT_MS,
   OfferGate,
   QUICK_ANSWER_MS,
+  RECENT_ANSWER_MS,
   WAIT_KICK_MS,
 } from "@/lib/rtc/session/offer-gate";
 
+/** A gate whose pairs linked before: their steps are recovery, not a first dial. */
 function gate() {
   const kickPoll = vi.fn();
-  return { gate: new OfferGate({ kickPoll }), kickPoll };
+  const g = new OfferGate({ kickPoll });
+  g.noteUp("peer-a");
+  g.noteUp("peer-b");
+  return { gate: g, kickPoll };
 }
 
 describe("OfferGate (#2985)", () => {
@@ -158,7 +163,7 @@ describe("OfferGate (#2985)", () => {
   it("forgets a pair's steps when its connection closes, but not when it went down", () => {
     const { gate: g } = gate();
     g.noteOk();
-    vi.advanceTimersByTime(1_000);
+    vi.advanceTimersByTime(5_000);
     g.noteDown("peer-a");
     const step = vi.fn();
     g.run("peer-a", "rebuild", step);
@@ -168,6 +173,37 @@ describe("OfferGate (#2985)", () => {
     vi.advanceTimersByTime(HEAL_WAIT_MS);
     expect(step).not.toHaveBeenCalled();
     expect(g.ready("peer-a")).toBe(true);
+  });
+
+  it("never holds a pair that has not linked yet: that is a dial, not a recovery", () => {
+    const { gate: g, kickPoll } = gate();
+    // Joining: no poll answered yet, even a failed poll.
+    g.noteFailed();
+    g.noteDown("newcomer");
+    const step = vi.fn();
+    expect(g.run("newcomer", "failed", step)).toBe(true);
+    expect(step).toHaveBeenCalledWith(false, false);
+    expect(kickPoll).not.toHaveBeenCalled();
+    // Once it linked, its next drop is recovery and waits like any other.
+    g.noteUp("newcomer");
+    g.noteDown("newcomer");
+    expect(g.ready("newcomer")).toBe(false);
+  });
+
+  it("runs at once when signaling answered just before the drop (a busy join)", () => {
+    const { gate: g, kickPoll } = gate();
+    g.noteOk();
+    vi.advanceTimersByTime(RECENT_ANSWER_MS);
+    g.noteDown("peer-a");
+    const step = vi.fn();
+    expect(g.run("peer-a", "restart", step)).toBe(true);
+    expect(step).toHaveBeenCalledWith(false, false);
+    expect(kickPoll).not.toHaveBeenCalled();
+    // An answer older than that does not: an outage takes longer to drop a link.
+    g.noteUp("peer-b");
+    vi.advanceTimersByTime(1);
+    g.noteDown("peer-b");
+    expect(g.ready("peer-b")).toBe(false);
   });
 
   it("never opens before signaling answered once", () => {

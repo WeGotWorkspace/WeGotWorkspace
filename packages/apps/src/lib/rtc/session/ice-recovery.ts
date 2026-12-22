@@ -129,9 +129,17 @@ export class IceRecovery {
   /** The pair's current connection already counted its `failed`. */
   private readonly failureCounted = new Set<string>();
 
+  /**
+   * Pairs that linked at least once. Only their failed dials count: a pair still
+   * joining keeps the fast dial (a 10-person join on one machine fails some first
+   * dials, #2985 follow-up). Kept across rebuilds, so a vanished peer still counts.
+   */
+  private readonly everLinked = new Set<string>();
+
   constructor(private readonly ports: IceRecoveryPorts) {}
 
   onConnected(remoteId: string): void {
+    this.everLinked.add(remoteId);
     this.ports.gate?.noteUp(remoteId);
     this.clear(this.disconnectTimers, remoteId);
     this.clear(this.giveUpTimers, remoteId);
@@ -271,6 +279,7 @@ export class IceRecovery {
     this.ports.gate?.dispose();
     this.failedDials.clear();
     this.failureCounted.clear();
+    this.everLinked.clear();
     for (const timers of [
       this.disconnectTimers,
       this.giveUpTimers,
@@ -354,7 +363,7 @@ export class IceRecovery {
    * for presence, which never rebuilds.
    */
   private countFailedDial(remoteId: string, outage: boolean): void {
-    if (outage) return;
+    if (outage || !this.everLinked.has(remoteId)) return;
     const count = (this.failedDials.get(remoteId) ?? 0) + 1;
     this.failedDials.set(remoteId, count);
     this.ports.dialFailed?.(remoteId, count);
