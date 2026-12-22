@@ -20,8 +20,12 @@ import {
 import {
   buildMeetAudioConstraints,
   buildMeetVideoConstraints,
-  meetLocalMediaGumConstraints,
 } from "@/meet-core/src/meet-media-constraints";
+import {
+  openMeetLocalStream,
+  openMissingMeetMic,
+  useMeetMicToggle,
+} from "@/meet-core/src/meet-local-mic";
 import type { useMeetRtc } from "@/meet-core/src/use-meet-rtc";
 import { useMeetMediaDevices } from "@/meet-core/src/use-meet-media-devices";
 
@@ -128,6 +132,9 @@ export function useMeetLocalMedia({
     const video = videoOnRef.current && cameraAllowed();
     const current = localStreamRef.current;
     if (current) {
+      if (mic && current.getAudioTracks().length === 0) {
+        await openMissingMeetMic(current, { localStreamRef, micOnRef, selectedMicId, meetRtc });
+      }
       if (video && current.getVideoTracks().length === 0) {
         const updated = await navigator.mediaDevices.getUserMedia({
           audio: false,
@@ -152,14 +159,7 @@ export function useMeetLocalMedia({
       syncMeetLocalTrackEnabled(current, currentMediaWanted());
       return current;
     }
-    const stream = await navigator.mediaDevices.getUserMedia(
-      meetLocalMediaGumConstraints({
-        micOn: mic,
-        videoOn: video,
-        micId: selectedMicId,
-        camId: selectedCamId,
-      }),
-    );
+    const stream = await openMeetLocalStream(mic, video, selectedMicId, selectedCamId);
     if (!currentMediaWanted().video) releaseMeetCamera(stream);
     localStreamRef.current = stream;
     cameraTrackRef.current = stream.getVideoTracks()[0] ?? null;
@@ -192,16 +192,16 @@ export function useMeetLocalMedia({
     if (localVideoRef.current) localVideoRef.current.srcObject = null;
   }, [cameraTrackRef, localStreamRef, screenStreamRef]);
 
-  const toggleMic = useCallback(() => {
-    setMicOn((prev) => {
-      const next = !prev;
-      localStreamRef.current?.getAudioTracks().forEach((track) => {
-        track.enabled = next;
-      });
-      void announceMediaPresence(next, videoOnRef.current);
-      return next;
-    });
-  }, [announceMediaPresence, localStreamRef, setMicOn, videoOnRef]);
+  const toggleMic = useMeetMicToggle({
+    micOnRef,
+    videoOnRef,
+    localStreamRef,
+    setMicOn,
+    setError,
+    ensureLocalMedia,
+    currentMediaWanted,
+    announceMediaPresence,
+  });
 
   /** Host remote-mute: force the local mic off. No-op when already muted. */
   const muteMic = useCallback((): boolean => {
