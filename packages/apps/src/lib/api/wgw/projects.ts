@@ -13,6 +13,8 @@ import type {
   ProjectListResponse,
   ProjectPatchRequest,
 } from "@wgw/openapi-types/projects-types";
+import { wakeAfterWrite } from "@/lib/live/wake/wake-after-write";
+import { projectWakeTarget } from "@/lib/live/wake/wake-targets";
 
 /** A Team the caller is in, as the Projects UI needs it: its slug, name and the caller's role. */
 export type ProjectTeam = {
@@ -87,6 +89,8 @@ export function createWgwProjectOperations(
   const project = async (path: string, init: RequestInit, label: string) => {
     const stored = (await readOk(await wgwFetch(path, init), label)) as Project;
     reads.projects.invalidate();
+    // #2983: the Project's room (collaborators) and its Team room (members).
+    wakeAfterWrite([projectWakeTarget(stored.id, stored.teamSlug)]);
     return stored;
   };
 
@@ -123,11 +127,13 @@ export function createWgwProjectOperations(
     unarchive: (id) =>
       project(`/projects/${encodeURIComponent(id)}/unarchive`, jsonInit("POST"), "Restore project"),
     purge: async (id) => {
+      const target = projectWakeTarget(id, null);
       await readOk(
         await wgwFetch(`/projects/${encodeURIComponent(id)}`, jsonInit("DELETE")),
         "Delete project",
       );
       reads.projects.invalidate();
+      wakeAfterWrite([target]);
     },
   };
 }

@@ -21,7 +21,7 @@ import { wgwFetch, wgwFetchPrincipal, wgwReadJson, wgwSettingsStateRead } from "
 import {
   cachedCollectionAudience,
   cachedItemAudience,
-  checkNowAfterWrite,
+  wakeAfterCollectionWrite,
 } from "@/lib/offline/core/collection-check-now";
 
 /** `code` is the API error code from the JSON body (`{ error, code }`), when there is one. */
@@ -201,7 +201,7 @@ export async function getTask(taskId: string, opts?: { signal?: AbortSignal }): 
 
 export async function createTask(body: TaskCreate, opts?: TasksRequestOpts): Promise<Task> {
   const task = (await requestTasksJson("/tasks/items", "POST", body, opts)) as Task;
-  checkNowAfterWrite([cachedCollectionAudience("tasks", [task.taskListId])]);
+  wakeAfterCollectionWrite([cachedCollectionAudience("tasks", [task.taskListId])]);
   return task;
 }
 
@@ -217,7 +217,7 @@ export async function patchTask(
     patch,
     opts,
   )) as Task;
-  checkNowAfterWrite([before, cachedCollectionAudience("tasks", [task.taskListId])]);
+  wakeAfterCollectionWrite([before, cachedCollectionAudience("tasks", [task.taskListId])]);
   return task;
 }
 
@@ -233,14 +233,14 @@ export async function putTask(
     body,
     opts,
   )) as Task;
-  checkNowAfterWrite([before, cachedCollectionAudience("tasks", [task.taskListId])]);
+  wakeAfterCollectionWrite([before, cachedCollectionAudience("tasks", [task.taskListId])]);
   return task;
 }
 
 export async function deleteTask(taskId: string, opts?: TasksRequestOpts): Promise<void> {
   const before = cachedItemAudience("tasks", taskId);
   await requestTasksJson(`/tasks/items/${encodeURIComponent(taskId)}`, "DELETE", undefined, opts);
-  checkNowAfterWrite([before]);
+  wakeAfterCollectionWrite([before]);
 }
 
 /**
@@ -268,7 +268,7 @@ export async function importTasksLive(
   const result = parseTaskImportResponse(body);
   if (result && (res.ok || res.status === 400)) {
     if (result.list.length > 0) {
-      checkNowAfterWrite([cachedCollectionAudience("tasks", [opts.taskListId])]);
+      wakeAfterCollectionWrite([cachedCollectionAudience("tasks", [opts.taskListId])]);
     }
     return result;
   }
@@ -299,8 +299,9 @@ export async function createTaskList(
   body: TaskListCreate,
   opts?: TasksRequestOpts,
 ): Promise<TaskList> {
-  const json = await requestTasksJson("/tasks/tasklists", "POST", body, opts);
-  return json as TaskList;
+  const list = (await requestTasksJson("/tasks/tasklists", "POST", body, opts)) as TaskList;
+  wakeAfterCollectionWrite([], list);
+  return list;
 }
 
 export async function patchTaskList(
@@ -315,7 +316,7 @@ export async function patchTaskList(
     patch,
     opts,
   )) as TaskList;
-  checkNowAfterWrite([before], list.shareWith);
+  wakeAfterCollectionWrite([before], list);
   return list;
 }
 
@@ -332,7 +333,7 @@ export async function deleteTaskList(
     body,
     opts,
   );
-  checkNowAfterWrite([before]);
+  wakeAfterCollectionWrite([before]);
 }
 
 export function mapTaskProjectGroups(

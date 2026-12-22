@@ -38,7 +38,9 @@ export type TabSyncMessage =
   | { type: "tab-ping"; tabId: string; visible: boolean; at: number; isLeader?: boolean }
   | { type: "tab-leave"; tabId: string; at: number }
   | { type: "leader-resign"; tabId: string; at: number }
-  | ({ type: "mesh-state"; fromTab: string } & TabMeshStateSnapshot);
+  | ({ type: "mesh-state"; fromTab: string } & TabMeshStateSnapshot)
+  /** A tab without the mesh asks the leader to send a room wake (#2983); it carries nothing. */
+  | { type: "wake-request"; fromTab: string };
 
 export type TabSyncHandlers = {
   onSyncFromTab: (updateBytes: Uint8Array) => void;
@@ -46,6 +48,8 @@ export type TabSyncHandlers = {
   onMeshStateFromLeader: (state: TabMeshStateSnapshot) => void;
   onBecomeLeader: () => void;
   onResignLeader: () => void;
+  /** The leader sends a room wake another tab of this document asked for (#2983). */
+  onWakeRequest?: () => void;
   /** This tab's Y.Doc state vector. */
   localStateVector?: () => Uint8Array | null;
   /** Sync message with what the asking tab lacks, or null when it lacks nothing. */
@@ -114,6 +118,7 @@ export function isTabSyncMessage(value: unknown): value is TabSyncMessage {
   if (msg.type === "mesh-state") {
     return typeof msg.fromTab === "string" && Array.isArray(msg.peers);
   }
+  if (msg.type === "wake-request") return typeof msg.fromTab === "string";
   return false;
 }
 
@@ -126,7 +131,8 @@ export function routeTabSyncMessage(
     msg.type === "tab-ping" ||
     msg.type === "tab-leave" ||
     msg.type === "leader-resign" ||
-    msg.type === "state-request"
+    msg.type === "state-request" ||
+    msg.type === "wake-request"
   ) {
     return;
   }
@@ -351,6 +357,12 @@ export class DocsCollabTabCoordinator {
     else this.publishAwareness(relay.u);
   }
 
+  /** From a tab without the mesh: ask the leader to send a room wake. */
+  requestWake(): void {
+    if (this.isLeader) return;
+    this.post({ type: "wake-request", fromTab: this.tabId });
+  }
+
   private requestState(toTab?: string): void {
     const sv = this.handlers.localStateVector?.();
     if (!sv) return;
@@ -371,6 +383,11 @@ export class DocsCollabTabCoordinator {
 
     if (data.type === "state-request") {
       this.answerStateRequest(data);
+      return;
+    }
+
+    if (data.type === "wake-request") {
+      if (this.isLeader && data.fromTab !== this.tabId) this.handlers.onWakeRequest?.();
       return;
     }
 

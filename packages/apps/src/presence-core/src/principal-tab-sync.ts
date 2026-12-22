@@ -273,21 +273,43 @@ export class PrincipalTabCoordinator {
 
   private readonly onPageHide: () => void;
 
+  private readonly onPageShow: (event: PageTransitionEvent) => void;
+
+  /**
+   * Set on `pagehide`: this page is unloading (or entering the back/forward cache). It has
+   * resigned and said goodbye, so it must not ping or elect again. Chrome fires
+   * `visibilitychange` after `pagehide` on a reload; electing then let the dying tab claim
+   * leadership with its own id, a follower deferred to it and kept the dead tab as its sticky
+   * leader, and no tab dialed the mesh.
+   */
+  private departed = false;
+
   constructor(
     private readonly handlers: PrincipalTabSyncHandlers,
     readonly tabId: string = createPrincipalTabId(),
     private readonly channelName: string = PRINCIPAL_TAB_CHANNEL,
   ) {
     this.onVisibilityChange = () => {
+      if (this.departed) return;
       this.visible = document.visibilityState === "visible";
       this.sendPing();
       // Sticky: never resign on hide — only refresh presence for diagnostics.
       this.runElection();
     };
     this.onPageHide = () => {
+      if (this.departed) return;
+      this.departed = true;
       if (this.isLeader) this.handlers.onOwnerPageHide?.();
       this.resignLeadership();
       this.post({ type: "tab-leave", tabId: this.tabId, at: Date.now() });
+    };
+    // Back from the back/forward cache: join the election again as a newcomer.
+    this.onPageShow = (event) => {
+      if (!event.persisted || !this.departed) return;
+      this.departed = false;
+      this.visible = document.visibilityState === "visible";
+      this.knownLeaderId = null;
+      this.beginElectionGrace();
     };
   }
 
@@ -300,10 +322,7 @@ export class PrincipalTabCoordinator {
   }
 
   start(): void {
-    const now = Date.now();
-    this.electionReady = false;
-    this.tabs.set(this.tabId, { tabId: this.tabId, visible: this.visible, lastSeen: now });
-
+    this.departed = false;
     try {
       this.channel = new BroadcastChannel(this.channelName);
       this.channel.onmessage = (event) => this.handleMessage(event.data);
@@ -311,14 +330,7 @@ export class PrincipalTabCoordinator {
       this.channel = null;
     }
 
-    this.sendPing();
-    // Collect peer pings before electing (BC delivery is async): a sitting
-    // leader's `isLeader` ping must win over this newcomer's own id.
-    this.graceTimer = setTimeout(() => {
-      this.graceTimer = null;
-      this.electionReady = true;
-      this.runElection();
-    }, PRINCIPAL_ELECTION_GRACE_MS);
+    this.beginElectionGrace();
 
     this.pingTimer = setInterval(() => this.sendPing(), PRINCIPAL_TAB_PING_INTERVAL_MS);
     this.electTimer = setInterval(() => this.runElection(), PRINCIPAL_TAB_PING_INTERVAL_MS);
@@ -326,7 +338,23 @@ export class PrincipalTabCoordinator {
     if (typeof document !== "undefined") {
       document.addEventListener("visibilitychange", this.onVisibilityChange);
       window.addEventListener("pagehide", this.onPageHide);
+      window.addEventListener("pageshow", this.onPageShow);
     }
+  }
+
+  /** Ping, then collect peer pings before electing (BC delivery is async). */
+  private beginElectionGrace(): void {
+    this.electionReady = false;
+    this.tabs.clear();
+    this.tabs.set(this.tabId, { tabId: this.tabId, visible: this.visible, lastSeen: Date.now() });
+    this.sendPing();
+    // A sitting leader's `isLeader` ping must win over this newcomer's own id.
+    if (this.graceTimer) clearTimeout(this.graceTimer);
+    this.graceTimer = setTimeout(() => {
+      this.graceTimer = null;
+      this.electionReady = true;
+      this.runElection();
+    }, PRINCIPAL_ELECTION_GRACE_MS);
   }
 
   stop(): void {
@@ -348,6 +376,7 @@ export class PrincipalTabCoordinator {
     if (typeof document !== "undefined") {
       document.removeEventListener("visibilitychange", this.onVisibilityChange);
       window.removeEventListener("pagehide", this.onPageHide);
+      window.removeEventListener("pageshow", this.onPageShow);
     }
 
     this.channel?.close();
@@ -391,7 +420,7 @@ export class PrincipalTabCoordinator {
   }
 
   private handleMessage(data: unknown): void {
-    if (!isPrincipalTabMessage(data)) return;
+    if (this.departed || !isPrincipalTabMessage(data)) return;
 
     if (data.type === "tab-ping") {
       const wasKnown = this.tabs.has(data.tabId);
@@ -472,6 +501,7 @@ export class PrincipalTabCoordinator {
   }
 
   private sendPing(): void {
+    if (this.departed) return;
     this.tabs.set(this.tabId, {
       tabId: this.tabId,
       visible: this.visible,
@@ -487,6 +517,7 @@ export class PrincipalTabCoordinator {
   }
 
   private runElection(): void {
+    if (this.departed) return;
     if (!this.electionReady && !this.isLeader) {
       // Still listening for peer leader claims before dialing. Electing now
       // would make the sticky `knownLeaderId` a guess from an incomplete tab

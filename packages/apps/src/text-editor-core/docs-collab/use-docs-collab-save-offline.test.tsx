@@ -61,6 +61,7 @@ function sessionRefs(): DocsCollabSessionRefs {
     sessionRef: ref(null),
     tabSyncRef: ref(null),
     rereadServerRef: ref(null),
+    roomWakeRef: ref(null),
   };
 }
 
