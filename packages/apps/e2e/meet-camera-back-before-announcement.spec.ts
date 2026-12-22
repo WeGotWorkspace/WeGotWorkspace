@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "./helpers/live-test";
+import { expect, test, type BrowserContext, type Page } from "./helpers/live-test";
 import { hintUsers, openCallTab, startCall, teamChannel } from "./helpers/meet-video-stats";
 import { cameraOff, deleteTeam, tilePlays, tileSource } from "./helpers/meet-relay-tree";
 
@@ -78,10 +78,32 @@ function holdMediaFrames(): void {
   }
 }
 
+/** Media announcements in the room poll are dropped while this is set (see `holdPolledMedia`). */
+let holdingPolls = false;
+
 async function hold(viewer: Page, on: boolean): Promise<void> {
+  holdingPolls = on;
   await viewer.evaluate((value) => {
     (window as unknown as { __holdMedia: boolean }).__holdMedia = value;
   }, on);
+}
+
+/**
+ * Route the viewer's room poll from the start. The poll is a long poll: a
+ * route added later misses the request already waiting, and that request
+ * brings the announcement in.
+ */
+async function holdPolledMedia(context: BrowserContext): Promise<void> {
+  await context.route(/\/rooms\/[^/]+\/events/, async (route) => {
+    const response = await route.fetch();
+    if (!holdingPolls || route.request().method() !== "GET") return route.fulfill({ response });
+    const body = (await response.json().catch(() => null)) as {
+      messages?: Array<{ payload?: { text?: string } }>;
+    } | null;
+    if (!body?.messages) return route.fulfill({ response });
+    const messages = body.messages.filter((m) => !MEDIA_CONTROL.test(m.payload?.text ?? ""));
+    await route.fulfill({ response, json: { ...body, messages } });
+  });
 }
 
 /** The tile for `name` shows the avatar, not video. */
@@ -101,6 +123,7 @@ test("a peer's picture follows its frames while the camera announcement is held 
     const viewer = await openCallTab(browser, users[0] as string, channelId, {
       beforeOpen: async (context) => {
         await context.addInitScript(holdMediaFrames);
+        await holdPolledMedia(context);
       },
     });
     tabs.push(viewer);
@@ -119,15 +142,6 @@ test("a peer's picture follows its frames while the camera announcement is held 
 
     // Hold the announcements back from the viewer, in both paths.
     await hold(A, true);
-    await A.route(/\/rooms\/[^/]+\/events/, async (route) => {
-      const response = await route.fetch();
-      const body = (await response.json().catch(() => null)) as {
-        messages?: Array<{ payload?: { text?: string } }>;
-      } | null;
-      if (!body?.messages) return route.fulfill({ response });
-      const messages = body.messages.filter((m) => !MEDIA_CONTROL.test(m.payload?.text ?? ""));
-      await route.fulfill({ response, json: { ...body, messages } });
-    });
     expect(await avatarShown(A, SENDER), "still announced off").toBe(true);
 
     // Camera on: frames bring the picture back before any announcement.
@@ -141,7 +155,6 @@ test("a peer's picture follows its frames while the camera announcement is held 
     // Let announcements through: on, then off. The off announcement must not
     // flash the frames still draining from the jitter buffer.
     await hold(A, false);
-    await A.unroute(/\/rooms\/[^/]+\/events/);
     await B.getByRole("button", { name: "Enable video" }).click();
     await expect.poll(() => tilePlays(A, SENDER, "any"), { timeout: 30_000 }).toBe(true);
     await cameraOff(B);
