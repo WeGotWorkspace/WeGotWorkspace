@@ -105,6 +105,11 @@ export function MeetPeerTile({
     setRemoteVideoOk(viable);
   }, []);
   const onFirstFrame = useCallback(() => setFramed(true), []);
+  // Camera announced off, but frames arrive at a camera's pace again (#2801):
+  // the camera is back. The announcement comes over the server seconds later;
+  // show the picture now.
+  const [cameraBack, setCameraBack] = useState(false);
+  const onFramesFlowing = useCallback(() => setCameraBack(true), []);
 
   useEffect(() => {
     setRemoteVideoOk(true);
@@ -121,7 +126,10 @@ export function MeetPeerTile({
     !hideVideo &&
     !omitPlayback &&
     !!(
-      stream && (disclosedMedia ? disclosedMedia.camera || disclosedMedia.screen : cameraFromTracks)
+      stream &&
+      (disclosedMedia
+        ? disclosedMedia.camera || disclosedMedia.screen || cameraBack
+        : cameraFromTracks)
     );
   const isSelfMute = typeof onToggleMic === "function";
   const micLiveUi = isSelfMute
@@ -130,6 +138,9 @@ export function MeetPeerTile({
       ? disclosedMedia.mic
       : micFromTracks;
   const playbackStream = stream && stream.getTracks().length > 0 ? stream : null;
+  useEffect(() => {
+    setCameraBack(false);
+  }, [disclosedMedia?.camera, playbackStream, away]);
   useEffect(() => {
     setFramed(false);
   }, [playbackStream, showRemoteVideo, away]);
@@ -204,6 +215,11 @@ export function MeetPeerTile({
             muted={playbackMuted}
             onPresentationViable={showRemoteVideo ? onPresentationViable : undefined}
             onFirstFrame={showRemoteVideo && !self && !away ? onFirstFrame : undefined}
+            onFramesFlowing={
+              !showRemoteVideo && !self && !away && !hideVideo && disclosedMedia
+                ? onFramesFlowing
+                : undefined
+            }
             className={cn(
               "meet-peer-tile__stream h-full w-full",
               !showRemoteVideo && "pointer-events-none absolute h-px w-px opacity-0",
