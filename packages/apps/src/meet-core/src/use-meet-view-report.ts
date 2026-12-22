@@ -45,6 +45,25 @@ export function meetPrefetchMargin(rowPx: number): string {
   return rowPx > 0 ? `0px 0px ${Math.round(rowPx)}px 0px` : "0px 0px 50% 0px";
 }
 
+/**
+ * Whether `element` is in the scrolling grid's view or the prefetch band below
+ * it (`meetPrefetchMargin`): the geometry the prefetch observer reports, for
+ * the re-check. Edges that only touch count, like an observer's threshold 0.
+ */
+export function meetNearView(element: Element, root: Element, rowPx: number): boolean {
+  if (!element.isConnected) return false;
+  const rect = element.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0) return false;
+  const clip = root.getBoundingClientRect();
+  const band = rowPx > 0 ? Math.round(rowPx) : clip.height / 2;
+  return (
+    rect.bottom >= clip.top &&
+    rect.top <= clip.bottom + band &&
+    rect.right >= clip.left &&
+    rect.left <= clip.right
+  );
+}
+
 /** The part of a scrolling grid clear of the call controls at its bottom. */
 export function meetClearMargin(coveredPx: number): string {
   return `0px 0px ${-Math.max(0, Math.round(coveredPx))}px 0px`;
@@ -93,7 +112,8 @@ export function useMeetViewReport(
   const scroll = useContext(MeetViewScrollRoot);
   const scrollRoot = scroll?.root ?? null;
   const coveredPx = scroll?.coveredPx ?? 0;
-  const prefetchMargin = meetPrefetchMargin(scroll?.rowPx ?? 0);
+  const rowPx = scroll?.rowPx ?? 0;
+  const prefetchMargin = meetPrefetchMargin(rowPx);
   useEffect(() => {
     const element = ref.current;
     if (!remoteId || !element) return;
@@ -105,14 +125,16 @@ export function useMeetViewReport(
       const before = report();
       const share = meetVisibleShare(element);
       const nowShown = share >= SHOWN_RATIO;
+      const nowNear = scrollRoot ? meetNearView(element, scrollRoot, rowPx) : near;
       const clear = () => {
         viewRatio = share;
         if (scrollRoot && coveredPx > 0)
           clearRatio = meetVisibleShare(element, scrollRoot, coveredPx);
         fullness();
       };
-      // Shown either way: only full vs partial can have been missed.
-      if (nowShown === shown) {
+      // Shown either way, and the prefetch band agrees: only full vs partial
+      // can have been missed.
+      if (nowShown === shown && nowNear === near) {
         if (shown) {
           clear();
           sync(before);
@@ -124,14 +146,16 @@ export function useMeetViewReport(
       if (isRtcDebugEnabled()) {
         const ago = (at: number) =>
           at < 0 ? "never" : `${Math.round((performance.now() - at) / 100) / 10}s ago`;
+        const where = nowShown ? "in view" : nowNear ? "near view" : "out of view";
         console.info(
-          `[meet] view re-check: ${remoteId} ${nowShown ? "in view" : "out of view"}` +
+          `[meet] view re-check: ${remoteId} ${where}` +
             ` (share ${share.toFixed(2)}; in-view observer ${seen.inView}, ${ago(seen.inViewAt)};` +
             ` near ${near}, ${ago(seen.nearAt)}; connected ${element.isConnected};` +
             ` observing since ${ago(seen.since)})`,
         );
       }
       shown = nowShown;
+      near = nowNear;
       clear();
       sync(before);
     };
@@ -164,10 +188,11 @@ export function useMeetViewReport(
     const report = (): MeetViewState =>
       prefetch() ? "prefetch" : !shown ? "hidden" : partial ? "partial" : "full";
     const sync = (before: MeetViewState) => {
-      entry.setInView(shown || prefetch());
       const now = report();
+      // Size first: a tile that comes on for the prefetch band must not go out at full size.
+      if (now !== before) measure();
+      entry.setInView(shown || prefetch());
       if (now === before) return;
-      measure();
       onStateRef.current?.(now);
     };
     // Registered after the state it reads: the registry may call recheck from now on.
@@ -241,6 +266,9 @@ export function useMeetViewReport(
           );
     if (clearView) clearRatio = 0;
     clearView?.observe(element);
+    // A scroll-in the observers miss (#2977) is measured shortly after the scroll.
+    const onScroll = () => registry.scrolled();
+    if (inView && scrollRoot) scrollRoot.addEventListener("scroll", onScroll, { passive: true });
     // Both events bubble from the video element inside this one.
     const syncPictureInPicture = () => {
       const pip = typeof document === "undefined" ? null : document.pictureInPictureElement;
@@ -254,10 +282,21 @@ export function useMeetViewReport(
       inView?.disconnect();
       nearView?.disconnect();
       clearView?.disconnect();
+      scrollRoot?.removeEventListener("scroll", onScroll);
       element.removeEventListener("enterpictureinpicture", syncPictureInPicture);
       element.removeEventListener("leavepictureinpicture", syncPictureInPicture);
       entry.unregister();
       if (entryRef.current === entry) entryRef.current = null;
     };
-  }, [coveredPx, featured, prefetchMargin, ref, registry, remoteId, scrollRoot, trackInView]);
+  }, [
+    coveredPx,
+    featured,
+    prefetchMargin,
+    ref,
+    registry,
+    remoteId,
+    rowPx,
+    scrollRoot,
+    trackInView,
+  ]);
 }
