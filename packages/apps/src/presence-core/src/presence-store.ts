@@ -158,6 +158,9 @@ export class PresenceStore implements MeshCheckNowPort {
 
   private isMeshLeader = false;
 
+  /** Bumped per role transition so a slow, stale one cannot overwrite a newer one. */
+  private roleGeneration = 0;
+
   private chatCounter = 0;
 
   /** Latest reported status per remote peer id (multi-tab peers merge by username). */
@@ -457,9 +460,6 @@ export class PresenceStore implements MeshCheckNowPort {
     this.selfStatus = status;
     this.session?.broadcast({ v: 1, kind: "presence", status });
   }
-
-  /** Bumped per role transition so a slow, stale one cannot overwrite a newer one. */
-  private roleGeneration = 0;
 
   private async onBecomeLeader(): Promise<void> {
     if (this.stopped) return;
