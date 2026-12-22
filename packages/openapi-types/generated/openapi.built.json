@@ -13502,20 +13502,24 @@
                 }
             },
             "AuthLoginResponse": {
-                "description": "Answer to a correct username and password. `ok` carries tokens and sets the refresh cookie; `mfa_required` carries a challenge for the code step and sets no cookie.",
+                "description": "Answer to a correct username and password. `ok` carries tokens and sets the refresh cookie; `mfa_required` carries a challenge for the code step and sets no cookie. `mfa_setup_required` (#3049) carries a `setup` challenge and a new secret and sets no cookie.",
                 "oneOf": [
                     {
                         "$ref": "#/components/schemas/AuthTokenResponse"
                     },
                     {
                         "$ref": "#/components/schemas/MfaRequiredResponse"
+                    },
+                    {
+                        "$ref": "#/components/schemas/MfaSetupRequiredResponse"
                     }
                 ],
                 "discriminator": {
                     "propertyName": "status",
                     "mapping": {
                         "ok": "#/components/schemas/AuthTokenResponse",
-                        "mfa_required": "#/components/schemas/MfaRequiredResponse"
+                        "mfa_required": "#/components/schemas/MfaRequiredResponse",
+                        "mfa_setup_required": "#/components/schemas/MfaSetupRequiredResponse"
                     }
                 }
             },
@@ -15955,6 +15959,244 @@
                         }
                     }
                 }
+            },
+            "AdminSecurityPolicyPerson": {
+                "type": "object",
+                "required": [
+                    "username",
+                    "displayName",
+                    "skips",
+                    "lastSkippedAt"
+                ],
+                "properties": {
+                    "username": {
+                        "type": "string"
+                    },
+                    "displayName": {
+                        "type": "string"
+                    },
+                    "skips": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "description": "Times they skipped the required two-factor setup."
+                    },
+                    "lastSkippedAt": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "date-time"
+                    }
+                }
+            },
+            "AdminSecurityPolicyImpact": {
+                "type": "object",
+                "required": [
+                    "twoFactorPending",
+                    "davAccountPassword",
+                    "davClients"
+                ],
+                "properties": {
+                    "twoFactorPending": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/AdminSecurityPolicyPerson"
+                        },
+                        "description": "Enabled local people the two-factor value covers who have it off."
+                    },
+                    "davAccountPassword": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/AdminSecurityPolicyPerson"
+                        },
+                        "description": "People without two-factor whose apps signed in over DAV or Meet with the account password in the last 30 days."
+                    },
+                    "davClients": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/AdminSecurityPolicyPerson"
+                        },
+                        "description": "Only for `protocolSignIn=off`: everyone whose apps signed in over DAV or Meet Basic in the last 30 days, with either password."
+                    }
+                }
+            },
+            "AdminSecurityPolicySaveRequest": {
+                "type": "object",
+                "description": "Any subset; values left out stay as they are.",
+                "properties": {
+                    "twoFactor": {
+                        "type": "string",
+                        "enum": [
+                            "off",
+                            "admins",
+                            "everyone"
+                        ]
+                    },
+                    "protocolSignIn": {
+                        "type": "string",
+                        "enum": [
+                            "account_password_allowed",
+                            "app_passwords_only",
+                            "off"
+                        ]
+                    },
+                    "graceDays": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 90
+                    }
+                }
+            },
+            "AdminSecurityPolicyChange": {
+                "type": "object",
+                "required": [
+                    "actor",
+                    "setting",
+                    "oldValue",
+                    "newValue",
+                    "at"
+                ],
+                "properties": {
+                    "actor": {
+                        "type": "string",
+                        "description": "The admin's username, or `cli`."
+                    },
+                    "setting": {
+                        "type": "string",
+                        "enum": [
+                            "two_factor_policy",
+                            "protocol_sign_in_policy",
+                            "security_policy_grace_days"
+                        ]
+                    },
+                    "oldValue": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "newValue": {
+                        "type": "string"
+                    },
+                    "at": {
+                        "type": "string",
+                        "format": "date-time"
+                    }
+                }
+            },
+            "AdminSecurityPolicy": {
+                "type": "object",
+                "required": [
+                    "twoFactor",
+                    "protocolSignIn",
+                    "graceDays",
+                    "twoFactorDeadline",
+                    "protocolDeadline",
+                    "affected",
+                    "changes"
+                ],
+                "properties": {
+                    "twoFactor": {
+                        "type": "string",
+                        "enum": [
+                            "off",
+                            "admins",
+                            "everyone"
+                        ]
+                    },
+                    "protocolSignIn": {
+                        "type": "string",
+                        "enum": [
+                            "account_password_allowed",
+                            "app_passwords_only",
+                            "off"
+                        ]
+                    },
+                    "graceDays": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 90
+                    },
+                    "twoFactorDeadline": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "date-time",
+                        "description": "When skipping the setup step ends. Null when two-factor is not required."
+                    },
+                    "protocolDeadline": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "date-time",
+                        "description": "When DAV and Meet Basic stop taking the account password. Only for `app_passwords_only`."
+                    },
+                    "affected": {
+                        "$ref": "#/components/schemas/AdminSecurityPolicyImpact"
+                    },
+                    "changes": {
+                        "type": "array",
+                        "maxItems": 20,
+                        "items": {
+                            "$ref": "#/components/schemas/AdminSecurityPolicyChange"
+                        },
+                        "description": "Newest first."
+                    }
+                }
+            },
+            "MfaSetupRequiredResponse": {
+                "type": "object",
+                "description": "The admin policy asks this user to turn two-factor on (#3049). No tokens yet: scan the secret and confirm a code on the setup route, or skip while `skippable`.",
+                "required": [
+                    "status",
+                    "challenge",
+                    "client",
+                    "secret",
+                    "otpauth_uri",
+                    "skippable",
+                    "deadline"
+                ],
+                "properties": {
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "mfa_setup_required"
+                        ]
+                    },
+                    "challenge": {
+                        "type": "string",
+                        "pattern": "^[a-f0-9]{64}$"
+                    },
+                    "client": {
+                        "type": "string",
+                        "enum": [
+                            "spa",
+                            "oauth"
+                        ]
+                    },
+                    "secret": {
+                        "type": "string",
+                        "description": "New base32 TOTP secret, for typing in by hand."
+                    },
+                    "otpauth_uri": {
+                        "type": "string",
+                        "description": "`otpauth://totp/…` URI; the client draws the QR code from it."
+                    },
+                    "skippable": {
+                        "type": "boolean",
+                        "description": "Whether the step can still be skipped: true until the policy's deadline."
+                    },
+                    "deadline": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "date-time",
+                        "description": "When skipping ends, for every user the policy covers."
+                    }
+                }
             }
         },
         "responses": {
@@ -16111,7 +16353,7 @@
                 },
                 "responses": {
                     "200": {
-                        "description": "`status: ok`: token issued; the JSON body has no refresh_token, the refresh token is Set-Cookie. `status: mfa_required` (two-factor on): a challenge for the code step, no tokens and no cookie.",
+                        "description": "`status: ok`: token issued; the JSON body has no refresh_token, the refresh token is Set-Cookie. `status: mfa_required` (two-factor on): a challenge for the code step, no tokens and no cookie. `status: mfa_setup_required` (the admin policy asks this user to turn two-factor on, #3049): a `setup` challenge with a new secret, no tokens and no cookie.",
                         "headers": {
                             "Set-Cookie": {
                                 "description": "HttpOnly wgw_refresh cookie. Path is <webBase>/api/v1/auth, SameSite=Strict, Secure when the request is HTTPS, Max-Age is WGW_API_JWT_REFRESH_TTL.",
@@ -31505,6 +31747,337 @@
                     }
                 },
                 "x-wgw-access": "user"
+            }
+        },
+        "/admin/security-policy": {
+            "get": {
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "Read the security policy, who it affects and its recent changes",
+                "description": "#3049. Install-wide (one install is one tenant on SaaS).",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The policy",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AdminSecurityPolicy"
+                                }
+                            }
+                        }
+                    }
+                },
+                "x-wgw-access": "admin"
+            },
+            "put": {
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "Change the security policy",
+                "description": "#3049. Each changed value is stored with the admin and the time. A two-factor value other than `off` needs two-factor on for the saving admin. Making `protocolSignIn` `app_passwords_only` leaves an inbox notice for everyone without two-factor who used their account password over DAV or Meet in the last 30 days.",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/AdminSecurityPolicySaveRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Saved; the new state",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AdminSecurityPolicy"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The saving admin has two-factor off (`mfa_required_for_policy`)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Unknown value (`invalid_request`)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "x-wgw-access": "admin"
+            }
+        },
+        "/admin/security-policy/impact": {
+            "get": {
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "Who a proposed security policy affects",
+                "description": "#3049. For the confirm that names the people before a stricter value is saved.",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "twoFactor",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "off",
+                                "admins",
+                                "everyone"
+                            ],
+                            "default": "off"
+                        }
+                    },
+                    {
+                        "name": "protocolSignIn",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "account_password_allowed",
+                                "app_passwords_only",
+                                "off"
+                            ],
+                            "default": "account_password_allowed"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The affected people",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AdminSecurityPolicyImpact"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Unknown value (`invalid_request`)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "x-wgw-access": "admin"
+            }
+        },
+        "/auth/mfa-challenges/{challenge}/setup": {
+            "post": {
+                "tags": [
+                    "Auth"
+                ],
+                "summary": "Turn two-factor on at sign-in, as the admin policy asks, and sign in",
+                "description": "Pre-auth (#3049). Accepts only a `spa` challenge of kind `setup`, from an `mfa_setup_required` answer. A code from the new secret turns two-factor on, replaces the recovery codes, ends every older session, then issues a new token pair.",
+                "parameters": [
+                    {
+                        "name": "challenge",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[a-f0-9]{64}$"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/MfaCodeRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Two-factor on and signed in",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/MfaReplacementResponse"
+                                }
+                            }
+                        },
+                        "headers": {
+                            "Set-Cookie": {
+                                "description": "HttpOnly wgw_refresh cookie, as on `POST /auth/token`.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Code missing (`bad_request`)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Wrong code (`mfa_code_invalid`), or the user was disabled or deleted (`unauthorized`)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Unknown, expired, used, `oauth` or non-`setup` challenge (`not_found`)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Two-factor was turned on in the meantime (`mfa_already_enabled`)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many attempts (`throttled`)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "x-wgw-access": "guest"
+            }
+        },
+        "/auth/mfa-challenges/{challenge}/skip": {
+            "post": {
+                "tags": [
+                    "Auth"
+                ],
+                "summary": "Skip the two-factor setup the admin policy asks for, before its deadline",
+                "description": "Pre-auth (#3049). Accepts only a `spa` challenge of kind `setup`. Before the policy's deadline it signs in like a password sign-in and counts the skip on the user; after it, 403.",
+                "parameters": [
+                    {
+                        "name": "challenge",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[a-f0-9]{64}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Signed in without two-factor",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthTokenResponse"
+                                }
+                            }
+                        },
+                        "headers": {
+                            "Set-Cookie": {
+                                "description": "HttpOnly wgw_refresh cookie, as on `POST /auth/token`.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "The user was disabled or deleted (`unauthorized`)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The time to skip has ended (`mfa_setup_required`)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Unknown, expired, used, `oauth` or non-`setup` challenge (`not_found`)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many attempts (`throttled`)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "x-wgw-access": "guest"
             }
         }
     }
