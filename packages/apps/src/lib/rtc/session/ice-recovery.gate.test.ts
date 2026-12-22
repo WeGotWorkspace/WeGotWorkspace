@@ -206,11 +206,33 @@ describe("IceRecovery behind the offer gate (#2985)", () => {
     // The outage's own failure and rebuild: not the peer's.
     expect(r.rebuild).toHaveBeenCalledTimes(1);
     expect(r.dialFailed).not.toHaveBeenCalled();
-    // The rebuilt connection never links: its rebuilds are the peer's failed dials.
+    // The rebuilt connection fails over working signaling: that counts at once.
+    r.gate.noteOk();
+    r.recovery.onFailed("peer-a");
+    expect(r.dialFailed).toHaveBeenLastCalledWith("peer-a", 1);
+    // And its rebuilds go on counting.
     for (let i = 0; i < 6 && r.dialFailed.mock.calls.length < 2; i += 1) {
       r.gate.noteOk();
       vi.advanceTimersByTime(60_000);
     }
+    expect(r.dialFailed).toHaveBeenLastCalledWith("peer-a", 2);
+  });
+
+  it("counts a presence-style pair (no rebuild) that broke in an outage, once signaling is back", () => {
+    const r = gated();
+    r.gate.noteOk();
+    vi.advanceTimersByTime(3_000);
+    r.recovery.onDisconnected("peer-a");
+    r.gate.noteFailed();
+    vi.advanceTimersByTime(30_000);
+    expect(r.dialFailed).not.toHaveBeenCalled();
+    r.gate.noteOk();
+    vi.advanceTimersByTime(HEAL_WAIT_MS);
+    r.recovery.onDisconnected("peer-a");
+    r.gate.noteOk();
+    vi.advanceTimersByTime(DISCONNECT_RESTART_MS);
+    expect(r.dialFailed).toHaveBeenLastCalledWith("peer-a", 1);
+    r.recovery.onFailed("peer-a");
     expect(r.dialFailed).toHaveBeenLastCalledWith("peer-a", 2);
   });
 

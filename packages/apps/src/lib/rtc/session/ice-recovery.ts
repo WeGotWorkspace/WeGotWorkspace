@@ -129,12 +129,6 @@ export class IceRecovery {
   /** The pair's current connection already counted its `failed`. */
   private readonly failureCounted = new Set<string>();
 
-  /**
-   * Pairs whose link broke while signaling was down: their failures are the
-   * network's, not the peer's, until they connect again (#2985).
-   */
-  private readonly brokeInOutage = new Set<string>();
-
   constructor(private readonly ports: IceRecoveryPorts) {}
 
   onConnected(remoteId: string): void {
@@ -145,7 +139,6 @@ export class IceRecovery {
     this.clear(this.rebuildTimers, remoteId);
     this.rebuilds.delete(remoteId);
     this.failureCounted.delete(remoteId);
-    this.brokeInOutage.delete(remoteId);
     if (this.failedDials.delete(remoteId)) this.ports.dialOk?.(remoteId);
     this.stableTimers.set(
       remoteId,
@@ -278,7 +271,6 @@ export class IceRecovery {
     this.ports.gate?.dispose();
     this.failedDials.clear();
     this.failureCounted.clear();
-    this.brokeInOutage.clear();
     for (const timers of [
       this.disconnectTimers,
       this.giveUpTimers,
@@ -328,9 +320,6 @@ export class IceRecovery {
     // failed dial, once per connection, unless signaling was down (#2985).
     this.countFailure(remoteId, outage);
     this.failureCounted.delete(remoteId);
-    // The new connection is a fresh dial over working signaling: its failures
-    // count, even for a pair that broke in an outage (a peer that vanished then).
-    if (!outage) this.brokeInOutage.delete(remoteId);
     // The mesh drops the old connection, which `forget`s the pair: count after.
     this.ports.rebuild(remoteId);
     this.rebuilds.set(remoteId, count);
@@ -354,16 +343,18 @@ export class IceRecovery {
 
   /** The current connection's `failed`, counted once (both state events report it). */
   private countFailure(remoteId: string, outage: boolean): void {
-    if (outage) this.brokeInOutage.add(remoteId);
     if (this.failureCounted.has(remoteId)) return;
     this.failureCounted.add(remoteId);
     this.countFailedDial(remoteId, outage);
   }
 
-  /** A failed dial of the peer; not counted while its trouble is an outage's. */
+  /**
+   * A failed dial of the peer; not counted while its trouble is an outage's. Once
+   * signaling works, failures count, also for a pair that broke in an outage and
+   * for presence, which never rebuilds.
+   */
   private countFailedDial(remoteId: string, outage: boolean): void {
-    if (outage) this.brokeInOutage.add(remoteId);
-    if (this.brokeInOutage.has(remoteId)) return;
+    if (outage) return;
     const count = (this.failedDials.get(remoteId) ?? 0) + 1;
     this.failedDials.set(remoteId, count);
     this.ports.dialFailed?.(remoteId, count);
