@@ -39,9 +39,9 @@ export type DriveServerFolderState = {
 
 /**
  * Folder rows for sessions without a local tree (share-link guests, people from
- * outside): one `changeDir` per opened folder, and one more when a pushed
- * `FileNode` state differs from the last one, so someone else's change shows
- * without navigating (#2983). Members never get here; their folders come from
+ * outside): one `changeDir` per opened folder, and one `listDirectory` when a
+ * pushed `FileNode` state differs from the last one, so someone else's change
+ * shows without navigating (#2983). Members never get here; their folders come from
  * the tree (#2063 C3).
  */
 export function useDriveServerFolder({
