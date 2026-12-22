@@ -4,10 +4,16 @@
 # a throwaway CA the container trusts (the updater only fetches HTTPS).
 FROM php:8.3-apache-bookworm
 
+# 0 builds a SQLite-only host (no pdo_mysql): the installer must still pass
+# its requirements there. MODE=release installs older releases that asked for
+# pdo_mysql up front, so it keeps the default.
+ARG WITH_PDO_MYSQL=1
+
 # pdo_sqlite and mbstring are built into the base image.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends libzip-dev libicu-dev libgmp-dev ca-certificates \
-    && docker-php-ext-install pdo_mysql zip intl gmp bcmath \
+    && docker-php-ext-install zip intl gmp bcmath \
+    && if [ "$WITH_PDO_MYSQL" = 1 ]; then docker-php-ext-install pdo_mysql; fi \
     && apt-get clean && rm -rf /var/lib/apt/lists/*
 
 RUN a2enmod rewrite headers expires mime dir env setenvif deflate ssl \

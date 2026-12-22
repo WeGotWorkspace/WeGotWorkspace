@@ -138,7 +138,13 @@ cat >"$WORK/feed/manifest.json" <<JSON
 JSON
 chmod -R a+rX "$WORK/feed" "$WORK/tls"
 
-docker build -q -t "$IMAGE" "$ROOT/tools/zip-update-e2e" >/dev/null
+# Self mode runs on a SQLite-only host (no pdo_mysql), like many small
+# shared hosts; older releases in release mode asked for pdo_mysql up front.
+WITH_PDO_MYSQL=1
+[[ "$MODE" == "self" ]] && WITH_PDO_MYSQL=0
+IMAGE="${IMAGE}-mysql${WITH_PDO_MYSQL}"
+docker build -q --build-arg "WITH_PDO_MYSQL=${WITH_PDO_MYSQL}" -t "$IMAGE" "$ROOT/tools/zip-update-e2e" >/dev/null
+docker run --rm --entrypoint php "$IMAGE" -m | grep -qx pdo_mysql && echo "Host PHP has pdo_mysql" || echo "Host PHP has no pdo_mysql"
 CID="$(docker create -p "127.0.0.1:${PORT}:80" --add-host updates.test:127.0.0.1 \
   -v "$WORK/feed:/srv/feed:ro" -v "$WORK/tls:/srv/tls:ro" "$IMAGE")"
 # Copied, not mounted: file ownership and permissions as on a real host.
