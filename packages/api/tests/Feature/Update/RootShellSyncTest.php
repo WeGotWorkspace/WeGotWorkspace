@@ -66,6 +66,40 @@ final class RootShellSyncTest extends WgwDatabaseTestCase
         $this->assertSame("// new worker\n", file_get_contents($this->installRoot.'/sw.js'));
     }
 
+    public function test_a_failed_copy_leaves_the_old_worker_and_waits_before_retrying(): void
+    {
+        // A directory where index.html belongs: the copy cannot replace it.
+        unlink($this->installRoot.'/index.html');
+        mkdir($this->installRoot.'/index.html');
+        file_put_contents($this->installRoot.'/index.html/keep', 'x');
+
+        $this->app->make(RootShellSync::class)->syncIfStale();
+
+        // sw.js comes last, so it still matches the shell browsers get.
+        $this->assertSame("// old worker\n", file_get_contents($this->installRoot.'/sw.js'));
+        $this->assertFileExists($this->installRoot.'/workbox-old11111.js');
+
+        // Fixed, but within the hour: no new attempt (and no new warning).
+        unlink($this->installRoot.'/index.html/keep');
+        rmdir($this->installRoot.'/index.html');
+        $this->app->make(RootShellSync::class)->syncIfStale();
+        $this->assertSame("// old worker\n", file_get_contents($this->installRoot.'/sw.js'));
+
+        $this->travel(61)->minutes();
+        $this->app->make(RootShellSync::class)->syncIfStale();
+        $this->assertSame("// new worker\n", file_get_contents($this->installRoot.'/sw.js'));
+    }
+
+    public function test_a_shell_without_workbox_files_keeps_the_root_ones(): void
+    {
+        unlink($this->installRoot.'/packages/apps/shell/dist/workbox-new22222.js');
+
+        $this->app->make(RootShellSync::class)->syncIfStale();
+
+        $this->assertSame("// new worker\n", file_get_contents($this->installRoot.'/sw.js'));
+        $this->assertFileExists($this->installRoot.'/workbox-old11111.js');
+    }
+
     public function test_nothing_happens_before_the_install(): void
     {
         unlink($this->app->make(AppPaths::class)->lockFile());

@@ -21,11 +21,16 @@ use Illuminate\Support\Facades\Log;
  * bytes the build puts at the root), `sw.js` last.
  *
  * A marker with the synced VERSION keeps later requests to one small file
- * read. Never throws: a failure is logged and retried after the next update.
+ * read. Never throws. A failed sync stops at the first file it cannot write,
+ * so `sw.js` (last) never points at a shell that was not replaced; the marker
+ * records the failure and the sync is retried at most once an hour, so a web
+ * root PHP cannot write does not log on every request.
  */
 final class RootShellSync
 {
     private const MARKER = 'updates/root-shell.json';
+
+    private const RETRY_AFTER_SECONDS = 3600;
 
     public function __construct(
         private WgwInstallConfig $install,
@@ -43,7 +48,7 @@ final class RootShellSync
                 return;
             }
             $version = $this->version->current();
-            if ($version === '' || $this->syncedVersion() === $version) {
+            if ($version === '' || ! $this->due($version)) {
                 return;
             }
             $root = rtrim($this->install->installRoot(), '/');
@@ -55,9 +60,8 @@ final class RootShellSync
                 // An update is swapping files; the next request after it syncs.
                 return;
             }
-            if ($this->sync($source, $root)) {
-                $this->writeMarker($version);
-            }
+            $synced = $this->sync($source, $root);
+            $this->writeMarker($version, $synced);
         } catch (\Throwable $e) {
             Log::warning('Could not sync the app shell at the web root.', ['exception' => $e]);
         }
@@ -72,14 +76,15 @@ final class RootShellSync
         $workbox = is_array($workbox) ? array_map('basename', $workbox) : [];
         $files = ['index.html', ...$workbox, 'sw.js'];
 
-        $ok = true;
         foreach ($files as $file) {
             if (is_file($source.'/'.$file) && ! $this->copyIfChanged($source.'/'.$file, $root.'/'.$file)) {
-                $ok = false;
+                return false;
             }
         }
-        if (! $ok) {
-            return false;
+        // Same rule as the updater: only a shell that ships workbox files
+        // says which root ones are stale.
+        if ($workbox === []) {
+            return true;
         }
 
         $installed = glob($root.'/workbox-*.js');
@@ -121,21 +126,29 @@ final class RootShellSync
         return is_file($this->paths->lockFile()) || $this->paths->runtimeInstallReady();
     }
 
-    private function syncedVersion(): ?string
+    private function due(string $version): bool
     {
         $raw = @file_get_contents($this->store->absolutePath(self::MARKER));
         $marker = is_string($raw) ? json_decode($raw, true) : null;
+        if (! is_array($marker) || ($marker['version'] ?? null) !== $version) {
+            return true;
+        }
+        if (($marker['synced'] ?? true) === true) {
+            return false;
+        }
+        $at = is_int($marker['at'] ?? null) ? $marker['at'] : 0;
 
-        return is_array($marker) && is_string($marker['version'] ?? null) ? $marker['version'] : null;
+        return now()->getTimestamp() - $at >= self::RETRY_AFTER_SECONDS;
     }
 
-    private function writeMarker(string $version): void
+    private function writeMarker(string $version, bool $synced): void
     {
         $path = $this->store->absolutePath(self::MARKER);
         $dir = dirname($path);
         if (! is_dir($dir) && ! @mkdir($dir, 0775, true) && ! is_dir($dir)) {
             return;
         }
-        @file_put_contents($path, json_encode(['version' => $version], JSON_UNESCAPED_SLASHES)."\n", LOCK_EX);
+        $marker = $synced ? ['version' => $version] : ['version' => $version, 'synced' => false, 'at' => now()->getTimestamp()];
+        @file_put_contents($path, json_encode($marker, JSON_UNESCAPED_SLASHES)."\n", LOCK_EX);
     }
 }
