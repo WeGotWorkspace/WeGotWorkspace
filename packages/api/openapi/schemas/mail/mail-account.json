@@ -1,0 +1,63 @@
+{
+  "MailAccountServer": {
+    "type": "object",
+    "required": ["host", "port", "security", "username"],
+    "additionalProperties": false,
+    "properties": {
+      "host": { "type": "string" },
+      "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
+      "security": { "type": "string", "enum": ["ssl", "starttls"] },
+      "username": { "type": ["string", "null"], "description": "Login name. For SMTP, null means the IMAP login." }
+    }
+  },
+  "MailAccount": {
+    "type": "object",
+    "required": ["accountId", "kind", "teamSlug", "name", "email", "imap", "smtp", "passwordSet", "status", "lastError", "lastFetchedAt"],
+    "additionalProperties": false,
+    "description": "A connected IMAP and SMTP account for Mail. Passwords are never returned.",
+    "properties": {
+      "accountId": { "type": "string", "pattern": "^mail-[a-z0-9]{10}$", "description": "The JMAP account id of this mailbox." },
+      "kind": { "type": "string", "enum": ["personal", "team"] },
+      "teamSlug": { "type": ["string", "null"] },
+      "name": { "type": "string", "description": "Name shown as the sender." },
+      "email": { "type": "string", "description": "Sender address." },
+      "imap": { "$ref": "#/components/schemas/MailAccountServer" },
+      "smtp": { "$ref": "#/components/schemas/MailAccountServer" },
+      "passwordSet": { "type": "boolean" },
+      "status": { "type": "string", "enum": ["ok", "needsAttention"], "description": "`needsAttention` after a login failed; fetching stops until a save or test succeeds." },
+      "lastError": { "type": ["string", "null"] },
+      "lastFetchedAt": { "type": ["string", "null"], "format": "date-time" }
+    }
+  },
+  "MailAccountState": {
+    "type": "object",
+    "required": ["account"],
+    "additionalProperties": false,
+    "properties": {
+      "account": { "oneOf": [{ "$ref": "#/components/schemas/MailAccount" }, { "type": "null" }] }
+    }
+  },
+  "MailAccountServerUpdate": {
+    "type": "object",
+    "required": ["host", "security"],
+    "additionalProperties": false,
+    "properties": {
+      "host": { "type": "string", "maxLength": 255 },
+      "port": { "type": ["integer", "null"], "minimum": 1, "maximum": 65535, "description": "IMAP: 993 for ssl, 143 for starttls. SMTP: 465 for ssl, 587 for starttls." },
+      "security": { "type": "string", "enum": ["ssl", "starttls"] },
+      "username": { "type": ["string", "null"], "maxLength": 320, "description": "Required for IMAP. For SMTP, null means the IMAP login." },
+      "password": { "type": ["string", "null"], "maxLength": 1024, "description": "IMAP: required on the first save and when a host or port changes; null keeps the stored one. SMTP: null means the IMAP password." }
+    }
+  },
+  "MailAccountUpdate": {
+    "type": "object",
+    "required": ["name", "email", "imap", "smtp"],
+    "additionalProperties": false,
+    "properties": {
+      "name": { "type": "string", "maxLength": 255 },
+      "email": { "type": "string", "maxLength": 320 },
+      "imap": { "$ref": "#/components/schemas/MailAccountServerUpdate" },
+      "smtp": { "$ref": "#/components/schemas/MailAccountServerUpdate" }
+    }
+  }
+}

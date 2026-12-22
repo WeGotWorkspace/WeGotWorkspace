@@ -1,0 +1,72 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Controllers\Api\V1\Mail;
+
+use App\Exceptions\ApiHttpException;
+use App\Http\Middleware\AuthenticateWgwApi;
+use App\Models\MailAccount;
+use App\Services\Mail\MailAccountAccess;
+use App\Services\Mail\MailAccountPayload;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+
+/**
+ * The caller's own mail account (`/mail/account`) and a Team's mail account
+ * (`/teams/{team}/mail/account`, Team admins only; a Team the caller may not
+ * manage answers like an unknown Team) (#401).
+ */
+final class MailAccountController
+{
+    public function __construct(
+        private readonly MailAccountPayload $payload,
+        private readonly MailAccountAccess $access,
+    ) {}
+
+    public function show(Request $request, ?string $team = null): JsonResponse
+    {
+        [$type, $owner] = $this->owner($request, $team);
+
+        return response()->json($this->payload->show($type, $owner));
+    }
+
+    public function update(Request $request, ?string $team = null): JsonResponse
+    {
+        [$type, $owner] = $this->owner($request, $team);
+        $body = json_decode((string) $request->getContent(), true);
+
+        return response()->json($this->payload->update($type, $owner, $body));
+    }
+
+    public function test(Request $request, ?string $team = null): JsonResponse
+    {
+        [$type, $owner] = $this->owner($request, $team);
+
+        return response()->json($this->payload->test($type, $owner));
+    }
+
+    public function destroy(Request $request, ?string $team = null): Response
+    {
+        [$type, $owner] = $this->owner($request, $team);
+        $this->payload->delete($type, $owner);
+
+        return response()->noContent();
+    }
+
+    /** @return array{string, string} */
+    private function owner(Request $request, ?string $team): array
+    {
+        $principal = $request->attributes->get(AuthenticateWgwApi::PRINCIPAL_ATTRIBUTE);
+        $username = (string) $principal['username'];
+        if ($team === null) {
+            return [MailAccount::OWNER_USER, $username];
+        }
+        if (! $this->access->mayManageTeamAccount($username, $team)) {
+            throw new ApiHttpException(404, 'Team not found.', 'not_found');
+        }
+
+        return [MailAccount::OWNER_TEAM, $team];
+    }
+}
