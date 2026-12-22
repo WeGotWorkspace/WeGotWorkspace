@@ -8,7 +8,7 @@ import type { NotesNotebookCollection } from "@/lib/models/notes-types";
 import {
   cachedCollectionAudience,
   cachedItemAudience,
-  checkNowAfterWrite,
+  wakeAfterCollectionWrite,
 } from "@/lib/offline/core/collection-check-now";
 
 export class NotesVjournalRequestError extends ApiError {}
@@ -241,7 +241,7 @@ export async function createNote(
   opts?: NotesRequestOpts,
 ): Promise<NotesVjournalNote> {
   const json = (await requestNotesJson("/notes/items", "POST", body, opts)) as NotesVjournalNote;
-  checkNowAfterWrite([cachedCollectionAudience("notes", [json.notebookId])]);
+  wakeAfterCollectionWrite([cachedCollectionAudience("notes", [json.notebookId])]);
   return json;
 }
 
@@ -265,14 +265,14 @@ export async function patchNote(
     patch,
     opts,
   )) as NotesVjournalNote;
-  checkNowAfterWrite([before, cachedCollectionAudience("notes", [json.notebookId])]);
+  wakeAfterCollectionWrite([before, cachedCollectionAudience("notes", [json.notebookId])]);
   return json;
 }
 
 export async function deleteNote(noteId: string, opts?: NotesRequestOpts): Promise<void> {
   const before = cachedItemAudience("notes", noteId);
   await requestNotesJson(`/notes/items/${encodeURIComponent(noteId)}`, "DELETE", undefined, opts);
-  checkNowAfterWrite([before]);
+  wakeAfterCollectionWrite([before]);
 }
 
 export async function starNote(noteId: string, opts?: NotesRequestOpts): Promise<void> {
@@ -297,8 +297,14 @@ export async function createNotebook(
   body: { name: string; color?: string | null; groupSlug?: string | null },
   opts?: NotesRequestOpts,
 ): Promise<NotesVjournalNotebook> {
-  const json = await requestNotesJson("/notes/notebooks", "POST", body, opts);
-  return json as NotesVjournalNotebook;
+  const json = (await requestNotesJson(
+    "/notes/notebooks",
+    "POST",
+    body,
+    opts,
+  )) as NotesVjournalNotebook;
+  wakeAfterCollectionWrite([], json);
+  return json;
 }
 
 export async function patchNotebook(
@@ -318,7 +324,7 @@ export async function patchNotebook(
     patch,
     opts,
   )) as NotesVjournalNotebook;
-  checkNowAfterWrite([before], json.shareWith);
+  wakeAfterCollectionWrite([before], json);
   return json;
 }
 
@@ -337,7 +343,7 @@ export async function deleteNotebook(
     undefined,
     opts,
   );
-  checkNowAfterWrite([before]);
+  wakeAfterCollectionWrite([before]);
 }
 
 function wordCountFromText(text: string): number {

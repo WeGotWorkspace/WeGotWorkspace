@@ -1,4 +1,5 @@
 import type { NetClass } from "@/lib/rtc/net-probe";
+import type { OfferGate } from "@/lib/rtc/session/offer-gate";
 import { shouldRequestRelay } from "@/lib/rtc/session/relay-policy";
 
 /** Initiator restarts ICE after the link has been disconnected this long. */
@@ -37,6 +38,13 @@ export const REBUILD_FAILED_MS = 3_000;
  */
 export const REBUILD_AFTER_SIGNALING_MS = 6_000;
 
+/**
+ * Failed dials after which a peer that vanished stops being chased (#2985): it no
+ * longer holds the room at the fast poll. A live link that stays down past
+ * `DISCONNECT_RESTART_MS` counts as the first, a `failed` connection as the next.
+ */
+export const GIVE_UP_AFTER_FAILED_DIALS = 2;
+
 /** What the rebuild decisions read about a pair's current connection. */
 export type RebuildLinkState = {
   /** Its offer is still on its way to the server: rebuilding would only queue another. */
@@ -71,6 +79,24 @@ export type IceRecoveryPorts = {
   rebuild?: (remoteId: string) => void;
   /** The pair's current connection; undefined when there is none. */
   link?: (remoteId: string) => RebuildLinkState | undefined;
+  /**
+   * The link is still `failed` once the gate lets recovery act (after the relay
+   * ask): the mesh's own fallback (relay re-dial, or give up and dial again).
+   */
+  failed?: (remoteId: string) => void;
+  /**
+   * A dial of this pair failed while signaling worked: `count` since it was last
+   * connected (#2985). Steps that waited out an outage never count: that is the
+   * network, not the peer.
+   */
+  dialFailed?: (remoteId: string, count: number) => void;
+  /** The pair is connected again: its failed dials are forgotten. */
+  dialOk?: (remoteId: string) => void;
+  /**
+   * No recovery step while the mesh's signaling is down, and a heal wait once it
+   * is back (#2985). Without it every step runs at once, as before.
+   */
+  gate?: OfferGate;
   schedule?: typeof setTimeout;
   cancel?: typeof clearTimeout;
 };
@@ -93,14 +119,27 @@ export class IceRecovery {
   /** Rebuilds since the pair was last connected. */
   private readonly rebuilds = new Map<string, number>();
 
+  /**
+   * Failed dials since the pair was last connected. Kept when a rebuild or a
+   * removal forgets the pair: a new connection to a peer that vanished is still
+   * a dial into the void.
+   */
+  private readonly failedDials = new Map<string, number>();
+
+  /** The pair's current connection already counted its `failed`. */
+  private readonly failureCounted = new Set<string>();
+
   constructor(private readonly ports: IceRecoveryPorts) {}
 
   onConnected(remoteId: string): void {
+    this.ports.gate?.noteUp(remoteId);
     this.clear(this.disconnectTimers, remoteId);
     this.clear(this.giveUpTimers, remoteId);
     this.clear(this.stableTimers, remoteId);
     this.clear(this.rebuildTimers, remoteId);
     this.rebuilds.delete(remoteId);
+    this.failureCounted.delete(remoteId);
+    if (this.failedDials.delete(remoteId)) this.ports.dialOk?.(remoteId);
     this.stableTimers.set(
       remoteId,
       this.schedule(() => {
@@ -111,15 +150,23 @@ export class IceRecovery {
   }
 
   onDisconnected(remoteId: string): void {
+    this.ports.gate?.noteDown(remoteId);
     if (this.disconnectTimers.has(remoteId)) return;
     this.disconnectTimers.set(
       remoteId,
       this.schedule(() => {
         this.disconnectTimers.delete(remoteId);
-        if (!this.ports.isInitiator(remoteId)) return;
-        this.ports.restartIce(remoteId);
-        this.armGiveUp(remoteId);
-        this.armRebuild(remoteId);
+        this.gated(remoteId, "restart", (deferred, outage) => {
+          // Deferred: the link may have healed by now.
+          if (deferred && this.ports.isConnected?.(remoteId) === true) return;
+          // A drop during a signaling outage is the network's, not the peer's.
+          this.countFailedDial(remoteId, outage);
+          if (!this.ports.isInitiator(remoteId)) return;
+          this.failureCounted.delete(remoteId);
+          this.ports.restartIce(remoteId);
+          this.armGiveUp(remoteId);
+          this.armRebuild(remoteId);
+        });
       }, DISCONNECT_RESTART_MS),
     );
   }
@@ -138,15 +185,16 @@ export class IceRecovery {
 
   /**
    * Signaling works again after polls failed (#2937): broken links (failed, or
-   * their offer never got out) are rebuilt now. Any other link still down gets a
-   * short deadline instead of its backed-off one; ICE often heals a
-   * `disconnected` one before that.
+   * their offer never got out) are rebuilt, with a gate once its heal wait is
+   * over (#2985) and only if still down. Any other link still down gets a short
+   * deadline instead of its backed-off one; ICE often heals a `disconnected`
+   * one before that.
    */
   onSignalingBack(remoteIds: readonly string[]): void {
     for (const remoteId of remoteIds) {
       if (this.ports.isConnected?.(remoteId) === true) continue;
       this.rebuilds.delete(remoteId);
-      if (this.ports.link?.(remoteId)?.broken === true) this.rebuildNow(remoteId);
+      if (this.ports.link?.(remoteId)?.broken === true) this.rebuildNow(remoteId, true);
       else this.armRebuild(remoteId, REBUILD_AFTER_SIGNALING_MS);
     }
   }
@@ -157,6 +205,8 @@ export class IceRecovery {
       this.clear(timers, remoteId);
     }
     this.rebuilds.delete(remoteId);
+    this.failureCounted.delete(remoteId);
+    this.ports.gate?.forget(remoteId);
   }
 
   /**
@@ -182,25 +232,45 @@ export class IceRecovery {
    * clearing the disconnect timer used to leave them failed for good).
    */
   onFailed(remoteId: string): void {
+    this.ports.gate?.noteDown(remoteId);
     this.clear(this.disconnectTimers, remoteId);
-    this.requestIfNeeded(remoteId, "failed");
-    const timer = this.rebuildTimers.get(remoteId);
-    const soon = (this.rebuilds.get(remoteId) ?? 0) === 0;
-    if (soon || timer === undefined)
-      this.armRebuild(remoteId, soon ? REBUILD_FAILED_MS : undefined);
+    // During an outage a `failed` link heals by itself on resume (#2985, spike
+    // X3b): no relay ask and no rebuild until signaling is back and the heal
+    // wait is over, and then only if it is still down.
+    this.gated(remoteId, "failed", (deferred, outage) => {
+      if (deferred && this.ports.isConnected?.(remoteId) === true) return;
+      this.countFailure(remoteId, outage);
+      this.requestIfNeeded(remoteId, "failed");
+      const timer = this.rebuildTimers.get(remoteId);
+      const soon = (this.rebuilds.get(remoteId) ?? 0) === 0;
+      if (soon || timer === undefined)
+        this.armRebuild(remoteId, soon ? REBUILD_FAILED_MS : undefined);
+      this.ports.failed?.(remoteId);
+    });
   }
 
-  /** `online` and `navigator.connection` `change`: every peer, then an immediate poll. */
+  /**
+   * `online` and `navigator.connection` `change`: every peer restarts. With a
+   * gate, once signaling has answered after the change and the heal wait is
+   * over (#2985: a real network change restarts 2–3 s later); the caller polls.
+   */
   restartAll(remoteIds: readonly string[]): void {
+    this.ports.gate?.hold();
     for (const remoteId of remoteIds) {
       this.clear(this.disconnectTimers, remoteId);
-      this.ports.restartIce(remoteId);
-      this.armGiveUp(remoteId);
-      this.armRebuild(remoteId);
+      this.gated(remoteId, "network", () => {
+        this.clear(this.disconnectTimers, remoteId);
+        this.ports.restartIce(remoteId);
+        this.armGiveUp(remoteId);
+        this.armRebuild(remoteId);
+      });
     }
   }
 
   dispose(): void {
+    this.ports.gate?.dispose();
+    this.failedDials.clear();
+    this.failureCounted.clear();
     for (const timers of [
       this.disconnectTimers,
       this.giveUpTimers,
@@ -232,16 +302,62 @@ export class IceRecovery {
     );
   }
 
-  private rebuildNow(remoteId: string): void {
+  /** `outage`: signaling was down, so the broken link is not the peer's failed dial. */
+  private rebuildNow(remoteId: string, outage = false): void {
     if (!this.ports.rebuild || !this.ports.isInitiator(remoteId)) return;
+    this.gated(remoteId, "rebuild", (deferred, afterOutage) => {
+      if (deferred && this.ports.isConnected?.(remoteId) === true) return;
+      this.rebuildStep(remoteId, outage || afterOutage);
+    });
+  }
+
+  private rebuildStep(remoteId: string, outage: boolean): void {
+    if (!this.ports.rebuild) return;
     this.clear(this.rebuildTimers, remoteId);
     this.clear(this.disconnectTimers, remoteId);
     const count = (this.rebuilds.get(remoteId) ?? 0) + 1;
+    // The connection did not link (its restart or offer went unanswered): a
+    // failed dial, once per connection, unless signaling was down (#2985).
+    this.countFailure(remoteId, outage);
+    this.failureCounted.delete(remoteId);
     // The mesh drops the old connection, which `forget`s the pair: count after.
     this.ports.rebuild(remoteId);
     this.rebuilds.set(remoteId, count);
     // The next deadline counts from this rebuild, whether or not its offer got out.
     this.armRebuild(remoteId);
+  }
+
+  /** Run a recovery step now, or once the gate opens; `deferred` says which. */
+  private gated(
+    remoteId: string,
+    kind: string,
+    step: (deferred: boolean, outage: boolean) => void,
+  ): void {
+    const gate = this.ports.gate;
+    if (!gate) {
+      step(false, false);
+      return;
+    }
+    gate.run(remoteId, kind, step);
+  }
+
+  /** The current connection's `failed`, counted once (both state events report it). */
+  private countFailure(remoteId: string, outage: boolean): void {
+    if (this.failureCounted.has(remoteId)) return;
+    this.failureCounted.add(remoteId);
+    this.countFailedDial(remoteId, outage);
+  }
+
+  /**
+   * A failed dial of the peer; not counted while its trouble is an outage's. Once
+   * signaling works, failures count, also for a pair that broke in an outage and
+   * for presence, which never rebuilds.
+   */
+  private countFailedDial(remoteId: string, outage: boolean): void {
+    if (outage) return;
+    const count = (this.failedDials.get(remoteId) ?? 0) + 1;
+    this.failedDials.set(remoteId, count);
+    this.ports.dialFailed?.(remoteId, count);
   }
 
   private armGiveUp(remoteId: string): void {

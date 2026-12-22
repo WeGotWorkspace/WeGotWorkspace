@@ -30,6 +30,7 @@ export const liveTierSpecs = [
   "calendar-team-availability-push",
   "calendar-team-availability-shared",
   "calendar-visible-refresh",
+  "calm-reconnect",
   "contacts-detail-pass",
   "contacts-first-download",
   "contacts-first-open-count",
@@ -110,6 +111,7 @@ export const liveTierSpecs = [
   "meet-guest-chat",
   "meet-guest-video-mirror",
   "meet-join-budget-measure",
+  "meet-join-media-off",
   "meet-media-state-dc",
   "meet-mesh-channel-roster",
   "meet-mesh-send-budget",
@@ -175,6 +177,10 @@ export const liveTierSpecs = [
   "projects-room-reads-shared",
   "push-mesh-interval",
   "queued-write-reload",
+  "room-wake-apps",
+  "room-wake-doc-tabs",
+  "room-wake-drive-upload",
+  "room-wake-drops",
   "room-wake-relay",
   "rtc-idle-poll",
   "settings-calendar-availability",
@@ -301,6 +307,7 @@ export const pwaTierSpecPattern =
 /**
  * Traffic budget measurement (#2292): several minutes per scenario against the
  * live stack. `playwright.traffic.config.mjs` runs it. Not part of the
- * Storybook or live tier.
+ * Storybook or live tier. `chat-message-request-budget` (#2986) counts what
+ * one chat message costs its readers.
  */
-export const trafficTierSpecPattern = /traffic-budget\.spec\.ts/;
+export const trafficTierSpecPattern = /(traffic-budget|chat-message-request-budget)\.spec\.ts/;

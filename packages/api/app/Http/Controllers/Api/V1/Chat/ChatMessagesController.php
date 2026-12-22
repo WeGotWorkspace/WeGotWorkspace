@@ -10,6 +10,7 @@ use App\Http\Requests\Api\V1\ChatMessagePatchRequest;
 use App\Http\Requests\Api\V1\ChatReactionToggleRequest;
 use App\Http\Requests\Api\V1\ChatReadMarkerPutRequest;
 use App\Services\Chat\ChatMessageRepository;
+use App\Services\Notify\NotificationInboxService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -90,16 +91,32 @@ final class ChatMessagesController
         ));
     }
 
-    public function putReadMarker(ChatReadMarkerPutRequest $request, string $channelId): JsonResponse
-    {
+    /**
+     * Moves the caller's read marker and, in the same request, marks the
+     * caller's inbox rows in `notificationIds` read (#2986). Only the
+     * caller's own rows change; other ids are ignored. A refused marker
+     * (not a member) marks nothing.
+     */
+    public function putReadMarker(
+        ChatReadMarkerPutRequest $request,
+        string $channelId,
+        NotificationInboxService $inbox,
+    ): JsonResponse {
         $principal = $request->attributes->get(AuthenticateWgwApi::PRINCIPAL_ATTRIBUTE);
         $validated = $request->validated();
+        $username = (string) $principal['username'];
 
-        return response()->json($this->messages->putReadMarker(
-            $principal['username'],
+        $result = $this->messages->putReadMarker(
+            $username,
             $channelId,
             (string) $validated['lastReadTs'],
             (string) $validated['lastReadUid'],
-        ));
+        );
+        $ids = $request->notificationIds();
+        if ($ids !== []) {
+            $inbox->ackMany($username, $ids);
+        }
+
+        return response()->json($result);
     }
 }

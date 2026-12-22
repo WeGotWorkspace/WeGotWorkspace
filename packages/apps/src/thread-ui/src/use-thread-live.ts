@@ -13,9 +13,11 @@ export const THREAD_POLL_MS = 15_000;
 
 /**
  * Minimum gap between two pulls caused by rings. `ThreadEntry` rings on every comment, reply,
- * edit and reaction in any readable scope, and a pull is a JMAP-class request the governor does
- * not delay, so the gap is the only brake (#2525, section 2.1). The first ring after a quiet
- * period pulls at once; rings during the gap fold into one more pull when it ends.
+ * edit and reaction in any readable scope. A pull (`/changes`) is in the worker governor's
+ * background class (#2291), shared with the room polls, so it can wait for a token while the
+ * browser's rooms poll hard; the gap is this hook's own brake (#2525, section 2.1). The first
+ * ring after a quiet period pulls at once; rings during the gap fold into one more pull when it
+ * ends.
  */
 export const THREAD_PULL_GAP_MS = LIVE_SOURCES.ThreadEntry.coalesce.minGapMs;
 

@@ -50,6 +50,14 @@ export type MeetViewCall = { remotePeers: number; maxVideoProfile: VideoProfile 
 /** After a change that may move tiles, the re-check waits this long: the visibility observers report first. */
 const SETTLE_RECHECK_MS = 250;
 
+/**
+ * While a grid scrolls, tiles measure again at most this often, and once this
+ * long after the last scroll event (#2977). Long enough that the visibility
+ * observers report first; short enough that a scroll-in they miss asks for
+ * video within a frame or two of the heartbeat's one second.
+ */
+const SCROLL_RECHECK_MS = 100;
+
 export type MeetViewTransport = {
   /**
    * Send on the Meet data channel to this remote. Returns false when the frame
@@ -181,6 +189,7 @@ export class MeetViewRegistry {
   private settleUntil = Number.NEGATIVE_INFINITY;
   private lastBeat = Number.NEGATIVE_INFINITY;
   private recheckQueued = false;
+  private scrollRecheckQueued = false;
 
   /** The call session connects the registry to its data channels. */
   attach(transport: MeetViewTransport): void {
@@ -325,6 +334,22 @@ export class MeetViewRegistry {
       this.recheckQueued = false;
       this.recheckAll();
     }, SETTLE_RECHECK_MS);
+  }
+
+  /**
+   * A grid scrolled: every tile measures again shortly (#2977). In the
+   * stability runs the in-view and prefetch observers sometimes missed a
+   * scroll-in, and the tile waited for the heartbeat's re-check. Calls while
+   * one is queued add nothing, so a long scroll measures every
+   * `SCROLL_RECHECK_MS` and once after it stops.
+   */
+  scrolled(): void {
+    if (this.scrollRecheckQueued) return;
+    this.scrollRecheckQueued = true;
+    this.deps.setTimeout(() => {
+      this.scrollRecheckQueued = false;
+      this.recheckAll();
+    }, SCROLL_RECHECK_MS);
   }
 
   /**

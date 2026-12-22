@@ -1,5 +1,11 @@
-import { describe, expect, it } from "vitest";
-import { MeetViewLog, meetSendReason, meetViewSummary } from "@/meet-core/src/meet-view-log";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { setRtcDebugEnabled } from "@/lib/rtc/debug";
+import {
+  MeetSendStateLog,
+  MeetViewLog,
+  meetSendReason,
+  meetViewSummary,
+} from "@/meet-core/src/meet-view-log";
 import type { MeetSendTree, StoredViewHint } from "@/meet-core/src/meet-send-encoding";
 import { VIEW_HINT_TUNING } from "@/meet-core/src/meet-video-hints";
 
@@ -57,5 +63,32 @@ describe("meetSendReason", () => {
       why: "view 183x275@2",
     });
     expect(meetSendReason({ ...base, hints: new Map() }).why).toBe("no view heard");
+  });
+});
+
+describe("MeetSendStateLog", () => {
+  afterEach(() => {
+    setRtcDebugEnabled(false);
+    vi.restoreAllMocks();
+  });
+
+  const context = { cameraOn: true, hints: new Map<string, StoredViewHint>(), tree: null };
+
+  it("writes the send-state console line only with the Meet debug flag on", () => {
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    const log = new MeetViewLog();
+    const states = new MeetSendStateLog(log);
+
+    setRtcDebugEnabled(false);
+    states.note([{ remoteId: "ada", pc }], context);
+    expect(info).not.toHaveBeenCalled();
+    expect(log.snapshot().ada).toEqual([
+      expect.objectContaining({ kind: "send", text: "on: no view heard" }),
+    ]);
+
+    setRtcDebugEnabled(true);
+    states.note([{ remoteId: "bob", pc }], context);
+    expect(info).toHaveBeenCalledTimes(1);
+    expect(info).toHaveBeenCalledWith("[meet] send video to bob: on (no view heard)");
   });
 });

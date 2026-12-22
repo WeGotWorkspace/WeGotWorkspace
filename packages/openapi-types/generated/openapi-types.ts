@@ -17685,6 +17685,8 @@ export interface components {
             lastReadTs: components["schemas"]["JmapUTCDateTime"];
             /** @description ULID of the last read message — tiebreak for equal timestamps; unread = (createdAt, uid) > (lastReadTs, lastReadUid). */
             lastReadUid: string;
+            /** @description The caller's inbox rows this marker covers (#2986). They are marked read (and local-acked) in the same request, so no separate POST /notifications/ack or /notifications/local-ack is needed. Ids that are not the caller's are ignored. */
+            notificationIds?: string[];
         };
         /** @description JMAP-shaped incremental sync response for messages in one channel. */
         ChatMessageChangesResponse: {

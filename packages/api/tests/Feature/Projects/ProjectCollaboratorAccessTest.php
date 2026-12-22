@@ -11,8 +11,10 @@ use App\Models\GroupMember;
 use App\Models\MeetReservation;
 use App\Models\ProjectResource;
 use App\Services\Auth\AuthTokenService;
+use App\Services\Drive\DriveService;
 use App\Services\Drive\DriveShareAuthorizer;
 use App\Services\Jmap\FileNodes\FileNodeAccountSupport;
+use App\Services\Jmap\FileNodes\FileNodeRootMarkers;
 use App\Services\Jmap\JmapCapabilities;
 use App\Services\Projects\ProjectKind;
 use Illuminate\Support\Str;
@@ -245,6 +247,26 @@ final class ProjectCollaboratorAccessTest extends WgwDatabaseTestCase
         $roots = $this->app->make(FileNodeAccountSupport::class)->rootsFor($this->guest);
         $this->assertContains(ltrim($folder, '/'), $roots);
         $this->assertNotContains('groups/t1', $roots);
+    }
+
+    public function test_a_write_in_the_drive_folder_moves_the_collaborators_file_node_marker(): void
+    {
+        // #2983: the collaborator's FileNode state hashes the marker of the Project folder root,
+        // so a write inside the folder must bump that marker, not only the Team root.
+        $folder = ltrim((string) $this->asUser('bob')->getJson('/api/v1/projects/'.$this->project['id'])->json('resources.driveFolderPath'), '/');
+        $markers = $this->app->make(FileNodeRootMarkers::class);
+        $this->assertContains($folder, $markers->rootsForKey($folder.'/notes/brief.md'));
+        $this->assertNotContains($folder, $markers->rootsForKey('groups/t1/Elsewhere/x.md'));
+        $before = $markers->markersFor([$folder])[$folder];
+
+        $drive = $this->app->make(DriveService::class);
+        $drive->createItem(['username' => 'bob', 'role' => 'user'], 'brief.md', 'file', '/'.$folder);
+        $this->assertGreaterThan($before, $markers->markersFor([$folder])[$folder]);
+
+        // A write elsewhere in the Team Drive leaves the collaborator's root alone.
+        $after = $markers->markersFor([$folder])[$folder];
+        $drive->createItem(['username' => 'bob', 'role' => 'user'], 'agenda.md', 'file', '/groups/t1');
+        $this->assertSame($after, $markers->markersFor([$folder])[$folder]);
     }
 
     public function test_an_earlier_view_share_does_not_cap_the_collaborator(): void

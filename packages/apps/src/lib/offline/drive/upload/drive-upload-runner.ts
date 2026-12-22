@@ -5,6 +5,9 @@ import {
 } from "@/lib/offline/drive/upload/drive-upload-live-bytes";
 import { driveJmapSession } from "@/lib/api/wgw/drive-jmap";
 import { withCrossTabLock, type WithCrossTabLock } from "@/lib/cross-tab/cross-tab-lock";
+import { wakeAfterWrite } from "@/lib/live/wake/wake-after-write";
+import { drivePathWakeTargets } from "@/lib/live/wake/wake-targets";
+import { findUploadPlaceholder } from "@/lib/offline/drive/upload/drive-upload-placeholders";
 import { readBrowserOnline } from "@/lib/offline/core/browser-online";
 import { onDriveUploadQueueChanged } from "@/lib/offline/drive/upload/drive-upload-events";
 import { classifyDriveUploadFailure } from "@/lib/offline/drive/upload/drive-upload-failure";
@@ -321,6 +324,7 @@ export class DriveUploader {
         await skipDriveUploadItem(this.username, item.id);
         return "next";
       }
+      const wakePath = await this.placeholderFolder(item.id);
       await completeDriveUpload(this.username, {
         item,
         keepOffline: batch?.keepOffline ?? "remove",
@@ -329,6 +333,7 @@ export class DriveUploader {
         blob: item.localCopy ? blob : null,
       });
       forgetUploadInMemory(item.id);
+      wakeDriveFolder(wakePath);
       return "next";
     } catch (error) {
       return this.handleFailure(item, error, signal);
@@ -361,13 +366,20 @@ export class DriveUploader {
         },
         signal,
       );
+      const wakePath = await this.placeholderFolder(item.id);
       await resolveDriveUploadFolder(this.username, item.id, node);
+      wakeDriveFolder(wakePath);
       return "next";
     } catch (error) {
       const outcome = await this.handleFailure(item, error, signal);
       await failDriveUploadFolderDescendants(this.username, item.id);
       return outcome;
     }
+  }
+
+  /** Cache path of the folder the item's placeholder sits in, read before the queue drops it. */
+  private async placeholderFolder(itemId: string): Promise<string | null> {
+    return (await findUploadPlaceholder(this.username, itemId))?.parentPath ?? null;
   }
 
   private async handleFailure(
@@ -416,6 +428,12 @@ export class DriveUploader {
     await failDriveUpload(this.username, item.id, failure.error);
     return "next";
   }
+}
+
+/** A finished file or folder wakes the Team or Project room of the folder it landed in (#2983). */
+function wakeDriveFolder(folderPath: string | null): void {
+  if (folderPath === null) return;
+  wakeAfterWrite(drivePathWakeTargets(folderPath));
 }
 
 function eitherSignal(a: AbortSignal, b: AbortSignal): AbortSignal {

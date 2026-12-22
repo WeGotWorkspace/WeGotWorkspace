@@ -208,6 +208,9 @@ Route::middleware(['wgw.auth', 'throttle:wgw-api', 'wgw.role:user'])->group(func
     Route::get('dav/capabilities', DavCapabilitiesController::class);
 
     Route::get('notifications', [NotificationsController::class, 'index']);
+    // The batch acks stay (#2986): the tray, "Mark all read", Docs and rows of other
+    // screens use them. Rows of an open Meet channel go with its read-marker post
+    // (`notificationIds`), so a chat message no longer costs a reader these two.
     Route::post('notifications/ack', [NotificationsController::class, 'ackBatch']);
     Route::post('notifications/local-ack', [NotificationsController::class, 'ackLocalBatch']);
     Route::post('notifications/{id}/ack', [NotificationsController::class, 'ack']);

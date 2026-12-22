@@ -83,7 +83,7 @@ describe.each(NAMES)("live source %s", (name) => {
     expect(source.coalesce.minGapMs).toBeGreaterThanOrEqual(0);
   });
 
-  it("names its wake room when it declares a Tier 0 wake (#2982)", () => {
+  it("declares its Tier 0 wake room, or none (#2982, #2983)", () => {
     expect(liveSourceTier0Problem(source)).toBeNull();
   });
 
@@ -191,7 +191,11 @@ describe("the declarations as a whole", () => {
 });
 
 describe("the Tier 0 wake contract (#2982)", () => {
-  const base: LiveSourceDeclaration = { pushTypes: ["Task"], coalesce: { minGapMs: 0 } };
+  const base: LiveSourceDeclaration = {
+    pushTypes: ["Task"],
+    coalesce: { minGapMs: 0 },
+    tier0: { kind: "none" },
+  };
   // The cast stands in for a declaration that slipped past the type, as a JS caller or a loose
   // spread could produce.
   const loose = (tier0: unknown) => ({ ...base, tier0 }) as LiveSourceDeclaration;
@@ -209,11 +213,24 @@ describe("the Tier 0 wake contract (#2982)", () => {
     expect(liveSourceTier0Problem(loose({ kind: "none", wakeRoom: "team" }))).not.toBeNull();
   });
 
-  it("passes every declared room, no wake, and no tier0 yet", () => {
+  it("passes every declared room, a list of rooms, and no wake", () => {
     for (const wakeRoom of ["team", "project", "doc", "meet", "own"] as const) {
       expect(liveSourceTier0Problem({ ...base, tier0: { kind: "wake", wakeRoom } })).toBeNull();
     }
+    expect(
+      liveSourceTier0Problem({ ...base, tier0: { kind: "wake", wakeRoom: ["team", "project"] } }),
+    ).toBeNull();
     expect(liveSourceTier0Problem({ ...base, tier0: { kind: "none" } })).toBeNull();
-    expect(liveSourceTier0Problem(base)).toBeNull();
+  });
+
+  it("fails a source that declares no tier0, an empty list or a room twice (#2983)", () => {
+    expect(liveSourceTier0Problem(loose(undefined))).toMatch(/no tier0/);
+    expect(liveSourceTier0Problem(loose({ kind: "wake", wakeRoom: [] }))).toMatch(/no tier0/);
+    expect(liveSourceTier0Problem(loose({ kind: "wake", wakeRoom: ["team", "team"] }))).toMatch(
+      /twice/,
+    );
+    expect(liveSourceTier0Problem(loose({ kind: "wake", wakeRoom: ["team", "all"] }))).toMatch(
+      /not one of/,
+    );
   });
 });
