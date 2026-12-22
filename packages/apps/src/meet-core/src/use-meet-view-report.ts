@@ -64,6 +64,29 @@ export function meetNearView(element: Element, root: Element, rowPx: number): bo
   );
 }
 
+/** What the observers last said, for the re-check's log line. */
+type ObserverSeen = { inView: string; inViewAt: number; nearAt: number; since: number };
+
+/** Evidence for the stability runs (Meet debug flag only): the observers had it wrong, and what they last said. */
+function logViewRecheck(
+  remoteId: string,
+  where: string,
+  share: number,
+  seen: ObserverSeen,
+  near: boolean,
+  connected: boolean,
+): void {
+  if (!isRtcDebugEnabled()) return;
+  const ago = (at: number) =>
+    at < 0 ? "never" : `${Math.round((performance.now() - at) / 100) / 10}s ago`;
+  console.info(
+    `[meet] view re-check: ${remoteId} ${where}` +
+      ` (share ${share.toFixed(2)}; in-view observer ${seen.inView}, ${ago(seen.inViewAt)};` +
+      ` near ${near}, ${ago(seen.nearAt)}; connected ${connected};` +
+      ` observing since ${ago(seen.since)})`,
+  );
+}
+
 /** The part of a scrolling grid clear of the call controls at its bottom. */
 export function meetClearMargin(coveredPx: number): string {
   return `0px 0px ${-Math.max(0, Math.round(coveredPx))}px 0px`;
@@ -141,19 +164,8 @@ export function useMeetViewReport(
         }
         return;
       }
-      // Evidence for the stability runs (Meet debug flag only): the
-      // observers had it wrong, and what they last said.
-      if (isRtcDebugEnabled()) {
-        const ago = (at: number) =>
-          at < 0 ? "never" : `${Math.round((performance.now() - at) / 100) / 10}s ago`;
-        const where = nowShown ? "in view" : nowNear ? "near view" : "out of view";
-        console.info(
-          `[meet] view re-check: ${remoteId} ${where}` +
-            ` (share ${share.toFixed(2)}; in-view observer ${seen.inView}, ${ago(seen.inViewAt)};` +
-            ` near ${near}, ${ago(seen.nearAt)}; connected ${element.isConnected};` +
-            ` observing since ${ago(seen.since)})`,
-        );
-      }
+      const where = nowShown ? "in view" : nowNear ? "near view" : "out of view";
+      logViewRecheck(remoteId, where, share, seen, near, element.isConnected);
       shown = nowShown;
       near = nowNear;
       clear();
@@ -162,7 +174,12 @@ export function useMeetViewReport(
     // Without IntersectionObserver every tile counts as in view.
     let shown = !trackInView || typeof IntersectionObserver === "undefined";
     // What the observers last said, for the re-check's log line.
-    const seen = { inView: "silent", inViewAt: -1, nearAt: -1, since: performance.now() };
+    const seen: ObserverSeen = {
+      inView: "silent",
+      inViewAt: -1,
+      nearAt: -1,
+      since: performance.now(),
+    };
     let partial = false;
     let near = false;
     // Share of the tile clear of the call controls; null when nothing covers the grid.
