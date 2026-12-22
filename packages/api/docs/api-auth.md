@@ -31,7 +31,7 @@ From the install root (`apps/wegotworkspace` in monorepo dev):
 
 ```bash
 mkdir -p wgw-content/keys
-openssl genrsa -out wgw-content/keys/api-jwt-private.pem 2048
+openssl genrsa -out wgw-content/keys/api-jwt-private.pem 3072
 openssl rsa -in wgw-content/keys/api-jwt-private.pem -pubout -out wgw-content/keys/api-jwt-public.pem
 chmod 600 wgw-content/keys/api-jwt-private.pem
 ```
