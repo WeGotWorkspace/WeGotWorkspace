@@ -18,10 +18,4 @@ final readonly class ImapTestAccount
     {
         return $this->login;
     }
-
-    /** The other seeded user, who sent and received this account's seed mail. */
-    public function peer(ImapTestServer $server): self
-    {
-        return $server->account($this->login === 'alice@example.test' ? 'bob' : 'alice');
-    }
 }

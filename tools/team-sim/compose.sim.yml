@@ -68,5 +68,9 @@ services:
       - "127.0.0.1:${WGW_SIM_SMTP_PORT:?}:1025"
       - "127.0.0.1:${WGW_SIM_MAIL_API_PORT:?}:8025"
 
+  # Team-sim does not need IMAP; keep it off the developer's host ports.
+  dovecot:
+    ports: !override []
+
 volumes:
   db-data:

@@ -68,7 +68,7 @@ final class ImapTestSeed
     /** Sent UID 1 answers INBOX UID 1; INBOX UID 2 answers it. */
     public const SENT_THREAD_ANSWER = 1;
 
-    /** INTERNALDATE of INBOX UID 1; message n is n hours later (see seed.sh). */
+    /** INTERNALDATE of INBOX UID 1; other messages are offset by the hours passed to add_message in seed.sh. */
     public const BASE_DATE = '2026-12-01T09:00:00+00:00';
 
     /**

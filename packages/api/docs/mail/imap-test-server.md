@@ -89,7 +89,7 @@ The server is shared by every test in a run. A test that changes mail (flags, mo
 | `Projects` | 1765000007 | | empty, has a child |
 | `Projects/Clients` | 1765000008 | | 1: `\Seen` (nested folder) |
 
-The hierarchy delimiter is `/`. Thread Message-IDs are `<wgw-seed-thread-N.<login>>` (`ImapTestSeed::threadMessageId()`). INBOX UID 1 has INTERNALDATE 2026-12-01 09:00 UTC; each later message is one hour after the one before, in the order seed.sh writes them.
+The hierarchy delimiter is `/`. Thread Message-IDs are `<wgw-seed-thread-N.<login>>` (`ImapTestSeed::threadMessageId()`). INBOX UID 1 has INTERNALDATE 2026-12-01 09:00 UTC; every other message is offset by the hour count `seed.sh` passes to `add_message` (INBOX UID 2 is 11:00, Sent UID 1 is 10:00), not by write order.
 
 Changing the seed means changing `seed.sh`, `ImapTestSeed` and the table above together.
 
