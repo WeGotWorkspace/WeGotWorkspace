@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useDocsCollabRoomWake } from "./use-docs-collab-room-wake";
 import { resetDocsCollabBackoffForTests } from "./docs-collab-room-backoff";
 import { isTransientDocStatus, TRANSIENT_DOC_STATUS_DISMISS_MS } from "./docs-collab-status";
 import {
@@ -113,6 +114,8 @@ export function useDocsCollab({
     join: joinHook,
     tabSyncRef: refs.tabSyncRef,
   });
+
+  useDocsCollabRoomWake({ refs, room, username, joined: joinHook.joined });
 
   const { join, teardown, session, joined, snapshotPreview } = joinHook;
   const { saveNow, registerMarkdownGetter, onMarkdownChange, scheduleSave, persistToServer } = save;

@@ -183,6 +183,7 @@ export function useDocsCollabMesh({
 
   const handleMeshMessage = useCallback(
     (msg: DocsCollabMeshMessage) => {
+      if (refs.roomWakeRef.current?.onMeshMessage(msg) || msg.type === "wake") return;
       if (msg.type === "forbidden") {
         void leaveMeshAsFollower();
         settleRefusedRoomPoll(refs, urls, setDocStatus);
