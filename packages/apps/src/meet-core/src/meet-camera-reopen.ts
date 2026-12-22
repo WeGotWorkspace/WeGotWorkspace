@@ -5,7 +5,7 @@
  * (`meet-frames-own-sender.ts`) does, and this replaces the track:
  *
  * - a new camera track from the same device, opened before the old one stops
- *   (as `switchCamera` does), takes the old one's place in the local stream,
+ *   takes the old one's place in the local stream,
  *   so the self-view and the frames sender follow it;
  * - the direct video senders get it with `replaceTrack`, unless a screen
  *   share holds the video slot (ending the share brings the live camera back);
