@@ -1,5 +1,5 @@
 import { Mail, PenSquare } from "lucide-react";
-import { useCallback } from "react";
+import { useCallback, useMemo } from "react";
 import { AppSidebar } from "@/app-sidebar/src/app-sidebar";
 import { CollectionState } from "@/collection-state/src/collection-state";
 import { MultiSelectionView } from "@/multi-selection-view/src/multi-selection-view";
@@ -27,6 +27,7 @@ import {
   MAIL_VIEW_ALL_INBOXES,
   MAIL_VIEW_SNOOZED,
   MAIL_VIEW_STARRED,
+  viewMailboxId,
 } from "@/mail-core/src/mail-views";
 import "@/note-detail-view/src/note-detail-desk.css";
 import "@/mail-core/src/mail-workspace.css";
@@ -61,6 +62,15 @@ export function MailWorkspace({
     onThreadChange,
   });
   const { L, view, viewLabel, visibleThreads, searching, nowDate } = shell;
+  // A folder view may hold more mail than the device keeps: scrolling to its end asks for it.
+  const olderMailboxId = searching ? null : viewMailboxId(view);
+  const loadOlder = useMemo(
+    () =>
+      olderMailboxId && operations?.loadOlder
+        ? () => operations.loadOlder!(olderMailboxId)
+        : undefined,
+    [olderMailboxId, operations],
+  );
   const { active, activeId, selectedIds } = list;
 
   const moveThreads = mutations.moveIds
@@ -219,6 +229,7 @@ export function MailWorkspace({
             toggleStar: mutations.toggleStar,
             archive: mutations.archive,
             selectionBar: mutations.selectionBar,
+            loadOlder,
           })
         }
         actionBar={(c) =>
