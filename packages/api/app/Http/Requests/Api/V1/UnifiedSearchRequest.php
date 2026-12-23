@@ -26,7 +26,7 @@ final class UnifiedSearchRequest extends FormRequest
             'limit' => ['sometimes', 'integer', 'min:1', 'max:100'],
             'offset' => ['sometimes', 'integer', 'min:0'],
             'sources' => ['sometimes', 'array'],
-            'sources.*' => ['string', Rule::in(['file', 'note', 'caldav', 'carddav'])],
+            'sources.*' => ['string', Rule::in(['file', 'note', 'carddav'])],
             'categories' => ['sometimes', 'array'],
             'categories.*' => ['string', 'min:1', 'max:64'],
             'extensions' => ['sometimes', 'array'],

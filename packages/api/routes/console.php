@@ -38,6 +38,7 @@ use App\Services\Meet\MeetReservationService;
 use App\Services\Notes\EventCalendarJournalStripper;
 use App\Services\Notes\NotesFileMigrator;
 use App\Services\Notify\AlertDueScheduler;
+use App\Services\Notify\NotificationRetention;
 use App\Services\Notify\PushFailureTally;
 use App\Services\Notify\VapidPushService;
 use App\Services\Rtc\RtcHousekeepingService;
@@ -631,6 +632,13 @@ Artisan::command('wgw:link-previews:prune', function (LinkPreviewImageStore $ima
 
     return Command::SUCCESS;
 })->purpose('Delete outside link preview images and icons that no message used for 180 days');
+
+Artisan::command('wgw:notify:prune', function (NotificationRetention $retention): int {
+    $deleted = $retention->prune();
+    $this->info(sprintf('Deleted %d notification(s) older than %d days.', $deleted, NotificationRetention::KEEP_DAYS));
+
+    return Command::SUCCESS;
+})->purpose('Delete notifications older than 90 days, with the copy of a title or message they keep');
 
 Artisan::command('wgw:availability:prune-cache', function (AvailabilityCachePruner $pruner): int {
     $result = $pruner->prune();

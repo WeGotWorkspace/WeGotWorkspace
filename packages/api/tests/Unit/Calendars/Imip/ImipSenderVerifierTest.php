@@ -10,7 +10,7 @@ use App\Services\Calendars\Imip\Dkim\DkimVerifier;
 use App\Services\Calendars\Imip\ImipSenderAuthentication;
 use App\Services\Calendars\Imip\ImipSenderCheck;
 use App\Services\Calendars\Imip\ImipSenderVerifier;
-use App\Services\Calendars\Imip\MailHeaders;
+use App\Services\Imap\MailHeaders;
 use Illuminate\Cache\ArrayStore;
 use Illuminate\Cache\Repository;
 use PHPUnit\Framework\Attributes\DataProvider;

@@ -50,6 +50,10 @@ use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
 
+// Stack traces in the log leave out function arguments, which can be content
+// (a calendar object, a chat message). PHP's own default keeps them.
+ini_set('zend.exception_ignore_args', '1');
+
 $app = Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
         web: __DIR__.'/../routes/web.php',
@@ -74,6 +78,7 @@ $app = Application::configure(basePath: dirname(__DIR__))
         $schedule->command('wgw:availability:prune-cache')->hourly()->withoutOverlapping();
         $schedule->command('wgw:auth:prune-challenges')->hourly()->withoutOverlapping();
         $schedule->command('wgw:link-previews:prune')->daily()->withoutOverlapping();
+        $schedule->command('wgw:notify:prune')->daily()->withoutOverlapping();
     })
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->encryptCookies(except: [

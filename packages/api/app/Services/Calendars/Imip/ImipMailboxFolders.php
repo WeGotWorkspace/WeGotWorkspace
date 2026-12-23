@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Calendars\Imip;
 
+use App\Services\Imap\ImapException;
 use App\Services\Jmap\JmapMethodException;
 
 /**

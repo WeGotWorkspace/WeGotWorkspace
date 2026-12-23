@@ -253,7 +253,7 @@ final class CalendarsEventImportTest extends WgwDatabaseTestCase
         $this->assertSame([], $this->schedulingObjectsFor('principals/carol'));
     }
 
-    public function test_imported_event_is_search_indexed(): void
+    public function test_imported_event_is_not_search_indexed(): void
     {
         $event = $this->importIcs($this->sampleIcs('Searchable Import'))
             ->assertCreated()
@@ -262,15 +262,14 @@ final class CalendarsEventImportTest extends WgwDatabaseTestCase
         $stored = $this->findBobEvent((string) $event['id']);
         $this->assertNotNull($stored);
 
-        $sourceKey = 'bob|default|'.(string) $stored->uri;
-        $row = DB::connection('wgw')->table('search_documents')
-            ->where('source_type', 'caldav')
-            ->where('source_key', $sourceKey)
-            ->first();
-
-        $this->assertNotNull($row);
-        $this->assertSame('calendar', $row->category);
-        $this->assertStringContainsString('Searchable Import', (string) $row->title);
+        $this->assertSame(
+            0,
+            DB::connection('wgw')->table('search_documents')->where('source_type', 'caldav')->count(),
+            'An imported event is not copied into search (#3035).',
+        );
+        $this->withBearer($this->userBearerToken())
+            ->getJson('/api/v1/search/results?'.http_build_query(['q' => 'Searchable Import', 'sources' => ['caldav']]))
+            ->assertStatus(400);
     }
 
     public function test_import_bumps_synctoken_and_changes_lists_created_ids(): void

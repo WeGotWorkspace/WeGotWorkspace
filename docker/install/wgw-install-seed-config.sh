@@ -85,3 +85,14 @@ done
 if [ "$(id -u)" = "0" ]; then
   chown -R www-data:www-data "$CONFIG_VOL"
 fi
+
+# Laravel reads packages/api/.env. Link it to the volume's api.env here, so the
+# migrator sees the same config as web (it runs `wgw:install` and
+# `wgw:schema-migrate`). Without the link the migrator boots without the
+# install's database settings: a headless MySQL install landed in SQLite, and
+# every later migrator run on a MySQL install failed, so web never started.
+env_link="${API_ROOT}/.env"
+if [ -d "$env_link" ]; then
+  rm -rf "$env_link"
+fi
+ln -sf "${CONFIG_VOL}/api.env" "$env_link"

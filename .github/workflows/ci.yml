@@ -132,13 +132,29 @@ jobs:
       - name: Fetch main for the PHPStan baseline shrink check
         run: git fetch --depth=1 origin +refs/heads/main:refs/remotes/origin/main
 
+      # Dovecot IMAP test server for Mail contract tests (Epic #401), the same
+      # compose service as the local `imap` profile. A step, not a job
+      # service: it is built from docker/dovecot, which a job service cannot
+      # do. WGW_TEST_IMAP_REQUIRED turns its skip into a failure here.
+      # packages/api/docs/mail/imap-test-server.md
+      - name: Start IMAP test server
+        run: docker compose -f compose.dev.yml --profile imap up -d --build --wait --wait-timeout 120 dovecot
+
       # Shard 1 also runs the file-size ratchet, greenfield-guard, PHPStan
       # level 8, and the Architecture suite; later shards run only their
       # round-robin slice of unit/feature/storage tests.
       - name: API quality gate (shard ${{ matrix.shard }}/2)
         env:
           DONE_GATE_SHARD: ${{ matrix.shard }}/2
+          WGW_TEST_IMAP_HOST: 127.0.0.1
+          WGW_TEST_IMAP_PORT: 1993
+          WGW_TEST_IMAP_STARTTLS_PORT: 1143
+          WGW_TEST_IMAP_REQUIRED: "1"
         run: pnpm run ci:quality:api
+
+      - name: IMAP test server log
+        if: failure()
+        run: docker compose -f compose.dev.yml --profile imap logs --no-color dovecot | tail -200
 
   apps-quality:
     needs: gate
@@ -488,7 +504,7 @@ jobs:
       (github.event_name != 'pull_request' ||
       contains(github.event.pull_request.labels.*.name, 'run-full-ci'))
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     permissions:
       contents: read
     steps:
@@ -554,6 +570,21 @@ jobs:
           CHANNEL: zip
           DB: sqlite
         run: bash tools/e2e-install-matrix.sh
+
+      # Admin → Updates on Apache with .htaccess and a browser in front
+      # (tools/e2e-zip-update.sh). The first run updates with this revision's
+      # updater, which is what runs the next update on every ZIP install: the
+      # root sw.js and index.html must be replaced and a returning browser
+      # must move to the new worker. The second updates the latest release
+      # with its own updater and checks data and sign-ins survive.
+      - name: Admin update with this revision's updater (ZIP, Apache)
+        run: bash tools/e2e-zip-update.sh
+
+      - name: Admin update from the latest release (ZIP, Apache)
+        env:
+          MODE: release
+          GH_TOKEN: ${{ github.token }}
+        run: bash tools/e2e-zip-update.sh
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()

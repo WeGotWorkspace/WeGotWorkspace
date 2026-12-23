@@ -290,6 +290,127 @@ describe("MeetPeerTile view report", () => {
     }
   });
 
+  it("shows the picture when frames flow again before the camera-on announcement (#2801)", () => {
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(() => Promise.resolve());
+    const videoTrack = {
+      kind: "video",
+      readyState: "live",
+      enabled: true,
+      muted: false,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    };
+    const stream = {
+      getTracks: () => [videoTrack],
+      getVideoTracks: () => [videoTrack],
+      getAudioTracks: () => [],
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    } as unknown as MediaStream;
+    const frames = stubFrameCallbacks();
+    try {
+      const { container } = renderTile({
+        name: "Ada",
+        remoteId: "ada",
+        stream,
+        disclosedMedia: { camera: false, mic: true },
+      });
+      const media = () => container.querySelector(".meet-peer-tile__media")!;
+      // One frame (a disabled track's black frame pace) is not a camera that is back.
+      act(() => frames.present());
+      expect(media().classList.contains("sr-only")).toBe(true);
+      // Frames at a camera's pace: the picture shows without waiting for the announcement.
+      for (let i = 0; i < 3; i += 1) act(() => frames.present());
+      expect(media().classList.contains("sr-only")).toBe(false);
+      act(() => frames.present());
+      expect(container.querySelector(".meet-peer-tile__fill")).toBeNull();
+    } finally {
+      frames.restore();
+    }
+  });
+
+  it("hides the picture again when the frames stop before any announcement changed (#2801)", () => {
+    vi.useFakeTimers();
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(() => Promise.resolve());
+    const videoTrack = {
+      kind: "video",
+      readyState: "live",
+      enabled: true,
+      muted: false,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    };
+    const stream = {
+      getTracks: () => [videoTrack],
+      getVideoTracks: () => [videoTrack],
+      getAudioTracks: () => [],
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    } as unknown as MediaStream;
+    const frames = stubFrameCallbacks();
+    try {
+      const { container } = renderTile({
+        name: "Ada",
+        remoteId: "ada",
+        stream,
+        disclosedMedia: { camera: false, mic: true },
+      });
+      const media = () => container.querySelector(".meet-peer-tile__media")!;
+      for (let i = 0; i < 4; i += 1) act(() => frames.present());
+      expect(media().classList.contains("sr-only")).toBe(false);
+      // On and off came in together: the announcement still says off, and the frames stop.
+      act(() => {
+        vi.advanceTimersByTime(2_500);
+      });
+      expect(media().classList.contains("sr-only")).toBe(true);
+    } finally {
+      frames.restore();
+      vi.useRealTimers();
+    }
+  });
+
+  it("hides the picture again when the camera is announced off after frames flowed (#2801)", () => {
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(() => Promise.resolve());
+    const videoTrack = {
+      kind: "video",
+      readyState: "live",
+      enabled: true,
+      muted: false,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    };
+    const stream = {
+      getTracks: () => [videoTrack],
+      getVideoTracks: () => [videoTrack],
+      getAudioTracks: () => [],
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    } as unknown as MediaStream;
+    const tile = (camera: boolean) => (
+      <TooltipProvider>
+        <MeetPeerTile
+          name="Ada"
+          remoteId="ada"
+          stream={stream}
+          disclosedMedia={{ camera, mic: true }}
+        />
+      </TooltipProvider>
+    );
+    const frames = stubFrameCallbacks();
+    try {
+      const { container, rerender } = render(tile(false));
+      const media = () => container.querySelector(".meet-peer-tile__media")!;
+      for (let i = 0; i < 4; i += 1) act(() => frames.present());
+      expect(media().classList.contains("sr-only")).toBe(false);
+      rerender(tile(true));
+      expect(media().classList.contains("sr-only")).toBe(false);
+      rerender(tile(false));
+      expect(media().classList.contains("sr-only")).toBe(true);
+    } finally {
+      frames.restore();
+    }
+  });
+
   it("a tile with hideVideo registers no view", () => {
     const register = vi.spyOn(meetViewRegistry, "register");
     // Low data: the stream stays mounted so audio plays, but no picture is shown.

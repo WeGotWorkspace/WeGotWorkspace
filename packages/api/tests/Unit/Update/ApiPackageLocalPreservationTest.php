@@ -42,6 +42,25 @@ final class ApiPackageLocalPreservationTest extends TestCase
         $this->assertSame("APP_KEY=secret\nSESSION_DRIVER=file\n", file_get_contents($this->apiRoot.'/.env'));
     }
 
+    public function test_snapshot_stops_when_the_env_cannot_be_kept_aside(): void
+    {
+        file_put_contents($this->apiRoot.'/.env', "APP_KEY=secret\n");
+        chmod($this->apiRoot.'/.env', 0000);
+        if (is_readable($this->apiRoot.'/.env')) {
+            chmod($this->apiRoot.'/.env', 0644);
+            $this->markTestSkipped('Running as root: an unreadable file cannot be simulated.');
+        }
+
+        try {
+            (new ApiPackageLocalPreservation)->snapshot($this->apiRoot);
+            $this->fail('snapshot() should refuse when .env cannot be copied.');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('packages/api/.env', $e->getMessage());
+        } finally {
+            chmod($this->apiRoot.'/.env', 0644);
+        }
+    }
+
     public function test_an_update_keeps_the_env_pointer(): void
     {
         file_put_contents($this->apiRoot.'/.env.path', "/srv/wgw-content/api.env\n");
