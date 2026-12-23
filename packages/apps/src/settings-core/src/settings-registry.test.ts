@@ -80,7 +80,7 @@ describe("settings-registry", () => {
     expect(panelForApp("notes", {})?.id).toBe("notes");
     expect(panelForApp("meet", {})?.id).toBe("meet");
     expect(panelForApp("drive", {})).toBeUndefined();
-    expect(getSettingsPanel("mail")).toBeUndefined();
+    expect(panelForApp("mail", {})?.id).toBe("mail");
   });
 
   it("returns the same test-only dual-placement slice from two panel queries", () => {
