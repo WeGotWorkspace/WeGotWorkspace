@@ -1,4 +1,5 @@
 import { isAppUrlWarning } from "@/admin-core/src/admin-workspace-utils";
+import { createMockAdminSecurityPolicyOperations } from "@/lib/api/mock/admin-security-policy";
 import type {
   AdminAPIOperations,
   AdminStorage,
@@ -174,6 +175,7 @@ export function createMockAdminOperations(seed: AdminUIData): AdminAPIOperations
   const snapshot = () => cloneData(current);
 
   return {
+    ...createMockAdminSecurityPolicyOperations(),
     refreshState: async (opts) => {
       await sleep(120, opts?.signal);
       return snapshot();

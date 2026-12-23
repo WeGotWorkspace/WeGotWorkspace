@@ -48,6 +48,7 @@ Drive disk I/O is `WgwStorage::files()`. Observation hooks are **three**: `FileN
 | `chat` | `message_posted` |
 | `chat` | `mentioned` |
 | `meet` | `started` |
+| `security` | `app_password_needed` |
 
 Recipients come from `$event->data['recipients']`. The actor is never notified. Inbox uniqueness is `(principal, dedupe_key)`. Events may set `supersede` to refresh an existing row (title/body/navigate, unread) or `clear` to delete it (CANCEL).
 

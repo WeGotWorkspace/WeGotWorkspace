@@ -7,6 +7,7 @@ import {
   wgwReadJson,
   wgwSettingsStateRead,
 } from "@/lib/api/wgw/http";
+import { createWgwAdminSecurityPolicyOperations } from "@/lib/api/wgw/admin-security-policy";
 import { WgwRequestError } from "@/lib/api/wgw/request-error";
 import type {
   WgwAdminStateResponse,
@@ -399,6 +400,7 @@ export function createWgwAdminOperations(): AdminAPIOperations {
       : groupIdOrSlug;
 
   return {
+    ...createWgwAdminSecurityPolicyOperations(),
     refreshState: (opts) => fetchAdminUiData(opts),
     saveSettings: async (values, opts) => {
       const payload: WgwAdminSettingsSaveRequest = {
