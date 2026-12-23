@@ -1,0 +1,263 @@
+import type { JmapEmailMeta, MailSessionAccount } from "@/lib/api/wgw/mail-jmap-mapping";
+import type { JmapInvocation } from "@/lib/jmap-client/core/types";
+import type { MailJmapCall } from "@/lib/offline/mail/mail-sync";
+
+/**
+ * A tiny JMAP mail server in memory for the Mail mirror's tests (#401 chunk H): one account,
+ * a change log, query paging by position and anchor, `Email/set` and `EmailSubmission/set`.
+ */
+export type FakeSubmission = { emailId: string };
+
+export class FakeMailServer {
+  readonly accountId = "mail-1";
+  readonly account: MailSessionAccount = {
+    id: "mail-1",
+    kind: "personal",
+    teamSlug: null,
+    teamName: null,
+    email: "bob@example.test",
+    displayName: "Bob",
+  };
+  emails = new Map<string, JmapEmailMeta>();
+  bodies = new Map<string, string>();
+  seq = 0;
+  /** Changes older than this cannot be calculated any more. */
+  floor = 0;
+  log: { seq: number; id: string; kind: "c" | "u" | "d" }[] = [];
+  submissions: FakeSubmission[] = [];
+  /** Next submissions answer this set error type instead of sending. */
+  failSubmissions: string | null = null;
+  /** Requests that fail as if offline. */
+  offline = false;
+  requests = 0;
+  private next = 1;
+
+  add(receivedAt: string, extra: Partial<JmapEmailMeta> = {}): JmapEmailMeta {
+    const id = `e${this.next++}`;
+    const email: JmapEmailMeta = {
+      id,
+      blobId: `b-${id}`,
+      threadId: `t-${id}`,
+      mailboxIds: { inbox: true },
+      keywords: {},
+      size: 100,
+      receivedAt,
+      messageId: [`${id}@example.test`],
+      inReplyTo: null,
+      references: null,
+      from: [{ email: "carol@example.test" }],
+      to: [{ email: "bob@example.test" }],
+      cc: null,
+      subject: `Message ${id}`,
+      preview: "",
+      ...extra,
+    };
+    this.emails.set(id, email);
+    this.bodies.set(id, `Body of ${id}`);
+    this.record(id, "c");
+    return email;
+  }
+
+  update(id: string, changes: Partial<JmapEmailMeta>): void {
+    const email = this.emails.get(id);
+    if (!email) return;
+    this.emails.set(id, { ...email, ...changes });
+    this.record(id, "u");
+  }
+
+  remove(id: string): void {
+    this.emails.delete(id);
+    this.record(id, "d");
+  }
+
+  private record(id: string, kind: "c" | "u" | "d"): void {
+    this.seq += 1;
+    this.log.push({ seq: this.seq, id, kind });
+  }
+
+  get state(): string {
+    return `s${this.seq}`;
+  }
+
+  private sorted(after: string | null, before: string | null, inMailbox: string | null): string[] {
+    return [...this.emails.values()]
+      .filter(
+        (email) =>
+          (after === null || email.receivedAt >= after) &&
+          (before === null || email.receivedAt < before),
+      )
+      .filter((email) => inMailbox === null || email.mailboxIds[inMailbox])
+      .sort((a, b) =>
+        a.receivedAt < b.receivedAt ? 1 : a.receivedAt > b.receivedAt ? -1 : a.id < b.id ? 1 : -1,
+      )
+      .map((email) => email.id);
+  }
+
+  readonly call: MailJmapCall = async (calls: JmapInvocation[]) => {
+    this.requests += 1;
+    if (this.offline) throw new TypeError("Failed to fetch");
+    const out = new Map<string, [string, unknown]>();
+    const results = new Map<string, unknown>();
+    for (const [name, rawArgs, id] of calls) {
+      const args = { ...(rawArgs as Record<string, unknown>) };
+      const ref = args["#ids"] as { resultOf: string } | undefined;
+      if (ref) args.ids = (results.get(ref.resultOf) as { ids: string[] }).ids;
+      const answer = this.method(name, args);
+      results.set(id, answer[1]);
+      out.set(id, answer);
+    }
+    return out;
+  };
+
+  private method(name: string, args: Record<string, unknown>): [string, unknown] {
+    switch (name) {
+      case "Mailbox/get":
+        return [
+          name,
+          {
+            list: [
+              { id: "inbox", name: "Inbox", role: "inbox", parentId: null },
+              { id: "drafts", name: "Drafts", role: "drafts", parentId: null },
+              { id: "sent", name: "Sent", role: "sent", parentId: null },
+            ],
+          },
+        ];
+      case "Email/query": {
+        const filter = (args.filter ?? {}) as {
+          after?: string;
+          before?: string;
+          inMailbox?: string;
+        };
+        const ids = this.sorted(
+          filter.after ?? null,
+          filter.before ?? null,
+          filter.inMailbox ?? null,
+        );
+        let start = (args.position as number | undefined) ?? 0;
+        if (args.anchor) {
+          const index = ids.indexOf(args.anchor as string);
+          if (index < 0) return ["error", { type: "anchorNotFound" }];
+          start = index + ((args.anchorOffset as number | undefined) ?? 0);
+        }
+        return [
+          name,
+          { ids: ids.slice(start, start + ((args.limit as number | undefined) ?? 500)) },
+        ];
+      }
+      case "Email/get": {
+        const ids = (args.ids as string[]) ?? [];
+        const wantsBody = (args.properties as string[] | undefined)?.includes("bodyValues");
+        const max = args.maxBodyValueBytes as number | undefined;
+        const list = ids.flatMap((id): unknown[] => {
+          const email = this.emails.get(id);
+          if (!email) return [];
+          if (!wantsBody) return [email];
+          const text = this.bodies.get(id) ?? "";
+          const truncated = max !== undefined && text.length > max;
+          return [
+            {
+              id,
+              bodyValues: {
+                "1": { value: truncated ? text.slice(0, max) : text, isTruncated: truncated },
+              },
+              textBody: [
+                { partId: "1", blobId: null, size: text.length, name: null, type: "text/plain" },
+              ],
+              htmlBody: [],
+              attachments: [],
+            },
+          ];
+        });
+        return [
+          name,
+          { state: this.state, list, notFound: ids.filter((id) => !this.emails.has(id)) },
+        ];
+      }
+      case "Email/changes": {
+        const since = Number(String(args.sinceState).slice(1));
+        if (since < this.floor) return ["error", { type: "cannotCalculateChanges" }];
+        const max = (args.maxChanges as number | undefined) ?? 500;
+        const rows = this.log.filter((row) => row.seq > since).slice(0, max);
+        const more = this.log.filter((row) => row.seq > since).length > rows.length;
+        const kinds = new Map<string, "c" | "u" | "d">();
+        for (const row of rows) {
+          const before = kinds.get(row.id);
+          kinds.set(row.id, before === "c" && row.kind !== "d" ? "c" : row.kind);
+        }
+        const pick = (kind: string) => [...kinds].filter(([, k]) => k === kind).map(([id]) => id);
+        const last = rows[rows.length - 1]?.seq ?? since;
+        return [
+          name,
+          {
+            newState: `s${more ? last : this.seq}`,
+            hasMoreChanges: more,
+            created: pick("c"),
+            updated: pick("u"),
+            destroyed: pick("d"),
+          },
+        ];
+      }
+      case "Email/set": {
+        const out: Record<string, unknown> = {};
+        const update = (args.update ?? {}) as Record<string, Record<string, unknown>>;
+        for (const [id, changes] of Object.entries(update)) {
+          const email = this.emails.get(id);
+          if (!email) {
+            out.notUpdated = { ...(out.notUpdated as object), [id]: { type: "notFound" } };
+            continue;
+          }
+          const keywords = { ...email.keywords };
+          let mailboxIds = email.mailboxIds;
+          for (const [path, value] of Object.entries(changes)) {
+            if (path === "mailboxIds") mailboxIds = value as Record<string, boolean>;
+            if (path.startsWith("keywords/")) {
+              if (value) keywords[path.slice(9)] = true;
+              else delete keywords[path.slice(9)];
+            }
+          }
+          this.update(id, { keywords, mailboxIds });
+        }
+        for (const id of (args.destroy ?? []) as string[]) {
+          if (this.emails.has(id)) this.remove(id);
+          else out.notDestroyed = { ...(out.notDestroyed as object), [id]: { type: "notFound" } };
+        }
+        const create = (args.create ?? {}) as Record<
+          string,
+          { subject?: string; mailboxIds: Record<string, boolean> }
+        >;
+        for (const [key, value] of Object.entries(create)) {
+          const made = this.add(new Date().toISOString(), {
+            subject: value.subject ?? null,
+            mailboxIds: value.mailboxIds,
+            keywords: { $draft: true },
+          });
+          out.created = { ...(out.created as object), [key]: { id: made.id } };
+        }
+        return [name, out];
+      }
+      case "EmailSubmission/set": {
+        const create = (args.create ?? {}) as Record<string, { emailId: string }>;
+        const out: Record<string, unknown> = {};
+        for (const [key, value] of Object.entries(create)) {
+          let emailId = value.emailId;
+          if (emailId.startsWith("#")) emailId = [...this.emails.keys()].pop() ?? "";
+          if (this.failSubmissions) {
+            out.notCreated = { [key]: { type: this.failSubmissions } };
+            continue;
+          }
+          this.submissions.push({ emailId });
+          this.update(emailId, { mailboxIds: { sent: true }, keywords: { $seen: true } });
+          out.created = { [key]: { id: `sub-${this.submissions.length}` } };
+        }
+        return [name, out];
+      }
+      default:
+        return ["error", { type: "unknownMethod" }];
+    }
+  }
+}
+
+/** An ISO time `days` before `now`. */
+export function daysAgo(days: number, now = Date.now()): string {
+  return new Date(now - days * 24 * 60 * 60 * 1000).toISOString();
+}

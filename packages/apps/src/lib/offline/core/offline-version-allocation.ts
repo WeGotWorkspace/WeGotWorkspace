@@ -22,7 +22,13 @@ export const OFFLINE_DOMAIN_VERSION_RANGES: Record<string, OfflineDomainVersionR
   calendars: { min: 50, max: 59 },
   "meet-chat": { min: 60, max: 69 },
   versions: { min: 70, max: 79 },
+  mail: { min: 80, max: 89 },
 };
+
+/** Mail version steps within the mail block (80–89). */
+export const MAIL_OFFLINE_VERSION = {
+  tables: 80,
+} as const;
 
 /** Contacts version steps within the contacts block (2–9). */
 export const CONTACTS_OFFLINE_VERSION = {

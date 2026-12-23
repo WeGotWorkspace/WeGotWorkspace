@@ -455,10 +455,10 @@ test.describe("Mail against Dovecot (#401)", () => {
     }
   });
 
-  test("offline: the open list stays readable and a failed send comes back to you", async ({
+  test("offline: the open list stays readable and a send waits in the outbox until reconnect", async ({
     browser,
   }) => {
-    test.setTimeout(120_000);
+    test.setTimeout(150_000);
     const subject = `${RUN} offline`;
     const context = await openUser(browser, OWNER);
     const page = (await context.newPage()) as Tab;
@@ -477,15 +477,16 @@ test.describe("Mail against Dovecot (#401)", () => {
       await dialog.getByRole("textbox", { name: "Message" }).click();
       await page.keyboard.type("Written offline.");
       await dialog.getByRole("button", { name: "Send", exact: true }).click();
-      // No outbox yet (#401 chunk H): after the Undo window the send fails, the general sync
-      // error shows and the message window comes back with what was written.
-      await expect(page.getByText("Could not sync this change. Please try again.")).toBeVisible({
-        timeout: 30_000,
-      });
-      await expect(
-        page.getByRole("dialog").getByRole("textbox", { name: "Message" }),
-      ).toContainText("Written offline.");
+      await expect(dialog).toBeHidden();
+      // The outbox (#401 chunk H) keeps the send on this device: no error, nothing sent yet.
+      await page.waitForTimeout(8_000);
+      await expect(page.getByText("Could not sync this change. Please try again.")).toBeHidden();
+      expect(await find(TEAMMATE, subject)).toEqual([]);
+      // Back online: the queued send goes out on its own.
       await setTabOffline(page, false);
+      await expect
+        .poll(async () => (await find(TEAMMATE, subject)).length, { timeout: 90_000 })
+        .toBe(1);
     } finally {
       await context.close();
     }

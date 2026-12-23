@@ -2,12 +2,12 @@ import { toApiRelativePath } from "@/lib/api/wgw/drive-jmap";
 import { wgwFetch } from "@/lib/api/wgw/http";
 import {
   groupThreads,
-  keywordTags,
   mapAccount,
   mapBody,
   mapMailboxes,
   mapThread,
   splitAccount,
+  uiMessageId,
   type JmapEmailBody,
   type JmapEmailMeta,
   type JmapMailboxRecord,
@@ -15,53 +15,76 @@ import {
   type MailSessionAccount,
   type MailThreadGroup,
 } from "@/lib/api/wgw/mail-jmap-mapping";
+import {
+  emailCreateBody,
+  MailSetError,
+  needsUpload,
+  patchedEmail,
+  threadPatches,
+} from "@/lib/api/wgw/mail-jmap-writes";
 import { saveBlob } from "@/lib/files/save-blob";
 import { JmapClient } from "@/lib/jmap-client/core/JmapClient";
 import { JmapRequestError } from "@/lib/jmap-client/core/errors";
 import { CORE_CAPABILITY, type JmapInvocation } from "@/lib/jmap-client/core/types";
-import { mailAttachmentFile } from "@/lib/mail/mail-attachment-files";
 import type {
   MailAPIOperations,
   MailAddress,
-  MailAttachment,
   MailMailbox,
   MailSendInput,
   MailThread,
   MailThreadPatch,
   MailUIData,
 } from "@/lib/models/mail-types";
+import {
+  backgroundSyncPacer,
+  isRateLimitedError,
+  retryAfterMsFromError,
+} from "@/lib/offline/core/background-sync-pacer";
+import { readBrowserOnline } from "@/lib/offline/core/browser-online";
+import { readOfflineUsername, rememberOfflineUsername } from "@/lib/offline/core/offline-account";
+import {
+  listOutboxMutationsForDomain,
+  removeOutboxMutation,
+} from "@/lib/offline/core/outbox-store";
+import { mailWindows, storagePolicy } from "@/lib/offline/core/storage-policy";
+import {
+  mailWindowCutoffs,
+  pruneMailWindows,
+  putMailEmails,
+  readMailAccounts,
+  readMailBodies,
+  readMailEmails,
+  readMailMailboxes,
+  removeMailEmails,
+} from "@/lib/offline/mail/mail-offline-store";
+import {
+  flushMailOutbox,
+  pendingMailWrites,
+  queueMailWrite,
+  readMailOutboxNotices,
+  type MailOutboxPayload,
+} from "@/lib/offline/mail/mail-outbox";
+import { MAIL_DOMAIN } from "@/lib/offline/mail/mail-schema";
+import {
+  dropLostMailboxes,
+  MAIL_META_PROPERTIES,
+  prefetchMailBodies,
+  syncMailAccount,
+  type MailJmapCall,
+} from "@/lib/offline/mail/mail-sync";
 import type { WorkspaceSession } from "@/lib/workspace/workspace-session";
+
+export { MailSetError } from "@/lib/api/wgw/mail-jmap-writes";
 
 export const MAIL_IETF_CAPABILITY = "urn:ietf:params:jmap:mail";
 export const SUBMISSION_CAPABILITY = "urn:ietf:params:jmap:submission";
 export const MAIL_ACCOUNT_CAPABILITY = "https://wegotworkspace.org/jmap/mail-account";
 const USING = [CORE_CAPABILITY, MAIL_IETF_CAPABILITY, SUBMISSION_CAPABILITY];
 
-/** Newest messages read per mailbox. Older mail is not listed yet (a known gap of #401). */
-const PER_MAILBOX = 100;
-/** Folders read on a load; the server logs in to IMAP for each stale one. */
-const MAX_MAILBOXES = 40;
-
-const META_PROPERTIES = [
-  "id",
-  "blobId",
-  "threadId",
-  "mailboxIds",
-  "keywords",
-  "size",
-  "receivedAt",
-  "messageId",
-  "inReplyTo",
-  "references",
-  "from",
-  "to",
-  "cc",
-  "bcc",
-  "subject",
-  "sentAt",
-  "hasAttachment",
-  "preview",
-];
+/** Older mail past the preview window, read on demand while scrolling (not kept on the device). */
+const OLDER_PAGE = 100;
+/** Fill pages one load waits for; the rest arrive in the background. */
+const FIRST_LOAD_PAGES = 1;
 
 type AccountState = {
   account: MailSessionAccount;
@@ -69,37 +92,20 @@ type AccountState = {
   emails: Map<string, JmapEmailMeta>;
 };
 
+type SetAnswer = {
+  created?: Record<string, { id: string }> | null;
+  notCreated?: Record<string, { type: string; description?: string }> | null;
+};
+
 export type MailLiveData = MailUIData & { session: WorkspaceSession };
 
 export type MailJmapSource = {
-  /** Every mail account the user may use, with the newest mail of each mailbox. */
+  /** Every mail account the user may use, from the device first and then the server. */
   load: () => Promise<MailLiveData>;
+  /** Data that arrives after a load (more of a first fill). Answers the unsubscribe. */
+  subscribe: (listener: (data: MailLiveData) => void) => () => void;
   operations: MailAPIOperations;
 };
-
-export class MailSetError extends Error {
-  readonly type: string;
-
-  constructor(type: string, description?: string) {
-    super(description ? `${type}: ${description}` : type);
-    this.type = type;
-  }
-}
-
-type SetResult = {
-  created?: Record<string, { id: string } & Record<string, unknown>> | null;
-  notCreated?: Record<string, { type: string; description?: string }> | null;
-  notUpdated?: Record<string, { type: string; description?: string }> | null;
-  notDestroyed?: Record<string, { type: string; description?: string }> | null;
-};
-
-function firstSetError(result: SetResult): MailSetError | null {
-  for (const bucket of [result.notCreated, result.notUpdated, result.notDestroyed]) {
-    const first = bucket ? Object.values(bucket)[0] : undefined;
-    if (first) return new MailSetError(first.type, first.description);
-  }
-  return null;
-}
 
 function sessionAccounts(client: JmapClient): MailSessionAccount[] {
   const out: MailSessionAccount[] = [];
@@ -139,9 +145,23 @@ function mailboxOrder(a: JmapMailboxRecord, b: JmapMailboxRecord): number {
   );
 }
 
+/** Whether a failed connect means "no network" rather than "signed out" or a broken server. */
+function looksOffline(error: unknown): boolean {
+  if (!readBrowserOnline()) return true;
+  if (error instanceof JmapRequestError) return error.status === undefined;
+  return error instanceof TypeError;
+}
+
+function firstNotCreated(answer: SetAnswer): MailSetError {
+  const failed = answer.notCreated ? Object.values(answer.notCreated)[0] : undefined;
+  return new MailSetError(failed?.type ?? "serverFail", failed?.description);
+}
+
 /**
- * Mail over JMAP (#401): the server speaks IMAP and SMTP to the user's mail provider and keeps
- * only a small index. One instance per page; ids it hands the UI carry their account.
+ * Mail over JMAP (#401) with a mirror on the device (chunk H): the server speaks IMAP and SMTP to
+ * the user's mail provider; this device keeps each mailbox's previews and recent bodies as its
+ * storage policy allows, and queues writes in the outbox. One instance per page; ids it hands
+ * the UI carry their account.
  */
 export function createMailJmapSource(
   client: JmapClient = new JmapClient({
@@ -149,7 +169,12 @@ export function createMailJmapSource(
     fetch: (input, init) => wgwFetch(toApiRelativePath(input), init ?? {}),
   }),
 ): MailJmapSource {
+  let username: string | null = null;
+  let online = false;
+  let order: string[] = [];
   const accounts = new Map<string, AccountState>();
+  /** Mail older than the preview window, read while scrolling; this page only. */
+  const older = new Map<string, Map<string, JmapEmailMeta>>();
   const bodies = new Map<string, MailBodyView>();
   const attachments = new Map<
     string,
@@ -162,11 +187,13 @@ export function createMailJmapSource(
   const draftQueues = new Map<string, Promise<unknown>>();
   /** Snoozing is kept on this device only: IMAP has no place for it. */
   const snoozes = new Map<string, string>();
+  const listeners = new Set<(data: MailLiveData) => void>();
+  let background: Promise<void> | null = null;
 
-  const call = async <T>(calls: JmapInvocation[]): Promise<Map<string, [string, T]>> => {
+  const call: MailJmapCall = async (calls: JmapInvocation[]) => {
     const response = await client.request(calls, USING);
-    const out = new Map<string, [string, T]>();
-    for (const [name, args, id] of response.methodResponses) out.set(id, [name, args as T]);
+    const out = new Map<string, [string, unknown]>();
+    for (const [name, args, id] of response.methodResponses) out.set(id, [name, args]);
     return out;
   };
   const expect = <T>(responses: Map<string, [string, unknown]>, id: string): T => {
@@ -178,47 +205,46 @@ export function createMailJmapSource(
     }
     return entry[1] as T;
   };
+  const user = (): string => {
+    if (!username) throw new MailSetError("accountNotFound");
+    return username;
+  };
+  const windowsOf = (account: MailSessionAccount) => mailWindows(account.id, account.kind);
 
-  const loadAccount = async (account: MailSessionAccount): Promise<AccountState> => {
-    const accountId = account.id;
-    const first = await call<{ list: JmapMailboxRecord[] }>([
-      ["Mailbox/get", { accountId, ids: null }, "m"],
-    ]);
-    const mailboxes = expect<{ list: JmapMailboxRecord[] }>(first, "m").list.sort(mailboxOrder);
-    const read = mailboxes.slice(0, MAX_MAILBOXES);
-    const calls: JmapInvocation[] = [];
-    read.forEach((mailbox, index) => {
-      calls.push([
-        "Email/query",
-        {
-          accountId,
-          filter: { inMailbox: mailbox.id },
-          sort: [{ property: "receivedAt", isAscending: false }],
-          limit: PER_MAILBOX,
-        },
-        `q${index}`,
-      ]);
-      calls.push([
-        "Email/get",
-        {
-          accountId,
-          "#ids": { resultOf: `q${index}`, name: "Email/query", path: "/ids" },
-          properties: META_PROPERTIES,
-        },
-        `g${index}`,
-      ]);
-    });
-    const emails = new Map<string, JmapEmailMeta>();
-    if (calls.length > 0) {
-      const responses = await call<{ list?: JmapEmailMeta[] }>(calls);
-      read.forEach((_, index) => {
-        const entry = responses.get(`g${index}`);
-        // One folder that fails (gone, or the server cannot read it) leaves the others.
-        if (!entry || entry[0] === "error") return;
-        for (const email of entry[1].list ?? []) emails.set(email.id, email);
-      });
+  const layPending = (states: Map<string, AccountState>, payload: MailOutboxPayload) => {
+    const state = states.get(payload.accountId);
+    if (!state) return;
+    if (payload.kind === "update") {
+      for (const [emailId, changes] of Object.entries(payload.update)) {
+        const email = state.emails.get(emailId);
+        if (email) state.emails.set(emailId, patchedEmail(email, changes));
+      }
+    } else if (payload.kind === "destroy") {
+      for (const id of payload.ids) state.emails.delete(id);
     }
-    return { account, mailboxes, emails };
+  };
+
+  /** Read the mirror into memory, with queued writes laid over what the server last said. */
+  const readStore = async (): Promise<void> => {
+    const name = user();
+    const stored = new Map(
+      (await readMailAccounts(name)).map((state) => [state.account.id, state.account]),
+    );
+    const ids = order.length > 0 ? order : [...stored.values()].map((account) => account.id);
+    const next = new Map<string, AccountState>();
+    for (const id of ids) {
+      const account = stored.get(id) ?? accounts.get(id)?.account;
+      if (!account) continue;
+      const emails = new Map((await readMailEmails(name, id)).map((email) => [email.id, email]));
+      for (const [emailId, email] of older.get(id) ?? []) {
+        if (!emails.has(emailId)) emails.set(emailId, email);
+      }
+      const mailboxes = (await readMailMailboxes(name, id)).sort(mailboxOrder);
+      next.set(id, { account, mailboxes, emails });
+    }
+    for (const payload of await pendingMailWrites(name)) layPending(next, payload);
+    accounts.clear();
+    for (const [id, state] of next) accounts.set(id, state);
   };
 
   const rebuild = (): MailUIData => {
@@ -258,32 +284,125 @@ export function createMailJmapSource(
     };
   };
 
-  const load = async (): Promise<MailLiveData> => {
-    await client.connect();
-    const found = sessionAccounts(client);
-    const loaded = await Promise.all(
-      found.map(async (account) => {
-        try {
-          return await loadAccount(account);
-        } catch {
-          // A mailbox that cannot be read right now still shows, without mail.
-          return { account, mailboxes: [], emails: new Map<string, JmapEmailMeta>() };
-        }
-      }),
-    );
-    accounts.clear();
-    for (const state of loaded) accounts.set(state.account.id, state);
+  const liveData = (): MailLiveData => {
     const data = rebuild();
-    const personal = found.find((account) => account.kind === "personal");
+    const personal = [...accounts.values()].find(
+      (state) => state.account.kind === "personal",
+    )?.account;
     return {
       ...data,
       session: {
         user: {
-          displayName: personal?.displayName || client.session.username,
+          displayName: personal?.displayName || (username ?? ""),
           email: personal?.email,
-          username: client.session.username,
+          username: username ?? "",
         },
       },
+    };
+  };
+
+  const notify = () => {
+    if (listeners.size === 0) return;
+    const data = liveData();
+    for (const listener of listeners) listener(data);
+  };
+
+  /** The rest of a first fill, then bodies inside the full window; paced, one run at a time. */
+  const runBackground = () => {
+    if (background || !online) return;
+    const pacer = backgroundSyncPacer();
+    const paced = async <T>(priority: "first" | "bulk", task: () => Promise<T>): Promise<T> => {
+      await pacer.acquire(undefined, priority);
+      try {
+        const out = await task();
+        pacer.reportSuccess();
+        return out;
+      } catch (error) {
+        if (isRateLimitedError(error)) pacer.reportRateLimited(retryAfterMsFromError(error));
+        throw error;
+      }
+    };
+    background = (async () => {
+      const name = user();
+      for (const state of [...accounts.values()]) {
+        for (let done = false; !done;) {
+          const result = await paced("first", () =>
+            syncMailAccount(name, state.account, call, {
+              windows: windowsOf(state.account),
+              maxPages: 1,
+            }),
+          );
+          done = result.done;
+          if (result.changed) {
+            await readStore();
+            notify();
+          }
+        }
+      }
+      if (storagePolicy("mail").mode !== "full") return;
+      for (const state of [...accounts.values()]) {
+        const batch = () =>
+          prefetchMailBodies(name, state.account.id, call, windowsOf(state.account));
+        // One batch per paced turn until the window holds every body.
+        while ((await paced("bulk", batch)) > 0);
+      }
+    })()
+      .catch(() => {
+        // Offline again or a server hiccup: the next load goes on where this one stopped.
+      })
+      .finally(() => {
+        background = null;
+      });
+  };
+
+  const load = async (): Promise<MailLiveData> => {
+    try {
+      await client.connect();
+      username = client.session.username;
+      online = true;
+      rememberOfflineUsername(MAIL_DOMAIN, username);
+    } catch (error) {
+      const cached = readOfflineUsername(MAIL_DOMAIN);
+      if (!cached || !looksOffline(error)) throw error;
+      // No network: the mailboxes as this device last saw them.
+      username = cached;
+      online = false;
+      await readStore();
+      return liveData();
+    }
+    const name = username;
+    const found = sessionAccounts(client);
+    order = found.map((account) => account.id);
+    await dropLostMailboxes(name, order);
+    for (const id of [...older.keys()]) if (!order.includes(id)) older.delete(id);
+    await flushMailOutbox(name, call).catch(() => {});
+    await Promise.all(
+      found.map(async (account) => {
+        try {
+          await pruneMailWindows(name, account.id, windowsOf(account));
+          await syncMailAccount(name, account, call, {
+            windows: windowsOf(account),
+            maxPages: FIRST_LOAD_PAGES,
+          });
+        } catch {
+          // A mailbox that cannot be read right now still shows, with what this device has.
+        }
+      }),
+    );
+    await readStore();
+    for (const account of found) {
+      if (!accounts.has(account.id)) {
+        accounts.set(account.id, { account, mailboxes: [], emails: new Map() });
+      }
+    }
+    runBackground();
+    return liveData();
+  };
+
+  const subscribe = (listener: (data: MailLiveData) => void) => {
+    listeners.add(listener);
+    return () => {
+      listeners.delete(listener);
     };
   };
 
@@ -302,91 +421,44 @@ export function createMailJmapSource(
   const roleMailbox = (accountId: string, role: string): string | null =>
     accounts.get(accountId)?.mailboxes.find((mailbox) => mailbox.role === role)?.id ?? null;
 
-  /** One Email/set per account; throws the first item that failed. */
-  const emailSet = async (
-    accountId: string,
-    args: { update?: Record<string, Record<string, unknown>>; destroy?: string[] },
-  ) => {
-    if (!args.update && !args.destroy?.length) return;
-    const responses = await call<SetResult>([["Email/set", { accountId, ...args }, "s"]]);
-    const result = expect<SetResult>(responses, "s");
-    const failed = firstSetError(result);
-    if (failed) throw failed;
+  /** Queue a write, show it at once (memory and mirror), and send it when the connection allows. */
+  const queue = async (payload: MailOutboxPayload): Promise<string> => {
+    const name = user();
+    const state = accounts.get(payload.accountId);
+    if (state && payload.kind === "update") {
+      const changed: JmapEmailMeta[] = [];
+      for (const [emailId, changes] of Object.entries(payload.update)) {
+        const email = state.emails.get(emailId);
+        if (!email) continue;
+        const next = patchedEmail(email, changes);
+        state.emails.set(emailId, next);
+        if (!older.get(payload.accountId)?.has(emailId)) changed.push(next);
+      }
+      await putMailEmails(name, payload.accountId, changed, null);
+    } else if (state && payload.kind === "destroy") {
+      for (const id of payload.ids) state.emails.delete(id);
+      await removeMailEmails(name, payload.accountId, payload.ids);
+    }
+    const rowId = await queueMailWrite(name, payload);
+    rebuild();
+    return rowId;
+  };
+
+  const flushSoon = () => {
+    if (!username || !readBrowserOnline()) return;
+    void flushMailOutbox(username, call).catch(() => {});
   };
 
   const updateThreads = async (ids: string[], patch: MailThreadPatch) => {
-    const perAccount = new Map<string, Record<string, Record<string, unknown>>>();
-    const patchFor = (accountId: string, emailId: string) => {
-      const update = perAccount.get(accountId) ?? {};
-      perAccount.set(accountId, update);
-      return (update[emailId] ??= {});
-    };
     for (const id of ids) {
-      const group = groups.get(id);
-      if (!group) continue;
-      if (patch.snoozedUntil !== undefined) {
-        if (patch.snoozedUntil) snoozes.set(id, patch.snoozedUntil);
-        else snoozes.delete(id);
-      }
-      if (patch.mailboxId && patch.mailboxId !== group.uiMailboxId) {
-        const target = jmapMailboxOf(patch.mailboxId);
-        if (!target || target.accountId !== group.accountId) throw new MailSetError("notFound");
-        for (const email of group.emails) {
-          patchFor(group.accountId, email.id).mailboxIds = { [target.mailboxId]: true };
-        }
-      }
-      if (patch.starred !== undefined) {
-        for (const email of group.emails) {
-          patchFor(group.accountId, email.id)["keywords/$flagged"] = patch.starred ? true : null;
-        }
-      }
-      if (patch.read === true) {
-        for (const email of group.emails) {
-          if (!email.keywords.$seen) patchFor(group.accountId, email.id)["keywords/$seen"] = true;
-        }
-      } else if (patch.read === false) {
-        const latest = group.emails[group.emails.length - 1];
-        if (latest) patchFor(group.accountId, latest.id)["keywords/$seen"] = null;
-      }
-      if (patch.tags) {
-        const wanted = new Set(patch.tags);
-        for (const email of group.emails) {
-          const current = new Set(keywordTags(email.keywords));
-          for (const tag of wanted) {
-            if (!current.has(tag)) patchFor(group.accountId, email.id)[`keywords/${tag}`] = true;
-          }
-          for (const tag of current) {
-            if (!wanted.has(tag)) patchFor(group.accountId, email.id)[`keywords/${tag}`] = null;
-          }
-        }
-      }
+      if (patch.snoozedUntil === undefined || !groups.has(id)) continue;
+      if (patch.snoozedUntil) snoozes.set(id, patch.snoozedUntil);
+      else snoozes.delete(id);
     }
-    for (const [accountId, update] of perAccount) {
-      if (Object.keys(update).length === 0) continue;
-      await emailSet(accountId, { update });
-      applyLocally(accountId, update);
+    for (const [accountId, update] of threadPatches(ids, patch, groups, jmapMailboxOf)) {
+      if (Object.keys(update).length > 0) await queue({ kind: "update", accountId, update });
     }
-  };
-
-  /** Keeps the cache in step with a write that worked, until the next load. */
-  const applyLocally = (accountId: string, update: Record<string, Record<string, unknown>>) => {
-    const state = accounts.get(accountId);
-    if (!state) return;
-    for (const [emailId, changes] of Object.entries(update)) {
-      const email = state.emails.get(emailId);
-      if (!email) continue;
-      const next: JmapEmailMeta = { ...email, keywords: { ...email.keywords } };
-      for (const [path, value] of Object.entries(changes)) {
-        if (path === "mailboxIds") next.mailboxIds = value as Record<string, boolean>;
-        if (path.startsWith("keywords/")) {
-          const keyword = path.slice("keywords/".length);
-          if (value) next.keywords[keyword] = true;
-          else delete next.keywords[keyword];
-        }
-      }
-      state.emails.set(emailId, next);
-    }
-    rebuild();
+    flushSoon();
   };
 
   const deleteThreads = async (ids: string[]) => {
@@ -399,11 +471,9 @@ export function createMailJmapSource(
       perAccount.set(group.accountId, list);
     }
     for (const [accountId, destroy] of perAccount) {
-      await emailSet(accountId, { destroy });
-      const state = accounts.get(accountId);
-      for (const id of destroy) state?.emails.delete(id);
+      await queue({ kind: "destroy", accountId, ids: destroy });
     }
-    rebuild();
+    flushSoon();
   };
 
   const createMailbox: NonNullable<MailAPIOperations["createMailbox"]> = async ({
@@ -412,25 +482,22 @@ export function createMailJmapSource(
     name,
   }) => {
     const parent = parentId ? jmapMailboxOf(parentId) : null;
-    const responses = await call<SetResult>([
+    const responses = await call([
       [
         "Mailbox/set",
         { accountId, create: { m: { name, parentId: parent?.mailboxId ?? null } } },
         "s",
       ],
     ]);
-    const result = expect<SetResult>(responses, "s");
-    const failed = firstSetError(result);
-    if (failed) throw failed;
+    const result = expect<SetAnswer>(responses, "s");
     const created = result.created?.m;
-    if (!created) throw new MailSetError("serverFail");
-    const record: JmapMailboxRecord = {
+    if (!created) throw firstNotCreated(result);
+    accounts.get(accountId)?.mailboxes.push({
       id: created.id,
       name,
       parentId: parent?.mailboxId ?? null,
       role: null,
-    };
-    accounts.get(accountId)?.mailboxes.push(record);
+    });
     return {
       id: `${accountId}:${created.id}`,
       accountId,
@@ -440,73 +507,20 @@ export function createMailJmapSource(
     };
   };
 
-  const uploadFile = async (accountId: string, file: File): Promise<string> => {
-    const url = client.session.uploadUrl.replace(/\{accountId\}/g, encodeURIComponent(accountId));
-    const res = await wgwFetch(toApiRelativePath(url), {
-      method: "POST",
-      headers: { "Content-Type": file.type || "application/octet-stream" },
-      body: file,
-    });
-    if (!res.ok) throw new MailSetError(res.status === 413 ? "tooLarge" : "serverFail");
-    const payload = (await res.json()) as { blobId?: string };
-    if (!payload.blobId) throw new MailSetError("serverFail");
-    return payload.blobId;
-  };
-
-  /** Attachments as JMAP parts: picked files are uploaded, forwarded ones keep their blob. */
-  const attachmentParts = async (accountId: string, list: readonly MailAttachment[]) => {
-    const parts = [];
-    for (const attachment of list) {
-      const known = attachments.get(attachment.id);
-      if (known) {
-        parts.push({
-          blobId: known.blobId,
-          name: known.name,
-          type: known.type,
-          disposition: "attachment",
-        });
-        continue;
-      }
-      const file = mailAttachmentFile(attachment.id);
-      if (!file)
-        throw new MailSetError("invalidProperties", "An attachment is no longer available.");
-      parts.push({
-        blobId: await uploadFile(accountId, file),
-        name: attachment.name,
-        type: attachment.contentType,
-        disposition: "attachment",
-      });
-    }
-    return parts;
-  };
-
-  const emailCreate = async (input: MailSendInput, mailboxId: string, draft: boolean) => {
+  const createBody = (input: MailSendInput, mailboxId: string, draft: boolean) => {
     const state = accounts.get(input.accountId);
     if (!state) throw new MailSetError("accountNotFound");
     const answered = input.threadId ? groups.get(input.threadId) : undefined;
-    const last = answered ? answered.emails[answered.emails.length - 1] : undefined;
-    const references = last
-      ? [...(last.references ?? []), ...(last.messageId ?? [])].slice(-20)
-      : null;
-    const recipients = (list: MailAddress[]) =>
-      list.map((person) =>
-        person.name ? { name: person.name, email: person.email } : { email: person.email },
-      );
-    return {
-      mailboxIds: { [mailboxId]: true },
-      keywords: draft ? { $draft: true, $seen: true } : { $seen: true },
-      from: [{ name: state.account.displayName, email: state.account.email }],
-      to: recipients(input.to),
-      cc: recipients(input.cc),
-      bcc: recipients(input.bcc),
-      subject: input.subject,
-      ...(last?.messageId ? { inReplyTo: last.messageId } : {}),
-      ...(references && references.length ? { references } : {}),
-      htmlBody: [{ partId: "html", type: "text/html" }],
-      textBody: [{ partId: "text", type: "text/plain" }],
-      bodyValues: { html: { value: input.html || "<p></p>" }, text: { value: input.text } },
-      attachments: await attachmentParts(input.accountId, input.attachments),
-    };
+    const uploadUrl = client.session.uploadUrl;
+    return emailCreateBody(
+      state.account,
+      input,
+      mailboxId,
+      draft,
+      answered,
+      uploadUrl,
+      attachments,
+    );
   };
 
   const inDraftQueue = <T>(draftId: string | undefined, task: () => Promise<T>): Promise<T> => {
@@ -517,14 +531,14 @@ export function createMailJmapSource(
     return next;
   };
 
-  /** Drafts are stored whole each time: the new one replaces the one saved before. */
+  /** Drafts are stored whole each time (online): the new one replaces the one saved before. */
   const saveDraft = (input: MailSendInput) =>
     inDraftQueue(input.draftId, async () => {
       const drafts = roleMailbox(input.accountId, "drafts");
       if (!drafts) return;
       const previous = input.draftId ? storedDrafts.get(input.draftId) : undefined;
-      const create = await emailCreate(input, drafts, true);
-      const responses = await call<SetResult>([
+      const create = await createBody(input, drafts, true);
+      const responses = await call([
         [
           "Email/set",
           {
@@ -537,17 +551,26 @@ export function createMailJmapSource(
           "s",
         ],
       ]);
-      const result = expect<SetResult>(responses, "s");
+      const result = expect<SetAnswer>(responses, "s");
       const created = result.created?.d;
-      if (!created) throw firstSetError(result) ?? new MailSetError("serverFail");
-      if (input.draftId)
+      if (!created) throw firstNotCreated(result);
+      if (input.draftId) {
         storedDrafts.set(input.draftId, { accountId: input.accountId, emailId: created.id });
+      }
     });
 
+  const queuedRow = async (rowId: string): Promise<MailOutboxPayload | null> => {
+    const rows = await listOutboxMutationsForDomain(user(), MAIL_DOMAIN);
+    const row = rows.find((entry) => entry.id === rowId);
+    return row ? (JSON.parse(row.payload) as MailOutboxPayload) : null;
+  };
+
   /**
-   * Stores the message in Drafts, submits it, and on success moves it to Sent (RFC 8621
-   * `onSuccessUpdateEmail`). The draft saved for it before is removed in the same request.
-   * Send later is not offered by the server: such a message stays in Drafts (#401 gap).
+   * A send is an outbox row: stored in Drafts, submitted, and on success moved to Sent. On an own
+   * device it waits for the connection when there is none. On a shared device (`off`) nothing is
+   * kept, so a send needs the connection and fails at once without one; a send that did not go
+   * through there says whether it is in Drafts. Send later is not offered by the server: such a
+   * message stays in Drafts (#401 gap).
    */
   const sendMessage = (input: MailSendInput) =>
     inDraftQueue(input.draftId, async () => {
@@ -555,67 +578,86 @@ export function createMailJmapSource(
         await saveDraft({ ...input, draftId: undefined });
         return;
       }
+      const shared = storagePolicy("mail").mode === "off";
+      if (!readBrowserOnline() && (shared || needsUpload(input, attachments))) {
+        throw new MailSetError(
+          "offline",
+          shared
+            ? "Sending needs a connection on a shared device."
+            : "Attachments are uploaded when you send; that needs a connection.",
+        );
+      }
       const accountId = input.accountId;
       const drafts = roleMailbox(accountId, "drafts");
       const sent = roleMailbox(accountId, "sent");
       const holding = drafts ?? sent;
-      if (!holding)
+      if (!holding) {
         throw new MailSetError("notFound", "This mailbox has no Drafts or Sent folder.");
+      }
       const previous = input.draftId ? storedDrafts.get(input.draftId) : undefined;
-      const create = await emailCreate(input, holding, drafts !== null);
-      const onSuccess: Record<string, unknown> =
-        sent && drafts
-          ? {
-              [`mailboxIds/${drafts}`]: null,
-              [`mailboxIds/${sent}`]: true,
-              "keywords/$draft": null,
-            }
-          : { "keywords/$draft": null };
-      const responses = await call<SetResult>([
-        [
-          "Email/set",
-          {
-            accountId,
-            create: { m: create },
-            ...(previous && previous.accountId === accountId
-              ? { destroy: [previous.emailId] }
-              : {}),
-          },
-          "e",
-        ],
-        [
-          "EmailSubmission/set",
-          {
-            accountId,
-            create: { s: { identityId: "i1", emailId: "#m" } },
-            onSuccessUpdateEmail: { "#s": onSuccess },
-          },
-          "u",
-        ],
-      ]);
-      const created = expect<SetResult>(responses, "e");
-      if (!created.created?.m) throw firstSetError(created) ?? new MailSetError("serverFail");
+      const create = await createBody(input, holding, drafts !== null);
       if (input.draftId) storedDrafts.delete(input.draftId);
-      const submitted = expect<SetResult>(responses, "u");
-      const failed = firstSetError(submitted);
-      if (failed) {
-        // Not sent: the message waits in Drafts, so nothing typed is lost.
-        if (input.draftId) {
-          storedDrafts.set(input.draftId, { accountId, emailId: created.created.m.id });
-        }
-        throw failed;
+      const rowId = await queue({
+        kind: "send",
+        accountId,
+        drafts,
+        sent,
+        subject: input.subject,
+        create,
+        replaces: previous && previous.accountId === accountId ? previous.emailId : null,
+      });
+      if (!shared) {
+        flushSoon();
+        return;
+      }
+      await flushMailOutbox(user(), call).catch(() => {});
+      const pending = await queuedRow(rowId);
+      if (pending) {
+        // Nothing waits on a shared device: the message is in Drafts or was never stored.
+        await removeOutboxMutation(user(), rowId);
+        throw new MailSetError(pending.kind === "submit" ? "notSentSavedAsDraft" : "notSent");
+      }
+      const notice = (await readMailOutboxNotices(user())).find(
+        (entry) => entry.kind === "notSent" && entry.rowId === rowId,
+      );
+      if (notice?.kind === "notSent") {
+        throw new MailSetError(
+          notice.savedAsDraft ? "notSentSavedAsDraft" : "notSent",
+          notice.reason,
+        );
       }
     });
 
+  const rememberAttachments = (accountId: string, body: JmapEmailBody) => {
+    for (const part of body.attachments) {
+      if (!part.blobId) continue;
+      attachments.set(`${accountId}:${part.blobId}`, {
+        accountId,
+        blobId: part.blobId,
+        name: part.name || "attachment",
+        type: part.type,
+      });
+    }
+  };
+
+  /** Bodies from the device first, then (online) from the server; offline a thread shows previews. */
   const loadThread = async (threadId: string): Promise<MailThread | null> => {
     const group = groups.get(threadId);
     if (!group) return null;
     const accountId = group.accountId;
-    const missing = [...group.emails, ...group.shown]
+    let missing = [...group.emails, ...group.shown]
       .map((email) => email.id)
-      .filter((id) => !bodies.has(`${accountId}:${id}`));
-    if (missing.length > 0) {
-      const responses = await call<{ list: JmapEmailBody[] }>([
+      .filter((id) => !bodies.has(uiMessageId(accountId, id)));
+    if (missing.length > 0 && username) {
+      for (const [id, entry] of await readMailBodies(username, accountId, missing)) {
+        if (!entry.body) continue;
+        bodies.set(uiMessageId(accountId, id), mapBody(accountId, entry.body));
+        rememberAttachments(accountId, entry.body);
+      }
+      missing = missing.filter((id) => !bodies.has(uiMessageId(accountId, id)));
+    }
+    if (missing.length > 0 && readBrowserOnline()) {
+      const responses = await call([
         [
           "Email/get",
           {
@@ -629,21 +671,71 @@ export function createMailJmapSource(
         ],
       ]);
       for (const body of expect<{ list: JmapEmailBody[] }>(responses, "b").list) {
-        const view = mapBody(accountId, body);
-        bodies.set(`${accountId}:${body.id}`, view);
-        for (const part of body.attachments) {
-          if (!part.blobId) continue;
-          attachments.set(`${accountId}:${part.blobId}`, {
-            accountId,
-            blobId: part.blobId,
-            name: part.name || "attachment",
-            type: part.type,
-          });
-        }
+        bodies.set(uiMessageId(accountId, body.id), mapBody(accountId, body));
+        rememberAttachments(accountId, body);
       }
     }
     const current = groups.get(threadId);
     return current ? mapThread(current, bodies, snoozes.get(threadId) ?? null) : null;
+  };
+
+  /**
+   * One page of mail older than what the list holds for a folder (past the preview window), read
+   * from the server while scrolling. False when there is nothing older or no connection.
+   */
+  const loadOlder = async (uiMailboxId: string): Promise<boolean> => {
+    const target = jmapMailboxOf(uiMailboxId);
+    if (!target || !readBrowserOnline()) return false;
+    const state = accounts.get(target.accountId);
+    if (!state) return false;
+    if (mailWindowCutoffs(windowsOf(state.account)).previews === null) {
+      const stored = (await readMailAccounts(user())).find(
+        (entry) => entry.account.id === target.accountId,
+      );
+      // Every message is on the device already.
+      if (stored?.complete) return false;
+    }
+    let oldest: string | null = null;
+    for (const email of state.emails.values()) {
+      if (!email.mailboxIds[target.mailboxId]) continue;
+      if (oldest === null || email.receivedAt < oldest) oldest = email.receivedAt;
+    }
+    const filter = oldest
+      ? { inMailbox: target.mailboxId, before: oldest }
+      : { inMailbox: target.mailboxId };
+    const responses = await call([
+      [
+        "Email/query",
+        {
+          accountId: target.accountId,
+          filter,
+          sort: [{ property: "receivedAt", isAscending: false }],
+          limit: OLDER_PAGE,
+        },
+        "q",
+      ],
+      [
+        "Email/get",
+        {
+          accountId: target.accountId,
+          "#ids": { resultOf: "q", name: "Email/query", path: "/ids" },
+          properties: MAIL_META_PROPERTIES,
+        },
+        "g",
+      ],
+    ]);
+    const list = expect<{ list: JmapEmailMeta[] }>(responses, "g").list.filter(
+      (email) => !state.emails.has(email.id),
+    );
+    if (list.length === 0) return false;
+    const extra = older.get(target.accountId) ?? new Map<string, JmapEmailMeta>();
+    for (const email of list) {
+      extra.set(email.id, email);
+      state.emails.set(email.id, email);
+    }
+    older.set(target.accountId, extra);
+    notify();
+    return true;
   };
 
   const downloadAttachment = async (attachmentId: string) => {
@@ -661,6 +753,7 @@ export function createMailJmapSource(
 
   return {
     load,
+    subscribe,
     operations: {
       createMailbox,
       updateThreads,
@@ -668,6 +761,7 @@ export function createMailJmapSource(
       sendMessage,
       saveDraft,
       loadThread,
+      loadOlder,
       downloadAttachment,
     },
   };

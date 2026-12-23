@@ -1,0 +1,195 @@
+import { toApiRelativePath } from "@/lib/api/wgw/drive-jmap";
+import { wgwFetch } from "@/lib/api/wgw/http";
+import {
+  keywordTags,
+  type JmapEmailMeta,
+  type MailSessionAccount,
+  type MailThreadGroup,
+} from "@/lib/api/wgw/mail-jmap-mapping";
+import { mailAttachmentFile } from "@/lib/mail/mail-attachment-files";
+import type {
+  MailAddress,
+  MailAttachment,
+  MailSendInput,
+  MailThreadPatch,
+} from "@/lib/models/mail-types";
+
+/**
+ * What a write in the Mail UI becomes in JMAP (#401): `Email/set` patches per account for a
+ * thread change, and the `Email/set` create of a message to send or keep as a draft.
+ */
+
+export class MailSetError extends Error {
+  readonly type: string;
+
+  constructor(type: string, description?: string) {
+    super(description ? `${type}: ${description}` : type);
+    this.type = type;
+  }
+}
+
+export type EmailUpdates = Map<string, Record<string, Record<string, unknown>>>;
+
+/**
+ * The `Email/set` update per account for `patch` on the conversations `ids`. `targetOf` maps a
+ * UI folder id to its account and JMAP mailbox; a move to another account is refused.
+ */
+export function threadPatches(
+  ids: readonly string[],
+  patch: MailThreadPatch,
+  groups: ReadonlyMap<string, MailThreadGroup>,
+  targetOf: (uiMailboxId: string) => { accountId: string; mailboxId: string } | null,
+): EmailUpdates {
+  const perAccount: EmailUpdates = new Map();
+  const patchFor = (accountId: string, emailId: string) => {
+    const update = perAccount.get(accountId) ?? {};
+    perAccount.set(accountId, update);
+    return (update[emailId] ??= {});
+  };
+  for (const id of ids) {
+    const group = groups.get(id);
+    if (!group) continue;
+    if (patch.mailboxId && patch.mailboxId !== group.uiMailboxId) {
+      const target = targetOf(patch.mailboxId);
+      if (!target || target.accountId !== group.accountId) throw new MailSetError("notFound");
+      for (const email of group.emails) {
+        patchFor(group.accountId, email.id).mailboxIds = { [target.mailboxId]: true };
+      }
+    }
+    if (patch.starred !== undefined) {
+      for (const email of group.emails) {
+        patchFor(group.accountId, email.id)["keywords/$flagged"] = patch.starred ? true : null;
+      }
+    }
+    if (patch.read === true) {
+      for (const email of group.emails) {
+        if (!email.keywords.$seen) patchFor(group.accountId, email.id)["keywords/$seen"] = true;
+      }
+    } else if (patch.read === false) {
+      const latest = group.emails[group.emails.length - 1];
+      if (latest) patchFor(group.accountId, latest.id)["keywords/$seen"] = null;
+    }
+    if (patch.tags) {
+      const wanted = new Set(patch.tags);
+      for (const email of group.emails) {
+        const current = new Set(keywordTags(email.keywords));
+        for (const tag of wanted) {
+          if (!current.has(tag)) patchFor(group.accountId, email.id)[`keywords/${tag}`] = true;
+        }
+        for (const tag of current) {
+          if (!wanted.has(tag)) patchFor(group.accountId, email.id)[`keywords/${tag}`] = null;
+        }
+      }
+    }
+  }
+  return perAccount;
+}
+
+/** `email` with an `Email/set` update applied, as the server would answer it. */
+export function patchedEmail(
+  email: JmapEmailMeta,
+  changes: Record<string, unknown>,
+): JmapEmailMeta {
+  const next: JmapEmailMeta = { ...email, keywords: { ...email.keywords } };
+  for (const [path, value] of Object.entries(changes)) {
+    if (path === "mailboxIds") next.mailboxIds = value as Record<string, boolean>;
+    if (path.startsWith("keywords/")) {
+      const keyword = path.slice("keywords/".length);
+      if (value) next.keywords[keyword] = true;
+      else delete next.keywords[keyword];
+    }
+  }
+  return next;
+}
+
+type KnownAttachment = { accountId: string; blobId: string; name: string; type: string };
+
+async function uploadFile(uploadUrl: string, accountId: string, file: File): Promise<string> {
+  const url = uploadUrl.replace(/\{accountId\}/g, encodeURIComponent(accountId));
+  const res = await wgwFetch(toApiRelativePath(url), {
+    method: "POST",
+    headers: { "Content-Type": file.type || "application/octet-stream" },
+    body: file,
+  });
+  if (!res.ok) throw new MailSetError(res.status === 413 ? "tooLarge" : "serverFail");
+  const payload = (await res.json()) as { blobId?: string };
+  if (!payload.blobId) throw new MailSetError("serverFail");
+  return payload.blobId;
+}
+
+/**
+ * Attachments as JMAP parts: picked files are uploaded (that needs a connection; files are never
+ * queued on the device), forwarded ones keep their blob.
+ */
+async function attachmentParts(
+  uploadUrl: string,
+  accountId: string,
+  list: readonly MailAttachment[],
+  known: ReadonlyMap<string, KnownAttachment>,
+) {
+  const parts = [];
+  for (const attachment of list) {
+    const forwarded = known.get(attachment.id);
+    if (forwarded) {
+      parts.push({
+        blobId: forwarded.blobId,
+        name: forwarded.name,
+        type: forwarded.type,
+        disposition: "attachment",
+      });
+      continue;
+    }
+    const file = mailAttachmentFile(attachment.id);
+    if (!file) throw new MailSetError("invalidProperties", "An attachment is no longer available.");
+    parts.push({
+      blobId: await uploadFile(uploadUrl, accountId, file),
+      name: attachment.name,
+      type: attachment.contentType,
+      disposition: "attachment",
+    });
+  }
+  return parts;
+}
+
+/** True when sending `input` needs a connection now: it has files picked on this device. */
+export function needsUpload(
+  input: MailSendInput,
+  known: ReadonlyMap<string, KnownAttachment>,
+): boolean {
+  return input.attachments.some((attachment) => !known.has(attachment.id));
+}
+
+/** The `Email/set` create of `input`, in `mailboxId`; a reply carries the thread's references. */
+export async function emailCreateBody(
+  account: MailSessionAccount,
+  input: MailSendInput,
+  mailboxId: string,
+  draft: boolean,
+  answered: MailThreadGroup | undefined,
+  uploadUrl: string,
+  known: ReadonlyMap<string, KnownAttachment>,
+): Promise<Record<string, unknown>> {
+  const last = answered ? answered.emails[answered.emails.length - 1] : undefined;
+  const references = last
+    ? [...(last.references ?? []), ...(last.messageId ?? [])].slice(-20)
+    : null;
+  const recipients = (list: MailAddress[]) =>
+    list.map((person) =>
+      person.name ? { name: person.name, email: person.email } : { email: person.email },
+    );
+  return {
+    mailboxIds: { [mailboxId]: true },
+    keywords: draft ? { $draft: true, $seen: true } : { $seen: true },
+    from: [{ name: account.displayName, email: account.email }],
+    to: recipients(input.to),
+    cc: recipients(input.cc),
+    bcc: recipients(input.bcc),
+    subject: input.subject,
+    ...(last?.messageId ? { inReplyTo: last.messageId } : {}),
+    ...(references && references.length ? { references } : {}),
+    htmlBody: [{ partId: "html", type: "text/html" }],
+    textBody: [{ partId: "text", type: "text/plain" }],
+    bodyValues: { html: { value: input.html || "<p></p>" }, text: { value: input.text } },
+    attachments: await attachmentParts(uploadUrl, input.accountId, input.attachments, known),
+  };
+}

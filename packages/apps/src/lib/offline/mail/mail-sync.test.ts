@@ -1,0 +1,212 @@
+/**
+ * @vitest-environment jsdom
+ *
+ * The Mail mirror (#401 chunk H): a whole mailbox fills in pages and stays in step through
+ * Email/changes, each mailbox keeps two time windows, shrinking one deletes exactly what it
+ * counted, and a mailbox the user lost is wiped with its queued changes.
+ */
+import "fake-indexeddb/auto";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import {
+  offlineAccountKeyFromUsername,
+  offlineDbForAccount,
+  resetMemoryOfflineDatabasesForTests,
+  resetOfflineDatabaseCache,
+} from "@/lib/offline/core/offline-db";
+import { listOutboxMutationsForDomain } from "@/lib/offline/core/outbox-store";
+import {
+  DEFAULT_PERSONAL_MAIL_WINDOWS,
+  DEFAULT_TEAM_MAIL_WINDOWS,
+  mailWindows,
+  setDeviceProfile,
+  setMailWindows,
+  type MailWindows,
+} from "@/lib/offline/core/storage-policy";
+import { daysAgo, FakeMailServer } from "@/lib/offline/mail/mail-fake-jmap";
+import {
+  countOutsideMailWindows,
+  measureMailStore,
+  pruneMailWindows,
+  readMailAccount,
+  readMailBodies,
+  readMailEmails,
+} from "@/lib/offline/mail/mail-offline-store";
+import { queueMailWrite } from "@/lib/offline/mail/mail-outbox";
+import { MAIL_DOMAIN } from "@/lib/offline/mail/mail-schema";
+import {
+  dropLostMailboxes,
+  MAIL_FILL_PAGE,
+  prefetchMailBodies,
+  syncMailAccount,
+} from "@/lib/offline/mail/mail-sync";
+
+const username = "mail-user";
+const ALL: MailWindows = { previews: "all", full: "all" };
+
+async function resetAll(): Promise<void> {
+  localStorage.clear();
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  await db.delete();
+  resetOfflineDatabaseCache();
+  resetMemoryOfflineDatabasesForTests();
+}
+
+async function fillAll(server: FakeMailServer, windows = ALL) {
+  for (let i = 0; i < 50; i++) {
+    const result = await syncMailAccount(username, server.account, server.call, {
+      windows,
+      maxPages: 1,
+    });
+    if (result.done) return;
+  }
+  throw new Error("fill did not finish");
+}
+
+describe("mail mirror", () => {
+  beforeEach(resetAll);
+  afterEach(resetAll);
+
+  it("fills a mailbox larger than one page and keeps every message", async () => {
+    const server = new FakeMailServer();
+    const total = MAIL_FILL_PAGE * 2 + 37;
+    for (let n = 0; n < total; n++) server.add(daysAgo(n / 10));
+
+    const first = await syncMailAccount(username, server.account, server.call, {
+      windows: ALL,
+      maxPages: 1,
+    });
+    expect(first.done).toBe(false);
+    expect((await readMailEmails(username, server.accountId)).length).toBe(MAIL_FILL_PAGE);
+
+    // Mail that arrives during the fill does not shift the pages: the next page starts after the
+    // last stored message, and the new one comes in through Email/changes at the end.
+    server.add(new Date().toISOString(), { subject: "During the fill" });
+    await fillAll(server);
+
+    const stored = await readMailEmails(username, server.accountId);
+    expect(stored.length).toBe(total + 1);
+    expect(stored.some((email) => email.subject === "During the fill")).toBe(true);
+    expect((await readMailAccount(username, server.accountId))?.complete).toBe(true);
+  });
+
+  it("stores only the preview window and follows changes after the fill", async () => {
+    const server = new FakeMailServer();
+    const recent = server.add(daysAgo(10));
+    const old = server.add(daysAgo(400));
+    const gone = server.add(daysAgo(20));
+    await fillAll(server, { previews: "1y", full: "1m" });
+    expect(
+      (await readMailEmails(username, server.accountId)).map((email) => email.id).sort(),
+    ).toEqual([recent.id, gone.id].sort());
+
+    server.update(recent.id, { keywords: { $flagged: true } });
+    server.remove(gone.id);
+    server.update(old.id, { keywords: { $seen: true } });
+    const result = await syncMailAccount(username, server.account, server.call, {
+      windows: { previews: "1y", full: "1m" },
+    });
+    expect(result).toEqual({ changed: true, done: true });
+    const stored = await readMailEmails(username, server.accountId);
+    expect(stored.map((email) => email.id)).toEqual([recent.id]);
+    expect(stored[0].keywords).toEqual({ $flagged: true });
+  });
+
+  it("fills again when the server cannot calculate the changes", async () => {
+    const server = new FakeMailServer();
+    server.add(daysAgo(1));
+    await fillAll(server);
+    server.add(daysAgo(0));
+    server.floor = server.seq;
+    await fillAll(server);
+    expect((await readMailEmails(username, server.accountId)).length).toBe(2);
+  });
+
+  it("fills further back when the preview window grows", async () => {
+    const server = new FakeMailServer();
+    server.add(daysAgo(10));
+    server.add(daysAgo(800));
+    await fillAll(server, { previews: "1y", full: "1m" });
+    expect((await readMailEmails(username, server.accountId)).length).toBe(1);
+    await fillAll(server, { previews: "5y", full: "1m" });
+    expect((await readMailEmails(username, server.accountId)).length).toBe(2);
+  });
+
+  it("stores bodies only inside the full window and never one over the limit", async () => {
+    const server = new FakeMailServer();
+    const recent = server.add(daysAgo(5));
+    const big = server.add(daysAgo(6));
+    server.bodies.set(big.id, "x".repeat(300 * 1024));
+    const older = server.add(daysAgo(200));
+    await fillAll(server, DEFAULT_PERSONAL_MAIL_WINDOWS);
+
+    expect(
+      await prefetchMailBodies(
+        username,
+        server.accountId,
+        server.call,
+        DEFAULT_PERSONAL_MAIL_WINDOWS,
+      ),
+    ).toBe(2);
+    expect(
+      await prefetchMailBodies(
+        username,
+        server.accountId,
+        server.call,
+        DEFAULT_PERSONAL_MAIL_WINDOWS,
+      ),
+    ).toBe(0);
+    const stored = await readMailBodies(username, server.accountId, [recent.id, big.id, older.id]);
+    expect(stored.get(recent.id)?.body?.bodyValues["1"].value).toBe(`Body of ${recent.id}`);
+    expect(stored.get(big.id)).toEqual({ body: null, tooLarge: true });
+    expect(stored.has(older.id)).toBe(false);
+  });
+
+  it("counts exactly what shrinking a window deletes, per mailbox", async () => {
+    const server = new FakeMailServer();
+    for (const days of [5, 40, 100, 500, 900]) server.add(daysAgo(days));
+    await fillAll(server);
+    for (;;)
+      if ((await prefetchMailBodies(username, server.accountId, server.call, ALL)) === 0) break;
+
+    const smaller = { previews: "2y", full: "1m" } as const;
+    const counted = await countOutsideMailWindows(username, server.accountId, smaller);
+    expect(counted).toEqual({ previews: 1, full: 4 });
+    const pruned = await pruneMailWindows(username, server.accountId, smaller);
+    expect(pruned).toEqual(counted);
+    const left = await measureMailStore(username, server.accountId);
+    expect(left).toMatchObject({ previews: 4, bodies: 1 });
+    expect(left.bytes).toBeGreaterThan(0);
+  });
+
+  it("wipes a mailbox the user lost, with its queued changes and windows", async () => {
+    const server = new FakeMailServer();
+    server.add(daysAgo(1));
+    await fillAll(server);
+    setMailWindows(server.accountId, { previews: "2y", full: "1y" });
+    await queueMailWrite(username, { kind: "destroy", accountId: server.accountId, ids: ["e1"] });
+    await queueMailWrite(username, { kind: "destroy", accountId: "other", ids: ["e9"] });
+
+    expect(await dropLostMailboxes(username, ["other"])).toEqual([server.accountId]);
+    expect(await readMailEmails(username, server.accountId)).toEqual([]);
+    expect(await readMailAccount(username, server.accountId)).toBeNull();
+    const rows = await listOutboxMutationsForDomain(username, MAIL_DOMAIN);
+    expect(rows.map((row) => JSON.parse(row.payload).accountId)).toEqual(["other"]);
+    expect(mailWindows(server.accountId, "personal")).toEqual(DEFAULT_PERSONAL_MAIL_WINDOWS);
+  });
+
+  it("defaults a Team mailbox to smaller windows", () => {
+    expect(mailWindows("team-box", "team")).toEqual(DEFAULT_TEAM_MAIL_WINDOWS);
+    expect(DEFAULT_TEAM_MAIL_WINDOWS).toEqual({ previews: "1y", full: "1m" });
+    expect(DEFAULT_PERSONAL_MAIL_WINDOWS).toEqual({ previews: "all", full: "3m" });
+  });
+
+  it("keeps the mirror in memory only on a shared device", async () => {
+    setDeviceProfile("shared");
+    const server = new FakeMailServer();
+    server.add(daysAgo(1));
+    await fillAll(server);
+    expect((await readMailEmails(username, server.accountId)).length).toBe(1);
+    const durable = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+    expect(await durable.table("mail_emails").count()).toBe(0);
+  });
+});

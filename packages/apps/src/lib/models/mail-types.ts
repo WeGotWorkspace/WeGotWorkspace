@@ -142,4 +142,9 @@ export type MailAPIOperations = {
   loadThread?: (threadId: string) => Promise<MailThread | null>;
   /** Saves a file of a message to the device. */
   downloadAttachment?: (attachmentId: string) => Promise<void>;
+  /**
+   * One more page of a folder's older mail (past what this device keeps), when the list is
+   * scrolled to its end. Resolves false when there is nothing older or no connection.
+   */
+  loadOlder?: (mailboxId: string) => Promise<boolean>;
 };

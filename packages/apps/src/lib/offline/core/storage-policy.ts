@@ -21,6 +21,7 @@ export const STORAGE_APPS = [
   "contacts",
   "calendar",
   "chat",
+  "mail",
 ] as const;
 export type StorageApp = (typeof STORAGE_APPS)[number];
 
@@ -29,6 +30,16 @@ export type BodySyncBudget = {
   autoBodySync: boolean;
   maxFileSizeBytes: number;
 };
+
+/** How far back previews of one mailbox are kept on this device (#401, decided 2026-12-17). */
+export type MailPreviewWindow = "1y" | "2y" | "5y" | "10y" | "all";
+/** How far back whole messages (bodies, never attachments) are kept. */
+export type MailFullWindow = "1m" | "3m" | "1y" | "all";
+export type MailWindows = { previews: MailPreviewWindow; full: MailFullWindow };
+export const MAIL_PREVIEW_WINDOWS: readonly MailPreviewWindow[] = ["1y", "2y", "5y", "10y", "all"];
+export const MAIL_FULL_WINDOWS: readonly MailFullWindow[] = ["1m", "3m", "1y", "all"];
+export const DEFAULT_PERSONAL_MAIL_WINDOWS: MailWindows = { previews: "all", full: "3m" };
+export const DEFAULT_TEAM_MAIL_WINDOWS: MailWindows = { previews: "1y", full: "1m" };
 
 export type StoragePolicy = {
   app: StorageApp;
@@ -44,6 +55,8 @@ export type StoragePolicyState = {
   profile: DeviceProfile | null;
   modes: Partial<Record<StorageApp, StorageMode>>;
   budgets: Partial<Record<"drive" | "docs", BodySyncBudget>>;
+  /** Mail keeps its budget per mailbox, keyed `mail:<mailbox id>`; absent means the defaults. */
+  mailboxes?: Record<string, MailWindows>;
   /**
    * What this release last wrote to the old key. The old key is read by the previous
    * release, which can keep running in another tab; a value that differs from this
@@ -87,6 +100,7 @@ const DOMAIN_APP: Record<string, StorageApp> = {
   // conversation budget, and the team display names serve the Drive and Docs listings.
   threads: "chat",
   "team-labels": "drive",
+  mail: "mail",
 };
 
 export function appForOfflineDomain(domain: string): StorageApp | null {
@@ -131,11 +145,32 @@ function normalizeState(raw: unknown): StoragePolicyState {
     if (budget) budgets[app] = normalizeBudget(budget);
   }
   const profile = value.profile === "own" || value.profile === "shared" ? value.profile : null;
+  const mailboxes = normalizeMailboxes(value.mailboxes);
   const mirror = value.legacyMirror;
   const legacyMirror = mirror
     ? legacySettingsFromBudget(normalizeBudget(budgetFromLegacy(mirror)))
     : undefined;
-  return { version: 1, profile, modes, budgets, ...(legacyMirror ? { legacyMirror } : {}) };
+  return {
+    version: 1,
+    profile,
+    modes,
+    budgets,
+    ...(mailboxes ? { mailboxes } : {}),
+    ...(legacyMirror ? { legacyMirror } : {}),
+  };
+}
+
+function normalizeMailboxes(raw: unknown): Record<string, MailWindows> | undefined {
+  if (typeof raw !== "object" || raw === null) return undefined;
+  const out: Record<string, MailWindows> = {};
+  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+    const windows = (value ?? {}) as Partial<MailWindows>;
+    if (!key.startsWith("mail:")) continue;
+    if (!MAIL_PREVIEW_WINDOWS.includes(windows.previews as MailPreviewWindow)) continue;
+    if (!MAIL_FULL_WINDOWS.includes(windows.full as MailFullWindow)) continue;
+    out[key] = { previews: windows.previews!, full: windows.full! };
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
 }
 
 function budgetFromLegacy(legacy: Partial<LegacyContentSettings>): Partial<BodySyncBudget> {
@@ -354,6 +389,43 @@ export function setBodySyncBudget(
       [app]: normalizeBudget({ ...storagePolicy(app, current).budget, ...budget }),
     },
   }));
+}
+
+/** The policy key of one mailbox (a JMAP mail account: the personal one or a Team's). */
+export function mailboxBudgetKey(mailboxId: string): string {
+  return `mail:${mailboxId}`;
+}
+
+/**
+ * What this device keeps of one mailbox (#401). A Team mailbox starts smaller than the
+ * personal one. Read through `storagePolicy("mail")` first: in `off` nothing is kept at all.
+ */
+export function mailWindows(
+  mailboxId: string,
+  kind: "personal" | "team",
+  state: StoragePolicyState = readStoragePolicyState(),
+): MailWindows {
+  return (
+    state.mailboxes?.[mailboxBudgetKey(mailboxId)] ??
+    (kind === "team" ? DEFAULT_TEAM_MAIL_WINDOWS : DEFAULT_PERSONAL_MAIL_WINDOWS)
+  );
+}
+
+/** Set one mailbox's windows; the caller owns the confirm and the wipe when one shrinks. */
+export function setMailWindows(mailboxId: string, windows: MailWindows): StoragePolicyState {
+  return writeStoragePolicyState((current) => ({
+    ...current,
+    mailboxes: { ...current.mailboxes, [mailboxBudgetKey(mailboxId)]: windows },
+  }));
+}
+
+/** Forget a mailbox's windows (its access ended). */
+export function forgetMailWindows(mailboxId: string): StoragePolicyState {
+  return writeStoragePolicyState((current) => {
+    const next = { ...current.mailboxes };
+    delete next[mailboxBudgetKey(mailboxId)];
+    return { ...current, mailboxes: next };
+  });
 }
 
 function clearDeviceAnswerPending(): void {
