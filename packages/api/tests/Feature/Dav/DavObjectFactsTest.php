@@ -40,6 +40,7 @@ final class DavObjectFactsTest extends WgwDatabaseTestCase
         parent::setUp();
         $this->setUpCalendarsFixtures();
         $this->setUpContactsFixtures();
+        $this->seedDefaultAddressBookFor('bob');
         $this->seedInboxTaskListFor('bob');
         config(['app.url' => self::ORIGIN]);
     }
