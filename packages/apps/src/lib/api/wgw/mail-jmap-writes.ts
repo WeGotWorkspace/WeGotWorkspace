@@ -2,7 +2,11 @@ import { toApiRelativePath } from "@/lib/api/wgw/drive-jmap";
 import { wgwFetch } from "@/lib/api/wgw/http";
 import {
   keywordTags,
+  mapMailboxes,
+  splitAccount,
+  type JmapEmailBody,
   type JmapEmailMeta,
+  type JmapMailboxRecord,
   type MailSessionAccount,
   type MailThreadGroup,
 } from "@/lib/api/wgw/mail-jmap-mapping";
@@ -191,4 +195,69 @@ export async function emailCreateBody(
     bodyValues: { html: { value: input.html || "<p></p>" }, text: { value: input.text } },
     attachments: await attachmentParts(uploadUrl, input.accountId, input.attachments, known),
   };
+}
+
+export type SetAnswer = {
+  created?: Record<string, { id: string }> | null;
+  notCreated?: Record<string, { type: string; description?: string }> | null;
+};
+
+export function firstNotCreated(answer: SetAnswer): MailError {
+  const failed = answer.notCreated ? Object.values(answer.notCreated)[0] : undefined;
+  return new MailError(failed?.type ?? "serverFail", failed?.description);
+}
+
+/** The account and JMAP mailbox behind a UI folder id (mapped id, or a raw JMAP id). */
+export function mailboxInAccounts(
+  accounts: ReadonlyMap<string, { mailboxes: JmapMailboxRecord[] }>,
+  uiMailboxId: string,
+): { accountId: string; mailboxId: string } | null {
+  const { accountId, rest } = splitAccount(uiMailboxId);
+  const state = accounts.get(accountId);
+  if (!state) return null;
+  const mapped = mapMailboxes(accountId, state.mailboxes);
+  const index = mapped.findIndex((mailbox) => mailbox.id === uiMailboxId);
+  if (index >= 0) return { accountId, mailboxId: state.mailboxes[index].id };
+  return state.mailboxes.some((mailbox) => mailbox.id === rest)
+    ? { accountId, mailboxId: rest }
+    : null;
+}
+
+export function attachmentDownloadUrl(
+  template: string,
+  known: { accountId: string; blobId: string; name: string; type: string },
+): string {
+  return template
+    .replace(/\{accountId\}/g, encodeURIComponent(known.accountId))
+    .replace(/\{blobId\}/g, encodeURIComponent(known.blobId))
+    .replace(/\{name\}/g, encodeURIComponent(known.name))
+    .replace(/\{type\}/g, encodeURIComponent(known.type));
+}
+
+/** The bodies received inside the window (`null` cutoff: all), shaped for the device store. */
+export function bodiesInWindow(
+  list: JmapEmailBody[],
+  received: Map<string, string>,
+  cutoff: string | null,
+) {
+  return list.flatMap((body) => {
+    const receivedAt = received.get(body.id);
+    return receivedAt && (cutoff === null || receivedAt >= cutoff)
+      ? [{ id: body.id, receivedAt, body }]
+      : [];
+  });
+}
+
+/** The downloadable parts of a body, keyed by the id the UI hands out. */
+export function attachmentFiles(accountId: string, body: JmapEmailBody) {
+  return body.attachments.flatMap((part) =>
+    part.blobId
+      ? [
+          [
+            `${accountId}:${part.blobId}`,
+            { accountId, blobId: part.blobId, name: part.name || "attachment", type: part.type },
+          ] as const,
+        ]
+      : [],
+  );
 }

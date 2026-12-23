@@ -16,10 +16,16 @@ import {
   type MailThreadGroup,
 } from "@/lib/api/wgw/mail-jmap-mapping";
 import {
+  attachmentDownloadUrl,
+  attachmentFiles,
+  bodiesInWindow,
   emailCreateBody,
+  firstNotCreated,
+  mailboxInAccounts,
   needsUpload,
   patchedEmail,
   threadPatches,
+  type SetAnswer,
 } from "@/lib/api/wgw/mail-jmap-writes";
 import {
   addMailContacts,
@@ -100,11 +106,6 @@ type AccountState = {
   emails: Map<string, JmapEmailMeta>;
 };
 
-type SetAnswer = {
-  created?: Record<string, { id: string }> | null;
-  notCreated?: Record<string, { type: string; description?: string }> | null;
-};
-
 export type MailLiveData = MailUIData & { session: WorkspaceSession };
 
 export type MailJmapSource = {
@@ -114,11 +115,6 @@ export type MailJmapSource = {
   subscribe: (listener: (data: MailLiveData) => void) => () => void;
   operations: MailAPIOperations;
 };
-
-function firstNotCreated(answer: SetAnswer): MailError {
-  const failed = answer.notCreated ? Object.values(answer.notCreated)[0] : undefined;
-  return new MailError(failed?.type ?? "serverFail", failed?.description);
-}
 
 /**
  * Mail over JMAP (#401) with a mirror on the device (chunk H): the server speaks IMAP and SMTP to
@@ -448,17 +444,7 @@ export function createMailJmapSource(
     };
   };
 
-  const jmapMailboxOf = (uiMailboxId: string): { accountId: string; mailboxId: string } | null => {
-    const { accountId, rest } = splitAccount(uiMailboxId);
-    const state = accounts.get(accountId);
-    if (!state) return null;
-    const mapped = mapMailboxes(accountId, state.mailboxes);
-    const index = mapped.findIndex((mailbox) => mailbox.id === uiMailboxId);
-    if (index >= 0) return { accountId, mailboxId: state.mailboxes[index].id };
-    return state.mailboxes.some((mailbox) => mailbox.id === rest)
-      ? { accountId, mailboxId: rest }
-      : null;
-  };
+  const jmapMailboxOf = (uiMailboxId: string) => mailboxInAccounts(accounts, uiMailboxId);
 
   const roleMailbox = (accountId: string, role: string): string | null =>
     accounts.get(accountId)?.mailboxes.find((mailbox) => mailbox.role === role)?.id ?? null;
@@ -674,15 +660,7 @@ export function createMailJmapSource(
     });
 
   const rememberAttachments = (accountId: string, body: JmapEmailBody) => {
-    for (const part of body.attachments) {
-      if (!part.blobId) continue;
-      attachments.set(`${accountId}:${part.blobId}`, {
-        accountId,
-        blobId: part.blobId,
-        name: part.name || "attachment",
-        type: part.type,
-      });
-    }
+    for (const [key, file] of attachmentFiles(accountId, body)) attachments.set(key, file);
   };
 
   /** Bodies read while open are kept when they fall inside the full-message window. */
@@ -694,12 +672,7 @@ export function createMailJmapSource(
     const state = accounts.get(accountId);
     if (!state || !username) return;
     const cutoff = mailWindowCutoffs(windowsOf(state.account)).full;
-    const kept = list.flatMap((body) => {
-      const receivedAt = received.get(body.id);
-      return receivedAt && (cutoff === null || receivedAt >= cutoff)
-        ? [{ id: body.id, receivedAt, body }]
-        : [];
-    });
+    const kept = bodiesInWindow(list, received, cutoff);
     if (kept.length > 0) await putMailBodies(username, accountId, kept);
   };
 
@@ -802,11 +775,7 @@ export function createMailJmapSource(
   const downloadAttachment = async (attachmentId: string) => {
     const known = attachments.get(attachmentId);
     if (!known) throw new MailError("notFound");
-    const url = client.session.downloadUrl
-      .replace(/\{accountId\}/g, encodeURIComponent(known.accountId))
-      .replace(/\{blobId\}/g, encodeURIComponent(known.blobId))
-      .replace(/\{name\}/g, encodeURIComponent(known.name))
-      .replace(/\{type\}/g, encodeURIComponent(known.type));
+    const url = attachmentDownloadUrl(client.session.downloadUrl, known);
     const res = await wgwFetch(toApiRelativePath(url));
     if (!res.ok) throw new MailError("serverFail");
     saveBlob(await res.blob(), known.name);
