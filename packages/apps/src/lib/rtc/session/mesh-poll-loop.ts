@@ -37,11 +37,6 @@ export type MeshPollLoopContext = {
   onPollRoundTrip?: (elapsedMs: number) => void;
   /** A poll got through after one or more failed: signaling works again (#2937). */
   onPollRecovered?: () => void;
-  /**
-   * Told whether signaling answers: each poll or send that got a response, each
-   * poll that failed (the mesh's offer gate, #2985).
-   */
-  health?: () => { noteOk: () => void; noteFailed: () => void } | null;
   isVisible: () => boolean;
   log: (event: string, details?: unknown) => void;
   scheduleTimeout: typeof setTimeout;
@@ -189,7 +184,6 @@ export class MeshPollLoop {
    * (sent into a dead network) is abandoned, not waited out to its 45 s timeout.
    */
   onSendOk(): void {
-    this.context.health?.()?.noteOk();
     const age = Date.now() - this.pollStartedAt;
     const stuck = this.pollInFlight && age >= (this.pollFailed ? STUCK_AFTER_FAIL_MS : STUCK_MS);
     if (!this.pollFailed && !stuck) return;
@@ -337,7 +331,6 @@ export class MeshPollLoop {
     }
     this.context.log("poll-failed", { error });
     this.pollFailed = true;
-    this.context.health?.()?.noteFailed();
     this.context.onPollError?.(error);
   }
 
@@ -359,7 +352,6 @@ export class MeshPollLoop {
         });
       // Abandoned while it hung (`onSendOk`): a newer poll owns the loop.
       if (data === null || generation !== this.pollGeneration) return false;
-      this.context.health?.()?.noteOk();
       this.context.onPollRoundTrip?.(Math.max(0, Date.now() - started));
       if (this.pollFailed) {
         this.pollFailed = false;
