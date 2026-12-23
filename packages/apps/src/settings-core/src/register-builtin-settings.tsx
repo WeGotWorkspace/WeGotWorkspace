@@ -36,7 +36,6 @@ import {
 import { SettingsTasksNewTaskPane } from "@/settings-core/src/settings-tasks-new-task-pane";
 import { SettingsIncomingEmailPane } from "@/settings-core/src/settings-incoming-email-pane";
 import { incomingEmailLabels } from "@/settings-core/src/settings-incoming-email-labels";
-import { SettingsMailAccountPane } from "@/settings-core/src/settings-mail-account-pane";
 import { SettingsMeetPane } from "@/settings-core/src/settings-meet-pane";
 import { SettingsMembershipsPane } from "@/settings-core/src/settings-memberships-pane";
 import { SettingsOfflinePane } from "@/settings-core/src/settings-offline-pane";
@@ -81,6 +80,13 @@ const SettingsCalendarAvailabilitySection = lazyCard(() =>
   import("@/settings-core/src/settings-calendar-availability-section").then(
     (module) => module.SettingsCalendarAvailabilitySection as ComponentType,
   ),
+);
+
+/** Settings → Mail loads its form with the panel, not with the app shell (bundle-size budget). */
+const SettingsMailAccountPane = lazy(() =>
+  import("@/settings-core/src/settings-mail-account-pane").then((module) => ({
+    default: module.SettingsMailAccountPane,
+  })),
 );
 
 /** Idempotent. Call from the SPA shell and from story-scope — not a side-effect import. */
@@ -316,13 +322,15 @@ export function registerBuiltinSettings(): void {
     id: "mail-accounts",
     panelIds: ["mail"],
     render: (props) => (
-      <SettingsMailAccountPane
-        groups={props.memberships}
-        user={{
-          displayName: props.profile.displayNameForm.getValues("displayName"),
-          email: props.profile.email,
-        }}
-      />
+      <Suspense fallback={null}>
+        <SettingsMailAccountPane
+          groups={props.memberships}
+          user={{
+            displayName: props.profile.displayNameForm.getValues("displayName"),
+            email: props.profile.email,
+          }}
+        />
+      </Suspense>
     ),
   });
   registerSlice({

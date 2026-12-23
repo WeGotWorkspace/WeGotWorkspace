@@ -10,9 +10,9 @@
     "reason": "Seeded from the CI build of #2781 (2026-12-11)."
   },
   "route:calendar": {
-    "gzip": 335374,
-    "brotli": 209528,
-    "reason": "The Birthdays calendar (#2934): overlay, sidebar row, popover and the shared Contacts download trigger (+2.3 KiB gzip over main), plus the Contacts cache reader that Home now loads lazily and Calendar shares. Measured in a local production build of #2943 on 2026-12-18."
+    "gzip": 339416,
+    "brotli": 212883,
+    "reason": "Mail (#401) shares queued-mutation, the note detail desk and hidden-collection helpers with this app, so Rollup regrouped those shared chunks; no new code in the app itself. Measured in a local production build of feat/401-mail-app on 2026-12-23, over integration/401-mail at 338698."
   },
   "route:contacts": {
     "gzip": 121028,
@@ -29,15 +29,20 @@
     "brotli": 109560,
     "reason": "Seeded from the CI build of #2781 (2026-12-11)."
   },
+  "route:mail": {
+    "gzip": 322048,
+    "brotli": 271335,
+    "reason": "New: the Mail client (#401), with its JMAP source, list, reader and composer. Settings → Mail loads lazily, so it stays out of the entry. Measured in a local production build of feat/401-mail-app on 2026-12-23."
+  },
   "route:meet": {
     "gzip": 511965,
     "brotli": 438812,
     "reason": "Tiptap 3.35.3 and markdown-it 14.3.4 (dependency catch-up, 2026-12-22): Meet chat carries the editor, so the patch bumps plus the growth since #2972 already on main put the route 0.8 KiB over its margin (+5.8 KiB gzip over the old baseline, about 1.4 KiB of it from this bump; measured locally on the production build). Earlier: The mesh send budget holds a sender's total upload to its uplink on the plain mesh: the budget controller, its per-tile send-encoding pricing and the RTC session wiring (+5.1 KiB gzip, 2026-12-19; measured in the CI build of #2972). Earlier: Meet chat live-inbound now checks the persisted wipe re-list mark and listens for per-domain wipe announcements, pulling the small wipe-resync and wipe-announce modules into the route (+5.2 KiB gzip, #2883, 2026-12-16)."
   },
   "route:notes": {
-    "gzip": 404580,
-    "brotli": 344492,
-    "reason": "Seeded from the CI build of #2781 (2026-12-11)."
+    "gzip": 408796,
+    "brotli": 347411,
+    "reason": "Mail (#401) shares queued-mutation, the note detail desk and hidden-collection helpers with this app, so Rollup regrouped those shared chunks; no new code in the app itself. Measured in a local production build of feat/401-mail-app on 2026-12-23, over integration/401-mail at 407672."
   },
   "route:settings": {
     "gzip": 1317,
@@ -55,8 +60,8 @@
     "reason": "Live room wake in the docs collab session (#2983, 2026-12-22): DocsCollabRoomWake, its hook and the tab-sync wake forward ship in the collab chunk Tasks loads (+0.7 KiB gzip over main at 475606; main was already 4.5 KiB over the seeded baseline). Measured in CI run 51120549433. Earlier: Seeded from the CI build of #2781 (2026-12-11)."
   },
   "total": {
-    "gzip": 2932014,
-    "brotli": 2368800,
-    "reason": "Raised with product-lead (code owner) approval, 2026-12-19: earlier merges grew main ~28.6 KiB gzip over the previous baseline (2902909), leaving ~0.4 KiB of margin; the shared-device team availability fix (#2952) adds 495 B (in-memory fetched weeks in the calendar route)."
+    "gzip": 2986387,
+    "brotli": 2443452,
+    "reason": "The Mail client (#401) adds its route (+36 KiB gzip over integration/401-mail at 2949341, which already had the Mail API layer). Measured in a local production build of feat/401-mail-app on 2026-12-23."
   }
 }
