@@ -82,6 +82,42 @@ final class MailJmapSentAndCountsContractTest extends WgwDatabaseTestCase
         }
     }
 
+    public function test_a_send_that_destroys_its_draft_still_lands_in_sent_once(): void
+    {
+        $accountId = $this->connected();
+        [$id, $messageId] = $this->draft($accountId, '[wgw-e2e] destroyed draft');
+        try {
+            $this->mailJmap('bob', [
+                ['EmailSubmission/set', ['accountId' => $accountId, 'create' => ['s' => ['identityId' => 'i1', 'emailId' => $id]],
+                    'onSuccessDestroyEmail' => ['#s']], 'u'],
+            ])->assertOk();
+            $this->assertCount(1, $this->sentWith($messageId), 'One copy in Sent.');
+            $this->assertSame(0, $this->countIn('Drafts', $messageId), 'The draft is gone.');
+            $this->assertSame(MailAccount::SENT_COPY_APPEND, MailAccount::query()->where('jmap_id', $accountId)->value('sent_copy'));
+        } finally {
+            $this->removeFromSent($messageId);
+        }
+    }
+
+    public function test_a_draft_saved_before_drafts_was_opened_keeps_the_older_drafts_indexed(): void
+    {
+        $accountId = $this->connected();
+        $drafts = $this->mailboxId($accountId, 'drafts');
+        $client = $this->imapClient('bob');
+        $onServer = $client->status('Drafts')['messages'];
+        $client->logout();
+        $this->assertGreaterThan(0, $onServer, 'The seed has a draft.');
+        [$id] = $this->draft($accountId, '[wgw-e2e] early draft');
+        try {
+            $ids = $this->mailCall('bob', 'Email/query', ['accountId' => $accountId, 'limit' => 200])['ids'];
+            $list = $this->mailCall('bob', 'Email/get', ['accountId' => $accountId, 'ids' => $ids, 'properties' => ['mailboxIds']])['list'];
+            $inDrafts = array_filter($list, fn (array $email): bool => isset($email['mailboxIds'][$drafts]));
+            $this->assertCount($onServer + 1, $inDrafts, 'The seed draft and the new one are both found account-wide.');
+        } finally {
+            $this->mailJmap('bob', [['Email/set', ['accountId' => $accountId, 'destroy' => [$id]], 'c']]);
+        }
+    }
+
     public function test_a_send_moved_to_sent_keeps_one_copy(): void
     {
         $accountId = $this->connected();

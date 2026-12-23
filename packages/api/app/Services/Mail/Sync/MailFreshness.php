@@ -62,14 +62,19 @@ class MailFreshness
     private const ACCOUNT_FOLDERS = 40;
 
     /**
-     * An answer about the whole account (a thread, a query without inMailbox) is as fresh as
-     * one about a folder: each folder, up to ACCOUNT_FOLDERS, is filled or brought up to date
-     * the way ensureMailbox() does (a folder synced in the last MAILBOX_SECONDS is skipped).
+     * An answer about the whole account (a thread, a query without inMailbox) needs every
+     * folder indexed once: folders never filled get their first fill (up to ACCOUNT_FOLDERS).
+     * Of the filled ones only INBOX and $alsoMailboxIds (the folders of the threads asked for)
+     * are brought up to date, each skipped when synced in the last MAILBOX_SECONDS: resyncing
+     * every folder (Trash, Junk…) on each call would make opening a thread slow.
+     *
+     * @param  list<int>  $alsoMailboxIds
      */
-    public function ensureAccount(MailAccount $account): void
+    public function ensureAccount(MailAccount $account, array $alsoMailboxIds = []): void
     {
         $this->ensureFolders($account);
         $mailboxes = MailMailbox::query()->where('account_id', $account->id)
+            ->where(fn ($query) => $query->whereNull('synced_at')->orWhere('role', 'inbox')->orWhereIn('id', $alsoMailboxIds))
             ->orderBy('sort_order')->limit(self::ACCOUNT_FOLDERS)->get();
         foreach ($mailboxes as $mailbox) {
             $this->ensureMailbox($account, $mailbox);
