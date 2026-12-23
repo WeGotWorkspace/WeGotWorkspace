@@ -37,6 +37,7 @@ use App\Services\Jmap\Push\Sources\ContactsPushSource;
 use App\Services\Jmap\Push\Sources\DocThreadsPushSource;
 use App\Services\Jmap\Push\Sources\FilesPushSource;
 use App\Services\Jmap\Push\Sources\InboxPushSource;
+use App\Services\Jmap\Push\Sources\MailPushSource;
 use App\Services\Jmap\Push\Sources\MeetCallsPushSource;
 use App\Services\Jmap\Push\Sources\NotesPushSource;
 use App\Services\Jmap\Push\Sources\ProjectsPushSource;
@@ -88,6 +89,7 @@ final class WgwServiceProvider extends ServiceProvider
         ProjectsPushSource::class,
         MeetCallsPushSource::class,
         TeamAvailabilityPushSource::class,
+        MailPushSource::class,
     ];
 
     public function register(): void
