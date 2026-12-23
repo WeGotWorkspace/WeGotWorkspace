@@ -479,8 +479,15 @@ test.describe("Mail against Dovecot (#401)", () => {
       await expect(memberPage.getByRole("heading", { name: "All inboxes" })).toBeVisible({
         timeout: 45_000,
       });
-      // Two accounts: the member's own and the Team's.
-      await expect(memberPage.getByText("Team inbox").first()).toBeVisible({ timeout: 30_000 });
+      // Two accounts: the member's own and the Team's (named after the Team).
+      const session = (await api(TEAMMATE, "GET", "/jmap/session")).json as {
+        accounts: Record<string, { name: string }>;
+      };
+      const mailAccounts = Object.keys(session.accounts).filter((id) => id.startsWith("mail-"));
+      expect(mailAccounts).toHaveLength(2);
+      await expect(
+        memberPage.locator(".mail-sidebar, nav, aside").getByText("Team", { exact: true }).first(),
+      ).toBeVisible({ timeout: 30_000 });
     } finally {
       await memberContext.close();
       await api(OWNER, "DELETE", "/teams/team/mail/account");
