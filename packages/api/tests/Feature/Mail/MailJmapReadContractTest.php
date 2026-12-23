@@ -86,9 +86,7 @@ final class MailJmapReadContractTest extends WgwDatabaseTestCase
     {
         $accountId = $this->connectMailAccount('bob', 'alice');
         $inbox = $this->mailboxIdAfterFolders('bob', $accountId, 'inbox');
-        $sent = $this->mailboxId($accountId, 'sent');
 
-        $this->mailCall('bob', 'Email/query', ['accountId' => $accountId, 'filter' => ['inMailbox' => $sent]]);
         $query = $this->mailCall('bob', 'Email/query', ['accountId' => $accountId, 'filter' => ['inMailbox' => $inbox], 'calculateTotal' => true]);
         $this->assertCount(ImapTestSeed::EXISTS['INBOX'], $query['ids']);
         $this->assertSame(ImapTestSeed::EXISTS['INBOX'], $query['total']);

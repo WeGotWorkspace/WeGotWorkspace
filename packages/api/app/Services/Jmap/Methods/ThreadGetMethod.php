@@ -11,6 +11,7 @@ use App\Services\Jmap\Methods\Concerns\ServesMailAccounts;
 use App\Services\Mail\Index\MailChangeLog;
 use App\Services\Mail\Jmap\MailJmapAccounts;
 use App\Services\Mail\Jmap\MailJmapIds;
+use App\Services\Mail\Sync\MailFreshness;
 
 /** Thread/get (RFC 8621 §3.1) on a mail account (#401): Email ids oldest first. */
 final class ThreadGetMethod implements JmapForeignAccountMethodInterface, JmapMethodInterface
@@ -18,7 +19,10 @@ final class ThreadGetMethod implements JmapForeignAccountMethodInterface, JmapMe
     use HandlesGetArguments;
     use ServesMailAccounts;
 
-    public function __construct(private readonly MailJmapAccounts $mailAccounts) {}
+    public function __construct(
+        private readonly MailJmapAccounts $mailAccounts,
+        private readonly MailFreshness $freshness,
+    ) {}
 
     public static function name(): string
     {
@@ -38,6 +42,8 @@ final class ThreadGetMethod implements JmapForeignAccountMethodInterface, JmapMe
     public function handle(string $username, array $args): array
     {
         $account = $this->mailAccounts->account($username, $args);
+        // A thread spans folders: each folder is indexed at least once before it answers.
+        $this->freshness->ensureAccount($account);
         $ids = $this->requestedIds($args) ?? [];
         $threadRows = [];
         foreach ($ids as $id) {

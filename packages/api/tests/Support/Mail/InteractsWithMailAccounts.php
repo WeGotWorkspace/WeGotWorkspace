@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Support\Mail;
 
+use App\Models\MailAccount;
 use App\Models\MailMailbox;
 use App\Services\Jmap\JmapCapabilities;
 use App\Services\Mail\MailSmtpGateway;
@@ -40,7 +41,12 @@ trait InteractsWithMailAccounts
             }
             $this->app->forgetInstance(MailSmtpGateway::class);
         } else {
-            $this->smtp = new FakeMailSmtpGateway($imap->password);
+            // One fake per test: services built for an earlier connect keep the same instance.
+            if (isset($this->smtp)) {
+                $this->smtp->password = $imap->password;
+            } else {
+                $this->smtp = new FakeMailSmtpGateway($imap->password);
+            }
             $this->app->instance(MailSmtpGateway::class, $this->smtp);
         }
         $path = $team === null ? '/api/v1/mail/account' : '/api/v1/teams/'.$team.'/mail/account';
@@ -50,7 +56,7 @@ trait InteractsWithMailAccounts
             'imap' => ['host' => $server->connectIp, 'port' => $server->tlsPort, 'security' => 'ssl', 'username' => $imap->login, 'password' => $imap->password],
             'smtp' => ['host' => $server->connectIp, 'port' => $server->smtpPort, 'security' => 'ssl', 'username' => null, 'password' => null],
         ]);
-        $response->assertOk();
+        $this->assertSame(200, $response->status(), 'Connecting failed: '.($response->json('code') ?? $response->status()));
 
         return (string) $response->json('account.accountId');
     }
@@ -100,6 +106,12 @@ trait InteractsWithMailAccounts
     protected function makeMailboxesStale(): void
     {
         MailMailbox::query()->update(['synced_at' => null]);
+    }
+
+    /** The next answer lists the folders again (a folder made over IMAP since then shows up). */
+    protected function makeFolderListStale(): void
+    {
+        MailAccount::query()->update(['last_fetched_at' => null]);
     }
 
     protected function asMailUser(string $username): static

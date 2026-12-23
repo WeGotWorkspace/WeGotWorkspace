@@ -173,6 +173,7 @@ final class MailMailboxSet
             if (! $removeEmails && $client->select($mailbox->imap_name, true)->exists > 0) {
                 throw new MailSetException('mailboxHasEmail', 'The folder still has messages.');
             }
+            $client->unselect();
             $client->deleteFolder($mailbox->imap_name);
             $this->syncer->syncFolders($fresh, $client);
         });

@@ -8,6 +8,7 @@ use App\Models\MailAccount;
 use App\Models\MailMailbox;
 use App\Models\MailMessage;
 use App\Services\Imap\ImapClient;
+use App\Services\Imap\ImapException;
 use App\Services\Imap\ImapFolder;
 use App\Services\Imap\ImapMailboxStatus;
 use App\Services\Imap\ImapNamespace;
@@ -30,6 +31,9 @@ class MailSyncer
 
     /** Without CONDSTORE, flags are compared for this many newest messages. */
     private const FLAG_WINDOW = 2000;
+
+    /** STATUS calls in one folder sync (40 folders are listed; a few spare). */
+    private const MAX_STATUS_PER_SYNC = 60;
 
     public function __construct(
         private readonly MailChangeLog $log,
@@ -89,8 +93,42 @@ class MailSyncer
                 $this->destroyMailbox($account, $mailbox);
             }
         }
+        $this->countFolders($account, $client, $existing, $seen);
 
         return $account->state_seq !== $before;
+    }
+
+    /**
+     * Every listed folder gets its counts from STATUS, so a folder nobody opened (or Sent
+     * after a send) is right without indexing it. A change is recorded as a Mailbox update.
+     *
+     * @param  iterable<string, MailMailbox>  $mailboxes
+     * @param  array<string, true>  $seen
+     */
+    private function countFolders(MailAccount $account, ImapClient $client, iterable $mailboxes, array $seen): void
+    {
+        $asked = 0;
+        foreach ($mailboxes as $hash => $mailbox) {
+            if (! isset($seen[$hash]) || $asked >= self::MAX_STATUS_PER_SYNC) {
+                continue;
+            }
+            $asked++;
+            try {
+                $status = $client->status($mailbox->imap_name);
+            } catch (ImapException $exception) {
+                if ($exception->errorCode !== ImapException::FOLDER_MISSING) {
+                    throw $exception;
+                }
+
+                continue;
+            }
+            $mailbox->total_emails = $status['messages'];
+            $mailbox->unread_emails = $status['unseen'];
+            if ($mailbox->isDirty()) {
+                $mailbox->save();
+                $this->log->record($account, MailChangeLog::MAILBOX, $mailbox->id, MailChangeLog::UPDATED);
+            }
+        }
     }
 
     /** @return bool whether anything changed */

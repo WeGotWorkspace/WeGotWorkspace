@@ -58,6 +58,23 @@ class MailFreshness
         });
     }
 
+    /** Folders an account-wide answer fills on first use (threads span folders). */
+    private const ACCOUNT_FOLDERS = 40;
+
+    /**
+     * An answer about the whole account (a thread, a query without inMailbox) needs every
+     * folder indexed at least once: fill the ones never opened, up to ACCOUNT_FOLDERS.
+     */
+    public function ensureAccount(MailAccount $account): void
+    {
+        $this->ensureFolders($account);
+        $unopened = MailMailbox::query()->where('account_id', $account->id)->whereNull('synced_at')
+            ->orderBy('sort_order')->limit(self::ACCOUNT_FOLDERS)->get();
+        foreach ($unopened as $mailbox) {
+            $this->ensureMailbox($account, $mailbox);
+        }
+    }
+
     public function ensureMailbox(MailAccount $account, MailMailbox $mailbox): void
     {
         if ($mailbox->synced_at !== null && $mailbox->synced_at >= time() - self::MAILBOX_SECONDS) {

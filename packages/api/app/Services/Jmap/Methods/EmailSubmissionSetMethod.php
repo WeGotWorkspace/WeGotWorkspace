@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Jmap\Methods;
 
 use App\Models\MailAccount;
+use App\Models\MailMailbox;
 use App\Models\MailMessage;
 use App\Services\Imap\ImapException;
 use App\Services\Jmap\JmapCapabilities;
@@ -18,7 +19,9 @@ use App\Services\Mail\MailSmtpException;
 use App\Services\Mail\MailSmtpGateway;
 use App\Services\Mail\Write\MailCreationIds;
 use App\Services\Mail\Write\MailEmailSet;
+use App\Services\Mail\Write\MailSentCopy;
 use App\Services\Mail\Write\MailSetException;
+use App\Services\Mail\Write\MailWriter;
 use Illuminate\Support\Facades\RateLimiter;
 
 /**
@@ -48,6 +51,8 @@ final class EmailSubmissionSetMethod implements JmapForeignAccountMethodInterfac
         private readonly MailSmtpGateway $smtp,
         private readonly MailCreationIds $creationIds,
         private readonly MailEmailSet $emailSet,
+        private readonly MailSentCopy $sentCopy,
+        private readonly MailWriter $writer,
     ) {}
 
     public static function name(): string
@@ -87,10 +92,12 @@ final class EmailSubmissionSetMethod implements JmapForeignAccountMethodInterfac
         $created = $notCreated = [];
         /** @var array<string, string> $emailIdOf submission id or #creationId => Email id */
         $emailIdOf = [];
+        $rawOf = [];
         foreach ($create as $creationId => $submission) {
             $creationId = (string) $creationId;
             try {
-                [$id, $emailId] = $this->submit($account, is_array($submission) ? $submission : []);
+                [$id, $emailId, $raw] = $this->submit($account, is_array($submission) ? $submission : []);
+                $rawOf[$emailId] = $raw;
                 $created[$creationId] = ['id' => $id, 'undoStatus' => 'final', 'sendAt' => gmdate('Y-m-d\TH:i:s\Z')];
                 $emailIdOf['#'.$creationId] = $emailId;
                 $emailIdOf[$id] = $emailId;
@@ -100,6 +107,7 @@ final class EmailSubmissionSetMethod implements JmapForeignAccountMethodInterfac
         }
         $state = 'u'.$account->state_seq;
         $this->runOnSuccess($username, $account, $args, $emailIdOf);
+        $this->fileSentCopies($account, $args, $emailIdOf, $rawOf);
 
         return [
             'accountId' => $account->jmap_id,
@@ -116,7 +124,7 @@ final class EmailSubmissionSetMethod implements JmapForeignAccountMethodInterfac
 
     /**
      * @param  array<string, mixed>  $submission
-     * @return array{string, string} submission id, Email id
+     * @return array{string, string, string} submission id, Email id, the raw message as sent (Bcc kept)
      */
     private function submit(MailAccount $account, array $submission): array
     {
@@ -159,7 +167,7 @@ final class EmailSubmissionSetMethod implements JmapForeignAccountMethodInterfac
             );
         }
 
-        return ['sub-'.bin2hex(random_bytes(8)), $emailId];
+        return ['sub-'.bin2hex(random_bytes(8)), $emailId, $raw];
     }
 
     /** @return list<string> */
@@ -205,6 +213,22 @@ final class EmailSubmissionSetMethod implements JmapForeignAccountMethodInterfac
                 $destroy[] = $emailIdOf[$ref];
             }
         }
+        // A provider that files its own copy in Sent gets no second one: the move becomes a destroy.
+        $sent = MailMailbox::query()->where('account_id', $account->id)->where('role', 'sent')->first();
+        if ($sent !== null) {
+            $sentId = MailJmapIds::id(MailJmapIds::MAILBOX, (int) $sent->id);
+            foreach ($update as $emailId => $patch) {
+                if (! self::movesInto($patch, $sentId)) {
+                    continue;
+                }
+                $rowId = MailJmapIds::row(MailJmapIds::EMAIL, $emailId);
+                $row = $rowId === null ? null : MailMessage::query()->where('account_id', $account->id)->find($rowId);
+                if ($row !== null && $this->sentCopy->providerFiles($account, $row)) {
+                    unset($update[$emailId]);
+                    $destroy[] = $emailId;
+                }
+            }
+        }
         if ($update === [] && $destroy === []) {
             return;
         }
@@ -212,6 +236,61 @@ final class EmailSubmissionSetMethod implements JmapForeignAccountMethodInterfac
             'update' => $update === [] ? null : $update,
             'destroy' => $destroy === [] ? null : $destroy,
         ])];
+    }
+
+    /**
+     * Sent holds every sent message once. A message that onSuccessUpdateEmail moves into Sent
+     * is that copy (runOnSuccess). Any other is appended to Sent, read, unless the provider
+     * files its own copy or the message already sits in Sent.
+     *
+     * @param  array<string, mixed>  $args
+     * @param  array<string, string>  $emailIdOf
+     * @param  array<string, string>  $rawOf  Email id => raw message
+     */
+    private function fileSentCopies(MailAccount $account, array $args, array $emailIdOf, array $rawOf): void
+    {
+        if ($rawOf === []) {
+            return;
+        }
+        $sent = MailMailbox::query()->where('account_id', $account->id)->where('role', 'sent')->first();
+        if ($sent === null) {
+            return;
+        }
+        $sentId = MailJmapIds::id(MailJmapIds::MAILBOX, (int) $sent->id);
+        $moved = [];
+        foreach (is_array($args['onSuccessUpdateEmail'] ?? null) ? $args['onSuccessUpdateEmail'] : [] as $ref => $patch) {
+            if (isset($emailIdOf[(string) $ref]) && is_array($patch) && self::movesInto($patch, $sentId)) {
+                $moved[$emailIdOf[(string) $ref]] = true;
+            }
+        }
+        foreach ($rawOf as $emailId => $raw) {
+            if (isset($moved[$emailId])) {
+                continue;
+            }
+            $rowId = MailJmapIds::row(MailJmapIds::EMAIL, $emailId);
+            $row = $rowId === null ? null : MailMessage::query()->where('account_id', $account->id)->find($rowId);
+            if ($row === null || (int) $row->mailbox_id === (int) $sent->id) {
+                continue;
+            }
+            if ($this->sentCopy->providerFiles($account, $row)) {
+                continue;
+            }
+            try {
+                $this->writer->append($account, $sent, $raw, ['$seen']);
+            } catch (ImapException|MailSetException) {
+                // The message went out; a missing Sent copy is not a failed send.
+            }
+        }
+    }
+
+    /** @param  array<string, mixed>  $patch */
+    private static function movesInto(array $patch, string $mailboxId): bool
+    {
+        if (($patch['mailboxIds/'.$mailboxId] ?? null) === true) {
+            return true;
+        }
+
+        return is_array($patch['mailboxIds'] ?? null) && ($patch['mailboxIds'][$mailboxId] ?? null) === true;
     }
 
     /** The raw message without its Bcc header (and the header's folded lines). */

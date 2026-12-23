@@ -78,7 +78,7 @@ final class EmailQueryMethod implements JmapForeignAccountMethodInterface, JmapM
         if ($mailbox !== null) {
             $this->freshness->ensureMailbox($account, $mailbox);
         } else {
-            $this->freshness->ensureFolders($account);
+            $this->freshness->ensureAccount($account);
         }
         foreach ($named as $other) {
             if ($mailbox === null || $other->id !== $mailbox->id) {

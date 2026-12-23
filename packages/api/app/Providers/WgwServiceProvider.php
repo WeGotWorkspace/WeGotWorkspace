@@ -168,6 +168,12 @@ final class WgwServiceProvider extends ServiceProvider
             if ($app->resolved(TeamMembershipReader::class)) {
                 $app->make(TeamMembershipReader::class)->forget();
             }
+            if ($app->resolved(MailJmapAccounts::class)) {
+                $app->make(MailJmapAccounts::class)->forget();
+            }
+            if ($app->resolved(MailCreationIds::class)) {
+                $app->make(MailCreationIds::class)->forget();
+            }
             if ($app->resolved(TeamRoles::class)) {
                 $app->make(TeamRoles::class)->forget();
             }

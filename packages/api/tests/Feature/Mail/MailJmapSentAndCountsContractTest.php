@@ -1,0 +1,210 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature\Mail;
+
+use App\Models\MailAccount;
+use App\Services\Imap\ImapClient;
+use App\Services\Imap\ImapEndpoint;
+use App\Services\Imap\ImapSocketTransport;
+use Illuminate\Support\Facades\Cache;
+use Tests\Support\AdminTestFixtures;
+use Tests\Support\Mail\InteractsWithMailAccounts;
+use Tests\Support\WgwDatabaseTestCase;
+
+/**
+ * Over a real IMAP server (#401): folder counts without opening the folder, exactly one copy
+ * of a sent message in Sent (whether or not the provider files its own), and an upload that
+ * downloads from the mail account it was made for.
+ */
+final class MailJmapSentAndCountsContractTest extends WgwDatabaseTestCase
+{
+    use AdminTestFixtures;
+    use InteractsWithMailAccounts;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->setUpAdminFixtures();
+        Cache::flush();
+    }
+
+    protected function tearDown(): void
+    {
+        $this->tearDownAdminFixtures();
+        parent::tearDown();
+    }
+
+    public function test_a_folder_never_opened_reports_its_counts(): void
+    {
+        $accountId = $this->connected();
+        $this->mailCall('bob', 'Mailbox/get', ['accountId' => $accountId, 'ids' => null]);
+        $name = 'wgw-e2e-counts';
+        $client = $this->imapClient('bob');
+        $client->createFolder($name);
+        $client->append($name, "From: alice@example.test\r\nTo: bob@example.test\r\nSubject: count me\r\nMessage-ID: <count-me@example.test>\r\n\r\nbody\r\n");
+        $client->logout();
+        $this->makeFolderListStale();
+        try {
+            $list = $this->mailCall('bob', 'Mailbox/get', ['accountId' => $accountId, 'ids' => null])['list'];
+            $folder = null;
+            foreach ($list as $mailbox) {
+                if ($mailbox['name'] === $name) {
+                    $folder = $mailbox;
+                }
+            }
+            $this->assertNotNull($folder);
+            $this->assertSame(1, $folder['totalEmails']);
+            $this->assertSame(1, $folder['unreadEmails']);
+        } finally {
+            $client = $this->imapClient('bob');
+            $client->deleteFolder($name);
+            $client->logout();
+        }
+    }
+
+    public function test_a_send_with_no_move_is_appended_to_sent_once(): void
+    {
+        $accountId = $this->connected();
+        [$id, $messageId] = $this->draft($accountId, '[wgw-e2e] appended copy');
+        $before = $this->sentWith($messageId);
+        try {
+            $this->mailJmap('bob', [
+                ['EmailSubmission/set', ['accountId' => $accountId, 'create' => ['s' => ['identityId' => 'i1', 'emailId' => $id]]], 'u'],
+            ])->assertOk();
+            $this->assertSame([], $before);
+            $this->assertCount(1, $this->sentWith($messageId), 'One copy in Sent.');
+            $this->assertSame(MailAccount::SENT_COPY_APPEND, MailAccount::query()->where('jmap_id', $accountId)->value('sent_copy'));
+        } finally {
+            $this->removeFromSent($messageId);
+            $this->mailJmap('bob', [['Email/set', ['accountId' => $accountId, 'destroy' => [$id]], 'c']]);
+        }
+    }
+
+    public function test_a_send_moved_to_sent_keeps_one_copy(): void
+    {
+        $accountId = $this->connected();
+        $drafts = $this->mailboxId($accountId, 'drafts');
+        $sent = $this->mailboxId($accountId, 'sent');
+        [$id, $messageId] = $this->draft($accountId, '[wgw-e2e] moved copy');
+        try {
+            $this->mailJmap('bob', [
+                ['EmailSubmission/set', ['accountId' => $accountId, 'create' => ['s' => ['identityId' => 'i1', 'emailId' => $id]],
+                    'onSuccessUpdateEmail' => ['#s' => ['mailboxIds/'.$drafts => null, 'mailboxIds/'.$sent => true, 'keywords/$draft' => null]]], 'u'],
+            ])->assertOk();
+            $this->assertCount(1, $this->sentWith($messageId));
+        } finally {
+            $this->removeFromSent($messageId);
+        }
+    }
+
+    public function test_a_provider_that_files_its_own_sent_copy_gets_no_second_one(): void
+    {
+        $accountId = $this->connected();
+        $drafts = $this->mailboxId($accountId, 'drafts');
+        $sent = $this->mailboxId($accountId, 'sent');
+        [$id, $messageId] = $this->draft($accountId, '[wgw-e2e] provider copy');
+        // The provider's own copy, as Gmail would file it.
+        $client = $this->imapClient('bob');
+        $client->append('Sent', "Message-ID: <{$messageId}>\r\nFrom: bob@example.test\r\nTo: alice@example.test\r\nSubject: [wgw-e2e] provider copy\r\n\r\nHello\r\n", ['\\Seen']);
+        $client->logout();
+        try {
+            $calls = $this->mailJmap('bob', [
+                ['EmailSubmission/set', ['accountId' => $accountId, 'create' => ['s' => ['identityId' => 'i1', 'emailId' => $id]],
+                    'onSuccessUpdateEmail' => ['#s' => ['mailboxIds/'.$drafts => null, 'mailboxIds/'.$sent => true, 'keywords/$draft' => null]]], 'u'],
+            ])->assertOk()->json('methodResponses');
+            $this->assertSame(['EmailSubmission/set', 'Email/set'], array_column($calls, 0), json_encode($calls) ?: '');
+            $this->assertSame([$id], $calls[1][1]['destroyed'] ?? null, 'Our copy goes; the provider keeps its own.');
+            $this->assertSame(MailAccount::SENT_COPY_SERVER, MailAccount::query()->where('jmap_id', $accountId)->value('sent_copy'));
+            $this->assertCount(1, $this->sentWith($messageId));
+            $this->assertSame(0, $this->countIn('Drafts', $messageId));
+        } finally {
+            $this->removeFromSent($messageId);
+        }
+    }
+
+    public function test_an_upload_downloads_from_the_mail_account(): void
+    {
+        $accountId = $this->connected();
+        $mailUser = $this->asMailUser('bob');
+        $upload = $mailUser->call('POST', '/api/v1/jmap/upload/'.$accountId, [], [], [], $mailUser->transformHeadersToServerVars(['Content-Type' => 'text/plain']), "attachment body\n");
+        $upload->assertCreated();
+        $blobId = (string) $upload->json('blobId');
+        $download = $this->asMailUser('bob')->get('/api/v1/jmap/download/'.$accountId.'/'.$blobId.'/notes.txt');
+        $download->assertOk();
+        $this->assertSame("attachment body\n", $download->streamedContent());
+    }
+
+    /** Bob's mailbox, connected and with its folders listed. */
+    private function connected(): string
+    {
+        $accountId = $this->connectMailAccount('bob', 'bob');
+        $this->mailCall('bob', 'Mailbox/get', ['accountId' => $accountId, 'ids' => null]);
+
+        return $accountId;
+    }
+
+    /** @return array{string, string} Email id, Message-ID */
+    private function draft(string $accountId, string $subject): array
+    {
+        $drafts = $this->mailboxId($accountId, 'drafts');
+        $created = $this->mailCall('bob', 'Email/set', ['accountId' => $accountId, 'create' => ['d' => [
+            'mailboxIds' => [$drafts => true],
+            'keywords' => ['$draft' => true, '$seen' => true],
+            'from' => [['name' => 'Bob', 'email' => 'bob@example.test']],
+            'to' => [['email' => 'alice@example.test']],
+            'subject' => $subject,
+            'textBody' => [['partId' => 't', 'type' => 'text/plain']],
+            'bodyValues' => ['t' => ['value' => 'Hello']],
+        ]]]);
+        $id = $created['created']['d']['id'];
+        $messageId = $this->mailCall('bob', 'Email/get', ['accountId' => $accountId, 'ids' => [$id], 'properties' => ['messageId']])['list'][0]['messageId'][0];
+
+        return [$id, $messageId];
+    }
+
+    /** @return list<int> UIDs in Sent with this Message-ID */
+    private function sentWith(string $messageId): array
+    {
+        $client = $this->imapClient('bob');
+        $client->select('Sent', true);
+        $uids = $client->searchHeaderUids('Message-ID', $messageId);
+        $client->logout();
+
+        return $uids;
+    }
+
+    private function countIn(string $folder, string $messageId): int
+    {
+        $client = $this->imapClient('bob');
+        $client->select($folder, true);
+        $count = count($client->searchHeaderUids('Message-ID', $messageId));
+        $client->logout();
+
+        return $count;
+    }
+
+    private function removeFromSent(string $messageId): void
+    {
+        $client = $this->imapClient('bob');
+        $client->select('Sent');
+        $uids = $client->searchHeaderUids('Message-ID', $messageId);
+        if ($uids !== []) {
+            $set = implode(',', $uids);
+            $client->store($set, ImapClient::FLAGS_ADD, ['\\Deleted']);
+            $client->expunge($set);
+        }
+        $client->logout();
+    }
+
+    private function imapClient(string $user): ImapClient
+    {
+        $server = $this->testServer();
+        $account = $server->account($user);
+        $client = new ImapClient(new ImapSocketTransport);
+        $client->connect(new ImapEndpoint($server::CERTIFICATE_HOST, $server->connectIp, $server->tlsPort, ImapEndpoint::SECURITY_SSL, false), $account->login, $account->password);
+
+        return $client;
+    }
+}

@@ -14,6 +14,12 @@ final class MailCreationIds
     /** @var array<string, string> creation id => server id */
     private array $ids = [];
 
+    /** Creation ids live for one request (RFC 8620 3.3). */
+    public function forget(): void
+    {
+        $this->ids = [];
+    }
+
     public function remember(string $creationId, string $id): void
     {
         $this->ids[$creationId] = $id;

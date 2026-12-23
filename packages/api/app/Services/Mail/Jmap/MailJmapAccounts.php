@@ -33,6 +33,12 @@ class MailJmapAccounts
         return $account;
     }
 
+    /** A new request asks again: who may use a Team mailbox changes when someone leaves the Team. */
+    public function forget(): void
+    {
+        $this->resolved = [];
+    }
+
     private function find(string $username, string $accountId): ?MailAccount
     {
         if (! str_starts_with($accountId, 'mail-')) {

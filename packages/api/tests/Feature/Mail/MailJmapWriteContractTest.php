@@ -173,8 +173,9 @@ final class MailJmapWriteContractTest extends WgwDatabaseTestCase
         $client->createFolder($name);
         $client->append($name, "From: alice@example.test\r\nTo: bob@example.test\r\nSubject: keep me\r\nMessage-ID: <keep-me@example.test>\r\n\r\nbody\r\n");
         $client->logout();
+        $this->makeFolderListStale();
         try {
-            // Listed, never queried: the index holds a count of 0 for it.
+            // Listed, never queried: the destroy must ask IMAP, not the index.
             $this->mailCall('bob', 'Mailbox/get', ['accountId' => $accountId, 'ids' => null]);
             $id = $this->mailboxId($accountId, $name);
             $refused = $this->mailCall('bob', 'Mailbox/set', ['accountId' => $accountId, 'destroy' => [$id]]);
