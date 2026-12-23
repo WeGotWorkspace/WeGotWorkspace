@@ -62,15 +62,16 @@ class MailFreshness
     private const ACCOUNT_FOLDERS = 40;
 
     /**
-     * An answer about the whole account (a thread, a query without inMailbox) needs every
-     * folder indexed at least once: fill the ones never opened, up to ACCOUNT_FOLDERS.
+     * An answer about the whole account (a thread, a query without inMailbox) is as fresh as
+     * one about a folder: each folder, up to ACCOUNT_FOLDERS, is filled or brought up to date
+     * the way ensureMailbox() does (a folder synced in the last MAILBOX_SECONDS is skipped).
      */
     public function ensureAccount(MailAccount $account): void
     {
         $this->ensureFolders($account);
-        $unopened = MailMailbox::query()->where('account_id', $account->id)->whereNull('synced_at')
+        $mailboxes = MailMailbox::query()->where('account_id', $account->id)
             ->orderBy('sort_order')->limit(self::ACCOUNT_FOLDERS)->get();
-        foreach ($unopened as $mailbox) {
+        foreach ($mailboxes as $mailbox) {
             $this->ensureMailbox($account, $mailbox);
         }
     }
