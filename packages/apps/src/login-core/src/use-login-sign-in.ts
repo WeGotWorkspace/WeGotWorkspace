@@ -38,6 +38,8 @@ export function loginFailureMessage(error: unknown, now = Date.now()): string {
       return labels.wrongCode;
     case "expired":
       return labels.expired;
+    case "skip_ended":
+      return labels.skipEnded;
     case "throttled": {
       const at = error.retryAfterSeconds ? formatTime(now + error.retryAfterSeconds * 1000) : null;
       return labels.throttled(at);
@@ -113,6 +115,11 @@ export function useLoginSignIn(
       if (cause instanceof SignInError && cause.reason === "invalid_code") {
         wrongCodesRef.current += 1;
         setWrongCode(true);
+      }
+      if (cause instanceof SignInError && cause.reason === "skip_ended") {
+        setStep((current) =>
+          current.kind === "setup" ? { ...current, skippable: false } : current,
+        );
       }
       if (needsPasswordAgain(cause)) {
         wrongCodesRef.current = 0;

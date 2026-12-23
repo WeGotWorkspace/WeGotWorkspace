@@ -408,6 +408,21 @@ describe("LoginScreen second step", () => {
     expect(skip).toHaveBeenCalledTimes(1);
   });
 
+  it("hides Skip when the skip period ended while the page was open (#3049)", async () => {
+    const operations = createMockSignInOperations();
+    vi.spyOn(operations, "skipSetup").mockRejectedValue(
+      new SignInError("x", 403, "mfa_setup_required", "skip_ended", null),
+    );
+    render(<LoginScreen operations={operations} />);
+    submitCredentials(MOCK_SIGN_IN.setupUser, MOCK_SIGN_IN.password);
+    fireEvent.click(await screen.findByRole("button", { name: labels.skipSetup }));
+
+    expect((await screen.findByRole("alert")).textContent).toContain(labels.skipEnded);
+    expect(screen.queryByRole("button", { name: labels.skipSetup })).toBeNull();
+    expect(screen.getByRole("heading", { name: labels.setupTitle })).toBeTruthy();
+    expect(mockNavigate).not.toHaveBeenCalled();
+  });
+
   it("has no skip after the deadline: a code turns it on and shows the recovery codes", async () => {
     const operations = createMockSignInOperations();
     const confirm = vi.spyOn(operations, "confirmSetup");

@@ -55,7 +55,14 @@ export type SignInOperations = {
 };
 
 /** Why a step failed, from the HTTP status and the server's code, never the message. */
-export type SignInFailure = "credentials" | "invalid_code" | "expired" | "throttled" | "failed";
+export type SignInFailure =
+  | "credentials"
+  | "invalid_code"
+  | "expired"
+  | "throttled"
+  /** The setup step's skip period ended while the page was open (#3049). */
+  | "skip_ended"
+  | "failed";
 
 export class SignInError extends WgwRequestError {
   readonly reason: SignInFailure;
@@ -79,7 +86,8 @@ export class SignInError extends WgwRequestError {
 /**
  * The credentials step: 401 is a wrong username or password. The code step: 401/422 is a wrong
  * code unless the server says the account itself is refused (`unauthorized`, a user disabled
- * in between). A used or expired challenge is 404/410. Anything else, 403 included, is "failed".
+ * in between). A used or expired challenge is 404/410. A skip after the policy's deadline is
+ * 403 `mfa_setup_required`. Anything else, other 403s included, is "failed".
  */
 export function signInFailureReason(
   status: number,
@@ -88,6 +96,7 @@ export function signInFailureReason(
 ): SignInFailure {
   if (status === 429) return "throttled";
   if (status === 404 || status === 410) return "expired";
+  if (status === 403 && code === "mfa_setup_required") return "skip_ended";
   if (code === "mfa_code_invalid") return "invalid_code";
   if (status === 401 || status === 422) {
     if (step === "credentials" || code === "unauthorized" || code === "invalid")

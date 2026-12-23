@@ -19,6 +19,7 @@ export const loginLabels = {
       ? `You can skip this until ${day}. After that, you need it to sign in.`
       : "You can skip this for now. Soon you need it to sign in.",
   setupRequiredNow: "You need this to sign in.",
+  skipEnded: "The time to skip this has ended. Set it up to sign in.",
   skipSetup: "Skip for now",
   turnOn: "Turn on",
   codeLead: "Enter the 6-digit code from your authenticator app.",
