@@ -12,7 +12,6 @@ An admin sets two install-wide policies (one install is one tenant on SaaS, so p
 
 - Passkeys / WebAuthn, app-password expiry, per-group policies (issue non-goals).
 - SSO users (#1588): that Epic decides `amr` or exemption. Today every local user is covered.
-- Asking for setup on a refresh-token rotation. The policy applies at password sign-in; a session that was open before the policy keeps working until it ends or the admin signs the person out everywhere. Documented for admins.
 
 ## Affected packages
 
@@ -42,4 +41,5 @@ An admin sets two install-wide policies (one install is one tenant on SaaS, so p
 - Grace 0: the step has no skip from the first sign-in.
 - Policy relaxed to `off`: open setup challenges stay valid until they expire; confirming still turns two-factor on, skipping still signs in.
 - `protocol_sign_in_policy = off`: Basic answers 401 for every user, app passwords included, with no grace; the throttled path refuses too.
-- Notice: sent once per change to `app_passwords_only` (dedupe key per change), only to local users with `dav_password_used_at` in the last 30 days and without two-factor.
+- Notice: sent once per change to `app_passwords_only`, and once per change that makes the two-factor policy stricter (dedupe key per change and deadline), only to local users with `dav_password_used_at` in the last 30 days and without two-factor; for a two-factor change only to the people it covers. Each names the person's own date: the protocol deadline or their two-factor deadline, whichever is first. One save sends each person one notice.
+- Refresh: after their two-factor deadline, a covered user without two-factor cannot refresh or fork a web session (`401`, the refresh cookie is cleared, the session's refresh chain is revoked). They sign in with their password and meet the setup step there. Before the deadline, refresh works as before. Native device tokens and assistant tokens are not part of this rule.

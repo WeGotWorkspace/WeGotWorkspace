@@ -211,6 +211,42 @@ final class SecurityPolicyAdminTest extends WgwDatabaseTestCase
         $this->assertSame(1, Notification::query()->where('domain', 'security')->count());
     }
 
+    public function test_stricter_two_factor_leaves_a_notice_for_covered_account_password_users(): void
+    {
+        $this->turnOnMfa('alice');
+        User::query()->where('username', 'bob')->update(['dav_password_used_at' => Carbon::now()->subDay()]);
+        User::query()->where('username', 'alice')->update(['dav_password_used_at' => Carbon::now()->subDay()]);
+
+        // admins covers alice, who has two-factor on: nobody to tell.
+        $this->asAdmin()->putJson('/api/v1/admin/security-policy', ['twoFactor' => 'admins', 'graceDays' => 7])->assertOk();
+        $this->assertSame(0, Notification::query()->where('domain', 'security')->count());
+
+        $this->asAdmin()->putJson('/api/v1/admin/security-policy', ['twoFactor' => 'everyone'])->assertOk();
+        $rows = Notification::query()->where('domain', 'security')->get();
+        $this->assertSame(['bob'], $rows->pluck('principal')->all());
+        $this->assertSame('/settings/security', $rows->first()?->navigate);
+        $this->assertStringContainsString('app password', (string) $rows->first()?->title);
+        $this->assertStringContainsString(Carbon::now()->addDays(7)->utc()->format('j F Y'), (string) $rows->first()?->body);
+
+        // Saving it again, or relaxing it, sends nothing.
+        $this->asAdmin()->putJson('/api/v1/admin/security-policy', ['twoFactor' => 'everyone'])->assertOk();
+        $this->asAdmin()->putJson('/api/v1/admin/security-policy', ['twoFactor' => 'admins'])->assertOk();
+        $this->assertSame(1, Notification::query()->where('domain', 'security')->count());
+    }
+
+    public function test_one_save_that_tightens_both_policies_sends_one_notice(): void
+    {
+        $this->turnOnMfa('alice');
+        User::query()->where('username', 'bob')->update(['dav_password_used_at' => Carbon::now()->subDay()]);
+
+        $this->asAdmin()->putJson('/api/v1/admin/security-policy', [
+            'twoFactor' => 'everyone',
+            'protocolSignIn' => 'app_passwords_only',
+        ])->assertOk();
+
+        $this->assertSame(['bob'], Notification::query()->where('domain', 'security')->pluck('principal')->all());
+    }
+
     public function test_the_command_line_shows_and_changes_the_policy(): void
     {
         $this->assertSame(0, Artisan::call('wgw:security-policy', ['--two-factor' => 'everyone', '--grace-days' => '0']));

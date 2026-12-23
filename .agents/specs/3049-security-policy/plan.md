@@ -35,7 +35,7 @@ See [spec.md](./spec.md).
 Considered: per-user grace that starts at the first prompt — rejected; a user who never opens the web app would keep DAV with the account password forever, and the admin could not name one date in the confirm or in a questionnaire. One deadline per policy is predictable; people added after it set up at first sign-in, which is normal onboarding.
 Considered: writing the policy through the generic `PUT /admin/settings` autosave — rejected; that path has no confirm step and no audit row. A dedicated endpoint logs every change and the keys stay out of `SettingKeys::all()`.
 Considered: refusing the password sign-in after the deadline and sending people to Settings — rejected; they cannot reach Settings without tokens. The setup step at sign-in is the only path that cannot lock anyone out.
-Considered: asking for setup on refresh — rejected for this Task; it needs a forced-setup path inside a signed-in app. Admins can sign people out everywhere.
+Considered: asking for setup on refresh — rejected; it needs a forced-setup path inside a signed-in app. Instead refresh is refused after the deadline (decided on the PR review), which sends people to the password step, where the setup step already exists.
 Considered: a generic admin audit table — rejected for now; one table scoped to this policy is what the AC asks and is easy to fold into a general one later.
 Considered: a banner in Settings as the DAV notice — rejected; people who only use a calendar app rarely open Settings. The inbox row reaches them on any device with push.
 
@@ -99,7 +99,7 @@ None — every choice for this work is made.
 - **id:** `admin-api`
 - **Skill:** api
 - **Inputs:** chunk A
-- **Done when:** `GET/PUT /admin/security-policy`, `GET /admin/security-policy/impact`, self-coverage 409, inbox notice on `app_passwords_only`, `wgw:security-policy`.
+- **Done when:** `GET/PUT /admin/security-policy`, `GET /admin/security-policy/impact`, self-coverage 409, inbox notice on `app_passwords_only` and on a stricter two-factor policy, refresh refused after the deadline, `wgw:security-policy`.
 - **Verify with:** `php artisan test --filter=SecurityPolicyAdmin`
 - **Parallel with:** none
 

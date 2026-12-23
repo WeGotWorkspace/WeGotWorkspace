@@ -18,7 +18,10 @@ use Illuminate\Support\Carbon;
  * What the admin Security pane reads and saves (#3049): the policy, who it
  * affects, and the recent changes. A save that makes the protocol policy
  * `app_passwords_only` leaves an inbox notice for everyone who signed in over
- * DAV or Meet with their account password in the last 30 days.
+ * DAV or Meet with their account password in the last 30 days. A save that
+ * makes the two-factor policy stricter leaves the same notice for the people
+ * it covers without two-factor, whose account password stops working over DAV
+ * after their deadline. One save sends each person one notice.
  *
  * @phpstan-type Person array{username: string, displayName: string, skips: int, lastSkippedAt: string|null}
  * @phpstan-type Impact array{twoFactorPending: list<Person>, davAccountPassword: list<Person>, davClients: list<Person>}
@@ -136,44 +139,66 @@ final class SecurityPolicyAdmin
             throw new ApiHttpException(409, 'Turn on two-factor sign-in for your own account first, in Settings → Security.', 'mfa_required_for_policy');
         }
 
+        $twoFactorBefore = (new SecurityPolicy($this->admins))->twoFactor();
         $changed = $this->writer->save($values, $actor);
-        if (in_array(SecurityPolicy::PROTOCOL, $changed, true)
-            && ($proposed[SecurityPolicy::PROTOCOL] ?? null) === SecurityPolicy::PROTOCOL_APP_PASSWORDS) {
-            $this->notifyAccountPasswordUsers($actor);
+        $protocolNotice = in_array(SecurityPolicy::PROTOCOL, $changed, true)
+            && ($proposed[SecurityPolicy::PROTOCOL] ?? null) === SecurityPolicy::PROTOCOL_APP_PASSWORDS;
+        $twoFactorStricter = in_array(SecurityPolicy::TWO_FACTOR, $changed, true)
+            && array_search($twoFactor, SecurityPolicy::TWO_FACTOR_VALUES, true) > array_search($twoFactorBefore, SecurityPolicy::TWO_FACTOR_VALUES, true);
+        if ($protocolNotice || $twoFactorStricter) {
+            $this->notifyAccountPasswordUsers($actor, $protocolNotice, $twoFactorStricter);
         }
 
         return $this->state();
     }
 
-    private function notifyAccountPasswordUsers(string $actor): void
+    /**
+     * Tells each account-password user when only app passwords work for them:
+     * the protocol deadline, their own two-factor deadline, whichever is first.
+     */
+    private function notifyAccountPasswordUsers(string $actor, bool $protocol, bool $twoFactor): void
     {
         $policy = new SecurityPolicy($this->admins);
-        $recipients = array_map(
-            static fn (array $person): string => $person['username'],
-            $this->impact($policy->twoFactor(), $policy->protocol())['davAccountPassword'],
-        );
-        if ($recipients === []) {
-            return;
+        $impact = $this->impact($policy->twoFactor(), $policy->protocol());
+        $accountPassword = array_column($impact['davAccountPassword'], 'username');
+        $now = Carbon::now();
+
+        /** @var array<string, Carbon> $deadlines */
+        $deadlines = [];
+        if ($protocol) {
+            foreach ($accountPassword as $username) {
+                $deadlines[$username] = $policy->protocolDeadline() ?? $now;
+            }
         }
-        $deadline = $policy->protocolDeadline();
-        $when = $deadline === null || $deadline->lessThanOrEqualTo(Carbon::now())
-            ? 'now'
-            : 'from '.$deadline->copy()->utc()->format('j F Y');
-        $this->events->fireMutation(
-            actor: $actor,
-            domain: self::NOTICE_DOMAIN,
-            action: self::NOTICE_ACTION,
-            target: 'security-policy',
-            data: [
-                'recipients' => $recipients,
-                'title' => 'Create an app password for your calendar and contacts apps',
-                'body' => 'A calendar, contacts or files app signs in with your account password. Your workspace accepts only app passwords '.$when.'. Create one in Settings → Security.',
-                'navigate' => '/settings/security',
-                'tag' => 'security.app_password_needed',
-                // One row per policy change, so a later change notifies again.
-                'dedupe_key' => 'security.app_password_needed:'.Carbon::now()->getTimestamp(),
-            ],
-        );
+        if ($twoFactor) {
+            foreach (array_intersect($accountPassword, array_column($impact['twoFactorPending'], 'username')) as $username) {
+                $own = $policy->twoFactorDeadlineFor($username) ?? $now;
+                $deadlines[$username] = isset($deadlines[$username]) && $deadlines[$username]->lessThan($own) ? $deadlines[$username] : $own;
+            }
+        }
+
+        $groups = [];
+        foreach ($deadlines as $username => $deadline) {
+            $when = $deadline->lessThanOrEqualTo($now) ? 'now' : 'from '.$deadline->copy()->utc()->format('j F Y');
+            $groups[$when][] = $username;
+        }
+        foreach ($groups as $when => $recipients) {
+            $this->events->fireMutation(
+                actor: $actor,
+                domain: self::NOTICE_DOMAIN,
+                action: self::NOTICE_ACTION,
+                target: 'security-policy',
+                data: [
+                    'recipients' => $recipients,
+                    'title' => 'Create an app password for your calendar and contacts apps',
+                    'body' => 'A calendar, contacts or files app signs in with your account password. Your workspace accepts only app passwords '.$when.'. Create one in Settings → Security.',
+                    'navigate' => '/settings/security',
+                    'tag' => 'security.app_password_needed',
+                    // One row per policy change and deadline, so a later change notifies again.
+                    'dedupe_key' => 'security.app_password_needed:'.$now->getTimestamp().':'.$when,
+                ],
+            );
+        }
     }
 
     private function hasTwoFactor(string $username): bool
