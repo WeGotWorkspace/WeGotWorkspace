@@ -420,21 +420,8 @@ final class ImapClient
         if (preg_match('/^[A-Z0-9 :*,\\$.-]+$/i', $criteria) !== 1) {
             throw new ImapException(ImapException::PROTOCOL_ERROR, 'Invalid search criteria.');
         }
-        $uids = [];
-        foreach ($this->connection->command('UID SEARCH '.$criteria, ImapException::PROTOCOL_ERROR)->untagged as $line) {
-            if (preg_match('/^\* SEARCH\b(.*)$/i', $line, $match) !== 1) {
-                continue;
-            }
-            foreach (preg_split('/\s+/', trim($match[1])) ?: [] as $uid) {
-                if (ctype_digit($uid) && (int) $uid > 0) {
-                    $uids[(int) $uid] = true;
-                }
-            }
-        }
-        $list = array_keys($uids);
-        sort($list);
 
-        return $list;
+        return $this->uidSearch($criteria);
     }
 
     /**
@@ -449,8 +436,19 @@ final class ImapClient
             || str_contains($value, '"') || str_contains($value, '\\')) {
             throw new ImapException(ImapException::PROTOCOL_ERROR, 'Invalid search criteria.');
         }
+
+        return $this->uidSearch('HEADER '.$field.' "'.$value.'"');
+    }
+
+    /**
+     * UID SEARCH with criteria already checked by the caller: the UIDs, ascending, once each.
+     *
+     * @return list<int>
+     */
+    private function uidSearch(string $criteria): array
+    {
         $uids = [];
-        foreach ($this->connection->command('UID SEARCH HEADER '.$field.' "'.$value.'"', ImapException::PROTOCOL_ERROR)->untagged as $line) {
+        foreach ($this->connection->command('UID SEARCH '.$criteria, ImapException::PROTOCOL_ERROR)->untagged as $line) {
             if (preg_match('/^\* SEARCH\b(.*)$/i', $line, $match) !== 1) {
                 continue;
             }

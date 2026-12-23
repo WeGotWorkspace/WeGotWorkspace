@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Mail;
 
+use App\Models\MailMailbox;
 use App\Services\Imap\ImapClient;
 use App\Services\Imap\ImapEndpoint;
 use App\Services\Imap\ImapSocketTransport;
@@ -145,12 +146,12 @@ final class MailJmapReadContractTest extends WgwDatabaseTestCase
             $this->assertNotNull($appended);
             // Aged past the 30 s skip but still filled: makeMailboxesStale() would first-fill again and hide the bug.
             $sent = $this->mailboxId($accountId, 'sent');
-            \App\Models\MailMailbox::query()->where('id', (int) substr($sent, 1))->update(['synced_at' => time() - 31]);
+            MailMailbox::query()->where('id', (int) substr($sent, 1))->update(['synced_at' => time() - 31]);
 
             $thread = $this->mailCall('bob', 'Thread/get', ['accountId' => $accountId, 'ids' => [$target['threadId']]])['list'][0];
             $this->assertCount(count($before['emailIds']) + 1, $thread['emailIds']);
 
-            \App\Models\MailMailbox::query()->where('id', (int) substr($sent, 1))->update(['synced_at' => time() - 31]);
+            MailMailbox::query()->where('id', (int) substr($sent, 1))->update(['synced_at' => time() - 31]);
             $found = $this->mailCall('bob', 'Email/query', ['accountId' => $accountId, 'filter' => ['subject' => $subject]]);
             $this->assertCount(1, $found['ids']);
             $this->assertContains($found['ids'][0], $thread['emailIds']);
