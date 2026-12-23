@@ -195,6 +195,16 @@ async function fetchUntilVisible(page: Page, subject: string) {
   }
 }
 
+/** Types an address in To and makes it a recipient; tries again when Enter came too soon. */
+async function addRecipient(page: Page, email: string) {
+  const to = page.getByRole("dialog").getByRole("combobox", { name: "To" });
+  await expect(async () => {
+    await to.fill(email);
+    await to.press("Enter");
+    await expect(to).toHaveValue("", { timeout: 2_000 });
+  }).toPass({ timeout: 15_000 });
+}
+
 function row(page: Page, subject: string) {
   return page.getByRole("heading", { name: subject, exact: true }).first();
 }
@@ -285,8 +295,7 @@ test.describe("Mail against Dovecot (#401)", () => {
       await openMail(page);
       await page.getByRole("button", { name: "Compose" }).click();
       const dialog = page.getByRole("dialog");
-      await dialog.getByRole("combobox", { name: "To" }).fill(BOB.email);
-      await page.keyboard.press("Enter");
+      await addRecipient(page, BOB.email);
       await dialog.getByRole("textbox", { name: "Subject" }).fill(subject);
       const body = dialog.getByRole("textbox", { name: "Message" });
       await body.click();
@@ -471,8 +480,7 @@ test.describe("Mail against Dovecot (#401)", () => {
       await expect(page.locator(".mail-thread")).toBeVisible();
       await page.getByRole("button", { name: "Compose" }).click();
       const dialog = page.getByRole("dialog");
-      await dialog.getByRole("combobox", { name: "To" }).fill(BOB.email);
-      await page.keyboard.press("Enter");
+      await addRecipient(page, BOB.email);
       await dialog.getByRole("textbox", { name: "Subject" }).fill(subject);
       await dialog.getByRole("textbox", { name: "Message" }).click();
       await page.keyboard.type("Written offline.");
@@ -487,6 +495,93 @@ test.describe("Mail against Dovecot (#401)", () => {
       await expect
         .poll(async () => (await find(TEAMMATE, subject)).length, { timeout: 90_000 })
         .toBe(1);
+    } finally {
+      await context.close();
+    }
+  });
+
+  test("across reloads and tabs without the server: the list comes from the device; a star and a send go out once", async ({
+    browser,
+  }) => {
+    test.setTimeout(240_000);
+    const subject = `${RUN} outbox`;
+    const context = await openUser(browser, OWNER);
+    const a = (await context.newPage()) as Tab;
+    const b = (await context.newPage()) as Tab;
+    a.tag = "outbox-a";
+    a.user = OWNER;
+    const listRow = (page: Page, name: string) =>
+      page
+        .getByRole("button")
+        .filter({ has: page.getByRole("heading", { name, exact: true }) })
+        .first();
+    try {
+      await openMail(a);
+      await openMail(b);
+      // Read once online, so its body is on the device.
+      await row(a, "Quarterly plan").click();
+      await expect(a.locator(".mail-thread")).toContainText("budget");
+
+      // The server cannot be reached (the pages still load): reload from the device.
+      await context.route("**/api/v1/**", (route) => route.abort("failed"));
+      await a.reload();
+      await expect(a.getByRole("heading", { name: "All inboxes" })).toBeVisible({
+        timeout: 45_000,
+      });
+      await row(a, "Quarterly plan").click();
+      await expect(a.locator(".mail-thread")).toContainText("budget");
+
+      // Star it and write a message; both wait on the device.
+      await a.getByRole("button", { name: "More actions" }).first().click();
+      const star = a.getByRole("menuitem", { name: "Star" });
+      if (await star.isVisible({ timeout: 2_000 }).catch(() => false)) {
+        await star.click();
+      } else {
+        await a.keyboard.press("Escape");
+        await listRow(a, "Quarterly plan").getByRole("button", { name: "Star" }).click();
+      }
+      await expect(listRow(a, "Quarterly plan").getByRole("img", { name: "Star" })).toBeVisible();
+      await a.getByRole("button", { name: "Compose" }).click();
+      const dialog = a.getByRole("dialog");
+      await addRecipient(a, BOB.email);
+      await dialog.getByRole("textbox", { name: "Subject" }).fill(subject);
+      await dialog.getByRole("textbox", { name: "Message" }).click();
+      await a.keyboard.type("Queued on the device.");
+      await dialog.getByRole("button", { name: "Send", exact: true }).click();
+      await expect(dialog).toBeHidden();
+      await a.waitForTimeout(8_000);
+
+      // Another reload without the server: the star is still there, nothing went out.
+      await a.reload();
+      await expect(listRow(a, "Quarterly plan").getByRole("img", { name: "Star" })).toBeVisible({
+        timeout: 45_000,
+      });
+      expect(await find(TEAMMATE, subject)).toEqual([]);
+
+      // Back online in both tabs: the outbox goes out, once.
+      await context.unroute("**/api/v1/**");
+      for (const tab of [a, b] as Tab[]) {
+        await setTabOffline(tab, true);
+        await setTabOffline(tab, false);
+      }
+      await waitFor(
+        () => find(TEAMMATE, subject),
+        (list) => list.length > 0,
+        "bob receives the queued message",
+      );
+      const aliceAccount = await personalAccount(OWNER);
+      const sent = await roleMailbox(OWNER, aliceAccount, "sent");
+      await waitFor(
+        () => find(OWNER, "Quarterly plan"),
+        (list) => list.some((email) => email.keywords.$flagged),
+        "the star reaches the server",
+      );
+      // Give a second flush (the other tab, the retry ladder) time to do harm, then count.
+      await a.waitForTimeout(10_000);
+      expect(await find(TEAMMATE, subject)).toHaveLength(1);
+      const mine = await find(OWNER, subject);
+      expect(mine.filter((email) => email.mailboxIds[sent])).toHaveLength(1);
+      expect(mine).toHaveLength(1);
     } finally {
       await context.close();
     }

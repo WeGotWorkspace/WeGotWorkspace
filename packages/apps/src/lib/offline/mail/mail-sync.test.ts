@@ -139,34 +139,61 @@ describe("mail mirror", () => {
     const older = server.add(daysAgo(200));
     await fillAll(server, DEFAULT_PERSONAL_MAIL_WINDOWS);
 
-    expect(
-      await prefetchMailBodies(
-        username,
-        server.accountId,
-        server.call,
-        DEFAULT_PERSONAL_MAIL_WINDOWS,
-      ),
-    ).toBe(2);
-    expect(
-      await prefetchMailBodies(
-        username,
-        server.accountId,
-        server.call,
-        DEFAULT_PERSONAL_MAIL_WINDOWS,
-      ),
-    ).toBe(0);
+    const first = await prefetchMailBodies(
+      username,
+      server.accountId,
+      server.call,
+      DEFAULT_PERSONAL_MAIL_WINDOWS,
+    );
+    expect(first).toEqual({ fetched: 2, next: big.receivedAt });
+    const second = await prefetchMailBodies(
+      username,
+      server.accountId,
+      server.call,
+      DEFAULT_PERSONAL_MAIL_WINDOWS,
+      first.next,
+    );
+    expect(second.fetched).toBe(0);
     const stored = await readMailBodies(username, server.accountId, [recent.id, big.id, older.id]);
     expect(stored.get(recent.id)?.body?.bodyValues["1"].value).toBe(`Body of ${recent.id}`);
     expect(stored.get(big.id)).toEqual({ body: null, tooLarge: true });
     expect(stored.has(older.id)).toBe(false);
   });
 
+  it("fetches bodies in batches that each go on below the one before", async () => {
+    const server = new FakeMailServer();
+    for (let n = 0; n < 60; n += 1) server.add(daysAgo(1 + n / 10));
+    await fillAll(server);
+    const sizes: number[] = [];
+    for (let before: string | null = null; ;) {
+      const batch = await prefetchMailBodies(username, server.accountId, server.call, ALL, before);
+      sizes.push(batch.fetched);
+      if (batch.fetched === 0) break;
+      before = batch.next;
+    }
+    expect(sizes).toEqual([25, 25, 10, 0]);
+  });
+
+  it("picks up older mail the server indexes after the fill (its change log says created)", async () => {
+    const server = new FakeMailServer();
+    server.add(daysAgo(1));
+    await fillAll(server);
+    // The server's background index reaches older messages of a large folder.
+    server.add(daysAgo(400));
+    server.add(daysAgo(2000));
+    await fillAll(server);
+    expect((await readMailEmails(username, server.accountId)).length).toBe(3);
+  });
+
   it("counts exactly what shrinking a window deletes, per mailbox", async () => {
     const server = new FakeMailServer();
     for (const days of [5, 40, 100, 500, 900]) server.add(daysAgo(days));
     await fillAll(server);
-    for (;;)
-      if ((await prefetchMailBodies(username, server.accountId, server.call, ALL)) === 0) break;
+    for (let before: string | null = null; ;) {
+      const batch = await prefetchMailBodies(username, server.accountId, server.call, ALL, before);
+      if (batch.fetched === 0) break;
+      before = batch.next;
+    }
 
     const smaller = { previews: "2y", full: "1m" } as const;
     const counted = await countOutsideMailWindows(username, server.accountId, smaller);

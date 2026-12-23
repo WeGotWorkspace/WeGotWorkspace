@@ -391,9 +391,12 @@ export function setBodySyncBudget(
   }));
 }
 
-/** The policy key of one mailbox (a JMAP mail account: the personal one or a Team's). */
-export function mailboxBudgetKey(mailboxId: string): string {
-  return `mail:${mailboxId}`;
+/**
+ * The budget key of one mailbox: a personal or Team mail account (its JMAP account id, `mail-…`),
+ * not a folder in it.
+ */
+export function mailboxBudgetKey(mailAccountId: string): string {
+  return `mail:${mailAccountId}`;
 }
 
 /**
@@ -401,29 +404,29 @@ export function mailboxBudgetKey(mailboxId: string): string {
  * personal one. Read through `storagePolicy("mail")` first: in `off` nothing is kept at all.
  */
 export function mailWindows(
-  mailboxId: string,
+  mailAccountId: string,
   kind: "personal" | "team",
   state: StoragePolicyState = readStoragePolicyState(),
 ): MailWindows {
   return (
-    state.mailboxes?.[mailboxBudgetKey(mailboxId)] ??
+    state.mailboxes?.[mailboxBudgetKey(mailAccountId)] ??
     (kind === "team" ? DEFAULT_TEAM_MAIL_WINDOWS : DEFAULT_PERSONAL_MAIL_WINDOWS)
   );
 }
 
 /** Set one mailbox's windows; the caller owns the confirm and the wipe when one shrinks. */
-export function setMailWindows(mailboxId: string, windows: MailWindows): StoragePolicyState {
+export function setMailWindows(mailAccountId: string, windows: MailWindows): StoragePolicyState {
   return writeStoragePolicyState((current) => ({
     ...current,
-    mailboxes: { ...current.mailboxes, [mailboxBudgetKey(mailboxId)]: windows },
+    mailboxes: { ...current.mailboxes, [mailboxBudgetKey(mailAccountId)]: windows },
   }));
 }
 
 /** Forget a mailbox's windows (its access ended). */
-export function forgetMailWindows(mailboxId: string): StoragePolicyState {
+export function forgetMailWindows(mailAccountId: string): StoragePolicyState {
   return writeStoragePolicyState((current) => {
     const next = { ...current.mailboxes };
-    delete next[mailboxBudgetKey(mailboxId)];
+    delete next[mailboxBudgetKey(mailAccountId)];
     return { ...current, mailboxes: next };
   });
 }

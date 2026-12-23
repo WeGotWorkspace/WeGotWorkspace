@@ -10,6 +10,7 @@ import {
   MAIL_PREVIEW_WINDOWS,
   type MailWindows,
 } from "@/lib/offline/core/storage-policy";
+import { MailError } from "@/lib/offline/mail/mail-error";
 import {
   clearMailEmails,
   mailIdsWithoutBody,
@@ -64,21 +65,12 @@ export const MAIL_META_PROPERTIES = [
 
 const BODY_PROPERTIES = ["id", "receivedAt", "bodyValues", "textBody", "htmlBody", "attachments"];
 
-export class MailSyncError extends Error {
-  readonly type: string;
-
-  constructor(type: string, description?: string) {
-    super(description ? `${type}: ${description}` : type);
-    this.type = type;
-  }
-}
-
 function answer<T>(responses: Map<string, [string, unknown]>, id: string): T {
   const entry = responses.get(id);
-  if (!entry) throw new MailSyncError("serverFail", `No response for ${id}`);
+  if (!entry) throw new MailError("serverFail", `No response for ${id}`);
   if (entry[0] === "error") {
     const args = entry[1] as { type?: string; description?: string };
-    throw new MailSyncError(args.type ?? "serverFail", args.description);
+    throw new MailError(args.type ?? "serverFail", args.description);
   }
   return entry[1] as T;
 }
@@ -281,20 +273,29 @@ async function applyChanges(
   }
 }
 
+export type MailBodyBatch = {
+  /** Bodies asked in this batch; 0 means the window holds every body (at or below `before`). */
+  fetched: number;
+  /** Where the next batch goes on: the arrival time of the oldest message of this one. */
+  next: string | null;
+};
+
 /**
- * Fetch one batch of bodies inside the full-message window that are not stored yet. Answers how
- * many were asked; 0 means the window is complete.
+ * Fetch one batch of bodies inside the full-message window that are not stored yet, newest
+ * first, at or before `before` (the `next` of the batch before), so a whole run reads each
+ * preview about once.
  */
 export async function prefetchMailBodies(
   username: string,
   accountId: string,
   call: MailJmapCall,
   windows: MailWindows,
+  before: string | null = null,
   now = Date.now(),
-): Promise<number> {
+): Promise<MailBodyBatch> {
   const cutoff = mailWindowCutoffs(windows, now).full;
-  const missing = await mailIdsWithoutBody(username, accountId, cutoff, MAIL_BODY_BATCH);
-  if (missing.length === 0) return 0;
+  const missing = await mailIdsWithoutBody(username, accountId, cutoff, MAIL_BODY_BATCH, before);
+  if (missing.length === 0) return { fetched: 0, next: null };
   const responses = await call([
     [
       "Email/get",
@@ -331,7 +332,7 @@ export async function prefetchMailBodies(
       };
     }),
   );
-  return missing.length;
+  return { fetched: missing.length, next: missing[missing.length - 1].receivedAt };
 }
 
 /**

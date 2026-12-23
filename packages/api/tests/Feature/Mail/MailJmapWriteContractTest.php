@@ -124,6 +124,32 @@ final class MailJmapWriteContractTest extends WgwDatabaseTestCase
         $this->assertSame(1, $this->imapCount('bob', 'Drafts'));
     }
 
+    public function test_a_create_replayed_with_the_same_message_id_is_stored_once(): void
+    {
+        $accountId = $this->connectMailAccount('bob', 'bob');
+        $this->openInbox('bob', $accountId);
+        $drafts = $this->mailboxId($accountId, 'drafts');
+        $messageId = 'outbox-'.bin2hex(random_bytes(6)).'@example.test';
+
+        $first = $this->mailCall('bob', 'Email/set', ['accountId' => $accountId, 'create' => ['d' => $this->draft($drafts, ['messageId' => [$messageId]])]]);
+        $id = $first['created']['d']['id'] ?? null;
+        $this->assertIsString($id, json_encode($first) ?: '');
+        try {
+            // The outbox never saw the answer and sends the same create again.
+            $again = $this->mailCall('bob', 'Email/set', ['accountId' => $accountId, 'create' => ['d' => $this->draft($drafts, ['messageId' => ['<'.$messageId.'>']])]]);
+            $this->assertSame($id, $again['created']['d']['id'] ?? null);
+            $this->assertSame(2, $this->imapCount('bob', 'Drafts'));
+            $got = $this->mailCall('bob', 'Email/get', ['accountId' => $accountId, 'ids' => [$id], 'properties' => ['messageId']])['list'][0];
+            $this->assertSame([$messageId], $got['messageId']);
+
+            $two = $this->mailCall('bob', 'Email/set', ['accountId' => $accountId, 'create' => ['d' => $this->draft($drafts, ['messageId' => ['a@example.test', 'b@example.test']])]]);
+            $this->assertSame('invalidProperties', $two['notCreated']['d']['type']);
+        } finally {
+            $this->mailCall('bob', 'Email/set', ['accountId' => $accountId, 'destroy' => [$id]]);
+        }
+        $this->assertSame(1, $this->imapCount('bob', 'Drafts'));
+    }
+
     public function test_a_draft_must_come_from_the_accounts_own_address(): void
     {
         $accountId = $this->connectMailAccount('bob', 'bob');

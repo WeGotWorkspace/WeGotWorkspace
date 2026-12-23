@@ -66,7 +66,13 @@ final class MailMessageComposer
         $sentAt = $create['sentAt'] ?? null;
         $date = is_string($sentAt) && strtotime($sentAt) !== false ? new \DateTimeImmutable($sentAt) : new \DateTimeImmutable;
         $email->date($date);
-        $email->getHeaders()->addIdHeader('Message-ID', bin2hex(random_bytes(16)).'@'.$this->domain($account->email));
+        // The app names the Message-ID of a queued send, so a replay finds the message it made
+        // the first time ({@see MailEmailSet::create()}); otherwise the server picks one.
+        $own = $this->messageIds($create['messageId'] ?? null, 'messageId');
+        if (count($own) > 1) {
+            throw MailSetException::invalid('messageId names one message id.', ['messageId']);
+        }
+        $email->getHeaders()->addIdHeader('Message-ID', $own[0] ?? bin2hex(random_bytes(16)).'@'.$this->domain($account->email));
         foreach (['inReplyTo' => 'In-Reply-To', 'references' => 'References'] as $property => $header) {
             $ids = $this->messageIds($create[$property] ?? null, $property);
             if ($ids !== []) {

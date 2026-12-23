@@ -2,8 +2,9 @@
  * @vitest-environment jsdom
  *
  * The Mail outbox (#401 chunk H): flags, moves, deletes and sends wait on the device and are
- * replayed in order on reconnect; a send that reached Drafts is only submitted again (never
- * stored twice); a refusal for good leaves a notice that says whether the message is in Drafts.
+ * replayed in order on reconnect; a send reaches its recipients once, even when an answer is lost
+ * on the way back; a refusal for good leaves a notice that says whether the message is in Drafts,
+ * and keeps what was written when it is not.
  */
 import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -16,10 +17,10 @@ import {
 import { listOutboxMutationsForDomain } from "@/lib/offline/core/outbox-store";
 import { daysAgo, FakeMailServer } from "@/lib/offline/mail/mail-fake-jmap";
 import {
-  countQueuedMailSends,
   flushMailOutbox,
+  pendingMailWrites,
   queueMailWrite,
-  readMailOutboxNotices,
+  takeMailOutboxNotices,
   type MailSendPayload,
 } from "@/lib/offline/mail/mail-outbox";
 import { MAIL_DOMAIN } from "@/lib/offline/mail/mail-schema";
@@ -33,17 +34,37 @@ async function resetAll(): Promise<void> {
   resetMemoryOfflineDatabasesForTests();
 }
 
-function sendPayload(server: FakeMailServer, subject: string): MailSendPayload {
+function sendPayload(
+  server: FakeMailServer,
+  subject: string,
+  replaces: string | null = null,
+): MailSendPayload {
   return {
     kind: "send",
     accountId: server.accountId,
     drafts: "drafts",
     sent: "sent",
     subject,
-    create: { subject, mailboxIds: { drafts: true } },
-    replaces: null,
+    create: { subject, mailboxIds: { drafts: true }, messageId: [`${subject}@example.test`] },
+    replaces,
+    threadId: null,
+    input: {
+      accountId: server.accountId,
+      to: [{ email: "bob@example.test" }],
+      cc: [],
+      bcc: [],
+      subject,
+      html: "<p>Written offline.</p>",
+      text: "Written offline.",
+      attachments: [],
+    },
   };
 }
+
+const sends = async () =>
+  (await pendingMailWrites(username)).filter(
+    (write) => write.payload.kind === "send" || write.payload.kind === "submit",
+  ).length;
 
 const rows = () => listOutboxMutationsForDomain(username, MAIL_DOMAIN);
 
@@ -68,7 +89,7 @@ describe("mail outbox", () => {
     });
     await queueMailWrite(username, { kind: "destroy", accountId, ids: [b.id] });
     await queueMailWrite(username, sendPayload(server, "Queued while offline"));
-    expect(await countQueuedMailSends(username)).toBe(1);
+    expect(await sends()).toBe(1);
 
     server.offline = true;
     const offline = await flushMailOutbox(username, server.call);
@@ -99,7 +120,24 @@ describe("mail outbox", () => {
     await queueMailWrite(username, { kind: "destroy", accountId: server.accountId, ids: ["gone"] });
     expect(await flushMailOutbox(username, server.call)).toEqual({ flushed: 2, failed: 0 });
     expect(server.emails.get(a.id)?.keywords).toEqual({ $seen: true });
-    expect(await readMailOutboxNotices(username)).toEqual([]);
+    expect(await takeMailOutboxNotices(username)).toEqual([]);
+  });
+
+  it("tells about a change the server refused for good", async () => {
+    const server = new FakeMailServer();
+    const a = server.add(daysAgo(1));
+    server.failUpdates = "forbidden";
+    await queueMailWrite(username, {
+      kind: "update",
+      accountId: server.accountId,
+      update: { [a.id]: { "keywords/$flagged": true } },
+    });
+    expect(await flushMailOutbox(username, server.call)).toEqual({ flushed: 1, failed: 0 });
+    expect(server.emails.get(a.id)?.keywords).toEqual({});
+    expect(await takeMailOutboxNotices(username)).toEqual([
+      { kind: "notApplied", accountId: server.accountId, count: 1, reason: "forbidden" },
+    ]);
+    expect(await takeMailOutboxNotices(username)).toEqual([]);
   });
 
   it("submits the stored draft again after a passing send failure, without a second copy", async () => {
@@ -116,7 +154,7 @@ describe("mail outbox", () => {
     expect(await flushMailOutbox(username, server.call)).toEqual({ flushed: 1, failed: 0 });
     expect(server.emails.size).toBe(1);
     expect(server.submissions.length).toBe(1);
-    expect(await countQueuedMailSends(username)).toBe(0);
+    expect(await sends()).toBe(0);
   });
 
   it("says a refused send is saved as a draft only when it is", async () => {
@@ -125,15 +163,74 @@ describe("mail outbox", () => {
     server.failSubmissions = "invalidRecipients";
     await flushMailOutbox(username, server.call);
     expect(await rows()).toEqual([]);
-    expect(await readMailOutboxNotices(username)).toEqual([
+    expect(await takeMailOutboxNotices(username)).toEqual([
       {
         kind: "notSent",
         accountId: server.accountId,
         subject: "Bad recipient",
         savedAsDraft: true,
+        input: null,
         reason: "invalidRecipients",
         rowId,
       },
     ]);
+  });
+
+  it("keeps a draft saved before, and what was written, when the server refuses the message", async () => {
+    const server = new FakeMailServer();
+    const draft = server.add(daysAgo(0), {
+      keywords: { $draft: true },
+      mailboxIds: { drafts: true },
+    });
+    const payload = sendPayload(server, "Refused with a draft", draft.id);
+    await queueMailWrite(username, payload);
+    const bare = sendPayload(server, "Refused without a draft");
+    const bareRow = await queueMailWrite(username, bare);
+    server.failCreates = "invalidEmail";
+    expect(await flushMailOutbox(username, server.call)).toEqual({ flushed: 2, failed: 0 });
+    expect(server.emails.has(draft.id)).toBe(true);
+    const notices = await takeMailOutboxNotices(username);
+    expect(notices.map((notice) => notice.kind === "notSent" && notice.savedAsDraft)).toEqual([
+      true,
+      false,
+    ]);
+    expect(notices[1]).toMatchObject({ rowId: bareRow, input: bare.input });
+  });
+
+  it("sends once when the answer to the store is lost, and removes the draft saved before", async () => {
+    const server = new FakeMailServer();
+    const draft = server.add(daysAgo(0), {
+      keywords: { $draft: true },
+      mailboxIds: { drafts: true },
+    });
+    await queueMailWrite(username, sendPayload(server, "Flaky store", draft.id));
+    server.dropAnswers = 1;
+    expect(await flushMailOutbox(username, server.call)).toEqual({ flushed: 0, failed: 1 });
+    expect((await rows()).map((row) => row.op)).toEqual(["send"]);
+    expect(await flushMailOutbox(username, server.call)).toEqual({ flushed: 1, failed: 0 });
+    expect(server.submissions.length).toBe(1);
+    expect(
+      [...server.emails.values()].filter((email) => email.subject === "Flaky store"),
+    ).toHaveLength(1);
+    expect(server.emails.has(draft.id)).toBe(false);
+  });
+
+  it("does not send again when the answer to the submission is lost", async () => {
+    const server = new FakeMailServer();
+    await queueMailWrite(username, sendPayload(server, "Flaky submit"));
+    // The store answers; the submission runs, but its answer never arrives.
+    const call = server.call;
+    let calls = 0;
+    const flaky: typeof call = async (invocations) => {
+      calls += 1;
+      if (calls === 2) server.dropAnswers = 1;
+      return call(invocations);
+    };
+    expect(await flushMailOutbox(username, flaky)).toEqual({ flushed: 0, failed: 1 });
+    expect((await rows()).map((row) => row.op)).toEqual(["submit"]);
+    expect(server.submissions.length).toBe(1);
+    expect(await flushMailOutbox(username, server.call)).toEqual({ flushed: 1, failed: 0 });
+    expect(server.submissions.length).toBe(1);
+    expect(await rows()).toEqual([]);
   });
 });

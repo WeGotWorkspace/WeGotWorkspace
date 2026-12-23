@@ -226,28 +226,37 @@ export async function readMailBodies(
   return out;
 }
 
-/** Messages in the full window that have no stored body yet, newest first. */
+/**
+ * Messages in the full window that have no stored body yet, newest first, received at or before
+ * `before`. Only the keys of stored bodies in that range are read, and the scan stops at `limit`.
+ */
 export async function mailIdsWithoutBody(
   username: string,
   accountId: string,
   fullCutoff: string | null,
   limit: number,
+  before: string | null = null,
 ): Promise<{ id: string; receivedAt: string }[]> {
   const db = mailDb(username);
-  const lower = fullCutoff ?? "";
+  const lower = [accountId, fullCutoff ?? ""];
+  const upper = [accountId, before ?? "\uffff"];
+  const have = new Set(
+    (await mailBodiesTable(db)
+      .where("[accountId+receivedAt]")
+      .between(lower, upper, true, true)
+      .primaryKeys()) as string[],
+  );
   const rows = await mailEmailsTable(db)
     .where("[accountId+receivedAt]")
-    .between([accountId, lower], [accountId, "￿"], true, true)
+    .between(lower, upper, true, true)
     .reverse()
+    .filter((row) => !have.has(row.id))
+    .limit(limit)
     .toArray();
-  const keys = rows.map((row) => row.id);
-  const have = await mailBodiesTable(db).bulkGet(keys);
-  const out: { id: string; receivedAt: string }[] = [];
-  rows.forEach((row, index) => {
-    if (out.length >= limit || have[index]) return;
-    out.push({ id: row.id.slice(accountId.length + 1), receivedAt: row.receivedAt });
-  });
-  return out;
+  return rows.map((row) => ({
+    id: row.id.slice(accountId.length + 1),
+    receivedAt: row.receivedAt,
+  }));
 }
 
 export type MailWindowCounts = { previews: number; full: number };

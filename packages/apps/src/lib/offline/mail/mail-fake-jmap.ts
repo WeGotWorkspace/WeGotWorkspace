@@ -27,8 +27,14 @@ export class FakeMailServer {
   submissions: FakeSubmission[] = [];
   /** Next submissions answer this set error type instead of sending. */
   failSubmissions: string | null = null;
+  /** Next creates answer this set error type instead of storing. */
+  failCreates: string | null = null;
+  /** Next updates answer this set error type instead of changing. */
+  failUpdates: string | null = null;
   /** Requests that fail as if offline. */
   offline = false;
+  /** The next N requests run on the server, but their answer is lost on the way back. */
+  dropAnswers = 0;
   requests = 0;
   private next = 1;
 
@@ -105,6 +111,10 @@ export class FakeMailServer {
       const answer = this.method(name, args);
       results.set(id, answer[1]);
       out.set(id, answer);
+    }
+    if (this.dropAnswers > 0) {
+      this.dropAnswers -= 1;
+      throw new TypeError("Failed to fetch");
     }
     return out;
   };
@@ -202,8 +212,9 @@ export class FakeMailServer {
         const update = (args.update ?? {}) as Record<string, Record<string, unknown>>;
         for (const [id, changes] of Object.entries(update)) {
           const email = this.emails.get(id);
-          if (!email) {
-            out.notUpdated = { ...(out.notUpdated as object), [id]: { type: "notFound" } };
+          if (!email || this.failUpdates) {
+            const type = email ? this.failUpdates : "notFound";
+            out.notUpdated = { ...(out.notUpdated as object), [id]: { type } };
             continue;
           }
           const keywords = { ...email.keywords };
@@ -223,14 +234,26 @@ export class FakeMailServer {
         }
         const create = (args.create ?? {}) as Record<
           string,
-          { subject?: string; mailboxIds: Record<string, boolean> }
+          { subject?: string; mailboxIds: Record<string, boolean>; messageId?: string[] }
         >;
         for (const [key, value] of Object.entries(create)) {
-          const made = this.add(new Date().toISOString(), {
-            subject: value.subject ?? null,
-            mailboxIds: value.mailboxIds,
-            keywords: { $draft: true },
-          });
+          if (this.failCreates) {
+            out.notCreated = { ...(out.notCreated as object), [key]: { type: this.failCreates } };
+            continue;
+          }
+          // Like the server: a create naming a Message-ID it holds answers that message.
+          const same = value.messageId?.[0];
+          const known = same
+            ? [...this.emails.values()].find((email) => email.messageId?.[0] === same)
+            : undefined;
+          const made =
+            known ??
+            this.add(new Date().toISOString(), {
+              subject: value.subject ?? null,
+              mailboxIds: value.mailboxIds,
+              keywords: { $draft: true },
+              messageId: value.messageId ?? null,
+            });
           out.created = { ...(out.created as object), [key]: { id: made.id } };
         }
         return [name, out];
@@ -241,6 +264,12 @@ export class FakeMailServer {
         for (const [key, value] of Object.entries(create)) {
           let emailId = value.emailId;
           if (emailId.startsWith("#")) emailId = [...this.emails.keys()].pop() ?? "";
+          if (!this.emails.has(emailId)) {
+            out.notCreated = {
+              [key]: { type: "invalidProperties", description: "emailId must name an Email" },
+            };
+            continue;
+          }
           if (this.failSubmissions) {
             out.notCreated = { [key]: { type: this.failSubmissions } };
             continue;

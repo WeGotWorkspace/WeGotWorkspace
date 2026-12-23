@@ -13,20 +13,12 @@ import type {
   MailSendInput,
   MailThreadPatch,
 } from "@/lib/models/mail-types";
+import { MailError } from "@/lib/offline/mail/mail-error";
 
 /**
  * What a write in the Mail UI becomes in JMAP (#401): `Email/set` patches per account for a
  * thread change, and the `Email/set` create of a message to send or keep as a draft.
  */
-
-export class MailSetError extends Error {
-  readonly type: string;
-
-  constructor(type: string, description?: string) {
-    super(description ? `${type}: ${description}` : type);
-    this.type = type;
-  }
-}
 
 export type EmailUpdates = Map<string, Record<string, Record<string, unknown>>>;
 
@@ -51,7 +43,7 @@ export function threadPatches(
     if (!group) continue;
     if (patch.mailboxId && patch.mailboxId !== group.uiMailboxId) {
       const target = targetOf(patch.mailboxId);
-      if (!target || target.accountId !== group.accountId) throw new MailSetError("notFound");
+      if (!target || target.accountId !== group.accountId) throw new MailError("notFound");
       for (const email of group.emails) {
         patchFor(group.accountId, email.id).mailboxIds = { [target.mailboxId]: true };
       }
@@ -111,9 +103,9 @@ async function uploadFile(uploadUrl: string, accountId: string, file: File): Pro
     headers: { "Content-Type": file.type || "application/octet-stream" },
     body: file,
   });
-  if (!res.ok) throw new MailSetError(res.status === 413 ? "tooLarge" : "serverFail");
+  if (!res.ok) throw new MailError(res.status === 413 ? "tooLarge" : "serverFail");
   const payload = (await res.json()) as { blobId?: string };
-  if (!payload.blobId) throw new MailSetError("serverFail");
+  if (!payload.blobId) throw new MailError("serverFail");
   return payload.blobId;
 }
 
@@ -140,7 +132,7 @@ async function attachmentParts(
       continue;
     }
     const file = mailAttachmentFile(attachment.id);
-    if (!file) throw new MailSetError("invalidProperties", "An attachment is no longer available.");
+    if (!file) throw new MailError("invalidProperties", "An attachment is no longer available.");
     parts.push({
       blobId: await uploadFile(uploadUrl, accountId, file),
       name: attachment.name,
