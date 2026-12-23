@@ -10,7 +10,8 @@ import {
 } from "@/ui/alert-dialog";
 import { buttonVariants } from "@/button/src/button";
 import { AdminSecurityPeople } from "@/admin-core/src/admin-security-people";
-import { formatPolicyDay, securityLabels as labels } from "@/admin-core/src/admin-security-labels";
+import { securityLabels as labels } from "@/admin-core/src/admin-security-labels";
+import { formatDayMonth } from "@/lib/datetime/format-day-month";
 import type { SecurityPolicyConfirm } from "@/admin-core/src/use-admin-security-policy";
 
 function title(confirm: SecurityPolicyConfirm): string {
@@ -24,7 +25,7 @@ function title(confirm: SecurityPolicyConfirm): string {
 
 function body(confirm: SecurityPolicyConfirm): string {
   const count = confirm.people.length;
-  const day = formatPolicyDay(confirm.deadline);
+  const day = formatDayMonth(confirm.deadline);
   if (confirm.kind === "two_factor") return labels.confirmTwoFactorBody(count, day);
   if (confirm.kind === "app_passwords") return labels.confirmAppPasswordsBody(count, day);
   return labels.confirmDavOffBody(count);

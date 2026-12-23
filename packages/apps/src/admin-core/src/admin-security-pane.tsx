@@ -6,7 +6,8 @@ import { CollectionGhostSelectTrigger } from "@/ui/collection-ghost-select";
 import { WorkspacePageSection } from "@/workspace-shell/src/workspace-page";
 import { AdminSecurityPeople } from "@/admin-core/src/admin-security-people";
 import { AdminSecurityConfirmDialog } from "@/admin-core/src/admin-security-confirm-dialog";
-import { formatPolicyDay, securityLabels as labels } from "@/admin-core/src/admin-security-labels";
+import { securityLabels as labels } from "@/admin-core/src/admin-security-labels";
+import { formatDayMonth } from "@/lib/datetime/format-day-month";
 import { useAdminSecurityPolicy } from "@/admin-core/src/use-admin-security-policy";
 import {
   GRACE_DAY_OPTIONS,
@@ -85,8 +86,8 @@ export function AdminSecurityPane({ operations, policy: initial }: AdminSecurity
 
   const pending = policy.affected.twoFactorPending;
   const accountPassword = policy.affected.davAccountPassword;
-  const twoFactorDay = formatPolicyDay(policy.twoFactorDeadline);
-  const protocolDay = formatPolicyDay(policy.protocolDeadline);
+  const twoFactorDay = formatDayMonth(policy.twoFactorDeadline);
+  const protocolDay = formatDayMonth(policy.protocolDeadline);
 
   return (
     <>

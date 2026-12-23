@@ -64,15 +64,3 @@ export const securityLabels = {
   loadFailed: "Could not read the security policy.",
   saveFailed: "Could not save the security policy.",
 } as const;
-
-/** "29 December" in the reader's locale, or null. */
-export function formatPolicyDay(iso: string | null, now = Date.now()): string | null {
-  if (!iso) return null;
-  const at = Date.parse(iso);
-  if (Number.isNaN(at)) return null;
-  return new Intl.DateTimeFormat(undefined, {
-    day: "numeric",
-    month: "long",
-    ...(new Date(at).getFullYear() !== new Date(now).getFullYear() ? { year: "numeric" } : {}),
-  }).format(at);
-}

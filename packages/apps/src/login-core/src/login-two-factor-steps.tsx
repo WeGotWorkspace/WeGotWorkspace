@@ -7,6 +7,7 @@ import {
   TwoFactorCodeField,
 } from "@/two-factor-ui/src/two-factor-fields";
 import { twoFactorLabels } from "@/two-factor-ui/src/two-factor-labels";
+import { formatDayMonth } from "@/lib/datetime/format-day-month";
 import { loginLabels as labels } from "@/login-core/src/login-labels";
 import type { LoginSignIn } from "@/login-core/src/use-login-sign-in";
 
@@ -121,13 +122,6 @@ export function LoginReplaceStep({
   );
 }
 
-function formatDeadline(iso: string | null): string | null {
-  if (!iso) return null;
-  const at = Date.parse(iso);
-  if (Number.isNaN(at)) return null;
-  return new Intl.DateTimeFormat(undefined, { day: "numeric", month: "long" }).format(at);
-}
-
 /**
  * The setup the admin policy asks for (#3049): a new authenticator, confirmed with a code from
  * it. Until the policy's deadline it has a Skip.
@@ -148,7 +142,7 @@ export function LoginSetupStep({
     event.preventDefault();
     void signIn.confirmAuthenticator(code);
   };
-  const day = formatDeadline(deadline);
+  const day = formatDayMonth(deadline);
   return (
     <form className="login-screen__form" onSubmit={submit} noValidate>
       <p className="login-screen__lead">{labels.setupLead}</p>
