@@ -617,7 +617,7 @@ describe("traffic budget header", () => {
 });
 
 describe("RequestGovernor Meet first during a call", () => {
-  /** Opens the lane and spends its burst (10) on presence polls, the bucket on notifications. */
+  /** Opens the lane and spends the notification burst (3); each test spends the lane tokens itself. */
   async function drained(governor: RequestGovernor, call: boolean) {
     if (call) governor.signalLane("call");
     governor.signalLane("negotiating");
@@ -668,6 +668,30 @@ describe("RequestGovernor Meet first during a call", () => {
     expect(sent).toEqual(["/api/v1/rooms/meet-1/events", "/api/v1/notifications"]);
     // No debt: each waited for its own refill (2 s at 30 a minute).
     expect(now()).toBe(4_000);
+  });
+
+  it("does not hold queued reads while a Meet room polls steadily with the lane closed", async () => {
+    const { governor, sent, now } = harness({ burst: 3 });
+    governor.signalLane("call");
+    for (let index = 0; index < 3; index += 1) {
+      await governor.handle(get("/notifications"), "background");
+    }
+    for (let index = 0; index < 10; index += 1) {
+      await governor.handle(get("/rooms/meet-1/events"), "background");
+    }
+    sent.length = 0;
+    const started = now();
+    const queued = governor.handle(get("/notifications"), "background");
+    let polling = true;
+    const loop = (async () => {
+      while (polling) {
+        await governor.handle(get("/rooms/meet-1/events"), "background");
+      }
+    })();
+    await queued;
+    polling = false;
+    await loop;
+    expect(now() - started).toBeLessThan(5_000);
   });
 
   it("queues a presence or collab poll the lane cannot serve, as before", async () => {

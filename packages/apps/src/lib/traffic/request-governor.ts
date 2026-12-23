@@ -385,10 +385,14 @@ export class RequestGovernor {
     return this.send(request);
   }
 
-  /** A Meet room poll while this browser is in a call: it takes the next token ahead of the queue. */
+  /**
+   * A Meet room poll while this browser is in a call and a dial is in progress: it takes the next
+   * token ahead of the queue. Outside the negotiation window a steady poll would starve the queue.
+   */
   private meetCallPoll(request: Request): boolean {
     if (request.method.toUpperCase() !== "GET") return false;
-    if (this.options.now() >= this.meetCallUntil) return false;
+    const now = this.options.now();
+    if (now >= this.meetCallUntil || now >= this.laneNegotiatingUntil) return false;
     return isMeetRoomPoll(new URL(request.url).pathname);
   }
 
