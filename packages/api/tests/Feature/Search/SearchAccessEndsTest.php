@@ -26,8 +26,9 @@ use Tests\Support\WgwTestDisks;
 
 /**
  * Search shows an item only while the caller can still open it. When access
- * ends (share revoked or dismissed, group left, item deleted) its title and
- * snippet leave the results at once, before any reindex.
+ * ends (share revoked, group left, Project archived) its title and snippet
+ * leave the results at once, before any reindex. Calendar objects are not in
+ * search at all (#3035).
  */
 final class SearchAccessEndsTest extends WgwDatabaseTestCase
 {
@@ -80,62 +81,6 @@ final class SearchAccessEndsTest extends WgwDatabaseTestCase
         parent::tearDown();
     }
 
-    /**
-     * @return iterable<string, array{0: string}>
-     */
-    public static function shareableSources(): iterable
-    {
-        foreach (['note', 'task', 'event', 'chat'] as $source) {
-            yield $source => [$source];
-        }
-    }
-
-    #[DataProvider('shareableSources')]
-    public function test_a_revoked_share_leaves_the_sharees_results_at_once(string $source): void
-    {
-        $marker = 'zqrevoke'.$source;
-        $collection = $this->createCollection($source, $marker);
-        $this->share($source, $collection, self::SHAREE, ['mayReadItems' => true]);
-        $this->reindex();
-        $this->assertNotSame([], $this->hits(self::SHAREE, $marker), 'the sharee finds the item while shared');
-
-        $this->share($source, $collection, self::SHAREE, null);
-
-        $this->assertSame([], $this->hits(self::SHAREE, $marker));
-        $this->assertNotSame([], $this->hits(self::OWNER, $marker), 'the owner still finds the item');
-    }
-
-    #[DataProvider('shareableSources')]
-    public function test_a_dismissed_share_leaves_the_sharees_results_and_content(string $source): void
-    {
-        $marker = 'zqdismiss'.$source;
-        $collection = $this->createCollection($source, $marker);
-        $this->share($source, $collection, self::SHAREE, ['mayReadItems' => true]);
-        $this->reindex();
-        $before = $this->hits(self::SHAREE, $marker);
-        $this->assertNotSame([], $before);
-
-        $this->dismissAsSharee($source, $marker);
-
-        $this->assertSame([], $this->hits(self::SHAREE, $marker));
-        foreach ($before as $hit) {
-            $this->as(self::SHAREE, 'GET', '/search/results/lookup/content?'.http_build_query([
-                'source_type' => $hit['sourceType'],
-                'source_key' => $hit['sourceKey'],
-            ]))->assertNotFound();
-        }
-    }
-
-    /**
-     * @return iterable<string, array{0: string}>
-     */
-    public static function groupShareableSources(): iterable
-    {
-        foreach (['note', 'task', 'event'] as $source) {
-            yield $source => [$source];
-        }
-    }
-
     #[DataProvider('projectSources')]
     public function test_an_archived_projects_items_leave_results_and_content(string $source): void
     {
@@ -164,13 +109,6 @@ final class SearchAccessEndsTest extends WgwDatabaseTestCase
 
         $this->assertSame([], $this->hits(self::SHAREE, $marker));
         $this->assertSame([], $this->hits(self::OWNER, $marker));
-        // The download endpoint serves CalDAV and CardDAV rows only.
-        foreach (array_filter($before, static fn (array $hit): bool => $hit['sourceType'] === 'caldav') as $hit) {
-            $this->as(self::SHAREE, 'GET', '/search/results/lookup/content?'.http_build_query([
-                'source_type' => $hit['sourceType'],
-                'source_key' => $hit['sourceKey'],
-            ]))->assertNotFound();
-        }
     }
 
     /**
@@ -181,22 +119,6 @@ final class SearchAccessEndsTest extends WgwDatabaseTestCase
         foreach (['note', 'task', 'event'] as $source) {
             yield $source => [$source];
         }
-    }
-
-    #[DataProvider('groupShareableSources')]
-    public function test_a_revoked_group_share_leaves_every_members_results(string $source): void
-    {
-        $marker = 'zqgroupshare'.$source;
-        // Epic #1915: only a member of a Team may share with it.
-        $this->seedSharedTeam(self::GROUP, self::OWNER);
-        $collection = $this->createCollection($source, $marker);
-        $this->share($source, $collection, 'groups/'.self::GROUP, ['mayReadItems' => true]);
-        $this->reindex();
-        $this->assertNotSame([], $this->hits(self::SHAREE, $marker));
-
-        $this->share($source, $collection, 'groups/'.self::GROUP, null);
-
-        $this->assertSame([], $this->hits(self::SHAREE, $marker));
     }
 
     public function test_leaving_a_group_drops_every_group_source_from_results(): void
@@ -216,28 +138,13 @@ final class SearchAccessEndsTest extends WgwDatabaseTestCase
         $this->reindex();
         $types = array_unique(array_column($this->hits(self::SHAREE, $marker), 'sourceType'));
         sort($types);
-        $this->assertSame(['caldav', 'carddav', 'file'], $types, 'the member finds every group source');
+        // Notes, tasks, events, chat and comments are not in search (#3035).
+        $this->assertSame(['carddav', 'file'], $types, 'the member finds every searchable group source');
 
         GroupMember::query()
             ->where('principal_id', Principal::query()->where('uri', 'principals/groups/'.self::GROUP)->value('id'))
             ->where('member_id', Principal::forUsername(self::SHAREE)?->id)
             ->delete();
-
-        $this->assertSame([], $this->hits(self::SHAREE, $marker));
-    }
-
-    public function test_a_shared_item_the_owner_deletes_leaves_the_sharees_results(): void
-    {
-        $marker = 'zqdeleted';
-        $listId = $this->createCollection('task', $marker);
-        $this->share('task', $listId, self::SHAREE, ['mayReadItems' => true]);
-        $this->reindex();
-        $this->assertNotSame([], $this->hits(self::SHAREE, $marker));
-
-        $taskId = (string) $this->findId($this->as(self::OWNER, 'GET', '/tasks/items?'.http_build_query(['taskListId' => $listId]))->json(), $marker.' task', 'title');
-        $url = '/tasks/items/'.rawurlencode($taskId);
-        $etag = (string) $this->as(self::OWNER, 'GET', $url)->assertOk()->json('etag');
-        $this->as(self::OWNER, 'DELETE', $url, headers: ['If-Match' => $etag])->assertSuccessful();
 
         $this->assertSame([], $this->hits(self::SHAREE, $marker));
     }
@@ -272,25 +179,21 @@ final class SearchAccessEndsTest extends WgwDatabaseTestCase
         ]);
 
         $this->assertSame([], $this->hits(self::SHAREE, $marker));
-        $this->assertCount(3, $this->hits(self::OWNER, $marker), 'doc, thread and contact stay findable for the owner');
+        $this->assertCount(2, $this->hits(self::OWNER, $marker), 'doc and contact stay findable for the owner');
     }
 
-    public function test_the_backfill_links_existing_rows_and_keeps_rows_of_ended_shares_hidden(): void
+    public function test_the_backfill_links_existing_contact_rows(): void
     {
         $marker = 'zqbackfill';
-        $listId = $this->createCollection('task', $marker);
-        $this->share('task', $listId, self::SHAREE, ['mayReadItems' => true]);
         $this->createGroupContact($marker);
         $this->reindex();
-        $this->share('task', $listId, self::SHAREE, null);
         // Rows as indexed before collection ids existed.
-        SearchDocument::query()->whereIn('source_type', ['caldav', 'carddav'])->update(['collection_id' => null, 'object_id' => null]);
-        $this->assertSame([], $this->hits(self::OWNER, $marker), 'unlinked rows stay hidden');
+        SearchDocument::query()->where('source_type', 'carddav')->update(['collection_id' => null, 'object_id' => null]);
+        $this->assertSame([], $this->hits(self::SHAREE, $marker), 'unlinked rows stay hidden');
 
         app(SearchDocumentCollectionBackfill::class)->run();
 
-        $this->assertCount(1, $this->hits(self::OWNER, $marker), 'the owner finds the task again');
-        $this->assertSame(['carddav'], array_column($this->hits(self::SHAREE, $marker), 'sourceType'), 'only the group contact, not the revoked task');
+        $this->assertSame(['carddav'], array_column($this->hits(self::SHAREE, $marker), 'sourceType'), 'the member finds the group contact again');
     }
 
     /**
@@ -337,51 +240,6 @@ final class SearchAccessEndsTest extends WgwDatabaseTestCase
 
                 return $id;
         }
-    }
-
-    /**
-     * @param  array<string, bool>|null  $rights  null revokes
-     */
-    private function share(string $source, string $collectionId, string $sharee, ?array $rights): void
-    {
-        if ($source === 'event') {
-            $response = $this->jmap(self::OWNER, JmapCapabilities::CALENDARS, [
-                ['Calendar/set', ['accountId' => self::OWNER, 'update' => [$collectionId => ['shareWith' => [$sharee => $rights]]]], 'c0'],
-            ]);
-            $this->assertEmpty($response->json('methodResponses.0.1.notUpdated'));
-
-            return;
-        }
-
-        $uri = match ($source) {
-            'note' => '/notes/notebooks/',
-            'task' => '/tasks/tasklists/',
-            default => '/chat/channels/',
-        };
-        $this->as(self::OWNER, 'PATCH', $uri.$collectionId, ['shareWith' => [$sharee => $rights]])->assertOk();
-    }
-
-    private function dismissAsSharee(string $source, string $marker): void
-    {
-        if ($source === 'event') {
-            $calendars = $this->jmap(self::SHAREE, JmapCapabilities::CALENDARS, [
-                ['Calendar/get', ['accountId' => self::SHAREE, 'ids' => null], 'c0'],
-            ])->json('methodResponses.0.1.list');
-            $id = (string) $this->findId($calendars, $marker.' calendar');
-            $this->jmap(self::SHAREE, JmapCapabilities::CALENDARS, [
-                ['Calendar/set', ['accountId' => self::SHAREE, 'destroy' => [$id]], 'c0'],
-            ])->assertJsonPath('methodResponses.0.1.destroyed', [$id]);
-
-            return;
-        }
-
-        [$uri, $name] = match ($source) {
-            'note' => ['/notes/notebooks', $marker.' notebook'],
-            'task' => ['/tasks/tasklists', $marker.' list'],
-            default => ['/chat/channels', $marker.' channel'],
-        };
-        $id = (string) $this->findId($this->as(self::SHAREE, 'GET', $uri)->assertOk()->json(), $name);
-        $this->as(self::SHAREE, 'DELETE', $uri.'/'.rawurlencode($id))->assertSuccessful();
     }
 
     private function createGroupContact(string $marker): void

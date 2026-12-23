@@ -102,7 +102,7 @@ final class NoteCollaborativeWrite
             },
         );
 
-        $this->notes->indexObject($username, $written['instance'], $written['object']);
+        $this->notes->announceWritten($username, $written['instance'], $written['object']);
 
         return $written['etag'];
     }
