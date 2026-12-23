@@ -111,7 +111,7 @@ Guests and people from other servers are never covered: they don't sign in with 
 
 The web app, the WeGotDrive app and AI assistants are not affected by this setting. Once the two-factor grace period has ended, a person the two-factor rule covers can only use app passwords in these apps too, whatever this setting says.
 
-**Grace period**: how long before a stricter rule is enforced: Immediately, 1, 3, 7 (the default), 14 or 30 days. The `wgw:security-policy` command accepts any number from 0 to 90. The grace period starts when you make a rule stricter, and does not restart when you loosen it again.
+**Grace period**: how long before a stricter rule is enforced: Immediately, 1, 3, 7 (the default), 14 or 30 days. The `wgw:security-policy` command accepts any number from 0 to 90. The grace period starts when you make a rule stricter, and does not restart when you loosen it again. Going from Admins to Everyone gives the people it newly covers a new grace period; admins keep the deadline they already had.
 
 Before a stricter rule is saved, you see who it affects. Every change is listed under **Recent changes** with who made it and when.
 
