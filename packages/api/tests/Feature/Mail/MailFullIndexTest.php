@@ -132,6 +132,8 @@ final class MailFullIndexTest extends WgwDatabaseTestCase
             $account = MailAccount::query()->firstOrFail();
             $this->assertFalse(app(MailSyncer::class)->backfill($account, $client, microtime(true) + 30));
             $this->assertFalse(MailMailbox::query()->where('imap_name', self::SMALL)->value('synced_at') === null);
+            // The refusal must not leave a partly indexed folder looking complete: the next sync starts over.
+            $this->assertNull(MailMailbox::query()->where('imap_name', self::SMALL)->value('lowest_indexed_uid'));
         } finally {
             try {
                 $client->deleteFolder(self::SMALL);

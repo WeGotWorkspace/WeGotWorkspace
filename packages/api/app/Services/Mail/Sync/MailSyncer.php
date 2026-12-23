@@ -276,6 +276,7 @@ class MailSyncer
     {
         $mailbox->synced_at = time();
         $mailbox->fully_indexed = true;
+        $mailbox->lowest_indexed_uid = null;
         $mailbox->save();
     }
 
