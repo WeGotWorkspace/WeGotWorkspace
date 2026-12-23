@@ -88,11 +88,15 @@ final class SecurityPolicyAdminTest extends WgwDatabaseTestCase
 
         $this->asAdmin()->putJson('/api/v1/admin/security-policy', ['twoFactor' => 'admins'])
             ->assertJsonPath('twoFactorDeadline', $first);
+        // Stricter again: a new deadline for the people it newly covers, while admins
+        // keep the deadline that started when the policy first left off.
         $this->asAdmin()->putJson('/api/v1/admin/security-policy', ['twoFactor' => 'everyone'])
             ->assertJsonPath('twoFactorDeadline', Carbon::now()->addDays(7)->utc()->toIso8601String());
+        $this->assertSame($first, app(SecurityPolicy::class)->twoFactorDeadlineFor('alice')?->utc()->toIso8601String());
         $this->asAdmin()->putJson('/api/v1/admin/security-policy', ['twoFactor' => 'off'])
             ->assertJsonPath('twoFactorDeadline', null);
         $this->assertNull(AppSetting::getValue(SecurityPolicy::TWO_FACTOR_SINCE));
+        $this->assertNull(AppSetting::getValue(SecurityPolicy::TWO_FACTOR_ADMINS_SINCE));
     }
 
     public function test_an_admin_without_two_factor_cannot_require_it(): void

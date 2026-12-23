@@ -18,9 +18,11 @@ use Illuminate\Support\Carbon;
  * - Protocol sign-in (DAV Basic and Meet Basic): `account_password_allowed |
  *   app_passwords_only | off`.
  *
- * Each policy has one deadline for everyone it covers: the moment it last
- * became stricter plus the grace days. Before it, the setup step can be
- * skipped and the account password still works over DAV.
+ * Each policy's deadline is the moment it last became stricter plus the grace
+ * days. Admins keep their own two-factor deadline, from when the policy first
+ * left `off`: going from `admins` to `everyone` never reopens it. Before the
+ * deadline the setup step can be skipped and the account password still
+ * works over DAV.
  *
  * Read once per instance: a request sees one consistent policy.
  */
@@ -35,6 +37,9 @@ final class SecurityPolicy
     public const string TWO_FACTOR_SINCE = 'two_factor_policy_since';
 
     public const string PROTOCOL_SINCE = 'protocol_sign_in_policy_since';
+
+    /** When the two-factor policy left `off`: the start of the admins' grace. */
+    public const string TWO_FACTOR_ADMINS_SINCE = 'two_factor_admins_since';
 
     public const string TWO_FACTOR_OFF = 'off';
 
@@ -81,9 +86,26 @@ final class SecurityPolicy
         return self::normalizeGraceDays($this->read(self::GRACE_DAYS));
     }
 
+    /** The deadline for people the policy newly covers; admins may have an earlier one. */
     public function twoFactorDeadline(): ?Carbon
     {
         return $this->twoFactor() === self::TWO_FACTOR_OFF ? null : $this->deadline(self::TWO_FACTOR_SINCE);
+    }
+
+    /**
+     * This user's two-factor deadline: an admin's started when the policy left
+     * `off`, so a later switch from `admins` to `everyone` does not move it.
+     */
+    public function twoFactorDeadlineFor(string $username): ?Carbon
+    {
+        $deadline = $this->twoFactorDeadline();
+        if ($deadline === null || ! is_string($this->read(self::TWO_FACTOR_ADMINS_SINCE))
+            || ! $this->admins->isAdmin(strtolower(trim($username)))) {
+            return $deadline;
+        }
+        $admins = $this->deadline(self::TWO_FACTOR_ADMINS_SINCE);
+
+        return $admins->lessThan($deadline) ? $admins : $deadline;
     }
 
     /** Only `app_passwords_only` has a deadline; `off` refuses at once. */
@@ -115,9 +137,9 @@ final class SecurityPolicy
         return $policy === self::TWO_FACTOR_EVERYONE || $this->admins->isAdmin((string) $user->username);
     }
 
-    public function twoFactorGraceOver(): bool
+    public function twoFactorGraceOver(string $username): bool
     {
-        return self::passed($this->twoFactorDeadline());
+        return self::passed($this->twoFactorDeadlineFor($username));
     }
 
     /**
@@ -131,7 +153,7 @@ final class SecurityPolicy
             return true;
         }
 
-        return $this->twoFactorGraceOver() && $this->coversTwoFactor($username);
+        return $this->coversTwoFactor($username) && $this->twoFactorGraceOver($username);
     }
 
     public static function normalizeGraceDays(mixed $value): int
@@ -162,7 +184,7 @@ final class SecurityPolicy
         if ($this->values === null) {
             $this->values = [];
             $rows = AppSetting::query()
-                ->whereIn('name', [self::TWO_FACTOR, self::PROTOCOL, self::GRACE_DAYS, self::TWO_FACTOR_SINCE, self::PROTOCOL_SINCE])
+                ->whereIn('name', [self::TWO_FACTOR, self::PROTOCOL, self::GRACE_DAYS, self::TWO_FACTOR_SINCE, self::TWO_FACTOR_ADMINS_SINCE, self::PROTOCOL_SINCE])
                 ->get(['name', 'value']);
             foreach ($rows as $row) {
                 $this->values[(string) $row->name] = AppSetting::decodeValue((string) $row->value);

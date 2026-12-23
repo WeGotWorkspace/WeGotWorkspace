@@ -60,7 +60,8 @@ None — every choice for this work is made.
 - Two-factor on still refuses the account password over DAV, also from APCu memory. Proof: `path: packages/api/tests/Feature/Auth/ProtocolSignInPolicyTest.php`
 - Browser-session DAV keeps working with protocol `off`. Proof: `path: packages/api/tests/Feature/Auth/ProtocolSignInPolicyTest.php`
 - A covered user never gets tokens after the deadline without confirming a code. Proof: `path: packages/api/tests/Feature/Auth/TwoFactorPolicySignInTest.php`
-- Guests and federated users are never covered. Proof: `path: packages/api/tests/Feature/Auth/TwoFactorPolicySignInTest.php`
+- Guests and federated users are never covered. Proof: `path: packages/api/tests/Feature/Auth/ProtocolSignInPolicyTest.php`
+- `admins` → `everyone` keeps an admin deadline that already passed. Proof: `path: packages/api/tests/Feature/Auth/TwoFactorPolicySignInTest.php`
 - The generic admin settings save cannot change the policy. Proof: `path: packages/api/tests/Feature/Admin/SecurityPolicyAdminTest.php`
 - Existing login steps (code, recovery, replacement) are unchanged. Proof: `path: packages/apps/src/login-core/src/login-screen.test.tsx`
 

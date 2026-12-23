@@ -68,8 +68,8 @@ final class MfaSignIn
             'client' => $client,
             'secret' => $secret,
             'otpauth_uri' => $this->totp->provisioningUri($host, $username, $secret),
-            'skippable' => ! $policy->twoFactorGraceOver(),
-            'deadline' => $policy->twoFactorDeadline()?->copy()->utc()->toIso8601String(),
+            'skippable' => ! $policy->twoFactorGraceOver($username),
+            'deadline' => $policy->twoFactorDeadlineFor($username)?->copy()->utc()->toIso8601String(),
         ];
     }
 
@@ -189,7 +189,7 @@ final class MfaSignIn
         $username = $challenge->username;
         $policy = app(SecurityPolicy::class);
         $covered = $policy->coversTwoFactor($username);
-        if ($covered && $policy->twoFactorGraceOver()) {
+        if ($covered && $policy->twoFactorGraceOver($username)) {
             throw new ApiHttpException(403, 'Set up two-factor sign-in to continue. The time to skip it has ended.', 'mfa_setup_required');
         }
         $epoch = $this->accessTokenEpoch($username);

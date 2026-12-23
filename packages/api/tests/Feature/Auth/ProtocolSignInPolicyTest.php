@@ -151,6 +151,20 @@ final class ProtocolSignInPolicyTest extends WgwDatabaseTestCase
 
         $this->dav('bob', 'secret')->assertStatus(207);
         $this->dav('alice', 'secret')->assertStatus(401);
+        $this->assertSame('bob', $this->meet('bob', 'secret'));
+        $this->assertNull($this->meet('alice', 'secret'));
+    }
+
+    public function test_admins_to_everyone_keeps_refusing_an_admin_whose_deadline_passed(): void
+    {
+        $this->policy(['twoFactor' => 'admins', 'graceDays' => 7]);
+        Carbon::setTestNow(Carbon::now()->addDays(8));
+        $this->policy(['twoFactor' => 'everyone']);
+
+        $this->dav('alice', 'secret')->assertStatus(401);
+        $this->assertNull($this->meet('alice', 'secret'));
+        // bob is newly covered and keeps his account password for the new grace period.
+        $this->dav('bob', 'secret')->assertStatus(207);
     }
 
     public function test_federated_and_guest_users_are_not_covered_by_the_two_factor_policy(): void

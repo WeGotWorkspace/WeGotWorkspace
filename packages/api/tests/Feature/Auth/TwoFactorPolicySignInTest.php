@@ -88,6 +88,29 @@ final class TwoFactorPolicySignInTest extends WgwDatabaseTestCase
         $this->assertSame(0, (int) User::query()->where('username', 'bob')->value('mfa_setup_skips'));
     }
 
+    public function test_admins_to_everyone_keeps_the_admins_deadline_that_already_passed(): void
+    {
+        $this->policy(['twoFactor' => 'admins', 'graceDays' => 7]);
+        Carbon::setTestNow(Carbon::now()->addDays(8));
+        $this->policy(['twoFactor' => 'everyone']);
+        $newDeadline = Carbon::now()->addDays(7)->utc()->toIso8601String();
+
+        // alice is an admin: her grace ended before the switch and does not restart.
+        $admin = $this->signInWithPassword('alice')->assertOk()
+            ->assertJsonPath('status', 'mfa_setup_required')
+            ->assertJsonPath('skippable', false);
+        $this->skip((string) $admin->json('challenge'))
+            ->assertForbidden()
+            ->assertJsonPath('code', 'mfa_setup_required');
+
+        // bob is newly covered: he can skip until the new deadline.
+        $this->nextStep();
+        $member = $this->signInWithPassword('bob')->assertOk()
+            ->assertJsonPath('skippable', true)
+            ->assertJsonPath('deadline', $newDeadline);
+        $this->skip((string) $member->json('challenge'))->assertOk()->assertJsonPath('status', 'ok');
+    }
+
     public function test_no_grace_is_immediate(): void
     {
         $this->policy(['twoFactor' => 'everyone', 'graceDays' => 0]);
@@ -202,6 +225,20 @@ final class TwoFactorPolicySignInTest extends WgwDatabaseTestCase
             ->assertJsonPath('status', 'ok');
         $this->assertAuthenticated('web');
         $this->assertSame(1, (int) User::query()->where('username', 'bob')->value('mfa_setup_skips'));
+    }
+
+    public function test_assistant_connect_admins_asks_only_admins_to_set_it_up(): void
+    {
+        $this->enableMcp();
+        $this->policy(['twoFactor' => 'admins', 'graceDays' => 0]);
+
+        $this->postJson('/oauth/session', ['username' => 'bob', 'password' => 'secret', 'intent' => $this->intent()])
+            ->assertOk()
+            ->assertJsonPath('status', 'ok');
+        $this->postJson('/oauth/session', ['username' => 'alice', 'password' => 'secret', 'intent' => $this->intent()])
+            ->assertOk()
+            ->assertJsonPath('status', 'mfa_setup_required')
+            ->assertJsonPath('skippable', false);
     }
 
     public function test_assistant_connect_off_signs_in_with_the_password(): void

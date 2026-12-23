@@ -18,7 +18,9 @@ use Illuminate\Support\Facades\Log;
  *
  * The start of a policy's grace period (`*_since`) is set when the policy
  * becomes stricter, kept when it relaxes to a value that is still on, and
- * cleared when it goes off.
+ * cleared when it goes off. The admins' two-factor start is set only when the
+ * policy leaves off, so `admins` → `everyone` keeps an admin deadline that
+ * already passed.
  */
 final class SecurityPolicyWriter
 {
@@ -56,6 +58,7 @@ final class SecurityPolicyWriter
                 $changed[] = $setting;
             }
             $this->moveSince(SecurityPolicy::TWO_FACTOR, SecurityPolicy::TWO_FACTOR_SINCE, SecurityPolicy::TWO_FACTOR_VALUES, $before, $proposed, $now);
+            $this->moveAdminsSince($before, $proposed, $now);
             $this->moveSince(SecurityPolicy::PROTOCOL, SecurityPolicy::PROTOCOL_SINCE, SecurityPolicy::PROTOCOL_VALUES, $before, $proposed, $now);
 
             return $changed;
@@ -124,6 +127,25 @@ final class SecurityPolicyWriter
         }
         if ($new > $old) {
             AppSetting::setValue($sinceKey, $now->copy()->utc()->toIso8601String());
+        }
+    }
+
+    /**
+     * @param  array<string, string>  $before
+     * @param  array<string, string|int>  $proposed
+     */
+    private function moveAdminsSince(array $before, array $proposed, Carbon $now): void
+    {
+        if (! array_key_exists(SecurityPolicy::TWO_FACTOR, $proposed)) {
+            return;
+        }
+        if ($proposed[SecurityPolicy::TWO_FACTOR] === SecurityPolicy::TWO_FACTOR_OFF) {
+            AppSetting::query()->where('name', SecurityPolicy::TWO_FACTOR_ADMINS_SINCE)->delete();
+
+            return;
+        }
+        if ($before[SecurityPolicy::TWO_FACTOR] === SecurityPolicy::TWO_FACTOR_OFF) {
+            AppSetting::setValue(SecurityPolicy::TWO_FACTOR_ADMINS_SINCE, $now->copy()->utc()->toIso8601String());
         }
     }
 }
