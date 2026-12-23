@@ -37,6 +37,7 @@ describe("useSettingsSidebarModel", () => {
       "contacts",
       "notes",
       "docs",
+      "mail",
       "meet",
     ]);
     expect(
@@ -58,6 +59,7 @@ describe("useSettingsSidebarModel", () => {
       "contacts",
       "notes",
       "docs",
+      "mail",
       "meet",
     ]);
     expect(

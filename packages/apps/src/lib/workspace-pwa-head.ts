@@ -77,6 +77,12 @@ const WORKSPACE_PWA_META: Record<WorkspacePwaAppKey, WorkspacePwaMeta> = {
     appTitle: "Settings",
     manifest: "/manifests/settings.webmanifest",
   },
+  mail: {
+    title: "Mail",
+    description: "Your mailbox and your Teams' mailboxes in one place.",
+    appTitle: "Mail",
+    manifest: "/manifests/mail.webmanifest",
+  },
   meet: {
     title: "Meet",
     description: "Video conferencing for small groups.",

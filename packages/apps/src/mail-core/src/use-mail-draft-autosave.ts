@@ -75,7 +75,7 @@ export function useMailDraftAutosave({
         : [stored, ...prev],
     );
     setCompose((prev) => (prev ? { ...prev, draftThreadId: threadId, saveState: "saved" } : prev));
-    void operations?.saveDraft?.(draftSendInput(draft));
+    void operations?.saveDraft?.({ ...draftSendInput(draft), draftId: threadId });
   }, [accountAddress, clock, composeRef, operations, setCompose, setThreads]);
 
   const changeDraft = useCallback(

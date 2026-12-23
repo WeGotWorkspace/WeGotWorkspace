@@ -1,4 +1,4 @@
-import { useCallback, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { useWorkspaceListKeyboardShortcuts } from "@/hooks/use-workspace-list-keyboard-shortcuts";
 import type { MailAPIOperations, MailUIData } from "@/lib/models/mail-types";
 import type { WorkspaceSession } from "@/lib/workspace/workspace-session";
@@ -35,6 +35,7 @@ export function useMailController(args: UseMailControllerArgs) {
   const mutations = useMailMutations({ shell, list });
   openedRef.current = mutations.markOpenedRead;
   const composer = useMailCompose({ shell, list });
+  useMailThreadBodies(shell, list.activeThreadId);
 
   const selectView = useCallback(
     (next: string) => {
@@ -77,3 +78,29 @@ export function useMailController(args: UseMailControllerArgs) {
 }
 
 export type MailControllerState = ReturnType<typeof useMailController>;
+
+/**
+ * A backend whose list carries only previews loads the bodies of a conversation when it opens
+ * (#401). The answer replaces the conversation in place; a failure leaves the preview.
+ */
+function useMailThreadBodies(shell: ReturnType<typeof useMailShell>, activeId: string) {
+  const { operations, setThreads } = shell;
+  const loadThread = operations?.loadThread;
+  useEffect(() => {
+    if (!activeId || !loadThread) return undefined;
+    let cancelled = false;
+    void loadThread(activeId)
+      .then((loaded) => {
+        if (cancelled || !loaded) return;
+        setThreads((prev) =>
+          prev.map((thread) =>
+            thread.id === loaded.id ? { ...loaded, snoozedUntil: thread.snoozedUntil } : thread,
+          ),
+        );
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [activeId, loadThread, setThreads]);
+}

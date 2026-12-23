@@ -79,6 +79,7 @@ export const BRANDING_APP_ACCENT_DEFAULTS: Record<WorkspaceAppId, string> = {
   sheets: BRANDING_APP_ACCENT_DEFAULT,
   settings: BRANDING_APP_ACCENT_DEFAULT,
   meet: BRANDING_APP_ACCENT_DEFAULT,
+  mail: BRANDING_APP_ACCENT_DEFAULT,
   admin: BRANDING_APP_ACCENT_DEFAULT,
 };
 
@@ -193,6 +194,7 @@ export const BRANDING_APP_ICON_DEFAULTS: Record<WorkspaceAppId, { bg: string; fg
   calendar: { bg: "var(--color-we-got-prince)", fg: "var(--color-we-got-prince-tint)" },
   contacts: { bg: "var(--color-we-got-sky)", fg: "var(--color-we-got-sky-tint)" },
   meet: { bg: "var(--color-we-got-sand-pale)", fg: "var(--color-we-got-sand)" },
+  mail: { bg: "var(--color-we-got-red)", fg: "var(--color-we-got-red-tint)" },
   admin: { bg: "var(--color-we-got-dark)", fg: "var(--color-we-got-brat)" },
   settings: { bg: "var(--color-we-got-dark)", fg: "var(--color-we-got-brat)" },
 };

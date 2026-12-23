@@ -116,6 +116,11 @@ export type MailSendInput = {
   threadId?: string;
   /** ISO timestamp for Send later; absent sends now. */
   sendAt?: string;
+  /**
+   * The local id of the draft being written. A backend replaces the draft it stored for this id
+   * on the next save, and removes it once the message is sent.
+   */
+  draftId?: string;
 };
 
 /** Backend writes. Every member is optional so panes render without a backend. */
@@ -130,4 +135,11 @@ export type MailAPIOperations = {
   deleteThreads?: (ids: string[]) => Promise<void>;
   sendMessage?: (input: MailSendInput) => Promise<void>;
   saveDraft?: (input: MailSendInput) => Promise<void>;
+  /**
+   * The conversation with its message bodies, when the list only carries previews. Called when
+   * a conversation opens; resolves null when it is gone.
+   */
+  loadThread?: (threadId: string) => Promise<MailThread | null>;
+  /** Saves a file of a message to the device. */
+  downloadAttachment?: (attachmentId: string) => Promise<void>;
 };

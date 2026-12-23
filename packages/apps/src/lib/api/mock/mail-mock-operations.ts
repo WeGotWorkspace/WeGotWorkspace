@@ -11,6 +11,8 @@ export function createMockMailOperations(): Required<MailAPIOperations> {
     deleteThreads: async () => {},
     sendMessage: async () => {},
     saveDraft: async () => {},
+    loadThread: async () => null,
+    downloadAttachment: async () => {},
     createMailbox: async ({ accountId, parentId, name }) => ({
       id: `${accountId}:f-${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${Date.now()}`,
       accountId,

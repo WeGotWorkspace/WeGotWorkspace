@@ -105,7 +105,11 @@ final class MailWriter
         $this->freshness->write($account, function (MailAccount $fresh, ImapClient $client) use ($row): void {
             $mailbox = $this->selected($client, $row);
             $client->store((string) $row->uid, ImapClient::FLAGS_ADD, ['\\Deleted']);
-            $client->expunge((string) $row->uid);
+            // Without UIDPLUS only a bare EXPUNGE exists, and it would also remove every message another
+            // program merely flagged \Deleted. Leave this one flagged: the indexer skips \Deleted mail.
+            if ($client->hasCapability('UIDPLUS')) {
+                $client->expunge((string) $row->uid);
+            }
             $unread = ! in_array('$seen', MailKeywords::decode($row->keywords), true);
             $this->syncer->destroyMessages($fresh, [$row]);
             $this->count($fresh, $mailbox, -1, $unread ? -1 : 0);
