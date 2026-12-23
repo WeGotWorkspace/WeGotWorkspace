@@ -6,7 +6,6 @@ import {
   mapBody,
   mapMailboxes,
   mapThread,
-  splitAccount,
   uiMessageId,
   type JmapEmailBody,
   type JmapEmailMeta,
