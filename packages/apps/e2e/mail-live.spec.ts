@@ -7,6 +7,9 @@
 //
 // The owner (admin) reads alice's mailbox, the teammate (member) bob's. Every message a test
 // makes carries this run's tag in its subject and is destroyed at the end.
+import { execFileSync } from "node:child_process";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "./helpers/live-test";
 import { api, openUser, OWNER, setTabOffline, TEAMMATE, type Tab } from "./helpers/live-matrix";
 
@@ -173,6 +176,25 @@ function folder(page: Page, name: string) {
   return page.getByRole("button", { name: new RegExp(`^${name}( \\d+)?$`) }).first();
 }
 
+const apiPackage = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../api");
+
+/**
+ * Plays the scheduler: runs the fetch (as `schedule:run` does each minute) until the message
+ * shows. A mailbox's turn comes every 2 minutes, so this can take that long.
+ */
+async function fetchUntilVisible(page: Page, subject: string) {
+  const deadline = Date.now() + 200_000;
+  for (;;) {
+    execFileSync("php", ["artisan", "wgw:mail:fetch"], { cwd: apiPackage, encoding: "utf8" });
+    try {
+      await expect(row(page, subject)).toBeVisible({ timeout: 15_000 });
+      return;
+    } catch (error) {
+      if (Date.now() > deadline) throw error;
+    }
+  }
+}
+
 function row(page: Page, subject: string) {
   return page.getByRole("heading", { name: subject, exact: true }).first();
 }
@@ -317,7 +339,7 @@ test.describe("Mail against Dovecot (#401)", () => {
   test("new mail rings in; reply, star, move, delete and a refresh in between", async ({
     browser,
   }) => {
-    test.setTimeout(240_000);
+    test.setTimeout(420_000);
     const subject = `${RUN} from bob`;
     const context = await openUser(browser, OWNER);
     const page = await context.newPage();
@@ -326,8 +348,8 @@ test.describe("Mail against Dovecot (#401)", () => {
       await openMail(page);
       await openMail(second);
       await bobSends(subject, "Can you look at this?");
-      // The doorbell brings it to both open tabs; no reload.
-      await expect(row(page, subject)).toBeVisible({ timeout: 90_000 });
+      // The scheduled fetch finds it and the doorbell brings it to both open tabs; no reload.
+      await fetchUntilVisible(page, subject);
       await expect(row(second, subject)).toBeVisible({ timeout: 90_000 });
 
       await row(page, subject).click();
@@ -340,12 +362,15 @@ test.describe("Mail against Dovecot (#401)", () => {
       });
 
       // Reply inline.
-      await page.locator(".mail-inline-reply").getByRole("textbox").first().click();
-      await page.keyboard.type("Yes, on it.");
       await page
-        .locator(".mail-inline-reply")
-        .getByRole("button", { name: "Send", exact: true })
+        .locator(".mail-thread")
+        .getByRole("button", { name: "Reply", exact: true })
+        .last()
         .click();
+      const reply = page.getByRole("textbox", { name: "Message" });
+      await reply.click();
+      await page.keyboard.type("Yes, on it.");
+      await page.getByRole("button", { name: "Send", exact: true }).click();
       await waitFor(
         () => find(TEAMMATE, `Re: ${subject}`),
         (list) => list.length > 0,
@@ -414,13 +439,25 @@ test.describe("Mail against Dovecot (#401)", () => {
       const [download] = await Promise.all([page.waitForEvent("download"), chip.click()]);
       const path = await download.path();
       const { statSync } = await import("node:fs");
-      expect(statSync(path).size).toBeGreaterThan(1_000_000);
+      // The seed message is about 1.2 MB; its attachment is 900,000 bytes once decoded.
+      const accountId = await personalAccount(OWNER);
+      const [email] = await find(OWNER, "Large attachment");
+      const parts = result<{ list: Array<{ attachments: Array<{ size: number }> }> }>(
+        await jmap(OWNER, [
+          ["Email/get", { accountId, ids: [email.id], properties: ["attachments"] }, "a"],
+        ]),
+        "a",
+      ).list[0].attachments;
+      expect(parts[0].size).toBeGreaterThan(800_000);
+      expect(statSync(path).size).toBe(parts[0].size);
     } finally {
       await context.close();
     }
   });
 
-  test("offline: the open list stays readable and a send waits as a draft", async ({ browser }) => {
+  test("offline: the open list stays readable and a failed send comes back to you", async ({
+    browser,
+  }) => {
     test.setTimeout(120_000);
     const subject = `${RUN} offline`;
     const context = await openUser(browser, OWNER);
@@ -440,11 +477,14 @@ test.describe("Mail against Dovecot (#401)", () => {
       await dialog.getByRole("textbox", { name: "Message" }).click();
       await page.keyboard.type("Written offline.");
       await dialog.getByRole("button", { name: "Send", exact: true }).click();
-      await expect(
-        page.getByText("The message could not be sent. It is saved as a draft."),
-      ).toBeVisible({
+      // No outbox yet (#401 chunk H): after the Undo window the send fails, the general sync
+      // error shows and the message window comes back with what was written.
+      await expect(page.getByText("Could not sync this change. Please try again.")).toBeVisible({
         timeout: 30_000,
       });
+      await expect(
+        page.getByRole("dialog").getByRole("textbox", { name: "Message" }),
+      ).toContainText("Written offline.");
       await setTabOffline(page, false);
     } finally {
       await context.close();
