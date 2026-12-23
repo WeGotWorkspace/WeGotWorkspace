@@ -4,41 +4,24 @@ declare(strict_types=1);
 
 namespace App\Services\Jmap\Methods;
 
-use App\Services\Jmap\JmapCapabilities;
-use App\Services\Jmap\Methods\Concerns\ServesMailAccounts;
 use App\Services\Mail\Index\MailChangeLog;
-use App\Services\Mail\Jmap\MailJmapAccounts;
 use App\Services\Mail\Jmap\MailJmapIds;
 
-/** Email/changes (RFC 8621) on a mail account (#401), from the account's change log. */
-final class EmailChangesMethod implements JmapForeignAccountMethodInterface, JmapMethodInterface
+/** Email/changes (RFC 8621) on a mail account (#401). */
+final class EmailChangesMethod extends MailChangesMethod
 {
-    use ServesMailAccounts;
-
-    public function __construct(
-        private readonly MailJmapAccounts $mailAccounts,
-        private readonly MailChangeLog $log,
-    ) {}
-
     public static function name(): string
     {
         return 'Email/changes';
     }
 
-    public static function capability(): string
+    protected function type(): string
     {
-        return JmapCapabilities::MAIL_IETF;
+        return MailChangeLog::EMAIL;
     }
 
-    public function requiresAccountId(): bool
+    protected function prefix(): string
     {
-        return true;
-    }
-
-    public function handle(string $username, array $args): array
-    {
-        $changes = $this->mailChanges($username, $args, MailChangeLog::EMAIL, MailJmapIds::EMAIL, $this->log);
-
-        return $changes;
+        return MailJmapIds::EMAIL;
     }
 }

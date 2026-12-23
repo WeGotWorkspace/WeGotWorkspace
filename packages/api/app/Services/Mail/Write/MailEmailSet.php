@@ -98,17 +98,23 @@ final class MailEmailSet
         }
         $account->refresh();
 
-        return [
-            'accountId' => $account->jmap_id,
-            'oldState' => $oldState,
-            'newState' => MailChangeLog::state($account),
-            'created' => $created === [] ? null : $created,
-            'updated' => $updated === [] ? null : $updated,
-            'destroyed' => $destroyed === [] ? null : $destroyed,
-            'notCreated' => $notCreated === [] ? null : $notCreated,
-            'notUpdated' => $notUpdated === [] ? null : $notUpdated,
-            'notDestroyed' => $notDestroyed === [] ? null : $notDestroyed,
-        ];
+        return self::response($account, $oldState, compact('created', 'updated', 'destroyed', 'notCreated', 'notUpdated', 'notDestroyed'));
+    }
+
+    /**
+     * A Foo/set response: empty lists are null, as RFC 8620 §5.3 allows.
+     *
+     * @param  array<string, array<mixed>>  $results  created, updated, destroyed and their not* counterparts
+     * @return array<string, mixed>
+     */
+    public static function response(MailAccount $account, string $oldState, array $results): array
+    {
+        $response = ['accountId' => $account->jmap_id, 'oldState' => $oldState, 'newState' => MailChangeLog::state($account)];
+        foreach ($results as $key => $list) {
+            $response[$key] = $list === [] ? null : $list;
+        }
+
+        return $response;
     }
 
     /** @param  array<string, mixed>  $object */
