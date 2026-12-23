@@ -6,6 +6,8 @@ namespace App\Services\Calendars\Imip;
 
 use App\Exceptions\ApiHttpException;
 use App\Models\CalendarReplyMailbox;
+use App\Services\Imap\ImapEndpoint;
+use App\Services\Imap\ImapException;
 
 /**
  * REST shape of the caller's reply mailbox (`/calendars/reply-mailbox`). The

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services\Calendars\Imip;
 
+use App\Services\Imap\MailHeaders;
+
 /**
  * Decides whether a message's From address is verified, using only the
  * Authentication-Results header (RFC 8601) of the mailbox's receiving server.
