@@ -274,6 +274,15 @@ export function MailWorkspace({
               onReplyAll={(id) => answerActive("replyAll", id)}
               onForward={(id) => answerActive("forward", id)}
               onEditDraft={() => composer.editDraft(active)}
+              onDownload={
+                operations?.downloadAttachment
+                  ? (id) => {
+                      void operations
+                        .downloadAttachment?.(id)
+                        .catch(() => shell.showMutationError());
+                    }
+                  : undefined
+              }
               availableTags={shell.allTags}
               onTagAdd={(tag) => {
                 if (!active.tags.includes(tag)) mutations.toggleTag([active.id], tag);

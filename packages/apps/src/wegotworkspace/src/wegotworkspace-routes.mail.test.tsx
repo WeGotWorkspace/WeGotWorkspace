@@ -1,7 +1,8 @@
-import { cleanup, render, waitFor } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { createMockWeGotWorkspaceRouter } from "@/wegotworkspace/src/wegotworkspace-mock-routes";
+import { wegotworkspaceMockRoutes } from "@/wegotworkspace/src/wegotworkspace-mock-routes";
+import { createWeGotWorkspaceRouter } from "@/wegotworkspace/src/wegotworkspace-routes";
 
 function mockDomApis() {
   Object.defineProperty(window, "matchMedia", {
@@ -19,23 +20,49 @@ function mockDomApis() {
   });
 }
 
-describe("unshipped mail routes", () => {
+function MailStandIn() {
+  return <p>Mail workspace</p>;
+}
+
+describe("mail routes (#401)", () => {
   beforeEach(() => {
     cleanup();
     mockDomApis();
   });
 
-  it.each(["/mail", "/mail/inbox"])(
-    "redirects %s to home (the dashboard) when the shell is served from cache",
-    async (path) => {
-      const history = createMemoryHistory({ initialEntries: [path] });
-      const router = createMockWeGotWorkspaceRouter(history);
-      render(<RouterProvider router={router} />);
+  it("opens Mail at /mail", async () => {
+    const history = createMemoryHistory({ initialEntries: ["/mail"] });
+    const router = createWeGotWorkspaceRouter({
+      mode: "mock",
+      history,
+      mockRoutes: { ...wegotworkspaceMockRoutes, mail: MailStandIn },
+    });
+    render(<RouterProvider router={router} />);
+    expect(await screen.findByText("Mail workspace")).toBeTruthy();
+    expect(history.location.pathname).toBe("/mail");
+  });
 
-      await waitFor(() => {
-        // Home is the dashboard: `/` itself redirects to its default view.
-        expect(history.location.pathname).toBe("/overview");
-      });
-    },
-  );
+  it("opens Mail from an older deeper /mail link", async () => {
+    const history = createMemoryHistory({ initialEntries: ["/mail/inbox"] });
+    const router = createWeGotWorkspaceRouter({
+      mode: "mock",
+      history,
+      mockRoutes: { ...wegotworkspaceMockRoutes, mail: MailStandIn },
+    });
+    render(<RouterProvider router={router} />);
+    expect(await screen.findByText("Mail workspace")).toBeTruthy();
+  });
+
+  it("shows the demo mailbox in mock mode", async () => {
+    const history = createMemoryHistory({ initialEntries: ["/mail"] });
+    const router = createWeGotWorkspaceRouter({
+      mode: "mock",
+      history,
+      mockRoutes: wegotworkspaceMockRoutes,
+    });
+    render(<RouterProvider router={router} />);
+    expect(
+      await screen.findByRole("button", { name: "Compose" }, { timeout: 10_000 }),
+    ).toBeTruthy();
+  });
 });

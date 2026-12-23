@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState, type ReactNode } from "react";
 import { Paperclip } from "lucide-react";
 import { IconButton } from "@/button/src/button";
+import { rememberMailAttachmentFile } from "@/lib/mail/mail-attachment-files";
 import type { MailAccount, MailAddress, MailAttachment } from "@/lib/models/mail-types";
 import { MailAttachmentChip } from "@/mail-core/src/mail-attachment-chip";
 import type { MailComposeDraft } from "@/mail-core/src/mail-compose-model";
@@ -40,8 +41,10 @@ let attachmentCounter = 0;
 function attachmentsFromFiles(files: FileList): MailAttachment[] {
   return Array.from(files).map((file) => {
     attachmentCounter += 1;
+    const id = `upload-${Date.now().toString(36)}-${attachmentCounter}`;
+    rememberMailAttachmentFile(id, file);
     return {
-      id: `upload-${attachmentCounter}`,
+      id,
       name: file.name,
       sizeBytes: file.size,
       contentType: file.type || "application/octet-stream",

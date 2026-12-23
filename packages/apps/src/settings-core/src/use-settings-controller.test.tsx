@@ -66,6 +66,7 @@ describe("useSettingsController MCP kill-switch", () => {
       "contacts",
       "notes",
       "docs",
+      "mail",
       "meet",
     ]);
     expect(result.current.section).toBe("profile");

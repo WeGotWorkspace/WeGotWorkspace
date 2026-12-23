@@ -55,7 +55,10 @@ export function useMailSend({
         show(L.toastScheduled(formatListDateTime(sendAt.toISOString())), {
           icon: <Send className="size-4" />,
         });
-        void operations?.sendMessage?.(draftSendInput(draft, sendAt));
+        void operations?.sendMessage?.({
+          ...draftSendInput(draft, sendAt),
+          ...(draftThreadId ? { draftId: draftThreadId } : {}),
+        });
         return true;
       }
       const sentId = nextMailLocalId();
@@ -96,7 +99,10 @@ export function useMailSend({
         toastMessage: L.toastSent,
         icon: <Send className="size-4" />,
         execute: async () => {
-          await operations?.sendMessage?.(draftSendInput(draft));
+          await operations?.sendMessage?.({
+            ...draftSendInput(draft),
+            ...(draftThreadId ? { draftId: draftThreadId } : {}),
+          });
         },
         undo: () => {
           setThreads((prev) =>

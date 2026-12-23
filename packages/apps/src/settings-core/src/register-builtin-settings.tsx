@@ -36,6 +36,7 @@ import {
 import { SettingsTasksNewTaskPane } from "@/settings-core/src/settings-tasks-new-task-pane";
 import { SettingsIncomingEmailPane } from "@/settings-core/src/settings-incoming-email-pane";
 import { incomingEmailLabels } from "@/settings-core/src/settings-incoming-email-labels";
+import { SettingsMailAccountPane } from "@/settings-core/src/settings-mail-account-pane";
 import { SettingsMeetPane } from "@/settings-core/src/settings-meet-pane";
 import { SettingsMembershipsPane } from "@/settings-core/src/settings-memberships-pane";
 import { SettingsOfflinePane } from "@/settings-core/src/settings-offline-pane";
@@ -181,6 +182,15 @@ export function registerBuiltinSettings(): void {
     appId: "docs",
   });
   registerPanel({
+    id: "mail",
+    label: "Mail",
+    description: "Your mailbox and the mailboxes of the Teams you manage",
+    icon: <Mail className="size-3.5" />,
+    group: "apps",
+    appId: "mail",
+    needsSettingsApi: true,
+  });
+  registerPanel({
     id: "meet",
     label: "Meet",
     description: "Low data mode on this device",
@@ -301,6 +311,19 @@ export function registerBuiltinSettings(): void {
     forCollaborators: true,
     panelIds: ["docs"],
     render: () => <SettingsDocsPane />,
+  });
+  registerSlice({
+    id: "mail-accounts",
+    panelIds: ["mail"],
+    render: (props) => (
+      <SettingsMailAccountPane
+        groups={props.memberships}
+        user={{
+          displayName: props.profile.displayNameForm.getValues("displayName"),
+          email: props.profile.email,
+        }}
+      />
+    ),
   });
   registerSlice({
     id: "meet-device",

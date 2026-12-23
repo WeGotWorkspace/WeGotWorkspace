@@ -29,6 +29,7 @@ export const PWA_MANIFEST_IDS = [
   "/contacts",
   "/docs",
   "/drive",
+  "/mail",
   "/meet",
   "/notes",
   "/settings",

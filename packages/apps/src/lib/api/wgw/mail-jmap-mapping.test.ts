@@ -1,0 +1,123 @@
+import { describe, expect, it } from "vitest";
+import {
+  groupThreads,
+  mapBody,
+  mapMailboxes,
+  mapThread,
+  textParagraphs,
+  type JmapEmailMeta,
+  type JmapMailboxRecord,
+} from "@/lib/api/wgw/mail-jmap-mapping";
+
+const ACCOUNT = "mail-abcdefghij";
+
+const mailboxes: JmapMailboxRecord[] = [
+  { id: "b1", name: "INBOX", parentId: null, role: "inbox" },
+  { id: "b2", name: "Sent", parentId: null, role: "sent" },
+  { id: "b3", name: "Junk", parentId: null, role: "junk" },
+  { id: "b4", name: "Projects", parentId: "b1", role: null },
+  { id: "b5", name: "Old sent", parentId: null, role: "sent" },
+];
+
+function email(
+  id: string,
+  mailboxId: string,
+  overrides: Partial<JmapEmailMeta> = {},
+): JmapEmailMeta {
+  return {
+    id,
+    blobId: `mb-${id}`,
+    threadId: "t1",
+    mailboxIds: { [mailboxId]: true },
+    keywords: {},
+    size: 100,
+    receivedAt: `2026-12-2${id.length}T10:00:00Z`,
+    messageId: [`${id}@example.test`],
+    inReplyTo: null,
+    references: null,
+    from: [{ name: "Bob", email: "bob@example.test" }],
+    to: [{ name: null, email: "alice@example.test" }],
+    cc: null,
+    subject: "Hello",
+    preview: "Hi there",
+    ...overrides,
+  };
+}
+
+describe("mail JMAP mapping", () => {
+  it("names system mailboxes by role and keeps folders under their parent", () => {
+    const mapped = mapMailboxes(ACCOUNT, mailboxes);
+    expect(mapped.map((m) => [m.id, m.role, m.parentId])).toEqual([
+      [`${ACCOUNT}:inbox`, "inbox", null],
+      [`${ACCOUNT}:sent`, "sent", null],
+      [`${ACCOUNT}:spam`, "spam", null],
+      [`${ACCOUNT}:b4`, null, `${ACCOUNT}:inbox`],
+      // A second Sent is an ordinary folder: the UI has one mailbox per role.
+      [`${ACCOUNT}:b5`, null, null],
+    ]);
+  });
+
+  it("makes one conversation per thread and mailbox, with the user's replies from Sent shown", () => {
+    const emails = [
+      email("e1", "b1", { keywords: { $seen: true } }),
+      email("e22", "b2", { from: [{ name: "Alice", email: "alice@example.test" }] }),
+      email("e333", "b1", { keywords: { $flagged: true, travel: true, $Forwarded: true } }),
+    ];
+    const groups = groupThreads(ACCOUNT, mailboxes, emails);
+    const inbox = groups.find((g) => g.uiMailboxId === `${ACCOUNT}:inbox`)!;
+    const sent = groups.find((g) => g.uiMailboxId === `${ACCOUNT}:sent`)!;
+    expect(inbox.emails.map((e) => e.id)).toEqual(["e1", "e333"]);
+    expect(inbox.shown.map((e) => e.id)).toEqual(["e22"]);
+    expect(sent.shown).toEqual([]);
+
+    const thread = mapThread(inbox, new Map());
+    expect(thread.id).toBe(`${ACCOUNT}:t1:b1`);
+    expect(thread.messages.map((m) => m.id)).toEqual([
+      `${ACCOUNT}:e1`,
+      `${ACCOUNT}:e22`,
+      `${ACCOUNT}:e333`,
+    ]);
+    expect(thread.starred).toBe(true);
+    expect(thread.tags).toEqual(["travel"]);
+    expect(thread.messages[2].unread).toBe(true);
+    expect(thread.messages[0].body).toEqual(["Hi there"]);
+  });
+
+  it("turns a body into paragraphs, HTML and downloadable files", () => {
+    const body = mapBody(ACCOUNT, {
+      id: "e1",
+      bodyValues: {
+        "1": { value: "First line\nsame paragraph\n\n\nSecond" },
+        "2": { value: "<p>Hi</p>" },
+      },
+      textBody: [{ partId: "1", blobId: "mb-e1-1", size: 10, name: null, type: "text/plain" }],
+      htmlBody: [{ partId: "2", blobId: "mb-e1-2", size: 10, name: null, type: "text/html" }],
+      attachments: [
+        { partId: "3", blobId: "mb-e1-3", size: 2048, name: "plan.pdf", type: "application/pdf" },
+        {
+          partId: "4",
+          blobId: "mb-e1-4",
+          size: 50,
+          name: "logo.png",
+          type: "image/png",
+          disposition: "inline",
+          cid: "logo@x",
+        },
+      ],
+    });
+    expect(body.body).toEqual(["First line\nsame paragraph", "Second"]);
+    expect(body.html).toBe("<p>Hi</p>");
+    expect(body.attachments).toEqual([
+      {
+        id: `${ACCOUNT}:mb-e1-3`,
+        name: "plan.pdf",
+        sizeBytes: 2048,
+        contentType: "application/pdf",
+      },
+    ]);
+  });
+
+  it("drops blank paragraphs", () => {
+    expect(textParagraphs("\r\n\r\nOne\r\n\r\n  \r\nTwo\n")).toEqual(["One", "Two"]);
+  });
+});

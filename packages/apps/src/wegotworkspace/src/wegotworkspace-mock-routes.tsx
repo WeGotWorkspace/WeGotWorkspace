@@ -15,7 +15,10 @@ import { createContactsAppBootstrap } from "@/lib/api/mock/contacts-bootstrap";
 import { createDocsAppBootstrap } from "@/lib/api/mock/docs-bootstrap";
 import { createDriveAppBootstrap } from "@/lib/api/mock/drive-bootstrap";
 import { createInstallerWorkspaceStoryArgs } from "@/lib/api/mock/installer-bootstrap";
+import { createMailAppBootstrap } from "@/lib/api/mock/mail-bootstrap";
+import { createMockMailOperations } from "@/lib/api/mock/mail-mock-operations";
 import { createMeetAppBootstrap } from "@/lib/api/mock/meet-bootstrap";
+import { MailWorkspace } from "@/mail-core/src/mail-workspace";
 import { createNotesAppBootstrap } from "@/lib/api/mock/notes-bootstrap";
 import { createSettingsAppBootstrap } from "@/lib/api/mock/settings-bootstrap";
 import { createTasksAppBootstrap } from "@/lib/api/mock/tasks-bootstrap";
@@ -157,6 +160,13 @@ function MockAdminRoute() {
   );
 }
 
+function MockMailRoute() {
+  const onLogout = useWeGotWorkspaceLogout();
+  const bootstrap = useMemo(() => createMailAppBootstrap(), []);
+  const operations = useMemo(() => createMockMailOperations(), []);
+  return <MailWorkspace {...bootstrap} operations={operations} onLogout={onLogout} />;
+}
+
 function MockInstallerRoute() {
   const bootstrap = useMemo(() => createInstallerWorkspaceStoryArgs(), []);
   return <InstallerWorkspace {...bootstrap} />;
@@ -170,6 +180,7 @@ export const wegotworkspaceMockRoutes: WeGotWorkspaceMockRoutes = {
   sheets: MockSheetsRoute,
   settings: MockSettingsRoute,
   meet: MockMeetRoute,
+  mail: MockMailRoute,
   admin: MockAdminRoute,
   contacts: MockContactsRoute,
   tasks: MockTasksRoute,
