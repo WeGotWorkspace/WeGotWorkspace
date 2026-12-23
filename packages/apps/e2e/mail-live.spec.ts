@@ -911,6 +911,137 @@ test.describe("Mail against Dovecot (#401)", () => {
     expect(mine[0].mailboxIds[sent]).toBe(true);
   });
 
+  test("production build, no network at all: the page and the list come from the device; a star, a move and a send go out once", async ({
+    browser,
+  }) => {
+    test.setTimeout(420_000);
+    const moved = `${RUN} move me`;
+    const subject = `${RUN} sent offline`;
+    // A cold browser: a context of its own, nothing cached before this test.
+    const context = await openUser(browser, OWNER);
+    const a = await context.newPage();
+    const listRow = (page: Page, name: string) =>
+      page
+        .getByRole("button")
+        .filter({ has: page.getByRole("heading", { name, exact: true }) })
+        .first();
+    try {
+      await openMail(a);
+      const worker = await a.evaluate(async () => {
+        if (!("serviceWorker" in navigator)) return false;
+        const ready = await Promise.race([
+          navigator.serviceWorker.ready.then(() => true),
+          new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 15_000)),
+        ]);
+        return ready;
+      });
+      test.skip(!worker, "Needs the production build with its service worker (vite preview).");
+      await a.reload();
+      await expect(a.getByRole("heading", { name: "All inboxes" })).toBeVisible({
+        timeout: 45_000,
+      });
+      // An earlier test starred Quarterly plan: start this one without the star.
+      const aliceAccount = await personalAccount(OWNER);
+      const plan = (await find(OWNER, "Quarterly plan")).map((email) => email.id);
+      await jmap(OWNER, [
+        [
+          "Email/set",
+          {
+            accountId: aliceAccount,
+            update: Object.fromEntries(plan.map((id) => [id, { "keywords/$flagged": null }])),
+          },
+          "u",
+        ],
+      ]);
+      await bobSends(moved, "Move this one.");
+      await fetchUntilVisible(a, moved);
+      await expect(listRow(a, "Quarterly plan").getByRole("img", { name: "Star" })).toBeHidden({
+        timeout: 30_000,
+      });
+      await row(a, "Quarterly plan").click();
+      await expect(a.locator(".mail-thread")).toContainText("budget");
+
+      // No network: the service worker serves the page, the device the list and the body.
+      await context.setOffline(true);
+      await a.reload();
+      await expect(a.getByRole("heading", { name: "All inboxes" })).toBeVisible({
+        timeout: 45_000,
+      });
+      await row(a, "Quarterly plan").click();
+      await expect(a.locator(".mail-thread")).toContainText("budget");
+
+      // Star it, move the other one to Projects, and write a message.
+      await a.getByRole("button", { name: "More actions" }).first().click();
+      const star = a.getByRole("menuitem", { name: "Star" });
+      if (await star.isVisible({ timeout: 2_000 }).catch(() => false)) {
+        await star.click();
+      } else {
+        await a.keyboard.press("Escape");
+        await listRow(a, "Quarterly plan").getByRole("button", { name: "Star" }).click();
+      }
+      await expect(listRow(a, "Quarterly plan").getByRole("img", { name: "Star" })).toBeVisible();
+      await row(a, moved).click();
+      await a.getByRole("button", { name: "Move to…" }).click();
+      const move = a.getByRole("dialog");
+      await move
+        .getByRole("option", { name: /Projects/ })
+        .first()
+        .click();
+      await move.getByRole("button", { name: /^Move to/ }).click();
+      await expect(row(a, moved)).toBeHidden({ timeout: 15_000 });
+      await a.getByRole("button", { name: "Compose" }).click();
+      const dialog = a.getByRole("dialog");
+      await addRecipient(a, BOB.email);
+      await dialog.getByRole("textbox", { name: "Subject" }).fill(subject);
+      await dialog.getByRole("textbox", { name: "Message" }).click();
+      await a.keyboard.type("Written without a network.");
+      await dialog.getByRole("button", { name: "Send", exact: true }).click();
+      await expect(dialog).toBeHidden();
+
+      // Refresh mid-state, and a second tab, both still without a network: all three wait.
+      await a.reload();
+      await expect(listRow(a, "Quarterly plan").getByRole("img", { name: "Star" })).toBeVisible({
+        timeout: 45_000,
+      });
+      await expect(row(a, moved)).toBeHidden();
+      const b = await context.newPage();
+      await b.goto("/mail");
+      await expect(listRow(b, "Quarterly plan").getByRole("img", { name: "Star" })).toBeVisible({
+        timeout: 45_000,
+      });
+      await expect(row(b, moved)).toBeHidden();
+      expect(await find(TEAMMATE, subject)).toEqual([]);
+
+      // The network comes back: everything goes out, once.
+      await context.setOffline(false);
+      await waitFor(
+        () => find(TEAMMATE, subject),
+        (list) => list.length > 0,
+        "bob receives the message written offline",
+      );
+      const projects = await roleMailbox(OWNER, aliceAccount, "Projects");
+      const sent = await roleMailbox(OWNER, aliceAccount, "sent");
+      await waitFor(
+        () => find(OWNER, moved),
+        (list) => list.length === 1 && Boolean(list[0]?.mailboxIds[projects]),
+        "moved to Projects on the server",
+      );
+      await waitFor(
+        () => find(OWNER, "Quarterly plan"),
+        (list) => list.some((email) => email.keywords.$flagged),
+        "the star reaches the server",
+      );
+      // Give the other tab's flush time to do harm, then count.
+      await a.waitForTimeout(10_000);
+      expect(await find(TEAMMATE, subject)).toHaveLength(1);
+      const mine = await find(OWNER, subject);
+      expect(mine).toHaveLength(1);
+      expect(mine.filter((email) => email.mailboxIds[sent])).toHaveLength(1);
+    } finally {
+      await context.close();
+    }
+  });
+
   test("a Team admin connects the Team mailbox; a member reads it", async ({ browser }) => {
     test.setTimeout(180_000);
     await api(OWNER, "DELETE", "/teams/team/mail/account");
