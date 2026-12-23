@@ -13,7 +13,6 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
  * the `vitest-ci` stories, and the other play functions drifted unseen (#2998).
  */
 const storybookVitestCi = process.env.STORYBOOK_VITEST_CI === "1";
-const storybookVitestTags = { include: ["test"], exclude: ["live"] };
 
 /**
  * Node 25+ enables Web Storage by default; without a backing file the global is a
@@ -109,14 +108,12 @@ export default defineConfig({
           tailwindcss(),
           storybookTest({
             configDir: path.join(__dirname, ".storybook"),
-            tags: storybookVitestTags,
+            tags: { include: ["test"], exclude: ["live"] },
           }),
         ],
         test: {
           name: "storybook",
-          // 90 s: the `Wide` sheet story (5,000 × 30) takes about 25 s to load (#3000);
-          // the plugin has no per-story timeout.
-          testTimeout: 90_000,
+          testTimeout: 30_000,
           // CI run: all story files share one iframe per browser page.
           // With isolation, every file gets a fresh iframe, and after roughly
           // 60–150 heavy story files on one page Chromium resets all of that

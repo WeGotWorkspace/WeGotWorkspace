@@ -101,10 +101,18 @@ export const OnWithThreeCalendars: Story = {
 };
 
 /** Turning the switch on saves by itself (the autosave norm): no Save button, the pane stays on. */
-const turnOnOperations = createMockCalendarAvailabilitySettingsOperations();
+let turnOnOperations = createMockCalendarAvailabilitySettingsOperations();
 
 export const TurnOnAndSave: Story = {
-  render: story(turnOnOperations),
+  // A fresh, switched-off mock on every run of the story.
+  beforeEach: () => {
+    turnOnOperations = createMockCalendarAvailabilitySettingsOperations();
+  },
+  render: () => (
+    <SettingsStoryScope>
+      <SettingsCalendarAvailabilitySection operations={turnOnOperations} />
+    </SettingsStoryScope>
+  ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const toggle = await canvas.findByRole("switch", { name: labels.switch });

@@ -14,7 +14,7 @@ From the repo root:
 pnpm test:apps-done-gate
 ```
 
-**Husky pre-push** runs the **local** profile automatically when `packages/apps/**` changed in the commits being pushed (vs the remote tip): typecheck, OpenAPI contract, Storybook smoke, story coverage. Vitest unit and jsdom are not in that profile.
+**Husky pre-push** runs the **local** profile automatically when `packages/apps/**` changed in the commits being pushed (vs the remote tip): typecheck, OpenAPI contract, Storybook Vitest, story coverage. Vitest unit and jsdom are not in that profile.
 
 **CI** `apps-quality` runs `pnpm run ci:quality:apps` on **PR HEAD** only, with `APPS_DONE_GATE_FULL=1`. That includes `pnpm run check:agent-docs` (agent-doc links + English-only prose) and the full UI gate (local steps plus Vitest unit and jsdom). Jsdom shards run in a pool sized for a GitHub-hosted runner (4 vCPU, 16 GB): up to 3 packed shards at once, then up to 2 solo heap-heavy processes. Outside CI the pool stays at 1 unless `JSDOM_CONCURRENCY` / `JSDOM_SOLO_CONCURRENCY` is set. Intermediate commits in the PR are not gated ([#250](https://github.com/WeGotWorkspace/wegotworkspace/issues/250)).
 
