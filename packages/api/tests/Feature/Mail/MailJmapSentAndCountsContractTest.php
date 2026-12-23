@@ -10,6 +10,7 @@ use App\Services\Imap\ImapEndpoint;
 use App\Services\Imap\ImapSocketTransport;
 use Illuminate\Support\Facades\Cache;
 use Tests\Support\AdminTestFixtures;
+use Tests\Support\ImapTestSeed;
 use Tests\Support\Mail\InteractsWithMailAccounts;
 use Tests\Support\WgwDatabaseTestCase;
 
@@ -82,7 +83,7 @@ final class MailJmapSentAndCountsContractTest extends WgwDatabaseTestCase
         }
     }
 
-    public function test_a_send_that_destroys_its_draft_still_lands_in_sent_once(): void
+    public function test_a_send_that_destroys_the_draft_still_files_one_copy_in_sent(): void
     {
         $accountId = $this->connected();
         [$id, $messageId] = $this->draft($accountId, '[wgw-e2e] destroyed draft');
@@ -92,28 +93,44 @@ final class MailJmapSentAndCountsContractTest extends WgwDatabaseTestCase
                     'onSuccessDestroyEmail' => ['#s']], 'u'],
             ])->assertOk();
             $this->assertCount(1, $this->sentWith($messageId), 'One copy in Sent.');
-            $this->assertSame(0, $this->countIn('Drafts', $messageId), 'The draft is gone.');
+            $this->assertSame(0, $this->countIn('Drafts', $messageId));
             $this->assertSame(MailAccount::SENT_COPY_APPEND, MailAccount::query()->where('jmap_id', $accountId)->value('sent_copy'));
         } finally {
             $this->removeFromSent($messageId);
         }
     }
 
-    public function test_a_draft_saved_before_drafts_was_opened_keeps_the_older_drafts_indexed(): void
+    public function test_a_first_append_to_unsynced_folders_leaves_older_mail_to_the_first_fill(): void
     {
+        // connected() only lists folders: Sent and Drafts are not synced when the draft and the copy are appended.
         $accountId = $this->connected();
-        $drafts = $this->mailboxId($accountId, 'drafts');
-        $client = $this->imapClient('bob');
-        $onServer = $client->status('Drafts')['messages'];
-        $client->logout();
-        $this->assertGreaterThan(0, $onServer, 'The seed has a draft.');
-        [$id] = $this->draft($accountId, '[wgw-e2e] early draft');
+        [$id, $messageId] = $this->draft($accountId, '[wgw-e2e] first append');
         try {
-            $ids = $this->mailCall('bob', 'Email/query', ['accountId' => $accountId, 'limit' => 200])['ids'];
-            $list = $this->mailCall('bob', 'Email/get', ['accountId' => $accountId, 'ids' => $ids, 'properties' => ['mailboxIds']])['list'];
-            $inDrafts = array_filter($list, fn (array $email): bool => isset($email['mailboxIds'][$drafts]));
-            $this->assertCount($onServer + 1, $inDrafts, 'The seed draft and the new one are both found account-wide.');
+            $this->mailJmap('bob', [
+                ['EmailSubmission/set', ['accountId' => $accountId, 'create' => ['s' => ['identityId' => 'i1', 'emailId' => $id]]], 'u'],
+            ])->assertOk();
+
+            $inbox = $this->mailboxId($accountId, 'inbox');
+            $ids = $this->mailCall('bob', 'Email/query', ['accountId' => $accountId, 'filter' => ['inMailbox' => $inbox]])['ids'];
+            $emails = $this->mailCall('bob', 'Email/get', ['accountId' => $accountId, 'ids' => $ids, 'properties' => ['threadId', 'messageId']])['list'];
+            $first = trim(ImapTestSeed::threadMessageId($this->testServer()->account('bob'), 1), '<>');
+            $threadId = null;
+            foreach ($emails as $email) {
+                if (($email['messageId'][0] ?? '') === $first) {
+                    $threadId = $email['threadId'];
+                }
+            }
+            $this->assertNotNull($threadId);
+            $thread = $this->mailCall('bob', 'Thread/get', ['accountId' => $accountId, 'ids' => [$threadId]])['list'][0];
+            $this->assertCount(3, $thread['emailIds'], 'The seed reply in Sent is still part of the thread.');
+
+            $drafts = $this->mailboxId($accountId, 'drafts');
+            $all = $this->mailCall('bob', 'Email/query', ['accountId' => $accountId])['ids'];
+            $mailboxes = $this->mailCall('bob', 'Email/get', ['accountId' => $accountId, 'ids' => $all, 'properties' => ['mailboxIds']])['list'];
+            $seedDrafts = array_filter($mailboxes, static fn (array $e): bool => isset($e['mailboxIds'][$drafts]) && $e['id'] !== $id);
+            $this->assertNotSame([], $seedDrafts, 'The seed Drafts message is in an unfiltered query.');
         } finally {
+            $this->removeFromSent($messageId);
             $this->mailJmap('bob', [['Email/set', ['accountId' => $accountId, 'destroy' => [$id]], 'c']]);
         }
     }
