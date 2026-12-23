@@ -6,6 +6,7 @@ namespace App\Services\Auth\Policy;
 
 use App\Models\AppSetting;
 use App\Models\User;
+use App\Models\UserMfa;
 use App\Services\Auth\AdminRoleResolver;
 use Illuminate\Support\Carbon;
 
@@ -155,6 +156,23 @@ final class SecurityPolicy
         }
 
         return $this->coversTwoFactor($username) && $this->twoFactorGraceOver($username);
+    }
+
+    /**
+     * Whether this user may only continue by setting up two-factor: covered,
+     * past their deadline, and without it on. Refresh and fork refuse them, so
+     * they meet the setup step at the password step. Free while the policy is off.
+     */
+    public function requiresSetupNow(string $username): bool
+    {
+        if (! $this->coversTwoFactor($username) || ! $this->twoFactorGraceOver($username)) {
+            return false;
+        }
+
+        return ! UserMfa::query()
+            ->where('username', strtolower(trim($username)))
+            ->whereNotNull('enabled_at')
+            ->exists();
     }
 
     public static function normalizeGraceDays(mixed $value): int

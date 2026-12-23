@@ -99,7 +99,9 @@ Open **Admin → Security**. The settings apply to everyone in this workspace.
 
 To pick **Admins** or **Everyone**, turn on two-factor for your own account first. That way, a rule you save can never lock you out.
 
-People the rule covers who don't have it yet are asked to set it up the next time they sign in. Until the grace period ends, they can skip it. People who are already signed in stay signed in until their session ends. The page lists who still needs to set it up, and how often each person skipped.
+People the rule covers who don't have it yet are asked to set it up the next time they sign in. Until the grace period ends, they can skip it. People who are already signed in stay signed in during the grace period; after it, they are signed out at their next session refresh and asked to set it up when they sign in again. The page lists who still needs to set it up, and how often each person skipped.
+
+After the grace period, two-factor also covers calendar, contacts and files apps: a covered person without it needs an app password there. When you make the rule stricter, the people it covers who used their account password in such an app in the last 30 days get a notification to make an app password.
 
 Guests and people from other servers are never covered: they don't sign in with a password here. An admin reset still works while a rule is on; that person is asked to set up two-factor again at their next sign-in.
 

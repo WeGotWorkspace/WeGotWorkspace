@@ -9,6 +9,7 @@ use App\Models\AppSetting;
 use App\Models\AuthChallenge;
 use App\Models\User;
 use App\Services\Auth\Mfa\MfaSignIn;
+use App\Services\Auth\Policy\SecurityPolicy;
 use App\Services\Native\NativeDeviceSessions;
 
 final class AuthTokenService
@@ -116,6 +117,11 @@ final class AuthTokenService
 
         $username = $rotated['username'];
         $this->requireEnabled($username);
+        if ($this->mustSetUpTwoFactor($username)) {
+            // End this session: the next sign-in asks for the setup the policy requires.
+            $this->refreshTokens->revoke($rotated['refresh_token']);
+            $this->refuseUntilTwoFactor();
+        }
 
         return $this->tokenResponse($username, $this->roleFor($username), $rotated['refresh_token']);
     }
@@ -151,6 +157,9 @@ final class AuthTokenService
         }
         $username = $parent['username'];
         $this->requireEnabled($username);
+        if ($this->mustSetUpTwoFactor($username)) {
+            $this->refuseUntilTwoFactor();
+        }
         $role = $this->roleFor($username);
         $forked = $this->refreshTokens->issueForked($username, $role, $parent['family_id'], $parent['epoch']);
 
@@ -284,6 +293,17 @@ final class AuthTokenService
         if ($this->devices->deviceOf($refreshToken) !== null) {
             throw new ApiHttpException(401, 'Invalid refresh token.', 'unauthorized');
         }
+    }
+
+    /** Past the two-factor policy's deadline without it on (#3049): no more refreshes. */
+    private function mustSetUpTwoFactor(string $username): bool
+    {
+        return app(SecurityPolicy::class)->requiresSetupNow($username);
+    }
+
+    private function refuseUntilTwoFactor(): never
+    {
+        throw new ApiHttpException(401, 'Sign in again to set up two-factor sign-in.', 'mfa_setup_required');
     }
 
     private function requireEnabled(string $username): void

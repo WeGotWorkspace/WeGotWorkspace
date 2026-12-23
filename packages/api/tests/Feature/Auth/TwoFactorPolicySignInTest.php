@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Auth;
 
+use App\Exceptions\ApiHttpException;
 use App\Models\User;
 use App\Models\UserMfa;
+use App\Services\Auth\AuthTokenService;
 use App\Services\Auth\Policy\SecurityPolicyWriter;
 use App\Services\Mcp\ConsentIntent;
 use Illuminate\Support\Carbon;
@@ -264,7 +266,61 @@ final class TwoFactorPolicySignInTest extends WgwDatabaseTestCase
         $this->skip($oauth)->assertNotFound();
     }
 
+    // ---- Refresh and fork --------------------------------------------------
+
+    public function test_refresh_and_fork_work_until_the_deadline_then_send_a_covered_user_to_sign_in(): void
+    {
+        $tokens = app(AuthTokenService::class);
+        $this->policy(['twoFactor' => 'everyone', 'graceDays' => 2]);
+        $refresh = $tokens->issueForUsername('bob')['refresh_token'];
+
+        $refresh = $tokens->refresh($refresh)['refresh_token'];
+        $tokens->fork($refresh);
+
+        Carbon::setTestNow(Carbon::now()->addDays(2));
+        $this->assertRefused(fn () => $tokens->refresh($refresh));
+        // The refused session ends: the next try is a plain invalid token.
+        $this->assertRefused(fn () => $tokens->refresh($refresh), 'unauthorized');
+
+        $other = $tokens->issueForUsername('bob')['refresh_token'];
+        $this->assertRefused(fn () => $tokens->fork($other));
+    }
+
+    public function test_refresh_after_the_deadline_still_works_with_two_factor_on_or_when_not_covered(): void
+    {
+        $tokens = app(AuthTokenService::class);
+        $this->turnOnMfa('carol');
+        $this->seedWgwUser('dave', displayName: 'Dave');
+        $this->seedWgwUser('erin', displayName: 'Erin');
+        User::query()->where('username', 'dave')->update(['origin' => User::ORIGIN_FEDERATED]);
+        User::query()->where('username', 'erin')->update(['origin' => User::ORIGIN_GUEST]);
+        $this->policy(['twoFactor' => 'admins', 'graceDays' => 0]);
+
+        // bob is not an admin, carol has two-factor on.
+        $this->assertSame('bob', $tokens->refresh($tokens->issueForUsername('bob')['refresh_token'])['username']);
+        $this->assertSame('carol', $tokens->refresh($tokens->issueForUsername('carol')['refresh_token'])['username']);
+        $this->assertRefused(fn () => $tokens->refresh($tokens->issueForUsername('alice')['refresh_token']));
+
+        $this->policy(['twoFactor' => 'everyone']);
+        Carbon::setTestNow(Carbon::now()->addDay());
+        // Federated people and guests are never covered.
+        foreach (['dave', 'erin'] as $username) {
+            $this->assertSame($username, $tokens->refresh($tokens->issueForUsername($username)['refresh_token'])['username']);
+        }
+    }
+
     // ---- Helpers -----------------------------------------------------------
+
+    private function assertRefused(\Closure $call, string $code = 'mfa_setup_required'): void
+    {
+        try {
+            $call();
+            $this->fail('Expected the refresh to be refused.');
+        } catch (ApiHttpException $e) {
+            $this->assertSame(401, $e->apiErrorStatus());
+            $this->assertSame($code, $e->errorCode());
+        }
+    }
 
     /**
      * @param  array{twoFactor?: string, protocolSignIn?: string, graceDays?: int}  $values

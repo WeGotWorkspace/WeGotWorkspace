@@ -275,7 +275,7 @@ The deadline of a rule is its `since` time plus `graceDays`. `since` is set when
 
 - `POST /api/v1/auth/mfa-challenges/{challenge}/setup` with `{ "code": "123456" }` turns two-factor on and answers the token answer plus `recovery_codes`. On `/oauth/session`: `{ challenge, code, intent }`.
 - `POST /api/v1/auth/mfa-challenges/{challenge}/skip` (no body) answers the token answer while `skippable`; after the deadline 403 `mfa_setup_required`. On `/oauth/session`: `{ challenge, skip: true, intent }`. Each skip is counted (`users.mfa_setup_skips`, `mfa_setup_skipped_at`) for the admin's list.
-- The challenge rules above apply (10 minutes, 5 tries, per-user code lockout). The policy is checked at sign-in only: a refresh token issued before the rule keeps working until the session ends.
+- The challenge rules above apply (10 minutes, 5 tries, per-user code lockout). After a covered user's deadline, `POST /auth/refresh` and `POST /auth/fork` answer `401` for a user without two-factor and end that refresh chain, so the next password sign-in shows the setup step. Before the deadline, refresh works as before.
 
 **Protocol sign-in (DAV and Meet Basic).**
 
