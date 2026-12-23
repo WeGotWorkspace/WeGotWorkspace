@@ -44,6 +44,8 @@ use App\Services\Jmap\Push\Sources\RtcRoomsPushSource;
 use App\Services\Jmap\Push\Sources\TasksPushSource;
 use App\Services\Jmap\Push\Sources\TeamAvailabilityPushSource;
 use App\Services\Jmap\Push\Sources\ThreadEntriesPushSource;
+use App\Services\Mail\MailSmtpGateway;
+use App\Services\Mail\SymfonyMailSmtpGateway;
 use App\Services\Projects\ProjectCollaboratorGrants;
 use App\Services\Projects\ProjectFolderRegistry;
 use App\Services\Projects\ProjectMarkers;
@@ -93,6 +95,7 @@ final class WgwServiceProvider extends ServiceProvider
         $this->app->singleton(StoragePaths::class);
         $this->app->singleton(WgwStorage::class);
         $this->app->bind(ImapTransport::class, ImapSocketTransport::class);
+        $this->app->bind(MailSmtpGateway::class, SymfonyMailSmtpGateway::class);
         $this->app->bind(PartnerDiscovery::class, HttpPartnerDiscovery::class);
         $this->app->bind(DnsTxtResolver::class, SystemDnsTxtResolver::class);
         $this->app->scoped(JmapRequestContext::class);

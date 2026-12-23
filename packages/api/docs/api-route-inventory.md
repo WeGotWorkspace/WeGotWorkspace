@@ -48,7 +48,7 @@ Artifact-based REST surface. **Authoritative contract:** `openapi/openapi.json` 
 
 ## Mail
 
-There is no mailbox client: `/api/v1/mail/*` and `PUT /api/v1/settings/mail` were removed (#1573). See [mail/README.md](mail/README.md).
+The old mailbox client (`/api/v1/mail/*`, `PUT /api/v1/settings/mail`) was removed in #1573. The Mail client of #401 adds `GET|PUT|DELETE /api/v1/mail/account` and `POST /api/v1/mail/account/test` (and the same under `/api/v1/teams/{team}`); mail itself is read and written over JMAP. See [mail/README.md](mail/README.md).
 
 | Route | Access | Notes |
 |-------|--------|-------|

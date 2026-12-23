@@ -15955,6 +15955,207 @@
                         }
                     }
                 }
+            },
+            "MailAccountServer": {
+                "type": "object",
+                "required": [
+                    "host",
+                    "port",
+                    "security",
+                    "username"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                    "host": {
+                        "type": "string"
+                    },
+                    "port": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 65535
+                    },
+                    "security": {
+                        "type": "string",
+                        "enum": [
+                            "ssl",
+                            "starttls"
+                        ]
+                    },
+                    "username": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "Login name. For SMTP, null means the IMAP login."
+                    }
+                }
+            },
+            "MailAccount": {
+                "type": "object",
+                "required": [
+                    "accountId",
+                    "kind",
+                    "teamSlug",
+                    "name",
+                    "email",
+                    "imap",
+                    "smtp",
+                    "passwordSet",
+                    "status",
+                    "lastError",
+                    "lastFetchedAt"
+                ],
+                "additionalProperties": false,
+                "description": "A connected IMAP and SMTP account for Mail. Passwords are never returned.",
+                "properties": {
+                    "accountId": {
+                        "type": "string",
+                        "pattern": "^mail-[a-z0-9]{10}$",
+                        "description": "The JMAP account id of this mailbox."
+                    },
+                    "kind": {
+                        "type": "string",
+                        "enum": [
+                            "personal",
+                            "team"
+                        ]
+                    },
+                    "teamSlug": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "name": {
+                        "type": "string",
+                        "description": "Name shown as the sender."
+                    },
+                    "email": {
+                        "type": "string",
+                        "description": "Sender address."
+                    },
+                    "imap": {
+                        "$ref": "#/components/schemas/MailAccountServer"
+                    },
+                    "smtp": {
+                        "$ref": "#/components/schemas/MailAccountServer"
+                    },
+                    "passwordSet": {
+                        "type": "boolean"
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "ok",
+                            "needsAttention"
+                        ],
+                        "description": "`needsAttention` after a login failed; fetching stops until a save or test succeeds."
+                    },
+                    "lastError": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "lastFetchedAt": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "date-time"
+                    }
+                }
+            },
+            "MailAccountState": {
+                "type": "object",
+                "required": [
+                    "account"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                    "account": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/MailAccount"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ]
+                    }
+                }
+            },
+            "MailAccountServerUpdate": {
+                "type": "object",
+                "required": [
+                    "host",
+                    "security"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                    "host": {
+                        "type": "string",
+                        "maxLength": 255
+                    },
+                    "port": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ],
+                        "minimum": 1,
+                        "maximum": 65535,
+                        "description": "IMAP: 993 for ssl, 143 for starttls. SMTP: 465 for ssl, 587 for starttls."
+                    },
+                    "security": {
+                        "type": "string",
+                        "enum": [
+                            "ssl",
+                            "starttls"
+                        ]
+                    },
+                    "username": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "maxLength": 320,
+                        "description": "Required for IMAP. For SMTP, null means the IMAP login."
+                    },
+                    "password": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "maxLength": 1024,
+                        "description": "IMAP: required on the first save and when a host or port changes; null keeps the stored one. SMTP: null means the IMAP password."
+                    }
+                }
+            },
+            "MailAccountUpdate": {
+                "type": "object",
+                "required": [
+                    "name",
+                    "email",
+                    "imap",
+                    "smtp"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "maxLength": 255
+                    },
+                    "email": {
+                        "type": "string",
+                        "maxLength": 320
+                    },
+                    "imap": {
+                        "$ref": "#/components/schemas/MailAccountServerUpdate"
+                    },
+                    "smtp": {
+                        "$ref": "#/components/schemas/MailAccountServerUpdate"
+                    }
+                }
             }
         },
         "responses": {
@@ -31505,6 +31706,403 @@
                     }
                 },
                 "x-wgw-access": "user"
+            }
+        },
+        "/mail/account": {
+            "get": {
+                "tags": [
+                    "Mail"
+                ],
+                "summary": "Read my mail account",
+                "description": "The IMAP and SMTP account Mail reads and sends with. `account` is null when none is connected.",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "x-wgw-access": "user",
+                "responses": {
+                    "200": {
+                        "description": "The mail account",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/MailAccountState"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/JmapForbidden"
+                    }
+                }
+            },
+            "put": {
+                "tags": [
+                    "Mail"
+                ],
+                "summary": "Connect or change my mail account",
+                "description": "Logs in to IMAP and to SMTP before anything is stored. Ten logins per owner per ten minutes across save and test, then 429. Changing the IMAP host or login drops everything indexed for the old mailbox.",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "x-wgw-access": "user",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/MailAccountUpdate"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The mail account",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/MailAccountState"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/JmapBadRequest"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/JmapForbidden"
+                    },
+                    "422": {
+                        "description": "A server refused the login; `code` is `auth_failed`, `connect_failed`, `tls_failed`, `host_not_allowed`, `protocol_error`, `smtp_auth_failed`, `smtp_connect_failed` or `smtp_rejected`, and nothing is stored",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many logins in the window; `Retry-After` says when to try again",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "tags": [
+                    "Mail"
+                ],
+                "summary": "Disconnect my mail account",
+                "description": "Removes the account, its stored passwords and everything indexed for it. Nothing changes in the mailbox itself.",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "x-wgw-access": "user",
+                "responses": {
+                    "204": {
+                        "description": "Disconnected (also when none was connected)"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/JmapForbidden"
+                    }
+                }
+            }
+        },
+        "/mail/account/test": {
+            "post": {
+                "tags": [
+                    "Mail"
+                ],
+                "summary": "Test my mail account",
+                "description": "Logs in again with the stored settings. Success clears `needsAttention` and fetches soon; a refused login sets it.",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "x-wgw-access": "user",
+                "responses": {
+                    "200": {
+                        "description": "The mail account",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/MailAccountState"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/JmapForbidden"
+                    },
+                    "404": {
+                        "description": "No mail account is connected",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A server refused the login",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many logins in the window",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/teams/{team}/mail/account": {
+            "get": {
+                "tags": [
+                    "Mail"
+                ],
+                "summary": "Read the Team's mail account",
+                "description": "The IMAP and SMTP account Mail reads and sends with. `account` is null when none is connected. Team admins of the Team only; anyone else gets the same 404 as for an unknown Team.",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "x-wgw-access": "user",
+                "responses": {
+                    "200": {
+                        "description": "The mail account",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/MailAccountState"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/JmapForbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/JmapNotFound"
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "team",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9][a-z0-9_-]{1,62}$"
+                        }
+                    }
+                ]
+            },
+            "put": {
+                "tags": [
+                    "Mail"
+                ],
+                "summary": "Connect or change the Team's mail account",
+                "description": "Logs in to IMAP and to SMTP before anything is stored. Ten logins per owner per ten minutes across save and test, then 429. Changing the IMAP host or login drops everything indexed for the old mailbox. Team admins of the Team only; anyone else gets the same 404 as for an unknown Team.",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "x-wgw-access": "user",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/MailAccountUpdate"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The mail account",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/MailAccountState"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/JmapBadRequest"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/JmapForbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/JmapNotFound"
+                    },
+                    "422": {
+                        "description": "A server refused the login; `code` is `auth_failed`, `connect_failed`, `tls_failed`, `host_not_allowed`, `protocol_error`, `smtp_auth_failed`, `smtp_connect_failed` or `smtp_rejected`, and nothing is stored",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many logins in the window; `Retry-After` says when to try again",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "team",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9][a-z0-9_-]{1,62}$"
+                        }
+                    }
+                ]
+            },
+            "delete": {
+                "tags": [
+                    "Mail"
+                ],
+                "summary": "Disconnect the Team's mail account",
+                "description": "Removes the account, its stored passwords and everything indexed for it. Nothing changes in the mailbox itself. Team admins of the Team only; anyone else gets the same 404 as for an unknown Team.",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "x-wgw-access": "user",
+                "responses": {
+                    "204": {
+                        "description": "Disconnected (also when none was connected)"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/JmapForbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/JmapNotFound"
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "team",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9][a-z0-9_-]{1,62}$"
+                        }
+                    }
+                ]
+            }
+        },
+        "/teams/{team}/mail/account/test": {
+            "post": {
+                "tags": [
+                    "Mail"
+                ],
+                "summary": "Test the Team's mail account",
+                "description": "Logs in again with the stored settings. Success clears `needsAttention` and fetches soon; a refused login sets it. Team admins of the Team only; anyone else gets the same 404 as for an unknown Team.",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "x-wgw-access": "user",
+                "responses": {
+                    "200": {
+                        "description": "The mail account",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/MailAccountState"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/JmapForbidden"
+                    },
+                    "404": {
+                        "description": "No mail account is connected",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A server refused the login",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many logins in the window",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "team",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9][a-z0-9_-]{1,62}$"
+                        }
+                    }
+                ]
             }
         }
     }
