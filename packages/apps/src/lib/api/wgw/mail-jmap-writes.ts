@@ -65,6 +65,11 @@ export function threadPatches(
       const latest = group.emails[group.emails.length - 1];
       if (latest) patchFor(group.accountId, latest.id)["keywords/$seen"] = null;
     }
+    if (patch.snoozedUntil !== undefined) {
+      // The server snoozes the whole thread from any one of its Emails.
+      const latest = group.emails[group.emails.length - 1];
+      if (latest) patchFor(group.accountId, latest.id).snoozedUntil = patch.snoozedUntil;
+    }
     if (patch.tags) {
       const wanted = new Set(patch.tags);
       for (const email of group.emails) {
@@ -88,6 +93,8 @@ export function patchedEmail(
 ): JmapEmailMeta {
   const next: JmapEmailMeta = { ...email, keywords: { ...email.keywords } };
   for (const [path, value] of Object.entries(changes)) {
+    if (path === "snoozedUntil") next.snoozedUntil = (value as string | null) ?? null;
+    if (path === "sendAt") next.sendAt = (value as string | null) ?? null;
     if (path === "mailboxIds") next.mailboxIds = value as Record<string, boolean>;
     if (path.startsWith("mailboxIds/")) {
       const mailboxId = path.slice("mailboxIds/".length);

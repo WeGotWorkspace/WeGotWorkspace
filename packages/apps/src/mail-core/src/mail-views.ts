@@ -51,7 +51,7 @@ export function threadsForView(
     // all-inboxes
     return role === "inbox" && !isSnoozed(thread, now);
   });
-  return visible.sort(compareThreadsDesc);
+  return visible.sort((a, b) => compareThreadsDesc(a, b, now.getTime()));
 }
 
 /** The number next to a sidebar row: unread threads, or every draft in Drafts. */

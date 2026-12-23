@@ -43,6 +43,8 @@ final class WgwSchemaParityTest extends WgwDatabaseTestCase
             'mail_threads',
             'mail_messages',
             'mail_changes',
+            'mail_snoozes',
+            'mail_scheduled_sends',
             'calendar_subscriptions',
             'calendar_feed_tokens',
             'calendar_share_dismissals',

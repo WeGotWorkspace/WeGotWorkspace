@@ -149,6 +149,31 @@ class MailFreshness
     }
 
     /**
+     * A change that lives only in our own tables (snooze, send later): the account's lock, so
+     * the change log stays one sequence, but no IMAP session. Works on an account that needs
+     * attention too.
+     *
+     * @template T
+     *
+     * @param  callable(MailAccount): T  $work
+     * @return T
+     */
+    public function indexWrite(MailAccount $account, callable $work): mixed
+    {
+        $lock = Cache::lock('mail-sync:'.$account->id, self::LOCK_SECONDS);
+        try {
+            $lock->block(30);
+        } catch (LockTimeoutException) {
+            throw new ImapException(ImapException::CONNECT_FAILED, 'The mail account is busy.');
+        }
+        try {
+            return $work($account->refresh());
+        } finally {
+            $lock->release();
+        }
+    }
+
+    /**
      * Run $work with the account's lock and IMAP session; the account passed
      * in is re-read under the lock, and copied back to $account afterwards.
      *

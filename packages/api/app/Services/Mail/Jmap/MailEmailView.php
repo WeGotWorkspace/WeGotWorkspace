@@ -17,6 +17,8 @@ final class MailEmailView
     public const META_PROPERTIES = [
         'id', 'blobId', 'threadId', 'mailboxIds', 'keywords', 'size', 'receivedAt', 'messageId', 'inReplyTo',
         'references', 'sender', 'from', 'to', 'cc', 'bcc', 'replyTo', 'subject', 'sentAt', 'hasAttachment', 'preview',
+        // WGW: kept in our own tables ({@see \App\Services\Mail\Later\MailSnoozes}, MailScheduledSends).
+        'snoozedUntil', 'sendAt',
     ];
 
     public const BODY_PROPERTIES = ['bodyStructure', 'bodyValues', 'textBody', 'htmlBody', 'attachments', 'headers'];
@@ -54,6 +56,8 @@ final class MailEmailView
             'sentAt' => $row->sent_at !== null ? gmdate('Y-m-d\TH:i:s\Z', $row->sent_at) : null,
             'hasAttachment' => $row->has_attachment,
             'preview' => (string) $row->preview,
+            'snoozedUntil' => null,
+            'sendAt' => null,
         ];
     }
 

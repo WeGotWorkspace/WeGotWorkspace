@@ -114,6 +114,12 @@ trait InteractsWithMailAccounts
         MailAccount::query()->update(['last_fetched_at' => null]);
     }
 
+    /** The next calls sign in again, as another device would. */
+    protected function forgetMailTokens(): void
+    {
+        $this->mailTokens = [];
+    }
+
     protected function asMailUser(string $username): static
     {
         $this->mailTokens[$username] ??= $this->issueBearerTokenFor($username);

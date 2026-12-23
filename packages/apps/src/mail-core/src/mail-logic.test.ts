@@ -50,6 +50,19 @@ describe("views", () => {
     expect(inInbox(new Date("2026-12-05T00:00:00Z"))).toContain("t-contract");
   });
 
+  it("lists a thread whose snooze ran out at the top, as new from that moment", () => {
+    const woke = new Date("2026-12-05T00:00:00Z");
+    const ids = threadsForView(data.threads, data.mailboxes, mailboxView("me:inbox"), woke).map(
+      (t) => t.id,
+    );
+    expect(ids[0]).toBe("t-contract");
+    // Still snoozed it sorts by its last message, wherever it is listed.
+    const until = thread("t-contract").snoozedUntil!;
+    expect(
+      compareThreadsDesc(thread("t-contract"), thread("t-flight"), Date.parse(until) - 1),
+    ).toBe(compareThreadsDesc({ ...thread("t-contract"), snoozedUntil: null }, thread("t-flight")));
+  });
+
   it("keeps trash and spam out of Starred and tags", () => {
     const starred = threadsForView(data.threads, data.mailboxes, MAIL_VIEW_STARRED, now);
     expect(starred.map((t) => t.id).sort()).toEqual(["t-flight", "t-planning", "t-support-refund"]);

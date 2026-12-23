@@ -143,8 +143,6 @@ export function createMailJmapSource(
   const storedDrafts = new Map<string, { accountId: string; emailId: string }>();
   /** Saves and sends of one draft run one after another. */
   const draftQueues = new Map<string, Promise<unknown>>();
-  /** Snoozing is kept on this device only: IMAP has no place for it. */
-  const snoozes = new Map<string, string>();
   const listeners = new Set<(data: MailLiveData) => void>();
   const noticeListeners = new Set<(notices: MailNotice[]) => void>();
   /** Sends a `sendMessage` call waits on: their notices go to that call, not the listeners. */
@@ -234,7 +232,7 @@ export function createMailJmapSource(
       uiMailboxes.push(...mapMailboxes(accountId, state.mailboxes));
       for (const group of groupThreads(accountId, state.mailboxes, [...state.emails.values()])) {
         nextGroups.set(group.uiId, group);
-        threads.push(mapThread(group, bodies, snoozes.get(group.uiId) ?? null));
+        threads.push(mapThread(group, bodies));
       }
       addMailContacts(contacts, state.emails.values());
     }
@@ -471,11 +469,6 @@ export function createMailJmapSource(
   };
 
   const updateThreads = async (ids: string[], patch: MailThreadPatch) => {
-    for (const id of ids) {
-      if (patch.snoozedUntil === undefined || !groups.has(id)) continue;
-      if (patch.snoozedUntil) snoozes.set(id, patch.snoozedUntil);
-      else snoozes.delete(id);
-    }
     for (const [accountId, update] of threadPatches(ids, patch, groups, jmapMailboxOf)) {
       if (Object.keys(update).length > 0) await queue({ kind: "update", accountId, update });
     }
@@ -592,14 +585,12 @@ export function createMailJmapSource(
    * A send is an outbox row (see `mail-outbox`). Online it is sent at once and a refusal throws,
    * so the composer comes back with what was written. Without a connection it waits on an own
    * device; on a shared device (`off`) nothing is kept, so a send needs the connection there.
-   * Send later is not offered by the server: such a message stays in Drafts (#401 gap).
+   * Send later (`sendAt`) stores the message in Drafts with that time; the server sends it then,
+   * with no browser open. It goes through the outbox like a send.
    */
   const sendMessage = (input: MailSendInput) =>
     inDraftQueue(input.draftId, async () => {
-      if (input.sendAt) {
-        await saveDraft({ ...input, draftId: undefined });
-        return;
-      }
+      const later = input.sendAt ?? null;
       const shared = storagePolicy("mail").mode === "off";
       if (!readBrowserOnline() && (shared || needsUpload(input, attachments))) {
         throw new MailError(
@@ -612,22 +603,32 @@ export function createMailJmapSource(
       const accountId = input.accountId;
       const drafts = roleMailbox(accountId, "drafts");
       const sent = roleMailbox(accountId, "sent");
-      const holding = drafts ?? sent;
+      const holding = later ? drafts : (drafts ?? sent);
       if (!holding) {
-        throw new MailError("notFound", "This mailbox has no Drafts or Sent folder.");
+        throw new MailError(
+          "notFound",
+          later
+            ? "This mailbox has no Drafts folder."
+            : "This mailbox has no Drafts or Sent folder.",
+        );
       }
       const previous = input.draftId ? storedDrafts.get(input.draftId) : undefined;
       const body = await createBody(input, holding, drafts !== null);
       const domain = accounts.get(accountId)?.account.email.split("@")[1] || "wgw.invalid";
       // Chosen here, so a replay finds the message stored the first time.
-      const create = { ...body, messageId: [`${crypto.randomUUID()}@${domain}`] };
+      const create = {
+        ...body,
+        messageId: [`${crypto.randomUUID()}@${domain}`],
+        ...(later ? { sendAt: later } : {}),
+      };
       if (input.draftId) storedDrafts.delete(input.draftId);
       const answered = input.threadId ? groups.get(input.threadId) : undefined;
       const rowId = await queue({
         kind: "send",
         accountId,
         drafts,
-        sent,
+        // Sent later: it waits in Drafts, where the list shows it until the server sends it.
+        sent: later ? null : sent,
         subject: input.subject,
         create,
         replaces: previous && previous.accountId === accountId ? previous.emailId : null,
@@ -716,7 +717,7 @@ export function createMailJmapSource(
       await keepBodies(accountId, list, received);
     }
     const current = groups.get(threadId);
-    return current ? mapThread(current, bodies, snoozes.get(threadId) ?? null) : null;
+    return current ? mapThread(current, bodies) : null;
   };
 
   /**

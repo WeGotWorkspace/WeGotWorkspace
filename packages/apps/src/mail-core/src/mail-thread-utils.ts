@@ -27,10 +27,17 @@ export function threadIsDraft(thread: MailThread): boolean {
   return thread.messages.every((message) => message.draft === true);
 }
 
-/** Newest first; ties break on id so the order is stable. */
-export function compareThreadsDesc(a: MailThread, b: MailThread): number {
-  const da = parseTimestamp(threadDate(a)) ?? 0;
-  const db = parseTimestamp(threadDate(b)) ?? 0;
+/** When the thread counts as new: its last message, or the moment a snooze ran out if later. */
+function sortTime(thread: MailThread, now: number): number {
+  const last = parseTimestamp(threadDate(thread)) ?? 0;
+  const woke = thread.snoozedUntil ? (parseTimestamp(thread.snoozedUntil) ?? 0) : 0;
+  return woke <= now && woke > last ? woke : last;
+}
+
+/** Newest first (a snoozed thread comes back at the top); ties break on id so the order is stable. */
+export function compareThreadsDesc(a: MailThread, b: MailThread, now = Date.now()): number {
+  const da = sortTime(a, now);
+  const db = sortTime(b, now);
   if (da !== db) return db - da;
   return b.id.localeCompare(a.id);
 }

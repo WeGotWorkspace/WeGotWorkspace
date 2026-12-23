@@ -37,6 +37,10 @@ export type JmapEmailMeta = {
   sentAt?: string | null;
   hasAttachment?: boolean;
   preview?: string;
+  /** WGW: the thread is snoozed until then (the same on each Email of the thread). */
+  snoozedUntil?: string | null;
+  /** WGW: a draft in Drafts the server sends at this time. */
+  sendAt?: string | null;
 };
 
 export type JmapBodyPart = {
@@ -269,9 +273,10 @@ export function groupThreads(
 export function mapThread(
   group: MailThreadGroup,
   bodies: ReadonlyMap<string, MailBodyView>,
-  snoozedUntil: string | null = null,
 ): MailThread {
   const all = [...group.emails, ...group.shown].sort(byDate);
+  // The server keeps one snooze per thread; the newest Email carries what this device changed last.
+  const snoozedUntil = group.emails[group.emails.length - 1]?.snoozedUntil ?? null;
   const tags = new Set<string>();
   for (const email of group.emails) for (const tag of keywordTags(email.keywords)) tags.add(tag);
   return {

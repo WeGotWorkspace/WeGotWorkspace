@@ -233,4 +233,40 @@ describe("mail outbox", () => {
     expect(server.submissions.length).toBe(1);
     expect(await rows()).toEqual([]);
   });
+
+  it("stores a send-later message in Drafts with its time, replaces the earlier draft and does not submit it", async () => {
+    const server = new FakeMailServer();
+    const draft = server.add(daysAgo(0), {
+      keywords: { $draft: true },
+      mailboxIds: { drafts: true },
+    });
+    const payload = sendPayload(server, "Later", draft.id);
+    const sendAt = "2026-12-24T09:00:00.000Z";
+    await queueMailWrite(username, {
+      ...payload,
+      sent: null,
+      create: { ...payload.create, sendAt },
+    });
+    expect(await flushMailOutbox(username, server.call)).toEqual({ flushed: 1, failed: 0 });
+    expect(server.submissions).toEqual([]);
+    const stored = [...server.emails.values()].filter((email) => email.subject === "Later");
+    expect(stored).toHaveLength(1);
+    expect(stored[0].mailboxIds).toEqual({ drafts: true });
+    expect(stored[0].sendAt).toBe(sendAt);
+    expect(server.emails.has(draft.id)).toBe(false);
+    expect(await rows()).toEqual([]);
+  });
+
+  it("replays a snooze written offline", async () => {
+    const server = new FakeMailServer();
+    const email = server.add(daysAgo(1));
+    const until = "2026-12-25T08:00:00.000Z";
+    await queueMailWrite(username, {
+      kind: "update",
+      accountId: server.accountId,
+      update: { [email.id]: { snoozedUntil: until } },
+    });
+    expect(await flushMailOutbox(username, server.call)).toEqual({ flushed: 1, failed: 0 });
+    expect(server.emails.get(email.id)?.snoozedUntil).toBe(until);
+  });
 });

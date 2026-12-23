@@ -286,14 +286,16 @@ export class FakeMailServer {
           }
           const keywords = { ...email.keywords };
           let mailboxIds = email.mailboxIds;
+          const later: Partial<JmapEmailMeta> = {};
           for (const [path, value] of Object.entries(changes)) {
+            if (path === "snoozedUntil" || path === "sendAt") later[path] = value as string | null;
             if (path === "mailboxIds") mailboxIds = value as Record<string, boolean>;
             if (path.startsWith("keywords/")) {
               if (value) keywords[path.slice(9)] = true;
               else delete keywords[path.slice(9)];
             }
           }
-          this.update(id, { keywords, mailboxIds });
+          this.update(id, { keywords, mailboxIds, ...later });
         }
         for (const id of (args.destroy ?? []) as string[]) {
           if (this.emails.has(id)) this.remove(id);
@@ -301,7 +303,12 @@ export class FakeMailServer {
         }
         const create = (args.create ?? {}) as Record<
           string,
-          { subject?: string; mailboxIds: Record<string, boolean>; messageId?: string[] }
+          {
+            subject?: string;
+            mailboxIds: Record<string, boolean>;
+            messageId?: string[];
+            sendAt?: string;
+          }
         >;
         for (const [key, value] of Object.entries(create)) {
           if (this.failCreates) {
@@ -320,6 +327,7 @@ export class FakeMailServer {
               mailboxIds: value.mailboxIds,
               keywords: { $draft: true },
               messageId: value.messageId ?? null,
+              sendAt: value.sendAt ?? null,
             });
           out.created = { ...(out.created as object), [key]: { id: made.id } };
         }
