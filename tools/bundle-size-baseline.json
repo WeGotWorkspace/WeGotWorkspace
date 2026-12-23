@@ -30,9 +30,9 @@
     "reason": "Seeded from the CI build of #2781 (2026-12-11)."
   },
   "route:mail": {
-    "gzip": 322048,
-    "brotli": 271335,
-    "reason": "New: the Mail client (#401), with its JMAP source, list, reader and composer. Settings → Mail loads lazily, so it stays out of the entry. Measured in a local production build of feat/401-mail-app on 2026-12-23."
+    "gzip": 326501,
+    "brotli": 275252,
+    "reason": "The Mail client (#401), with its JMAP source, list, reader and composer; +4.3 KiB gzip for chunk H: the device mirror (Dexie domain, per-mailbox windows), the paged first fill and the outbox. Settings → Mail loads lazily, so it stays out of the entry. Measured in a local production build of feat/401-mail-offline on 2026-12-23."
   },
   "route:meet": {
     "gzip": 511965,
