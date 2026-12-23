@@ -63,6 +63,9 @@ final class SecurityPolicyWriter
 
             return $changed;
         });
+        // The request-scoped policy was read before the save: the rest of this request
+        // (the admin response, the CLI summary) reads the new values.
+        app()->forgetInstance(SecurityPolicy::class);
 
         foreach ($changed as $setting) {
             Log::info('security_policy_changed', [

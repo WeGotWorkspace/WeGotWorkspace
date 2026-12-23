@@ -24,7 +24,8 @@ use Illuminate\Support\Carbon;
  * deadline the setup step can be skipped and the account password still
  * works over DAV.
  *
- * Read once per instance: a request sees one consistent policy.
+ * Bound `scoped`: a request reads the policy once and sees one consistent
+ * policy. `SecurityPolicyWriter` forgets the instance after a save.
  */
 final class SecurityPolicy
 {
