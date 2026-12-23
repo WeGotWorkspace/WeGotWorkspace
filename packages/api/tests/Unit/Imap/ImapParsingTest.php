@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace Tests\Unit\Calendars\Imip;
+namespace Tests\Unit\Imap;
 
-use App\Services\Calendars\Imip\ImapBodyStructure;
-use App\Services\Calendars\Imip\ImapException;
-use App\Services\Calendars\Imip\ImapResponseParser;
 use App\Services\Calendars\Imip\MimePartDecoder;
+use App\Services\Imap\ImapBodyStructure;
+use App\Services\Imap\ImapException;
+use App\Services\Imap\ImapResponseParser;
 use PHPUnit\Framework\TestCase;
 
 final class ImapParsingTest extends TestCase

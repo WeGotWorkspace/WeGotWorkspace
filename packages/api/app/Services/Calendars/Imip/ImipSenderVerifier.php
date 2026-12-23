@@ -8,6 +8,7 @@ use App\Services\Calendars\Imip\Dkim\DkimMessage;
 use App\Services\Calendars\Imip\Dkim\DkimResult;
 use App\Services\Calendars\Imip\Dkim\DkimTagList;
 use App\Services\Calendars\Imip\Dkim\DkimVerifier;
+use App\Services\Imap\MailHeaders;
 use Closure;
 use Illuminate\Contracts\Cache\Repository;
 

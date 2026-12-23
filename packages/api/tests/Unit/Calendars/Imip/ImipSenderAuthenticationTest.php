@@ -7,7 +7,7 @@ namespace Tests\Unit\Calendars\Imip;
 use App\Services\Calendars\Imip\AuthenticationResults;
 use App\Services\Calendars\Imip\ImipSenderAuthentication;
 use App\Services\Calendars\Imip\MailAddress;
-use App\Services\Calendars\Imip\MailHeaders;
+use App\Services\Imap\MailHeaders;
 use PHPUnit\Framework\TestCase;
 
 final class ImipSenderAuthenticationTest extends TestCase
