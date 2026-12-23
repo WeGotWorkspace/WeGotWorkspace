@@ -177,6 +177,18 @@ final class MailJmapReadContractTest extends WgwDatabaseTestCase
         $this->assertSame('cannotCalculateChanges', $response->json('methodResponses.0.1.type'));
     }
 
+    public function test_a_new_server_for_the_account_cannot_calculate_changes_from_old_states(): void
+    {
+        $accountId = $this->connectMailAccount('bob', 'bob');
+        $this->mailboxIdAfterFolders('bob', $accountId, 'inbox');
+        $state = $this->mailCall('bob', 'Email/get', ['accountId' => $accountId, 'ids' => []])['state'];
+
+        $this->connectMailAccount('bob', 'alice');
+
+        $response = $this->mailJmap('bob', [['Email/changes', ['accountId' => $accountId, 'sinceState' => $state], 'c']]);
+        $this->assertSame('cannotCalculateChanges', $response->json('methodResponses.0.1.type'));
+    }
+
     private function mailboxIdAfterFolders(string $user, string $accountId, string $role): string
     {
         $this->mailCall($user, 'Mailbox/get', ['accountId' => $accountId, 'ids' => null]);

@@ -74,10 +74,16 @@ final class EmailQueryMethod implements JmapForeignAccountMethodInterface, JmapM
         $collapse = ($args['collapseThreads'] ?? false) === true;
 
         $mailbox = $this->inMailbox($account, $filter);
+        $named = $this->namedMailboxes($account, $filter, 0);
         if ($mailbox !== null) {
             $this->freshness->ensureMailbox($account, $mailbox);
         } else {
             $this->freshness->ensureFolders($account);
+        }
+        foreach ($named as $other) {
+            if ($mailbox === null || $other->id !== $mailbox->id) {
+                $this->freshness->ensureMailbox($account, $other);
+            }
         }
         $ids = $this->ids($account, $filter, $ascending, $collapse);
         $anchor = $args['anchor'] ?? null;
@@ -172,15 +178,15 @@ final class EmailQueryMethod implements JmapForeignAccountMethodInterface, JmapM
     /** @param  Builder<MailMessage>  $query */
     private function condition(Builder $query, string $name, mixed $value, MailAccount $account): void
     {
-        $like = static fn (string $text): string => '%'.str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], mb_strtolower($text)).'%';
+        $like = static fn (string $text): string => '%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], mb_strtolower($text)).'%';
         match ($name) {
             'inMailbox' => $query->where('mailbox_id', $this->mailboxRow($account, $value)),
             'inMailboxOtherThan' => $query->whereNotIn('mailbox_id', array_map(fn (mixed $id): int => $this->mailboxRow($account, $id), is_array($value) ? $value : [$value])),
-            'text' => $query->where('search_text', 'like', $like($this->text($value))),
-            'subject' => $query->whereRaw('lower(subject) like ?', [$like($this->text($value))]),
-            'from' => $query->whereRaw('lower(from_json) like ?', [$like($this->text($value))]),
-            'to' => $query->whereRaw('lower(to_json) like ?', [$like($this->text($value))]),
-            'cc' => $query->whereRaw('lower(cc_json) like ?', [$like($this->text($value))]),
+            'text' => $query->whereRaw('search_text LIKE ? ESCAPE \'!\'', [$like($this->text($value))]),
+            'subject' => $query->whereRaw('lower(subject) LIKE ? ESCAPE \'!\'', [$like($this->text($value))]),
+            'from' => $query->whereRaw('lower(from_json) LIKE ? ESCAPE \'!\'', [$like($this->text($value))]),
+            'to' => $query->whereRaw('lower(to_json) LIKE ? ESCAPE \'!\'', [$like($this->text($value))]),
+            'cc' => $query->whereRaw('lower(cc_json) LIKE ? ESCAPE \'!\'', [$like($this->text($value))]),
             'hasKeyword' => $query->where('keywords', 'like', '%"'.$this->keyword($value).'"%'),
             'notKeyword' => $query->where(fn (Builder $q) => $q->whereNull('keywords')->orWhere('keywords', 'not like', '%"'.$this->keyword($value).'"%')),
             'before' => $query->where('received_at', '<', $this->date($value)),
@@ -198,6 +204,33 @@ final class EmailQueryMethod implements JmapForeignAccountMethodInterface, JmapM
         }
 
         return $row;
+    }
+
+    /**
+     * Every folder an inMailbox condition names, anywhere in the filter tree.
+     *
+     * @param  array<string, mixed>|null  $filter
+     * @return list<MailMailbox>
+     */
+    private function namedMailboxes(MailAccount $account, ?array $filter, int $depth): array
+    {
+        if ($filter === null || $depth > 8) {
+            return [];
+        }
+        $found = [];
+        if (isset($filter['operator'])) {
+            $conditions = $filter['conditions'] ?? null;
+            foreach (is_array($conditions) ? $conditions : [] as $condition) {
+                if (is_array($condition)) {
+                    array_push($found, ...$this->namedMailboxes($account, $condition, $depth + 1));
+                }
+            }
+
+            return $found;
+        }
+        $mailbox = $this->inMailbox($account, $filter);
+
+        return $mailbox !== null ? [$mailbox] : [];
     }
 
     /** @param  array<string, mixed>|null  $filter */

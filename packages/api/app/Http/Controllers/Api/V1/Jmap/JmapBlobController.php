@@ -184,10 +184,11 @@ final class JmapBlobController
             $mailAccount = $this->mailAccounts->accepts($username, $accountId)
                 ? $this->mailAccounts->account($username, ['accountId' => $accountId])
                 : null;
-            $blob = $mailAccount !== null ? $this->mailBlobs->resolve($mailAccount, $blobId) : null;
             if ($mailAccount === null) {
                 return $this->notFoundProblem('Account not found.');
             }
+            // An upload to this account is the caller's own blob.
+            $blob = $this->mailBlobs->resolve($mailAccount, $blobId) ?? $this->downloads->resolve($username, $blobId);
         } else {
             $blob = $this->downloads->resolve($username, $blobId);
         }

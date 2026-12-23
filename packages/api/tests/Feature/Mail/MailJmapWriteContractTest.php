@@ -164,6 +164,49 @@ final class MailJmapWriteContractTest extends WgwDatabaseTestCase
         $this->assertNotContains('Q2 plans', $this->imapFolders('bob'));
     }
 
+    public function test_a_folder_the_index_never_opened_is_not_deleted_with_its_mail(): void
+    {
+        $accountId = $this->connectMailAccount('bob', 'bob');
+        $this->openInbox('bob', $accountId);
+        $name = 'wgw-e2e-full';
+        $client = $this->imapClient('bob');
+        $client->createFolder($name);
+        $client->append($name, "From: alice@example.test\r\nTo: bob@example.test\r\nSubject: keep me\r\nMessage-ID: <keep-me@example.test>\r\n\r\nbody\r\n");
+        $client->logout();
+        try {
+            // Listed, never queried: the index holds a count of 0 for it.
+            $this->mailCall('bob', 'Mailbox/get', ['accountId' => $accountId, 'ids' => null]);
+            $id = $this->mailboxId($accountId, $name);
+            $refused = $this->mailCall('bob', 'Mailbox/set', ['accountId' => $accountId, 'destroy' => [$id]]);
+            $this->assertSame('mailboxHasEmail', $refused['notDestroyed'][$id]['type']);
+            $this->assertContains($name, $this->imapFolders('bob'));
+            $this->assertSame(1, $this->imapCount('bob', $name));
+        } finally {
+            $client = $this->imapClient('bob');
+            $client->deleteFolder($name);
+            $client->logout();
+        }
+    }
+
+    public function test_a_search_text_with_an_underscore_matches_literally(): void
+    {
+        $accountId = $this->connectMailAccount('bob', 'bob');
+        $this->openInbox('bob', $accountId);
+        $drafts = $this->mailboxId($accountId, 'drafts');
+        $set = $this->mailCall('bob', 'Email/set', ['accountId' => $accountId, 'create' => ['d' => $this->draft($drafts, ['subject' => '[wgw-e2e] first_name 50%'])]]);
+        $id = $set['created']['d']['id'];
+        try {
+            foreach (['subject', 'text'] as $condition) {
+                $hit = $this->mailCall('bob', 'Email/query', ['accountId' => $accountId, 'filter' => [$condition => 'first_name 50%']]);
+                $this->assertSame([$id], $hit['ids'], $condition);
+                $miss = $this->mailCall('bob', 'Email/query', ['accountId' => $accountId, 'filter' => [$condition => 'first-name']]);
+                $this->assertSame([], $miss['ids'], $condition);
+            }
+        } finally {
+            $this->mailCall('bob', 'Email/set', ['accountId' => $accountId, 'destroy' => [$id]]);
+        }
+    }
+
     public function test_send_removes_bcc_and_files_the_draft_in_sent(): void
     {
         $accountId = $this->connectMailAccount('bob', 'bob');

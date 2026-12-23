@@ -168,10 +168,11 @@ final class MailMailboxSet
         if (MailMailbox::query()->where('parent_id', $mailbox->id)->exists()) {
             throw new MailSetException('mailboxHasChild', 'Delete the folders inside it first.');
         }
-        if (! $removeEmails && $mailbox->total_emails > 0) {
-            throw new MailSetException('mailboxHasEmail', 'The folder still has messages.');
-        }
-        $this->freshness->write($account, function (MailAccount $fresh, ImapClient $client) use ($mailbox): void {
+        $this->freshness->write($account, function (MailAccount $fresh, ImapClient $client) use ($mailbox, $removeEmails): void {
+            // The index may not know this folder yet: ask the server.
+            if (! $removeEmails && $client->select($mailbox->imap_name, true)->exists > 0) {
+                throw new MailSetException('mailboxHasEmail', 'The folder still has messages.');
+            }
             $client->deleteFolder($mailbox->imap_name);
             $this->syncer->syncFolders($fresh, $client);
         });
