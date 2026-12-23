@@ -33,7 +33,32 @@ final class ImapConnection
     /** @var list<string>|null upper-case, read after login */
     private ?array $capabilities = null;
 
+    private int $literalLimit = self::MAX_LITERAL_BYTES;
+
+    private int $responseLimit = self::MAX_RESPONSE_BYTES;
+
     public function __construct(private readonly ImapTransport $transport) {}
+
+    /**
+     * Run $command with higher size caps for one response (a message body
+     * or an attachment the caller asked for by size), then restore them.
+     *
+     * @template T
+     *
+     * @param  callable(): T  $command
+     * @return T
+     */
+    public function withLimits(int $literalBytes, int $responseBytes, callable $command): mixed
+    {
+        [$literal, $response] = [$this->literalLimit, $this->responseLimit];
+        $this->literalLimit = max($literal, $literalBytes);
+        $this->responseLimit = max($response, $responseBytes);
+        try {
+            return $command();
+        } finally {
+            [$this->literalLimit, $this->responseLimit] = [$literal, $response];
+        }
+    }
 
     /** Connect, upgrade to TLS when asked, and log in. */
     public function connect(ImapEndpoint $endpoint, string $login, string $password): void
@@ -214,7 +239,7 @@ final class ImapConnection
     private function readTagged(string $tag, string $errorCode): ImapResponse
     {
         $untagged = [];
-        $budget = self::MAX_RESPONSE_BYTES;
+        $budget = $this->responseLimit;
         while (true) {
             $line = $this->readLogicalLine($budget);
             $budget -= strlen($line);
@@ -258,7 +283,7 @@ final class ImapConnection
                 break;
             }
             $size = (int) $match[1];
-            if ($size > self::MAX_LITERAL_BYTES) {
+            if ($size > $this->literalLimit) {
                 throw new ImapException(ImapException::PROTOCOL_ERROR, 'The mail server sent a literal above the size cap.');
             }
             $raw .= $this->transport->read($size);

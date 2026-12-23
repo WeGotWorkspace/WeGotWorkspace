@@ -44,8 +44,11 @@ use App\Services\Jmap\Push\Sources\RtcRoomsPushSource;
 use App\Services\Jmap\Push\Sources\TasksPushSource;
 use App\Services\Jmap\Push\Sources\TeamAvailabilityPushSource;
 use App\Services\Jmap\Push\Sources\ThreadEntriesPushSource;
+use App\Services\Mail\Jmap\MailJmapAccounts;
 use App\Services\Mail\MailSmtpGateway;
 use App\Services\Mail\SymfonyMailSmtpGateway;
+use App\Services\Mail\Sync\MailImapPool;
+use App\Services\Mail\Write\MailCreationIds;
 use App\Services\Projects\ProjectCollaboratorGrants;
 use App\Services\Projects\ProjectFolderRegistry;
 use App\Services\Projects\ProjectMarkers;
@@ -99,6 +102,9 @@ final class WgwServiceProvider extends ServiceProvider
         $this->app->bind(PartnerDiscovery::class, HttpPartnerDiscovery::class);
         $this->app->bind(DnsTxtResolver::class, SystemDnsTxtResolver::class);
         $this->app->scoped(JmapRequestContext::class);
+        $this->app->scoped(MailImapPool::class);
+        $this->app->scoped(MailJmapAccounts::class);
+        $this->app->scoped(MailCreationIds::class);
         $this->app->scoped(FileNodeContentHasher::class);
         $this->app->singleton(FreeSpaceSource::class, DiskFreeSpaceSource::class);
 

@@ -81,5 +81,6 @@ services:
     ports:
       - "${WGW_TEST_IMAP_PORT:-1993}:993"
       - "${WGW_TEST_IMAP_STARTTLS_PORT:-1143}:143"
+      - "${WGW_TEST_SMTP_PORT:-1465}:465"
 
 volumes: {}
