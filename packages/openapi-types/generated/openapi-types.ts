@@ -135,7 +135,7 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description `status: ok`: token issued; the JSON body has no refresh_token, the refresh token is Set-Cookie. `status: mfa_required` (two-factor on): a challenge for the code step, no tokens and no cookie. */
+                /** @description `status: ok`: token issued; the JSON body has no refresh_token, the refresh token is Set-Cookie. `status: mfa_required` (two-factor on): a challenge for the code step, no tokens and no cookie. `status: mfa_setup_required` (the admin policy asks this user to turn two-factor on, #3049): a `setup` challenge with a new secret, no tokens and no cookie. */
                 200: {
                     headers: {
                         /** @description HttpOnly wgw_refresh cookie. Path is <webBase>/api/v1/auth, SameSite=Strict, Secure when the request is HTTPS, Max-Age is WGW_API_JWT_REFRESH_TTL. */
@@ -5218,6 +5218,8 @@ export interface paths {
                     "Last-Event-ID"?: string;
                     /** @description The browser id the client sends for presence (32 lower-case hex). Keys the per-browser rate limit; a missing or malformed id shares one bucket. */
                     "X-WGW-Browser-Id"?: string;
+                    /** @description Id of a native client's device (32 lower-case hex, made once per device). Sent on every request, it keys the device's own rate limit here and adds `native-active`, `native-idle`, `native-background`, `native-jitter` (seconds) and `native-work` (requests a minute per device) to the `X-WGW-Traffic-Budget` response header. `retry` is then never shorter than `native-active`. See docs/realtime-capacity.md. */
+                    "X-WGW-Native-Device"?: string;
                     /** @description This browser's live signaling peers as `channel:peerId`, comma-separated (channels `collab`, `principal`, `meet`; at most 32; at most 4096 characters). The read is their room heartbeat (#2287): a named peer the caller owns gets `seen_at` refreshed at most every 20 s, and for collab and presence rooms only after the same access check a room poll runs. Without access the caller's peers leave that room; a changed right is written to the roster. Unknown, foreign or malformed entries are ignored and never fail the read. */
                     "X-WGW-Rtc-Peers"?: string;
                 };
@@ -13768,6 +13770,646 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/calendars/working-hours": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read my working hours
+         * @description The caller's working hours (#2933): a switch, an IANA time zone and at most one range per weekday. Someone who never saved gets off, no timeZone, Monday to Friday 09:00–17:00. No push or /changes: clients read it when the settings pane opens.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The caller's working hours */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CalendarWorkingHours"];
+                    };
+                };
+                403: components["responses"]["JmapForbidden"];
+            };
+        };
+        /**
+         * Change my working hours
+         * @description Partial update; `days` replaces the whole list. Returns the full working hours. Teammates see the change on TeamMember/get (a new `version`) and CalDAV free/busy marks time outside the hours BUSY-UNAVAILABLE.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CalendarWorkingHoursUpdate"];
+                };
+            };
+            responses: {
+                /** @description The caller's working hours */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CalendarWorkingHours"];
+                    };
+                };
+                400: components["responses"]["JmapBadRequest"];
+                403: components["responses"]["JmapForbidden"];
+                /** @description An unknown timeZone, a day that does not end after it starts, a weekday listed twice, or enabled without a timeZone */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/native/discovery": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What a native client reads before sign-in */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Discovery document */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NativeDiscoveryResponse"];
+                    };
+                };
+                /** @description Too many requests */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/native/tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Tokens of a native client
+         * @description `authorization_code`: trades the code from the sign-in page (see `signIn` in GET /native/discovery) for the tokens of one device. The code lives 60 seconds and works once; a second use signs the device out. `refresh_token`: rotates the device's refresh token; the old one gives the same answer for 60 seconds and after that signs the device out. The refresh token of a browser is refused here, and that of a device is refused as a cookie. The access token never has the admin role and stops working as soon as the device is signed out.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["NativeTokenRequest"];
+                };
+            };
+            responses: {
+                /** @description Tokens of the device */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NativeTokenResponse"];
+                    };
+                };
+                /** @description `invalid_grant`: the code or refresh token is wrong, expired, used or signed out; the person signs in again. `invalid_request`: a field is missing. `unsupported_grant_type`. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Too many attempts from this address */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Token signing is not configured */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/native/tokens/revocations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sign out the native device that holds this refresh token */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        refresh_token: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Signed out; the answer is the same for an unknown token */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["OkResponse"];
+                    };
+                };
+                /** @description `refresh_token` is missing */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Too many attempts from this address */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/settings/devices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the caller's devices with a native client */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Signed-in devices, last used first */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SettingsDeviceList"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/settings/devices/{deviceId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Sign one of the caller's devices out at once */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    deviceId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Device signed out */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["OkResponse"];
+                    };
+                };
+                /** @description No such device of the caller */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/security-policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the security policy, who it affects and its recent changes
+         * @description #3049. Install-wide (one install is one tenant on SaaS).
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The policy */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AdminSecurityPolicy"];
+                    };
+                };
+            };
+        };
+        /**
+         * Change the security policy
+         * @description #3049. Each changed value is stored with the admin and the time. A two-factor value other than `off` needs two-factor on for the saving admin. Making `protocolSignIn` `app_passwords_only` leaves an inbox notice for everyone without two-factor who used their account password over DAV or Meet in the last 30 days.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["AdminSecurityPolicySaveRequest"];
+                };
+            };
+            responses: {
+                /** @description Saved; the new state */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AdminSecurityPolicy"];
+                    };
+                };
+                /** @description The saving admin has two-factor off (`mfa_required_for_policy`) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Unknown value (`invalid_request`) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/security-policy/impact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Who a proposed security policy affects
+         * @description #3049. For the confirm that names the people before a stricter value is saved.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    twoFactor?: "off" | "admins" | "everyone";
+                    protocolSignIn?: "account_password_allowed" | "app_passwords_only" | "off";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The affected people */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AdminSecurityPolicyImpact"];
+                    };
+                };
+                /** @description Unknown value (`invalid_request`) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/mfa-challenges/{challenge}/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Turn two-factor on at sign-in, as the admin policy asks, and sign in
+         * @description Pre-auth (#3049). Accepts only a `spa` challenge of kind `setup`, from an `mfa_setup_required` answer. A code from the new secret turns two-factor on, replaces the recovery codes, ends every older session, then issues a new token pair.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    challenge: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["MfaCodeRequest"];
+                };
+            };
+            responses: {
+                /** @description Two-factor on and signed in */
+                200: {
+                    headers: {
+                        /** @description HttpOnly wgw_refresh cookie, as on `POST /auth/token`. */
+                        "Set-Cookie"?: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MfaReplacementResponse"];
+                    };
+                };
+                /** @description Code missing (`bad_request`) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Wrong code (`mfa_code_invalid`), or the user was disabled or deleted (`unauthorized`) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Unknown, expired, used, `oauth` or non-`setup` challenge (`not_found`) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Two-factor was turned on in the meantime (`mfa_already_enabled`) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Too many attempts (`throttled`) */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/mfa-challenges/{challenge}/skip": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Skip the two-factor setup the admin policy asks for, before its deadline
+         * @description Pre-auth (#3049). Accepts only a `spa` challenge of kind `setup`. Before the policy's deadline it signs in like a password sign-in and counts the skip on the user; after it, 403.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    challenge: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Signed in without two-factor */
+                200: {
+                    headers: {
+                        /** @description HttpOnly wgw_refresh cookie, as on `POST /auth/token`. */
+                        "Set-Cookie"?: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AuthTokenResponse"];
+                    };
+                };
+                /** @description The user was disabled or deleted (`unauthorized`) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description The time to skip has ended (`mfa_setup_required`) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Unknown, expired, used, `oauth` or non-`setup` challenge (`not_found`) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Too many attempts (`throttled`) */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -14059,15 +14701,6 @@ export interface components {
             turnSecretSet: boolean;
             /** @description Whether credentials from the removed static TURN username and password settings still exist. */
             turnStaticCredentialsPresent: boolean;
-            /**
-             * @description People per call as the admin chose it (setting meet_max_peers: 8 or 12), or null while none is stored. Calls get min(maxPeers, 12 while relayTree is on, else 8); null means that limit. Older stored values snap: 8 or less becomes 8, above becomes 12. Saving an empty meet_max_peers clears the choice.
-             * @enum {integer|null}
-             */
-            maxPeers: 8 | 12 | null;
-            /** @description The most people a call holds while relayTree is off (8). */
-            maxPeersWithoutRelayTree: number;
-            /** @description The most people a call holds while relayTree is on (12). */
-            maxPeersWithRelayTree: number;
             /**
              * @description Highest camera profile Meet may select. Clients still pick the profile automatically.
              * @enum {string}
@@ -17358,6 +17991,8 @@ export interface components {
             lastReadTs: components["schemas"]["JmapUTCDateTime"];
             /** @description ULID of the last read message — tiebreak for equal timestamps; unread = (createdAt, uid) > (lastReadTs, lastReadUid). */
             lastReadUid: string;
+            /** @description The caller's inbox rows this marker covers (#2986). They are marked read (and local-acked) in the same request, so no separate POST /notifications/ack or /notifications/local-ack is needed. Ids that are not the caller's are ignored. */
+            notificationIds?: string[];
         };
         /** @description JMAP-shaped incremental sync response for messages in one channel. */
         ChatMessageChangesResponse: {
@@ -17561,7 +18196,7 @@ export interface components {
         };
         /** @description Server-side ceilings for the room, advertised on the meeting join response. */
         RtcRoomLimits: {
-            /** @description Peers allowed in the room: min(the admin's `meet_max_peers` choice of 8 or 12, 12 while `relayTree` is on (the switch, or `videoFrames`), else 8). Without a choice, that limit. */
+            /** @description Peers allowed in the room: 12, fixed, with or without `relayTree`. */
             maxPeers: number;
             /**
              * @description Highest camera profile Meet may select. Clients still pick the profile automatically.
@@ -17607,14 +18242,14 @@ export interface components {
                     /** @enum {string} */
                     kty: "EC";
                     /** @enum {string} */
-                    crv: "P-256";
-                    /** @description base64url, 32 bytes. */
+                    crv: "P-384";
+                    /** @description base64url, 48 bytes. */
                     x: string;
-                    /** @description base64url, 32 bytes. */
+                    /** @description base64url, 48 bytes. */
                     y: string;
                     kid: string;
                     /** @enum {string} */
-                    alg?: "ES256";
+                    alg?: "ES384";
                     /** @enum {string} */
                     use?: "sig";
                 };
@@ -17822,8 +18457,10 @@ export interface components {
             isSelf: boolean;
             /** @description The Teams (slugs) this person is in that the caller is in too; absent from servers and caches that predate it. Lets a client narrow the list to one Team, for example the Team of the selected Project. Never names a Team the caller is not in. */
             teamSlugs?: string[];
-            /** @description Changes when the person renames or changes their switch, which calendars count, or how much detail they share. A client drops every cached week of this person when it changes. */
+            /** @description Changes when the person renames or changes their switch, which calendars count, how much detail they share, or their working hours. A client drops every cached week of this person when it changes. */
             version: string;
+            /** @description The person's working hours, or null while they are off (#2933); absent from servers and caches that predate it. */
+            workingHours?: components["schemas"]["CalendarAvailabilityTeamMemberWorkingHours"] | null;
         };
         /** @description TeamMember/get arguments. `ids: null` returns everyone the caller may see. */
         CalendarAvailabilityTeamMemberGetRequest: {
@@ -18181,8 +18818,8 @@ export interface components {
             name?: string;
             color?: string;
         };
-        /** @description Answer to a correct username and password. `ok` carries tokens and sets the refresh cookie; `mfa_required` carries a challenge for the code step and sets no cookie. */
-        AuthLoginResponse: components["schemas"]["AuthTokenResponse"] | components["schemas"]["MfaRequiredResponse"];
+        /** @description Answer to a correct username and password. `ok` carries tokens and sets the refresh cookie; `mfa_required` carries a challenge for the code step and sets no cookie. `mfa_setup_required` (#3049) carries a `setup` challenge and a new secret and sets no cookie. */
+        AuthLoginResponse: components["schemas"]["AuthTokenResponse"] | components["schemas"]["MfaRequiredResponse"] | components["schemas"]["MfaSetupRequiredResponse"];
         MfaRequiredResponse: {
             /**
              * @description discriminator enum property added by openapi-typescript
@@ -18814,6 +19451,171 @@ export interface components {
             /** @enum {string} */
             origin: "local" | "federated" | "guest";
         };
+        /** @description One working day: an ISO weekday and a local wall-time range in the schedule's timeZone. `start` is before `end`; `end` may be `24:00`. */
+        CalendarWorkingHoursDay: {
+            /** @description ISO weekday, 1 = Monday, 7 = Sunday. */
+            day: number;
+            /** @example 09:00 */
+            start: string;
+            /** @example 17:00 */
+            end: string;
+        };
+        /** @description The caller's working hours (#2933). Default for someone who never saved: off, no timeZone, Monday to Friday 09:00–17:00. Teammates see them on TeamMember/get while on; CalDAV free/busy marks time outside them BUSY-UNAVAILABLE. Kept while off and independent of the availability switch. */
+        CalendarWorkingHours: {
+            enabled: boolean;
+            /** @description IANA time zone id the times are read in. Required while enabled. */
+            timeZone: string | null;
+            /** @description At most one range per weekday, sorted by day. A weekday not listed is not a working day. */
+            days: components["schemas"]["CalendarWorkingHoursDay"][];
+        };
+        /** @description Partial update. Omitted fields keep their value; `days` replaces the whole list. 422 for an unknown timeZone, a day that does not end after it starts, a weekday listed twice, or enabled without a timeZone; nothing is written then. */
+        CalendarWorkingHoursUpdate: {
+            enabled?: boolean;
+            timeZone?: string | null;
+            days?: components["schemas"]["CalendarWorkingHoursDay"][];
+        };
+        /** @description A teammate's working hours as they set them (#2933). */
+        CalendarAvailabilityTeamMemberWorkingHours: {
+            timeZone: string;
+            days: components["schemas"]["CalendarWorkingHoursDay"][];
+        };
+        NativeDiscoveryResponse: {
+            /** @enum {string} */
+            product: "wegotworkspace";
+            /** @description Name to show for this workspace: its host. */
+            name: string;
+            /** @description Version of the calls a native client may make. Raised by a change that breaks one. */
+            contractVersion: number;
+            /** @description Oldest contract version this server still answers. */
+            oldestContractVersion: number;
+            /** @description An older app has to update before it signs in. */
+            minimumClientVersion: string;
+            jmapSessionEndpoint: string;
+            /** @description Native sign-in. The app opens authorizationEndpoint in a browser with response_type=code, client_id, redirect_uri, code_challenge, code_challenge_method=S256, state and device_label, and gets code, state and iss (or error=access_denied) at its redirect URI. It must compare state with its own and iss with issuer. Null on a server without it. */
+            signIn: {
+                issuer: string;
+                authorizationEndpoint: string;
+                tokenEndpoint: string;
+                revocationEndpoint: string;
+                clientId: string;
+                redirectUri: string;
+                codeChallengeMethod: string;
+            } | null;
+        };
+        NativeTokenRequest: {
+            /** @enum {string} */
+            grant_type: "authorization_code";
+            client_id: string;
+            redirect_uri: string;
+            code: string;
+            code_verifier: string;
+        } | {
+            /** @enum {string} */
+            grant_type: "refresh_token";
+            refresh_token: string;
+        };
+        NativeTokenResponse: {
+            access_token: string;
+            /** @enum {string} */
+            token_type: "Bearer";
+            expires_in: number;
+            refresh_token: string;
+            refresh_expires_in: number;
+            username: string;
+            device: {
+                id: string;
+                label: string;
+            };
+        };
+        SettingsDeviceList: {
+            devices: {
+                id: string;
+                label: string;
+                clientId: string;
+                /** Format: date-time */
+                createdAt: string;
+                /** Format: date-time */
+                lastUsedAt: string;
+                /** @description The device that asks. */
+                current: boolean;
+            }[];
+        };
+        AdminSecurityPolicyPerson: {
+            username: string;
+            displayName: string;
+            /** @description Times they skipped the required two-factor setup. */
+            skips: number;
+            /** Format: date-time */
+            lastSkippedAt: string | null;
+        };
+        AdminSecurityPolicyImpact: {
+            /** @description Enabled local people the two-factor value covers who have it off. */
+            twoFactorPending: components["schemas"]["AdminSecurityPolicyPerson"][];
+            /** @description People without two-factor whose apps signed in over DAV or Meet with the account password in the last 30 days. */
+            davAccountPassword: components["schemas"]["AdminSecurityPolicyPerson"][];
+            /** @description Only for `protocolSignIn=off`: everyone whose apps signed in over DAV or Meet Basic in the last 30 days, with either password. */
+            davClients: components["schemas"]["AdminSecurityPolicyPerson"][];
+        };
+        /** @description Any subset; values left out stay as they are. */
+        AdminSecurityPolicySaveRequest: {
+            /** @enum {string} */
+            twoFactor?: "off" | "admins" | "everyone";
+            /** @enum {string} */
+            protocolSignIn?: "account_password_allowed" | "app_passwords_only" | "off";
+            graceDays?: number;
+        };
+        AdminSecurityPolicyChange: {
+            /** @description The admin's username, or `cli`. */
+            actor: string;
+            /** @enum {string} */
+            setting: "two_factor_policy" | "protocol_sign_in_policy" | "security_policy_grace_days";
+            oldValue: string | null;
+            newValue: string;
+            /** Format: date-time */
+            at: string;
+        };
+        AdminSecurityPolicy: {
+            /** @enum {string} */
+            twoFactor: "off" | "admins" | "everyone";
+            /** @enum {string} */
+            protocolSignIn: "account_password_allowed" | "app_passwords_only" | "off";
+            graceDays: number;
+            /**
+             * Format: date-time
+             * @description When skipping the setup step ends. Null when two-factor is not required.
+             */
+            twoFactorDeadline: string | null;
+            /**
+             * Format: date-time
+             * @description When DAV and Meet Basic stop taking the account password. Only for `app_passwords_only`.
+             */
+            protocolDeadline: string | null;
+            affected: components["schemas"]["AdminSecurityPolicyImpact"];
+            /** @description Newest first. */
+            changes: components["schemas"]["AdminSecurityPolicyChange"][];
+        };
+        /** @description The admin policy asks this user to turn two-factor on (#3049). No tokens yet: scan the secret and confirm a code on the setup route, or skip while `skippable`. */
+        MfaSetupRequiredResponse: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            status: "mfa_setup_required";
+            challenge: string;
+            /** @enum {string} */
+            client: "spa" | "oauth";
+            /** @description New base32 TOTP secret, for typing in by hand. */
+            secret: string;
+            /** @description `otpauth://totp/…` URI; the client draws the QR code from it. */
+            otpauth_uri: string;
+            /** @description Whether the step can still be skipped: true until the policy's deadline. */
+            skippable: boolean;
+            /**
+             * Format: date-time
+             * @description When skipping ends, for every user the policy covers.
+             */
+            deadline: string | null;
+        };
     };
     responses: {
         /** @description Invalid request */
@@ -18874,7 +19676,7 @@ export interface components {
     parameters: never;
     requestBodies: never;
     headers: {
-        /** @description Comma-separated usernames whose notification inbox this request's own writes changed (an inbox row created, updated or cleared). Only present when there are any; never names the caller. The writer's browser sends those users a content-free mesh check-now, so their open apps ask the server at once (#1662). */
+        /** @description Comma-separated usernames whose notification inbox this request's own writes changed (an inbox row created, updated or cleared), limited to names the caller may already see: Team mates by real membership and collaborators of a live Project whose audience includes the caller. A guest or federated caller gets no names. A local caller may be told a guest or federated collaborator it already sees on the Project people list, but never a guest who is only on a file share. So the header can be absent even when someone was notified. Never names the caller. The writer's browser sends those users a content-free mesh check-now, so their open apps ask the server at once (#1662). */
         "X-Wgw-Notified": string;
     };
     pathItems: never;

@@ -56,12 +56,29 @@ export function isMeetDcPoke(raw: string): boolean {
 }
 
 /**
+ * A shown view. Optional, from viewers that send them (older senders ignore
+ * them): `contain` when the tile letterboxes the camera (a share, or a
+ * featured camera whose orientation differs from the tile) instead of
+ * filling it; `maxH` and `maxFps` cap the rung and frame rate the viewer
+ * can use (its device class, or a tile only partly in view).
+ */
+export type MeetDcShownView = {
+  on: true;
+  w: number;
+  h: number;
+  dpr: number;
+  feat: boolean;
+  contain?: boolean;
+  maxH?: number;
+  maxFps?: number;
+};
+
+/**
  * How the receiver shows the sender it sends this frame to (#2463). One frame
  * describes one sender: the connection it travels on. `w` and `h` are CSS
  * pixels; they are read only when `on` is true.
  */
-export type MeetDcView =
-  { on: false } | { on: true; w: number; h: number; dpr: number; feat: boolean };
+export type MeetDcView = { on: false } | MeetDcShownView;
 
 export const MEET_DC_VIEW_TYPE = "view";
 
@@ -77,7 +94,12 @@ export type MeetDcViewFrame = { t: "view"; v: 1; on: boolean } & Partial<{
   h: number;
   dpr: number;
   feat: boolean;
+  contain: boolean;
+  maxH: number;
+  maxFps: number;
 }>;
+
+export const MEET_DC_VIEW_FPS_MAX = 60;
 
 export function meetDcViewFrame(view: MeetDcView): MeetDcViewFrame {
   if (!view.on) return { t: MEET_DC_VIEW_TYPE, v: 1, on: false };
@@ -89,6 +111,9 @@ export function meetDcViewFrame(view: MeetDcView): MeetDcViewFrame {
     h: view.h,
     dpr: view.dpr,
     feat: view.feat,
+    ...(view.contain ? { contain: true } : {}),
+    ...(view.maxH !== undefined ? { maxH: view.maxH } : {}),
+    ...(view.maxFps !== undefined ? { maxFps: view.maxFps } : {}),
   };
 }
 
@@ -136,7 +161,29 @@ export function parseMeetDcViewBody(record: Record<string, unknown>): MeetDcView
   if (record.on !== true) return null;
   if (!isViewSize(record.w) || !isViewSize(record.h) || !isViewDpr(record.dpr)) return null;
   if (record.feat !== undefined && typeof record.feat !== "boolean") return null;
-  return { on: true, w: record.w, h: record.h, dpr: record.dpr, feat: record.feat === true };
+  if (record.contain !== undefined && typeof record.contain !== "boolean") return null;
+  if (record.maxH !== undefined && !isViewSize(record.maxH)) return null;
+  const maxFps = record.maxFps;
+  if (
+    maxFps !== undefined &&
+    !(
+      typeof maxFps === "number" &&
+      Number.isInteger(maxFps) &&
+      maxFps >= 1 &&
+      maxFps <= MEET_DC_VIEW_FPS_MAX
+    )
+  )
+    return null;
+  return {
+    on: true,
+    w: record.w,
+    h: record.h,
+    dpr: record.dpr,
+    feat: record.feat === true,
+    ...(record.contain === true ? { contain: true } : {}),
+    ...(record.maxH !== undefined ? { maxH: record.maxH as number } : {}),
+    ...(maxFps !== undefined ? { maxFps: maxFps as number } : {}),
+  };
 }
 
 /**

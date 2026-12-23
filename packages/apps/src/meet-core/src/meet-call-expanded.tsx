@@ -1,4 +1,4 @@
-import { type ReactNode, useCallback, useRef, useState } from "react";
+import { type CSSProperties, type ReactNode, useCallback, useRef, useState } from "react";
 import { MessageSquare } from "lucide-react";
 import { IconButton } from "@/button/src/button";
 import { meetCallBarMeta } from "@/meet-core/src/meet-call-bar";
@@ -11,7 +11,8 @@ import {
 } from "@/meet-core/src/meet-call-spotlight";
 import { MEET_MINI_PLAYER_SPEECH_ON } from "@/meet-core/src/meet-mini-player-subject";
 import { useMeetSpeechLevels } from "@/meet-core/src/use-meet-speech-levels";
-import { MeetCallPagedGrid } from "@/meet-core/src/meet-call-paged-grid";
+import { MeetCallScrollGrid } from "@/meet-core/src/meet-call-scroll-grid";
+import { MeetCallPhoneGrid } from "@/meet-core/src/meet-call-phone-grid";
 import { useMeetCallGrid } from "@/meet-core/src/use-meet-call-grid";
 import type { MeetCallStageRoomProps } from "@/meet-core/src/meet-call-stage";
 import { MeetCallToolbar } from "@/meet-core/src/meet-call-toolbar";
@@ -116,9 +117,12 @@ export function MeetCallExpanded({
   const presenter = sharing ? null : (remotes.find(meetCallPeerScreenSharing) ?? null);
   const featuredPeer = sharing ? null : (presenter ?? pinnedPeer);
   const showFilmstrip = sharing || featuredPeer != null;
-  // The grid shows everyone, in pages of at most `perPage` people (#2815);
-  // the speaker and the pinned person stay on the page the user looks at.
-  const { budget, perPage, grid, onActivity, columnsFor, indicator } = useMeetCallGrid({
+  // A phone stage without a share or pin: two columns that scroll, one tile
+  // per person, the self view small on top.
+  const phoneGrid = deviceClass === "phone" && !showFilmstrip;
+  // One scrolling grid, a tile for everyone (#2815); the speaker and the
+  // pinned person stay on its first screen.
+  const { budget, firstScreen, order, onActivity, columns, rows } = useMeetCallGrid({
     body,
     deviceClass,
     active: reportViews && !waitingForAdmission,
@@ -126,6 +130,7 @@ export function MeetCallExpanded({
     pinnedId: pinnedPeer && pinnedPeer.id !== self.id ? pinnedPeer.id : null,
     levelsRef: speechSamplesRef,
     shownRef: shownTilesRef,
+    phone: phoneGrid,
   });
   const stageRef = useRef<HTMLDivElement | null>(null);
   const showSpeaking = useCallback((next: Readonly<Record<string, number>>) => {
@@ -149,7 +154,7 @@ export function MeetCallExpanded({
       })),
     ],
     monitorSpeech && !waitingForAdmission,
-    // Tiles and the page order only need "speaking or not".
+    // Tiles and the grid order only need "speaking or not".
     {
       threshold: MEET_MINI_PLAYER_SPEECH_ON,
       samplesRef: speechSamplesRef,
@@ -172,8 +177,8 @@ export function MeetCallExpanded({
   // A strip shows a few tiles at a time; the budget counts at most its own size.
   shownTilesRef.current = showFilmstrip
     ? Math.min(shownRemotes.length, budget) + (featuredPeer && featuredPeer.id !== self.id ? 1 : 0)
-    : (grid.pages[grid.current]?.length ?? 0);
-  const renderPeerTile = (peer: (typeof peers)[number], featured = false, offPage = false) => {
+    : Math.min(order.length, firstScreen);
+  const renderPeerTile = (peer: (typeof peers)[number], featured = false) => {
     const isSelf = peer.id === self.id;
     // The featured person is mounted in the featured area and again in the
     // filmstrip. Only the featured copy mounts the media element and plays
@@ -195,7 +200,6 @@ export function MeetCallExpanded({
         omitPlayback={filmstripCopy}
         remoteId={isSelf || !reportViews ? undefined : peer.id}
         featured={featured}
-        offPage={offPage}
         spotlight={!showFilmstrip && peers.length === 1}
         speaking={(speechSamplesRef.current[peer.id] ?? 0) >= MEET_MINI_PLAYER_SPEECH_ON}
         pinned={peer.id === pinnedPeer?.id}
@@ -233,6 +237,10 @@ export function MeetCallExpanded({
     <div
       ref={stageRef}
       className={cn("meet-call-stage meet-call-stage--expanded meet-call-expanded", className)}
+      data-layout={phoneGrid ? "phone" : undefined}
+      // In a call the whole screen is dark, also in the light theme. Menus that
+      // open from it follow (ui/portal-theme-vars).
+      data-theme="dark"
     >
       <div className="meet-call-stage__chrome">
         <header className="meet-call-stage__header">
@@ -282,7 +290,7 @@ export function MeetCallExpanded({
             className="meet-call-stage__body"
             data-device={deviceClass}
             data-tile-budget={budget}
-            data-tiles-per-page={perPage}
+            data-first-screen={firstScreen}
           >
             {showFilmstrip ? (
               <div
@@ -308,18 +316,40 @@ export function MeetCallExpanded({
                 </div>
                 <ul className="meet-call-stage__share-peers">{peerTiles}</ul>
               </div>
-            ) : (
-              <MeetCallPagedGrid
-                pages={grid.pages}
-                current={grid.current}
-                onCurrentChange={grid.setCurrent}
+            ) : phoneGrid ? (
+              <MeetCallPhoneGrid
+                shown={order}
                 onActivity={onActivity}
-                columnsFor={columnsFor}
-                indicator={indicator}
-                self={renderPeerTile(self)}
-                renderTile={(id, offPage) => {
+                self={{
+                  name: self.name,
+                  stream: self.stream,
+                  videoOn: room.controller.videoOn,
+                  micOn: room.controller.micOn,
+                }}
+                renderTile={(id) => {
                   const peer = remotes.find((remote) => remote.id === id);
-                  return peer ? renderPeerTile(peer, false, offPage) : null;
+                  return peer ? renderPeerTile(peer) : null;
+                }}
+              />
+            ) : (
+              <MeetCallScrollGrid
+                ids={order}
+                lead={renderPeerTile(self)}
+                className={cn(
+                  "meet-call-stage__grid",
+                  order.length + 1 > columns * rows && "meet-call-stage__grid--scrolls",
+                )}
+                itemClassName="meet-call-stage__grid-item"
+                onActivity={onActivity}
+                style={
+                  {
+                    "--meet-call-grid-columns": columns,
+                    "--meet-call-grid-rows": rows,
+                  } as CSSProperties
+                }
+                renderTile={(id) => {
+                  const peer = remotes.find((remote) => remote.id === id);
+                  return peer ? renderPeerTile(peer) : null;
                 }}
               />
             )}

@@ -46,6 +46,7 @@ final class NotifyListener implements WorkspaceEventListener
         ['chat', 'message_posted'],
         ['chat', 'mentioned'],
         ['meet', 'started'],
+        ['security', 'app_password_needed'],
     ];
 
     public function handle(WorkspaceEvent $event): void

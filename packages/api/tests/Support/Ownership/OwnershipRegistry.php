@@ -132,6 +132,9 @@ final class OwnershipRegistry
         $noObject = [
             'GET /health' => 'Liveness probe.',
             'GET /capabilities' => 'Static instance capabilities.',
+            'GET /native/discovery' => 'Static instance document, read before sign-in.',
+            'POST /native/tokens' => 'Tokens for whoever holds the code and its PKCE verifier, or the refresh token (NativeSignInTest).',
+            'POST /native/tokens/revocations' => 'Signs out the device whose refresh token is presented (NativeSignInTest).',
             'POST /csp-reports' => 'Browser CSP report sink.',
             'GET /.well-known/jwks.json' => 'Public signing keys.',
             'GET /oidc/callback' => 'Pre-auth redirect URI; the flow is bound to the browser by its own cookie and holds no user data.',
@@ -152,6 +155,8 @@ final class OwnershipRegistry
             'POST /auth/password-resets/{token}' => 'Proves identity, not object access (spec non-goal).',
             'POST /auth/mfa-challenges/{challenge}/verification' => 'Second sign-in step: proves identity; the challenge id is a single-use secret bound to one user and client (MfaLoginTest::test_challenge_client_is_enforced).',
             'POST /auth/mfa-challenges/{challenge}/replacement' => 'Second sign-in step after a recovery code: proves identity (MfaLoginTest::test_replacement_stores_the_new_secret_and_ends_every_session).',
+            'POST /auth/mfa-challenges/{challenge}/setup' => 'Second sign-in step the admin policy asks for: turns on two-factor for the challenge\'s own user (TwoFactorPolicySignInTest::test_confirming_a_code_turns_it_on_and_signs_in_with_recovery_codes).',
+            'POST /auth/mfa-challenges/{challenge}/skip' => 'Second sign-in step before the policy deadline: signs in the challenge\'s own user (TwoFactorPolicySignInTest::test_a_setup_challenge_only_works_for_its_own_client).',
             self::jmapKey('Core/echo') => 'Echoes its own arguments.',
             'GET /link-previews/images/{imageId}' => 'Outside link preview images are public web content shared instance-wide by design (#2492): any signed-in user reads one by the SHA-256 of its bytes; the id is looked up in the table before any path is built (LinkPreviewsApiTest).',
         ];
@@ -179,6 +184,8 @@ final class OwnershipRegistry
             'PUT /calendars/availability/public-link' => "Replaces only the caller's own token; the old one is gone at once (AvailabilityPublicLinkTest::test_regenerate_ends_old_url).",
             'PATCH /calendars/availability/public-link' => "Changes only the caller's own link row (AvailabilityPublicLinkTest::test_busy_only_can_be_turned_off_and_back_on).",
             'DELETE /calendars/availability/public-link' => "Deletes only the caller's own link row (AvailabilityPublicLinkTest::test_turning_off_ends_the_url_and_is_idempotent).",
+            'GET /calendars/working-hours' => "Returns only the caller's own working-hours row, keyed by their principal (WorkingHoursTest::test_people_have_their_own_working_hours).",
+            'PUT /calendars/working-hours' => "Writes only the caller's own working-hours row (WorkingHoursTest::test_people_have_their_own_working_hours).",
             'GET /calendars/reply-mailbox' => "Returns the caller's own reply mailbox row (CalendarReplyMailboxApiTest).",
             'PUT /calendars/reply-mailbox' => "Writes only the caller's own reply mailbox row (CalendarReplyMailboxApiTest).",
             'DELETE /calendars/reply-mailbox' => "Deletes only the caller's own reply mailbox row (CalendarReplyMailboxApiTest).",

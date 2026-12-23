@@ -473,6 +473,20 @@
   border-radius: var(--control-radius);
 }
 
+/* A camera fills its tile; a screen share, and a pinned camera turned the
+   other way than its tile, show whole on the dark stage (meet-tile-fit). */
+:is(.meet-workspace, .meet-dialog-surface, .meet-popover-surface)
+  .meet-peer-tile[data-fit="cover"]
+  .meet-peer-tile__stream {
+  object-fit: cover;
+}
+
+:is(.meet-workspace, .meet-dialog-surface, .meet-popover-surface)
+  .meet-peer-tile[data-fit="contain"]
+  .meet-peer-tile__stream {
+  object-fit: contain;
+}
+
 :is(.meet-workspace, .meet-dialog-surface, .meet-popover-surface) .meet-peer-tile__stream--hidden {
   @apply pointer-events-none opacity-0;
 }

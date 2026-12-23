@@ -67,9 +67,7 @@ import {
   resolveCalendarOverlayPreview,
   type CalendarOverlayPreview,
 } from "@/calendar-core/src/calendar-overlay-preview";
-import { partitionCalendarTaskDueSidebarLists } from "@/calendar-core/src/calendar-task-due-sidebar";
-import { useCalendarOverlayHiddenIds } from "@/calendar-core/src/use-calendar-overlay-hidden-ids";
-import { useCalendarTaskDueOverlay } from "@/calendar-core/src/use-calendar-task-due-overlay";
+import { useCalendarWorkspaceOverlays } from "@/calendar-core/src/use-calendar-workspace-overlays";
 import type { CalendarWorkspaceProps } from "@/calendar-core/src/calendar-workspace-props";
 import { personalOwnerLabel } from "@/calendar-core/src/calendar-workspace-props";
 import { useCalendarSharePrincipals } from "@/calendar-core/src/use-calendar-share-principals";
@@ -122,6 +120,8 @@ export function CalendarWorkspace({
   onJoinMeeting,
   taskDueBootstrap,
   onOpenTaskInTasks,
+  contactsBootstrap,
+  onOpenContact,
   availabilitySource,
   availabilityPreset,
   calendarsLoading = false,
@@ -144,16 +144,6 @@ export function CalendarWorkspace({
     sessionEmail: organizerAddress(session.user)?.email,
     sessionName: session.user.displayName,
   });
-  const { hiddenOverlayTaskListIds, setHiddenOverlayTaskListIds, toggleOverlayTaskListVisibility } =
-    useCalendarOverlayHiddenIds();
-  const taskDueOverlay = useCalendarTaskDueOverlay({
-    preset: taskDueBootstrap ?? null,
-    hiddenListIds: hiddenOverlayTaskListIds,
-  });
-  const { ownedLists: overlayOwnedLists, sharedLists: overlaySharedLists } = useMemo(
-    () => partitionCalendarTaskDueSidebarLists(taskDueOverlay.taskLists),
-    [taskDueOverlay.taskLists],
-  );
   const {
     L,
     locale,
@@ -237,7 +227,8 @@ export function CalendarWorkspace({
     onError: invitationToasts.handleInvitationError,
     onSchedulingConflict: invitationToasts.handleSchedulingConflict,
   });
-  const { cards: contactCards, refreshCards } = useCalendarContactInvitees(session.user.username);
+  const contacts = useCalendarContactInvitees(session.user.username);
+  const { cards: contactCards, refreshCards } = contacts;
   const inviteeNotifications = useMemo(
     () =>
       filterInviteeNotifications(invitations.notifications, [
@@ -259,6 +250,16 @@ export function CalendarWorkspace({
     contentClassName: "calendar-dialog-surface",
   });
   const online = useSyncExternalStore(subscribeBrowserOnline, getConnectivitySnapshot, () => true);
+  const overlays = useCalendarWorkspaceOverlays({
+    taskDueBootstrap,
+    contactsBootstrap,
+    contacts,
+    dateRange,
+    online,
+    birthdaysName: L.birthdaysCalendar,
+    listBaseEvents: surfaceEventsForView ?? surface?.events,
+  });
+  const { taskDueOverlay, birthdays } = overlays;
   const availability = useTeamAvailability({
     source: availabilitySource,
     preset: availabilityPreset,
@@ -470,6 +471,7 @@ export function CalendarWorkspace({
     (key: string, origin?: CalendarEventSelectionOrigin) => {
       const overlay = resolveCalendarOverlayPreview(key, origin, {
         taskDueMarkers: taskDueOverlay.markers,
+        birthdayMarkers: birthdays.overlay.markers,
         availability,
       });
       if (overlay !== undefined) {
@@ -530,6 +532,7 @@ export function CalendarWorkspace({
       session.user,
       surface?.events,
       taskDueOverlay.markers,
+      birthdays.overlay.markers,
     ],
   );
 
@@ -700,7 +703,7 @@ export function CalendarWorkspace({
   });
   /** Wide list mode: the list header has room for the full range title. */
   const wideList = listLayout && !detailOverlay;
-  const listEvents = surfaceEventsForView ?? surface?.events;
+  const listEvents = overlays.listEvents;
   const periodDays = useMemo(
     () =>
       listLayout
@@ -755,13 +758,8 @@ export function CalendarWorkspace({
       }
       onToday={goToday}
       availability={availability}
-      reminders={{
-        lists: overlayOwnedLists,
-        sharedLists: overlaySharedLists,
-        hiddenListIds: hiddenOverlayTaskListIds,
-        onSetHiddenListIds: setHiddenOverlayTaskListIds,
-        onToggleVisibility: toggleOverlayTaskListVisibility,
-      }}
+      reminders={overlays.reminders}
+      birthdays={birthdays}
     />
   );
   const noticeEl = <CalendarNoticeBar availability={availability} labels={L} locale={locale} />;
@@ -810,7 +808,8 @@ export function CalendarWorkspace({
           {...surfaceDisplay}
           events={surfaceEventsForView ?? surface?.events ?? new Map()}
           taskDueMarkers={taskDueOverlay.overlayEvents}
-          availabilityBlocks={availability.overlayEvents}
+          birthdayMarkers={birthdays.overlay.events}
+          {...availability.surface}
           visibleCalendarIds={[...visibleCalendarIds]}
           selectedCalendarId={defaultCalendarId}
           contextValue={surface?.contextValue}
@@ -1123,6 +1122,7 @@ export function CalendarWorkspace({
           timeZone={surfaceDisplay.timezone}
           onClose={closeEventPreview}
           onOpenInTasks={onOpenTaskInTasks}
+          onOpenContact={onOpenContact}
         />
       ) : null}
       {menuCreateOpen && editor?.mode === "create" ? (

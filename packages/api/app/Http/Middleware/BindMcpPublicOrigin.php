@@ -37,7 +37,7 @@ final class BindMcpPublicOrigin
 
     private function isMcpPublicSurface(Request $request): bool
     {
-        return $request->is([
+        return ! $request->is('oauth/native/*') && $request->is([
             'mcp',
             'mcp/*',
             'oauth',

@@ -65,7 +65,7 @@ A shared host's firewall may block an IP above about 60 requests a minute, and i
 - **Bulk** (marked `X-WGW-Traffic: bulk`: first downloads, prefetch) goes one at a time, `bulk` per minute.
 - **Session reads** (`settings/state`, `me`, `jmap/session`) of one signed-in session share one answer for 15 s; a write drops it.
 - **Everything else** (foreground reads, writes) is never delayed; it takes no token, so a busy download cannot starve the push doorbell.
-- A network error, 429 or 503 brakes background and bulk (2 s doubling to 60 s, or `Retry-After`, at most 5 minutes).
+- A network error, 429 or 503 brakes background and bulk (2 s doubling to 60 s, or `Retry-After`, at most 5 minutes). A brake from a network error ends with the first good answer and never holds the signaling lane or a priority room poll back: after a Wi-Fi stall a call must reconnect at once, and the server was never the problem (#2937).
 
 | Profile    | background / min | bulk / min | burst | Default for                                          |
 | ---------- | ---------------- | ---------- | ----- | ---------------------------------------------------- |
@@ -77,13 +77,56 @@ A shared host's firewall may block an IP above about 60 requests a minute, and i
 
 ### Signaling lane (#2419)
 
-While a room is joining or dialling a peer (a Meet call, a document's collab room `f_…`, the presence mesh `p_…`), the page tells the service worker (`wgw-meet-lane` message, a name kept for older workers: `join`, `negotiating`, `call`, `left`) and the governor lets that room's polls skip the background queue. The push doorbell read skips it while a peer is dialled or a Meet call is on. Once peers are linked, WebRTC carries the work without the server, so a short burst here buys a fast connect. Nothing else is touched: `/changes`, notifications and other paths stay governed, writes were never delayed, and a 429/503 brake still holds the lane back.
+While a room is joining or dialling a peer (a Meet call, a document's collab room `f_…`, the presence mesh `p_…`), the page tells the service worker (`wgw-meet-lane` message, a name kept for older workers: `join`, `negotiating`, `call`, `left`) and the governor lets that room's polls skip the background queue. The push doorbell read skips it while a peer is dialled or a Meet call is on. Once peers are linked, WebRTC carries the work without the server, so a short burst here buys a fast connect. Nothing else is touched: `/changes`, notifications and other paths stay governed, writes were never delayed, and a 429/503 brake still holds the lane back (a network-error brake does not).
 
 - Collab and presence rooms joined the lane in November 2026. Measured on a dev stack (two browsers, one spreadsheet): connect took 7–8 s, sometimes over 30 s, with the service worker on, against 2.5–3.4 s without it. With the lane it is 2.5–3.0 s.
 - The poll lane closes 5 s after the last `join` or `negotiating` signal. A page signals `negotiating` (at most every 2 s) only while a dial is fresh: unlinked for less than `LANE_DIAL_MS` (6 s), and not failed or closed (#2460). A rejoin or a dropped link starts a fresh dial. A peer that died without its leave therefore holds the lane for about 11 s, not the whole first minute. `maxOpenMs` (45 s) caps one opening, but a page that keeps signalling reopens it, so the buckets below are the real cap, not the window. The lane has its own bucket: 10 polls at once, 20 a minute.
 - A lane poll takes a background token when the bucket has one, but never puts it in debt. Debt was the slow part: once the lane had pushed the bucket to its floor, the polls right after a join queued for seconds. The governed total is therefore the budget plus the lane: 30 + 20 = 50 a minute on `shared` when sustained. A worst first minute, with both buckets full, can reach both bursts on top; in practice lane polls use up background tokens first. Measured on a dev stack (teammate joining a settled document, first minute): healthy 52–62 requests, of which 8–12 room polls; with a stale presence peer on the roster about 73, of which 18–20 room polls (24 before #2460). The rest of the stale case is the presence room's 20 s fast cadence for an unlinked peer (#2156), which runs on background tokens with or without the lane. About 50 of every first minute are fixed: push reads every 3 s, join and offer writes, and the app's own load. Join and signaling writes (about 10) and doorbell reads stay on the clients' own cadence. The idle rate is unchanged: no signal, no lane.
 - An unauthenticated guest (no push stream) gets 10 more polls per `join`, spent first.
 - Server side nothing counts the lane: the budget header only tells the client its numbers, and the room routes' own limits (300 a minute per actor and room) are far above this. An office behind one IP still needs the host to allow it, as before.
+
+### Native clients
+
+A native sync client (WeGotDrive for macOS) has one doorbell loop per signed-in account per device, and it runs all day. Fifteen Macs with two accounts each are 30 loops: 120 requests a minute at 15 s, against the 60 a shared host allows. A client cannot see its neighbours, so the server paces it. A request of a signed-in user with `X-WGW-Native-Device` gets five more numbers behind the browser's three, which browsers ignore:
+
+`X-WGW-Traffic-Budget: background=30; bulk=20; burst=10; native-active=90; native-idle=90; native-background=90; native-jitter=90; native-work=1`
+
+| Number              | Meaning for the client                                                                                                              |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `native-active`     | Seconds between two doorbell reads for two minutes after a local file operation or a ring. At least 6.                              |
+| `native-idle`       | The same when nothing happens. At least 15.                                                                                         |
+| `native-background` | The same with a locked screen, low power or no user. At least 60.                                                                   |
+| `native-jitter`     | After a wake or a network change the first pull and the first doorbell read wait a random time up to this many seconds. At least 5. |
+| `native-work`       | Other background requests a minute for the whole device: change feed, node reads, upload parts. `0` is unpaced.                     |
+
+The client uses the last numbers it heard, keeps them across restarts and is never faster. A person who opens a folder does not wait for them.
+
+- The server counts the loops it saw from an address in the past 20 minutes (`NativeDevices`, in the cache, under a keyed hash of the address) and stretches the intervals so that all loops together stay at `native_doorbell_per_minute`. The longest interval is 10 minutes.
+- A loop that just arrived gets the numbers of the busiest moment of the past 8 days. On Monday morning the first Mac already hears the pace of a full office.
+- One account counts for 8 loops at most, so made-up device ids cannot stop an office.
+
+| Profile    | doorbell / min / address | work / min / address |
+| ---------- | ------------------------ | -------------------- |
+| `shared`   | 20                       | 20                   |
+| `standard` | 240                      | 240                  |
+| `off`      | unpaced                  | unpaced              |
+
+`WGW_TRAFFIC_NATIVE_DOORBELL_PER_MINUTE` and `WGW_TRAFFIC_NATIVE_WORK_PER_MINUTE` override them.
+
+Simulated with the real server code and a virtual clock, `shared` profile, the worst of 12 random starts (`NativeOfficeTrafficTest` holds the first row). Requests are the most in any 60 seconds:
+
+| Office              | all start for the first time | idle | one change rings all | all wake within a minute after a weekend | change everywhere after | after the weekend |
+| ------------------- | ---------------------------- | ---- | -------------------- | ---------------------------------------- | ----------------------- | ----------------- |
+| 15 Macs, 2 accounts | 48                           | 23   | 38                   | 50                                       | 390 s                   | 430 s             |
+| 15 Macs, 1 account  | 32                           | 23   | 38                   | 50                                       | 165 s                   | 225 s             |
+| 5 Macs, 2 accounts  | 27                           | 20   | 40                   | 46                                       | 85 s                    | 140 s             |
+| 30 Macs, 2 accounts | 78                           | 24   | 54                   | 65                                       | 480 s                   | 525 s             |
+
+So a shared host holds about 15 Macs, and a full office pays with minutes of delay. Thirty Macs go over it when they all wake at once.
+
+**A browser, a Mac and a phone on one address.** The native budget is for native clients only. The host counts everything: one working browser at 30 a minute next to a quiet office of Macs is 50, two are over. Native clients do not make room for browsers, because the server cannot tell how many browsers are busy. An office still has to ask its host to allow its address (below). A phone makes no loop: it pulls when its app or the Files picker opens.
+
+**Waking instead of polling (not built).** The doorbell can become a safety net once a server can wake a device. The shape is fixed so it can be added without changing the client: per device a record with `type` (`apns-app` or `apns-fileprovider`), an opaque `device token` and a `secret`, removed with the device. A wake has no content and only means "pull now".
 
 ## JMAP push (event source)
 
@@ -217,14 +260,14 @@ What this meets and does not meet:
 
 ### Meet join budget per newcomer (#2545)
 
-The room cap (`meet_max_peers`, admin: Real-time collaboration → Calls → People per call) is 8 or 12 (#2627). 12 needs "Pass video on in large calls" (`meet_relay_tree`, in the same group): without it the speaker uploads about 0.5 Mbps to each viewer, so 12 people need about 5.5 Mbps and 11 encodes, which only a fast computer on fiber keeps up with; with it the speaker uploads about 1.4 Mbps whatever the size. The server serves min(choice, 12 with the switch on, else 8): turning the switch off drops a chosen 12 to 8, and turning it back on restores 12. Without a choice a call gets the highest the switch allows. Edge and development builds serve video frames (#2630) and run the relay tree without the switch, so they get 12 too; beta and stable releases keep the switch rule until frames are released (#2640). Values stored before #2627 (2 to 15) snap: 8 or less becomes 8, anything above becomes 12. Changes only affect new joins. Someone already in the call who reloads stays in: their leave beacon leaves a note for the Meet peer timeout (60 s), so the rejoin with a new peer id is let in over the cap once; the note is keyed on the browser id for a guest (a reload gives a guest a new session key) and on browser id plus account for a Team member, so the same account on another device still counts as a newcomer. The cap is set by what joining costs each browser already in the call, because the busiest minute of a call is the minute people join.
+The room cap is a fixed 12 (`RtcSettingsService::MEET_MAX_PEERS`), with or without "Pass video on in large calls" (`meet_relay_tree`); there is no admin setting for it any more, and a `meet_max_peers` value stored by an older release is ignored. From #2627 until now it was 8 without the switch, because without it the speaker uploads about 0.5 Mbps to each viewer (12 people: about 5.5 Mbps and 11 links). A release build on a plain mesh (no frames, no relay tree) was measured at 8 to 15 people with a Galaxy A06 as one of them, in 60 s cells and a 5 minute warm hold at 12: on the phone 12, 13 and 14 passed every cell (no tile in view frozen over 3 s, audio continuous, page at 45 to 59 frames a second) and 15 passed 5 of 6. 12 keeps room to spare: from 13 the phone needs 4 to 12.6 s after joining to show the call screen. The desktop running the other tabs was the limit of that rig, not the call. The cap can rise after phone round 3 and a fix for that slow call screen; the relay tree was not measured above 12. Changes only affect new joins. Someone already in the call who reloads stays in: their leave beacon leaves a note for the Meet peer timeout (60 s), so the rejoin with a new peer id is let in over the cap once; the note is keyed on the browser id for a guest (a reload gives a guest a new session key) and on browser id plus account for a Team member, so the same account on another device still counts as a newcomer. The cap is set by what joining costs each browser already in the call, because the busiest minute of a call is the minute people join.
 
 | Who joins                             | Costs each person in the call, in their join minute | Why                                                                                                                                                                                          |
 | ------------------------------------- | --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | A Team member                         | about 2 requests                                    | offer, answer and ICE ride the presence link both already hold (#2541); media state goes over the call's own data channel (#2542). PHP sees the join, a roster poll or two and the doorbell. |
 | A guest, or someone from another Team | about 5 requests                                    | no presence link, so that pair signals over PHP as before #2540.                                                                                                                             |
 
-So 12 Team members joining at once stay well under a host limit of 60 a minute, while a call with many guests reaches it sooner: each guest costs about what a Team member cost before #2540, when the worst browser passed 60 from about 8 people. Nothing above 12 is served (#2627): with many cameras on, the sender's upload and CPU run out before the request budget does, which is why 12 needs the relay tree (spec `.agents/specs/2540-peer-link-signaling/`).
+So 12 Team members joining at once stay well under a host limit of 60 a minute, while a call with many guests reaches it sooner: each guest costs about what a Team member cost before #2540, when the worst browser passed 60 from about 8 people. Nothing above 12 is served (#2627): with many cameras on, the sender's upload and CPU run out before the request budget does (spec `.agents/specs/2540-peer-link-signaling/`).
 
 Measured 2026-12-03 on main with #2541 to #2544 (`e1b854e69`) plus this change, `e2e/meet-join-budget-measure.spec.ts` (skipped unless `WGW_MEET_MEASURE=1`): own stack on one Mac (Apache, php-fpm, MariaDB in Docker, production build), every member a browser context in one headless Chromium, fresh accounts in one Team and no other, everyone's presence links up before the first join, audio only, joins 3 s apart. "Join minute" = every API request one browser sends in the 60 s after its own Join click, service worker fetches included.
 
@@ -326,7 +369,7 @@ An unhealthy tier 0 only costs latency (the mesh is optional). An unhealthy tier
 | `WGW_TRAFFIC_PROFILE` (governor, #2291)                                                                   | `shared` by default: 30 background, 20 bulk a minute, burst 10.                                                 | `standard` by default: 120 / 120 / 30. Kubernetes uses the image, so it is `standard` too. |
 | `WGW_TRAFFIC_BACKGROUND_PER_MINUTE`, `WGW_TRAFFIC_BULK_PER_MINUTE`, `WGW_TRAFFIC_BURST` (governor, #2291) | Optional overrides of one number of the profile.                                                                | Same.                                                                                      |
 
-The three `WGW_TRAFFIC_*` settings exist in the release that includes the service-worker governor (#2291). The push route also holds a fixed limit of 60 requests a minute per browser and 300 per account; that is not a setting.
+The three `WGW_TRAFFIC_*` settings exist in the release that includes the service-worker governor (#2291). Native clients have `WGW_TRAFFIC_NATIVE_DOORBELL_PER_MINUTE` and `WGW_TRAFFIC_NATIVE_WORK_PER_MINUTE` next to them, both per address. The push route also holds a fixed limit of 60 requests a minute per browser and 300 per account; that is not a setting.
 
 ### Offices: ask the host to allow the office IP
 

@@ -11,6 +11,7 @@ use Database\Factories\UserFactory;
 use Illuminate\Contracts\Auth\Authenticatable as AuthenticatableContract;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Carbon;
 use Laravel\Passport\Contracts\OAuthenticatable;
 use Laravel\Passport\HasApiTokens;
 
@@ -36,6 +37,8 @@ use Laravel\Passport\HasApiTokens;
  * @property int $ui_session_epoch
  * @property int $access_token_epoch
  * @property string $origin `local`, `federated` for a person who signs in from another workspace, or `guest` for an invited external guest
+ * @property int $mfa_setup_skips times the person skipped the required two-factor setup (#3049)
+ * @property Carbon|string|null $mfa_setup_skipped_at
  */
 final class User extends Model implements AuthenticatableContract, OAuthenticatable
 {

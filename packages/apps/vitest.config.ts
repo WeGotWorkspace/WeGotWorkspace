@@ -45,6 +45,7 @@ export default defineConfig({
         "**/*.d.ts",
         "src/jsdom-setup.ts",
         "src/editor-view-leak-guard.ts",
+        "src/memory-tab-responders-guard.ts",
       ],
     },
     projects: [
@@ -63,6 +64,7 @@ export default defineConfig({
           setupFiles: [
             path.resolve(__dirname, "src/provide-collab-content-codec.ts"),
             path.resolve(__dirname, "src/editor-view-leak-guard.ts"),
+            path.resolve(__dirname, "src/memory-tab-responders-guard.ts"),
           ],
         },
       },
@@ -83,6 +85,7 @@ export default defineConfig({
             path.resolve(__dirname, "src/jsdom-setup.ts"),
             path.resolve(__dirname, "src/provide-collab-content-codec.ts"),
             path.resolve(__dirname, "src/editor-view-leak-guard.ts"),
+            path.resolve(__dirname, "src/memory-tab-responders-guard.ts"),
           ],
         },
       },

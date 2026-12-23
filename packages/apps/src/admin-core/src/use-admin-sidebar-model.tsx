@@ -6,6 +6,7 @@ import {
   HardDrive,
   MessagesSquare,
   Search,
+  ShieldCheck,
   Send,
   Sparkles,
   SlidersHorizontal,
@@ -46,6 +47,13 @@ const ADMIN_SECTIONS_MODEL: readonly AdminSectionDescriptor[] = [
     label: "Users & Teams",
     description: "Who can sign in, and the Teams they share calendars, files and contacts with.",
     icon: <Users className="size-3.5" />,
+  },
+  {
+    id: "security",
+    group: "people",
+    label: "Security",
+    description: "Two-factor sign-in and how calendar, contacts and files apps sign in.",
+    icon: <ShieldCheck className="size-3.5" />,
   },
   {
     id: "email-delivery",

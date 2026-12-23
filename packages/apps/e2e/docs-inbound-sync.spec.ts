@@ -195,10 +195,12 @@ test.describe("Docs inbound sync (#1563)", () => {
 
     // Two views cached: Personal (My Drive), then All Docs.
     await gotoDocsHome(page);
+    // Personal browses folders (#2063 C4): the Doc in the folder shows as its folder here.
     await openView(page, "Personal");
-    for (const name of [DELETED, RENAMED_FROM, MOVED, QUEUED_FROM]) {
+    for (const name of [DELETED, RENAMED_FROM, FOLDER_FROM, QUEUED_FROM]) {
       await expect(docsHomeRow(page, name)).toBeVisible({ timeout: 30_000 });
     }
+    await expect(docsHomeRow(page, MOVED)).toHaveCount(0);
     await openView(page, "All Docs");
     for (const name of [DELETED, RENAMED_FROM, MOVED, QUEUED_FROM]) {
       await expect(docsHomeRow(page, name)).toBeVisible({ timeout: 30_000 });
@@ -259,7 +261,8 @@ test.describe("Docs inbound sync (#1563)", () => {
     await expect(docsHomeRow(page, RENAMED_TO)).toBeVisible({ timeout: 30_000 });
     await expect(docsHomeRow(page, DELETED)).toHaveCount(0);
     await expect(docsHomeRow(page, RENAMED_FROM)).toHaveCount(0);
-    await expect(docsHomeRow(page, MOVED)).toBeVisible();
+    await expect(docsHomeRow(page, FOLDER_TO)).toBeVisible();
+    await expect(docsHomeRow(page, FOLDER_FROM)).toHaveCount(0);
     await expect(docsHomeRow(page, QUEUED_TO)).toBeVisible();
     await expect(docsHomeRow(page, QUEUED_FROM)).toHaveCount(0);
 

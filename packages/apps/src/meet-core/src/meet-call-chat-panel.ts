@@ -14,6 +14,16 @@ export function defaultMeetWorkspacePanelOpen(): boolean {
   return !isSidebarOverlayViewport();
 }
 
+/**
+ * The right rail when the workspace mounts. Same as joining a call: open when
+ * it fits beside the call, closed when it would cover it (a phone). Mounting
+ * straight into an expanded call (a reload during a call) is no exception. An
+ * open thread always shows.
+ */
+export function meetWorkspaceInitialPanelOpen({ threadOpen }: { threadOpen: boolean }): boolean {
+  return threadOpen || defaultMeetWorkspacePanelOpen();
+}
+
 /** @deprecated Use {@link defaultMeetWorkspacePanelOpen}. */
 export function defaultMeetCallChatOpen(): boolean {
   return defaultMeetWorkspacePanelOpen();

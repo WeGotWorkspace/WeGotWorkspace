@@ -85,45 +85,22 @@ final class RtcSettingsServiceTest extends WgwDatabaseTestCase
         $this->assertFalse($service->legacyStaticCredentialsPresent());
     }
 
-    public function test_meet_max_peers_is_the_choice_capped_by_the_relay_tree(): void
+    public function test_meet_max_peers_is_twelve_whatever_is_stored_or_switched(): void
     {
         $service = $this->serviceOnBuild('0.1.131');
 
-        // No choice: the highest the switch allows.
-        $this->setAppSettings([SettingKeys::MEET_MAX_PEERS => '', SettingKeys::MEET_RELAY_TREE => false]);
-        $this->assertSame(8, $service->meetMaxPeers());
-        $this->assertNull($service->storedMeetMaxPeers());
-        $this->setAppSettings([SettingKeys::MEET_MAX_PEERS => 'many']);
-        $this->assertSame(8, $service->meetMaxPeers());
-        $this->setAppSettings([SettingKeys::MEET_MAX_PEERS => '', SettingKeys::MEET_RELAY_TREE => true]);
-        $this->assertSame(12, $service->meetMaxPeers());
-        $this->assertSame(12, $service->meetMaxPeersLimit());
-
-        // A choice of 8 holds in both states.
-        $this->setAppSettings([SettingKeys::MEET_MAX_PEERS => '8']);
-        $this->assertSame(8, $service->meetMaxPeers());
-        $this->setAppSettings([SettingKeys::MEET_RELAY_TREE => false]);
-        $this->assertSame(8, $service->meetMaxPeers());
-
-        // A choice of 12 drops to 8 while the tree is off and comes back with it.
-        $this->setAppSettings([SettingKeys::MEET_MAX_PEERS => '12']);
-        $this->assertSame(8, $service->meetMaxPeers());
-        $this->assertSame(12, $service->storedMeetMaxPeers());
-        $this->setAppSettings([SettingKeys::MEET_RELAY_TREE => true]);
-        $this->assertSame(12, $service->meetMaxPeers());
-
-        // Values stored before #2627 snap to 8 or 12.
-        $this->setAppSettings([SettingKeys::MEET_MAX_PEERS => '6']);
-        $this->assertSame(8, $service->meetMaxPeers());
-        $this->setAppSettings([SettingKeys::MEET_MAX_PEERS => '10']);
-        $this->assertSame(12, $service->meetMaxPeers());
-        $this->setAppSettings([SettingKeys::MEET_MAX_PEERS => '15', SettingKeys::MEET_RELAY_TREE => false]);
-        $this->assertSame(8, $service->meetMaxPeers());
+        // A choice stored by an older release is ignored.
+        foreach (['', '8', '12', '15', 'many'] as $stored) {
+            foreach ([false, true] as $tree) {
+                $this->setAppSettings(['meet_max_peers' => $stored, SettingKeys::MEET_RELAY_TREE => $tree]);
+                $this->assertSame(12, $service->meetMaxPeers(), "stored {$stored}");
+            }
+        }
     }
 
     public function test_a_build_with_video_frames_runs_the_relay_tree_and_allows_twelve(): void
     {
-        $this->setAppSettings([SettingKeys::MEET_MAX_PEERS => '', SettingKeys::MEET_RELAY_TREE => false]);
+        $this->setAppSettings([SettingKeys::MEET_RELAY_TREE => false]);
 
         $edge = $this->serviceOnBuild('0.1.132-edge.57');
         $this->assertTrue($edge->videoFrames());
@@ -138,7 +115,7 @@ final class RtcSettingsServiceTest extends WgwDatabaseTestCase
         $release = $this->serviceOnBuild('0.1.131');
         $this->assertFalse($release->videoFrames());
         $this->assertFalse($release->effectiveRelayTree());
-        $this->assertSame(8, $release->meetMaxPeers());
+        $this->assertSame(12, $release->meetMaxPeers());
         $this->assertFalse($release->videoLimits()['relayTree']);
         $this->assertFalse($release->videoLimits()['videoFrames']);
     }
@@ -153,19 +130,6 @@ final class RtcSettingsServiceTest extends WgwDatabaseTestCase
         $this->assertFalse((new MeetVideoFramesGate('0.1.131', false, false))->enabled());
         $this->assertFalse((new MeetVideoFramesGate('1.3.0-beta.1', false, false))->enabled());
         $this->assertFalse((new MeetVideoFramesGate('1.3.0-rc.1', false, false))->enabled());
-    }
-
-    public function test_normalize_meet_max_peers_stores_eight_twelve_or_nothing(): void
-    {
-        $this->assertSame('', RtcSettingsService::normalizeMeetMaxPeers(''));
-        $this->assertSame('', RtcSettingsService::normalizeMeetMaxPeers(null));
-        $this->assertSame('', RtcSettingsService::normalizeMeetMaxPeers('0'));
-        $this->assertSame('', RtcSettingsService::normalizeMeetMaxPeers('ten'));
-        $this->assertSame('8', RtcSettingsService::normalizeMeetMaxPeers(1));
-        $this->assertSame('8', RtcSettingsService::normalizeMeetMaxPeers('8'));
-        $this->assertSame('12', RtcSettingsService::normalizeMeetMaxPeers('9'));
-        $this->assertSame('12', RtcSettingsService::normalizeMeetMaxPeers(12));
-        $this->assertSame('12', RtcSettingsService::normalizeMeetMaxPeers(40));
     }
 
     public function test_max_video_profile_defaults_and_rejects_unknown_values(): void

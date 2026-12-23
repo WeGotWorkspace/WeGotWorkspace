@@ -144,6 +144,8 @@ export type SenderApply = {
   view?: MeetDcView | null;
   /** Relay link (#2562): the camera's `maxBitrate`; the rung still follows the ceiling. */
   upliftBps?: number;
+  /** Direct send budget (#2839): a share on this link never sends above this many bps. */
+  shareCapBps?: number;
 };
 
 export { selectedPairIsRelay } from "@/lib/rtc/stats";
@@ -167,7 +169,12 @@ function applyScreenEncoding(
     screenCaptureHeight(track),
     VIDEO_PROFILE_SPECS[apply.shareProfile].height,
   );
-  if (spec.maxBitrate) encoding.maxBitrate = spec.maxBitrate;
+  if (spec.maxBitrate) {
+    encoding.maxBitrate =
+      apply.shareCapBps === undefined
+        ? spec.maxBitrate
+        : Math.min(spec.maxBitrate, apply.shareCapBps);
+  }
 }
 
 /**

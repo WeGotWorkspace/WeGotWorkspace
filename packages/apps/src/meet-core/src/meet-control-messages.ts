@@ -40,7 +40,7 @@ export function isMeetKnockRequiredError(error: unknown): boolean {
   return error instanceof Error && error.message.includes(MEET_KNOCK_REQUIRED_ERROR);
 }
 
-/** The room already holds `meet_max_peers` participants (`MeetSignalingService` join). */
+/** The room already holds its 12 participants (`RtcSettingsService::MEET_MAX_PEERS`). */
 export function isMeetRoomFullError(error: unknown): boolean {
   return error instanceof Error && error.message.includes(MEET_ROOM_FULL_ERROR);
 }

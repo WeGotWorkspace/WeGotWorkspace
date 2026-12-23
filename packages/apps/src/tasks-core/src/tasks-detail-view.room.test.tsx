@@ -182,4 +182,22 @@ describe("TasksDetailView in a live room", () => {
     expect(screen.getByLabelText(L.addTaskName).hasAttribute("readonly")).toBe(true);
     expect(screen.getByLabelText(L.descriptionLabel).hasAttribute("readonly")).toBe(true);
   });
+
+  it("keeps tags editable on a writable list while the text room is locked", () => {
+    seed("Buy milk", "");
+    const tagEditor = { suggestions: [], onAdd: vi.fn(), onRemove: vi.fn() };
+    for (const lock of [
+      { textCollab: undefined, textLookingUp: true },
+      { textAccessLost: true },
+    ] as const) {
+      cleanup();
+      renderRoom({ ...lock, tagEditor });
+      expect(screen.getByLabelText(L.addTaskName).hasAttribute("readonly")).toBe(true);
+      expect(screen.getByLabelText("Add tag")).toBeTruthy();
+    }
+    cleanup();
+    waiting.current = true;
+    renderRoom({ tagEditor });
+    expect(screen.getByLabelText("Add tag")).toBeTruthy();
+  });
 });

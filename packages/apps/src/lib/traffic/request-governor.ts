@@ -13,7 +13,10 @@
  * - **Bulk:** first downloads and prefetch marked `X-WGW-Traffic: bulk` go one
  *   at a time at their own pace, never in a burst.
  * - **Shared brake:** a network failure, 429 or 503 holds background and bulk
- *   requests (2 s doubling to 60 s, or the server's `Retry-After`).
+ *   requests (2 s doubling to 60 s, or the server's `Retry-After`). A brake from
+ *   a network failure says nothing about the server: it ends with the first good
+ *   answer and never holds the signaling lane or a priority room poll back, so
+ *   calls reconnect as soon as the network is back (#2937).
  * - **Signaling lane (#2419; collab and presence too):** while a room
  *   is joining or dialling a peer (a Meet call, a document, the presence mesh),
  *   room polls and the push doorbell read skip the background queue (see
@@ -212,6 +215,8 @@ export class RequestGovernor {
   private refilledAt: number;
   private brakeUntil = 0;
   private brakeMs = 0;
+  /** Whether the brake came from the server (429/503) rather than from a network failure. */
+  private serverBrake = false;
   private readonly coalesced = new Map<string, Cached>();
   private queue: Promise<void> = Promise.resolve();
   private bulkQueue: Promise<void> = Promise.resolve();
@@ -260,12 +265,12 @@ export class RequestGovernor {
   /**
    * A background request that may skip the queue: a room poll inside the
    * negotiation window (while the lane bucket has a token), or the doorbell
-   * read while a call is on. Never during a brake and never for other paths.
+   * read while a call is on. Never during a server brake and never for other paths.
    */
   private takeLane(request: Request): boolean {
     if (request.method.toUpperCase() !== "GET") return false;
     const now = this.options.now();
-    if (this.brakeUntil > now) return false;
+    if (this.serverBraked(now)) return false;
     const path = new URL(request.url).pathname;
     if (DOORBELL_READ.test(path)) {
       if (now >= this.laneNegotiatingUntil && now >= this.laneCallUntil) return false;
@@ -293,7 +298,7 @@ export class RequestGovernor {
    */
   private takePriority(): boolean {
     if (this.options.backgroundPerMinute <= 0) return true;
-    if (this.brakeUntil > this.options.now()) return false;
+    if (this.serverBraked(this.options.now())) return false;
     this.refill();
     if (this.tokens - 1 < -this.options.burst) return false;
     this.tokens -= 1;
@@ -506,23 +511,32 @@ export class RequestGovernor {
         if (budget) this.configure(budget);
       }
       if (response.status === 429 || response.status === 503) {
-        this.brake(this.retryAfterMs(response));
+        this.brake(this.retryAfterMs(response), true);
       } else {
         this.brakeMs = 0;
+        // The network is back: a brake it caused has nothing left to protect.
+        if (!this.serverBrake) this.brakeUntil = 0;
       }
       return response;
     } catch (error) {
       // A caller that gave up is not a sign of a struggling server.
       const aborted = request.signal.aborted || (error as Error)?.name === "AbortError";
-      if (!aborted) this.brake(null);
+      if (!aborted) this.brake(null, false);
       throw error;
     }
   }
 
-  private brake(serverMs: number | null): void {
+  private brake(serverMs: number | null, fromServer: boolean): void {
+    const now = this.options.now();
+    // A network failure during a server brake leaves it a server brake.
+    this.serverBrake = fromServer || (this.serverBrake && this.brakeUntil > now);
     this.brakeMs = this.brakeMs === 0 ? BRAKE_FIRST_MS : Math.min(BRAKE_MAX_MS, this.brakeMs * 2);
     const wait = serverMs ?? this.brakeMs;
-    this.brakeUntil = Math.max(this.brakeUntil, this.options.now() + wait);
+    this.brakeUntil = Math.max(this.brakeUntil, now + wait);
+  }
+
+  private serverBraked(now: number): boolean {
+    return this.serverBrake && this.brakeUntil > now;
   }
 
   private retryAfterMs(response: Response): number | null {

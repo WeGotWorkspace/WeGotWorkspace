@@ -1,12 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useAppToast } from "@/hooks/use-app-toast";
-import { useOnReconnect } from "@/hooks/use-connectivity";
 import type { CalendarAvailabilityPublicLinkOperations } from "@/lib/api/wgw/calendar-availability-public-link";
 import { getConnectivitySnapshot, isFetchNetworkError } from "@/lib/offline/core/browser-online";
 import { copyShareText } from "@/share-ui/share-path-utils";
 import { calendarAvailabilityLinkLabels as labels } from "@/calendar-core/src/calendar-availability-link-labels";
 import { defaultCalendarAvailabilityPublicLinkOperations } from "@/calendar-core/src/calendar-availability-link-source";
-import { loadServerSettings, type ServerSettingsPhase } from "@/lib/server-settings-load";
+import type { ServerSettingsPhase } from "@/lib/server-settings-load";
+import { useServerSettingsLoad } from "@/hooks/use-server-settings-load";
 import type { CalendarAvailabilityPublicLink } from "@wgw/openapi-types/calendars-types";
 
 export type AvailabilityPublicLinkController = {
@@ -40,60 +40,24 @@ export function useAvailabilityPublicLink(
   const { showError, showSuccess } = useAppToast();
   const operationsRef = useRef(operations);
   operationsRef.current = operations;
-  const [phase, setPhase] = useState<ServerSettingsPhase>("loading");
   const [link, setLink] = useState<CalendarAvailabilityPublicLink | null>(null);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
-  const requestRef = useRef(0);
   const linkRef = useRef(link);
   linkRef.current = link;
 
   const apply = useCallback((next: CalendarAvailabilityPublicLink) => {
     linkRef.current = next;
     setLink(next);
-    setPhase("ready");
   }, []);
 
-  const load = useCallback(
-    (quiet: boolean) =>
-      loadServerSettings({
-        quiet,
-        requestRef,
-        read: () => operationsRef.current.load(),
-        isDirty: () => busyRef.current,
-        isOffline,
-        setPhase,
-        apply,
-      }),
-    [apply],
-  );
-
-  useEffect(() => {
-    void load(false);
-    return () => {
-      requestRef.current += 1;
-    };
-  }, [load]);
-
-  const phaseRef = useRef(phase);
-  phaseRef.current = phase;
-  const refresh = useCallback(() => {
-    if (busyRef.current) return;
-    if (phaseRef.current === "ready") void load(true);
-    else if (phaseRef.current !== "loading") void load(false);
-  }, [load]);
-  useOnReconnect(refresh);
-  useEffect(() => {
-    const onVisible = () => {
-      if (document.visibilityState === "visible") refresh();
-    };
-    document.addEventListener("visibilitychange", onVisible);
-    window.addEventListener("focus", onVisible);
-    return () => {
-      document.removeEventListener("visibilitychange", onVisible);
-      window.removeEventListener("focus", onVisible);
-    };
-  }, [refresh]);
+  // An action in flight blocks the quiet re-reads (window to front, back online).
+  const { phase, setPhase, requestRef, retry } = useServerSettingsLoad({
+    read: () => operationsRef.current.load(),
+    apply,
+    isDirty: () => busyRef.current,
+    isOffline,
+  });
 
   const run = useCallback(
     async (action: () => Promise<CalendarAvailabilityPublicLink | void>, success?: string) => {
@@ -107,6 +71,7 @@ export function useAvailabilityPublicLink(
         // A read that started during the request may carry the pre-mutation body.
         requestRef.current += 1;
         apply(next ?? { enabled: false });
+        setPhase("ready");
         if (success) showSuccess(success);
       } catch (error) {
         showError(isOffline(error) ? labels.publicLinkSaveOffline : labels.publicLinkSaveError);
@@ -115,7 +80,7 @@ export function useAvailabilityPublicLink(
         setBusy(false);
       }
     },
-    [apply, showError, showSuccess],
+    [apply, requestRef, setPhase, showError, showSuccess],
   );
 
   const setEnabled = useCallback(
@@ -154,6 +119,6 @@ export function useAvailabilityPublicLink(
     setFollowDetails,
     regenerate,
     copy,
-    retry: () => void load(false),
+    retry,
   };
 }

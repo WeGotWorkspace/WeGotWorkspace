@@ -7,16 +7,25 @@ import { createTextEditorExtensions } from "./text-editor-extensions";
 import { TextEditorFormatBar } from "./text-editor-format-bar";
 import { TextEditorSelectionBar } from "./text-editor-selection-bar";
 
-function mount(editable = true) {
+function newSheet() {
   const sheet = document.createElement("div");
   sheet.className = "text-editor-sheet";
   document.body.append(sheet);
+  return sheet;
+}
+
+function mount(editable = true, element: HTMLElement | null = newSheet()) {
   const editor = new Editor({
     editable,
-    element: sheet,
+    element,
     extensions: createTextEditorExtensions({ format: "markdown" }),
     content: "Hello brave world",
   });
+  if (element) fakeLayout(editor);
+  return editor;
+}
+
+function fakeLayout(editor: Editor) {
   // jsdom has no layout: give the coordinates a selection would have.
   vi.spyOn(editor.view, "coordsAtPos").mockImplementation((pos) => ({
     left: 10 * pos,
@@ -25,18 +34,21 @@ function mount(editable = true) {
     bottom: 220,
   }));
   vi.spyOn(editor, "isFocused", "get").mockReturnValue(true);
-  return editor;
 }
 
-function renderBar(editor: Editor) {
-  return render(
+function bars(editor: Editor) {
+  return (
     <TooltipProvider delayDuration={0}>
       <TextEditorSelectionBar
         editor={editor}
         render={(floating) => <TextEditorFormatBar editor={editor} floating={floating} />}
       />
-    </TooltipProvider>,
+    </TooltipProvider>
   );
+}
+
+function renderBar(editor: Editor) {
+  return render(bars(editor));
 }
 
 const bar = () => document.querySelector(".text-editor-format-bar--floating");
@@ -91,5 +103,30 @@ describe("TextEditorSelectionBar", () => {
     act(() => void editor.commands.setTextSelection({ from: 2, to: 8 }));
     await waitFor(() => expect(bar()?.getAttribute("data-placement")).toBe("below"));
     editor.destroy();
+  });
+
+  it("waits for an editor whose view is not mounted yet", async () => {
+    const editor = mount(true, null);
+    renderBar(editor);
+    act(() => {
+      editor.mount(newSheet());
+      fakeLayout(editor);
+    });
+    act(() => void editor.commands.setTextSelection({ from: 2, to: 8 }));
+    await waitFor(() => expect(bar()).toBeTruthy());
+    editor.destroy();
+  });
+
+  // A `useEditor` dep change destroys the editor and hands over a new one, and the
+  // bar's effects can run after that (#1738); they used to read the dead view.
+  it("leaves a destroyed editor alone when its effects run late", async () => {
+    const first = mount();
+    const { rerender } = renderBar(first);
+    act(() => void first.commands.setTextSelection({ from: 2, to: 8 }));
+    await waitFor(() => expect(bar()).toBeTruthy());
+    first.destroy();
+    const second = mount();
+    second.destroy();
+    expect(() => rerender(bars(second))).not.toThrow();
   });
 });

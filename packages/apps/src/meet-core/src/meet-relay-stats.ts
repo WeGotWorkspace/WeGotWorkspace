@@ -24,6 +24,12 @@ export type MeetRelayStats = {
    * `totalSamplesDuration`), or null. The relay priority's speaking check (#2816).
    */
   micEnergy?: (pc: RTCPeerConnection) => Promise<{ energy: number; duration: number } | null>;
+  /**
+   * Bytes sent so far by the audio outbound RTP on `pc`, with the report's own
+   * timestamp (a shared report can be older than the tick), or null: a weak
+   * device's audio reserve.
+   */
+  audioSent?: (pc: RTCPeerConnection) => Promise<{ bytes: number; at: number } | null>;
 };
 
 type Stat = RTCStats & Record<string, unknown>;
@@ -90,6 +96,18 @@ export const browserRelayStats: MeetRelayStats = {
     });
     return found;
   },
+  audioSent: async (pc) => {
+    let bytes = 0;
+    let at: number | null = null;
+    (await sharedPeerStats(pc)).forEach((entry) => {
+      const stat = entry as Stat;
+      if (stat.type !== "outbound-rtp" || stat.kind !== "audio") return;
+      if (typeof stat.bytesSent !== "number" || typeof stat.timestamp !== "number") return;
+      bytes += stat.bytesSent;
+      at = stat.timestamp;
+    });
+    return at === null ? null : { bytes, at };
+  },
 };
 
 /**
@@ -109,6 +127,27 @@ export const MEET_RELAY_DEV_BUDGET_BPS = 10_000_000;
  * `MEET_RELAY_TUNING.kickInViewers`. Unset in every other build.
  */
 export const MEET_RELAY_DEV_KICK_IN_KEY = "wgw.dev.meetRelayKickIn";
+
+/**
+ * Development builds only, for the weak-uplink e2e (#2936): this tab's
+ * outgoing budget in bps, as if its uplink measured that, whatever the
+ * browser estimates. Unset in every other build.
+ */
+export const MEET_RELAY_DEV_BUDGET_KEY = "wgw.dev.meetRelayBudgetBps";
+
+export function meetRelayDevBudgetBps(): number | null {
+  if (!import.meta.env.DEV) return null;
+  try {
+    const raw = globalThis.localStorage?.getItem(MEET_RELAY_DEV_BUDGET_KEY)?.trim();
+    if (!raw) return null;
+    const value = Number(raw);
+    return Number.isInteger(value) && value > 0 && value <= MEET_RELAY_DEV_BUDGET_BPS
+      ? value
+      : null;
+  } catch {
+    return null;
+  }
+}
 
 export function meetRelayDevKickIn(): number | null {
   if (!import.meta.env.DEV) return null;

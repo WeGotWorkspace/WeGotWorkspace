@@ -12,7 +12,22 @@ type MeetSelfPreviewPiPProps = {
   videoRef: React.RefObject<HTMLVideoElement | null>;
   onInfo: (message: string) => void;
   onError: (message: string) => void;
+  /**
+   * The browser's own picture-in-picture: a button, plus a mirrored copy of the
+   * camera drawn every frame for it. Off where it is not offered (the phone call
+   * grid), so that copy costs nothing.
+   */
+  systemPip?: boolean;
+  /** The name tag; defaults to "<name> (you)". */
+  label?: string;
+  /** On release, move to the nearest corner instead of staying where dropped. */
+  snapToCorner?: boolean;
+  /** Where it first appears: top right (default) or bottom right. */
+  initialCorner?: "top-right" | "bottom-right";
 };
+
+/** Distance from the edges, at rest and after a snap. */
+const PIP_MARGIN = 12;
 
 function canRequestBrowserPiP(video: HTMLVideoElement | null) {
   if (!video) return false;
@@ -31,6 +46,10 @@ export function MeetSelfPreviewPiP({
   videoRef,
   onInfo,
   onError,
+  systemPip = true,
+  label,
+  snapToCorner = false,
+  initialCorner = "top-right",
 }: MeetSelfPreviewPiPProps) {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const pipVideoRef = useRef<HTMLVideoElement | null>(null);
@@ -73,25 +92,32 @@ export function MeetSelfPreviewPiP({
     };
   }, [videoOn, videoRef]);
 
+  // The size changed (camera shape, system picture-in-picture): stay inside,
+  // and in a corner when it snaps.
   useEffect(() => {
-    setPosition((prev) => (prev ? clampPosition(prev.x, prev.y) : prev));
+    setPosition((prev) =>
+      prev ? (settleRef.current?.(prev) ?? clampPosition(prev.x, prev.y)) : prev,
+    );
   }, [pipAspectRatio, isBrowserPiP]);
 
   useEffect(() => {
     const root = rootRef.current;
     const parent = root?.parentElement;
     if (!root || !parent || position) return;
-    const defaultX = Math.max(0, parent.clientWidth - root.offsetWidth - 12);
-    const defaultY = 12;
+    const defaultX = Math.max(0, parent.clientWidth - root.offsetWidth - PIP_MARGIN);
+    const defaultY =
+      initialCorner === "bottom-right"
+        ? Math.max(0, parent.clientHeight - root.offsetHeight - PIP_MARGIN)
+        : PIP_MARGIN;
     setPosition({ x: defaultX, y: defaultY });
-  }, [position]);
+  }, [position, initialCorner]);
 
   useEffect(() => {
     const handleResize = () => {
       if (!position) return;
       setPosition((prev) => {
         if (!prev) return prev;
-        return clampPosition(prev.x, prev.y);
+        return settleRef.current?.(prev) ?? clampPosition(prev.x, prev.y);
       });
     };
     window.addEventListener("resize", handleResize);
@@ -158,7 +184,7 @@ export function MeetSelfPreviewPiP({
       if (pip) pip.srcObject = null;
     };
 
-    if (!videoOn) {
+    if (!videoOn || !systemPip) {
       stopMirrorLoop();
       return;
     }
@@ -203,11 +229,11 @@ export function MeetSelfPreviewPiP({
     return () => {
       stopMirrorLoop();
     };
-  }, [videoOn, videoRef]);
+  }, [videoOn, videoRef, systemPip]);
 
   useEffect(() => {
     const video = pipVideoRef.current;
-    if (!video || !videoOn || !canRequestBrowserPiP(video)) return;
+    if (!systemPip || !video || !videoOn || !canRequestBrowserPiP(video)) return;
 
     const doc = document as Document & {
       pictureInPictureElement?: Element | null;
@@ -240,7 +266,26 @@ export function MeetSelfPreviewPiP({
 
     document.addEventListener("visibilitychange", onVisibilityChange);
     return () => document.removeEventListener("visibilitychange", onVisibilityChange);
-  }, [videoOn]);
+  }, [videoOn, systemPip]);
+
+  /** The nearest corner, PIP_MARGIN in from the edges. */
+  const snapPosition = (at: { x: number; y: number }) => {
+    const root = rootRef.current;
+    const parent = root?.parentElement;
+    if (!root || !parent) return at;
+    const right = parent.clientWidth - root.offsetWidth - PIP_MARGIN;
+    const bottom = parent.clientHeight - root.offsetHeight - PIP_MARGIN;
+    return clampPosition(
+      at.x + root.offsetWidth / 2 < parent.clientWidth / 2 ? PIP_MARGIN : right,
+      at.y + root.offsetHeight / 2 < parent.clientHeight / 2 ? PIP_MARGIN : bottom,
+    );
+  };
+
+  // Read by the resize effects: the latest snap, or none.
+  const settleRef = useRef<((at: { x: number; y: number }) => { x: number; y: number }) | null>(
+    null,
+  );
+  settleRef.current = snapToCorner ? snapPosition : null;
 
   const handlePointerDown = (event: {
     target: EventTarget | null;
@@ -250,7 +295,7 @@ export function MeetSelfPreviewPiP({
     if ((event.target as HTMLElement).closest("button")) return;
     const root = rootRef.current;
     if (!root) return;
-    const start = position ?? { x: 12, y: 12 };
+    const start = position ?? { x: PIP_MARGIN, y: PIP_MARGIN };
     const startX = event.clientX;
     const startY = event.clientY;
     setDragging(true);
@@ -263,13 +308,14 @@ export function MeetSelfPreviewPiP({
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
       setDragging(false);
+      if (snapToCorner) setPosition((prev) => (prev ? snapPosition(prev) : prev));
     };
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
   };
 
-  const x = position?.x ?? 12;
-  const y = position?.y ?? 12;
+  const x = position?.x ?? PIP_MARGIN;
+  const y = position?.y ?? PIP_MARGIN;
 
   return (
     <div
@@ -280,6 +326,9 @@ export function MeetSelfPreviewPiP({
         isBrowserPiP ? "meet-pip--sm" : "meet-pip--md",
         dragging && "meet-pip--dragging",
       )}
+      data-shape={
+        pipAspectRatio == null ? undefined : pipAspectRatio < 1 ? "portrait" : "landscape"
+      }
       style={{
         transform: `translate(${x}px, ${y}px)`,
         ...(pipAspectRatio != null ? { aspectRatio: pipAspectRatio } : {}),
@@ -290,15 +339,19 @@ export function MeetSelfPreviewPiP({
           <div className="meet-pip__video-wrap">
             <video ref={videoRef} autoPlay muted playsInline className="meet-pip__video" />
           </div>
-          <canvas ref={mirrorCanvasRef} className="meet-pip__mirror-canvas" aria-hidden />
-          <video
-            ref={pipVideoRef}
-            autoPlay
-            muted
-            playsInline
-            className="meet-pip__pip-source"
-            aria-hidden
-          />
+          {systemPip ? (
+            <>
+              <canvas ref={mirrorCanvasRef} className="meet-pip__mirror-canvas" aria-hidden />
+              <video
+                ref={pipVideoRef}
+                autoPlay
+                muted
+                playsInline
+                className="meet-pip__pip-source"
+                aria-hidden
+              />
+            </>
+          ) : null}
         </>
       ) : (
         <div className="flex h-full items-center justify-center">
@@ -307,16 +360,18 @@ export function MeetSelfPreviewPiP({
       )}
       <div className="meet-pip__label">
         {micOn ? <Mic className="size-3" /> : <MicOff className="size-3 text-red-400" />}
-        <span className="max-w-24 truncate">{meetLabels.selfPreview(name)}</span>
+        <span className="max-w-24 truncate">{label ?? meetLabels.selfPreview(name)}</span>
       </div>
-      <IconButton
-        onClick={() => void toggleBrowserPiP()}
-        icon={<PictureInPicture2 />}
-        label={meetLabels.openSystemPip}
-        size="md"
-        variant="outline"
-        className="meet-pip__pip-button"
-      />
+      {systemPip ? (
+        <IconButton
+          onClick={() => void toggleBrowserPiP()}
+          icon={<PictureInPicture2 />}
+          label={meetLabels.openSystemPip}
+          size="md"
+          variant="outline"
+          className="meet-pip__pip-button"
+        />
+      ) : null}
     </div>
   );
 }

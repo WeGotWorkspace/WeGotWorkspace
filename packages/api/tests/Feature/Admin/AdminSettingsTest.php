@@ -247,37 +247,19 @@ final class AdminSettingsTest extends WgwDatabaseTestCase
             ->assertJsonPath('mcp.enabled', true);
     }
 
-    public function test_meet_max_peers_is_eight_or_twelve(): void
+    public function test_people_per_call_is_not_an_admin_setting(): void
     {
         $token = $this->adminBearerToken();
 
-        $this->withBearer($token)
-            ->getJson('/api/v1/admin/state')
-            ->assertOk()
-            ->assertJsonPath('rtc.maxPeers', null)
-            ->assertJsonPath('rtc.maxPeersWithoutRelayTree', 8)
-            ->assertJsonPath('rtc.maxPeersWithRelayTree', 12);
+        $rtc = $this->withBearer($token)->getJson('/api/v1/admin/state')->assertOk()->json('rtc');
+        $this->assertArrayNotHasKey('maxPeers', $rtc);
+        $this->assertArrayNotHasKey('maxPeersWithoutRelayTree', $rtc);
+        $this->assertArrayNotHasKey('maxPeersWithRelayTree', $rtc);
 
+        // An older admin that still sends the setting saves fine; the value is not stored.
         $this->withBearer($token)
-            ->putJson('/api/v1/admin/settings', ['values' => [SettingKeys::MEET_MAX_PEERS => 12]])
+            ->putJson('/api/v1/admin/settings', ['values' => ['meet_max_peers' => 8]])
             ->assertOk();
-        $this->assertSame('12', (string) AppSetting::getValue(SettingKeys::MEET_MAX_PEERS));
-        $this->withBearer($token)->getJson('/api/v1/admin/state')->assertJsonPath('rtc.maxPeers', 12);
-
-        // Anything else snaps: 8 or less to 8, above to 12.
-        $this->withBearer($token)
-            ->putJson('/api/v1/admin/settings', ['values' => [SettingKeys::MEET_MAX_PEERS => 6]])
-            ->assertOk();
-        $this->withBearer($token)->getJson('/api/v1/admin/state')->assertJsonPath('rtc.maxPeers', 8);
-        $this->withBearer($token)
-            ->putJson('/api/v1/admin/settings', ['values' => [SettingKeys::MEET_MAX_PEERS => '40']])
-            ->assertOk();
-        $this->withBearer($token)->getJson('/api/v1/admin/state')->assertJsonPath('rtc.maxPeers', 12);
-
-        // Empty clears the choice.
-        $this->withBearer($token)
-            ->putJson('/api/v1/admin/settings', ['values' => [SettingKeys::MEET_MAX_PEERS => '']])
-            ->assertOk();
-        $this->withBearer($token)->getJson('/api/v1/admin/state')->assertJsonPath('rtc.maxPeers', null);
+        $this->assertSame('', (string) AppSetting::getValue('meet_max_peers', ''));
     }
 }

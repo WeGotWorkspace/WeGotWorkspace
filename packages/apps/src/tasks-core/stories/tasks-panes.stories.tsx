@@ -266,11 +266,16 @@ function TasksDetailHarness({
   onSave,
   onToggleComplete = () => {},
   taskId = "task-review-spec",
+  onTagAdd,
+  onTagRemove,
 }: {
   readOnly: boolean;
   onSave: () => void;
   onToggleComplete?: (taskId: string) => void;
   taskId?: string;
+  /** With these, the task shows its tag chips and editor (#2935). */
+  onTagAdd?: (taskId: string, tag: string) => void;
+  onTagRemove?: (taskId: string, tag: string) => void;
 }) {
   const bootstrap = createTasksAppBootstrap();
   const task = bootstrap.data.tasks.find((item) => item.id === taskId)!;
@@ -286,6 +291,15 @@ function TasksDetailHarness({
             readOnly={readOnly}
             onSave={onSave}
             onToggleComplete={onToggleComplete}
+            tagEditor={
+              onTagAdd && onTagRemove
+                ? {
+                    suggestions: ["errands", "review", "work"],
+                    onAdd: onTagAdd,
+                    onRemove: onTagRemove,
+                  }
+                : undefined
+            }
           />
         </div>
       </div>
@@ -334,6 +348,36 @@ export const DetailReadOnly: StoryObj<typeof TasksDetailHarness> = {
     }
     // The done box is there but cannot be ticked.
     expect(canvas.getByRole("checkbox", { name: L.markComplete })).toBeDisabled();
+  },
+};
+
+/** Tags under the title, as on a note: add from the field, remove from a chip (#2935). */
+export const DetailTags: StoryObj<typeof TasksDetailHarness> = {
+  tags: ["vitest-ci"],
+  render: (args) => <TasksDetailHarness {...args} />,
+  args: { readOnly: false, onSave: fn(), onTagAdd: fn(), onTagRemove: fn() },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    expect(canvas.getByText("review")).toBeVisible();
+    expect(canvas.getByText("work")).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Remove tag review" }));
+    expect(args.onTagRemove).toHaveBeenCalledWith("task-review-spec", "review");
+    await userEvent.click(canvas.getByRole("button", { name: "Add tag" }));
+    await userEvent.type(canvas.getByRole("combobox", { name: "Add tag" }), "client-a{Enter}");
+    expect(args.onTagAdd).toHaveBeenCalledWith("task-review-spec", "client-a");
+  },
+};
+
+/** A list you can only read: the chips show, with nothing to add or remove. */
+export const DetailTagsReadOnly: StoryObj<typeof TasksDetailHarness> = {
+  tags: ["vitest-ci"],
+  render: (args) => <TasksDetailHarness {...args} />,
+  args: { readOnly: true, onSave: fn(), onTagAdd: fn(), onTagRemove: fn() },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    expect(canvas.getByText("review")).toBeVisible();
+    expect(canvas.queryByRole("button", { name: "Add tag" })).toBeNull();
+    expect(canvas.queryByRole("button", { name: "Remove tag review" })).toBeNull();
   },
 };
 

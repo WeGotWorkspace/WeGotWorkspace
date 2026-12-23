@@ -10,7 +10,7 @@ import { JmapRequestError } from "@/lib/jmap-client/core/errors";
 import { EventSourceTransport } from "@/lib/jmap-client/push/event-source-transport";
 import { isPushMessage, JmapPushHub, type PushMessage } from "@/lib/jmap-client/push/jmap-push-hub";
 import {
-  MeshCheckNowTransport,
+  subscribeMeshCheckNow,
   meshLinked,
   subscribeMeshLinked,
 } from "@/lib/jmap-client/push/mesh-check-now";
@@ -158,8 +158,8 @@ function createHub(): JmapPushHub {
           return headers;
         },
       }),
-    // A peer's `check-now` reconnects the stream early (#1662).
-    wakeTransports: () => [new MeshCheckNowTransport()],
+    // A peer's room wake reconnects the stream early: one read per wake gap, 20 a minute (#2982).
+    roomWakes: (listener) => subscribeMeshCheckNow((wake) => listener(wake)),
   });
 }
 

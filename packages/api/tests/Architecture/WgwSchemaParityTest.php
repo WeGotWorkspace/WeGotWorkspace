@@ -22,6 +22,8 @@ final class WgwSchemaParityTest extends WgwDatabaseTestCase
             'cards',
             'app_update_history',
             'api_refresh_tokens',
+            'native_devices',
+            'native_auth_codes',
             'api_password_reset_tokens',
             'api_revoked_tokens',
             'meet_peers',

@@ -1,6 +1,6 @@
 import type { Preview } from "@storybook/react-vite";
 import { Fragment, createElement } from "react";
-import { DEFAULT_VIEWPORT, MINIMAL_VIEWPORTS, responsiveViewport } from "storybook/viewport";
+import { MINIMAL_VIEWPORTS } from "storybook/viewport";
 import {
   createMemoryHistory,
   createRootRoute,
@@ -150,7 +150,6 @@ const preview: Preview = {
     },
     viewport: {
       options: {
-        [DEFAULT_VIEWPORT]: responsiveViewport,
         ...MINIMAL_VIEWPORTS,
         phone375: {
           name: "Phone 375",
@@ -161,6 +160,21 @@ const preview: Preview = {
           name: "Compact month 390",
           styles: { width: "390px", height: "844px" },
           type: "mobile",
+        },
+        phone390: {
+          name: "Phone 390",
+          styles: { width: "390px", height: "844px" },
+          type: "mobile",
+        },
+        laptop1280: {
+          name: "Laptop 1280",
+          styles: { width: "1280px", height: "800px" },
+          type: "desktop",
+        },
+        desktop1440: {
+          name: "Desktop 1440",
+          styles: { width: "1440px", height: "900px" },
+          type: "desktop",
         },
       },
     },
@@ -194,7 +208,6 @@ const preview: Preview = {
     },
   },
   initialGlobals: {
-    viewport: { value: DEFAULT_VIEWPORT, isRotated: false },
     theme: "light",
   },
 };

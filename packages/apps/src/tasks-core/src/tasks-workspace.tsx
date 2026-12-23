@@ -52,6 +52,8 @@ import type { TasksViewMode } from "@/tasks-core/src/tasks-view-toggle";
 import { tasksViewPrefs } from "@/tasks-core/src/tasks-view-prefs";
 import { TasksDetailActionBar, TasksDetailView } from "@/tasks-core/src/tasks-detail-view";
 import { useQuickAddTarget } from "@/tasks-core/src/use-quick-add-target";
+import { TagSidebarSection } from "@/tag/src/tag-sidebar-section";
+import { useTasksTagRename, useTasksTagSidebar } from "@/tasks-core/src/tasks-tags-ui";
 import { TasksThreadSection } from "@/tasks-core/src/tasks-thread-section";
 import { CollabSessionPresence } from "@/text-editor-core/docs-collab";
 import {
@@ -225,6 +227,7 @@ export function TasksWorkspace({
     deleteList,
     icsImport,
     showLiveText,
+    tags,
   } = controller;
 
   const projectGroups = taskProjectGroupsFromBootstrap(data);
@@ -280,6 +283,17 @@ export function TasksWorkspace({
     me: meRow,
     selectView,
   });
+
+  const tagSidebar = useTasksTagSidebar({ tags, view, selectView, sidebarDropZoneProps });
+  const tagRename = useTasksTagRename({ L, tags, view });
+  const tagEditor = useMemo(
+    () => ({
+      suggestions: tags.tagsInUse,
+      onAdd: tags.addTaskTag,
+      onRemove: tags.removeTaskTag,
+    }),
+    [tags.addTaskTag, tags.removeTaskTag, tags.tagsInUse],
+  );
 
   const writableTaskLists = useMemo(
     () => taskLists.filter((list) => canWriteTaskList(list)),
@@ -412,6 +426,7 @@ export function TasksWorkspace({
                 />
               </SidebarSection>
             ) : null}
+            <TagSidebarSection title={L.sidebarTags} tags={tagSidebar} />
           </AppSidebar>
         )}
         list={(c) =>
@@ -455,6 +470,7 @@ export function TasksWorkspace({
             isItemDragging,
             viewMode,
             onViewModeChange: setViewMode,
+            onEditTag: tagRename.onEditTag,
           })
         }
         main={
@@ -485,6 +501,7 @@ export function TasksWorkspace({
                       searchHidden={false}
                       viewMode={viewMode}
                       onViewModeChange={setViewMode}
+                      onEditTag={tagRename.onEditTag}
                     />
                   }
                   notice={notice}
@@ -510,6 +527,7 @@ export function TasksWorkspace({
                     onConfirmMove: requestMoveTask,
                     loadListMembers: operations?.listTaskListMembers,
                     viewerUsername: session.user.username ?? undefined,
+                    tagEditor,
                   }}
                 />
               )
@@ -571,6 +589,7 @@ export function TasksWorkspace({
                 />
               }
               onPresence={liveText.onPresence}
+              tagEditor={tagEditor}
             />
           ) : (
             <CollectionState icon={<ListTodo className="size-12" />}>
@@ -580,6 +599,7 @@ export function TasksWorkspace({
         }
       />
       {confirmDialog}
+      {tagRename.dialog}
       <ChangeNotebookDialog
         open={!!moveDialog}
         notebooks={moveTargets}

@@ -1,7 +1,7 @@
 import { Bug, Users, Video } from "lucide-react";
 import { AdminConnectionServers } from "@/admin-core/src/admin-connection-servers";
 import { Callout } from "@/callout/src/callout";
-import { effectiveMaxPeers, splitIceUrlRows } from "@/admin-core/src/admin-settings-form-utils";
+import { splitIceUrlRows } from "@/admin-core/src/admin-settings-form-utils";
 import { FieldLabelRow } from "@/ui/field-label-row";
 import { Select, SelectContent, SelectItem, SelectValue } from "@/ui/select";
 import { CollectionGhostSelectTrigger } from "@/ui/collection-ghost-select";
@@ -39,41 +39,12 @@ function VideoProfileSelect({
   );
 }
 
-/** 8 or 12 people. The higher choice needs "Pass video on in large calls". */
-function MaxPeersSelect({
-  value,
-  low,
-  high,
-  highAllowed,
-  onChange,
-}: {
-  value: number;
-  low: number;
-  high: number;
-  highAllowed: boolean;
-  onChange: (value: string) => void;
-}) {
-  return (
-    <Select value={String(value)} onValueChange={onChange}>
-      <CollectionGhostSelectTrigger id="admin-realtime-max-peers" label={<SelectValue />} />
-      <SelectContent align="end">
-        <SelectItem value={String(low)}>{String(low)}</SelectItem>
-        <SelectItem value={String(high)} disabled={!highAllowed}>
-          {String(high)}
-        </SelectItem>
-      </SelectContent>
-    </Select>
-  );
-}
-
 export function AdminRealtimeCollaborationPane({
   controller,
 }: AdminRealtimeCollaborationPaneProps) {
   const form = controller.settingsForm;
   const { choose } = useAdminSettingsEditor();
   const relayReady = form.turnSecretSet && splitIceUrlRows(form.turnUrls).some((url) => url !== "");
-  // What the server serves: a stored 12 shows 8 while the switch is off.
-  const maxPeers = effectiveMaxPeers(form);
 
   return (
     <>
@@ -89,23 +60,6 @@ export function AdminRealtimeCollaborationPane({
       <AdminConnectionServers controller={controller} />
 
       <WorkspacePageSection title="Calls" icon={<Users aria-hidden />}>
-        <p className="workspace-page-section__lead">
-          Shared hosts often block a browser that sends more than 60 requests a minute.
-        </p>
-        <FieldLabelRow
-          layout="inline"
-          label="People per call"
-          description={`Each Team member who joins costs everyone in the call about 2 requests, each guest about 5. ${form.maxPeersWithRelayTree} needs Pass video on.`}
-          htmlFor="admin-realtime-max-peers"
-        >
-          <MaxPeersSelect
-            value={maxPeers}
-            low={form.maxPeersWithoutRelayTree}
-            high={form.maxPeersWithRelayTree}
-            highAllowed={form.relayTree}
-            onChange={(next) => choose({ maxPeers: next })}
-          />
-        </FieldLabelRow>
         <FeatureRow
           label="Pass video on in large calls"
           desc="With more than four people, fast computers pass video on, so the person everyone watches uploads less."
