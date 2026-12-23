@@ -48,6 +48,9 @@ final class MailProviderContractTest extends WgwDatabaseTestCase
 
     private string $step = 'setup';
 
+    /** Whether this run created `INBOX.wgw-e2e.moved`; only then does cleanup delete it. */
+    private bool $createdMoved = false;
+
     private string $token = '';
 
     protected function setUp(): void
@@ -110,6 +113,43 @@ final class MailProviderContractTest extends WgwDatabaseTestCase
         }
         $this->assertNull($failed, 'A step failed; see the report.');
         $this->assertSame(0, $this->report['cleanup_left'] ?? -1, 'Cleanup left messages behind.');
+        $this->assertContract();
+    }
+
+    /** The contract results for this run's own work; mailbox-dependent counts stay unasserted. */
+    private function assertContract(): void
+    {
+        $must = ['inbox_found'];
+        if (array_key_exists('read_left_seen_unchanged', $this->report)) {
+            $must[] = 'read_left_seen_unchanged';
+        }
+        if ($this->report['writes_allowed'] === true) {
+            array_push($must, 'folder_created', 'folder_name_exact', 'flag_set_on_server', 'seen_cleared_on_server', 'subfolder_name_exact', 'move_left_source', 'delete_ok', 'delete_gone_on_server', 'delete_kept_other', 'subfolder_deleted', 'changedsince_flag_seen', 'cleanup_folder_gone');
+            foreach ([1, 2] as $n) {
+                if (array_key_exists('send'.$n.'_accepted', $this->report)) {
+                    array_push($must, 'send'.$n.'_accepted', 'send'.$n.'_draft_removed', 'send'.$n.'_delivered_inbox');
+                }
+            }
+            if (array_key_exists('fetch_ran', $this->report)) {
+                $must[] = 'fetch_ran';
+            }
+        }
+        foreach ($must as $key) {
+            $this->assertTrue($this->report[$key] ?? false, 'Contract result is not true: '.$key);
+        }
+        if ($this->report['writes_allowed'] === true) {
+            $this->assertSame(2, $this->report['append_created'] ?? null, 'Both messages are created.');
+            $this->assertSame(2, $this->report['append_on_server'] ?? null, 'Both messages reach the server.');
+            $this->assertSame(1, $this->report['move_in_target'] ?? null, 'The move lands once.');
+            foreach ([1, 2] as $n) {
+                if (array_key_exists('send'.$n.'_accepted', $this->report)) {
+                    $this->assertSame(1, $this->report['send'.$n.'_sent_copies'] ?? null, 'Send '.$n.' leaves one Sent copy.');
+                }
+            }
+            if (array_key_exists('fetch_indexed_sends', $this->report)) {
+                $this->assertSame(2, $this->report['fetch_indexed_sends'], 'Fetch indexes both sends.');
+            }
+        }
     }
 
     private function connect(): string
@@ -208,30 +248,29 @@ final class MailProviderContractTest extends WgwDatabaseTestCase
         $this->report['delimiter_is_dot'] = $delimiter === '.';
         $this->report['uidplus'] = $client->hasCapability('UIDPLUS');
         $this->report['condstore'] = $client->hasCapability('CONDSTORE') || $client->hasCapability('QRESYNC');
+        // Writes only into folders this run creates: a pre-existing test folder or subfolder may be the user's.
         $exists = false;
         foreach ($folders as $folder) {
-            $exists = $exists || $folder->name === self::EXPECTED_FULL_NAME;
+            $exists = $exists || $folder->name === self::EXPECTED_FULL_NAME || $folder->name === self::EXPECTED_FULL_NAME.'.moved';
         }
         $client->logout();
         $wouldBe = $namespace->prefix.self::FOLDER;
         // Writes need UIDPLUS too: cleanup removes exactly our UIDs, never other \Deleted mail.
-        $this->report['writes_allowed'] = $wouldBe === self::EXPECTED_FULL_NAME && $this->report['uidplus'] === true;
+        $this->report['writes_allowed'] = $wouldBe === self::EXPECTED_FULL_NAME && $this->report['uidplus'] === true && ! $exists;
         $this->report['test_folder_existed'] = $exists;
         if ($this->report['writes_allowed'] !== true) {
             return false;
         }
         $this->step = 'create folder';
-        if (! $exists) {
-            $created = $this->jmapCall('Mailbox/set', ['accountId' => $accountId, 'create' => ['f' => ['name' => self::FOLDER, 'parentId' => null]]]);
-            $this->report['folder_created'] = isset($created['created']['f']['id']);
-        }
+        $created = $this->jmapCall('Mailbox/set', ['accountId' => $accountId, 'create' => ['f' => ['name' => self::FOLDER, 'parentId' => null]]]);
+        $this->report['folder_created'] = isset($created['created']['f']['id']);
         $row = MailMailbox::query()->where('name_hash', sha1(self::EXPECTED_FULL_NAME))->first();
         $this->report['folder_name_exact'] = $row !== null;
         if ($row === null) {
             $this->report['writes_allowed'] = false;
         }
 
-        return ! $exists;
+        return $this->report['folder_created'] === true;
     }
 
     private function writes(string $accountId): void
@@ -245,9 +284,16 @@ final class MailProviderContractTest extends WgwDatabaseTestCase
         $a = $created['created']['a']['id'] ?? null;
         $b = $created['created']['b']['id'] ?? null;
         $this->report['append_created'] = count(array_filter([$a, $b]));
-        $mids = $this->jmapCall('Email/get', ['accountId' => $accountId, 'ids' => [$a, $b], 'properties' => ['messageId']])['list'];
-        foreach ($mids as $m) {
-            $this->ours[] = (string) $m['messageId'][0];
+        $mids = [];
+        foreach ($this->jmapCall('Email/get', ['accountId' => $accountId, 'ids' => array_values(array_filter([$a, $b])), 'properties' => ['messageId']])['list'] as $m) {
+            $mids[(string) $m['id']] = (string) $m['messageId'][0];
+        }
+        // Keep A first and B second whatever order the server answered in.
+        foreach ([$a, $b] as $id) {
+            if (! isset($mids[(string) $id])) {
+                throw new \RuntimeException('contract: append not readable back');
+            }
+            $this->ours[] = $mids[(string) $id];
         }
         $this->report['append_on_server'] = $this->countOnServer(self::EXPECTED_FULL_NAME);
 
@@ -260,6 +306,7 @@ final class MailProviderContractTest extends WgwDatabaseTestCase
         $this->step = 'move';
         $sub = $this->jmapCall('Mailbox/set', ['accountId' => $accountId, 'create' => ['s' => ['name' => 'moved', 'parentId' => $folder]]]);
         $subId = $sub['created']['s']['id'] ?? null;
+        $this->createdMoved = $subId !== null;
         $this->report['subfolder_name_exact'] = MailMailbox::query()->where('name_hash', sha1(self::EXPECTED_FULL_NAME.'.moved'))->exists();
         $this->jmapCall('Email/set', ['accountId' => $accountId, 'update' => [$a => ['mailboxIds' => [$subId => true]]]]);
         $this->report['move_in_target'] = $this->countOnServer(self::EXPECTED_FULL_NAME.'.moved', $this->ours[0]);
@@ -314,6 +361,9 @@ final class MailProviderContractTest extends WgwDatabaseTestCase
                 ['EmailSubmission/set', ['accountId' => $accountId, 'create' => ['s' => ['identityId' => IdentityGetMethod::ID, 'emailId' => $id]], 'onSuccessDestroyEmail' => ['#s']], 'c'],
             ]);
             $first = $response->json('methodResponses.0');
+            if (($first[0] ?? '') === 'EmailSubmission/set') {
+                $this->assertSetSucceeded('EmailSubmission/set', $first[1]);
+            }
             $this->report['send'.$n.'_accepted'] = ($first[0] ?? '') === 'EmailSubmission/set' && isset($first[1]['created']['s']);
             $sentRow = MailMailbox::query()->where('account_id', $account->id)->where('role', 'sent')->first();
             $this->report['send'.$n.'_sent_copies'] = $sentRow === null ? null : $this->countOnServer((string) $sentRow->imap_name, $mid);
@@ -394,7 +444,7 @@ final class MailProviderContractTest extends WgwDatabaseTestCase
             }
         }
         $client->examine('INBOX');
-        foreach ([self::EXPECTED_FULL_NAME.'.moved', $createdFolder ? self::EXPECTED_FULL_NAME : null] as $name) {
+        foreach ([$this->createdMoved ? self::EXPECTED_FULL_NAME.'.moved' : null, $createdFolder ? self::EXPECTED_FULL_NAME : null] as $name) {
             if ($name !== null && in_array($name, $existing, true)) {
                 $client->deleteFolder($name);
             }
@@ -507,8 +557,21 @@ final class MailProviderContractTest extends WgwDatabaseTestCase
         if (($first[0] ?? null) !== $method) {
             throw new \RuntimeException('contract: '.$method.' answered '.(is_string($first[1]['type'] ?? null) ? $first[1]['type'] : 'error'));
         }
+        $this->assertSetSucceeded($method, $first[1]);
 
         return $first[1];
+    }
+
+    /** @param  array<string, mixed>  $response */
+    private function assertSetSucceeded(string $method, array $response): void
+    {
+        foreach (['notCreated', 'notUpdated', 'notDestroyed'] as $key) {
+            if (! empty($response[$key])) {
+                $types = array_map(fn ($e): string => is_string($e['type'] ?? null) ? $e['type'] : 'error', array_values((array) $response[$key]));
+
+                throw new \RuntimeException('contract: '.$method.' '.$key.' '.implode(',', $types));
+            }
+        }
     }
 
     /** @param  list<array{0: string, 1: array<string, mixed>, 2: string}>  $calls */
