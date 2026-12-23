@@ -168,6 +168,11 @@ async function openMail(page: Page) {
   });
 }
 
+/** A sidebar folder; its name may carry a count ("Inbox 3"). */
+function folder(page: Page, name: string) {
+  return page.getByRole("button", { name: new RegExp(`^${name}( \\d+)?$`) }).first();
+}
+
 function row(page: Page, subject: string) {
   return page.getByRole("heading", { name: subject, exact: true }).first();
 }
@@ -178,6 +183,9 @@ test.describe("Mail against Dovecot (#401)", () => {
 
   test.beforeAll(async () => {
     await connect(TEAMMATE, BOB);
+    // The dev install makes admin a member of "Team", not its admin; a Team mailbox needs one.
+    const appointed = await api(OWNER, "PUT", `/teams/team/admins/${OWNER}`);
+    expect([200, 201, 204, 409]).toContain(appointed.status);
   });
 
   test.afterAll(async () => {
@@ -221,7 +229,7 @@ test.describe("Mail against Dovecot (#401)", () => {
       await openMail(page);
       // Folders from the server, a nested one included.
       for (const name of ["Inbox", "Archive", "Drafts", "Sent", "Trash", "Projects", "Clients"]) {
-        await expect(page.getByRole("button", { name, exact: true }).first()).toBeVisible();
+        await expect(folder(page, name)).toBeVisible();
       }
       await row(page, "HTML only").click();
       const frame = page.frameLocator(".mail-thread iframe").first();
@@ -255,7 +263,7 @@ test.describe("Mail against Dovecot (#401)", () => {
       await openMail(page);
       await page.getByRole("button", { name: "Compose" }).click();
       const dialog = page.getByRole("dialog");
-      await dialog.getByRole("combobox", { name: "Add people" }).fill(BOB.email);
+      await dialog.getByRole("combobox", { name: "To" }).fill(BOB.email);
       await page.keyboard.press("Enter");
       await dialog.getByRole("textbox", { name: "Subject" }).fill(subject);
       const body = dialog.getByRole("textbox", { name: "Message" });
@@ -299,7 +307,7 @@ test.describe("Mail against Dovecot (#401)", () => {
       const sentBox = await roleMailbox(OWNER, aliceAccount, "sent");
       const atAlice = await find(OWNER, subject);
       expect(atAlice.filter((email) => email.mailboxIds[sentBox])).toHaveLength(1);
-      await page.getByRole("button", { name: "Sent", exact: true }).first().click();
+      await folder(page, "Sent").click();
       await expect(row(page, subject)).toBeVisible({ timeout: 20_000 });
     } finally {
       await context.close();
@@ -377,7 +385,7 @@ test.describe("Mail against Dovecot (#401)", () => {
       await expect(row(second, subject)).toBeHidden({ timeout: 90_000 });
 
       // Delete from Projects: it goes to Trash.
-      await page.getByRole("button", { name: "Projects", exact: true }).first().click();
+      await folder(page, "Projects").click();
       await row(page, subject).click();
       await page.getByRole("button", { name: "Delete" }).first().click();
       const trash = await roleMailbox(OWNER, aliceAccount, "trash");
@@ -426,7 +434,7 @@ test.describe("Mail against Dovecot (#401)", () => {
       await expect(page.locator(".mail-thread")).toBeVisible();
       await page.getByRole("button", { name: "Compose" }).click();
       const dialog = page.getByRole("dialog");
-      await dialog.getByRole("combobox", { name: "Add people" }).fill(BOB.email);
+      await dialog.getByRole("combobox", { name: "To" }).fill(BOB.email);
       await page.keyboard.press("Enter");
       await dialog.getByRole("textbox", { name: "Subject" }).fill(subject);
       await dialog.getByRole("textbox", { name: "Message" }).click();

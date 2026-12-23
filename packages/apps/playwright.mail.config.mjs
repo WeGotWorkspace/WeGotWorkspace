@@ -13,5 +13,6 @@ export default defineConfig({
   retries: 0,
   timeout: 240_000,
   expect: { timeout: 30_000 },
+  use: { ...liveConfig.use, actionTimeout: 30_000 },
   webServer: process.env.WGW_APPS_E2E_NO_SERVER ? undefined : liveConfig.webServer,
 });
