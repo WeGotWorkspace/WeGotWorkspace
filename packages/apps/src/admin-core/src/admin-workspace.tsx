@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { AppSidebar } from "@/app-sidebar/src/app-sidebar";
 import { SidebarSection } from "@/sidebar-section/src/sidebar-section";
 import { workspaceUserInitials } from "@/lib/workspace/workspace-session";
@@ -25,7 +25,6 @@ import { AdminRealtimeCollaborationPane } from "@/admin-core/src/admin-realtime-
 import { AdminSearchPane } from "@/admin-core/src/admin-search-pane";
 import { AdminStoragePane } from "@/admin-core/src/admin-storage-pane";
 import { AdminMcpPane } from "@/admin-core/src/admin-mcp-pane";
-import { AdminSecurityPane } from "@/admin-core/src/admin-security-pane";
 import { AdminCalendarPane } from "@/admin-core/src/admin-calendar-pane";
 import { AdminGeneralPane } from "@/admin-core/src/admin-general-pane";
 import { useWebRootProbe } from "@/admin-core/src/admin-web-root-probe";
@@ -37,6 +36,11 @@ import { cn } from "@/lib/utils";
 import { AutosaveStatusProvider, AutosaveStatusTag } from "@/ui/autosave-status";
 import { AdminSettingsAutosave } from "@/admin-core/src/use-admin-settings-autosave";
 import "@/admin-core/src/admin-workspace.css";
+
+/** Its own chunk: only admins who open Security load it (bundle-size ratchet, #3049). */
+const AdminSecurityPane = lazy(() =>
+  import("@/admin-core/src/admin-security-pane").then((m) => ({ default: m.AdminSecurityPane })),
+);
 
 export function AdminWorkspace(props: AdminWorkspaceProps) {
   const { data, session, className, onLogout, section, initialSection, onSectionChange } = props;
@@ -176,7 +180,9 @@ export function AdminWorkspace(props: AdminWorkspaceProps) {
               />
             ) : null}
             {controller.section === "security" ? (
-              <AdminSecurityPane operations={props.operations} />
+              <Suspense fallback={null}>
+                <AdminSecurityPane operations={props.operations} />
+              </Suspense>
             ) : null}
             {controller.section === "email-delivery" ? (
               <AdminEmailDeliveryPane controller={controller} />
