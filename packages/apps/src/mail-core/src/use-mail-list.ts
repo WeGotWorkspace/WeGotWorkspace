@@ -112,24 +112,30 @@ export function useMailList({ shell, initialThreadId, onThreadChange, onOpened }
   // A new view starts with nothing open.
   const activeIdRef = useRef(activeId);
   activeIdRef.current = activeId;
-  const firstViewRef = useRef(true);
+  // Compared with the last view, not "skip the first run": StrictMode runs effects twice and
+  // a dependency can change without the view changing; either closed the thread of a reload.
+  const lastViewRef = useRef(view);
   useEffect(() => {
-    if (firstViewRef.current) {
-      firstViewRef.current = false;
-      return;
-    }
+    if (lastViewRef.current === view) return;
+    lastViewRef.current = view;
     setActiveId("");
     setSelectedIds([]);
     setSelectionMode(false);
     notifyThreadChange("");
   }, [view, notifyThreadChange, setSelectedIds, setSelectionMode]);
 
-  // The open thread left the view (archived, deleted, snoozed…): close it.
+  // The open thread left the view (archived, deleted, snoozed…): close it. Only once it was
+  // in the view: after a reload the list starts empty and fills in a moment later.
+  const shownRef = useRef("");
   useEffect(() => {
     const id = activeIdRef.current;
     if (!id || searching) return;
     const baseId = baseThreadId(id);
-    if (!viewThreads.some((thread) => thread.id === baseId)) {
+    if (viewThreads.some((thread) => thread.id === baseId)) {
+      shownRef.current = id;
+      return;
+    }
+    if (shownRef.current === id) {
       setActiveId("");
       setSelectedIds((prev) => prev.filter((selected) => selected !== id));
       notifyThreadChange("");
