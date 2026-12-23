@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Mail;
 
-use App\Services\Calendars\Imip\ImapClient;
-use App\Services\Calendars\Imip\ImapEndpoint;
-use App\Services\Calendars\Imip\ImapFolder;
-use App\Services\Calendars\Imip\ImapSocketTransport;
-use App\Services\Calendars\Imip\MailHeaders;
+use App\Services\Imap\ImapClient;
+use App\Services\Imap\ImapEndpoint;
+use App\Services\Imap\ImapFolder;
+use App\Services\Imap\ImapSocketTransport;
+use App\Services\Imap\MailHeaders;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\ImapTestAccount;
 use Tests\Support\ImapTestSeed;
@@ -18,8 +18,7 @@ use Tests\Support\InteractsWithImapTestServer;
 /**
  * Logs in to the Dovecot test server, lists folders and reads the seeded
  * thread with the IMAP client. Skips without the server (see
- * {@see InteractsWithImapTestServer}). When the client moves (Epic #401
- * chunk B), only the imports and {@see connect()} change.
+ * {@see InteractsWithImapTestServer}).
  */
 final class ImapTestServerSmokeTest extends TestCase
 {
