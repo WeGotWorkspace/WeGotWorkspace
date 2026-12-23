@@ -1,20 +1,19 @@
-import { useEffect, useState } from "react";
 import { History, KeyRound, ShieldCheck } from "lucide-react";
 import { Callout } from "@/callout/src/callout";
 import { FieldLabelRow } from "@/ui/field-label-row";
-import { Input } from "@/ui/input";
 import { Select, SelectContent, SelectItem, SelectValue } from "@/ui/select";
 import { CollectionGhostSelectTrigger } from "@/ui/collection-ghost-select";
 import { WorkspacePageSection } from "@/workspace-shell/src/workspace-page";
+import { AdminSecurityPeople } from "@/admin-core/src/admin-security-people";
 import { AdminSecurityConfirmDialog } from "@/admin-core/src/admin-security-confirm-dialog";
 import { formatPolicyDay, securityLabels as labels } from "@/admin-core/src/admin-security-labels";
 import { useAdminSecurityPolicy } from "@/admin-core/src/use-admin-security-policy";
 import {
+  GRACE_DAY_OPTIONS,
   PROTOCOL_POLICY_ORDER,
   TWO_FACTOR_POLICY_ORDER,
   type AdminSecurityPolicy,
   type AdminSecurityPolicyOperations,
-  type AdminSecurityPolicyPerson,
 } from "@/lib/models/admin-security-policy";
 
 export type AdminSecurityPaneProps = {
@@ -24,28 +23,6 @@ export type AdminSecurityPaneProps = {
   policy?: AdminSecurityPolicy;
 };
 
-function PeopleList({
-  people,
-  showSkips,
-}: {
-  people: AdminSecurityPolicyPerson[];
-  showSkips: boolean;
-}) {
-  if (people.length === 0) return null;
-  return (
-    <ul className="admin-security-pane__people">
-      {people.map((person) => (
-        <li key={person.username}>
-          {person.displayName}
-          {showSkips && person.skips > 0 ? (
-            <span className="admin-security-pane__username"> {labels.skipped(person.skips)}</span>
-          ) : null}
-        </li>
-      ))}
-    </ul>
-  );
-}
-
 function changeValue(setting: string, value: string | null): string {
   if (value === null) return "–";
   if (setting === "two_factor_policy") {
@@ -54,10 +31,10 @@ function changeValue(setting: string, value: string | null): string {
   if (setting === "protocol_sign_in_policy") {
     return labels.protocol[value as AdminSecurityPolicy["protocolSignIn"]] ?? value;
   }
-  return `${value} ${labels.graceUnit}`;
+  return labels.graceOption(Number(value));
 }
 
-function GraceDaysInput({
+function GraceDaysSelect({
   value,
   disabled,
   onSave,
@@ -66,29 +43,25 @@ function GraceDaysInput({
   disabled: boolean;
   onSave: (days: number) => void;
 }) {
-  const [draft, setDraft] = useState(String(value));
-  useEffect(() => setDraft(String(value)), [value]);
-  const commit = () => {
-    const days = Number(draft);
-    if (Number.isInteger(days) && days >= 0 && days <= 90) onSave(days);
-    else setDraft(String(value));
-  };
+  // A value set elsewhere (the CLI) that is not one of the options still shows.
+  const options = GRACE_DAY_OPTIONS.includes(value)
+    ? GRACE_DAY_OPTIONS
+    : [...GRACE_DAY_OPTIONS, value].sort((a, b) => a - b);
   return (
-    <Input
-      id="admin-security-grace-days"
-      type="number"
-      min={0}
-      max={90}
-      className="admin-number-input"
-      aria-describedby="admin-security-grace-unit"
-      value={draft}
+    <Select
+      value={String(value)}
       disabled={disabled}
-      onChange={(event) => setDraft(event.target.value)}
-      onBlur={commit}
-      onKeyDown={(event) => {
-        if (event.key === "Enter") commit();
-      }}
-    />
+      onValueChange={(next) => onSave(Number(next))}
+    >
+      <CollectionGhostSelectTrigger id="admin-security-grace-days" label={<SelectValue />} />
+      <SelectContent align="end">
+        {options.map((days) => (
+          <SelectItem key={days} value={String(days)}>
+            {labels.graceOption(days)}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   );
 }
 
@@ -157,7 +130,7 @@ export function AdminSecurityPane({ operations, policy: initial }: AdminSecurity
                 ? labels.pendingNone
                 : labels.pending(pending.length, twoFactorDay)}
             </p>
-            <PeopleList people={pending} showSkips />
+            <AdminSecurityPeople people={pending} showSkips />
           </div>
         ) : null}
       </WorkspacePageSection>
@@ -194,7 +167,7 @@ export function AdminSecurityPane({ operations, policy: initial }: AdminSecurity
                 : labels.accountPassword(accountPassword.length)}
               {protocolDay ? ` ${labels.accountPasswordDeadline(protocolDay)}` : ""}
             </p>
-            <PeopleList people={accountPassword} showSkips={false} />
+            <AdminSecurityPeople people={accountPassword} />
           </div>
         ) : null}
         <FieldLabelRow
@@ -203,14 +176,11 @@ export function AdminSecurityPane({ operations, policy: initial }: AdminSecurity
           description={labels.graceDesc}
           htmlFor="admin-security-grace-days"
         >
-          <span className="admin-security-pane__grace">
-            <GraceDaysInput
-              value={policy.graceDays}
-              disabled={state.busy}
-              onSave={state.saveGraceDays}
-            />
-            <span id="admin-security-grace-unit">{labels.graceUnit}</span>
-          </span>
+          <GraceDaysSelect
+            value={policy.graceDays}
+            disabled={state.busy}
+            onSave={state.saveGraceDays}
+          />
         </FieldLabelRow>
       </WorkspacePageSection>
 

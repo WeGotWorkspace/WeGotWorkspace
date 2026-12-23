@@ -9,6 +9,7 @@ import {
   AlertDialogTitle,
 } from "@/ui/alert-dialog";
 import { buttonVariants } from "@/button/src/button";
+import { AdminSecurityPeople } from "@/admin-core/src/admin-security-people";
 import { formatPolicyDay, securityLabels as labels } from "@/admin-core/src/admin-security-labels";
 import type { SecurityPolicyConfirm } from "@/admin-core/src/use-admin-security-policy";
 
@@ -48,18 +49,7 @@ export function AdminSecurityConfirmDialog({
               <AlertDialogTitle>{title(confirm)}</AlertDialogTitle>
               <AlertDialogDescription>{body(confirm)}</AlertDialogDescription>
             </AlertDialogHeader>
-            {confirm.people.length > 0 ? (
-              <ul className="admin-security-pane__people" aria-label="Affected people">
-                {confirm.people.map((person) => (
-                  <li key={person.username}>
-                    {person.displayName}
-                    {person.displayName !== person.username ? (
-                      <span className="admin-security-pane__username"> {person.username}</span>
-                    ) : null}
-                  </li>
-                ))}
-              </ul>
-            ) : null}
+            <AdminSecurityPeople people={confirm.people} label="Affected people" />
             <AlertDialogFooter>
               <AlertDialogCancel>{labels.confirmCancel}</AlertDialogCancel>
               <AlertDialogAction

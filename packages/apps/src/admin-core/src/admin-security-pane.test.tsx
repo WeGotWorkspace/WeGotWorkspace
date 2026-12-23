@@ -126,6 +126,28 @@ describe("AdminSecurityPane", () => {
     expect(screen.getByText(/Two-factor sign-in: Nobody/)).toBeTruthy();
   });
 
+  it("offers the grace period as fixed choices and keeps a value set elsewhere", () => {
+    const policy = mockSecurityPolicy({ graceDays: 10 });
+    const { unmount } = render(
+      <AdminSecurityPane
+        operations={createMockAdminSecurityPolicyOperations(policy)}
+        policy={policy}
+      />,
+    );
+    expect(screen.getByRole("combobox", { name: "Grace period" }).textContent).toContain("10 days");
+    unmount();
+    const standard = mockSecurityPolicy({ graceDays: 0 });
+    render(
+      <AdminSecurityPane
+        operations={createMockAdminSecurityPolicyOperations(standard)}
+        policy={standard}
+      />,
+    );
+    expect(screen.getByRole("combobox", { name: "Grace period" }).textContent).toContain(
+      "Immediately",
+    );
+  });
+
   it("says it cannot read the policy without operations", () => {
     render(<AdminSecurityPane />);
     expect(screen.getByText(labels.loadFailed)).toBeTruthy();

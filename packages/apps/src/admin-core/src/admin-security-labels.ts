@@ -7,8 +7,7 @@ import type {
 export const securityLabels = {
   twoFactorSection: "Two-factor sign-in",
   twoFactorLabel: "Require two-factor sign-in",
-  twoFactorDesc:
-    "People without it set it up the next time they sign in. Until the grace period ends they can skip it.",
+  twoFactorDesc: "Set up at next sign-in.",
   twoFactor: {
     off: "Nobody",
     admins: "Admins",
@@ -16,16 +15,16 @@ export const securityLabels = {
   } satisfies Record<AdminTwoFactorPolicy, string>,
   protocolSection: "Calendar, contacts and files apps",
   protocolLabel: "How apps sign in",
-  protocolDesc:
-    "Apple Calendar, Thunderbird, DAVx⁵, Finder or Windows Explorer. The web app and the WeGotDrive app are not affected.",
+  protocolDesc: "The web app is not affected.",
   protocol: {
     account_password_allowed: "Account password or app password",
     app_passwords_only: "App passwords only",
     off: "Off",
   } satisfies Record<AdminProtocolSignInPolicy, string>,
   graceLabel: "Grace period",
-  graceDesc: "Days before a new rule is enforced. 0 enforces it at once.",
-  graceUnit: "days",
+  graceDesc: "Before a stricter rule applies.",
+  graceOption: (days: number) =>
+    days === 0 ? "Immediately" : days === 1 ? "1 day" : `${days} days`,
   pendingNone: "Everyone it covers has two-factor on.",
   pending: (count: number, day: string | null) =>
     `${count} ${count === 1 ? "person has" : "people have"} not set it up yet.` +

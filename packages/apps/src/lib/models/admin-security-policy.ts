@@ -49,3 +49,6 @@ export const PROTOCOL_POLICY_ORDER: readonly AdminProtocolSignInPolicy[] = [
 export function isStricter<T extends string>(order: readonly T[], current: T, next: T): boolean {
   return order.indexOf(next) > order.indexOf(current);
 }
+
+/** The grace periods the admin pane offers, in days; the API accepts any 0–90. */
+export const GRACE_DAY_OPTIONS: readonly number[] = [0, 1, 3, 7, 14, 30];

@@ -13,7 +13,7 @@ export const loginLabels = {
   codesTitle: "Save your new recovery codes.",
   setupTitle: "Set up two-factor sign-in.",
   setupLead:
-    "Your workspace asks everyone to sign in with a code from an authenticator app. Scan this QR code with the app, then enter the code it shows.",
+    "Your workspace asks you to sign in with a code from an authenticator app. Scan this QR code with the app, then enter the code it shows.",
   setupUntil: (day: string | null) =>
     day
       ? `You can skip this until ${day}. After that, you need it to sign in.`

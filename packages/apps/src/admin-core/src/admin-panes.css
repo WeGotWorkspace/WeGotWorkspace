@@ -443,15 +443,11 @@
 }
 
 :is(.admin-workspace, .admin-dialog-surface) .admin-security-pane__people {
-  @apply flex max-h-48 flex-col gap-1 overflow-y-auto text-sm text-foreground;
+  @apply max-h-64 overflow-y-auto text-foreground;
 }
 
 :is(.admin-workspace, .admin-dialog-surface) .admin-security-pane__username {
   @apply text-muted-foreground;
-}
-
-.admin-workspace .admin-security-pane__grace {
-  @apply inline-flex items-center gap-2 text-sm text-muted-foreground;
 }
 
 .admin-workspace .admin-security-pane__changes {
