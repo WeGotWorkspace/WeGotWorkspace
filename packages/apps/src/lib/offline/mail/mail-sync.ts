@@ -24,6 +24,7 @@ import {
   wipeMailMailbox,
   writeMailAccount,
   type MailAccountState,
+  type MailFolderCursor,
 } from "@/lib/offline/mail/mail-offline-store";
 
 /**
@@ -138,24 +139,30 @@ export async function syncMailAccount(
     }
     const fill = state.fill!;
     if (fill.folder) {
-      const folder = mailboxes[fill.folder.index];
-      if (!folder) {
-        // Every folder is filled. Changes made during the fill come from the state it started at.
-        const result = await applyChanges(username, accountId, call, fill.state, cutoff);
-        if (result === null) {
-          await clearMailEmails(username, accountId);
-          state = { account, previews, emailState: null, complete: false, fill: null };
-          await writeMailAccount(username, state);
-          continue;
-        }
+      // Changes come in on every call, so a slow or stalled folder pass never holds new mail back.
+      const result = await applyChanges(username, accountId, call, fill.state, cutoff);
+      if (result === null) {
+        await clearMailEmails(username, accountId);
+        state = { account, previews, emailState: null, complete: false, fill: null };
+        await writeMailAccount(username, state);
+        changed = true;
+        continue;
+      }
+      changed = changed || result.changed;
+      let cursor = fill.folder;
+      // A message gone or moved out of the folder shifts the positions after it: page it again.
+      if (result.shrunk && cursor.id) cursor = { ...cursor, position: 0 };
+      const pick = pickFolder(mailboxes, cursor);
+      if (!pick) {
+        // Every folder is filled.
         state = { account, previews, emailState: result.state, complete: true, fill: null };
         await writeMailAccount(username, state);
-        return { changed: changed || result.changed, done: true };
+        return { changed, done: true };
       }
-      const step = await fillFolderPage(accountId, call, folder.id, fill.folder, cutoff);
+      const step = await fillFolderPage(accountId, call, pick, cutoff);
       const kept = await putMailEmails(username, accountId, step.emails, cutoff);
       changed = changed || kept > 0;
-      state = { ...state, fill: { ...fill, folder: step.folder } };
+      state = { ...state, fill: { ...fill, state: result.state, folder: step.folder } };
       await writeMailAccount(username, state);
       // The server did not index more mail and still has some: go on at the next sync.
       if (step.stalled) return { changed, done: true };
@@ -168,7 +175,10 @@ export async function syncMailAccount(
     if (page.ids.length < MAIL_FILL_PAGE) {
       // The account-wide pages only reach what the server indexed first; each folder goes on
       // from its own list, which makes the server index older mail. One page a call.
-      state = { ...state, fill: { ...fill, folder: { index: 0, position: 0, indexed: 0 } } };
+      state = {
+        ...state,
+        fill: { ...fill, folder: { id: null, position: 0, indexed: 0, done: [] } },
+      };
       await writeMailAccount(username, state);
       continue;
     }
@@ -236,6 +246,22 @@ async function fillPage(
 }
 
 /**
+ * The folder to fill next: the one the cursor names, else (none yet, or it is gone) the first
+ * not done, from its start. Null when every folder is done.
+ */
+function pickFolder(
+  mailboxes: JmapMailboxRecord[],
+  cursor: MailFolderCursor,
+): { id: string; at: MailFolderCursor } | null {
+  const done = cursor.done ?? [];
+  const current = cursor.id ? mailboxes.find((box) => box.id === cursor.id) : undefined;
+  if (current) return { id: current.id, at: { ...cursor, done } };
+  const next = mailboxes.find((box) => !done.includes(box.id));
+  if (!next) return null;
+  return { id: next.id, at: { id: next.id, position: 0, indexed: 0, done } };
+}
+
+/**
  * One page of one folder: position paging over its list, so mail sharing an arrival second is not
  * dropped. A page reaching the end of the index makes the server index older mail (by UID, not by
  * date), so the folder is done only when the server says all of it is indexed: a `{inMailbox}`
@@ -245,14 +271,15 @@ async function fillPage(
 async function fillFolderPage(
   accountId: string,
   call: MailJmapCall,
-  folderId: string,
-  at: { index: number; position: number; indexed: number },
+  pick: { id: string; at: MailFolderCursor },
   cutoff: string | null,
 ): Promise<{
   emails: JmapEmailMeta[];
-  folder: { index: number; position: number; indexed: number };
+  folder: MailFolderCursor;
   stalled: boolean;
 }> {
+  const folderId = pick.id;
+  const at = pick.at;
   const responses = await call([
     [
       "Email/query",
@@ -292,19 +319,23 @@ async function fillFolderPage(
   if (ids.length >= MAIL_FILL_PAGE) {
     return {
       emails,
-      folder: { ...at, position: at.position + ids.length },
+      folder: { ...at, id: folderId, position: at.position + ids.length },
       stalled: false,
     };
   }
   const probe = answer<{ ids: string[]; position: number; total?: number }>(responses, "t");
   const indexed = probe.position + probe.ids.length;
   if ((probe.total ?? indexed) <= indexed) {
-    return { emails, folder: { index: at.index + 1, position: 0, indexed: 0 }, stalled: false };
+    return {
+      emails,
+      folder: { id: null, position: 0, indexed: 0, done: [...at.done, folderId] },
+      stalled: false,
+    };
   }
   // Not all indexed: go on while each round makes the server index more; else try again later.
   return {
     emails,
-    folder: { ...at, position: at.position + ids.length, indexed },
+    folder: { ...at, id: folderId, position: at.position + ids.length, indexed },
     stalled: indexed <= at.indexed,
   };
 }
@@ -380,9 +411,10 @@ async function applyChanges(
   call: MailJmapCall,
   since: string,
   cutoff: string | null,
-): Promise<{ state: string; changed: boolean } | null> {
+): Promise<{ state: string; changed: boolean; shrunk: boolean } | null> {
   let state = since;
   let changed = false;
+  let shrunk = false;
   for (;;) {
     const responses = await call([
       ["Email/changes", { accountId, sinceState: state, maxChanges: MAIL_CHANGES_PAGE }, "c"],
@@ -422,8 +454,10 @@ async function applyChanges(
     }
     await removeMailEmails(username, accountId, changes.destroyed);
     changed = changed || wanted.length > 0 || changes.destroyed.length > 0;
+    // An update may be a move out of a folder: like a delete, it shifts the positions after it.
+    shrunk = shrunk || changes.destroyed.length > 0 || changes.updated.length > 0;
     state = changes.newState;
-    if (!changes.hasMoreChanges) return { state, changed };
+    if (!changes.hasMoreChanges) return { state, changed, shrunk };
   }
 }
 

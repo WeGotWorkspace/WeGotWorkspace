@@ -64,6 +64,14 @@ function mailDb(username: string): WgwOfflineDatabase {
   return offlineDbForAccount(offlineAccountKeyFromUsername(username), MAIL_DOMAIN);
 }
 
+/** The folder pass of a fill: the folder being filled (by id, null before the next is picked) and those done. */
+export type MailFolderCursor = {
+  id: string | null;
+  position: number;
+  indexed: number;
+  done: string[];
+};
+
 export type MailAccountState = {
   account: MailSessionAccount;
   /** The preview window the stored previews were filled for (a wider one fills again). */
@@ -79,7 +87,7 @@ export type MailAccountState = {
     state: string;
     anchor: string | null;
     position: number;
-    folder?: { index: number; position: number; indexed: number };
+    folder?: MailFolderCursor;
   } | null;
 };
 

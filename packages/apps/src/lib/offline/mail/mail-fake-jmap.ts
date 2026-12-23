@@ -18,6 +18,12 @@ export class FakeMailServer {
     email: "bob@example.test",
     displayName: "Bob",
   };
+  /** The folder list, in the server's order; a test may remove one. */
+  mailboxes = [
+    { id: "inbox", name: "Inbox", role: "inbox", parentId: null },
+    { id: "drafts", name: "Drafts", role: "drafts", parentId: null },
+    { id: "sent", name: "Sent", role: "sent", parentId: null },
+  ];
   emails = new Map<string, JmapEmailMeta>();
   bodies = new Map<string, string>();
   seq = 0;
@@ -166,16 +172,7 @@ export class FakeMailServer {
   private method(name: string, args: Record<string, unknown>): [string, unknown] {
     switch (name) {
       case "Mailbox/get":
-        return [
-          name,
-          {
-            list: [
-              { id: "inbox", name: "Inbox", role: "inbox", parentId: null },
-              { id: "drafts", name: "Drafts", role: "drafts", parentId: null },
-              { id: "sent", name: "Sent", role: "sent", parentId: null },
-            ],
-          },
-        ];
+        return [name, { list: this.mailboxes }];
       case "Email/query": {
         const filter = (args.filter ?? {}) as {
           after?: string;

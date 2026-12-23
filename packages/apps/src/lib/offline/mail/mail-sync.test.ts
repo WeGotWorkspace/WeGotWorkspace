@@ -228,6 +228,58 @@ describe("mail mirror", () => {
     expect((await readMailAccount(username, server.accountId))?.complete).toBe(true);
   });
 
+  it("takes new mail during the folder pass while a folder stalls", async () => {
+    const server = new FakeMailServer();
+    for (let n = 0; n < MAIL_FILL_PAGE * 2; n++) server.add(daysAgo(1 + n / 10));
+    server.indexNewest(MAIL_FILL_PAGE);
+    server.loadOlderFails = true;
+    for (let i = 0; i < 10; i++) {
+      const result = await syncMailAccount(username, server.account, server.call, {
+        windows: ALL,
+        maxPages: 1,
+      });
+      if (result.done) break;
+    }
+    expect((await readMailAccount(username, server.accountId))?.complete).toBe(false);
+    const fresh = server.add(new Date().toISOString(), { subject: "Fresh" });
+    await syncMailAccount(username, server.account, server.call, { windows: ALL, maxPages: 1 });
+    const stored = await readMailEmails(username, server.accountId);
+    expect(stored.some((email) => email.id === fresh.id)).toBe(true);
+    expect((await readMailAccount(username, server.accountId))?.complete).toBe(false);
+  });
+
+  it("finishes the folder it was on when a folder before it goes away", async () => {
+    const server = new FakeMailServer();
+    const total = MAIL_FILL_PAGE + 30;
+    for (let n = 0; n < total; n++) {
+      server.add(daysAgo(1 + n / 10), { mailboxIds: { drafts: true } });
+    }
+    const first = await syncMailAccount(username, server.account, server.call, {
+      windows: ALL,
+      maxPages: 2,
+    });
+    expect(first.done).toBe(false);
+    // The inbox sorts before Drafts: gone mid-fill, the list shifts by one.
+    server.mailboxes = server.mailboxes.filter((box) => box.id !== "inbox");
+    await fillAll(server);
+    expect((await readMailEmails(username, server.accountId)).length).toBe(total);
+  });
+
+  it("keeps every message when one leaves a folder between its pages", async () => {
+    const server = new FakeMailServer();
+    const total = MAIL_FILL_PAGE + 30;
+    for (let n = 0; n < total; n++) server.add(daysAgo(1 + n / 10));
+    // The account-wide page, then the first folder page: 500 stored, 30 to go.
+    await syncMailAccount(username, server.account, server.call, { windows: ALL, maxPages: 1 });
+    await syncMailAccount(username, server.account, server.call, { windows: ALL, maxPages: 1 });
+    await syncMailAccount(username, server.account, server.call, { windows: ALL, maxPages: 1 });
+    // The newest message is deleted: every later position shifts down by one.
+    server.remove("e1");
+    await fillAll(server);
+    const stored = await readMailEmails(username, server.accountId);
+    expect(stored.length).toBe(total - 1);
+  });
+
   it("asks for at most one page of mail a call", async () => {
     const server = new FakeMailServer();
     for (let n = 0; n < MAIL_FILL_PAGE * 2 + 40; n++) server.add(daysAgo(n / 10));
