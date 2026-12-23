@@ -254,6 +254,7 @@ describe("mail mirror", () => {
     for (let n = 0; n < total; n++) {
       server.add(daysAgo(1 + n / 10), { mailboxIds: { drafts: true } });
     }
+    server.indexNewest(MAIL_FILL_PAGE);
     const first = await syncMailAccount(username, server.account, server.call, {
       windows: ALL,
       maxPages: 2,
@@ -267,9 +268,11 @@ describe("mail mirror", () => {
 
   it("keeps every message when one leaves a folder between its pages", async () => {
     const server = new FakeMailServer();
-    const total = MAIL_FILL_PAGE + 30;
+    const total = MAIL_FILL_PAGE * 2 + 30;
     for (let n = 0; n < total; n++) server.add(daysAgo(1 + n / 10));
-    // The account-wide page, then the first folder page: 500 stored, 30 to go.
+    // Two pages indexed: the account-wide page stores the first, the folder pages reach the second.
+    server.indexNewest(MAIL_FILL_PAGE * 2);
+    // The account-wide page, then the first folder page: positions 0-499 stored.
     await syncMailAccount(username, server.account, server.call, { windows: ALL, maxPages: 1 });
     await syncMailAccount(username, server.account, server.call, { windows: ALL, maxPages: 1 });
     await syncMailAccount(username, server.account, server.call, { windows: ALL, maxPages: 1 });
@@ -278,6 +281,35 @@ describe("mail mirror", () => {
     await fillAll(server);
     const stored = await readMailEmails(username, server.accountId);
     expect(stored.length).toBe(total - 1);
+  });
+
+  it("does not send a folder back to the start for a flag change", async () => {
+    const server = new FakeMailServer();
+    const total = MAIL_FILL_PAGE * 2 + 30;
+    for (let n = 0; n < total; n++) server.add(daysAgo(1 + n / 10));
+    const other = server.add(daysAgo(0.5), { mailboxIds: { drafts: true } });
+    server.indexNewest(MAIL_FILL_PAGE);
+    const positions: number[] = [];
+    const call: typeof server.call = (calls) => {
+      for (const [name, args] of calls) {
+        const query = args as { position?: number; limit?: number };
+        if (name === "Email/query" && query.limit === MAIL_FILL_PAGE) {
+          positions.push(query.position ?? 0);
+        }
+      }
+      return server.call(calls);
+    };
+    const step = () =>
+      syncMailAccount(username, server.account, call, { windows: ALL, maxPages: 1 });
+    // The account-wide page, then the first folder page: the next one starts at 500.
+    await step();
+    await step();
+    await step();
+    positions.length = 0;
+    // A flag change, in another folder: the folder steps back one, not to the start.
+    server.update(other.id, { keywords: { $seen: true } });
+    await step();
+    expect(positions).toEqual([MAIL_FILL_PAGE - 1]);
   });
 
   it("asks for at most one page of mail a call", async () => {

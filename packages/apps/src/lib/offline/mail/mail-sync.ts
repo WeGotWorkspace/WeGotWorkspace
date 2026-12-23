@@ -150,8 +150,10 @@ export async function syncMailAccount(
       }
       changed = changed || result.changed;
       let cursor = fill.folder;
-      // A message gone or moved out of the folder shifts the positions after it: page it again.
-      if (result.shrunk && cursor.id) cursor = { ...cursor, position: 0 };
+      // Each message gone or moved out shifts the positions after it down by one: step back that far.
+      if (result.removed > 0 && cursor.id) {
+        cursor = { ...cursor, position: Math.max(0, cursor.position - result.removed) };
+      }
       const pick = pickFolder(mailboxes, cursor);
       if (!pick) {
         // Every folder is filled.
@@ -411,10 +413,10 @@ async function applyChanges(
   call: MailJmapCall,
   since: string,
   cutoff: string | null,
-): Promise<{ state: string; changed: boolean; shrunk: boolean } | null> {
+): Promise<{ state: string; changed: boolean; removed: number } | null> {
   let state = since;
   let changed = false;
-  let shrunk = false;
+  let removed = 0;
   for (;;) {
     const responses = await call([
       ["Email/changes", { accountId, sinceState: state, maxChanges: MAIL_CHANGES_PAGE }, "c"],
@@ -454,10 +456,10 @@ async function applyChanges(
     }
     await removeMailEmails(username, accountId, changes.destroyed);
     changed = changed || wanted.length > 0 || changes.destroyed.length > 0;
-    // An update may be a move out of a folder: like a delete, it shifts the positions after it.
-    shrunk = shrunk || changes.destroyed.length > 0 || changes.updated.length > 0;
+    // A delete, or an update that moves a message out of a folder, shifts the positions after it by one.
+    removed += changes.destroyed.length + changes.updated.length;
     state = changes.newState;
-    if (!changes.hasMoreChanges) return { state, changed, shrunk };
+    if (!changes.hasMoreChanges) return { state, changed, removed };
   }
 }
 
