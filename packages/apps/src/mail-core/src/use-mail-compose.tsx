@@ -211,7 +211,6 @@ export function useMailCompose({ shell, list }: { shell: MailShellState; list: M
     list,
     composeRef,
     clearSaveTimer,
-    persistDraft,
     startCompose,
     endCompose,
     accountAddress,

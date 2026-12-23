@@ -15,14 +15,13 @@ import type { MailShellState } from "@/mail-core/src/use-mail-shell";
 
 /**
  * Send now (held for the Undo window; Undo takes it back and reopens the draft) or later
- * (kept in Drafts until then).
+ * (stored in Drafts with its time; the server sends it then).
  */
 export function useMailSend({
   shell,
   list,
   composeRef,
   clearSaveTimer,
-  persistDraft,
   startCompose,
   endCompose,
   accountAddress,
@@ -31,7 +30,6 @@ export function useMailSend({
   list: MailListState;
   composeRef: MutableRefObject<MailComposeState | null>;
   clearSaveTimer: () => void;
-  persistDraft: () => void;
   startCompose: (
     draft: MailComposeDraft,
     placement: MailComposePlacement,
@@ -50,7 +48,8 @@ export function useMailSend({
       clearSaveTimer();
       const { draft, draftThreadId } = state;
       if (sendAt) {
-        persistDraft();
+        // One message in Drafts: the server stores it with its time and replaces the autosaved draft.
+        if (draftThreadId) setThreads((prev) => prev.filter((t) => t.id !== draftThreadId));
         endCompose();
         show(L.toastScheduled(formatListDateTime(sendAt.toISOString())), {
           icon: <Send className="size-4" />,
@@ -132,7 +131,6 @@ export function useMailSend({
       composeRef,
       endCompose,
       operations,
-      persistDraft,
       queueMutation,
       setThreads,
       show,

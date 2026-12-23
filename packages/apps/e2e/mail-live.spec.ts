@@ -152,8 +152,13 @@ async function destroyTagged(user: string) {
   if (ids.length > 0) await jmap(user, [["Email/set", { accountId, destroy: ids }, "d"]]);
 }
 
-async function waitFor<T>(read: () => Promise<T>, ok: (value: T) => boolean, label: string) {
-  const deadline = Date.now() + 45_000;
+async function waitFor<T>(
+  read: () => Promise<T>,
+  ok: (value: T) => boolean,
+  label: string,
+  timeout = 45_000,
+) {
+  const deadline = Date.now() + timeout;
   let last: T | undefined;
   while (Date.now() < deadline) {
     last = await read();
@@ -585,6 +590,138 @@ test.describe("Mail against Dovecot (#401)", () => {
     } finally {
       await context.close();
     }
+  });
+
+  test("snooze is kept by the server: hidden after a reload and on another device, back unread when its time passes", async ({
+    browser,
+  }) => {
+    test.setTimeout(420_000);
+    const subject = `${RUN} snooze me`;
+    await bobSends(subject, "Snooze this one.");
+    const context = await openUser(browser, OWNER);
+    const a = await context.newPage();
+    const other = await openUser(browser, OWNER);
+    const b = await other.newPage();
+    const listRow = (page: Page) =>
+      page
+        .getByRole("button")
+        .filter({ has: page.getByRole("heading", { name: subject, exact: true }) });
+    const snoozedUntil = async () => {
+      const [email] = await find(OWNER, subject);
+      const accountId = await personalAccount(OWNER);
+      const got = result<{ list: Array<{ snoozedUntil: string | null }> }>(
+        await jmap(OWNER, [
+          ["Email/get", { accountId, ids: [email.id], properties: ["snoozedUntil"] }, "g"],
+        ]),
+        "g",
+      );
+      return { id: email.id, accountId, until: got.list[0]?.snoozedUntil ?? null };
+    };
+    try {
+      await openMail(a);
+      await fetchUntilVisible(a, subject);
+      await listRow(a).first().click();
+      await expect(a.locator(".mail-thread")).toContainText("Snooze this one.");
+      await a.getByRole("button", { name: "Snooze", exact: true }).first().click();
+      await a.getByRole("menuitem", { name: /^Tomorrow/ }).click();
+      await expect(listRow(a)).toHaveCount(0, { timeout: 15_000 });
+      const stored = await waitFor(
+        snoozedUntil,
+        (s) => s.until !== null,
+        "the snooze reaches the server",
+      );
+
+      // A reload, and another device with its own cold browser: still hidden.
+      await openMail(a);
+      await expect(listRow(a)).toHaveCount(0);
+      await openMail(b);
+      await expect(listRow(b)).toHaveCount(0);
+
+      // It comes back half a minute from now: the per-minute task brings it back unread.
+      const soon = new Date(Date.now() + 30_000).toISOString().replace(/\.\d{3}Z$/, "Z");
+      await jmap(OWNER, [
+        [
+          "Email/set",
+          { accountId: stored.accountId, update: { [stored.id]: { snoozedUntil: soon } } },
+          "s",
+        ],
+      ]);
+      await waitFor(
+        () => find(OWNER, subject),
+        (list) => list.length > 0 && list.every((email) => !email.keywords.$seen),
+        "the scheduler marks it unread when it comes back",
+        180_000,
+      );
+      await expect(listRow(a).first()).toBeVisible({ timeout: 60_000 });
+      await expect(listRow(b).first()).toBeVisible({ timeout: 60_000 });
+    } finally {
+      await context.close();
+      await other.close();
+    }
+  });
+
+  test("send later goes out from the server with the browser closed: once, one copy in Sent", async ({
+    browser,
+  }) => {
+    test.setTimeout(420_000);
+    const subject = `${RUN} sent later`;
+    const aliceAccount = await personalAccount(OWNER);
+    const drafts = await roleMailbox(OWNER, aliceAccount, "drafts");
+    const sent = await roleMailbox(OWNER, aliceAccount, "sent");
+    const context = await openUser(browser, OWNER);
+    const a = await context.newPage();
+    try {
+      await openMail(a);
+      await a.getByRole("button", { name: "Compose" }).click();
+      const dialog = a.getByRole("dialog");
+      await addRecipient(a, BOB.email);
+      await dialog.getByRole("textbox", { name: "Subject" }).fill(subject);
+      await dialog.getByRole("textbox", { name: "Message" }).click();
+      await a.keyboard.type("Sent while nobody had the app open.");
+      await dialog.getByRole("button", { name: "Send later" }).click();
+      await a.getByRole("menuitem", { name: /^Tomorrow/ }).click();
+      await expect(dialog).toBeHidden();
+      await waitFor(
+        () => find(OWNER, subject),
+        (list) => list.length === 1 && Boolean(list[0].mailboxIds[drafts]),
+        "the message waits in Drafts on the server",
+        60_000,
+      );
+    } finally {
+      await context.close();
+    }
+
+    // The browser is closed. Its time comes: the per-minute task sends it.
+    const [waiting] = await find(OWNER, subject);
+    const got = result<{ list: Array<{ sendAt: string | null }> }>(
+      await jmap(OWNER, [
+        ["Email/get", { accountId: aliceAccount, ids: [waiting.id], properties: ["sendAt"] }, "g"],
+      ]),
+      "g",
+    );
+    expect(got.list[0]?.sendAt).toBeTruthy();
+    const now = new Date(Date.now() + 2_000).toISOString().replace(/\.\d{3}Z$/, "Z");
+    await jmap(OWNER, [
+      ["Email/set", { accountId: aliceAccount, update: { [waiting.id]: { sendAt: now } } }, "s"],
+    ]);
+    await waitFor(
+      () => find(TEAMMATE, subject),
+      (list) => list.length > 0,
+      "bob receives the message sent later",
+      180_000,
+    );
+    await waitFor(
+      () => find(OWNER, subject),
+      (list) => list.length === 1 && Boolean(list[0].mailboxIds[sent]),
+      "it moves from Drafts to Sent",
+      120_000,
+    );
+    // Another run or two must not send it again.
+    await new Promise((resolve) => setTimeout(resolve, 75_000));
+    expect(await find(TEAMMATE, subject)).toHaveLength(1);
+    const mine = await find(OWNER, subject);
+    expect(mine).toHaveLength(1);
+    expect(mine[0].mailboxIds[sent]).toBe(true);
   });
 
   test("a Team admin connects the Team mailbox; a member reads it", async ({ browser }) => {
