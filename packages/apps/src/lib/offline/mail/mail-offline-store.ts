@@ -71,7 +71,13 @@ export type MailAccountState = {
   emailState: string | null;
   complete: boolean;
   /** Where an unfinished first fill goes on: the last stored id and how many came before. */
-  fill: { state: string; anchor: string | null; position: number } | null;
+  fill: {
+    state: string;
+    anchor: string | null;
+    position: number;
+    /** After the account-wide pass: the folder (by index in id order) and its position. */
+    folder?: { index: number; position: number };
+  } | null;
 };
 
 function parseAccountRow(row: OfflineMailAccountRow): MailAccountState | null {

@@ -50,23 +50,26 @@ import { mailWindows, storagePolicy } from "@/lib/offline/core/storage-policy";
 import {
   mailWindowCutoffs,
   pruneMailWindows,
-  putMailEmails,
+  putMailBodies,
   readMailAccounts,
   readMailBodies,
   readMailEmails,
   readMailMailboxes,
-  removeMailEmails,
 } from "@/lib/offline/mail/mail-offline-store";
 import {
   flushMailOutbox,
   pendingMailWrites,
   queueMailWrite,
   readMailOutboxNotices,
+  removeMailSendNotice,
+  takeMailOutboxNotices,
+  type MailOutboxNotice,
   type MailOutboxPayload,
 } from "@/lib/offline/mail/mail-outbox";
 import { MAIL_DOMAIN } from "@/lib/offline/mail/mail-schema";
 import {
   dropLostMailboxes,
+  MAIL_BODY_MAX_BYTES,
   MAIL_META_PROPERTIES,
   prefetchMailBodies,
   syncMailAccount,
@@ -104,6 +107,11 @@ export type MailJmapSource = {
   load: () => Promise<MailLiveData>;
   /** Data that arrives after a load (more of a first fill). Answers the unsubscribe. */
   subscribe: (listener: (data: MailLiveData) => void) => () => void;
+  /**
+   * Queued changes the server refused after they left the screen that made them (an offline send,
+   * a flag): heard once, then forgotten. Answers the unsubscribe.
+   */
+  subscribeNotices?: (listener: (notices: MailOutboxNotice[]) => void) => () => void;
   operations: MailAPIOperations;
 };
 
@@ -152,6 +160,33 @@ function looksOffline(error: unknown): boolean {
   return error instanceof TypeError;
 }
 
+/** The preview of a message that waits in the outbox, from the `Email/set` create it will send. */
+function pendingEmail(payload: Extract<MailOutboxPayload, { kind: "send" }>): JmapEmailMeta {
+  const create = payload.create as Partial<JmapEmailMeta> & {
+    bodyValues?: Record<string, { value?: string }>;
+  };
+  const messageId = create.messageId?.[0] ?? payload.subject;
+  const id = `outbox:${messageId}`;
+  const box = payload.sent ?? payload.drafts ?? "";
+  return {
+    id,
+    blobId: "",
+    threadId: id,
+    mailboxIds: box ? { [box]: true } : {},
+    keywords: { $seen: true },
+    size: 0,
+    receivedAt: create.sentAt ?? new Date().toISOString(),
+    messageId: create.messageId ?? null,
+    inReplyTo: create.inReplyTo ?? null,
+    references: create.references ?? null,
+    from: create.from ?? null,
+    to: create.to ?? null,
+    cc: create.cc ?? null,
+    subject: payload.subject,
+    preview: (create.bodyValues?.text?.value ?? "").slice(0, 200),
+  };
+}
+
 function firstNotCreated(answer: SetAnswer): MailSetError {
   const failed = answer.notCreated ? Object.values(answer.notCreated)[0] : undefined;
   return new MailSetError(failed?.type ?? "serverFail", failed?.description);
@@ -188,6 +223,9 @@ export function createMailJmapSource(
   /** Snoozing is kept on this device only: IMAP has no place for it. */
   const snoozes = new Map<string, string>();
   const listeners = new Set<(data: MailLiveData) => void>();
+  const noticeListeners = new Set<(notices: MailOutboxNotice[]) => void>();
+  /** Outbox rows a send is waiting on: their notice is that send's to report. */
+  const awaited = new Set<string>();
   let background: Promise<void> | null = null;
 
   const call: MailJmapCall = async (calls: JmapInvocation[]) => {
@@ -221,6 +259,10 @@ export function createMailJmapSource(
       }
     } else if (payload.kind === "destroy") {
       for (const id of payload.ids) state.emails.delete(id);
+    } else if (payload.kind === "send") {
+      // Written here and not sent yet: it shows where it will land, so a reload does not lose it.
+      const pending = pendingEmail(payload);
+      state.emails.set(pending.id, pending);
     }
   };
 
@@ -376,6 +418,7 @@ export function createMailJmapSource(
     await dropLostMailboxes(name, order);
     for (const id of [...older.keys()]) if (!order.includes(id)) older.delete(id);
     await flushMailOutbox(name, call).catch(() => {});
+    await deliverNotices().catch(() => {});
     await Promise.all(
       found.map(async (account) => {
         try {
@@ -406,6 +449,14 @@ export function createMailJmapSource(
     };
   };
 
+  const subscribeNotices = (listener: (notices: MailOutboxNotice[]) => void) => {
+    noticeListeners.add(listener);
+    void deliverNotices().catch(() => {});
+    return () => {
+      noticeListeners.delete(listener);
+    };
+  };
+
   const jmapMailboxOf = (uiMailboxId: string): { accountId: string; mailboxId: string } | null => {
     const { accountId, rest } = splitAccount(uiMailboxId);
     const state = accounts.get(accountId);
@@ -421,32 +472,67 @@ export function createMailJmapSource(
   const roleMailbox = (accountId: string, role: string): string | null =>
     accounts.get(accountId)?.mailboxes.find((mailbox) => mailbox.role === role)?.id ?? null;
 
-  /** Queue a write, show it at once (memory and mirror), and send it when the connection allows. */
+  /**
+   * Queue a write and show it at once (memory only: the mirror keeps what the server said, and a
+   * reload lays the queued writes over it again, so a refused write leaves no trace), then send
+   * it when the connection allows.
+   */
   const queue = async (payload: MailOutboxPayload): Promise<string> => {
     const name = user();
     const state = accounts.get(payload.accountId);
+    const extra = older.get(payload.accountId);
     if (state && payload.kind === "update") {
-      const changed: JmapEmailMeta[] = [];
       for (const [emailId, changes] of Object.entries(payload.update)) {
         const email = state.emails.get(emailId);
         if (!email) continue;
         const next = patchedEmail(email, changes);
         state.emails.set(emailId, next);
-        if (!older.get(payload.accountId)?.has(emailId)) changed.push(next);
+        if (extra?.has(emailId)) extra.set(emailId, next);
       }
-      await putMailEmails(name, payload.accountId, changed, null);
     } else if (state && payload.kind === "destroy") {
-      for (const id of payload.ids) state.emails.delete(id);
-      await removeMailEmails(name, payload.accountId, payload.ids);
+      for (const id of payload.ids) {
+        state.emails.delete(id);
+        extra?.delete(id);
+      }
     }
     const rowId = await queueMailWrite(name, payload);
     rebuild();
     return rowId;
   };
 
+  /** Hand the notices nobody waits for to whoever listens; they stay stored until someone does. */
+  const deliverNotices = async () => {
+    if (!username || noticeListeners.size === 0) return;
+    const taken = await takeMailOutboxNotices(username, awaited);
+    if (taken.length === 0) return;
+    for (const listener of noticeListeners) listener(taken);
+  };
+
+  /** After a flush that sent something: bring the device in step with the server, then tell. */
+  const settleFlush = async (counts: { flushed: number; failed: number } | undefined) => {
+    if (counts && counts.flushed > 0 && username && !background) {
+      const name = username;
+      await Promise.all(
+        [...accounts.values()].map((state) =>
+          syncMailAccount(name, state.account, call, {
+            windows: windowsOf(state.account),
+            maxPages: FIRST_LOAD_PAGES,
+          }).catch(() => undefined),
+        ),
+      );
+    }
+    if (counts && counts.flushed > 0) {
+      await readStore();
+      notify();
+    }
+    await deliverNotices();
+  };
+
   const flushSoon = () => {
     if (!username || !readBrowserOnline()) return;
-    void flushMailOutbox(username, call).catch(() => {});
+    void flushMailOutbox(username, call)
+      .then(settleFlush)
+      .catch(() => {});
   };
 
   const updateThreads = async (ids: string[], patch: MailThreadPatch) => {
@@ -595,7 +681,10 @@ export function createMailJmapSource(
         throw new MailSetError("notFound", "This mailbox has no Drafts or Sent folder.");
       }
       const previous = input.draftId ? storedDrafts.get(input.draftId) : undefined;
-      const create = await createBody(input, holding, drafts !== null);
+      const body = await createBody(input, holding, drafts !== null);
+      // The message names itself, so a send whose answer was lost can be found again, not repeated.
+      const domain = accounts.get(accountId)?.account.email.split("@")[1] ?? "wgw.invalid";
+      const create = { ...body, messageId: [`${crypto.randomUUID()}@${domain}`] };
       if (input.draftId) storedDrafts.delete(input.draftId);
       const rowId = await queue({
         kind: "send",
@@ -606,26 +695,33 @@ export function createMailJmapSource(
         create,
         replaces: previous && previous.accountId === accountId ? previous.emailId : null,
       });
-      if (!shared) {
-        flushSoon();
-        return;
-      }
-      await flushMailOutbox(user(), call).catch(() => {});
-      const pending = await queuedRow(rowId);
-      if (pending) {
-        // Nothing waits on a shared device: the message is in Drafts or was never stored.
-        await removeOutboxMutation(user(), rowId);
-        throw new MailSetError(pending.kind === "submit" ? "notSentSavedAsDraft" : "notSent");
-      }
-      const notice = (await readMailOutboxNotices(user())).find(
-        (entry) => entry.kind === "notSent" && entry.rowId === rowId,
-      );
-      if (notice?.kind === "notSent") {
-        throw new MailSetError(
-          notice.savedAsDraft ? "notSentSavedAsDraft" : "notSent",
-          notice.reason,
+      // Without a connection an own device keeps the message and sends it later.
+      if (!shared && !readBrowserOnline()) return;
+      awaited.add(rowId);
+      let counts: Awaited<ReturnType<typeof flushMailOutbox>>;
+      try {
+        counts = await flushMailOutbox(user(), call).catch(() => undefined);
+        const pending = await queuedRow(rowId);
+        if (pending && shared) {
+          // Nothing waits on a shared device: the message is in Drafts or was never stored.
+          await removeOutboxMutation(user(), rowId);
+          throw new MailSetError(pending.kind === "submit" ? "notSentSavedAsDraft" : "notSent");
+        }
+        // A refusal for good brings the composer back with the text, as an online send always did.
+        const notice = (await readMailOutboxNotices(user())).find(
+          (entry) => entry.kind === "notSent" && entry.rowId === rowId,
         );
+        if (notice?.kind === "notSent") {
+          await removeMailSendNotice(user(), rowId);
+          throw new MailSetError(
+            notice.savedAsDraft ? "notSentSavedAsDraft" : "notSent",
+            notice.reason,
+          );
+        }
+      } finally {
+        awaited.delete(rowId);
       }
+      void settleFlush(counts).catch(() => {});
     });
 
   const rememberAttachments = (accountId: string, body: JmapEmailBody) => {
@@ -640,6 +736,22 @@ export function createMailJmapSource(
     }
   };
 
+  /** Keep what a thread fetched on the device when the message is inside the full-message window. */
+  const keepBodies = async (accountId: string, fetched: JmapEmailBody[]) => {
+    const state = accounts.get(accountId);
+    if (!state || !username || storagePolicy("mail").mode !== "full") return;
+    const cutoff = mailWindowCutoffs(windowsOf(state.account)).full;
+    const rows = fetched.flatMap((body) => {
+      const email = state.emails.get(body.id);
+      if (!email || (cutoff !== null && email.receivedAt < cutoff)) return [];
+      const size = JSON.stringify(body).length;
+      return size > MAIL_BODY_MAX_BYTES
+        ? []
+        : [{ id: body.id, receivedAt: email.receivedAt, body }];
+    });
+    if (rows.length > 0) await putMailBodies(username, accountId, rows).catch(() => {});
+  };
+
   /** Bodies from the device first, then (online) from the server; offline a thread shows previews. */
   const loadThread = async (threadId: string): Promise<MailThread | null> => {
     const group = groups.get(threadId);
@@ -647,7 +759,8 @@ export function createMailJmapSource(
     const accountId = group.accountId;
     let missing = [...group.emails, ...group.shown]
       .map((email) => email.id)
-      .filter((id) => !bodies.has(uiMessageId(accountId, id)));
+      // A message still in the outbox has no body on the server yet.
+      .filter((id) => !id.startsWith("outbox:") && !bodies.has(uiMessageId(accountId, id)));
     if (missing.length > 0 && username) {
       for (const [id, entry] of await readMailBodies(username, accountId, missing)) {
         if (!entry.body) continue;
@@ -670,10 +783,12 @@ export function createMailJmapSource(
           "b",
         ],
       ]);
-      for (const body of expect<{ list: JmapEmailBody[] }>(responses, "b").list) {
+      const fetched = expect<{ list: JmapEmailBody[] }>(responses, "b").list;
+      for (const body of fetched) {
         bodies.set(uiMessageId(accountId, body.id), mapBody(accountId, body));
         rememberAttachments(accountId, body);
       }
+      await keepBodies(accountId, fetched);
     }
     const current = groups.get(threadId);
     return current ? mapThread(current, bodies, snoozes.get(threadId) ?? null) : null;
@@ -688,13 +803,6 @@ export function createMailJmapSource(
     if (!target || !readBrowserOnline()) return false;
     const state = accounts.get(target.accountId);
     if (!state) return false;
-    if (mailWindowCutoffs(windowsOf(state.account)).previews === null) {
-      const stored = (await readMailAccounts(user())).find(
-        (entry) => entry.account.id === target.accountId,
-      );
-      // Every message is on the device already.
-      if (stored?.complete) return false;
-    }
     let oldest: string | null = null;
     for (const email of state.emails.values()) {
       if (!email.mailboxIds[target.mailboxId]) continue;
@@ -754,6 +862,7 @@ export function createMailJmapSource(
   return {
     load,
     subscribe,
+    subscribeNotices,
     operations: {
       createMailbox,
       updateThreads,

@@ -40,7 +40,11 @@ function sendPayload(server: FakeMailServer, subject: string): MailSendPayload {
     drafts: "drafts",
     sent: "sent",
     subject,
-    create: { subject, mailboxIds: { drafts: true } },
+    create: {
+      subject,
+      mailboxIds: { drafts: true },
+      messageId: [`${subject.replace(/\W/g, "")}@x.test`],
+    },
     replaces: null,
   };
 }
@@ -135,5 +139,71 @@ describe("mail outbox", () => {
         rowId,
       },
     ]);
+  });
+
+  it("keeps the saved draft when the server refuses a create for good", async () => {
+    const server = new FakeMailServer();
+    const saved = server.add(daysAgo(0), {
+      mailboxIds: { drafts: true },
+      keywords: { $draft: true },
+    });
+    const rowId = await queueMailWrite(username, {
+      ...sendPayload(server, "Too large"),
+      replaces: saved.id,
+    });
+    server.failCreates = "tooLarge";
+    await flushMailOutbox(username, server.call);
+    expect(await rows()).toEqual([]);
+    expect(server.emails.has(saved.id)).toBe(true);
+    expect(await readMailOutboxNotices(username)).toEqual([
+      {
+        kind: "notSent",
+        accountId: server.accountId,
+        subject: "Too large",
+        savedAsDraft: true,
+        reason: "tooLarge",
+        rowId,
+      },
+    ]);
+  });
+
+  it("removes the replaced draft once the new one is stored", async () => {
+    const server = new FakeMailServer();
+    const saved = server.add(daysAgo(0), {
+      mailboxIds: { drafts: true },
+      keywords: { $draft: true },
+    });
+    await queueMailWrite(username, { ...sendPayload(server, "Edited"), replaces: saved.id });
+    await flushMailOutbox(username, server.call);
+    expect(server.emails.has(saved.id)).toBe(false);
+    expect(server.submissions.length).toBe(1);
+  });
+
+  it("does not store a send twice when the answer to its create was lost", async () => {
+    const server = new FakeMailServer();
+    await queueMailWrite(username, sendPayload(server, "Flaky create"));
+    server.dropAnswerOf = "Email/set";
+    expect(await flushMailOutbox(username, server.call)).toEqual({ flushed: 0, failed: 1 });
+    expect(server.emails.size).toBe(1);
+    expect(server.submissions.length).toBe(0);
+
+    expect(await flushMailOutbox(username, server.call)).toEqual({ flushed: 1, failed: 0 });
+    expect(server.emails.size).toBe(1);
+    expect(server.submissions.length).toBe(1);
+    expect(await rows()).toEqual([]);
+  });
+
+  it("does not send twice when the answer to its submission was lost", async () => {
+    const server = new FakeMailServer();
+    await queueMailWrite(username, sendPayload(server, "Flaky submit"));
+    server.dropAnswerOf = "EmailSubmission/set";
+    expect(await flushMailOutbox(username, server.call)).toEqual({ flushed: 0, failed: 1 });
+    expect(server.submissions.length).toBe(1);
+    expect((await rows()).map((row) => row.op)).toEqual(["submit"]);
+
+    expect(await flushMailOutbox(username, server.call)).toEqual({ flushed: 1, failed: 0 });
+    expect(server.submissions.length).toBe(1);
+    expect(server.emails.size).toBe(1);
+    expect(await rows()).toEqual([]);
   });
 });

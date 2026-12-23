@@ -2,13 +2,17 @@ import { MailFilterMenu } from "@/mail-core/src/mail-filter-menu";
 import { mailFiltersActive, type MailListFilters } from "@/mail-core/src/mail-list-model";
 import {
   useCallback,
+  useEffect,
   useMemo,
   useRef,
+  useState,
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
   type RefObject,
 } from "react";
 import { Inbox } from "lucide-react";
+import { CollectionListEnd } from "@/collection-layout/src/collection-list-end";
+import { useCollectionListEndReached } from "@/collection-layout/src/use-collection-list-end-reached";
 import { bindItemDragHandlers } from "@/list-item/src/use-delegated-list-item-events";
 import type { MailAccount, MailThread } from "@/lib/models/mail-types";
 import { ViewHeader } from "@/view-header/src/view-header";
@@ -22,6 +26,26 @@ import "@/mail-core/src/mail-list-panel.css";
 const MAIL_ROW_ESTIMATE_PX = 108;
 const threadKey = (thread: MailThread) => thread.id;
 const threadRowEstimate = () => MAIL_ROW_ESTIMATE_PX;
+
+/**
+ * End of a folder's list: when it scrolls into view, one more page of older mail is asked for
+ * (past what the device keeps). Stops when there is nothing older or no connection.
+ */
+function MailListOlder({ loadOlder }: { loadOlder: () => Promise<boolean> }) {
+  const listEndRef = useRef<HTMLDivElement | null>(null);
+  const [more, setMore] = useState(true);
+  const [loading, setLoading] = useState(false);
+  // Another folder: start asking again.
+  useEffect(() => setMore(true), [loadOlder]);
+  const onEnd = useCallback(() => {
+    setLoading(true);
+    loadOlder()
+      .then(setMore, () => setMore(false))
+      .finally(() => setLoading(false));
+  }, [loadOlder]);
+  useCollectionListEndReached(listEndRef, more && !loading, onEnd);
+  return more ? <CollectionListEnd listEndRef={listEndRef} /> : null;
+}
 
 export type MailListPanelProps = {
   L: MailUILabels;
@@ -53,6 +77,8 @@ export type MailListPanelProps = {
   toggleStar: (id: string) => void;
   archive: (ids: string[]) => void;
   selectionBar: ReactNode;
+  /** A folder view that may hold older mail than the list: asks for another page of it. */
+  loadOlder?: () => Promise<boolean>;
 };
 
 /** The conversation list column: header with search, rows, empty and loading states. */
@@ -85,6 +111,7 @@ export function MailListPanel({
   toggleStar,
   archive,
   selectionBar,
+  loadOlder,
 }: MailListPanelProps) {
   const multiSelecting = selectionMode || selectedIds.length > 1;
   const headerCount = multiSelecting ? selectedIds.length : threads.length;
@@ -161,21 +188,24 @@ export function MailListPanel({
         <LoadingSpinner size="lg" label={L.listLoading} />
       </div>
     ) : (
-      <WorkspaceList
-        className="mail-list-panel__list"
-        items={threads}
-        getKey={threadKey}
-        renderItem={renderThread}
-        estimateSize={threadRowEstimate}
-        pinnedKeys={pinnedKeys}
-        isTouch={isTouch}
-        activeId={paintActiveId}
-        selectedIds={selectedIds}
-        selectionMode={multiSelecting}
-        onItemClick={handleSelect}
-        onItemLongPress={enterSelectionFor}
-        {...bindItemDragHandlers(itemDragHandlers)}
-      />
+      <>
+        <WorkspaceList
+          className="mail-list-panel__list"
+          items={threads}
+          getKey={threadKey}
+          renderItem={renderThread}
+          estimateSize={threadRowEstimate}
+          pinnedKeys={pinnedKeys}
+          isTouch={isTouch}
+          activeId={paintActiveId}
+          selectedIds={selectedIds}
+          selectionMode={multiSelecting}
+          onItemClick={handleSelect}
+          onItemLongPress={enterSelectionFor}
+          {...bindItemDragHandlers(itemDragHandlers)}
+        />
+        {loadOlder ? <MailListOlder loadOlder={loadOlder} /> : null}
+      </>
     ),
     hasItems: listLoading || threads.length > 0,
     emptyLabel: searching

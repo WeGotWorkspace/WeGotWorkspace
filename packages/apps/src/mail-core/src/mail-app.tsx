@@ -4,11 +4,13 @@ import { useNavigate } from "@tanstack/react-router";
 import { Button } from "@/button/src/button";
 import { CollectionState } from "@/collection-state/src/collection-state";
 import { useOnReconnect } from "@/hooks/use-connectivity";
+import { useAppToast } from "@/hooks/use-app-toast";
 import {
   createMailJmapSource,
   type MailJmapSource,
   type MailLiveData,
 } from "@/lib/api/wgw/mail-jmap-source";
+import type { MailOutboxNotice } from "@/lib/offline/mail/mail-outbox";
 import { WorkspaceLiveAppShell } from "@/lib/live/workspace-live-app-shell";
 import { useLivePull } from "@/lib/live/use-live-pull";
 import { MailWorkspace } from "@/mail-core/src/mail-workspace";
@@ -29,6 +31,16 @@ function readLocation(): { view?: string; thread?: string } {
     view: params.get("view") ?? undefined,
     thread: params.get("thread") ?? undefined,
   };
+}
+
+function mailNoticeText(notice: MailOutboxNotice): string {
+  if (notice.kind === "notApplied") {
+    return `${notice.count === 1 ? "A change" : `${notice.count} changes`} could not be applied (${notice.reason}). The mailbox shows what the server has.`;
+  }
+  const subject = notice.subject ? `"${notice.subject}"` : "The message";
+  return notice.savedAsDraft
+    ? `${subject} could not be sent (${notice.reason}). It is saved as a draft.`
+    : `${subject} could not be sent (${notice.reason}).`;
 }
 
 function writeLocation(patch: { view?: string; thread?: string }) {
@@ -90,6 +102,16 @@ export function MailApp({ source: given }: { source?: MailJmapSource } = {}) {
 
   // More of a first fill arrives after the load (#401 chunk H).
   useEffect(() => source.subscribe((next) => setData(next)), [source]);
+
+  // A queued change the server refused after the screen that made it was gone.
+  const { showError } = useAppToast();
+  useEffect(
+    () =>
+      source.subscribeNotices?.((notices) => {
+        for (const notice of notices) showError(mailNoticeText(notice));
+      }),
+    [source, showError],
+  );
 
   // Stable: the list closes the open conversation when these change (a new view).
   const onViewChange = useCallback((view: string) => writeLocation({ view, thread: "" }), []);

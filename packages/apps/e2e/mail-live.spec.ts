@@ -492,6 +492,91 @@ test.describe("Mail against Dovecot (#401)", () => {
     }
   });
 
+  test("offline: the device mirror and the outbox survive reloads and a second tab, and a send goes out once", async ({
+    browser,
+  }) => {
+    test.setTimeout(240_000);
+    const subject = `${RUN} outbox`;
+    const context = await openUser(browser, OWNER);
+    const tabA = (await context.newPage()) as Tab;
+    tabA.tag = "mail-a";
+    tabA.user = OWNER;
+    const tabB = (await context.newPage()) as Tab;
+    tabB.tag = "mail-b";
+    tabB.user = OWNER;
+    try {
+      // (1) Both tabs hold the mailbox, and the device has mirrored it.
+      await openMail(tabA);
+      await openMail(tabB);
+      // (2) The connection goes.
+      await setTabOffline(tabA, true);
+      await setTabOffline(tabB, true);
+
+      // (3) A reload with no connection comes back from the device, bodies included.
+      await tabA.reload();
+      await expect(tabA.getByRole("heading", { name: "All inboxes" })).toBeVisible({
+        timeout: 45_000,
+      });
+      await expect(row(tabA, "Quarterly plan")).toBeVisible({ timeout: 45_000 });
+      await row(tabA, "Quarterly plan").click();
+      await expect(
+        tabA.locator(".mail-thread").getByText("Thanks, the budget line is fixed now."),
+      ).toBeVisible({ timeout: 30_000 });
+
+      // (4) A star and a new message, both made offline.
+      await tabA.getByRole("button", { name: "Star", exact: true }).first().click();
+      await tabA.getByRole("button", { name: "Compose" }).click();
+      const dialog = tabA.getByRole("dialog");
+      await dialog.getByRole("combobox", { name: "To" }).fill(BOB.email);
+      await tabA.keyboard.press("Enter");
+      await dialog.getByRole("textbox", { name: "Subject" }).fill(subject);
+      await dialog.getByRole("textbox", { name: "Message" }).click();
+      await tabA.keyboard.type("Queued across a reload.");
+      await dialog.getByRole("button", { name: "Send", exact: true }).click();
+      await expect(dialog).toBeHidden();
+      // The send waits out the Undo window before it reaches the outbox.
+      await tabA.waitForTimeout(8_000);
+
+      // (5) Another reload while offline: the star is still there and the send is still queued.
+      await tabA.reload();
+      await expect(row(tabA, "Quarterly plan")).toBeVisible({ timeout: 45_000 });
+      await expect(
+        tabA.locator(".mail-list").getByRole("img", { name: "Star", exact: true }).first(),
+      ).toBeVisible({ timeout: 30_000 });
+      expect(await find(TEAMMATE, subject)).toEqual([]);
+
+      // (6) The connection is back, in both tabs.
+      await setTabOffline(tabA, false);
+      await setTabOffline(tabB, false);
+
+      // (7) The message reaches bob once, Alice keeps one copy in Sent, and the star is on the server.
+      await expect
+        .poll(async () => (await find(TEAMMATE, subject)).length, { timeout: 120_000 })
+        .toBe(1);
+      const aliceAccount = await personalAccount(OWNER);
+      const sentBox = await roleMailbox(OWNER, aliceAccount, "sent");
+      await expect
+        .poll(
+          async () =>
+            (await find(OWNER, subject)).filter((email) => email.mailboxIds[sentBox]).length,
+          { timeout: 60_000 },
+        )
+        .toBe(1);
+      const [plan] = await find(OWNER, "Quarterly plan");
+      await expect
+        .poll(async () => (await find(OWNER, "Quarterly plan"))[0]?.keywords.$flagged, {
+          timeout: 60_000,
+        })
+        .toBeTruthy();
+      expect(plan).toBeTruthy();
+      // Settled: no second copy turns up later.
+      await tabA.waitForTimeout(10_000);
+      expect(await find(TEAMMATE, subject)).toHaveLength(1);
+    } finally {
+      await context.close();
+    }
+  });
+
   test("a Team admin connects the Team mailbox; a member reads it", async ({ browser }) => {
     test.setTimeout(180_000);
     await api(OWNER, "DELETE", "/teams/team/mail/account");

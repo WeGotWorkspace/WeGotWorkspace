@@ -106,11 +106,9 @@ export async function syncMailAccount(
 ): Promise<MailSyncResult> {
   const accountId = account.id;
   const folders = await call([["Mailbox/get", { accountId, ids: null }, "m"]]);
-  await replaceMailMailboxes(
-    username,
-    accountId,
-    answer<{ list: JmapMailboxRecord[] }>(folders, "m").list,
-  );
+  const folderList = answer<{ list: JmapMailboxRecord[] }>(folders, "m").list;
+  await replaceMailMailboxes(username, accountId, folderList);
+  const folderIds = folderList.map((folder) => folder.id).sort();
 
   const stored = await readMailAccount(username, accountId);
   const previews = options.windows.previews;
@@ -147,11 +145,26 @@ export async function syncMailAccount(
       };
     }
     const fill = state.fill!;
-    const page = await fillPage(accountId, call, fill, cutoff);
+    const inFolder = fill.folder ? (folderIds[fill.folder.index] ?? null) : null;
+    const page = await fillPage(
+      accountId,
+      call,
+      fill.folder ? { anchor: null, position: fill.folder.position } : fill,
+      cutoff,
+      inFolder,
+    );
     const kept = await putMailEmails(username, accountId, page.emails, cutoff);
     changed = changed || kept > 0;
     const last = page.ids[page.ids.length - 1];
     if (page.ids.length < MAIL_FILL_PAGE) {
+      // The server indexes the newest part of each folder first and goes further back only when
+      // a query names the folder and asks past its end: ask that way, folder by folder.
+      const nextFolder = fill.folder ? fill.folder.index + 1 : 0;
+      if (nextFolder < folderIds.length) {
+        state = { ...state, fill: { ...fill, folder: { index: nextFolder, position: 0 } } };
+        await writeMailAccount(username, state);
+        continue;
+      }
       // The window is full. Changes made during the fill come from the state it started at.
       const result = await applyChanges(username, accountId, call, fill.state, cutoff);
       if (result === null) {
@@ -166,11 +179,16 @@ export async function syncMailAccount(
     }
     state = {
       ...state,
-      fill: {
-        state: fill.state,
-        anchor: last ?? fill.anchor,
-        position: fill.position + page.ids.length,
-      },
+      fill: fill.folder
+        ? {
+            ...fill,
+            folder: { index: fill.folder.index, position: fill.folder.position + page.ids.length },
+          }
+        : {
+            state: fill.state,
+            anchor: last ?? fill.anchor,
+            position: fill.position + page.ids.length,
+          },
     };
     await writeMailAccount(username, state);
   }
@@ -188,15 +206,20 @@ function wider(
 async function fillPage(
   accountId: string,
   call: MailJmapCall,
-  fill: NonNullable<MailAccountState["fill"]>,
+  fill: { anchor: string | null; position: number },
   cutoff: string | null,
+  inMailbox: string | null,
 ): Promise<{ ids: string[]; emails: JmapEmailMeta[] }> {
+  const filter = {
+    ...(cutoff ? { after: cutoff } : {}),
+    ...(inMailbox ? { inMailbox } : {}),
+  };
   const query = (from: Record<string, unknown>): JmapInvocation[] => [
     [
       "Email/query",
       {
         accountId,
-        filter: cutoff ? { after: cutoff } : null,
+        filter: Object.keys(filter).length > 0 ? filter : null,
         sort: [{ property: "receivedAt", isAscending: false }],
         limit: MAIL_FILL_PAGE,
         ...from,

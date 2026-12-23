@@ -66,7 +66,9 @@ final class MailMessageComposer
         $sentAt = $create['sentAt'] ?? null;
         $date = is_string($sentAt) && strtotime($sentAt) !== false ? new \DateTimeImmutable($sentAt) : new \DateTimeImmutable;
         $email->date($date);
-        $email->getHeaders()->addIdHeader('Message-ID', bin2hex(random_bytes(16)).'@'.$this->domain($account->email));
+        // A client that may have to ask whether a create went through names the message itself.
+        $own = $this->messageIds($create['messageId'] ?? null, 'messageId');
+        $email->getHeaders()->addIdHeader('Message-ID', $own[0] ?? bin2hex(random_bytes(16)).'@'.$this->domain($account->email));
         foreach (['inReplyTo' => 'In-Reply-To', 'references' => 'References'] as $property => $header) {
             $ids = $this->messageIds($create[$property] ?? null, $property);
             if ($ids !== []) {

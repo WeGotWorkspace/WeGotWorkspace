@@ -29,6 +29,12 @@ export class FakeMailServer {
   failSubmissions: string | null = null;
   /** Requests that fail as if offline. */
   offline = false;
+  /** The next request with this method is carried out, but its answer is lost (the connection drops). */
+  dropAnswerOf: string | null = null;
+  /** Flag and move updates answer this set error type instead of applying. */
+  failUpdates: string | null = null;
+  /** Creates answer this set error type instead of storing the message. */
+  failCreates: string | null = null;
   requests = 0;
   private next = 1;
 
@@ -98,6 +104,9 @@ export class FakeMailServer {
     if (this.offline) throw new TypeError("Failed to fetch");
     const out = new Map<string, [string, unknown]>();
     const results = new Map<string, unknown>();
+    const dropped =
+      this.dropAnswerOf !== null && calls.some(([name]) => name === this.dropAnswerOf);
+    if (dropped) this.dropAnswerOf = null;
     for (const [name, rawArgs, id] of calls) {
       const args = { ...(rawArgs as Record<string, unknown>) };
       const ref = args["#ids"] as { resultOf: string } | undefined;
@@ -106,6 +115,7 @@ export class FakeMailServer {
       results.set(id, answer[1]);
       out.set(id, answer);
     }
+    if (dropped) throw new TypeError("Failed to fetch");
     return out;
   };
 
@@ -202,6 +212,10 @@ export class FakeMailServer {
         const update = (args.update ?? {}) as Record<string, Record<string, unknown>>;
         for (const [id, changes] of Object.entries(update)) {
           const email = this.emails.get(id);
+          if (this.failUpdates) {
+            out.notUpdated = { ...(out.notUpdated as object), [id]: { type: this.failUpdates } };
+            continue;
+          }
           if (!email) {
             out.notUpdated = { ...(out.notUpdated as object), [id]: { type: "notFound" } };
             continue;
@@ -223,10 +237,15 @@ export class FakeMailServer {
         }
         const create = (args.create ?? {}) as Record<
           string,
-          { subject?: string; mailboxIds: Record<string, boolean> }
+          { subject?: string; mailboxIds: Record<string, boolean>; messageId?: string[] }
         >;
         for (const [key, value] of Object.entries(create)) {
+          if (this.failCreates) {
+            out.notCreated = { ...(out.notCreated as object), [key]: { type: this.failCreates } };
+            continue;
+          }
           const made = this.add(new Date().toISOString(), {
+            ...(value.messageId ? { messageId: value.messageId } : {}),
             subject: value.subject ?? null,
             mailboxIds: value.mailboxIds,
             keywords: { $draft: true },
