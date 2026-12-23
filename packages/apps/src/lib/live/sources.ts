@@ -149,6 +149,8 @@ const LIVE_PULL_SOURCES = {
     coalesce: { minGapMs: 0 },
     tier0: { kind: "wake", wakeRoom: ["team", "project"] },
   },
+  // Mail (#401): the server rings when a fetch or a write changes a mail account the user may use.
+  Mail: { pushTypes: ["Email"], coalesce: { minGapMs: 0 }, tier0: { kind: "none" } },
 } as const satisfies Record<string, LiveSourceDeclaration>;
 
 export const LIVE_SOURCES = {

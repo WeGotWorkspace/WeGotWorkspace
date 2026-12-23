@@ -9,6 +9,8 @@ use App\Services\Guest\ExternalUserGate;
 use App\Services\Jmap\Capabilities\JmapCapabilitySet;
 use App\Services\Jmap\Guest\GuestJmapGateway;
 use App\Services\Jmap\Guest\GuestUploadGate;
+use App\Services\Jmap\JmapCapabilities;
+use App\Services\Mail\Jmap\MailSessionAccounts;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -32,6 +34,7 @@ final class JmapSessionController
         private readonly GuestJmapGateway $guest,
         private readonly GuestUploadGate $guestGate,
         private readonly ExternalUserGate $external,
+        private readonly MailSessionAccounts $mail,
     ) {}
 
     public function __invoke(Request $request): JsonResponse
@@ -45,6 +48,17 @@ final class JmapSessionController
         // An invited guest's Session leaves out Mail, Contacts and Availability (Epic #2840).
         $capabilities = $this->capabilities->without($this->external->excludedJmapCapabilities($username));
 
+        $accountCapabilities = $capabilities->accountCapabilities();
+        // Mail capabilities sit on the mail accounts only (#401), never on the username account.
+        $mail = $this->mail->forUser($username, $accountCapabilities);
+        $primary = $capabilities->primaryAccounts($username);
+        foreach (JmapCapabilities::MAIL_ACCOUNT_URNS as $urn) {
+            unset($primary[$urn]);
+            if ($mail['primary'] !== null && isset($accountCapabilities[$urn])) {
+                $primary[$urn] = $mail['primary'];
+            }
+        }
+
         return response()->json([
             'capabilities' => $capabilities->sessionCapabilities(),
             'accounts' => [
@@ -52,16 +66,17 @@ final class JmapSessionController
                     'name' => $username,
                     'isPersonal' => true,
                     'isReadOnly' => false,
-                    'accountCapabilities' => $capabilities->accountCapabilities(),
+                    'accountCapabilities' => array_diff_key($accountCapabilities, array_flip(JmapCapabilities::MAIL_ACCOUNT_URNS)),
                 ],
-            ],
-            'primaryAccounts' => $capabilities->primaryAccounts($username),
+            ] + $mail['accounts'],
+            'primaryAccounts' => $primary,
             'username' => $username,
             'apiUrl' => $base,
             'downloadUrl' => $base.'/download/{accountId}/{blobId}/{name}?type={type}',
             'uploadUrl' => $base.'/upload/{accountId}',
             'eventSourceUrl' => $base.'/events/{types}/{closeafter}/{ping}',
-            'state' => $capabilities->sessionState(),
+            // A mail account added or removed is a Session change too.
+            'state' => $capabilities->sessionState().($mail['accounts'] !== [] ? ';m'.substr(sha1(implode(',', array_keys($mail['accounts']))), 0, 8) : ''),
         ]);
     }
 }

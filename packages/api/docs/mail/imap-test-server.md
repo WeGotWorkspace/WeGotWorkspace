@@ -16,8 +16,11 @@ docker compose -f compose.dev.yml --profile mail up -d --build --wait dovecot
 |------------------|------------------|----------|
 | `1993` (`WGW_TEST_IMAP_PORT`) | 993 | implicit TLS |
 | `1143` (`WGW_TEST_IMAP_STARTTLS_PORT`) | 143 | STARTTLS; login without TLS is refused |
+| `1465` (`WGW_TEST_SMTP_PORT`) | 465 | SMTP submission, implicit TLS, AUTH PLAIN/LOGIN with the same logins |
 
-Set the two variables before `up` to use other host ports, and pass the same values to PHPUnit. The certificate is self-signed for `imap.wgw.test`, `localhost` and `127.0.0.1`, made when the image is built. Connect without certificate verification.
+The submission server (`smtp-relay.py`) delivers a message for `alice@example.test` or `bob@example.test` into that user's INBOX with `doveadm save`, and drops every other recipient. So a test, or the app in the browser, can send from alice and see the message arrive at bob. It is a test helper, not a mail server: no queue, no relaying.
+
+Set the variables before `up` to use other host ports, and pass the same values to PHPUnit. The certificate is self-signed for `imap.wgw.test`, `localhost` and `127.0.0.1`, made when the image is built. Connect without certificate verification.
 
 Dovecot 2.3 (Debian bookworm) advertises CONDSTORE, QRESYNC, MOVE, UIDPLUS and SPECIAL-USE after login, among others. QRESYNC needs `ENABLE QRESYNC` as usual.
 
@@ -43,6 +46,7 @@ Without the server the tests that use it are skipped, so `composer done-gate` st
 | `WGW_TEST_IMAP_HOST` | `127.0.0.1` | host or IP |
 | `WGW_TEST_IMAP_PORT` | `1993` | implicit TLS |
 | `WGW_TEST_IMAP_STARTTLS_PORT` | `1143` | STARTTLS |
+| `WGW_TEST_SMTP_PORT` | `1465` | submission (tests that send skip when it is closed) |
 | `WGW_TEST_IMAP_REQUIRED` | unset | `1`: fail instead of skip |
 
 ## Use it in a test

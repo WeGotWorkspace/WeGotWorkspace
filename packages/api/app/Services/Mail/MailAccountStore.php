@@ -101,6 +101,8 @@ class MailAccountStore
                 // Another server is another mailbox: nothing indexed for the old one may survive.
                 $account->sent_copy = MailAccount::SENT_COPY_UNKNOWN;
                 $this->dropIndex($account);
+                // Earlier states fall below the change floor: clients answer cannotCalculateChanges.
+                $account->state_seq++;
             }
             $account->save();
         });
