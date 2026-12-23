@@ -19,7 +19,6 @@ import {
   putMailEmails,
   readMailAccount,
   readMailAccounts,
-  readMailEmails,
   removeMailEmails,
   replaceMailMailboxes,
   wipeMailMailbox,
@@ -87,7 +86,7 @@ export type MailSyncOptions = {
 export type MailSyncResult = {
   /** Something in the mirror changed. */
   changed: boolean;
-  /** The preview window is complete and in step with the server. */
+  /** Nothing more to do now: the preview window is complete, or the server has to index more first. */
   done: boolean;
 };
 
@@ -138,32 +137,40 @@ export async function syncMailAccount(
       };
     }
     const fill = state.fill!;
+    if (fill.folder) {
+      const folder = mailboxes[fill.folder.index];
+      if (!folder) {
+        // Every folder is filled. Changes made during the fill come from the state it started at.
+        const result = await applyChanges(username, accountId, call, fill.state, cutoff);
+        if (result === null) {
+          await clearMailEmails(username, accountId);
+          state = { account, previews, emailState: null, complete: false, fill: null };
+          await writeMailAccount(username, state);
+          continue;
+        }
+        state = { account, previews, emailState: result.state, complete: true, fill: null };
+        await writeMailAccount(username, state);
+        return { changed: changed || result.changed, done: true };
+      }
+      const step = await fillFolderPage(accountId, call, folder.id, fill.folder, cutoff);
+      const kept = await putMailEmails(username, accountId, step.emails, cutoff);
+      changed = changed || kept > 0;
+      state = { ...state, fill: { ...fill, folder: step.folder } };
+      await writeMailAccount(username, state);
+      // The server did not index more mail and still has some: go on at the next sync.
+      if (step.stalled) return { changed, done: true };
+      continue;
+    }
     const page = await fillPage(accountId, call, fill, cutoff);
     const kept = await putMailEmails(username, accountId, page.emails, cutoff);
     changed = changed || kept > 0;
     const last = page.ids[page.ids.length - 1];
     if (page.ids.length < MAIL_FILL_PAGE) {
       // The account-wide pages only reach what the server indexed first; each folder goes on
-      // from its oldest stored message, which makes the server index older mail.
-      const older = await fillFolders(
-        username,
-        accountId,
-        call,
-        mailboxes.map((mailbox) => mailbox.id),
-        cutoff,
-      );
-      changed = changed || older;
-      // The window is full. Changes made during the fill come from the state it started at.
-      const result = await applyChanges(username, accountId, call, fill.state, cutoff);
-      if (result === null) {
-        await clearMailEmails(username, accountId);
-        state = { account, previews, emailState: null, complete: false, fill: null };
-        await writeMailAccount(username, state);
-        continue;
-      }
-      state = { account, previews, emailState: result.state, complete: true, fill: null };
+      // from its own list, which makes the server index older mail. One page a call.
+      state = { ...state, fill: { ...fill, folder: { index: 0, position: 0, indexed: 0 } } };
       await writeMailAccount(username, state);
-      return { changed: changed || result.changed, done: true };
+      continue;
     }
     state = {
       ...state,
@@ -229,63 +236,77 @@ async function fillPage(
 }
 
 /**
- * Page every folder back from its oldest stored message (`before`, no anchor, position 0: new
- * mail is newer, so pages do not shift), until a page adds nothing new.
+ * One page of one folder: position paging over its list, so mail sharing an arrival second is not
+ * dropped. A page reaching the end of the index makes the server index older mail (by UID, not by
+ * date), so the folder is done only when the server says all of it is indexed: a `{inMailbox}`
+ * query with a total answers `max(indexed, totalEmails)` until then. Mail the server indexes
+ * meanwhile arrives with the closing `Email/changes`.
  */
-async function fillFolders(
-  username: string,
+async function fillFolderPage(
   accountId: string,
   call: MailJmapCall,
-  folderIds: string[],
+  folderId: string,
+  at: { index: number; position: number; indexed: number },
   cutoff: string | null,
-): Promise<boolean> {
-  const known = new Map(
-    (await readMailEmails(username, accountId)).map((email) => [email.id, email]),
-  );
-  let changed = false;
-  for (const folder of folderIds) {
-    for (;;) {
-      let oldest: string | null = null;
-      for (const email of known.values()) {
-        if (email.mailboxIds[folder] && (oldest === null || email.receivedAt < oldest)) {
-          oldest = email.receivedAt;
-        }
-      }
-      const responses = await call([
-        [
-          "Email/query",
-          {
-            accountId,
-            filter: {
-              inMailbox: folder,
-              ...(oldest ? { before: oldest } : {}),
-              ...(cutoff ? { after: cutoff } : {}),
-            },
-            sort: [{ property: "receivedAt", isAscending: false }],
-            position: 0,
-            limit: MAIL_FILL_PAGE,
-          },
-          "q",
-        ],
-        [
-          "Email/get",
-          {
-            accountId,
-            "#ids": { resultOf: "q", name: "Email/query", path: "/ids" },
-            properties: MAIL_META_PROPERTIES,
-          },
-          "g",
-        ],
-      ]);
-      const emails = answer<{ list: JmapEmailMeta[] }>(responses, "g").list;
-      const fresh = emails.filter((email) => !known.has(email.id));
-      if (fresh.length === 0) break;
-      await putMailEmails(username, accountId, fresh, cutoff);
-      for (const email of fresh) known.set(email.id, email);
-      changed = true;
-    }
+): Promise<{
+  emails: JmapEmailMeta[];
+  folder: { index: number; position: number; indexed: number };
+  stalled: boolean;
+}> {
+  const responses = await call([
+    [
+      "Email/query",
+      {
+        accountId,
+        filter: { inMailbox: folderId, ...(cutoff ? { after: cutoff } : {}) },
+        sort: [{ property: "receivedAt", isAscending: false }],
+        position: at.position,
+        limit: MAIL_FILL_PAGE,
+      },
+      "q",
+    ],
+    [
+      "Email/get",
+      {
+        accountId,
+        "#ids": { resultOf: "q", name: "Email/query", path: "/ids" },
+        properties: MAIL_META_PROPERTIES,
+      },
+      "g",
+    ],
+    [
+      "Email/query",
+      {
+        accountId,
+        filter: { inMailbox: folderId },
+        sort: [{ property: "receivedAt", isAscending: false }],
+        position: -1,
+        limit: 1,
+        calculateTotal: true,
+      },
+      "t",
+    ],
+  ]);
+  const ids = answer<{ ids: string[] }>(responses, "q").ids;
+  const emails = answer<{ list: JmapEmailMeta[] }>(responses, "g").list;
+  if (ids.length >= MAIL_FILL_PAGE) {
+    return {
+      emails,
+      folder: { ...at, position: at.position + ids.length },
+      stalled: false,
+    };
   }
-  return changed;
+  const probe = answer<{ ids: string[]; position: number; total?: number }>(responses, "t");
+  const indexed = probe.position + probe.ids.length;
+  if ((probe.total ?? indexed) <= indexed) {
+    return { emails, folder: { index: at.index + 1, position: 0, indexed: 0 }, stalled: false };
+  }
+  // Not all indexed: go on while each round makes the server index more; else try again later.
+  return {
+    emails,
+    folder: { ...at, position: at.position + ids.length, indexed },
+    stalled: indexed <= at.indexed,
+  };
 }
 
 /**

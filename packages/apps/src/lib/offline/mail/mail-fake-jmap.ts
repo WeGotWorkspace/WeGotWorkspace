@@ -38,16 +38,44 @@ export class FakeMailServer {
   requests = 0;
   /** Not indexed yet: the server shows these only once an `inMailbox` query reaches the end. */
   private unindexed = new Set<string>();
+  private order = new Map<string, number>();
+  private batch = 500;
+  /** `loadOlder` finds the lock busy: nothing more gets indexed. */
+  loadOlderFails = false;
   private next = 1;
 
-  /** Like the server's first fill: only the newest `count` of each folder are indexed. */
+  /**
+   * Like the server: the newest `count` of each folder are indexed first, by insertion order (a
+   * stand-in for the UID, not by `receivedAt`); each `loadOlder` indexes the next `count`.
+   */
   indexNewest(count: number): void {
+    this.batch = count;
     const seen = new Map<string, number>();
-    for (const id of this.sorted(null, null, null)) {
+    for (const id of this.byInsertion()) {
       for (const folder of Object.keys(this.emails.get(id)?.mailboxIds ?? {})) {
         const n = (seen.get(folder) ?? 0) + 1;
         seen.set(folder, n);
         if (n > count) this.unindexed.add(id);
+      }
+    }
+  }
+
+  private byInsertion(): string[] {
+    return [...this.emails.keys()].sort(
+      (a, b) => (this.order.get(b) ?? 0) - (this.order.get(a) ?? 0),
+    );
+  }
+
+  private loadOlder(folder: string): void {
+    if (this.loadOlderFails) return;
+    let taken = 0;
+    for (const id of this.byInsertion()) {
+      if (taken >= this.batch) break;
+      if (this.unindexed.has(id) && this.emails.get(id)?.mailboxIds[folder]) {
+        this.unindexed.delete(id);
+        // Like the indexer: a newly indexed message is a created one.
+        this.record(id, "c");
+        taken += 1;
       }
     }
   }
@@ -73,6 +101,7 @@ export class FakeMailServer {
       ...extra,
     };
     this.emails.set(id, email);
+    this.order.set(id, this.order.size + 1);
     this.bodies.set(id, `Body of ${id}`);
     this.record(id, "c");
     return email;
@@ -159,12 +188,16 @@ export class FakeMailServer {
           filter.inMailbox ?? null,
         );
         let start = (args.position as number | undefined) ?? 0;
+        if (start < 0) start = Math.max(0, ids.length + start);
         const limit = (args.limit as number | undefined) ?? 500;
-        if (filter.inMailbox && !args.anchor && start + limit >= ids.length) {
+        if (
+          filter.inMailbox &&
+          !args.anchor &&
+          (args.position as number) >= 0 &&
+          start + limit >= ids.length
+        ) {
           // The page reaches the end of the index: the server indexes the folder's older mail.
-          for (const id of [...this.unindexed]) {
-            if (this.emails.get(id)?.mailboxIds[filter.inMailbox]) this.unindexed.delete(id);
-          }
+          this.loadOlder(filter.inMailbox);
           ids = this.sorted(filter.after ?? null, filter.before ?? null, filter.inMailbox);
         }
         if (args.anchor) {
@@ -172,7 +205,24 @@ export class FakeMailServer {
           if (index < 0) return ["error", { type: "anchorNotFound" }];
           start = index + ((args.anchorOffset as number | undefined) ?? 0);
         }
-        return [name, { ids: ids.slice(start, start + limit) }];
+        const total =
+          args.calculateTotal === true
+            ? filter.inMailbox &&
+              !filter.after &&
+              !filter.before &&
+              [...this.unindexed].some((id) => this.emails.get(id)?.mailboxIds[filter.inMailbox!])
+              ? [...this.emails.values()].filter((email) => email.mailboxIds[filter.inMailbox!])
+                  .length
+              : ids.length
+            : undefined;
+        return [
+          name,
+          {
+            ids: ids.slice(start, start + limit),
+            position: start,
+            ...(total === undefined ? {} : { total }),
+          },
+        ];
       }
       case "Email/get": {
         const ids = (args.ids as string[]) ?? [];

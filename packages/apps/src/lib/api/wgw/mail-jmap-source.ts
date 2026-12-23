@@ -295,18 +295,20 @@ export function createMailJmapSource(
   };
 
   /**
-   * Send what is queued; then sync, so a write the server refused or found moved elsewhere shows
-   * as the server has it, and tell what was refused for good.
+   * Send what is queued. The mirror holds what the server said before, and a first fill still
+   * running does not ask `Email/changes`, so the emails the finished rows touched are fetched
+   * again; `accountOf` finds the mailbox a row belongs to.
    */
-  const flush = async (afterWrite = false): Promise<void> => {
-    if (!username) return;
-    const before = await pendingMailWrites(username);
-    const counts = await flushMailOutbox(username, call, afterWrite).catch(() => undefined);
+  const sendQueued = async (
+    afterWrite: boolean,
+    accountOf: (accountId: string) => MailSessionAccount | undefined,
+  ): Promise<{ flushed: number; failed: number } | undefined> => {
+    const name = username!;
+    const before = await pendingMailWrites(name);
+    const counts = await flushMailOutbox(name, call, afterWrite).catch(() => undefined);
     if (counts && counts.flushed + counts.failed > 0 && online) {
-      // The mirror holds what the server said before; a first fill still running does not ask
-      // `Email/changes`, so the emails these rows touched are fetched again.
       const after = new Map(
-        (await pendingMailWrites(username)).map((write) => [write.id, write.payload]),
+        (await pendingMailWrites(name)).map((write) => [write.id, write.payload]),
       );
       const touched = new Map<string, { ids: string[]; newest: boolean }>();
       for (const write of before) {
@@ -323,13 +325,25 @@ export function createMailJmapSource(
       }
       await Promise.all(
         [...touched].map(([accountId, request]) => {
-          const account = accounts.get(accountId)?.account;
+          const account = accountOf(accountId);
           if (!account) return Promise.resolve();
-          return refreshMailEmails(username!, accountId, call, windowsOf(account), request).catch(
+          return refreshMailEmails(name, accountId, call, windowsOf(account), request).catch(
             () => {},
           );
         }),
       );
+    }
+    return counts;
+  };
+
+  /**
+   * Send what is queued; then sync, so a write the server refused or found moved elsewhere shows
+   * as the server has it, and tell what was refused for good.
+   */
+  const flush = async (afterWrite = false): Promise<void> => {
+    if (!username) return;
+    const counts = await sendQueued(afterWrite, (id) => accounts.get(id)?.account);
+    if (counts && counts.flushed + counts.failed > 0 && online) {
       await Promise.all(
         [...accounts.values()].map((state) => syncAccount(state.account, 1).catch(() => {})),
       );
@@ -397,7 +411,7 @@ export function createMailJmapSource(
     order = found.map((account) => account.id);
     await dropLostMailboxes(name, order);
     for (const id of [...older.keys()]) if (!order.includes(id)) older.delete(id);
-    await flushMailOutbox(name, call).catch(() => {});
+    await sendQueued(false, (id) => found.find((account) => account.id === id));
     await Promise.all(
       found.map(async (account) => {
         try {

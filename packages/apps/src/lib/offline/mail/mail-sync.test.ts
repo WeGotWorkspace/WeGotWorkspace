@@ -185,6 +185,69 @@ describe("mail mirror", () => {
     expect((await readMailAccount(username, server.accountId))?.complete).toBe(true);
   });
 
+  it("fills a folder the server indexes by arrival order, not by date", async () => {
+    const server = new FakeMailServer();
+    const total = MAIL_FILL_PAGE * 2 + 40;
+    for (let n = 0; n < total; n++) server.add(daysAgo(n / 10));
+    // Moved in last, so indexed first, though the oldest by date.
+    for (let n = 0; n < 5; n++) server.add(daysAgo(3000 + n));
+    server.indexNewest(MAIL_FILL_PAGE);
+    await fillAll(server);
+    expect((await readMailEmails(username, server.accountId)).length).toBe(total + 5);
+    expect((await readMailAccount(username, server.accountId))?.complete).toBe(true);
+  });
+
+  it("keeps every message that shares an arrival time across a page", async () => {
+    const server = new FakeMailServer();
+    const same = daysAgo(2);
+    const total = MAIL_FILL_PAGE + 30;
+    for (let n = 0; n < total; n++) server.add(same);
+    await fillAll(server);
+    expect((await readMailEmails(username, server.accountId)).length).toBe(total);
+  });
+
+  it("leaves the fill open while the server does not index the rest, then goes on", async () => {
+    const server = new FakeMailServer();
+    const total = MAIL_FILL_PAGE * 2;
+    for (let n = 0; n < total; n++) server.add(daysAgo(n / 10));
+    server.indexNewest(MAIL_FILL_PAGE);
+    server.loadOlderFails = true;
+    for (let i = 0; i < 10; i++) {
+      const result = await syncMailAccount(username, server.account, server.call, {
+        windows: ALL,
+        maxPages: 1,
+      });
+      if (result.done) break;
+    }
+    expect((await readMailAccount(username, server.accountId))?.complete).toBe(false);
+    expect((await readMailEmails(username, server.accountId)).length).toBe(MAIL_FILL_PAGE);
+
+    server.loadOlderFails = false;
+    await fillAll(server);
+    expect((await readMailEmails(username, server.accountId)).length).toBe(total);
+    expect((await readMailAccount(username, server.accountId))?.complete).toBe(true);
+  });
+
+  it("asks for at most one page of mail a call", async () => {
+    const server = new FakeMailServer();
+    for (let n = 0; n < MAIL_FILL_PAGE * 2 + 40; n++) server.add(daysAgo(n / 10));
+    server.indexNewest(MAIL_FILL_PAGE);
+    let queries = 0;
+    const call: typeof server.call = (calls) => {
+      queries += calls.filter(([name]) => name === "Email/query").length > 0 ? 1 : 0;
+      return server.call(calls);
+    };
+    let done = false;
+    for (let i = 0; i < 50 && !done; i++) {
+      const before = queries;
+      done = (await syncMailAccount(username, server.account, call, { windows: ALL, maxPages: 1 }))
+        .done;
+      expect(queries - before).toBeLessThanOrEqual(1);
+    }
+    expect(done).toBe(true);
+    expect((await readMailAccount(username, server.accountId))?.complete).toBe(true);
+  });
+
   it("shows a written email as the server has it while the first fill is still running", async () => {
     const server = new FakeMailServer();
     for (let n = 0; n < MAIL_FILL_PAGE + 20; n++) server.add(daysAgo(n / 10));

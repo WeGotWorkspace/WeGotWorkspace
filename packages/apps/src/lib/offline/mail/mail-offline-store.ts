@@ -70,8 +70,17 @@ export type MailAccountState = {
   previews?: MailPreviewWindow;
   emailState: string | null;
   complete: boolean;
-  /** Where an unfinished first fill goes on: the last stored id and how many came before. */
-  fill: { state: string; anchor: string | null; position: number } | null;
+  /**
+   * Where an unfinished first fill goes on: the last stored id and how many came before. Once the
+   * account-wide pages are done, `folder` is the folder being filled, the position in its list and
+   * how much of it the server had indexed at the last page.
+   */
+  fill: {
+    state: string;
+    anchor: string | null;
+    position: number;
+    folder?: { index: number; position: number; indexed: number };
+  } | null;
 };
 
 function parseAccountRow(row: OfflineMailAccountRow): MailAccountState | null {
