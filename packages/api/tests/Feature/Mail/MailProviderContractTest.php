@@ -86,7 +86,7 @@ final class MailProviderContractTest extends WgwDatabaseTestCase
             $mailboxes = $this->folders($accountId);
             $this->readOnly($accountId, $mailboxes);
             $this->step = 'namespace';
-            $createdFolder = $this->guardAndCreateFolder($accountId, $mailboxes);
+            $createdFolder = $this->guardAndCreateFolder($accountId);
             if ($this->report['writes_allowed'] === true) {
                 $this->writes($accountId);
                 $this->changedSince($accountId);
@@ -123,8 +123,11 @@ final class MailProviderContractTest extends WgwDatabaseTestCase
         if (array_key_exists('read_left_seen_unchanged', $this->report)) {
             $must[] = 'read_left_seen_unchanged';
         }
+        if (array_key_exists('folder_created', $this->report)) {
+            array_push($must, 'folder_created', 'folder_name_exact');
+        }
         if ($this->report['writes_allowed'] === true) {
-            array_push($must, 'folder_created', 'folder_name_exact', 'flag_set_on_server', 'seen_cleared_on_server', 'subfolder_name_exact', 'move_left_source', 'delete_ok', 'delete_gone_on_server', 'delete_kept_other', 'subfolder_deleted', 'changedsince_flag_seen', 'cleanup_folder_gone');
+            array_push($must, 'flag_set_on_server', 'seen_cleared_on_server', 'subfolder_name_exact', 'move_left_source', 'delete_ok', 'delete_gone_on_server', 'delete_kept_other', 'subfolder_deleted', 'changedsince_flag_seen', 'cleanup_folder_gone');
             foreach ([1, 2] as $n) {
                 if (array_key_exists('send'.$n.'_accepted', $this->report)) {
                     array_push($must, 'send'.$n.'_accepted', 'send'.$n.'_draft_removed', 'send'.$n.'_delivered_inbox');
@@ -238,7 +241,7 @@ final class MailProviderContractTest extends WgwDatabaseTestCase
     }
 
     /** @param  list<array<string, mixed>>  $mailboxes */
-    private function guardAndCreateFolder(string $accountId, array $mailboxes): bool
+    private function guardAndCreateFolder(string $accountId): bool
     {
         $client = $this->imap();
         $folders = $client->folders();
