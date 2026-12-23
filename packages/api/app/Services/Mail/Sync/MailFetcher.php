@@ -55,7 +55,12 @@ final class MailFetcher
                     break;
                 }
                 $ok = $this->fetch($account);
-                $account->refresh();
+                // Disconnected (or its user or Team deleted) while this run fetched it: skip it.
+                $current = MailAccount::query()->find($account->id);
+                if ($current === null) {
+                    continue;
+                }
+                $account = $current;
                 $account->next_fetch_at = time() + ($ok ? self::INTERVAL_SECONDS + random_int(0, 30) : self::RETRY_SECONDS);
                 $account->save();
                 $fetched += $ok ? 1 : 0;
