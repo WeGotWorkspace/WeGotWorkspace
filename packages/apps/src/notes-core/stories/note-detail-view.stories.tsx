@@ -149,11 +149,12 @@ export const CollabChromePreview: Story = {
       ".action-bar .docs-collab-presence-chrome--header",
     );
     await expect(presence).toBeTruthy();
-    // Round avatars, no people glyph (same as the Docs header).
+    // The suite people stack (same as the Docs header), no people glyph.
     const glyph = presence!.querySelector(".docs-collab-presence-chrome__icon-trigger");
     await expect(getComputedStyle(glyph as HTMLElement).display).toBe("none");
     const mark = presence!.querySelector(".user-avatar__mark") as HTMLElement;
-    await expect(mark.getBoundingClientRect().width).toBe(32);
+    // The people stack avatar size, shared with Team stacks (was 32 before the stack).
+    await expect(mark.getBoundingClientRect().width).toBe(28);
 
     const edited = canvasElement.querySelector(
       ".note-detail-view__eyebrow .notes-detail-last-edited",
