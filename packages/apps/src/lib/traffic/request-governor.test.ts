@@ -615,3 +615,77 @@ describe("traffic budget header", () => {
     expect(clock).toBeGreaterThan(0);
   });
 });
+
+describe("RequestGovernor Meet first during a call", () => {
+  /** Opens the lane and spends its burst (10) on presence polls, the bucket on notifications. */
+  async function drained(governor: RequestGovernor, call: boolean) {
+    if (call) governor.signalLane("call");
+    governor.signalLane("negotiating");
+    for (let index = 0; index < 3; index += 1) {
+      await governor.handle(get("/notifications"), "background");
+    }
+  }
+
+  it("leaves the lane's last tokens to the Meet room while a call is on", async () => {
+    const { governor, sent, now } = harness({ burst: 3 });
+    await drained(governor, true);
+    // Presence polls ride the lane only while more than the Meet reserve (3) is left.
+    for (let index = 0; index < 7; index += 1) {
+      await governor.handle(get("/rooms/p_team/events"), "background");
+    }
+    expect(now()).toBe(0);
+    // The next presence poll no longer gets the lane: it waits in the queue.
+    const presence = governor.handle(get("/rooms/p_team/events"), "background");
+    // The Meet room still gets its three reserved lane tokens at once.
+    for (let index = 0; index < 3; index += 1) {
+      await governor.handle(get("/rooms/meet-1/events"), "background");
+    }
+    expect(sent.filter((path) => path.endsWith("/rooms/meet-1/events"))).toHaveLength(3);
+    await presence;
+    expect(now()).toBeGreaterThan(0);
+  });
+
+  it("gives the whole lane to any room outside a call", async () => {
+    const { governor, now } = harness({ burst: 3 });
+    await drained(governor, false);
+    for (let index = 0; index < 10; index += 1) {
+      await governor.handle(get("/rooms/p_team/events"), "background");
+    }
+    expect(now()).toBe(0);
+  });
+
+  it("lets a Meet room poll the lane cannot serve take the next token ahead of the queue", async () => {
+    const { governor, sent, now } = harness({ burst: 3 });
+    await drained(governor, true);
+    for (let index = 0; index < 10; index += 1) {
+      await governor.handle(get("/rooms/meet-1/events"), "background");
+    }
+    sent.length = 0;
+    // Lane and bucket are empty. A notification read queues first, then the Meet poll.
+    const queued = governor.handle(get("/notifications"), "background");
+    const meet = governor.handle(get("/rooms/meet-1/events"), "background");
+    await Promise.all([queued, meet]);
+    expect(sent).toEqual(["/api/v1/rooms/meet-1/events", "/api/v1/notifications"]);
+    // No debt: each waited for its own refill (2 s at 30 a minute).
+    expect(now()).toBe(4_000);
+  });
+
+  it("queues a presence or collab poll the lane cannot serve, as before", async () => {
+    const { governor, now } = harness({ burst: 3 });
+    await drained(governor, true);
+    for (let index = 0; index < 10; index += 1) {
+      await governor.handle(get("/rooms/meet-1/events"), "background");
+    }
+    await governor.handle(get("/rooms/f_doc/events"), "background");
+    expect(now()).toBeGreaterThan(0);
+  });
+
+  it("queues a Meet room poll outside a call", async () => {
+    const { governor, now } = harness({ burst: 3 });
+    for (let index = 0; index < 3; index += 1) {
+      await governor.handle(get("/notifications"), "background");
+    }
+    await governor.handle(get("/rooms/meet-1/events"), "background");
+    expect(now()).toBeGreaterThan(0);
+  });
+});

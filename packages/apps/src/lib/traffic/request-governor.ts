@@ -26,6 +26,12 @@
  *   small bucket, takes a background token when one is there but never puts
  *   that bucket in debt (debt held every later room poll back for seconds) and
  *   never covers other traffic.
+ * - **Meet first in a call:** while a Meet call is on, the presence and collab
+ *   rooms leave the lane's last tokens to the Meet room, and a Meet room poll
+ *   the lane cannot serve takes the next background token ahead of the queued
+ *   reads (same budget, no debt) instead of waiting behind them. People
+ *   already in a call dial every newcomer in both the Meet and the presence
+ *   room; sharing the lane emptied it, and the next Meet poll waited ~2–4 s.
  * - **Everything else** (foreground reads, writes) is never delayed and never
  *   uses the background bucket: a busy download must not starve the push
  *   doorbell, because a silent doorbell makes the apps poll on their own.
@@ -72,6 +78,12 @@ const BACKGROUND_PATHS = [/\/rooms\/[^/]+\/events$/, /\/jmap\/events\//, /\/chan
 /** A room's mailbox poll: a Meet room, a collab file room (`f_…`) or a presence room (`p_…`). */
 const ROOM_POLL = /\/rooms\/[^/]+\/events$/;
 const DOORBELL_READ = /\/jmap\/events\//;
+/** A presence (`p_…`) or collab file (`f_…`) room poll: every other room poll is a Meet room's. */
+const PRESENCE_OR_COLLAB_POLL = /\/rooms\/(?:p_|f_)[^/]*\/events$/;
+
+function isMeetRoomPoll(path: string): boolean {
+  return ROOM_POLL.test(path) && !PRESENCE_OR_COLLAB_POLL.test(path);
+}
 
 /**
  * Message a page posts to the worker to open, keep or close the signaling lane. The
@@ -117,6 +129,8 @@ export const SIGNALING_LANE = {
   perMinute: 20,
   /** Extra polls an unauthenticated guest gets once per join (they have no push stream). */
   guestBonus: 10,
+  /** Lane tokens the presence and collab rooms leave to the Meet room while a call is on. */
+  meetReserve: 3,
 } as const;
 
 /** `null` for anything that is not the suite's own API: the governor never touches it. */
@@ -224,6 +238,10 @@ export class RequestGovernor {
   private laneOpenedAt = 0;
   private laneNegotiatingUntil = 0;
   private laneCallUntil = 0;
+  /** A Meet call is on (`join` / `call`, re-sent while it runs): only then does the Meet room come first. */
+  private meetCallUntil = 0;
+  /** Meet room polls waiting outside the queue for the next token. */
+  private waitingAhead = 0;
   private laneTokens: number = SIGNALING_LANE.burst;
   private laneRefilledAt: number;
   private laneGuestBonus = 0;
@@ -240,12 +258,15 @@ export class RequestGovernor {
     if (signal === "left") {
       this.laneNegotiatingUntil = 0;
       this.laneCallUntil = 0;
+      this.meetCallUntil = 0;
       return;
     }
     if (signal === "call") {
       this.laneCallUntil = now + SIGNALING_LANE.callTtlMs;
+      this.meetCallUntil = this.laneCallUntil;
       return;
     }
+    if (signal === "join") this.meetCallUntil = now + SIGNALING_LANE.callTtlMs;
     if (signal === "join" || now >= this.laneNegotiatingUntil) {
       this.laneOpenedAt = now;
       if (signal === "join") this.laneGuestBonus = SIGNALING_LANE.guestBonus;
@@ -285,7 +306,9 @@ export class RequestGovernor {
       return true;
     }
     this.refillLane(now);
-    if (this.laneTokens < 1) return false;
+    const reserve =
+      now < this.meetCallUntil && !isMeetRoomPoll(path) ? SIGNALING_LANE.meetReserve : 0;
+    if (this.laneTokens < 1 + reserve) return false;
     this.laneTokens -= 1;
     this.chargeIfFree();
     return true;
@@ -352,13 +375,21 @@ export class RequestGovernor {
     }
     if (kind === "background" && this.options.backgroundPerMinute > 0) {
       if (this.takeLane(request)) return this.send(request);
-      await this.waitForTurn(request.signal, this.options.now());
+      if (this.meetCallPoll(request)) await this.waitAhead(request.signal, this.options.now());
+      else await this.waitForTurn(request.signal, this.options.now());
     } else if (kind === "bulk" && this.options.bulkPerMinute > 0) {
       await this.waitForBulkTurn(request.signal);
     } else if (kind === "foreground" || kind === "write") {
       this.observe(kind);
     }
     return this.send(request);
+  }
+
+  /** A Meet room poll while this browser is in a call: it takes the next token ahead of the queue. */
+  private meetCallPoll(request: Request): boolean {
+    if (request.method.toUpperCase() !== "GET") return false;
+    if (this.options.now() >= this.meetCallUntil) return false;
+    return isMeetRoomPoll(new URL(request.url).pathname);
   }
 
   /** Bulk requests go one after another at their own pace, never in a burst, and honour the brake. */
@@ -458,18 +489,50 @@ export class RequestGovernor {
           continue;
         }
         this.refill();
-        if (this.tokens >= 1) break;
-        const perMs = this.options.backgroundPerMinute / 60_000;
-        await this.sleepUnlessAborted(
-          Math.min(Math.ceil((1 - this.tokens) / perMs), remaining),
-          signal,
-        );
+        // A Meet room poll waiting ahead (`waitAhead`) takes the next token first.
+        if (this.tokens >= 1 && this.waitingAhead === 0) break;
+        await this.sleepUnlessAborted(Math.min(this.msToNextToken(), remaining), signal);
       }
       throwIfAborted(signal);
       this.charge();
     });
     this.queue = turn.catch(() => undefined);
     return turn;
+  }
+
+  /**
+   * `waitForTurn` for a Meet room poll in a call: same token, brake and
+   * `maxWaitMs` rules, but outside the queue, and queued requests leave it the
+   * next token while it waits.
+   */
+  private async waitAhead(signal: AbortSignal, started: number): Promise<void> {
+    this.waitingAhead += 1;
+    try {
+      for (;;) {
+        throwIfAborted(signal);
+        if (this.options.backgroundPerMinute <= 0) return;
+        const now = this.options.now();
+        const remaining = this.options.maxWaitMs - (now - started);
+        if (remaining <= 0) break;
+        const braked = this.brakeUntil - now;
+        if (braked > 0) {
+          await this.sleepUnlessAborted(Math.min(braked, remaining), signal);
+          continue;
+        }
+        this.refill();
+        if (this.tokens >= 1) break;
+        await this.sleepUnlessAborted(Math.min(this.msToNextToken(), remaining), signal);
+      }
+      throwIfAborted(signal);
+      this.charge();
+    } finally {
+      this.waitingAhead -= 1;
+    }
+  }
+
+  private msToNextToken(): number {
+    const perMs = this.options.backgroundPerMinute / 60_000;
+    return Math.max(1, Math.ceil((1 - this.tokens) / perMs));
   }
 
   /** Sleeps, but ends early (and throws) when the caller aborts, so a cancelled request frees the queue. */
