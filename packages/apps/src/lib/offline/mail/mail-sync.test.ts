@@ -37,6 +37,7 @@ import {
   dropLostMailboxes,
   MAIL_FILL_PAGE,
   prefetchMailBodies,
+  refreshMailEmails,
   syncMailAccount,
 } from "@/lib/offline/mail/mail-sync";
 
@@ -174,15 +175,42 @@ describe("mail mirror", () => {
     expect(sizes).toEqual([25, 25, 10, 0]);
   });
 
-  it("picks up older mail the server indexes after the fill (its change log says created)", async () => {
+  it("fills every message of a folder the server indexed only in part", async () => {
     const server = new FakeMailServer();
-    server.add(daysAgo(1));
+    const total = MAIL_FILL_PAGE * 2 + 40;
+    for (let n = 0; n < total; n++) server.add(daysAgo(n / 10));
+    server.indexNewest(MAIL_FILL_PAGE);
     await fillAll(server);
-    // The server's background index reaches older messages of a large folder.
-    server.add(daysAgo(400));
-    server.add(daysAgo(2000));
-    await fillAll(server);
-    expect((await readMailEmails(username, server.accountId)).length).toBe(3);
+    expect((await readMailEmails(username, server.accountId)).length).toBe(total);
+    expect((await readMailAccount(username, server.accountId))?.complete).toBe(true);
+  });
+
+  it("shows a written email as the server has it while the first fill is still running", async () => {
+    const server = new FakeMailServer();
+    for (let n = 0; n < MAIL_FILL_PAGE + 20; n++) server.add(daysAgo(n / 10));
+    const first = await syncMailAccount(username, server.account, server.call, {
+      windows: ALL,
+      maxPages: 1,
+    });
+    expect(first.done).toBe(false);
+    server.update("e1", { keywords: { $flagged: true } });
+    server.remove("e2");
+    await refreshMailEmails(username, server.accountId, server.call, ALL, {
+      ids: ["e1", "e2"],
+      newest: false,
+    });
+    const stored = await readMailEmails(username, server.accountId);
+    expect(stored.find((email) => email.id === "e1")?.keywords).toEqual({ $flagged: true });
+    expect(stored.some((email) => email.id === "e2")).toBe(false);
+
+    const sent = server.add(new Date().toISOString(), { mailboxIds: { sent: true } });
+    await refreshMailEmails(username, server.accountId, server.call, ALL, {
+      ids: [],
+      newest: true,
+    });
+    expect(
+      (await readMailEmails(username, server.accountId)).some((email) => email.id === sent.id),
+    ).toBe(true);
   });
 
   it("counts exactly what shrinking a window deletes, per mailbox", async () => {

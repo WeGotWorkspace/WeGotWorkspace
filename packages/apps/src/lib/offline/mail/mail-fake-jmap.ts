@@ -36,7 +36,21 @@ export class FakeMailServer {
   /** The next N requests run on the server, but their answer is lost on the way back. */
   dropAnswers = 0;
   requests = 0;
+  /** Not indexed yet: the server shows these only once an `inMailbox` query reaches the end. */
+  private unindexed = new Set<string>();
   private next = 1;
+
+  /** Like the server's first fill: only the newest `count` of each folder are indexed. */
+  indexNewest(count: number): void {
+    const seen = new Map<string, number>();
+    for (const id of this.sorted(null, null, null)) {
+      for (const folder of Object.keys(this.emails.get(id)?.mailboxIds ?? {})) {
+        const n = (seen.get(folder) ?? 0) + 1;
+        seen.set(folder, n);
+        if (n > count) this.unindexed.add(id);
+      }
+    }
+  }
 
   add(receivedAt: string, extra: Partial<JmapEmailMeta> = {}): JmapEmailMeta {
     const id = `e${this.next++}`;
@@ -92,6 +106,7 @@ export class FakeMailServer {
           (after === null || email.receivedAt >= after) &&
           (before === null || email.receivedAt < before),
       )
+      .filter((email) => !this.unindexed.has(email.id))
       .filter((email) => inMailbox === null || email.mailboxIds[inMailbox])
       .sort((a, b) =>
         a.receivedAt < b.receivedAt ? 1 : a.receivedAt > b.receivedAt ? -1 : a.id < b.id ? 1 : -1,
@@ -138,21 +153,26 @@ export class FakeMailServer {
           before?: string;
           inMailbox?: string;
         };
-        const ids = this.sorted(
+        let ids = this.sorted(
           filter.after ?? null,
           filter.before ?? null,
           filter.inMailbox ?? null,
         );
         let start = (args.position as number | undefined) ?? 0;
+        const limit = (args.limit as number | undefined) ?? 500;
+        if (filter.inMailbox && !args.anchor && start + limit >= ids.length) {
+          // The page reaches the end of the index: the server indexes the folder's older mail.
+          for (const id of [...this.unindexed]) {
+            if (this.emails.get(id)?.mailboxIds[filter.inMailbox]) this.unindexed.delete(id);
+          }
+          ids = this.sorted(filter.after ?? null, filter.before ?? null, filter.inMailbox);
+        }
         if (args.anchor) {
           const index = ids.indexOf(args.anchor as string);
           if (index < 0) return ["error", { type: "anchorNotFound" }];
           start = index + ((args.anchorOffset as number | undefined) ?? 0);
         }
-        return [
-          name,
-          { ids: ids.slice(start, start + ((args.limit as number | undefined) ?? 500)) },
-        ];
+        return [name, { ids: ids.slice(start, start + limit) }];
       }
       case "Email/get": {
         const ids = (args.ids as string[]) ?? [];

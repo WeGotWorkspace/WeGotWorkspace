@@ -19,6 +19,7 @@ import {
   putMailEmails,
   readMailAccount,
   readMailAccounts,
+  readMailEmails,
   removeMailEmails,
   replaceMailMailboxes,
   wipeMailMailbox,
@@ -38,6 +39,7 @@ export type MailJmapCall = (calls: JmapInvocation[]) => Promise<Map<string, [str
 
 export const MAIL_FILL_PAGE = 500;
 export const MAIL_CHANGES_PAGE = 500;
+const MAIL_NEWEST_PAGE = 25;
 export const MAIL_BODY_BATCH = 25;
 /** A body bigger than this is shown when opened but not stored on the device. */
 export const MAIL_BODY_MAX_BYTES = 256 * 1024;
@@ -98,11 +100,8 @@ export async function syncMailAccount(
 ): Promise<MailSyncResult> {
   const accountId = account.id;
   const folders = await call([["Mailbox/get", { accountId, ids: null }, "m"]]);
-  await replaceMailMailboxes(
-    username,
-    accountId,
-    answer<{ list: JmapMailboxRecord[] }>(folders, "m").list,
-  );
+  const mailboxes = answer<{ list: JmapMailboxRecord[] }>(folders, "m").list;
+  await replaceMailMailboxes(username, accountId, mailboxes);
 
   const stored = await readMailAccount(username, accountId);
   const previews = options.windows.previews;
@@ -144,6 +143,16 @@ export async function syncMailAccount(
     changed = changed || kept > 0;
     const last = page.ids[page.ids.length - 1];
     if (page.ids.length < MAIL_FILL_PAGE) {
+      // The account-wide pages only reach what the server indexed first; each folder goes on
+      // from its oldest stored message, which makes the server index older mail.
+      const older = await fillFolders(
+        username,
+        accountId,
+        call,
+        mailboxes.map((mailbox) => mailbox.id),
+        cutoff,
+      );
+      changed = changed || older;
       // The window is full. Changes made during the fill come from the state it started at.
       const result = await applyChanges(username, accountId, call, fill.state, cutoff);
       if (result === null) {
@@ -217,6 +226,130 @@ async function fillPage(
   const ids = answer<{ ids: string[] }>(responses, "q").ids;
   const emails = answer<{ list: JmapEmailMeta[] }>(responses, "g").list;
   return { ids, emails };
+}
+
+/**
+ * Page every folder back from its oldest stored message (`before`, no anchor, position 0: new
+ * mail is newer, so pages do not shift), until a page adds nothing new.
+ */
+async function fillFolders(
+  username: string,
+  accountId: string,
+  call: MailJmapCall,
+  folderIds: string[],
+  cutoff: string | null,
+): Promise<boolean> {
+  const known = new Map(
+    (await readMailEmails(username, accountId)).map((email) => [email.id, email]),
+  );
+  let changed = false;
+  for (const folder of folderIds) {
+    for (;;) {
+      let oldest: string | null = null;
+      for (const email of known.values()) {
+        if (email.mailboxIds[folder] && (oldest === null || email.receivedAt < oldest)) {
+          oldest = email.receivedAt;
+        }
+      }
+      const responses = await call([
+        [
+          "Email/query",
+          {
+            accountId,
+            filter: {
+              inMailbox: folder,
+              ...(oldest ? { before: oldest } : {}),
+              ...(cutoff ? { after: cutoff } : {}),
+            },
+            sort: [{ property: "receivedAt", isAscending: false }],
+            position: 0,
+            limit: MAIL_FILL_PAGE,
+          },
+          "q",
+        ],
+        [
+          "Email/get",
+          {
+            accountId,
+            "#ids": { resultOf: "q", name: "Email/query", path: "/ids" },
+            properties: MAIL_META_PROPERTIES,
+          },
+          "g",
+        ],
+      ]);
+      const emails = answer<{ list: JmapEmailMeta[] }>(responses, "g").list;
+      const fresh = emails.filter((email) => !known.has(email.id));
+      if (fresh.length === 0) break;
+      await putMailEmails(username, accountId, fresh, cutoff);
+      for (const email of fresh) known.set(email.id, email);
+      changed = true;
+    }
+  }
+  return changed;
+}
+
+/**
+ * Bring written emails in step with the server: `ids` are fetched again (the ones gone are
+ * removed), and with `newest` the newest page too (a message just created has no known id).
+ */
+export async function refreshMailEmails(
+  username: string,
+  accountId: string,
+  call: MailJmapCall,
+  windows: MailWindows,
+  request: { ids: string[]; newest: boolean },
+  now?: number,
+): Promise<void> {
+  const cutoff = mailWindowCutoffs(windows, now).previews;
+  const wanted = [...new Set(request.ids)];
+  if (wanted.length > 0) {
+    const got = answer<{ list: JmapEmailMeta[]; notFound?: string[] }>(
+      await call([
+        ["Email/get", { accountId, ids: wanted, properties: MAIL_META_PROPERTIES }, "g"],
+      ]),
+      "g",
+    );
+    await putMailEmails(username, accountId, got.list, cutoff);
+    const kept = new Set(
+      got.list
+        .filter((email) => cutoff === null || email.receivedAt >= cutoff)
+        .map((email) => email.id),
+    );
+    await removeMailEmails(
+      username,
+      accountId,
+      wanted.filter((id) => !kept.has(id)),
+    );
+  }
+  if (request.newest) {
+    const responses = await call([
+      [
+        "Email/query",
+        {
+          accountId,
+          sort: [{ property: "receivedAt", isAscending: false }],
+          position: 0,
+          limit: MAIL_NEWEST_PAGE,
+        },
+        "q",
+      ],
+      [
+        "Email/get",
+        {
+          accountId,
+          "#ids": { resultOf: "q", name: "Email/query", path: "/ids" },
+          properties: MAIL_META_PROPERTIES,
+        },
+        "g",
+      ],
+    ]);
+    await putMailEmails(
+      username,
+      accountId,
+      answer<{ list: JmapEmailMeta[] }>(responses, "g").list,
+      cutoff,
+    );
+  }
 }
 
 /** Apply `Email/changes` since `since`; null when the server cannot calculate them. */

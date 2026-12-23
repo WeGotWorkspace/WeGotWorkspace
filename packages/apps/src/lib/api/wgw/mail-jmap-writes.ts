@@ -85,6 +85,13 @@ export function patchedEmail(
   const next: JmapEmailMeta = { ...email, keywords: { ...email.keywords } };
   for (const [path, value] of Object.entries(changes)) {
     if (path === "mailboxIds") next.mailboxIds = value as Record<string, boolean>;
+    if (path.startsWith("mailboxIds/")) {
+      const mailboxId = path.slice("mailboxIds/".length);
+      const ids = { ...next.mailboxIds };
+      if (value) ids[mailboxId] = true;
+      else delete ids[mailboxId];
+      next.mailboxIds = ids;
+    }
     if (path.startsWith("keywords/")) {
       const keyword = path.slice("keywords/".length);
       if (value) next.keywords[keyword] = true;

@@ -76,6 +76,7 @@ import {
   dropLostMailboxes,
   MAIL_META_PROPERTIES,
   prefetchMailBodies,
+  refreshMailEmails,
   syncMailAccount,
   type MailBodyBatch,
   type MailJmapCall,
@@ -299,8 +300,36 @@ export function createMailJmapSource(
    */
   const flush = async (afterWrite = false): Promise<void> => {
     if (!username) return;
+    const before = await pendingMailWrites(username);
     const counts = await flushMailOutbox(username, call, afterWrite).catch(() => undefined);
     if (counts && counts.flushed + counts.failed > 0 && online) {
+      // The mirror holds what the server said before; a first fill still running does not ask
+      // `Email/changes`, so the emails these rows touched are fetched again.
+      const after = new Map(
+        (await pendingMailWrites(username)).map((write) => [write.id, write.payload]),
+      );
+      const touched = new Map<string, { ids: string[]; newest: boolean }>();
+      for (const write of before) {
+        const now = after.get(write.id);
+        if (now?.kind === write.payload.kind) continue;
+        const { payload } = write;
+        const entry = touched.get(payload.accountId) ?? { ids: [], newest: false };
+        if (payload.kind === "update") entry.ids.push(...Object.keys(payload.update));
+        else if (payload.kind === "destroy") entry.ids.push(...payload.ids);
+        else if (payload.kind === "submit") entry.ids.push(payload.emailId);
+        else if (now?.kind === "submit") entry.ids.push(now.emailId);
+        else entry.newest = true;
+        touched.set(payload.accountId, entry);
+      }
+      await Promise.all(
+        [...touched].map(([accountId, request]) => {
+          const account = accounts.get(accountId)?.account;
+          if (!account) return Promise.resolve();
+          return refreshMailEmails(username!, accountId, call, windowsOf(account), request).catch(
+            () => {},
+          );
+        }),
+      );
       await Promise.all(
         [...accounts.values()].map((state) => syncAccount(state.account, 1).catch(() => {})),
       );
