@@ -132,13 +132,29 @@ jobs:
       - name: Fetch main for the PHPStan baseline shrink check
         run: git fetch --depth=1 origin +refs/heads/main:refs/remotes/origin/main
 
+      # Dovecot IMAP test server for Mail contract tests (Epic #401), the same
+      # compose service as the local `imap` profile. A step, not a job
+      # service: it is built from docker/dovecot, which a job service cannot
+      # do. WGW_TEST_IMAP_REQUIRED turns its skip into a failure here.
+      # packages/api/docs/mail/imap-test-server.md
+      - name: Start IMAP test server
+        run: docker compose -f compose.dev.yml --profile imap up -d --build --wait --wait-timeout 120 dovecot
+
       # Shard 1 also runs the file-size ratchet, greenfield-guard, PHPStan
       # level 8, and the Architecture suite; later shards run only their
       # round-robin slice of unit/feature/storage tests.
       - name: API quality gate (shard ${{ matrix.shard }}/2)
         env:
           DONE_GATE_SHARD: ${{ matrix.shard }}/2
+          WGW_TEST_IMAP_HOST: 127.0.0.1
+          WGW_TEST_IMAP_PORT: 1993
+          WGW_TEST_IMAP_STARTTLS_PORT: 1143
+          WGW_TEST_IMAP_REQUIRED: "1"
         run: pnpm run ci:quality:api
+
+      - name: IMAP test server log
+        if: failure()
+        run: docker compose -f compose.dev.yml --profile imap logs --no-color dovecot | tail -200
 
   apps-quality:
     needs: gate
