@@ -240,7 +240,6 @@ final class MailProviderContractTest extends WgwDatabaseTestCase
         $this->report['inbox_has_modseq'] = $inboxRow->highest_modseq !== null;
     }
 
-    /** @param  list<array<string, mixed>>  $mailboxes */
     private function guardAndCreateFolder(string $accountId): bool
     {
         $client = $this->imap();
