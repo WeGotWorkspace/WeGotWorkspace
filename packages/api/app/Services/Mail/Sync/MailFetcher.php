@@ -13,8 +13,9 @@ use App\Services\Imap\ImapClient;
  * account whose turn has come gets its INBOX synced, and its folder list when
  * that is older than {@see MailFreshness::FOLDERS_SECONDS}. A change moves the
  * account's change sequence, and the `mail` push source rings the users who
- * may read it; the app then pulls `*\/changes`. After INBOX, the run spends
- * what is left of the account's slice ({@see SLICE_SECONDS}) on the index:
+ * may read it; the app then pulls `*\/changes`. Once every due account's
+ * INBOX is synced, the run spends what is left of its budget, one slice
+ * ({@see SLICE_SECONDS}) per account, on the index:
  * first fills and older pages until every UID of every folder is indexed
  * ({@see MailSyncer::backfill()}), then folders not synced for a while. An
  * account with index work left comes back after {@see BACKFILL_SECONDS}.
@@ -46,8 +47,14 @@ final class MailFetcher
         private readonly MailImapPool $pool,
     ) {}
 
-    /** @return int accounts fetched */
-    public function fetchDue(?int $now = null): int
+    /**
+     * INBOX (and the folder list) of every due account first, so new mail never waits
+     * behind an index fill; what is left of the run's budget then goes to the index
+     * work, one slice per account.
+     *
+     * @return int accounts fetched
+     */
+    public function fetchDue(?int $now = null, float $budget = self::BUDGET_SECONDS, float $slice = self::SLICE_SECONDS): int
     {
         $started = microtime(true);
         $now ??= time();
@@ -59,25 +66,30 @@ final class MailFetcher
             ->limit(self::MAX_ACCOUNTS)
             ->get();
         try {
+            $synced = [];
             foreach ($due as $account) {
-                if (microtime(true) - $started > self::BUDGET_SECONDS) {
+                if (microtime(true) - $started > $budget) {
                     break;
                 }
-                $ok = $this->fetch($account, min($started + self::BUDGET_SECONDS, microtime(true) + self::SLICE_SECONDS));
-                // Disconnected (or its user or Team deleted) while this run fetched it: skip it.
+                if ($this->fetch($account)) {
+                    $synced[] = $account;
+                    $fetched++;
+
+                    continue;
+                }
+                $this->schedule($account, self::RETRY_SECONDS);
+            }
+            foreach ($synced as $account) {
+                if (microtime(true) - $started < $budget) {
+                    $this->fill($account, min($started + $budget, microtime(true) + $slice));
+                }
                 $current = MailAccount::query()->find($account->id);
                 if ($current === null) {
                     continue;
                 }
-                $account = $current;
-                $pending = $ok && $this->syncer->unfinished($account)->exists();
-                $account->next_fetch_at = time() + match (true) {
-                    ! $ok => self::RETRY_SECONDS,
-                    $pending => self::BACKFILL_SECONDS,
-                    default => self::INTERVAL_SECONDS + random_int(0, 30),
-                };
-                $account->save();
-                $fetched += $ok ? 1 : 0;
+                $this->schedule($current, $this->syncer->unfinished($current)->exists()
+                    ? self::BACKFILL_SECONDS
+                    : self::INTERVAL_SECONDS + random_int(0, 30));
             }
         } finally {
             $this->pool->closeAll();
@@ -86,13 +98,34 @@ final class MailFetcher
         return $fetched;
     }
 
-    /**
-     * Fetch one account now; false when it was busy or the server failed. With a $deadline
-     * (microtime) the rest of the time goes to the index fill and stale folders.
-     */
-    public function fetch(MailAccount $account, ?float $deadline = null): bool
+    private function schedule(MailAccount $account, int $seconds): void
     {
-        return $this->freshness->withLock($account, false, function (MailAccount $fresh, ImapClient $client) use ($deadline): void {
+        // Disconnected (or its user or Team deleted) while this run fetched it: skip it.
+        $current = MailAccount::query()->find($account->id);
+        if ($current === null) {
+            return;
+        }
+        $current->next_fetch_at = time() + $seconds;
+        $current->save();
+    }
+
+    /** Spend the time until $deadline (microtime) on the index of one account. */
+    private function fill(MailAccount $account, float $deadline): void
+    {
+        $this->freshness->withLock($account, false, function (MailAccount $fresh, ImapClient $client) use ($deadline): void {
+            if (! $this->syncer->backfill($fresh, $client, $deadline)) {
+                $this->syncer->refreshStale($fresh, $client, $deadline);
+            }
+        });
+    }
+
+    /**
+     * Fetch one account now (folder list when due, then INBOX); false when it was busy or
+     * the server failed.
+     */
+    public function fetch(MailAccount $account): bool
+    {
+        return $this->freshness->withLock($account, false, function (MailAccount $fresh, ImapClient $client): void {
             if ($fresh->last_fetched_at === null || $fresh->last_fetched_at < time() - MailFreshness::FOLDERS_SECONDS
                 || ! MailMailbox::query()->where('account_id', $fresh->id)->exists()) {
                 $this->syncer->syncFolders($fresh, $client);
@@ -102,9 +135,6 @@ final class MailFetcher
             $inbox = MailMailbox::query()->where('account_id', $fresh->id)->where('role', 'inbox')->first();
             if ($inbox !== null) {
                 $this->syncer->syncMailbox($fresh, $client, $inbox);
-            }
-            if ($deadline !== null && ! $this->syncer->backfill($fresh, $client, $deadline)) {
-                $this->syncer->refreshStale($fresh, $client, $deadline);
             }
         });
     }

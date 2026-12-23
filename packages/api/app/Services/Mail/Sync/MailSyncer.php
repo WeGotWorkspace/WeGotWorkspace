@@ -210,8 +210,9 @@ class MailSyncer
     /**
      * Index work the scheduled fetch does in the background until $deadline (microtime):
      * first fills of folders never synced, then older pages of folders not fully indexed,
-     * INBOX first and then in folder order. One page at a time, so a large mailbox
-     * fills over a few runs instead of one long request.
+     * INBOX first and then in folder order. Pages are loaded until the deadline, so a
+     * large mailbox fills over a few runs instead of one long request. A folder the
+     * server lists but refuses to open is marked as attempted (see markRefused()).
      *
      * @return bool whether work is left for a next run
      */
@@ -235,6 +236,7 @@ class MailSyncer
                 if ($exception->errorCode !== ImapException::FOLDER_MISSING) {
                     throw $exception;
                 }
+                $this->markRefused($mailbox);
             }
         }
 
@@ -263,6 +265,18 @@ class MailSyncer
                 }
             }
         }
+    }
+
+    /**
+     * A folder whose SELECT fails stops counting as unfinished, so it cannot hold the account
+     * on the background pace. The next sync of it (refreshStale() or opening it) starts over;
+     * a folder that is really gone leaves with the next folder list.
+     */
+    private function markRefused(MailMailbox $mailbox): void
+    {
+        $mailbox->synced_at = time();
+        $mailbox->fully_indexed = true;
+        $mailbox->save();
     }
 
     /** @return Builder<MailMailbox> folders with index work left */

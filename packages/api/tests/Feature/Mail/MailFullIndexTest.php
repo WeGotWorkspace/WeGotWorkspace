@@ -110,6 +110,37 @@ final class MailFullIndexTest extends WgwDatabaseTestCase
         }
     }
 
+    public function test_inbox_is_synced_before_the_index_fill_and_a_refused_folder_is_not_retried_forever(): void
+    {
+        $client = $this->bobClient();
+        try {
+            $client->createFolder(self::SMALL);
+            $client->append(self::SMALL, $this->message(10_001));
+            $accountId = $this->connectMailAccount('bob', 'bob');
+            $this->mailCall('bob', 'Mailbox/get', ['accountId' => $accountId, 'ids' => null]);
+            MailMailbox::query()->update(['synced_at' => null, 'fully_indexed' => false]);
+
+            // A slice of zero leaves no time for the fill: INBOX is still synced, the rest waits.
+            MailAccount::query()->update(['next_fetch_at' => time() - 1]);
+            $this->assertSame(1, app(MailFetcher::class)->fetchDue(null, 45.0, 0.0));
+            $this->assertNotNull(MailMailbox::query()->where('role', 'inbox')->value('synced_at'));
+            $this->assertNull(MailMailbox::query()->where('imap_name', self::SMALL)->value('synced_at'));
+            $this->assertLessThanOrEqual(time() + MailFetcher::BACKFILL_SECONDS, (int) MailAccount::query()->value('next_fetch_at'));
+
+            // A folder the server refuses to open stops counting as unfinished.
+            $client->deleteFolder(self::SMALL);
+            $account = MailAccount::query()->firstOrFail();
+            $this->assertFalse(app(MailSyncer::class)->backfill($account, $client, microtime(true) + 30));
+            $this->assertFalse(MailMailbox::query()->where('imap_name', self::SMALL)->value('synced_at') === null);
+        } finally {
+            try {
+                $client->deleteFolder(self::SMALL);
+            } catch (\Throwable) {
+            }
+            $client->logout();
+        }
+    }
+
     private function message(int $n): string
     {
         return "From: Carol <carol@example.test>\r\nTo: bob@example.test\r\nSubject: big message {$n} of the full index\r\n"
