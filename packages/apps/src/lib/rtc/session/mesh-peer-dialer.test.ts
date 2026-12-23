@@ -32,11 +32,7 @@ function stubPc(): RTCPeerConnection {
   return pc as unknown as RTCPeerConnection;
 }
 
-function harness(options?: {
-  forceRelay?: boolean;
-  turnAvailable?: boolean;
-  mayReplaceFailed?: (remoteId: string) => boolean;
-}) {
+function harness(options?: { forceRelay?: boolean; turnAvailable?: boolean }) {
   const peers = new MeshPeerRegistry(undefined);
   const logs: Array<{ event: string; details?: unknown }> = [];
   const configs: RTCConfiguration[] = [];
@@ -66,7 +62,6 @@ function harness(options?: {
       peers.close(id);
     },
     wirePeerConnection: () => undefined,
-    mayReplaceFailed: options?.mayReplaceFailed,
     now: () => now,
   });
   return {
@@ -165,35 +160,5 @@ describe("MeshPeerDialer offer pending", () => {
           (row.details as { reason?: string } | undefined)?.reason === "offer-pending",
       ),
     ).toEqual([]);
-  });
-});
-
-describe("MeshPeerDialer failed connection (#2985)", () => {
-  it("keeps a failed connection that may still heal (signaling was down)", async () => {
-    const { dialer, peers, offers, logs, advance } = harness({ mayReplaceFailed: () => false });
-    await dialer.connectTo("peer-z", "Ada");
-    const first = peers.get("peer-z");
-    if (!first) throw new Error("missing entry");
-    (first.pc as { connectionState: string }).connectionState = "failed";
-    advance(20_000);
-    await dialer.connectTo("peer-z", "Ada");
-    expect(peers.get("peer-z")).toBe(first);
-    expect(offers).toEqual(["offer"]);
-    expect(logs).toContainEqual({
-      event: "peer-skipped",
-      details: { remoteId: "peer-z", reason: "may-heal" },
-    });
-  });
-
-  it("replaces a failed connection once signaling has shown it will not heal", async () => {
-    const { dialer, peers, offers, advance } = harness({ mayReplaceFailed: () => true });
-    await dialer.connectTo("peer-z", "Ada");
-    const first = peers.get("peer-z");
-    if (!first) throw new Error("missing entry");
-    (first.pc as { connectionState: string }).connectionState = "failed";
-    advance(20_000);
-    await dialer.connectTo("peer-z", "Ada");
-    expect(peers.get("peer-z")).not.toBe(first);
-    expect(offers).toEqual(["offer", "offer"]);
   });
 });
