@@ -88,6 +88,11 @@ export function MailApp({ source: given }: { source?: MailJmapSource } = {}) {
     void load(false).catch(() => {});
   }, [load]);
 
+  // Stable: the list closes the open conversation when these change (a new view).
+  const onViewChange = useCallback((view: string) => writeLocation({ view, thread: "" }), []);
+  const onThreadChange = useCallback((thread: string) => writeLocation({ thread }), []);
+  const onLogout = useCallback(() => window.location.assign("/logout"), []);
+
   useLivePull(
     "Mail",
     useCallback(async () => {
@@ -141,11 +146,9 @@ export function MailApp({ source: given }: { source?: MailJmapSource } = {}) {
             listLoading={phase === "loading"}
             initialView={initial.view}
             initialThreadId={initial.thread}
-            onViewChange={(view) => writeLocation({ view, thread: "" })}
-            onThreadChange={(thread) => writeLocation({ thread })}
-            onLogout={() => {
-              window.location.assign("/logout");
-            }}
+            onViewChange={onViewChange}
+            onThreadChange={onThreadChange}
+            onLogout={onLogout}
           />
         )
       }

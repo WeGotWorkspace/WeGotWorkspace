@@ -69,6 +69,8 @@ export default defineConfig({
     calendarSyncMatrixSpecPattern,
     meetChatSyncMatrixSpecPattern,
     trafficTierSpecPattern,
+    // Mail against the dev Dovecot (#401): playwright.mail.config.mjs.
+    /mail-live\.spec\.ts$/,
   ],
   fullyParallel: true,
   forbidOnly: !!process.env.CI,

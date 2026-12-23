@@ -193,7 +193,9 @@ export function mapMessage(
     to: addresses(email.to),
     cc: addresses(email.cc),
     date: email.sentAt || email.receivedAt,
-    body: body ? body.body : email.preview ? [email.preview] : [],
+    // An HTML-only message has no text paragraphs: the server's preview stays its text, so
+    // the list row keeps its line once the body is loaded.
+    body: body && body.body.length > 0 ? body.body : email.preview ? [email.preview] : [],
     attachments: body ? body.attachments : [],
     ...(body?.html ? { html: body.html } : {}),
     unread: !email.keywords.$seen,
