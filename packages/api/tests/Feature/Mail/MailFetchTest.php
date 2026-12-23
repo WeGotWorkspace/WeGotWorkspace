@@ -51,8 +51,11 @@ final class MailFetchTest extends WgwDatabaseTestCase
             $this->assertSame(0, Artisan::call('wgw:mail:fetch'));
 
             $changes = $this->mailCall('bob', 'Email/changes', ['accountId' => $accountId, 'sinceState' => $state]);
-            $this->assertCount(1, $changes['created']);
-            $got = $this->mailCall('bob', 'Email/get', ['accountId' => $accountId, 'ids' => $changes['created'], 'properties' => ['subject', 'keywords']])['list'][0];
+            // The run also fills the folders nobody opened yet; the new message is one of them.
+            $list = $this->mailCall('bob', 'Email/get', ['accountId' => $accountId, 'ids' => $changes['created'], 'properties' => ['subject', 'keywords']])['list'];
+            $new = array_values(array_filter($list, static fn (array $email): bool => $email['subject'] === '[wgw-e2e] fetch'));
+            $this->assertCount(1, $new);
+            $got = $new[0];
             $this->assertSame('[wgw-e2e] fetch', $got['subject']);
             $this->assertSame([], $got['keywords']);
             $next = (int) MailAccount::query()->value('next_fetch_at');

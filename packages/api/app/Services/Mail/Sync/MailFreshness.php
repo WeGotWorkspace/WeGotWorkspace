@@ -58,12 +58,13 @@ class MailFreshness
         });
     }
 
-    /** Folders an account-wide answer fills on first use (threads span folders). */
-    private const ACCOUNT_FOLDERS = 40;
+    /** Time an account-wide answer may spend on first fills; the scheduled fetch does the rest. */
+    private const ACCOUNT_FILL_SECONDS = 8;
 
     /**
      * An answer about the whole account (a thread, a query without inMailbox) needs every
-     * folder indexed once: folders never filled get their first fill (up to ACCOUNT_FOLDERS).
+     * folder indexed once: folders never filled get their first fill, for ACCOUNT_FILL_SECONDS
+     * at most; folders left over are filled by the scheduled fetch ({@see MailSyncer::backfill()}).
      * Of the filled ones only INBOX, Sent, Drafts and $alsoMailboxIds (the folders of the threads
      * asked for) are brought up to date, each skipped when synced in the last MAILBOX_SECONDS: resyncing
      * every folder (Trash, Junk…) on each call would make opening a thread slow.
@@ -75,8 +76,14 @@ class MailFreshness
         $this->ensureFolders($account);
         $mailboxes = MailMailbox::query()->where('account_id', $account->id)
             ->where(fn ($query) => $query->whereNull('synced_at')->orWhereIn('role', ['inbox', 'sent', 'drafts'])->orWhereIn('id', $alsoMailboxIds))
-            ->orderBy('sort_order')->limit(self::ACCOUNT_FOLDERS)->get();
+            ->orderBy('sort_order')->get();
+        $until = microtime(true) + self::ACCOUNT_FILL_SECONDS;
+        $always = ['inbox' => true, 'sent' => true, 'drafts' => true];
         foreach ($mailboxes as $mailbox) {
+            $asked = isset($always[$mailbox->role ?? '']) || in_array($mailbox->id, $alsoMailboxIds, true);
+            if (! $asked && microtime(true) >= $until) {
+                continue;
+            }
             $this->ensureMailbox($account, $mailbox);
         }
     }

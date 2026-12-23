@@ -16,12 +16,15 @@ use App\Services\Mail\Index\MailChangeLog;
 use App\Services\Mail\Index\MailKeywords;
 use App\Services\Mail\Index\MailMessageIndexer;
 use App\Services\Mail\Index\MailThreading;
+use Illuminate\Database\Eloquent\Builder;
 
 /**
  * Brings the index of one account in line with its IMAP server: the folder
  * list, and per folder new, flag-changed and expunged messages. The first
  * fill of a folder indexes the newest FIRST_FILL messages; older ones are
- * indexed lazily ({@see loadOlder()}). The caller holds the account's sync lock.
+ * indexed in pages, on demand ({@see loadOlder()}) and by the scheduled
+ * fetch ({@see backfill()}) until every UID of every folder is in the index.
+ * The caller holds the account's sync lock.
  */
 class MailSyncer
 {
@@ -32,8 +35,11 @@ class MailSyncer
     /** Without CONDSTORE, flags are compared for this many newest messages. */
     private const FLAG_WINDOW = 2000;
 
-    /** STATUS calls in one folder sync (40 folders are listed; a few spare). */
-    private const MAX_STATUS_PER_SYNC = 60;
+    /** STATUS calls in one folder sync; the rest get their counts when they are synced. */
+    private const MAX_STATUS_PER_SYNC = 200;
+
+    /** Folders (other than INBOX) older than this are brought up to date by the scheduled fetch. */
+    public const STALE_FOLDER_SECONDS = 900;
 
     public function __construct(
         private readonly MailChangeLog $log,
@@ -199,6 +205,87 @@ class MailSyncer
         $mailbox->save();
 
         return $added;
+    }
+
+    /**
+     * Index work the scheduled fetch does in the background until $deadline (microtime):
+     * first fills of folders never synced, then older pages of folders not fully indexed,
+     * INBOX first and then in folder order. Pages are loaded until the deadline, so a
+     * large mailbox fills over a few runs instead of one long request. A folder the
+     * server lists but refuses to open is marked as attempted (see markRefused()).
+     *
+     * @return bool whether work is left for a next run
+     */
+    public function backfill(MailAccount $account, ImapClient $client, float $deadline): bool
+    {
+        foreach ($this->unfinished($account)->get() as $mailbox) {
+            try {
+                if ($mailbox->synced_at === null) {
+                    if (microtime(true) >= $deadline) {
+                        return true;
+                    }
+                    $this->syncMailbox($account, $client, $mailbox);
+                }
+                while (! $mailbox->fully_indexed) {
+                    if (microtime(true) >= $deadline) {
+                        return true;
+                    }
+                    $this->loadOlder($account, $client, $mailbox);
+                }
+            } catch (ImapException $exception) {
+                if ($exception->errorCode !== ImapException::FOLDER_MISSING) {
+                    throw $exception;
+                }
+                $this->markRefused($mailbox);
+            }
+        }
+
+        return $this->unfinished($account)->exists();
+    }
+
+    /**
+     * Bring folders other than INBOX up to date (new, flag-changed and expunged messages)
+     * when their last sync is older than STALE_FOLDER_SECONDS, oldest first, until $deadline.
+     */
+    public function refreshStale(MailAccount $account, ImapClient $client, float $deadline): void
+    {
+        $stale = MailMailbox::query()->where('account_id', $account->id)
+            ->whereNotNull('synced_at')->where('synced_at', '<', time() - self::STALE_FOLDER_SECONDS)
+            ->where(fn ($query) => $query->whereNull('role')->orWhere('role', '!=', 'inbox'))
+            ->orderBy('synced_at')->get();
+        foreach ($stale as $mailbox) {
+            if (microtime(true) >= $deadline) {
+                return;
+            }
+            try {
+                $this->syncMailbox($account, $client, $mailbox);
+            } catch (ImapException $exception) {
+                if ($exception->errorCode !== ImapException::FOLDER_MISSING) {
+                    throw $exception;
+                }
+            }
+        }
+    }
+
+    /**
+     * A folder whose SELECT fails stops counting as unfinished, so it cannot hold the account
+     * on the background pace. The next sync of it (refreshStale() or opening it) starts over;
+     * a folder that is really gone leaves with the next folder list.
+     */
+    private function markRefused(MailMailbox $mailbox): void
+    {
+        $mailbox->synced_at = time();
+        $mailbox->fully_indexed = true;
+        $mailbox->lowest_indexed_uid = null;
+        $mailbox->save();
+    }
+
+    /** @return Builder<MailMailbox> folders with index work left */
+    public function unfinished(MailAccount $account): Builder
+    {
+        return MailMailbox::query()->where('account_id', $account->id)
+            ->where(fn ($query) => $query->whereNull('synced_at')->orWhere('fully_indexed', false))
+            ->orderBy('sort_order')->orderBy('id');
     }
 
     /** @param  array<int, int>  $knownSet  uid => index, before this sync's additions */

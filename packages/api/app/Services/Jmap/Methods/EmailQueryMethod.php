@@ -30,7 +30,7 @@ final class EmailQueryMethod implements JmapForeignAccountMethodInterface, JmapM
     private const MAX_LIMIT = 500;
 
     /** Rows a query considers at most (ids and thread ids only). */
-    private const MAX_SCAN = 50_000;
+    private const MAX_SCAN = 500_000;
 
     private const CONDITIONS = ['inMailbox', 'inMailboxOtherThan', 'text', 'from', 'to', 'cc', 'subject', 'hasKeyword', 'notKeyword', 'before', 'after', 'hasAttachment'];
 
@@ -121,7 +121,7 @@ final class EmailQueryMethod implements JmapForeignAccountMethodInterface, JmapM
             $this->apply($query, $filter, $account, 0);
         }
         $rows = $query->orderBy('received_at', $ascending ? 'asc' : 'desc')->orderBy('id', $ascending ? 'asc' : 'desc')
-            ->limit(self::MAX_SCAN)->get(['id', 'thread_id']);
+            ->limit(self::MAX_SCAN)->toBase()->select(['id', 'thread_id'])->cursor();
         $ids = [];
         $threads = [];
         foreach ($rows as $row) {
@@ -131,7 +131,7 @@ final class EmailQueryMethod implements JmapForeignAccountMethodInterface, JmapM
                 }
                 $threads[$row->thread_id] = true;
             }
-            $ids[] = $row->id;
+            $ids[] = (int) $row->id;
         }
 
         return $ids;
