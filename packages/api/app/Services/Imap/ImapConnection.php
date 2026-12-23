@@ -106,6 +106,11 @@ final class ImapConnection
             $continuation = $this->readLogicalLine($budget);
             $budget -= strlen($continuation);
         } while (str_starts_with($continuation, '* ') && preg_match('/^\* BYE\b/i', $continuation) !== 1);
+        if (preg_match('/^\* BYE\b/i', $continuation) === 1) {
+            $this->close();
+
+            throw new ImapException(ImapException::CONNECT_FAILED, 'The mail server closed the session.');
+        }
         if (! str_starts_with($continuation, '+')) {
             if (str_starts_with($continuation, $tag.' ')) {
                 $this->failTagged(substr($continuation, strlen($tag) + 1), $errorCode);

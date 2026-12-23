@@ -29,6 +29,15 @@ trap prepare_dirs_on_exit EXIT
 
 /usr/local/bin/wgw-install-seed-config.sh
 
+# On a first boot that is headless from the start, web has not run yet, so
+# api.env has no APP_KEY. Same command and rule as the web entrypoint: it only
+# fills an empty key, never replaces one.
+if [ -f "${API_ROOT}/artisan" ]; then
+  if ! php "${API_ROOT}/artisan" wgw:ensure-app-key --no-interaction; then
+    echo "[wgw-install-migrate] Warning: could not generate APP_KEY in ${API_ROOT}/.env." >&2
+  fi
+fi
+
 if [ ! -f "$INSTALLED_LOCK" ]; then
   if [ "${WGW_INSTALL_HEADLESS:-}" = "1" ]; then
     if [ ! -f "${API_ROOT}/artisan" ]; then
