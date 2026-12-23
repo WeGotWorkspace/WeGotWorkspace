@@ -125,6 +125,45 @@ final class MailJmapReadContractTest extends WgwDatabaseTestCase
         $this->assertStringContainsString('<', $one['bodyValues'][$one['htmlBody'][0]['partId']]['value']);
     }
 
+    public function test_a_reply_filed_in_sent_by_another_program_joins_the_thread_and_the_search_once_sent_is_filled(): void
+    {
+        $accountId = $this->connectMailAccount('bob', 'bob');
+        $inbox = $this->mailboxIdAfterFolders('bob', $accountId, 'inbox');
+        $query = $this->mailCall('bob', 'Email/query', ['accountId' => $accountId, 'filter' => ['inMailbox' => $inbox]]);
+        $emails = $this->mailCall('bob', 'Email/get', ['accountId' => $accountId, 'ids' => $query['ids'], 'properties' => ['threadId', 'messageId', 'subject']])['list'];
+        $target = array_values(array_filter($emails, static fn (array $e): bool => ! str_contains((string) $e['subject'], 'thread')))[0];
+        $messageId = $target['messageId'][0];
+        // Every folder is filled once by this call.
+        $before = $this->mailCall('bob', 'Thread/get', ['accountId' => $accountId, 'ids' => [$target['threadId']]])['list'][0];
+
+        $subject = 'wgw-freshness-sent-reply';
+        $reply = "From: bob@example.test\r\nTo: alice@example.test\r\nSubject: Re: {$subject}\r\nMessage-ID: <{$subject}@example.test>\r\n"
+            ."In-Reply-To: <{$messageId}>\r\nReferences: <{$messageId}>\r\nDate: Tue, 01 Dec 2026 12:00:00 +0000\r\n\r\nSent from another program.\r\n";
+        $client = $this->bobClient();
+        $appended = $client->append('Sent', $reply, ['\\Seen']);
+        try {
+            $this->assertNotNull($appended);
+            // Aged past the 30 s skip but still filled: makeMailboxesStale() would first-fill again and hide the bug.
+            $sent = $this->mailboxId($accountId, 'sent');
+            \App\Models\MailMailbox::query()->where('id', (int) substr($sent, 1))->update(['synced_at' => time() - 31]);
+
+            $thread = $this->mailCall('bob', 'Thread/get', ['accountId' => $accountId, 'ids' => [$target['threadId']]])['list'][0];
+            $this->assertCount(count($before['emailIds']) + 1, $thread['emailIds']);
+
+            \App\Models\MailMailbox::query()->where('id', (int) substr($sent, 1))->update(['synced_at' => time() - 31]);
+            $found = $this->mailCall('bob', 'Email/query', ['accountId' => $accountId, 'filter' => ['subject' => $subject]]);
+            $this->assertCount(1, $found['ids']);
+            $this->assertContains($found['ids'][0], $thread['emailIds']);
+        } finally {
+            if ($appended !== null) {
+                $client->select('Sent');
+                $client->store((string) $appended->uid, ImapClient::FLAGS_ADD, ['\\Deleted']);
+                $client->expunge((string) $appended->uid);
+            }
+            $client->logout();
+        }
+    }
+
     public function test_changes_follow_flags_moves_and_expunges_made_elsewhere(): void
     {
         $accountId = $this->connectMailAccount('bob', 'bob');

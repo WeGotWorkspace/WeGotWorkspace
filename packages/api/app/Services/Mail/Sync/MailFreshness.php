@@ -64,8 +64,8 @@ class MailFreshness
     /**
      * An answer about the whole account (a thread, a query without inMailbox) needs every
      * folder indexed once: folders never filled get their first fill (up to ACCOUNT_FOLDERS).
-     * Of the filled ones only INBOX and $alsoMailboxIds (the folders of the threads asked for)
-     * are brought up to date, each skipped when synced in the last MAILBOX_SECONDS: resyncing
+     * Of the filled ones only INBOX, Sent, Drafts and $alsoMailboxIds (the folders of the threads
+     * asked for) are brought up to date, each skipped when synced in the last MAILBOX_SECONDS: resyncing
      * every folder (Trash, Junk…) on each call would make opening a thread slow.
      *
      * @param  list<int>  $alsoMailboxIds
@@ -74,7 +74,7 @@ class MailFreshness
     {
         $this->ensureFolders($account);
         $mailboxes = MailMailbox::query()->where('account_id', $account->id)
-            ->where(fn ($query) => $query->whereNull('synced_at')->orWhere('role', 'inbox')->orWhereIn('id', $alsoMailboxIds))
+            ->where(fn ($query) => $query->whereNull('synced_at')->orWhereIn('role', ['inbox', 'sent', 'drafts'])->orWhereIn('id', $alsoMailboxIds))
             ->orderBy('sort_order')->limit(self::ACCOUNT_FOLDERS)->get();
         foreach ($mailboxes as $mailbox) {
             $this->ensureMailbox($account, $mailbox);
