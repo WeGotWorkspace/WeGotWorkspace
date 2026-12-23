@@ -1,10 +1,11 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Trash2 } from "lucide-react";
 import { formatListDateTime } from "@/lib/datetime/format-list-date";
 import { signatureBlock } from "@/lib/mail-prefs";
 import type { MailAddress, MailMessage, MailThread } from "@/lib/models/mail-types";
 import {
   buildReplyDraft,
+  draftFromSendInput,
   draftHasContent,
   emptyMailDraft,
   nextMailLocalId,
@@ -184,6 +185,26 @@ export function useMailCompose({ shell, list }: { shell: MailShellState; list: M
     endCompose();
     show(L.toastDiscarded, { icon: <Trash2 className="size-4" /> });
   }, [L.toastDiscarded, clearSaveTimer, endCompose, setThreads, show]);
+
+  // A send or change that waited in the outbox and was refused for good: said once; what was
+  // written comes back in the composer when it is not in Drafts.
+  const { operations, showError, showMutationError } = shell;
+  useEffect(
+    () =>
+      operations?.subscribeNotices?.((notices) => {
+        for (const notice of notices) {
+          if (notice.kind === "notSent" && notice.savedAsDraft) {
+            showError(L.toastSendFailed);
+            continue;
+          }
+          showMutationError();
+          if (notice.kind === "notSent" && notice.input) {
+            startCompose(draftFromSendInput(notice.input), "dialog", null);
+          }
+        }
+      }),
+    [L.toastSendFailed, operations, showError, showMutationError, startCompose],
+  );
 
   const send = useMailSend({
     shell,

@@ -1,0 +1,141 @@
+import type {
+  JmapEmailMeta,
+  JmapMailboxRecord,
+  MailSessionAccount,
+} from "@/lib/api/wgw/mail-jmap-mapping";
+import type { JmapClient } from "@/lib/jmap-client/core/JmapClient";
+import { JmapRequestError } from "@/lib/jmap-client/core/errors";
+import { CORE_CAPABILITY } from "@/lib/jmap-client/core/types";
+import type { MailAddress } from "@/lib/models/mail-types";
+import {
+  backgroundSyncPacer,
+  isRateLimitedError,
+  retryAfterMsFromError,
+} from "@/lib/offline/core/background-sync-pacer";
+import { readBrowserOnline } from "@/lib/offline/core/browser-online";
+import type { MailOutboxPayload } from "@/lib/offline/mail/mail-outbox";
+
+export const MAIL_IETF_CAPABILITY = "urn:ietf:params:jmap:mail";
+export const SUBMISSION_CAPABILITY = "urn:ietf:params:jmap:submission";
+export const MAIL_ACCOUNT_CAPABILITY = "https://wegotworkspace.org/jmap/mail-account";
+export const MAIL_USING = [CORE_CAPABILITY, MAIL_IETF_CAPABILITY, SUBMISSION_CAPABILITY];
+
+/** The mail accounts of the JMAP session: the personal mailbox first, then the Teams by name. */
+export function sessionAccounts(client: JmapClient): MailSessionAccount[] {
+  const out: MailSessionAccount[] = [];
+  for (const [id, account] of Object.entries(client.session.accounts)) {
+    if (!(MAIL_IETF_CAPABILITY in account.accountCapabilities)) continue;
+    const meta = (account.accountCapabilities[MAIL_ACCOUNT_CAPABILITY] ?? {}) as Partial<{
+      kind: "personal" | "team";
+      teamSlug: string | null;
+      teamName: string | null;
+      email: string;
+      displayName: string;
+    }>;
+    out.push({
+      id,
+      kind: meta.kind ?? (account.isPersonal ? "personal" : "team"),
+      teamSlug: meta.teamSlug ?? null,
+      teamName: meta.teamName ?? null,
+      email: meta.email ?? account.name,
+      displayName: meta.displayName ?? account.name,
+    });
+  }
+  return out.sort((a, b) =>
+    a.kind !== b.kind
+      ? a.kind === "personal"
+        ? -1
+        : 1
+      : (a.teamName ?? "").localeCompare(b.teamName ?? ""),
+  );
+}
+
+export function mailboxOrder(a: JmapMailboxRecord, b: JmapMailboxRecord): number {
+  const rank = (mailbox: JmapMailboxRecord) =>
+    mailbox.role === "inbox" ? 0 : mailbox.role ? 1 : 2;
+  return (
+    rank(a) - rank(b) || (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || a.name.localeCompare(b.name)
+  );
+}
+
+/** Whether a failed connect means "no network" rather than "signed out" or a broken server. */
+export function looksOffline(error: unknown): boolean {
+  if (!readBrowserOnline()) return true;
+  if (error instanceof JmapRequestError) return error.status === undefined;
+  return error instanceof TypeError;
+}
+
+type Addresses = JmapEmailMeta["to"];
+
+/**
+ * A send waiting in the outbox as the list shows it after a reload: in Sent (or Drafts), in the
+ * conversation it answers. Its id never reaches the server.
+ */
+export function queuedEmail(
+  rowId: string,
+  createdAt: number,
+  payload: Extract<MailOutboxPayload, { kind: "send" }>,
+): JmapEmailMeta | null {
+  const holding = payload.sent ?? payload.drafts;
+  if (!holding) return null;
+  const create = payload.create as {
+    messageId?: string[];
+    inReplyTo?: string[];
+    references?: string[];
+    from?: Addresses;
+    to?: Addresses;
+    cc?: Addresses;
+    bcc?: Addresses;
+  };
+  const id = `queued-${rowId}`;
+  return {
+    id,
+    blobId: "",
+    threadId: payload.threadId ?? id,
+    mailboxIds: { [holding]: true },
+    keywords: { $seen: true },
+    size: 0,
+    receivedAt: new Date(createdAt).toISOString(),
+    messageId: create.messageId ?? null,
+    inReplyTo: create.inReplyTo ?? null,
+    references: create.references ?? null,
+    from: create.from ?? null,
+    to: create.to ?? null,
+    cc: create.cc ?? null,
+    bcc: create.bcc ?? null,
+    subject: payload.subject,
+    hasAttachment: payload.input.attachments.length > 0,
+    preview: payload.input.text.slice(0, 256),
+  };
+}
+
+/** The people mail was from or to, for recipient suggestions (at most 500). */
+export function addMailContacts(
+  contacts: Map<string, MailAddress>,
+  emails: Iterable<JmapEmailMeta>,
+): void {
+  for (const email of emails) {
+    for (const person of [...(email.from ?? []), ...(email.to ?? []), ...(email.cc ?? [])]) {
+      const key = person.email.toLowerCase();
+      if (contacts.has(key) || contacts.size >= 500) continue;
+      contacts.set(
+        key,
+        person.name ? { name: person.name, email: person.email } : { email: person.email },
+      );
+    }
+  }
+}
+
+/** One background request, paced browser-wide; a 429 slows every app down. */
+export async function paced<T>(priority: "first" | "bulk", task: () => Promise<T>): Promise<T> {
+  const pacer = backgroundSyncPacer();
+  await pacer.acquire(undefined, priority);
+  try {
+    const out = await task();
+    pacer.reportSuccess();
+    return out;
+  } catch (error) {
+    if (isRateLimitedError(error)) pacer.reportRateLimited(retryAfterMsFromError(error));
+    throw error;
+  }
+}

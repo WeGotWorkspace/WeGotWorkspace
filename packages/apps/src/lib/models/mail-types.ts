@@ -142,4 +142,25 @@ export type MailAPIOperations = {
   loadThread?: (threadId: string) => Promise<MailThread | null>;
   /** Saves a file of a message to the device. */
   downloadAttachment?: (attachmentId: string) => Promise<void>;
+  /**
+   * One more page of a folder's older mail (past what this device keeps), when the list is
+   * scrolled to its end. Resolves false when there is nothing older or no connection.
+   */
+  loadOlder?: (mailboxId: string) => Promise<boolean>;
+  /**
+   * Changes queued on this device that the server later refused for good, told once each.
+   * Answers the unsubscribe.
+   */
+  subscribeNotices?: (listener: (notices: MailNotice[]) => void) => () => void;
 };
+
+/** A queued change the server refused for good (#401 outbox). */
+export type MailNotice =
+  | {
+      kind: "notSent";
+      subject: string;
+      /** The message waits in Drafts; when false, `input` holds what was written. */
+      savedAsDraft: boolean;
+      input: MailSendInput | null;
+    }
+  | { kind: "notApplied"; count: number };

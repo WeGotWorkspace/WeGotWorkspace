@@ -88,6 +88,9 @@ export function MailApp({ source: given }: { source?: MailJmapSource } = {}) {
     void load(false).catch(() => {});
   }, [load]);
 
+  // More of a first fill arrives after the load (#401 chunk H).
+  useEffect(() => source.subscribe((next) => setData(next)), [source]);
+
   // Stable: the list closes the open conversation when these change (a new view).
   const onViewChange = useCallback((view: string) => writeLocation({ view, thread: "" }), []);
   const onThreadChange = useCallback((thread: string) => writeLocation({ thread }), []);

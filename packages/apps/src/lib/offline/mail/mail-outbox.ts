@@ -1,0 +1,320 @@
+import { ConnectivitySyncRunnerRegistry } from "@/lib/offline/core/connectivity-sync-runner";
+import { readMeta, writeMeta } from "@/lib/offline/core/meta-store";
+import {
+  runOutboxFlush,
+  parseOutboxPayload,
+  type OutboxFlushCounts,
+} from "@/lib/offline/core/outbox-flush";
+import {
+  enqueueOutboxMutation,
+  listOutboxMutationsForDomain,
+  putOutboxMutation,
+} from "@/lib/offline/core/outbox-store";
+import type { OfflineOutboxRow } from "@/lib/offline/core/types";
+import type { MailSendInput } from "@/lib/models/mail-types";
+import { MailError } from "@/lib/offline/mail/mail-error";
+import { MAIL_DOMAIN } from "@/lib/offline/mail/mail-schema";
+import type { MailJmapCall } from "@/lib/offline/mail/mail-sync";
+
+/**
+ * The Mail outbox (#401 chunk H). Flag changes, moves, deletes and sends are outbox rows, sent in
+ * the order they were made when the connection allows.
+ *
+ * A send goes in two steps, so a replay never reaches the recipients twice: the message is
+ * stored in Drafts under a Message-ID this device chose (a create replayed with it answers the
+ * message stored the first time), the row then becomes a submission of that draft, and a
+ * submission tried before first checks whether the draft already left. A draft saved earlier for
+ * the same message is removed only once the message is sent. A Team mailbox whose password
+ * changed meanwhile sends with the new one, because the server reads the secret at send time.
+ */
+
+export type MailUpdatePayload = {
+  kind: "update";
+  accountId: string;
+  update: Record<string, Record<string, unknown>>;
+};
+export type MailDestroyPayload = { kind: "destroy"; accountId: string; ids: string[] };
+type SendTarget = {
+  accountId: string;
+  drafts: string | null;
+  sent: string | null;
+  subject: string;
+  /** A draft saved for this message before: removed once the message is sent. */
+  replaces: string | null;
+  /** The conversation (JMAP thread id) a reply belongs to, to show it there while it waits. */
+  threadId: string | null;
+  /** What was written, to open it again if the server refuses it for good. */
+  input: MailSendInput;
+};
+export type MailSendPayload = SendTarget & { kind: "send"; create: Record<string, unknown> };
+export type MailSubmitPayload = SendTarget & { kind: "submit"; emailId: string };
+export type MailOutboxPayload =
+  MailUpdatePayload | MailDestroyPayload | MailSendPayload | MailSubmitPayload;
+
+/** A queued write as the list lays it over what the server last said. */
+export type PendingMailWrite = { id: string; createdAt: number; payload: MailOutboxPayload };
+
+/** What the user should hear about a queued change that did not go through. */
+export type MailOutboxNotice =
+  | {
+      kind: "notSent";
+      accountId: string;
+      subject: string;
+      /** The message waits in Drafts; when false, `input` holds what was written. */
+      savedAsDraft: boolean;
+      input: MailSendInput | null;
+      reason: string;
+      /** The outbox row of the send, so the screen that queued it can tell it apart. */
+      rowId: string;
+    }
+  | { kind: "notApplied"; accountId: string; count: number; reason: string };
+
+const NOTICES_KEY = "mail:notices";
+const MAX_NOTICES = 50;
+
+/** Refusals that sending again will not fix. */
+const PERMANENT_SEND_ERRORS = new Set([
+  "invalidRecipients",
+  "noRecipients",
+  "tooManyRecipients",
+  "invalidEmail",
+  "invalidProperties",
+  "tooLarge",
+]);
+
+type SetError = { type: string; description?: string };
+type SetResult = {
+  created?: Record<string, { id: string }> | null;
+  notCreated?: Record<string, SetError> | null;
+  notUpdated?: Record<string, SetError> | null;
+  notDestroyed?: Record<string, SetError> | null;
+};
+
+function result<T = SetResult>(responses: Map<string, [string, unknown]>, id: string): T {
+  const entry = responses.get(id);
+  if (!entry) throw new MailError("serverFail", `No response for ${id}`);
+  if (entry[0] === "error")
+    throw new MailError((entry[1] as { type?: string }).type ?? "serverFail");
+  return entry[1] as T;
+}
+
+/** Queue one write; answers its row id. */
+export async function queueMailWrite(
+  username: string,
+  payload: MailOutboxPayload,
+): Promise<string> {
+  const id = crypto.randomUUID();
+  await enqueueOutboxMutation(username, {
+    id,
+    domain: MAIL_DOMAIN,
+    op: payload.kind,
+    payload: JSON.stringify(payload),
+  });
+  return id;
+}
+
+/** Queued writes of every mailbox, oldest first. */
+export async function pendingMailWrites(username: string): Promise<PendingMailWrite[]> {
+  const rows = await listOutboxMutationsForDomain(username, MAIL_DOMAIN);
+  return rows.flatMap((row) => {
+    const payload = parseOutboxPayload<MailOutboxPayload>(row, MAIL_DOMAIN);
+    return payload ? [{ id: row.id, createdAt: row.createdAt, payload }] : [];
+  });
+}
+
+async function readNotices(username: string): Promise<MailOutboxNotice[]> {
+  const raw = await readMeta(username, NOTICES_KEY, MAIL_DOMAIN);
+  if (!raw) return [];
+  try {
+    return JSON.parse(raw) as MailOutboxNotice[];
+  } catch {
+    return [];
+  }
+}
+
+/** The notices not shown yet, which are then cleared (`keep` stays for a later take). */
+export async function takeMailOutboxNotices(
+  username: string,
+  keep: (notice: MailOutboxNotice) => boolean = () => false,
+): Promise<MailOutboxNotice[]> {
+  const all = await readNotices(username);
+  if (all.length === 0) return [];
+  const kept = all.filter(keep);
+  await writeMeta(username, NOTICES_KEY, JSON.stringify(kept), MAIL_DOMAIN);
+  return all.filter((notice) => !keep(notice));
+}
+
+async function addNotice(username: string, notice: MailOutboxNotice): Promise<void> {
+  const list = [...(await readNotices(username)), notice].slice(-MAX_NOTICES);
+  await writeMeta(username, NOTICES_KEY, JSON.stringify(list), MAIL_DOMAIN);
+}
+
+function notSent(target: SendTarget, rowId: string, reason: string, savedAsDraft: boolean) {
+  return {
+    kind: "notSent" as const,
+    accountId: target.accountId,
+    subject: target.subject,
+    savedAsDraft,
+    input: savedAsDraft ? null : target.input,
+    reason,
+    rowId,
+  };
+}
+
+/** Drafts → Sent once a message is sent; the list shows a queued submission that way too. */
+export function onSuccessMove(
+  target: Pick<SendTarget, "drafts" | "sent">,
+): Record<string, unknown> {
+  return target.sent && target.drafts
+    ? {
+        [`mailboxIds/${target.drafts}`]: null,
+        [`mailboxIds/${target.sent}`]: true,
+        "keywords/$draft": null,
+      }
+    : { "keywords/$draft": null };
+}
+
+/** The identity every mail account has (`Identity/get`). */
+const IDENTITY_ID = "i1";
+
+/** The draft saved before for a message that is now sent. Gone already is fine. */
+async function dropReplaced(call: MailJmapCall, target: SendTarget): Promise<void> {
+  if (!target.replaces) return;
+  result(
+    await call([["Email/set", { accountId: target.accountId, destroy: [target.replaces] }, "r"]]),
+    "r",
+  );
+}
+
+/**
+ * Submit a stored draft. When an earlier try may have gone through (`verify`), the draft is
+ * looked at first: one that left Drafts was sent already.
+ */
+async function submitStored(
+  username: string,
+  call: MailJmapCall,
+  payload: MailSubmitPayload,
+  rowId: string,
+  verify: boolean,
+): Promise<void> {
+  const { accountId, emailId } = payload;
+  if (verify) {
+    const got = result<{ list: { keywords?: Record<string, boolean> }[] }>(
+      await call([
+        ["Email/get", { accountId, ids: [emailId], properties: ["keywords", "mailboxIds"] }, "g"],
+      ]),
+      "g",
+    );
+    const stored = got.list[0];
+    if (!stored) {
+      await addNotice(username, notSent(payload, rowId, "notFound", false));
+      return;
+    }
+    if (!stored.keywords?.$draft) {
+      await dropReplaced(call, payload);
+      return;
+    }
+  }
+  const submitted = result(
+    await call([
+      [
+        "EmailSubmission/set",
+        {
+          accountId,
+          create: { s: { identityId: IDENTITY_ID, emailId } },
+          onSuccessUpdateEmail: { "#s": onSuccessMove(payload) },
+        },
+        "u",
+      ],
+    ]),
+    "u",
+  );
+  const failed = submitted.notCreated?.s;
+  if (!failed) {
+    await dropReplaced(call, payload);
+    return;
+  }
+  if (!PERMANENT_SEND_ERRORS.has(failed.type)) throw new MailError(failed.type);
+  // The draft is gone when the server cannot find it; otherwise it waits in Drafts.
+  const gone = failed.type === "invalidProperties" && /emailId/.test(failed.description ?? "");
+  await addNotice(username, notSent(payload, rowId, failed.type, !gone));
+}
+
+async function sendPayload(
+  username: string,
+  call: MailJmapCall,
+  payload: MailOutboxPayload,
+  row: OfflineOutboxRow,
+): Promise<void> {
+  const { accountId } = payload;
+  if (payload.kind === "update" || payload.kind === "destroy") {
+    const args = payload.kind === "update" ? { update: payload.update } : { destroy: payload.ids };
+    const set = result(await call([["Email/set", { accountId, ...args }, "s"]]), "s");
+    // Gone or moved by someone else (`notFound`): the sync after the flush shows where it is.
+    const others = Object.values({ ...set.notUpdated, ...set.notDestroyed }).filter(
+      (error) => error.type !== "notFound",
+    );
+    if (others.length > 0) {
+      await addNotice(username, {
+        kind: "notApplied",
+        accountId,
+        count: others.length,
+        reason: others[0].type,
+      });
+    }
+    return;
+  }
+  if (payload.kind === "submit") {
+    await submitStored(username, call, payload, row.id, row.retries > 0);
+    return;
+  }
+  if (!(payload.drafts ?? payload.sent)) {
+    await addNotice(username, notSent(payload, row.id, "notFound", false));
+    return;
+  }
+  const set = result(
+    await call([["Email/set", { accountId, create: { m: payload.create } }, "e"]]),
+    "e",
+  );
+  const emailId = set.created?.m?.id;
+  if (!emailId) {
+    const failed = set.notCreated?.m;
+    if (!failed || !PERMANENT_SEND_ERRORS.has(failed.type)) {
+      throw new MailError(failed?.type ?? "serverFail");
+    }
+    // Nothing new was stored; a draft saved before is still there.
+    await addNotice(username, notSent(payload, row.id, failed.type, payload.replaces !== null));
+    return;
+  }
+  // Stored: from here on only the submission is left, so a replay never stores it again.
+  const { create: _create, ...target } = payload;
+  const next: MailSubmitPayload = { ...target, kind: "submit", emailId };
+  await putOutboxMutation(username, { ...row, op: "submit", payload: JSON.stringify(next) });
+  // A send tried before may have been stored and sent already: the create answered that message.
+  await submitStored(username, call, next, row.id, row.retries > 0);
+}
+
+const registry = new ConnectivitySyncRunnerRegistry<OutboxFlushCounts>(MAIL_DOMAIN);
+const callers = new Map<string, MailJmapCall>();
+
+/**
+ * Send what is queued, oldest first, under the cross-tab outbox lock. A row that fails for a
+ * passing reason stays and is tried again (the runner's retry ladder, the next connection or
+ * the next doorbell); one the server refuses for good leaves a notice.
+ */
+export function flushMailOutbox(
+  username: string,
+  call: MailJmapCall,
+  /** Right after a write: a flush that runs listed its rows already, so one more follows it. */
+  afterWrite = false,
+): Promise<OutboxFlushCounts | undefined> {
+  callers.set(username, call);
+  const runner = registry.getOrCreate(username, () =>
+    runOutboxFlush<MailOutboxPayload>(username, {
+      domain: MAIL_DOMAIN,
+      parse: (row) => parseOutboxPayload<MailOutboxPayload>(row, MAIL_DOMAIN),
+      send: (payload, row) => sendPayload(username, callers.get(username) ?? call, payload, row),
+    }),
+  );
+  return afterWrite ? runner.flushAfterWrite() : runner.flush();
+}

@@ -234,6 +234,22 @@ export function draftSendInput(draft: MailComposeDraft, sendAt?: Date): MailSend
   };
 }
 
+/** What was written for a send, back in the composer (a send the server refused for good). */
+export function draftFromSendInput(input: MailSendInput): MailComposeDraft {
+  return {
+    ...emptyMailDraft(input.accountId),
+    mode: input.threadId ? "reply" : "new",
+    ...(input.threadId ? { threadId: input.threadId } : {}),
+    to: input.to,
+    cc: input.cc,
+    bcc: input.bcc,
+    subject: input.subject,
+    html: input.html,
+    text: input.text,
+    attachments: input.attachments,
+  };
+}
+
 /** The signature under what you write, above the quoted text of a reply. Empty leaves it as is. */
 export function withSignatureBlock(draft: MailComposeDraft, signature: string): MailComposeDraft {
   if (!signature) return draft;

@@ -18,7 +18,9 @@ use App\Services\Mail\Jmap\MailJmapIds;
  * the implicit Email/set of EmailSubmission/set.
  *
  * - create: builds the message ({@see MailMessageComposer}) and APPENDs it to
- *   its one mailbox (drafts, or a sent copy);
+ *   its one mailbox (drafts, or a sent copy). A create that names a `messageId`
+ *   this account already holds answers that message instead: the app's outbox
+ *   replays a send whose answer it never got, and must not store it twice;
  * - update: `keywords` / `keywords/<k>` and `mailboxIds` / `mailboxIds/<id>`;
  *   an Email is in exactly one mailbox;
  * - destroy: expunges the message for good. The app moves mail to Trash and
@@ -130,9 +132,25 @@ final class MailEmailSet
         if (! is_array($keywords)) {
             throw MailSetException::invalid('keywords must be an object.', ['keywords']);
         }
+        $replayed = $this->replayed($account, $object['messageId'] ?? null);
+        if ($replayed !== null) {
+            return $replayed;
+        }
         $raw = $this->composer->compose($username, $account, $object);
 
         return $this->writer->append($account, $mailbox, $raw, $this->keywordList($keywords));
+    }
+
+    /** The message an earlier create with this one `messageId` made, if the account holds it. */
+    private function replayed(MailAccount $account, mixed $messageId): ?MailMessage
+    {
+        if (! is_array($messageId) || count($messageId) !== 1 || ! is_string($messageId[0] ?? null)) {
+            return null;
+        }
+        $id = trim($messageId[0], '<>');
+
+        return $id === '' ? null : MailMessage::query()->where('account_id', $account->id)
+            ->where('message_id', mb_strcut($id, 0, 255))->orderBy('id')->first();
     }
 
     /** @param  array<string, mixed>  $patch */

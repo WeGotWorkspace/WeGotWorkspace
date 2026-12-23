@@ -184,6 +184,7 @@ export function useMailShell({
     searchInputRef,
     workspaceLayoutRef,
     show,
+    showError,
     showMutationError,
   };
 }

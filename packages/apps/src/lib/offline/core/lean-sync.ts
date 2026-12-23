@@ -36,6 +36,8 @@ export const LEAN_BUDGETS: Record<StorageApp, LeanBudget> = {
   contacts: { recentCount: 200 },
   calendar: { recentDays: 30 },
   chat: { recentCount: 200 },
+  // Mail has its own per-mailbox windows (`mailWindows`); lean keeps the last 3 months.
+  mail: { recentDays: 90 },
 };
 
 const DAY_MS = 24 * 60 * 60 * 1000;
