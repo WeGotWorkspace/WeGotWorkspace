@@ -87,16 +87,18 @@ final class ImapWriteCommandsTest extends TestCase
         ], array_slice($server->verbs(), 3));
     }
 
-    public function test_move_without_move_or_uidplus_ends_with_expunge(): void
+    public function test_move_without_move_or_uidplus_leaves_the_source_marked_deleted(): void
     {
-        $server = new FakeImapServer(messages: [4 => []]);
+        $server = new FakeImapServer(messages: [4 => [], 5 => ['flags' => ['\\Deleted']]]);
         $server->folders = ['Archive' => ['uidValidity' => 77, 'messages' => []]];
         $client = $this->loggedIn($server);
         $client->select('INBOX');
 
         $this->assertNull($client->move('4', 'Archive'), 'no COPYUID without UIDPLUS');
-        $this->assertSame([], $server->messages);
-        $this->assertSame(['UID COPY 4 "Archive"', 'UID STORE 4 +FLAGS.SILENT (\\Deleted)', 'EXPUNGE'], array_slice($server->verbs(), 3));
+        $this->assertSame(['\\Deleted'], $server->messages[4]['flags'] ?? null);
+        $this->assertSame([4, 5], array_keys($server->messages), 'no folder-wide EXPUNGE');
+        $this->assertSame([1], array_keys($server->messagesIn('Archive')));
+        $this->assertSame(['UID COPY 4 "Archive"', 'UID STORE 4 +FLAGS.SILENT (\\Deleted)'], array_slice($server->verbs(), 3));
     }
 
     public function test_copy_to_a_missing_folder_says_trycreate(): void
@@ -136,6 +138,20 @@ final class ImapWriteCommandsTest extends TestCase
         $client = $this->loggedIn($server);
 
         $this->assertSame(1, $client->append('INBOX', "Subject: x\r\n\r\ny\r\n")?->uid);
+    }
+
+    public function test_bye_before_the_continuation_closes_the_session(): void
+    {
+        $server = $this->dovecot();
+        $server->beforeContinuation = "* BYE Shutting down\r\n";
+        $client = $this->loggedIn($server);
+
+        try {
+            $client->append('INBOX', "Subject: x\r\n\r\ny\r\n");
+            $this->fail('append should fail');
+        } catch (ImapException $exception) {
+            $this->assertSame(ImapException::CONNECT_FAILED, $exception->errorCode);
+        }
     }
 
     public function test_append_without_uidplus_returns_no_uid(): void

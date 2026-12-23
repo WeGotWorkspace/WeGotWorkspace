@@ -6,6 +6,7 @@ namespace App\Http\Middleware;
 
 use App\Exceptions\ApiHttpException;
 use App\Services\Update\PendingSchemaMigrations;
+use App\Services\Update\RootShellSync;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -18,10 +19,16 @@ use Symfony\Component\HttpFoundation\Response;
  * {@see PendingSchemaMigrations::LOCK_WAIT_SECONDS}) and is then served
  * normally. Only when that wait runs out does it get a 503 with
  * `Retry-After: 1`, never a half-migrated schema.
+ *
+ * After that it brings the app shell at the web root up to the installed
+ * release ({@see RootShellSync}); a file read once the marker is current.
  */
 final class CompletePendingSchemaMigrations
 {
-    public function __construct(private PendingSchemaMigrations $pending) {}
+    public function __construct(
+        private PendingSchemaMigrations $pending,
+        private RootShellSync $rootShell,
+    ) {}
 
     /**
      * @param  Closure(Request): Response  $next
@@ -37,6 +44,7 @@ final class CompletePendingSchemaMigrations
                 ['Retry-After' => 1],
             );
         }
+        $this->rootShell->syncIfStale();
 
         return $next($request);
     }

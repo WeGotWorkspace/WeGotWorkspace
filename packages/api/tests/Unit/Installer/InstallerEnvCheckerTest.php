@@ -52,4 +52,27 @@ final class InstallerEnvCheckerTest extends TestCase
 
         $this->assertContains('Writable: '.$root.'/storage', $labels);
     }
+
+    public function test_before_a_database_is_chosen_either_pdo_driver_passes(): void
+    {
+        $checks = $this->app->make(InstallerEnvChecker::class)->checkAll(InstallerEnvChecker::ANY_DRIVER);
+        $labels = array_column($checks, 'label');
+
+        $this->assertContains('Database driver (pdo_sqlite or pdo_mysql)', $labels);
+        $this->assertNotContains('Extension: pdo_mysql', $labels);
+        $this->assertNotContains('Extension: pdo_sqlite', $labels);
+        $row = $checks[array_search('Database driver (pdo_sqlite or pdo_mysql)', $labels, true)];
+        $this->assertTrue($row['ok']);
+        $this->assertStringContainsString('pdo_sqlite', $row['detail']);
+    }
+
+    public function test_a_chosen_database_checks_its_own_driver(): void
+    {
+        $checker = $this->app->make(InstallerEnvChecker::class);
+
+        $this->assertContains('Extension: pdo_mysql', array_column($checker->checkAll('mysql'), 'label'));
+        $this->assertContains('Extension: pdo_sqlite', array_column($checker->checkAll('sqlite'), 'label'));
+        $this->assertNull($checker->missingDriverMessage('sqlite'));
+        $this->assertNull($checker->missingDriverMessage('mysql'));
+    }
 }

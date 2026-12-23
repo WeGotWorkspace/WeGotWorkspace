@@ -148,6 +148,24 @@ test("a flood of collaborator wakes costs the member one early read per 2 s", as
   }
 });
 
+/** A wake from the guest costs the mate's browser exactly one early read, however many tabs. */
+async function oneEarlyRead(guestTab: Tab, mateReads: number[]): Promise<void> {
+  await guestTab.waitForTimeout(2_500);
+  await afterLastRead(mateReads, 500);
+  const before = mateReads.length;
+  const sentAt = Date.now();
+  expect(await sendWakeFrame(guestTab)).toBe(1);
+  await expect
+    .poll(() => mateReads.length, { timeout: 5_000, intervals: [20] })
+    .toBeGreaterThan(before);
+  const early = mateReads[before]!;
+  expect(early - sentAt).toBeLessThan(EARLY_BOUND_MS);
+  // The regular read is 5 s out: a read in this window is the duplicate from a second tab.
+  await guestTab.waitForTimeout(3_000);
+  const extra = mateReads.filter((at, i) => i > before && at >= early + 100 && at <= early + 3_000);
+  expect(extra, "reads after the early one").toEqual([]);
+}
+
 test("a wake in a browser with two tabs costs one early read, also after the leader reloads", async ({
   browser,
 }) => {
@@ -162,26 +180,7 @@ test("a wake in a browser with two tabs costs one early read, also after the lea
       .poll(() => mateReads.length, { timeout: 60_000 })
       .toBeGreaterThan(readsBeforeSecond + 1);
 
-    const oneEarlyRead = async (): Promise<void> => {
-      await guestTab.waitForTimeout(2_500);
-      await afterLastRead(mateReads, 500);
-      const before = mateReads.length;
-      const sentAt = Date.now();
-      expect(await sendWakeFrame(guestTab)).toBe(1);
-      await expect
-        .poll(() => mateReads.length, { timeout: 5_000, intervals: [20] })
-        .toBeGreaterThan(before);
-      const early = mateReads[before]!;
-      expect(early - sentAt).toBeLessThan(EARLY_BOUND_MS);
-      // The regular read is 5 s out: a read in this window is the duplicate from a second tab.
-      await guestTab.waitForTimeout(3_000);
-      const extra = mateReads.filter(
-        (at, i) => i > before && at >= early + 100 && at <= early + 3_000,
-      );
-      expect(extra, "reads after the early one").toEqual([]);
-    };
-
-    await oneEarlyRead();
+    await oneEarlyRead(guestTab, mateReads);
     await mateTab.reload();
     // The mesh may move to the other tab (cross-window leader); either tab holding it is fine.
     await expect
@@ -191,7 +190,56 @@ test("a wake in a browser with two tabs costs one early read, also after the lea
     await expect
       .poll(() => mateReads.length, { timeout: 60_000 })
       .toBeGreaterThan(readsAfterReload + 1);
-    await oneEarlyRead();
+    await oneEarlyRead(guestTab, mateReads);
+  } finally {
+    for (const context of world.contexts) await context.close();
+  }
+});
+
+/**
+ * A leader tab that dies without `pagehide` (a crash, a killed renderer, a discarded tab)
+ * says no goodbye. The other tab sees its alive lock go and takes the mesh over within one
+ * leader timeout: 6 s of silence, then the next 2 s election tick, then the join.
+ */
+const CRASH_TAKEOVER_BOUND_MS = 20_000;
+
+test("when the leader tab crashes, the other tab takes the mesh over and wakes still arrive", async ({
+  browser,
+}) => {
+  test.setTimeout(300_000);
+  const world = await openWorld(browser);
+  try {
+    const { guestTab, mateTab, mateContext, mateReads } = world;
+    const secondTab = (await mateContext.newPage()) as Tab;
+    await secondTab.goto("/meet");
+    const readsBeforeSecond = mateReads.length;
+    await expect
+      .poll(() => mateReads.length, { timeout: 60_000 })
+      .toBeGreaterThan(readsBeforeSecond + 1);
+    // Only the leader tab dials the mesh.
+    expect(await openNow(mateTab)).toBe(1);
+    expect(await openNow(secondTab)).toBe(0);
+
+    const cdp = await mateContext.newCDPSession(mateTab);
+    const crashedAt = Date.now();
+    // The renderer dies before it can answer, so the reply never comes: do not wait for it.
+    const crashed = new Promise<void>((resolve) => mateTab.once("crash", () => resolve()));
+    void cdp.send("Page.crash").catch(() => undefined);
+    await crashed;
+    await expect
+      .poll(() => openNow(secondTab), { timeout: 60_000, intervals: [250] })
+      .toBeGreaterThanOrEqual(1);
+    const takeoverMs = Date.now() - crashedAt;
+    console.log(
+      `[room-wake-relay] leader tab crashed; the other tab linked after ${takeoverMs} ms`,
+    );
+    expect(takeoverMs).toBeLessThan(CRASH_TAKEOVER_BOUND_MS);
+
+    const readsAfterTakeover = mateReads.length;
+    await expect
+      .poll(() => mateReads.length, { timeout: 60_000 })
+      .toBeGreaterThan(readsAfterTakeover + 1);
+    await oneEarlyRead(guestTab, mateReads);
   } finally {
     for (const context of world.contexts) await context.close();
   }
