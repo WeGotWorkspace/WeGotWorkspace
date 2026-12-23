@@ -106,8 +106,9 @@ final class EmailSubmissionSetMethod implements JmapForeignAccountMethodInterfac
             }
         }
         $state = 'u'.$account->state_seq;
-        $this->runOnSuccess($username, $account, $args, $emailIdOf);
+        // Sent copies first, while every draft row still exists: onSuccessDestroyEmail removes them.
         $this->fileSentCopies($account, $args, $emailIdOf, $rawOf);
+        $this->runOnSuccess($username, $account, $args, $emailIdOf);
 
         return [
             'accountId' => $account->jmap_id,

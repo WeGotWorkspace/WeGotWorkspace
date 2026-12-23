@@ -138,9 +138,8 @@ final class MailWriter
             if ($row === null) {
                 throw new MailSetException('serverFail', 'The stored message could not be read back.');
             }
-            if ($mailbox->lowest_indexed_uid === null) {
-                $mailbox->lowest_indexed_uid = $uid;
-            }
+            // lowest_indexed_uid stays as it is: a folder never filled gets its first fill from
+            // syncMailbox(), which would otherwise skip every message older than this one.
             $this->count($fresh, $mailbox, 1, in_array('$seen', $keywords, true) ? 0 : 1);
 
             return $row;

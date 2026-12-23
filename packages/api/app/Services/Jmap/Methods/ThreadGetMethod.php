@@ -42,8 +42,6 @@ final class ThreadGetMethod implements JmapForeignAccountMethodInterface, JmapMe
     public function handle(string $username, array $args): array
     {
         $account = $this->mailAccounts->account($username, $args);
-        // A thread spans folders: each folder is indexed at least once before it answers.
-        $this->freshness->ensureAccount($account);
         $ids = $this->requestedIds($args) ?? [];
         $threadRows = [];
         foreach ($ids as $id) {
@@ -52,6 +50,11 @@ final class ThreadGetMethod implements JmapForeignAccountMethodInterface, JmapMe
                 $threadRows[] = $row;
             }
         }
+        // A thread spans folders: each folder is indexed at least once, and the folders these
+        // threads already live in are brought up to date, before it answers.
+        $threadFolders = MailMessage::query()->where('account_id', $account->id)->whereIn('thread_id', $threadRows)
+            ->distinct()->pluck('mailbox_id')->all();
+        $this->freshness->ensureAccount($account, array_values(array_map('intval', $threadFolders)));
         $emails = [];
         foreach (MailMessage::query()->where('account_id', $account->id)->whereIn('thread_id', $threadRows)
             ->orderBy('received_at')->orderBy('id')->get(['id', 'thread_id']) as $row) {
