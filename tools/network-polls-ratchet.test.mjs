@@ -375,6 +375,14 @@ const ALLOWED = {
     "no-network",
     "once-a-second step inside the frames tick (codec choice, lip sync stats), no request",
   ],
+  "meet-core/src/meet-frames-flowing.ts::FLOW_POLL_MS": [
+    "local-ui",
+    "no network: counts a camera-off tile's decoded frames so the picture shows before the camera-on announcement (#2801)",
+  ],
+  "meet-core/src/meet-frames-flowing.ts::setInterval": [
+    "local-ui",
+    "no network: decoded-frame count and stall check",
+  ],
   "meet-core/src/meet-stream-video.tsx::setInterval": [
     "local-ui",
     "no network: video metrics",

@@ -105,6 +105,10 @@ export function MeetPeerTile({
     setRemoteVideoOk(viable);
   }, []);
   const onFirstFrame = useCallback(() => setFramed(true), []);
+  // Camera announced off, but frames arrive at a camera's pace again (#2801):
+  // the camera is back. The announcement comes over the server seconds later;
+  // show the picture now, and hide it again if the frames stop first.
+  const [cameraBack, setCameraBack] = useState(false);
 
   useEffect(() => {
     setRemoteVideoOk(true);
@@ -117,11 +121,16 @@ export function MeetPeerTile({
 
   // A screen share replaces the peer's video track — render it even when the
   // camera toggle is announced as off.
+  const cameraAnnouncedOff =
+    !!disclosedMedia && !disclosedMedia.camera && !disclosedMedia.screen && !hideVideo;
   const showRemoteVideo =
     !hideVideo &&
     !omitPlayback &&
     !!(
-      stream && (disclosedMedia ? disclosedMedia.camera || disclosedMedia.screen : cameraFromTracks)
+      stream &&
+      (disclosedMedia
+        ? disclosedMedia.camera || disclosedMedia.screen || cameraBack
+        : cameraFromTracks)
     );
   const isSelfMute = typeof onToggleMic === "function";
   const micLiveUi = isSelfMute
@@ -130,6 +139,9 @@ export function MeetPeerTile({
       ? disclosedMedia.mic
       : micFromTracks;
   const playbackStream = stream && stream.getTracks().length > 0 ? stream : null;
+  useEffect(() => {
+    setCameraBack(false);
+  }, [disclosedMedia?.camera, playbackStream, away, hideVideo]);
   useEffect(() => {
     setFramed(false);
   }, [playbackStream, showRemoteVideo, away]);
@@ -204,6 +216,7 @@ export function MeetPeerTile({
             muted={playbackMuted}
             onPresentationViable={showRemoteVideo ? onPresentationViable : undefined}
             onFirstFrame={showRemoteVideo && !self && !away ? onFirstFrame : undefined}
+            onFramesFlowing={cameraAnnouncedOff && !self && !away ? setCameraBack : undefined}
             className={cn(
               "meet-peer-tile__stream h-full w-full",
               !showRemoteVideo && "pointer-events-none absolute h-px w-px opacity-0",
