@@ -85,7 +85,7 @@ final class MailWriter
                 $target->uidvalidity = $copy->uidValidity;
                 $target->save();
             }
-            if ($newUid !== null && $target->uidvalidity === $copy?->uidValidity) {
+            if ($newUid !== null && $target->uidvalidity === $copy->uidValidity) {
                 $row->mailbox_id = $target->id;
                 $row->uid = $newUid;
                 $row->save();

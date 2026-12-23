@@ -127,9 +127,67 @@ final class ImapSyncCommandsTest extends TestCase
     {
         $server = $this->dovecot();
         $client = $this->loggedIn($server);
+        $client->select('INBOX');
+
+        $this->expectExceptionMessage('VANISHED needs QRESYNC enabled.');
+        $client->fetchMeta('1:*', changedSince: 1, vanished: true);
+    }
+
+    public function test_vanished_without_changed_since_is_refused(): void
+    {
+        $server = $this->dovecot();
+        $client = $this->loggedIn($server);
+        $client->enableQresync();
+        $client->select('INBOX');
+
+        $this->expectExceptionMessage('VANISHED needs CHANGEDSINCE.');
+        $client->fetchMeta('1:*', vanished: true);
+    }
+
+    public function test_a_nomodseq_folder_on_a_condstore_server_is_fetched_without_modseq(): void
+    {
+        $server = $this->dovecot();
+        $server->noModSeq = true;
+        $server->messages = [3 => ['flags' => ['\\Seen']]];
+        $client = $this->loggedIn($server);
+        $this->assertNull($client->select('INBOX')->highestModSeq);
+
+        $meta = $client->fetchMeta('1:*')->messages[3];
+
+        $this->assertSame(['\\Seen'], $meta->flags);
+        $this->assertNull($meta->modSeq);
+        $this->assertSame('UID FETCH 1:* (UID FLAGS INTERNALDATE RFC822.SIZE)', $server->verbs()[3]);
+    }
+
+    public function test_changed_since_on_a_nomodseq_folder_is_refused_before_sending(): void
+    {
+        $server = $this->dovecot();
+        $server->noModSeq = true;
+        $client = $this->loggedIn($server);
+        $client->select('INBOX');
+
+        try {
+            $client->fetchMeta('1:*', changedSince: 5);
+            $this->fail('CHANGEDSINCE should be refused');
+        } catch (ImapException $exception) {
+            $this->assertSame(ImapException::PROTOCOL_ERROR, $exception->errorCode);
+        }
+        $this->assertCount(3, $server->verbs(), 'nothing sent after SELECT');
+    }
+
+    public function test_a_failed_select_forgets_the_previous_folder_modseq(): void
+    {
+        $server = $this->dovecot();
+        $client = $this->loggedIn($server);
+        $client->select('INBOX');
+        try {
+            $client->select('Nope');
+        } catch (ImapException) {
+            // expected
+        }
 
         $this->expectException(ImapException::class);
-        $client->fetchMeta('1:*', changedSince: 1, vanished: true);
+        $client->fetchMeta('1:*', changedSince: 1);
     }
 
     public function test_a_hostile_vanished_range_is_bounded(): void

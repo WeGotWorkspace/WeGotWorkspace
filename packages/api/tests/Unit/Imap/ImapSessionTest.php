@@ -60,6 +60,16 @@ final class ImapSessionTest extends TestCase
         $this->assertSame('ENABLE QRESYNC', $server->verbs()[2]);
     }
 
+    public function test_enable_after_a_folder_is_open_is_refused(): void
+    {
+        $server = $this->dovecot();
+        $client = $this->loggedIn($server);
+        $client->select('INBOX');
+
+        $this->expectExceptionMessage('ENABLE must come before a folder is opened.');
+        $client->enableQresync();
+    }
+
     public function test_enable_sends_nothing_when_the_extension_or_enable_is_missing(): void
     {
         $server = new FakeImapServer;
