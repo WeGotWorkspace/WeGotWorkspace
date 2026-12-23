@@ -82,6 +82,23 @@ final class MailJmapSentAndCountsContractTest extends WgwDatabaseTestCase
         }
     }
 
+    public function test_a_send_that_destroys_the_draft_still_files_one_copy_in_sent(): void
+    {
+        $accountId = $this->connected();
+        [$id, $messageId] = $this->draft($accountId, '[wgw-e2e] destroyed draft');
+        try {
+            $this->mailJmap('bob', [
+                ['EmailSubmission/set', ['accountId' => $accountId, 'create' => ['s' => ['identityId' => 'i1', 'emailId' => $id]],
+                    'onSuccessDestroyEmail' => ['#s']], 'u'],
+            ])->assertOk();
+            $this->assertCount(1, $this->sentWith($messageId), 'One copy in Sent.');
+            $this->assertSame(0, $this->countIn('Drafts', $messageId));
+            $this->assertSame(MailAccount::SENT_COPY_APPEND, MailAccount::query()->where('jmap_id', $accountId)->value('sent_copy'));
+        } finally {
+            $this->removeFromSent($messageId);
+        }
+    }
+
     public function test_a_send_moved_to_sent_keeps_one_copy(): void
     {
         $accountId = $this->connected();
