@@ -7,7 +7,7 @@ namespace Tests\Support;
 /**
  * Where the Dovecot IMAP test server listens and how to log in
  * (`docker/dovecot`, packages/api/docs/mail/imap-test-server.md). Read
- * from the environment so CI and a local `mail` compose profile can differ:
+ * from the environment so CI and a local `imap` compose profile can differ:
  *
  * - `WGW_TEST_IMAP_HOST` (default `127.0.0.1`): host or IP to connect to
  * - `WGW_TEST_IMAP_PORT` (default `1993`): implicit TLS (container port 993)

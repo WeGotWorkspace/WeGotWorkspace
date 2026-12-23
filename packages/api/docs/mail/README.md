@@ -32,7 +32,7 @@ The client's PHP dependencies went with it: `phpmailer/phpmailer`, `zbateson/mai
 
 ## IMAP test server
 
-The Mail client restart ([Epic #401](https://github.com/WeGotWorkspace/WeGotWorkspace/issues/401)) tests against a seeded Dovecot server in the dev compose `mail` profile and in CI: [imap-test-server.md](imap-test-server.md).
+The Mail client restart ([Epic #401](https://github.com/WeGotWorkspace/WeGotWorkspace/issues/401)) tests against a seeded Dovecot server in the dev compose `imap` profile and in CI: [imap-test-server.md](imap-test-server.md).
 
 ## Product target
 

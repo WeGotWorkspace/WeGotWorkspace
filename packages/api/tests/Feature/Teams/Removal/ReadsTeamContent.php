@@ -65,9 +65,7 @@ trait ReadsTeamContent
             'chat channels' => in_array($this->resource('channelId'), $this->idsOf($user, '/api/v1/chat/channels'), true),
             'drive children' => $has($get('/api/v1/files/children?path='.urlencode('/groups/t1/Launch')), 'plan.md'),
             'doc comments' => $has($get('/api/v1/files/threads?path='.urlencode('/groups/t1/Launch/plan.md')), 'walk comment'),
-            'search event' => $has($get('/api/v1/search/results?q=Walk'), 'prj-launch|walk-event.ics'),
             'search contact' => $has($get('/api/v1/search/results?q=Walk'), 'walk-card.vcf'),
-            'search note' => $has($get('/api/v1/search/results?q=Walk'), 'prj-launch-notes'),
         ];
     }
 

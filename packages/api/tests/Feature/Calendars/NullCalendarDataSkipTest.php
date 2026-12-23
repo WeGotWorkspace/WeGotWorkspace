@@ -4,9 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Calendars;
 
-use App\Models\SearchDocument;
 use App\Services\Notify\AlertDueScheduler;
-use App\Services\Search\SearchIndexerService;
 use DateTimeImmutable;
 use DateTimeZone;
 use Illuminate\Database\QueryException;
@@ -45,23 +43,10 @@ final class NullCalendarDataSkipTest extends WgwDatabaseTestCase
             }
         });
 
-        app(SearchIndexerService::class)->indexCalendarObjectFromPath('calendars/bob/default/'.$uri);
         $now = new DateTimeImmutable('2026-09-12T12:00:00Z', new DateTimeZone('UTC'));
         $fired = app(AlertDueScheduler::class)->scan($now);
 
         $this->assertSame(0, $fired);
-        $this->assertSame(
-            0,
-            SearchDocument::query()
-                ->where('source_type', 'caldav')
-                ->where('source_key', 'bob|default|'.$uri)
-                ->count(),
-        );
-        $indexerErrors = array_values(array_filter(
-            $errors,
-            static fn (array $error): bool => $error['message'] === 'Skipping calendar object with null calendardata.',
-        ));
-        $this->assertCount(1, $indexerErrors);
 
         $summaries = self::nullCalendarDataSummaries($errors);
         $this->assertCount(1, $summaries);

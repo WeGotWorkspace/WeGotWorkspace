@@ -18,8 +18,7 @@ use Tests\Support\InteractsWithImapTestServer;
 /**
  * Logs in to the Dovecot test server, lists folders and reads the seeded
  * thread with the IMAP client. Skips without the server (see
- * {@see InteractsWithImapTestServer}). When the client moves (Epic #401
- * chunk B), only the imports and {@see connect()} change.
+ * {@see InteractsWithImapTestServer}).
  */
 final class ImapTestServerSmokeTest extends TestCase
 {
@@ -122,8 +121,9 @@ final class ImapTestServerSmokeTest extends TestCase
         $raw = $client->message($uid);
         $this->assertIsString($raw);
         $end = strpos($raw, "\r\n\r\n");
+        $this->assertIsInt($end, 'The seed must be stored with CRLF line ends.');
 
-        return MailHeaders::parse($end === false ? $raw : substr($raw, 0, $end));
+        return MailHeaders::parse(substr($raw, 0, $end));
     }
 
     private function address(?string $from): ?string

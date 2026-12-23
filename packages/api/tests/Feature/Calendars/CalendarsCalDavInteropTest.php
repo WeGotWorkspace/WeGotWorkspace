@@ -116,7 +116,7 @@ final class CalendarsCalDavInteropTest extends WgwDatabaseTestCase
         $this->assertSame('-PT30M', $event['alerts']['alert1']['trigger']['offset']);
     }
 
-    public function test_jmap_create_updates_caldav_search_index(): void
+    public function test_jmap_create_keeps_the_event_out_of_search(): void
     {
         $uid = 'urn:uuid:'.Str::uuid()->toString();
         $eventId = (string) $this->jmap([
@@ -132,30 +132,14 @@ final class CalendarsCalDavInteropTest extends WgwDatabaseTestCase
         $stored = $this->findBobEvent($eventId);
         $this->assertNotNull($stored);
 
-        $sourceKey = $this->calDavSearchSourceKey('bob', 'default', (string) $stored->uri);
-        $row = DB::connection('wgw')->table('search_documents')
-            ->where('source_type', 'caldav')
-            ->where('source_key', $sourceKey)
-            ->first();
-
-        $this->assertNotNull($row, 'JMAP create should index the CalDAV event.');
-        $this->assertSame('calendar', $row->category);
-        $this->assertSame('bob', $row->owner_username);
-        $this->assertStringContainsString('Searchable Event', (string) $row->title);
-
-        $search = $this->withBearer($this->userBearerToken())
-            ->getJson('/api/v1/search/results?'.http_build_query([
-                'q' => 'Searchable',
-                'sources' => ['caldav'],
-                'limit' => 10,
-            ]));
-
-        $search->assertOk();
-        $sourceTypes = array_map(
-            static fn (array $hit): string => (string) ($hit['sourceType'] ?? ''),
-            $search->json('data.results') ?? [],
+        $this->assertSame(
+            0,
+            DB::connection('wgw')->table('search_documents')->where('source_type', 'caldav')->count(),
+            'A JMAP-created event is not copied into search (#3035).',
         );
-        $this->assertContains('caldav', $sourceTypes);
+        $this->withBearer($this->userBearerToken())
+            ->getJson('/api/v1/search/results?'.http_build_query(['q' => 'Searchable', 'sources' => ['caldav']]))
+            ->assertStatus(400);
     }
 
     public function test_caldav_seeded_event_readable_via_jmap(): void
@@ -200,10 +184,5 @@ final class CalendarsCalDavInteropTest extends WgwDatabaseTestCase
                 $query->where('principaluri', 'principals/bob');
             })
             ->first();
-    }
-
-    private function calDavSearchSourceKey(string $username, string $calendarUri, string $eventUri): string
-    {
-        return $username.'|'.$calendarUri.'|'.$eventUri;
     }
 }

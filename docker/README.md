@@ -75,13 +75,21 @@ The Apache image includes **pdo_mysql**. After changing PHP extensions, rebuild:
 
 If MySQL runs on the **host** (e.g. MAMP on port 8889), use **`host.docker.internal`** as the host from inside the container — `127.0.0.1` points at the container itself, not your Mac.
 
-## Optional Mailhog and IMAP test server
+## Optional Mailhog
 
 ```bash
 docker compose -f compose.dev.yml --profile mail up -d
 ```
 
-Mailhog: SMTP `localhost:1025`, UI http://127.0.0.1:8025. The same profile starts `dovecot`, a seeded IMAP server for Mail contract tests (TLS `localhost:1993`, STARTTLS `localhost:1143`); start it alone with `... --profile mail up -d --build --wait dovecot`. See [packages/api/docs/mail/imap-test-server.md](../packages/api/docs/mail/imap-test-server.md).
+SMTP `localhost:1025`, UI http://127.0.0.1:8025.
+
+## Optional IMAP test server
+
+```bash
+docker compose -f compose.dev.yml --profile imap up -d --build --wait dovecot
+```
+
+A seeded Dovecot server for Mail contract tests (TLS `localhost:1993`, STARTTLS `localhost:1143`). See [packages/api/docs/mail/imap-test-server.md](../packages/api/docs/mail/imap-test-server.md).
 
 ## CI / Playwright
 

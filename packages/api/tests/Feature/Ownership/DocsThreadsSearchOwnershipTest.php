@@ -73,22 +73,20 @@ final class DocsThreadsSearchOwnershipTest extends WgwDatabaseTestCase implement
         Scope::UserToActorGroup,
     ];
 
-    /** Grant scopes where the sharee finds the shared collection and nothing else of the owner. */
-    private const SEARCH_GRANT_SCOPES = [
-        Scope::UserToActorRead, Scope::UserToActorWrite,
-        Scope::GroupToNonmemberRead, Scope::GroupToNonmemberWrite,
-        Scope::UserToActorGroup,
-    ];
+    /**
+     * No share puts another person's item in search: shared collections are
+     * calendar objects, which are not indexed (#3035), and Drive and address
+     * book shares never were (SearchAccessEndsTest).
+     */
+    private const SEARCH_SCOPES = [Scope::OwnUser, Scope::OwnGroup, Scope::OtherUser, Scope::OtherGroup, Scope::FormerGroup];
 
-    private const SEARCH_SCOPES = [
-        Scope::OwnUser, Scope::OwnGroup, Scope::OtherUser, Scope::OtherGroup, Scope::FormerGroup, Scope::GrantRevoked,
-        ...self::SEARCH_GRANT_SCOPES,
-    ];
+    /** Sources kept in search. */
+    private const SEARCHABLE_SOURCES = ['contact', 'file'];
 
-    /** Sources a sharee gets its own index rows for (calendar-backed collections). */
-    private const SHAREABLE_SOURCES = ['note', 'task', 'event', 'chat'];
+    /** Calendar objects: seeded for every scope, and never found (#3035). */
+    private const UNSEARCHABLE_SOURCES = ['chat', 'event', 'note', 'task', 'thread'];
 
-    private const ALL_SOURCES = ['note', 'task', 'event', 'contact', 'chat', 'file', 'thread'];
+    private const ALL_SOURCES = [...self::UNSEARCHABLE_SOURCES, ...self::SEARCHABLE_SOURCES];
 
     private string $dataDir = '';
 
@@ -184,7 +182,7 @@ final class DocsThreadsSearchOwnershipTest extends WgwDatabaseTestCase implement
             }
 
             foreach (self::SEARCH_SCOPES as $scope) {
-                $allowed = in_array($scope, [Scope::OwnUser, Scope::OwnGroup, ...self::SEARCH_GRANT_SCOPES], true);
+                $allowed = in_array($scope, [Scope::OwnUser, Scope::OwnGroup], true);
                 $cases[] = OwnershipCase::of(self::SEARCH, $actor, $scope, $allowed ? Outcome::Allowed : Outcome::NotFound);
                 $cases[] = OwnershipCase::of(self::SEARCH_CONTENT, $actor, $scope, $allowed ? Outcome::Allowed : Outcome::NotFound);
             }
@@ -612,12 +610,10 @@ final class DocsThreadsSearchOwnershipTest extends WgwDatabaseTestCase implement
     // ---- Search: seeding --------------------------------------------------
 
     /**
-     * Seeds one object per searchable source in the scope and reindexes.
+     * Seeds one object of every source for the scope's owner. The owner's
+     * search finds the contact and the file only.
      *
-     * `unsharedMarker` names a second set of the same sources, owned by the
-     * same owner and shared with nobody. Grant scopes and grant-revoked have it.
-     *
-     * @return array{owner: string, marker: string, unsharedMarker: ?string, sources: list<string>, actorKeysBefore: list<array{0: string, 1: string}>}
+     * @return array{owner: string, marker: string}
      */
     private function seedSearchScope(OwnershipCase $case): array
     {
@@ -629,56 +625,28 @@ final class DocsThreadsSearchOwnershipTest extends WgwDatabaseTestCase implement
         [$owner, $group] = match ($case->scope) {
             Scope::OwnUser => [$self, null],
             Scope::OwnGroup => [OwnershipPrincipals::DAVE, OwnershipPrincipals::CREW],
-            Scope::OtherGroup, Scope::GroupToNonmemberRead, Scope::GroupToNonmemberWrite => [OwnershipPrincipals::CAROL, OwnershipPrincipals::OUTSIDERS],
+            Scope::OtherGroup => [OwnershipPrincipals::CAROL, OwnershipPrincipals::OUTSIDERS],
             Scope::FormerGroup => [$otherActor, OwnershipPrincipals::ALUMNI],
-            Scope::UserToActorGroup => [OwnershipPrincipals::DAVE, null],
             default => [OwnershipPrincipals::CAROL, null],
         };
 
-        $granted = in_array($case->scope, self::SEARCH_GRANT_SCOPES, true);
-        $shared = $granted || $case->scope === Scope::GrantRevoked;
-        $grantee = $case->scope === Scope::UserToActorGroup ? 'groups/'.OwnershipPrincipals::CREW : $self;
-        $write = in_array($case->scope, [Scope::UserToActorWrite, Scope::GroupToNonmemberWrite, Scope::UserToActorGroup], true);
-        $unsharedMarker = $shared ? 'zqun'.substr($marker, 2) : null;
-
-        $sources = $shared ? self::SHAREABLE_SOURCES : self::ALL_SOURCES;
-        $revokers = [];
-        foreach ($sources as $source) {
-            $revoker = $this->seedSource($source, $owner, $group, $marker, $shared ? $grantee : null, $write);
-            if ($revoker !== null) {
-                $revokers[] = $revoker;
-            }
-            if ($unsharedMarker !== null) {
-                $this->seedSource($source, $owner, $group, $unsharedMarker, null);
-            }
+        foreach (self::ALL_SOURCES as $source) {
+            $this->seedSource($source, $owner, $group, $marker);
         }
 
         $this->reindex();
 
-        $actorKeysBefore = [];
-        if ($case->scope === Scope::GrantRevoked) {
-            // The sharee's own index rows exist now, for the shared sources only; the owner then revokes.
-            $before = $this->search($self, $marker);
-            $this->assertSame($this->sorted($sources), $this->sourcesFound($before, $marker), $case->key().': sharee hits before the revoke are not the shared sources.');
-            $this->assertSame([], $this->sourcesFound($this->search($self, (string) $unsharedMarker), (string) $unsharedMarker), $case->key().': unshared sources found before the revoke.');
-            $actorKeysBefore = $this->resultKeys($before);
-            foreach ($revokers as $revoke) {
-                $revoke();
-            }
-        }
         if ($case->scope === Scope::FormerGroup) {
             $this->leaveFormerGroup($actor);
         }
 
-        return ['owner' => $owner, 'marker' => $marker, 'unsharedMarker' => $unsharedMarker, 'sources' => $sources, 'actorKeysBefore' => $actorKeysBefore];
+        return ['owner' => $owner, 'marker' => $marker];
     }
 
     /**
-     * Creates one object of a source as its owner. With a sharee, the
-     * collection is shared to it and a callback that revokes the share is
-     * returned.
+     * Creates one object of a source as its owner.
      */
-    private function seedSource(string $source, string $owner, ?string $group, string $marker, ?string $sharee, bool $write = false): ?callable
+    private function seedSource(string $source, string $owner, ?string $group, string $marker): void
     {
         $groupPayload = $group === null ? [] : ['groupSlug' => $group];
 
@@ -690,7 +658,7 @@ final class DocsThreadsSearchOwnershipTest extends WgwDatabaseTestCase implement
                     'notebookId' => $notebookId, 'title' => $marker.' note', 'body' => $marker.' note body',
                 ])->assertCreated();
 
-                return $sharee === null ? null : $this->shareCollection($owner, '/notes/notebooks/'.$notebookId, $sharee, $write);
+                return;
             case 'task':
                 $listId = (string) $this->requestAsUsername($owner, 'POST', '/tasks/tasklists', ['name' => $marker.' list'] + $groupPayload)
                     ->assertCreated()->json('id');
@@ -698,13 +666,15 @@ final class DocsThreadsSearchOwnershipTest extends WgwDatabaseTestCase implement
                     'taskListIds' => [$listId => true], 'title' => $marker.' task',
                 ])->assertCreated();
 
-                return $sharee === null ? null : $this->shareCollection($owner, '/tasks/tasklists/'.$listId, $sharee, $write);
+                return;
             case 'event':
-                return $this->seedEvent($owner, $groupPayload, $marker, $sharee, $write);
+                $this->seedEvent($owner, $groupPayload, $marker);
+
+                return;
             case 'contact':
                 $this->seedContact($owner, $group, $marker);
 
-                return null;
+                return;
             case 'chat':
                 $channelId = (string) $this->requestAsUsername($owner, 'POST', '/chat/channels', [
                     'name' => $marker.' channel', 'kind' => 'channel',
@@ -713,34 +683,27 @@ final class DocsThreadsSearchOwnershipTest extends WgwDatabaseTestCase implement
                     'id' => $this->nextUlid(), 'body' => $marker.' chat message',
                 ])->assertCreated();
 
-                return $sharee === null ? null : $this->shareCollection($owner, '/chat/channels/'.$channelId, $sharee, $write);
+                return;
             case 'file':
                 $this->createDriveFile($owner, $group, $marker.'-file.md', '# '.$marker." file\n");
 
-                return null;
+                return;
             case 'thread':
                 $root = $group === null ? '/users/'.$owner : '/groups/'.$group;
                 $path = $root.'/'.$marker.'-doc.md';
                 $this->putDoc($path);
                 $this->createThread($owner, $path, $marker.' thread comment');
 
-                return null;
+                return;
             default:
                 throw new LogicException('Unknown source '.$source);
         }
     }
 
-    private function shareCollection(string $owner, string $uri, string $sharee, bool $write): callable
-    {
-        $this->requestAsUsername($owner, 'PATCH', $uri, ['shareWith' => [$sharee => $write ? ['mayWriteAll' => true] : ['mayReadItems' => true]]])->assertOk();
-
-        return fn () => $this->requestAsUsername($owner, 'PATCH', $uri, ['shareWith' => [$sharee => null]])->assertOk();
-    }
-
     /**
      * @param  array<string, string>  $groupPayload
      */
-    private function seedEvent(string $owner, array $groupPayload, string $marker, ?string $sharee, bool $write): ?callable
+    private function seedEvent(string $owner, array $groupPayload, string $marker): void
     {
         $calendarId = (string) $this->ownerJmap($owner, JmapCapabilities::CALENDARS, [
             ['Calendar/set', ['accountId' => $owner, 'create' => ['c' => ['name' => $marker.' calendar'] + $groupPayload]], 'c0'],
@@ -756,16 +719,6 @@ final class DocsThreadsSearchOwnershipTest extends WgwDatabaseTestCase implement
             ]]], 'c0'],
         ])->json('methodResponses.0.1.created.e.id');
         $this->assertIsString($created, 'event not created for '.$owner);
-
-        if ($sharee === null) {
-            return null;
-        }
-        $share = fn (?array $rights) => $this->ownerJmap($owner, JmapCapabilities::CALENDARS, [
-            ['Calendar/set', ['accountId' => $owner, 'update' => [$calendarId => ['shareWith' => [$sharee => $rights]]]], 'c0'],
-        ]);
-        $this->assertEmpty($share($write ? ['mayWriteAll' => true] : ['mayReadItems' => true])->json('methodResponses.0.1.notUpdated'));
-
-        return fn () => $this->assertEmpty($share(null)->json('methodResponses.0.1.notUpdated'));
     }
 
     private function seedContact(string $owner, ?string $group, string $marker): void
@@ -913,8 +866,7 @@ final class DocsThreadsSearchOwnershipTest extends WgwDatabaseTestCase implement
     private function runSearch(OwnershipCase $case): void
     {
         $target = $this->seedSearchScope($case);
-        $expected = $target['sources'];
-        sort($expected);
+        $expected = $this->sorted(self::SEARCHABLE_SOURCES);
 
         $self = $this->usernameFor($case->actor);
         // Search answers 200 for every scope; denied scopes are absent.
@@ -922,51 +874,21 @@ final class DocsThreadsSearchOwnershipTest extends WgwDatabaseTestCase implement
         $found = $this->sourcesFound($response, $target['marker']);
 
         if ($case->outcome === Outcome::Allowed) {
-            $this->assertSame($expected, $found, $case->key().': own sources missing from search.');
-            if ($target['unsharedMarker'] !== null) {
-                $this->assertUnsharedHidden($case, $target, $response);
-            }
+            $this->assertSame($expected, $found, $case->key().': own contact or file missing, or a calendar object found.');
 
             return;
         }
 
-        // The owner's search proves every source was indexed, so absence
+        // The owner's search proves the sources were indexed, so absence
         // from the actor's results is not vacuous.
-        if ($case->scope !== Scope::GrantRevoked) {
-            $this->assertSame($expected, $this->sourcesFound($this->search($target['owner'], $target['marker']), $target['marker']), $case->key().': owner sources not indexed.');
-        } else {
-            $this->assertNotSame([], $target['actorKeysBefore'], $case->key().': sharee had no index rows before the revoke.');
-        }
+        $ownerSearch = $this->search($target['owner'], $target['marker']);
+        $this->assertSame($expected, $this->sourcesFound($ownerSearch, $target['marker']), $case->key().': owner sources not indexed.');
         $this->assertSame([], $found, $case->key().': hits from a denied scope.');
-        if ($target['unsharedMarker'] !== null) {
-            $this->assertUnsharedHidden($case, $target, $response);
-        }
-        $actorKeys = array_map(static fn (array $key): string => $key[0].':'.$key[1], $this->resultKeys($response));
-        $deniedKeys = array_map(
-            static fn (array $key): string => $key[0].':'.$key[1],
-            array_merge($target['actorKeysBefore'], $case->scope === Scope::GrantRevoked ? [] : $this->resultKeys($this->search($target['owner'], $target['marker']))),
+        $this->assertIdsAbsent(
+            array_map(static fn (array $key): string => $key[0].':'.$key[1], $this->resultKeys($ownerSearch)),
+            array_map(static fn (array $key): string => $key[0].':'.$key[1], $this->resultKeys($response)),
+            $case->key(),
         );
-        $this->assertIdsAbsent($deniedKeys, $actorKeys, $case->key());
-    }
-
-    /**
-     * The owner's other sources, which the actor has no grant on, are indexed
-     * and still absent from the actor's search.
-     *
-     * @param  array{owner: string, marker: string, unsharedMarker: ?string, sources: list<string>, actorKeysBefore: list<array{0: string, 1: string}>}  $target
-     */
-    private function assertUnsharedHidden(OwnershipCase $case, array $target, TestResponse $actorSearch): void
-    {
-        $unshared = (string) $target['unsharedMarker'];
-        $expected = $this->sorted($target['sources']);
-        $ownerSearch = $this->search($target['owner'], $unshared);
-        $this->assertSame($expected, $this->sourcesFound($ownerSearch, $unshared), $case->key().': unshared sources not indexed.');
-
-        $self = $this->usernameFor($case->actor);
-        $actorUnshared = $this->search($self, $unshared);
-        $this->assertSame([], $this->sourcesFound($actorUnshared, $unshared), $case->key().': unshared sources found by the sharee.');
-        $actorKeys = array_map(static fn (array $key): string => $key[0].':'.$key[1], array_merge($this->resultKeys($actorSearch), $this->resultKeys($actorUnshared)));
-        $this->assertIdsAbsent(array_map(static fn (array $key): string => $key[0].':'.$key[1], $this->resultKeys($ownerSearch)), $actorKeys, $case->key());
     }
 
     private function runSearchContent(OwnershipCase $case): void
@@ -978,27 +900,15 @@ final class DocsThreadsSearchOwnershipTest extends WgwDatabaseTestCase implement
         }
 
         $target = $this->seedSearchScope($case);
-        $self = $this->usernameFor($case->actor);
-        $keys = match (true) {
-            $case->outcome === Outcome::Allowed => $this->resultKeys($this->search($self, $target['marker'])),
-            $case->scope === Scope::GrantRevoked => $target['actorKeysBefore'],
-            default => $this->resultKeys($this->search($target['owner'], $target['marker'])),
-        };
-        $keys = array_values(array_filter($keys, static fn (array $key): bool => in_array($key[0], ['caldav', 'carddav'], true)));
+        $searcher = $case->outcome === Outcome::Allowed ? $this->usernameFor($case->actor) : $target['owner'];
+        // Only contacts are downloadable; calendar objects are not in search (#3035).
+        $keys = array_values(array_filter(
+            $this->resultKeys($this->search($searcher, $target['marker'])),
+            static fn (array $key): bool => $key[0] === 'carddav',
+        ));
         $this->assertNotSame([], $keys, $case->key().': no downloadable records seeded.');
 
         $this->assertContentOutcome($case, $keys, $target['marker']);
-
-        if ($target['unsharedMarker'] !== null) {
-            // The owner's unshared records are downloadable by the owner and hidden from the sharee.
-            $unsharedKeys = array_values(array_filter(
-                $this->resultKeys($this->search($target['owner'], $target['unsharedMarker'])),
-                static fn (array $key): bool => in_array($key[0], ['caldav', 'carddav'], true),
-            ));
-            $this->assertNotSame([], $unsharedKeys, $case->key().': no unshared downloadable records seeded.');
-            $denied = new OwnershipCase($case->operation, $case->actor, $case->scope, Outcome::NotFound, null, null, 'unshared');
-            $this->assertContentOutcome($denied, $unsharedKeys, $target['unsharedMarker']);
-        }
     }
 
     /**
