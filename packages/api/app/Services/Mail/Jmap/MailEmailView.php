@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Mail\Jmap;
 
 use App\Models\MailMessage;
+use App\Services\Mail\Images\MailRemoteImageUrls;
 use App\Services\Mail\Index\MailKeywords;
 use App\Services\Mail\Index\MailThreading;
 use App\Services\Mail\Mime\JmapBodyParts;
@@ -21,7 +22,8 @@ final class MailEmailView
         'snoozedUntil', 'sendAt',
     ];
 
-    public const BODY_PROPERTIES = ['bodyStructure', 'bodyValues', 'textBody', 'htmlBody', 'attachments', 'headers'];
+    /** `remoteImages` is WGW: the remote image URLs of the HTML, signed for the proxy ({@see MailRemoteImageUrls}). */
+    public const BODY_PROPERTIES = ['bodyStructure', 'bodyValues', 'textBody', 'htmlBody', 'attachments', 'headers', 'remoteImages'];
 
     public const DEFAULT_PROPERTIES = [...self::META_PROPERTIES, 'bodyValues', 'textBody', 'htmlBody', 'attachments'];
 
@@ -91,6 +93,13 @@ final class MailEmailView
         }
         if (isset($wanted['bodyValues'])) {
             $out['bodyValues'] = (object) self::bodyValues($parts, $args);
+        }
+        if (isset($wanted['remoteImages'])) {
+            $html = '';
+            foreach ($parts->htmlBody as $p) {
+                $html .= $p->type === 'text/html' ? $p->text() : '';
+            }
+            $out['remoteImages'] = MailRemoteImageUrls::extract($html);
         }
 
         return $out;

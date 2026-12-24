@@ -6,6 +6,7 @@ namespace App\Services\LinkPreviews;
 
 use App\Models\LinkPreviewImage;
 use App\Storage\WgwStorage;
+use App\Support\Images\ImageSniffer;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
@@ -274,13 +275,6 @@ final class LinkPreviewImageStore
 
     private static function magicType(string $bytes): ?string
     {
-        return match (true) {
-            str_starts_with($bytes, "\x89PNG\r\n\x1a\n") => 'image/png',
-            str_starts_with($bytes, "\xFF\xD8\xFF") => 'image/jpeg',
-            str_starts_with($bytes, 'GIF87a'), str_starts_with($bytes, 'GIF89a') => 'image/gif',
-            strlen($bytes) >= 12 && str_starts_with($bytes, 'RIFF') && substr($bytes, 8, 4) === 'WEBP' => 'image/webp',
-            str_starts_with($bytes, "\x00\x00\x01\x00") => 'image/x-icon',
-            default => null,
-        };
+        return ImageSniffer::type($bytes);
     }
 }
