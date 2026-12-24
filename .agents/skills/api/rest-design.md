@@ -90,3 +90,31 @@ Unchanged at `/files/` on `routes/web.php` (Sabre). REST JSON lives under `/api/
 2. Register route in `routes/api.php` with correct `wgw.auth` / `wgw.role` middleware.
 3. Feature test under `tests/Feature/{Domain}/`.
 4. Run `composer done-gate` and `pnpm --filter @wgw/openapi-types typegen`.
+5. Run `pnpm run check:cli-names`. If the operation's command name clashes, add `x-wgw-cli` (see [CLI names](#cli-names)).
+
+## CLI names
+
+The `wegot` CLI derives a command from every operation in the served contract and every JMAP method in the session. It keeps no endpoint list of its own. The rules live in `tools/cli-names/names.mjs`:
+- an item path gets `get`, `update`, `set` or `delete`;
+- a collection gets `list` or `create`;
+- a `POST` to a path nobody GETs is an action named after its last segment (`/projects/{project}/archive` → `projects archive`).
+
+Next to `x-wgw-access`, an operation may carry `x-wgw-cli`:
+
+| Value | Meaning |
+|-------|---------|
+| `false` | Not a command: sign-in plumbing, protocols the CLI speaks through helpers, endpoints only a browser or a meeting peer calls. |
+| `{ "name": "files unstar" }` | This exact command path, when the derived one clashes or reads badly. |
+| `{ "columns": ["title", "id"] }` | Default table columns. |
+| `{ "rows": "data.files" }` | Where the rows are, for an answer without a response schema. |
+
+Operations with `x-wgw-access: guest` or `guest-only` are not commands unless `x-wgw-cli` names them. A property may carry `"x-wgw-cli-default": "ulid"` (or `"uuid"`) when the client makes the id; the CLI then fills it in.
+
+JMAP data types get their hints from `App\Services\Jmap\Capabilities\JmapCliHints`:
+- `name`: the command group, for example `calendars events` for `CalendarEvent`;
+- `columns`;
+- `hidden`: a sync mirror or plumbing, not a command.
+
+The session serves the hints, plus every method the session can call, under the vendor capability `https://wegotworkspace.org/jmap/methods`.
+
+`pnpm run check:cli-names` runs in `ci:quality:api`. It fails when two operations, or two JMAP methods, get one name, or when a command is also a group (`files star` next to `files star delete`). A JMAP command whose name REST already has is listed, not failed: REST wins.
