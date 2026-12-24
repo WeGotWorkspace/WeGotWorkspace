@@ -27,9 +27,13 @@ import {
 } from "@/lib/offline/mail/mail-outbox";
 
 // Files are uploaded through `wgwFetch`: a fake store that answers a blob id.
+const uploads = vi.hoisted(() => ({ calls: 0 }));
 vi.mock("@/lib/api/wgw/http", async (original) => ({
   ...(await original<typeof import("@/lib/api/wgw/http")>()),
-  wgwFetch: async () => Response.json({ blobId: "b-uploaded" }),
+  wgwFetch: async () => {
+    uploads.calls += 1;
+    return Response.json({ blobId: "b-uploaded" });
+  },
 }));
 
 // One user per test: retries and flushed drafts a test leaves behind never reach the next one.
@@ -179,8 +183,12 @@ describe("mail source: drafts without a connection", () => {
     online(server);
     // The create is stored, but the answer never comes back: the row stays, as after a crash.
     server.dropAnswers = 1;
-    await source.load();
+    const lost = await source.load();
     expect(await draftRows()).toHaveLength(1);
+    // The stored copy is in the mirror now, but the queued draft is the one that shows.
+    expect(
+      lost.threads.filter((thread) => thread.mailboxId === `${server.accountId}:drafts`),
+    ).toHaveLength(1);
     await source.load();
     expect(await draftRows()).toHaveLength(0);
     expect(serverDrafts(server).map((email) => email.subject)).toEqual(["Saved offline"]);
@@ -403,5 +411,15 @@ describe("mail source: drafts without a connection", () => {
     const rows = await draftRows();
     expect(rows).toHaveLength(1);
     expect(rows[0].payload).toMatchObject({ subject: "Edited offline" });
+  });
+
+  it("an online save uploads a held file again: an earlier upload blob may have expired", async () => {
+    const { server, save } = await opened();
+    const file = { id: "upload-2", name: "a.pdf", sizeBytes: 10, contentType: "application/pdf" };
+    rememberMailAttachmentFile(file.id, new File(["x"], "a.pdf", { type: "application/pdf" }));
+    uploads.calls = 0;
+    await save(input(server, "With a file", { attachments: [file] }));
+    await save(input(server, "With a file, again", { attachments: [file] }));
+    expect(uploads.calls).toBe(2);
   });
 });

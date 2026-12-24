@@ -20,6 +20,7 @@ import {
 import { readBrowserOnline } from "@/lib/offline/core/browser-online";
 import { patchedEmail } from "@/lib/api/wgw/mail-jmap-writes";
 import {
+  createdMessageId,
   onSuccessMove,
   type MailDraftPayload,
   type MailSendPayload,
@@ -181,6 +182,15 @@ export function layOver(emails: Map<string, JmapEmailMeta>, write: PendingMailWr
     if (payload.kind === "draft" && payload.discard) return;
     // The stored draft a queued save replaces is not shown beside it.
     if (payload.kind === "draft" && payload.replaces) emails.delete(payload.replaces);
+    // A create stored whose answer was lost: its Email, or an earlier copy, is not shown either.
+    if (payload.kind === "draft") {
+      const hidden = new Set(payload.stale ?? []);
+      const own = createdMessageId(payload.create);
+      if (own) hidden.add(own);
+      for (const [id, email] of emails) {
+        if (email.messageId?.some((messageId) => hidden.has(messageId))) emails.delete(id);
+      }
+    }
     const email = queuedEmail(write.id, write.createdAt, payload);
     if (email) emails.set(email.id, email);
   } else {

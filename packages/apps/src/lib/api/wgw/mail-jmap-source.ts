@@ -49,6 +49,7 @@ import type {
   MailThreadPatch,
   MailUIData,
 } from "@/lib/models/mail-types";
+import { mailAttachmentFile } from "@/lib/mail/mail-attachment-files";
 import { readBrowserOnline } from "@/lib/offline/core/browser-online";
 import { readOfflineUsername, rememberOfflineUsername } from "@/lib/offline/core/offline-account";
 import { mailWindows, storagePolicy } from "@/lib/offline/core/storage-policy";
@@ -130,6 +131,21 @@ export function createMailJmapSource(client: JmapClient = mailJmapClient()): Mai
     string,
     { accountId: string; blobId: string; name: string; type: string }
   >();
+  /**
+   * Files this composer uploaded: reused only for a save kept offline. Upload blobs expire, so an
+   * online save uploads the held file again (the blob id is a content hash; the expiry is fresh).
+   */
+  const uploaded = new Map<
+    string,
+    { accountId: string; blobId: string; name: string; type: string }
+  >();
+  const knownAttachments = (online: boolean) => {
+    const known = new Map(attachments);
+    for (const [id, file] of uploaded) {
+      if (!known.has(id) && (!online || !mailAttachmentFile(id))) known.set(id, file);
+    }
+    return known;
+  };
   let groups = new Map<string, MailThreadGroup>();
   /** Local draft id → the server's Email id of the stored draft. */
   const storedDrafts = new Map<string, StoredDraft>();
@@ -541,7 +557,8 @@ export function createMailJmapSource(client: JmapClient = mailJmapClient()): Mai
     const answered = input.threadId ? groups.get(input.threadId) : undefined;
     // Only new attachments upload (they need the connection); after a load without the server
     // there is no session, and a message without them is still queued.
-    const uploadUrl = needsUpload(input, attachments) ? client.session.uploadUrl : "";
+    const known = knownAttachments(readBrowserOnline());
+    const uploadUrl = needsUpload(input, known) ? client.session.uploadUrl : "";
     const body = await emailCreateBody(
       state.account,
       input,
@@ -549,15 +566,15 @@ export function createMailJmapSource(client: JmapClient = mailJmapClient()): Mai
       draft,
       answered,
       uploadUrl,
-      attachments,
+      known,
     );
     // A file uploaded now is known to this composer by the id it holds: a later save keeps it
-    // without a new upload, also without a connection. The parts are in the order of the input.
+    // without a connection. The parts are in the order of the input.
     const parts = (body.attachments ?? []) as { blobId: string; name: string; type: string }[];
     input.attachments.forEach((attachment, index) => {
       const part = parts[index];
       if (part && !attachments.has(attachment.id)) {
-        attachments.set(attachment.id, { accountId: input.accountId, ...part });
+        uploaded.set(attachment.id, { accountId: input.accountId, ...part });
       }
     });
     return body;
@@ -575,7 +592,7 @@ export function createMailJmapSource(client: JmapClient = mailJmapClient()): Mai
     roleMailbox,
     domainOf,
     createBody,
-    needsUpload: (input) => needsUpload(input, attachments),
+    needsUpload: (input) => needsUpload(input, knownAttachments(false)),
     show: (write) => {
       showWrite(write, accounts);
       rebuild();
@@ -591,7 +608,7 @@ export function createMailJmapSource(client: JmapClient = mailJmapClient()): Mai
 
   const { sendMessage, holdMessage, importPending } = mailSends({
     user,
-    needsUpload: (input) => needsUpload(input, attachments),
+    needsUpload: (input) => needsUpload(input, knownAttachments(false)),
     roleMailbox,
     takeOver: draftSaves.takeOver,
     storedDraftOf,
