@@ -2,7 +2,7 @@ import type { MailHeldSend, MailSendInput } from "@/lib/models/mail-types";
 import { holdCrossTabLock, withCrossTabLockIfFree } from "@/lib/offline/core/cross-tab-lock";
 import { MailError } from "@/lib/offline/mail/mail-error";
 import {
-  addMailOutboxNotice,
+  addUnstoredMailSendNotice,
   heldMailSend,
   pendingMailWrites,
 } from "@/lib/offline/mail/mail-outbox";
@@ -56,18 +56,6 @@ function write(username: string, list: PendingMailSend[]): void {
     // No storage (quota, private mode): the outbox row is the only copy, as without the belt.
   }
 }
-
-/** Failures a retry will not fix: the note is dropped and the user gets the message back. */
-const PERMANENT_TYPES = new Set([
-  "invalidProperties",
-  "accountNotFound",
-  "notFound",
-  "invalidRecipients",
-  "noRecipients",
-  "tooManyRecipients",
-  "invalidEmail",
-  "tooLarge",
-]);
 
 /** The Message-ID a send stored from this entry carries. */
 export const pendingMessageId = (pending: PendingMailSend, domain: string) =>
@@ -153,6 +141,10 @@ const LASTING = new Set([
   "forbidden",
   "overQuota",
   "tooLarge",
+  "invalidRecipients",
+  "noRecipients",
+  "tooManyRecipients",
+  "invalidEmail",
 ]);
 const passes = (error: unknown) => !(error instanceof MailError) || !LASTING.has(error.type);
 
@@ -207,16 +199,8 @@ async function importOne(
   } catch (error) {
     if (passes(error)) return false;
     dropPendingMailSend(username, pending.id);
-    const { accountId, subject } = pending.input;
-    await addMailOutboxNotice(username, {
-      kind: "notSent",
-      accountId,
-      subject,
-      savedAsDraft: false,
-      input: pending.input,
-      reason: (error as MailError).type,
-      rowId: `note:${pending.id}`,
-    });
+    const reason = (error as MailError).type;
+    await addUnstoredMailSendNotice(username, pending.input, `note:${pending.id}`, reason);
     return false;
   }
   dropPendingMailSend(username, pending.id);

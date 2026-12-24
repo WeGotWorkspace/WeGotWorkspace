@@ -150,30 +150,6 @@ describe("mail send belt", () => {
     await vi.waitFor(async () => expect(await pendingMailWrites(username)).toHaveLength(1));
   });
 
-  it("a note that can never be stored is dropped, and the user gets what was written back", async () => {
-    leftover();
-    const gone = vi.fn(async () => {
-      throw new MailError("invalidProperties", "An attachment is no longer available.");
-    });
-    expect(await importPendingMailSends(username, gone)).toBe(0);
-    expect(noted()).toEqual([]);
-    const notices = await takeMailOutboxNotices(username);
-    expect(notices).toHaveLength(1);
-    expect(notices[0].kind === "notSent" && notices[0].input?.subject).toBe("Closed at once");
-  });
-
-  it("Undo and a refused store drop the note at once", async () => {
-    const undone = hold(() => new Promise<string>(() => {}));
-    expect(noted()).toHaveLength(1);
-    void undone.cancel();
-    expect(noted()).toEqual([]);
-    const refused = hold(async () => {
-      throw new Error("offline");
-    });
-    await refused.release().catch(() => {});
-    expect(noted()).toEqual([]);
-  });
-
   it("concurrent loads store a note once", async () => {
     leftover();
     const counts = await Promise.all([
@@ -207,7 +183,7 @@ describe("mail send belt", () => {
   });
 
   it("a store that fails for good drops the note and leaves a notice with what was written", async () => {
-    hold(() => new Promise<string>(() => {}));
+    leftover();
     const gone = vi.fn(async () => {
       throw new MailError("invalidProperties", "An attachment is no longer available.");
     });

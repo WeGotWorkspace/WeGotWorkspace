@@ -232,7 +232,7 @@ describe("mail outbox", () => {
 
   it("two rows for one Send note send the message once", async () => {
     const server = new FakeMailServer();
-    const payload = { ...sendPayload(server, "Noted twice"), fromNote: true };
+    const payload = { ...sendPayload(server, "Noted twice"), noteId: "note-2" };
     await queueMailWrite(username, payload);
     await queueMailWrite(username, payload);
     await flushMailOutbox(username, server.call);

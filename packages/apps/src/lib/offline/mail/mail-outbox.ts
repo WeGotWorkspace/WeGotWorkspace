@@ -218,10 +218,7 @@ export async function takeMailOutboxNotices(
   return all.filter((notice) => !keep(notice));
 }
 
-export async function addMailOutboxNotice(
-  username: string,
-  notice: MailOutboxNotice,
-): Promise<void> {
+async function addNotice(username: string, notice: MailOutboxNotice): Promise<void> {
   const list = [...(await readNotices(username)), notice].slice(-MAX_NOTICES);
   await writeMeta(username, NOTICES_KEY, JSON.stringify(list), MAIL_DOMAIN);
 }
@@ -305,7 +302,7 @@ async function submitStored(
     );
     const stored = got.list[0];
     if (!stored) {
-      await addMailOutboxNotice(username, notSent(payload, rowId, "notFound", false));
+      await addNotice(username, notSent(payload, rowId, "notFound", false));
       return;
     }
     if (!stored.keywords?.$draft) {
@@ -330,7 +327,7 @@ async function submitStored(
     const moved = responses.get("u:Email/set")?.[1] as SetResult | undefined;
     const reason = moved?.notUpdated?.[emailId]?.type;
     if (reason && reason !== "notFound") {
-      await addMailOutboxNotice(username, { kind: "notApplied", accountId, count: 1, reason });
+      await addNotice(username, { kind: "notApplied", accountId, count: 1, reason });
     }
     await dropReplaced(call, payload);
     return;
@@ -338,7 +335,7 @@ async function submitStored(
   if (!PERMANENT_SEND_ERRORS.has(failed.type)) throw new MailError(failed.type);
   // The draft is gone when the server cannot find it; otherwise it waits in Drafts.
   const gone = failed.type === "invalidProperties" && /emailId/.test(failed.description ?? "");
-  await addMailOutboxNotice(username, notSent(payload, rowId, failed.type, !gone));
+  await addNotice(username, notSent(payload, rowId, failed.type, !gone));
 }
 
 async function sendPayload(
@@ -356,7 +353,7 @@ async function sendPayload(
       (error) => error.type !== "notFound",
     );
     if (others.length > 0) {
-      await addMailOutboxNotice(username, {
+      await addNotice(username, {
         kind: "notApplied",
         accountId,
         count: others.length,
@@ -370,7 +367,7 @@ async function sendPayload(
     return;
   }
   if (!(payload.drafts ?? payload.sent)) {
-    await addMailOutboxNotice(username, notSent(payload, row.id, "notFound", false));
+    await addNotice(username, notSent(payload, row.id, "notFound", false));
     return;
   }
   const set = result(
@@ -384,10 +381,7 @@ async function sendPayload(
       throw new MailError(failed?.type ?? "serverFail");
     }
     // Nothing new was stored; a draft saved before is still there.
-    await addMailOutboxNotice(
-      username,
-      notSent(payload, row.id, failed.type, payload.replaces !== null),
-    );
+    await addNotice(username, notSent(payload, row.id, failed.type, payload.replaces !== null));
     return;
   }
   if (typeof payload.create.sendAt === "string") {
