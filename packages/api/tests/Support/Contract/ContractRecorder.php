@@ -15,7 +15,7 @@ use Symfony\Component\HttpFoundation\Response;
  * check started. That list only shrinks.
  *
  * With WGW_CONTRACT_RECORD=<dir> each PHPUnit process also appends one JSON line
- * per call to <dir>/calls-<pid>.jsonl, which `scripts/contract-coverage.php`
+ * per call to <dir>/calls-<pid>-<hex>.jsonl, which `scripts/contract-coverage.php`
  * reads to report and ratchet contract coverage.
  */
 final class ContractRecorder
