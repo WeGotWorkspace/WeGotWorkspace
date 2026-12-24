@@ -56,9 +56,14 @@ export function useMailCompose({ shell, list }: { shell: MailShellState; list: M
   );
   const endCompose = useCallback(() => setCompose(null), []);
 
+  // A filter that keeps no mailbox empties the accounts while a draft may still be saved.
+  const lastAccounts = useRef(data.accounts);
+  if (data.accounts.length > 0) lastAccounts.current = data.accounts;
   const accountAddress = useCallback(
     (accountId: string): MailAddress => {
-      const account = data.accounts.find((item) => item.id === accountId) ?? data.accounts[0];
+      const accounts = data.accounts.length > 0 ? data.accounts : lastAccounts.current;
+      const account = accounts.find((item) => item.id === accountId) ?? accounts[0];
+      if (!account) return { email: "" };
       const name = account.kind === "team" ? account.name : session.user.displayName;
       return { name: name || undefined, email: account.address };
     },

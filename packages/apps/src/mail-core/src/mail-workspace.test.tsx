@@ -21,8 +21,45 @@ vi.mock("@/mail-core/src/mail-list-panel", () => ({ MailListPanel: () => ({}) })
 vi.mock("@/mail-core/src/mail-compose-dialog", () => ({ MailComposeDialog: () => null }));
 vi.mock("@/lib/document-title", () => ({ useDocumentTitle: () => undefined }));
 vi.mock("@/workspace-app/src/workspace-app", () => ({
-  WorkspaceApp: ({ main }: { main?: (chrome: unknown) => React.ReactNode }) => (
-    <div>{main?.({})}</div>
+  WorkspaceApp: ({
+    sidebar,
+    list,
+    detail,
+  }: {
+    sidebar: (chrome: unknown) => React.ReactNode;
+    list: (chrome: unknown) => { header?: React.ReactNode };
+    detail: () => React.ReactNode;
+  }) => {
+    const chrome = { sidebarOpen: false, toggleSidebar: () => undefined, closeSidebar: () => {} };
+    return (
+      <div>
+        {sidebar(chrome)}
+        {list(chrome).header}
+        {detail()}
+      </div>
+    );
+  },
+}));
+vi.mock("@/app-sidebar/src/app-sidebar", () => ({
+  AppSidebar: ({
+    primaryButton,
+    children,
+  }: {
+    primaryButton?: React.ReactNode;
+    children?: React.ReactNode;
+  }) => (
+    <aside>
+      {primaryButton}
+      {children}
+    </aside>
+  ),
+}));
+vi.mock("@/sidebar-segmented-new-menu/src/sidebar-segmented-new-menu", () => ({
+  SidebarSegmentedNewMenu: () => <button>Compose</button>,
+}));
+vi.mock("@/view-header/src/view-header", () => ({
+  ViewHeader: ({ onToggleSidebar }: { onToggleSidebar?: () => void }) => (
+    <button aria-label="Toggle sidebar" onClick={onToggleSidebar} />
   ),
 }));
 vi.mock("@/workspace-shell/src/workspace-app-layout", () => ({
@@ -45,12 +82,12 @@ const designOnly = {
   mailboxes: [full.mailboxes[1]],
 } as unknown as MailUIData;
 
-function shell(view: string, setView = vi.fn()) {
+function shell(view: string, setView = vi.fn(), composer: object = { compose: null }) {
   return {
     shell: { L: {}, view, viewLabel: "", visibleThreads: [], searching: false, setView },
     list: { active: null, activeId: null, selectedIds: [] },
     mutations: {},
-    composer: { compose: null },
+    composer,
     selectView: vi.fn(),
   };
 }
@@ -61,12 +98,48 @@ const props = (data: MailUIData, extra: Partial<MailWorkspaceProps> = {}) =>
 describe("MailWorkspace", () => {
   beforeEach(() => controller.mockReset());
 
-  it("keeps the shell and shows an empty state, not Compose, when the filter keeps no mailbox", () => {
+  it("keeps the workspace, the sidebar toggle and no Compose when the filter keeps no mailbox", () => {
+    controller.mockReturnValue(shell("mb:me:inbox"));
     scoped = { ...full, accounts: [], mailboxes: [], threads: [] } as unknown as MailUIData;
     render(<MailWorkspace {...props(full)} />);
-    expect(screen.getByText(/filter keeps no mailbox/)).toBeTruthy();
+    expect(screen.getAllByText(/filter keeps no mailbox/).length).toBeGreaterThan(0);
+    expect(screen.getByLabelText("Toggle sidebar")).toBeTruthy();
     expect(screen.queryByText("Compose")).toBeNull();
-    expect(controller).not.toHaveBeenCalled();
+    expect(controller).toHaveBeenCalled();
+  });
+
+  it("keeps the open mailbox view through a filter that keeps no mailbox", () => {
+    const setView = vi.fn();
+    controller.mockReturnValue(shell("mb:me:inbox", setView));
+    scoped = full;
+    const { rerender } = render(<MailWorkspace {...props(full)} />);
+    scoped = { ...full, accounts: [], mailboxes: [], threads: [] } as unknown as MailUIData;
+    rerender(<MailWorkspace {...props(full)} />);
+    scoped = full;
+    rerender(<MailWorkspace {...props(full)} />);
+    expect(setView).not.toHaveBeenCalled();
+    expect(controller).toHaveBeenCalledTimes(3);
+  });
+
+  it("saves and closes an open draft when the filter keeps no mailbox", () => {
+    const closeCompose = vi.fn();
+    controller.mockReturnValue(
+      shell("mb:me:inbox", vi.fn(), { compose: { draft: { accountId: "me" } }, closeCompose }),
+    );
+    scoped = { ...full, accounts: [], mailboxes: [], threads: [] } as unknown as MailUIData;
+    render(<MailWorkspace {...props(full)} />);
+    expect(closeCompose).toHaveBeenCalled();
+  });
+
+  it("moves an open draft to the first kept account when its mailbox is filtered out", () => {
+    const changeDraft = vi.fn();
+    const draft = { accountId: "me" };
+    controller.mockReturnValue(
+      shell("all-inboxes", vi.fn(), { compose: { draft }, changeDraft, closeCompose: vi.fn() }),
+    );
+    scoped = designOnly;
+    render(<MailWorkspace {...props(full)} />);
+    expect(changeDraft).toHaveBeenCalledWith({ accountId: "design" });
   });
 
   it("falls back to All inboxes when the filter hides the open mailbox", () => {

@@ -1,5 +1,5 @@
 import { Mail, PenSquare } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 import { AppSidebar } from "@/app-sidebar/src/app-sidebar";
 import { CollectionState } from "@/collection-state/src/collection-state";
 import { MultiSelectionView } from "@/multi-selection-view/src/multi-selection-view";
@@ -8,6 +8,7 @@ import { SidebarSection } from "@/sidebar-section/src/sidebar-section";
 import { SidebarSegmentedNewMenu } from "@/sidebar-segmented-new-menu/src/sidebar-segmented-new-menu";
 import { TooltipProvider } from "@/ui/tooltip";
 import { ActionBar } from "@/action-bar/src/action-bar";
+import { ViewHeader } from "@/view-header/src/view-header";
 import { WorkspaceApp } from "@/workspace-app/src/workspace-app";
 import { dismissSidebarOverlay } from "@/workspace-shell/src/sidebar-breakpoint";
 import { WorkspaceSidebarAccountFooter } from "@/workspace-shell/src/workspace-app-layout";
@@ -44,48 +45,20 @@ export function MailWorkspace(props: MailWorkspaceProps) {
     const kept = new Set(data.mailboxes.map((mailbox) => mailbox.id));
     return new Set(props.data.mailboxes.filter((box) => !kept.has(box.id)).map((box) => box.id));
   }, [data.mailboxes, props.data.mailboxes]);
-  if (data.accounts.length === 0 && props.data.accounts.length > 0) {
-    return <MailWorkspaceFilteredOut session={props.session} onLogout={props.onLogout} />;
-  }
-  return <MailWorkspaceScoped {...props} data={data} hiddenMailboxIds={hiddenMailboxIds} />;
-}
-
-/** The filter keeps no mailbox: the shell stays, so the Team/Project filter can be changed. */
-function MailWorkspaceFilteredOut({
-  session,
-  onLogout,
-}: Pick<MailWorkspaceProps, "session" | "onLogout">) {
+  // The filter keeps no mailbox. The workspace stays mounted so the open view survives.
+  const filteredOut = data.accounts.length === 0 && props.data.accounts.length > 0;
   return (
-    <TooltipProvider delayDuration={300}>
-      <WorkspaceApp
-        workspaceRoot={{ className: "mail-workspace note-detail-desk" }}
-        sidebar={(c) => (
-          <AppSidebar
-            appSwitchSubtitle=""
-            open={c.sidebarOpen}
-            onCloseMobile={c.closeSidebar}
-            footer={<WorkspaceSidebarAccountFooter session={session} onLogout={onLogout} />}
-          >
-            {null}
-          </AppSidebar>
-        )}
-        list={() => ({
-          header: null,
-          listContent: null,
-          hasItems: false,
-          emptyLabel: "",
-        })}
-        detail={() => null}
-        main={() => (
-          <CollectionState icon={<Mail className="size-12" />}>
-            The Team/Project filter keeps no mailbox. Pick another Team or Personal to see your
-            mail.
-          </CollectionState>
-        )}
-      />
-    </TooltipProvider>
+    <MailWorkspaceScoped
+      {...props}
+      data={data}
+      hiddenMailboxIds={hiddenMailboxIds}
+      filteredOut={filteredOut}
+    />
   );
 }
+
+const FILTERED_OUT_LABEL =
+  "The Team/Project filter keeps no mailbox. Pick another Team or Personal to see your mail.";
 
 function MailWorkspaceScoped({
   data,
@@ -101,7 +74,8 @@ function MailWorkspaceScoped({
   onViewChange,
   onThreadChange,
   hiddenMailboxIds,
-}: MailWorkspaceProps & { hiddenMailboxIds: ReadonlySet<string> }) {
+  filteredOut,
+}: MailWorkspaceProps & { hiddenMailboxIds: ReadonlySet<string>; filteredOut: boolean }) {
   const { shell, list, mutations, composer, selectView } = useMailController({
     data,
     session,
@@ -119,9 +93,11 @@ function MailWorkspaceScoped({
   // A mailbox view the filter hid falls back to All inboxes. A mailbox that is only not loaded
   // yet is not hidden, so a reload keeps its view.
   useEffect(() => {
+    // With no mailbox kept, the view stays as it is for when the filter keeps one again.
+    if (filteredOut) return;
     const id = viewMailboxId(view);
     if (id !== null && hiddenMailboxIds.has(id)) setView(MAIL_VIEW_ALL_INBOXES);
-  }, [view, hiddenMailboxIds, setView]);
+  }, [view, hiddenMailboxIds, setView, filteredOut]);
 
   const openDraft = composer.compose?.draft;
   const { changeDraft } = composer;
@@ -131,17 +107,12 @@ function MailWorkspaceScoped({
     changeDraft({ ...openDraft, accountId: data.accounts[0].id });
   }, [openDraft, data.accounts, changeDraft]);
 
-  // A filter that keeps no mailbox unmounts this; what was typed is kept as a draft.
-  const closeComposeRef = useRef(composer.closeCompose);
-  closeComposeRef.current = composer.closeCompose;
-  const composeOpenRef = useRef(false);
-  composeOpenRef.current = Boolean(composer.compose);
-  useEffect(
-    () => () => {
-      if (composeOpenRef.current) closeComposeRef.current();
-    },
-    [],
-  );
+  // A filter that keeps no mailbox has nothing to send from; what was typed is kept as a draft.
+  const composeOpen = Boolean(composer.compose);
+  const { closeCompose } = composer;
+  useEffect(() => {
+    if (filteredOut && composeOpen) closeCompose();
+  }, [filteredOut, composeOpen, closeCompose]);
   const { active, activeId, selectedIds } = list;
 
   const moveThreads = mutations.moveIds
@@ -220,90 +191,111 @@ function MailWorkspaceScoped({
             onCloseMobile={c.closeSidebar}
             footer={<WorkspaceSidebarAccountFooter session={session} onLogout={onLogout} />}
             primaryButton={
-              <SidebarSegmentedNewMenu
-                mainLabel={L.compose}
-                menuLabel={L.composeMenu}
-                icon={<PenSquare />}
-                onMainAction={() => {
-                  composer.openNew();
-                  dismissSidebarOverlay(c.closeSidebar);
-                }}
-                items={composeMenuItems}
-              />
+              filteredOut ? undefined : (
+                <SidebarSegmentedNewMenu
+                  mainLabel={L.compose}
+                  menuLabel={L.composeMenu}
+                  icon={<PenSquare />}
+                  onMainAction={() => {
+                    composer.openNew();
+                    dismissSidebarOverlay(c.closeSidebar);
+                  }}
+                  items={composeMenuItems}
+                />
+              )
             }
           >
-            <SidebarSection
-              items={sidebar.primaryItems.map((item) => ({
-                ...item,
-                onClick: () => {
-                  item.onClick?.();
-                  dismissSidebarOverlay(c.closeSidebar);
-                },
-              }))}
-            />
-            {sidebar.accountSections.map((section) => (
-              <SidebarSection
-                key={section.account.id}
-                title={
-                  section.account.kind === "personal" ? L.sectionPersonal : section.account.name
-                }
-                collapsed={section.collapsed}
-                onToggleCollapsed={section.onToggleCollapsed}
-                items={section.items.map((item) => ({
-                  ...item,
-                  onClick: () => {
-                    item.onClick?.();
-                    dismissSidebarOverlay(c.closeSidebar);
-                  },
-                }))}
-              />
-            ))}
-            <TagSidebarSection
-              title={L.sectionTags}
-              tags={sidebar.tagEntries.map((entry) => ({
-                ...entry,
-                onSelect: () => {
-                  entry.onSelect();
-                  dismissSidebarOverlay(c.closeSidebar);
-                },
-              }))}
-            />
+            {filteredOut ? null : (
+              <>
+                <SidebarSection
+                  items={sidebar.primaryItems.map((item) => ({
+                    ...item,
+                    onClick: () => {
+                      item.onClick?.();
+                      dismissSidebarOverlay(c.closeSidebar);
+                    },
+                  }))}
+                />
+                {sidebar.accountSections.map((section) => (
+                  <SidebarSection
+                    key={section.account.id}
+                    title={
+                      section.account.kind === "personal" ? L.sectionPersonal : section.account.name
+                    }
+                    collapsed={section.collapsed}
+                    onToggleCollapsed={section.onToggleCollapsed}
+                    items={section.items.map((item) => ({
+                      ...item,
+                      onClick: () => {
+                        item.onClick?.();
+                        dismissSidebarOverlay(c.closeSidebar);
+                      },
+                    }))}
+                  />
+                ))}
+                <TagSidebarSection
+                  title={L.sectionTags}
+                  tags={sidebar.tagEntries.map((entry) => ({
+                    ...entry,
+                    onSelect: () => {
+                      entry.onSelect();
+                      dismissSidebarOverlay(c.closeSidebar);
+                    },
+                  }))}
+                />
+              </>
+            )}
           </AppSidebar>
         )}
         list={(c) =>
-          MailListPanel({
-            L,
-            sidebarOpen: c.sidebarOpen,
-            onToggleSidebar: c.toggleSidebar,
-            viewLabel,
-            threads: visibleThreads,
-            accounts: data.accounts,
-            myEmails: shell.myEmails,
-            showAccount,
-            searching,
-            listLoading,
-            filters: shell.filters,
-            threaded: shell.threaded,
-            onToggleFilter: (key) => shell.setFilters((prev) => ({ ...prev, [key]: !prev[key] })),
-            onSetThreaded: shell.setThreaded,
-            searchQuery: shell.searchQuery,
-            setSearchQuery: shell.setSearchQuery,
-            searchInputRef: shell.searchInputRef,
-            selectedIds,
-            selectionMode: list.selectionMode,
-            activeId,
-            isTouch: list.isTouch,
-            isItemDragging: list.isItemDragging,
-            handleSelect: list.handleSelect,
-            enterSelectionFor: list.enterSelectionFor,
-            itemDragHandlers: list.itemDragHandlers,
-            toggleStar: mutations.toggleStar,
-            archive: mutations.archive,
-            selectionBar: mutations.selectionBar,
-          })
+          filteredOut
+            ? {
+                header: (
+                  <ViewHeader
+                    sidebarOpen={c.sidebarOpen}
+                    onToggleSidebar={c.toggleSidebar}
+                    title={viewLabel}
+                  />
+                ),
+                listContent: null,
+                hasItems: false,
+                emptyLabel: FILTERED_OUT_LABEL,
+                emptyIcon: <Mail className="size-12" />,
+              }
+            : MailListPanel({
+                L,
+                sidebarOpen: c.sidebarOpen,
+                onToggleSidebar: c.toggleSidebar,
+                viewLabel,
+                threads: visibleThreads,
+                accounts: data.accounts,
+                myEmails: shell.myEmails,
+                showAccount,
+                searching,
+                listLoading,
+                filters: shell.filters,
+                threaded: shell.threaded,
+                onToggleFilter: (key) =>
+                  shell.setFilters((prev) => ({ ...prev, [key]: !prev[key] })),
+                onSetThreaded: shell.setThreaded,
+                searchQuery: shell.searchQuery,
+                setSearchQuery: shell.setSearchQuery,
+                searchInputRef: shell.searchInputRef,
+                selectedIds,
+                selectionMode: list.selectionMode,
+                activeId,
+                isTouch: list.isTouch,
+                isItemDragging: list.isItemDragging,
+                handleSelect: list.handleSelect,
+                enterSelectionFor: list.enterSelectionFor,
+                itemDragHandlers: list.itemDragHandlers,
+                toggleStar: mutations.toggleStar,
+                archive: mutations.archive,
+                selectionBar: mutations.selectionBar,
+              })
         }
         actionBar={(c) =>
-          showDetail && active ? (
+          filteredOut ? null : showDetail && active ? (
             <MailDetailActionBar
               thread={active}
               role={activeRole}
@@ -329,6 +321,13 @@ function MailWorkspaceScoped({
           ) : null
         }
         detail={() => {
+          if (filteredOut) {
+            return (
+              <CollectionState icon={<Mail className="size-12" />}>
+                {FILTERED_OUT_LABEL}
+              </CollectionState>
+            );
+          }
           if (multi) {
             return (
               <MultiSelectionView
