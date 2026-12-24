@@ -66,3 +66,59 @@ describe("useMailSend undo", () => {
     expect(startCompose).toHaveBeenCalledWith(draft, "dialog", "d1");
   });
 });
+
+describe("useMailSend hold", () => {
+  const setup = () => {
+    const release = vi.fn(async () => {});
+    const cancel = vi.fn(async () => {});
+    const holdMessage = vi.fn(() => ({ release, cancel }));
+    const sendMessage = vi.fn();
+    let queued: { execute: () => Promise<void>; undo: () => void } | undefined;
+    const { result } = renderHook(() =>
+      useMailSend({
+        shell: {
+          L: {},
+          operations: { sendMessage, holdMessage },
+          threads: [],
+          setThreads: vi.fn(),
+          clock: () => new Date("2026-12-24T08:00:00Z"),
+          show: vi.fn(),
+          showMutationError: vi.fn(),
+        } as never,
+        list: { queueMutation: (mutation: typeof queued) => (queued = mutation) } as never,
+        composeRef: { current: { draft, draftThreadId: null } } as never,
+        clearSaveTimer: vi.fn(),
+        startCompose: vi.fn(),
+        endCompose: vi.fn(),
+        accountAddress: () => ({ email: "me@example.test" }),
+      }),
+    );
+    act(() => {
+      result.current();
+    });
+    return { holdMessage, sendMessage, release, cancel, queued: () => queued! };
+  };
+
+  it("stores the send when Send is pressed, before Undo ends", () => {
+    const { holdMessage, sendMessage, release } = setup();
+    expect(holdMessage).toHaveBeenCalledTimes(1);
+    expect(holdMessage.mock.calls[0]).toEqual([expect.objectContaining({ subject: "Hi" })]);
+    expect(release).not.toHaveBeenCalled();
+    expect(sendMessage).not.toHaveBeenCalled();
+  });
+
+  it("releases the held send when Undo ends", async () => {
+    const { release, cancel, sendMessage, queued } = setup();
+    await act(() => queued().execute());
+    expect(release).toHaveBeenCalledTimes(1);
+    expect(cancel).not.toHaveBeenCalled();
+    expect(sendMessage).not.toHaveBeenCalled();
+  });
+
+  it("removes the held send on Undo", () => {
+    const { release, cancel, queued } = setup();
+    act(() => queued().undo());
+    expect(cancel).toHaveBeenCalledTimes(1);
+    expect(release).not.toHaveBeenCalled();
+  });
+});

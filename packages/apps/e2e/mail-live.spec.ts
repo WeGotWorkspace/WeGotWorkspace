@@ -10,7 +10,7 @@
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { expect, test, type Page } from "./helpers/live-test";
+import { expect, type Locator, test, type Page } from "./helpers/live-test";
 import { api, openUser, OWNER, setTabOffline, TEAMMATE, type Tab } from "./helpers/live-matrix";
 
 const RUN = `[wgw-e2e ${Date.now().toString(36)}]`;
@@ -233,14 +233,37 @@ async function fetchUntilVisible(page: Page, subject: string) {
   }
 }
 
-/** Types an address in To and makes it a recipient; tries again when Enter came too soon. */
+/**
+ * The subject, checked. Filled within milliseconds of adding a recipient it was sometimes lost;
+ * the send then stopped at "Send without a subject?" and the test missed it.
+ */
+async function fillSubject(dialog: Locator, subject: string) {
+  const box = dialog.getByRole("textbox", { name: "Subject" });
+  await box.fill(subject);
+  await expect(box).toHaveValue(subject);
+}
+
+/**
+ * The composer really closed. `getByRole("dialog")` alone is not enough: a confirm on top of it
+ * hides the composer from the accessibility tree.
+ */
+async function expectComposerClosed(page: Page) {
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: /^(New message|Reply|Forward)/ })).toHaveCount(0, {
+    timeout: 30_000,
+  });
+}
+
+/** One recipient, the way a person adds one: type, Enter once, and see the chip. */
 async function addRecipient(page: Page, email: string) {
-  const to = page.getByRole("dialog").getByRole("combobox", { name: "To" });
-  await expect(async () => {
-    await to.fill(email);
-    await to.press("Enter");
-    await expect(to).toHaveValue("", { timeout: 2_000 });
-  }).toPass({ timeout: 15_000 });
+  const dialog = page.getByRole("dialog");
+  const to = dialog.getByRole("combobox", { name: "To" });
+  await expect(to).toBeEditable({ timeout: 15_000 });
+  await to.fill(email);
+  await expect(to).toHaveValue(email);
+  await to.press("Enter");
+  await expect(dialog.getByRole("button", { name: /^Remove / })).toHaveCount(1);
+  await expect(to).toHaveValue("");
 }
 
 function row(page: Page, subject: string) {
@@ -329,12 +352,19 @@ test.describe("Mail against Dovecot (#401)", () => {
     const subject = `${RUN} rich text`;
     const context = await openUser(browser, OWNER);
     const page = await context.newPage();
+    const log: string[] = [];
+    page.on("console", (message) => log.push(`${Date.now()} ${message.type()} ${message.text()}`));
+    page.on("request", (request) => {
+      if (request.method() === "POST" && request.url().includes("/jmap")) {
+        log.push(`${Date.now()} jmap POST ${(request.postData() ?? "").slice(0, 160)}`);
+      }
+    });
     try {
       await openMail(page);
       await page.getByRole("button", { name: "Compose" }).click();
       const dialog = page.getByRole("dialog");
       await addRecipient(page, BOB.email);
-      await dialog.getByRole("textbox", { name: "Subject" }).fill(subject);
+      await fillSubject(dialog, subject);
       const body = dialog.getByRole("textbox", { name: "Message" });
       await body.click();
       await page.keyboard.type("Hello ");
@@ -342,14 +372,18 @@ test.describe("Mail against Dovecot (#401)", () => {
       await page.keyboard.type("bold Bob");
       await dialog.getByRole("button", { name: "Bold" }).click();
       await page.keyboard.type(", see you.");
+      log.push(`${Date.now()} test: send clicked`);
       await dialog.getByRole("button", { name: "Send", exact: true }).click();
-      await expect(dialog).toBeHidden({ timeout: 30_000 });
+      await expectComposerClosed(dialog.page());
 
       const atBob = await waitFor(
         () => find(TEAMMATE, subject),
         (list) => list.length > 0,
         "bob receives the message",
-      );
+      ).catch(async (error: unknown) => {
+        await dumpOutbox(page, log, subject);
+        throw error;
+      });
       const accountId = await personalAccount(TEAMMATE);
       const html = result<{ list: Array<{ bodyValues: Record<string, { value: string }> }> }>(
         await jmap(TEAMMATE, [
@@ -502,6 +536,51 @@ test.describe("Mail against Dovecot (#401)", () => {
     }
   });
 
+  test("a send whose tab closes inside the Undo window goes out once on the next load", async ({
+    browser,
+  }) => {
+    test.setTimeout(150_000);
+    const subject = `${RUN} closed during undo`;
+    const context = await openUser(browser, OWNER);
+    try {
+      const page = await context.newPage();
+      await openMail(page);
+      await page.getByRole("button", { name: "Compose" }).click();
+      const dialog = page.getByRole("dialog");
+      await addRecipient(page, BOB.email);
+      await fillSubject(dialog, subject);
+      await dialog.getByRole("textbox", { name: "Message" }).click();
+      await page.keyboard.type("Sent, then the tab closed.");
+      await dialog.getByRole("button", { name: "Send", exact: true }).click();
+      await expectComposerClosed(page);
+      // Well inside the Undo window: the send has not started yet.
+      await page.waitForTimeout(1_500);
+      expect(await find(TEAMMATE, subject)).toEqual([]);
+      await page.close({ runBeforeUnload: true });
+
+      const again = await context.newPage();
+      await openMail(again);
+      const atBob = await waitFor(
+        () => find(TEAMMATE, subject),
+        (list) => list.length > 0,
+        "bob receives the message sent before the tab closed",
+        60_000,
+      );
+      expect(atBob).toHaveLength(1);
+      const aliceAccount = await personalAccount(OWNER);
+      const sentBox = await roleMailbox(OWNER, aliceAccount, "sent");
+      await waitFor(
+        async () => (await find(OWNER, subject)).filter((email) => email.mailboxIds[sentBox]),
+        (list) => list.length === 1,
+        "alice keeps one copy in Sent",
+      );
+      await again.waitForTimeout(5_000);
+      expect(await find(TEAMMATE, subject)).toHaveLength(1);
+    } finally {
+      await context.close();
+    }
+  });
+
   test("offline: the open list stays readable and a send waits in the outbox until reconnect", async ({
     browser,
   }) => {
@@ -547,12 +626,12 @@ test.describe("Mail against Dovecot (#401)", () => {
       await page.getByRole("button", { name: "Compose" }).click();
       const dialog = page.getByRole("dialog");
       await addRecipient(page, BOB.email);
-      await dialog.getByRole("textbox", { name: "Subject" }).fill(subject);
+      await fillSubject(dialog, subject);
       await dialog.getByRole("textbox", { name: "Message" }).click();
       await page.keyboard.type("Written offline.");
       log.push(`${Date.now()} test: send clicked`);
       await dialog.getByRole("button", { name: "Send", exact: true }).click();
-      await expect(dialog).toBeHidden();
+      await expectComposerClosed(dialog.page());
       // The outbox (#401 chunk H) keeps the send on this device: no error, nothing sent yet.
       await page.waitForTimeout(8_000);
       await expect(page.getByText("Could not sync this change. Please try again.")).toBeHidden();
@@ -617,11 +696,11 @@ test.describe("Mail against Dovecot (#401)", () => {
       await a.getByRole("button", { name: "Compose" }).click();
       const dialog = a.getByRole("dialog");
       await addRecipient(a, BOB.email);
-      await dialog.getByRole("textbox", { name: "Subject" }).fill(subject);
+      await fillSubject(dialog, subject);
       await dialog.getByRole("textbox", { name: "Message" }).click();
       await a.keyboard.type("Queued on the device.");
       await dialog.getByRole("button", { name: "Send", exact: true }).click();
-      await expect(dialog).toBeHidden();
+      await expectComposerClosed(dialog.page());
       await a.waitForTimeout(8_000);
 
       // Another reload without the server: the star is still there, nothing went out.
@@ -743,7 +822,7 @@ test.describe("Mail against Dovecot (#401)", () => {
       await a.getByRole("button", { name: "Compose" }).click();
       const dialog = a.getByRole("dialog");
       await addRecipient(a, BOB.email);
-      await dialog.getByRole("textbox", { name: "Subject" }).fill(subject);
+      await fillSubject(dialog, subject);
       await dialog.getByRole("textbox", { name: "Message" }).click();
       await a.keyboard.type("Sent while nobody had the app open.");
       await dialog.getByRole("button", { name: "Send later" }).click();

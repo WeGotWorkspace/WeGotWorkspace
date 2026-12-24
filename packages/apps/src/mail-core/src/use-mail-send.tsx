@@ -116,18 +116,22 @@ export function useMailSend({
         );
       });
       endCompose();
+      const input = {
+        ...draftSendInput(draft),
+        ...(draftThreadId ? { draftId: draftThreadId } : {}),
+      };
+      // Stored on the device now, held while Undo is offered: closing the page cannot lose it.
+      const held = operations?.holdMessage?.(input);
       queueMutation({
         key: `mail:send:${sentId}`,
         irreversible: true,
         toastMessage: L.toastSent,
         icon: <Send className="size-4" />,
         execute: async () => {
-          await operations?.sendMessage?.({
-            ...draftSendInput(draft),
-            ...(draftThreadId ? { draftId: draftThreadId } : {}),
-          });
+          await (held ? held.release() : operations?.sendMessage?.(input));
         },
         undo: () => {
+          void held?.cancel().catch(() => {});
           setThreads((prev) => {
             const restored = createdThread
               ? prev.filter((t) => t.id !== sentId)

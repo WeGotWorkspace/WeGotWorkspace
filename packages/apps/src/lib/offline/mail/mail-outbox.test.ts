@@ -17,9 +17,12 @@ import {
 import { listOutboxMutationsForDomain } from "@/lib/offline/core/outbox-store";
 import { daysAgo, FakeMailServer } from "@/lib/offline/mail/mail-fake-jmap";
 import {
+  cancelHeldMailSend,
   flushMailOutbox,
+  heldMailSend,
   pendingMailWrites,
   queueMailWrite,
+  releaseMailSend,
   takeMailOutboxNotices,
   type MailSendPayload,
 } from "@/lib/offline/mail/mail-outbox";
@@ -280,6 +283,99 @@ describe("mail outbox", () => {
     expect(stored).toHaveLength(1);
     expect(server.emails.has(draft.id)).toBe(false);
     expect(await rows()).toEqual([]);
+  });
+
+  it("says so when a send went out but its move to Sent failed", async () => {
+    const server = new FakeMailServer();
+    server.failSentMove = "serverFail";
+    await queueMailWrite(username, sendPayload(server, "No copy in Sent"));
+    expect(await flushMailOutbox(username, server.call)).toEqual({ flushed: 1, failed: 0 });
+    expect(server.submissions.length).toBe(1);
+    const notices = await takeMailOutboxNotices(username);
+    expect(notices).toEqual([
+      expect.objectContaining({ kind: "notApplied", count: 1, reason: "serverFail" }),
+    ]);
+  });
+
+  it("holds a send while Undo is offered, and sends it once when released", async () => {
+    const server = new FakeMailServer();
+    const held = { ...sendPayload(server, "Held for Undo"), holdUntil: Date.now() + 60_000 };
+    const rowId = await queueMailWrite(username, held);
+    // Another tab's flush (or the doorbell) passes over it.
+    expect(await flushMailOutbox(username, server.call)).toEqual({ flushed: 0, failed: 0 });
+    expect(server.submissions.length).toBe(0);
+    expect(await sends()).toBe(1);
+
+    expect(await releaseMailSend(username, rowId)).toBe(true);
+    expect(await flushMailOutbox(username, server.call)).toEqual({ flushed: 1, failed: 0 });
+    expect(server.submissions.length).toBe(1);
+    expect(await cancelHeldMailSend(username, rowId)).toBe(false);
+  });
+
+  it("Undo removes a held send; a released one is left to go", async () => {
+    const server = new FakeMailServer();
+    const stored = queueMailWrite(username, {
+      ...sendPayload(server, "Undone"),
+      holdUntil: Date.now() + 60_000,
+    });
+    let finished = 0;
+    let dropped = 0;
+    const send = heldMailSend(
+      username,
+      stored,
+      async () => void (finished += 1),
+      async () => void (dropped += 1),
+    );
+    await send.cancel();
+    expect(await sends()).toBe(0);
+    expect(dropped).toBe(1);
+    await send.release();
+    expect(finished).toBe(0);
+    await flushMailOutbox(username, server.call);
+    expect(server.submissions.length).toBe(0);
+
+    const kept = await queueMailWrite(username, {
+      ...sendPayload(server, "Released"),
+      holdUntil: Date.now() + 60_000,
+    });
+    await releaseMailSend(username, kept);
+    expect(await cancelHeldMailSend(username, kept)).toBe(false);
+    expect(await sends()).toBe(1);
+  });
+
+  it("Undo racing the release does not put a removed send back, and an expired hold is not undone", async () => {
+    const server = new FakeMailServer();
+    const rowId = await queueMailWrite(username, {
+      ...sendPayload(server, "Raced"),
+      holdUntil: Date.now() + 60_000,
+    });
+    // Both start before either writes: one of them wins, the row is never recreated after Undo.
+    const [cancelled, released] = await Promise.all([
+      cancelHeldMailSend(username, rowId),
+      releaseMailSend(username, rowId),
+    ]);
+    await flushMailOutbox(username, server.call);
+    expect(server.submissions.length).toBe(cancelled ? 0 : 1);
+    expect(released).toBe(!cancelled);
+
+    const late = await queueMailWrite(username, {
+      ...sendPayload(server, "Late"),
+      holdUntil: Date.now() - 1,
+    });
+    expect(await cancelHeldMailSend(username, late)).toBe(false);
+    expect(await sends()).toBe(1);
+  });
+
+  it("sends a held send from a page that closed during Undo on the next flush after the hold", async () => {
+    const server = new FakeMailServer();
+    // The page closed 20 s ago, inside its Undo window: the row was never released.
+    await queueMailWrite(username, {
+      ...sendPayload(server, "Closed during Undo"),
+      holdUntil: Date.now() - 5_000,
+    });
+    expect(await flushMailOutbox(username, server.call)).toEqual({ flushed: 1, failed: 0 });
+    expect(server.submissions.length).toBe(1);
+    expect(await sends()).toBe(0);
   });
 
   it("replays a snooze written offline", async () => {
