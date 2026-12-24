@@ -34,28 +34,26 @@ return new class extends WgwMigration
                 $table->string('kind', 16);
                 $table->char('value_hash', 64);
                 $table->index(['kind', 'value_hash']);
-                $table->index('calendarobject_id');
+                // One row per fact: overlapping refreshes cannot double it.
+                $table->unique(['calendarobject_id', 'kind', 'value_hash']);
             });
         }
         if (! $this->wgwHasTable('card_kinds')) {
             $this->wgw()->create('card_kinds', function (Blueprint $table): void {
                 $table->unsignedBigInteger('card_id')->primary();
                 $table->string('etag', 64);
-                $table->string('kind', 16)->nullable();
+                // RFC 6350 allows x-name kinds, so the column takes any length.
+                $table->string('kind', 255)->nullable();
             });
         }
 
+        // Filled through the index itself, so the backfill and later reads
+        // agree on what a fact is. Each refresh reads the whole backlog.
         if ($this->wgwHasTable('calendarobjects')) {
-            $facts = app(CalendarObjectFacts::class);
-            while ($facts->refresh() > 0) {
-                // Each call reads one batch of objects without facts.
-            }
+            app(CalendarObjectFacts::class)->refresh();
         }
         if ($this->wgwHasTable('cards')) {
-            $kinds = app(CardKindIndex::class);
-            while ($kinds->refresh() > 0) {
-                // Each call reads one batch of cards without a kind row.
-            }
+            app(CardKindIndex::class)->refresh();
         }
     }
 

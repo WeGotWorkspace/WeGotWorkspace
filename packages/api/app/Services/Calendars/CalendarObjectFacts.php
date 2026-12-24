@@ -38,22 +38,20 @@ final class CalendarObjectFacts
     /** Objects read per query; keeps memory flat on large calendars. */
     private const BATCH = 200;
 
-    /** Upper bound per `refresh()` call; the migration fills the backlog. */
-    private const MAX_PER_REFRESH = 2000;
-
     public function __construct(
         private readonly CalendarMeetLinkHref $meetHrefs,
     ) {}
 
     /**
-     * Reads the objects whose facts are missing or older than their etag.
+     * Reads every object in the scope whose facts are missing or older than
+     * its etag, in batches, so a reader never queries a partial index.
      *
      * @return int how many objects were read
      */
     public function refresh(?int $calendarId = null): int
     {
         $done = 0;
-        while ($done < self::MAX_PER_REFRESH) {
+        while (true) {
             $stale = $this->db()->table('calendarobjects as o')
                 ->leftJoin('calendarobject_fact_state as s', 's.calendarobject_id', '=', 'o.id')
                 ->where(static function (Builder $query): void {
@@ -71,9 +69,6 @@ final class CalendarObjectFacts
             }
             $this->read(array_values($stale));
             $done += count($stale);
-            if (count($stale) < self::BATCH) {
-                break;
-            }
         }
 
         return $done;
@@ -109,7 +104,7 @@ final class CalendarObjectFacts
             $db->transaction(static function () use ($db, $chunk): void {
                 $db->table('calendarobject_facts')->whereIn('calendarobject_id', $chunk)->delete();
                 $db->table('calendarobject_fact_state')->whereIn('calendarobject_id', $chunk)->delete();
-            });
+            }, 3);
         }
 
         return count($ids);
@@ -177,21 +172,26 @@ final class CalendarObjectFacts
             $id = (int) $row->id;
             $raw = (string) $codec->load(is_string($row->calendardata) ? $row->calendardata : null);
             foreach ($this->extract($raw) as [$kind, $value]) {
-                $facts[] = ['calendarobject_id' => $id, 'kind' => $kind, 'value_hash' => self::hash($value)];
+                // Keyed, so a UID repeated by a recurrence override is one fact.
+                $hash = self::hash($value);
+                $facts[$id.':'.$kind.':'.$hash] = ['calendarobject_id' => $id, 'kind' => $kind, 'value_hash' => $hash];
             }
             $states[] = ['calendarobject_id' => $id, 'etag' => is_string($row->etag) ? $row->etag : ''];
         }
 
+        // Retried: on MySQL two refreshes of the same new rows can
+        // deadlock on gap locks.
         $db->transaction(static function () use ($db, $ids, $facts, $states): void {
             $db->table('calendarobject_facts')->whereIn('calendarobject_id', $ids)->delete();
-            foreach (array_chunk($facts, self::BATCH) as $chunk) {
-                $db->table('calendarobject_facts')->insert($chunk);
+            foreach (array_chunk(array_values($facts), self::BATCH) as $chunk) {
+                // Ignore: an overlapping refresh may have written the same fact.
+                $db->table('calendarobject_facts')->insertOrIgnore($chunk);
             }
             if ($states !== []) {
                 // Upsert: two readers may refresh the same object at once.
                 $db->table('calendarobject_fact_state')->upsert($states, ['calendarobject_id'], ['etag']);
             }
-        });
+        }, 3);
     }
 
     private function db(): Connection

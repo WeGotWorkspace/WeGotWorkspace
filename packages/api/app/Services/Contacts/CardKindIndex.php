@@ -25,19 +25,20 @@ final class CardKindIndex
 {
     private const BATCH = 200;
 
-    private const MAX_PER_REFRESH = 2000;
-
     public function __construct(
         private readonly VCardJsContactConverter $converter,
     ) {}
 
     /**
+     * Reads every card in the scope whose kind is missing or older than its
+     * etag, in batches, so a reader never queries a partial index.
+     *
      * @return int how many cards were read
      */
     public function refresh(?int $addressBookId = null): int
     {
         $done = 0;
-        while ($done < self::MAX_PER_REFRESH) {
+        while (true) {
             $stale = $this->db()->table('cards as c')
                 ->leftJoin('card_kinds as k', 'k.card_id', '=', 'c.id')
                 ->where(static function (Builder $query): void {
@@ -54,9 +55,6 @@ final class CardKindIndex
             }
             $this->read(array_values($stale));
             $done += count($stale);
-            if (count($stale) < self::BATCH) {
-                break;
-            }
         }
 
         return $done;
@@ -129,7 +127,7 @@ final class CardKindIndex
             return null;
         }
 
-        return is_string($kind) && $kind !== '' ? $kind : null;
+        return is_string($kind) && $kind !== '' ? mb_substr($kind, 0, 255) : null;
     }
 
     private function db(): Connection
