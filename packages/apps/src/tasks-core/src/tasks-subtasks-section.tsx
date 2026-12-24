@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { CircleDashed, Trash2, X } from "lucide-react";
+import { ArrowUpRight, CircleDashed, Trash2, X } from "lucide-react";
 import { IconButton } from "@/button/src/button";
 import { Badge } from "@/ui/badge";
 import { Checkbox } from "@/ui/checkbox";
@@ -159,7 +159,8 @@ const NO_PARENT = "\u0000none";
 /**
  * The "Subtask of" field (#1415): puts an existing task under another task of its
  * list, or makes it a task of its own again ("None"). `options` come from
- * `parentCandidates`; `parentUid` is the current parent, also one that is not loaded.
+ * `parentCandidates`; `parentUid` is the current parent when it is loaded. With
+ * `onOpenParent` a button next to the field opens the parent.
  */
 export function TasksParentSelect({
   L,
@@ -167,16 +168,18 @@ export function TasksParentSelect({
   parentUid,
   disabled = false,
   onChange,
+  onOpenParent,
 }: {
   L: TasksUILabels;
   options: Task[];
   parentUid: string | null;
   disabled?: boolean;
   onChange: (parentUid: string | null) => void;
+  onOpenParent?: () => void;
 }) {
   const current = parentUid ? options.find((task) => task.uid === parentUid) : undefined;
   const value = current?.uid ?? NO_PARENT;
-  return (
+  const select = (
     <Select
       value={value}
       onValueChange={(next) => {
@@ -202,5 +205,19 @@ export function TasksParentSelect({
         ))}
       </SelectContent>
     </Select>
+  );
+  if (!current || !onOpenParent) return select;
+  return (
+    <div className="flex items-center gap-1">
+      {select}
+      <IconButton
+        className="tasks-subtasks__parent"
+        label={L.openParentTask(taskListTitle(current, L.untitledTask))}
+        icon={<ArrowUpRight />}
+        size="sm"
+        variant="ghost"
+        onClick={onOpenParent}
+      />
+    </div>
   );
 }

@@ -521,6 +521,7 @@ export function TasksWorkspace({
                   }
                   notice={notice}
                   tasks={boardTasks}
+                  allTasks={allTasks}
                   subtaskProgress={subtaskProgress}
                   subtasksUiFor={subtasksUiFor}
                   statuses={statusFilterApplies ? statusFilter : null}

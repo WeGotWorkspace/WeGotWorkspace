@@ -211,6 +211,7 @@ export type TasksUILabels = {
   addSubtask: string;
   addSubtaskWaiting: string;
   openSubtask: (title: string) => string;
+  openParentTask: (title: string) => string;
   deleteSubtask: (title: string) => string;
   subtaskOf: string;
   /** The "Subtask of" field's value when the task has no parent. */
@@ -484,6 +485,7 @@ export const defaultTasksLabels: TasksUILabels = {
   addSubtask: "Add a subtask",
   addSubtaskWaiting: "You can add subtasks once this task is saved",
   openSubtask: (title) => `Open ${title}`,
+  openParentTask: (title) => `Open parent: ${title}`,
   deleteSubtask: (title) => `Delete ${title}`,
   subtaskOf: "Subtask of",
   noParentTask: "None",

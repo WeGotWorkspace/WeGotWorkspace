@@ -46,6 +46,7 @@ export function useTaskSubtasksUi({
             parentUid={parts.parent?.uid ?? null}
             disabled={options.length === 0}
             onChange={(parentUid) => setTaskParent(task.id, parentUid)}
+            onOpenParent={parts.parent ? () => onOpen(parts.parent!.id) : undefined}
           />
         ) : undefined;
       const section = (

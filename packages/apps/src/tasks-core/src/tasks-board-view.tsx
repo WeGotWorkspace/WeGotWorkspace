@@ -28,6 +28,8 @@ export type TasksBoardViewProps = {
   header: ReactNode;
   notice?: ReactNode;
   tasks: Task[];
+  /** Every loaded task: an open subtask is found here when a filter hides its card. */
+  allTasks?: readonly Task[];
   /** Done / total subtasks per parent task id (#1415), shown on the cards. */
   subtaskProgress?: ReadonlyMap<string, SubtaskProgress>;
   /** The "Subtask of" field and Subtasks section of an open task (#1415), as in the list's detail. */
@@ -70,6 +72,7 @@ export function TasksBoardView({
   header,
   notice,
   tasks: unordered,
+  allTasks,
   subtaskProgress,
   subtasksUiFor,
   statuses,
@@ -115,8 +118,10 @@ export function TasksBoardView({
     [isMobile, detailId],
   );
 
-  const quickTask = tasks.find((task) => task.id === openId) ?? null;
-  const detailTask = tasks.find((task) => task.id === detailId) ?? null;
+  const findOpen = (id: string | null) =>
+    id == null ? null : ((allTasks ?? tasks).find((task) => task.id === id) ?? null);
+  const quickTask = findOpen(openId);
+  const detailTask = findOpen(detailId);
   const writable = (task: Task | null) => task != null && writableListIds.has(task.taskListId);
 
   // A subtask opens where its parent is shown: in the popover, or in the side panel.

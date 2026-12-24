@@ -167,6 +167,28 @@ describe("withParentUid", () => {
     expect(withParentUid(me, null)).toEqual({ sib: sibling });
   });
 
+  it("keeps the other keys of a relation when the parent changes", () => {
+    const me = task("me");
+    me.relatedTo = {
+      P: { "@type": "Relation", relation: { parent: true, finishtostart: true } },
+    } as Task["relatedTo"];
+    expect(withParentUid(me, "Q")).toEqual({
+      P: { "@type": "Relation", relation: { finishtostart: true } },
+      ...subtaskRelatedTo("Q"),
+    });
+    expect(withParentUid(me, null)).toEqual({
+      P: { "@type": "Relation", relation: { finishtostart: true } },
+    });
+  });
+
+  it("merges parent into an existing relation of the new parent", () => {
+    const me = task("me");
+    me.relatedTo = { Q: { "@type": "Relation", relation: { sibling: true } } } as Task["relatedTo"];
+    expect(withParentUid(me, "Q")).toEqual({
+      Q: { "@type": "Relation", relation: { sibling: true, parent: true } },
+    });
+  });
+
   it("is null when no relation is left", () => {
     expect(withParentUid(task("me", "old"), null)).toBeNull();
   });
@@ -183,5 +205,21 @@ describe("TasksParentSelect", () => {
     );
     rerender(<TasksParentSelect L={L} options={[parent]} parentUid={null} onChange={vi.fn()} />);
     expect(screen.getByRole("combobox", { name: "Subtask of" }).textContent).toContain("None");
+  });
+
+  it("opens the parent from the button next to the field", () => {
+    const parent = task("p", undefined, { title: "Ship invoice" });
+    const onOpenParent = vi.fn();
+    render(
+      <TasksParentSelect
+        L={L}
+        options={[parent]}
+        parentUid="p"
+        onChange={vi.fn()}
+        onOpenParent={onOpenParent}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Open parent: Ship invoice" }));
+    expect(onOpenParent).toHaveBeenCalled();
   });
 });

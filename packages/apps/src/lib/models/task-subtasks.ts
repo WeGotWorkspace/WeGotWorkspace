@@ -36,12 +36,21 @@ export function withParentUid(
   task: Pick<Task, "relatedTo" | "uid">,
   parentUid: string | null,
 ): Relations | null {
-  const kept: Relations = {};
+  const next: Relations = {};
   for (const [uid, entry] of Object.entries(task.relatedTo ?? {})) {
-    if (entry?.relation?.parent === true) continue;
-    kept[uid] = entry;
+    if (entry?.relation?.parent !== true) {
+      next[uid] = entry;
+      continue;
+    }
+    const { parent: _parent, ...relation } = entry.relation;
+    if (Object.keys(relation).length > 0) next[uid] = { ...entry, relation };
   }
-  const next = parentUid ? { ...kept, ...subtaskRelatedTo(parentUid) } : kept;
+  if (parentUid) {
+    const existing = next[parentUid];
+    next[parentUid] = existing
+      ? { ...existing, relation: { ...existing.relation, parent: true } }
+      : subtaskRelatedTo(parentUid)[parentUid];
+  }
   return Object.keys(next).length > 0 ? next : null;
 }
 

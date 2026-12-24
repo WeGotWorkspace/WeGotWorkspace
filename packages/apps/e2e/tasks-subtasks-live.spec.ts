@@ -98,9 +98,7 @@ test("subtasks nest under their parent, survive an offline create and a reload, 
     await expect(row(other, second)).toHaveCount(0);
     const otherDetail = await openTask(other, parent);
     await otherDetail.getByRole("button", { name: `Open ${second}` }).click();
-    await expect(
-      otherDetail.locator(".tasks-subtasks__parent").getByRole("button", { name: parent }),
-    ).toBeVisible();
+    await expect(otherDetail.getByRole("button", { name: `Open parent: ${parent}` })).toBeVisible();
   } finally {
     await context.close().catch(() => undefined);
     await cleanUpCase(id).catch(() => undefined);
