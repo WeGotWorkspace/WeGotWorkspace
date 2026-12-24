@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Support\Mail;
 
 use App\Services\Mail\Discovery\MailLoginProbe;
+use App\Services\Mail\Discovery\MailServerCandidate;
 use App\Services\Mail\MailServerSettings;
 
 /**
@@ -23,6 +24,12 @@ final class FakeMailLoginProbe implements MailLoginProbe
 
     /** @var list<float> the timeout each attempt got */
     public array $seconds = [];
+
+    /** @var array<string, true> `host:port` that drop the connection: the port check leaves them out */
+    public array $closed = [];
+
+    /** @var list<int> how many candidates each port check got */
+    public array $portChecks = [];
 
     public function __construct(
         public string $password = 'mailbox-pass',
@@ -45,6 +52,26 @@ final class FakeMailLoginProbe implements MailLoginProbe
     public function smtp(MailServerSettings $settings, float $seconds): string
     {
         return $this->answer('smtp', $settings, $seconds);
+    }
+
+    /** Every port of `$host` drops the connection, as a web host does for mail ports. */
+    public function silent(string $host): self
+    {
+        foreach ([993, 143, 465, 587] as $port) {
+            $this->closed[$host.':'.$port] = true;
+        }
+
+        return $this;
+    }
+
+    public function reachable(array $candidates, float $seconds): array
+    {
+        $this->portChecks[] = count($candidates);
+
+        return array_values(array_filter(
+            $candidates,
+            fn (MailServerCandidate $candidate): bool => ! isset($this->closed[$candidate->host.':'.$candidate->port]),
+        ));
     }
 
     /** @return list<string> */

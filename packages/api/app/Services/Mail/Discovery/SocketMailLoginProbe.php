@@ -66,6 +66,50 @@ final class SocketMailLoginProbe implements MailLoginProbe
         return self::OK;
     }
 
+    public function reachable(array $candidates, float $seconds): array
+    {
+        $pending = [];
+        foreach ($candidates as $index => $candidate) {
+            $endpoint = $this->endpoint(new MailServerSettings($candidate->host, $candidate->port, $candidate->security, '', ''));
+            if (is_string($endpoint)) {
+                continue;
+            }
+            $ip = str_contains($endpoint->connectIp, ':') ? '['.$endpoint->connectIp.']' : $endpoint->connectIp;
+            $socket = @stream_socket_client('tcp://'.$ip.':'.$endpoint->port, $errno, $error, 0, STREAM_CLIENT_CONNECT | STREAM_CLIENT_ASYNC_CONNECT);
+            if ($socket !== false) {
+                $pending[$index] = $socket;
+            }
+        }
+        $open = [];
+        $until = microtime(true) + $seconds;
+        while ($pending !== [] && ($left = $until - microtime(true)) > 0) {
+            $write = $pending;
+            $read = null;
+            $except = null;
+            if (@stream_select($read, $write, $except, (int) $left, (int) (fmod($left, 1) * 1_000_000)) === false) {
+                break;
+            }
+            foreach ($write as $socket) {
+                $index = array_search($socket, $pending, true);
+                // A refused connect also ends writable: only a socket with a peer is open.
+                if ($index !== false && stream_socket_get_name($socket, true) !== false) {
+                    $open[$index] = true;
+                }
+                fclose($socket);
+                unset($pending[$index]);
+            }
+        }
+        foreach ($pending as $socket) {
+            fclose($socket);
+        }
+
+        return array_values(array_filter(
+            $candidates,
+            static fn (MailServerCandidate $candidate, int $index): bool => isset($open[$index]),
+            ARRAY_FILTER_USE_BOTH,
+        ));
+    }
+
     /** The checked endpoint, or why there is none. */
     private function endpoint(MailServerSettings $settings): ImapEndpoint|string
     {

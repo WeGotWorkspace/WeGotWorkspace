@@ -158,6 +158,53 @@ XML;
             ->assertJsonPath('provider.helpUrl', 'https://support.google.com/accounts/answer/185833');
     }
 
+    public function test_a_domain_hosted_at_a_provider_the_catalog_does_not_know_is_found_by_its_mx_domain(): void
+    {
+        // A custom domain at a Cyrus-style host: MX on the provider's domain, IMAP and SMTP on
+        // other names there, the full address as login on both. The domain's own names resolve
+        // to a web host that drops mail ports.
+        $this->dns->mx['example.org'] = ['mx1.mailhost.example', 'mx2.mailhost.example'];
+        $this->probe->silent('imap.example.org')->silent('mail.example.org')->silent('smtp.example.org')
+            ->silent('imap.mailhost.example')
+            ->server('imap', 'mail.mailhost.example', 993, ['bob@example.org'])
+            ->server('smtp', 'smtp.mailhost.example', 465, ['bob@example.org']);
+        $this->probe->closed['mail.mailhost.example:465'] = true;
+        $this->probe->closed['mail.mailhost.example:587'] = true;
+
+        $this->discover('bob', ['email' => 'bob@example.org'])->assertOk()
+            ->assertJsonPath('outcome', 'connected')
+            ->assertJsonPath('account.imap.host', 'mail.mailhost.example')
+            ->assertJsonPath('account.imap.port', 993)
+            ->assertJsonPath('account.imap.username', 'bob@example.org')
+            ->assertJsonPath('account.smtp.host', 'smtp.mailhost.example')
+            ->assertJsonPath('account.smtp.port', 465)
+            ->assertJsonPath('account.smtp.username', null);
+
+        // The password went only to servers that answered.
+        foreach ($this->probe->calls as $call) {
+            $this->assertStringNotContainsString('example.org:', $call);
+            $this->assertStringNotContainsString('imap.mailhost.example', $call);
+        }
+    }
+
+    public function test_hosts_that_drop_mail_ports_get_no_login_and_step_two_starts_from_one_that_answers(): void
+    {
+        $this->dns->mx['example.org'] = ['mx1.mailhost.example'];
+        $this->probe->silent('imap.example.org')->silent('mail.example.org')->silent('smtp.example.org')
+            ->silent('imap.mailhost.example')->silent('smtp.mailhost.example')
+            ->server('imap', 'mail.mailhost.example', 993, 'unreachable');
+
+        $this->discover('bob', ['email' => 'bob@example.org'])->assertOk()
+            ->assertJsonPath('outcome', 'notFound')
+            ->assertJsonPath('suggestion.imap.host', 'mail.mailhost.example');
+
+        // Only the host that answers gets a login (both its IMAP ports): none of the silent ones.
+        $this->assertSame(['imap mail.mailhost.example:993', 'imap mail.mailhost.example:143'], array_map(
+            static fn (string $call): string => implode(' ', array_slice(explode(' ', $call), 0, 2)),
+            array_values(array_unique($this->probe->calls)),
+        ));
+    }
+
     public function test_a_microsoft_address_is_not_supported_and_gets_no_password(): void
     {
         $this->discover('bob', ['email' => 'bob@hotmail.com'])->assertOk()

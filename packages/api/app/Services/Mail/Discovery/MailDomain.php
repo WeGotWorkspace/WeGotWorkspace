@@ -25,4 +25,20 @@ final class MailDomain
             && filter_var($host, FILTER_VALIDATE_IP) === false
             && preg_match('/^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$/', $host) === 1;
     }
+
+    /**
+     * The domain a host belongs to: its last two labels, or three under a short
+     * second level such as `co.uk` (`mx1.mail.example.co.uk` gives `example.co.uk`).
+     */
+    public static function parentOf(string $host): string
+    {
+        $labels = explode('.', strtolower(rtrim($host, '.')));
+        $count = count($labels);
+        if ($count <= 2) {
+            return implode('.', $labels);
+        }
+        $short = strlen($labels[$count - 1]) === 2 && strlen($labels[$count - 2]) <= 3;
+
+        return implode('.', array_slice($labels, $short && $count > 3 ? -3 : -2));
+    }
 }

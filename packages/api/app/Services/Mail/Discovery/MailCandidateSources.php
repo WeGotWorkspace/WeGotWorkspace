@@ -16,7 +16,10 @@ use App\Support\Net\FetchDeadline;
  * 2. the domain's autoconfig document
  * 3. RFC 6186 SRV records (`_imaps`, `_imap`, `_submissions`, `_submission`)
  * 4. the bundled catalog, by the domain's MX hosts
- * 5. guesses: imap. and mail. on 993 then 143; smtp. and mail. on 465 then 587
+ * 5. the same guesses as 6 on the domain the MX hosts belong to, when that is
+ *    another domain: a domain hosted at a provider the catalog does not know
+ *    (MX `mx1.provider.example` gives `mail.provider.example`, …)
+ * 6. guesses: imap. and mail. on 993 then 143; smtp. and mail. on 465 then 587
  */
 final class MailCandidateSources
 {
@@ -49,6 +52,10 @@ final class MailCandidateSources
         if ($hosted !== null && $hosted !== $known) {
             yield $hosted->candidates('mx');
         }
+        $provider = $this->mxDomain($domain);
+        if ($hosted === null && $provider !== null) {
+            yield self::guesses($provider, 'mx-domain');
+        }
         yield self::guesses($domain);
     }
 
@@ -72,9 +79,9 @@ final class MailCandidateSources
         ]);
     }
 
-    public static function guesses(string $domain): MailCandidateSet
+    public static function guesses(string $domain, string $source = 'guess'): MailCandidateSet
     {
-        return new MailCandidateSet('guess', [
+        return new MailCandidateSet($source, [
             new MailServerCandidate('imap.'.$domain, 993, 'ssl'),
             new MailServerCandidate('mail.'.$domain, 993, 'ssl'),
             new MailServerCandidate('imap.'.$domain, 143, 'starttls'),
@@ -113,6 +120,20 @@ final class MailCandidateSources
         }
 
         return $out;
+    }
+
+    /** The domain the MX hosts belong to, when it is not the address domain itself. */
+    private function mxDomain(string $domain): ?string
+    {
+        $this->mx[$domain] ??= $this->dns->mx($domain);
+        foreach ($this->mx[$domain] as $mx) {
+            $parent = MailDomain::parentOf($mx);
+            if (MailDomain::isHostName($parent) && $parent !== MailDomain::parentOf($domain)) {
+                return $parent;
+            }
+        }
+
+        return null;
     }
 
     private function providerByMx(string $domain): ?MailProvider

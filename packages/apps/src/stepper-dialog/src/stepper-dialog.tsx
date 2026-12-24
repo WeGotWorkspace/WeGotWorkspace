@@ -1,3 +1,4 @@
+import { Loader2 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/button/src/button";
 import { cn } from "@/lib/utils";
@@ -134,9 +135,16 @@ export function StepperDialog({
               {labels.back}
             </Button>
           ) : null}
-          <Button variant="primary" disabled={busy} onClick={advance}>
-            {step.actionLabel ?? (last ? finishLabel : labels.next)}
-          </Button>
+          {/* Busy: a spinner beside the label, which stays at full strength. */}
+          <Button
+            variant="primary"
+            disabled={busy}
+            aria-busy={busy || undefined}
+            className={busy ? "button--busy" : undefined}
+            icon={busy ? <Loader2 className="animate-spin" aria-hidden /> : undefined}
+            label={step.actionLabel ?? (last ? finishLabel : labels.next)}
+            onClick={advance}
+          />
         </DialogFooter>
       </DialogContent>
     </Dialog>

@@ -129,9 +129,10 @@ function Notice({ notice }: { notice: MailConnectNotice }) {
   );
 }
 
+/** For screen readers: the Connect button shows the spinner. */
 function Searching({ flow, text }: { flow: MailConnectFlow; text: string }) {
   return flow.searching ? (
-    <p className="settings-incoming-email__note" role="status">
+    <p className="sr-only" role="status">
       {text}
     </p>
   ) : null;

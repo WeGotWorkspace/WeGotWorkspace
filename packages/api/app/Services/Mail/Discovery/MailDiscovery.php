@@ -6,6 +6,7 @@ namespace App\Services\Mail\Discovery;
 
 use App\Services\Mail\MailServerSettings;
 use App\Support\Net\FetchDeadline;
+use Illuminate\Support\Facades\Log;
 
 /**
  * Finds and signs in to the IMAP and SMTP servers of an address with only the
@@ -14,8 +15,13 @@ use App\Support\Net\FetchDeadline;
  * server is tried with the full address as login, then with the local part.
  *
  * One attempt stays inside {@see self::BUDGET_SECONDS} and {@see self::MAX_PROBES}
- * connections. A server that answers and refuses the password ends the search:
- * trying more servers would only send the same password to more places.
+ * logins. Before any login the candidates' ports are checked all at once
+ * ({@see MailLoginProbe::reachable()}), so hosts that drop mail ports cost one
+ * short wait instead of a timeout each, and the password only goes to servers
+ * that answer. A server that answers and refuses the password ends the search:
+ * trying more servers would only send the same password to more places. Each
+ * attempt logs how long every source took (`mail.discovery`, no address, host
+ * or password).
  */
 final class MailDiscovery
 {
@@ -28,6 +34,20 @@ final class MailDiscovery
 
     /** No probe starts with less budget left than this. */
     private const MIN_PROBE_SECONDS = 1.5;
+
+    /** The longest wait for the ports of one list of candidates, checked at once. */
+    private const REACH_SECONDS = 2.5;
+
+    /** @var array{imap: ?MailServerCandidate, smtp: ?MailServerCandidate} first candidates with an open port */
+    private array $firstOpen = ['imap' => null, 'smtp' => null];
+
+    /** @var list<array{source: string, ms: int, open: int}> */
+    private array $stages = [];
+
+    private float $mark = 0.0;
+
+    /** Candidates with an open port in the last check, for the stage log. */
+    private int $lastOpen = 0;
 
     private int $probes = 0;
 
@@ -70,13 +90,15 @@ final class MailDiscovery
         $smtpPool = [];
         $provider = null;
         foreach ($sets as $set) {
+            $this->stage('lookup '.$set->source);
             if ($set->provider !== null && ! $set->provider->passwordLogin) {
                 // The password would only be refused: it is not sent there at all.
-                return new MailDiscoveryResult(MailDiscoveryResult::NOT_SUPPORTED, null, null, $set->provider);
+                return $this->done(new MailDiscoveryResult(MailDiscoveryResult::NOT_SUPPORTED, null, null, $set->provider));
             }
             $firstImap ??= $set->imap[0] ?? null;
             $provider ??= $set->provider;
             $attempt = $this->firstLogin('imap', $set->imap, $email, $password, null);
+            $this->stage('imap '.$set->source);
             if ($attempt['result'] === MailLoginProbe::OK) {
                 $found = $attempt;
                 $smtpPool = [...$set->smtp, ...$smtpPool];
@@ -86,7 +108,7 @@ final class MailDiscovery
             if ($attempt['result'] === MailLoginProbe::AUTH_FAILED) {
                 $provider ??= $this->sources->provider($email);
 
-                return new MailDiscoveryResult(
+                return $this->done(new MailDiscoveryResult(
                     match (true) {
                         $provider !== null && ! $provider->passwordLogin => MailDiscoveryResult::NOT_SUPPORTED,
                         $provider?->appPasswordHelpUrl !== null => MailDiscoveryResult::APP_PASSWORD,
@@ -95,14 +117,20 @@ final class MailDiscovery
                     $attempt['candidate'],
                     $smtpPool[0] ?? null,
                     $provider,
-                );
+                ));
             }
             if (! $this->canProbe()) {
                 break;
             }
         }
         if ($found === null || $found['candidate'] === null || $found['login'] === null) {
-            return new MailDiscoveryResult(MailDiscoveryResult::NOT_FOUND, $firstImap, $smtpPool[0] ?? null, $provider);
+            // Step 2 starts from servers that answered, when any did.
+            return $this->done(new MailDiscoveryResult(
+                MailDiscoveryResult::NOT_FOUND,
+                $this->firstOpen['imap'] ?? $firstImap,
+                $this->firstReachable($this->unique($smtpPool)) ?? $smtpPool[0] ?? null,
+                $provider,
+            ));
         }
         $imap = $found['candidate'];
         $login = $found['login'];
@@ -111,20 +139,26 @@ final class MailDiscovery
         }
         $smtpPool = $this->unique($smtpPool);
         $sent = $this->firstLogin('smtp', $smtpPool, $email, $password, $login);
+        $this->stage('smtp');
         $foundImap = new MailServerCandidate($imap->host, $imap->port, $imap->security, $login);
         if ($sent['result'] !== MailLoginProbe::OK || $sent['candidate'] === null || $sent['login'] === null) {
-            return new MailDiscoveryResult(MailDiscoveryResult::NOT_FOUND, $foundImap, $sent['candidate'] ?? $smtpPool[0] ?? null, $provider);
+            return $this->done(new MailDiscoveryResult(
+                MailDiscoveryResult::NOT_FOUND,
+                $foundImap,
+                $sent['candidate'] ?? $this->firstOpen['smtp'] ?? $smtpPool[0] ?? null,
+                $provider,
+            ));
         }
         $smtp = $sent['candidate'];
 
-        return new MailDiscoveryResult(
+        return $this->done(new MailDiscoveryResult(
             MailDiscoveryResult::CONNECTED,
             $foundImap,
             new MailServerCandidate($smtp->host, $smtp->port, $smtp->security, $sent['login']),
             $provider,
             new MailServerSettings($imap->host, $imap->port, $imap->security, $login, $password),
             new MailServerSettings($smtp->host, $smtp->port, $smtp->security, $sent['login'], $password),
-        );
+        ));
     }
 
     /**
@@ -138,8 +172,21 @@ final class MailDiscovery
     private function firstLogin(string $kind, array $candidates, string $email, #[\SensitiveParameter] string $password, ?string $preferred): array
     {
         $refused = null;
+        $candidates = array_values(array_filter(
+            $candidates,
+            fn (MailServerCandidate $candidate): bool => ! isset($this->deadHosts[$candidate->host]) && ! isset($this->tried[$kind.' '.$candidate->key()]),
+        ));
+        $open = $candidates === [] ? [] : $this->probe->reachable($candidates, $this->reachSeconds());
+        $this->lastOpen = count($open);
+        $this->firstOpen[$kind] ??= $open[0] ?? null;
         foreach ($candidates as $candidate) {
-            if (isset($this->deadHosts[$candidate->host]) || isset($this->tried[$kind.' '.$candidate->key()])) {
+            if (! in_array($candidate, $open, true)) {
+                // Nobody listens there: no login, and not again in this attempt.
+                $this->tried[$kind.' '.$candidate->key()] = true;
+            }
+        }
+        foreach ($open as $candidate) {
+            if (isset($this->deadHosts[$candidate->host])) {
                 continue;
             }
             $this->tried[$kind.' '.$candidate->key()] = true;
@@ -204,6 +251,42 @@ final class MailDiscovery
         return $out;
     }
 
+    /** @param  list<MailServerCandidate>  $candidates */
+    private function firstReachable(array $candidates): ?MailServerCandidate
+    {
+        if ($candidates === [] || ! $this->deadline->allows(self::MIN_PROBE_SECONDS)) {
+            return null;
+        }
+
+        return $this->probe->reachable(array_slice($candidates, 0, 8), $this->reachSeconds())[0] ?? null;
+    }
+
+    private function reachSeconds(): float
+    {
+        return max(0.1, min(self::REACH_SECONDS, $this->deadline->remaining()));
+    }
+
+    /** Ends the current stage: how long it took since the last one. */
+    private function stage(string $name): void
+    {
+        $now = microtime(true);
+        $this->stages[] = ['source' => $name, 'ms' => (int) round(($now - $this->mark) * 1000), 'open' => $this->lastOpen];
+        $this->mark = $now;
+        $this->lastOpen = 0;
+    }
+
+    private function done(MailDiscoveryResult $result): MailDiscoveryResult
+    {
+        Log::info('mail.discovery', [
+            'outcome' => $result->outcome,
+            'logins' => $this->probes,
+            'ms' => (int) round((self::BUDGET_SECONDS - $this->deadline->remaining()) * 1000),
+            'stages' => $this->stages,
+        ]);
+
+        return $result;
+    }
+
     private function canProbe(): bool
     {
         return $this->probes < self::MAX_PROBES && $this->deadline->allows(self::MIN_PROBE_SECONDS);
@@ -214,6 +297,9 @@ final class MailDiscovery
         $this->probes = 0;
         $this->deadHosts = [];
         $this->tried = [];
+        $this->firstOpen = ['imap' => null, 'smtp' => null];
+        $this->stages = [];
+        $this->mark = microtime(true);
         $this->deadline = FetchDeadline::in(self::BUDGET_SECONDS);
     }
 }
