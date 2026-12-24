@@ -760,7 +760,8 @@ test.describe("Mail against Dovecot (#401)", () => {
       await dialog.getByRole("button", { name: "Send", exact: true }).click();
       await expectComposerClosed(dialog.page());
 
-      // Another reload without the server, at once: the send was noted at Send: the star is still there, nothing went out.
+      // Another reload without the server, at once (the send was noted at Send): the star is
+      // still there, nothing went out.
       await a.reload();
       await expect(listRow(a, "Quarterly plan").getByRole("img", { name: "Star" })).toBeVisible({
         timeout: 45_000,

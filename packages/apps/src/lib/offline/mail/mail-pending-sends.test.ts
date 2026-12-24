@@ -13,16 +13,22 @@ import {
   resetMemoryOfflineDatabasesForTests,
   resetOfflineDatabaseCache,
 } from "@/lib/offline/core/offline-db";
-import { pendingMailWrites, queueMailWrite } from "@/lib/offline/mail/mail-outbox";
+import { MailError } from "@/lib/offline/mail/mail-error";
+import {
+  pendingMailWrites,
+  queueMailWrite,
+  takeMailOutboxNotices,
+} from "@/lib/offline/mail/mail-outbox";
 import {
   heldMailSendWithBelt,
   importPendingMailSends,
+  notePendingMailSend,
   pendingMessageId,
   type PendingMailSend,
 } from "@/lib/offline/mail/mail-pending-sends";
 
 const username = "belt-user";
-const key = `wgw-mail-pending-sends:${username}`;
+const key = `wgw.offline.mail-pending-sends:${username}`;
 
 const input: MailSendInput = {
   accountId: "a1",
@@ -57,8 +63,13 @@ const storeRow = vi.fn(async (pending: PendingMailSend) =>
     replaces: pending.replaces,
     threadId: null,
     input: pending.input,
+    noteId: pending.id,
   }),
 );
+
+/** What a page that closed before its row was written leaves: the note, and no page behind it. */
+const leftover = () =>
+  notePendingMailSend(username, { input, replaces: "draft-1", holdUntil: Date.now() - 1 });
 
 const hold = (store: (pending: PendingMailSend | undefined) => Promise<string>) =>
   heldMailSendWithBelt({
@@ -87,8 +98,7 @@ describe("mail send belt", () => {
   });
 
   it("a page closed before its row was written: the next load stores it, once", async () => {
-    // The page went away while `store` was still building: only the note is left.
-    hold(() => new Promise<string>(() => {}));
+    leftover();
     expect(await importPendingMailSends(username, storeRow)).toBe(1);
     expect(await importPendingMailSends(username, storeRow)).toBe(0);
     const writes = await pendingMailWrites(username);
@@ -97,16 +107,59 @@ describe("mail send belt", () => {
     expect(noted()).toEqual([]);
   });
 
-  it("a row already written with the note's Message-ID is not written again", async () => {
+  it("a note whose row was written, as a send or as the submission it became, is not stored again", async () => {
+    // The page closed between writing its row and dropping the note.
+    await storeRow(leftover());
+    expect(await importPendingMailSends(username, storeRow)).toBe(0);
+    expect(await pendingMailWrites(username)).toHaveLength(1);
+    expect(noted()).toEqual([]);
+    const entry = leftover();
+    await queueMailWrite(username, {
+      kind: "submit",
+      accountId: "a1",
+      drafts: "drafts",
+      sent: "sent",
+      subject: "Closed at once",
+      emailId: "e1",
+      replaces: null,
+      threadId: null,
+      input,
+      noteId: entry.id,
+    });
+    expect(await importPendingMailSends(username, storeRow)).toBe(0);
+    expect(noted()).toEqual([]);
+  });
+
+  it("a note this page is still storing is not imported, even after its hold", async () => {
+    // A slow upload: the original store runs past the hold while a flush imports.
+    let finish: (pending: PendingMailSend | undefined) => void = () => {};
+    hold(
+      () =>
+        new Promise<string>((resolve) => {
+          finish = (entry) => void storeRow(entry!).then(resolve);
+        }),
+    );
     let entry: PendingMailSend | undefined;
     hold(async (pending) => {
       entry = pending;
       return new Promise<string>(() => {});
     });
-    await storeRow(entry!);
     expect(await importPendingMailSends(username, storeRow)).toBe(0);
-    expect(await pendingMailWrites(username)).toHaveLength(1);
+    expect(await pendingMailWrites(username)).toHaveLength(0);
+    finish(noted().find((note) => note.id !== entry!.id));
+    await vi.waitFor(async () => expect(await pendingMailWrites(username)).toHaveLength(1));
+  });
+
+  it("a note that can never be stored is dropped, and the user gets what was written back", async () => {
+    leftover();
+    const gone = vi.fn(async () => {
+      throw new MailError("invalidProperties", "An attachment is no longer available.");
+    });
+    expect(await importPendingMailSends(username, gone)).toBe(0);
     expect(noted()).toEqual([]);
+    const notices = await takeMailOutboxNotices(username);
+    expect(notices).toHaveLength(1);
+    expect(notices[0].kind === "notSent" && notices[0].input?.subject).toBe("Closed at once");
   });
 
   it("Undo and a refused store drop the note at once", async () => {
@@ -122,7 +175,7 @@ describe("mail send belt", () => {
   });
 
   it("concurrent loads store a note once", async () => {
-    hold(() => new Promise<string>(() => {}));
+    leftover();
     const counts = await Promise.all([
       importPendingMailSends(username, storeRow),
       importPendingMailSends(username, storeRow),
@@ -145,9 +198,9 @@ describe("mail send belt", () => {
     expect(await importPendingMailSends(username, storeRow)).toBe(0);
     expect(noted()).toHaveLength(1);
     localStorage.clear();
-    hold(() => new Promise<string>(() => {}));
+    leftover();
     const failing = vi.fn(async () => {
-      throw new Error("no connection");
+      throw new MailError("offline");
     });
     expect(await importPendingMailSends(username, failing)).toBe(0);
     expect(noted()).toHaveLength(1);

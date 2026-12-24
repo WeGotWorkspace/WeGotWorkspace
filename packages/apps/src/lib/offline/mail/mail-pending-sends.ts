@@ -1,15 +1,29 @@
 import type { MailHeldSend, MailSendInput } from "@/lib/models/mail-types";
-import { heldMailSend, pendingMailWrites } from "@/lib/offline/mail/mail-outbox";
+import { holdCrossTabLock, withCrossTabLockIfFree } from "@/lib/offline/core/cross-tab-lock";
+import { MailError } from "@/lib/offline/mail/mail-error";
+import {
+  addMailOutboxNotice,
+  heldMailSend,
+  pendingMailWrites,
+} from "@/lib/offline/mail/mail-outbox";
 
 /**
  * The belt under a held send (`heldMailSend`). The outbox row is written after the message is
  * built, which takes a moment; a page that closes in that moment would lose the send. So at Send,
  * before any await, the compose state also goes to localStorage, which writes synchronously. The
- * row's Message-ID comes from the same id, and the entry is dropped once the row is written.
+ * row carries the entry's id (`noteId`, also its Message-ID) and the entry is dropped once the row
+ * is written.
  *
- * A later load (this tab or another) stores a leftover once its hold is over: by then a page that
- * was still writing its own row has done so, and a row with that Message-ID is never written twice.
- * A shared device (`off`) keeps nothing, so it has no belt.
+ * At most one send per entry:
+ * - The page that is writing the row holds a Web Lock named for the entry until it is written; a
+ *   later load (this tab or another) stores a leftover only when that lock is free, so only once
+ *   that page has gone, and only one tab at a time.
+ * - No row is written for an entry that already has one, whether it still sends or submits.
+ * - A row from an entry checks before it submits whether its message was sent already (the
+ *   server answers a repeated create with the message it stored the first time), which covers a
+ *   page that closed between writing its row and dropping the entry.
+ * An entry that can never be stored (an attachment picked in the closed page, a mailbox gone) is
+ * dropped and the user is told, with what was written. A shared device (`off`) keeps nothing.
  */
 export type PendingMailSend = {
   id: string;
@@ -19,7 +33,11 @@ export type PendingMailSend = {
   holdUntil: number;
 };
 
-const key = (username: string) => `wgw-mail-pending-sends:${username}`;
+/** Under `wgw.offline.`, so it goes with the rest of this device's offline data. */
+const key = (username: string) => `wgw.offline.mail-pending-sends:${username}`;
+const lockName = (id: string) => `wgw-mail-send-note:${id}`;
+/** Entries this page is writing now: never imported here. */
+const storing = new Set<string>();
 
 function read(username: string): PendingMailSend[] {
   try {
@@ -42,6 +60,9 @@ function write(username: string, list: PendingMailSend[]): void {
 /** The Message-ID a send stored from this entry carries. */
 export const pendingMessageId = (pending: PendingMailSend, domain: string) =>
   `${pending.id}@${domain}`;
+
+/** Whether any send is noted for this user (cheap: one localStorage read). */
+export const pendingMailSendsNoted = (username: string) => read(username).length > 0;
 
 /** Notes a send at Send, synchronously. */
 export function notePendingMailSend(
@@ -81,11 +102,24 @@ export function heldMailSendWithBelt(options: {
   const pending = options.note
     ? notePendingMailSend(username, { input, replaces, holdUntil })
     : undefined;
+  const release = pending ? holdCrossTabLock(lockName(pending.id)) : () => undefined;
+  if (pending) storing.add(pending.id);
+  const done = () => {
+    if (pending) storing.delete(pending.id);
+    release();
+  };
   const drop = () => pending && dropPendingMailSend(username, pending.id);
-  const stored = options.store(pending).catch((error: unknown) => {
-    drop();
-    throw error;
-  });
+  const stored = options.store(pending).then(
+    (rowId) => {
+      done();
+      return rowId;
+    },
+    (error: unknown) => {
+      drop();
+      done();
+      throw error;
+    },
+  );
   const held = heldMailSend(username, stored, options.finish, options.cancelled);
   return {
     release: held.release,
@@ -96,13 +130,29 @@ export function heldMailSendWithBelt(options: {
   };
 }
 
+/**
+ * Failures that stay: the picked file is gone with the page that held it, or the mailbox or its
+ * folders are. Anything else (no connection, a server failure) is tried again on the next flush.
+ */
+const LASTING = new Set([
+  "invalidProperties",
+  "notFound",
+  "accountNotFound",
+  "forbidden",
+  "overQuota",
+  "tooLarge",
+]);
+const passes = (error: unknown) => !(error instanceof MailError) || !LASTING.has(error.type);
+
 const wake = new Map<string, ReturnType<typeof setTimeout>>();
 const running = new Map<string, Promise<number>>();
 
 /**
- * Stores each leftover whose hold is over (`store` writes its outbox row), unless a row with its
- * Message-ID is already there; wakes again for the ones still held. One that cannot be stored now
- * (no connection for an upload) stays for the next call. Runs one at a time per user.
+ * Stores each leftover whose hold is over and that no live page is writing (`store` writes its
+ * outbox row), unless a row from it is already there; wakes again for the ones still held. One
+ * that cannot be stored now (no connection) stays; one that never can is dropped with a `notSent`
+ * notice that holds what was written, so the composer can open it again.
+ * Runs one at a time per user in this tab.
  */
 export function importPendingMailSends(
   username: string,
@@ -110,9 +160,55 @@ export function importPendingMailSends(
 ): Promise<number> {
   const next = (running.get(username) ?? Promise.resolve(0))
     .catch(() => 0)
-    .then(() => importDue(username, store, Date.now()));
+    .then(() => importDue(username, store, Date.now()))
+    // A failed read of the outbox: the notes stay for the next call.
+    .catch(() => 0);
   running.set(username, next);
   return next;
+}
+
+/** The entries that already have a row, as a send or as the submission it became. */
+async function rowNotes(username: string): Promise<Set<string>> {
+  const rows = await pendingMailWrites(username);
+  return new Set(
+    rows.flatMap((row) =>
+      row.payload.kind === "send" || row.payload.kind === "submit"
+        ? (row.payload.noteId ?? [])
+        : [],
+    ),
+  );
+}
+
+async function importOne(
+  username: string,
+  pending: PendingMailSend,
+  store: (pending: PendingMailSend) => Promise<unknown>,
+): Promise<boolean> {
+  // Still noted (another tab may have stored it meanwhile) and without a row of its own.
+  if (!read(username).some((entry) => entry.id === pending.id)) return false;
+  if ((await rowNotes(username)).has(pending.id)) {
+    dropPendingMailSend(username, pending.id);
+    return false;
+  }
+  try {
+    await store(pending);
+  } catch (error) {
+    if (passes(error)) return false;
+    dropPendingMailSend(username, pending.id);
+    const { accountId, subject } = pending.input;
+    await addMailOutboxNotice(username, {
+      kind: "notSent",
+      accountId,
+      subject,
+      savedAsDraft: false,
+      input: pending.input,
+      reason: (error as MailError).type,
+      rowId: `note:${pending.id}`,
+    });
+    return false;
+  }
+  dropPendingMailSend(username, pending.id);
+  return true;
 }
 
 async function importDue(
@@ -120,27 +216,13 @@ async function importDue(
   store: (pending: PendingMailSend) => Promise<unknown>,
   now: number,
 ): Promise<number> {
-  const due = read(username).filter((entry) => entry.holdUntil <= now);
+  const due = read(username).filter((entry) => entry.holdUntil <= now && !storing.has(entry.id));
   let stored = 0;
-  if (due.length > 0) {
-    const rows = await pendingMailWrites(username);
-    const ids = new Set(
-      rows.flatMap((row) =>
-        row.payload.kind === "send" ? ((row.payload.create.messageId as string[]) ?? []) : [],
-      ),
-    );
-    for (const pending of due) {
-      const prefix = `${pending.id}@`;
-      try {
-        if (![...ids].some((id) => id.startsWith(prefix))) {
-          await store(pending);
-          stored += 1;
-        }
-        dropPendingMailSend(username, pending.id);
-      } catch {
-        // Kept: stored on the next load or flush.
-      }
-    }
+  for (const pending of due) {
+    const done = await withCrossTabLockIfFree(lockName(pending.id), () =>
+      importOne(username, pending, store),
+    ).catch(() => false);
+    if (done) stored += 1;
   }
   clearTimeout(wake.get(username));
   const next = Math.min(

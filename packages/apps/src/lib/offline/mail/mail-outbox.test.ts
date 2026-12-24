@@ -112,6 +112,18 @@ describe("mail outbox", () => {
     expect(server.emails.get(server.submissions[0].emailId)?.mailboxIds).toEqual({ sent: true });
   });
 
+  it("two rows from one Send note send once: the second finds the message sent", async () => {
+    // A page closed between writing its row and dropping its note; a later load stored it again.
+    const server = new FakeMailServer();
+    const row = { ...sendPayload(server, "Noted at Send"), noteId: "note-1" };
+    await queueMailWrite(username, row);
+    expect(await flushMailOutbox(username, server.call)).toEqual({ flushed: 1, failed: 0 });
+    await queueMailWrite(username, row);
+    expect(await flushMailOutbox(username, server.call)).toEqual({ flushed: 1, failed: 0 });
+    expect(server.submissions.length).toBe(1);
+    expect(await rows()).toEqual([]);
+  });
+
   it("drops a change to a message someone else moved or deleted (last write wins on flags)", async () => {
     const server = new FakeMailServer();
     const a = server.add(daysAgo(1));

@@ -82,6 +82,7 @@ import {
   dropPendingMailSend,
   heldMailSendWithBelt,
   importPendingMailSends,
+  pendingMailSendsNoted,
   pendingMessageId,
   type PendingMailSend,
 } from "@/lib/offline/mail/mail-pending-sends";
@@ -393,6 +394,8 @@ export function createMailJmapSource(client: JmapClient = mailJmapClient()): Mai
     order = found.map((account) => account.id);
     await dropLostMailboxes(name, order);
     for (const id of [...older.keys()]) if (!order.includes(id)) older.delete(id);
+    // Leftover Send notes first (they need the mailboxes), so their rows go out with this flush.
+    if (pendingMailSendsNoted(name)) await readStore().then(importPending, () => 0);
     await sendQueued(false, (id) => found.find((account) => account.id === id));
     await Promise.all(
       found.map(async (account) => {
@@ -412,7 +415,6 @@ export function createMailJmapSource(client: JmapClient = mailJmapClient()): Mai
     }
     runBackground();
     void deliverNotices();
-    void importPending();
     return liveData();
   };
 
@@ -578,12 +580,8 @@ export function createMailJmapSource(client: JmapClient = mailJmapClient()): Mai
     const drafts = roleMailbox(accountId, "drafts");
     const sent = roleMailbox(accountId, "sent");
     const holding = later ? drafts : (drafts ?? sent);
-    if (!holding) {
-      throw new MailError(
-        "notFound",
-        later ? "This mailbox has no Drafts folder." : "This mailbox has no Drafts or Sent folder.",
-      );
-    }
+    const folder = later ? "Drafts folder." : "Drafts or Sent folder.";
+    if (!holding) throw new MailError("notFound", `This mailbox has no ${folder}`);
     const replaces = pending ? pending.replaces : storedDraftOf(input.draftId, accountId)?.emailId;
     const body = await createBody(input, holding, drafts !== null);
     const domain = accounts.get(accountId)?.account.email.split("@")[1] || "wgw.invalid";
@@ -607,6 +605,7 @@ export function createMailJmapSource(client: JmapClient = mailJmapClient()): Mai
       input: { ...input, draftId: undefined },
       // Stamped after `createBody`, so a slow attachment upload does not eat the Undo window.
       ...(holdMs ? { holdUntil: Date.now() + holdMs } : {}),
+      ...(pending ? { noteId: pending.id } : {}),
     });
     if (pending) dropPendingMailSend(user(), pending.id);
     return rowId;
@@ -663,11 +662,10 @@ export function createMailJmapSource(client: JmapClient = mailJmapClient()): Mai
     importPendingMailSends(user(), async (pending) => {
       await inDraftQueue(pending.input.draftId, () => storeSend(pending.input, 0, pending));
       flushSoon();
-    });
+    }).finally(() => void deliverNotices());
 
-  const rememberAttachments = (accountId: string, body: JmapEmailBody) => {
-    for (const [key, file] of attachmentFiles(accountId, body)) attachments.set(key, file);
-  };
+  const rememberAttachments = (accountId: string, body: JmapEmailBody) =>
+    attachmentFiles(accountId, body).forEach(([key, file]) => attachments.set(key, file));
 
   /** Bodies read while open are kept when they fall inside the full-message window. */
   const keepBodies = async (

@@ -30,9 +30,10 @@ import type { MailJmapCall } from "@/lib/offline/mail/mail-sync";
  * the same message is removed only once the message is sent. A Team mailbox whose password
  * changed meanwhile sends with the new one, because the server reads the secret at send time.
  *
- * A send is written to the outbox when Send is pressed, held (`holdUntil`) while Undo is
- * offered: Undo removes the row, the page releases it when Undo ends. A page closed before that
- * leaves the row, and the next flush after the hold (in any tab, or the next load) sends it.
+ * A send is written to the outbox once its message is built (noted in localStorage at Send until
+ * then, see `mail-pending-sends`), held (`holdUntil`) while Undo is offered: Undo removes the row,
+ * the page releases it when Undo ends. A page closed before that leaves the row, and the next
+ * flush after the hold (in any tab, or the next load) sends it.
  */
 
 export type MailUpdatePayload = {
@@ -54,6 +55,8 @@ type SendTarget = {
   input: MailSendInput;
   /** While Undo is offered: no flush sends it before this time (ms), unless the page releases it. */
   holdUntil?: number;
+  /** Stored from a Send note (`mail-pending-sends`): checked before it submits, as a replay. */
+  noteId?: string;
 };
 export type MailSendPayload = SendTarget & { kind: "send"; create: Record<string, unknown> };
 export type MailSubmitPayload = SendTarget & { kind: "submit"; emailId: string };
@@ -215,7 +218,10 @@ export async function takeMailOutboxNotices(
   return all.filter((notice) => !keep(notice));
 }
 
-async function addNotice(username: string, notice: MailOutboxNotice): Promise<void> {
+export async function addMailOutboxNotice(
+  username: string,
+  notice: MailOutboxNotice,
+): Promise<void> {
   const list = [...(await readNotices(username)), notice].slice(-MAX_NOTICES);
   await writeMeta(username, NOTICES_KEY, JSON.stringify(list), MAIL_DOMAIN);
 }
@@ -281,7 +287,7 @@ async function submitStored(
     );
     const stored = got.list[0];
     if (!stored) {
-      await addNotice(username, notSent(payload, rowId, "notFound", false));
+      await addMailOutboxNotice(username, notSent(payload, rowId, "notFound", false));
       return;
     }
     if (!stored.keywords?.$draft) {
@@ -306,7 +312,7 @@ async function submitStored(
     const moved = responses.get("u:Email/set")?.[1] as SetResult | undefined;
     const reason = moved?.notUpdated?.[emailId]?.type;
     if (reason && reason !== "notFound") {
-      await addNotice(username, { kind: "notApplied", accountId, count: 1, reason });
+      await addMailOutboxNotice(username, { kind: "notApplied", accountId, count: 1, reason });
     }
     await dropReplaced(call, payload);
     return;
@@ -314,7 +320,7 @@ async function submitStored(
   if (!PERMANENT_SEND_ERRORS.has(failed.type)) throw new MailError(failed.type);
   // The draft is gone when the server cannot find it; otherwise it waits in Drafts.
   const gone = failed.type === "invalidProperties" && /emailId/.test(failed.description ?? "");
-  await addNotice(username, notSent(payload, rowId, failed.type, !gone));
+  await addMailOutboxNotice(username, notSent(payload, rowId, failed.type, !gone));
 }
 
 async function sendPayload(
@@ -332,7 +338,7 @@ async function sendPayload(
       (error) => error.type !== "notFound",
     );
     if (others.length > 0) {
-      await addNotice(username, {
+      await addMailOutboxNotice(username, {
         kind: "notApplied",
         accountId,
         count: others.length,
@@ -342,11 +348,11 @@ async function sendPayload(
     return;
   }
   if (payload.kind === "submit") {
-    await submitStored(username, call, payload, row.id, row.retries > 0);
+    await submitStored(username, call, payload, row.id, verifies(payload, row));
     return;
   }
   if (!(payload.drafts ?? payload.sent)) {
-    await addNotice(username, notSent(payload, row.id, "notFound", false));
+    await addMailOutboxNotice(username, notSent(payload, row.id, "notFound", false));
     return;
   }
   const set = result(
@@ -360,7 +366,10 @@ async function sendPayload(
       throw new MailError(failed?.type ?? "serverFail");
     }
     // Nothing new was stored; a draft saved before is still there.
-    await addNotice(username, notSent(payload, row.id, failed.type, payload.replaces !== null));
+    await addMailOutboxNotice(
+      username,
+      notSent(payload, row.id, failed.type, payload.replaces !== null),
+    );
     return;
   }
   if (typeof payload.create.sendAt === "string") {
@@ -379,8 +388,12 @@ async function sendPayload(
   const next: MailSubmitPayload = { ...target, kind: "submit", emailId };
   await putOutboxMutation(username, { ...row, op: "submit", payload: JSON.stringify(next) });
   // A send tried before may have been stored and sent already: the create answered that message.
-  await submitStored(username, call, next, row.id, row.retries > 0);
+  await submitStored(username, call, next, row.id, verifies(next, row));
 }
+
+/** A try before may have sent it, or another row from the same Send note did. */
+const verifies = (payload: MailSubmitPayload, row: OfflineOutboxRow) =>
+  row.retries > 0 || payload.noteId !== undefined;
 
 const registry = new ConnectivitySyncRunnerRegistry<OutboxFlushCounts>(MAIL_DOMAIN);
 const callers = new Map<string, MailJmapCall>();
