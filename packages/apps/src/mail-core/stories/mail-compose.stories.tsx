@@ -5,7 +5,6 @@ import { useState } from "react";
 import { expect, fn, userEvent, within } from "storybook/test";
 import { MailComposeForm } from "@/mail-core/src/mail-compose-form";
 import { MailComposeDialog } from "@/mail-core/src/mail-compose-dialog";
-import { MailInlineReply } from "@/mail-core/src/mail-inline-reply";
 import { MailRecipientField } from "@/mail-core/src/mail-recipient-field";
 import { MailSendButton } from "@/mail-core/src/mail-send-button";
 import { MailAttachmentChip } from "@/mail-core/src/mail-attachment-chip";
@@ -16,7 +15,7 @@ import { L, mailBootstrap, mailStoryNow } from "./mail-story-shared";
 
 const { accounts, contacts } = mailBootstrap.data;
 
-function FormDemo({ variant }: { variant: "dialog" | "inline" }) {
+function FormDemo() {
   const [draft, setDraft] = useState<MailComposeDraft>(() => emptyMailDraft(accounts[0].id));
   return (
     <MailComposeForm
@@ -25,7 +24,6 @@ function FormDemo({ variant }: { variant: "dialog" | "inline" }) {
       accounts={accounts}
       contacts={contacts}
       L={L}
-      variant={variant}
     />
   );
 }
@@ -47,10 +45,7 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 /** The full form with From, recipients, subject and body. */
-export const Form: Story = { render: () => <FormDemo variant="dialog" /> };
-
-/** The reply box under a thread: no From and no Subject. */
-export const InlineForm: Story = { render: () => <FormDemo variant="inline" /> };
+export const Form: Story = { render: () => <FormDemo /> };
 
 function RecipientDemo() {
   const [value, setValue] = useState<MailAddress[]>([]);
@@ -79,9 +74,11 @@ export const RecipientField: Story = {
   },
 };
 
-/** Send, with a menu for sending later. */
+/** Send, with a menu for Save as draft and sending later. */
 export const SendButton: Story = {
-  render: () => <MailSendButton L={L} now={mailStoryNow} onSend={fn()} onSendLater={fn()} />,
+  render: () => (
+    <MailSendButton L={L} now={mailStoryNow} onSend={fn()} onSendLater={fn()} onSaveDraft={fn()} />
+  ),
 };
 
 /** The dialog form, open. */
@@ -101,19 +98,26 @@ export const Dialog: Story = {
   ),
 };
 
-/** The reply box as it sits under a conversation. */
-export const InlineReply: Story = {
+/** A reply in the same window: recipients, "Re:" subject and the quoted original prefilled. */
+export const ReplyDialog: Story = {
   render: () => (
-    <MailInlineReply
-      draft={{ ...emptyMailDraft(accounts[0].id), mode: "reply", to: [contacts[0]] }}
+    <MailComposeDialog
+      draft={{
+        ...emptyMailDraft(accounts[0].id),
+        mode: "reply",
+        to: [contacts[0]],
+        subject: "Re: Quarterly plan",
+        html: "<p></p><p>On 3 Mar, Sam wrote:</p><blockquote><p>Can you review it?</p></blockquote>",
+      }}
       accounts={accounts}
       contacts={contacts}
       L={L}
       now={mailStoryNow}
       onChange={fn()}
+      onClose={fn()}
       onDiscard={fn()}
-      onPopOut={fn()}
       onSend={() => true}
+      onSaveDraft={async () => true}
     />
   ),
 };

@@ -254,6 +254,19 @@ async function expectComposerClosed(page: Page) {
   });
 }
 
+/**
+ * Reply, Reply all or Forward under the open conversation: the compose window. The prefilled
+ * subject is checked as soon as it opens, the moment a subject was sometimes lost.
+ */
+async function openAnswer(page: Page, name: "Reply" | "Reply all" | "Forward") {
+  await page.locator(".mail-thread").getByRole("button", { name, exact: true }).last().click();
+  const dialog = page.getByRole("dialog");
+  await expect(
+    dialog.getByRole("heading", { name: name === "Forward" ? "Forward" : "Reply" }),
+  ).toBeVisible();
+  return dialog;
+}
+
 /** One recipient, the way a person adds one: type, Enter once, and see the chip. */
 async function addRecipient(page: Page, email: string) {
   const dialog = page.getByRole("dialog");
@@ -442,16 +455,16 @@ test.describe("Mail against Dovecot (#401)", () => {
         timeout: 45_000,
       });
 
-      // Reply inline.
-      await page
-        .locator(".mail-thread")
-        .getByRole("button", { name: "Reply", exact: true })
-        .last()
-        .click();
-      const reply = page.getByRole("textbox", { name: "Message" });
-      await reply.click();
+      // Reply: the compose window opens prefilled, the cursor in the text.
+      const replyDialog = await openAnswer(page, "Reply");
+      await expect(replyDialog.getByRole("textbox", { name: "Subject" })).toHaveValue(
+        `Re: ${subject}`,
+      );
+      await expect(replyDialog.getByRole("button", { name: /^Remove Bob/ })).toHaveCount(1);
+      await expect(replyDialog.getByRole("textbox", { name: "Message" })).toBeFocused();
       await page.keyboard.type("Yes, on it.");
-      await page.getByRole("button", { name: "Send", exact: true }).click();
+      await replyDialog.getByRole("button", { name: "Send", exact: true }).click();
+      await expectComposerClosed(page);
       await waitFor(
         () => find(TEAMMATE, `Re: ${subject}`),
         (list) => list.length > 0,
@@ -500,6 +513,78 @@ test.describe("Mail against Dovecot (#401)", () => {
         (list) => list.some((email) => email.mailboxIds[trash]),
         "in Trash on the server",
       );
+    } finally {
+      await context.close();
+    }
+  });
+
+  test("save as draft from the Send menu and with Cmd/Ctrl+S: the window closes, one draft on the server", async ({
+    browser,
+  }) => {
+    test.setTimeout(180_000);
+    const subject = `${RUN} saved draft`;
+    const aliceAccount = await personalAccount(OWNER);
+    const drafts = await roleMailbox(OWNER, aliceAccount, "drafts");
+    const context = await openUser(browser, OWNER);
+    const page = await context.newPage();
+    const preview = async () => {
+      const list = await find(OWNER, subject);
+      if (list.length !== 1) return { count: list.length, inDrafts: false, preview: "" };
+      const got = result<{ list: Array<{ preview: string }> }>(
+        await jmap(OWNER, [
+          [
+            "Email/get",
+            { accountId: aliceAccount, ids: [list[0].id], properties: ["preview"] },
+            "g",
+          ],
+        ]),
+        "g",
+      );
+      return {
+        count: 1,
+        inDrafts: Boolean(list[0].mailboxIds[drafts] && list[0].keywords.$draft),
+        preview: got.list[0]?.preview ?? "",
+      };
+    };
+    try {
+      await openMail(page);
+      await page.getByRole("button", { name: "Compose" }).click();
+      const dialog = page.getByRole("dialog");
+      await addRecipient(page, BOB.email);
+      await fillSubject(dialog, subject);
+      await dialog.getByRole("textbox", { name: "Message" }).click();
+      // Saved right after typing: Save as draft does not wait for the autosave.
+      await page.keyboard.type("First version.");
+      await dialog.getByRole("button", { name: "More send options" }).click();
+      await page.getByRole("menuitem", { name: "Save as draft" }).click();
+      await expectComposerClosed(page);
+      await expect(page.getByText("Saved to Drafts")).toBeVisible();
+      await waitFor(
+        preview,
+        (state) => state.count === 1 && state.inDrafts && /First version/.test(state.preview),
+        "the draft is in Drafts on the server",
+        60_000,
+      );
+
+      // Open it again from Drafts, change it and save with the keyboard.
+      await folder(page, "Drafts").click();
+      await row(page, subject).click();
+      await page.getByRole("button", { name: "Edit draft" }).first().click();
+      await expect(dialog.getByRole("textbox", { name: "Subject" })).toHaveValue(subject);
+      await dialog.getByRole("textbox", { name: "Message" }).click();
+      await page.keyboard.press("ControlOrMeta+End");
+      await page.keyboard.type(" Second version.");
+      await page.keyboard.press("ControlOrMeta+s");
+      await expectComposerClosed(page);
+      await expect(page.getByText("Saved to Drafts")).toBeVisible();
+      await waitFor(
+        preview,
+        (state) => state.count === 1 && state.inDrafts && /Second version/.test(state.preview),
+        "the saved draft replaces the first one",
+        60_000,
+      );
+      // Nothing was sent.
+      expect(await find(TEAMMATE, subject)).toHaveLength(0);
     } finally {
       await context.close();
     }
@@ -825,7 +910,7 @@ test.describe("Mail against Dovecot (#401)", () => {
       await fillSubject(dialog, subject);
       await dialog.getByRole("textbox", { name: "Message" }).click();
       await a.keyboard.type("Sent while nobody had the app open.");
-      await dialog.getByRole("button", { name: "Send later" }).click();
+      await dialog.getByRole("button", { name: "More send options" }).click();
       await a.getByRole("menuitem", { name: /^Tomorrow/ }).click();
       await expect(dialog).toBeHidden();
       await waitFor(

@@ -313,19 +313,6 @@ button.mail-attachment__main:hover {
   color: var(--mail-quiet-text);
 }
 
-.mail-inline-reply {
-  @apply mt-2 rounded-lg p-3;
-  border: 1px solid var(--mail-hairline);
-}
-
-.mail-inline-reply__footer {
-  @apply flex items-center gap-2 pt-2;
-}
-
-.mail-inline-reply__spacer {
-  @apply flex-1;
-}
-
 /* Send: the primary button with its menu attached. */
 .mail-send {
   @apply inline-flex items-stretch;

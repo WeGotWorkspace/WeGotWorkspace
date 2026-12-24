@@ -63,7 +63,7 @@ describe("useMailSend undo", () => {
     act(() => queued?.undo());
     expect(sendMessage).not.toHaveBeenCalled();
     expect(threads.some((t) => t.id === "d1")).toBe(true);
-    expect(startCompose).toHaveBeenCalledWith(draft, "dialog", "d1");
+    expect(startCompose).toHaveBeenCalledWith(draft, "d1");
   });
 });
 

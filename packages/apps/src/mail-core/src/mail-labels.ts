@@ -96,6 +96,8 @@ export type MailUILabels = WorkspaceDestructiveDialogLabels & {
   toastMoved: (mailbox: string) => string;
   toastUndone: string;
   toastDraftSaved: string;
+  /** Save as draft closed the composer. */
+  toastSavedToDrafts: string;
   toastDiscarded: string;
   toastSent: string;
   toastScheduled: (when: string) => string;
@@ -126,9 +128,6 @@ export type MailUILabels = WorkspaceDestructiveDialogLabels & {
   remoteImagesBlocked: string;
   loadRemoteImages: string;
   download: string;
-  quickReplyPlaceholder: string;
-  quickReplyTo: (who: string) => string;
-  openInWindow: string;
   // Compose
   composeTitle: string;
   composeReplyTitle: string;
@@ -147,6 +146,8 @@ export type MailUILabels = WorkspaceDestructiveDialogLabels & {
   composeRemoveAttachment: (name: string) => string;
   composeSend: string;
   composeSendLater: string;
+  /** The menu beside Send: Save as draft and Send later. */
+  composeSendOptions: string;
   composeSendLaterPick: string;
   composeSaveDraft: string;
   composeDiscard: string;
@@ -278,6 +279,7 @@ export const defaultMailLabels: MailUILabels = {
   toastMoved: (mailbox) => `Moved to ${mailbox}`,
   toastUndone: "Undone",
   toastDraftSaved: "Draft saved",
+  toastSavedToDrafts: "Saved to Drafts",
   toastDiscarded: "Draft discarded",
   toastSent: "Message sent",
   toastScheduled: (when) => `Scheduled for ${when}`,
@@ -306,9 +308,6 @@ export const defaultMailLabels: MailUILabels = {
   htmlBodyTitle: "Message content",
   remoteImagesBlocked: "Images from the internet are not shown.",
   loadRemoteImages: "Show images",
-  quickReplyPlaceholder: "Write a reply",
-  quickReplyTo: (who) => `Reply to ${who}`,
-  openInWindow: "Open in a window",
   composeTitle: "New message",
   composeReplyTitle: "Reply",
   composeForwardTitle: "Forward",
@@ -325,8 +324,9 @@ export const defaultMailLabels: MailUILabels = {
   composeRemoveAttachment: (name) => `Remove ${name}`,
   composeSend: "Send",
   composeSendLater: "Send later",
+  composeSendOptions: "More send options",
   composeSendLaterPick: "Pick date and time",
-  composeSaveDraft: "Save draft",
+  composeSaveDraft: "Save as draft",
   composeDiscard: "Discard draft",
   composeDraftSaved: "Draft saved",
   composeSaving: "Saving",

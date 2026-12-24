@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState, type ReactNode } from "react";
+import { useCallback, useRef, useState } from "react";
 import { Paperclip } from "lucide-react";
 import { IconButton } from "@/button/src/button";
 import { rememberMailAttachmentFile } from "@/lib/mail/mail-attachment-files";
@@ -27,13 +27,9 @@ export type MailComposeFormProps = {
   accounts: readonly MailAccount[];
   contacts: readonly MailAddress[];
   L: MailUILabels;
-  /** `inline` is the reply box under a thread: no From and no Subject row. */
-  variant?: "dialog" | "inline";
   /** The send was refused: shown under the recipients. */
   error?: string | null;
   autoFocusBody?: boolean;
-  /** Beside the attach button, e.g. the draft's save state. */
-  status?: ReactNode;
 };
 
 let attachmentCounter = 0;
@@ -59,10 +55,8 @@ export function MailComposeForm({
   accounts,
   contacts,
   L,
-  variant = "dialog",
   error,
   autoFocusBody = false,
-  status,
 }: MailComposeFormProps) {
   const fileInput = useRef<HTMLInputElement>(null);
   const [showCc, setShowCc] = useState(draft.cc.length > 0);
@@ -74,7 +68,6 @@ export function MailComposeForm({
     latest.current = { ...latest.current, ...next };
     onChange(latest.current);
   };
-  const inline = variant === "inline";
   // The editor holds the text; the draft follows it as HTML plus the plain-text part.
   const onBodyUpdate = useCallback(
     ({ editor, content }: { editor: Editor; content: string }) => {
@@ -91,8 +84,8 @@ export function MailComposeForm({
   );
 
   return (
-    <div className="mail-compose" data-variant={variant}>
-      {!inline && accounts.length > 1 ? (
+    <div className="mail-compose">
+      {accounts.length > 1 ? (
         <div className="mail-compose__row">
           <span className="mail-compose__label" id="mail-compose-from-label">
             {L.composeFrom}
@@ -121,7 +114,7 @@ export function MailComposeForm({
           placeholder={L.composeToPlaceholder}
           removeLabel={L.composeRemoveRecipient}
           invalidMessage={L.composeInvalidRecipient}
-          autoFocus={!autoFocusBody && !inline && draft.to.length === 0}
+          autoFocus={!autoFocusBody && draft.to.length === 0}
         />
         <span className="mail-compose__toggles">
           {!showCc ? (
@@ -162,22 +155,20 @@ export function MailComposeForm({
         </p>
       ) : null}
 
-      {!inline ? (
-        <div className="mail-compose__row">
-          <label className="mail-compose__label" htmlFor="mail-compose-subject">
-            {L.subject}
-          </label>
-          <Input
-            id="mail-compose-subject"
-            size="sm"
-            className="mail-compose__subject"
-            value={draft.subject}
-            placeholder={L.composeSubjectPlaceholder}
-            autoComplete="off"
-            onChange={(event) => patch({ subject: event.target.value })}
-          />
-        </div>
-      ) : null}
+      <div className="mail-compose__row">
+        <label className="mail-compose__label" htmlFor="mail-compose-subject">
+          {L.subject}
+        </label>
+        <Input
+          id="mail-compose-subject"
+          size="sm"
+          className="mail-compose__subject"
+          value={draft.subject}
+          placeholder={L.composeSubjectPlaceholder}
+          autoComplete="off"
+          onChange={(event) => patch({ subject: event.target.value })}
+        />
+      </div>
 
       <TextEditor
         className="mail-compose__body"
@@ -230,7 +221,6 @@ export function MailComposeForm({
           variant="outline"
           onClick={() => fileInput.current?.click()}
         />
-        {status}
       </div>
     </div>
   );
