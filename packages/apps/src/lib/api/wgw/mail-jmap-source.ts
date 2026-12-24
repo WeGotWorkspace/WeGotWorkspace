@@ -56,6 +56,12 @@ import {
   removeOutboxMutation,
 } from "@/lib/offline/core/outbox-store";
 import { mailWindows, storagePolicy } from "@/lib/offline/core/storage-policy";
+import {
+  draftQueue,
+  type StoredDraft,
+  storedDraftOf as storedDraftOfIn,
+  storeReplacingDraft,
+} from "@/lib/api/wgw/mail-jmap-drafts";
 import { MailError } from "@/lib/offline/mail/mail-error";
 import {
   mailWindowCutoffs,
@@ -140,12 +146,9 @@ export function createMailJmapSource(
   >();
   let groups = new Map<string, MailThreadGroup>();
   /** Local draft id → the server's Email id of the stored draft. */
-  const storedDrafts = new Map<
-    string,
-    { accountId: string; emailId: string; sendAt: string | null }
-  >();
+  const storedDrafts = new Map<string, StoredDraft>();
   /** Saves and sends of one draft run one after another. */
-  const draftQueues = new Map<string, Promise<unknown>>();
+  const inDraftQueue = draftQueue();
   const listeners = new Set<(data: MailLiveData) => void>();
   const noticeListeners = new Set<(notices: MailNotice[]) => void>();
   /** Sends a `sendMessage` call waits on: their notices go to that call, not the listeners. */
@@ -542,28 +545,8 @@ export function createMailJmapSource(
     );
   };
 
-  const inDraftQueue = <T>(draftId: string | undefined, task: () => Promise<T>): Promise<T> => {
-    if (!draftId) return task();
-    const previous = draftQueues.get(draftId) ?? Promise.resolve();
-    const next = previous.catch(() => {}).then(task);
-    draftQueues.set(draftId, next);
-    return next;
-  };
-
-  /** The stored Email an open draft stands for: saved this session, or opened from Drafts. */
-  const storedDraftOf = (draftId: string | undefined, accountId: string) => {
-    if (!draftId) return undefined;
-    const saved = storedDrafts.get(draftId);
-    if (saved) {
-      return saved.accountId === accountId
-        ? { emailId: saved.emailId, sendAt: saved.sendAt }
-        : undefined;
-    }
-    const group = groups.get(draftId);
-    if (!group || group.accountId !== accountId) return undefined;
-    const email = [...group.emails].reverse().find((entry) => entry.keywords.$draft);
-    return email ? { emailId: email.id, sendAt: email.sendAt ?? null } : undefined;
-  };
+  const storedDraftOf = (draftId: string | undefined, accountId: string) =>
+    storedDraftOfIn(storedDrafts, groups, draftId, accountId);
 
   /** Drafts are stored whole each time (online): the new one replaces the one saved before. */
   const saveDraft = (input: MailSendInput) =>
@@ -577,40 +560,11 @@ export function createMailJmapSource(
       const create = previous?.sendAt
         ? { ...body, messageId: [`${crypto.randomUUID()}@${domain}`], sendAt: previous.sendAt }
         : body;
-      const responses = await call([
-        [
-          "Email/set",
-          {
-            accountId: input.accountId,
-            create: { d: create },
-          },
-          "s",
-        ],
-      ]);
-      const result = expect<SetAnswer>(responses, "s");
-      const created = result.created?.d;
-      if (!created) throw firstNotCreated(result);
-      if (previous) {
-        // The old one goes only once the new one exists; one that is still there is an error.
-        const dropped = expect<SetAnswer>(
-          await call([
-            ["Email/set", { accountId: input.accountId, destroy: [previous.emailId] }, "r"],
-          ]),
-          "r",
-        );
-        const failed = Object.values(dropped.notDestroyed ?? {}).find(
-          (error) => error.type !== "notFound",
-        );
-        if (failed) {
-          // Take the new copy back: two drafts could mean two scheduled sends.
-          await call([["Email/set", { accountId: input.accountId, destroy: [created.id] }, "u"]]);
-          throw new MailError(failed.type, failed.description);
-        }
-      }
+      const emailId = await storeReplacingDraft(call, expect, input.accountId, create, previous);
       if (input.draftId) {
         storedDrafts.set(input.draftId, {
           accountId: input.accountId,
-          emailId: created.id,
+          emailId,
           sendAt: previous?.sendAt ?? null,
         });
       }
