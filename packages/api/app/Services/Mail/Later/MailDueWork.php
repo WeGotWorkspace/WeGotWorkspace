@@ -53,6 +53,9 @@ final class MailDueWork
     /** A claim older than this was left by a run that died while sending. */
     public const STALE_SECONDS = 600;
 
+    /** Tries of a send that keeps failing for a passing reason (about a day with the backoff). */
+    public const MAX_ATTEMPTS = 30;
+
     /** Longest wait between two tries of a send. */
     public const MAX_BACKOFF_SECONDS = 3600;
 
@@ -106,7 +109,11 @@ final class MailDueWork
                     // It comes back read; the next sync shows the provider's flags.
                 }
             }
-            $this->freshness->indexWrite($account, fn (MailAccount $fresh) => $this->snoozes->touchThread($fresh, $snooze->thread_id));
+            try {
+                $this->freshness->indexWrite($account, fn (MailAccount $fresh) => $this->snoozes->touchThread($fresh, $snooze->thread_id));
+            } catch (ImapException) {
+                // The account is busy: the run goes on; open apps see it at their next sync.
+            }
         }
 
         return $woken;
@@ -178,6 +185,11 @@ final class MailDueWork
         } catch (MailSetException $e) {
             if (in_array($e->type, self::PERMANENT, true)) {
                 $this->fail($account, $row, $e->type);
+
+                return false;
+            }
+            if ($row->attempts >= self::MAX_ATTEMPTS) {
+                $this->fail($account, $row, 'gaveUp');
 
                 return false;
             }
@@ -259,7 +271,11 @@ final class MailDueWork
         Log::warning('Scheduled mail send gave up; the draft stays in Drafts.', ['account' => $account->id, 'reason' => $reason]);
         $draft = $this->draft($account, $row->message_id);
         if ($draft !== null) {
-            $this->freshness->indexWrite($account, fn (MailAccount $fresh) => $this->log->record($fresh, MailChangeLog::EMAIL, $draft->id, MailChangeLog::UPDATED));
+            try {
+                $this->freshness->indexWrite($account, fn (MailAccount $fresh) => $this->log->record($fresh, MailChangeLog::EMAIL, $draft->id, MailChangeLog::UPDATED));
+            } catch (ImapException) {
+                // The account is busy: the draft shows without its time at the next change.
+            }
         }
     }
 

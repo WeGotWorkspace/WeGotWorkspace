@@ -19,7 +19,8 @@ import { FakeMailServer } from "@/lib/offline/mail/mail-fake-jmap";
 import type { MailSendInput } from "@/lib/models/mail-types";
 
 const username = "source-user";
-const later = "2026-12-24T09:00:00.000Z";
+// Far ahead, so the fixture never turns into a time that has passed.
+const later = "2099-12-24T09:00:00.000Z";
 
 async function resetAll(): Promise<void> {
   localStorage.clear();
@@ -65,6 +66,21 @@ const input = (server: FakeMailServer, draftId: string, extra: Partial<MailSendI
 });
 
 describe("mail source: editing a stored draft", () => {
+  it("a save whose earlier draft cannot be removed fails and leaves one draft with its time", async () => {
+    const { server, source, stored, draftId } = await open();
+    server.failDestroys = "serverFail";
+    await expect(source.operations.saveDraft?.(input(server, draftId))).rejects.toBeDefined();
+    expect([...server.emails.keys()]).toEqual([stored.id]);
+    expect(scheduled(server).map((email) => email.sendAt)).toEqual([later]);
+  });
+
+  it("a refused save keeps the draft there was", async () => {
+    const { server, source, stored, draftId } = await open();
+    server.failCreates = "invalidEmail";
+    await expect(source.operations.saveDraft?.(input(server, draftId))).rejects.toBeDefined();
+    expect([...server.emails.keys()]).toEqual([stored.id]);
+  });
+
   beforeEach(resetAll);
   afterEach(resetAll);
 
@@ -94,7 +110,7 @@ describe("mail source: editing a stored draft", () => {
 
   it("rescheduling an opened scheduled draft keeps one scheduled message", async () => {
     const { server, source, stored, draftId } = await open();
-    const again = "2026-12-25T09:00:00.000Z";
+    const again = "2099-12-25T09:00:00.000Z";
     await source.operations.sendMessage?.(input(server, draftId, { sendAt: again }));
     expect(server.emails.has(stored.id)).toBe(false);
     expect(scheduled(server).map((email) => email.sendAt)).toEqual([again]);

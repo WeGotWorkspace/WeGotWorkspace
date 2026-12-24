@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Mail;
 
+use App\Models\MailAccount;
 use App\Models\MailMailbox;
 use App\Models\MailMessage;
 use App\Models\MailScheduledSend;
@@ -12,10 +13,12 @@ use App\Models\Principal;
 use App\Services\Imap\ImapClient;
 use App\Services\Imap\ImapEndpoint;
 use App\Services\Imap\ImapSocketTransport;
+use App\Services\Jmap\Methods\EmailSubmissionSetMethod;
 use App\Services\Mail\Jmap\MailJmapIds;
 use App\Services\Mail\Later\MailDueWork;
 use App\Services\Teams\TeamRoles;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\RateLimiter;
 use Tests\Support\AdminTestFixtures;
 use Tests\Support\Mail\InteractsWithMailAccounts;
 use Tests\Support\WgwDatabaseTestCase;
@@ -259,6 +262,65 @@ final class MailSnoozeAndSendLaterContractTest extends WgwDatabaseTestCase
         $this->assertSame(0, MailScheduledSend::query()->count());
     }
 
+    public function test_a_send_later_create_outside_drafts_stores_nothing(): void
+    {
+        $accountId = $this->connected();
+        $inbox = $this->mailboxId($accountId, 'inbox');
+        $subject = '[wgw-e2e] later in inbox';
+        $before = $this->countIn('INBOX');
+
+        $set = $this->mailCall('bob', 'Email/set', ['accountId' => $accountId, 'create' => ['d' => [
+            'mailboxIds' => [$inbox => true],
+            'keywords' => ['$draft' => true],
+            'from' => [['name' => 'Bob', 'email' => 'bob@example.test']],
+            'to' => [['email' => 'alice@example.test']],
+            'subject' => $subject,
+            'textBody' => [['partId' => 't', 'type' => 'text/plain']],
+            'bodyValues' => ['t' => ['value' => 'x']],
+            'sendAt' => gmdate('Y-m-d\TH:i:s\Z', time() + 600),
+        ]]]);
+
+        $this->assertSame('invalidProperties', $set['notCreated']['d']['type'] ?? null);
+        $this->assertSame($before, $this->countIn('INBOX'), 'Nothing appended.');
+    }
+
+    public function test_an_invalid_patch_stores_no_snooze(): void
+    {
+        $accountId = $this->connected();
+        [$id] = $this->inboxEmail($accountId);
+
+        $set = $this->mailCall('bob', 'Email/set', ['accountId' => $accountId, 'update' => [$id => [
+            'snoozedUntil' => gmdate('Y-m-d\TH:i:s\Z', time() + 600),
+            'mailboxIds' => [],
+        ]]]);
+
+        $this->assertArrayHasKey($id, $set['notUpdated'] ?? []);
+        $this->assertSame(0, MailSnooze::query()->count());
+    }
+
+    public function test_a_send_that_keeps_failing_gives_up_and_keeps_the_draft(): void
+    {
+        $accountId = $this->connected();
+        [, $messageId] = $this->draft($accountId, '[wgw-e2e] later gives up', gmdate('Y-m-d\TH:i:s\Z', time() + 600));
+        try {
+            MailScheduledSend::query()->update(['send_at' => time() - 1, 'next_attempt_at' => time() - 1, 'attempts' => MailDueWork::MAX_ATTEMPTS - 1]);
+            // The hourly send cap is reached: a passing refusal, tried again until it gives up.
+            $rowId = (int) MailAccount::query()->where('jmap_id', $accountId)->value('id');
+            for ($i = 0; $i < EmailSubmissionSetMethod::SENDS_PER_HOUR; $i++) {
+                RateLimiter::hit('mail-send:'.$rowId, 3600);
+            }
+
+            app(MailDueWork::class)->run();
+
+            $this->assertCount(0, $this->smtp->sent);
+            $this->assertSame(MailScheduledSend::FAILED, MailScheduledSend::query()->value('state'));
+            $this->assertSame('gaveUp', MailScheduledSend::query()->value('last_error'));
+            $this->assertCount(1, $this->uidsWith('Drafts', $messageId));
+        } finally {
+            $this->removeFrom('Drafts', $messageId);
+        }
+    }
+
     /** Bob's mailbox, connected and with its folders listed. */
     private function connected(): string
     {
@@ -310,6 +372,15 @@ final class MailSnoozeAndSendLaterContractTest extends WgwDatabaseTestCase
         $client->logout();
 
         return $seen;
+    }
+
+    private function countIn(string $folder): int
+    {
+        $client = $this->imapClient('bob');
+        $count = $client->select($folder, true)->exists;
+        $client->logout();
+
+        return $count;
     }
 
     /** @return list<int> */

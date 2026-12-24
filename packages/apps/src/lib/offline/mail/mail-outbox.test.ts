@@ -257,6 +257,31 @@ describe("mail outbox", () => {
     expect(await rows()).toEqual([]);
   });
 
+  it("keeps a send-later row while the earlier draft cannot be removed, then replaces it once", async () => {
+    const server = new FakeMailServer();
+    const draft = server.add(daysAgo(0), {
+      keywords: { $draft: true },
+      mailboxIds: { drafts: true },
+    });
+    const payload = sendPayload(server, "Later", draft.id);
+    const sendAt = "2099-12-24T09:00:00.000Z";
+    await queueMailWrite(username, {
+      ...payload,
+      sent: null,
+      create: { ...payload.create, messageId: ["later-1@example.test"], sendAt },
+    });
+    server.failDestroys = "serverFail";
+    expect((await flushMailOutbox(username, server.call))?.flushed).toBe(0);
+    expect(server.emails.has(draft.id)).toBe(true);
+    expect(await rows()).toHaveLength(1);
+
+    expect(await flushMailOutbox(username, server.call)).toEqual({ flushed: 1, failed: 0 });
+    const stored = [...server.emails.values()].filter((email) => email.subject === "Later");
+    expect(stored).toHaveLength(1);
+    expect(server.emails.has(draft.id)).toBe(false);
+    expect(await rows()).toEqual([]);
+  });
+
   it("replays a snooze written offline", async () => {
     const server = new FakeMailServer();
     const email = server.add(daysAgo(1));

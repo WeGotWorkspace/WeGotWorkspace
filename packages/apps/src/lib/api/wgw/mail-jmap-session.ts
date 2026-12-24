@@ -106,6 +106,7 @@ export function queuedEmail(
     subject: payload.subject,
     hasAttachment: payload.input.attachments.length > 0,
     preview: payload.input.text.slice(0, 256),
+    sendAt: (payload.create as { sendAt?: string }).sendAt ?? null,
   };
 }
 

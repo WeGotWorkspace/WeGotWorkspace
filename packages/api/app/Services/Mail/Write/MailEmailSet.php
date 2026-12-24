@@ -141,6 +141,10 @@ final class MailEmailSet
         }
         $sendAt = array_key_exists('sendAt', $object) ? self::utcDate($object['sendAt'], 'sendAt') : null;
         unset($object['sendAt']);
+        // Refused before anything is stored: a send-later message is a draft in Drafts.
+        if ($sendAt !== null && ($mailbox->role !== 'drafts' || ($keywords['$draft'] ?? null) !== true)) {
+            throw MailSetException::invalid('Only a draft in Drafts can be sent later.', ['sendAt']);
+        }
         $row = $this->replayed($account, $object['messageId'] ?? null);
         if ($row === null) {
             $raw = $this->composer->compose($username, $account, $object);
@@ -175,12 +179,7 @@ final class MailEmailSet
                 unset($patch[$property]);
             }
         }
-        if (array_key_exists('sendAt', $later)) {
-            $this->scheduled->set($account, $username, $row, $later['sendAt']);
-        }
-        if (array_key_exists('snoozedUntil', $later)) {
-            $this->snoozes->set($account, $row, $later['snoozedUntil']);
-        }
+
         $keywords = array_fill_keys(MailKeywords::decode($row->keywords), true);
         $mailboxes = [MailJmapIds::id(MailJmapIds::MAILBOX, $row->mailbox_id) => true];
         $keywordsChanged = $mailboxChanged = false;
@@ -228,6 +227,13 @@ final class MailEmailSet
         }
         if ($mailboxChanged) {
             $this->writer->move($account, $row->refresh(), $this->mailbox($account, (string) array_key_first($mailboxes)));
+        }
+        // Only once the rest of the patch is valid and done.
+        if (array_key_exists('sendAt', $later)) {
+            $this->scheduled->set($account, $username, $row->refresh(), $later['sendAt']);
+        }
+        if (array_key_exists('snoozedUntil', $later)) {
+            $this->snoozes->set($account, $row, $later['snoozedUntil']);
         }
     }
 

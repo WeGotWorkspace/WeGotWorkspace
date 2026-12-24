@@ -687,6 +687,37 @@ test.describe("Mail against Dovecot (#401)", () => {
         "the message waits in Drafts on the server",
         60_000,
       );
+      // Open it from Drafts and change it: still one draft, still with its time.
+      await folder(a, "Drafts").click();
+      await row(a, subject).click();
+      await a.getByRole("button", { name: "Edit draft" }).first().click();
+      await dialog.getByRole("textbox", { name: "Message" }).click();
+      await a.keyboard.press("ControlOrMeta+End");
+      await a.keyboard.type(" Edited later.");
+      // Closing the composer stores the draft.
+      await a.keyboard.press("Escape");
+      await expect(dialog).toBeHidden();
+      await waitFor(
+        async () => {
+          const list = await find(OWNER, subject);
+          if (list.length !== 1) return { count: list.length, sendAt: null };
+          const got = result<{ list: Array<{ sendAt: string | null; preview: string }> }>(
+            await jmap(OWNER, [
+              [
+                "Email/get",
+                { accountId: aliceAccount, ids: [list[0].id], properties: ["sendAt", "preview"] },
+                "g",
+              ],
+            ]),
+            "g",
+          );
+          return { count: 1, sendAt: got.list[0]?.sendAt ?? null, preview: got.list[0]?.preview };
+        },
+        (state) =>
+          state.count === 1 && Boolean(state.sendAt) && /Edited later/.test(state.preview ?? ""),
+        "the edited draft replaces the first one and keeps its time",
+        60_000,
+      );
     } finally {
       await context.close();
     }
@@ -716,6 +747,15 @@ test.describe("Mail against Dovecot (#401)", () => {
       "it moves from Drafts to Sent",
       120_000,
     );
+    const [received] = await find(TEAMMATE, subject);
+    const bobAccount = await personalAccount(TEAMMATE);
+    const text = result<{ list: Array<{ preview: string }> }>(
+      await jmap(TEAMMATE, [
+        ["Email/get", { accountId: bobAccount, ids: [received.id], properties: ["preview"] }, "p"],
+      ]),
+      "p",
+    ).list[0]?.preview;
+    expect(text).toContain("Edited later.");
     // Another run or two must not send it again.
     await new Promise((resolve) => setTimeout(resolve, 75_000));
     expect(await find(TEAMMATE, subject)).toHaveLength(1);
