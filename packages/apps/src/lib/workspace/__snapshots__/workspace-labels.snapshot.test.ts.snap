@@ -1975,6 +1975,9 @@ exports[`workspace label snapshot > resolved labels match the snapshot: driveUpl
 exports[`workspace label snapshot > resolved labels match the snapshot: mail 1`] = `
 {
   "addTag": "Add tag",
+  "alwaysFromSender": "Always from this sender",
+  "alwaysFromSenderFailed": "Could not save this sender. Images load for this message only.",
+  "alwaysFromSenderOffline": "Always from this sender needs a connection.",
   "appName": "Mail",
   "archive": "Archive",
   "attachments": [
@@ -2111,7 +2114,7 @@ exports[`workspace label snapshot > resolved labels match the snapshot: mail 1`]
     "Alpha selected",
     "Alpha selected",
   ],
-  "loadRemoteImages": "Show images",
+  "loadRemoteImages": "Load images",
   "mailboxNames": {
     "archive": "Archive",
     "drafts": "Drafts",
@@ -2203,7 +2206,7 @@ exports[`workspace label snapshot > resolved labels match the snapshot: mail 1`]
   "quoteSubject": "Subject",
   "quoteTo": "To",
   "refreshList": "Check for new mail",
-  "remoteImagesBlocked": "Images from the internet are not shown.",
+  "remoteImagesBlocked": "Images from the web are hidden to protect your privacy.",
   "reply": "Reply",
   "replyAll": "Reply all",
   "searchHint": "Try from:, subject:, tag:, is:unread, has:attachment",

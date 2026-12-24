@@ -1,5 +1,8 @@
+import { useState } from "react";
 import { mailPrefsLabels as T, type MailRemoteImages } from "@/lib/mail-prefs";
-import type { MailAccount } from "@/lib/models/mail-types";
+import { defaultMailImageSenders } from "@/lib/api/wgw/mail-image-senders";
+import type { MailAccount, MailImageSenders } from "@/lib/models/mail-types";
+import { SettingsMailImageSenders } from "@/settings-core/src/settings-mail-image-senders";
 import { SettingsPrefsFormPane } from "@/settings-core/src/settings-prefs-form-pane";
 import { useSettingsMailForm } from "@/settings-core/src/use-settings-mail-form";
 import { CollectionGhostSelectTrigger } from "@/ui/collection-ghost-select";
@@ -12,9 +15,20 @@ import { Textarea } from "@/ui/textarea";
 const isRemoteImages = (value: string): value is MailRemoteImages =>
   value === "never" || value === "ask" || value === "always";
 
-/** Device settings for Mail: conversations, remote images and one signature per account. */
-export function SettingsMailPane({ accounts }: { accounts: readonly MailAccount[] }) {
+/**
+ * Device settings for Mail: conversations, remote images (and the senders whose images always
+ * load, a list kept on the server) and one signature per account.
+ */
+export function SettingsMailPane({
+  accounts,
+  imageSenders,
+}: {
+  accounts: readonly MailAccount[];
+  /** Stories and tests; the app uses the list Mail shares. */
+  imageSenders?: MailImageSenders;
+}) {
   const controller = useSettingsMailForm();
+  const [senders] = useState(() => imageSenders ?? defaultMailImageSenders());
   const { control } = controller.form;
   return (
     <SettingsPrefsFormPane controller={controller}>
@@ -53,6 +67,7 @@ export function SettingsMailPane({ accounts }: { accounts: readonly MailAccount[
           </FieldLabelRow>
         )}
       />
+      <SettingsMailImageSenders store={senders} />
       <FormField
         control={control}
         name="signReplies"

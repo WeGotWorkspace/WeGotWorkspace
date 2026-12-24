@@ -102,8 +102,8 @@ async function find(user: string, text: string): Promise<Found[]> {
   return result<{ list: Found[] }>(responses, "g").list;
 }
 
-/** bob sends alice a message over SMTP (as the teammate, through JMAP). */
-async function bobSends(subject: string, text: string) {
+/** bob sends alice a message over SMTP (as the teammate, through JMAP); `html` adds that part. */
+async function bobSends(subject: string, text: string, html?: string) {
   const accountId = await personalAccount(TEAMMATE);
   const drafts = await roleMailbox(TEAMMATE, accountId, "drafts");
   const sent = await roleMailbox(TEAMMATE, accountId, "sent");
@@ -119,8 +119,9 @@ async function bobSends(subject: string, text: string) {
             from: [{ name: BOB.name, email: BOB.email }],
             to: [{ name: ALICE.name, email: ALICE.email }],
             subject,
-            bodyValues: { t: { value: text } },
+            bodyValues: { t: { value: text }, ...(html ? { h: { value: html } } : {}) },
             textBody: [{ partId: "t", type: "text/plain" }],
+            ...(html ? { htmlBody: [{ partId: "h", type: "text/html" }] } : {}),
           },
         },
       },
@@ -909,6 +910,45 @@ test.describe("Mail against Dovecot (#401)", () => {
     const mine = await find(OWNER, subject);
     expect(mine).toHaveLength(1);
     expect(mine[0].mailboxIds[sent]).toBe(true);
+  });
+
+  test("remote images wait behind the banner and load only through the image proxy", async ({
+    browser,
+  }) => {
+    test.setTimeout(300_000);
+    const subject = `${RUN} Remote image`;
+    const remoteHost = "images.remote-sender.invalid";
+    await bobSends(
+      subject,
+      "A newsletter with a picture.",
+      `<p>Newsletter</p><img src="https://${remoteHost}/header.png" alt="Header">`,
+    );
+    const context = await openUser(browser, OWNER);
+    const page = await context.newPage();
+    const hosts: string[] = [];
+    const proxied: string[] = [];
+    page.on("request", (request) => {
+      const url = new URL(request.url());
+      hosts.push(url.host);
+      if (url.pathname.endsWith("/api/v1/mail/images")) proxied.push(request.url());
+    });
+    try {
+      await openMail(page);
+      await fetchUntilVisible(page, subject);
+      await row(page, subject).click();
+      const banner = page.getByRole("status").filter({ hasText: "Images from the web are hidden" });
+      await expect(banner).toBeVisible({ timeout: 20_000 });
+      // Opening the message fetched no image at all.
+      expect(proxied).toEqual([]);
+      await banner.getByRole("button", { name: "Load images" }).click();
+      await expect(banner).toBeHidden();
+      await expect.poll(() => proxied.length, { timeout: 15_000 }).toBeGreaterThan(0);
+      expect(new URL(proxied[0]).searchParams.get("url")).toBe(`https://${remoteHost}/header.png`);
+      // The browser never asked the sender's host for anything.
+      expect(hosts.filter((host) => host === remoteHost)).toEqual([]);
+    } finally {
+      await context.close();
+    }
   });
 
   test("a Team admin connects the Team mailbox; a member reads it", async ({ browser }) => {

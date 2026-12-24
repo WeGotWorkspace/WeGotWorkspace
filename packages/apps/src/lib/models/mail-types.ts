@@ -46,6 +46,14 @@ export type MailAttachment = {
   contentType: string;
 };
 
+/** A remote image of an HTML message and the image-proxy URL it loads through (#401). */
+export type MailRemoteImage = {
+  /** The URL as the sender wrote it (after entity decoding). */
+  url: string;
+  /** Where the image loads from instead: the server's proxy, signed for this user. */
+  proxyUrl: string;
+};
+
 export type MailMessage = {
   id: string;
   from: MailAddress;
@@ -58,6 +66,8 @@ export type MailMessage = {
   attachments: MailAttachment[];
   /** The HTML part, as sent. Untrusted: it is only ever shown in a sandboxed frame. */
   html?: string;
+  /** The remote images of `html` the server signed; anything not listed never loads. */
+  remoteImages?: MailRemoteImage[];
   unread: boolean;
   /** A message the user is still writing. */
   draft?: boolean;
@@ -161,6 +171,31 @@ export type MailAPIOperations = {
    * Answers the unsubscribe.
    */
   subscribeNotices?: (listener: (notices: MailNotice[]) => void) => () => void;
+  /** Senders whose remote images always load (shared with Settings → Mail). */
+  imageSenders?: MailImageSenders;
+};
+
+/** A sender whose remote images always load ("Always from this sender"). */
+export type MailImageSender = { id: string; address: string };
+
+export type MailImageSendersState = {
+  senders: readonly MailImageSender[];
+  /** False until the list was read (from the device or the server) once. */
+  loaded: boolean;
+};
+
+/**
+ * The user's list of senders whose remote images always load (#401): one list across mailboxes,
+ * read once per session and kept on the device. Add and remove need a connection; they show at
+ * once and roll back when the server refuses.
+ */
+export type MailImageSenders = {
+  getSnapshot: () => MailImageSendersState;
+  subscribe: (listener: () => void) => () => void;
+  /** Reads the list once per session; later calls do nothing. */
+  ensureLoaded: () => void;
+  add: (address: string) => Promise<void>;
+  remove: (id: string) => Promise<void>;
 };
 
 /** A queued change the server refused for good (#401 outbox). */

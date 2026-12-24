@@ -360,9 +360,21 @@ button.mail-attachment__main:hover {
   box-shadow: 0 0 0 1px color-mix(in oklab, var(--workspace-foreground) 12%, transparent);
 }
 
+/* Remote images held back: the suite's Callout, slim, above the message. */
 .mail-html__notice {
-  @apply mb-2 flex flex-wrap items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm;
-  background: color-mix(in oklab, var(--workspace-foreground) 6%, transparent);
+  @apply mb-2;
+}
+
+.mail-html__notice .callout {
+  @apply px-3 py-2 text-sm;
+}
+
+.mail-html__notice .callout__body {
+  @apply flex-wrap gap-2;
+}
+
+.mail-html__notice-actions {
+  @apply flex flex-wrap items-center gap-1;
 }
 
 .mail-tag-hint {

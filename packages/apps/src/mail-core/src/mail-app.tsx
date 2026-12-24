@@ -9,6 +9,7 @@ import {
   type MailJmapSource,
   type MailLiveData,
 } from "@/lib/api/wgw/mail-jmap-source";
+import { defaultMailImageSenders } from "@/lib/api/wgw/mail-image-senders";
 import { WorkspaceLiveAppShell } from "@/lib/live/workspace-live-app-shell";
 import { useLivePull } from "@/lib/live/use-live-pull";
 import { MailWorkspace } from "@/mail-core/src/mail-workspace";
@@ -50,6 +51,11 @@ function writeLocation(patch: { view?: string; thread?: string }) {
  */
 export function MailApp({ source: given }: { source?: MailJmapSource } = {}) {
   const source = useMemo(() => given ?? createMailJmapSource(), [given]);
+  // The list behind Always from this sender: one copy, shared with Settings → Mail.
+  const operations = useMemo(
+    () => ({ ...source.operations, imageSenders: defaultMailImageSenders() }),
+    [source],
+  );
   const navigate = useNavigate();
   const [phase, setPhase] = useState<"loading" | "ready" | "error">("loading");
   const [error, setError] = useState<unknown>(null);
@@ -145,7 +151,7 @@ export function MailApp({ source: given }: { source?: MailJmapSource } = {}) {
           <MailWorkspace
             data={data}
             session={data.session}
-            operations={source.operations}
+            operations={operations}
             listLoading={phase === "loading"}
             initialView={initial.view}
             initialThreadId={initial.thread}

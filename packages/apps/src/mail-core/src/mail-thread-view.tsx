@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 import { Clock, Forward, Reply, ReplyAll } from "lucide-react";
 import { Button } from "@/button/src/button";
 import { formatListDateTime } from "@/lib/datetime/format-list-date";
-import type { MailThread } from "@/lib/models/mail-types";
+import type { MailImageSenders, MailThread } from "@/lib/models/mail-types";
 import { Tag, TagGroup } from "@/tag/src/tag";
 import { isValidNewTag } from "@/lib/tags/tag-rules";
 import { MailMessageCard } from "@/mail-core/src/mail-message-card";
@@ -26,6 +26,7 @@ export type MailThreadViewProps = {
   onTagAdd?: (tag: string) => void;
   onTagRemove?: (tag: string) => void;
   onDownload?: (attachmentId: string) => void;
+  imageSenders?: MailImageSenders;
 };
 
 /** Messages that start open: the newest, anything unread, and drafts. */
@@ -52,6 +53,7 @@ export function MailThreadView({
   onTagAdd,
   onTagRemove,
   onDownload,
+  imageSenders,
 }: MailThreadViewProps) {
   const [open, setOpen] = useState(() => initiallyOpen(thread));
   const toggle = (id: string) =>
@@ -104,6 +106,7 @@ export function MailThreadView({
             onForward={() => onForward(message.id)}
             onEditDraft={onEditDraft}
             onDownload={onDownload}
+            imageSenders={imageSenders}
           />
         ))}
       </div>

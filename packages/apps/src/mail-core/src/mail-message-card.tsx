@@ -3,7 +3,7 @@ import { useState } from "react";
 import { ChevronDown, ChevronUp, Forward, Pencil, Reply, ReplyAll } from "lucide-react";
 import { Button, IconButton } from "@/button/src/button";
 import { formatListDateTime } from "@/lib/datetime/format-list-date";
-import type { MailAddress, MailMessage } from "@/lib/models/mail-types";
+import type { MailAddress, MailImageSenders, MailMessage } from "@/lib/models/mail-types";
 import { UserAvatar } from "@/user-avatar/src/user-avatar";
 import { MailAttachmentChip } from "@/mail-core/src/mail-attachment-chip";
 import { MailMessageBody } from "@/mail-core/src/mail-message-body";
@@ -24,6 +24,8 @@ export type MailMessageCardProps = {
   /** Only for a draft: opens it in the compose window. */
   onEditDraft?: () => void;
   onDownload?: (attachmentId: string) => void;
+  /** Senders whose remote images always load (Always from this sender). */
+  imageSenders?: MailImageSenders;
 };
 
 function recipientsSummary(message: MailMessage, myEmails: ReadonlySet<string>, L: MailUILabels) {
@@ -57,6 +59,7 @@ export function MailMessageCard({
   onForward,
   onEditDraft,
   onDownload,
+  imageSenders,
 }: MailMessageCardProps) {
   const prefs = useMailPrefs();
   const [details, setDetails] = useState(false);
@@ -144,6 +147,12 @@ export function MailMessageCard({
         html={message.html}
         remoteImages={prefs.remoteImages}
         L={L}
+        images={{
+          messageId: message.id,
+          images: message.remoteImages,
+          sender: message.from.email,
+          imageSenders,
+        }}
       />
 
       {message.attachments.length > 0 ? (

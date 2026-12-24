@@ -184,3 +184,28 @@ describe("mail source: a held send", () => {
     expect(await pendingMailWrites(username)).toHaveLength(0);
   });
 });
+
+describe("mail source: remote images", () => {
+  beforeEach(resetAll);
+  afterEach(resetAll);
+
+  it("asks Email/get for the signed remote images with every body", async () => {
+    const server = new FakeMailServer();
+    const stored = server.add(new Date().toISOString(), { subject: "Newsletter" });
+    const client = clientFor(server);
+    const bodyCalls: string[][] = [];
+    const request = client.request.bind(client);
+    client.request = (async (calls: [string, Record<string, unknown>, string][]) => {
+      for (const [name, args] of calls) {
+        const properties = args.properties as string[] | undefined;
+        if (name === "Email/get" && properties?.includes("bodyValues")) bodyCalls.push(properties);
+      }
+      return request(calls as never);
+    }) as typeof client.request;
+    const source = createMailJmapSource(client);
+    await source.load();
+    await source.operations.loadThread?.(uiThreadId(server.accountId, stored.threadId, "inbox"));
+    expect(bodyCalls.length).toBeGreaterThan(0);
+    for (const properties of bodyCalls) expect(properties).toContain("remoteImages");
+  });
+});

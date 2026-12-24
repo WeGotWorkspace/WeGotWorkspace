@@ -5,8 +5,10 @@ import type {
   MailMailbox,
   MailMailboxRole,
   MailMessage,
+  MailRemoteImage,
   MailThread,
 } from "@/lib/models/mail-types";
+import { mailRemoteImages, type JmapRemoteImage } from "@/lib/api/wgw/mail-image-proxy";
 
 /**
  * JMAP Mail (RFC 8621) to the Mail UI model (#401). JMAP ids are per account, so every UI id
@@ -59,6 +61,8 @@ export type JmapEmailBody = {
   textBody: JmapBodyPart[];
   htmlBody: JmapBodyPart[];
   attachments: JmapBodyPart[];
+  /** WGW: the HTML's remote images, signed for the image proxy. */
+  remoteImages?: JmapRemoteImage[];
 };
 
 export type JmapMailboxRecord = {
@@ -72,7 +76,12 @@ export type JmapMailboxRecord = {
 };
 
 /** What the UI needs of a message body: paragraphs, the HTML and the files. */
-export type MailBodyView = { body: string[]; html?: string; attachments: MailAttachment[] };
+export type MailBodyView = {
+  body: string[];
+  html?: string;
+  remoteImages?: MailRemoteImage[];
+  attachments: MailAttachment[];
+};
 
 const ROLE_MAP: Record<string, MailMailboxRole> = {
   inbox: "inbox",
@@ -172,9 +181,11 @@ export function mapBody(accountId: string, body: JmapEmailBody): MailBodyView {
       .join("\n");
   const text = value(body.textBody, "text/plain");
   const html = value(body.htmlBody, "text/html");
+  const remoteImages = html ? mailRemoteImages(body.remoteImages) : [];
   return {
     body: textParagraphs(text),
     ...(html ? { html } : {}),
+    ...(remoteImages.length > 0 ? { remoteImages } : {}),
     attachments: body.attachments
       .filter((part) => part.blobId && !(part.disposition === "inline" && part.cid))
       .map((part) => ({
@@ -202,6 +213,7 @@ export function mapMessage(
     body: body && body.body.length > 0 ? body.body : email.preview ? [email.preview] : [],
     attachments: body ? body.attachments : [],
     ...(body?.html ? { html: body.html } : {}),
+    ...(body?.remoteImages ? { remoteImages: body.remoteImages } : {}),
     unread: !email.keywords.$seen,
     ...(email.keywords.$draft ? { draft: true } : {}),
   };

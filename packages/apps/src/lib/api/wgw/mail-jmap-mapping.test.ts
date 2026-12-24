@@ -117,6 +117,22 @@ describe("mail JMAP mapping", () => {
     ]);
   });
 
+  it("points each signed remote image at the image proxy", () => {
+    const body = mapBody(ACCOUNT, {
+      id: "e2",
+      bodyValues: { "2": { value: '<img src="https://t.example/a.png">' } },
+      textBody: [],
+      htmlBody: [{ partId: "2", blobId: "mb-e2-2", size: 10, name: null, type: "text/html" }],
+      attachments: [],
+      remoteImages: [{ url: "https://t.example/a.png", sig: "s1" }],
+    });
+    expect(body.remoteImages).toHaveLength(1);
+    const proxy = new URL(body.remoteImages![0].proxyUrl, "http://localhost");
+    expect(proxy.pathname).toBe("/api/v1/mail/images");
+    expect(proxy.searchParams.get("url")).toBe("https://t.example/a.png");
+    expect(proxy.searchParams.get("sig")).toBe("s1");
+  });
+
   it("drops blank paragraphs", () => {
     expect(textParagraphs("\r\n\r\nOne\r\n\r\n  \r\nTwo\n")).toEqual(["One", "Two"]);
   });

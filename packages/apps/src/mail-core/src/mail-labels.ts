@@ -125,6 +125,9 @@ export type MailUILabels = WorkspaceDestructiveDialogLabels & {
   htmlBodyTitle: string;
   remoteImagesBlocked: string;
   loadRemoteImages: string;
+  alwaysFromSender: string;
+  alwaysFromSenderOffline: string;
+  alwaysFromSenderFailed: string;
   download: string;
   quickReplyPlaceholder: string;
   quickReplyTo: (who: string) => string;
@@ -304,8 +307,11 @@ export const defaultMailLabels: MailUILabels = {
   attachments: (count) => `${count} ${plural(count, "attachment", "attachments")}`,
   download: "Download",
   htmlBodyTitle: "Message content",
-  remoteImagesBlocked: "Images from the internet are not shown.",
-  loadRemoteImages: "Show images",
+  remoteImagesBlocked: "Images from the web are hidden to protect your privacy.",
+  loadRemoteImages: "Load images",
+  alwaysFromSender: "Always from this sender",
+  alwaysFromSenderOffline: "Always from this sender needs a connection.",
+  alwaysFromSenderFailed: "Could not save this sender. Images load for this message only.",
   quickReplyPlaceholder: "Write a reply",
   quickReplyTo: (who) => `Reply to ${who}`,
   openInWindow: "Open in a window",

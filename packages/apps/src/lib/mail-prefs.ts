@@ -17,7 +17,7 @@ export type MailPrefs = {
 
 export const MAIL_PREFS_DEFAULT: MailPrefs = {
   threaded: true,
-  remoteImages: "never",
+  remoteImages: "ask",
   signatures: {},
   signReplies: true,
 };
@@ -26,7 +26,7 @@ export const mailPrefsLabels = {
   threaded: "Group messages into conversations",
   threadedHint: "Off lists every message on its own row.",
   remoteImages: "Remote images",
-  remoteImagesHint: "Images loaded from the internet can tell a sender that you opened a message.",
+  remoteImagesHint: "Allowed images load through this server, so senders never see your address.",
   remoteNever: "Never load",
   remoteAsk: "Ask for each message",
   remoteAlways: "Always load",
@@ -35,6 +35,12 @@ export const mailPrefsLabels = {
   signaturePlaceholder: "Your name, role, links",
   signReplies: "Sign replies and forwards",
   signRepliesHint: "Puts the signature below the quoted text.",
+  imageSenders: "Always load images from",
+  imageSendersHint: "Senders you chose with Always from this sender, for every mailbox.",
+  imageSendersEmpty: "No senders yet.",
+  imageSendersOffline: "Changing this list needs a connection.",
+  imageSendersRemove: (address: string) => `Stop loading images from ${address}`,
+  imageSendersRemoveFailed: "Could not remove this sender. Try again.",
   saveError: "Could not save your mail settings on this device.",
 } as const;
 
@@ -52,9 +58,9 @@ function normalise(raw: unknown): MailPrefs {
   return {
     threaded: typeof value.threaded === "boolean" ? value.threaded : MAIL_PREFS_DEFAULT.threaded,
     remoteImages:
-      value.remoteImages === "ask" || value.remoteImages === "always"
+      value.remoteImages === "never" || value.remoteImages === "always"
         ? value.remoteImages
-        : "never",
+        : "ask",
     signatures,
     signReplies: typeof value.signReplies === "boolean" ? value.signReplies : true,
   };

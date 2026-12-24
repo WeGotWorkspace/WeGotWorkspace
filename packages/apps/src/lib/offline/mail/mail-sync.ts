@@ -67,7 +67,15 @@ export const MAIL_META_PROPERTIES = [
   "sendAt",
 ];
 
-const BODY_PROPERTIES = ["id", "receivedAt", "bodyValues", "textBody", "htmlBody", "attachments"];
+const BODY_PROPERTIES = [
+  "id",
+  "receivedAt",
+  "bodyValues",
+  "textBody",
+  "htmlBody",
+  "attachments",
+  "remoteImages",
+];
 
 function answer<T>(responses: Map<string, [string, unknown]>, id: string): T {
   const entry = responses.get(id);

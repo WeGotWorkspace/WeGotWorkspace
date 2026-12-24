@@ -26,19 +26,22 @@ describe("mailHtmlHasRemoteContent", () => {
 
 describe("buildMailHtmlDocument", () => {
   it("blocks scripts and remote images by default", () => {
-    const doc = buildMailHtmlDocument("<p>hi</p>", { allowRemote: false });
+    const doc = buildMailHtmlDocument("<p>hi</p>", { imageSources: [] });
     expect(doc).toContain("script-src 'none'");
     expect(doc).toContain("default-src 'none'");
     expect(doc).toContain("img-src data: cid:");
     expect(doc).not.toContain("https:");
   });
-  it("allows https images only when asked, and still no scripts", () => {
-    const doc = buildMailHtmlDocument("<p>hi</p>", { allowRemote: true });
-    expect(doc).toContain("img-src data: https: cid:");
+  it("allows only the image proxy when asked, never any https host, and still no scripts", () => {
+    const proxy = "https://suite.example/api/v1/mail/images";
+    const doc = buildMailHtmlDocument("<p>hi</p>", { imageSources: [proxy] });
+    expect(doc).toContain(`img-src data: cid: ${proxy}`);
+    expect(doc).not.toContain("https:;");
+    expect(doc).not.toMatch(/img-src[^;]*https: /);
     expect(doc).toContain("script-src 'none'");
   });
   it("opens links outside the frame", () => {
-    expect(buildMailHtmlDocument("", { allowRemote: false })).toContain('<base target="_blank">');
+    expect(buildMailHtmlDocument("", { imageSources: [] })).toContain('<base target="_blank">');
   });
 });
 

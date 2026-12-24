@@ -702,7 +702,7 @@ export function createMailJmapSource(
           {
             accountId,
             ids: missing,
-            properties: ["id", "bodyValues", "textBody", "htmlBody", "attachments"],
+            properties: ["id", "bodyValues", "textBody", "htmlBody", "attachments", "remoteImages"],
             fetchTextBodyValues: true,
             fetchHTMLBodyValues: true,
           },

@@ -1,29 +1,60 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Button } from "@/button/src/button";
 import type { MailRemoteImages } from "@/lib/mail-prefs";
+import type { MailImageSenders, MailRemoteImage } from "@/lib/models/mail-types";
 import type { MailUILabels } from "@/mail-core/src/mail-labels";
-import {
-  buildMailHtmlDocument,
-  MAIL_FRAME_SANDBOX,
-  mailHtmlHasRemoteContent,
-} from "@/mail-core/src/mail-html-document";
+import { buildMailHtmlDocument, MAIL_FRAME_SANDBOX } from "@/mail-core/src/mail-html-document";
+import { mailImageProxySources, rewriteMailRemoteImages } from "@/mail-core/src/mail-remote-images";
+import { MailRemoteImagesBanner } from "@/mail-core/src/mail-remote-images-banner";
+import { useMailRemoteImagesChoice } from "@/mail-core/src/use-mail-remote-images-choice";
 
 export type MailHtmlFrameProps = {
   html: string;
   remoteImages: MailRemoteImages;
   L: MailUILabels;
+  /** The message, so Load images holds for it for the rest of the session. */
+  messageId?: string;
+  /** The remote images the server signed, with their proxy URLs. Others never load. */
+  images?: readonly MailRemoteImage[];
+  /** The sender's address, for Always from this sender. */
+  sender?: string;
+  imageSenders?: MailImageSenders;
 };
+
+const NO_IMAGES: readonly MailRemoteImage[] = [];
 
 /**
  * An HTML message in a sandboxed iframe (`srcdoc`, no scripts, a CSP, links open in a new
- * tab). Remote images follow the setting: never, after asking, or always. The frame grows to
- * its content, so the message scrolls with the conversation, not inside a box.
+ * tab). Remote images follow the setting (never, ask, always) and the list of senders whose
+ * images always load; allowed images load through the image proxy only. The frame grows to its
+ * content, so the message scrolls with the conversation, not inside a box.
  */
-export function MailHtmlFrame({ html, remoteImages, L }: MailHtmlFrameProps) {
-  const [loadedHere, setLoadedHere] = useState(false);
-  const hasRemote = useMemo(() => mailHtmlHasRemoteContent(html), [html]);
-  const allowRemote = remoteImages === "always" || loadedHere;
-  const srcDoc = useMemo(() => buildMailHtmlDocument(html, { allowRemote }), [html, allowRemote]);
+export function MailHtmlFrame({
+  html,
+  remoteImages,
+  L,
+  messageId,
+  images = NO_IMAGES,
+  sender,
+  imageSenders,
+}: MailHtmlFrameProps) {
+  const choice = useMailRemoteImagesChoice({
+    html,
+    pref: remoteImages,
+    messageId,
+    images,
+    sender,
+    imageSenders,
+    L,
+  });
+  const srcDoc = useMemo(
+    () =>
+      choice.load
+        ? buildMailHtmlDocument(rewriteMailRemoteImages(html, images), {
+            imageSources: mailImageProxySources(images),
+          })
+        : buildMailHtmlDocument(html, { imageSources: [] }),
+    [html, images, choice.load],
+  );
   const frame = useRef<HTMLIFrameElement>(null);
   const [height, setHeight] = useState(120);
 
@@ -55,19 +86,13 @@ export function MailHtmlFrame({ html, remoteImages, L }: MailHtmlFrameProps) {
 
   return (
     <div className="mail-html">
-      {hasRemote && !allowRemote ? (
-        <div className="mail-html__notice" role="status">
-          <span>{L.remoteImagesBlocked}</span>
-          {remoteImages === "ask" ? (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              label={L.loadRemoteImages}
-              onClick={() => setLoadedHere(true)}
-            />
-          ) : null}
-        </div>
+      {choice.banner ? (
+        <MailRemoteImagesBanner
+          L={L}
+          onLoad={choice.loadHere}
+          onAlways={choice.alwaysFromSender}
+          alwaysOffline={choice.offline}
+        />
       ) : null}
       <iframe
         ref={frame}
