@@ -1,0 +1,111 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Unit\Api;
+
+use PHPUnit\Framework\TestCase;
+use Tests\Support\Contract\SpecConventions;
+
+/**
+ * Each OpenAPI convention rule (#3084) catches what it is for, and passes a
+ * clean operation.
+ */
+final class SpecConventionsRulesTest extends TestCase
+{
+    private const ERROR = ['content' => ['application/json' => ['schema' => ['$ref' => '#/components/schemas/Error']]]];
+
+    public function test_a_clean_operation_breaks_no_rule(): void
+    {
+        $violations = $this->check([
+            '/tasks/items' => ['get' => [
+                'operationId' => 'listTasks',
+                'responses' => [
+                    '200' => $this->json(['type' => 'object', 'properties' => [
+                        'list' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/Task']],
+                        'nextCursor' => ['type' => ['string', 'null']],
+                    ]]),
+                    '404' => ['$ref' => '#/components/responses/NotFound'],
+                ],
+            ]],
+            '/tasks/items/{taskId}' => ['patch' => [
+                'operationId' => 'updateTask',
+                'parameters' => [['in' => 'header', 'name' => 'If-Match', 'schema' => ['type' => 'string']]],
+                'responses' => ['204' => ['description' => 'Saved'], '412' => self::ERROR, '409' => $this->json(['allOf' => [['$ref' => '#/components/schemas/Error']]])],
+            ]],
+        ]);
+
+        $this->assertSame(array_fill_keys(array_keys(SpecConventions::RULES), []), $violations);
+    }
+
+    public function test_each_rule_names_what_breaks_it(): void
+    {
+        $violations = $this->check([
+            '/tasks/items' => ['get' => [
+                'responses' => [
+                    '200' => $this->json(['type' => 'object', 'properties' => ['tasks' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/Task']]]]),
+                    '403' => ['description' => 'No body'],
+                    '404' => $this->json(['type' => 'object', 'properties' => ['message' => ['type' => 'string']]]),
+                ],
+            ]],
+            '/tasks/items/{taskId}' => [
+                'get' => ['operationId' => 'getTask', 'responses' => ['200' => ['description' => 'No schema']]],
+                'delete' => ['operationId' => 'getTask', 'responses' => ['204' => ['description' => 'Gone'], '412' => self::ERROR]],
+            ],
+        ], workflowStatusHasEnum: false);
+
+        $this->assertSame([
+            'operation-id' => ['DELETE /tasks/items/{taskId}', 'GET /tasks/items'],
+            'response-schema' => ['GET /tasks/items/{taskId} 200'],
+            'error-schema' => ['GET /tasks/items 403', 'GET /tasks/items 404'],
+            'precondition-header' => ['DELETE /tasks/items/{taskId}'],
+            'list-key' => ['GET /tasks/items'],
+            'enum' => ['Task.workflowStatus'],
+        ], $violations);
+    }
+
+    public function test_a_single_resource_with_one_array_field_is_not_a_list(): void
+    {
+        $violations = $this->check([
+            '/settings/state' => ['get' => [
+                'operationId' => 'getSettingsState',
+                'responses' => ['200' => $this->json(['type' => 'object', 'properties' => [
+                    'devices' => ['type' => 'array', 'items' => ['type' => 'object']],
+                    'theme' => ['type' => 'string'],
+                ]])],
+            ]],
+        ]);
+
+        $this->assertSame([], $violations['list-key']);
+    }
+
+    /**
+     * @param  array<string, mixed>  $paths
+     * @return array<string, list<string>>
+     */
+    private function check(array $paths, bool $workflowStatusHasEnum = true): array
+    {
+        return (new SpecConventions([
+            'paths' => $paths,
+            'components' => [
+                'schemas' => [
+                    'Error' => ['type' => 'object'],
+                    'Task' => ['type' => 'object', 'properties' => [
+                        'title' => ['type' => 'string'],
+                        'workflowStatus' => $workflowStatusHasEnum ? ['type' => 'string', 'enum' => ['todo', 'done']] : ['type' => 'string'],
+                    ]],
+                ],
+                'responses' => ['NotFound' => self::ERROR],
+            ],
+        ]))->violations();
+    }
+
+    /**
+     * @param  array<string, mixed>  $schema
+     * @return array<string, mixed>
+     */
+    private function json(array $schema): array
+    {
+        return ['description' => 'Body', 'content' => ['application/json' => ['schema' => $schema]]];
+    }
+}
