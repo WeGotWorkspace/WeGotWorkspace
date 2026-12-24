@@ -11,6 +11,12 @@ export type MailUILabels = WorkspaceDestructiveDialogLabels & {
   appName: string;
   compose: string;
   composeMenu: string;
+  newFolderMenu: string;
+  newFolderTitle: string;
+  newFolderName: string;
+  newFolderAccount: string;
+  newFolderCreate: string;
+  newFolderCancel: string;
   sectionTags: string;
   /** Sidebar title of your own mailbox; Team mailboxes are titled by their Team. */
   sectionPersonal: string;
@@ -188,6 +194,12 @@ export const defaultMailLabels: MailUILabels = {
   appName: "Mail",
   compose: "Compose",
   composeMenu: "More ways to compose",
+  newFolderMenu: "New folder…",
+  newFolderTitle: "New folder",
+  newFolderName: "Name",
+  newFolderAccount: "Mailbox",
+  newFolderCreate: "Create",
+  newFolderCancel: "Cancel",
   sectionTags: "Tags",
   sectionPersonal: "Personal",
   viewAllInboxes: "All inboxes",

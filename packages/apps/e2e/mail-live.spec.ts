@@ -320,6 +320,12 @@ test.describe("Mail against Dovecot (#401)", () => {
       await expect(page.getByText(`Signed in as ${ALICE.email}`)).toBeVisible();
 
       await openMail(page);
+      // With the app rail docked, Mail's Settings is the sidebar header button.
+      await page.getByRole("button", { name: "Settings", exact: true }).click();
+      const settings = page.getByRole("dialog");
+      await expect(settings.getByText("Your mailbox").first()).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(settings).toBeHidden();
       // Folders from the server, a nested one included.
       for (const name of ["Inbox", "Archive", "Drafts", "Sent", "Trash", "Projects", "Clients"]) {
         await expect(folder(page, name)).toBeVisible();
