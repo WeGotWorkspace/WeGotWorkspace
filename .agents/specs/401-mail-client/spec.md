@@ -57,6 +57,7 @@ A Mail app (`mail-core`) that reads and sends mail through the user's existing p
 - Wrong password or revoked app password: the account shows "needs attention", fetching stops for that account, other accounts go on.
 - A message larger than the body limit: the preview shows, the body downloads on demand and is not stored offline.
 - HTML mail with remote images: images stay blocked until the user allows them (the existing `mail-html-frame` behavior).
+  - "Always from this sender" is a server-side list per user (`GET`/`POST /mail/image-senders`, `DELETE /mail/image-senders/{id}`), for every mailbox they read, so each device agrees. Addresses are lower-case, at most 1000, and never in a URL. Allowed images still load through the image proxy.
 - Shared device sign-out with unsent mail in the outbox: the sign-out confirm counts it.
 - Team mailbox removed or a member leaves the Team: the local copy of that mailbox is wiped on the next connection.
 - Two Team members change the same message at once: last write wins on flags; a move of an already moved message answers `notFound` and the client refetches.
