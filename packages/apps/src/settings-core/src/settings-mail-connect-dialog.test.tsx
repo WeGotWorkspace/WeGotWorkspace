@@ -32,6 +32,7 @@ function account(owner: MailAccountOwner): MailAccountRecord {
     status: "ok",
     lastError: null,
     lastFetchedAt: null,
+    driveFolder: null,
   };
 }
 
@@ -67,6 +68,7 @@ function operations(answers: MailAccountDiscovery[], connected = false) {
       return next;
     }),
     test: vi.fn(async () => ({ account: stored })),
+    chooseDriveFolder: vi.fn(async () => ({ account: stored })),
     disconnect: vi.fn(async () => undefined),
   };
   return ops;

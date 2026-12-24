@@ -335,6 +335,7 @@ export function registerBuiltinSettings(): void {
           user={{
             displayName: props.profile.displayNameForm.getValues("displayName"),
             email: props.profile.email,
+            username: props.profile.username,
           }}
         />
       </Suspense>

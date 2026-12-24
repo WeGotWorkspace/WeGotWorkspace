@@ -23,6 +23,8 @@ export type MailAccountOperations = {
    */
   discover: (request: MailAccountDiscoverRequest) => Promise<MailAccountDiscovery>;
   test: () => Promise<MailAccountState>;
+  /** The Drive folder attachments save into: a folder id in the mailbox's own Drive, or null. */
+  chooseDriveFolder: (folderId: string | null) => Promise<MailAccountState>;
   disconnect: () => Promise<void>;
 };
 
@@ -62,6 +64,16 @@ export function createWgwMailAccountOperations(owner: MailAccountOwner): MailAcc
     },
     test: async () =>
       read(await wgwFetch(`${path}/test`, { method: "POST" }), "POST", `${path}/test`),
+    chooseDriveFolder: async (folderId) =>
+      read(
+        await wgwFetch(`${path}/drive-folder`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ folderId }),
+        }),
+        "PUT",
+        `${path}/drive-folder`,
+      ),
     disconnect: async () => {
       const res = await wgwFetch(path, { method: "DELETE" });
       if (!res.ok) throw await mailboxRequestFailure(res, "DELETE", path);

@@ -18,6 +18,8 @@ import {
   type MailServerFormValues,
 } from "@/settings-core/src/settings-mail-account-form";
 import { SettingsMailConnectDialog } from "@/settings-core/src/settings-mail-connect-dialog";
+import { SettingsMailDriveFolderDialog } from "@/settings-core/src/settings-mail-drive-folder-dialog";
+import { mailDriveFolderLabels } from "@/settings-core/src/settings-mail-drive-folder-labels";
 import { SettingsMailFoldersDialog } from "@/settings-core/src/settings-mail-folders-dialog";
 import { mailFolderLabels } from "@/settings-core/src/settings-mail-folders-labels";
 import { SettingsPaneCard } from "@/settings-core/src/settings-pane-card";
@@ -62,7 +64,7 @@ export function SettingsMailAccountPane({
   foldersFor,
 }: {
   groups: readonly SettingsGroup[];
-  user: { displayName?: string; email?: string };
+  user: { displayName?: string; email?: string; username?: string };
   /** Stories and tests; the app uses the live REST resource (mock without an API). */
   operationsFor?: (owner: MailAccountOwner) => MailAccountOperations;
   /** Stories and tests: the folders of a mailbox; the app talks JMAP. */
@@ -75,6 +77,7 @@ export function SettingsMailAccountPane({
         owner={{ kind: "personal" }}
         title={labels.personal}
         prefill={{ name: user.displayName, email: user.email }}
+        username={user.username ?? ""}
         operations={operationsFor?.({ kind: "personal" })}
         foldersFor={foldersFor}
       />
@@ -87,6 +90,8 @@ export function SettingsMailAccountPane({
             title={labels.team(group.displayName)}
             hint={labels.teamHint}
             prefill={{ name: group.displayName }}
+            username={user.username ?? ""}
+            teamName={group.displayName}
             operations={operationsFor?.(owner)}
             foldersFor={foldersFor}
           />
@@ -119,6 +124,8 @@ function MailAccountRow({
   title,
   hint,
   prefill,
+  username,
+  teamName,
   operations,
   foldersFor,
 }: {
@@ -126,6 +133,9 @@ function MailAccountRow({
   title: string;
   hint?: string;
   prefill: { name?: string; email?: string };
+  /** For the Drive folder picker. */
+  username: string;
+  teamName?: string;
   operations?: MailAccountOperations;
   foldersFor?: (accountId: string) => MailFolderRoleOperations;
 }) {
@@ -138,6 +148,7 @@ function MailAccountRow({
   });
   const setDialogOpen = (open: boolean) => setDialog((current) => ({ ...current, open }));
   const [foldersOpen, setFoldersOpen] = useState(false);
+  const [driveFolderOpen, setDriveFolderOpen] = useState(false);
   const { confirmDialog, requestConfirm } = useConfirmDialog();
 
   if (phase !== "ready") {
@@ -228,6 +239,9 @@ function MailAccountRow({
                 <DropdownMenuItem onSelect={() => setFoldersOpen(true)}>
                   {mailFolderLabels.menuItem}
                 </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => setDriveFolderOpen(true)}>
+                  {mailDriveFolderLabels.menuItem}
+                </DropdownMenuItem>
                 <DropdownMenuItem
                   className="menu-item--severity-danger menu-item--interactive"
                   onSelect={() =>
@@ -277,6 +291,17 @@ function MailAccountRow({
           title={title}
           accountId={account.accountId}
           operations={foldersFor?.(account.accountId)}
+        />
+      ) : null}
+      {account ? (
+        <SettingsMailDriveFolderDialog
+          open={driveFolderOpen}
+          onOpenChange={setDriveFolderOpen}
+          title={title}
+          account={account}
+          teamName={teamName}
+          username={username}
+          controller={controller}
         />
       ) : null}
       {confirmDialog}

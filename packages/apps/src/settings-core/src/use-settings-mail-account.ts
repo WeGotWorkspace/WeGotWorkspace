@@ -37,6 +37,8 @@ export type MailAccountController = {
     request: MailAccountDiscoverRequest,
   ) => Promise<{ discovery: MailAccountDiscovery } | { failure: string }>;
   check: () => void;
+  /** The Drive folder attachments save into (null: "Mail attachments"). Resolves to why it failed, or null. */
+  chooseDriveFolder: (folderId: string | null) => Promise<string | null>;
   disconnect: () => Promise<void>;
   retry: () => void;
 };
@@ -61,6 +63,7 @@ function createMockMailAccountOperations(owner: MailAccountOwner): MailAccountOp
         status: "ok",
         lastError: null,
         lastFetchedAt: null,
+        driveFolder: null,
       } as MailAccountRecord;
       return { account };
     },
@@ -91,6 +94,11 @@ function createMockMailAccountOperations(owner: MailAccountOwner): MailAccountOp
       };
     },
     test: async () => ({ account }),
+    chooseDriveFolder: async (folderId) => {
+      if (account)
+        account = { ...account, driveFolder: folderId ? { id: folderId, path: folderId } : null };
+      return { account };
+    },
     disconnect: async () => {
       account = null;
     },
@@ -222,6 +230,16 @@ export function useSettingsMailAccount(
     });
   };
 
+  const chooseDriveFolder = async (folderId: string | null): Promise<string | null> => {
+    const failed = await run("save", async () => {
+      const next = await ops.chooseDriveFolder(folderId);
+      setAccount(next.account ?? null);
+    });
+    // The dialog shows its own failure; the row keeps none.
+    if (failed) setFailure(null);
+    return failed;
+  };
+
   const disconnect = async () => {
     await run("disconnect", async () => {
       await ops.disconnect();
@@ -238,6 +256,7 @@ export function useSettingsMailAccount(
     save,
     discover,
     check,
+    chooseDriveFolder,
     disconnect,
     retry: () => void load(),
   };
