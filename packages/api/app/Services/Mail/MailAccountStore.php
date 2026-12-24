@@ -8,6 +8,8 @@ use App\Models\MailAccount;
 use App\Models\MailChange;
 use App\Models\MailMailbox;
 use App\Models\MailMessage;
+use App\Models\MailScheduledSend;
+use App\Models\MailSnooze;
 use App\Models\MailThread;
 use App\Support\DataDirSecretBox;
 use Illuminate\Support\Facades\DB;
@@ -24,7 +26,7 @@ class MailAccountStore
     public const SMTP_SECRET_LABEL = 'mail-account|smtp';
 
     /** Index models that hang off an account; removed with it. */
-    public const INDEX_MODELS = [MailMessage::class, MailThread::class, MailMailbox::class, MailChange::class];
+    public const INDEX_MODELS = [MailMessage::class, MailThread::class, MailMailbox::class, MailChange::class, MailSnooze::class, MailScheduledSend::class];
 
     public function __construct(private readonly DataDirSecretBox $secrets) {}
 

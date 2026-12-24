@@ -63,6 +63,8 @@ export const MAIL_META_PROPERTIES = [
   "sentAt",
   "hasAttachment",
   "preview",
+  "snoozedUntil",
+  "sendAt",
 ];
 
 const BODY_PROPERTIES = ["id", "receivedAt", "bodyValues", "textBody", "htmlBody", "attachments"];

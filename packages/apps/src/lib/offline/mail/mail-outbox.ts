@@ -23,7 +23,8 @@ import type { MailJmapCall } from "@/lib/offline/mail/mail-sync";
  * A send goes in two steps, so a replay never reaches the recipients twice: the message is
  * stored in Drafts under a Message-ID this device chose (a create replayed with it answers the
  * message stored the first time), the row then becomes a submission of that draft, and a
- * submission tried before first checks whether the draft already left. A draft saved earlier for
+ * submission tried before first checks whether the draft already left. A send later (`sendAt` in
+ * the create) stops after the first step: the server sends the draft at that time. A draft saved earlier for
  * the same message is removed only once the message is sent. A Team mailbox whose password
  * changed meanwhile sends with the new one, because the server reads the secret at send time.
  */
@@ -180,10 +181,13 @@ const IDENTITY_ID = "i1";
 /** The draft saved before for a message that is now sent. Gone already is fine. */
 async function dropReplaced(call: MailJmapCall, target: SendTarget): Promise<void> {
   if (!target.replaces) return;
-  result(
+  const set = result(
     await call([["Email/set", { accountId: target.accountId, destroy: [target.replaces] }, "r"]]),
     "r",
   );
+  // Still there (not just gone already): the send is not done, so it is tried again.
+  const failed = Object.values(set.notDestroyed ?? {}).find((error) => error.type !== "notFound");
+  if (failed) throw new MailError(failed.type);
 }
 
 /**
@@ -284,6 +288,17 @@ async function sendPayload(
     }
     // Nothing new was stored; a draft saved before is still there.
     await addNotice(username, notSent(payload, row.id, failed.type, payload.replaces !== null));
+    return;
+  }
+  if (typeof payload.create.sendAt === "string") {
+    // Sent later: the server sends it at that time; the draft saved before is replaced.
+    try {
+      await dropReplaced(call, payload);
+    } catch (error) {
+      // Take the new copy back, so a retry does not leave two scheduled sends.
+      await call([["Email/set", { accountId, destroy: [emailId] }, "u"]]);
+      throw error;
+    }
     return;
   }
   // Stored: from here on only the submission is left, so a replay never stores it again.

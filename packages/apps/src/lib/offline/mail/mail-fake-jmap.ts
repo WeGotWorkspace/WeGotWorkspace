@@ -35,6 +35,8 @@ export class FakeMailServer {
   failSubmissions: string | null = null;
   /** Next creates answer this set error type instead of storing. */
   failCreates: string | null = null;
+  /** The next destroy answers this set error type instead of removing. */
+  failDestroys: string | null = null;
   /** Next updates answer this set error type instead of changing. */
   failUpdates: string | null = null;
   /** Requests that fail as if offline. */
@@ -286,22 +288,35 @@ export class FakeMailServer {
           }
           const keywords = { ...email.keywords };
           let mailboxIds = email.mailboxIds;
+          const later: Partial<JmapEmailMeta> = {};
           for (const [path, value] of Object.entries(changes)) {
+            if (path === "snoozedUntil" || path === "sendAt") later[path] = value as string | null;
             if (path === "mailboxIds") mailboxIds = value as Record<string, boolean>;
             if (path.startsWith("keywords/")) {
               if (value) keywords[path.slice(9)] = true;
               else delete keywords[path.slice(9)];
             }
           }
-          this.update(id, { keywords, mailboxIds });
+          this.update(id, { keywords, mailboxIds, ...later });
         }
         for (const id of (args.destroy ?? []) as string[]) {
-          if (this.emails.has(id)) this.remove(id);
+          if (this.failDestroys) {
+            out.notDestroyed = {
+              ...(out.notDestroyed as object),
+              [id]: { type: this.failDestroys },
+            };
+            this.failDestroys = null;
+          } else if (this.emails.has(id)) this.remove(id);
           else out.notDestroyed = { ...(out.notDestroyed as object), [id]: { type: "notFound" } };
         }
         const create = (args.create ?? {}) as Record<
           string,
-          { subject?: string; mailboxIds: Record<string, boolean>; messageId?: string[] }
+          {
+            subject?: string;
+            mailboxIds: Record<string, boolean>;
+            messageId?: string[];
+            sendAt?: string;
+          }
         >;
         for (const [key, value] of Object.entries(create)) {
           if (this.failCreates) {
@@ -320,6 +335,7 @@ export class FakeMailServer {
               mailboxIds: value.mailboxIds,
               keywords: { $draft: true },
               messageId: value.messageId ?? null,
+              sendAt: value.sendAt ?? null,
             });
           out.created = { ...(out.created as object), [key]: { id: made.id } };
         }

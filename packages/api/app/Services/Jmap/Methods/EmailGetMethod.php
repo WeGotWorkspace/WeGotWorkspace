@@ -16,6 +16,8 @@ use App\Services\Mail\Jmap\MailEmailView;
 use App\Services\Mail\Jmap\MailJmapAccounts;
 use App\Services\Mail\Jmap\MailJmapIds;
 use App\Services\Mail\Jmap\MailMessageSource;
+use App\Services\Mail\Later\MailScheduledSends;
+use App\Services\Mail\Later\MailSnoozes;
 
 /**
  * Email/get (RFC 8621 §4.2) on a mail account (#401). Metadata comes from
@@ -75,6 +77,8 @@ final class EmailGetMethod implements JmapForeignAccountMethodInterface, JmapMet
         if ($wantsBody && $rows->count() > self::MAX_BODIES) {
             throw new JmapMethodException('requestTooLarge', 'At most '.self::MAX_BODIES.' Emails with body properties per call.');
         }
+        $snoozed = MailSnoozes::forThreads($account->id, array_values(array_unique(array_map('intval', $rows->pluck('thread_id')->all()))));
+        $sendAt = MailScheduledSends::forMessageIds($account->id, array_values(array_unique(array_map('strval', $rows->pluck('message_id')->filter()->all()))));
         $list = [];
         $notFound = [];
         foreach ($ids as $id) {
@@ -85,6 +89,12 @@ final class EmailGetMethod implements JmapForeignAccountMethodInterface, JmapMet
                 continue;
             }
             $email = MailEmailView::meta($row);
+            if (isset($snoozed[$row->thread_id])) {
+                $email['snoozedUntil'] = gmdate('Y-m-d\TH:i:s\Z', $snoozed[$row->thread_id]);
+            }
+            if ($row->message_id !== null && isset($sendAt[$row->message_id])) {
+                $email['sendAt'] = gmdate('Y-m-d\TH:i:s\Z', $sendAt[$row->message_id]);
+            }
             if ($wantsBody) {
                 $email += $this->body($account, $row, $id, $args, $wanted);
             }

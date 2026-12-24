@@ -51,11 +51,14 @@ import type {
 } from "@/lib/models/mail-types";
 import { readBrowserOnline } from "@/lib/offline/core/browser-online";
 import { readOfflineUsername, rememberOfflineUsername } from "@/lib/offline/core/offline-account";
-import {
-  listOutboxMutationsForDomain,
-  removeOutboxMutation,
-} from "@/lib/offline/core/outbox-store";
+import { removeOutboxMutation } from "@/lib/offline/core/outbox-store";
 import { mailWindows, storagePolicy } from "@/lib/offline/core/storage-policy";
+import {
+  draftQueue,
+  type StoredDraft,
+  storedDraftOf as storedDraftOfIn,
+  storeReplacingDraft,
+} from "@/lib/api/wgw/mail-jmap-drafts";
 import { MailError } from "@/lib/offline/mail/mail-error";
 import {
   mailWindowCutoffs,
@@ -140,11 +143,9 @@ export function createMailJmapSource(
   >();
   let groups = new Map<string, MailThreadGroup>();
   /** Local draft id → the server's Email id of the stored draft. */
-  const storedDrafts = new Map<string, { accountId: string; emailId: string }>();
+  const storedDrafts = new Map<string, StoredDraft>();
   /** Saves and sends of one draft run one after another. */
-  const draftQueues = new Map<string, Promise<unknown>>();
-  /** Snoozing is kept on this device only: IMAP has no place for it. */
-  const snoozes = new Map<string, string>();
+  const inDraftQueue = draftQueue();
   const listeners = new Set<(data: MailLiveData) => void>();
   const noticeListeners = new Set<(notices: MailNotice[]) => void>();
   /** Sends a `sendMessage` call waits on: their notices go to that call, not the listeners. */
@@ -234,7 +235,7 @@ export function createMailJmapSource(
       uiMailboxes.push(...mapMailboxes(accountId, state.mailboxes));
       for (const group of groupThreads(accountId, state.mailboxes, [...state.emails.values()])) {
         nextGroups.set(group.uiId, group);
-        threads.push(mapThread(group, bodies, snoozes.get(group.uiId) ?? null));
+        threads.push(mapThread(group, bodies));
       }
       addMailContacts(contacts, state.emails.values());
     }
@@ -471,11 +472,6 @@ export function createMailJmapSource(
   };
 
   const updateThreads = async (ids: string[], patch: MailThreadPatch) => {
-    for (const id of ids) {
-      if (patch.snoozedUntil === undefined || !groups.has(id)) continue;
-      if (patch.snoozedUntil) snoozes.set(id, patch.snoozedUntil);
-      else snoozes.delete(id);
-    }
     for (const [accountId, update] of threadPatches(ids, patch, groups, jmapMailboxOf)) {
       if (Object.keys(update).length > 0) await queue({ kind: "update", accountId, update });
     }
@@ -483,16 +479,25 @@ export function createMailJmapSource(
   };
 
   const deleteThreads = async (ids: string[]) => {
-    const perAccount = new Map<string, string[]>();
+    const perAccount = new Map<string, Set<string>>();
+    const add = (accountId: string, emailIds: string[]) =>
+      perAccount.set(accountId, new Set([...(perAccount.get(accountId) ?? []), ...emailIds]));
     for (const id of ids) {
-      const group = groups.get(id);
-      if (!group) continue;
-      const list = perAccount.get(group.accountId) ?? [];
-      list.push(...group.emails.map((email) => email.id));
-      perAccount.set(group.accountId, list);
+      // After a pending save of the same draft: its stored Email is the one to remove.
+      await inDraftQueue(id, async () => {
+        const group = groups.get(id);
+        if (group)
+          add(
+            group.accountId,
+            group.emails.map((email) => email.id),
+          );
+        const saved = storedDrafts.get(id);
+        if (saved) add(saved.accountId, [saved.emailId]);
+        storedDrafts.delete(id);
+      });
     }
     for (const [accountId, destroy] of perAccount) {
-      await queue({ kind: "destroy", accountId, ids: destroy });
+      await queue({ kind: "destroy", accountId, ids: [...destroy] });
     }
     flushSoon();
   };
@@ -546,60 +551,40 @@ export function createMailJmapSource(
     );
   };
 
-  const inDraftQueue = <T>(draftId: string | undefined, task: () => Promise<T>): Promise<T> => {
-    if (!draftId) return task();
-    const previous = draftQueues.get(draftId) ?? Promise.resolve();
-    const next = previous.catch(() => {}).then(task);
-    draftQueues.set(draftId, next);
-    return next;
-  };
-
+  const storedDraftOf = (draftId: string | undefined, accountId: string) =>
+    storedDraftOfIn(storedDrafts, groups, draftId, accountId);
   /** Drafts are stored whole each time (online): the new one replaces the one saved before. */
   const saveDraft = (input: MailSendInput) =>
     inDraftQueue(input.draftId, async () => {
       const drafts = roleMailbox(input.accountId, "drafts");
       if (!drafts) return;
-      const previous = input.draftId ? storedDrafts.get(input.draftId) : undefined;
-      const create = await createBody(input, drafts, true);
-      const responses = await call([
-        [
-          "Email/set",
-          {
-            accountId: input.accountId,
-            create: { d: create },
-            ...(previous && previous.accountId === input.accountId
-              ? { destroy: [previous.emailId] }
-              : {}),
-          },
-          "s",
-        ],
-      ]);
-      const result = expect<SetAnswer>(responses, "s");
-      const created = result.created?.d;
-      if (!created) throw firstNotCreated(result);
+      const previous = storedDraftOf(input.draftId, input.accountId);
+      const body = await createBody(input, drafts, true);
+      // A draft waiting to go out keeps its time when it is edited.
+      const domain = accounts.get(input.accountId)?.account.email.split("@")[1] || "wgw.invalid";
+      const create = previous?.sendAt
+        ? { ...body, messageId: [`${crypto.randomUUID()}@${domain}`], sendAt: previous.sendAt }
+        : body;
+      const emailId = await storeReplacingDraft(call, expect, input.accountId, create, previous);
       if (input.draftId) {
-        storedDrafts.set(input.draftId, { accountId: input.accountId, emailId: created.id });
+        storedDrafts.set(input.draftId, {
+          accountId: input.accountId,
+          emailId,
+          sendAt: previous?.sendAt ?? null,
+        });
       }
     });
-
-  const queuedRow = async (rowId: string): Promise<MailOutboxPayload | null> => {
-    const rows = await listOutboxMutationsForDomain(user(), MAIL_DOMAIN);
-    const row = rows.find((entry) => entry.id === rowId);
-    return row ? (JSON.parse(row.payload) as MailOutboxPayload) : null;
-  };
 
   /**
    * A send is an outbox row (see `mail-outbox`). Online it is sent at once and a refusal throws,
    * so the composer comes back with what was written. Without a connection it waits on an own
    * device; on a shared device (`off`) nothing is kept, so a send needs the connection there.
-   * Send later is not offered by the server: such a message stays in Drafts (#401 gap).
+   * Send later (`sendAt`) stores the message in Drafts with that time; the server sends it then,
+   * with no browser open. It goes through the outbox like a send.
    */
   const sendMessage = (input: MailSendInput) =>
     inDraftQueue(input.draftId, async () => {
-      if (input.sendAt) {
-        await saveDraft({ ...input, draftId: undefined });
-        return;
-      }
+      const later = input.sendAt ?? null;
       const shared = storagePolicy("mail").mode === "off";
       if (!readBrowserOnline() && (shared || needsUpload(input, attachments))) {
         throw new MailError(
@@ -612,29 +597,42 @@ export function createMailJmapSource(
       const accountId = input.accountId;
       const drafts = roleMailbox(accountId, "drafts");
       const sent = roleMailbox(accountId, "sent");
-      const holding = drafts ?? sent;
+      const holding = later ? drafts : (drafts ?? sent);
       if (!holding) {
-        throw new MailError("notFound", "This mailbox has no Drafts or Sent folder.");
+        throw new MailError(
+          "notFound",
+          later
+            ? "This mailbox has no Drafts folder."
+            : "This mailbox has no Drafts or Sent folder.",
+        );
       }
-      const previous = input.draftId ? storedDrafts.get(input.draftId) : undefined;
+      const previous = storedDraftOf(input.draftId, accountId);
       const body = await createBody(input, holding, drafts !== null);
       const domain = accounts.get(accountId)?.account.email.split("@")[1] || "wgw.invalid";
       // Chosen here, so a replay finds the message stored the first time.
-      const create = { ...body, messageId: [`${crypto.randomUUID()}@${domain}`] };
-      if (input.draftId) storedDrafts.delete(input.draftId);
+      const create = {
+        ...body,
+        messageId: [`${crypto.randomUUID()}@${domain}`],
+        ...(later ? { sendAt: later } : {}),
+      };
       const answered = input.threadId ? groups.get(input.threadId) : undefined;
       const rowId = await queue({
         kind: "send",
         accountId,
         drafts,
-        sent,
+        // Sent later: it waits in Drafts, where the list shows it until the server sends it.
+        sent: later ? null : sent,
         subject: input.subject,
         create,
-        replaces: previous && previous.accountId === accountId ? previous.emailId : null,
+        replaces: previous?.emailId ?? null,
         threadId: answered?.emails[0]?.threadId ?? null,
         input: { ...input, draftId: undefined },
       });
-      if (!readBrowserOnline()) return;
+      // Kept until the send is stored or queued, so a refused one is retried over the same draft.
+      if (!readBrowserOnline()) {
+        if (input.draftId) storedDrafts.delete(input.draftId);
+        return;
+      }
       awaited.add(rowId);
       try {
         await flush(true);
@@ -647,12 +645,15 @@ export function createMailJmapSource(
             notice.reason,
           );
         }
-        const pending = shared ? await queuedRow(rowId) : null;
+        const pending = shared
+          ? (await pendingMailWrites(user())).find((write) => write.id === rowId)?.payload
+          : null;
         if (pending) {
           // Nothing waits on a shared device: the message is in Drafts or was never stored.
           await removeOutboxMutation(user(), rowId);
           throw new MailError(pending.kind === "submit" ? "notSentSavedAsDraft" : "notSent");
         }
+        if (input.draftId) storedDrafts.delete(input.draftId);
       } finally {
         awaited.delete(rowId);
       }
@@ -716,7 +717,7 @@ export function createMailJmapSource(
       await keepBodies(accountId, list, received);
     }
     const current = groups.get(threadId);
-    return current ? mapThread(current, bodies, snoozes.get(threadId) ?? null) : null;
+    return current ? mapThread(current, bodies) : null;
   };
 
   /**

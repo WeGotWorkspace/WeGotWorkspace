@@ -36,7 +36,8 @@ export type MailComposeState = {
 
 /** Compose, reply and forward: the open draft, autosave to Drafts, send with Undo, schedule. */
 export function useMailCompose({ shell, list }: { shell: MailShellState; list: MailListState }) {
-  const { L, prefs, data, mailboxes, session, setThreads, myEmails, show, view } = shell;
+  const { L, prefs, data, mailboxes, session, setThreads, myEmails, show, view, operations } =
+    shell;
   const [compose, setCompose] = useState<MailComposeState | null>(null);
   const composeRef = useRef(compose);
   composeRef.current = compose;
@@ -181,14 +182,16 @@ export function useMailCompose({ shell, list }: { shell: MailShellState; list: M
     if (state?.draftThreadId) {
       const id = state.draftThreadId;
       setThreads((prev) => prev.filter((thread) => thread.id !== id));
+      // The stored draft goes too: a scheduled one must not be sent after it was discarded.
+      void operations?.deleteThreads?.([id]);
     }
     endCompose();
     show(L.toastDiscarded, { icon: <Trash2 className="size-4" /> });
-  }, [L.toastDiscarded, clearSaveTimer, endCompose, setThreads, show]);
+  }, [L.toastDiscarded, clearSaveTimer, endCompose, operations, setThreads, show]);
 
   // A send or change that waited in the outbox and was refused for good: said once; what was
   // written comes back in the composer when it is not in Drafts.
-  const { operations, showError, showMutationError } = shell;
+  const { showError, showMutationError } = shell;
   useEffect(
     () =>
       operations?.subscribeNotices?.((notices) => {
@@ -211,7 +214,6 @@ export function useMailCompose({ shell, list }: { shell: MailShellState; list: M
     list,
     composeRef,
     clearSaveTimer,
-    persistDraft,
     startCompose,
     endCompose,
     accountAddress,

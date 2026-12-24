@@ -14,6 +14,7 @@ use App\Services\Jmap\Methods\Concerns\ServesMailAccounts;
 use App\Services\Mail\Jmap\MailJmapAccounts;
 use App\Services\Mail\Jmap\MailJmapIds;
 use App\Services\Mail\Jmap\MailMessageSource;
+use App\Services\Mail\Later\MailDueWork;
 use App\Services\Mail\MailAccountStore;
 use App\Services\Mail\MailSmtpException;
 use App\Services\Mail\MailSmtpGateway;
@@ -139,7 +140,18 @@ final class EmailSubmissionSetMethod implements JmapForeignAccountMethodInterfac
         if ($row === null || $emailId === null) {
             throw new MailSetException('invalidProperties', 'emailId must name an Email of this account.');
         }
-        $recipients = $this->recipients($row, $submission['envelope'] ?? null);
+
+        return ['sub-'.bin2hex(random_bytes(8)), $emailId, $this->deliver($account, $row, $submission['envelope'] ?? null)];
+    }
+
+    /**
+     * Send the stored message $row by SMTP, without its Bcc header. Also the scheduled send of
+     * a draft ({@see MailDueWork}), which gives it the time of
+     * sending as its Date ($restamp). Answers the raw message as stored (Bcc kept).
+     */
+    public function deliver(MailAccount $account, MailMessage $row, mixed $envelope = null, bool $restamp = false): string
+    {
+        $recipients = $this->recipients($row, $envelope);
         if ($recipients === []) {
             throw new MailSetException('noRecipients', 'The message has no recipients.');
         }
@@ -159,8 +171,9 @@ final class EmailSubmissionSetMethod implements JmapForeignAccountMethodInterfac
             throw new MailSetException('invalidEmail', 'The message could not be read from the mail server.');
         }
         RateLimiter::hit($key, 3600);
+        $out = self::withoutBcc($raw);
         try {
-            $this->smtp->send($this->store->smtp($account), self::withoutBcc($raw), $account->email, $recipients);
+            $this->smtp->send($this->store->smtp($account), $restamp ? self::dated($out, time()) : $out, $account->email, $recipients);
         } catch (MailSmtpException $e) {
             throw new MailSetException(
                 $e->errorCode === MailSmtpException::AUTH_FAILED ? 'forbiddenToSend' : 'serverFail',
@@ -168,7 +181,7 @@ final class EmailSubmissionSetMethod implements JmapForeignAccountMethodInterfac
             );
         }
 
-        return ['sub-'.bin2hex(random_bytes(8)), $emailId, $raw];
+        return $raw;
     }
 
     /** @return list<string> */
@@ -292,6 +305,23 @@ final class EmailSubmissionSetMethod implements JmapForeignAccountMethodInterfac
         }
 
         return is_array($patch['mailboxIds'] ?? null) && ($patch['mailboxIds'][$mailboxId] ?? null) === true;
+    }
+
+    /** The raw message with its Date header set to $time. */
+    public static function dated(string $raw, int $time): string
+    {
+        $split = preg_split('/(\r?\n\r?\n)/', $raw, 2, PREG_SPLIT_DELIM_CAPTURE);
+        if ($split === false || count($split) < 3) {
+            return $raw;
+        }
+        [$head, $gap, $body] = $split;
+        $date = 'Date: '.gmdate('D, d M Y H:i:s', $time).' +0000';
+        $head = preg_replace('/^date:[^\r\n]*(\r?\n[ \t][^\r\n]*)*/im', $date, $head, 1, $count) ?? $head;
+        if ($count === 0) {
+            $head = $date."\r\n".$head;
+        }
+
+        return $head.$gap.$body;
     }
 
     /** The raw message without its Bcc header (and the header's folded lines). */

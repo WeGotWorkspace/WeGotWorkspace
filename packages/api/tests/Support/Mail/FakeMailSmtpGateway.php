@@ -16,6 +16,9 @@ final class FakeMailSmtpGateway implements MailSmtpGateway
     /** @var list<array{from: string, to: list<string>, raw: string, login: string}> */
     public array $sent = [];
 
+    /** Runs inside each send, after the login and before it counts: a second run racing this one. */
+    public ?\Closure $during = null;
+
     public function __construct(public string $password = 'mailbox-pass') {}
 
     public function verify(MailServerSettings $smtp): void
@@ -26,6 +29,11 @@ final class FakeMailSmtpGateway implements MailSmtpGateway
     public function send(MailServerSettings $smtp, string $rawMessage, string $from, array $recipients): void
     {
         $this->login($smtp);
+        if ($this->during !== null) {
+            $during = $this->during;
+            $this->during = null;
+            $during();
+        }
         $this->sent[] = ['from' => $from, 'to' => $recipients, 'raw' => $rawMessage, 'login' => $smtp->login];
     }
 

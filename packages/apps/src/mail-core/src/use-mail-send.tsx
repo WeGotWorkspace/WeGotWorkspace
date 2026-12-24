@@ -15,14 +15,13 @@ import type { MailShellState } from "@/mail-core/src/use-mail-shell";
 
 /**
  * Send now (held for the Undo window; Undo takes it back and reopens the draft) or later
- * (kept in Drafts until then).
+ * (stored in Drafts with its time; the server sends it then).
  */
 export function useMailSend({
   shell,
   list,
   composeRef,
   clearSaveTimer,
-  persistDraft,
   startCompose,
   endCompose,
   accountAddress,
@@ -31,7 +30,6 @@ export function useMailSend({
   list: MailListState;
   composeRef: MutableRefObject<MailComposeState | null>;
   clearSaveTimer: () => void;
-  persistDraft: () => void;
   startCompose: (
     draft: MailComposeDraft,
     placement: MailComposePlacement,
@@ -40,7 +38,7 @@ export function useMailSend({
   endCompose: () => void;
   accountAddress: (accountId: string) => MailAddress;
 }) {
-  const { L, operations, threads, setThreads, clock, show } = shell;
+  const { L, operations, threads, setThreads, clock, show, showMutationError } = shell;
   const { queueMutation } = list;
 
   return useCallback(
@@ -50,15 +48,37 @@ export function useMailSend({
       clearSaveTimer();
       const { draft, draftThreadId } = state;
       if (sendAt) {
-        persistDraft();
+        // One message in Drafts: the server stores it with its time and replaces the autosaved draft.
+        const draftThread = draftThreadId
+          ? threads.find((thread) => thread.id === draftThreadId)
+          : undefined;
+        if (draftThreadId) setThreads((prev) => prev.filter((t) => t.id !== draftThreadId));
         endCompose();
-        show(L.toastScheduled(formatListDateTime(sendAt.toISOString())), {
-          icon: <Send className="size-4" />,
-        });
-        void operations?.sendMessage?.({
-          ...draftSendInput(draft, sendAt),
-          ...(draftThreadId ? { draftId: draftThreadId } : {}),
-        });
+        // Said only once the draft is stored; a refusal brings the composer back.
+        void Promise.resolve(
+          operations?.sendMessage?.({
+            ...draftSendInput(draft, sendAt),
+            ...(draftThreadId ? { draftId: draftThreadId } : {}),
+          }),
+        ).then(
+          () =>
+            show(L.toastScheduled(formatListDateTime(sendAt.toISOString())), {
+              icon: <Send className="size-4" />,
+            }),
+          () => {
+            showMutationError();
+            if (draftThread) {
+              setThreads((prev) =>
+                prev.some((t) => t.id === draftThread.id) ? prev : [draftThread, ...prev],
+              );
+            }
+            startCompose(
+              draft,
+              draft.mode === "forward" || draft.mode === "new" ? "dialog" : "inline",
+              draftThreadId,
+            );
+          },
+        );
         return true;
       }
       const sentId = nextMailLocalId();
@@ -83,6 +103,9 @@ export function useMailSend({
             tags: [],
             snoozedUntil: null,
           };
+      const openedDraft = draftThreadId
+        ? threads.find((thread) => thread.id === draftThreadId)
+        : undefined;
       setThreads((prev) => {
         const withoutDraft = draftThreadId ? prev.filter((t) => t.id !== draftThreadId) : prev;
         if (createdThread) return [createdThread, ...withoutDraft];
@@ -105,19 +128,23 @@ export function useMailSend({
           });
         },
         undo: () => {
-          setThreads((prev) =>
-            createdThread
+          setThreads((prev) => {
+            const restored = createdThread
               ? prev.filter((t) => t.id !== sentId)
               : prev.map((thread) =>
                   thread.id === draft.threadId
                     ? { ...thread, messages: thread.messages.filter((m) => m.id !== message.id) }
                     : thread,
-                ),
-          );
+                );
+            // The stored draft stays on the server: the reopened composer replaces it on its next save.
+            return openedDraft && !restored.some((t) => t.id === openedDraft.id)
+              ? [openedDraft, ...restored]
+              : restored;
+          });
           startCompose(
             draft,
             draft.mode === "forward" || draft.mode === "new" ? "dialog" : "inline",
-            null,
+            draftThreadId,
           );
         },
         undoToastMessage: L.toastUndone,
@@ -132,10 +159,10 @@ export function useMailSend({
       composeRef,
       endCompose,
       operations,
-      persistDraft,
       queueMutation,
       setThreads,
       show,
+      showMutationError,
       startCompose,
       threads,
     ],

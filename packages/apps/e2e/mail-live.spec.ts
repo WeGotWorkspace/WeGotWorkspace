@@ -152,8 +152,13 @@ async function destroyTagged(user: string) {
   if (ids.length > 0) await jmap(user, [["Email/set", { accountId, destroy: ids }, "d"]]);
 }
 
-async function waitFor<T>(read: () => Promise<T>, ok: (value: T) => boolean, label: string) {
-  const deadline = Date.now() + 45_000;
+async function waitFor<T>(
+  read: () => Promise<T>,
+  ok: (value: T) => boolean,
+  label: string,
+  timeout = 45_000,
+) {
+  const deadline = Date.now() + timeout;
   let last: T | undefined;
   while (Date.now() < deadline) {
     last = await read();
@@ -161,6 +166,39 @@ async function waitFor<T>(read: () => Promise<T>, ok: (value: T) => boolean, lab
     await new Promise((resolve) => setTimeout(resolve, 1_500));
   }
   throw new Error(`Timed out: ${label} (${JSON.stringify(last)?.slice(0, 300)})`);
+}
+
+/** With WGW_E2E_DUMP_DIR: the device's outbox rows and what the page logged, at a failure. */
+async function dumpOutbox(page: Page, log: string[], subject: string) {
+  const dir = process.env.WGW_E2E_DUMP_DIR;
+  if (!dir) return;
+  const outbox = await page
+    .evaluate(async () => {
+      const out: Record<string, unknown> = { online: navigator.onLine };
+      for (const info of await indexedDB.databases()) {
+        if (!info.name) continue;
+        const db = await new Promise<IDBDatabase>((resolve, reject) => {
+          const open = indexedDB.open(info.name as string);
+          open.onsuccess = () => resolve(open.result);
+          open.onerror = () => reject(open.error);
+        });
+        const stores = [...db.objectStoreNames].filter((name) => /outbox|meta/i.test(name));
+        for (const store of stores) {
+          out[`${info.name}/${store}`] = await new Promise((resolve) => {
+            const all = db.transaction(store).objectStore(store).getAll();
+            all.onsuccess = () => resolve(all.result);
+            all.onerror = () => resolve(String(all.error));
+          });
+        }
+        db.close();
+      }
+      return out;
+    })
+    .catch((error) => ({ error: String(error) }));
+  const { mkdirSync, writeFileSync } = await import("node:fs");
+  mkdirSync(dir, { recursive: true });
+  const file = `${dir}/offline-${Date.now()}.json`;
+  writeFileSync(file, JSON.stringify({ subject, at: Date.now(), outbox, log }, null, 2));
 }
 
 async function openMail(page: Page) {
@@ -471,6 +509,34 @@ test.describe("Mail against Dovecot (#401)", () => {
     const subject = `${RUN} offline`;
     const context = await openUser(browser, OWNER);
     const page = (await context.newPage()) as Tab;
+    const log: string[] = [];
+    page.on("console", (message) => log.push(`${Date.now()} ${message.type()} ${message.text()}`));
+    page.on("response", async (response) => {
+      if (!response.url().includes("/jmap")) return;
+      const at = Date.now();
+      if (response.request().method() !== "POST") return void log.push(`${at} jmap GET`);
+      const body = (await response.json().catch(() => null)) as {
+        methodResponses?: [string, Record<string, unknown>][];
+      } | null;
+      const answers = (body?.methodResponses ?? []).map(([name, args]) => {
+        const keys = [
+          "created",
+          "notCreated",
+          "updated",
+          "notUpdated",
+          "destroyed",
+          "notDestroyed",
+        ];
+        const shown = keys
+          .filter((key) => args?.[key])
+          .map((key) => `${key}=${JSON.stringify(args[key])}`);
+        return `${name}${shown.length ? `(${shown.join(" ").slice(0, 300)})` : ""}`;
+      });
+      log.push(`${at} jmap POST ${response.status()} ${answers.join(", ")}`);
+    });
+    page.on("requestfailed", (request) =>
+      log.push(`${Date.now()} failed ${request.url()} ${request.failure()?.errorText}`),
+    );
     page.tag = "offline";
     page.user = OWNER;
     try {
@@ -484,6 +550,7 @@ test.describe("Mail against Dovecot (#401)", () => {
       await dialog.getByRole("textbox", { name: "Subject" }).fill(subject);
       await dialog.getByRole("textbox", { name: "Message" }).click();
       await page.keyboard.type("Written offline.");
+      log.push(`${Date.now()} test: send clicked`);
       await dialog.getByRole("button", { name: "Send", exact: true }).click();
       await expect(dialog).toBeHidden();
       // The outbox (#401 chunk H) keeps the send on this device: no error, nothing sent yet.
@@ -491,10 +558,16 @@ test.describe("Mail against Dovecot (#401)", () => {
       await expect(page.getByText("Could not sync this change. Please try again.")).toBeHidden();
       expect(await find(TEAMMATE, subject)).toEqual([]);
       // Back online: the queued send goes out on its own.
+      log.push(`${Date.now()} test: back online`);
       await setTabOffline(page, false);
-      await expect
-        .poll(async () => (await find(TEAMMATE, subject)).length, { timeout: 90_000 })
-        .toBe(1);
+      try {
+        await expect
+          .poll(async () => (await find(TEAMMATE, subject)).length, { timeout: 90_000 })
+          .toBe(1);
+      } catch (error) {
+        await dumpOutbox(page, log, subject);
+        throw error;
+      }
     } finally {
       await context.close();
     }
@@ -585,6 +658,178 @@ test.describe("Mail against Dovecot (#401)", () => {
     } finally {
       await context.close();
     }
+  });
+
+  test("snooze is kept by the server: hidden after a reload and on another device, back unread when its time passes", async ({
+    browser,
+  }) => {
+    test.setTimeout(420_000);
+    const subject = `${RUN} snooze me`;
+    await bobSends(subject, "Snooze this one.");
+    const context = await openUser(browser, OWNER);
+    const a = await context.newPage();
+    const other = await openUser(browser, OWNER);
+    const b = await other.newPage();
+    const listRow = (page: Page) =>
+      page
+        .getByRole("button")
+        .filter({ has: page.getByRole("heading", { name: subject, exact: true }) });
+    const snoozedUntil = async () => {
+      const [email] = await find(OWNER, subject);
+      const accountId = await personalAccount(OWNER);
+      const got = result<{ list: Array<{ snoozedUntil: string | null }> }>(
+        await jmap(OWNER, [
+          ["Email/get", { accountId, ids: [email.id], properties: ["snoozedUntil"] }, "g"],
+        ]),
+        "g",
+      );
+      return { id: email.id, accountId, until: got.list[0]?.snoozedUntil ?? null };
+    };
+    try {
+      await openMail(a);
+      await fetchUntilVisible(a, subject);
+      await listRow(a).first().click();
+      await expect(a.locator(".mail-thread")).toContainText("Snooze this one.");
+      await a.getByRole("button", { name: "Snooze", exact: true }).first().click();
+      await a.getByRole("menuitem", { name: /^Tomorrow/ }).click();
+      await expect(listRow(a)).toHaveCount(0, { timeout: 15_000 });
+      const stored = await waitFor(
+        snoozedUntil,
+        (s) => s.until !== null,
+        "the snooze reaches the server",
+      );
+
+      // A reload, and another device with its own cold browser: still hidden.
+      await openMail(a);
+      await expect(listRow(a)).toHaveCount(0);
+      await openMail(b);
+      await expect(listRow(b)).toHaveCount(0);
+
+      // It comes back half a minute from now: the per-minute task brings it back unread.
+      const soon = new Date(Date.now() + 30_000).toISOString().replace(/\.\d{3}Z$/, "Z");
+      await jmap(OWNER, [
+        [
+          "Email/set",
+          { accountId: stored.accountId, update: { [stored.id]: { snoozedUntil: soon } } },
+          "s",
+        ],
+      ]);
+      await waitFor(
+        () => find(OWNER, subject),
+        (list) => list.length > 0 && list.every((email) => !email.keywords.$seen),
+        "the scheduler marks it unread when it comes back",
+        180_000,
+      );
+      await expect(listRow(a).first()).toBeVisible({ timeout: 60_000 });
+      await expect(listRow(b).first()).toBeVisible({ timeout: 60_000 });
+    } finally {
+      await context.close();
+      await other.close();
+    }
+  });
+
+  test("send later goes out from the server with the browser closed: once, one copy in Sent", async ({
+    browser,
+  }) => {
+    test.setTimeout(420_000);
+    const subject = `${RUN} sent later`;
+    const aliceAccount = await personalAccount(OWNER);
+    const drafts = await roleMailbox(OWNER, aliceAccount, "drafts");
+    const sent = await roleMailbox(OWNER, aliceAccount, "sent");
+    const context = await openUser(browser, OWNER);
+    const a = await context.newPage();
+    try {
+      await openMail(a);
+      await a.getByRole("button", { name: "Compose" }).click();
+      const dialog = a.getByRole("dialog");
+      await addRecipient(a, BOB.email);
+      await dialog.getByRole("textbox", { name: "Subject" }).fill(subject);
+      await dialog.getByRole("textbox", { name: "Message" }).click();
+      await a.keyboard.type("Sent while nobody had the app open.");
+      await dialog.getByRole("button", { name: "Send later" }).click();
+      await a.getByRole("menuitem", { name: /^Tomorrow/ }).click();
+      await expect(dialog).toBeHidden();
+      await waitFor(
+        () => find(OWNER, subject),
+        (list) => list.length === 1 && Boolean(list[0].mailboxIds[drafts]),
+        "the message waits in Drafts on the server",
+        60_000,
+      );
+      // Open it from Drafts and change it: still one draft, still with its time.
+      await folder(a, "Drafts").click();
+      await row(a, subject).click();
+      await a.getByRole("button", { name: "Edit draft" }).first().click();
+      await dialog.getByRole("textbox", { name: "Message" }).click();
+      await a.keyboard.press("ControlOrMeta+End");
+      await a.keyboard.type(" Edited later.");
+      // Closing the composer stores the draft.
+      await a.keyboard.press("Escape");
+      await expect(dialog).toBeHidden();
+      await waitFor(
+        async () => {
+          const list = await find(OWNER, subject);
+          if (list.length !== 1) return { count: list.length, sendAt: null };
+          const got = result<{ list: Array<{ sendAt: string | null; preview: string }> }>(
+            await jmap(OWNER, [
+              [
+                "Email/get",
+                { accountId: aliceAccount, ids: [list[0].id], properties: ["sendAt", "preview"] },
+                "g",
+              ],
+            ]),
+            "g",
+          );
+          return { count: 1, sendAt: got.list[0]?.sendAt ?? null, preview: got.list[0]?.preview };
+        },
+        (state) =>
+          state.count === 1 && Boolean(state.sendAt) && /Edited later/.test(state.preview ?? ""),
+        "the edited draft replaces the first one and keeps its time",
+        60_000,
+      );
+    } finally {
+      await context.close();
+    }
+
+    // The browser is closed. Its time comes: the per-minute task sends it.
+    const [waiting] = await find(OWNER, subject);
+    const got = result<{ list: Array<{ sendAt: string | null }> }>(
+      await jmap(OWNER, [
+        ["Email/get", { accountId: aliceAccount, ids: [waiting.id], properties: ["sendAt"] }, "g"],
+      ]),
+      "g",
+    );
+    expect(got.list[0]?.sendAt).toBeTruthy();
+    const now = new Date(Date.now() + 2_000).toISOString().replace(/\.\d{3}Z$/, "Z");
+    await jmap(OWNER, [
+      ["Email/set", { accountId: aliceAccount, update: { [waiting.id]: { sendAt: now } } }, "s"],
+    ]);
+    await waitFor(
+      () => find(TEAMMATE, subject),
+      (list) => list.length > 0,
+      "bob receives the message sent later",
+      180_000,
+    );
+    await waitFor(
+      () => find(OWNER, subject),
+      (list) => list.length === 1 && Boolean(list[0].mailboxIds[sent]),
+      "it moves from Drafts to Sent",
+      120_000,
+    );
+    const [received] = await find(TEAMMATE, subject);
+    const bobAccount = await personalAccount(TEAMMATE);
+    const text = result<{ list: Array<{ preview: string }> }>(
+      await jmap(TEAMMATE, [
+        ["Email/get", { accountId: bobAccount, ids: [received.id], properties: ["preview"] }, "p"],
+      ]),
+      "p",
+    ).list[0]?.preview;
+    expect(text).toContain("Edited later.");
+    // Another run or two must not send it again.
+    await new Promise((resolve) => setTimeout(resolve, 75_000));
+    expect(await find(TEAMMATE, subject)).toHaveLength(1);
+    const mine = await find(OWNER, subject);
+    expect(mine).toHaveLength(1);
+    expect(mine[0].mailboxIds[sent]).toBe(true);
   });
 
   test("a Team admin connects the Team mailbox; a member reads it", async ({ browser }) => {

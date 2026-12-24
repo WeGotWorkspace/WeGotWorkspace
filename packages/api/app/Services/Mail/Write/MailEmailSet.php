@@ -12,6 +12,8 @@ use App\Services\Jmap\JmapMethodException;
 use App\Services\Mail\Index\MailChangeLog;
 use App\Services\Mail\Index\MailKeywords;
 use App\Services\Mail\Jmap\MailJmapIds;
+use App\Services\Mail\Later\MailScheduledSends;
+use App\Services\Mail\Later\MailSnoozes;
 
 /**
  * Email/set (RFC 8621 §4.6) on a mail account (#401 chunk F), also used for
@@ -22,7 +24,10 @@ use App\Services\Mail\Jmap\MailJmapIds;
  *   this account already holds answers that message instead: the app's outbox
  *   replays a send whose answer it never got, and must not store it twice;
  * - update: `keywords` / `keywords/<k>` and `mailboxIds` / `mailboxIds/<id>`;
- *   an Email is in exactly one mailbox;
+ *   an Email is in exactly one mailbox. Two WGW properties live in our own
+ *   tables, not at the provider: `snoozedUntil` snoozes the Email's thread
+ *   ({@see MailSnoozes}) and `sendAt` sends a draft later
+ *   ({@see MailScheduledSends}); a create in Drafts may carry `sendAt` too;
  * - destroy: expunges the message for good. The app moves mail to Trash and
  *   destroys only from there.
  */
@@ -34,6 +39,8 @@ final class MailEmailSet
         private readonly MailWriter $writer,
         private readonly MailMessageComposer $composer,
         private readonly MailCreationIds $creationIds,
+        private readonly MailSnoozes $snoozes,
+        private readonly MailScheduledSends $scheduled,
     ) {}
 
     /**
@@ -79,7 +86,7 @@ final class MailEmailSet
         foreach ($update as $id => $patch) {
             $resolved = $this->creationIds->resolve((string) $id);
             try {
-                $this->update($account, $this->row($account, $resolved), is_array($patch) ? $patch : []);
+                $this->update($username, $account, $this->row($account, $resolved), is_array($patch) ? $patch : []);
                 $updated[$id] = null;
             } catch (MailSetException $e) {
                 $notUpdated[$id] = $e->toSetError();
@@ -132,13 +139,22 @@ final class MailEmailSet
         if (! is_array($keywords)) {
             throw MailSetException::invalid('keywords must be an object.', ['keywords']);
         }
-        $replayed = $this->replayed($account, $object['messageId'] ?? null);
-        if ($replayed !== null) {
-            return $replayed;
+        $sendAt = array_key_exists('sendAt', $object) ? self::utcDate($object['sendAt'], 'sendAt') : null;
+        unset($object['sendAt']);
+        // Refused before anything is stored: a send-later message is a draft in Drafts.
+        if ($sendAt !== null && ($mailbox->role !== 'drafts' || ($keywords['$draft'] ?? null) !== true)) {
+            throw MailSetException::invalid('Only a draft in Drafts can be sent later.', ['sendAt']);
         }
-        $raw = $this->composer->compose($username, $account, $object);
+        $row = $this->replayed($account, $object['messageId'] ?? null);
+        if ($row === null) {
+            $raw = $this->composer->compose($username, $account, $object);
+            $row = $this->writer->append($account, $mailbox, $raw, $this->keywordList($keywords));
+        }
+        if ($sendAt !== null) {
+            $this->scheduled->set($account, $username, $row, $sendAt);
+        }
 
-        return $this->writer->append($account, $mailbox, $raw, $this->keywordList($keywords));
+        return $row;
     }
 
     /** The message an earlier create with this one `messageId` made, if the account holds it. */
@@ -154,8 +170,16 @@ final class MailEmailSet
     }
 
     /** @param  array<string, mixed>  $patch */
-    private function update(MailAccount $account, MailMessage $row, array $patch): void
+    private function update(string $username, MailAccount $account, MailMessage $row, array $patch): void
     {
+        $later = [];
+        foreach (['snoozedUntil', 'sendAt'] as $property) {
+            if (array_key_exists($property, $patch)) {
+                $later[$property] = self::utcDate($patch[$property], $property);
+                unset($patch[$property]);
+            }
+        }
+
         $keywords = array_fill_keys(MailKeywords::decode($row->keywords), true);
         $mailboxes = [MailJmapIds::id(MailJmapIds::MAILBOX, $row->mailbox_id) => true];
         $keywordsChanged = $mailboxChanged = false;
@@ -192,8 +216,11 @@ final class MailEmailSet
                 }
                 $mailboxChanged = true;
             } else {
-                throw MailSetException::invalid('Only keywords and mailboxIds can change.', [$path]);
+                throw MailSetException::invalid('Only keywords, mailboxIds, snoozedUntil and sendAt can change.', [$path]);
             }
+        }
+        if ($mailboxChanged && array_key_exists('sendAt', $later)) {
+            throw MailSetException::invalid('sendAt cannot change together with mailboxIds.', ['sendAt']);
         }
         if ($mailboxChanged && count($mailboxes) !== 1) {
             throw MailSetException::invalid('An Email is in exactly one mailbox.', ['mailboxIds']);
@@ -204,6 +231,30 @@ final class MailEmailSet
         if ($mailboxChanged) {
             $this->writer->move($account, $row->refresh(), $this->mailbox($account, (string) array_key_first($mailboxes)));
         }
+        // Only once the rest of the patch is valid and done.
+        if (array_key_exists('sendAt', $later)) {
+            $this->scheduled->set($account, $username, $row->refresh(), $later['sendAt']);
+        }
+        if (array_key_exists('snoozedUntil', $later)) {
+            $this->snoozes->set($account, $row, $later['snoozedUntil']);
+        }
+    }
+
+    /** A UTCDate (RFC 8620 §1.4) as Unix seconds, or null. */
+    private static function utcDate(mixed $value, string $property): ?int
+    {
+        if ($value === null) {
+            return null;
+        }
+        if (! is_string($value) || preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/', $value) !== 1) {
+            throw MailSetException::invalid($property.' must be a UTCDate or null.', [$property]);
+        }
+        $time = strtotime($value);
+        if ($time === false) {
+            throw MailSetException::invalid($property.' must be a UTCDate or null.', [$property]);
+        }
+
+        return $time;
     }
 
     private function row(MailAccount $account, ?string $id): MailMessage

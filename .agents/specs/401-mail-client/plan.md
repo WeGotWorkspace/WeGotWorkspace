@@ -152,6 +152,15 @@ None. Decided 2026-12-22 with the product lead (Epic #401, Decisions): one perso
 - **Verify with:** `pnpm --dir packages/apps exec vitest run src/lib/offline src/lib/jmap-client/mail`
 - **Parallel with:** F (store part), after F (outbox part)
 
+### Chunk L: snooze and send later on the server
+
+- **id:** `mail-later`
+- **Skill:** api, workspace
+- **Inputs:** snooze lived in tab memory and send later stayed in Drafts. `path: packages/apps/src/lib/api/wgw/mail-jmap-source.ts`
+- **Done when:** `snoozedUntil` and `sendAt` are Email properties stored in our own tables (`mail_snoozes`, `mail_scheduled_sends`); `wgw:mail:due` runs every minute next to `wgw:mail:fetch`, wakes snoozed threads (unread, doorbell) and sends due drafts exactly once (claim, submit, file); a crash during SMTP never resends; a failing account stays due with backoff and gives up after `MailDueWork::MAX_ATTEMPTS`; editing a scheduled draft replaces it and keeps its time; both go through the outbox offline.
+- **Verify with:** `cd packages/api && WGW_TEST_IMAP_REQUIRED=1 php vendor/bin/phpunit tests/Feature/Mail/MailSnoozeAndSendLaterContractTest.php`; live e2e `packages/apps/e2e/mail-live.spec.ts` with the scheduler running.
+- **Parallel with:** none (after H)
+
 ### Chunk U: Mail UI to main (Storybook only)
 
 - **id:** `mail-ui-port`
