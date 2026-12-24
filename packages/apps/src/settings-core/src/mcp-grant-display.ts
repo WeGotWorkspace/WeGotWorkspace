@@ -1,7 +1,6 @@
 import type { SettingsMcpGrant } from "@/lib/models/settings-types";
 import { formatRelativeDay } from "@/lib/datetime/format-list-date";
 import { displayOriginHost } from "@/settings-core/src/display-origin-host";
-import { groupMcpScopeIds, mcpScopeActionLabel } from "@/settings-core/src/mcp-scope-labels";
 
 /**
  * Settings → AI assistants groups grants per product. DCR makes a new OAuth
@@ -97,63 +96,18 @@ function firstMatch(table: [RegExp, string][], value: string): string | null {
 }
 
 /**
- * "Safari on Mac" from the consent browser's user agent. This is where the user
- * approved, not where the assistant runs: cloud connectors call from the
- * vendor's servers. Null when nothing is recognisable.
+ * "Mac · Chrome" from the consent browser's user agent: the device kind, then the browser.
+ * A user agent names no model, so it is "Mac", never "MacBook Pro". This is where the user
+ * approved, not where the assistant runs: cloud connectors call from the vendor's servers.
+ * Null when nothing is recognisable.
  */
 export function userAgentLabel(userAgent: string | null | undefined): string | null {
   const ua = userAgent?.trim() ?? "";
   if (ua === "") return null;
   const browser = firstMatch(BROWSERS, ua);
   const system = firstMatch(SYSTEMS, ua);
-  if (browser && system) return `${browser} on ${system}`;
-  return browser ?? (system ? `Browser on ${system}` : null);
-}
-
-const OTHER_GROUP = "Other";
-
-const ACTION_ORDER = ["Read", "Write", "Share"];
-
-/** One app the grant reaches and what it may do there, e.g. { app: "Calendar", actions: ["Read", "Write"] }. */
-export type McpAppAccess = { app: string; actions: string[] };
-
-/**
- * Access per app, as rows sorted by app name: Read / Write / Share tags. Legacy combined ids
- * ("Read and write") split into their parts; scopes outside the app catalog
- * (retired mail ids) keep their id so an old grant stays recognisable.
- */
-export function mcpAppAccess(scopes: readonly string[]): McpAppAccess[] {
-  const rows = groupMcpScopeIds([...scopes]).map((group) => {
-    if (group.label === OTHER_GROUP) {
-      return { app: group.label, actions: group.scopes.map((scope) => scope.id) };
-    }
-    const actions = new Set<string>();
-    for (const scope of group.scopes) {
-      for (const part of mcpScopeActionLabel(scope.id).split(/\s+and\s+/i)) {
-        actions.add(part.charAt(0).toUpperCase() + part.slice(1).toLowerCase());
-      }
-    }
-    const ordered = [...actions].sort(
-      (a, b) => (ACTION_ORDER.indexOf(a) + 1 || 99) - (ACTION_ORDER.indexOf(b) + 1 || 99),
-    );
-    return { app: group.label, actions: ordered };
-  });
-  // The legacy "docs" id also authorizes Notes (read and write).
-  if (scopes.includes("docs")) {
-    const notes = rows.find((row) => row.app === "Notes");
-    if (notes) notes.actions = ["Read", "Write"];
-    else rows.push({ app: "Notes", actions: ["Read", "Write"] });
-  }
-  // Alphabetical, the catch-all Other last.
-  return rows.sort((a, b) =>
-    a.app === OTHER_GROUP ? 1 : b.app === OTHER_GROUP ? -1 : a.app.localeCompare(b.app),
-  );
-}
-
-/** True when every connection of the group has the same scopes (then the tags show once). */
-export function connectionsShareScopes(connections: readonly SettingsMcpGrant[]): boolean {
-  const key = (grant: SettingsMcpGrant) => [...grant.scopes].sort().join(" ");
-  return connections.every((grant) => key(grant) === key(connections[0]));
+  if (browser && system) return `${system} · ${browser}`;
+  return system ?? browser;
 }
 
 function formatDay(iso: string, now: Date): string {
@@ -181,18 +135,44 @@ export function formatActiveAgo(iso: string, now: Date = new Date()): string {
   return formatRelativeDay(date, now, { capitalised: false });
 }
 
-/** ["Safari on Mac", "Approved Nov 12", "Active 12 min. ago"]. */
-export function connectionMetaParts(grant: SettingsMcpGrant, now: Date = new Date()): string[] {
+/** Used within this window counts as "Active now". */
+const ACTIVE_NOW_MS = 5 * 60_000;
+
+/** "Active now", "3 hr. ago", "Yesterday", or "Not used yet": the status beside a connection. */
+export function connectionStatus(grant: SettingsMcpGrant, now: Date = new Date()): string {
+  if (!grant.lastUsedAt) return "Not used yet";
+  const used = Date.parse(grant.lastUsedAt);
+  if (Number.isNaN(used)) return grant.lastUsedAt;
+  if (now.getTime() - used < ACTIVE_NOW_MS) return "Active now";
+  const ago = formatActiveAgo(grant.lastUsedAt, now);
+  return ago.charAt(0).toUpperCase() + ago.slice(1);
+}
+
+/**
+ * Every scope any connection of the assistant holds: the most the assistant can reach.
+ * Connections of one product almost always share their scopes; when one got more, it shows.
+ */
+export function groupScopes(group: McpAssistantGroup): string[] {
+  return [...new Set(group.connections.flatMap((grant) => grant.scopes))];
+}
+
+/** "api.greenpt.ai · Connected 12 Nov · Last used 2 hr. ago" under the assistant's name. */
+export function groupMetaParts(group: McpAssistantGroup, now: Date = new Date()): string[] {
   const parts: string[] = [];
-  const via = userAgentLabel(grant.approvedUserAgent);
-  if (via) parts.push(via);
-  parts.push(
-    grant.approvedAt
-      ? `Approved ${formatDay(grant.approvedAt, now)}`
-      : `Connected ${formatDay(grant.connectedAt, now)}`,
+  if (group.source !== "" && group.source !== group.name) parts.push(group.source);
+  const connected = Math.min(
+    ...group.connections.map(
+      (grant) => timestamp(grant.approvedAt ?? grant.connectedAt) || Infinity,
+    ),
   );
+  if (Number.isFinite(connected)) {
+    parts.push(`Connected ${formatDay(new Date(connected).toISOString(), now)}`);
+  }
+  const lastUsed = Math.max(...group.connections.map((grant) => timestamp(grant.lastUsedAt)));
   parts.push(
-    grant.lastUsedAt ? `Active ${formatActiveAgo(grant.lastUsedAt, now)}` : "Not used yet",
+    lastUsed > 0
+      ? `Last used ${formatActiveAgo(new Date(lastUsed).toISOString(), now)}`
+      : "Not used yet",
   );
   return parts;
 }

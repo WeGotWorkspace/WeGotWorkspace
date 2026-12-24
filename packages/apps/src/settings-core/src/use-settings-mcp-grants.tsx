@@ -20,7 +20,7 @@ export function useSettingsMcpGrants(operations?: SettingsAPIOperations, enabled
     try {
       setGrants(await listMcpGrants());
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not load AI assistants.");
+      setError(cause instanceof Error ? cause.message : "Could not load connected assistants.");
     } finally {
       setLoading(false);
     }

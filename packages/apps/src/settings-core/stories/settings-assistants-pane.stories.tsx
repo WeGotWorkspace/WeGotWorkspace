@@ -1,10 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, within } from "storybook/test";
-import {
-  SETTINGS_GRANTED_PERMISSIONS_HINT,
-  SETTINGS_GRANTED_PERMISSIONS_TITLE,
-  SettingsAssistantsPane,
-} from "@/settings-core/src/settings-assistants-pane";
+import { SettingsAssistantsPane } from "@/settings-core/src/settings-assistants-pane";
 import { MCP_ASSISTANT_DATA_WARNING_TITLE } from "@/settings-core/src/mcp-assistant-data-warning";
 import { STORY_MCP_ENDPOINT_URL } from "@/lib/mcp-endpoint";
 import { shareLabels } from "@/share-ui/share-labels";
@@ -13,31 +9,58 @@ import { SettingsWorkspace } from "@/settings-core/src/settings-workspace";
 import { SettingsStoryScope } from "./settings-story-scope";
 import type { SettingsMcpGrant } from "@/lib/models/settings-types";
 
-/** Realistic post-split grant: per-app `*.read` / `*.write` (not legacy bare ids). */
+const STORY_NOW = new Date("2026-11-18T12:00:00Z");
+
+const MAC_CHROME =
+  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+const IPHONE_SAFARI =
+  "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1";
+
+const claudeScopes = [
+  "calendar.read",
+  "calendar.write",
+  "drive.read",
+  "drive.write",
+  "docs.read",
+  "settings",
+  "offline_access",
+];
+
+/** Claude on a Mac and an iPhone (two DCR clients, one product), and Claude Code on this machine. */
 const sampleGrants: SettingsMcpGrant[] = [
   {
     clientId: "11111111-1111-1111-1111-111111111111",
     clientName: "Claude",
     clientOrigin: "https://claude.ai",
-    connectedAt: "2026-09-08T10:00:00Z",
-    scopes: [
-      "calendar.read",
-      "calendar.write",
-      "drive.read",
-      "drive.write",
-      "docs.read",
-      "settings",
-      "offline_access",
-    ],
-    lastUsedAt: "2026-09-08T11:00:00Z",
+    clientRegistration: "dcr",
+    connectedAt: "2026-11-12T10:00:00Z",
+    approvedAt: "2026-11-12T10:00:00Z",
+    approvedUserAgent: MAC_CHROME,
+    scopes: claudeScopes,
+    lastUsedAt: "2026-11-18T11:58:00Z",
     shareCalls: [],
   },
   {
     clientId: "22222222-2222-2222-2222-222222222222",
-    clientName: "ChatGPT",
-    clientOrigin: "https://chatgpt.com",
-    connectedAt: "2026-09-07T09:00:00Z",
-    scopes: ["notes.read", "tasks.read", "tasks.write", "meet.read"],
+    clientName: "Claude",
+    clientOrigin: "https://claude.ai",
+    clientRegistration: "dcr",
+    connectedAt: "2026-11-14T08:00:00Z",
+    approvedAt: "2026-11-14T08:00:00Z",
+    approvedUserAgent: IPHONE_SAFARI,
+    scopes: claudeScopes,
+    lastUsedAt: "2026-11-17T09:00:00Z",
+    shareCalls: [],
+  },
+  {
+    clientId: "33333333-3333-3333-3333-333333333333",
+    clientName: "Claude Code",
+    clientOrigin: "http://localhost:33418",
+    clientRegistration: "dcr",
+    connectedAt: "2026-11-16T15:00:00Z",
+    approvedAt: "2026-11-16T15:00:00Z",
+    approvedUserAgent: null,
+    scopes: ["notes.read", "tasks.read", "tasks.write"],
     lastUsedAt: null,
     shareCalls: [],
   },
@@ -62,8 +85,10 @@ function AssistantsHarness({
           error,
           refresh: async () => {},
           revoke: async () => {},
+          revokeAll: async () => {},
         }}
         mcpEndpointUrl={STORY_MCP_ENDPOINT_URL}
+        now={STORY_NOW}
       />
     </SettingsStoryScope>
   );
@@ -96,28 +121,23 @@ export const Connected: Story = {
   render: () => <AssistantsHarness grants={sampleGrants} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByText("Claude")).toBeTruthy();
-    await expect(canvas.getByText("claude.ai")).toBeTruthy();
-    await expect(canvas.queryByText("https://claude.ai")).toBeNull();
-    await expect(canvas.getByText("chatgpt.com")).toBeTruthy();
-    await expect(canvas.queryByText(/Never used/)).toBeNull();
-    await expect(canvas.queryByText(/Connected /)).toBeNull();
-    await expect(canvas.queryByText("Last used")).toBeNull();
-    const revokeClaude = canvas.getByRole("button", { name: "Revoke Claude" });
-    await expect(revokeClaude).toBeTruthy();
-    await expect(revokeClaude).toHaveClass("button--variant-destructive-outline");
-    await expect(revokeClaude).not.toHaveClass("button--variant-destructive");
-    await expect(revokeClaude).not.toHaveClass("button--variant-subtle");
-    await expect(canvas.getByRole("button", { name: "Revoke ChatGPT" })).toBeTruthy();
-    await expect(canvas.getAllByText(SETTINGS_GRANTED_PERMISSIONS_TITLE).length).toBeGreaterThan(0);
-    await expect(canvas.getAllByText(SETTINGS_GRANTED_PERMISSIONS_HINT).length).toBeGreaterThan(0);
-    await expect(canvas.queryByText("Permissions")).toBeNull();
-    await expect(canvas.queryByText("Choose what this assistant may do.")).toBeNull();
+    await expect(canvas.getByRole("heading", { name: "Claude" })).toBeInTheDocument();
+    await expect(canvas.getByText(/^claude\.ai · Connected .* · Last used/)).toBeInTheDocument();
+    await expect(canvas.getByRole("heading", { name: "Claude Code" })).toBeInTheDocument();
+    await expect(canvas.getByText(/^Local app · Connected .* · Not used yet$/)).toBeInTheDocument();
+    await expect(canvas.getAllByText("Read & write").length).toBeGreaterThan(0);
+    await expect(canvas.getByText("Mac · Chrome")).toBeInTheDocument();
+    await expect(canvas.getByText("Active now")).toBeInTheDocument();
+    await expect(canvas.getByText("iPhone · Safari")).toBeInTheDocument();
+    await expect(canvas.getByText("Unknown device")).toBeInTheDocument();
+    await expect(
+      canvas.getByRole("button", { name: "Revoke all Claude sessions" }),
+    ).toBeInTheDocument();
+    await expect(canvas.queryByRole("combobox")).toBeNull();
     await expect(canvas.queryByText(MCP_ASSISTANT_DATA_WARNING_TITLE)).toBeNull();
     await expect(canvas.getByRole("textbox", { name: "Connection URL" })).toHaveValue(
       STORY_MCP_ENDPOINT_URL,
     );
-    await expect(canvas.getByRole("button", { name: shareLabels.copyLink })).toBeInTheDocument();
   },
 };
 

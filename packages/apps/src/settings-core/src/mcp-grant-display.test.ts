@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { SettingsMcpGrant } from "@/lib/models/settings-types";
 import {
-  connectionsShareScopes,
+  connectionStatus,
   formatActiveAgo,
   groupMcpGrants,
-  mcpAppAccess,
+  groupMetaParts,
+  groupScopes,
   mcpGrantSource,
   userAgentLabel,
 } from "@/settings-core/src/mcp-grant-display";
@@ -29,24 +30,24 @@ describe("userAgentLabel", () => {
   it.each([
     [
       "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15",
-      "Safari on Mac",
+      "Mac · Safari",
     ],
     [
       "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-      "Chrome on Windows",
+      "Windows · Chrome",
     ],
     [
       "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0",
-      "Edge on Windows",
+      "Windows · Edge",
     ],
-    ["Mozilla/5.0 (X11; Linux x86_64; rv:132.0) Gecko/20100101 Firefox/132.0", "Firefox on Linux"],
+    ["Mozilla/5.0 (X11; Linux x86_64; rv:132.0) Gecko/20100101 Firefox/132.0", "Linux · Firefox"],
     [
       "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1",
-      "Safari on iPhone",
+      "iPhone · Safari",
     ],
     [
       "Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36",
-      "Chrome on Android",
+      "Android · Chrome",
     ],
   ])("names %s", (ua, label) => {
     expect(userAgentLabel(ua)).toBe(label);
@@ -94,50 +95,6 @@ describe("groupMcpGrants", () => {
   });
 });
 
-describe("mcpAppAccess", () => {
-  it("lists the actions per app, legacy and retired ids included", () => {
-    expect(
-      mcpAppAccess([
-        "calendar.read",
-        "calendar.write",
-        "drive",
-        "drive.share",
-        "docs.read",
-        "mail.read",
-      ]),
-    ).toEqual([
-      { app: "Calendar", actions: ["Read", "Write"] },
-      { app: "Docs", actions: ["Read"] },
-      { app: "Drive", actions: ["Read", "Write", "Share"] },
-      { app: "Other", actions: ["mail.read"] },
-    ]);
-  });
-
-  it("shows Notes for the legacy docs grant", () => {
-    expect(mcpAppAccess(["docs"])).toEqual([
-      { app: "Docs", actions: ["Read", "Write"] },
-      { app: "Notes", actions: ["Read", "Write"] },
-    ]);
-  });
-
-  it("sorts apps alphabetically", () => {
-    expect(
-      mcpAppAccess(["tasks.read", "notes.read", "contacts.read", "calendar.read"]).map(
-        (row) => row.app,
-      ),
-    ).toEqual(["Calendar", "Contacts", "Notes", "Tasks"]);
-  });
-
-  it("knows when connections share their scopes", () => {
-    expect(
-      connectionsShareScopes([grant({ scopes: ["a", "b"] }), grant({ scopes: ["b", "a"] })]),
-    ).toBe(true);
-    expect(connectionsShareScopes([grant({ scopes: ["a"] }), grant({ scopes: ["b"] })])).toBe(
-      false,
-    );
-  });
-});
-
 describe("formatActiveAgo", () => {
   const now = new Date("2026-11-18T12:00:00");
 
@@ -146,5 +103,56 @@ describe("formatActiveAgo", () => {
     expect(formatActiveAgo(new Date("2026-11-18T11:48:00").toISOString(), now)).toMatch(/12/);
     expect(formatActiveAgo(new Date("2026-11-18T09:00:00").toISOString(), now)).toMatch(/3/);
     expect(formatActiveAgo(new Date("2026-11-17T09:00:00").toISOString(), now)).toBe("yesterday");
+  });
+});
+
+describe("connectionStatus", () => {
+  const now = new Date("2026-11-18T12:00:00");
+
+  it("says active now within five minutes, else how long ago", () => {
+    expect(connectionStatus(grant(), now)).toBe("Not used yet");
+    expect(
+      connectionStatus(grant({ lastUsedAt: new Date("2026-11-18T11:57:00").toISOString() }), now),
+    ).toBe("Active now");
+    expect(
+      connectionStatus(grant({ lastUsedAt: new Date("2026-11-17T09:00:00").toISOString() }), now),
+    ).toBe("Yesterday");
+  });
+});
+
+describe("groupScopes and groupMetaParts", () => {
+  const now = new Date("2026-11-18T12:00:00");
+  const [group] = groupMcpGrants([
+    grant({
+      clientId: "a",
+      scopes: ["drive.read", "tasks.read"],
+      approvedAt: new Date("2026-11-14T10:00:00").toISOString(),
+      lastUsedAt: new Date("2026-11-17T09:00:00").toISOString(),
+    }),
+    grant({
+      clientId: "b",
+      scopes: ["drive.read", "drive.write"],
+      connectedAt: new Date("2026-11-12T10:00:00").toISOString(),
+      lastUsedAt: new Date("2026-11-18T11:48:00").toISOString(),
+    }),
+  ]);
+
+  it("joins the scopes of every connection", () => {
+    expect(groupScopes(group).sort()).toEqual(["drive.read", "drive.write", "tasks.read"]);
+  });
+
+  it("names the source, the first connect and the last use", () => {
+    const [source, connected, lastUsed] = groupMetaParts(group, now);
+    expect(source).toBe("claude.ai");
+    expect(connected).toMatch(/^Connected (12 Nov|Nov 12)$/);
+    expect(lastUsed).toMatch(/^Last used .*12/);
+  });
+
+  it("leaves out a source that equals the name", () => {
+    const [unnamed] = groupMcpGrants([grant({ clientName: "", clientOrigin: "https://x.org" })]);
+    expect(groupMetaParts(unnamed, now)).toEqual([
+      expect.stringMatching(/^Connected /),
+      "Not used yet",
+    ]);
   });
 });

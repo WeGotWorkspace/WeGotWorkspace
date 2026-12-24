@@ -16,6 +16,11 @@
   @apply ml-auto;
 }
 
+.mcp-consent-access__static {
+  @apply text-sm;
+  color: var(--workspace-label-color);
+}
+
 .mcp-consent-access__app-icon {
   @apply inline-flex size-6 shrink-0 overflow-hidden rounded-md;
 }
