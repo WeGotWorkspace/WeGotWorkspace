@@ -3,6 +3,7 @@ import {
   Bell,
   CalendarDays,
   CircleCheck,
+  CornerLeftUp,
   Flag,
   MoreHorizontal,
   Trash2,
@@ -60,7 +61,9 @@ export type TasksDetailViewProps = {
   onCreateList?: () => void;
   /** Asks before the task moves to another list; `move` applies it. */
   onConfirmMove?: (listName: string, move: () => void, fromListName?: string) => void;
-  /** Under the fields: the task's comments (#2173). */
+  /** The "Subtask of" control (#1415), the row under Priority; left out when the task cannot get a parent. */
+  parentField?: ReactNode;
+  /** Under the fields: the task's subtasks (#1415) and comments (#2173). */
   footer?: ReactNode;
   /** The list audience for the assignee picker (#2172). */
   loadListMembers?: (taskListId: string) => Promise<TaskListMembersResult>;
@@ -98,6 +101,7 @@ export function TasksDetailView({
   onToggleComplete,
   onCreateList,
   onConfirmMove,
+  parentField,
   footer,
   loadListMembers,
   viewerUsername,
@@ -121,6 +125,7 @@ export function TasksDetailView({
       onToggleComplete={onToggleComplete}
       onCreateList={onCreateList}
       onConfirmMove={onConfirmMove}
+      parentField={parentField}
       footer={footer}
       loadListMembers={loadListMembers}
       viewerUsername={viewerUsername}
@@ -177,6 +182,7 @@ function TasksDetailForm({
   onToggleComplete,
   onCreateList,
   onConfirmMove,
+  parentField,
   footer,
   loadListMembers,
   viewerUsername,
@@ -374,6 +380,11 @@ function TasksDetailForm({
         <TasksDetailField icon={<Flag />} title={L.addTaskPriority}>
           {controls.priority}
         </TasksDetailField>
+        {parentField ? (
+          <TasksDetailField icon={<CornerLeftUp />} title={L.subtaskOf}>
+            {parentField}
+          </TasksDetailField>
+        ) : null}
         {controls.alarms.map((alarm, index) => (
           <TasksDetailField key={index} icon={<Bell />} title={L.detailAlarm(index + 1)}>
             {alarm}

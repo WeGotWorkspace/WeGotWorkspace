@@ -168,6 +168,11 @@ final class IcsToJmapTaskConverter
             $task['participants'] = $participants;
         }
 
+        $relatedTo = TaskRelatedTo::fromVtodo($todo);
+        if ($relatedTo !== []) {
+            $task['relatedTo'] = $relatedTo;
+        }
+
         $icsProps = TaskConversionSupport::icsPropsFromVtodo($todo);
         if ($icsProps !== []) {
             $task['icsProps'] = $icsProps;

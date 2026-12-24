@@ -108,6 +108,22 @@ describe("createHybridTasksOperations", () => {
     expect(vi.mocked(createTask).mock.calls[0]![0].uid).toBe("urn:uuid:chosen");
   });
 
+  it("caches an offline subtask create with its parent link (#1415)", async () => {
+    vi.mocked(readBrowserOnline).mockReturnValue(false);
+    const relatedTo = {
+      "p-1": { "@type": "Relation" as const, relation: { parent: true as const } },
+    };
+
+    const queued = await createHybridTasksOperations(username).createTask({
+      taskListIds: { [task.taskListId]: true },
+      title: "Child",
+      relatedTo,
+    });
+
+    expect(queued.relatedTo).toEqual(relatedTo);
+    expect(vi.mocked(createTask)).not.toHaveBeenCalled();
+  });
+
   it("queues patch offline and updates IndexedDB when navigator.onLine is false", async () => {
     vi.mocked(readBrowserOnline).mockReturnValue(false);
 
