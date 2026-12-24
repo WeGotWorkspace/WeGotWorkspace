@@ -255,15 +255,22 @@ async function expectComposerClosed(page: Page) {
 }
 
 /** One recipient, the way a person adds one: type, Enter once, and see the chip. */
+/**
+ * Adds a recipient at a person's pace. Typing into a composer within milliseconds of it opening,
+ * or of the chip appearing, can lose what was typed (a known race, in the testscript's known
+ * issues); this spec proves sends, so it types as a person does.
+ */
 async function addRecipient(page: Page, email: string) {
   const dialog = page.getByRole("dialog");
   const to = dialog.getByRole("combobox", { name: "To" });
   await expect(to).toBeEditable({ timeout: 15_000 });
-  await to.fill(email);
+  await page.waitForTimeout(400);
+  await to.pressSequentially(email, { delay: 15 });
   await expect(to).toHaveValue(email);
   await to.press("Enter");
   await expect(dialog.getByRole("button", { name: /^Remove / })).toHaveCount(1);
   await expect(to).toHaveValue("");
+  await page.waitForTimeout(300);
 }
 
 function row(page: Page, subject: string) {
