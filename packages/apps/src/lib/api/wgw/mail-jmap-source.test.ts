@@ -1,0 +1,112 @@
+/**
+ * @vitest-environment jsdom
+ *
+ * A draft opened from Drafts stands for the Email stored there: saving or sending it replaces that
+ * Email, so a scheduled draft is never sent twice, and an edit keeps its time.
+ */
+import "fake-indexeddb/auto";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { uiThreadId } from "@/lib/api/wgw/mail-jmap-mapping";
+import { createMailJmapSource } from "@/lib/api/wgw/mail-jmap-source";
+import type { JmapClient } from "@/lib/jmap-client/core/client";
+import {
+  offlineAccountKeyFromUsername,
+  offlineDbForAccount,
+  resetMemoryOfflineDatabasesForTests,
+  resetOfflineDatabaseCache,
+} from "@/lib/offline/core/offline-db";
+import { FakeMailServer } from "@/lib/offline/mail/mail-fake-jmap";
+import type { MailSendInput } from "@/lib/models/mail-types";
+
+const username = "source-user";
+const later = "2026-12-24T09:00:00.000Z";
+
+async function resetAll(): Promise<void> {
+  localStorage.clear();
+  await offlineDbForAccount(offlineAccountKeyFromUsername(username)).delete();
+  resetOfflineDatabaseCache();
+  resetMemoryOfflineDatabasesForTests();
+}
+
+function clientFor(server: FakeMailServer): JmapClient {
+  return {
+    connect: async () => {},
+    session: {
+      username,
+      accounts: {
+        [server.accountId]: {
+          name: server.account.email,
+          isPersonal: true,
+          accountCapabilities: { "urn:ietf:params:jmap:mail": {} },
+        },
+      },
+    },
+    request: async (calls: Parameters<typeof server.call>[0]) => ({
+      methodResponses: [...(await server.call(calls))].map(([id, [name, args]]) => [
+        name,
+        args,
+        id,
+      ]),
+    }),
+  } as unknown as JmapClient;
+}
+
+const input = (server: FakeMailServer, draftId: string, extra: Partial<MailSendInput> = {}) => ({
+  accountId: server.accountId,
+  to: [{ email: "bob@example.test" }],
+  cc: [],
+  bcc: [],
+  subject: "Edited",
+  html: "<p>Fixed.</p>",
+  text: "Fixed.",
+  attachments: [],
+  draftId,
+  ...extra,
+});
+
+describe("mail source: editing a stored draft", () => {
+  beforeEach(resetAll);
+  afterEach(resetAll);
+
+  async function open() {
+    const server = new FakeMailServer();
+    const stored = server.add(new Date().toISOString(), {
+      subject: "Typo",
+      mailboxIds: { drafts: true },
+      keywords: { $draft: true },
+      sendAt: later,
+    });
+    const source = createMailJmapSource(clientFor(server));
+    await source.load();
+    const draftId = uiThreadId(server.accountId, stored.threadId, "drafts");
+    return { server, source, stored, draftId };
+  }
+
+  const scheduled = (server: FakeMailServer) =>
+    [...server.emails.values()].filter((email) => email.sendAt);
+
+  it("sending an opened scheduled draft leaves nothing scheduled", async () => {
+    const { server, source, stored, draftId } = await open();
+    await source.operations.sendMessage?.(input(server, draftId));
+    expect(server.emails.has(stored.id)).toBe(false);
+    expect(scheduled(server)).toHaveLength(0);
+  });
+
+  it("rescheduling an opened scheduled draft keeps one scheduled message", async () => {
+    const { server, source, stored, draftId } = await open();
+    const again = "2026-12-25T09:00:00.000Z";
+    await source.operations.sendMessage?.(input(server, draftId, { sendAt: again }));
+    expect(server.emails.has(stored.id)).toBe(false);
+    expect(scheduled(server).map((email) => email.sendAt)).toEqual([again]);
+  });
+
+  it("saving an opened scheduled draft replaces it and keeps its time", async () => {
+    const { server, source, stored, draftId } = await open();
+    await source.operations.saveDraft?.(input(server, draftId));
+    expect(server.emails.has(stored.id)).toBe(false);
+    const left = [...server.emails.values()];
+    expect(left).toHaveLength(1);
+    expect(left[0].subject).toBe("Edited");
+    expect(left[0].sendAt).toBe(later);
+  });
+});

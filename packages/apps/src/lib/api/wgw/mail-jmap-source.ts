@@ -547,22 +547,40 @@ export function createMailJmapSource(
     return next;
   };
 
+  /** The stored Email an open draft stands for: saved this session, or opened from Drafts. */
+  const storedDraftOf = (draftId: string | undefined, accountId: string) => {
+    if (!draftId) return undefined;
+    const saved = storedDrafts.get(draftId);
+    if (saved) {
+      return saved.accountId === accountId
+        ? { emailId: saved.emailId, sendAt: null as string | null }
+        : undefined;
+    }
+    const group = groups.get(draftId);
+    if (!group || group.accountId !== accountId) return undefined;
+    const email = [...group.emails].reverse().find((entry) => entry.keywords.$draft);
+    return email ? { emailId: email.id, sendAt: email.sendAt ?? null } : undefined;
+  };
+
   /** Drafts are stored whole each time (online): the new one replaces the one saved before. */
   const saveDraft = (input: MailSendInput) =>
     inDraftQueue(input.draftId, async () => {
       const drafts = roleMailbox(input.accountId, "drafts");
       if (!drafts) return;
-      const previous = input.draftId ? storedDrafts.get(input.draftId) : undefined;
-      const create = await createBody(input, drafts, true);
+      const previous = storedDraftOf(input.draftId, input.accountId);
+      const body = await createBody(input, drafts, true);
+      // A draft waiting to go out keeps its time when it is edited.
+      const domain = accounts.get(input.accountId)?.account.email.split("@")[1] || "wgw.invalid";
+      const create = previous?.sendAt
+        ? { ...body, messageId: [`${crypto.randomUUID()}@${domain}`], sendAt: previous.sendAt }
+        : body;
       const responses = await call([
         [
           "Email/set",
           {
             accountId: input.accountId,
             create: { d: create },
-            ...(previous && previous.accountId === input.accountId
-              ? { destroy: [previous.emailId] }
-              : {}),
+            ...(previous ? { destroy: [previous.emailId] } : {}),
           },
           "s",
         ],
@@ -612,7 +630,7 @@ export function createMailJmapSource(
             : "This mailbox has no Drafts or Sent folder.",
         );
       }
-      const previous = input.draftId ? storedDrafts.get(input.draftId) : undefined;
+      const previous = storedDraftOf(input.draftId, accountId);
       const body = await createBody(input, holding, drafts !== null);
       const domain = accounts.get(accountId)?.account.email.split("@")[1] || "wgw.invalid";
       // Chosen here, so a replay finds the message stored the first time.
@@ -631,7 +649,7 @@ export function createMailJmapSource(
         sent: later ? null : sent,
         subject: input.subject,
         create,
-        replaces: previous && previous.accountId === accountId ? previous.emailId : null,
+        replaces: previous?.emailId ?? null,
         threadId: answered?.emails[0]?.threadId ?? null,
         input: { ...input, draftId: undefined },
       });

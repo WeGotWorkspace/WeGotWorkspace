@@ -38,7 +38,7 @@ export function useMailSend({
   endCompose: () => void;
   accountAddress: (accountId: string) => MailAddress;
 }) {
-  const { L, operations, threads, setThreads, clock, show } = shell;
+  const { L, operations, threads, setThreads, clock, show, showMutationError } = shell;
   const { queueMutation } = list;
 
   return useCallback(
@@ -51,13 +51,26 @@ export function useMailSend({
         // One message in Drafts: the server stores it with its time and replaces the autosaved draft.
         if (draftThreadId) setThreads((prev) => prev.filter((t) => t.id !== draftThreadId));
         endCompose();
-        show(L.toastScheduled(formatListDateTime(sendAt.toISOString())), {
-          icon: <Send className="size-4" />,
-        });
-        void operations?.sendMessage?.({
-          ...draftSendInput(draft, sendAt),
-          ...(draftThreadId ? { draftId: draftThreadId } : {}),
-        });
+        // Said only once the draft is stored; a refusal brings the composer back.
+        void Promise.resolve(
+          operations?.sendMessage?.({
+            ...draftSendInput(draft, sendAt),
+            ...(draftThreadId ? { draftId: draftThreadId } : {}),
+          }),
+        ).then(
+          () =>
+            show(L.toastScheduled(formatListDateTime(sendAt.toISOString())), {
+              icon: <Send className="size-4" />,
+            }),
+          () => {
+            showMutationError();
+            startCompose(
+              draft,
+              draft.mode === "forward" || draft.mode === "new" ? "dialog" : "inline",
+              null,
+            );
+          },
+        );
         return true;
       }
       const sentId = nextMailLocalId();
@@ -134,6 +147,7 @@ export function useMailSend({
       queueMutation,
       setThreads,
       show,
+      showMutationError,
       startCompose,
       threads,
     ],
