@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/button/src/button";
+import { useOnReconnect } from "@/hooks/use-connectivity";
+import type { MailInlineImage } from "@/lib/models/mail-types";
 import type { MailRemoteImages } from "@/lib/mail-prefs";
 import type { MailUILabels } from "@/mail-core/src/mail-labels";
 import {
@@ -12,18 +14,79 @@ export type MailHtmlFrameProps = {
   html: string;
   remoteImages: MailRemoteImages;
   L: MailUILabels;
+  /** The message's own images its HTML shows by `cid:`, and how to fetch one. */
+  inlineImages?: readonly MailInlineImage[];
+  inlineImageUrl?: (attachmentId: string) => Promise<string>;
 };
+
+/** `blob:` URLs of a message's `cid:` images, revoked when the message closes. */
+function useInlineImages(
+  images: readonly MailInlineImage[] | undefined,
+  fetchUrl: ((attachmentId: string) => Promise<string>) | undefined,
+): ReadonlyMap<string, string> | undefined {
+  const [urls, setUrls] = useState<ReadonlyMap<string, string>>();
+  const [attempt, setAttempt] = useState(0);
+  const onBackOnline = useRef<() => void>(() => undefined);
+  // Mail's own reconnect signal (the probe hub), for when `online` never fires.
+  useOnReconnect(() => onBackOnline.current());
+  useEffect(() => {
+    if (!images?.length || !fetchUrl) return;
+    let live = true;
+    const made: string[] = [];
+    let failed = false;
+    let backOnline = false;
+    const retry = () => setAttempt((n) => n + 1);
+    // Back online while a fetch is in flight is remembered; after a failure it retries.
+    const onBack = () => (failed ? retry() : (backOnline = true));
+    onBackOnline.current = onBack;
+    window.addEventListener("online", onBack);
+    void Promise.all(
+      images.map(({ cid, attachmentId }) =>
+        fetchUrl(attachmentId).then(
+          (url) => (made.push(url), [cid, url] as const),
+          () => null,
+        ),
+      ),
+    ).then((found) => {
+      if (!live) {
+        made.forEach((url) => URL.revokeObjectURL(url));
+        return;
+      }
+      setUrls(new Map(found.filter((entry) => entry !== null)));
+      // A failed fetch (offline) is tried again once connectivity is back.
+      failed = found.some((entry) => entry === null);
+      if (failed && backOnline) retry();
+    });
+    return () => {
+      live = false;
+      window.removeEventListener("online", onBack);
+      if (onBackOnline.current === onBack) onBackOnline.current = () => undefined;
+      made.forEach((url) => URL.revokeObjectURL(url));
+    };
+  }, [images, fetchUrl, attempt]);
+  return urls;
+}
 
 /**
  * An HTML message in a sandboxed iframe (`srcdoc`, no scripts, a CSP, links open in a new
  * tab). Remote images follow the setting: never, after asking, or always. The frame grows to
  * its content, so the message scrolls with the conversation, not inside a box.
  */
-export function MailHtmlFrame({ html, remoteImages, L }: MailHtmlFrameProps) {
+export function MailHtmlFrame({
+  html,
+  remoteImages,
+  L,
+  inlineImages,
+  inlineImageUrl,
+}: MailHtmlFrameProps) {
   const [loadedHere, setLoadedHere] = useState(false);
   const hasRemote = useMemo(() => mailHtmlHasRemoteContent(html), [html]);
   const allowRemote = remoteImages === "always" || loadedHere;
-  const srcDoc = useMemo(() => buildMailHtmlDocument(html, { allowRemote }), [html, allowRemote]);
+  const inline = useInlineImages(inlineImages, inlineImageUrl);
+  const srcDoc = useMemo(
+    () => buildMailHtmlDocument(html, { allowRemote, inline }),
+    [html, allowRemote, inline],
+  );
   const frame = useRef<HTMLIFrameElement>(null);
   const [height, setHeight] = useState(120);
 

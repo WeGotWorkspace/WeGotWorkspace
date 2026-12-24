@@ -1,4 +1,5 @@
 import { Fragment } from "react";
+import type { MailInlineImage } from "@/lib/models/mail-types";
 import type { MailRemoteImages } from "@/lib/mail-prefs";
 import type { MailUILabels } from "@/mail-core/src/mail-labels";
 import { MailHtmlFrame } from "@/mail-core/src/mail-html-frame";
@@ -24,14 +25,28 @@ export function MailMessageBody({
   html,
   remoteImages = "never",
   L,
+  inlineImages,
+  inlineImageUrl,
 }: {
   paragraphs: readonly string[];
   /** Untrusted sender markup; shown in a sandboxed frame instead of the text. */
   html?: string;
   remoteImages?: MailRemoteImages;
   L?: MailUILabels;
+  inlineImages?: readonly MailInlineImage[];
+  inlineImageUrl?: (attachmentId: string) => Promise<string>;
 }) {
-  if (html && L) return <MailHtmlFrame html={html} remoteImages={remoteImages} L={L} />;
+  if (html && L) {
+    return (
+      <MailHtmlFrame
+        html={html}
+        remoteImages={remoteImages}
+        L={L}
+        inlineImages={inlineImages}
+        inlineImageUrl={inlineImageUrl}
+      />
+    );
+  }
   return (
     <div className="mail-body">
       {paragraphs.map((paragraph, index) => (
