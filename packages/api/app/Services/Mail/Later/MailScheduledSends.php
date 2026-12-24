@@ -71,7 +71,7 @@ final class MailScheduledSends
     }
 
     /**
-     * A message that went out but whose move to Sent failed: the per-minute task files it
+     * A message that went out but whose move or APPEND to Sent failed: the per-minute task files it
      * ({@see MailDueWork}, the same step as after a scheduled send). Keyed by Message-ID, so
      * it is filed once; a copy that already left Drafts is simply forgotten.
      */

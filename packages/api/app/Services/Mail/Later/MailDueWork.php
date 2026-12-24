@@ -217,7 +217,7 @@ final class MailDueWork
 
     /**
      * File a submitted draft in Sent (or remove it once the provider's own copy is there), then
-     * forget the row. Also the retry for an immediate send whose move to Sent failed.
+     * forget the row. Also the retry for an immediate send whose move or APPEND to Sent failed.
      */
     private function file(MailScheduledSend $row): void
     {
