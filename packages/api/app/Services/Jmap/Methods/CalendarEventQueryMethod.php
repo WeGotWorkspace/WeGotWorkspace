@@ -8,6 +8,7 @@ use App\Services\Calendars\CalendarEventRepository;
 use App\Services\Jmap\JmapAccountStateCodec;
 use App\Services\Jmap\JmapCapabilities;
 use App\Services\Jmap\JmapMethodException;
+use App\Services\Jmap\Methods\Concerns\HandlesQueryArguments;
 
 /**
  * CalendarEvent/query over the existing CalendarEventRepository::query().
@@ -17,9 +18,17 @@ use App\Services\Jmap\JmapMethodException;
  * loadRange() never sends it, and the 400 lives inside
  * resolveQueryCalendars(), not only in the REST FormRequest (spec §3).
  * queryState is recomposed account-wide with the envelope codec.
+ *
+ * Supported filter conditions: inCalendars, after + before (together), title.
+ * Any other condition is refused with unsupportedFilter (RFC 8620 §5.5)
+ * instead of being ignored, which would return every event (#3086).
  */
 final class CalendarEventQueryMethod implements JmapMethodInterface
 {
+    use HandlesQueryArguments;
+
+    private const SUPPORTED_FILTER_CONDITIONS = ['inCalendars', 'after', 'before', 'title'];
+
     public function __construct(private readonly CalendarEventRepository $events) {}
 
     public static function name(): string
@@ -39,10 +48,7 @@ final class CalendarEventQueryMethod implements JmapMethodInterface
 
     public function handle(string $username, array $args): array
     {
-        $filter = $args['filter'] ?? [];
-        if (! is_array($filter) || ($filter !== [] && array_is_list($filter))) {
-            throw new JmapMethodException('invalidArguments', 'filter must be null or a FilterCondition object.');
-        }
+        $filter = $this->queryFilter($args, self::SUPPORTED_FILTER_CONDITIONS);
 
         $sort = $args['sort'] ?? [];
         if (! is_array($sort) || ! array_is_list($sort)) {
