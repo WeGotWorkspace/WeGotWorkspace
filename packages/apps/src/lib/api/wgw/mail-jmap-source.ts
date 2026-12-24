@@ -13,7 +13,6 @@ import {
   type MailThreadGroup,
 } from "@/lib/api/wgw/mail-jmap-mapping";
 import {
-  attachmentOperations,
   offlineSendError,
   attachmentFiles,
   bodiesInWindow,
@@ -34,6 +33,7 @@ import {
   mailJmapClient,
   sessionAccounts,
 } from "@/lib/api/wgw/mail-jmap-session";
+import { mailAttachmentOperations, sessionDownloadUrl } from "@/lib/api/wgw/mail-jmap-attachments";
 import type { JmapClient } from "@/lib/jmap-client/core/JmapClient";
 import { JmapRequestError } from "@/lib/jmap-client/core/errors";
 import type { JmapInvocation } from "@/lib/jmap-client/core/types";
@@ -790,7 +790,7 @@ export function createMailJmapSource(client: JmapClient = mailJmapClient()): Mai
       saveDraft,
       loadThread,
       loadOlder,
-      ...attachmentOperations(client, (id) => attachments.get(id)),
+      ...mailAttachmentOperations({ attachments, call, downloadUrl: sessionDownloadUrl(client) }),
       subscribeNotices,
     },
   };

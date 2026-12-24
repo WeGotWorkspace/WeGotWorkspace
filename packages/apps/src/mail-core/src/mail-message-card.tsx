@@ -5,7 +5,9 @@ import { Button, IconButton } from "@/button/src/button";
 import { formatListDateTime } from "@/lib/datetime/format-list-date";
 import type { MailAddress, MailMessage } from "@/lib/models/mail-types";
 import { UserAvatar } from "@/user-avatar/src/user-avatar";
+import type { DropdownMenuEntry } from "@/menu-dropdown/src/dropdown-menu";
 import { MailAttachmentChip } from "@/mail-core/src/mail-attachment-chip";
+import { MailAttachmentsAllButton } from "@/mail-core/src/mail-attachments-all-button";
 import { MailMessageBody } from "@/mail-core/src/mail-message-body";
 import type { MailUILabels } from "@/mail-core/src/mail-labels";
 import { addressLabel, firstName, isMe } from "@/mail-core/src/mail-thread-utils";
@@ -26,6 +28,8 @@ export type MailMessageCardProps = {
   onDownload?: (attachmentId: string) => void;
   /** A `blob:` URL of an image the HTML shows by `cid:`. */
   inlineImageUrl?: (attachmentId: string) => Promise<string>;
+  /** The menu beside Download (Save to Drive) for these files of the message. */
+  attachmentMenu?: (attachmentIds: string[]) => DropdownMenuEntry[];
 };
 
 function recipientsSummary(message: MailMessage, myEmails: ReadonlySet<string>, L: MailUILabels) {
@@ -60,6 +64,7 @@ export function MailMessageCard({
   onEditDraft,
   onDownload,
   inlineImageUrl,
+  attachmentMenu,
 }: MailMessageCardProps) {
   const prefs = useMailPrefs();
   const [details, setDetails] = useState(false);
@@ -162,8 +167,19 @@ export function MailMessageCard({
               attachment={attachment}
               downloadLabel={L.download}
               onOpen={() => onDownload?.(attachment.id)}
+              menu={attachmentMenu?.([attachment.id])}
+              menuLabel={L.attachmentMore(attachment.name)}
             />
           ))}
+          {message.attachments.length > 1 && onDownload ? (
+            <MailAttachmentsAllButton
+              L={L}
+              onDownloadAll={() => {
+                for (const attachment of message.attachments) onDownload(attachment.id);
+              }}
+              menu={attachmentMenu?.(message.attachments.map((attachment) => attachment.id))}
+            />
+          ) : null}
         </section>
       ) : null}
     </article>

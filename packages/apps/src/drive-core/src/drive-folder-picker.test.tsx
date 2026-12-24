@@ -65,6 +65,27 @@ describe("DriveFolderPicker", () => {
     expect(personalRow?.querySelector(".lucide-folder")).toBeNull();
   });
 
+  it("leaves the personal Drive off the top level when asked", () => {
+    render(
+      <DriveFolderPicker
+        labels={driveLabels}
+        files={[]}
+        groupPaths={["Groups/design"]}
+        moveIds={[]}
+        initialBrowsePath={DRIVE_FOLDER_PICKER_ROOT}
+        currentUsername="alice"
+        groupRootNames={new Set(["design"])}
+        rootLabels={{ "Groups/design": "Design" }}
+        hidePersonalRoot
+        onDestinationChange={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText("Design")).toBeTruthy();
+    expect(screen.queryByText("Personal")).toBeNull();
+    expect(screen.queryByText("My Drive")).toBeNull();
+  });
+
   it("keeps a chosen drive when moveIds is a new array and nothing is preselected", () => {
     const onDestinationChange = vi.fn();
     const props = {

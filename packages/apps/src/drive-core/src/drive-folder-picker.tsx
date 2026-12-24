@@ -152,15 +152,20 @@ function rowsAtBrowsePath(
   labels: DriveUILabels,
   moveIds: string[],
   rootLabels?: Readonly<Record<string, string>>,
+  hidePersonalRoot = false,
 ): PickerRow[] {
   if (browsePath === DRIVE_FOLDER_PICKER_ROOT) {
     const roots: PickerRow[] = [
-      {
-        kind: "root",
-        path: "My Drive",
-        title: resolvePickerRootTitle("My Drive", labels, rootLabels),
-        selectable: canPickDriveFolderDestination(moveContextFiles, moveIds, "My Drive"),
-      },
+      ...(hidePersonalRoot
+        ? []
+        : [
+            {
+              kind: "root" as const,
+              path: "My Drive",
+              title: resolvePickerRootTitle("My Drive", labels, rootLabels),
+              selectable: canPickDriveFolderDestination(moveContextFiles, moveIds, "My Drive"),
+            },
+          ]),
       ...groupPaths.map((path) => ({
         kind: "root" as const,
         path,
@@ -221,6 +226,7 @@ export function DriveFolderPicker({
   currentUsername,
   groupRootNames,
   rootLabels,
+  hidePersonalRoot = false,
   listingTheme,
   mode = "folder-destination",
   fileKinds = "images",
@@ -249,6 +255,8 @@ export function DriveFolderPicker({
   groupRootNames: Set<string>;
   /** Optional UI-path → display label for drive roots (Docs: Personal / principal names). */
   rootLabels?: Readonly<Record<string, string>>;
+  /** Leave "My Drive" off the top level: only `groupPaths` can be picked (Mail's Team mailbox). */
+  hidePersonalRoot?: boolean;
   /** Docs dialogs: Docs chrome on the Drive list. Omit for Drive's own picker. */
   listingTheme?: "docs";
   /** `file-select` picks a file (list); the default picks a folder (list). */
@@ -447,8 +455,17 @@ export function DriveFolderPicker({
 
   const rows = useMemo(
     () =>
-      rowsAtBrowsePath(files, listingFiles, browsePath, groupPaths, labels, moveIds, rootLabels),
-    [browsePath, files, listingFiles, groupPaths, labels, moveIds, rootLabels],
+      rowsAtBrowsePath(
+        files,
+        listingFiles,
+        browsePath,
+        groupPaths,
+        labels,
+        moveIds,
+        rootLabels,
+        hidePersonalRoot,
+      ),
+    [browsePath, files, listingFiles, groupPaths, labels, moveIds, rootLabels, hidePersonalRoot],
   );
 
   // Same column sort as Drive, for this dialog only (not remembered).

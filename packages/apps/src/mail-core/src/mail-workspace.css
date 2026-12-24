@@ -197,14 +197,37 @@ button.mail-attachment__main:hover {
   color: var(--mail-quiet-text);
 }
 
-.mail-attachment__remove {
+.mail-attachment__remove,
+.mail-attachment__menu {
   @apply inline-flex size-6 items-center justify-center rounded-md;
   color: var(--mail-quiet-text);
 }
 
-.mail-attachment__remove:hover {
+/* The menu half of the split chip: a hairline between it and the download half. */
+.mail-attachment__menu {
+  @apply -ms-1 self-stretch rounded-s-none;
+  height: auto;
+  border-inline-start: 1px solid var(--mail-hairline);
+}
+
+.mail-attachment__remove:hover,
+.mail-attachment__menu:hover,
+.mail-attachment__menu[data-state="open"] {
   background: color-mix(in oklab, var(--workspace-foreground) 8%, transparent);
   color: var(--workspace-foreground);
+}
+
+/* Every file of a message at once: Download all, with Save all to Drive beside it. */
+.mail-attachments-all {
+  @apply inline-flex items-stretch;
+}
+
+.mail-attachments-all__main {
+  @apply rounded-e-none;
+}
+
+.mail-attachments-all__menu {
+  @apply -ms-px rounded-s-none;
 }
 
 /* Compose */

@@ -24,6 +24,7 @@ import type { MailWorkspaceProps } from "@/mail-core/src/mail-workspace-props";
 import { useMailController } from "@/mail-core/src/use-mail-controller";
 import { isUnifiedView, mailboxView, viewMailboxId } from "@/mail-core/src/mail-views";
 import { MailNewFolderDialog } from "@/mail-core/src/mail-new-folder-dialog";
+import { useMailSaveToDrive } from "@/mail-core/src/use-mail-save-to-drive";
 import "@/note-detail-view/src/note-detail-desk.css";
 import "@/mail-core/src/mail-workspace.css";
 
@@ -36,6 +37,7 @@ export function MailWorkspace({
   session,
   labels,
   operations,
+  drive,
   listLoading = false,
   now,
   onLogout,
@@ -77,6 +79,14 @@ export function MailWorkspace({
     selectView,
     dropZoneProps: list.sidebarDropZoneProps,
     moveToMailbox: mutations.moveToMailbox,
+  });
+
+  const saveToDrive = useMailSaveToDrive({
+    L,
+    accounts: data.accounts,
+    operations,
+    drive,
+    username: session.user.username ?? "",
   });
 
   const activeRole = active
@@ -287,6 +297,7 @@ export function MailWorkspace({
                   : undefined
               }
               inlineImageUrl={operations?.inlineImageUrl}
+              attachmentMenu={saveToDrive.attachmentMenuFor?.(active.accountId)}
               availableTags={shell.allTags}
               onTagAdd={(tag) => {
                 if (!active.tags.includes(tag)) mutations.toggleTag([active.id], tag);
@@ -349,6 +360,7 @@ export function MailWorkspace({
         }}
       />
       {mutations.confirmDialog}
+      {saveToDrive.picker}
     </TooltipProvider>
   );
 }

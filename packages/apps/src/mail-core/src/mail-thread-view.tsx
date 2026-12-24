@@ -5,7 +5,7 @@ import { formatListDateTime } from "@/lib/datetime/format-list-date";
 import type { MailThread } from "@/lib/models/mail-types";
 import { Tag, TagGroup } from "@/tag/src/tag";
 import { isValidNewTag } from "@/lib/tags/tag-rules";
-import { MailMessageCard } from "@/mail-core/src/mail-message-card";
+import { MailMessageCard, type MailMessageCardProps } from "@/mail-core/src/mail-message-card";
 import type { MailUILabels } from "@/mail-core/src/mail-labels";
 import { isSnoozed } from "@/mail-core/src/mail-views";
 
@@ -25,6 +25,7 @@ export type MailThreadViewProps = {
   onTagRemove?: (tag: string) => void;
   onDownload?: (attachmentId: string) => void;
   inlineImageUrl?: (attachmentId: string) => Promise<string>;
+  attachmentMenu?: MailMessageCardProps["attachmentMenu"];
 };
 
 /** Messages that start open: the newest, anything unread, and drafts. */
@@ -51,6 +52,7 @@ export function MailThreadView({
   onTagRemove,
   onDownload,
   inlineImageUrl,
+  attachmentMenu,
 }: MailThreadViewProps) {
   const [open, setOpen] = useState(() => initiallyOpen(thread));
   const toggle = (id: string) =>
@@ -104,6 +106,7 @@ export function MailThreadView({
             onEditDraft={onEditDraft}
             onDownload={onDownload}
             inlineImageUrl={inlineImageUrl}
+            attachmentMenu={attachmentMenu}
           />
         ))}
       </div>

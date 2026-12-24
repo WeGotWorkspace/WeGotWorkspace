@@ -32,6 +32,8 @@ type DriveMoveToDialogShared = {
   groupRootNames: Set<string>;
   /** Optional UI-path → display label for drive roots (Docs: Personal / principal names). */
   rootLabels?: Readonly<Record<string, string>>;
+  /** Leave "My Drive" off the picker's top level (see `DriveFolderPicker`). */
+  hidePersonalRoot?: boolean;
   /** Portaled dialog theme class (repeat app accent tokens outside the workspace root). */
   dialogSurfaceClassName?: string;
   /** Docs chrome on the listing; defaults from `dialogSurfaceClassName`. */
@@ -71,6 +73,7 @@ export function DriveMoveToDialog(props: DriveMoveToDialogProps) {
     currentUsername,
     groupRootNames,
     rootLabels,
+    hidePersonalRoot,
     dialogSurfaceClassName = "drive-dialog-surface",
     listingTheme,
     footerStart,
@@ -130,6 +133,7 @@ export function DriveMoveToDialog(props: DriveMoveToDialogProps) {
             currentUsername={currentUsername}
             groupRootNames={groupRootNames}
             rootLabels={rootLabels}
+            hidePersonalRoot={hidePersonalRoot}
             listingTheme={docsListingTheme}
             onDestinationChange={handleDestinationChange}
             onSelectedFileChange={handleSelectedFileChange}
