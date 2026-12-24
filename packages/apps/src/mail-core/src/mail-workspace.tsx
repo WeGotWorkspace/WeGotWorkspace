@@ -23,11 +23,7 @@ import { useMailSidebarModel } from "@/mail-core/src/mail-sidebar-model";
 import { MailThreadView } from "@/mail-core/src/mail-thread-view";
 import type { MailWorkspaceProps } from "@/mail-core/src/mail-workspace-props";
 import { useMailController } from "@/mail-core/src/use-mail-controller";
-import {
-  MAIL_VIEW_ALL_INBOXES,
-  MAIL_VIEW_SNOOZED,
-  MAIL_VIEW_STARRED,
-} from "@/mail-core/src/mail-views";
+import { isUnifiedView } from "@/mail-core/src/mail-views";
 import "@/note-detail-view/src/note-detail-desk.css";
 import "@/mail-core/src/mail-workspace.css";
 
@@ -86,11 +82,7 @@ export function MailWorkspace({
   const activeRole = active
     ? (shell.mailboxes.find((mailbox) => mailbox.id === active.mailboxId)?.role ?? undefined)
     : undefined;
-  const showAccount =
-    view === MAIL_VIEW_ALL_INBOXES ||
-    view === MAIL_VIEW_STARRED ||
-    view === MAIL_VIEW_SNOOZED ||
-    searching;
+  const showAccount = isUnifiedView(view) || searching;
 
   const multi = selectedIds.length > 1;
   const showDetail = !multi && active !== null;

@@ -17,6 +17,11 @@ export type MailUILabels = WorkspaceDestructiveDialogLabels & {
   viewAllInboxes: string;
   viewStarred: string;
   viewSnoozed: string;
+  viewUnread: string;
+  viewAllDrafts: string;
+  viewAllSent: string;
+  viewAllSpam: string;
+  viewAllTrash: string;
   mailboxNames: Record<MailMailboxRole, string>;
   teamInbox: string;
   // List
@@ -193,6 +198,11 @@ export const defaultMailLabels: MailUILabels = {
   viewAllInboxes: "All inboxes",
   viewStarred: "Starred",
   viewSnoozed: "Snoozed",
+  viewUnread: "Unread",
+  viewAllDrafts: "All drafts",
+  viewAllSent: "All sent",
+  viewAllSpam: "All spam",
+  viewAllTrash: "All trash",
   mailboxNames,
   teamInbox: "Team inbox",
   searchPlaceholder: "Search mail",

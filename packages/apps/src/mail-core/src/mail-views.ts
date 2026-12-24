@@ -6,6 +6,32 @@ import { compareThreadsDesc, threadUnread } from "@/mail-core/src/mail-thread-ut
 export const MAIL_VIEW_ALL_INBOXES = "all-inboxes";
 export const MAIL_VIEW_STARRED = "starred";
 export const MAIL_VIEW_SNOOZED = "snoozed";
+/** Unread mail of every mailbox, outside Trash and Spam. */
+export const MAIL_VIEW_UNREAD = "unread";
+
+/** The folders that get a view across every mailbox, next to All inboxes. */
+export const MAIL_UNIFIED_ROLES = ["drafts", "sent", "spam", "trash"] as const;
+export type MailUnifiedRole = (typeof MAIL_UNIFIED_ROLES)[number];
+/** Every mailbox's folder with this role in one list, e.g. `all:sent`. */
+export const roleView = (role: MailUnifiedRole) => `all:${role}`;
+
+export function viewRole(view: string): MailUnifiedRole | null {
+  const role = view.startsWith("all:") ? view.slice(4) : "";
+  return (MAIL_UNIFIED_ROLES as readonly string[]).includes(role)
+    ? (role as MailUnifiedRole)
+    : null;
+}
+
+/** A view that lists more than one mailbox, so each row says whose it is. */
+export function isUnifiedView(view: string): boolean {
+  return (
+    view === MAIL_VIEW_ALL_INBOXES ||
+    view === MAIL_VIEW_UNREAD ||
+    view === MAIL_VIEW_STARRED ||
+    view === MAIL_VIEW_SNOOZED ||
+    viewRole(view) !== null
+  );
+}
 
 export const mailboxView = (mailboxId: string) => `mb:${mailboxId}`;
 export const tagView = (tag: string) => `tag:${tag}`;
@@ -37,6 +63,7 @@ export function threadsForView(
 ): MailThread[] {
   const mailboxId = viewMailboxId(view);
   const tag = viewTagId(view);
+  const unified = viewRole(view);
   const visible = threads.filter((thread) => {
     const role = roleOf(mailboxes, thread);
     const hidden = role === "trash" || role === "spam";
@@ -46,6 +73,9 @@ export function threadsForView(
       return !(role === "inbox" && isSnoozed(thread, now));
     }
     if (tag) return !hidden && thread.tags.includes(tag);
+    if (unified) return role === unified;
+    if (view === MAIL_VIEW_UNREAD)
+      return !hidden && threadUnread(thread) && !isSnoozed(thread, now);
     if (view === MAIL_VIEW_STARRED) return !hidden && thread.starred;
     if (view === MAIL_VIEW_SNOOZED) return !hidden && isSnoozed(thread, now);
     // all-inboxes
@@ -62,7 +92,9 @@ export function viewBadgeCount(
   now: Date,
 ): number {
   const mailboxId = viewMailboxId(view);
-  const role = mailboxId ? mailboxes.find((mailbox) => mailbox.id === mailboxId)?.role : null;
+  const role = mailboxId
+    ? mailboxes.find((mailbox) => mailbox.id === mailboxId)?.role
+    : viewRole(view);
   if (role === "drafts") return threadsForView(threads, mailboxes, view, now).length;
   if (role === "archive" || role === "sent" || role === "trash") return 0;
   if (view === MAIL_VIEW_STARRED || view === MAIL_VIEW_SNOOZED) return 0;
@@ -72,8 +104,17 @@ export function viewBadgeCount(
 export function viewTitle(
   view: string,
   data: Pick<MailUIData, "accounts" | "mailboxes">,
-  titles: { allInboxes: string; starred: string; snoozed: string },
+  titles: {
+    allInboxes: string;
+    starred: string;
+    snoozed: string;
+    unread: string;
+    roles: Record<MailUnifiedRole, string>;
+  },
 ): string {
+  if (view === MAIL_VIEW_UNREAD) return titles.unread;
+  const unified = viewRole(view);
+  if (unified) return titles.roles[unified];
   if (view === MAIL_VIEW_STARRED) return titles.starred;
   if (view === MAIL_VIEW_SNOOZED) return titles.snoozed;
   const mailboxId = viewMailboxId(view);

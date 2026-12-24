@@ -123,6 +123,13 @@ export function useMailShell({
       allInboxes: L.viewAllInboxes,
       starred: L.viewStarred,
       snoozed: L.viewSnoozed,
+      unread: L.viewUnread,
+      roles: {
+        drafts: L.viewAllDrafts,
+        sent: L.viewAllSent,
+        spam: L.viewAllSpam,
+        trash: L.viewAllTrash,
+      },
     },
   );
 

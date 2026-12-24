@@ -2339,9 +2339,14 @@ exports[`workspace label snapshot > resolved labels match the snapshot: mail 1`]
   "unread": "Unread",
   "unreadOnly": "Unread",
   "unstar": "Remove star",
+  "viewAllDrafts": "All drafts",
   "viewAllInboxes": "All inboxes",
+  "viewAllSent": "All sent",
+  "viewAllSpam": "All spam",
+  "viewAllTrash": "All trash",
   "viewSnoozed": "Snoozed",
   "viewStarred": "Starred",
+  "viewUnread": "Unread",
 }
 `;
 
