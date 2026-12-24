@@ -24,5 +24,5 @@ Paths without a folder are in `packages/api/app/Services/Notify/`. `vendor/bin/p
 
 - Chunk ids match `plan.md`. Order: A, then B1 to B4 in parallel, then C, D, E, V.
 - Each B chunk adds its producers to the sentinel test; B1 creates the file. If B chunks run in parallel, the others add cases after B1 lands, or each adds its own test class with the same assertion.
-- Open questions Q1 to Q5 (spec.md) block the chunks named in plan.md, Open decisions.
+- Decisions Q1 to Q5 are made (spec.md, plan.md "Decisions"); no chunk is blocked.
 - On scope change: update #3034 first, then re-sync these files and the body-hash in `spec.md`.

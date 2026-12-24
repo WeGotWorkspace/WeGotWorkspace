@@ -40,7 +40,7 @@ Draws from the inbox GET and the VAPID sweep run: at most 20 queries for a 100-r
 
 ## Considered
 
-Considered: the existing `NotificationCopyFormatter` and client `formatNotificationCopy` (kept: the resolver feeds them the same `data` keys, so wording and time zones stay as they are), and moving all wording to the server and sending only `title`/`body` (rejected: the service worker and bell word times in the device's time zone from `data`, and the mentions view and chat grouping read `data` keys). Also considered: encrypting the text columns instead of removing them (rejected for this issue: Epic #3030 wants fewer copies first), hiding rows whose source is gone (rejected, see spec Open question 5), and reusing `ChatMessageRepository::getByIds` for chat (rejected: whole-channel scan).
+Considered: the existing `NotificationCopyFormatter` and client `formatNotificationCopy` (kept: the resolver feeds them the same `data` keys, so wording and time zones stay as they are), and moving all wording to the server and sending only `title`/`body` (rejected: the service worker and bell word times in the device's time zone from `data`, and the mentions view and chat grouping read `data` keys). Also considered: encrypting the text columns instead of removing them (rejected for this issue: Epic #3030 wants fewer copies first), hiding rows whose source is gone (rejected, see spec Decision 5), and reusing `ChatMessageRepository::getByIds` for chat (rejected: whole-channel scan).
 
 ## Affected packages
 
@@ -59,13 +59,13 @@ Considered: the existing `NotificationCopyFormatter` and client `formatNotificat
 
 ## Open decisions
 
-Each has a recommended answer in spec.md, "Open questions". Do not start the chunk until its box is answered.
+Decided on 2026-12-24, each as recommended; see spec.md, "Decisions".
 
-- [ ] Q1 Neutral line wording (recommended: the kind's default title, no body). Blocks `a-resolver-read-path`.
-- [ ] Q2 Existing rows: rewrite, delete, or age out (recommended: rewrite in place, one-way). Blocks `d-migrate-rows`.
-- [ ] Q3 Keep dates, statuses, counts and the external email as stored facts (recommended: keep). Blocks `b3-calendar`.
-- [ ] Q4 Resolve display names at read time (recommended: yes). Blocks `b1-chat-meet`, `b2-docs-sheets`, `b3-calendar`, `b4-tasks-collections`.
-- [ ] Q5 Unseen source: neutral line or hide (recommended: neutral line). Blocks `a-resolver-read-path`.
+- [x] Q1 Neutral line wording (decided: the kind's default title, no body). Blocks `a-resolver-read-path`.
+- [x] Q2 Existing rows: rewrite, delete, or age out (decided: rewrite in place, one-way). Blocks `d-migrate-rows`.
+- [x] Q3 Keep dates, statuses, counts and the external email as stored facts (decided: keep). Blocks `b3-calendar`.
+- [x] Q4 Resolve display names at read time (decided: yes). Blocks `b1-chat-meet`, `b2-docs-sheets`, `b3-calendar`, `b4-tasks-collections`.
+- [x] Q5 Unseen source: neutral line or hide (decided: neutral line). Blocks `a-resolver-read-path`.
 
 ## Invariants
 
