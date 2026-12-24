@@ -86,8 +86,11 @@ export type MailControllerState = ReturnType<typeof useMailController>;
 function useMailThreadBodies(shell: ReturnType<typeof useMailShell>, activeId: string) {
   const { operations, setThreads } = shell;
   const loadThread = operations?.loadThread;
+  // A conversation opened from the URL on a reload is asked for before the backend has its list;
+  // that answer is empty. Ask again once the conversation is in the list.
+  const listed = shell.threads.some((thread) => thread.id === activeId);
   useEffect(() => {
-    if (!activeId || !loadThread) return undefined;
+    if (!activeId || !loadThread || !listed) return undefined;
     let cancelled = false;
     void loadThread(activeId)
       .then((loaded) => {
@@ -102,5 +105,5 @@ function useMailThreadBodies(shell: ReturnType<typeof useMailShell>, activeId: s
     return () => {
       cancelled = true;
     };
-  }, [activeId, loadThread, setThreads]);
+  }, [activeId, listed, loadThread, setThreads]);
 }

@@ -14,6 +14,8 @@ export function createMockMailOperations(): Required<MailAPIOperations> {
     saveDraft: async () => {},
     loadThread: async () => null,
     downloadAttachment: async () => {},
+    inlineImageUrl: async () =>
+      "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEAAAAALAAAAAABAAEAAAIBAAA=",
     loadOlder: async () => false,
     subscribeNotices: () => () => {},
     createMailbox: async ({ accountId, parentId, name }) => ({

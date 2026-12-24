@@ -13,7 +13,7 @@ import {
   type MailThreadGroup,
 } from "@/lib/api/wgw/mail-jmap-mapping";
 import {
-  downloadMailAttachment,
+  attachmentOperations,
   offlineSendError,
   attachmentFiles,
   bodiesInWindow,
@@ -778,9 +778,6 @@ export function createMailJmapSource(client: JmapClient = mailJmapClient()): Mai
     return true;
   };
 
-  const downloadAttachment = (attachmentId: string) =>
-    downloadMailAttachment(client.session.downloadUrl, attachments.get(attachmentId));
-
   return {
     load,
     subscribe,
@@ -793,7 +790,7 @@ export function createMailJmapSource(client: JmapClient = mailJmapClient()): Mai
       saveDraft,
       loadThread,
       loadOlder,
-      downloadAttachment,
+      ...attachmentOperations(client, (id) => attachments.get(id)),
       subscribeNotices,
     },
   };

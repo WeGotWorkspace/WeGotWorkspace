@@ -18,6 +18,7 @@ import type {
   MailSendInput,
   MailThreadPatch,
 } from "@/lib/models/mail-types";
+import type { JmapClient } from "@/lib/jmap-client/core/JmapClient";
 import { MailError } from "@/lib/offline/mail/mail-error";
 
 /**
@@ -252,15 +253,36 @@ export const offlineSendError = (shared: boolean) =>
       : "Attachments are uploaded when you send; that needs a connection.",
   );
 
-/** Downloads an attachment this page has seen and saves it as a file. */
-export async function downloadMailAttachment(
-  template: string,
-  known: { accountId: string; blobId: string; name: string; type: string } | undefined,
-): Promise<void> {
-  if (!known) throw new MailError("notFound");
-  const res = await wgwFetch(toApiRelativePath(attachmentDownloadUrl(template, known)));
-  if (!res.ok) throw new MailError("serverFail");
-  saveBlob(await res.blob(), known.name);
+/** A part of a message this page has seen, enough to fetch it with the session. */
+type KnownPart = { accountId: string; blobId: string; name: string; type: string };
+
+/**
+ * Saving a file of a message, and a `blob:` URL of an image its HTML shows by `cid:` (the caller
+ * revokes it). Both fetch the part with the session.
+ */
+export function attachmentOperations(
+  client: Pick<JmapClient, "isConnected" | "connect" | "session">,
+  find: (attachmentId: string) => KnownPart | undefined,
+) {
+  const fetchPart = async (attachmentId: string) => {
+    const known = find(attachmentId);
+    if (!known) throw new MailError("notFound");
+    // A reload that could not reach the session leaves the client unconnected.
+    if (!client.isConnected) await client.connect();
+    const res = await wgwFetch(
+      toApiRelativePath(attachmentDownloadUrl(client.session.downloadUrl, known)),
+    );
+    if (!res.ok) throw new MailError("serverFail");
+    return { blob: await res.blob(), name: known.name };
+  };
+  return {
+    downloadAttachment: async (attachmentId: string) => {
+      const { blob, name } = await fetchPart(attachmentId);
+      saveBlob(blob, name);
+    },
+    inlineImageUrl: async (attachmentId: string) =>
+      URL.createObjectURL((await fetchPart(attachmentId)).blob),
+  };
 }
 
 /** The bodies received inside the window (`null` cutoff: all), shaped for the device store. */

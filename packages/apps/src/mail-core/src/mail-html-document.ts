@@ -17,16 +17,40 @@ export function mailHtmlHasRemoteContent(html: string): boolean {
 export type MailHtmlDocumentOptions = {
   /** Remote images allowed for this message. Everything else stays blocked either way. */
   allowRemote: boolean;
+  /**
+   * `cid:` to a `blob:` URL of that part. A browser cannot load `cid:` itself; the parts are the
+   * message's own images, so they show whatever the remote-images setting is.
+   */
+  inline?: ReadonlyMap<string, string>;
 };
+
+/** The id a `cid:` URL names (RFC 2392: URL-encoded, no angle brackets). */
+const cidKey = (value: string) => {
+  let id = value.trim().replace(/^<|>$/g, "");
+  try {
+    id = decodeURIComponent(id);
+  } catch {
+    // Keep it as written.
+  }
+  return id.toLowerCase();
+};
+
+/** `html` with each `cid:` reference the map knows replaced by its URL; others stay as they are. */
+export function resolveMailInlineImages(html: string, inline: ReadonlyMap<string, string>): string {
+  if (inline.size === 0) return html;
+  const urls = new Map([...inline].map(([cid, url]) => [cidKey(cid), url]));
+  return html.replace(/cid:([^"'\s)>]+)/gi, (match, id: string) => urls.get(cidKey(id)) ?? match);
+}
 
 /** Attribute value for the iframe `sandbox`: no `allow-scripts`, so nothing the sender wrote runs. */
 export const MAIL_FRAME_SANDBOX = "allow-same-origin allow-popups allow-popups-to-escape-sandbox";
 
 export function buildMailHtmlDocument(
   html: string,
-  { allowRemote }: MailHtmlDocumentOptions,
+  { allowRemote, inline }: MailHtmlDocumentOptions,
 ): string {
-  const images = allowRemote ? "img-src data: https: cid:;" : "img-src data: cid:;";
+  const images = allowRemote ? "img-src data: blob: https: cid:;" : "img-src data: blob: cid:;";
+  const body = inline ? resolveMailInlineImages(html, inline) : html;
   const csp = [
     "default-src 'none'",
     "script-src 'none'",
@@ -54,7 +78,7 @@ export function buildMailHtmlDocument(
     `<!doctype html><html><head><meta charset="utf-8">` +
     `<meta http-equiv="Content-Security-Policy" content="${csp}">` +
     `<meta name="referrer" content="no-referrer"><base target="_blank">` +
-    `<style>${style}</style></head><body>${html}</body></html>`
+    `<style>${style}</style></head><body>${body}</body></html>`
   );
 }
 
