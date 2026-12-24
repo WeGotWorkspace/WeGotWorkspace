@@ -55,19 +55,33 @@
   }
 }
 
+/* Lined up with the rows: the dashed circle of "Create a task" where a row has its done box. */
 .tasks-subtasks__add {
-  @apply ps-8;
+  @apply flex min-w-0 items-center ps-1;
 }
 
-.tasks-subtasks__parent {
-  @apply m-0 mb-2 flex min-w-0 items-center gap-1.5 text-sm;
-  color: var(--workspace-label-color);
+.tasks-subtasks__add-icon {
+  @apply size-5 shrink-0;
+  color: color-mix(in oklab, var(--workspace-foreground) 45%, transparent);
 }
 
-.tasks-subtasks__parent-icon {
-  @apply size-4 shrink-0;
+/* No box at rest, like "Create a task": the wash comes with hover and focus only. */
+.tasks-subtasks__add-input.input,
+.tasks-subtasks__add-input {
+  @apply min-w-0 flex-1;
+  border-color: transparent;
+  --control-border-color: transparent;
+  --input-border-focus: transparent;
+  --input-shadow: none;
+  --input-background: transparent;
+  --input-background-hover: var(--workspace-ghost-hover-background);
+  --input-background-focus: var(--workspace-ghost-hover-background);
 }
 
-.tasks-subtasks__parent-link {
-  @apply h-auto min-w-0 truncate p-0;
+.tasks-subtasks__add-input.input:hover:not(:disabled),
+.tasks-subtasks__add-input.input:focus,
+.tasks-subtasks__add-input.input:focus-visible {
+  background-color: var(--workspace-ghost-hover-background);
+  border-color: transparent;
+  box-shadow: none;
 }

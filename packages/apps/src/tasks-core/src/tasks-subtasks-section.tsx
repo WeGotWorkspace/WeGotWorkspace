@@ -1,9 +1,15 @@
 import { useState } from "react";
-import { CornerLeftUp, Trash2, X } from "lucide-react";
-import { Button, IconButton } from "@/button/src/button";
+import { CircleDashed, Trash2, X } from "lucide-react";
+import { IconButton } from "@/button/src/button";
 import { Badge } from "@/ui/badge";
 import { Checkbox } from "@/ui/checkbox";
 import { Input } from "@/ui/input";
+import { Select, SelectContent, SelectItem } from "@/ui/select";
+import { CollectionGhostSelectTrigger } from "@/ui/collection-ghost-select";
+import {
+  TASK_FIELD_SELECT_CONTENT_CLASS,
+  TASK_FIELD_SELECT_ITEM_CLASS,
+} from "@/tasks-core/src/tasks-field-classes";
 import type { Task } from "@/lib/models/tasks-types";
 import { isTaskCompleted, taskListTitle } from "@/lib/models/task-fields";
 import type { TasksUILabels } from "@/tasks-core/src/tasks-labels";
@@ -83,6 +89,7 @@ export function TasksSubtasksSection({
             setDraft("");
           }}
         >
+          <CircleDashed className="tasks-subtasks__add-icon" aria-hidden />
           <Input
             size="sm"
             className="tasks-subtasks__add-input"
@@ -147,28 +154,53 @@ function TasksSubtaskRow({
   );
 }
 
-/** On a subtask: the way back to its parent, above the title. */
-export function TasksParentLink({
+const NO_PARENT = "\u0000none";
+
+/**
+ * The "Subtask of" field (#1415): puts an existing task under another task of its
+ * list, or makes it a task of its own again ("None"). `options` come from
+ * `parentCandidates`; `parentUid` is the current parent, also one that is not loaded.
+ */
+export function TasksParentSelect({
   L,
-  parent,
-  onOpen,
+  options,
+  parentUid,
+  disabled = false,
+  onChange,
 }: {
   L: TasksUILabels;
-  parent: Task;
-  onOpen: (taskId: string) => void;
+  options: Task[];
+  parentUid: string | null;
+  disabled?: boolean;
+  onChange: (parentUid: string | null) => void;
 }) {
+  const current = parentUid ? options.find((task) => task.uid === parentUid) : undefined;
+  const value = current?.uid ?? NO_PARENT;
   return (
-    <p className="tasks-subtasks__parent">
-      <CornerLeftUp aria-hidden className="tasks-subtasks__parent-icon" />
-      <span>{L.subtaskOf}</span>
-      <Button
-        variant="link"
-        size="sm"
-        className="tasks-subtasks__parent-link"
-        onClick={() => onOpen(parent.id)}
-      >
-        {taskListTitle(parent, L.untitledTask)}
-      </Button>
-    </p>
+    <Select
+      value={value}
+      onValueChange={(next) => {
+        if (next === value) return;
+        onChange(next === NO_PARENT ? null : next);
+      }}
+      disabled={disabled}
+    >
+      <CollectionGhostSelectTrigger
+        className="tasks-field__ghost"
+        aria-label={L.subtaskOf}
+        disabled={disabled}
+        label={current ? taskListTitle(current, L.untitledTask) : L.noParentTask}
+      />
+      <SelectContent className={TASK_FIELD_SELECT_CONTENT_CLASS}>
+        <SelectItem value={NO_PARENT} className={TASK_FIELD_SELECT_ITEM_CLASS}>
+          {L.noParentTask}
+        </SelectItem>
+        {options.map((task) => (
+          <SelectItem key={task.id} value={task.uid!} className={TASK_FIELD_SELECT_ITEM_CLASS}>
+            {taskListTitle(task, L.untitledTask)}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   );
 }

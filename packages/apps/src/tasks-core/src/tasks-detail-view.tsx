@@ -3,6 +3,7 @@ import {
   Bell,
   CalendarDays,
   CircleCheck,
+  CornerLeftUp,
   Flag,
   MoreHorizontal,
   Trash2,
@@ -51,8 +52,8 @@ export type TasksDetailViewProps = {
   onCreateList?: () => void;
   /** Asks before the task moves to another list; `move` applies it. */
   onConfirmMove?: (listName: string, move: () => void, fromListName?: string) => void;
-  /** Above the notes: on a subtask, the link to its parent (#1415). */
-  lead?: ReactNode;
+  /** The "Subtask of" control (#1415), the row under Priority; left out when the task cannot get a parent. */
+  parentField?: ReactNode;
   /** Under the fields: the task's subtasks (#1415) and comments (#2173). */
   footer?: ReactNode;
   /** The list audience for the assignee picker (#2172). */
@@ -89,7 +90,7 @@ export function TasksDetailView({
   onToggleComplete,
   onCreateList,
   onConfirmMove,
-  lead,
+  parentField,
   footer,
   loadListMembers,
   viewerUsername,
@@ -112,7 +113,7 @@ export function TasksDetailView({
       onToggleComplete={onToggleComplete}
       onCreateList={onCreateList}
       onConfirmMove={onConfirmMove}
-      lead={lead}
+      parentField={parentField}
       footer={footer}
       loadListMembers={loadListMembers}
       viewerUsername={viewerUsername}
@@ -168,7 +169,7 @@ function TasksDetailForm({
   onToggleComplete,
   onCreateList,
   onConfirmMove,
-  lead,
+  parentField,
   footer,
   loadListMembers,
   viewerUsername,
@@ -320,7 +321,6 @@ function TasksDetailForm({
         />
       }
     >
-      {lead}
       <TaskTextHoldHint />
       <TaskDescriptionField
         value={form.description}
@@ -356,6 +356,11 @@ function TasksDetailForm({
         <TasksDetailField icon={<Flag />} title={L.addTaskPriority}>
           {controls.priority}
         </TasksDetailField>
+        {parentField ? (
+          <TasksDetailField icon={<CornerLeftUp />} title={L.subtaskOf}>
+            {parentField}
+          </TasksDetailField>
+        ) : null}
         {controls.alarms.map((alarm, index) => (
           <TasksDetailField key={index} icon={<Bell />} title={L.detailAlarm(index + 1)}>
             {alarm}

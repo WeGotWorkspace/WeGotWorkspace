@@ -51,13 +51,8 @@ import { TasksBoardView } from "@/tasks-core/src/tasks-board-view";
 import type { TasksViewMode } from "@/tasks-core/src/tasks-view-toggle";
 import { tasksViewPrefs } from "@/tasks-core/src/tasks-view-prefs";
 import { TasksDetailActionBar, TasksDetailView } from "@/tasks-core/src/tasks-detail-view";
-import { TasksParentLink, TasksSubtasksSection } from "@/tasks-core/src/tasks-subtasks-section";
-import {
-  subtaskProgressByParentId,
-  subtaskRelatedTo,
-  taskSubtaskParts,
-} from "@/lib/models/task-subtasks";
-import { emptyTaskForm } from "@/tasks-core/src/tasks-task-form";
+import { useTaskSubtasksUi } from "@/tasks-core/src/use-task-subtasks-ui";
+import { subtaskProgressByParentId } from "@/lib/models/task-subtasks";
 import { useQuickAddTarget } from "@/tasks-core/src/use-quick-add-target";
 import { TasksThreadSection } from "@/tasks-core/src/tasks-thread-section";
 import { CollabSessionPresence } from "@/text-editor-core/docs-collab";
@@ -200,6 +195,7 @@ export function TasksWorkspace({
     listTasks,
     boardTasks,
     moveBoardTask,
+    setTaskParent,
     autosaveTask,
     taskLists,
     selectView,
@@ -325,9 +321,13 @@ export function TasksWorkspace({
   const editingTask = multiSelected ? null : activeTask;
   // Subtasks (#1415): counts for the parent rows, and the open task's parts.
   const subtaskProgress = useMemo(() => subtaskProgressByParentId(allTasks), [allTasks]);
-  const subtaskParts = editingTask
-    ? taskSubtaskParts({ task: editingTask, allTasks, writable: activeTaskWritable })
-    : null;
+  const subtasksUiFor = useTaskSubtasksUi({
+    L,
+    allTasks,
+    taskLists,
+    mutations: { toggleTaskComplete, requestDeleteTask, createTaskFromForm, setTaskParent },
+  });
+  const subtasksUi = editingTask ? subtasksUiFor(editingTask, openTask) : null;
   const liveText = useTaskDetailLiveText({
     task: editingTask,
     taskLists,
@@ -504,6 +504,8 @@ export function TasksWorkspace({
                   }
                   notice={notice}
                   tasks={boardTasks}
+                  subtaskProgress={subtaskProgress}
+                  subtasksUiFor={subtasksUiFor}
                   statuses={statusFilterApplies ? statusFilter : null}
                   taskLists={taskLists}
                   writableTaskLists={writableTaskLists}
@@ -573,39 +575,14 @@ export function TasksWorkspace({
               onConfirmMove={requestMoveTask}
               loadListMembers={operations?.listTaskListMembers}
               viewerUsername={session.user.username ?? undefined}
-              lead={
-                subtaskParts?.parent ? (
-                  <TasksParentLink L={L} parent={subtaskParts.parent} onOpen={openTask} />
-                ) : undefined
-              }
+              parentField={subtasksUi?.parentField}
               textCollab={liveText.textCollab}
               textAccessLost={liveText.textAccessLost}
               textLookingUp={liveText.textLookingUp}
               onLiveText={liveText.onLiveText}
               footer={
                 <>
-                  {subtaskParts ? (
-                    <TasksSubtasksSection
-                      L={L}
-                      subtasks={subtaskParts.subtasks}
-                      canMutate={(task) =>
-                        canWriteTaskList(taskLists.find((list) => list.id === task.taskListId))
-                      }
-                      onToggleComplete={toggleTaskComplete}
-                      onOpen={openTask}
-                      onDelete={requestDeleteTask}
-                      addWaiting={subtaskParts.addWaiting}
-                      onAdd={
-                        subtaskParts.canAdd && editingTask.uid
-                          ? (title) =>
-                              void createTaskFromForm(
-                                { ...emptyTaskForm(editingTask.taskListId), title },
-                                { relatedTo: subtaskRelatedTo(editingTask.uid!) },
-                              )
-                          : undefined
-                      }
-                    />
-                  ) : null}
+                  {subtasksUi?.section}
                   <TasksThreadSection
                     key={`${editingTask.id}:${editingTask.taskListId}`}
                     task={editingTask}

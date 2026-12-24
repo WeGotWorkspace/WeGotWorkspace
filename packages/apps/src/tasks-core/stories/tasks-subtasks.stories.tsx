@@ -4,7 +4,7 @@ import { expect, userEvent, within } from "storybook/test";
 import type { Task } from "@/lib/models/tasks-types";
 import { subtaskRelatedTo } from "@/lib/models/task-subtasks";
 import { defaultTasksLabels } from "@/tasks-core/src/tasks-labels";
-import { TasksParentLink, TasksSubtasksSection } from "@/tasks-core/src/tasks-subtasks-section";
+import { TasksParentSelect, TasksSubtasksSection } from "@/tasks-core/src/tasks-subtasks-section";
 import { TasksStoryScope } from "@/tasks-core/stories/tasks-story-scope";
 
 const L = defaultTasksLabels;
@@ -41,7 +41,6 @@ function TasksSubtasksHarness({
   return (
     <TasksStoryScope variant="main">
       <div className="p-6">
-        <TasksParentLink L={L} parent={parent} onOpen={() => {}} />
         <TasksSubtasksSection
           L={L}
           subtasks={tasks}
@@ -107,4 +106,26 @@ export const ReadOnly: Story = {
     initial: [subtask("a", "Draft invoice", true), subtask("b", "Send invoice")],
     readOnly: true,
   },
+};
+
+/** The "Subtask of" field of a task's detail: pick a parent of the same list, or None. */
+function TasksParentFieldHarness() {
+  const [parentUid, setParentUid] = useState<string | null>("parent");
+  const other = { ...parent, id: "other", uid: "other", title: "Plan offsite" } as Task;
+  return (
+    <TasksStoryScope variant="main">
+      <div className="p-6">
+        <TasksParentSelect
+          L={L}
+          options={[parent, other]}
+          parentUid={parentUid}
+          onChange={setParentUid}
+        />
+      </div>
+    </TasksStoryScope>
+  );
+}
+
+export const ParentField: StoryObj = {
+  render: () => <TasksParentFieldHarness />,
 };

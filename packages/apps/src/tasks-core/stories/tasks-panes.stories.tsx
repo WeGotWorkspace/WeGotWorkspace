@@ -112,7 +112,7 @@ async function playListAndDetail(canvasElement: HTMLElement) {
   const sheet = canvasElement.querySelector<HTMLElement>(".tasks-detail-view.paper-sheet")!;
   expect(getComputedStyle(sheet).boxShadow).toBe("none");
   const fields = sheet.querySelectorAll(".tasks-detail-view__field");
-  expect(fields).toHaveLength(6);
+  expect(fields).toHaveLength(7);
   // The Assignee comes first, above Status (#2172).
   expect(
     Array.from(fields).map((field) => field.querySelector(".card__row-title")?.textContent),
@@ -122,6 +122,7 @@ async function playListAndDetail(canvasElement: HTMLElement) {
     L.dueLabel,
     L.dueAllDay,
     L.addTaskPriority,
+    L.subtaskOf,
     L.detailAlarm(1),
   ]);
   for (const [index, field] of Array.from(fields).entries()) {

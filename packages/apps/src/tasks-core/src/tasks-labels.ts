@@ -190,6 +190,11 @@ export type TasksUILabels = {
   openSubtask: (title: string) => string;
   deleteSubtask: (title: string) => string;
   subtaskOf: string;
+  /** The "Subtask of" field's value when the task has no parent. */
+  noParentTask: string;
+  toastSubtaskParentSet: (parentTitle: string) => string;
+  toastSubtaskParentCleared: string;
+  toastSubtaskParentUndone: string;
   assigneeUnassigned: string;
   assigneePeople: (count: number) => string;
   assigneeSearch: string;
@@ -439,6 +444,10 @@ export const defaultTasksLabels: TasksUILabels = {
   openSubtask: (title) => `Open ${title}`,
   deleteSubtask: (title) => `Delete ${title}`,
   subtaskOf: "Subtask of",
+  noParentTask: "None",
+  toastSubtaskParentSet: (parentTitle) => `Now a subtask of ${parentTitle}`,
+  toastSubtaskParentCleared: "No longer a subtask",
+  toastSubtaskParentUndone: "Subtask change undone",
   assigneeUnassigned: "Unassigned",
   assigneePeople: (count) => `${count} people`,
   assigneeSearch: "Search people",

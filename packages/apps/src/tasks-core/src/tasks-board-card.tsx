@@ -3,6 +3,7 @@ import { CircleCheck } from "lucide-react";
 import { draggable } from "@atlaskit/pragmatic-drag-and-drop/element/adapter";
 import { cn } from "@/lib/utils";
 import type { Task, TaskList } from "@/lib/models/tasks-types";
+import type { SubtaskProgress } from "@/lib/models/task-subtasks";
 import { isTaskCompleted, taskListTitle } from "@/lib/models/task-fields";
 import type { TasksUILabels } from "@/tasks-core/src/tasks-labels";
 import { TasksListRowMarks, TasksListRowMeta } from "@/tasks-core/src/tasks-list-row";
@@ -16,6 +17,8 @@ export type TasksBoardCardProps = {
   L: TasksUILabels;
   taskList: TaskList | undefined;
   taskLists: TaskList[];
+  /** Done / total of the task's subtasks, when it has any (#1415). */
+  subtasks?: SubtaskProgress;
   /** The card whose quick view is open. */
   selected: boolean;
   /** Drag needs a mouse and a writable list; phones change the status in the task instead. */
@@ -31,7 +34,7 @@ export type TasksBoardCardProps = {
  */
 export const TasksBoardCard = memo(
   forwardRef<HTMLDivElement, TasksBoardCardProps>(function TasksBoardCard(
-    { task, L, taskList, taskLists, selected, canDrag, onOpen },
+    { task, L, taskList, taskLists, subtasks, selected, canDrag, onOpen },
     forwardedRef,
   ) {
     const ref = useRef<HTMLDivElement | null>(null);
@@ -82,6 +85,7 @@ export const TasksBoardCard = memo(
             L={L}
             taskList={taskList}
             taskLists={taskLists}
+            subtasks={subtasks}
             hideStatus
           />
           <TasksListRowMarks task={task} L={L} hideEmptyPriority />

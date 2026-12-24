@@ -208,6 +208,7 @@ export function useTasksController({
     listTasks,
     boardTasks,
     moveBoardTask: mutations.moveBoardTask,
+    setTaskParent: mutations.setTaskParent,
     autosaveTask: mutations.autosaveTask,
     selectView,
     createTaskFromForm: mutations.createTaskFromForm,

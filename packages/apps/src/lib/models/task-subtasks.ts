@@ -28,6 +28,46 @@ function listUidKey(taskListId: string | undefined, uid: string | undefined): st
   return `${taskListId ?? ""}\u0000${uid ?? ""}`;
 }
 
+/**
+ * `relatedTo` with `parentUid` as the only parent (null: none), keeping every
+ * other relation (a sibling or another app's link). Null when nothing is left.
+ */
+export function withParentUid(
+  task: Pick<Task, "relatedTo" | "uid">,
+  parentUid: string | null,
+): Relations | null {
+  const kept: Relations = {};
+  for (const [uid, entry] of Object.entries(task.relatedTo ?? {})) {
+    if (entry?.relation?.parent === true) continue;
+    kept[uid] = entry;
+  }
+  const next = parentUid ? { ...kept, ...subtaskRelatedTo(parentUid) } : kept;
+  return Object.keys(next).length > 0 ? next : null;
+}
+
+/**
+ * The tasks `task` can be put under: open, top-level tasks of its own list with a
+ * UID, never itself. A task with subtasks of its own gets none (one level, #1415).
+ * The current parent is always first, so the picker can show it.
+ */
+export function parentCandidates(task: Task, allTasks: readonly Task[]): Task[] {
+  const current = taskParentUid(task);
+  if (!current && subtasksOf(task, allTasks).length > 0) return [];
+  const sameList = allTasks.filter(
+    (t) => t.id !== task.id && t.taskListId === task.taskListId && Boolean(t.uid),
+  );
+  const parent = current ? sameList.find((t) => t.uid === current) : undefined;
+  const rest = sameList.filter(
+    (t) =>
+      t !== parent &&
+      t.uid !== task.uid &&
+      !t.id.startsWith("pending-") &&
+      !isTaskCompleted(t) &&
+      taskParentUid(t) === null,
+  );
+  return parent ? [parent, ...rest] : rest;
+}
+
 /** The direct children of `parent` among `tasks`, in the order they come. */
 export function subtasksOf(
   parent: Pick<Task, "uid" | "id" | "taskListId">,
@@ -109,7 +149,14 @@ export function taskSubtaskParts({
   task: Task;
   allTasks: readonly Task[];
   writable: boolean;
-}): { subtasks: Task[]; parent: Task | null; canAdd: boolean; addWaiting: boolean } {
+}): {
+  subtasks: Task[];
+  parent: Task | null;
+  canAdd: boolean;
+  addWaiting: boolean;
+  /** Tasks the open one can be put under; empty when it cannot get a parent. */
+  parentOptions: Task[];
+} {
   const parentUid = taskParentUid(task);
   const parent = parentUid
     ? (allTasks.find(
@@ -122,5 +169,6 @@ export function taskSubtaskParts({
     // One level from here: a subtask gets no subtasks of its own (#1415 non-goal).
     canAdd: writable && parent === null && parentUid === null,
     addWaiting: task.id.startsWith("pending-"),
+    parentOptions: writable && task.uid ? parentCandidates(task, allTasks) : [],
   };
 }
