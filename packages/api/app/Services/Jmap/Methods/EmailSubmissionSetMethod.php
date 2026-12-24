@@ -318,7 +318,7 @@ final class EmailSubmissionSetMethod implements JmapForeignAccountMethodInterfac
      * @param  array<string, mixed>  $args
      * @param  array<string, string>  $emailIdOf
      * @param  array<string, string>  $rawOf  Email id => raw message
-     * @return list<string> Email ids whose APPEND failed: the original stays, the per-minute task retries
+     * @return list<string> Email ids with no copy in Sent (APPEND failed, or no Sent folder): the original stays and is never destroyed
      */
     private function fileSentCopies(MailAccount $account, string $username, array $args, array $emailIdOf, array $rawOf): array
     {
