@@ -11,6 +11,7 @@ use App\Services\Jmap\JmapCapabilities;
 use App\Services\Jmap\JmapMethodException;
 use App\Services\Jmap\Methods\Concerns\HandlesGetArguments;
 use App\Services\Jmap\Methods\Concerns\ServesMailAccounts;
+use App\Services\Mail\Images\MailImageSigner;
 use App\Services\Mail\Index\MailChangeLog;
 use App\Services\Mail\Jmap\MailEmailView;
 use App\Services\Mail\Jmap\MailJmapAccounts;
@@ -36,6 +37,7 @@ final class EmailGetMethod implements JmapForeignAccountMethodInterface, JmapMet
     public function __construct(
         private readonly MailJmapAccounts $mailAccounts,
         private readonly MailMessageSource $source,
+        private readonly MailImageSigner $signer,
     ) {}
 
     public static function name(): string
@@ -97,6 +99,13 @@ final class EmailGetMethod implements JmapForeignAccountMethodInterface, JmapMet
             }
             if ($wantsBody) {
                 $email += $this->body($account, $row, $id, $args, $wanted);
+                if (isset($email['remoteImages'])) {
+                    // Signed for the caller: the proxy fetches only these ({@see MailImageController}).
+                    $email['remoteImages'] = array_map(
+                        fn (string $url): array => ['url' => $url, 'sig' => $this->signer->sign($username, $url)],
+                        $email['remoteImages'],
+                    );
+                }
             }
             $list[] = array_intersect_key($email, $wanted + ['id' => true]);
         }
@@ -122,7 +131,7 @@ final class EmailGetMethod implements JmapForeignAccountMethodInterface, JmapMet
             $raw = null;
         }
         if ($raw === null) {
-            return ['bodyStructure' => null, 'textBody' => [], 'htmlBody' => [], 'attachments' => [], 'bodyValues' => (object) []];
+            return ['bodyStructure' => null, 'textBody' => [], 'htmlBody' => [], 'attachments' => [], 'bodyValues' => (object) [], 'remoteImages' => []];
         }
 
         return MailEmailView::body($id, $raw, $args, $wanted);

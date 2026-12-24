@@ -14773,6 +14773,64 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/mail/images": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a remote image of a message through the image proxy
+         * @description A remote image an HTML message shows (#401), fetched by the server so the sender never sees the reader. Only URLs the server signed for this user in Email/get (`remoteImages`) are fetched, so it is not an open proxy. Fetches go to public addresses only (DNS pinned, every redirect checked, at most 3), http(s) on ports 80 and 443, 5 MB at most; only PNG, JPEG, GIF, WebP and ICO by their bytes (SVG is refused). One disk cache is shared by all users, fresh for the sender's Cache-Control clamped to 1-30 days and revalidated after; a failure is remembered for 10 minutes.
+         */
+        get: {
+            parameters: {
+                query: {
+                    /** @description The image URL as Email/get listed it. */
+                    url: string;
+                    /** @description Its signature for this user from Email/get `remoteImages`. */
+                    sig: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The image bytes. The type comes from checking the bytes, never from the outside server. */
+                200: {
+                    headers: {
+                        "X-Content-Type-Options"?: "nosniff";
+                        "Content-Security-Policy"?: "default-src 'none'; sandbox";
+                        "Cache-Control"?: "immutable, max-age=2592000, private";
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "image/png": string;
+                        "image/jpeg": string;
+                        "image/gif": string;
+                        "image/webp": string;
+                        "image/x-icon": string;
+                    };
+                };
+                /** @description Not signed for this user, or the image could not be loaded (refused address, too large, not an image, or the sender failed). */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
