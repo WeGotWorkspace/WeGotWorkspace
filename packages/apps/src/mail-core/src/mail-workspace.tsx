@@ -27,6 +27,7 @@ import {
   MAIL_VIEW_ALL_INBOXES,
   MAIL_VIEW_SNOOZED,
   MAIL_VIEW_STARRED,
+  viewMailboxId,
 } from "@/mail-core/src/mail-views";
 import { useMailProjectScope } from "@/mail-core/src/use-mail-project-scope";
 import "@/note-detail-view/src/note-detail-desk.css";
@@ -36,8 +37,20 @@ import "@/mail-core/src/mail-workspace.css";
  * The mail client: sidebar (views, accounts, tags), conversation list, and the open
  * conversation with its actions, plus compose. A Collection shell like Notes.
  */
-export function MailWorkspace({
-  data: unscoped,
+export function MailWorkspace(props: MailWorkspaceProps) {
+  const data = useMailProjectScope(props.data);
+  if (data.accounts.length === 0 && props.data.accounts.length > 0) {
+    return (
+      <CollectionState icon={<Mail className="size-12" />}>
+        The Team/Project filter keeps no mailbox. Pick another Team or Personal to see your mail.
+      </CollectionState>
+    );
+  }
+  return <MailWorkspaceScoped {...props} data={data} />;
+}
+
+function MailWorkspaceScoped({
+  data,
   session,
   labels,
   operations,
@@ -50,7 +63,6 @@ export function MailWorkspace({
   onViewChange,
   onThreadChange,
 }: MailWorkspaceProps) {
-  const data = useMailProjectScope(unscoped);
   const { shell, list, mutations, composer, selectView } = useMailController({
     data,
     session,
@@ -63,6 +75,24 @@ export function MailWorkspace({
     onThreadChange,
   });
   const { L, view, viewLabel, visibleThreads, searching, nowDate } = shell;
+  const { setView, mailboxes } = shell;
+
+  // A mailbox view the filter no longer keeps falls back to All inboxes.
+  useEffect(() => {
+    const id = viewMailboxId(view);
+    if (id === null) return;
+    const kept = (box: { id: string }) => box.id === id;
+    if (!data.mailboxes.some(kept) && !mailboxes.some(kept)) setView(MAIL_VIEW_ALL_INBOXES);
+  }, [view, data.mailboxes, mailboxes, setView]);
+
+  // An open draft whose account the filter hid moves to a kept account.
+  const openDraft = composer.compose?.draft;
+  const { changeDraft } = composer;
+  useEffect(() => {
+    if (!openDraft || data.accounts.length === 0) return;
+    if (data.accounts.some((account) => account.id === openDraft.accountId)) return;
+    changeDraft({ ...openDraft, accountId: data.accounts[0].id });
+  }, [openDraft, data.accounts, changeDraft]);
   const { active, activeId, selectedIds } = list;
 
   const moveThreads = mutations.moveIds
