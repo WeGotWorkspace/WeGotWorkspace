@@ -11,14 +11,12 @@ use Tests\TestCase;
 
 /**
  * Every operation in the served OpenAPI document follows the conventions
- * (#3084, decided in #3085). Breaks that existed when a rule came in sit in
+ * (#3084). Breaks that existed when a rule came in sit in
  * spec-conventions-baseline.json; that list may only shrink, so a new
  * operation has to be clean and a fixed one has to leave the baseline.
  */
 final class SpecConventionsTest extends TestCase
 {
-    private const DOC = '.agents/skills/api/rest-design.md#conventions-decided-in-3085';
-
     /** @var array<string, list<string>>|null */
     private static ?array $violations = null;
 
@@ -43,11 +41,10 @@ final class SpecConventionsTest extends TestCase
 
         $new = array_values(array_diff($found, $baseline));
         $this->assertSame([], $new, sprintf(
-            "OpenAPI rule \"%s\" is broken by:\n  %s\n\nFix: %s\nSee %s.",
+            "OpenAPI rule \"%s\" is broken by:\n  %s\n\nFix: %s",
             $rule,
             implode("\n  ", $new),
             SpecConventions::RULES[$rule],
-            self::DOC,
         ));
 
         $fixed = array_values(array_diff($baseline, $found));

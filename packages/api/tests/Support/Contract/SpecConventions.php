@@ -33,7 +33,7 @@ final class SpecConventions
     private const ENUM_FIELDS = ['workflowStatus', 'status', 'role', 'kind', 'visibility', 'priority', 'permission', 'access'];
 
     /** GETs that return one resource with an array field, not a list. */
-    public const NOT_LISTS = ['GET /admin/security-policy', 'GET /calendars/working-hours', 'GET /capabilities', 'GET /settings/state'];
+    private const NOT_LISTS = ['GET /admin/security-policy', 'GET /calendars/working-hours', 'GET /capabilities', 'GET /settings/state'];
 
     private const METHODS = ['get', 'post', 'put', 'patch', 'delete'];
 
