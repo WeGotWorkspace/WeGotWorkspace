@@ -51,6 +51,10 @@ final class MailImageSendersTest extends WgwDatabaseTestCase
         $this->asUser('bob')->deleteJson('/api/v1/mail/image-senders/'.$alice['id'])->assertNoContent();
         $this->assertSame(1, MailImageSender::query()->where('username', 'alice')->count());
 
+        // A path id that is not all digits is not coerced: "12abc" must not remove row 12.
+        $this->asUser('alice')->deleteJson('/api/v1/mail/image-senders/'.$alice['id'].'abc')->assertNoContent();
+        $this->assertSame(1, MailImageSender::query()->where('username', 'alice')->count());
+
         $this->asUser('alice')->deleteJson('/api/v1/mail/image-senders/'.$alice['id'])->assertNoContent();
         $this->assertSame(0, MailImageSender::query()->where('username', 'alice')->count());
     }

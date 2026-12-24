@@ -5,6 +5,7 @@ import {
   MAIL_FRAME_SANDBOX,
   mailHtmlForQuote,
   mailHtmlHasRemoteContent,
+  resolveMailInlineImages,
 } from "@/mail-core/src/mail-html-document";
 
 describe("mailHtmlHasRemoteContent", () => {
@@ -24,18 +25,48 @@ describe("mailHtmlHasRemoteContent", () => {
   });
 });
 
+describe("resolveMailInlineImages", () => {
+  const inline = new Map([["Logo.1@Example", "blob:http://app/1"]]);
+
+  it("points cid: references at the part, in any case and URL-encoded", () => {
+    const html =
+      '<img src="cid:logo.1@example"><td background=cid:Logo.1%40Example>' +
+      '<div style="background:url(cid:logo.1@example)">';
+    expect(resolveMailInlineImages(html, inline)).toBe(
+      '<img src="blob:http://app/1"><td background=blob:http://app/1>' +
+        '<div style="background:url(blob:http://app/1)">',
+    );
+  });
+
+  it("leaves a cid: the message does not have", () => {
+    expect(resolveMailInlineImages('<img src="cid:other@x">', inline)).toBe(
+      '<img src="cid:other@x">',
+    );
+  });
+});
+
 describe("buildMailHtmlDocument", () => {
+  it("shows the message's own images without allowing remote ones", () => {
+    const doc = buildMailHtmlDocument('<img src="cid:a@b">', {
+      imageSources: [],
+      inline: new Map([["a@b", "blob:http://app/2"]]),
+    });
+    expect(doc).toContain('<img src="blob:http://app/2">');
+    expect(doc).toContain("img-src data: blob: cid:");
+    expect(doc).not.toContain("https:");
+  });
+
   it("blocks scripts and remote images by default", () => {
     const doc = buildMailHtmlDocument("<p>hi</p>", { imageSources: [] });
     expect(doc).toContain("script-src 'none'");
     expect(doc).toContain("default-src 'none'");
-    expect(doc).toContain("img-src data: cid:");
+    expect(doc).toContain("img-src data: blob: cid:");
     expect(doc).not.toContain("https:");
   });
   it("allows only the image proxy when asked, never any https host, and still no scripts", () => {
     const proxy = "https://suite.example/api/v1/mail/images";
     const doc = buildMailHtmlDocument("<p>hi</p>", { imageSources: [proxy] });
-    expect(doc).toContain(`img-src data: cid: ${proxy}`);
+    expect(doc).toContain(`img-src data: blob: cid: ${proxy}`);
     expect(doc).not.toContain("https:;");
     expect(doc).not.toMatch(/img-src[^;]*https: /);
     expect(doc).toContain("script-src 'none'");

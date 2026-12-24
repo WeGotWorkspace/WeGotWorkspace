@@ -3,6 +3,7 @@ import type {
   MailAttachment,
   MailMailbox,
   MailMailboxRole,
+  MailInlineImage,
   MailMessage,
   MailRemoteImage,
   MailThread,
@@ -80,6 +81,8 @@ export type MailBodyView = {
   html?: string;
   remoteImages?: MailRemoteImage[];
   attachments: MailAttachment[];
+  /** Parts the HTML shows by `cid:` (a `multipart/related` image, with or without a name). */
+  inlineImages?: MailInlineImage[];
 };
 
 const ROLE_MAP: Record<string, MailMailboxRole> = {
@@ -181,10 +184,18 @@ export function mapBody(accountId: string, body: JmapEmailBody): MailBodyView {
   const text = value(body.textBody, "text/plain");
   const html = value(body.htmlBody, "text/html");
   const remoteImages = html ? mailRemoteImages(body.remoteImages) : [];
+  const inlineImages = html
+    ? body.attachments.flatMap((part) =>
+        part.blobId && part.cid
+          ? [{ cid: part.cid, attachmentId: uiAttachmentId(accountId, part.blobId) }]
+          : [],
+      )
+    : [];
   return {
     body: textParagraphs(text),
     ...(html ? { html } : {}),
     ...(remoteImages.length > 0 ? { remoteImages } : {}),
+    ...(inlineImages.length > 0 ? { inlineImages } : {}),
     attachments: body.attachments
       .filter((part) => part.blobId && !(part.disposition === "inline" && part.cid))
       .map((part) => ({
@@ -213,6 +224,7 @@ export function mapMessage(
     attachments: body ? body.attachments : [],
     ...(body?.html ? { html: body.html } : {}),
     ...(body?.remoteImages ? { remoteImages: body.remoteImages } : {}),
+    ...(body?.inlineImages ? { inlineImages: body.inlineImages } : {}),
     unread: !email.keywords.$seen,
     ...(email.keywords.$draft ? { draft: true } : {}),
   };

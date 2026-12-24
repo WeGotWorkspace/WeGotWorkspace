@@ -31,8 +31,14 @@ export function MailMessageBody({
   html?: string;
   remoteImages?: MailRemoteImages;
   L?: MailUILabels;
-  /** The frame's image inputs: the signed images, the message, the sender and the list. */
-  images?: Pick<MailHtmlFrameProps, "messageId" | "images" | "sender" | "imageSenders">;
+  /**
+   * The frame's image inputs: the signed remote images, the message, the sender and the list,
+   * and the message's own `cid:` images with how to fetch one.
+   */
+  images?: Pick<
+    MailHtmlFrameProps,
+    "messageId" | "images" | "sender" | "imageSenders" | "inlineImages" | "inlineImageUrl"
+  >;
 }) {
   if (html && L) {
     return <MailHtmlFrame html={html} remoteImages={remoteImages} L={L} {...images} />;

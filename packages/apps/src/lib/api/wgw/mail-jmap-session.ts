@@ -1,5 +1,8 @@
+import { toApiRelativePath } from "@/lib/api/wgw/drive-jmap";
+import { wgwFetch } from "@/lib/api/wgw/http";
 import type { JmapEmailMeta, JmapMailboxRecord } from "@/lib/api/wgw/mail-jmap-mapping";
 import { MAIL_IETF_CAPABILITY } from "@/lib/api/wgw/mail-session-accounts";
+import { JmapClient } from "@/lib/jmap-client/core/JmapClient";
 import { JmapRequestError } from "@/lib/jmap-client/core/errors";
 import { CORE_CAPABILITY } from "@/lib/jmap-client/core/types";
 import type { MailAddress } from "@/lib/models/mail-types";
@@ -134,3 +137,10 @@ export function layOver(emails: Map<string, JmapEmailMeta>, write: PendingMailWr
     if (email) emails.set(email.id, patchedEmail(email, onSuccessMove(payload)));
   }
 }
+
+/** The JMAP client of the mail page: the session and calls go through the API's fetch. */
+export const mailJmapClient = () =>
+  new JmapClient({
+    sessionUrl: "/jmap/session",
+    fetch: (input, init) => wgwFetch(toApiRelativePath(input), init ?? {}),
+  });

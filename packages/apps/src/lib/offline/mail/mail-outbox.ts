@@ -30,9 +30,10 @@ import type { MailJmapCall } from "@/lib/offline/mail/mail-sync";
  * the same message is removed only once the message is sent. A Team mailbox whose password
  * changed meanwhile sends with the new one, because the server reads the secret at send time.
  *
- * A send is written to the outbox when Send is pressed, held (`holdUntil`) while Undo is
- * offered: Undo removes the row, the page releases it when Undo ends. A page closed before that
- * leaves the row, and the next flush after the hold (in any tab, or the next load) sends it.
+ * A send is written to the outbox once its message is built (noted in localStorage at Send until
+ * then, see `mail-pending-sends`), held (`holdUntil`) while Undo is offered: Undo removes the row,
+ * the page releases it when Undo ends. A page closed before that leaves the row, and the next
+ * flush after the hold (in any tab, or the next load) sends it.
  */
 
 export type MailUpdatePayload = {
@@ -54,6 +55,8 @@ type SendTarget = {
   input: MailSendInput;
   /** While Undo is offered: no flush sends it before this time (ms), unless the page releases it. */
   holdUntil?: number;
+  /** Stored from a Send note (`mail-pending-sends`): checked before it submits, as a replay. */
+  noteId?: string;
 };
 export type MailSendPayload = SendTarget & { kind: "send"; create: Record<string, unknown> };
 export type MailSubmitPayload = SendTarget & { kind: "submit"; emailId: string };
@@ -220,6 +223,24 @@ async function addNotice(username: string, notice: MailOutboxNotice): Promise<vo
   await writeMeta(username, NOTICES_KEY, JSON.stringify(list), MAIL_DOMAIN);
 }
 
+/** A send that could not be stored for good (from a Send note): the user gets the message back. */
+export async function addUnstoredMailSendNotice(
+  username: string,
+  input: MailSendInput,
+  rowId: string,
+  reason: string,
+): Promise<void> {
+  await addNotice(
+    username,
+    notSent(
+      { accountId: input.accountId, subject: input.subject, input } as SendTarget,
+      rowId,
+      reason,
+      false,
+    ),
+  );
+}
+
 function notSent(target: SendTarget, rowId: string, reason: string, savedAsDraft: boolean) {
   return {
     kind: "notSent" as const,
@@ -342,7 +363,7 @@ async function sendPayload(
     return;
   }
   if (payload.kind === "submit") {
-    await submitStored(username, call, payload, row.id, row.retries > 0);
+    await submitStored(username, call, payload, row.id, verifies(payload, row));
     return;
   }
   if (!(payload.drafts ?? payload.sent)) {
@@ -379,8 +400,16 @@ async function sendPayload(
   const next: MailSubmitPayload = { ...target, kind: "submit", emailId };
   await putOutboxMutation(username, { ...row, op: "submit", payload: JSON.stringify(next) });
   // A send tried before may have been stored and sent already: the create answered that message.
-  await submitStored(username, call, next, row.id, row.retries > 0);
+  await submitStored(username, call, next, row.id, verifies(next, row));
 }
+
+/**
+ * A try before may have sent it, or another row from the same Send note did. A send is stored with
+ * `$draft` wherever it is held (Drafts, or Sent without a Drafts folder) and the submission clears
+ * it, so a missing `$draft` means sent.
+ */
+const verifies = (payload: MailSubmitPayload, row: OfflineOutboxRow) =>
+  row.retries > 0 || payload.noteId !== undefined;
 
 const registry = new ConnectivitySyncRunnerRegistry<OutboxFlushCounts>(MAIL_DOMAIN);
 const callers = new Map<string, MailJmapCall>();

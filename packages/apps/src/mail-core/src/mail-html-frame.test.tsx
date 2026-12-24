@@ -6,7 +6,10 @@ import { MailHtmlFrame, type MailHtmlFrameProps } from "@/mail-core/src/mail-htm
 import { defaultMailLabels as L } from "@/mail-core/src/mail-labels";
 
 const connectivity = vi.hoisted(() => ({ online: true }));
-vi.mock("@/hooks/use-connectivity", () => ({ useConnectivity: () => connectivity }));
+vi.mock("@/hooks/use-connectivity", () => ({
+  useConnectivity: () => connectivity,
+  useOnReconnect: () => undefined,
+}));
 
 const PROXY = "https://suite.example/api/v1/mail/images?url=a&sig=s";
 const HTML =
@@ -40,7 +43,7 @@ describe("MailHtmlFrame remote images", () => {
   it("Ask: holds images back behind the banner, without any proxy or sender URL allowed", () => {
     const { srcDoc } = frame();
     expect(screen.getByRole("status").textContent).toContain(L.remoteImagesBlocked);
-    expect(srcDoc()).toContain('img-src data: cid:">');
+    expect(srcDoc()).toContain('img-src data: blob: cid:">');
     expect(srcDoc()).not.toContain("suite.example");
     expect(srcDoc()).not.toMatch(/img-src[^;"]*https/);
   });
@@ -53,7 +56,7 @@ describe("MailHtmlFrame remote images", () => {
     expect(doc).toContain(PROXY.replace(/&/g, "&amp;"));
     expect(doc).not.toContain("https://shop.example/a.png");
     expect(doc).toContain("https://tracker.example/p.gif");
-    expect(doc).toContain("img-src data: cid: https://suite.example/api/v1/mail/images");
+    expect(doc).toContain("img-src data: blob: cid: https://suite.example/api/v1/mail/images");
   });
 
   it("Load images holds for the same message for the rest of the session", () => {
@@ -123,5 +126,79 @@ describe("MailHtmlFrame remote images", () => {
   it("shows no banner for a message without remote images", () => {
     frame({ html: "<p>Plain</p>", images: [] });
     expect(screen.queryByRole("status")).toBeNull();
+  });
+});
+
+describe("MailHtmlFrame inline images", () => {
+  it("fetches a failed cid image again when the browser is back online", async () => {
+    const inlineImages = [{ cid: "logo", attachmentId: "a1" }];
+    const inlineImageUrl = vi
+      .fn<(id: string) => Promise<string>>()
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValue("blob:logo");
+    const { container } = render(
+      <MailHtmlFrame
+        html='<img src="cid:logo">'
+        remoteImages="never"
+        L={L}
+        inlineImages={inlineImages}
+        inlineImageUrl={inlineImageUrl}
+      />,
+    );
+    await waitFor(() => expect(inlineImageUrl).toHaveBeenCalledTimes(1));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    act(() => {
+      window.dispatchEvent(new Event("online"));
+    });
+    await waitFor(() => expect(inlineImageUrl).toHaveBeenCalledTimes(2));
+    await waitFor(() =>
+      expect(container.querySelector("iframe")?.getAttribute("srcdoc")).toContain("blob:logo"),
+    );
+  });
+
+  it("fetches again when the connection came back while the fetch was in flight", async () => {
+    let fail: (error: Error) => void = () => undefined;
+    const inlineImageUrl = vi
+      .fn<(id: string) => Promise<string>>()
+      .mockImplementationOnce(() => new Promise((_, reject) => (fail = reject)))
+      .mockResolvedValue("blob:logo");
+    const { container } = render(
+      <MailHtmlFrame
+        html='<img src="cid:logo">'
+        remoteImages="never"
+        L={L}
+        inlineImages={[{ cid: "logo", attachmentId: "a1" }]}
+        inlineImageUrl={inlineImageUrl}
+      />,
+    );
+    await waitFor(() => expect(inlineImageUrl).toHaveBeenCalledTimes(1));
+    act(() => {
+      window.dispatchEvent(new Event("online"));
+    });
+    await act(async () => {
+      fail(new Error("offline"));
+    });
+    await waitFor(() => expect(inlineImageUrl).toHaveBeenCalledTimes(2));
+    await waitFor(() =>
+      expect(container.querySelector("iframe")?.getAttribute("srcdoc")).toContain("blob:logo"),
+    );
+  });
+
+  it("shows cid images while remote ones wait for Ask, then both after Load images", async () => {
+    const { srcDoc } = frame({
+      html: `<img src="cid:logo">${HTML}`,
+      inlineImages: [{ cid: "logo", attachmentId: "a1" }],
+      inlineImageUrl: () => Promise.resolve("blob:logo"),
+    });
+    await waitFor(() => expect(srcDoc()).toContain('<img src="blob:logo">'));
+    expect(screen.getByRole("status").textContent).toContain(L.remoteImagesBlocked);
+    expect(srcDoc()).not.toContain("suite.example");
+    fireEvent.click(screen.getByRole("button", { name: L.loadRemoteImages }));
+    const doc = srcDoc();
+    expect(doc).toContain('<img src="blob:logo">');
+    expect(doc).toContain(PROXY.replace(/&/g, "&amp;"));
+    expect(doc).toContain("img-src data: blob: cid: https://suite.example/api/v1/mail/images");
   });
 });

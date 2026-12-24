@@ -32,7 +32,7 @@
   "route:mail": {
     "gzip": 332306,
     "brotli": 280378,
-    "reason": "The Mail client (#401), with its JMAP source, list, reader and composer, the device mirror and the outbox; +3.2 KiB gzip over integration/401-mail (329078) for remote images: the allow-list store and REST transport, the proxy URL rewrite and the banner (item 5). Settings → Mail reads its accounts from a small module, so the outbox stays out of the shared chunk. Measured in a local production build of feat/401-mail-remote-images-ui on 2026-12-24."
+    "reason": "The Mail client (#401), with its JMAP source, list, reader and composer, the device mirror and the outbox; remote images add the allow-list store and REST transport, the proxy URL rewrite and the banner (item 5), measured at 332306 gzip in a local production build of feat/401-mail-remote-images-ui on 2026-12-24 (+3.2 KiB over 329078). The send belt (per-note send lock, pending-send rows, held-in-Sent $draft) measured 330041 gzip in CI run 51555167230 on 2026-12-24. Kept the higher of the two after merging both; to be re-measured on the merged build. Settings → Mail reads its accounts from a small module, so the outbox stays out of the shared chunk."
   },
   "route:meet": {
     "gzip": 511965,

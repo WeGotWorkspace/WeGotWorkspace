@@ -96,8 +96,9 @@ final class CardKindIndex
      */
     private function read(array $ids): void
     {
+        $db = $this->db();
         $rows = [];
-        foreach ($this->db()->table('cards')->whereIn('id', $ids)->get(['id', 'etag', 'carddata']) as $card) {
+        foreach ($db->table('cards')->whereIn('id', $ids)->get(['id', 'etag', 'carddata']) as $card) {
             $rows[] = [
                 'card_id' => (int) $card->id,
                 'etag' => is_string($card->etag) ? $card->etag : '',
@@ -108,7 +109,6 @@ final class CardKindIndex
             return;
         }
 
-        $db = $this->db();
         $db->transaction(static function () use ($db, $rows): void {
             // Only cards still at the etag that was parsed: one written since
             // stays stale for the next refresh, so an older kind never lands

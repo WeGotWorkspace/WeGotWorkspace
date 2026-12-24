@@ -327,6 +327,7 @@ export class FakeMailServer {
             mailboxIds: Record<string, boolean>;
             messageId?: string[];
             sendAt?: string;
+            keywords?: Record<string, boolean>;
           }
         >;
         for (const [key, value] of Object.entries(create)) {
@@ -344,7 +345,8 @@ export class FakeMailServer {
             this.add(new Date().toISOString(), {
               subject: value.subject ?? null,
               mailboxIds: value.mailboxIds,
-              keywords: { $draft: true },
+              // As asked; a create that names none is a draft (most fixtures).
+              keywords: value.keywords ?? { $draft: true },
               messageId: value.messageId ?? null,
               sendAt: value.sendAt ?? null,
             });

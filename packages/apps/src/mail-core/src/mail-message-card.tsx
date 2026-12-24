@@ -26,6 +26,8 @@ export type MailMessageCardProps = {
   onDownload?: (attachmentId: string) => void;
   /** Senders whose remote images always load (Always from this sender). */
   imageSenders?: MailImageSenders;
+  /** A `blob:` URL of an image the HTML shows by `cid:`. */
+  inlineImageUrl?: (attachmentId: string) => Promise<string>;
 };
 
 function recipientsSummary(message: MailMessage, myEmails: ReadonlySet<string>, L: MailUILabels) {
@@ -60,6 +62,7 @@ export function MailMessageCard({
   onEditDraft,
   onDownload,
   imageSenders,
+  inlineImageUrl,
 }: MailMessageCardProps) {
   const prefs = useMailPrefs();
   const [details, setDetails] = useState(false);
@@ -152,6 +155,8 @@ export function MailMessageCard({
           images: message.remoteImages,
           sender: message.from.email,
           imageSenders,
+          inlineImages: message.inlineImages,
+          inlineImageUrl,
         }}
       />
 

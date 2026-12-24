@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { MailRemoteImages } from "@/lib/mail-prefs";
-import type { MailImageSenders, MailRemoteImage } from "@/lib/models/mail-types";
+import type { MailImageSenders, MailInlineImage, MailRemoteImage } from "@/lib/models/mail-types";
 import type { MailUILabels } from "@/mail-core/src/mail-labels";
 import { buildMailHtmlDocument, MAIL_FRAME_SANDBOX } from "@/mail-core/src/mail-html-document";
 import { mailImageProxySources, rewriteMailRemoteImages } from "@/mail-core/src/mail-remote-images";
 import { MailRemoteImagesBanner } from "@/mail-core/src/mail-remote-images-banner";
+import { useMailInlineImages } from "@/mail-core/src/use-mail-inline-images";
 import { useMailRemoteImagesChoice } from "@/mail-core/src/use-mail-remote-images-choice";
 
 export type MailHtmlFrameProps = {
@@ -18,6 +19,9 @@ export type MailHtmlFrameProps = {
   /** The sender's address, for Always from this sender. */
   sender?: string;
   imageSenders?: MailImageSenders;
+  /** The message's own images its HTML shows by `cid:`, and how to fetch one. */
+  inlineImages?: readonly MailInlineImage[];
+  inlineImageUrl?: (attachmentId: string) => Promise<string>;
 };
 
 const NO_IMAGES: readonly MailRemoteImage[] = [];
@@ -25,8 +29,9 @@ const NO_IMAGES: readonly MailRemoteImage[] = [];
 /**
  * An HTML message in a sandboxed iframe (`srcdoc`, no scripts, a CSP, links open in a new
  * tab). Remote images follow the setting (never, ask, always) and the list of senders whose
- * images always load; allowed images load through the image proxy only. The frame grows to its
- * content, so the message scrolls with the conversation, not inside a box.
+ * images always load; allowed images load through the image proxy only. The message's own
+ * `cid:` images show as `blob:` URLs whatever that setting is. The frame grows to its content,
+ * so the message scrolls with the conversation, not inside a box.
  */
 export function MailHtmlFrame({
   html,
@@ -36,6 +41,8 @@ export function MailHtmlFrame({
   images = NO_IMAGES,
   sender,
   imageSenders,
+  inlineImages,
+  inlineImageUrl,
 }: MailHtmlFrameProps) {
   const choice = useMailRemoteImagesChoice({
     html,
@@ -46,14 +53,16 @@ export function MailHtmlFrame({
     imageSenders,
     L,
   });
+  const inline = useMailInlineImages(inlineImages, inlineImageUrl);
   const srcDoc = useMemo(
     () =>
       choice.load
         ? buildMailHtmlDocument(rewriteMailRemoteImages(html, images), {
             imageSources: mailImageProxySources(images),
+            inline,
           })
-        : buildMailHtmlDocument(html, { imageSources: [] }),
-    [html, images, choice.load],
+        : buildMailHtmlDocument(html, { imageSources: [], inline }),
+    [html, images, choice.load, inline],
   );
   const frame = useRef<HTMLIFrameElement>(null);
   const [height, setHeight] = useState(120);

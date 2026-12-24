@@ -115,6 +115,7 @@ describe("mail JMAP mapping", () => {
         contentType: "application/pdf",
       },
     ]);
+    expect(body.inlineImages).toEqual([{ cid: "logo@x", attachmentId: `${ACCOUNT}:mb-e1-4` }]);
   });
 
   it("points each signed remote image at the image proxy", () => {

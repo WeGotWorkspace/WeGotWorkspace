@@ -27,6 +27,7 @@ export type MailThreadViewProps = {
   onTagRemove?: (tag: string) => void;
   onDownload?: (attachmentId: string) => void;
   imageSenders?: MailImageSenders;
+  inlineImageUrl?: (attachmentId: string) => Promise<string>;
 };
 
 /** Messages that start open: the newest, anything unread, and drafts. */
@@ -54,6 +55,7 @@ export function MailThreadView({
   onTagRemove,
   onDownload,
   imageSenders,
+  inlineImageUrl,
 }: MailThreadViewProps) {
   const [open, setOpen] = useState(() => initiallyOpen(thread));
   const toggle = (id: string) =>
@@ -107,6 +109,7 @@ export function MailThreadView({
             onEditDraft={onEditDraft}
             onDownload={onDownload}
             imageSenders={imageSenders}
+            inlineImageUrl={inlineImageUrl}
           />
         ))}
       </div>
