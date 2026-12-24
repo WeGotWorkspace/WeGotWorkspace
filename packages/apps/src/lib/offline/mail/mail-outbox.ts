@@ -226,6 +226,24 @@ export async function addMailOutboxNotice(
   await writeMeta(username, NOTICES_KEY, JSON.stringify(list), MAIL_DOMAIN);
 }
 
+/** A send that could not be stored for good (from a Send note): the user gets the message back. */
+export async function addUnstoredMailSendNotice(
+  username: string,
+  input: MailSendInput,
+  rowId: string,
+  reason: string,
+): Promise<void> {
+  await addNotice(
+    username,
+    notSent(
+      { accountId: input.accountId, subject: input.subject, input } as SendTarget,
+      rowId,
+      reason,
+      false,
+    ),
+  );
+}
+
 function notSent(target: SendTarget, rowId: string, reason: string, savedAsDraft: boolean) {
   return {
     kind: "notSent" as const,

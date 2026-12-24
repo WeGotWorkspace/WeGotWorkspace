@@ -57,6 +57,18 @@ function write(username: string, list: PendingMailSend[]): void {
   }
 }
 
+/** Failures a retry will not fix: the note is dropped and the user gets the message back. */
+const PERMANENT_TYPES = new Set([
+  "invalidProperties",
+  "accountNotFound",
+  "notFound",
+  "invalidRecipients",
+  "noRecipients",
+  "tooManyRecipients",
+  "invalidEmail",
+  "tooLarge",
+]);
+
 /** The Message-ID a send stored from this entry carries. */
 export const pendingMessageId = (pending: PendingMailSend, domain: string) =>
   `${pending.id}@${domain}`;

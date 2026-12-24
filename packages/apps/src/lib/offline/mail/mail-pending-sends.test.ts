@@ -205,4 +205,15 @@ describe("mail send belt", () => {
     expect(await importPendingMailSends(username, failing)).toBe(0);
     expect(noted()).toHaveLength(1);
   });
+
+  it("a store that fails for good drops the note and leaves a notice with what was written", async () => {
+    hold(() => new Promise<string>(() => {}));
+    const gone = vi.fn(async () => {
+      throw new MailError("invalidProperties", "An attachment is no longer available.");
+    });
+    expect(await importPendingMailSends(username, gone)).toBe(0);
+    expect(noted()).toEqual([]);
+    const [notice] = await takeMailOutboxNotices(username);
+    expect(notice).toMatchObject({ kind: "notSent", savedAsDraft: false, input });
+  });
 });

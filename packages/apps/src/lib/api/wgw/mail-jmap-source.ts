@@ -603,6 +603,7 @@ export function createMailJmapSource(client: JmapClient = mailJmapClient()): Mai
       replaces: replaces ?? null,
       threadId: answered?.emails[0]?.threadId ?? null,
       input: { ...input, draftId: undefined },
+      ...(pending ? { fromNote: true } : {}),
       // Stamped after `createBody`, so a slow attachment upload does not eat the Undo window.
       ...(holdMs ? { holdUntil: Date.now() + holdMs } : {}),
       ...(pending ? { noteId: pending.id } : {}),
