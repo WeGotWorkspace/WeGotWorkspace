@@ -67,7 +67,7 @@ final class MailImageProxyTest extends WgwDatabaseTestCase
     {
         config(['wgw.mail_image_cache_path' => $this->dir.'/capped', 'wgw.mail_image_cache_bytes' => 1024 * 1024]);
         $cache = MailImageCache::fromConfig();
-        $bytes = str_repeat('x', 2 * 1024 * 1024);
+        $bytes = str_repeat('x', MailImageProxy::MAX_BYTES - 1024);
         $cache->putImage(MailImageCache::key('big'), $bytes, 'image/png', null, null, $this->now + 100);
         $this->assertNotNull($cache->get(MailImageCache::key('big')));
     }
