@@ -1,5 +1,3 @@
-import { toApiRelativePath } from "@/lib/api/wgw/drive-jmap";
-import { wgwFetch } from "@/lib/api/wgw/http";
 import {
   groupThreads,
   mapAccount,
@@ -15,7 +13,8 @@ import {
   type MailThreadGroup,
 } from "@/lib/api/wgw/mail-jmap-mapping";
 import {
-  attachmentDownloadUrl,
+  downloadMailAttachment,
+  offlineSendError,
   attachmentFiles,
   bodiesInWindow,
   emailCreateBody,
@@ -32,15 +31,16 @@ import {
   paced,
   MAIL_USING,
   layOver,
+  mailJmapClient,
   sessionAccounts,
 } from "@/lib/api/wgw/mail-jmap-session";
-import { saveBlob } from "@/lib/files/save-blob";
-import { JmapClient } from "@/lib/jmap-client/core/JmapClient";
+import type { JmapClient } from "@/lib/jmap-client/core/JmapClient";
 import { JmapRequestError } from "@/lib/jmap-client/core/errors";
 import type { JmapInvocation } from "@/lib/jmap-client/core/types";
 import type {
   MailAPIOperations,
   MailAddress,
+  MailHeldSend,
   MailMailbox,
   MailNotice,
   MailSendInput,
@@ -70,7 +70,6 @@ import {
 } from "@/lib/offline/mail/mail-offline-store";
 import {
   flushMailOutbox,
-  heldMailSend,
   MAIL_SEND_HOLD_MS,
   pendingMailWrites,
   queueMailWrite,
@@ -79,6 +78,13 @@ import {
   type MailOutboxPayload,
   type PendingMailWrite,
 } from "@/lib/offline/mail/mail-outbox";
+import {
+  dropPendingMailSend,
+  heldMailSendWithBelt,
+  importPendingMailSends,
+  pendingMessageId,
+  type PendingMailSend,
+} from "@/lib/offline/mail/mail-pending-sends";
 import { MAIL_DOMAIN } from "@/lib/offline/mail/mail-schema";
 import {
   dropLostMailboxes,
@@ -124,12 +130,7 @@ export type MailJmapSource = {
  * storage policy allows, and queues writes in the outbox. One instance per page; ids it hands
  * the UI carry their account.
  */
-export function createMailJmapSource(
-  client: JmapClient = new JmapClient({
-    sessionUrl: "/jmap/session",
-    fetch: (input, init) => wgwFetch(toApiRelativePath(input), init ?? {}),
-  }),
-): MailJmapSource {
+export function createMailJmapSource(client: JmapClient = mailJmapClient()): MailJmapSource {
   let username: string | null = null;
   let online = false;
   let order: string[] = [];
@@ -321,6 +322,7 @@ export function createMailJmapSource(
    */
   const flush = async (afterWrite = false): Promise<void> => {
     if (!username) return;
+    await importPending();
     const counts = await sendQueued(afterWrite, (id) => accounts.get(id)?.account);
     if (counts && counts.flushed + counts.failed > 0 && online) {
       await Promise.all(
@@ -383,6 +385,7 @@ export function createMailJmapSource(
       username = cached;
       online = false;
       await readStore();
+      void importPending();
       return liveData();
     }
     const name = username;
@@ -409,6 +412,7 @@ export function createMailJmapSource(
     }
     runBackground();
     void deliverNotices();
+    void importPending();
     return liveData();
   };
 
@@ -562,19 +566,13 @@ export function createMailJmapSource(
    * A send is an outbox row (see `mail-outbox`). Online it is sent at once and a refusal throws,
    * so the composer comes back with what was written. Without a connection it waits on an own
    * device; on a shared device (`off`) nothing is kept, so a send needs the connection there.
-   * Send later (`sendAt`) stores the message in Drafts with that time; the server sends it then.
-   * `storeSend` writes the row (held for `holdMs` from then, when given) and answers its id.
-   */
-  const storeSend = async (input: MailSendInput, holdMs?: number) => {
+   * Send later (`sendAt`) stores it in Drafts with that time; the server sends it then. `storeSend`
+   * writes the row (held `holdMs`; `pending`: from a Send note) and answers its id. */
+  const storeSend = async (input: MailSendInput, holdMs?: number, pending?: PendingMailSend) => {
     const later = input.sendAt ?? null;
     const shared = storagePolicy("mail").mode === "off";
     if (!readBrowserOnline() && (shared || needsUpload(input, attachments))) {
-      throw new MailError(
-        "offline",
-        shared
-          ? "Sending needs a connection on a shared device."
-          : "Attachments are uploaded when you send; that needs a connection.",
-      );
+      throw offlineSendError(shared);
     }
     const accountId = input.accountId;
     const drafts = roleMailbox(accountId, "drafts");
@@ -586,13 +584,13 @@ export function createMailJmapSource(
         later ? "This mailbox has no Drafts folder." : "This mailbox has no Drafts or Sent folder.",
       );
     }
-    const previous = storedDraftOf(input.draftId, accountId);
+    const replaces = pending ? pending.replaces : storedDraftOf(input.draftId, accountId)?.emailId;
     const body = await createBody(input, holding, drafts !== null);
     const domain = accounts.get(accountId)?.account.email.split("@")[1] || "wgw.invalid";
     // Chosen here, so a replay finds the message stored the first time.
     const create = {
       ...body,
-      messageId: [`${crypto.randomUUID()}@${domain}`],
+      messageId: [pending ? pendingMessageId(pending, domain) : `${crypto.randomUUID()}@${domain}`],
       ...(later ? { sendAt: later } : {}),
     };
     const answered = input.threadId ? groups.get(input.threadId) : undefined;
@@ -604,12 +602,13 @@ export function createMailJmapSource(
       sent: later ? null : sent,
       subject: input.subject,
       create,
-      replaces: previous?.emailId ?? null,
+      replaces: replaces ?? null,
       threadId: answered?.emails[0]?.threadId ?? null,
       input: { ...input, draftId: undefined },
       // Stamped after `createBody`, so a slow attachment upload does not eat the Undo window.
       ...(holdMs ? { holdUntil: Date.now() + holdMs } : {}),
     });
+    if (pending) dropPendingMailSend(user(), pending.id);
     return rowId;
   };
 
@@ -647,17 +646,24 @@ export function createMailJmapSource(
   const sendMessage = (input: MailSendInput) =>
     inDraftQueue(input.draftId, async () => finishSend(input, await storeSend(input)));
 
-  // Held for Undo (`MailAPIOperations.holdMessage`); the hold outlasts the page's Undo window.
-  const holdMessage = (input: MailSendInput) =>
-    heldMailSend(
-      user(),
-      inDraftQueue(input.draftId, () => storeSend(input, MAIL_SEND_HOLD_MS)),
-      (rowId) => finishSend(input, rowId),
-      async () => {
-        await readStore();
-        notify();
-      },
-    );
+  // Held for Undo past the page's Undo window; noted before any await (`mail-pending-sends`).
+  const holdMessage = (input: MailSendInput): MailHeldSend =>
+    heldMailSendWithBelt({
+      username: user(),
+      note: storagePolicy("mail").mode !== "off",
+      input,
+      replaces: storedDraftOf(input.draftId, input.accountId)?.emailId ?? null,
+      holdUntil: Date.now() + MAIL_SEND_HOLD_MS,
+      store: (pending) =>
+        inDraftQueue(input.draftId, () => storeSend(input, MAIL_SEND_HOLD_MS, pending)),
+      finish: (rowId) => finishSend(input, rowId),
+      cancelled: () => readStore().then(() => notify()),
+    });
+  const importPending = () =>
+    importPendingMailSends(user(), async (pending) => {
+      await inDraftQueue(pending.input.draftId, () => storeSend(pending.input, 0, pending));
+      flushSoon();
+    });
 
   const rememberAttachments = (accountId: string, body: JmapEmailBody) => {
     for (const [key, file] of attachmentFiles(accountId, body)) attachments.set(key, file);
@@ -772,14 +778,8 @@ export function createMailJmapSource(
     return true;
   };
 
-  const downloadAttachment = async (attachmentId: string) => {
-    const known = attachments.get(attachmentId);
-    if (!known) throw new MailError("notFound");
-    const url = attachmentDownloadUrl(client.session.downloadUrl, known);
-    const res = await wgwFetch(toApiRelativePath(url));
-    if (!res.ok) throw new MailError("serverFail");
-    saveBlob(await res.blob(), known.name);
-  };
+  const downloadAttachment = (attachmentId: string) =>
+    downloadMailAttachment(client.session.downloadUrl, attachments.get(attachmentId));
 
   return {
     load,

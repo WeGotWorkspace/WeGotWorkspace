@@ -10,6 +10,7 @@ import {
   type MailSessionAccount,
   type MailThreadGroup,
 } from "@/lib/api/wgw/mail-jmap-mapping";
+import { saveBlob } from "@/lib/files/save-blob";
 import { mailAttachmentFile } from "@/lib/mail/mail-attachment-files";
 import type {
   MailAddress,
@@ -240,6 +241,26 @@ export function attachmentDownloadUrl(
     .replace(/\{blobId\}/g, encodeURIComponent(known.blobId))
     .replace(/\{name\}/g, encodeURIComponent(known.name))
     .replace(/\{type\}/g, encodeURIComponent(known.type));
+}
+
+/** Why a send cannot be stored without a connection. */
+export const offlineSendError = (shared: boolean) =>
+  new MailError(
+    "offline",
+    shared
+      ? "Sending needs a connection on a shared device."
+      : "Attachments are uploaded when you send; that needs a connection.",
+  );
+
+/** Downloads an attachment this page has seen and saves it as a file. */
+export async function downloadMailAttachment(
+  template: string,
+  known: { accountId: string; blobId: string; name: string; type: string } | undefined,
+): Promise<void> {
+  if (!known) throw new MailError("notFound");
+  const res = await wgwFetch(toApiRelativePath(attachmentDownloadUrl(template, known)));
+  if (!res.ok) throw new MailError("serverFail");
+  saveBlob(await res.blob(), known.name);
 }
 
 /** The bodies received inside the window (`null` cutoff: all), shaped for the device store. */

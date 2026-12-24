@@ -581,6 +581,57 @@ test.describe("Mail against Dovecot (#401)", () => {
     }
   });
 
+  test("a reload 0, 50 or 300 ms after Send, with or without the server, still sends once", async ({
+    browser,
+  }) => {
+    test.setTimeout(900_000);
+    const aliceAccount = await personalAccount(OWNER);
+    const sent = await roleMailbox(OWNER, aliceAccount, "sent");
+    for (const withServer of [true, false]) {
+      for (const after of [0, 50, 300]) {
+        const subject = `${RUN} reload ${after} ${withServer ? "online" : "offline"}`;
+        const context = await openUser(browser, OWNER);
+        const page = (await context.newPage()) as Tab;
+        try {
+          await openMail(page);
+          if (!withServer) await context.route("**/api/v1/**", (route) => route.abort("failed"));
+          await page.getByRole("button", { name: "Compose" }).click();
+          const dialog = page.getByRole("dialog");
+          await addRecipient(page, BOB.email);
+          await fillSubject(dialog, subject);
+          await dialog.getByRole("textbox", { name: "Message" }).click();
+          await page.keyboard.type(`Reloaded ${after} ms after Send.`);
+          await dialog.getByRole("button", { name: "Send", exact: true }).click();
+          if (after > 0) await page.waitForTimeout(after);
+          await page.reload();
+          await expect(page.getByRole("heading", { name: "All inboxes" })).toBeVisible({
+            timeout: 45_000,
+          });
+          if (!withServer) {
+            // The hold ends without the server; then it comes back.
+            await page.waitForTimeout(20_000);
+            expect(await find(TEAMMATE, subject)).toEqual([]);
+            await context.unroute("**/api/v1/**");
+            await setTabOffline(page, true);
+            await setTabOffline(page, false);
+          }
+          await waitFor(
+            () => find(TEAMMATE, subject),
+            (list) => list.length > 0,
+            `bob receives the message reloaded ${after} ms after Send`,
+            90_000,
+          );
+          await page.waitForTimeout(5_000);
+          expect(await find(TEAMMATE, subject)).toHaveLength(1);
+          const mine = await find(OWNER, subject);
+          expect(mine.filter((email) => email.mailboxIds[sent])).toHaveLength(1);
+        } finally {
+          await context.close();
+        }
+      }
+    }
+  });
+
   test("offline: the open list stays readable and a send waits in the outbox until reconnect", async ({
     browser,
   }) => {
@@ -701,9 +752,8 @@ test.describe("Mail against Dovecot (#401)", () => {
       await a.keyboard.type("Queued on the device.");
       await dialog.getByRole("button", { name: "Send", exact: true }).click();
       await expectComposerClosed(dialog.page());
-      await a.waitForTimeout(8_000);
 
-      // Another reload without the server: the star is still there, nothing went out.
+      // Another reload without the server, at once: the send was noted at Send: the star is still there, nothing went out.
       await a.reload();
       await expect(listRow(a, "Quarterly plan").getByRole("img", { name: "Star" })).toBeVisible({
         timeout: 45_000,
