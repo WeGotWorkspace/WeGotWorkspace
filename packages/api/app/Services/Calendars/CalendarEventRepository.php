@@ -81,7 +81,8 @@ final class CalendarEventRepository
      * Sabre's object-level firstoccurence/lastoccurence columns act as an
      * index-assisted SQL pre-filter; the exact match is refined in PHP per
      * VEVENT (composite ids match on their own occurrences, with recurrence
-     * expansion via CalendarEventExpansionService).
+     * expansion via CalendarEventExpansionService). With $expandRecurrences
+     * and a window, a recurring event yields one id per occurrence in it.
      *
      * @param  array<string, mixed>  $filter
      * @param  list<array<string, mixed>>  $sort
@@ -93,6 +94,7 @@ final class CalendarEventRepository
         array $sort = [],
         int $position = 0,
         ?int $limit = null,
+        bool $expandRecurrences = false,
     ): array {
         $instances = $this->queries->resolveQueryCalendars($username, $filter['inCalendars'] ?? null);
         $window = $this->queries->parseQueryWindow($filter);
@@ -107,6 +109,16 @@ final class CalendarEventRepository
                 $calendarApiId = $this->calendars->apiIdForInstance($instance);
                 try {
                     foreach ($this->mapper->toCalendarEvents($object, $calendarApiId, $username) as $event) {
+                        if ($expandRecurrences && $window !== null && $this->expansion->isRecurring($event)) {
+                            // expandInWindow logs and skips a series past the instance limit.
+                            foreach ($this->expansion->expandInWindow($event, $raw, $calendarApiId, $window['afterRaw'], $window['beforeRaw']) as $occurrence) {
+                                if ($title === null || stripos((string) ($occurrence['title'] ?? ''), $title) !== false) {
+                                    $matches[] = $occurrence;
+                                }
+                            }
+
+                            continue;
+                        }
                         if ($title !== null && stripos((string) ($event['title'] ?? ''), $title) === false) {
                             continue;
                         }
@@ -218,6 +230,32 @@ final class CalendarEventRepository
             $username,
             $knownStates,
         );
+    }
+
+    /**
+     * An occurrence id from an expanded query (#3087),
+     * `{event id}/{rawurlencoded recurrence id}`: the occurrence, or null when
+     * the id names no occurrence the user can see.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function showOccurrence(string $username, string $occurrenceId): ?array
+    {
+        $slash = strrpos($occurrenceId, '/');
+        if ($slash === false) {
+            return null;
+        }
+        $recurrenceId = rawurldecode(substr($occurrenceId, $slash + 1));
+        $located = $recurrenceId === '' ? null : $this->mutations->findOwnedEvent($username, substr($occurrenceId, 0, $slash));
+        if ($located === null) {
+            return null;
+        }
+
+        $object = $located['object'];
+        $raw = is_string($object->calendardata) ? $object->calendardata : (string) $object->calendardata;
+        $master = $this->mapper->toCalendarEvent($object, $located['calendarUri'], $located['veventUid'], $username);
+
+        return $this->expansion->occurrence($master, $raw, $located['calendarUri'], $recurrenceId);
     }
 
     /**
