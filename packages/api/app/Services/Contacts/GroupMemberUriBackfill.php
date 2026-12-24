@@ -9,6 +9,9 @@ use App\Models\Card;
 
 /**
  * One-time repair for macOS CardDAV corrupt group member URIs already stored in cards.carddata.
+ *
+ * Reads every card and lets the sanitizer decide: a text search for member
+ * lines would scan the raw data (#3036), and this runs once, by hand.
  */
 final class GroupMemberUriBackfill
 {
@@ -26,11 +29,6 @@ final class GroupMemberUriBackfill
         $updated = 0;
 
         Card::query()
-            ->where(function ($query): void {
-                $query->where('carddata', 'like', '%MEMBER:%')
-                    ->orWhere('carddata', 'like', '%X-ADDRESSBOOKSERVER-MEMBER:%')
-                    ->orWhere('carddata', 'like', '%X-ABGROUPMEMBER:%');
-            })
             ->orderBy('id')
             ->chunkById(100, function ($cards) use ($cardBackend, &$scanned, &$updated): void {
                 foreach ($cards as $card) {
@@ -40,7 +38,12 @@ final class GroupMemberUriBackfill
                         continue;
                     }
 
-                    $result = $this->sanitizer->sanitize($raw);
+                    try {
+                        $result = $this->sanitizer->sanitize($raw);
+                    } catch (\Throwable) {
+                        // Not a vCard Sabre can read: nothing to repair.
+                        continue;
+                    }
                     if (! $result['changed']) {
                         continue;
                     }

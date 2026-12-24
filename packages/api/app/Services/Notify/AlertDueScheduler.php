@@ -8,6 +8,8 @@ use App\Events\EventDispatch;
 use App\Models\CalendarInstance;
 use App\Models\CalendarObject;
 use App\Services\Calendars\CalendarEventExpansionService;
+use App\Services\Calendars\CalendarMeetLinkHref;
+use App\Services\Calendars\CalendarObjectFacts;
 use App\Services\VObject\ICalendarAlarmTrigger;
 use DateInterval;
 use DateTimeImmutable;
@@ -28,6 +30,7 @@ final class AlertDueScheduler
     public function __construct(
         private readonly EventDispatch $events,
         private readonly CalendarEventExpansionService $expansion,
+        private readonly CalendarObjectFacts $facts = new CalendarObjectFacts(new CalendarMeetLinkHref),
     ) {}
 
     public function scan(?DateTimeImmutable $now = null): int
@@ -42,9 +45,12 @@ final class AlertDueScheduler
         $fired = 0;
         $this->warnOnNullCalendarData();
 
+        // Objects written since the last scan get their facts first; the
+        // alarm flag replaces a text search in the raw data (#3036).
+        $this->facts->refresh();
         $objects = CalendarObject::query()
             ->whereIn('componenttype', ['VEVENT', 'VTODO'])
-            ->where('calendardata', 'like', '%BEGIN:VALARM%')
+            ->whereIn('id', $this->facts->objectIds(CalendarObjectFacts::ALARM))
             ->limit(500)
             ->get();
 

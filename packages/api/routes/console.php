@@ -9,10 +9,12 @@ use App\Services\Auth\Mfa\UserMfaService;
 use App\Services\Auth\Policy\SecurityPolicy;
 use App\Services\Auth\Policy\SecurityPolicyWriter;
 use App\Services\Calendars\Availability\AvailabilityCachePruner;
+use App\Services\Calendars\CalendarObjectFacts;
 use App\Services\Calendars\DefaultCalendarColorMigrator;
 use App\Services\Calendars\Imip\ImipMailboxPoller;
 use App\Services\Calendars\UserCalendarCollectionsProvisioner;
 use App\Services\Contacts\AddressBookProvisioner;
+use App\Services\Contacts\CardKindIndex;
 use App\Services\Contacts\GroupMemberUriBackfill;
 use App\Services\Identity\UniqueEmailEnforcer;
 use App\Services\Installer\DevCalendarEventCatalog;
@@ -222,7 +224,7 @@ Artisan::command('wgw:install', function (ProductionInstallBootstrap $bootstrap)
 Artisan::command('wgw:contacts:sanitize-group-member-uris', function (GroupMemberUriBackfill $backfill): int {
     $result = $backfill->run();
     $this->info(sprintf(
-        'Scanned %d group card(s); updated %d with normalized member URIs.',
+        'Scanned %d card(s); updated %d with normalized member URIs.',
         $result['scanned'],
         $result['updated'],
     ));
@@ -639,6 +641,16 @@ Artisan::command('wgw:notify:prune', function (NotificationRetention $retention)
 
     return Command::SUCCESS;
 })->purpose('Delete notifications older than 90 days, with the copy of a title or message they keep');
+
+Artisan::command('wgw:dav-facts:prune', function (CalendarObjectFacts $facts, CardKindIndex $kinds): int {
+    $this->info(sprintf(
+        'Removed the lookup rows of %d deleted calendar object(s) and %d deleted card(s).',
+        $facts->prune(),
+        $kinds->prune(),
+    ));
+
+    return Command::SUCCESS;
+})->purpose('Delete the lookup rows of calendar objects and cards that no longer exist');
 
 Artisan::command('wgw:availability:prune-cache', function (AvailabilityCachePruner $pruner): int {
     $result = $pruner->prune();
