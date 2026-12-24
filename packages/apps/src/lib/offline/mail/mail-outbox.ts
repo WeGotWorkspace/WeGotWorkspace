@@ -10,7 +10,7 @@ import {
   getOutboxMutation,
   listOutboxMutationsForDomain,
   putOutboxMutation,
-  removeOutboxMutation,
+  updateOutboxMutation,
 } from "@/lib/offline/core/outbox-store";
 import type { OfflineOutboxRow } from "@/lib/offline/core/types";
 import type { MailHeldSend, MailSendInput } from "@/lib/models/mail-types";
@@ -137,26 +137,34 @@ function holdOf(payload: MailOutboxPayload | null): number | null {
   return payload.holdUntil ?? null;
 }
 
-async function heldRow(username: string, rowId: string) {
-  const row = await getOutboxMutation(username, rowId);
-  const payload = row ? parseOutboxPayload<MailOutboxPayload>(row, MAIL_DOMAIN) : null;
-  return row && holdOf(payload) !== null ? { row, payload: payload as MailSendPayload } : null;
+/** The send in this row while Undo can still take it back: `holdUntil` is set and not yet past. */
+function heldSend(row: OfflineOutboxRow, now: number): MailSendPayload | null {
+  const payload = parseOutboxPayload<MailOutboxPayload>(row, MAIL_DOMAIN);
+  if (!payload || payload.kind !== "send") return null;
+  return payload.holdUntil !== undefined && payload.holdUntil > now ? payload : null;
 }
 
-/** Undo ended: the send may go now. Answers false when the row is gone (Undo, or another tab). */
+/**
+ * Undo ended: the send may go now. Answers false when the row is gone (Undo, or another tab).
+ * The row is re-read and rewritten in one transaction, so a row removed meanwhile is not put back.
+ */
 export async function releaseMailSend(username: string, rowId: string): Promise<boolean> {
-  const held = await heldRow(username, rowId);
-  if (!held) return (await getOutboxMutation(username, rowId)) !== undefined;
-  const { holdUntil: _hold, ...payload } = held.payload;
-  await putOutboxMutation(username, { ...held.row, payload: JSON.stringify(payload) });
-  return true;
+  const released = await updateOutboxMutation(username, rowId, (row) => {
+    const payload = parseOutboxPayload<MailOutboxPayload>(row, MAIL_DOMAIN);
+    if (!payload || payload.kind !== "send" || payload.holdUntil === undefined) return null;
+    const { holdUntil: _hold, ...rest } = payload;
+    return { ...row, payload: JSON.stringify(rest) };
+  });
+  return released || (await getOutboxMutation(username, rowId)) !== undefined;
 }
 
-/** Undo: the held send is removed. A released one is on its way and is left alone. */
+/**
+ * Undo: the held send is removed, in the transaction that checks it is still held. A released
+ * one, or one whose hold has passed, is on its way and is left alone.
+ */
 export async function cancelHeldMailSend(username: string, rowId: string): Promise<boolean> {
-  if (!(await heldRow(username, rowId))) return false;
-  await removeOutboxMutation(username, rowId);
-  return true;
+  const now = Date.now();
+  return updateOutboxMutation(username, rowId, (row) => (heldSend(row, now) ? "remove" : null));
 }
 
 /** How long a send waits for Undo in other tabs and after a reload: past the page's Undo window. */
@@ -367,7 +375,7 @@ async function sendPayload(
     return;
   }
   // Stored: from here on only the submission is left, so a replay never stores it again.
-  const { create: _create, ...target } = payload;
+  const { create: _create, holdUntil: _hold, ...target } = payload;
   const next: MailSubmitPayload = { ...target, kind: "submit", emailId };
   await putOutboxMutation(username, { ...row, op: "submit", payload: JSON.stringify(next) });
   // A send tried before may have been stored and sent already: the create answered that message.

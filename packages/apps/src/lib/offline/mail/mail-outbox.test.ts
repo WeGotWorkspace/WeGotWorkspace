@@ -343,6 +343,29 @@ describe("mail outbox", () => {
     expect(await sends()).toBe(1);
   });
 
+  it("Undo racing the release does not put a removed send back, and an expired hold is not undone", async () => {
+    const server = new FakeMailServer();
+    const rowId = await queueMailWrite(username, {
+      ...sendPayload(server, "Raced"),
+      holdUntil: Date.now() + 60_000,
+    });
+    // Both start before either writes: one of them wins, the row is never recreated after Undo.
+    const [cancelled, released] = await Promise.all([
+      cancelHeldMailSend(username, rowId),
+      releaseMailSend(username, rowId),
+    ]);
+    await flushMailOutbox(username, server.call);
+    expect(server.submissions.length).toBe(cancelled ? 0 : 1);
+    expect(released).toBe(!cancelled);
+
+    const late = await queueMailWrite(username, {
+      ...sendPayload(server, "Late"),
+      holdUntil: Date.now() - 1,
+    });
+    expect(await cancelHeldMailSend(username, late)).toBe(false);
+    expect(await sends()).toBe(1);
+  });
+
   it("sends a held send from a page that closed during Undo on the next flush after the hold", async () => {
     const server = new FakeMailServer();
     // The page closed 20 s ago, inside its Undo window: the row was never released.
