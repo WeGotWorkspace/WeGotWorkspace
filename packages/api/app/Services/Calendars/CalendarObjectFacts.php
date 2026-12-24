@@ -172,6 +172,8 @@ final class CalendarObjectFacts
             $states[] = ['calendarobject_id' => $id, 'etag' => is_string($row->etag) ? $row->etag : ''];
         }
 
+        // Retried: on MySQL two refreshes of the same new rows can
+        // deadlock on gap locks.
         $db->transaction(static function () use ($db, $ids, $facts, $states): void {
             $db->table('calendarobject_facts')->whereIn('calendarobject_id', $ids)->delete();
             foreach (array_chunk($facts, self::BATCH) as $chunk) {
@@ -181,8 +183,6 @@ final class CalendarObjectFacts
                 // Upsert: two readers may refresh the same object at once.
                 $db->table('calendarobject_fact_state')->upsert($states, ['calendarobject_id'], ['etag']);
             }
-            // Retried: on MySQL two refreshes of the same new rows can
-            // deadlock on gap locks.
         }, 3);
     }
 
