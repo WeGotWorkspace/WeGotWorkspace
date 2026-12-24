@@ -171,12 +171,27 @@ final class CalendarObjectFacts
                 $hash = self::hash($value);
                 $facts[$id.':'.$kind.':'.$hash] = ['calendarobject_id' => $id, 'kind' => $kind, 'value_hash' => $hash];
             }
-            $states[] = ['calendarobject_id' => $id, 'etag' => is_string($row->etag) ? $row->etag : ''];
+            $states[$id] = ['calendarobject_id' => $id, 'etag' => is_string($row->etag) ? $row->etag : ''];
         }
 
         // Retried: on MySQL two refreshes of the same new rows can
         // deadlock on gap locks.
-        $db->transaction(static function () use ($db, $ids, $facts, $states): void {
+        $db->transaction(static function () use ($db, $facts, $states): void {
+            // Only objects whose etag is still the parsed one: an object
+            // written meanwhile stays stale and the next refresh rebuilds it.
+            $current = $db->table('calendarobjects')->whereIn('id', array_keys($states))->lockForUpdate()->pluck('etag', 'id');
+            foreach ($states as $id => $state) {
+                $etag = $current->get($id);
+                if (! $current->has($id) || (is_string($etag) ? $etag : '') !== $state['etag']) {
+                    unset($states[$id]);
+                }
+            }
+            if ($states === []) {
+                return;
+            }
+            $ids = array_keys($states);
+            $facts = array_filter($facts, static fn (array $fact): bool => isset($states[$fact['calendarobject_id']]));
+            $states = array_values($states);
             $db->table('calendarobject_facts')->whereIn('calendarobject_id', $ids)->delete();
             foreach (array_chunk(array_values($facts), self::BATCH) as $chunk) {
                 // Ignore: an overlapping refresh may have written the same fact.
