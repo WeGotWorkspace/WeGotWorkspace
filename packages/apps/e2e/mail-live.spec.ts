@@ -270,6 +270,32 @@ async function dumpOutbox(page: Page, log: string[], subject: string) {
   writeFileSync(file, JSON.stringify({ subject, at: Date.now(), outbox, log }, null, 2));
 }
 
+/** Whether a message body containing `needle` is in the device's Mail mirror (`mail_bodies`). */
+async function bodyOnDevice(page: Page, needle: string): Promise<boolean> {
+  return page.evaluate(async (text) => {
+    for (const info of await indexedDB.databases()) {
+      if (!info.name) continue;
+      const db = await new Promise<IDBDatabase>((resolve, reject) => {
+        const open = indexedDB.open(info.name as string);
+        open.onsuccess = () => resolve(open.result);
+        open.onerror = () => reject(open.error);
+      });
+      try {
+        if (![...db.objectStoreNames].includes("mail_bodies")) continue;
+        const rows = await new Promise<unknown[]>((resolve) => {
+          const all = db.transaction("mail_bodies").objectStore("mail_bodies").getAll();
+          all.onsuccess = () => resolve(all.result);
+          all.onerror = () => resolve([]);
+        });
+        if (rows.some((row) => JSON.stringify(row).includes(text))) return true;
+      } finally {
+        db.close();
+      }
+    }
+    return false;
+  }, needle);
+}
+
 async function openMail(page: Page) {
   await page.goto("/mail");
   await expect(page.getByRole("heading", { name: "All inboxes" })).toBeVisible({ timeout: 45_000 });
@@ -629,6 +655,8 @@ test.describe("Mail against Dovecot (#401)", () => {
           timeout: 20_000,
         })
         .toBe(4);
+      // The background sync writes a new message's body to the device; wait for it there.
+      await expect.poll(() => bodyOnDevice(page, "wgw-inline"), { timeout: 60_000 }).toBe(true);
       // The dev server has no service worker: block the API, not the shell, for the reload. It
       // clears the body and image URLs held in memory; the body comes from the device.
       await context.route("**/api/v1/**", (route) => route.abort("failed"));
