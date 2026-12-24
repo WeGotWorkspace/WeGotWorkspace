@@ -67,7 +67,11 @@ export function useMailSend({
             }),
           () => {
             showMutationError();
-            if (draftThread) setThreads((prev) => [draftThread, ...prev]);
+            if (draftThread) {
+              setThreads((prev) =>
+                prev.some((t) => t.id === draftThread.id) ? prev : [draftThread, ...prev],
+              );
+            }
             startCompose(
               draft,
               draft.mode === "forward" || draft.mode === "new" ? "dialog" : "inline",
@@ -133,7 +137,9 @@ export function useMailSend({
                     : thread,
                 );
             // The stored draft stays on the server: the reopened composer replaces it on its next save.
-            return openedDraft ? [openedDraft, ...restored] : restored;
+            return openedDraft && !restored.some((t) => t.id === openedDraft.id)
+              ? [openedDraft, ...restored]
+              : restored;
           });
           startCompose(
             draft,

@@ -188,12 +188,14 @@ final class MailDueWork
 
                 return false;
             }
-            if ($row->attempts >= self::MAX_ATTEMPTS) {
+            // A wrong password waits for the person (the account shows it), however long that takes.
+            $authFailed = str_contains($e->getMessage(), MailSmtpException::AUTH_FAILED);
+            if (! $authFailed && $row->attempts >= self::MAX_ATTEMPTS) {
                 $this->fail($account, $row, 'gaveUp');
 
                 return false;
             }
-            if (str_contains($e->getMessage(), MailSmtpException::AUTH_FAILED)) {
+            if ($authFailed) {
                 $this->store->markNeedsAttention($account, MailSmtpException::AUTH_FAILED);
             }
             $row->state = MailScheduledSend::PENDING;

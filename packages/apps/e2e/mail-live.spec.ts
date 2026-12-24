@@ -168,6 +168,39 @@ async function waitFor<T>(
   throw new Error(`Timed out: ${label} (${JSON.stringify(last)?.slice(0, 300)})`);
 }
 
+/** With WGW_E2E_DUMP_DIR: the device's outbox rows and what the page logged, at a failure. */
+async function dumpOutbox(page: Page, log: string[], subject: string) {
+  const dir = process.env.WGW_E2E_DUMP_DIR;
+  if (!dir) return;
+  const outbox = await page
+    .evaluate(async () => {
+      const out: Record<string, unknown> = { online: navigator.onLine };
+      for (const info of await indexedDB.databases()) {
+        if (!info.name) continue;
+        const db = await new Promise<IDBDatabase>((resolve, reject) => {
+          const open = indexedDB.open(info.name as string);
+          open.onsuccess = () => resolve(open.result);
+          open.onerror = () => reject(open.error);
+        });
+        const stores = [...db.objectStoreNames].filter((name) => /outbox|meta/i.test(name));
+        for (const store of stores) {
+          out[`${info.name}/${store}`] = await new Promise((resolve) => {
+            const all = db.transaction(store).objectStore(store).getAll();
+            all.onsuccess = () => resolve(all.result);
+            all.onerror = () => resolve(String(all.error));
+          });
+        }
+        db.close();
+      }
+      return out;
+    })
+    .catch((error) => ({ error: String(error) }));
+  const { mkdirSync, writeFileSync } = await import("node:fs");
+  mkdirSync(dir, { recursive: true });
+  const file = `${dir}/offline-${Date.now()}.json`;
+  writeFileSync(file, JSON.stringify({ subject, at: Date.now(), outbox, log }, null, 2));
+}
+
 async function openMail(page: Page) {
   await page.goto("/mail");
   await expect(page.getByRole("heading", { name: "All inboxes" })).toBeVisible({ timeout: 45_000 });
@@ -476,6 +509,34 @@ test.describe("Mail against Dovecot (#401)", () => {
     const subject = `${RUN} offline`;
     const context = await openUser(browser, OWNER);
     const page = (await context.newPage()) as Tab;
+    const log: string[] = [];
+    page.on("console", (message) => log.push(`${Date.now()} ${message.type()} ${message.text()}`));
+    page.on("response", async (response) => {
+      if (!response.url().includes("/jmap")) return;
+      const at = Date.now();
+      if (response.request().method() !== "POST") return void log.push(`${at} jmap GET`);
+      const body = (await response.json().catch(() => null)) as {
+        methodResponses?: [string, Record<string, unknown>][];
+      } | null;
+      const answers = (body?.methodResponses ?? []).map(([name, args]) => {
+        const keys = [
+          "created",
+          "notCreated",
+          "updated",
+          "notUpdated",
+          "destroyed",
+          "notDestroyed",
+        ];
+        const shown = keys
+          .filter((key) => args?.[key])
+          .map((key) => `${key}=${JSON.stringify(args[key])}`);
+        return `${name}${shown.length ? `(${shown.join(" ").slice(0, 300)})` : ""}`;
+      });
+      log.push(`${at} jmap POST ${response.status()} ${answers.join(", ")}`);
+    });
+    page.on("requestfailed", (request) =>
+      log.push(`${Date.now()} failed ${request.url()} ${request.failure()?.errorText}`),
+    );
     page.tag = "offline";
     page.user = OWNER;
     try {
@@ -489,6 +550,7 @@ test.describe("Mail against Dovecot (#401)", () => {
       await dialog.getByRole("textbox", { name: "Subject" }).fill(subject);
       await dialog.getByRole("textbox", { name: "Message" }).click();
       await page.keyboard.type("Written offline.");
+      log.push(`${Date.now()} test: send clicked`);
       await dialog.getByRole("button", { name: "Send", exact: true }).click();
       await expect(dialog).toBeHidden();
       // The outbox (#401 chunk H) keeps the send on this device: no error, nothing sent yet.
@@ -496,10 +558,16 @@ test.describe("Mail against Dovecot (#401)", () => {
       await expect(page.getByText("Could not sync this change. Please try again.")).toBeHidden();
       expect(await find(TEAMMATE, subject)).toEqual([]);
       // Back online: the queued send goes out on its own.
+      log.push(`${Date.now()} test: back online`);
       await setTabOffline(page, false);
-      await expect
-        .poll(async () => (await find(TEAMMATE, subject)).length, { timeout: 90_000 })
-        .toBe(1);
+      try {
+        await expect
+          .poll(async () => (await find(TEAMMATE, subject)).length, { timeout: 90_000 })
+          .toBe(1);
+      } catch (error) {
+        await dumpOutbox(page, log, subject);
+        throw error;
+      }
     } finally {
       await context.close();
     }

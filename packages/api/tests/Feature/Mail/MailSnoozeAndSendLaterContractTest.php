@@ -284,6 +284,24 @@ final class MailSnoozeAndSendLaterContractTest extends WgwDatabaseTestCase
         $this->assertSame($before, $this->countIn('INBOX'), 'Nothing appended.');
     }
 
+    public function test_send_at_with_a_move_is_refused_and_changes_nothing(): void
+    {
+        $accountId = $this->connected();
+        [$id, $messageId] = $this->draft($accountId, '[wgw-e2e] later and move', gmdate('Y-m-d\TH:i:s\Z', time() + 600));
+        try {
+            $set = $this->mailCall('bob', 'Email/set', ['accountId' => $accountId, 'update' => [$id => [
+                'sendAt' => null,
+                'mailboxIds' => [$this->mailboxId($accountId, 'inbox') => true],
+            ]]]);
+
+            $this->assertSame('invalidProperties', $set['notUpdated'][$id]['type'] ?? null);
+            $this->assertSame(1, MailScheduledSend::query()->count());
+            $this->assertCount(1, $this->uidsWith('Drafts', $messageId));
+        } finally {
+            $this->removeFrom('Drafts', $messageId);
+        }
+    }
+
     public function test_an_invalid_patch_stores_no_snooze(): void
     {
         $accountId = $this->connected();

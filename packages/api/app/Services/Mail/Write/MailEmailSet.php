@@ -219,6 +219,9 @@ final class MailEmailSet
                 throw MailSetException::invalid('Only keywords, mailboxIds, snoozedUntil and sendAt can change.', [$path]);
             }
         }
+        if ($mailboxChanged && array_key_exists('sendAt', $later)) {
+            throw MailSetException::invalid('sendAt cannot change together with mailboxIds.', ['sendAt']);
+        }
         if ($mailboxChanged && count($mailboxes) !== 1) {
             throw MailSetException::invalid('An Email is in exactly one mailbox.', ['mailboxIds']);
         }

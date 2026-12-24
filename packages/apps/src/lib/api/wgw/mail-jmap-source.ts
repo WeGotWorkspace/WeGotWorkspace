@@ -51,10 +51,7 @@ import type {
 } from "@/lib/models/mail-types";
 import { readBrowserOnline } from "@/lib/offline/core/browser-online";
 import { readOfflineUsername, rememberOfflineUsername } from "@/lib/offline/core/offline-account";
-import {
-  listOutboxMutationsForDomain,
-  removeOutboxMutation,
-} from "@/lib/offline/core/outbox-store";
+import { removeOutboxMutation } from "@/lib/offline/core/outbox-store";
 import { mailWindows, storagePolicy } from "@/lib/offline/core/storage-policy";
 import {
   draftQueue,
@@ -483,11 +480,8 @@ export function createMailJmapSource(
 
   const deleteThreads = async (ids: string[]) => {
     const perAccount = new Map<string, Set<string>>();
-    const add = (accountId: string, emailIds: string[]) => {
-      const set = perAccount.get(accountId) ?? new Set<string>();
-      for (const emailId of emailIds) set.add(emailId);
-      perAccount.set(accountId, set);
-    };
+    const add = (accountId: string, emailIds: string[]) =>
+      perAccount.set(accountId, new Set([...(perAccount.get(accountId) ?? []), ...emailIds]));
     for (const id of ids) {
       // After a pending save of the same draft: its stored Email is the one to remove.
       await inDraftQueue(id, async () => {
@@ -498,10 +492,8 @@ export function createMailJmapSource(
             group.emails.map((email) => email.id),
           );
         const saved = storedDrafts.get(id);
-        if (saved) {
-          add(saved.accountId, [saved.emailId]);
-          storedDrafts.delete(id);
-        }
+        if (saved) add(saved.accountId, [saved.emailId]);
+        storedDrafts.delete(id);
       });
     }
     for (const [accountId, destroy] of perAccount) {
@@ -561,7 +553,6 @@ export function createMailJmapSource(
 
   const storedDraftOf = (draftId: string | undefined, accountId: string) =>
     storedDraftOfIn(storedDrafts, groups, draftId, accountId);
-
   /** Drafts are stored whole each time (online): the new one replaces the one saved before. */
   const saveDraft = (input: MailSendInput) =>
     inDraftQueue(input.draftId, async () => {
@@ -583,12 +574,6 @@ export function createMailJmapSource(
         });
       }
     });
-
-  const queuedRow = async (rowId: string): Promise<MailOutboxPayload | null> => {
-    const rows = await listOutboxMutationsForDomain(user(), MAIL_DOMAIN);
-    const row = rows.find((entry) => entry.id === rowId);
-    return row ? (JSON.parse(row.payload) as MailOutboxPayload) : null;
-  };
 
   /**
    * A send is an outbox row (see `mail-outbox`). Online it is sent at once and a refusal throws,
@@ -660,7 +645,9 @@ export function createMailJmapSource(
             notice.reason,
           );
         }
-        const pending = shared ? await queuedRow(rowId) : null;
+        const pending = shared
+          ? (await pendingMailWrites(user())).find((write) => write.id === rowId)?.payload
+          : null;
         if (pending) {
           // Nothing waits on a shared device: the message is in Drafts or was never stored.
           await removeOutboxMutation(user(), rowId);

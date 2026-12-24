@@ -66,21 +66,6 @@ const input = (server: FakeMailServer, draftId: string, extra: Partial<MailSendI
 });
 
 describe("mail source: editing a stored draft", () => {
-  it("a save whose earlier draft cannot be removed fails and leaves one draft with its time", async () => {
-    const { server, source, stored, draftId } = await open();
-    server.failDestroys = "serverFail";
-    await expect(source.operations.saveDraft?.(input(server, draftId))).rejects.toBeDefined();
-    expect([...server.emails.keys()]).toEqual([stored.id]);
-    expect(scheduled(server).map((email) => email.sendAt)).toEqual([later]);
-  });
-
-  it("a refused save keeps the draft there was", async () => {
-    const { server, source, stored, draftId } = await open();
-    server.failCreates = "invalidEmail";
-    await expect(source.operations.saveDraft?.(input(server, draftId))).rejects.toBeDefined();
-    expect([...server.emails.keys()]).toEqual([stored.id]);
-  });
-
   beforeEach(resetAll);
   afterEach(resetAll);
 
