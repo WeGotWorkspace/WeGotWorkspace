@@ -418,7 +418,8 @@ final class AlertDueScheduler
      * ends at or after `$from`, until `$visit` returns false or none is left.
      *
      * @param  callable(DateTimeImmutable): bool  $visit
-     * @return bool false when it stopped at WALK_LIMIT occurrences
+     * @return bool false when it stopped early: at WALK_LIMIT occurrences, or
+     *              because the iterator could not expand the series
      */
     private function walk(VEvent|VTodo $component, DateTimeImmutable $from, callable $visit): bool
     {
@@ -451,9 +452,12 @@ final class AlertDueScheduler
 
             return true;
         } catch (\Throwable) {
+            // The iterator gave up (Sabre stops after 3,500 occurrences from
+            // DTSTART): only the first start is known, so the walk is
+            // incomplete and the object is looked at again a day later.
             $visit($start);
 
-            return true;
+            return false;
         }
     }
 
