@@ -5,6 +5,7 @@ import { IconButton } from "@/button/src/icon-button";
 import { useConfirmDialog } from "@/hooks/use-confirm-dialog";
 import { useResetOnOpen } from "@/hooks/use-reset-on-open";
 import type { MailAccountOperations, MailAccountOwner } from "@/lib/api/wgw/mail-account";
+import type { MailFolderRoleOperations } from "@/lib/api/wgw/mail-folder-roles";
 import type { SettingsGroup } from "@/lib/models/settings-types";
 import { incomingEmailLabels } from "@/settings-core/src/settings-incoming-email-labels";
 import { SettingsInfoButton } from "@/settings-core/src/settings-info-button";
@@ -17,6 +18,8 @@ import {
   type MailServerFormValues,
 } from "@/settings-core/src/settings-mail-account-form";
 import { SettingsMailConnectDialog } from "@/settings-core/src/settings-mail-connect-dialog";
+import { SettingsMailFoldersDialog } from "@/settings-core/src/settings-mail-folders-dialog";
+import { mailFolderLabels } from "@/settings-core/src/settings-mail-folders-labels";
 import { SettingsPaneCard } from "@/settings-core/src/settings-pane-card";
 import {
   useSettingsMailAccount,
@@ -56,11 +59,14 @@ export function SettingsMailAccountPane({
   groups,
   user,
   operationsFor,
+  foldersFor,
 }: {
   groups: readonly SettingsGroup[];
   user: { displayName?: string; email?: string };
   /** Stories and tests; the app uses the live REST resource (mock without an API). */
   operationsFor?: (owner: MailAccountOwner) => MailAccountOperations;
+  /** Stories and tests: the folders of a mailbox; the app talks JMAP. */
+  foldersFor?: (accountId: string) => MailFolderRoleOperations;
 }) {
   const adminTeams = groups.filter((group) => group.isTeamAdmin);
   return (
@@ -70,6 +76,7 @@ export function SettingsMailAccountPane({
         title={labels.personal}
         prefill={{ name: user.displayName, email: user.email }}
         operations={operationsFor?.({ kind: "personal" })}
+        foldersFor={foldersFor}
       />
       {adminTeams.map((group) => {
         const owner: MailAccountOwner = { kind: "team", teamSlug: teamSlug(group) };
@@ -81,6 +88,7 @@ export function SettingsMailAccountPane({
             hint={labels.teamHint}
             prefill={{ name: group.displayName }}
             operations={operationsFor?.(owner)}
+            foldersFor={foldersFor}
           />
         );
       })}
@@ -112,12 +120,14 @@ function MailAccountRow({
   hint,
   prefill,
   operations,
+  foldersFor,
 }: {
   owner: MailAccountOwner;
   title: string;
   hint?: string;
   prefill: { name?: string; email?: string };
   operations?: MailAccountOperations;
+  foldersFor?: (accountId: string) => MailFolderRoleOperations;
 }) {
   const controller = useSettingsMailAccount(owner, operations);
   const { phase, account, busy, failure } = controller;
@@ -127,6 +137,7 @@ function MailAccountRow({
     open: false,
   });
   const setDialogOpen = (open: boolean) => setDialog((current) => ({ ...current, open }));
+  const [foldersOpen, setFoldersOpen] = useState(false);
   const { confirmDialog, requestConfirm } = useConfirmDialog();
 
   if (phase !== "ready") {
@@ -214,6 +225,9 @@ function MailAccountRow({
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
                 <DropdownMenuItem onSelect={controller.check}>{labels.check}</DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => setFoldersOpen(true)}>
+                  {mailFolderLabels.menuItem}
+                </DropdownMenuItem>
                 <DropdownMenuItem
                   className="menu-item--severity-danger menu-item--interactive"
                   onSelect={() =>
@@ -256,6 +270,15 @@ function MailAccountRow({
           prefill={prefill}
         />
       )}
+      {account ? (
+        <SettingsMailFoldersDialog
+          open={foldersOpen}
+          onOpenChange={setFoldersOpen}
+          title={title}
+          accountId={account.accountId}
+          operations={foldersFor?.(account.accountId)}
+        />
+      ) : null}
       {confirmDialog}
     </>
   );
