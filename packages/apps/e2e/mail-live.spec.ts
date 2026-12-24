@@ -1036,7 +1036,15 @@ test.describe("Mail against Dovecot (#401)", () => {
       await to.press("Enter");
       await expect(dialog.getByRole("button", { name: /^Remove / })).toHaveCount(1);
       const subject = dialog.getByRole("textbox", { name: "Subject" });
-      await subject.click();
+      // Keyboard only, no click: the first chip must not move the caret into the body.
+      for (
+        let i = 0;
+        i < 6 && !(await subject.evaluate((el) => el === document.activeElement));
+        i++
+      ) {
+        await page.keyboard.press("Tab");
+      }
+      await expect(subject).toBeFocused();
       await frames.hold();
       await page.keyboard.type("Typed while busy");
       await frames.release();

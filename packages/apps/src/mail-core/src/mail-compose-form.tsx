@@ -61,9 +61,11 @@ export function MailComposeForm({
   L,
   variant = "dialog",
   error,
-  autoFocusBody = false,
+  autoFocusBody: autoFocusBodyProp = false,
   status,
 }: MailComposeFormProps) {
+  // Decided when the form opens: adding the first recipient must not move the caret into the body.
+  const [autoFocusBody] = useState(autoFocusBodyProp);
   const fileInput = useRef<HTMLInputElement>(null);
   const [showCc, setShowCc] = useState(draft.cc.length > 0);
   const [showBcc, setShowBcc] = useState(draft.bcc.length > 0);
