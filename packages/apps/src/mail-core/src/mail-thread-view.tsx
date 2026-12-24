@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { Clock, Forward, Reply, ReplyAll } from "lucide-react";
 import { Button } from "@/button/src/button";
 import { formatListDateTime } from "@/lib/datetime/format-list-date";
@@ -14,8 +14,6 @@ export type MailThreadViewProps = {
   L: MailUILabels;
   myEmails: ReadonlySet<string>;
   now: Date;
-  /** What replaces the Reply buttons while a reply is being written. */
-  replySlot?: ReactNode;
   onReply: (messageId?: string) => void;
   onReplyAll: (messageId?: string) => void;
   onForward: (messageId?: string) => void;
@@ -37,13 +35,12 @@ function initiallyOpen(thread: MailThread): Set<string> {
   return open;
 }
 
-/** An open conversation: subject, labels, every message, and the reply box. Remount per thread (`key`). */
+/** An open conversation: subject, labels, every message, and the answer buttons. Remount per thread (`key`). */
 export function MailThreadView({
   thread,
   L,
   myEmails,
   now,
-  replySlot,
   onReply,
   onReplyAll,
   onForward,
@@ -108,32 +105,31 @@ export function MailThreadView({
         ))}
       </div>
 
-      {replySlot ??
-        (answerable ? (
-          <div className="mail-thread__answer">
-            <Button
-              type="button"
-              variant="outline"
-              label={L.reply}
-              icon={<Reply />}
-              onClick={() => onReply()}
-            />
-            <Button
-              type="button"
-              variant="outline"
-              label={L.replyAll}
-              icon={<ReplyAll />}
-              onClick={() => onReplyAll()}
-            />
-            <Button
-              type="button"
-              variant="outline"
-              label={L.forward}
-              icon={<Forward />}
-              onClick={() => onForward()}
-            />
-          </div>
-        ) : null)}
+      {answerable ? (
+        <div className="mail-thread__answer">
+          <Button
+            type="button"
+            variant="outline"
+            label={L.reply}
+            icon={<Reply />}
+            onClick={() => onReply()}
+          />
+          <Button
+            type="button"
+            variant="outline"
+            label={L.replyAll}
+            icon={<ReplyAll />}
+            onClick={() => onReplyAll()}
+          />
+          <Button
+            type="button"
+            variant="outline"
+            label={L.forward}
+            icon={<Forward />}
+            onClick={() => onForward()}
+          />
+        </div>
+      ) : null}
     </article>
   );
 }

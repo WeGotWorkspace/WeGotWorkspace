@@ -17,7 +17,6 @@ import type { DropdownMenuItemProps } from "@/menu-dropdown/src/dropdown-menu";
 import { MailComposeDialog } from "@/mail-core/src/mail-compose-dialog";
 import { MailDetailActionBar } from "@/mail-core/src/mail-detail-action-bar";
 import { MailMoveDialog } from "@/mail-core/src/mail-move-dialog";
-import { MailInlineReply } from "@/mail-core/src/mail-inline-reply";
 import { MailListPanel } from "@/mail-core/src/mail-list-panel";
 import { useMailSidebarModel } from "@/mail-core/src/mail-sidebar-model";
 import { MailThreadView } from "@/mail-core/src/mail-thread-view";
@@ -94,10 +93,6 @@ export function MailWorkspace({
 
   const multi = selectedIds.length > 1;
   const showDetail = !multi && active !== null;
-  const inlineDraft =
-    composer.compose && composer.compose.placement === "inline" ? composer.compose : null;
-  const dialogDraft =
-    composer.compose && composer.compose.placement === "dialog" ? composer.compose : null;
 
   useDocumentTitle(showDetail && active ? active.subject || L.noSubject : viewLabel);
 
@@ -290,31 +285,14 @@ export function MailWorkspace({
               onTagRemove={(tag) => {
                 if (active.tags.includes(tag)) mutations.toggleTag([active.id], tag);
               }}
-              replySlot={
-                inlineDraft ? (
-                  <MailInlineReply
-                    key={inlineDraft.sessionKey}
-                    draft={inlineDraft.draft}
-                    saveState={inlineDraft.saveState}
-                    accounts={data.accounts}
-                    contacts={data.contacts}
-                    L={L}
-                    now={nowDate}
-                    onChange={composer.changeDraft}
-                    onDiscard={composer.discard}
-                    onPopOut={composer.popOut}
-                    onSend={composer.send}
-                  />
-                ) : undefined
-              }
             />
           );
         }}
       />
       <MailComposeDialog
-        key={dialogDraft?.sessionKey ?? "closed"}
-        draft={dialogDraft?.draft ?? null}
-        saveState={dialogDraft?.saveState}
+        key={composer.compose?.sessionKey ?? "closed"}
+        draft={composer.compose?.draft ?? null}
+        saveState={composer.compose?.saveState}
         accounts={data.accounts}
         contacts={data.contacts}
         L={L}
@@ -323,6 +301,7 @@ export function MailWorkspace({
         onClose={composer.closeCompose}
         onDiscard={composer.discard}
         onSend={composer.send}
+        onSaveDraft={composer.saveDraftAndClose}
       />
       {moveThreads.length > 0 && moveCurrent ? (
         <MailMoveDialog

@@ -9,7 +9,7 @@ import {
   nextMailLocalId,
   type MailComposeDraft,
 } from "@/mail-core/src/mail-compose-model";
-import type { MailComposePlacement, MailComposeState } from "@/mail-core/src/use-mail-compose";
+import type { MailComposeState } from "@/mail-core/src/use-mail-compose";
 import type { MailListState } from "@/mail-core/src/use-mail-list";
 import type { MailShellState } from "@/mail-core/src/use-mail-shell";
 
@@ -30,11 +30,7 @@ export function useMailSend({
   list: MailListState;
   composeRef: MutableRefObject<MailComposeState | null>;
   clearSaveTimer: () => void;
-  startCompose: (
-    draft: MailComposeDraft,
-    placement: MailComposePlacement,
-    draftThreadId: string | null,
-  ) => void;
+  startCompose: (draft: MailComposeDraft, draftThreadId: string | null) => void;
   endCompose: () => void;
   accountAddress: (accountId: string) => MailAddress;
 }) {
@@ -72,11 +68,7 @@ export function useMailSend({
                 prev.some((t) => t.id === draftThread.id) ? prev : [draftThread, ...prev],
               );
             }
-            startCompose(
-              draft,
-              draft.mode === "forward" || draft.mode === "new" ? "dialog" : "inline",
-              draftThreadId,
-            );
+            startCompose(draft, draftThreadId);
           },
         );
         return true;
@@ -145,11 +137,7 @@ export function useMailSend({
               ? [openedDraft, ...restored]
               : restored;
           });
-          startCompose(
-            draft,
-            draft.mode === "forward" || draft.mode === "new" ? "dialog" : "inline",
-            draftThreadId,
-          );
+          startCompose(draft, draftThreadId);
         },
         undoToastMessage: L.toastUndone,
       });

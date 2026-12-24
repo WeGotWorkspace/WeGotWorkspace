@@ -21,12 +21,10 @@ import type { MailListState } from "@/mail-core/src/use-mail-list";
 import { useMailSend } from "@/mail-core/src/use-mail-send";
 import type { MailShellState } from "@/mail-core/src/use-mail-shell";
 
-export type MailComposePlacement = "inline" | "dialog";
 export type MailDraftSaveState = "idle" | "saving" | "saved";
 
 export type MailComposeState = {
   draft: MailComposeDraft;
-  placement: MailComposePlacement;
   /** The Drafts thread that stores this draft, once it has been saved. */
   draftThreadId: string | null;
   saveState: MailDraftSaveState;
@@ -41,19 +39,15 @@ export function useMailCompose({ shell, list }: { shell: MailShellState; list: M
   const [compose, setCompose] = useState<MailComposeState | null>(null);
   const composeRef = useRef(compose);
   composeRef.current = compose;
-  /** Opens a draft in the inline reply box or the compose window. */
-  const startCompose = useCallback(
-    (draft: MailComposeDraft, placement: MailComposePlacement, draftThreadId: string | null) => {
-      setCompose({
-        draft,
-        placement,
-        draftThreadId,
-        saveState: "idle",
-        sessionKey: nextMailLocalId(),
-      });
-    },
-    [],
-  );
+  /** Opens a draft in the compose window: new mail, replies and forwards alike. */
+  const startCompose = useCallback((draft: MailComposeDraft, draftThreadId: string | null) => {
+    setCompose({
+      draft,
+      draftThreadId,
+      saveState: "idle",
+      sessionKey: nextMailLocalId(),
+    });
+  }, []);
   const endCompose = useCallback(() => setCompose(null), []);
 
   const accountAddress = useCallback(
@@ -85,7 +79,7 @@ export function useMailCompose({ shell, list }: { shell: MailShellState; list: M
     );
   }, [view, mailboxes, data.accounts]);
 
-  const { clearSaveTimer, persistDraft, changeDraft } = useMailDraftAutosave({
+  const { clearSaveTimer, persistQuietly, changeDraft, saveDraftAndClose } = useMailDraftAutosave({
     shell,
     compose,
     composeRef,
@@ -103,11 +97,7 @@ export function useMailCompose({ shell, list }: { shell: MailShellState; list: M
   const openNew = useCallback(
     (accountId?: string) => {
       clearSaveTimer();
-      startCompose(
-        withSignature(emptyMailDraft(accountId ?? defaultAccountId()), true),
-        "dialog",
-        null,
-      );
+      startCompose(withSignature(emptyMailDraft(accountId ?? defaultAccountId()), true), null);
     },
     [clearSaveTimer, defaultAccountId, startCompose, withSignature],
   );
@@ -131,7 +121,6 @@ export function useMailCompose({ shell, list }: { shell: MailShellState; list: M
           }),
           prefs.signReplies,
         ),
-        mode === "forward" ? "dialog" : "inline",
         null,
       );
     },
@@ -155,26 +144,20 @@ export function useMailCompose({ shell, list }: { shell: MailShellState; list: M
           text: message.body.join("\n\n"),
           attachments: message.attachments,
         },
-        "dialog",
         thread.id,
       );
     },
     [clearSaveTimer, startCompose],
   );
 
-  const popOut = useCallback(
-    () => setCompose((prev) => (prev ? { ...prev, placement: "dialog" } : prev)),
-    [],
-  );
-
   /** Closing keeps what was typed as a draft. */
   const closeCompose = useCallback(() => {
     clearSaveTimer();
-    persistDraft();
+    persistQuietly();
     const state = composeRef.current;
     if (state && draftHasContent(state.draft)) show(L.toastDraftSaved);
     endCompose();
-  }, [L.toastDraftSaved, clearSaveTimer, endCompose, persistDraft, show]);
+  }, [L.toastDraftSaved, clearSaveTimer, endCompose, persistQuietly, show]);
 
   const discard = useCallback(() => {
     clearSaveTimer();
@@ -202,7 +185,7 @@ export function useMailCompose({ shell, list }: { shell: MailShellState; list: M
           }
           showMutationError();
           if (notice.kind === "notSent" && notice.input) {
-            startCompose(draftFromSendInput(notice.input), "dialog", null);
+            startCompose(draftFromSendInput(notice.input), null);
           }
         }
       }),
@@ -225,8 +208,8 @@ export function useMailCompose({ shell, list }: { shell: MailShellState; list: M
     openAnswer,
     editDraft,
     changeDraft,
-    popOut,
     closeCompose,
+    saveDraftAndClose,
     discard,
     send,
     accountAddress,

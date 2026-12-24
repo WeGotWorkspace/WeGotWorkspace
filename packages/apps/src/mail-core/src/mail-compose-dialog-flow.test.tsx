@@ -1,0 +1,260 @@
+/** @vitest-environment jsdom */
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRouter,
+  RouterProvider,
+} from "@tanstack/react-router";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { createMailAppBootstrap } from "@/lib/api/mock/mail-bootstrap";
+import { createMockMailOperations } from "@/lib/api/mock/mail-mock-operations";
+import { MAIL_SEED_NOW } from "@/lib/api/mock/mail-seed";
+import type { MailAPIOperations, MailSendInput } from "@/lib/models/mail-types";
+import { MailWorkspace } from "@/mail-core/src/mail-workspace";
+
+const toast = vi.hoisted(() => ({
+  show: vi.fn((_title: string, _options?: unknown) => "toast" as string | number),
+  showError: vi.fn((_title: string, _options?: unknown) => "toast" as string | number),
+}));
+
+vi.mock("@/hooks/use-app-toast", () => ({
+  useAppToast: () => ({
+    show: toast.show,
+    showError: toast.showError,
+    showSuccess: vi.fn(),
+    dismiss: vi.fn(),
+  }),
+}));
+
+const SUBJECT = "Q1 planning: agenda and pre-reads";
+
+/** The workspace on /mail with the planning conversation open; the rail reads the router. */
+async function renderMail(operations: Partial<MailAPIOperations> = {}) {
+  const bootstrap = createMailAppBootstrap();
+  const ops = { ...createMockMailOperations(), ...operations };
+  const rootRoute = createRootRoute({
+    component: () => (
+      <MailWorkspace
+        {...bootstrap}
+        operations={ops}
+        now={new Date(MAIL_SEED_NOW)}
+        initialThreadId="t-planning"
+      />
+    ),
+  });
+  const router = createRouter({
+    routeTree: rootRoute,
+    history: createMemoryHistory({ initialEntries: ["/mail"] }),
+  });
+  await router.load();
+  render(<RouterProvider router={router} />);
+  await screen.findByRole("article", { name: SUBJECT });
+  return ops;
+}
+
+/** The compose window, once open. */
+async function composer() {
+  return within(await screen.findByRole("dialog"));
+}
+
+/** Reply, Reply all or Forward under the conversation (each message has its own too). */
+function answer(name: "Reply" | "Reply all" | "Forward") {
+  const buttons = within(screen.getByRole("article", { name: SUBJECT })).getAllByRole("button", {
+    name,
+  });
+  fireEvent.click(buttons[buttons.length - 1]);
+}
+
+beforeAll(() => {
+  // Radix positions menus with these; jsdom has none of them.
+  globalThis.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  } as unknown as typeof ResizeObserver;
+  Element.prototype.scrollIntoView ??= () => {};
+  Element.prototype.hasPointerCapture ??= () => false;
+  // A wide window: the list and the conversation side by side.
+  window.matchMedia ??= ((query: string) => ({
+    matches: false,
+    media: query,
+    onchange: null,
+    addListener: () => {},
+    removeListener: () => {},
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    dispatchEvent: () => false,
+  })) as typeof window.matchMedia;
+});
+
+/** Opens the menu beside Send and picks Save as draft. */
+async function saveFromMenu(dialog: ReturnType<typeof within>) {
+  fireEvent.keyDown(dialog.getByRole("button", { name: "More send options" }), { key: "Enter" });
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Save as draft" }));
+}
+
+afterEach(() => {
+  cleanup();
+  toast.show.mockClear();
+  toast.showError.mockClear();
+});
+
+describe("Mail: answers open in the compose window", () => {
+  it("Reply opens the window with the sender, the Re: subject, the quote and the cursor in the text", async () => {
+    await renderMail();
+    answer("Reply");
+    const dialog = await composer();
+    expect(dialog.getByRole("heading", { name: "Reply" })).toBeTruthy();
+    expect(dialog.getByText("Priya Nair")).toBeTruthy();
+    expect(dialog.getByRole("textbox", { name: "Subject" })).toHaveProperty(
+      "value",
+      `Re: ${SUBJECT}`,
+    );
+    const body = dialog.getByRole("textbox", { name: "Message" });
+    expect(body.textContent).toContain("Priya Nair wrote:");
+    expect(body.textContent).toContain("Good call, added it.");
+    await waitFor(() => expect(body.contains(document.activeElement)).toBe(true));
+    // No reply box under the conversation any more.
+    expect(document.querySelector(".mail-inline-reply")).toBeNull();
+  });
+
+  it("Reply all adds the other recipients, minus me", async () => {
+    await renderMail();
+    answer("Reply all");
+    const dialog = await composer();
+    expect(dialog.getByRole("textbox", { name: "Subject" })).toHaveProperty(
+      "value",
+      `Re: ${SUBJECT}`,
+    );
+    expect(dialog.getByText("Priya Nair")).toBeTruthy();
+    expect(dialog.queryByText("Alex Morgan")).toBeNull();
+    const body = dialog.getByRole("textbox", { name: "Message" });
+    await waitFor(() => expect(body.contains(document.activeElement)).toBe(true));
+  });
+
+  it("Forward keeps the attachments, starts with no recipients and focuses To", async () => {
+    await renderMail();
+    answer("Forward");
+    const dialog = await composer();
+    expect(dialog.getByRole("heading", { name: "Forward" })).toBeTruthy();
+    expect(dialog.getByRole("textbox", { name: "Subject" })).toHaveProperty(
+      "value",
+      `Fwd: ${SUBJECT}`,
+    );
+    expect(dialog.getByText("Q1-planning-pre-read.pdf")).toBeTruthy();
+    expect(dialog.queryAllByRole("button", { name: /^Remove Priya/ })).toHaveLength(0);
+    await waitFor(() =>
+      expect(document.activeElement).toBe(dialog.getByRole("combobox", { name: "To" })),
+    );
+  });
+
+  it("a reply carries its conversation when it is sent", async () => {
+    const holdMessage = vi.fn((_input: MailSendInput) => ({
+      release: async () => {},
+      cancel: async () => {},
+    }));
+    await renderMail({ holdMessage });
+    answer("Reply");
+    const dialog = await composer();
+    fireEvent.click(dialog.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(holdMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ threadId: "t-planning", subject: `Re: ${SUBJECT}` }),
+    );
+  });
+});
+
+describe("Mail: Save as draft", () => {
+  it("from the Send menu: stores the draft, closes the window and says Saved to Drafts", async () => {
+    const saveDraft = vi.fn(async (_input: MailSendInput) => {});
+    await renderMail({ saveDraft });
+    answer("Reply");
+    const dialog = await composer();
+    await saveFromMenu(dialog);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(saveDraft).toHaveBeenCalledTimes(1);
+    expect(saveDraft).toHaveBeenCalledWith(
+      expect.objectContaining({ subject: `Re: ${SUBJECT}`, threadId: "t-planning" }),
+    );
+    expect(saveDraft.mock.calls[0][0].draftId).toBeTruthy();
+    expect(toast.show).toHaveBeenCalledWith("Saved to Drafts");
+    expect(toast.showError).not.toHaveBeenCalled();
+  });
+
+  it("Cmd+S and Ctrl+S save and close, without the browser's save dialog", async () => {
+    for (const modifier of [{ metaKey: true }, { ctrlKey: true }]) {
+      const saveDraft = vi.fn(async (_input: MailSendInput) => {});
+      await renderMail({ saveDraft });
+      answer("Reply");
+      const dialog = await composer();
+      const body = dialog.getByRole("textbox", { name: "Message" });
+      let prevented = false;
+      act(() => {
+        prevented = !fireEvent.keyDown(body, { key: "s", ...modifier });
+      });
+      expect(prevented).toBe(true);
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      expect(saveDraft).toHaveBeenCalledTimes(1);
+      expect(toast.show).toHaveBeenCalledWith("Saved to Drafts");
+      cleanup();
+      toast.show.mockClear();
+    }
+  });
+
+  it("flushes the pending autosave: what was typed a moment ago is stored once", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const saveDraft = vi.fn(async (_input: MailSendInput) => {});
+      await renderMail({ saveDraft });
+      answer("Reply");
+      const dialog = await composer();
+      const subject = dialog.getByRole("textbox", { name: "Subject" });
+      fireEvent.change(subject, { target: { value: "Re: agenda, changed" } });
+      // The autosave waits a moment after the last change; Save as draft does not.
+      fireEvent.keyDown(subject, { key: "s", metaKey: true });
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5_000);
+      });
+      expect(saveDraft).toHaveBeenCalledTimes(1);
+      expect(saveDraft.mock.calls[0][0].subject).toBe("Re: agenda, changed");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a refused save keeps the window open with what was written and says so", async () => {
+    const saveDraft = vi.fn(async (_input: MailSendInput) => {
+      throw new Error("offline");
+    });
+    await renderMail({ saveDraft });
+    answer("Reply");
+    const dialog = await composer();
+    fireEvent.keyDown(dialog.getByRole("textbox", { name: "Subject" }), {
+      key: "s",
+      ctrlKey: true,
+    });
+    await waitFor(() => expect(toast.showError).toHaveBeenCalledTimes(1));
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    expect(dialog.getByRole("textbox", { name: "Subject" })).toHaveProperty(
+      "value",
+      `Re: ${SUBJECT}`,
+    );
+    expect(toast.show).not.toHaveBeenCalledWith("Saved to Drafts");
+    expect(dialog.queryByText("Draft saved")).toBeNull();
+  });
+
+  it("a new message saves from the menu too", async () => {
+    const saveDraft = vi.fn(async (_input: MailSendInput) => {});
+    await renderMail({ saveDraft });
+    fireEvent.click(screen.getByRole("button", { name: "Compose" }));
+    const dialog = await composer();
+    fireEvent.change(dialog.getByRole("textbox", { name: "Subject" }), {
+      target: { value: "Plan" },
+    });
+    await saveFromMenu(dialog);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(saveDraft).toHaveBeenCalledWith(expect.objectContaining({ subject: "Plan" }));
+  });
+});
