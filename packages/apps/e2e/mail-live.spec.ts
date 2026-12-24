@@ -594,7 +594,14 @@ test.describe("Mail against Dovecot (#401)", () => {
         const page = (await context.newPage()) as Tab;
         try {
           await openMail(page);
-          if (!withServer) await context.route("**/api/v1/**", (route) => route.abort("failed"));
+          if (!withServer) {
+            // Without the server from the start, as after a reload with no connection.
+            await context.route("**/api/v1/**", (route) => route.abort("failed"));
+            await page.reload();
+            await expect(page.getByRole("heading", { name: "All inboxes" })).toBeVisible({
+              timeout: 45_000,
+            });
+          }
           await page.getByRole("button", { name: "Compose" }).click();
           const dialog = page.getByRole("dialog");
           await addRecipient(page, BOB.email);
