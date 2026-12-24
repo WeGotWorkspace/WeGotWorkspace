@@ -5,6 +5,7 @@ import {
   MAIL_FRAME_SANDBOX,
   mailHtmlForQuote,
   mailHtmlHasRemoteContent,
+  resolveMailInlineImages,
 } from "@/mail-core/src/mail-html-document";
 
 describe("mailHtmlHasRemoteContent", () => {
@@ -24,17 +25,47 @@ describe("mailHtmlHasRemoteContent", () => {
   });
 });
 
+describe("resolveMailInlineImages", () => {
+  const inline = new Map([["Logo.1@Example", "blob:http://app/1"]]);
+
+  it("points cid: references at the part, in any case and URL-encoded", () => {
+    const html =
+      '<img src="cid:logo.1@example"><td background=cid:Logo.1%40Example>' +
+      '<div style="background:url(cid:logo.1@example)">';
+    expect(resolveMailInlineImages(html, inline)).toBe(
+      '<img src="blob:http://app/1"><td background=blob:http://app/1>' +
+        '<div style="background:url(blob:http://app/1)">',
+    );
+  });
+
+  it("leaves a cid: the message does not have", () => {
+    expect(resolveMailInlineImages('<img src="cid:other@x">', inline)).toBe(
+      '<img src="cid:other@x">',
+    );
+  });
+});
+
 describe("buildMailHtmlDocument", () => {
+  it("shows the message's own images without allowing remote ones", () => {
+    const doc = buildMailHtmlDocument('<img src="cid:a@b">', {
+      allowRemote: false,
+      inline: new Map([["a@b", "blob:http://app/2"]]),
+    });
+    expect(doc).toContain('<img src="blob:http://app/2">');
+    expect(doc).toContain("img-src data: blob: cid:");
+    expect(doc).not.toContain("https:");
+  });
+
   it("blocks scripts and remote images by default", () => {
     const doc = buildMailHtmlDocument("<p>hi</p>", { allowRemote: false });
     expect(doc).toContain("script-src 'none'");
     expect(doc).toContain("default-src 'none'");
-    expect(doc).toContain("img-src data: cid:");
+    expect(doc).toContain("img-src data: blob: cid:");
     expect(doc).not.toContain("https:");
   });
   it("allows https images only when asked, and still no scripts", () => {
     const doc = buildMailHtmlDocument("<p>hi</p>", { allowRemote: true });
-    expect(doc).toContain("img-src data: https: cid:");
+    expect(doc).toContain("img-src data: blob: https: cid:");
     expect(doc).toContain("script-src 'none'");
   });
   it("opens links outside the frame", () => {

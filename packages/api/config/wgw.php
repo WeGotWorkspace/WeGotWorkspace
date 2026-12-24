@@ -106,6 +106,13 @@ return [
     'imip_allow_private_hosts' => (bool) env('WGW_IMIP_ALLOW_PRIVATE_HOSTS', false),
 
     /**
+     * Mail image proxy cache (#401): files on the data disk, least recently used out first.
+     * Empty path: `<wgw_data root>/cache/mail-images`. The cap must fit the host's disk.
+     */
+    'mail_image_cache_path' => (string) env('WGW_MAIL_IMAGE_CACHE_PATH', ''),
+    'mail_image_cache_bytes' => (int) env('WGW_MAIL_IMAGE_CACHE_BYTES', 500 * 1024 * 1024),
+
+    /**
      * Installer autofill / headless env (read via {@see WgwInstallEnv}).
      * Set in packages/api/.env or Docker api.env on the wgw-install-config volume.
      *

@@ -283,6 +283,7 @@ export function MailWorkspace({
                     }
                   : undefined
               }
+              inlineImageUrl={operations?.inlineImageUrl}
               availableTags={shell.allTags}
               onTagAdd={(tag) => {
                 if (!active.tags.includes(tag)) mutations.toggleTag([active.id], tag);

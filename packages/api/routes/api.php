@@ -62,6 +62,7 @@ use App\Http\Controllers\Api\V1\Jmap\JmapFolderDownloadTicketController;
 use App\Http\Controllers\Api\V1\Jmap\JmapSessionController;
 use App\Http\Controllers\Api\V1\LinkPreviews\LinkPreviewsController;
 use App\Http\Controllers\Api\V1\Mail\MailAccountController;
+use App\Http\Controllers\Api\V1\Mail\MailImageController;
 use App\Http\Controllers\Api\V1\Meetings\MeetingsController;
 use App\Http\Controllers\Api\V1\Native\DiscoveryController as NativeDiscoveryController;
 use App\Http\Controllers\Api\V1\Native\TokensController as NativeTokensController;
@@ -96,6 +97,7 @@ use App\Http\Middleware\CspReportBodyLimit;
 use App\Http\Middleware\VersionCheckpointBodyLimit;
 use App\Http\RateLimiting\GuestUploadRateLimiters;
 use App\Http\RateLimiting\JmapPushRateLimiters;
+use App\Http\RateLimiting\MailImageRateLimiters;
 use App\Http\RateLimiting\RtcRoomRateLimiters;
 use App\Http\RateLimiting\VersionRateLimiters;
 use App\Services\Jmap\Download\DownloadTicketService;
@@ -298,6 +300,9 @@ Route::middleware(['wgw.auth', 'throttle:wgw-api', 'wgw.role:user'])->group(func
     Route::put('mail/account', [MailAccountController::class, 'update'])->middleware('wgw.not-external');
     Route::post('mail/account/test', [MailAccountController::class, 'test'])->middleware('wgw.not-external');
     Route::delete('mail/account', [MailAccountController::class, 'destroy'])->middleware('wgw.not-external');
+    // Remote images in mail, through the server's proxy and cache; only URLs signed in Email/get.
+    Route::get('mail/images', [MailImageController::class, 'show'])
+        ->middleware(['wgw.not-external', 'throttle:'.MailImageRateLimiters::NAME]);
     // Member management by a team admin of the Team or an organization admin (#2278).
     // The controller answers a Team the caller may not manage like an unknown Team.
     Route::prefix('teams/{team}')->middleware('wgw.not-external')->where(['team' => '[a-z0-9_-]+', 'username' => '[a-z0-9_-]+'])
