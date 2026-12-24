@@ -1,5 +1,5 @@
 import { Mail, PenSquare } from "lucide-react";
-import { useCallback } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { AppSidebar } from "@/app-sidebar/src/app-sidebar";
 import { CollectionState } from "@/collection-state/src/collection-state";
 import { MultiSelectionView } from "@/multi-selection-view/src/multi-selection-view";
@@ -39,14 +39,52 @@ import "@/mail-core/src/mail-workspace.css";
  */
 export function MailWorkspace(props: MailWorkspaceProps) {
   const data = useMailProjectScope(props.data);
+  // Mailboxes the filter hid, so a view on one can tell "hidden" from "not loaded yet".
+  const hiddenMailboxIds = useMemo(() => {
+    const kept = new Set(data.mailboxes.map((mailbox) => mailbox.id));
+    return new Set(props.data.mailboxes.filter((box) => !kept.has(box.id)).map((box) => box.id));
+  }, [data.mailboxes, props.data.mailboxes]);
   if (data.accounts.length === 0 && props.data.accounts.length > 0) {
-    return (
-      <CollectionState icon={<Mail className="size-12" />}>
-        The Team/Project filter keeps no mailbox. Pick another Team or Personal to see your mail.
-      </CollectionState>
-    );
+    return <MailWorkspaceFilteredOut session={props.session} onLogout={props.onLogout} />;
   }
-  return <MailWorkspaceScoped {...props} data={data} />;
+  return <MailWorkspaceScoped {...props} data={data} hiddenMailboxIds={hiddenMailboxIds} />;
+}
+
+/** The filter keeps no mailbox: the shell stays, so the Team/Project filter can be changed. */
+function MailWorkspaceFilteredOut({
+  session,
+  onLogout,
+}: Pick<MailWorkspaceProps, "session" | "onLogout">) {
+  return (
+    <TooltipProvider delayDuration={300}>
+      <WorkspaceApp
+        workspaceRoot={{ className: "mail-workspace note-detail-desk" }}
+        sidebar={(c) => (
+          <AppSidebar
+            appSwitchSubtitle=""
+            open={c.sidebarOpen}
+            onCloseMobile={c.closeSidebar}
+            footer={<WorkspaceSidebarAccountFooter session={session} onLogout={onLogout} />}
+          >
+            {null}
+          </AppSidebar>
+        )}
+        list={() => ({
+          header: null,
+          listContent: null,
+          hasItems: false,
+          emptyLabel: "",
+        })}
+        detail={() => null}
+        main={() => (
+          <CollectionState icon={<Mail className="size-12" />}>
+            The Team/Project filter keeps no mailbox. Pick another Team or Personal to see your
+            mail.
+          </CollectionState>
+        )}
+      />
+    </TooltipProvider>
+  );
 }
 
 function MailWorkspaceScoped({
@@ -62,7 +100,8 @@ function MailWorkspaceScoped({
   initialThreadId,
   onViewChange,
   onThreadChange,
-}: MailWorkspaceProps) {
+  hiddenMailboxIds,
+}: MailWorkspaceProps & { hiddenMailboxIds: ReadonlySet<string> }) {
   const { shell, list, mutations, composer, selectView } = useMailController({
     data,
     session,
@@ -75,17 +114,15 @@ function MailWorkspaceScoped({
     onThreadChange,
   });
   const { L, view, viewLabel, visibleThreads, searching, nowDate } = shell;
-  const { setView, mailboxes } = shell;
+  const { setView } = shell;
 
-  // A mailbox view the filter no longer keeps falls back to All inboxes.
+  // A mailbox view the filter hid falls back to All inboxes. A mailbox that is only not loaded
+  // yet is not hidden, so a reload keeps its view.
   useEffect(() => {
     const id = viewMailboxId(view);
-    if (id === null) return;
-    const kept = (box: { id: string }) => box.id === id;
-    if (!data.mailboxes.some(kept) && !mailboxes.some(kept)) setView(MAIL_VIEW_ALL_INBOXES);
-  }, [view, data.mailboxes, mailboxes, setView]);
+    if (id !== null && hiddenMailboxIds.has(id)) setView(MAIL_VIEW_ALL_INBOXES);
+  }, [view, hiddenMailboxIds, setView]);
 
-  // An open draft whose account the filter hid moves to a kept account.
   const openDraft = composer.compose?.draft;
   const { changeDraft } = composer;
   useEffect(() => {
@@ -93,6 +130,18 @@ function MailWorkspaceScoped({
     if (data.accounts.some((account) => account.id === openDraft.accountId)) return;
     changeDraft({ ...openDraft, accountId: data.accounts[0].id });
   }, [openDraft, data.accounts, changeDraft]);
+
+  // A filter that keeps no mailbox unmounts this; what was typed is kept as a draft.
+  const closeComposeRef = useRef(composer.closeCompose);
+  closeComposeRef.current = composer.closeCompose;
+  const composeOpenRef = useRef(false);
+  composeOpenRef.current = Boolean(composer.compose);
+  useEffect(
+    () => () => {
+      if (composeOpenRef.current) closeComposeRef.current();
+    },
+    [],
+  );
   const { active, activeId, selectedIds } = list;
 
   const moveThreads = mutations.moveIds
