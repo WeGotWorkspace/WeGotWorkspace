@@ -33,6 +33,8 @@ export class FakeMailServer {
   submissions: FakeSubmission[] = [];
   /** Next submissions answer this set error type instead of sending. */
   failSubmissions: string | null = null;
+  /** Next sends go out but their move to Sent fails (the implicit Email/set says notUpdated). */
+  failSentMove: string | null = null;
   /** Next creates answer this set error type instead of storing. */
   failCreates: string | null = null;
   /** The next destroy answers this set error type instead of removing. */
@@ -163,6 +165,15 @@ export class FakeMailServer {
       const answer = this.method(name, args);
       results.set(id, answer[1]);
       out.set(id, answer);
+      const sent = (answer[1] as { created?: Record<string, unknown> }).created;
+      if (name === "EmailSubmission/set" && sent && this.failSentMove) {
+        // As the server answers: the implicit Email/set shares the call id.
+        const emailId = this.submissions[this.submissions.length - 1]?.emailId ?? "";
+        out.set(`${id}:Email/set`, [
+          "Email/set",
+          { notUpdated: { [emailId]: { type: this.failSentMove } } },
+        ]);
+      }
     }
     if (this.dropAnswers > 0) {
       this.dropAnswers -= 1;
@@ -358,7 +369,9 @@ export class FakeMailServer {
             continue;
           }
           this.submissions.push({ emailId });
-          this.update(emailId, { mailboxIds: { sent: true }, keywords: { $seen: true } });
+          if (!this.failSentMove) {
+            this.update(emailId, { mailboxIds: { sent: true }, keywords: { $seen: true } });
+          }
           out.created = { [key]: { id: `sub-${this.submissions.length}` } };
         }
         return [name, out];

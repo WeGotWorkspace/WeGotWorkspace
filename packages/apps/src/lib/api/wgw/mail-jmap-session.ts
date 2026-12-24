@@ -13,7 +13,12 @@ import {
   retryAfterMsFromError,
 } from "@/lib/offline/core/background-sync-pacer";
 import { readBrowserOnline } from "@/lib/offline/core/browser-online";
-import type { MailOutboxPayload } from "@/lib/offline/mail/mail-outbox";
+import { patchedEmail } from "@/lib/api/wgw/mail-jmap-writes";
+import {
+  onSuccessMove,
+  type MailOutboxPayload,
+  type PendingMailWrite,
+} from "@/lib/offline/mail/mail-outbox";
 
 export const MAIL_IETF_CAPABILITY = "urn:ietf:params:jmap:mail";
 export const SUBMISSION_CAPABILITY = "urn:ietf:params:jmap:submission";
@@ -138,5 +143,25 @@ export async function paced<T>(priority: "first" | "bulk", task: () => Promise<T
   } catch (error) {
     if (isRateLimitedError(error)) pacer.reportRateLimited(retryAfterMsFromError(error));
     throw error;
+  }
+}
+
+/** A queued write laid over what the server last said (memory only; the mirror keeps that). */
+export function layOver(emails: Map<string, JmapEmailMeta>, write: PendingMailWrite) {
+  const { payload } = write;
+  if (payload.kind === "update") {
+    for (const [emailId, changes] of Object.entries(payload.update)) {
+      const email = emails.get(emailId);
+      if (email) emails.set(emailId, patchedEmail(email, changes));
+    }
+  } else if (payload.kind === "destroy") {
+    for (const id of payload.ids) emails.delete(id);
+  } else if (payload.kind === "send") {
+    const email = queuedEmail(write.id, write.createdAt, payload);
+    if (email) emails.set(email.id, email);
+  } else {
+    // Stored in Drafts, submission still to do: shown where it goes.
+    const email = emails.get(payload.emailId);
+    if (email) emails.set(email.id, patchedEmail(email, onSuccessMove(payload)));
   }
 }

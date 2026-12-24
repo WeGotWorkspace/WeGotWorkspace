@@ -123,6 +123,9 @@ export type MailSendInput = {
   draftId?: string;
 };
 
+/** A send held while Undo is offered ({@link MailAPIOperations.holdMessage}). */
+export type MailHeldSend = { release: () => Promise<void>; cancel: () => Promise<void> };
+
 /** Backend writes. Every member is optional so panes render without a backend. */
 export type MailAPIOperations = {
   /** Makes a folder; resolves with the stored one (the id the server gave it). */
@@ -134,6 +137,12 @@ export type MailAPIOperations = {
   updateThreads?: (ids: string[], patch: MailThreadPatch) => Promise<void>;
   deleteThreads?: (ids: string[]) => Promise<void>;
   sendMessage?: (input: MailSendInput) => Promise<void>;
+  /**
+   * A send with Undo: stored on the device at once and held. `release` (Undo ended) sends it as
+   * `sendMessage` does; `cancel` (Undo) removes it. A page closed in between leaves it to send
+   * on the next load, never dropped.
+   */
+  holdMessage?: (input: MailSendInput) => MailHeldSend;
   saveDraft?: (input: MailSendInput) => Promise<void>;
   /**
    * The conversation with its message bodies, when the list only carries previews. Called when

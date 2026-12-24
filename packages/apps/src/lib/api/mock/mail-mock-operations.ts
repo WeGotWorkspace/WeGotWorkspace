@@ -10,6 +10,7 @@ export function createMockMailOperations(): Required<MailAPIOperations> {
     updateThreads: async () => {},
     deleteThreads: async () => {},
     sendMessage: async () => {},
+    holdMessage: () => ({ release: async () => {}, cancel: async () => {} }),
     saveDraft: async () => {},
     loadThread: async () => null,
     downloadAttachment: async () => {},

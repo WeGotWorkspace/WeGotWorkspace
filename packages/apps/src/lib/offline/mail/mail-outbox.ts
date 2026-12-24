@@ -7,11 +7,13 @@ import {
 } from "@/lib/offline/core/outbox-flush";
 import {
   enqueueOutboxMutation,
+  getOutboxMutation,
   listOutboxMutationsForDomain,
   putOutboxMutation,
+  removeOutboxMutation,
 } from "@/lib/offline/core/outbox-store";
 import type { OfflineOutboxRow } from "@/lib/offline/core/types";
-import type { MailSendInput } from "@/lib/models/mail-types";
+import type { MailHeldSend, MailSendInput } from "@/lib/models/mail-types";
 import { MailError } from "@/lib/offline/mail/mail-error";
 import { MAIL_DOMAIN } from "@/lib/offline/mail/mail-schema";
 import type { MailJmapCall } from "@/lib/offline/mail/mail-sync";
@@ -27,6 +29,10 @@ import type { MailJmapCall } from "@/lib/offline/mail/mail-sync";
  * the create) stops after the first step: the server sends the draft at that time. A draft saved earlier for
  * the same message is removed only once the message is sent. A Team mailbox whose password
  * changed meanwhile sends with the new one, because the server reads the secret at send time.
+ *
+ * A send is written to the outbox when Send is pressed, held (`holdUntil`) while Undo is
+ * offered: Undo removes the row, the page releases it when Undo ends. A page closed before that
+ * leaves the row, and the next flush after the hold (in any tab, or the next load) sends it.
  */
 
 export type MailUpdatePayload = {
@@ -46,6 +52,8 @@ type SendTarget = {
   threadId: string | null;
   /** What was written, to open it again if the server refuses it for good. */
   input: MailSendInput;
+  /** While Undo is offered: no flush sends it before this time (ms), unless the page releases it. */
+  holdUntil?: number;
 };
 export type MailSendPayload = SendTarget & { kind: "send"; create: Record<string, unknown> };
 export type MailSubmitPayload = SendTarget & { kind: "submit"; emailId: string };
@@ -121,6 +129,60 @@ export async function pendingMailWrites(username: string): Promise<PendingMailWr
     const payload = parseOutboxPayload<MailOutboxPayload>(row, MAIL_DOMAIN);
     return payload ? [{ id: row.id, createdAt: row.createdAt, payload }] : [];
   });
+}
+
+/** A send still held for Undo: its hold, else null. */
+function holdOf(payload: MailOutboxPayload | null): number | null {
+  if (!payload || (payload.kind !== "send" && payload.kind !== "submit")) return null;
+  return payload.holdUntil ?? null;
+}
+
+async function heldRow(username: string, rowId: string) {
+  const row = await getOutboxMutation(username, rowId);
+  const payload = row ? parseOutboxPayload<MailOutboxPayload>(row, MAIL_DOMAIN) : null;
+  return row && holdOf(payload) !== null ? { row, payload: payload as MailSendPayload } : null;
+}
+
+/** Undo ended: the send may go now. Answers false when the row is gone (Undo, or another tab). */
+export async function releaseMailSend(username: string, rowId: string): Promise<boolean> {
+  const held = await heldRow(username, rowId);
+  if (!held) return (await getOutboxMutation(username, rowId)) !== undefined;
+  const { holdUntil: _hold, ...payload } = held.payload;
+  await putOutboxMutation(username, { ...held.row, payload: JSON.stringify(payload) });
+  return true;
+}
+
+/** Undo: the held send is removed. A released one is on its way and is left alone. */
+export async function cancelHeldMailSend(username: string, rowId: string): Promise<boolean> {
+  if (!(await heldRow(username, rowId))) return false;
+  await removeOutboxMutation(username, rowId);
+  return true;
+}
+
+/** How long a send waits for Undo in other tabs and after a reload: past the page's Undo window. */
+export const MAIL_SEND_HOLD_MS = 15_000;
+
+/**
+ * A send held for Undo: `stored` resolves with its outbox row. `release` lets it go and runs
+ * `finish` (the send as without Undo); `cancel` removes it while it is still held, then runs
+ * `cancelled` (the list drops the waiting message).
+ */
+export function heldMailSend(
+  username: string,
+  stored: Promise<string>,
+  finish: (rowId: string) => Promise<void>,
+  cancelled: () => Promise<void>,
+): MailHeldSend {
+  stored.catch(() => {});
+  return {
+    release: async () => {
+      const rowId = await stored;
+      if (await releaseMailSend(username, rowId)) await finish(rowId);
+    },
+    cancel: async () => {
+      if (await cancelHeldMailSend(username, await stored)) await cancelled();
+    },
+  };
 }
 
 async function readNotices(username: string): Promise<MailOutboxNotice[]> {
@@ -219,22 +281,25 @@ async function submitStored(
       return;
     }
   }
-  const submitted = result(
-    await call([
-      [
-        "EmailSubmission/set",
-        {
-          accountId,
-          create: { s: { identityId: IDENTITY_ID, emailId } },
-          onSuccessUpdateEmail: { "#s": onSuccessMove(payload) },
-        },
-        "u",
-      ],
-    ]),
-    "u",
-  );
-  const failed = submitted.notCreated?.s;
+  const responses = await call([
+    [
+      "EmailSubmission/set",
+      {
+        accountId,
+        create: { s: { identityId: IDENTITY_ID, emailId } },
+        onSuccessUpdateEmail: { "#s": onSuccessMove(payload) },
+      },
+      "u",
+    ],
+  ]);
+  const failed = result(responses, "u").notCreated?.s;
   if (!failed) {
+    // Sent; the server files it in Sent later when the move failed, and the user hears of it.
+    const moved = responses.get("u:Email/set")?.[1] as SetResult | undefined;
+    const reason = moved?.notUpdated?.[emailId]?.type;
+    if (reason && reason !== "notFound") {
+      await addNotice(username, { kind: "notApplied", accountId, count: 1, reason });
+    }
     await dropReplaced(call, payload);
     return;
   }
@@ -311,6 +376,23 @@ async function sendPayload(
 
 const registry = new ConnectivitySyncRunnerRegistry<OutboxFlushCounts>(MAIL_DOMAIN);
 const callers = new Map<string, MailJmapCall>();
+/** One wake-up per user for the earliest held send a flush passed over. */
+const wakeUps = new Map<string, { at: number; timer: ReturnType<typeof setTimeout> }>();
+
+function wakeAt(username: string, at: number) {
+  const current = wakeUps.get(username);
+  if (current && current.at <= at) return;
+  if (current) clearTimeout(current.timer);
+  const timer = setTimeout(
+    () => {
+      wakeUps.delete(username);
+      const call = callers.get(username);
+      if (call) void flushMailOutbox(username, call);
+    },
+    Math.max(0, at - Date.now()) + 50,
+  );
+  wakeUps.set(username, { at, timer });
+}
 
 /**
  * Send what is queued, oldest first, under the cross-tab outbox lock. A row that fails for a
@@ -327,6 +409,13 @@ export function flushMailOutbox(
   const runner = registry.getOrCreate(username, () =>
     runOutboxFlush<MailOutboxPayload>(username, {
       domain: MAIL_DOMAIN,
+      // A send held for Undo waits; the flush after its hold sends it.
+      prepare: async (row) => {
+        const hold = holdOf(parseOutboxPayload<MailOutboxPayload>(row, MAIL_DOMAIN));
+        if (hold === null || hold <= Date.now()) return row;
+        wakeAt(username, hold);
+        return null;
+      },
       parse: (row) => parseOutboxPayload<MailOutboxPayload>(row, MAIL_DOMAIN),
       send: (payload, row) => sendPayload(username, callers.get(username) ?? call, payload, row),
     }),
