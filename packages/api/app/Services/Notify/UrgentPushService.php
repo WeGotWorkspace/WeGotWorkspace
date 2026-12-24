@@ -83,6 +83,7 @@ final class UrgentPushService
     private function send(array $notificationIds, float $started): int
     {
         $notifications = array_values(Notification::query()->whereIn('id', $notificationIds)->orderBy('id')->get()->all());
+        app(NotificationViews::class)->prime($notifications);
         $picked = $this->pick($notifications, $this->maxSubscriptions());
 
         $messages = [];
