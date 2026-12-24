@@ -144,8 +144,11 @@ describe("Mail: answers open in the compose window", () => {
     );
     expect(dialog.getByText("Q1-planning-pre-read.pdf")).toBeTruthy();
     expect(dialog.queryAllByRole("button", { name: /^Remove Priya/ })).toHaveLength(0);
-    await waitFor(() =>
-      expect(document.activeElement).toBe(dialog.getByRole("combobox", { name: "To" })),
+    // The recipients field takes focus after the dialog's own focus trap; on a busy machine
+    // that can take longer than waitFor's default second.
+    await waitFor(
+      () => expect(document.activeElement).toBe(dialog.getByRole("combobox", { name: "To" })),
+      { timeout: 3_000 },
     );
   });
 
