@@ -21,7 +21,13 @@ const METHODS = ["get", "post", "put", "patch", "delete"];
 const DROP_SEGMENTS = new Set(["items"]);
 
 /** JMAP verbs with a command of their own; any other verb is called by name. */
-const JMAP_STANDARD_VERBS = new Set(["query", "get", "set", "changes", "queryChanges"]);
+const JMAP_STANDARD_VERBS = new Set([
+  "query",
+  "get",
+  "set",
+  "changes",
+  "queryChanges",
+]);
 
 /** @param {string} s */
 export function kebab(s) {
@@ -55,7 +61,9 @@ function resolveRef(doc, schema, depth = 0) {
 
 /** @param {any} schema */
 function typeOf(schema) {
-  return Array.isArray(schema?.type) ? schema.type.find((t) => t !== "null") : schema?.type;
+  return Array.isArray(schema?.type)
+    ? schema.type.find((t) => t !== "null")
+    : schema?.type;
 }
 
 /** A 200/201 answer that is an array, or an object whose one array holds objects, is a list. */
@@ -66,7 +74,9 @@ function returnsList(doc, op) {
   if (typeOf(schema) === "array") return true;
   const arrays = Object.values(schema.properties ?? {}).filter((p) => {
     const r = resolveRef(doc, p);
-    return typeOf(r) === "array" && typeOf(resolveRef(doc, r?.items)) === "object";
+    return (
+      typeOf(r) === "array" && typeOf(resolveRef(doc, r?.items)) === "object"
+    );
   });
   return arrays.length === 1;
 }
@@ -91,9 +101,16 @@ export function restName(url, method, doc) {
   let noun = statics;
   let verb;
   if (isParam(last)) {
-    verb = { get: "get", patch: "update", put: "set", delete: "delete", post: "create" }[method];
+    verb = {
+      get: "get",
+      patch: "update",
+      put: "set",
+      delete: "delete",
+      post: "create",
+    }[method];
   } else if (method === "get") {
-    verb = hasItemChild || returnsList(doc, doc.paths[url].get) ? "list" : "get";
+    verb =
+      hasItemChild || returnsList(doc, doc.paths[url].get) ? "list" : "get";
   } else if (method === "post") {
     if (hasItemChild || methods.includes("get")) verb = "create";
     else {
@@ -133,7 +150,9 @@ export function restCommands(doc) {
         continue;
       }
       const named = typeof cli?.name === "string";
-      const path = named ? cli.name.trim().split(/\s+/) : restName(url, method, doc);
+      const path = named
+        ? cli.name.trim().split(/\s+/)
+        : restName(url, method, doc);
       commands.push({ name: path.join(" "), source, named });
     }
   }
@@ -162,10 +181,16 @@ export function jmapCommands(list) {
       skipped.push(`${type}/* (hidden by server hint)`);
       continue;
     }
-    const group = hint.name ? hint.name.trim().split(/\s+/) : [plural(kebab(type))];
+    const group = hint.name
+      ? hint.name.trim().split(/\s+/)
+      : [plural(kebab(type))];
     const add = (/** @type {string} */ verb, /** @type {string} */ method) =>
-      commands.push({ name: [...group, verb].join(" "), source: `${type}/${method}` });
-    if (verbs.has("query") || verbs.has("get")) add("list", verbs.has("query") ? "query" : "get");
+      commands.push({
+        name: [...group, verb].join(" "),
+        source: `${type}/${method}`,
+      });
+    if (verbs.has("query") || verbs.has("get"))
+      add("list", verbs.has("query") ? "query" : "get");
     if (verbs.has("get")) add("get", "get");
     if (verbs.has("set")) {
       add("create", "set");
@@ -176,6 +201,8 @@ export function jmapCommands(list) {
     for (const verb of verbs) {
       if (!JMAP_STANDARD_VERBS.has(verb)) add(kebab(verb), verb);
     }
+    if (verbs.has("queryChanges"))
+      skipped.push(`${type}/queryChanges (sync plumbing)`);
   }
   return { commands, skipped };
 }
@@ -198,10 +225,15 @@ export function lint(doc, jmap) {
   ]) {
     /** @type {Map<string, string[]>} */
     const byName = new Map();
-    for (const c of commands) byName.set(c.name, [...(byName.get(c.name) ?? []), c.source]);
+    for (const c of commands)
+      byName.set(c.name, [...(byName.get(c.name) ?? []), c.source]);
     for (const [name, sources] of byName) {
       if (sources.length > 1) {
-        problems.push({ rule: "one-name", name, detail: `${label}: ${sources.join(", ")}` });
+        problems.push({
+          rule: "one-name",
+          name,
+          detail: `${label}: ${sources.join(", ")}`,
+        });
       }
       const child = [...byName.keys()].find((k) => k.startsWith(`${name} `));
       if (child) {
@@ -214,9 +246,18 @@ export function lint(doc, jmap) {
     }
   }
 
-  const restNames = new Set(rest.commands.map((c) => c.name));
+  // Either way round: the same name, a JMAP command that is a REST group, or a REST
+  // command that is a JMAP group.
+  const restNames = rest.commands.map((c) => c.name);
   const overlaps = j.commands
-    .filter((c) => restNames.has(c.name) || [...restNames].some((n) => n.startsWith(`${c.name} `)))
+    .filter((c) =>
+      restNames.some(
+        (n) =>
+          n === c.name ||
+          n.startsWith(`${c.name} `) ||
+          c.name.startsWith(`${n} `),
+      ),
+    )
     .map((c) => ({ name: c.name, source: c.source }));
 
   return { rest, jmap: j, problems, overlaps };

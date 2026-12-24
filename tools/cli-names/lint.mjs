@@ -10,16 +10,21 @@ import { readFileSync } from "node:fs";
 import { lint } from "./names.mjs";
 
 const manifest = JSON.parse(readFileSync(process.argv[2] ?? 0, "utf8"));
-const { rest, jmap, problems, overlaps } = lint(manifest.openapi, manifest.jmap);
+const { rest, jmap, problems, overlaps } = lint(
+  manifest.openapi,
+  manifest.jmap,
+);
 
 const named = rest.commands.filter((c) => c.named).length;
 console.log(
   `cli-names: ${rest.commands.length} REST commands (${named} named in the spec), ` +
     `${rest.skipped.length} operations not commands, ${jmap.commands.length} JMAP commands.`,
 );
-for (const o of overlaps) console.log(`  IN REST  wegot ${o.name}  (${o.source}; REST wins)`);
+for (const o of overlaps)
+  console.log(`  IN REST  wegot ${o.name}  (${o.source}; REST wins)`);
 if (problems.length > 0) {
-  for (const p of problems) console.error(`  ${p.rule.toUpperCase()}  wegot ${p.name}: ${p.detail}`);
+  for (const p of problems)
+    console.error(`  ${p.rule.toUpperCase()}  wegot ${p.name}: ${p.detail}`);
   console.error(
     'cli-names: FAILED. Give one of the operations x-wgw-cli: { "name": "..." } in openapi.json, ' +
       "or a JMAP type a name in JmapCliHints. See .agents/skills/api/rest-design.md#cli-names.",

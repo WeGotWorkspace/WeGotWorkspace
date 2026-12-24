@@ -2,7 +2,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { jmapCommands, kebab, lint, restCommands, restName } from "./names.mjs";
 
-const list = { content: { "application/json": { schema: { type: "array", items: { type: "object" } } } } };
+const list = {
+  content: {
+    "application/json": {
+      schema: { type: "array", items: { type: "object" } },
+    },
+  },
+};
 const op = (extra = {}) => ({ "x-wgw-access": "user", ...extra });
 
 /** @param {Record<string, any>} paths */
@@ -22,10 +28,24 @@ test("a collection, its items and an action get the usual verbs", () => {
   });
   assert.deepEqual(restName("/tasks/items", "get", d), ["tasks", "list"]);
   assert.deepEqual(restName("/tasks/items", "post", d), ["tasks", "create"]);
-  assert.deepEqual(restName("/tasks/items/{taskId}", "patch", d), ["tasks", "update"]);
-  assert.deepEqual(restName("/projects/{project}/archive", "post", d), ["projects", "archive"]);
-  assert.deepEqual(restName("/settings/profile", "get", d), ["settings", "profile", "get"]);
-  assert.deepEqual(restName("/settings/profile", "put", d), ["settings", "profile", "set"]);
+  assert.deepEqual(restName("/tasks/items/{taskId}", "patch", d), [
+    "tasks",
+    "update",
+  ]);
+  assert.deepEqual(restName("/projects/{project}/archive", "post", d), [
+    "projects",
+    "archive",
+  ]);
+  assert.deepEqual(restName("/settings/profile", "get", d), [
+    "settings",
+    "profile",
+    "get",
+  ]);
+  assert.deepEqual(restName("/settings/profile", "put", d), [
+    "settings",
+    "profile",
+    "set",
+  ]);
 });
 
 test("x-wgw-cli false and guest-only operations are not commands; a name in the spec wins", () => {
@@ -40,13 +60,18 @@ test("x-wgw-cli false and guest-only operations are not commands; a name in the 
     skipped.map((s) => s.why),
     ["x-wgw-cli: false", "x-wgw-access: guest"],
   );
-  assert.deepEqual(commands, [{ name: "files star", source: "POST /files/star", named: true }]);
+  assert.deepEqual(commands, [
+    { name: "files star", source: "POST /files/star", named: true },
+  ]);
 });
 
 test("two operations with one name fail the lint", () => {
   const { problems } = lint(
     doc({
-      "/files/star": { post: op(), delete: op({ "x-wgw-cli": { name: "files star" } }) },
+      "/files/star": {
+        post: op(),
+        delete: op({ "x-wgw-cli": { name: "files star" } }),
+      },
     }),
     { methods: {} },
   );
@@ -58,8 +83,12 @@ test("two operations with one name fail the lint", () => {
 test("a command that is also a group fails the lint", () => {
   const { problems } = lint(
     doc({
-      "/notes/items/{noteId}/star": { post: op({ "x-wgw-cli": { name: "notes star" } }) },
-      "/notes/star/all": { get: op({ "x-wgw-cli": { name: "notes star all" } }) },
+      "/notes/items/{noteId}/star": {
+        post: op({ "x-wgw-cli": { name: "notes star" } }),
+      },
+      "/notes/star/all": {
+        get: op({ "x-wgw-cli": { name: "notes star all" } }),
+      },
     }),
     { methods: {} },
   );
@@ -78,7 +107,10 @@ test("JMAP types get commands per verb; hidden types none; a hint names the grou
       "Note/get": "n",
       "TeamMember/getAvailability": "a",
     },
-    cli: { CalendarEvent: { name: "calendars events" }, Note: { hidden: true } },
+    cli: {
+      CalendarEvent: { name: "calendars events" },
+      Note: { hidden: true },
+    },
   });
   assert.deepEqual(
     commands.map((c) => c.name),
@@ -94,11 +126,47 @@ test("JMAP types get commands per verb; hidden types none; a hint names the grou
   assert.deepEqual(skipped, ["Note/* (hidden by server hint)"]);
 });
 
-test("two JMAP types under one hint name fail; a JMAP name REST already has is only listed", () => {
-  const result = lint(doc({ "/teams/members": { get: op({ responses: { 200: list } }) } }), {
-    methods: { "TeamMember/get": "t", "Principal/get": "p" },
-    cli: { TeamMember: { name: "teams members" }, Principal: { name: "teams members" } },
+test("queryChanges is sync plumbing, listed as skipped", () => {
+  const { commands, skipped } = jmapCommands({
+    methods: { "Note/query": "n", "Note/queryChanges": "n" },
   });
+  assert.deepEqual(
+    commands.map((c) => c.name),
+    ["notes list"],
+  );
+  assert.deepEqual(skipped, ["Note/queryChanges (sync plumbing)"]);
+});
+
+test("a REST command that is a JMAP group is listed as an overlap", () => {
+  const { problems, overlaps } = lint(
+    doc({
+      "/teams/members": {
+        post: op({ "x-wgw-cli": { name: "teams members" } }),
+      },
+    }),
+    {
+      methods: { "TeamMember/get": "t" },
+      cli: { TeamMember: { name: "teams members" } },
+    },
+  );
+  assert.deepEqual(problems, []);
+  assert.deepEqual(
+    overlaps.map((o) => o.name),
+    ["teams members list", "teams members get"],
+  );
+});
+
+test("two JMAP types under one hint name fail; a JMAP name REST already has is only listed", () => {
+  const result = lint(
+    doc({ "/teams/members": { get: op({ responses: { 200: list } }) } }),
+    {
+      methods: { "TeamMember/get": "t", "Principal/get": "p" },
+      cli: {
+        TeamMember: { name: "teams members" },
+        Principal: { name: "teams members" },
+      },
+    },
+  );
   assert.deepEqual(
     result.problems.map((p) => p.rule),
     ["one-name", "one-name"],
