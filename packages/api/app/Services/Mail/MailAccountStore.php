@@ -102,6 +102,7 @@ class MailAccountStore
             if ($serverChanged) {
                 // Another server is another mailbox: nothing indexed for the old one may survive.
                 $account->sent_copy = MailAccount::SENT_COPY_UNKNOWN;
+                $account->folder_roles = null;
                 $this->dropIndex($account);
                 // Earlier states fall below the change floor: clients answer cannotCalculateChanges.
                 $account->state_seq++;

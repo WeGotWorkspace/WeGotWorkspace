@@ -63,6 +63,7 @@ use App\Http\Controllers\Api\V1\Jmap\JmapSessionController;
 use App\Http\Controllers\Api\V1\LinkPreviews\LinkPreviewsController;
 use App\Http\Controllers\Api\V1\Mail\MailAccountController;
 use App\Http\Controllers\Api\V1\Mail\MailImageController;
+use App\Http\Controllers\Api\V1\Mail\MailImageSendersController;
 use App\Http\Controllers\Api\V1\Meetings\MeetingsController;
 use App\Http\Controllers\Api\V1\Native\DiscoveryController as NativeDiscoveryController;
 use App\Http\Controllers\Api\V1\Native\TokensController as NativeTokensController;
@@ -300,6 +301,10 @@ Route::middleware(['wgw.auth', 'throttle:wgw-api', 'wgw.role:user'])->group(func
     Route::put('mail/account', [MailAccountController::class, 'update'])->middleware('wgw.not-external');
     Route::post('mail/account/test', [MailAccountController::class, 'test'])->middleware('wgw.not-external');
     Route::delete('mail/account', [MailAccountController::class, 'destroy'])->middleware('wgw.not-external');
+    // Senders whose remote images this user always loads ("Always from this sender").
+    Route::get('mail/image-senders', [MailImageSendersController::class, 'index'])->middleware('wgw.not-external');
+    Route::post('mail/image-senders', [MailImageSendersController::class, 'store'])->middleware('wgw.not-external');
+    Route::delete('mail/image-senders/{id}', [MailImageSendersController::class, 'destroy'])->middleware('wgw.not-external');
     // Remote images in mail, through the server's proxy and cache; only URLs signed in Email/get.
     Route::get('mail/images', [MailImageController::class, 'show'])
         ->middleware(['wgw.not-external', 'throttle:'.MailImageRateLimiters::NAME]);

@@ -102,7 +102,7 @@ final class MailMailboxSet
         $name = $this->name($object['name'] ?? null);
         $parent = ($object['parentId'] ?? null) !== null ? $this->mailbox($account, (string) $object['parentId']) : null;
 
-        $mailbox = $this->freshness->write($account, function (MailAccount $fresh, ImapClient $client) use ($name, $parent): MailMailbox {
+        $mailbox = $this->freshness->write($account, function (MailAccount $fresh, ImapClient $client) use ($name, $parent, $role): MailMailbox {
             $full = $this->fullName($client, $parent, $name);
             $client->createFolder($full);
             $this->syncer->syncFolders($fresh, $client);
@@ -111,11 +111,13 @@ final class MailMailboxSet
                 throw new MailSetException('serverFail', 'The server did not list the new folder.');
             }
 
-            return $mailbox;
+            // Under the same lock, so a created folder is never reported as failed.
+            if ($role !== null) {
+                $this->roles->choose($fresh, $mailbox, $role);
+            }
+
+            return $mailbox->refresh();
         });
-        if ($role !== null) {
-            $this->freshness->indexWrite($account, fn (MailAccount $fresh) => $this->roles->choose($fresh, $mailbox->refresh(), $role));
-        }
 
         return $mailbox;
     }
@@ -133,16 +135,15 @@ final class MailMailboxSet
             throw new MailSetException('forbidden', 'The inbox keeps its role.');
         }
         if (array_key_exists('name', $patch) || array_key_exists('parentId', $patch)) {
-            $this->move($account, $mailbox, $patch);
-        }
-        // After a rename, so the choice keeps the folder's new name.
-        if ($role !== false) {
+            // The role is chosen inside the rename's lock, after it, so the choice keeps the new name.
+            $this->move($account, $mailbox, $patch, $role);
+        } elseif ($role !== false) {
             $this->freshness->indexWrite($account, fn (MailAccount $fresh) => $this->roles->choose($fresh, $mailbox->refresh(), $role));
         }
     }
 
     /** @param  array<string, mixed>  $patch */
-    private function move(MailAccount $account, MailMailbox $mailbox, array $patch): void
+    private function move(MailAccount $account, MailMailbox $mailbox, array $patch, string|false|null $role): void
     {
         if ($mailbox->role !== null) {
             throw new MailSetException('forbidden', 'A folder with a role keeps its name and place.');
@@ -155,10 +156,14 @@ final class MailMailboxSet
                 throw MailSetException::invalid('A folder cannot move into itself.', ['parentId']);
             }
         }
-        $this->freshness->write($account, function (MailAccount $fresh, ImapClient $client) use ($mailbox, $parent, $name): void {
+        $this->freshness->write($account, function (MailAccount $fresh, ImapClient $client) use ($mailbox, $parent, $name, $role): void {
             $old = $mailbox->imap_name;
             $new = $this->fullName($client, $parent, $name);
             if ($new === $old) {
+                if ($role !== false) {
+                    $this->roles->choose($fresh, $mailbox->refresh(), $role);
+                }
+
                 return;
             }
             $client->renameFolder($old, $new);
@@ -174,6 +179,9 @@ final class MailMailboxSet
             MailFolderRoles::renamed($fresh, $old, $new, $delimiter);
             $this->syncer->syncFolders($fresh, $client);
             $this->freshnessTouch($fresh, $mailbox);
+            if ($role !== false) {
+                $this->roles->choose($fresh, $mailbox->refresh(), $role);
+            }
         });
     }
 
