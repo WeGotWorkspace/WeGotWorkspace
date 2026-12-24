@@ -85,9 +85,13 @@ export function useMailShell({
     return emails;
   }, [data.accounts, session.user.email]);
 
+  // Unread keeps a thread that was read during this visit, so the open row stays put.
+  // Each id maps to the mailbox it was kept in; the map starts over on every view change.
+  const [keepUnread, setKeepUnread] = useState<ReadonlyMap<string, string>>(new Map());
   const setView = useCallback(
     (next: string) => {
       setViewState(next);
+      setKeepUnread(new Map());
       onViewChange?.(next);
     },
     [onViewChange],
@@ -96,25 +100,20 @@ export function useMailShell({
   const query = useMemo(() => parseMailSearch(searchQuery), [searchQuery]);
   const searching = !mailSearchIsEmpty(query);
   const nowKey = nowDate.getTime();
-  // Unread keeps a thread that was read during this visit, so the open row stays put.
-  const [unreadSeen, setUnreadSeen] = useState<{ view: string; ids: ReadonlySet<string> }>({
-    view,
-    ids: new Set(),
-  });
-  const keepUnread = unreadSeen.view === view ? unreadSeen.ids : undefined;
   const viewThreads = useMemo(
     () => threadsForView(threads, mailboxes, view, new Date(nowKey), keepUnread),
     [threads, mailboxes, view, nowKey, keepUnread],
   );
   useEffect(() => {
     if (view !== MAIL_VIEW_UNREAD) return;
-    setUnreadSeen((prev) => {
-      const base = prev.view === view ? prev.ids : new Set<string>();
-      const unread = viewThreads.filter(threadUnread).filter((thread) => !base.has(thread.id));
-      if (prev.view === view && unread.length === 0) return prev;
-      return { view, ids: new Set([...base, ...unread.map((thread) => thread.id)]) };
+    const unread = viewThreads.filter(threadUnread).filter((thread) => !keepUnread.has(thread.id));
+    if (unread.length === 0) return;
+    setKeepUnread((prev) => {
+      const next = new Map(prev);
+      for (const thread of unread) next.set(thread.id, thread.mailboxId);
+      return next;
     });
-  }, [view, viewThreads]);
+  }, [view, viewThreads, keepUnread]);
   const visibleThreads = useMemo(() => {
     let rows = viewThreads;
     if (searching) {

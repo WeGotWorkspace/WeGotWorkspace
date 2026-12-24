@@ -54,7 +54,7 @@ function roleOf(mailboxes: readonly MailMailbox[], thread: MailThread) {
   return mailboxes.find((mailbox) => mailbox.id === thread.mailboxId)?.role;
 }
 
-const NO_KEPT: ReadonlySet<string> = new Set();
+const NO_KEPT: ReadonlyMap<string, string> = new Map();
 
 /** Threads in the view, newest first. A thread is in exactly one mailbox, so no view lists it twice. */
 export function threadsForView(
@@ -62,8 +62,8 @@ export function threadsForView(
   mailboxes: readonly MailMailbox[],
   view: string,
   now: Date,
-  /** Threads that stay in Unread after they are read, until the view is left. */
-  keepUnread: ReadonlySet<string> = NO_KEPT,
+  /** Threads that stay in Unread after they are read, while they stay in the mailbox they had: id to mailbox id. */
+  keepUnread: ReadonlyMap<string, string> = NO_KEPT,
 ): MailThread[] {
   const mailboxId = viewMailboxId(view);
   const tag = viewTagId(view);
@@ -80,7 +80,7 @@ export function threadsForView(
     if (unified) return role === unified;
     if (view === MAIL_VIEW_UNREAD)
       return (
-        !hidden && !isSnoozed(thread, now) && (threadUnread(thread) || keepUnread.has(thread.id))
+        !hidden && !isSnoozed(thread, now) && (threadUnread(thread) || keepUnread.get(thread.id) === thread.mailboxId)
       );
     if (view === MAIL_VIEW_STARRED) return !hidden && thread.starred;
     if (view === MAIL_VIEW_SNOOZED) return !hidden && isSnoozed(thread, now);
