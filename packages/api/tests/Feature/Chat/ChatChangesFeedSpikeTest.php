@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Chat;
 
+use App\Dav\Server\WgwCalendarBackendFactory;
 use App\Exceptions\ApiHttpException;
 use App\Models\CalendarInstance;
 use App\Services\Chat\ChatChangesFeed;
-use Illuminate\Support\Facades\DB;
 use Sabre\CalDAV\Backend\PDO as CalPDO;
 use Sabre\CalDAV\Xml\Property\SupportedCalendarComponentSet;
 use Tests\Support\WgwDatabaseTestCase;
@@ -126,7 +126,7 @@ final class ChatChangesFeedSpikeTest extends WgwDatabaseTestCase
      */
     private function createChatCollection(string $uri): array
     {
-        $backend = new CalPDO(DB::connection('wgw')->getPdo());
+        $backend = app(WgwCalendarBackendFactory::class)->calBackend();
         $backend->createCalendar('principals/alice', $uri, [
             '{DAV:}displayname' => $uri,
             '{urn:ietf:params:xml:ns:caldav}supported-calendar-component-set' => new SupportedCalendarComponentSet(['VJOURNAL']),

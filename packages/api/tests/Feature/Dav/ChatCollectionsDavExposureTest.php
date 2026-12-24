@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Dav;
 
+use App\Dav\Server\WgwCalendarBackendFactory;
 use App\Models\CalendarInstance;
 use App\Services\Calendars\UserCalendarCollectionsProvisioner;
 use App\Support\WgwSettings;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
-use Sabre\CalDAV\Backend\PDO as CalPDO;
 use Tests\Support\WgwDatabaseTestCase;
 use Tests\Support\WgwInstallFixture;
 
@@ -249,7 +249,7 @@ final class ChatCollectionsDavExposureTest extends WgwDatabaseTestCase
             ->firstOrFail();
 
         // Stock backend on purpose: seeding must bypass the DAV-side filter.
-        $backend = new CalPDO(DB::connection('wgw')->getPdo());
+        $backend = app(WgwCalendarBackendFactory::class)->calBackend();
         $backend->createCalendarObject(
             [(int) $instance->calendarid, (int) $instance->id],
             $uid.'.ics',

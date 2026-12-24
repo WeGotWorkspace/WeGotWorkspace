@@ -12,8 +12,6 @@ use App\Services\Calendars\UserCalendarCollectionsProvisioner;
 use App\Services\Chat\ChatCollectionUris;
 use App\Services\Installer\InstallerSeeder;
 use App\Services\Tasks\InboxTaskListProvisioner;
-use Illuminate\Support\Facades\DB;
-use Sabre\CalDAV\Backend\PDO as CalPDO;
 use Sabre\CalDAV\Xml\Property\SupportedCalendarComponentSet;
 use Tests\Support\SeedsWgwIdentity;
 use Tests\Support\WgwDatabaseTestCase;
@@ -33,7 +31,7 @@ final class UserCalendarCollectionsProvisionerTest extends WgwDatabaseTestCase
             false,
         );
 
-        $caldav = new CalPDO(DB::connection('wgw')->getPdo());
+        $caldav = app(WgwCalendarBackendFactory::class)->calBackend();
         $byUri = [];
         foreach ($caldav->getCalendarsForUser('principals/provisioned-user') as $calendar) {
             $byUri[(string) ($calendar['uri'] ?? '')] = $calendar;
@@ -70,7 +68,7 @@ final class UserCalendarCollectionsProvisionerTest extends WgwDatabaseTestCase
     {
         $this->seedWgwUser('old-user', password: 'longpassword');
         $principalUri = 'principals/old-user';
-        $caldav = new CalPDO(DB::connection('wgw')->getPdo());
+        $caldav = app(WgwCalendarBackendFactory::class)->calBackend();
         foreach ([
             ['tasks-inbox', 'Inbox', 'VTODO'],
             ['tasks-home', 'Home', 'VTODO'],
@@ -99,7 +97,7 @@ final class UserCalendarCollectionsProvisionerTest extends WgwDatabaseTestCase
     {
         $this->seedWgwUser('custom-user', password: 'longpassword');
         $principalUri = 'principals/custom-user';
-        $caldav = new CalPDO(DB::connection('wgw')->getPdo());
+        $caldav = app(WgwCalendarBackendFactory::class)->calBackend();
         $caldav->createCalendar($principalUri, 'groceries', [
             '{DAV:}displayname' => 'Groceries',
             '{urn:ietf:params:xml:ns:caldav}supported-calendar-component-set' => new SupportedCalendarComponentSet(['VTODO']),
@@ -137,7 +135,7 @@ final class UserCalendarCollectionsProvisionerTest extends WgwDatabaseTestCase
         app(UserCalendarCollectionsProvisioner::class)->ensureForPrincipal($principalUri);
 
         $byUri = [];
-        foreach ((new CalPDO(DB::connection('wgw')->getPdo()))->getCalendarsForUser($principalUri) as $calendar) {
+        foreach ((app(WgwCalendarBackendFactory::class)->calBackend())->getCalendarsForUser($principalUri) as $calendar) {
             $byUri[(string) ($calendar['uri'] ?? '')] = $calendar;
         }
         $this->assertSame('Personal', (string) $byUri['notes-general']['{DAV:}displayname']);
@@ -165,7 +163,7 @@ final class UserCalendarCollectionsProvisionerTest extends WgwDatabaseTestCase
             app(UserCalendarCollectionsProvisioner::class)->ensureForGroupPrincipal((string) $group->uri, 'Engineering'),
         );
 
-        $caldav = new CalPDO(DB::connection('wgw')->getPdo());
+        $caldav = app(WgwCalendarBackendFactory::class)->calBackend();
         $byUri = [];
         foreach ($caldav->getCalendarsForUser('principals/groups/engineering') as $calendar) {
             $byUri[(string) ($calendar['uri'] ?? '')] = $calendar;

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Notes;
 
+use App\Dav\Server\WgwCalendarBackendFactory;
 use App\Models\CalendarInstance;
 use App\Models\CalendarObject;
 use App\Models\NoteYjsState;
@@ -736,7 +737,7 @@ final class NotesYjsStateTest extends WgwDatabaseTestCase
 
     private function calDav(): CalPDO
     {
-        return new CalPDO(DB::connection('wgw')->getPdo());
+        return app(WgwCalendarBackendFactory::class)->calBackend();
     }
 
     /**

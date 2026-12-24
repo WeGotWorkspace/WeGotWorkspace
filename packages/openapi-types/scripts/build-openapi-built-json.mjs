@@ -113,7 +113,7 @@ function mergeComponentsFromSource(baseDoc, sourceDoc) {
  * editing the monolithic built file by hand.
  *
  * New path entries from `openapi/openapi.json` are merged into `paths` when
- * missing from the built spec. Laravel reads `openapi.json` only; this file
+ * missing from the built spec. Laravel merges `openapi.json` and `openapi/schemas/**` the same way (OpenApiSpecSource); this file
  * is the typegen input.
  */
 export function buildOpenApiBuiltJson() {
