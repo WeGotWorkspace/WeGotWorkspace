@@ -129,7 +129,8 @@ export function useMailList({ shell, initialThreadId, onThreadChange, onOpened }
   const shownRef = useRef("");
   useEffect(() => {
     const id = activeIdRef.current;
-    if (!id || searching) return;
+    // No account kept (the filter keeps no mailbox): the thread is hidden, not gone.
+    if (!id || searching || shell.data.accounts.length === 0) return;
     const baseId = baseThreadId(id);
     if (viewThreads.some((thread) => thread.id === baseId)) {
       shownRef.current = id;
@@ -141,7 +142,14 @@ export function useMailList({ shell, initialThreadId, onThreadChange, onOpened }
       notifyThreadChange("");
       workspaceLayoutRef.current?.closeMobileDetail();
     }
-  }, [viewThreads, searching, notifyThreadChange, setSelectedIds, workspaceLayoutRef]);
+  }, [
+    viewThreads,
+    searching,
+    shell.data.accounts.length,
+    notifyThreadChange,
+    setSelectedIds,
+    workspaceLayoutRef,
+  ]);
 
   const active = useMemo(
     () => threads.find((thread) => thread.id === baseThreadId(activeId)) ?? null,

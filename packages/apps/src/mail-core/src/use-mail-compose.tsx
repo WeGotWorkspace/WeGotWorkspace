@@ -86,7 +86,8 @@ export function useMailCompose({ shell, list }: { shell: MailShellState; list: M
     return (
       mailbox?.accountId ??
       data.accounts.find((account) => account.kind === "personal")?.id ??
-      data.accounts[0].id
+      data.accounts[0]?.id ??
+      null
     );
   }, [view, mailboxes, data.accounts]);
 
@@ -107,12 +108,11 @@ export function useMailCompose({ shell, list }: { shell: MailShellState; list: M
 
   const openNew = useCallback(
     (accountId?: string) => {
+      // No account is kept (the Team/Project filter keeps no mailbox): nothing to write from.
+      const from = accountId ?? defaultAccountId();
+      if (!from) return;
       clearSaveTimer();
-      startCompose(
-        withSignature(emptyMailDraft(accountId ?? defaultAccountId()), true),
-        "dialog",
-        null,
-      );
+      startCompose(withSignature(emptyMailDraft(from), true), "dialog", null);
     },
     [clearSaveTimer, defaultAccountId, startCompose, withSignature],
   );
