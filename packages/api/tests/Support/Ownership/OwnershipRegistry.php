@@ -114,6 +114,7 @@ final class OwnershipRegistry
             'GET /teams/{team}/mail/account',
             'PUT /teams/{team}/mail/account',
             'POST /teams/{team}/mail/account/test',
+            'PUT /teams/{team}/mail/account/drive-folder',
             'DELETE /teams/{team}/mail/account',
         ] as $operation) {
             $exempt[$operation] = [
@@ -204,6 +205,7 @@ final class OwnershipRegistry
             'GET /mail/account' => "Returns the caller's own mail account row, keyed by owner type user and their username (MailAccountApiTest).",
             'PUT /mail/account' => "Writes only the caller's own mail account row (MailAccountApiTest).",
             'POST /mail/account/test' => "Tests only the caller's own stored mail account (MailAccountApiTest).",
+            'PUT /mail/account/drive-folder' => "Writes only the caller's own mail account row, and only a folder the caller sees inside their own Drive (MailAccountDriveFolderTest::test_only_a_folder_of_the_mailboxs_own_drive_can_be_chosen).",
             'GET /mail/image-senders' => "Lists only the caller's own rows (username from the token) (MailImageSendersTest::test_each_user_has_their_own_list).",
             'POST /mail/image-senders' => "Adds only to the caller's own list (username from the token) (MailImageSendersTest::test_each_user_has_their_own_list).",
             'DELETE /mail/image-senders/{id}' => "Removes only the caller's own rows (username from the token); another user's id removes nothing and answers the same 204 (MailImageSendersTest::test_each_user_has_their_own_list).",

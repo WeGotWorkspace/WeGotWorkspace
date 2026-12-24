@@ -8,6 +8,7 @@ use App\Exceptions\ApiHttpException;
 use App\Models\MailAccount;
 use App\Services\Imap\ImapEndpoint;
 use App\Services\Imap\ImapException;
+use App\Services\Mail\Attachments\MailAccountDriveFolder;
 
 /**
  * REST shape of a mail account (`/mail/account`, `/teams/{team}/mail/account`).
@@ -30,6 +31,7 @@ final class MailAccountPayload
         private readonly MailImapSessions $imap,
         private readonly MailSmtpGateway $smtp,
         private readonly MailAccountLogins $logins,
+        private readonly MailAccountDriveFolder $driveFolder,
     ) {}
 
     /** @return array{account: array<string, mixed>|null} */
@@ -122,6 +124,30 @@ final class MailAccountPayload
         return $this->show($ownerType, $ownerId);
     }
 
+    /**
+     * The Drive folder attachments of this mailbox save into: `{folderId}` (a folder the caller
+     * sees in the mailbox's own Drive) or `{folderId: null}` for "Mail attachments".
+     *
+     * @return array{account: array<string, mixed>|null}
+     */
+    public function chooseDriveFolder(string $ownerType, string $ownerId, string $username, mixed $payload): array
+    {
+        if (! is_array($payload) || ! array_key_exists('folderId', $payload)) {
+            throw new ApiHttpException(400, 'folderId is required (a folder id, or null).', 'bad_request');
+        }
+        $folderId = $payload['folderId'];
+        if ($folderId !== null && (! is_string($folderId) || $folderId === '' || strlen($folderId) > 64)) {
+            throw new ApiHttpException(400, 'folderId must be a folder id or null.', 'bad_request');
+        }
+        $account = $this->store->find($ownerType, $ownerId);
+        if ($account === null) {
+            throw new ApiHttpException(404, 'No mail account is connected.', 'not_found');
+        }
+        $this->driveFolder->choose($username, $account, $folderId);
+
+        return ['account' => $this->present($account)];
+    }
+
     public function delete(string $ownerType, string $ownerId): void
     {
         $this->store->deleteOwner($ownerType, $ownerId);
@@ -154,6 +180,7 @@ final class MailAccountPayload
             'lastFetchedAt' => $account->last_fetched_at !== null && $account->last_fetched_at > 0
                 ? gmdate('Y-m-d\TH:i:s\Z', $account->last_fetched_at)
                 : null,
+            'driveFolder' => $this->driveFolder->describe($account),
         ];
     }
 

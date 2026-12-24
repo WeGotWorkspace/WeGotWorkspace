@@ -23,8 +23,8 @@ use App\Storage\WgwStorage;
  *
  * A mailbox saves only into its owner's Drive: the personal mailbox into the user's own tree,
  * a Team mailbox into that Team's tree, so a Team attachment never lands elsewhere by
- * accident. Without a folder it goes to "Mail attachments" at the top of that tree, made on
- * first use.
+ * accident. Without a folder it goes to the folder chosen for the mailbox (MailAccountDriveFolder),
+ * else to "Mail attachments" at the top of that tree, made on first use.
  */
 final class MailAttachmentToDrive
 {
@@ -38,6 +38,7 @@ final class MailAttachmentToDrive
         private readonly FileNodeIndexService $index,
         private readonly FreeSpaceSource $freeSpace,
         private readonly WgwStorage $storage,
+        private readonly MailAccountDriveFolder $folder,
     ) {}
 
     /**
@@ -47,9 +48,9 @@ final class MailAttachmentToDrive
      */
     public function save(string $username, MailAccount $account, string $blobId, string $name, ?string $parentId): array
     {
-        $root = $this->rootKey($username, $account);
+        $root = MailAccountDriveFolder::rootKey($account);
         $roots = $this->accounts->ensureAccountIndexed($username);
-        $parentId ??= $this->defaultFolder($username, $root, $roots);
+        $parentId ??= $this->folder->chosen($account)->node_id ?? $this->defaultFolder($username, $root, $roots);
         $parent = $this->accounts->visibleLiveNode($parentId, $roots);
         if ($parent === null || ! $parent->is_dir) {
             throw new JmapMethodException('invalidArguments', 'parentId is not a folder you can see.');
@@ -98,12 +99,6 @@ final class MailAttachmentToDrive
         }
 
         return ['fileNodeId' => (string) $created['id'], 'name' => (string) ($created['name'] ?? $name), 'parentId' => $parentId];
-    }
-
-    /** The top of the Drive this mailbox saves into: the user's own, or the Team's. */
-    private function rootKey(string $username, MailAccount $account): string
-    {
-        return $account->isTeam() ? 'groups/'.$account->owner_id : 'users/'.$username;
     }
 
     /**

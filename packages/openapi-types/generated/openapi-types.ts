@@ -14985,6 +14985,148 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/mail/account/drive-folder": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Choose the Drive folder for my mailbox's attachments
+         * @description Where Save to Drive puts an attachment when no folder is given: a folder in the mailbox's own Drive (the user's own; for a Team mailbox, the Team's), or `null` for the default "Mail attachments". A folder later deleted or moved out of that Drive no longer counts.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["MailAccountDriveFolderUpdate"];
+                };
+            };
+            responses: {
+                /** @description The mail account */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MailAccountState"];
+                    };
+                };
+                /** @description Not a folder id, or not a folder the caller sees */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description The folder is outside the mailbox's own Drive */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description No mail account is connected */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{team}/mail/account/drive-folder": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Choose the Drive folder for the Team mailbox's attachments
+         * @description Where Save to Drive puts an attachment when no folder is given: a folder in the mailbox's own Drive (the user's own; for a Team mailbox, the Team's), or `null` for the default "Mail attachments". A folder later deleted or moved out of that Drive no longer counts. Team admins of the Team only; anyone else gets the same 404 as for an unknown Team.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    team: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["MailAccountDriveFolderUpdate"];
+                };
+            };
+            responses: {
+                /** @description The mail account */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MailAccountState"];
+                    };
+                };
+                /** @description Not a folder id, or not a folder the caller sees */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description The folder is outside the mailbox's own Drive */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description No mail account is connected, or not a Team the caller manages */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -20221,6 +20363,8 @@ export interface components {
             lastError: string | null;
             /** Format: date-time */
             lastFetchedAt: string | null;
+            /** @description Where Save to Drive puts attachments by default; null means "Mail attachments". */
+            driveFolder: components["schemas"]["MailAccountDriveFolder"] | null;
         };
         MailAccountState: {
             account: components["schemas"]["MailAccount"] | null;
@@ -20241,6 +20385,16 @@ export interface components {
             email: string;
             imap: components["schemas"]["MailAccountServerUpdate"];
             smtp: components["schemas"]["MailAccountServerUpdate"];
+        };
+        MailAccountDriveFolder: {
+            /** @description FileNode id of the folder. */
+            id: string;
+            /** @description Its path inside the mailbox's Drive, as "Projects / Receipts"; empty for the top. */
+            path: string;
+        };
+        MailAccountDriveFolderUpdate: {
+            /** @description A folder in the mailbox's own Drive, or null for "Mail attachments". */
+            folderId: string | null;
         };
     };
     responses: {
