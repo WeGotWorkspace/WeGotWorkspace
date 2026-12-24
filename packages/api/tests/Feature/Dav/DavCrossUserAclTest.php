@@ -4,15 +4,14 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Dav;
 
+use App\Dav\Server\WgwCalendarBackendFactory;
 use App\Models\CalendarInstance;
 use App\Models\CalendarObject;
 use App\Models\Principal;
 use App\Services\Admin\AdminConstants;
 use App\Support\WgwSettings;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
-use Sabre\CalDAV\Backend\PDO as CalPDO;
 use Sabre\CalDAV\Xml\Property\SupportedCalendarComponentSet;
 use Sabre\DAV\Sharing\Plugin as SharingPlugin;
 use Sabre\DAV\Xml\Element\Sharee;
@@ -151,7 +150,7 @@ final class DavCrossUserAclTest extends WgwDatabaseTestCase
         // A share between people who share no Team is hidden (Epic #1915).
         $this->seedSharedTeam('colleagues', 'alice', 'bob');
         $calendarId = $this->seedAliceEvent();
-        $caldav = new CalPDO(DB::connection('wgw')->getPdo());
+        $caldav = app(WgwCalendarBackendFactory::class)->calBackend();
         $caldav->updateInvites($calendarId, [
             new Sharee([
                 'href' => 'mailto:bob@example.test',
@@ -205,7 +204,7 @@ final class DavCrossUserAclTest extends WgwDatabaseTestCase
      */
     private function seedAliceEvent(): array
     {
-        $caldav = new CalPDO(DB::connection('wgw')->getPdo());
+        $caldav = app(WgwCalendarBackendFactory::class)->calBackend();
         $caldav->createCalendar('principals/alice', 'default', [
             '{DAV:}displayname' => 'Calendar',
             '{urn:ietf:params:xml:ns:caldav}supported-calendar-component-set' => new SupportedCalendarComponentSet(['VEVENT']),

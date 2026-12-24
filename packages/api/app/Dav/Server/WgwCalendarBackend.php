@@ -14,7 +14,6 @@ use App\Services\Teams\TeamColleagues;
 use App\Services\Threads\ThreadPoolUris;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use Sabre\CalDAV\Backend\PDO as CalPDO;
 use Sabre\CalDAV\Plugin as CalDAVPlugin;
 use Sabre\DAV\Exception\BadRequest;
 use Sabre\DAV\Exception\Conflict;
@@ -49,7 +48,7 @@ use Sabre\VObject\Recur\MaxInstancesExceededException;
  * RESERVED_URI_PREFIXES is a separate concern from hiding: it stops a DAV
  * client minting a shadow collection at a uri REST would misread.
  */
-final class WgwCalendarBackend extends CalPDO
+final class WgwCalendarBackend extends WgwCalPdo
 {
     /** @var list<string> */
     private const RESERVED_URI_PREFIXES = [

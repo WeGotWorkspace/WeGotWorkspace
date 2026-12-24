@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Unit\Notes;
 
+use App\Dav\Server\WgwCalendarBackendFactory;
 use App\Models\Calendar;
 use App\Models\CalendarObject;
 use App\Services\Calendars\CalendarCollectionUris;
@@ -11,7 +12,6 @@ use App\Services\Calendars\CalendarRepository;
 use App\Services\Calendars\UserCalendarCollectionsProvisioner;
 use App\Services\Notes\EventCalendarJournalStripper;
 use Illuminate\Support\Facades\DB;
-use Sabre\CalDAV\Backend\PDO as CalPDO;
 use Sabre\CalDAV\Xml\Property\SupportedCalendarComponentSet;
 use Tests\Support\SeedsWgwIdentity;
 use Tests\Support\WgwDatabaseTestCase;
@@ -45,7 +45,7 @@ final class EventCalendarJournalStripperTest extends WgwDatabaseTestCase
         $this->seedWgwUser('iso-user', password: 'longpassword');
         app(UserCalendarCollectionsProvisioner::class)->ensureForPrincipal('principals/iso-user');
 
-        $caldav = new CalPDO(DB::connection('wgw')->getPdo());
+        $caldav = app(WgwCalendarBackendFactory::class)->calBackend();
         $byUri = [];
         foreach ($caldav->getCalendarsForUser('principals/iso-user') as $calendar) {
             $byUri[(string) ($calendar['uri'] ?? '')] = $calendar;
@@ -79,7 +79,7 @@ final class EventCalendarJournalStripperTest extends WgwDatabaseTestCase
     {
         $this->seedWgwUser('legacy-journal');
         $principalUri = 'principals/legacy-journal';
-        $caldav = new CalPDO(DB::connection('wgw')->getPdo());
+        $caldav = app(WgwCalendarBackendFactory::class)->calBackend();
         $caldav->createCalendar($principalUri, 'default', [
             '{DAV:}displayname' => 'Calendar',
             '{urn:ietf:params:xml:ns:caldav}supported-calendar-component-set' => new SupportedCalendarComponentSet(['VEVENT', 'VJOURNAL']),

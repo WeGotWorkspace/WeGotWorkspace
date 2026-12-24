@@ -12,9 +12,7 @@ use App\Services\Calendars\CalendarCollectionUris;
 use App\Services\Calendars\CalendarColorPalette;
 use App\Services\Calendars\CollectionKind;
 use App\Services\Guest\GuestUsername;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
-use Sabre\CalDAV\Backend\PDO as CalPDO;
 use Sabre\CalDAV\Xml\Property\SupportedCalendarComponentSet;
 
 /**
@@ -196,7 +194,7 @@ final class InboxTaskListProvisioner
 
     public function hasInboxCalendar(string $principalUri): bool
     {
-        $caldav = new CalPDO(DB::connection('wgw')->getPdo());
+        $caldav = app(WgwCalendarBackendFactory::class)->calBackend();
 
         foreach ($caldav->getCalendarsForUser($principalUri) as $calendar) {
             if (($calendar['uri'] ?? '') === self::URI) {
