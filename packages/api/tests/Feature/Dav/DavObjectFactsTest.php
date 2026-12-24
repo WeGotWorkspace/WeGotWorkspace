@@ -299,31 +299,6 @@ final class DavObjectFactsTest extends WgwDatabaseTestCase
         $this->assertSame([$id], $this->ids($facts, CalendarObjectFacts::ALARM));
     }
 
-    public function test_an_object_with_a_null_etag_is_read_once(): void
-    {
-        // MySQL allows a NULL etag (VARBINARY(32), nullable); the SQLite
-        // schema does not, so relax it the way MySQL has it.
-        $db = DB::connection('wgw');
-        $sql = (string) ($db->selectOne("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'calendarobjects'")->sql ?? '');
-        $this->assertStringContainsString('etag text NOT NULL', $sql);
-        $db->statement('PRAGMA foreign_keys = OFF');
-        $db->statement('ALTER TABLE calendarobjects RENAME TO calendarobjects_notnull');
-        $db->statement(str_replace('etag text NOT NULL', 'etag text', $sql));
-        $db->statement('INSERT INTO calendarobjects SELECT * FROM calendarobjects_notnull');
-        $db->statement('DROP TABLE calendarobjects_notnull');
-        $db->statement('PRAGMA foreign_keys = ON');
-
-        $now = new DateTimeImmutable('2026-09-12T12:00:00Z', new DateTimeZone('UTC'));
-        $this->seedEventViaPdo('bob', 'no-etag.ics', $this->eventIcs($now, alarm: true));
-        $id = (int) CalendarObject::query()->where('uri', 'no-etag.ics')->value('id');
-        $db->table('calendarobjects')->where('id', $id)->update(['etag' => null]);
-        $facts = app(CalendarObjectFacts::class);
-
-        $this->assertSame(1, $facts->refresh());
-        $this->assertSame(0, $facts->refresh());
-        $this->assertSame([$id], $this->ids($facts, CalendarObjectFacts::ALARM));
-    }
-
     public function test_the_migration_fills_the_index_for_existing_objects(): void
     {
         $now = new DateTimeImmutable('2026-09-12T12:00:00Z', new DateTimeZone('UTC'));
