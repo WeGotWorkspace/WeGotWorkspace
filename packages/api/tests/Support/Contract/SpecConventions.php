@@ -6,7 +6,7 @@ namespace Tests\Support\Contract;
 
 /**
  * The conventions every operation in the served OpenAPI document follows
- * (#3084, decided in #3085).
+ * (#3084).
  *
  * Each rule returns the keys of what breaks it. Existing breaks sit in
  * spec-conventions-baseline.json, which may only shrink:
@@ -22,7 +22,7 @@ final class SpecConventions
         'response-schema' => 'Give each 2xx response except 204 a "content" entry with a "schema" (a $ref into openapi/schemas/**).',
         'error-schema' => 'Give each 4xx/5xx response the shared error body: "$ref": "#/components/responses/…" or a schema that is, or extends with allOf, "#/components/schemas/Error".',
         'precondition-header' => 'An operation that can answer 412 or 428 declares the precondition it reads as a header parameter: If-Match (or If-None-Match).',
-        'list-key' => 'Return a list as an object with the items under "list" (plus nextCursor when paged), not a bare array or a key per resource.',
+        'list-key' => 'Return a list as an object with the items under "list" (plus nextCursor when paged), not a bare array or a key per resource. If this GET returns one resource (not a list), add it to SpecConventions::NOT_LISTS instead.',
         'enum' => 'Give this string field its fixed set of values as an "enum" (or a $ref to a schema that has one).',
     ];
 
@@ -32,7 +32,10 @@ final class SpecConventions
     /** String fields whose values are a fixed set. Start with these; add names as fields are cleaned up. */
     private const ENUM_FIELDS = ['workflowStatus', 'status', 'role', 'kind', 'visibility', 'priority', 'permission', 'access'];
 
-    private const METHODS = ['get', 'post', 'put', 'patch', 'delete'];
+    /** GETs that return one resource with an array field, not a list. */
+    public const NOT_LISTS = ['GET /admin/security-policy', 'GET /calendars/working-hours', 'GET /capabilities', 'GET /settings/state'];
+
+    private const METHODS =['get', 'post', 'put', 'patch', 'delete'];
 
     /** Fields a list answer may carry next to its items. */
     private const PAGING_FIELDS = ['nextCursor', 'nextBefore', 'total', 'state', 'since', 'queryState', 'position', 'limit', 'hasMore'];
@@ -93,7 +96,7 @@ final class SpecConventions
                 $found['precondition-header'][] = $key;
             }
 
-            if ($method === 'get' && ! str_ends_with($key, '}') && $this->listWithoutListKey($this->resolve($responses['200'] ?? null))) {
+            if ($method === 'get' && ! str_ends_with($key, '}') && ! in_array($key, self::NOT_LISTS, true) && $this->listWithoutListKey($this->resolve($responses['200'] ?? null))) {
                 $found['list-key'][] = $key;
             }
 

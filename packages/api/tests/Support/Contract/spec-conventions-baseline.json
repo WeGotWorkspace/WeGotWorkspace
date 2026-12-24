@@ -406,9 +406,6 @@
         "GET /admin/federation/clients",
         "GET /admin/federation/partners",
         "GET /admin/federation/partners/{partner}/people",
-        "GET /admin/security-policy",
-        "GET /calendars/working-hours",
-        "GET /capabilities",
         "GET /files/shared-with-me",
         "GET /files/shares",
         "GET /files/shares/by-principal",
@@ -417,8 +414,7 @@
         "GET /files/versions",
         "GET /settings/app-passwords",
         "GET /settings/devices",
-        "GET /settings/mcp-grants",
-        "GET /settings/state"
+        "GET /settings/mcp-grants"
     ],
     "enum": [
         "CalendarEventParticipant.kind",

@@ -67,7 +67,7 @@ final class SpecConventionsRulesTest extends TestCase
     public function test_a_single_resource_with_one_array_field_is_not_a_list(): void
     {
         $violations = $this->check([
-            '/settings/state/{id}' => ['get' => [
+            '/settings/state' => ['get' => [
                 'operationId' => 'getSettingsState',
                 'responses' => ['200' => $this->json(['type' => 'object', 'properties' => [
                     'devices' => ['type' => 'array', 'items' => ['type' => 'object']],
