@@ -1,4 +1,5 @@
 import type { WgwAdminSecurityWarning } from "@/lib/api/wgw";
+import type { AdminSecurityPolicyOperations } from "@/lib/models/admin-security-policy";
 
 export type AdminSection =
   | "users"
@@ -11,7 +12,8 @@ export type AdminSection =
   | "updates"
   | "search"
   | "storage"
-  | "mcp";
+  | "mcp"
+  | "security";
 
 /** A configuration problem from the admin state. Act on `code`; `message` is for display. */
 export type AdminSecurityWarning = WgwAdminSecurityWarning;
@@ -271,7 +273,7 @@ export type AdminStorage = {
   kinds: { kind: AdminStorageKind; fileCount: number; bytes: number }[];
 };
 
-export type AdminAPIOperations = {
+export type AdminAPIOperations = AdminSecurityPolicyOperations & {
   refreshState: (opts?: { signal?: AbortSignal }) => Promise<AdminUIData>;
   saveSettings: (
     values: Record<string, string | number | boolean | null>,

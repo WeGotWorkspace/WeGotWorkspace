@@ -135,7 +135,7 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description `status: ok`: token issued; the JSON body has no refresh_token, the refresh token is Set-Cookie. `status: mfa_required` (two-factor on): a challenge for the code step, no tokens and no cookie. */
+                /** @description `status: ok`: token issued; the JSON body has no refresh_token, the refresh token is Set-Cookie. `status: mfa_required` (two-factor on): a challenge for the code step, no tokens and no cookie. `status: mfa_setup_required` (the admin policy asks this user to turn two-factor on, #3049): a `setup` challenge with a new secret, no tokens and no cookie. */
                 200: {
                     headers: {
                         /** @description HttpOnly wgw_refresh cookie. Path is <webBase>/api/v1/auth, SameSite=Strict, Secure when the request is HTTPS, Max-Age is WGW_API_JWT_REFRESH_TTL. */
@@ -14104,6 +14104,312 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/security-policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the security policy, who it affects and its recent changes
+         * @description #3049. Install-wide (one install is one tenant on SaaS).
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The policy */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AdminSecurityPolicy"];
+                    };
+                };
+            };
+        };
+        /**
+         * Change the security policy
+         * @description #3049. Each changed value is stored with the admin and the time. A two-factor value other than `off` needs two-factor on for the saving admin. Making `protocolSignIn` `app_passwords_only` leaves an inbox notice for everyone without two-factor who used their account password over DAV or Meet in the last 30 days.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["AdminSecurityPolicySaveRequest"];
+                };
+            };
+            responses: {
+                /** @description Saved; the new state */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AdminSecurityPolicy"];
+                    };
+                };
+                /** @description The saving admin has two-factor off (`mfa_required_for_policy`) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Unknown value (`invalid_request`) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/security-policy/impact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Who a proposed security policy affects
+         * @description #3049. For the confirm that names the people before a stricter value is saved.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    twoFactor?: "off" | "admins" | "everyone";
+                    protocolSignIn?: "account_password_allowed" | "app_passwords_only" | "off";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The affected people */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AdminSecurityPolicyImpact"];
+                    };
+                };
+                /** @description Unknown value (`invalid_request`) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/mfa-challenges/{challenge}/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Turn two-factor on at sign-in, as the admin policy asks, and sign in
+         * @description Pre-auth (#3049). Accepts only a `spa` challenge of kind `setup`, from an `mfa_setup_required` answer. A code from the new secret turns two-factor on, replaces the recovery codes, ends every older session, then issues a new token pair.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    challenge: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["MfaCodeRequest"];
+                };
+            };
+            responses: {
+                /** @description Two-factor on and signed in */
+                200: {
+                    headers: {
+                        /** @description HttpOnly wgw_refresh cookie, as on `POST /auth/token`. */
+                        "Set-Cookie"?: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MfaReplacementResponse"];
+                    };
+                };
+                /** @description Code missing (`bad_request`) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Wrong code (`mfa_code_invalid`), or the user was disabled or deleted (`unauthorized`) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Unknown, expired, used, `oauth` or non-`setup` challenge (`not_found`) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Two-factor was turned on in the meantime (`mfa_already_enabled`) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Too many attempts (`throttled`) */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/mfa-challenges/{challenge}/skip": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Skip the two-factor setup the admin policy asks for, before its deadline
+         * @description Pre-auth (#3049). Accepts only a `spa` challenge of kind `setup`. Before the policy's deadline it signs in like a password sign-in and counts the skip on the user; after it, 403.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    challenge: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Signed in without two-factor */
+                200: {
+                    headers: {
+                        /** @description HttpOnly wgw_refresh cookie, as on `POST /auth/token`. */
+                        "Set-Cookie"?: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AuthTokenResponse"];
+                    };
+                };
+                /** @description The user was disabled or deleted (`unauthorized`) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description The time to skip has ended (`mfa_setup_required`) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Unknown, expired, used, `oauth` or non-`setup` challenge (`not_found`) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Too many attempts (`throttled`) */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/mail/account": {
         parameters: {
             query?: never;
@@ -18875,8 +19181,8 @@ export interface components {
             name?: string;
             color?: string;
         };
-        /** @description Answer to a correct username and password. `ok` carries tokens and sets the refresh cookie; `mfa_required` carries a challenge for the code step and sets no cookie. */
-        AuthLoginResponse: components["schemas"]["AuthTokenResponse"] | components["schemas"]["MfaRequiredResponse"];
+        /** @description Answer to a correct username and password. `ok` carries tokens and sets the refresh cookie; `mfa_required` carries a challenge for the code step and sets no cookie. `mfa_setup_required` (#3049) carries a `setup` challenge and a new secret and sets no cookie. */
+        AuthLoginResponse: components["schemas"]["AuthTokenResponse"] | components["schemas"]["MfaRequiredResponse"] | components["schemas"]["MfaSetupRequiredResponse"];
         MfaRequiredResponse: {
             /**
              * @description discriminator enum property added by openapi-typescript
@@ -19596,6 +19902,82 @@ export interface components {
                 /** @description The device that asks. */
                 current: boolean;
             }[];
+        };
+        AdminSecurityPolicyPerson: {
+            username: string;
+            displayName: string;
+            /** @description Times they skipped the required two-factor setup. */
+            skips: number;
+            /** Format: date-time */
+            lastSkippedAt: string | null;
+        };
+        AdminSecurityPolicyImpact: {
+            /** @description Enabled local people the two-factor value covers who have it off. */
+            twoFactorPending: components["schemas"]["AdminSecurityPolicyPerson"][];
+            /** @description People without two-factor whose apps signed in over DAV or Meet with the account password in the last 30 days. */
+            davAccountPassword: components["schemas"]["AdminSecurityPolicyPerson"][];
+            /** @description Only for `protocolSignIn=off`: everyone whose apps signed in over DAV or Meet Basic in the last 30 days, with either password. */
+            davClients: components["schemas"]["AdminSecurityPolicyPerson"][];
+        };
+        /** @description Any subset; values left out stay as they are. */
+        AdminSecurityPolicySaveRequest: {
+            /** @enum {string} */
+            twoFactor?: "off" | "admins" | "everyone";
+            /** @enum {string} */
+            protocolSignIn?: "account_password_allowed" | "app_passwords_only" | "off";
+            graceDays?: number;
+        };
+        AdminSecurityPolicyChange: {
+            /** @description The admin's username, or `cli`. */
+            actor: string;
+            /** @enum {string} */
+            setting: "two_factor_policy" | "protocol_sign_in_policy" | "security_policy_grace_days";
+            oldValue: string | null;
+            newValue: string;
+            /** Format: date-time */
+            at: string;
+        };
+        AdminSecurityPolicy: {
+            /** @enum {string} */
+            twoFactor: "off" | "admins" | "everyone";
+            /** @enum {string} */
+            protocolSignIn: "account_password_allowed" | "app_passwords_only" | "off";
+            graceDays: number;
+            /**
+             * Format: date-time
+             * @description When skipping the setup step ends. Null when two-factor is not required.
+             */
+            twoFactorDeadline: string | null;
+            /**
+             * Format: date-time
+             * @description When DAV and Meet Basic stop taking the account password. Only for `app_passwords_only`.
+             */
+            protocolDeadline: string | null;
+            affected: components["schemas"]["AdminSecurityPolicyImpact"];
+            /** @description Newest first. */
+            changes: components["schemas"]["AdminSecurityPolicyChange"][];
+        };
+        /** @description The admin policy asks this user to turn two-factor on (#3049). No tokens yet: scan the secret and confirm a code on the setup route, or skip while `skippable`. */
+        MfaSetupRequiredResponse: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            status: "mfa_setup_required";
+            challenge: string;
+            /** @enum {string} */
+            client: "spa" | "oauth";
+            /** @description New base32 TOTP secret, for typing in by hand. */
+            secret: string;
+            /** @description `otpauth://totp/…` URI; the client draws the QR code from it. */
+            otpauth_uri: string;
+            /** @description Whether the step can still be skipped: true until the policy's deadline. */
+            skippable: boolean;
+            /**
+             * Format: date-time
+             * @description When skipping ends, for every user the policy covers.
+             */
+            deadline: string | null;
         };
         MailAccountServer: {
             host: string;

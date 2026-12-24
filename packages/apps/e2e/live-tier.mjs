@@ -240,6 +240,7 @@ export const liveTierSpecs = [
   "tasks-thread-live",
   "traffic-hidden-tab-recovery",
   "two-factor",
+  "two-factor-policy",
   "undo-offline",
   "versions-offline-checkpoints",
 ];

@@ -39,6 +39,8 @@ function okOperations(redirect: string | null = null): SignInOperations {
     signIn: vi.fn().mockResolvedValue({ status: "ok", redirect }),
     verify: vi.fn(),
     confirmReplacement: vi.fn(),
+    confirmSetup: vi.fn(),
+    skipSetup: vi.fn(),
   };
 }
 
@@ -389,5 +391,57 @@ describe("LoginScreen second step", () => {
     signInAsTwoFactorUser();
     await submitCode(MOCK_SIGN_IN.code);
     await waitFor(() => expect(assign).toHaveBeenCalledWith(serverTarget));
+  });
+
+  it("asks for the setup the policy requires and skips it until the deadline (#3049)", async () => {
+    const operations = createMockSignInOperations();
+    const skip = vi.spyOn(operations, "skipSetup");
+    render(<LoginScreen operations={operations} />);
+    submitCredentials(MOCK_SIGN_IN.setupUser, MOCK_SIGN_IN.password);
+
+    expect(await screen.findByRole("heading", { name: labels.setupTitle })).toBeTruthy();
+    expect(await screen.findByRole("img", { name: twoFactorLabels.qrLabel })).toBeTruthy();
+    expect(screen.getByText(/You can skip this until/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: labels.skipSetup }));
+
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith({ href: "/calendar" }));
+    expect(skip).toHaveBeenCalledTimes(1);
+  });
+
+  it("hides Skip when the skip period ended while the page was open (#3049)", async () => {
+    const operations = createMockSignInOperations();
+    vi.spyOn(operations, "skipSetup").mockRejectedValue(
+      new SignInError("x", 403, "mfa_setup_required", "skip_ended", null),
+    );
+    render(<LoginScreen operations={operations} />);
+    submitCredentials(MOCK_SIGN_IN.setupUser, MOCK_SIGN_IN.password);
+    fireEvent.click(await screen.findByRole("button", { name: labels.skipSetup }));
+
+    expect((await screen.findByRole("alert")).textContent).toContain(labels.skipEnded);
+    expect(screen.queryByRole("button", { name: labels.skipSetup })).toBeNull();
+    expect(screen.getByRole("heading", { name: labels.setupTitle })).toBeTruthy();
+    expect(mockNavigate).not.toHaveBeenCalled();
+  });
+
+  it("has no skip after the deadline: a code turns it on and shows the recovery codes", async () => {
+    const operations = createMockSignInOperations();
+    const confirm = vi.spyOn(operations, "confirmSetup");
+    render(<LoginScreen operations={operations} />);
+    submitCredentials(MOCK_SIGN_IN.setupNowUser, MOCK_SIGN_IN.password);
+
+    expect(await screen.findByRole("heading", { name: labels.setupTitle })).toBeTruthy();
+    expect(screen.getByText(labels.setupRequiredNow)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: labels.skipSetup })).toBeNull();
+    await submitCode("654321");
+    expect((await screen.findByRole("alert")).textContent).toContain(labels.wrongCode);
+    expect(screen.getByRole("heading", { name: labels.setupTitle })).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText(twoFactorLabels.codeLabel), { target: { value: "" } });
+    await submitCode(MOCK_SIGN_IN.code);
+    expect(await screen.findByRole("heading", { name: labels.codesTitle })).toBeTruthy();
+    expect(confirm).toHaveBeenLastCalledWith(expect.any(String), MOCK_SIGN_IN.code);
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: labels.continue }));
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith({ href: "/calendar" }));
   });
 });
