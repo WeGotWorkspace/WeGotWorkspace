@@ -535,14 +535,14 @@ export function createMailJmapSource(client: JmapClient = mailJmapClient()): Mai
     };
   };
 
-  const createBody = (input: MailSendInput, mailboxId: string, draft: boolean) => {
+  const createBody = async (input: MailSendInput, mailboxId: string, draft: boolean) => {
     const state = accounts.get(input.accountId);
     if (!state) throw new MailError("accountNotFound");
     const answered = input.threadId ? groups.get(input.threadId) : undefined;
     // Only new attachments upload (they need the connection); after a load without the server
     // there is no session, and a message without them is still queued.
     const uploadUrl = needsUpload(input, attachments) ? client.session.uploadUrl : "";
-    return emailCreateBody(
+    const body = await emailCreateBody(
       state.account,
       input,
       mailboxId,
@@ -551,6 +551,16 @@ export function createMailJmapSource(client: JmapClient = mailJmapClient()): Mai
       uploadUrl,
       attachments,
     );
+    // A file uploaded now is known to this composer by the id it holds: a later save keeps it
+    // without a new upload, also without a connection. The parts are in the order of the input.
+    const parts = (body.attachments ?? []) as { blobId: string; name: string; type: string }[];
+    input.attachments.forEach((attachment, index) => {
+      const part = parts[index];
+      if (part && !attachments.has(attachment.id)) {
+        attachments.set(attachment.id, { accountId: input.accountId, ...part });
+      }
+    });
+    return body;
   };
 
   const domainOf = (accountId: string) =>

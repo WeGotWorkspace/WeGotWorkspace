@@ -7,6 +7,7 @@
  */
 import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { rememberMailAttachmentFile } from "@/lib/mail/mail-attachment-files";
 import { createMailJmapSource } from "@/lib/api/wgw/mail-jmap-source";
 import type { JmapClient } from "@/lib/jmap-client/core/JmapClient";
 import { JmapRequestError } from "@/lib/jmap-client/core/errors";
@@ -24,6 +25,12 @@ import {
   pendingMailWrites,
   queueMailWrite,
 } from "@/lib/offline/mail/mail-outbox";
+
+// Files are uploaded through `wgwFetch`: a fake store that answers a blob id.
+vi.mock("@/lib/api/wgw/http", async (original) => ({
+  ...(await original<typeof import("@/lib/api/wgw/http")>()),
+  wgwFetch: async () => Response.json({ blobId: "b-uploaded" }),
+}));
 
 // One user per test: retries and flushed drafts a test leaves behind never reach the next one.
 let runs = 0;
@@ -45,6 +52,7 @@ function clientFor(server: FakeMailServer): JmapClient {
     },
     session: {
       username,
+      uploadUrl: "/upload/{accountId}/",
       accounts: {
         [server.accountId]: {
           name: server.account.email,
@@ -366,5 +374,34 @@ describe("mail source: drafts without a connection", () => {
       { type: "offline", message: expect.stringMatching(/connection/) },
     );
     expect(await draftRows()).toHaveLength(0);
+  });
+
+  it("Send then Undo of a draft opened from the list after a reload keeps one draft", async () => {
+    const { server, save } = await opened();
+    offline(server);
+    await save(input(server, "Written offline"));
+    const reloaded = createMailJmapSource(clientFor(server));
+    const data = await reloaded.load();
+    const [thread] = data.threads.filter(
+      (entry) => entry.mailboxId === `${server.accountId}:drafts`,
+    );
+    const reopened = input(server, "Written offline", { draftId: thread.id });
+    await reloaded.operations.holdMessage!(reopened).cancel();
+    await reloaded.operations.saveDraft!({ ...reopened, subject: "Edited again" });
+    const rows = await draftRows();
+    expect(rows).toHaveLength(1);
+    expect(rows[0].payload).toMatchObject({ subject: "Edited again" });
+  });
+
+  it("a file uploaded in this composer does not stop a later offline save", async () => {
+    const { server, save } = await opened();
+    const file = { id: "upload-1", name: "a.pdf", sizeBytes: 10, contentType: "application/pdf" };
+    rememberMailAttachmentFile(file.id, new File(["x"], "a.pdf", { type: "application/pdf" }));
+    await save(input(server, "With a file", { attachments: [file] }));
+    offline(server);
+    await save(input(server, "Edited offline", { attachments: [file] }));
+    const rows = await draftRows();
+    expect(rows).toHaveLength(1);
+    expect(rows[0].payload).toMatchObject({ subject: "Edited offline" });
   });
 });

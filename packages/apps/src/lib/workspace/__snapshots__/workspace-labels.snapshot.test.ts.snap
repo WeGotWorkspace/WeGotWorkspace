@@ -2002,6 +2002,7 @@ exports[`workspace label snapshot > resolved labels match the snapshot: mail 1`]
   "composeInvalidRecipient": "That is not a valid email address.",
   "composeMenu": "More ways to compose",
   "composeMissingRecipient": "Add at least one recipient.",
+  "composeNotSaved": "Not saved",
   "composeRemoveAttachment": [
     "Remove 0",
     "Remove 1",
@@ -2022,6 +2023,7 @@ exports[`workspace label snapshot > resolved labels match the snapshot: mail 1`]
   ],
   "composeReplyTitle": "Reply",
   "composeSaveDraft": "Save draft",
+  "composeSaveFailed": "This draft could not be saved. Keep the window open and try again.",
   "composeSaving": "Saving",
   "composeSend": "Send",
   "composeSendAnyway": "Send anyway",

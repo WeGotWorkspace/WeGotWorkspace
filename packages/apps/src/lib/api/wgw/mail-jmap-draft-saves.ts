@@ -161,7 +161,7 @@ export function mailDraftSaves(ctx: MailDraftSaveContext) {
     if (!taken) return storedDraftOf(draftId, accountId);
     ctx.hide(taken.accountId, taken.rowId);
     onTaken?.(async () => {
-      const kept = await restoreTakenMailDraft(user(), taken);
+      const kept = await restoreTakenMailDraft(user(), taken, draftId);
       ctx.show({ id: kept.id, createdAt: Date.now(), payload: kept.payload });
     });
     return taken.replaces && taken.accountId === accountId

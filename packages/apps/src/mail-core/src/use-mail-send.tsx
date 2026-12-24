@@ -130,8 +130,9 @@ export function useMailSend({
         execute: async () => {
           await (held ? held.release() : operations?.sendMessage?.(input));
         },
-        undo: () => {
-          void held?.cancel().catch(() => {});
+        undo: async () => {
+          // Waited for: the composer comes back once a queued draft is back in the queue.
+          await held?.cancel().catch(() => {});
           setThreads((prev) => {
             const restored = createdThread
               ? prev.filter((t) => t.id !== sentId)

@@ -95,10 +95,12 @@ export async function keepMailDraft(
     });
     if (box.payload) return { id: queued.id, payload: box.payload };
   }
+  // The row went (another tab's flush stored it): the new one replaces that copy.
+  const flushed = queued ? takeFlushedMailDraft(username, content.draftId) : undefined;
   const payload: MailDraftPayload = {
     ...content,
     kind: "draft",
-    replaces,
+    replaces: flushed?.emailId ?? replaces,
     ...(tried ? { tried } : {}),
   };
   return { id: await queueMailWrite(username, payload), payload };
@@ -151,12 +153,15 @@ export async function takeOverQueuedMailDraft(
 export async function restoreTakenMailDraft(
   username: string,
   taken: TakenMailDraft,
+  draftId?: string,
 ): Promise<QueuedMailDraft> {
   const { tried: _tried, stale: _stale, discard: _discard, ...content } = taken.payload;
   const old = createdMessageId(content.create);
   const domain = old?.slice(old.lastIndexOf("@") + 1) || "wgw.invalid";
+  // Under the id the send used: a composer opened from the list after a reload has that one.
   const payload: MailDraftPayload = {
     ...content,
+    ...(draftId ? { draftId } : {}),
     create: { ...content.create, messageId: [`${crypto.randomUUID()}@${domain}`] },
   };
   return { id: await queueMailWrite(username, payload), payload };
