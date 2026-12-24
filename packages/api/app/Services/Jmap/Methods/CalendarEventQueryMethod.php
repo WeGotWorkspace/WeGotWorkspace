@@ -27,7 +27,7 @@ final class CalendarEventQueryMethod implements JmapMethodInterface
 {
     use HandlesQueryArguments;
 
-    public const SUPPORTED_FILTER_CONDITIONS = ['inCalendars', 'after', 'before', 'title'];
+    private const SUPPORTED_FILTER_CONDITIONS = ['inCalendars', 'after', 'before', 'title'];
 
     public function __construct(private readonly CalendarEventRepository $events) {}
 
