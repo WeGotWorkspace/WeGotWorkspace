@@ -412,6 +412,14 @@ test.describe("Mail against Dovecot (#401)", () => {
       expect(atAlice.filter((email) => email.mailboxIds[sentBox])).toHaveLength(1);
       await folder(page, "Sent").click();
       await expect(row(page, subject)).toBeVisible({ timeout: 20_000 });
+      // The same copy in the view across every mailbox, once; never under Unread.
+      await folder(page, "All sent").click();
+      await expect(page.getByRole("heading", { name: "All sent" })).toBeVisible();
+      await expect(row(page, subject)).toBeVisible({ timeout: 20_000 });
+      await expect(page.getByRole("heading", { name: subject, exact: true })).toHaveCount(1);
+      await folder(page, "Unread").click();
+      await expect(page.getByRole("heading", { name: "Unread" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: subject, exact: true })).toHaveCount(0);
     } finally {
       await context.close();
     }
