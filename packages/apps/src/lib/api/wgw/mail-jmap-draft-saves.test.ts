@@ -277,6 +277,36 @@ describe("mail source: drafts without a connection", () => {
     expect(serverDrafts(server)).toHaveLength(0);
   });
 
+  it("a send of an offline edit keeps the older stored draft out of Drafts after a reload", async () => {
+    const { server, save, source } = await opened();
+    await save(input(server, "Stored online"));
+    offline(server);
+    await save(input(server, "Edited offline"));
+    await source.operations.sendMessage!(input(server, "Sent offline"));
+    const data = await createMailJmapSource(clientFor(server)).load();
+    const drafts = data.threads.filter(
+      (thread) => thread.mailboxId === `${server.accountId}:drafts`,
+    );
+    expect(drafts.map((thread) => thread.subject)).toEqual([]);
+  });
+
+  it("a send of an offline edit after a lost answer leaves no draft after a reload", async () => {
+    const { server, save, source } = await opened();
+    await save(input(server, "Stored online"));
+    offline(server);
+    await save(input(server, "Edited offline"));
+    online(server);
+    server.dropAnswers = 1;
+    await source.load();
+    offline(server);
+    await source.operations.sendMessage!(input(server, "Sent offline"));
+    const data = await createMailJmapSource(clientFor(server)).load();
+    const drafts = data.threads.filter(
+      (thread) => thread.mailboxId === `${server.accountId}:drafts`,
+    );
+    expect(drafts.map((thread) => thread.subject)).toEqual([]);
+  });
+
   it("after a reload without the server the queued draft shows in Drafts and opens again", async () => {
     const { server, save } = await opened();
     offline(server);

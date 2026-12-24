@@ -180,6 +180,8 @@ export function layOver(emails: Map<string, JmapEmailMeta>, write: PendingMailWr
     for (const id of payload.ids) emails.delete(id);
   } else if (payload.kind === "send" || payload.kind === "draft") {
     // The stored draft a queued save replaces is not shown beside it.
+    // A queued send hides the draft it was written from the same way.
+    if (payload.kind === "send" && payload.replaces) emails.delete(payload.replaces);
     if (payload.kind === "draft" && !payload.discard && payload.replaces) {
       emails.delete(payload.replaces);
     }
