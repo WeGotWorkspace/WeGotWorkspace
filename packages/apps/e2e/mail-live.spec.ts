@@ -432,6 +432,35 @@ function row(page: Page, subject: string) {
   return page.getByRole("heading", { name: subject, exact: true }).first();
 }
 
+/**
+ * The three-step connect dialog (#401): sign in; a test domain publishes no servers, so their
+ * names are asked; the usual ports do not answer here, so the last step takes the ports.
+ */
+async function connectThroughDialog(
+  dialog: Locator,
+  account: { name: string; email: string; password: string },
+): Promise<void> {
+  await dialog.getByRole("textbox", { name: "Your name" }).fill(account.name);
+  await dialog.getByRole("textbox", { name: "Email address" }).fill(account.email);
+  await dialog.getByRole("textbox", { name: "Password" }).first().fill(account.password);
+  await dialog.getByRole("button", { name: "Connect" }).click();
+  await expect(dialog.getByRole("heading", { name: "Mail servers" })).toBeVisible({
+    timeout: 30_000,
+  });
+  await dialog.getByRole("textbox", { name: "Incoming mail server" }).fill(IMAP_HOST);
+  await dialog.getByRole("textbox", { name: "Outgoing mail server" }).fill(IMAP_HOST);
+  await dialog.getByRole("button", { name: "Connect" }).click();
+  await expect(dialog.getByRole("heading", { name: "Server settings" })).toBeVisible({
+    timeout: 30_000,
+  });
+  // Filled in from the steps before.
+  await expect(dialog.getByRole("textbox", { name: "Mail server" }).nth(0)).toHaveValue(IMAP_HOST);
+  await expect(dialog.getByRole("textbox", { name: "Username" }).nth(0)).toHaveValue(account.email);
+  await dialog.getByPlaceholder("993").fill(IMAP_PORT);
+  await dialog.getByPlaceholder("465").fill(SMTP_PORT);
+  await dialog.getByRole("button", { name: "Connect" }).click();
+}
+
 test.describe("Mail against Dovecot (#401)", () => {
   test.skip(!process.env.WGW_E2E_MAIL, "Set WGW_E2E_MAIL=1 with the dev Dovecot running.");
   test.describe.configure({ mode: "serial" });
@@ -465,30 +494,7 @@ test.describe("Mail against Dovecot (#401)", () => {
 
       await page.getByRole("button", { name: "Connect: Your mailbox" }).click();
       const dialog = page.getByRole("dialog");
-      // Step 1: name, address and password; the servers are looked up from the address.
-      await dialog.getByRole("textbox", { name: "Your name" }).fill(ALICE.name);
-      await dialog.getByRole("textbox", { name: "Email address" }).fill(ALICE.email);
-      await dialog.getByRole("textbox", { name: "Password" }).first().fill(ALICE.password);
-      await dialog.getByRole("button", { name: "Connect" }).click();
-      // Step 2: a test domain has no published servers, so their names are asked.
-      await expect(dialog.getByRole("heading", { name: "Mail servers" })).toBeVisible({
-        timeout: 30_000,
-      });
-      await dialog.getByRole("textbox", { name: "Incoming mail server" }).fill(IMAP_HOST);
-      await dialog.getByRole("textbox", { name: "Outgoing mail server" }).fill(IMAP_HOST);
-      await dialog.getByRole("button", { name: "Connect" }).click();
-      // Step 3: the usual ports do not answer here; the rest is filled in from the steps before.
-      await expect(dialog.getByRole("heading", { name: "Server settings" })).toBeVisible({
-        timeout: 30_000,
-      });
-      const servers = dialog.getByRole("textbox", { name: "Mail server" });
-      await expect(servers.nth(0)).toHaveValue(IMAP_HOST);
-      await expect(dialog.getByRole("textbox", { name: "Username" }).nth(0)).toHaveValue(
-        ALICE.email,
-      );
-      await dialog.getByPlaceholder("993").fill(IMAP_PORT);
-      await dialog.getByPlaceholder("465").fill(SMTP_PORT);
-      await dialog.getByRole("button", { name: "Connect" }).click();
+      await connectThroughDialog(dialog, ALICE);
       await expect(dialog).toBeHidden({ timeout: 45_000 });
       await expect(page.getByRole("status").filter({ hasText: "Connected" })).toBeVisible();
       await expect(page.getByText(`Signed in as ${ALICE.email}`)).toBeVisible();
@@ -1460,17 +1466,7 @@ test.describe("Mail against Dovecot (#401)", () => {
       await expect(connectTeam).toBeVisible({ timeout: 30_000 });
       await connectTeam.click();
       const dialog = page.getByRole("dialog");
-      await dialog.getByRole("textbox", { name: "Your name" }).fill("Team inbox");
-      await dialog.getByRole("textbox", { name: "Email address" }).fill(BOB.email);
-      const servers = dialog.getByRole("textbox", { name: "Mail server" });
-      await servers.nth(0).fill(IMAP_HOST);
-      await dialog.getByPlaceholder("993").fill(IMAP_PORT);
-      await dialog.getByRole("textbox", { name: "Username" }).nth(0).fill(BOB.email);
-      await dialog.getByRole("textbox", { name: "Password" }).first().fill(BOB.password);
-      await servers.nth(1).fill(IMAP_HOST);
-      await dialog.getByPlaceholder("465").fill(SMTP_PORT);
-      await dialog.getByRole("textbox", { name: "Username" }).nth(1).fill("");
-      await dialog.getByRole("button", { name: "Connect" }).click();
+      await connectThroughDialog(dialog, { ...BOB, name: "Team inbox" });
       await expect(dialog).toBeHidden({ timeout: 45_000 });
     } finally {
       await context.close();
