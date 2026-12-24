@@ -40,14 +40,15 @@ final class MailImageSendersController
         $username = $this->username($request);
         $address = self::address($request->input('address'));
         try {
-            $existing = DB::transaction(static function () use ($username, $address): MailImageSender {
+            // The model lives on the wgw connection, so the transaction has to as well.
+            $existing = DB::connection('wgw')->transaction(static function () use ($username, $address): MailImageSender {
                 // Lock the caller's rows so concurrent adds count one after the other.
-                $ids = MailImageSender::query()->where('username', $username)->lockForUpdate()->pluck('address');
-                $found = MailImageSender::query()->where('username', $username)->where('address', $address)->first();
+                $rows = MailImageSender::query()->where('username', $username)->lockForUpdate()->get(['id', 'address']);
+                $found = $rows->firstWhere('address', $address);
                 if ($found !== null) {
                     return $found;
                 }
-                if ($ids->count() >= self::MAX_SENDERS) {
+                if ($rows->count() >= self::MAX_SENDERS) {
                     throw new ApiHttpException(422, 'The list of senders is full; remove one first.', 'limit_reached');
                 }
 
