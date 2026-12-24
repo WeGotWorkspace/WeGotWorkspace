@@ -112,7 +112,7 @@ describe("mail outbox", () => {
     expect(server.emails.get(server.submissions[0].emailId)?.mailboxIds).toEqual({ sent: true });
   });
 
-  it("two rows from one Send note send once: the second finds the message sent", async () => {
+  it("two rows from one Send note, flushed one after the other, send once", async () => {
     // A page closed between writing its row and dropping its note; a later load stored it again.
     const server = new FakeMailServer();
     const row = { ...sendPayload(server, "Noted at Send"), noteId: "note-1" };
@@ -230,7 +230,22 @@ describe("mail outbox", () => {
     expect(server.emails.has(draft.id)).toBe(false);
   });
 
-  it("two rows for one Send note send the message once", async () => {
+  it("a row from a Send note held in Sent (no Drafts folder) is sent", async () => {
+    // Stored without $draft: that is not taken as "sent already".
+    const server = new FakeMailServer();
+    const base = sendPayload(server, "No Drafts folder");
+    await queueMailWrite(username, {
+      ...base,
+      drafts: null,
+      // As `emailCreateBody` stores a message held in Sent.
+      create: { ...base.create, mailboxIds: { sent: true }, keywords: { $seen: true } },
+      noteId: "note-3",
+    });
+    expect(await flushMailOutbox(username, server.call)).toEqual({ flushed: 1, failed: 0 });
+    expect(server.submissions.length).toBe(1);
+  });
+
+  it("two rows from one Send note, flushed together, send once", async () => {
     const server = new FakeMailServer();
     const payload = { ...sendPayload(server, "Noted twice"), noteId: "note-2" };
     await queueMailWrite(username, payload);

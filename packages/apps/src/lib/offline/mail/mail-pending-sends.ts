@@ -22,6 +22,8 @@ import {
  * - A row from an entry checks before it submits whether its message was sent already (the
  *   server answers a repeated create with the message it stored the first time), which covers a
  *   page that closed between writing its row and dropping the entry.
+ * An import stores outside the draft queue and without the entry's draft id: that id belongs to
+ * the closed page, and may name another draft open here.
  * An entry that can never be stored (an attachment picked in the closed page, a mailbox gone) is
  * dropped and the user is told, with what was written. A shared device (`off`) keeps nothing.
  */
@@ -72,6 +74,24 @@ export function notePendingMailSend(
   const pending = { ...entry, id: crypto.randomUUID() };
   write(username, [...read(username), pending]);
   return pending;
+}
+
+/**
+ * The draft a send replaces: `current`, as its page finds it once an autosave still running is
+ * done, kept in the note for an import; else what the note says.
+ */
+export function replacedDraft(
+  username: string,
+  pending: PendingMailSend | undefined,
+  current: { emailId: string } | undefined,
+): string | null | undefined {
+  if (!pending || !current) return current?.emailId ?? pending?.replaces;
+  pending.replaces = current.emailId;
+  write(
+    username,
+    read(username).map((entry) => (entry.id === pending.id ? { ...pending } : entry)),
+  );
+  return current.emailId;
 }
 
 export function dropPendingMailSend(username: string, id: string): void {

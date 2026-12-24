@@ -84,6 +84,7 @@ import {
   importPendingMailSends,
   pendingMailSendsNoted,
   pendingMessageId,
+  replacedDraft,
   type PendingMailSend,
 } from "@/lib/offline/mail/mail-pending-sends";
 import { MAIL_DOMAIN } from "@/lib/offline/mail/mail-schema";
@@ -386,7 +387,7 @@ export function createMailJmapSource(client: JmapClient = mailJmapClient()): Mai
       username = cached;
       online = false;
       await readStore();
-      void importPending();
+      await importPending();
       return liveData();
     }
     const name = username;
@@ -582,7 +583,8 @@ export function createMailJmapSource(client: JmapClient = mailJmapClient()): Mai
     const holding = later ? drafts : (drafts ?? sent);
     const folder = later ? "Drafts folder." : "Drafts or Sent folder.";
     if (!holding) throw new MailError("notFound", `This mailbox has no ${folder}`);
-    const replaces = pending ? pending.replaces : storedDraftOf(input.draftId, accountId)?.emailId;
+    // Read in the draft queue, after an autosave still running; an imported note keeps its own.
+    const replaces = replacedDraft(user(), pending, storedDraftOf(input.draftId, accountId));
     const body = await createBody(input, holding, drafts !== null);
     const domain = accounts.get(accountId)?.account.email.split("@")[1] || "wgw.invalid";
     // Chosen here, so a replay finds the message stored the first time.
@@ -660,7 +662,7 @@ export function createMailJmapSource(client: JmapClient = mailJmapClient()): Mai
     });
   const importPending = () =>
     importPendingMailSends(user(), async (pending) => {
-      await inDraftQueue(pending.input.draftId, () => storeSend(pending.input, 0, pending));
+      await storeSend({ ...pending.input, draftId: undefined }, 0, pending);
       flushSoon();
     }).finally(() => void deliverNotices());
 
