@@ -1466,7 +1466,8 @@ test.describe("Mail against Dovecot (#401)", () => {
       await expect.poll(() => proxyStatus.length, { timeout: 15_000 }).toBeGreaterThan(0);
       expect(proxyStatus.filter((status) => status === 401)).toEqual([]);
       // Nothing ever left the browser for the sender's host: the frame's policy blocks it.
-      expect(senderHost.filter((end) => !end.includes("ERR_BLOCKED_BY_CSP"))).toEqual([]);
+      // Chromium names that end "csp" (net::ERR_BLOCKED_BY_CSP in other builds).
+      expect(senderHost.filter((end) => !/^csp$|BLOCKED_BY_CSP/.test(end))).toEqual([]);
     } finally {
       await context.close();
     }
