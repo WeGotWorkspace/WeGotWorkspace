@@ -266,7 +266,6 @@ export function useTasksMutations({ shell, list, exitAnimation }: UseTasksMutati
     },
     [exitAnimation, view],
   );
-
   return {
     createTaskFromForm,
     toggleTaskComplete,
