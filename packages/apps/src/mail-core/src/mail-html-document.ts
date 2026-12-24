@@ -39,7 +39,15 @@ const cidKey = (value: string) => {
 export function resolveMailInlineImages(html: string, inline: ReadonlyMap<string, string>): string {
   if (inline.size === 0) return html;
   const urls = new Map([...inline].map(([cid, url]) => [cidKey(cid), url]));
-  return html.replace(/cid:([^"'\s)>]+)/gi, (match, id: string) => urls.get(cidKey(id)) ?? match);
+  // Only where an image loads (`src`, `background`, CSS `url()`): a link to a `blob:` URL would
+  // open as a page.
+  return html.replace(
+    /((?<![\w-])(?:src|background)\s*=\s*["']?\s*|url\(\s*["']?\s*)cid:([^"'\s)>]+)/gi,
+    (match, prefix: string, id: string) => {
+      const url = urls.get(cidKey(id));
+      return url ? prefix + url : match;
+    },
+  );
 }
 
 /** Attribute value for the iframe `sandbox`: no `allow-scripts`, so nothing the sender wrote runs. */
