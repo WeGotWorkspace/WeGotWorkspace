@@ -558,7 +558,7 @@ test.describe("Mail against Dovecot (#401)", () => {
     });
     try {
       await openMail(page);
-      await page.getByRole("button", { name: "Compose" }).click();
+      await page.getByRole("button", { name: "Compose", exact: true }).click();
       const dialog = page.getByRole("dialog");
       await addRecipient(page, BOB.email);
       await fillSubject(dialog, subject);
@@ -819,7 +819,7 @@ test.describe("Mail against Dovecot (#401)", () => {
     };
     try {
       await openMail(page);
-      await page.getByRole("button", { name: "Compose" }).click();
+      await page.getByRole("button", { name: "Compose", exact: true }).click();
       const dialog = page.getByRole("dialog");
       await addRecipient(page, BOB.email);
       await fillSubject(dialog, subject);
@@ -940,7 +940,7 @@ test.describe("Mail against Dovecot (#401)", () => {
     try {
       const page = await context.newPage();
       await openMail(page);
-      await page.getByRole("button", { name: "Compose" }).click();
+      await page.getByRole("button", { name: "Compose", exact: true }).click();
       const dialog = page.getByRole("dialog");
       await addRecipient(page, BOB.email);
       await fillSubject(dialog, subject);
@@ -997,7 +997,7 @@ test.describe("Mail against Dovecot (#401)", () => {
               timeout: 45_000,
             });
           }
-          await page.getByRole("button", { name: "Compose" }).click();
+          await page.getByRole("button", { name: "Compose", exact: true }).click();
           const dialog = page.getByRole("dialog");
           await addRecipient(page, BOB.email);
           await fillSubject(dialog, subject);
@@ -1076,7 +1076,7 @@ test.describe("Mail against Dovecot (#401)", () => {
       await setTabOffline(page, true);
       await row(page, "Quarterly plan").click();
       await expect(page.locator(".mail-thread")).toBeVisible();
-      await page.getByRole("button", { name: "Compose" }).click();
+      await page.getByRole("button", { name: "Compose", exact: true }).click();
       const dialog = page.getByRole("dialog");
       await addRecipient(page, BOB.email);
       await fillSubject(dialog, subject);
@@ -1146,7 +1146,7 @@ test.describe("Mail against Dovecot (#401)", () => {
         await listRow(a, "Quarterly plan").getByRole("button", { name: "Star" }).click();
       }
       await expect(listRow(a, "Quarterly plan").getByRole("img", { name: "Star" })).toBeVisible();
-      await a.getByRole("button", { name: "Compose" }).click();
+      await a.getByRole("button", { name: "Compose", exact: true }).click();
       const dialog = a.getByRole("dialog");
       await addRecipient(a, BOB.email);
       await fillSubject(dialog, subject);
@@ -1206,7 +1206,7 @@ test.describe("Mail against Dovecot (#401)", () => {
       });
       // A busy page draws late: the composer opens and the person types before the next frame.
       await frames.hold();
-      await page.getByRole("button", { name: "Compose" }).click();
+      await page.getByRole("button", { name: "Compose", exact: true }).click();
       const dialog = page.getByRole("dialog");
       const to = dialog.getByRole("combobox", { name: "To" });
       await expect(to).toBeFocused();
@@ -1322,7 +1322,7 @@ test.describe("Mail against Dovecot (#401)", () => {
     const a = await context.newPage();
     try {
       await openMail(a);
-      await a.getByRole("button", { name: "Compose" }).click();
+      await a.getByRole("button", { name: "Compose", exact: true }).click();
       const dialog = a.getByRole("dialog");
       await addRecipient(a, BOB.email);
       await fillSubject(dialog, subject);
