@@ -2,7 +2,7 @@ import { useCallback } from "react";
 import type { Task, TaskPatch } from "@/lib/models/tasks-types";
 import { canWriteTaskList } from "@/lib/models/task-lists";
 import { taskListTitle } from "@/lib/models/task-fields";
-import { taskParentUid, withParentUid } from "@/lib/models/task-subtasks";
+import { effectiveRelatedTo, taskParentUid, withParentUid } from "@/lib/models/task-subtasks";
 import type { TaskWriteArgs } from "@/tasks-core/src/use-board-task-move";
 
 /**
@@ -17,7 +17,7 @@ export function useSetTaskParent({ shell, queueMutation, patchTaskInOrder }: Tas
       const task = tasks.find((item) => item.id === taskId);
       if (!task || !canWriteTaskList(taskLists.find((list) => list.id === task.taskListId))) return;
       if (taskParentUid(task) === parentUid) return;
-      const before: TaskPatch = { relatedTo: task.relatedTo ?? null };
+      const before: TaskPatch = { relatedTo: effectiveRelatedTo(task) };
       const after: TaskPatch = { relatedTo: withParentUid(task, parentUid) };
       const parent = parentUid
         ? tasks.find((item) => item.uid === parentUid && item.taskListId === task.taskListId)

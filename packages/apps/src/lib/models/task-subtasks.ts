@@ -11,16 +11,27 @@ export type SubtaskProgress = { done: number; total: number };
 
 type Relations = NonNullable<Task["relatedTo"]>;
 
-/** The UID of the task's parent, or null. With several parent links the first one wins. */
-export function taskParentUid(task: Pick<Task, "relatedTo" | "uid" | "icsProps">): string | null {
-  for (const [uid, entry] of Object.entries(task.relatedTo ?? {})) {
-    if (uid && uid !== task.uid && entry?.relation?.parent === true) return uid;
-  }
-  // Rows cached before RELATED-TO became `relatedTo` still carry it in `icsProps`.
+/**
+ * The task's `relatedTo`. A row cached before RELATED-TO became `relatedTo` has the
+ * key absent and its parent in `icsProps`: that parent is materialized here. A
+ * present `null` or `{}` means no relations.
+ */
+export function effectiveRelatedTo(
+  task: Pick<Task, "relatedTo" | "uid" | "icsProps">,
+): Relations | null {
+  if (task.relatedTo !== undefined) return task.relatedTo;
   for (const [key, value] of Object.entries(task.icsProps ?? {})) {
     if (key.toUpperCase() !== "RELATED-TO") continue;
     const uid = typeof value === "string" ? value.trim() : "";
-    if (uid && uid !== task.uid) return uid;
+    if (uid && uid !== task.uid) return subtaskRelatedTo(uid);
+  }
+  return null;
+}
+
+/** The UID of the task's parent, or null. With several parent links the first one wins. */
+export function taskParentUid(task: Pick<Task, "relatedTo" | "uid" | "icsProps">): string | null {
+  for (const [uid, entry] of Object.entries(effectiveRelatedTo(task) ?? {})) {
+    if (uid && uid !== task.uid && entry?.relation?.parent === true) return uid;
   }
   return null;
 }
@@ -39,11 +50,11 @@ function listUidKey(taskListId: string | undefined, uid: string | undefined): st
  * other relation (a sibling or another app's link). Null when nothing is left.
  */
 export function withParentUid(
-  task: Pick<Task, "relatedTo" | "uid">,
+  task: Pick<Task, "relatedTo" | "uid" | "icsProps">,
   parentUid: string | null,
 ): Relations | null {
   const next: Relations = {};
-  for (const [uid, entry] of Object.entries(task.relatedTo ?? {})) {
+  for (const [uid, entry] of Object.entries(effectiveRelatedTo(task) ?? {})) {
     if (entry?.relation?.parent !== true) {
       next[uid] = entry;
       continue;

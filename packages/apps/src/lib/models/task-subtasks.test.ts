@@ -6,6 +6,7 @@ import {
   subtasksOf,
   taskSubtaskParts,
   taskParentUid,
+  withParentUid,
   withoutNestedSubtasks,
 } from "@/lib/models/task-subtasks";
 
@@ -49,6 +50,17 @@ describe("task subtasks", () => {
     const tasks = [task("p"), child];
     expect(subtasksOf(tasks[0]!, tasks).map((t) => t.uid)).toEqual(["c"]);
     expect(withoutNestedSubtasks(tasks).map((t) => t.uid)).toEqual(["p"]);
+  });
+
+  it("uses the icsProps parent only while relatedTo is absent", () => {
+    const icsProps = { "RELATED-TO": "p" };
+    expect(taskParentUid(task("c", undefined, { relatedTo: null, icsProps }))).toBeNull();
+    expect(taskParentUid(task("c", undefined, { relatedTo: {}, icsProps }))).toBeNull();
+    const cached = task("c", undefined, { icsProps });
+    expect(withParentUid(cached, null)).toBeNull();
+    expect(withParentUid(cached, "Q")).toEqual({
+      Q: { "@type": "Relation", relation: { parent: true } },
+    });
   });
 
   it("finds the direct children", () => {
