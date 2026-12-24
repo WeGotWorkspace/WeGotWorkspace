@@ -673,23 +673,53 @@ describe("RequestGovernor Meet first during a call", () => {
   });
 
   it("lets a queued read go out within seconds while a Meet room polls fast with the lane closed", async () => {
-    const { governor, sent, now, advance } = harness({ burst: 3 });
+    // A clock where sleepers wake in time order, so the Meet loop and the queued reads interleave
+    // as they do in a browser.
+    let clock = 0;
+    const timers: { at: number; resolve: () => void }[] = [];
+    const sleep = (ms: number) =>
+      new Promise<void>((resolve) => timers.push({ at: clock + ms, resolve }));
+    const governor = new RequestGovernor({
+      backgroundPerMinute: 30,
+      burst: 3,
+      bulkPerMinute: 20,
+      coalesceTtlMs: 15_000,
+      maxWaitMs: 30_000,
+      now: () => clock,
+      sleep,
+      fetch: async () => new Response("{}", { status: 200 }),
+    });
     governor.signalLane("call");
-    for (let index = 0; index < 3; index += 1) {
-      await governor.handle(get("/notifications"), "background");
+    const end = 120_000;
+    let longestRead = 0;
+    const meetLoop = (async () => {
+      while (clock < end) {
+        await governor.handle(get("/rooms/meet-1/events"), "background");
+        await sleep(1_200);
+      }
+    })();
+    const readLoop = (async () => {
+      while (clock < end) {
+        const started = clock;
+        await governor.handle(get("/notifications"), "background");
+        longestRead = Math.max(longestRead, clock - started);
+        await sleep(5_000);
+      }
+    })();
+    const loops = Promise.all([meetLoop, readLoop]);
+    let done = false;
+    void loops.then(() => (done = true));
+    while (!done) {
+      for (let turn = 0; turn < 20; turn += 1) await Promise.resolve();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      if (done) break;
+      timers.sort((a, b) => a.at - b.at);
+      const next = timers.shift();
+      if (!next) continue;
+      clock = Math.max(clock, next.at);
+      next.resolve();
     }
-    let readAt = -1;
-    const queued = governor
-      .handle(get("/notifications"), "background")
-      .then(() => (readAt = now()));
-    for (let index = 0; index < 20; index += 1) {
-      await governor.handle(get("/rooms/meet-1/events"), "background");
-      advance(1_200);
-    }
-    await queued;
-    expect(sent.filter((path) => path.endsWith("/notifications"))).toHaveLength(4);
-    expect(readAt).toBeGreaterThanOrEqual(0);
-    expect(readAt).toBeLessThan(10_000);
+    expect(longestRead).toBeLessThan(5_000);
   });
 
   it("queues a presence or collab poll the lane cannot serve, as before", async () => {
