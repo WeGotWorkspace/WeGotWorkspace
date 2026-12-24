@@ -351,7 +351,7 @@ final class CalendarEventExpansionService
     }
 
     /**
-     * Seconds the master occupies. DTEND wins, then DURATION. A DATE value
+     * Seconds the master occupies. DTEND wins, then DURATION, then a task's DUE. A DATE value
      * with neither lasts one day; a DATE-TIME with neither lasts zero.
      */
     private function masterDurationSeconds(VEvent|VTodo $master): int
