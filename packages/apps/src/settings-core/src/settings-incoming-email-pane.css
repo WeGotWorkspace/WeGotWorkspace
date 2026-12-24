@@ -63,3 +63,16 @@
   font-size: var(--text-sm, 0.875rem);
   font-weight: 600;
 }
+
+/* Settings → Mail: the steps of the Connect mailbox dialog (#401). */
+.settings-mail-connect__form {
+  @apply flex flex-col gap-3;
+}
+
+.settings-mail-connect__note {
+  @apply m-0 text-sm;
+}
+
+.settings-mail-connect__note a {
+  @apply underline underline-offset-2;
+}

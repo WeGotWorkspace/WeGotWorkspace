@@ -14773,6 +14773,127 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/mail/account/discover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Find and connect my mail account
+         * @description Connects a mailbox from the name, address and password alone, or, with `imapHost` and `smtpHost`, tries the usual ports and TLS modes on those two hosts. Without hosts the server reads the domain's own autoconfig document (https only), its RFC 6186 SRV records, a bundled list of providers (by domain or MX) and the usual host names (imap., mail., smtp.); it never asks a third party. Each server is tried with the full address as login, then the local part. Every probe goes to a checked public address only. `connected` stores the account at once. `authFailed`: a server answered and refused the password; `appPassword`: that provider wants an app password (`provider.helpUrl`); `notFound`: nothing worked, `suggestion` is the best guess for the next step. Eight attempts per user per ten minutes, then 429.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["MailAccountDiscoverRequest"];
+                };
+            };
+            responses: {
+                /** @description What discovery found; the account when connected */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MailAccountDiscovery"];
+                    };
+                };
+                400: components["responses"]["JmapBadRequest"];
+                403: components["responses"]["JmapForbidden"];
+                /** @description Too many discovery attempts in the window; `Retry-After` says when to try again */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{team}/mail/account/discover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                team: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Find and connect the Team's mail account
+         * @description Connects a mailbox from the name, address and password alone, or, with `imapHost` and `smtpHost`, tries the usual ports and TLS modes on those two hosts. Without hosts the server reads the domain's own autoconfig document (https only), its RFC 6186 SRV records, a bundled list of providers (by domain or MX) and the usual host names (imap., mail., smtp.); it never asks a third party. Each server is tried with the full address as login, then the local part. Every probe goes to a checked public address only. `connected` stores the account at once. `authFailed`: a server answered and refused the password; `appPassword`: that provider wants an app password (`provider.helpUrl`); `notFound`: nothing worked, `suggestion` is the best guess for the next step. Eight attempts per user per ten minutes, then 429. Team admins of the Team only; anyone else gets the same 404 as for an unknown Team.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    team: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["MailAccountDiscoverRequest"];
+                };
+            };
+            responses: {
+                /** @description What discovery found; the account when connected */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MailAccountDiscovery"];
+                    };
+                };
+                400: components["responses"]["JmapBadRequest"];
+                403: components["responses"]["JmapForbidden"];
+                /** @description Unknown Team, or not a Team admin of it */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Too many discovery attempts in the window; `Retry-After` says when to try again */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -20029,6 +20150,43 @@ export interface components {
             email: string;
             imap: components["schemas"]["MailAccountServerUpdate"];
             smtp: components["schemas"]["MailAccountServerUpdate"];
+        };
+        MailAccountDiscoverRequest: {
+            /** @description Name shown as the sender. */
+            name: string;
+            email: string;
+            /** @description Used for IMAP and SMTP. Never returned or logged. */
+            password: string;
+            /** @description Step 2: the incoming server to try on 993 (SSL/TLS) and 143 (STARTTLS). Goes with smtpHost. */
+            imapHost?: string | null;
+            /** @description Step 2: the outgoing server to try on 465 (SSL/TLS) and 587 (STARTTLS). Goes with imapHost. */
+            smtpHost?: string | null;
+        };
+        MailAccountDiscoveryServer: {
+            host: string;
+            port: number;
+            /** @enum {string} */
+            security: "ssl" | "starttls";
+            username: string;
+        };
+        MailAccountDiscovery: {
+            /**
+             * @description `connected`: stored, see `account`. `authFailed`: a server refused the password. `appPassword`: the provider wants an app password. `notFound`: nothing worked; try `suggestion` next.
+             * @enum {string}
+             */
+            outcome: "connected" | "authFailed" | "appPassword" | "notFound";
+            account: components["schemas"]["MailAccount"] | null;
+            /** @description Set for `appPassword`: where the provider explains app passwords. */
+            provider: {
+                name: string;
+                /** Format: uri */
+                helpUrl: string;
+            } | null;
+            /** @description The servers that were found or are the best guess, to prefill the next step. */
+            suggestion: {
+                imap: components["schemas"]["MailAccountDiscoveryServer"] | null;
+                smtp: components["schemas"]["MailAccountDiscoveryServer"] | null;
+            };
         };
     };
     responses: {

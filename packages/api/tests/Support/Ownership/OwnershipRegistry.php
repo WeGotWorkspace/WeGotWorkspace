@@ -114,6 +114,7 @@ final class OwnershipRegistry
             'GET /teams/{team}/mail/account',
             'PUT /teams/{team}/mail/account',
             'POST /teams/{team}/mail/account/test',
+            'POST /teams/{team}/mail/account/discover',
             'DELETE /teams/{team}/mail/account',
         ] as $operation) {
             $exempt[$operation] = [
@@ -204,6 +205,7 @@ final class OwnershipRegistry
             'GET /mail/account' => "Returns the caller's own mail account row, keyed by owner type user and their username (MailAccountApiTest).",
             'PUT /mail/account' => "Writes only the caller's own mail account row (MailAccountApiTest).",
             'POST /mail/account/test' => "Tests only the caller's own stored mail account (MailAccountApiTest).",
+            'POST /mail/account/discover' => "Connects only the caller's own mail account; the rate limit is keyed by the caller (MailAccountDiscoveryTest).",
             'DELETE /mail/account' => "Deletes only the caller's own mail account and its index (MailAccountApiTest).",
             'JMAP Mailbox/get' => "Lists only the caller's own stored mailbox; another accountId is accountNotFound (CalendarReplyMailboxApiTest); a mail accountId is served only to its owner or Team members (MailJmapReadContractTest).",
             'JMAP Mailbox/changes' => "Serves only mail accounts the caller may use (their own, or a Team's they belong to); any other accountId is accountNotFound (MailJmapReadContractTest::test_another_users_mail_account_is_account_not_found).",
