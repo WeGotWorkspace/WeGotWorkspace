@@ -225,6 +225,30 @@ final class DavObjectFactsTest extends WgwDatabaseTestCase
         $this->assertSame(['bulk-401'], app(ContactCardKindFilter::class)->keep($bookId, ['bulk-400', 'bulk-401'], 'group'));
     }
 
+    public function test_a_uid_repeated_by_a_recurrence_override_is_one_fact(): void
+    {
+        $ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\n"
+            ."BEGIN:VEVENT\r\nUID:weekly\r\nDTSTART:20300301T100000Z\r\nDURATION:PT1H\r\nRRULE:FREQ=WEEKLY;COUNT=3\r\nSUMMARY:Weekly\r\nEND:VEVENT\r\n"
+            ."BEGIN:VEVENT\r\nUID:weekly\r\nRECURRENCE-ID:20300308T100000Z\r\nDTSTART:20300308T110000Z\r\nDURATION:PT1H\r\nSUMMARY:Moved\r\nEND:VEVENT\r\n"
+            ."END:VCALENDAR\r\n";
+        $this->seedEventViaPdo('bob', 'weekly.ics', $ics);
+        $facts = app(CalendarObjectFacts::class);
+        $facts->refresh();
+
+        $id = (int) CalendarObject::query()->where('uri', 'weekly.ics')->value('id');
+        $this->assertSame([$id], $this->ids($facts, CalendarObjectFacts::UID, 'weekly'));
+    }
+
+    public function test_a_long_x_name_kind_is_stored(): void
+    {
+        $bookId = (int) Addressbook::query()->where('principaluri', 'principals/bob')->firstOrFail()->id;
+        $kind = 'x-'.str_repeat('k', 40);
+        $this->seedCardViaPdo('bob', 'odd.vcf', "BEGIN:VCARD\r\nVERSION:4.0\r\nUID:urn:uuid:odd\r\nKIND:{$kind}\r\nFN:Odd\r\nEND:VCARD\r\n");
+
+        $this->assertSame(1, app(CardKindIndex::class)->refresh($bookId));
+        $this->assertSame([], app(ContactCardKindFilter::class)->keep($bookId, ['odd'], 'group'));
+    }
+
     public function test_the_migration_fills_the_index_for_existing_objects(): void
     {
         $now = new DateTimeImmutable('2026-09-12T12:00:00Z', new DateTimeZone('UTC'));

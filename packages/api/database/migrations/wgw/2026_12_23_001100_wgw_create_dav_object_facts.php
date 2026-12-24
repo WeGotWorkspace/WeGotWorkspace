@@ -34,14 +34,16 @@ return new class extends WgwMigration
                 $table->string('kind', 16);
                 $table->char('value_hash', 64);
                 $table->index(['kind', 'value_hash']);
-                $table->index('calendarobject_id');
+                // One row per fact: overlapping refreshes cannot double it.
+                $table->unique(['calendarobject_id', 'kind', 'value_hash']);
             });
         }
         if (! $this->wgwHasTable('card_kinds')) {
             $this->wgw()->create('card_kinds', function (Blueprint $table): void {
                 $table->unsignedBigInteger('card_id')->primary();
                 $table->string('etag', 64);
-                $table->string('kind', 16)->nullable();
+                // RFC 6350 allows x-name kinds, so the column takes any length.
+                $table->string('kind', 255)->nullable();
             });
         }
 

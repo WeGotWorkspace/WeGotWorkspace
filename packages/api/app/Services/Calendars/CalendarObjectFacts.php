@@ -167,15 +167,18 @@ final class CalendarObjectFacts
             $id = (int) $row->id;
             $raw = is_string($row->calendardata) ? $row->calendardata : (string) $row->calendardata;
             foreach ($this->extract($raw) as [$kind, $value]) {
-                $facts[] = ['calendarobject_id' => $id, 'kind' => $kind, 'value_hash' => self::hash($value)];
+                // Keyed, so a UID repeated by a recurrence override is one fact.
+                $hash = self::hash($value);
+                $facts[$id.':'.$kind.':'.$hash] = ['calendarobject_id' => $id, 'kind' => $kind, 'value_hash' => $hash];
             }
             $states[] = ['calendarobject_id' => $id, 'etag' => is_string($row->etag) ? $row->etag : ''];
         }
 
         $db->transaction(static function () use ($db, $ids, $facts, $states): void {
             $db->table('calendarobject_facts')->whereIn('calendarobject_id', $ids)->delete();
-            foreach (array_chunk($facts, self::BATCH) as $chunk) {
-                $db->table('calendarobject_facts')->insert($chunk);
+            foreach (array_chunk(array_values($facts), self::BATCH) as $chunk) {
+                // Ignore: an overlapping refresh may have written the same fact.
+                $db->table('calendarobject_facts')->insertOrIgnore($chunk);
             }
             if ($states !== []) {
                 // Upsert: two readers may refresh the same object at once.

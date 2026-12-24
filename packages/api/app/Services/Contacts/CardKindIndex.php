@@ -122,7 +122,7 @@ final class CardKindIndex
             return null;
         }
 
-        return is_string($kind) && $kind !== '' ? $kind : null;
+        return is_string($kind) && $kind !== '' ? mb_substr($kind, 0, 255) : null;
     }
 
     private function db(): Connection
