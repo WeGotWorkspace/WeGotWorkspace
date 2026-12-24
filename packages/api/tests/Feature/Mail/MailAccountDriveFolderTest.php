@@ -11,6 +11,7 @@ use App\Services\Jmap\FileNodes\FileNodeIndexService;
 use App\Services\Jmap\Methods\MailAttachmentCopyToDriveMethod;
 use App\Services\Mail\Jmap\MailBlobResolver;
 use App\Services\Teams\TeamRoles;
+use App\Storage\WgwStorage;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\DriveTestFixtures;
@@ -86,6 +87,32 @@ final class MailAccountDriveFolderTest extends WgwDatabaseTestCase
         $this->assertNull($this->show('bob', '/mail/account')->json('account.driveFolder'));
         $saved = $this->copy('bob', $account);
         $this->assertSame($this->folder('bob', 'users/bob/Mail attachments'), $saved['parentId']);
+    }
+
+    public function test_a_chosen_folder_that_is_trashed_falls_back_and_a_trashed_folder_cannot_be_chosen(): void
+    {
+        $account = $this->account(MailAccount::OWNER_USER, 'bob');
+        $this->createDriveDirectory('/users/bob', 'Receipts');
+        $this->createDriveDirectory('/users/bob', 'Old');
+        $receipts = $this->folder('bob', 'users/bob/Receipts');
+        $old = $this->folder('bob', 'users/bob/Old');
+        $this->choose('bob', '/mail/account/drive-folder', $receipts)->assertOk();
+
+        // Drive's Delete moves the folder into .Trash and keeps its node id.
+        $files = app(WgwStorage::class)->files();
+        $files->makeDirectory('users/bob/.Trash');
+        foreach (['Receipts', 'Old'] as $name) {
+            $files->move('users/bob/'.$name, 'users/bob/.Trash/'.$name);
+            app(FileNodeIndexService::class)->recordMove('users/bob/'.$name, 'users/bob/.Trash/'.$name);
+        }
+
+        $this->assertNull($this->show('bob', '/mail/account')->json('account.driveFolder'));
+        $saved = $this->copy('bob', $account);
+        $this->assertSame($this->folder('bob', 'users/bob/Mail attachments'), $saved['parentId']);
+
+        $account->refresh()->update(['drive_folder_id' => null]);
+        $this->choose('bob', '/mail/account/drive-folder', $old)->assertStatus(400);
+        $this->assertNull($account->refresh()->drive_folder_id);
     }
 
     public function test_only_a_folder_of_the_mailboxs_own_drive_can_be_chosen(): void
