@@ -654,13 +654,24 @@ export function createMailJmapSource(client: JmapClient = mailJmapClient()): Mai
       replaces: storedDraftOf(input.draftId, input.accountId)?.emailId ?? null,
       holdUntil: Date.now() + MAIL_SEND_HOLD_MS,
       store: (pending) =>
-        inDraftQueue(input.draftId, () => storeSend(input, MAIL_SEND_HOLD_MS, pending)),
+        inDraftQueue(input.draftId, () =>
+          // Read after any autosave already running, so that draft is the one replaced.
+          storeSend(
+            input,
+            MAIL_SEND_HOLD_MS,
+            pending && {
+              ...pending,
+              replaces: storedDraftOf(input.draftId, input.accountId)?.emailId ?? pending.replaces,
+            },
+          ),
+        ),
       finish: (rowId) => finishSend(input, rowId),
       cancelled: () => readStore().then(() => notify()),
     });
   const importPending = () =>
     importPendingMailSends(user(), async (pending) => {
-      await inDraftQueue(pending.input.draftId, () => storeSend(pending.input, 0, pending));
+      // Its draft id is the other page's; here it could be a draft this page is sending.
+      await storeSend({ ...pending.input, draftId: undefined }, 0, pending);
       flushSoon();
     }).finally(() => void deliverNotices());
 

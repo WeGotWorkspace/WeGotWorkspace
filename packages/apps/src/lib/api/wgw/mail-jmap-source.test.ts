@@ -183,4 +183,34 @@ describe("mail source: a held send", () => {
     await held.cancel();
     expect(await pendingMailWrites(username)).toHaveLength(0);
   });
+
+  it("sent while an autosave is in flight, replaces the draft that save stores", async () => {
+    const server = new FakeMailServer();
+    const client = clientFor(server);
+    const answer = client.request.bind(client);
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let held = true;
+    client.request = (async (calls: Parameters<typeof server.call>[0]) => {
+      const result = await answer(calls);
+      // The save is stored on the server, but its answer is held back.
+      if (held && calls.some(([name]) => name === "Email/set")) {
+        held = false;
+        await gate;
+      }
+      return result;
+    }) as typeof client.request;
+    const source = createMailJmapSource(client);
+    await source.load();
+    const draftId = "draft-1";
+    const saving = source.operations.saveDraft!(input(server, draftId));
+    await vi.waitFor(() => expect(held).toBe(false));
+    const sending = source.operations.holdMessage!(input(server, draftId));
+    release();
+    await saving;
+    await sending.release();
+    await vi.waitFor(() => expect(server.submissions).toHaveLength(1));
+    const left = [...server.emails.values()].filter((email) => email.keywords?.$draft);
+    expect(left).toHaveLength(0);
+  });
 });

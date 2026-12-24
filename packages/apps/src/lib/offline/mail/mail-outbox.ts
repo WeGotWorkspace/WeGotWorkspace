@@ -403,9 +403,12 @@ async function sendPayload(
   await submitStored(username, call, next, row.id, verifies(next, row));
 }
 
-/** A try before may have sent it, or another row from the same Send note did. */
+/**
+ * A try before may have sent it, or another row from the same Send note did. A message held in
+ * Sent (no Drafts folder) never had `$draft`, so that check says nothing about it.
+ */
 const verifies = (payload: MailSubmitPayload, row: OfflineOutboxRow) =>
-  row.retries > 0 || payload.noteId !== undefined;
+  row.retries > 0 || (payload.noteId !== undefined && payload.drafts !== null);
 
 const registry = new ConnectivitySyncRunnerRegistry<OutboxFlushCounts>(MAIL_DOMAIN);
 const callers = new Map<string, MailJmapCall>();
