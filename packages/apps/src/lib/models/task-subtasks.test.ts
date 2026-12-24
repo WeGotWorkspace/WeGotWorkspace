@@ -40,6 +40,17 @@ describe("task subtasks", () => {
     expect(taskParentUid(task("self", "self"))).toBeNull();
   });
 
+  it("reads the parent from a cached icsProps RELATED-TO", () => {
+    const child = task("c", undefined, { icsProps: { "related-to": "p" } });
+    expect(taskParentUid(child)).toBe("p");
+    expect(
+      taskParentUid(task("self", undefined, { icsProps: { "RELATED-TO": "self" } })),
+    ).toBeNull();
+    const tasks = [task("p"), child];
+    expect(subtasksOf(tasks[0]!, tasks).map((t) => t.uid)).toEqual(["c"]);
+    expect(withoutNestedSubtasks(tasks).map((t) => t.uid)).toEqual(["p"]);
+  });
+
   it("finds the direct children", () => {
     const tasks = [task("p"), task("a", "p"), task("b", "p"), task("g", "a"), task("x")];
     expect(subtasksOf(tasks[0]!, tasks).map((t) => t.uid)).toEqual(["a", "b"]);

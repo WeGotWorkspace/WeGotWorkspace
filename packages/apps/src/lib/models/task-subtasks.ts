@@ -12,9 +12,15 @@ export type SubtaskProgress = { done: number; total: number };
 type Relations = NonNullable<Task["relatedTo"]>;
 
 /** The UID of the task's parent, or null. With several parent links the first one wins. */
-export function taskParentUid(task: Pick<Task, "relatedTo" | "uid">): string | null {
+export function taskParentUid(task: Pick<Task, "relatedTo" | "uid" | "icsProps">): string | null {
   for (const [uid, entry] of Object.entries(task.relatedTo ?? {})) {
     if (uid && uid !== task.uid && entry?.relation?.parent === true) return uid;
+  }
+  // Rows cached before RELATED-TO became `relatedTo` still carry it in `icsProps`.
+  for (const [key, value] of Object.entries(task.icsProps ?? {})) {
+    if (key.toUpperCase() !== "RELATED-TO") continue;
+    const uid = typeof value === "string" ? value.trim() : "";
+    if (uid && uid !== task.uid) return uid;
   }
   return null;
 }
