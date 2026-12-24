@@ -211,13 +211,15 @@ describe("TasksParentSelect", () => {
     const parent = task("p", undefined, { title: "Ship invoice" });
     const onOpenParent = vi.fn();
     render(
-      <TasksParentSelect
-        L={L}
-        options={[parent]}
-        parentUid="p"
-        onChange={vi.fn()}
-        onOpenParent={onOpenParent}
-      />,
+      <TooltipProvider>
+        <TasksParentSelect
+          L={L}
+          options={[parent]}
+          parentUid="p"
+          onChange={vi.fn()}
+          onOpenParent={onOpenParent}
+        />
+      </TooltipProvider>,
     );
     fireEvent.click(screen.getByRole("button", { name: "Open parent: Ship invoice" }));
     expect(onOpenParent).toHaveBeenCalled();
