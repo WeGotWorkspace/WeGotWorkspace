@@ -13,7 +13,7 @@
   "components": {
     "headers": {
       "X-Wgw-Notified": {
-        "description": "Comma-separated usernames whose notification inbox this request's own writes changed (an inbox row created, updated or cleared). Only present when there are any; never names the caller. The writer's browser sends those users a content-free mesh check-now, so their open apps ask the server at once (#1662).",
+        "description": "Comma-separated usernames whose notification inbox this request's own writes changed (an inbox row created, updated or cleared), limited to names the caller may already see: Team mates by real membership and collaborators of a live Project whose audience includes the caller. A guest or federated caller gets no names. A local caller may be told a guest or federated collaborator it already sees on the Project people list, but never a guest who is only on a file share. So the header can be absent even when someone was notified. Never names the caller. The writer's browser sends those users a content-free mesh check-now, so their open apps ask the server at once (#1662).",
         "schema": { "type": "string", "example": "alice,carol" }
       }
     },
@@ -1984,6 +1984,233 @@
           }
         }
       },
+      "NativeTokenRequest": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "grant_type",
+              "client_id",
+              "redirect_uri",
+              "code",
+              "code_verifier"
+            ],
+            "properties": {
+              "grant_type": {
+                "type": "string",
+                "enum": [
+                  "authorization_code"
+                ]
+              },
+              "client_id": {
+                "type": "string"
+              },
+              "redirect_uri": {
+                "type": "string"
+              },
+              "code": {
+                "type": "string"
+              },
+              "code_verifier": {
+                "type": "string",
+                "minLength": 43,
+                "maxLength": 128
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "grant_type",
+              "refresh_token"
+            ],
+            "properties": {
+              "grant_type": {
+                "type": "string",
+                "enum": [
+                  "refresh_token"
+                ]
+              },
+              "refresh_token": {
+                "type": "string"
+              }
+            }
+          }
+        ]
+      },
+      "NativeTokenResponse": {
+        "type": "object",
+        "required": [
+          "access_token",
+          "token_type",
+          "expires_in",
+          "refresh_token",
+          "refresh_expires_in",
+          "username",
+          "device"
+        ],
+        "properties": {
+          "access_token": {
+            "type": "string"
+          },
+          "token_type": {
+            "type": "string",
+            "enum": [
+              "Bearer"
+            ]
+          },
+          "expires_in": {
+            "type": "integer"
+          },
+          "refresh_token": {
+            "type": "string"
+          },
+          "refresh_expires_in": {
+            "type": "integer"
+          },
+          "username": {
+            "type": "string"
+          },
+          "device": {
+            "type": "object",
+            "required": [
+              "id",
+              "label"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "SettingsDeviceList": {
+        "type": "object",
+        "required": [
+          "devices"
+        ],
+        "properties": {
+          "devices": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "label",
+                "clientId",
+                "createdAt",
+                "lastUsedAt",
+                "current"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "clientId": {
+                  "type": "string"
+                },
+                "createdAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "lastUsedAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "current": {
+                  "type": "boolean",
+                  "description": "The device that asks."
+                }
+              }
+            }
+          }
+        }
+      },
+      "NativeDiscoveryResponse": {
+        "type": "object",
+        "required": [
+          "product",
+          "name",
+          "contractVersion",
+          "oldestContractVersion",
+          "minimumClientVersion",
+          "jmapSessionEndpoint",
+          "signIn"
+        ],
+        "properties": {
+          "product": {
+            "type": "string",
+            "enum": [
+              "wegotworkspace"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "description": "Name to show for this workspace: its host."
+          },
+          "contractVersion": {
+            "type": "integer",
+            "description": "Version of the calls a native client may make. Raised by a change that breaks one."
+          },
+          "oldestContractVersion": {
+            "type": "integer",
+            "description": "Oldest contract version this server still answers."
+          },
+          "minimumClientVersion": {
+            "type": "string",
+            "description": "An older app has to update before it signs in."
+          },
+          "jmapSessionEndpoint": {
+            "type": "string"
+          },
+          "signIn": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Native sign-in. The app opens authorizationEndpoint in a browser with response_type=code, client_id, redirect_uri, code_challenge, code_challenge_method=S256, state and device_label, and gets code, state and iss (or error=access_denied) at its redirect URI. It must compare state with its own and iss with issuer. Null on a server without it.",
+            "required": [
+              "issuer",
+              "authorizationEndpoint",
+              "tokenEndpoint",
+              "revocationEndpoint",
+              "clientId",
+              "redirectUri",
+              "codeChallengeMethod"
+            ],
+            "properties": {
+              "issuer": {
+                "type": "string"
+              },
+              "authorizationEndpoint": {
+                "type": "string"
+              },
+              "tokenEndpoint": {
+                "type": "string"
+              },
+              "revocationEndpoint": {
+                "type": "string"
+              },
+              "clientId": {
+                "type": "string"
+              },
+              "redirectUri": {
+                "type": "string"
+              },
+              "codeChallengeMethod": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
       "JmapAccount": {
         "type": "object",
         "description": "JMAP Account object (RFC 8620 §2).",
@@ -2028,7 +2255,7 @@
         "properties": {
           "capabilities": {
             "type": "object",
-            "description": "Session-level capabilities. `urn:ietf:params:jmap:core` carries the limits object; `urn:ietf:params:jmap:calendars` (draft-ietf-jmap-calendars-27 §1.5.1), `urn:ietf:params:jmap:contacts` (RFC 9610 §1.3), and `urn:ietf:params:jmap:filenode` (draft-ietf-jmap-filenode-14 §2.1) are empty objects — their capability objects live per account in accountCapabilities. The vendor envelopes `urn:wgw:jmap:notes` (Notes over CalDAV VJOURNAL) and `urn:wgw:jmap:chat` (Meet chat channels/messages over CalDAV VJOURNAL; ChatChannel get+changes and ChatMessage get+changes+query, mutations stay on REST /chat/*) follow the same shape. The vendor capability `urn:wgw:jmap:availability` (Team availability: TeamMember/get and TeamMember/getAvailability, schemas CalendarAvailabilityTeamMember* and CalendarAvailabilityGet*) is an empty object here; its account object is CalendarAvailabilityAccountCapability. It is advertised while calendars are enabled. The vendor capability `urn:wgw:jmap:mail` (Mailbox/get over the IMAP mailbox connected in Settings, schema MailMailbox; RFC 8621 Mailbox objects, read-only, no Email yet) is an empty object here; its account object is MailAccountCapability. It follows the calendars gate, and each Mailbox/get logs in once and counts with saving and testing the mailbox (serverUnavailable with retryAfter when spent; serverFail with the IMAP code when the mailbox cannot be opened). `urn:ietf:params:jmap:quota` (RFC 9425) is an empty object here and in accountCapabilities; Quota/get|changes|query|queryChanges return one `octets` Drive quota per writable root (personal drive and each writable group drive), ids `dq-{rootNodeId}`, `hardLimit = used + free disk space`, and no Drive quota when free space is unknown or `urn:ietf:params:jmap:filenode` is not in `using`. `urn:ietf:params:jmap:blob` (RFC 9404) is an empty object here; its account object has maxSizeBlobSet, maxDataSources (within the step budget, raised to the RFC floor of 64), and empty supportedTypeNames / supportedDigestAlgorithms (Blob/upload, Blob/get with id and size only). The WGW extensions `https://wegotworkspace.org/jmap/blob-assembly` (BlobAssembly/set|append|finish|get; account object maxSizeAssembly, stepBudgetBytes, assemblyTtlSeconds), `https://wegotworkspace.org/jmap/filenode-version-check` (the FileNode/set update property expectedBlobId, SetError versionMismatch, FileNode property contentHashPending), and `https://wegotworkspace.org/jmap/filenode-share-flags` (FileNode/get property shareFlags { hasShares, hasPublicShare, hasTeamShare } with the caller's own shares; members only) are empty objects here; see packages/api/docs/files/jmap-blob-assembly.md. The WGW extension `https://wegotworkspace.org/jmap/filenode-tree` (#2063) is an empty object here and in accountCapabilities: with it in `using`, FileNode/query takes the top-level arguments `idAfter` (ascending node id keyset over the unfiltered visible tree; no filter, sort only `id`, no position) and `asOfState` (only nodes created at or before that state's sequence), and FileNode/get returns `path`, the node's virtual path; see packages/api/docs/files/jmap-filenode-design.md. Feature-gated-off domains are absent.",
+            "description": "Session-level capabilities. `urn:ietf:params:jmap:core` carries the limits object; `urn:ietf:params:jmap:calendars` (draft-ietf-jmap-calendars-27 §1.5.1), `urn:ietf:params:jmap:contacts` (RFC 9610 §1.3), and `urn:ietf:params:jmap:filenode` (draft-ietf-jmap-filenode-14 §2.1) are empty objects — their capability objects live per account in accountCapabilities. The vendor envelopes `urn:wgw:jmap:notes` (Notes over CalDAV VJOURNAL) and `urn:wgw:jmap:chat` (Meet chat channels/messages over CalDAV VJOURNAL; ChatChannel get+changes and ChatMessage get+changes+query, mutations stay on REST /chat/*) follow the same shape. The vendor capability `urn:wgw:jmap:availability` (Team availability: TeamMember/get and TeamMember/getAvailability, schemas CalendarAvailabilityTeamMember* and CalendarAvailabilityGet*) is an empty object here; its account object is CalendarAvailabilityAccountCapability. It is advertised while calendars are enabled. The vendor capability `urn:wgw:jmap:mail` (Mailbox/get over the IMAP mailbox connected in Settings, schema MailMailbox; RFC 8621 Mailbox objects, read-only, no Email yet) is an empty object here; its account object is MailAccountCapability. It follows the calendars gate, and each Mailbox/get logs in once and counts with saving and testing the mailbox (serverUnavailable with retryAfter when spent; serverFail with the IMAP code when the mailbox cannot be opened). `urn:ietf:params:jmap:quota` (RFC 9425) is an empty object here and in accountCapabilities; Quota/get|changes|query|queryChanges return one `octets` Drive quota per writable root (personal drive and each writable group drive), ids `dq-{rootNodeId}`, `hardLimit = used + free disk space`, and no Drive quota when free space is unknown or `urn:ietf:params:jmap:filenode` is not in `using`. `urn:ietf:params:jmap:blob` (RFC 9404) is an empty object here; its account object has maxSizeBlobSet, maxDataSources (within the step budget, raised to the RFC floor of 64), and empty supportedTypeNames / supportedDigestAlgorithms (Blob/upload, Blob/get with id and size only). The WGW extensions `https://wegotworkspace.org/jmap/blob-assembly` (BlobAssembly/set|append|finish|get; account object maxSizeAssembly, stepBudgetBytes, assemblyTtlSeconds), `https://wegotworkspace.org/jmap/filenode-version-check` (the FileNode/set update property expectedBlobId, the FileNode/set argument destroyExpectedBlobIds { nodeId: blobId } for ids in destroy, SetError versionMismatch, FileNode property contentHashPending), `https://wegotworkspace.org/jmap/filenode-client-modified` (`modified` on a FileNode/set create or update becomes the file's modification time; more than a day ahead becomes the server's time; the updated entry returns the stored value), and `https://wegotworkspace.org/jmap/filenode-share-flags` (FileNode/get property shareFlags { hasShares, hasPublicShare, hasTeamShare } with the caller's own shares; members only) are empty objects here; see packages/api/docs/files/jmap-blob-assembly.md. The WGW extension `https://wegotworkspace.org/jmap/filenode-tree` (#2063) is an empty object here and in accountCapabilities: with it in `using`, FileNode/query takes the top-level arguments `idAfter` (ascending node id keyset over the unfiltered visible tree; no filter, sort only `id`, no position) and `asOfState` (only nodes created at or before that state's sequence), and FileNode/get returns `path`, the node's virtual path; see packages/api/docs/files/jmap-filenode-design.md. The capability `https://wegotworkspace.org/jmap/native-client` holds contractVersion, oldestContractVersion and minimumClientVersion, the same values as GET /native/discovery. Feature-gated-off domains are absent.",
             "additionalProperties": {
               "type": "object"
             }
@@ -5245,6 +5472,155 @@
         "x-wgw-access": "admin"
       }
     },
+    "/admin/security-policy": {
+      "get": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Read the security policy, who it affects and its recent changes",
+        "description": "#3049. Install-wide (one install is one tenant on SaaS).",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The policy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminSecurityPolicy"
+                }
+              }
+            }
+          }
+        },
+        "x-wgw-access": "admin"
+      },
+      "put": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Change the security policy",
+        "description": "#3049. Each changed value is stored with the admin and the time. A two-factor value other than `off` needs two-factor on for the saving admin. Making `protocolSignIn` `app_passwords_only` leaves an inbox notice for everyone without two-factor who used their account password over DAV or Meet in the last 30 days.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminSecurityPolicySaveRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Saved; the new state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminSecurityPolicy"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The saving admin has two-factor off (`mfa_required_for_policy`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unknown value (`invalid_request`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-wgw-access": "admin"
+      }
+    },
+    "/admin/security-policy/impact": {
+      "get": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Who a proposed security policy affects",
+        "description": "#3049. For the confirm that names the people before a stricter value is saved.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "twoFactor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "off",
+                "admins",
+                "everyone"
+              ],
+              "default": "off"
+            }
+          },
+          {
+            "name": "protocolSignIn",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "account_password_allowed",
+                "app_passwords_only",
+                "off"
+              ],
+              "default": "account_password_allowed"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The affected people",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminSecurityPolicyImpact"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unknown value (`invalid_request`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-wgw-access": "admin"
+      }
+    },
     "/admin/state": {
       "get": {
         "tags": [
@@ -5773,6 +6149,188 @@
         "x-wgw-access": "guest"
       }
     },
+    "/auth/mfa-challenges/{challenge}/setup": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Turn two-factor on at sign-in, as the admin policy asks, and sign in",
+        "description": "Pre-auth (#3049). Accepts only a `spa` challenge of kind `setup`, from an `mfa_setup_required` answer. A code from the new secret turns two-factor on, replaces the recovery codes, ends every older session, then issues a new token pair.",
+        "parameters": [
+          {
+            "name": "challenge",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MfaCodeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Two-factor on and signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MfaReplacementResponse"
+                }
+              }
+            },
+            "headers": {
+              "Set-Cookie": {
+                "description": "HttpOnly wgw_refresh cookie, as on `POST /auth/token`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Code missing (`bad_request`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Wrong code (`mfa_code_invalid`), or the user was disabled or deleted (`unauthorized`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown, expired, used, `oauth` or non-`setup` challenge (`not_found`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Two-factor was turned on in the meantime (`mfa_already_enabled`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many attempts (`throttled`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-wgw-access": "guest"
+      }
+    },
+    "/auth/mfa-challenges/{challenge}/skip": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Skip the two-factor setup the admin policy asks for, before its deadline",
+        "description": "Pre-auth (#3049). Accepts only a `spa` challenge of kind `setup`. Before the policy's deadline it signs in like a password sign-in and counts the skip on the user; after it, 403.",
+        "parameters": [
+          {
+            "name": "challenge",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Signed in without two-factor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthTokenResponse"
+                }
+              }
+            },
+            "headers": {
+              "Set-Cookie": {
+                "description": "HttpOnly wgw_refresh cookie, as on `POST /auth/token`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The user was disabled or deleted (`unauthorized`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The time to skip has ended (`mfa_setup_required`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown, expired, used, `oauth` or non-`setup` challenge (`not_found`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many attempts (`throttled`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-wgw-access": "guest"
+      }
+    },
     "/auth/guest-sign-in-links": {
       "post": {
         "tags": [
@@ -6237,7 +6795,7 @@
         },
         "responses": {
           "200": {
-            "description": "`status: ok`: token issued; the JSON body has no refresh_token, the refresh token is Set-Cookie. `status: mfa_required` (two-factor on): a challenge for the code step, no tokens and no cookie.",
+            "description": "`status: ok`: token issued; the JSON body has no refresh_token, the refresh token is Set-Cookie. `status: mfa_required` (two-factor on): a challenge for the code step, no tokens and no cookie. `status: mfa_setup_required` (the admin policy asks this user to turn two-factor on, #3049): a `setup` challenge with a new secret, no tokens and no cookie.",
             "headers": {
               "Set-Cookie": {
                 "description": "HttpOnly wgw_refresh cookie. Path is <webBase>/api/v1/auth, SameSite=Strict, Secure when the request is HTTPS, Max-Age is WGW_API_JWT_REFRESH_TTL.",
@@ -6283,6 +6841,151 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CapabilitiesResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-wgw-access": "guest"
+      }
+    },
+    "/native/discovery": {
+      "get": {
+        "tags": [
+          "System"
+        ],
+        "summary": "What a native client reads before sign-in",
+        "responses": {
+          "200": {
+            "description": "Discovery document",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NativeDiscoveryResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests"
+          }
+        },
+        "x-wgw-access": "guest"
+      }
+    },
+    "/native/tokens": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Tokens of a native client",
+        "description": "`authorization_code`: trades the code from the sign-in page (see `signIn` in GET /native/discovery) for the tokens of one device. The code lives 60 seconds and works once; a second use signs the device out. `refresh_token`: rotates the device's refresh token; the old one gives the same answer for 60 seconds and after that signs the device out. The refresh token of a browser is refused here, and that of a device is refused as a cookie. The access token never has the admin role and stops working as soon as the device is signed out.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NativeTokenRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Tokens of the device",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NativeTokenResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`invalid_grant`: the code or refresh token is wrong, expired, used or signed out; the person signs in again. `invalid_request`: a field is missing. `unsupported_grant_type`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many attempts from this address",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Token signing is not configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-wgw-access": "guest"
+      }
+    },
+    "/native/tokens/revocations": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Sign out the native device that holds this refresh token",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "refresh_token"
+                ],
+                "properties": {
+                  "refresh_token": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Signed out; the answer is the same for an unknown token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`refresh_token` is missing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many attempts from this address",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -10301,6 +11004,79 @@
           },
           "429": {
             "description": "Too many attempts (`throttled`): the sign-in limits, the 5 failed codes of one challenge, or 10 failed codes for the user in one hour. Carries `Retry-After`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-wgw-access": "user"
+      }
+    },
+    "/settings/devices": {
+      "get": {
+        "tags": [
+          "Settings"
+        ],
+        "summary": "List the caller's devices with a native client",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Signed-in devices, last used first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettingsDeviceList"
+                }
+              }
+            }
+          }
+        },
+        "x-wgw-access": "user"
+      }
+    },
+    "/settings/devices/{deviceId}": {
+      "delete": {
+        "tags": [
+          "Settings"
+        ],
+        "summary": "Sign one of the caller's devices out at once",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "deviceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9A-Za-z]{26}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Device signed out",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such device of the caller",
             "content": {
               "application/json": {
                 "schema": {
@@ -14840,6 +15616,16 @@
             }
           },
           {
+            "name": "X-WGW-Native-Device",
+            "in": "header",
+            "required": false,
+            "description": "Id of a native client's device (32 lower-case hex, made once per device). Sent on every request, it keys the device's own rate limit here and adds `native-active`, `native-idle`, `native-background`, `native-jitter` (seconds) and `native-work` (requests a minute per device) to the `X-WGW-Traffic-Budget` response header. `retry` is then never shorter than `native-active`. See docs/realtime-capacity.md.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{32}$"
+            }
+          },
+          {
             "name": "X-WGW-Rtc-Peers",
             "in": "header",
             "required": false,
@@ -15476,6 +16262,87 @@
           },
           "422": {
             "description": "A calendarId that is not the caller's own personal or Team event calendar, or `details` on a Team calendar",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-wgw-access": "user"
+      }
+    },
+    "/calendars/working-hours": {
+      "get": {
+        "tags": [
+          "Calendars"
+        ],
+        "summary": "Read my working hours",
+        "description": "The caller's working hours (#2933): a switch, an IANA time zone and at most one range per weekday. Someone who never saved gets off, no timeZone, Monday to Friday 09:00–17:00. No push or /changes: clients read it when the settings pane opens.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The caller's working hours",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarWorkingHours"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/JmapForbidden"
+          }
+        },
+        "x-wgw-access": "user"
+      },
+      "put": {
+        "tags": [
+          "Calendars"
+        ],
+        "summary": "Change my working hours",
+        "description": "Partial update; `days` replaces the whole list. Returns the full working hours. Teammates see the change on TeamMember/get (a new `version`) and CalDAV free/busy marks time outside the hours BUSY-UNAVAILABLE.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CalendarWorkingHoursUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The caller's working hours",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarWorkingHours"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/JmapBadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/JmapForbidden"
+          },
+          "422": {
+            "description": "An unknown timeZone, a day that does not end after it starts, a weekday listed twice, or enabled without a timeZone",
             "content": {
               "application/json": {
                 "schema": {

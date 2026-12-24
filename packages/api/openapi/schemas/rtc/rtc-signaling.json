@@ -57,7 +57,7 @@
     "properties": {
       "maxPeers": {
         "type": "integer",
-        "description": "Peers allowed in the room: min(the admin's `meet_max_peers` choice of 8 or 12, 12 while `relayTree` is on (the switch, or `videoFrames`), else 8). Without a choice, that limit."
+        "description": "Peers allowed in the room: 12, fixed, with or without `relayTree`."
       },
       "maxVideoProfile": {
         "type": "string",
@@ -141,11 +141,11 @@
             "required": ["kty", "crv", "x", "y", "kid"],
             "properties": {
               "kty": { "type": "string", "enum": ["EC"] },
-              "crv": { "type": "string", "enum": ["P-256"] },
-              "x": { "type": "string", "description": "base64url, 32 bytes." },
-              "y": { "type": "string", "description": "base64url, 32 bytes." },
+              "crv": { "type": "string", "enum": ["P-384"] },
+              "x": { "type": "string", "description": "base64url, 48 bytes." },
+              "y": { "type": "string", "description": "base64url, 48 bytes." },
               "kid": { "type": "string" },
-              "alg": { "type": "string", "enum": ["ES256"] },
+              "alg": { "type": "string", "enum": ["ES384"] },
               "use": { "type": "string", "enum": ["sig"] }
             }
           }

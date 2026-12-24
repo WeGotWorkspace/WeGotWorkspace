@@ -56,7 +56,6 @@ export function useTasksMutations({ shell, list, exitAnimation }: UseTasksMutati
     },
     [operations, setTasks, tasks],
   );
-
   const createTaskFromForm = useCreateTaskFromForm({
     L,
     taskLists,
@@ -273,6 +272,7 @@ export function useTasksMutations({ shell, list, exitAnimation }: UseTasksMutati
     toggleTaskComplete,
     moveBoardTask: useBoardTaskMove({ shell, queueMutation, patchTaskInOrder }),
     setTaskParent: useSetTaskParent({ shell, queueMutation, patchTaskInOrder }),
+    patchTaskInOrder,
     requestDeleteSelected,
     moveDialog,
     setMoveDialog,

@@ -58,11 +58,13 @@ function storyTasks(): Task[] {
     extra("task-board-door", "Install the door closer", "default", {
       workflowStatus: "in-process",
       priority: 5,
+      categories: ["client-a"],
       participants: { "u:jordan": assigneeParticipant(jordan!) },
     }),
     extra("task-board-plumber", "Call the plumber about the bathroom smell", "default", {
       workflowStatus: "needs-action",
       priority: 1,
+      categories: ["waiting", "home"],
     }),
     extra("task-board-tax", "Car tax and insurance", "default", {
       workflowStatus: "needs-action",
@@ -304,6 +306,13 @@ async function playColumns(canvasElement: HTMLElement) {
     (header) => header.children[0]?.textContent,
   );
   expect(names).toEqual([L.stateNeedsAction, L.stateInProcess, L.stateCompleted, L.stateCancelled]);
+  // Tags show on the card as view-only chips, A–Z; a card without tags has no chip row.
+  const chips = (title: string) =>
+    Array.from(cardFor(canvasElement, title).querySelectorAll(".tasks-board-card__tags .tag")).map(
+      (chip) => chip.textContent,
+    );
+  expect(chips("Call the plumber about the bathroom smell")).toEqual(["home", "waiting"]);
+  expect(chips("Car tax and insurance")).toEqual([]);
 }
 
 async function playQuickView(canvasElement: HTMLElement) {

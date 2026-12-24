@@ -1,3 +1,5 @@
+import { candidateMatches, untagCandidate } from "@/lib/rtc/session/link-tag";
+
 export function parseCandidateType(candidate: string): string {
   const match = candidate.match(/\btyp\s+([a-z0-9]+)/i);
   return match?.[1]?.toLowerCase() ?? "unknown";
@@ -35,15 +37,20 @@ export async function safeSetRemoteDescription(
   await pc.setRemoteDescription(desc);
 }
 
+/**
+ * Add the candidates that waited for the remote description. With `remoteTag`,
+ * only the ones of that remote connection (#2937); the others are dropped.
+ */
 export async function flushPendingIce(
   pc: RTCPeerConnection,
   pendingIce: RTCIceCandidateInit[],
+  remoteTag?: string,
 ): Promise<void> {
   while (pendingIce.length > 0) {
     const candidate = pendingIce.shift();
-    if (!candidate) continue;
+    if (!candidate || !candidateMatches(candidate, remoteTag)) continue;
     try {
-      await pc.addIceCandidate(candidate);
+      await pc.addIceCandidate(untagCandidate(candidate));
     } catch {
       // Ignore invalid queued candidates.
     }

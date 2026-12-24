@@ -28,6 +28,13 @@ import type {
 import type { CollectionShareWith } from "@/lib/sharing/collection-share";
 import { wgwFetch, wgwReadJson } from "@/lib/api/wgw/http";
 import { chatLinkPreviewFromWire } from "@/lib/api/wgw/link-previews";
+import { wakeAfterWrite } from "@/lib/live/wake/wake-after-write";
+import {
+  cachedChatChannelWakeTargets,
+  cachedChatMessageChannelId,
+  chatChannelWakeTargets,
+  wakeAfterChatWrite,
+} from "@/lib/offline/meet-chat/meet-chat-wake";
 
 export type { WgwChatChannel, WgwChatMessage };
 
@@ -239,7 +246,9 @@ export async function createChatChannel(
   body: ChatChannelCreate,
   opts?: MeetChatRequestOpts,
 ): Promise<WgwChatChannel> {
-  return (await requestChatJson("/chat/channels", "POST", body, opts)) as WgwChatChannel;
+  const channel = (await requestChatJson("/chat/channels", "POST", body, opts)) as WgwChatChannel;
+  wakeAfterWrite(chatChannelWakeTargets(channel));
+  return channel;
 }
 
 export async function patchChatChannel(
@@ -247,24 +256,28 @@ export async function patchChatChannel(
   patch: ChatChannelPatch,
   opts?: MeetChatRequestOpts,
 ): Promise<WgwChatChannel> {
-  return (await requestChatJson(
+  const channel = (await requestChatJson(
     `/chat/channels/${encodeURIComponent(channelId)}`,
     "PATCH",
     patch,
     opts,
   )) as WgwChatChannel;
+  wakeAfterWrite(chatChannelWakeTargets(channel));
+  return channel;
 }
 
 export async function deleteChatChannel(
   channelId: string,
   opts?: MeetChatRequestOpts,
 ): Promise<void> {
+  const targets = cachedChatChannelWakeTargets(channelId);
   await requestChatJson(
     `/chat/channels/${encodeURIComponent(channelId)}`,
     "DELETE",
     undefined,
     opts,
   );
+  void targets.then(wakeAfterWrite);
 }
 
 /**
@@ -338,12 +351,14 @@ export async function sendChatMessage(
   body: ChatMessageCreate,
   opts?: MeetChatRequestOpts,
 ): Promise<WgwChatMessage> {
-  return (await requestChatJson(
+  const message = (await requestChatJson(
     `/chat/channels/${encodeURIComponent(channelId)}/messages`,
     "POST",
     body,
     opts,
   )) as WgwChatMessage;
+  wakeAfterChatWrite(channelId);
+  return message;
 }
 
 /**
@@ -398,24 +413,28 @@ export async function patchChatMessage(
   patch: ChatMessagePatch,
   opts?: MeetChatRequestOpts,
 ): Promise<WgwChatMessage> {
-  return (await requestChatJson(
+  const message = (await requestChatJson(
     `/chat/messages/${encodeURIComponent(messageId)}`,
     "PATCH",
     patch,
     opts,
   )) as WgwChatMessage;
+  wakeAfterChatWrite(message.channelId ?? cachedChatMessageChannelId(messageId));
+  return message;
 }
 
 export async function deleteChatMessage(
   messageId: string,
   opts?: MeetChatRequestOpts,
 ): Promise<void> {
+  const channelId = cachedChatMessageChannelId(messageId);
   await requestChatJson(
     `/chat/messages/${encodeURIComponent(messageId)}`,
     "DELETE",
     undefined,
     opts,
   );
+  wakeAfterChatWrite(channelId);
 }
 
 export async function toggleChatReaction(
@@ -423,17 +442,20 @@ export async function toggleChatReaction(
   emoji: string,
   opts?: MeetChatRequestOpts,
 ): Promise<WgwChatMessage> {
-  return (await requestChatJson(
+  const message = (await requestChatJson(
     `/chat/messages/${encodeURIComponent(messageId)}/reactions`,
     "POST",
     { emoji },
     opts,
   )) as WgwChatMessage;
+  wakeAfterChatWrite(message.channelId ?? cachedChatMessageChannelId(messageId));
+  return message;
 }
 
 export async function putChatReadMarker(
   channelId: string,
-  body: { lastReadTs: string; lastReadUid: string },
+  /** `notificationIds`: the caller's inbox rows to mark read in the same post (#2986). */
+  body: { lastReadTs: string; lastReadUid: string; notificationIds?: string[] },
   opts?: MeetChatRequestOpts,
 ): Promise<void> {
   await requestChatJson(

@@ -1,14 +1,20 @@
 <?php
 
+use App\Exceptions\ApiHttpException;
 use App\Http\RateLimiting\WgwApiRateLimiters;
+use App\Models\SecurityPolicyChange;
 use App\Models\User;
 use App\Services\Auth\Mfa\AuthChallengeService;
 use App\Services\Auth\Mfa\UserMfaService;
+use App\Services\Auth\Policy\SecurityPolicy;
+use App\Services\Auth\Policy\SecurityPolicyWriter;
 use App\Services\Calendars\Availability\AvailabilityCachePruner;
+use App\Services\Calendars\CalendarObjectFacts;
 use App\Services\Calendars\DefaultCalendarColorMigrator;
 use App\Services\Calendars\Imip\ImipMailboxPoller;
 use App\Services\Calendars\UserCalendarCollectionsProvisioner;
 use App\Services\Contacts\AddressBookProvisioner;
+use App\Services\Contacts\CardKindIndex;
 use App\Services\Contacts\GroupMemberUriBackfill;
 use App\Services\Identity\UniqueEmailEnforcer;
 use App\Services\Installer\DevCalendarEventCatalog;
@@ -34,6 +40,7 @@ use App\Services\Meet\MeetReservationService;
 use App\Services\Notes\EventCalendarJournalStripper;
 use App\Services\Notes\NotesFileMigrator;
 use App\Services\Notify\AlertDueScheduler;
+use App\Services\Notify\NotificationRetention;
 use App\Services\Notify\PushFailureTally;
 use App\Services\Notify\VapidPushService;
 use App\Services\Rtc\RtcHousekeepingService;
@@ -139,6 +146,34 @@ Artisan::command('wgw:mfa:reset {username}', function (UserMfaService $mfa): int
     return Command::SUCCESS;
 })->purpose('Turn off two-factor sign-in for one user (lost phone or unreadable secret)');
 
+Artisan::command('wgw:security-policy {--two-factor= : off, admins or everyone} {--protocol= : account_password_allowed, app_passwords_only or off} {--grace-days= : 0 to 90}', function (SecurityPolicy $policy, SecurityPolicyWriter $writer): int {
+    // The admin security policy (#3049) from the server, for an admin who
+    // cannot reach the web app. Every change is logged with actor `cli`.
+    $values = [];
+    foreach (['two-factor' => 'twoFactor', 'protocol' => 'protocolSignIn', 'grace-days' => 'graceDays'] as $option => $key) {
+        $value = $this->option($option);
+        if (is_string($value) && $value !== '') {
+            $values[$key] = $value;
+        }
+    }
+    if ($values !== []) {
+        try {
+            $changed = $writer->save($values, SecurityPolicyChange::ACTOR_CLI);
+        } catch (ApiHttpException $e) {
+            $this->error($e->getMessage());
+
+            return Command::FAILURE;
+        }
+        $this->info($changed === [] ? 'Nothing changed.' : 'Changed: '.implode(', ', $changed).'.');
+        $policy = app(SecurityPolicy::class);
+    }
+    $this->line('Two-factor: '.$policy->twoFactor().($policy->twoFactorDeadline() !== null ? ' (no skipping from '.$policy->twoFactorDeadline()->toIso8601String().')' : ''));
+    $this->line('Protocol sign-in: '.$policy->protocol().($policy->protocolDeadline() !== null ? ' (account password refused from '.$policy->protocolDeadline()->toIso8601String().')' : ''));
+    $this->line('Grace days: '.$policy->graceDays());
+
+    return Command::SUCCESS;
+})->purpose('Show or change the admin security policy (required two-factor, DAV sign-in)');
+
 Artisan::command('wgw:jwt-keys', function (InstallerJwtKeyGenerator $jwtKeys): int {
     $jwtKeys->ensureKeys();
     $this->info('JWT signing keys are ready under the install data directory (wgw-content/keys/).');
@@ -189,7 +224,7 @@ Artisan::command('wgw:install', function (ProductionInstallBootstrap $bootstrap)
 Artisan::command('wgw:contacts:sanitize-group-member-uris', function (GroupMemberUriBackfill $backfill): int {
     $result = $backfill->run();
     $this->info(sprintf(
-        'Scanned %d group card(s); updated %d with normalized member URIs.',
+        'Scanned %d card(s); updated %d with normalized member URIs.',
         $result['scanned'],
         $result['updated'],
     ));
@@ -599,6 +634,23 @@ Artisan::command('wgw:link-previews:prune', function (LinkPreviewImageStore $ima
 
     return Command::SUCCESS;
 })->purpose('Delete outside link preview images and icons that no message used for 180 days');
+
+Artisan::command('wgw:notify:prune', function (NotificationRetention $retention): int {
+    $deleted = $retention->prune();
+    $this->info(sprintf('Deleted %d notification(s) older than %d days.', $deleted, NotificationRetention::KEEP_DAYS));
+
+    return Command::SUCCESS;
+})->purpose('Delete notifications older than 90 days, with the copy of a title or message they keep');
+
+Artisan::command('wgw:dav-facts:prune', function (CalendarObjectFacts $facts, CardKindIndex $kinds): int {
+    $this->info(sprintf(
+        'Removed the lookup rows of %d deleted calendar object(s) and %d deleted card(s).',
+        $facts->prune(),
+        $kinds->prune(),
+    ));
+
+    return Command::SUCCESS;
+})->purpose('Delete the lookup rows of calendar objects and cards that no longer exist');
 
 Artisan::command('wgw:availability:prune-cache', function (AvailabilityCachePruner $pruner): int {
     $result = $pruner->prune();

@@ -8,6 +8,7 @@ use App\Models\CalendarInstance;
 use App\Models\CalendarObject;
 use App\Services\Admin\AdminConstants;
 use App\Services\Calendars\CalendarCollectionAccess;
+use App\Services\Calendars\CalendarObjectFacts;
 use App\Services\Calendars\CollectionKind;
 use App\Services\Drive\DriveGroupResolver;
 use App\Services\Tasks\Conversion\IcsJmapTaskConverter;
@@ -18,7 +19,7 @@ use App\Services\Tasks\Conversion\IcsJmapTaskConverter;
  */
 final class TaskLocator
 {
-    /** Files whose text holds a room's UID that are parsed on one join, poll or send. */
+    /** Files holding a room's UID as a second component that are parsed on one join, poll or send. */
     private const MAX_TEXT_CANDIDATES = 20;
 
     public function __construct(
@@ -26,6 +27,7 @@ final class TaskLocator
         private readonly DriveGroupResolver $groups,
         private readonly CalendarCollectionAccess $collectionAccess,
         private readonly TaskMapper $mapper,
+        private readonly CalendarObjectFacts $facts,
     ) {}
 
     /**
@@ -58,8 +60,9 @@ final class TaskLocator
         }
 
         // The object's own `uid` first. A second VTODO in a file is not the
-        // object's `uid`, so a capped LIKE with the wildcards escaped finds
-        // it; the component check below decides either way.
+        // object's `uid`; the facts index holds every component's UID, so a
+        // capped lookup finds it (#3036). The component check below decides
+        // either way.
         $byUid = CalendarObject::query()
             ->where('calendarid', $calendarId)
             ->where('uid', $uid)
@@ -69,11 +72,11 @@ final class TaskLocator
         if ($match !== null) {
             return ['object' => $match, 'instance' => $instance];
         }
-        $pattern = '%'.strtr($uid, ['!' => '!!', '%' => '!%', '_' => '!_']).'%';
+        $this->facts->refresh($calendarId);
         $byText = CalendarObject::query()
             ->where('calendarid', $calendarId)
             ->where('uid', '!=', $uid)
-            ->whereRaw("calendardata LIKE ? ESCAPE '!'", [$pattern])
+            ->whereIn('id', $this->facts->objectIds(CalendarObjectFacts::UID, $uid))
             ->orderBy('id')
             ->limit(self::MAX_TEXT_CANDIDATES)
             ->get();

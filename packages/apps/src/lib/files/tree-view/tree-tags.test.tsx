@@ -76,6 +76,20 @@ describe("the tag view of the file tree (#2402)", () => {
     await waitFor(() => expect(result.current).toEqual(["fresh"]));
   });
 
+  it("the hook opens no device database for an external account", async () => {
+    const user = freshUser();
+    window.localStorage.setItem("wgw.api.account_origin", "guest");
+    try {
+      const databasesBefore = (await indexedDB.databases()).length;
+      const { result } = renderHook(() => useFileTreeTags(user));
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(result.current).toEqual([]);
+      expect((await indexedDB.databases()).length).toBe(databasesBefore);
+    } finally {
+      window.localStorage.removeItem("wgw.api.account_origin");
+    }
+  });
+
   it("backfills tags on a database already past the tags version", async () => {
     const user = freshUser();
     // As an install that already took Meet chat's version 60: no `*tags` index, so the

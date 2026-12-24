@@ -41,6 +41,7 @@ export function useCreateTaskFromForm({
         timeZone,
         alerts,
         participants,
+        categories = [],
       }: TasksTaskFormValue,
       /** A subtask carries its parent link (#1415). */
       extra?: { relatedTo?: Task["relatedTo"] },
@@ -73,7 +74,7 @@ export function useCreateTaskFromForm({
         priority: taskPriority,
         isDraft: false,
         sortOrder: Number.MAX_SAFE_INTEGER,
-        categories: [],
+        categories,
         alerts: taskAlerts,
         ...(participants ? { participants } : {}),
         ...(relatedTo ? { relatedTo } : {}),
@@ -97,6 +98,7 @@ export function useCreateTaskFromForm({
             : {}),
           alerts: taskAlerts,
           ...(participants ? { participants } : {}),
+          ...(categories.length > 0 ? { categories } : {}),
           ...(relatedTo ? { relatedTo } : {}),
         });
         setTasks((prev) =>

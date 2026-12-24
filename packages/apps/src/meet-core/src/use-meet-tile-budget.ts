@@ -4,6 +4,7 @@ import { meetTuningAllowed } from "@/meet-core/src/meet-visible-tiles";
 import {
   MEET_TILE_BUDGET_TUNING,
   initialMeetTileBudget,
+  meetTileBudgetFloor,
   nextMeetTileBudget,
   readMeetTileBudgetDevice,
   startMeetTileBudget,
@@ -108,15 +109,16 @@ export function useMeetTileBudget(options: {
   /** Remote video tiles on screen now. */
   shownRef: RefObject<number>;
   /**
-   * Whether a new budget may show now. The grid never re-pages under the
-   * user's eyes: it waits for page one and a quiet moment, and a held change
+   * Whether a new budget may show now. Tiles never resize under the user's
+   * eyes: it waits for a quiet moment (no scrolling), and a held change
    * applies on a later sample.
    */
   canApplyRef?: RefObject<() => boolean>;
 }): number {
   const { active, root, shownRef, canApplyRef } = options;
-  const [budget, setBudget] = useState(() => initialMeetTileBudget(readMeetTileBudgetDevice()));
-  const stateRef = useRef(startMeetTileBudget(budget, Date.now()));
+  const [device] = useState(readMeetTileBudgetDevice);
+  const [budget, setBudget] = useState(() => initialMeetTileBudget(device));
+  const stateRef = useRef(startMeetTileBudget(budget, Date.now(), meetTileBudgetFloor(device)));
 
   useEffect(() => {
     if (!active) return;

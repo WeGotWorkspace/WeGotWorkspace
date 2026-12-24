@@ -6,26 +6,22 @@ export type MeetRelayPresentation = {
 };
 
 /**
- * One viewer. The person whose network blocked the path gets the toast.
- * Everyone else gets the tile when the failure names another person.
+ * One viewer. The toast is only for this tab's own network: the join-time
+ * pre-check (our net class looked blocked or symmetric) is the request made
+ * on behalf of this tab itself. A link to one person that timed out or
+ * failed only says so on that person's tile: the cause can be either side.
  */
 export function presentMeetRelayOutcome(input: {
   selfId: string | null;
   remoteId: string;
   name: string;
   outcome: RelayCopyOutcome;
+  admin?: boolean;
 }): MeetRelayPresentation {
-  const affected = meetRelayCopy({
-    audience: "affected",
-    outcome: input.outcome,
-    name: input.name,
-  });
-  const aboutRemote = input.selfId !== null && input.remoteId !== input.selfId;
-  const participant = aboutRemote
-    ? meetRelayCopy({ audience: "participant", outcome: input.outcome, name: input.name })
-    : null;
-  return {
-    toast: affected,
-    tile: participant ? { peerId: input.remoteId, message: participant } : null,
-  };
+  if (input.selfId === null) return { toast: null, tile: null };
+  const copy = (audience: "affected" | "participant") =>
+    meetRelayCopy({ audience, outcome: input.outcome, name: input.name, admin: input.admin });
+  if (input.remoteId === input.selfId) return { toast: copy("affected"), tile: null };
+  const message = copy("participant");
+  return { toast: null, tile: message ? { peerId: input.remoteId, message } : null };
 }

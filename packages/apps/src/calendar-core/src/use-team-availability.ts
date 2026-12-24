@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { Temporal } from "@js-temporal/polyfill";
 import type { CalendarEventsMap } from "@/lib/calendar-engine";
+import type { CalendarBackdrop } from "@/lib/calendar-elements/types/TimeLine";
 import type { JmapClient } from "@/lib/jmap-client";
 import { useSelectedProjectTeamSlug } from "@/lib/projects/use-project-filter";
 import { JmapAvailabilityClient } from "@/lib/jmap-client/availability/JmapAvailabilityClient";
@@ -22,7 +23,6 @@ import {
   availabilityWeeksFromResponse,
   dropAvailabilityFor,
   evictAvailabilityWeeks,
-  readAvailabilityWeeks,
   readCachedTeamMembers,
   writeAvailabilityWeeks,
   writeCachedTeamMembers,
@@ -32,6 +32,7 @@ import {
 import { viewDateRange } from "@/calendar-core/src/calendar-event-model";
 import type { CalendarViewId } from "@/lib/models/calendar-types";
 import {
+  buildAvailabilityOffHours,
   buildAvailabilityOverlayEvents,
   resolveAvailabilityColors,
   type AvailabilityColors,
@@ -48,6 +49,7 @@ import {
   TEAM_AVAILABILITY_TICK_MS,
   useTeamAvailabilityRefresh,
 } from "@/calendar-core/src/use-team-availability-refresh";
+import { useAvailabilityRows } from "@/calendar-core/src/use-fetched-availability-weeks";
 
 /** Re-exported: the refresh rules live in `use-team-availability-refresh.ts`. */
 export { TEAM_AVAILABILITY_IDLE_GAP_MS, TEAM_AVAILABILITY_TICK_MS };
@@ -131,6 +133,10 @@ export type TeamAvailabilityState = {
   /** One distinct colour per listed person (ticked or not), for rows, blocks and popovers. */
   colors: AvailabilityColors;
   overlayEvents: CalendarEventsMap;
+  /** Shown teammates' off-hours, shaded behind the day/week grid. */
+  offHours: CalendarBackdrop[];
+  /** The two overlays as `CalendarSurface` props. */
+  surface: { availabilityBlocks: CalendarEventsMap; availabilityOffHours: CalendarBackdrop[] };
   coverage: TeamAvailabilityCoverage;
 };
 
@@ -245,6 +251,74 @@ function useCachedTeamMembers(
   }, [applyMembers, membersRef, viewer]);
 }
 
+/** The grid overlays for `CalendarSurface`: shown teammates' busy blocks and off-hours. */
+function useAvailabilityOverlays(
+  periodsByUser: ReadonlyMap<string, readonly JmapBusyPeriod[]>,
+  busyLabel: string,
+  colors: AvailabilityColors,
+  shown: {
+    memberList: readonly JmapTeamMember[] | null;
+    shownList: readonly string[];
+    visibleWeeks: readonly UtcWeekStart[];
+  },
+) {
+  const { memberList, shownList, visibleWeeks } = shown;
+  const overlayEvents = useMemo(
+    () => buildAvailabilityOverlayEvents(periodsByUser, busyLabel, colors),
+    [busyLabel, colors, periodsByUser],
+  );
+  const offHours = useMemo(
+    () => buildAvailabilityOffHours(memberList, shownList, visibleWeeks, colors),
+    [colors, memberList, shownList, visibleWeeks],
+  );
+  const surface = useMemo(
+    () => ({ availabilityBlocks: overlayEvents, availabilityOffHours: offHours }),
+    [offHours, overlayEvents],
+  );
+  return { overlayEvents, offHours, surface };
+}
+
+/** What paints: the busy periods of the ticked rows in view, their colours, and the grid overlays. */
+function useAvailabilityPainting({
+  preset,
+  rows,
+  memberList,
+  shownList,
+  visibleWeeks,
+  busyLabel,
+}: {
+  preset: TeamAvailabilityPreset | null;
+  rows: readonly AvailabilityWeek[];
+  memberList: JmapTeamMember[] | null;
+  shownList: readonly string[];
+  visibleWeeks: readonly UtcWeekStart[];
+  busyLabel: string;
+}) {
+  const summary = useMemo(() => {
+    const weekSet = new Set(visibleWeeks);
+    const shownSet = new Set(shownList);
+    const painted = (preset ? preset.weeks : rows).filter(
+      (row) => weekSet.has(row.weekStart) && shownSet.has(row.username),
+    );
+    return summarize(painted, shownList, visibleWeeks);
+  }, [preset, rows, shownList, visibleWeeks]);
+  const colors = useMemo(
+    () => resolveAvailabilityColors((memberList ?? []).map((member) => member.id)),
+    [memberList],
+  );
+  const { overlayEvents, offHours, surface } = useAvailabilityOverlays(
+    summary.periodsByUser,
+    busyLabel,
+    colors,
+    { memberList, shownList, visibleWeeks },
+  );
+  const orderedMembers = useMemo(
+    () => (memberList ? orderTeamMembers(memberList) : null),
+    [memberList],
+  );
+  return { summary, colors, overlayEvents, offHours, surface, orderedMembers };
+}
+
 /**
  * Team availability for the Calendar sidebar and grid (#1910). Only ticked
  * teammates are fetched: the weeks in view at once on every range change,
@@ -252,7 +326,8 @@ function useCachedTeamMembers(
  * the `TeamMember/get` state, the weeks in view and the prefetch window (current week + 4).
  * The 60-second timer is only the backup poll while push is unhealthy, or while the server
  * does not ring the type. Everything fetched goes through the per-week Dexie cache, which is
- * also what paints, online and offline.
+ * also what paints, online and offline; this session's fetches paint over it, so a cache that
+ * is wiped or holds nothing (a shared device, #2642) still shows them.
  */
 export function useTeamAvailability({
   source,
@@ -275,7 +350,8 @@ export function useTeamAvailability({
   const live = !presetMode && Boolean(source) && Boolean(viewer);
   const [members, setMembers] = useState<CachedTeamMembers | null>(null);
   const membersRef = useRef<CachedTeamMembers | null>(null);
-  const [rows, setRows] = useState<AvailabilityWeek[]>([]);
+  /** The list just fetched while its cache write is in flight; `remember` judges answers by it. */
+  const incomingListRef = useRef<JmapTeamMember[] | null>(null);
   const [revision, bumpRevision] = useReducer((value: number) => value + 1, 0);
   const { shownIds, toggleShown, setShown, collapsed, toggleCollapsed } = useTeamAvailabilityPrefs(
     preset?.shownIds,
@@ -298,6 +374,12 @@ export function useTeamAvailability({
     [memberList, shownIds],
   );
   const shownKey = shownList.join(",");
+  const { rows, fetched } = useAvailabilityRows(
+    presetMode ? null : viewer,
+    shownList,
+    visibleWeeks,
+    revision,
+  );
 
   const latest = useRef({ shownList, visibleWeeks, shownIds });
   latest.current = { shownList, visibleWeeks, shownIds };
@@ -318,12 +400,18 @@ export function useTeamAvailability({
     const next = { state: response.state, list: response.list };
     if (membersRef.current?.state !== next.state) {
       // Drops the weeks of anyone whose version changed or who left.
+      // `membersRef.current.state` stays put until the write succeeds, so a failed write retries.
+      incomingListRef.current = next.list;
+      fetched.keepCurrent(next.list);
       await writeCachedTeamMembers(viewer, next);
       applyMembers(next);
+      incomingListRef.current = null;
+      // An answer at the old version that landed during the write is gone before the paint.
+      fetched.keepCurrent(next.list);
       bumpRevision();
     }
     return next;
-  }, [applyMembers, source, viewer]);
+  }, [applyMembers, fetched, source, viewer]);
 
   const fetchWeeks = useCallback(
     async (ids: readonly string[], weeks: readonly UtcWeekStart[], list: JmapTeamMember[]) => {
@@ -340,16 +428,22 @@ export function useTeamAvailability({
             utcStart: plan.utcStart,
             utcEnd: plan.utcEnd,
           });
-          await writeAvailabilityWeeks(
-            viewer,
-            availabilityWeeksFromResponse(plan, response, versions, nowRef.current()),
+          const answered = availabilityWeeksFromResponse(
+            plan,
+            response,
+            versions,
+            nowRef.current(),
           );
-          await dropAvailabilityFor(viewer, response.notFound);
+          fetched.remember(answered, incomingListRef.current ?? membersRef.current?.list ?? []);
+          fetched.forget(response.notFound);
+          // The cache is best effort: the weeks above paint even when it keeps nothing.
+          await writeAvailabilityWeeks(viewer, answered).catch(() => 0);
+          await dropAvailabilityFor(viewer, response.notFound).catch(() => undefined);
         }),
       );
       if (plans.length > 0) bumpRevision();
     },
-    [source, viewer],
+    [fetched, source, viewer],
   );
 
   /** True when the pull worked (or had nothing to do); false keeps a doorbell ring pending. */
@@ -393,43 +487,15 @@ export function useTeamAvailability({
     });
   }, [fetchWeeks, live, membersKnown, online, shownKey, visibleKey]);
 
-  useEffect(() => {
-    if (presetMode || !viewer) return;
-    const { shownList: ids, visibleWeeks: weeks } = latest.current;
-    let cancelled = false;
-    void readAvailabilityWeeks(viewer, ids, weeks)
-      .then((next) => {
-        if (!cancelled) setRows(next);
-      })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-  }, [presetMode, revision, shownKey, viewer, visibleKey]);
-
-  const summary = useMemo(() => {
-    const weekSet = new Set(visibleWeeks);
-    const shownSet = new Set(shownList);
-    const source = presetMode
-      ? preset.weeks.filter((row) => weekSet.has(row.weekStart) && shownSet.has(row.username))
-      : rows.filter((row) => weekSet.has(row.weekStart) && shownSet.has(row.username));
-    return summarize(source, shownList, visibleWeeks);
-  }, [preset, presetMode, rows, shownList, visibleWeeks]);
-
-  const colors = useMemo(
-    () => resolveAvailabilityColors((memberList ?? []).map((member) => member.id)),
-    [memberList],
-  );
-
-  const overlayEvents = useMemo(
-    () => buildAvailabilityOverlayEvents(summary.periodsByUser, busyLabel, colors),
-    [busyLabel, colors, summary.periodsByUser],
-  );
-
-  const orderedMembers = useMemo(
-    () => (memberList ? orderTeamMembers(memberList) : null),
-    [memberList],
-  );
+  const { summary, colors, overlayEvents, offHours, surface, orderedMembers } =
+    useAvailabilityPainting({
+      preset: presetMode ? preset : null,
+      rows,
+      memberList,
+      shownList,
+      visibleWeeks,
+      busyLabel,
+    });
 
   const effectiveOnline = presetMode && preset.offline ? false : online;
   return useMemo(
@@ -445,17 +511,21 @@ export function useTeamAvailability({
       periodsByUser: summary.periodsByUser,
       colors,
       overlayEvents,
+      offHours,
+      surface,
       coverage: summary.coverage,
     }),
     [
       collapsed,
       colors,
       effectiveOnline,
+      offHours,
       orderedMembers,
       overlayEvents,
       setShown,
       shownIds,
       summary,
+      surface,
       toggleCollapsed,
       toggleShown,
     ],

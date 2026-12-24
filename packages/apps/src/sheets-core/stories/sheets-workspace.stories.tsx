@@ -111,7 +111,7 @@ export const HiddenChips: Story = {
     await userEvent.click(menu.getByRole("menuitem", { name: "aantal" }));
     await waitFor(() => expect(menu.queryByText("Hidden columns")).toBeNull());
     await waitFor(() =>
-      expect(canvasElement.querySelector('[data-testid="colhead-4"]')).toHaveFocus(),
+      expect(canvasElement.querySelector("[role=columnheader][aria-label='aantal']")).toHaveFocus(),
     );
     // A single hidden item has no menu: the chip shows it at once.
     await expect(
@@ -373,6 +373,8 @@ export const FindAndReplace: Story = {
     await waitFor(() => expect(within(bar).getByText(/^None$/)).toBeVisible());
     // The result is a toast, not text in the card.
     expect(within(bar).queryByText(/Replaced/)).toBeNull();
+    // Escape in a field closes the card (Replace all kept the keyboard on its button).
+    await userEvent.click(field);
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(canvas.queryByTestId("sheets-find")).toBeNull());
   },

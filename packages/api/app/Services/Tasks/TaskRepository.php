@@ -14,8 +14,6 @@ use App\Models\TaskYjsState;
 use App\Services\Calendars\CalendarCollectionAccess;
 use App\Services\Collab\CollabTextState;
 use App\Services\Notify\TaskStatusChangedNotify;
-use App\Services\Search\BestEffortSearchIndexSync;
-use App\Services\Search\SearchIndexerService;
 use App\Services\Tasks\Conversion\ConversionSupport;
 use App\Services\Tasks\Conversion\TaskRelatedTo;
 use App\Services\VObject\ICalendarInPlacePatcher;
@@ -31,14 +29,12 @@ final class TaskRepository
         private readonly WgwCalendarBackendFactory $backends,
         private readonly TaskMapper $mapper,
         private readonly TaskListRepository $taskLists,
-        private readonly SearchIndexerService $searchIndexer,
         private readonly TaskLocator $locator,
         private readonly CalendarCollectionAccess $collectionAccess,
         private readonly CollabTextState $textCore,
         private readonly TaskTextFields $textFields,
         private readonly TaskAssigneeGuard $assignees,
         private readonly TaskChangeReactions $changeReactions,
-        private readonly BestEffortSearchIndexSync $searchIndexSync = new BestEffortSearchIndexSync,
         private readonly EventDispatch $eventDispatch = new EventDispatch([]),
     ) {}
 
@@ -241,12 +237,6 @@ final class TaskRepository
             throw $exception;
         }
         $davPath = $this->calendarDavPath($username, (string) $instance->uri, $objectUri);
-        $this->searchIndexSync->sync(
-            'tasks',
-            fn () => $this->searchIndexer->indexCalendarObjectFromPath($davPath),
-            $davPath,
-            $username,
-        );
         $this->eventDispatch->fireMutation($username, 'tasks', 'created', $davPath);
 
         $object = $this->findObjectInCalendar((int) $instance->calendarid, $objectUri);
@@ -469,23 +459,6 @@ final class TaskRepository
         [$existingTask, $target, $updated] = $written;
         $targetListUri = $this->taskLists->apiIdForInstance($target);
 
-        if ($target !== $instance) {
-            $oldPath = $this->calendarDavPath($username, (string) $instance->uri, $objectUri);
-            $this->searchIndexSync->sync(
-                'tasks',
-                fn () => $this->searchIndexer->deleteDavPath($oldPath),
-                $oldPath,
-                $username,
-            );
-        }
-        $davPath = $this->calendarDavPath($username, (string) $target->uri, $objectUri);
-        $this->searchIndexSync->sync(
-            'tasks',
-            fn () => $this->searchIndexer->indexCalendarObjectFromPath($davPath),
-            $davPath,
-            $username,
-        );
-
         $task = $this->mapper->forViewer($username)->toTask($updated, $targetListUri, $vtodoUid);
         if ($task === null) {
             throw new ApiHttpException(500, $reloadFailedMessage, 'server_error');
@@ -572,19 +545,18 @@ final class TaskRepository
         $vtodoUid = $located['vtodoUid'];
         $objectUri = (string) $located['object']->uri;
         $calendarIdPair = [(int) $instance->calendarid, (int) $instance->id];
-        $davPath = $this->calendarDavPath($username, (string) $instance->uri, $objectUri);
         $existingTask = $this->mapper->forViewer($username)->toTask($located['object'], $this->taskLists->apiIdForInstance($instance), $vtodoUid);
 
         // Under the live-text core's lock the precondition and the remaining
         // ICS come from the locked row, so a text save that landed after the
         // lookup is neither overwritten nor deleted past a stale If-Match.
-        $fileRemains = $this->textCore->locked(
+        $this->textCore->locked(
             $this->textFields->forComponent($vtodoUid),
             $located['object'],
             'Task not found.',
             function (CalendarObject $object, ?Model $state) use (
                 $ifMatch, $ifUnmodifiedSince, $requirePrecondition, $vtodoUid, $calendarIdPair, $objectUri,
-            ): bool {
+            ): void {
                 $this->assertObjectPreconditions($object, $ifMatch, $ifUnmodifiedSince, $requirePrecondition);
 
                 if ($vtodoUid !== null) {
@@ -594,23 +566,13 @@ final class TaskRepository
                         $this->backends->calBackend()->updateCalendarObject($calendarIdPair, $objectUri, $remaining);
                         $state?->delete();
 
-                        return true;
+                        return;
                     }
                 }
                 $this->backends->calBackend()->deleteCalendarObject($calendarIdPair, $objectUri);
-
-                return false;
             },
         );
 
-        $this->searchIndexSync->sync(
-            'tasks',
-            $fileRemains
-                ? fn () => $this->searchIndexer->indexCalendarObjectFromPath($davPath)
-                : fn () => $this->searchIndexer->deleteDavPath($davPath),
-            $davPath,
-            $username,
-        );
         $this->changeReactions->afterWrite($username, $instance, $existingTask, null);
 
         return ['ok' => true];

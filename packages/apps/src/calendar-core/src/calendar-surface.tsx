@@ -4,6 +4,7 @@ import type { CalendarEventsMap } from "@/lib/calendar-engine";
 import type { WgwCalendarSurface } from "@/lib/calendar-elements/wgw/wgw-calendar-surface";
 import "@/lib/calendar-elements/wgw/wgw-calendar-surface";
 import type { EventsAPIContextValue } from "@/lib/calendar-elements/context/EventsAPIContext";
+import type { CalendarBackdrop } from "@/lib/calendar-elements/types/TimeLine";
 import { resolveCreateIntentAllDay } from "@/calendar-core/src/calendar-editor-model";
 import type { CalendarPresentation, CalendarViewId } from "@/lib/models/calendar-types";
 import {
@@ -17,6 +18,7 @@ import type { RecurrenceScopeChoice } from "@/calendar-core/src/calendar-recurre
 import type { RecurrenceScopeRequest } from "@/calendar-core/src/calendar-recurrence-scope";
 
 const EMPTY_EVENTS: CalendarEventsMap = new Map();
+const NO_BACKDROPS: CalendarBackdrop[] = [];
 
 /** Lit surface time-range view (list vs grid is `presentation`). */
 export type CalendarSurfaceViewId = CalendarViewId;
@@ -41,8 +43,12 @@ export type CalendarSurfaceProps = {
   events: CalendarEventsMap;
   /** Render-only Tasks due markers merged after calendar visibility filter. */
   taskDueMarkers?: CalendarEventsMap;
+  /** Render-only contact birthdays, merged after the visibility filter. */
+  birthdayMarkers?: CalendarEventsMap;
   /** Render-only teammates' busy blocks, merged after the visibility filter. */
   availabilityBlocks?: CalendarEventsMap;
+  /** Teammates' off-hours, shaded behind the day/week grid. */
+  availabilityOffHours?: CalendarBackdrop[];
   visibleCalendarIds?: string[];
   selectedCalendarId?: string;
   contextValue?: EventsAPIContextValue;
@@ -113,7 +119,9 @@ export function CalendarSurface({
   startDate,
   events,
   taskDueMarkers,
+  birthdayMarkers,
   availabilityBlocks,
+  availabilityOffHours,
   visibleCalendarIds,
   selectedCalendarId,
   contextValue,
@@ -151,7 +159,9 @@ export function CalendarSurface({
     host.startDate = startDate;
     host.events = events;
     host.taskDueMarkers = taskDueMarkers ?? new Map();
+    host.birthdayMarkers = birthdayMarkers ?? EMPTY_EVENTS;
     host.availabilityBlocks = availabilityBlocks ?? EMPTY_EVENTS;
+    host.availabilityOffHours = availabilityOffHours ?? NO_BACKDROPS;
     host.visibleCalendarIds = visibleCalendarIds;
     host.selectedCalendarId = selectedCalendarId;
     // Keep EventsAPI selection aligned with the React sidebar create-target.
@@ -181,7 +191,9 @@ export function CalendarSurface({
     startDate,
     events,
     taskDueMarkers,
+    birthdayMarkers,
     availabilityBlocks,
+    availabilityOffHours,
     visibleCalendarIds,
     selectedCalendarId,
     contextValue,

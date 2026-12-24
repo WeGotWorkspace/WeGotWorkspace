@@ -3,6 +3,7 @@ import { signalLane } from "@/lib/traffic/signaling-lane-client";
 import {
   MeshPollLoop,
   PRIORITY_DIAL_MS,
+  STUCK_AFTER_FAIL_MS,
   PRIORITY_POLLS_PER_MINUTE,
   type MeshPollLoopContext,
 } from "@/lib/rtc/session/mesh-poll-loop";
@@ -456,5 +457,114 @@ describe("MeshPollLoop Meet call lane signals (#2419)", () => {
     poll();
     expect(lanePolls()).toBe(2);
     loop.stop();
+  });
+});
+
+describe("MeshPollLoop.onPollRecovered (#2937)", () => {
+  it("reports the first poll that gets through after failed ones, once", async () => {
+    const onPollRecovered = vi.fn();
+    let fail = true;
+    const poll = vi.fn(async () => {
+      if (fail) throw new TypeError("Failed to fetch");
+      return { peers: [], messages: [] };
+    });
+    const { loop, scheduled } = createLoop({ poll, onPollRecovered });
+    const runNext = async () => {
+      scheduled.at(-1)?.fn();
+      await flushMicrotasks();
+    };
+    loop.schedule(false);
+    await runNext();
+    await runNext();
+    expect(onPollRecovered).not.toHaveBeenCalled();
+    fail = false;
+    await runNext();
+    expect(onPollRecovered).toHaveBeenCalledTimes(1);
+    await runNext();
+    expect(onPollRecovered).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("MeshPollLoop.onSendOk (#2937)", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("does nothing while polls work", () => {
+    const { loop, scheduled } = createLoop();
+    loop.onSendOk();
+    expect(scheduled).toHaveLength(0);
+  });
+
+  it("polls at once when a send gets through after a failed poll", async () => {
+    const poll = vi.fn(async () => {
+      throw new TypeError("Failed to fetch");
+    });
+    const { loop, scheduled } = createLoop({ poll });
+    loop.schedule(false);
+    scheduled.at(-1)?.fn();
+    await flushMicrotasks();
+    const before = scheduled.length;
+    loop.onSendOk();
+    expect(scheduled.length).toBe(before + 1);
+    expect(scheduled.at(-1)?.delay).toBe(MEET_RTC_POLL_INTERVALS.connectingMs);
+  });
+
+  it("abandons a poll that hangs from the outage and drops its late result", async () => {
+    vi.useFakeTimers();
+    const onPollRecovered = vi.fn();
+    const onPoll = vi.fn(async () => {});
+    const hung: Array<(value: { peers: []; messages: [] }) => void> = [];
+    let calls = 0;
+    const poll = vi.fn(() => {
+      calls += 1;
+      if (calls === 1) return Promise.reject(new TypeError("Failed to fetch"));
+      if (calls === 2) return new Promise<{ peers: []; messages: [] }>((r) => hung.push(r));
+      return Promise.resolve({ peers: [], messages: [] });
+    });
+    const { loop, scheduled } = createLoop({ poll, onPoll, onPollRecovered });
+    loop.schedule(false);
+    scheduled.at(-1)?.fn();
+    await flushMicrotasks();
+    // The retry goes into the dead network and hangs.
+    scheduled.at(-1)?.fn();
+    await flushMicrotasks();
+    expect(poll).toHaveBeenCalledTimes(2);
+    vi.advanceTimersByTime(STUCK_AFTER_FAIL_MS);
+    loop.onSendOk();
+    scheduled.at(-1)?.fn();
+    await flushMicrotasks();
+    expect(poll).toHaveBeenCalledTimes(3);
+    expect(onPollRecovered).toHaveBeenCalledTimes(1);
+    expect(onPoll).toHaveBeenCalledTimes(1);
+    // The hung poll answers at last: its result is not applied.
+    hung[0]?.({ peers: [], messages: [] });
+    await flushMicrotasks();
+    expect(onPoll).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the kicked poll armed when the abandoned poll settles first", async () => {
+    vi.useFakeTimers();
+    const hung: Array<(value: { peers: []; messages: [] }) => void> = [];
+    let calls = 0;
+    const poll = vi.fn(() => {
+      calls += 1;
+      if (calls === 1) return Promise.reject(new TypeError("Failed to fetch"));
+      return new Promise<{ peers: []; messages: [] }>((r) => hung.push(r));
+    });
+    const { loop, scheduled } = createLoop({ poll });
+    loop.schedule(false);
+    scheduled.at(-1)?.fn();
+    await flushMicrotasks();
+    scheduled.at(-1)?.fn();
+    await flushMicrotasks();
+    vi.advanceTimersByTime(STUCK_AFTER_FAIL_MS);
+    loop.onSendOk();
+    const kicked = scheduled.length;
+    // The hung poll settles before the kicked timer fires.
+    hung[0]?.({ peers: [], messages: [] });
+    await flushMicrotasks();
+    expect(scheduled.length).toBe(kicked);
+    expect(scheduled.at(-1)?.delay).toBe(MEET_RTC_POLL_INTERVALS.connectingMs);
   });
 });

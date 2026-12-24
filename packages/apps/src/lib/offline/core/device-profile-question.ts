@@ -34,7 +34,8 @@ export type AnswerResult =
   /** Answering `shared` would discard this; show the numbers and call again with `confirmed`. */
   | { status: "needs-confirm"; plan: SharedSignOutPlan };
 
-const RAISE_FAILED = "Your apps could not be moved to this device. The change was not completed.";
+export const RAISE_FAILED =
+  "Your apps could not be moved to this device. The change was not completed.";
 
 /**
  * Copy memory-only edits to the device and turn every app on; the profile becomes own. Own turns

@@ -1,0 +1,60 @@
+@import "../../styles.css" reference;
+
+/*
+ * The call grid scrolls on every device (meet-call-scroll-grid.tsx). The phone
+ * grid styles itself (meet-call-phone-grid.css); this is the desktop stage.
+ */
+.meet-call-scroll-grid {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* The grid runs the full height of the stage: tiles scroll under the
+   floating call controls. Its end padding is the controls' height plus their
+   gap, so the last row scrolls fully clear of them. A tile under the
+   controls still counts as in view (partly, the small rung). */
+.meet-call-stage__body:has(> .meet-call-scroll-grid, > .meet-call-phone) {
+  padding-bottom: 0;
+}
+
+.meet-call-stage__body > .meet-call-scroll-grid,
+.meet-call-phone > .meet-call-scroll-grid {
+  padding-bottom: var(--meet-call-dock-clearance);
+  scroll-padding-bottom: var(--meet-call-dock-clearance);
+}
+
+/* Rows that do not fit scroll; the first rows stay reachable (no centring
+   past the top). */
+.meet-call-stage__grid.meet-call-scroll-grid {
+  align-content: safe center;
+  container-type: size;
+}
+
+/* The first screen holds `--meet-call-grid-rows` rows above the controls
+   (100cqh is the grid's content box, without the end padding): a 16:10
+   tile is no wider than that many rows allow (`meetGridColumnsFor` picks the columns by
+   the same rule). Further rows scroll in. */
+.meet-call-stage__grid.meet-call-scroll-grid > .meet-call-stage__grid-item {
+  max-width: calc(
+    (100cqh - 0.75rem * (var(--meet-call-grid-rows, 1) - 1)) / var(--meet-call-grid-rows, 1) * 1.6
+  );
+}
+
+/* More people than the first screen holds: its rows fill the stage height
+   exactly, so the next row starts below the fold and never more tiles play
+   at full size than the first screen holds (the tile budget). The tiles take
+   the full column width; video covers the tile. */
+.meet-call-stage__grid--scrolls.meet-call-scroll-grid > .meet-call-stage__grid-item {
+  max-width: none;
+  aspect-ratio: auto;
+  height: calc(
+    (100cqh - 0.75rem * (var(--meet-call-grid-rows, 1) - 1)) / var(--meet-call-grid-rows, 1)
+  );
+}
+
+/* The portrait grid fills rows in two columns instead (`meet-workspace.css`). */
+@container meet-call-expanded (max-width: 40rem) {
+  .meet-call-stage__grid.meet-call-scroll-grid > .meet-call-stage__grid-item {
+    max-width: none;
+  }
+}

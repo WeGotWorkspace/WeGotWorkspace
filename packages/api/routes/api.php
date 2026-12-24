@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\V1\Admin\GroupsController as AdminGroupsController;
 use App\Http\Controllers\Api\V1\Admin\MailDeliveryTestController as AdminMailDeliveryTestController;
 use App\Http\Controllers\Api\V1\Admin\MfaResetsController as AdminMfaResetsController;
 use App\Http\Controllers\Api\V1\Admin\SearchJobController as AdminSearchJobController;
+use App\Http\Controllers\Api\V1\Admin\SecurityPolicyController as AdminSecurityPolicyController;
 use App\Http\Controllers\Api\V1\Admin\SettingsController as AdminSettingsController;
 use App\Http\Controllers\Api\V1\Admin\StateController as AdminStateController;
 use App\Http\Controllers\Api\V1\Admin\StorageController as AdminStorageController;
@@ -35,6 +36,7 @@ use App\Http\Controllers\Api\V1\Calendars\CalendarReplyMailboxController;
 use App\Http\Controllers\Api\V1\Calendars\CalendarRsvpController;
 use App\Http\Controllers\Api\V1\Calendars\CalendarSchedulingNotificationsController;
 use App\Http\Controllers\Api\V1\Calendars\CalendarSubscriptionsController;
+use App\Http\Controllers\Api\V1\Calendars\CalendarWorkingHoursController;
 use App\Http\Controllers\Api\V1\Chat\ChatChannelsController;
 use App\Http\Controllers\Api\V1\Chat\ChatFileAccessController;
 use App\Http\Controllers\Api\V1\Chat\ChatImagesController;
@@ -60,6 +62,8 @@ use App\Http\Controllers\Api\V1\Jmap\JmapFolderDownloadTicketController;
 use App\Http\Controllers\Api\V1\Jmap\JmapSessionController;
 use App\Http\Controllers\Api\V1\LinkPreviews\LinkPreviewsController;
 use App\Http\Controllers\Api\V1\Meetings\MeetingsController;
+use App\Http\Controllers\Api\V1\Native\DiscoveryController as NativeDiscoveryController;
+use App\Http\Controllers\Api\V1\Native\TokensController as NativeTokensController;
 use App\Http\Controllers\Api\V1\Notes\NotebooksController;
 use App\Http\Controllers\Api\V1\Notes\NotesController;
 use App\Http\Controllers\Api\V1\Notify\NotificationsController;
@@ -72,6 +76,7 @@ use App\Http\Controllers\Api\V1\Search\UnifiedSearchController;
 use App\Http\Controllers\Api\V1\Search\UnifiedSearchDownloadController;
 use App\Http\Controllers\Api\V1\Security\CspReportController;
 use App\Http\Controllers\Api\V1\Settings\AppPasswordsController as SettingsAppPasswordsController;
+use App\Http\Controllers\Api\V1\Settings\DevicesController as SettingsDevicesController;
 use App\Http\Controllers\Api\V1\Settings\McpGrantsController as SettingsMcpGrantsController;
 use App\Http\Controllers\Api\V1\Settings\ProfileController as SettingsProfileController;
 use App\Http\Controllers\Api\V1\Settings\StateController as SettingsStateController;
@@ -106,6 +111,10 @@ use Illuminate\Support\Facades\Route;
 
 Route::get('health', HealthController::class);
 Route::get('capabilities', CapabilitiesController::class);
+Route::get('native/discovery', NativeDiscoveryController::class)->middleware('throttle:60,1');
+// Counted per address before anything is looked up.
+Route::post('native/tokens', [NativeTokensController::class, 'store'])->middleware('throttle:120,1,native-tokens');
+Route::post('native/tokens/revocations', [NativeTokensController::class, 'revoke'])->middleware('throttle:120,1,native-tokens');
 Route::post('csp-reports', CspReportController::class)
     ->middleware(['throttle:60,1', CspReportBodyLimit::class]);
 
@@ -132,6 +141,10 @@ Route::get('jmap/folder-download-ticket/{secret}/{name}', [JmapFolderDownloadTic
 Route::post('auth/mfa-challenges/{challenge}/verification', [MfaChallengeController::class, 'verify'])
     ->where('challenge', '[A-Za-z0-9]{1,128}');
 Route::post('auth/mfa-challenges/{challenge}/replacement', [MfaChallengeController::class, 'replace'])
+    ->where('challenge', '[A-Za-z0-9]{1,128}');
+Route::post('auth/mfa-challenges/{challenge}/setup', [MfaChallengeController::class, 'setUp'])
+    ->where('challenge', '[A-Za-z0-9]{1,128}');
+Route::post('auth/mfa-challenges/{challenge}/skip', [MfaChallengeController::class, 'skip'])
     ->where('challenge', '[A-Za-z0-9]{1,128}');
 Route::post('auth/password-resets/{token}', ConsumePasswordResetController::class)
     ->where('token', '[A-Fa-f0-9]+');
@@ -200,6 +213,9 @@ Route::middleware(['wgw.auth', 'throttle:wgw-api', 'wgw.role:user'])->group(func
     Route::get('dav/capabilities', DavCapabilitiesController::class);
 
     Route::get('notifications', [NotificationsController::class, 'index']);
+    // The batch acks stay (#2986): the tray, "Mark all read", Docs and rows of other
+    // screens use them. Rows of an open Meet channel go with its read-marker post
+    // (`notificationIds`), so a chat message no longer costs a reader these two.
     Route::post('notifications/ack', [NotificationsController::class, 'ackBatch']);
     Route::post('notifications/local-ack', [NotificationsController::class, 'ackLocalBatch']);
     Route::post('notifications/{id}/ack', [NotificationsController::class, 'ack']);
@@ -312,6 +328,9 @@ Route::middleware(['wgw.auth', 'throttle:wgw-api', 'wgw.role:user'])->group(func
     Route::post('settings/app-passwords/revocations', [SettingsAppPasswordsController::class, 'revokeAll'])->middleware('wgw.not-external');
     Route::delete('settings/app-passwords/{appPasswordId}', [SettingsAppPasswordsController::class, 'destroy'])
         ->whereNumber('appPasswordId')->middleware('wgw.not-external');
+    Route::get('settings/devices', [SettingsDevicesController::class, 'index'])->middleware('wgw.not-external');
+    Route::delete('settings/devices/{deviceId}', [SettingsDevicesController::class, 'destroy'])
+        ->where('deviceId', '[0-9A-Za-z]{26}')->middleware('wgw.not-external');
     Route::get('settings/mcp-grants', [SettingsMcpGrantsController::class, 'index'])->middleware('wgw.not-external');
     Route::delete('settings/mcp-grants/{clientId}', [SettingsMcpGrantsController::class, 'destroy'])
         ->where('clientId', '[A-Za-z0-9-]+')->middleware('wgw.not-external');
@@ -335,6 +354,8 @@ Route::middleware(['wgw.auth', 'throttle:wgw-api', 'wgw.role:user'])->group(func
             ->where('id', '[A-Za-z0-9-]+')->middleware('wgw.not-external');
         Route::get('calendars/availability', [CalendarAvailabilityController::class, 'show'])->middleware('wgw.not-external');
         Route::put('calendars/availability', [CalendarAvailabilityController::class, 'update'])->middleware('wgw.not-external');
+        Route::get('calendars/working-hours', [CalendarWorkingHoursController::class, 'show'])->middleware('wgw.not-external');
+        Route::put('calendars/working-hours', [CalendarWorkingHoursController::class, 'update'])->middleware('wgw.not-external');
         Route::get('calendars/availability/public-link', [AvailabilityPublicLinkController::class, 'show'])->middleware('wgw.not-external');
         Route::post('calendars/availability/public-link', [AvailabilityPublicLinkController::class, 'store'])->middleware('wgw.not-external');
         Route::put('calendars/availability/public-link', [AvailabilityPublicLinkController::class, 'regenerate'])->middleware('wgw.not-external');
@@ -539,6 +560,9 @@ Route::middleware(['wgw.auth', 'throttle:wgw-api', 'wgw.role:admin', 'wgw.not-ex
         ->where('group', '[a-z0-9_-]+');
     Route::put('settings/app-url', AdminAppUrlController::class);
     Route::put('settings', AdminSettingsController::class);
+    Route::get('security-policy', [AdminSecurityPolicyController::class, 'show']);
+    Route::put('security-policy', [AdminSecurityPolicyController::class, 'update']);
+    Route::get('security-policy/impact', [AdminSecurityPolicyController::class, 'impact']);
     Route::post('mail-delivery/test', AdminMailDeliveryTestController::class);
     Route::get('updates/state', AdminUpdateStateController::class);
     Route::get('updates/progress', AdminUpdateProgressController::class);

@@ -1,4 +1,5 @@
 import type { RtcPeerDescriptor } from "@/lib/rtc/types";
+import { teamWakeRoom } from "@/lib/live/wake/wake-rooms";
 
 /** Compact Meet channel message on the presence mesh (no previews/reactions). */
 export type PresenceChannelMessage = {
@@ -32,7 +33,7 @@ export const PRESENCE_BOOT_RETRY_DELAYS_MS = [5_000, 15_000, 45_000] as const;
  * one room per Team (#1921); there is no instance-wide room.
  */
 export function presenceGroupRoom(slug: string): string {
-  return `groups.${slug}`;
+  return teamWakeRoom(slug);
 }
 
 export type PresenceUserStatus = "online" | "away";
@@ -149,10 +150,16 @@ export type PresenceCheckNowEvent = {
   senderUsername: string;
 };
 
+/** `room`: the room it came in on (multi-room sessions and follower proxies; #2982). */
+export type PresenceEnvelopeEvent = {
+  type: "envelope";
+  peerId: string;
+  envelope: PresenceEnvelope;
+  room?: string;
+};
+
 export type PresenceMeshEvent =
-  | { type: "roster" }
-  | { type: "dc-open"; peerId: string }
-  | { type: "envelope"; peerId: string; envelope: PresenceEnvelope };
+  { type: "roster" } | { type: "dc-open"; peerId: string } | PresenceEnvelopeEvent;
 
 /**
  * Transport port for the presence store. The live implementation wraps an
@@ -174,4 +181,11 @@ export type PresenceMeshSession = {
   onEvent(listener: (event: PresenceMeshEvent) => void): () => void;
   /** This tab's own peers per room, for the leave beacon. Absent on follower proxies. */
   ownPeers?(): { room: string; peerId: string }[];
+  /**
+   * Room wake (#2982): send `envelope` to every linked peer of `room` except peers of
+   * `selfUsername`. A follower proxy hands it to the leader window.
+   */
+  sendToRoom?(room: string, envelope: PresenceEnvelope, selfUsername: string): void;
+  /** Whether `username` has a peer in `room` (collaborator relay, #2980 Decision 5). */
+  hasPeerInRoom?(room: string, username: string): boolean;
 };

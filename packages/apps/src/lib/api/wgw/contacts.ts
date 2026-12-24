@@ -32,7 +32,7 @@ import {
 } from "@/lib/jmap-client";
 import {
   cachedCollectionAudience,
-  checkNowAfterWrite,
+  wakeAfterCollectionWrite,
 } from "@/lib/offline/core/collection-check-now";
 
 export class ContactsRequestError extends ApiError {}
@@ -121,7 +121,7 @@ export async function patchAddressBook(
     update: { [addressBookId]: patch },
   });
   const book = await getAddressBook(addressBookId);
-  checkNowAfterWrite([before], book.shareWith);
+  wakeAfterCollectionWrite([before], { shareWith: book.shareWith });
   return book;
 }
 
@@ -277,7 +277,9 @@ async function importVcardsOnce(
       body,
       signal: opts.signal,
     });
-    return await readContactCardImportResponse(res);
+    const result = await readContactCardImportResponse(res);
+    wakeAfterCollectionWrite([cachedCollectionAudience("contacts", [opts.addressBookId])]);
+    return result;
   } catch (error) {
     if (error instanceof ContactsRequestError) throw error;
     if (isFetchNetworkError(error)) {

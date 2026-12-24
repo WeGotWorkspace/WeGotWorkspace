@@ -14,6 +14,10 @@ import {
 } from "@/lib/models/calendar-attendees";
 import type { CalendarEventFormValue } from "@/calendar-core/src/calendar-editor-model";
 import { AVAILABILITY_CAPABILITY, CORE_CAPABILITY, type JmapClient } from "@/lib/jmap-client";
+import {
+  withinWorkingHours,
+  type TeammateWorkingHours,
+} from "@/calendar-core/src/calendar-working-hours";
 
 /**
  * Free/Busy next to invited teammates (#1614): one `TeamMember/getAvailability` call for the
@@ -38,7 +42,10 @@ export type TeamAvailabilitySource = {
 };
 
 export type InviteeAvailability =
-  { status: "free" } | { status: "busy"; overlaps: TeamAvailabilityPeriod[] };
+  | { status: "free" }
+  | { status: "busy"; overlaps: TeamAvailabilityPeriod[] }
+  /** Free, but the event is not inside the teammate's working hours (#2933). */
+  | { status: "outside-hours"; workingHours: TeammateWorkingHours; eventStart: Temporal.Instant };
 
 /** Keyed by the attendee's normalized address (`normalizeParticipantAddress`). */
 export type InviteeAvailabilityMap = ReadonlyMap<string, InviteeAvailability>;
@@ -249,12 +256,18 @@ export function teammateAttendees(
   return byId;
 }
 
-/** Turns the server answer into tags. Incomplete or missing people get none. */
+/**
+ * Turns the server answer into tags. Incomplete or missing people get none. Busy wins; a free
+ * teammate whose working hours do not cover a timed event is "outside-hours". All-day events are
+ * never checked against working hours.
+ */
 export function inviteeAvailabilityFromResponse(
   people: readonly CalendarAvailabilityPerson[],
   attendeeAddressById: ReadonlyMap<string, string>,
   span: EventAvailabilitySpan,
   viewerTimeZone: string,
+  workingHoursById: ReadonlyMap<string, TeammateWorkingHours | null | undefined> = new Map(),
+  allDay = false,
 ): Map<string, InviteeAvailability> {
   const result = new Map<string, InviteeAvailability>();
   for (const person of people) {
@@ -263,7 +276,11 @@ export function inviteeAvailabilityFromResponse(
     const overlaps = person.periods.filter((period) =>
       periodOverlapsEvent(period, span, viewerTimeZone),
     );
-    result.set(address, overlaps.length ? { status: "busy", overlaps } : { status: "free" });
+    const hours = workingHoursById.get(person.id);
+    if (overlaps.length) result.set(address, { status: "busy", overlaps });
+    else if (!allDay && hours && !withinWorkingHours(hours, span.start, span.end)) {
+      result.set(address, { status: "outside-hours", workingHours: hours, eventStart: span.start });
+    } else result.set(address, { status: "free" });
   }
   return result;
 }

@@ -1,3 +1,5 @@
+import { RAISE_FAILED } from "@/lib/offline/core/device-profile-question";
+
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 export const offlineDeviceLabels = {
@@ -17,7 +19,7 @@ export const offlineDeviceLabels = {
   maxFileSizeOff: "Not saved automatically",
   tryAgain: "Try again",
   cancel: "Cancel",
-  raiseFailed: "Your apps could not be moved to this device. The change was not completed.",
+  raiseFailed: RAISE_FAILED,
   countFailed: "Could not check what would be removed. Nothing was changed.",
   ownTitle: "Make this your own device?",
   ownDescription:

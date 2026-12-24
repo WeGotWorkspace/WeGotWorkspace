@@ -10,6 +10,7 @@ import { useTasksList } from "@/tasks-core/src/use-tasks-list";
 import { useTasksMutations } from "@/tasks-core/src/use-tasks-mutations";
 import { useTasksProjectMutations } from "@/tasks-core/src/use-tasks-project-mutations";
 import { useTasksShell } from "@/tasks-core/src/use-tasks-shell";
+import { useTasksTags } from "@/tasks-core/src/use-tasks-tags";
 import { useCloseTaskOutsideProject } from "@/tasks-core/src/use-tasks-project-scope";
 import type { TaskViewer, TaskWorkflowStatus } from "@/tasks-core/src/tasks-task-utils";
 
@@ -107,6 +108,8 @@ export function useTasksController({
   const list = useTasksList({ shell, visibleIds });
   const mutations = useTasksMutations({ shell, list, exitAnimation });
   const projectMutations = useTasksProjectMutations({ shell });
+  const { patchTaskInOrder } = mutations;
+  const tags = useTasksTags({ shell, queueMutation: list.queueMutation, patchTaskInOrder });
   const openedTaskDeepLinkRef = useRef<string | null>(null);
   const { openTask } = list;
   useCloseTaskOutsideProject(list.activeTask, shell.projectLists, list.closeTask);
@@ -228,6 +231,7 @@ export function useTasksController({
     removeSharedList: projectMutations.removeSharedList,
     deleteList: projectMutations.deleteList,
     icsImport,
+    tags,
   };
 }
 

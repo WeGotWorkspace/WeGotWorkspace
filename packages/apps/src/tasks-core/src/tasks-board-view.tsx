@@ -55,7 +55,7 @@ export type TasksBoardViewProps = {
   onDelete: (taskId: string) => void;
   detailProps: Pick<
     TasksDetailViewProps,
-    "onCreateList" | "onConfirmMove" | "loadListMembers" | "viewerUsername"
+    "onCreateList" | "onConfirmMove" | "loadListMembers" | "viewerUsername" | "tagEditor"
   >;
 };
 

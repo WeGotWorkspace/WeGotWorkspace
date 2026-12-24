@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { VIDEO_PROFILE_SPECS } from "@/lib/rtc/video-profile";
-import type { MeetDcView } from "@/lib/rtc/session/meet-data-channel";
+import { parseMeetDcView, type MeetDcView } from "@/lib/rtc/session/meet-data-channel";
 import {
   CAMERA_MAX_FRAMERATE,
   clampHintToCeiling,
@@ -14,6 +14,7 @@ import {
   viewNeedPx,
   type ViewerCall,
 } from "@/meet-core/src/meet-video-hints";
+import { MEET_PREFETCH_VIEW } from "@/meet-core/src/use-meet-view-report";
 import { viewRegistryHarness } from "@/meet-core/src/test-utils/view-registry-harness";
 import { effectiveSendProfile, type VideoLimits } from "@/meet-core/src/meet-video-sender";
 
@@ -23,6 +24,11 @@ function view(w: number, h: number, dpr = 1, feat = false) {
   return { on: true as const, w, h, dpr, feat };
 }
 
+/** A tile that letterboxes the camera (a share, or a featured camera turned the other way). */
+function contained(w: number, h: number, dpr = 1, feat = false) {
+  return { ...view(w, h, dpr, feat), contain: true };
+}
+
 function ceiling(input: Partial<Parameters<typeof effectiveSendProfile>[0]>) {
   return effectiveSendProfile({ remotePeers: 1, limits, relayed: false, lowData: false, ...input });
 }
@@ -30,10 +36,10 @@ function ceiling(input: Partial<Parameters<typeof effectiveSendProfile>[0]>) {
 describe("rungForView", () => {
   it("picks the smallest rung that covers the tile in contain fit", () => {
     // Docked filmstrip tile from the spec: min(76, 121 × 9/16) × 2 = 136 px → 180.
-    expect(viewNeedPx(view(121, 76, 2))).toBeCloseTo(136.1, 1);
-    expect(rungForView(view(121, 76, 2)).height).toBe(180);
-    // A tall, narrow tile is limited by its width: 100 × 9/16 = 56 px.
-    expect(rungForView(view(100, 400)).height).toBe(180);
+    expect(viewNeedPx(contained(121, 76, 2))).toBeCloseTo(136.1, 1);
+    expect(rungForView(contained(121, 76, 2)).height).toBe(180);
+    // A tall, narrow letterboxed tile is limited by its width: 100 × 9/16 = 56 px.
+    expect(rungForView(contained(100, 400)).height).toBe(180);
     // 0.85 × 360 = 306 fits the 360 rung; 0.85 × 330 = 280.5 needs more than 270.
     expect(rungForView(view(640, 360)).height).toBe(360);
     expect(rungForView(view(587, 330)).height).toBe(360);
@@ -52,9 +58,72 @@ describe("rungForView", () => {
     expect(rungForView(view(640, 360, 0.5)).height).toBe(180);
   });
 
+  it("sizes a camera that fills its tile by the covered picture", () => {
+    // Phone grid tile 183 × 274 at dpr 2: the picture is the tile's full
+    // height, max(274, 183 × 9/16) × 2 = 548 px; 0.85 × 548 = 466 → 540.
+    expect(viewNeedPx(view(183, 274, 2))).toBe(548);
+    expect(rungForView(view(183, 274, 2)).height).toBe(540);
+    // Letterboxed, the same tile shows only 183 × 9/16 × 2 = 206 px; 0.85 × 206 = 175 → 180.
+    expect(rungForView(contained(183, 274, 2)).height).toBe(180);
+    // A wide tile fills by its width: 640 × 9/16 = 360 either way.
+    expect(viewNeedPx(view(640, 300))).toBe(360);
+    expect(viewNeedPx(contained(640, 300))).toBe(300);
+  });
+
+  it("clamps the rung and frame rate to the viewer's caps", () => {
+    // Touch grid cap (A06: 4 × 360p/15 + 2 × 180p/10): the 540p phone tile asks 360p at 15.
+    const touch = { ...view(183, 274, 2), maxH: 360, maxFps: 15 };
+    expect(rungForView(touch).height).toBe(360);
+    expect(fpsForView(touch)).toBe(15);
+    // Partly in view: 180p at 10, never 180p at 24.
+    const partial = { ...view(160, 90, 2), maxH: 180, maxFps: 10 };
+    expect(rungForView(partial).height).toBe(180);
+    expect(fpsForView(partial)).toBe(10);
+    // A cap above the need changes nothing; a cap between rungs takes the rung below.
+    expect(rungForView({ ...view(121, 76, 2), maxH: 360 }).height).toBe(180);
+    expect(rungForView({ ...view(183, 274, 2), maxH: 400 }).height).toBe(360);
+    // A featured view keeps 24 fps (a viewer never caps one).
+    expect(fpsForView({ ...view(183, 274, 2, true), maxFps: 15 })).toBe(CAMERA_MAX_FRAMERATE);
+  });
+
+  it("sizes a featured camera that fills its tile (same orientation) by cover", () => {
+    // Portrait camera on a 491 × 720 portrait stage at dpr 2: cover, 1440 px → 720.
+    expect(viewNeedPx(view(491, 720, 2, true))).toBe(1440);
+    expect(rungForView(view(491, 720, 2, true)).height).toBe(720);
+    // A landscape camera on that stage letterboxes (contain): 491 × 9/16 × 2 = 552 px → 540.
+    expect(rungForView(contained(491, 720, 2, true)).height).toBe(540);
+  });
+
+  it("a phone grid tile ends at 360p and 15 fps on the sender, whatever its size", () => {
+    // Viewer: a touch device, a 183 × 274 grid tile at dpr 2 (cover need 548 px, the 540 rung).
+    const { registry, sent, advance, state } = viewRegistryHarness({ dpr: 2 });
+    state.touch = true;
+    registry.register("ada", { featured: false }).update({ w: 183, h: 274 });
+    advance(500);
+    // Sender: parses that frame off the wire and picks the encoding.
+    const heard = parseMeetDcView(JSON.stringify(sent.at(-1)!.frame))!;
+    expect(hintEncodingForView(heard, "p720")).toMatchObject({ height: 360, maxFramerate: 15 });
+    // The same tile on a desktop (fine pointer) gets the 540 rung at 24 fps.
+    const desk = viewRegistryHarness({ dpr: 2 });
+    desk.registry.register("ada", { featured: false }).update({ w: 183, h: 274 });
+    desk.advance(500);
+    const deskView = parseMeetDcView(JSON.stringify(desk.sent.at(-1)!.frame))!;
+    expect(hintEncodingForView(deskView, "p720")).toMatchObject({
+      height: 540,
+      maxFramerate: CAMERA_MAX_FRAMERATE,
+    });
+    // A tile partly in view, on any device: 180p at 10 fps (not 180p at 24).
+    const part = viewRegistryHarness({ dpr: 2 });
+    part.registry.register("ada", { featured: false }).update({ w: 160, h: 90, partial: true });
+    part.advance(500);
+    const partView = parseMeetDcView(JSON.stringify(part.sent.at(-1)!.frame))!;
+    expect(hintEncodingForView(partView, "p720")).toMatchObject({ height: 180, maxFramerate: 10 });
+  });
+
   it("uses the 540p rung for a tile that needs it", () => {
-    // Spec example: featured tile 491 × 720 at dpr 2 needs 552 px; 0.85 × 552 = 469 → 540.
-    const rung = rungForView(view(491, 720, 2, true));
+    // Spec example: featured tile 491 × 720 at dpr 2, a landscape camera in a
+    // portrait tile (letterboxed), needs 552 px; 0.85 × 552 = 469 → 540.
+    const rung = rungForView(contained(491, 720, 2, true));
     expect(rung).toEqual({ height: 540, maxBitrate: 800_000 });
     expect(rungForView(view(960, 540)).height).toBe(540);
   });
@@ -67,6 +136,27 @@ describe("fpsForView", () => {
     expect(fpsForView(view(400, 239))).toBe(15);
     expect(fpsForView(view(400, 240))).toBe(CAMERA_MAX_FRAMERATE);
     expect(fpsForView(view(121, 76, 2, true))).toBe(CAMERA_MAX_FRAMERATE);
+  });
+});
+
+describe("prefetch view", () => {
+  const prefetch = view(MEET_PREFETCH_VIEW.w, MEET_PREFETCH_VIEW.h, 2);
+
+  it("sends 90p at 5 fps under any ceiling that has video", () => {
+    expect(hintEncodingForView(prefetch, "p720")).toEqual({
+      height: 90,
+      maxBitrate: 50_000,
+      maxFramerate: 5,
+    });
+    expect(hintEncodingForView(prefetch, "p180")).toMatchObject({ height: 90, maxFramerate: 5 });
+    expect(hintEncodingForView(prefetch, "audio")).toBe("paused");
+  });
+
+  it("leaves real tiles, even tiny ones, on the ladder", () => {
+    expect(rungForView(view(56, 32)).height).toBe(180);
+    expect(fpsForView(view(56, 32))).toBe(12);
+    // A featured tile never counts as a prefetch.
+    expect(fpsForView(view(48, 27, 2, true))).toBe(CAMERA_MAX_FRAMERATE);
   });
 });
 
@@ -254,21 +344,25 @@ describe("featured link (#2464)", () => {
     expect(sent.at(-1)).toMatchObject({ remoteId: "ada", at: 2_150 });
     expect(rungOf(sent.at(-1)?.frame)).toBe(540);
 
-    // Bob's tile turns on: Ada's request drops at once, before Bob's own frame.
+    // Bob's tile turns on: his paused link resumes at once and Ada's request
+    // drops in the same moment, without the hold.
     advance(2_850);
+    const before = sent.length;
     const bob = registry.register("bob", { featured: false });
     bob.update({ w: 640, h: 360 });
-    expect(sent.at(-1)).toMatchObject({ remoteId: "ada", at: 5_000 });
-    expect(rungOf(sent.at(-1)?.frame)).toBe(360);
-    advance(150);
-    expect(sent.at(-1)).toMatchObject({ remoteId: "bob", frame: { on: true }, at: 5_150 });
+    const now = sent.slice(before);
+    expect(now.find((f) => f.remoteId === "bob")).toMatchObject({ frame: { on: true }, at: 5_000 });
+    const adaNow = now.filter((f) => f.remoteId === "ada").at(-1);
+    expect(adaNow).toMatchObject({ at: 5_000 });
+    expect(rungOf(adaNow?.frame)).toBe(360);
   });
 
   it("keeps the featured request when someone leaves while their tile is still mounted", () => {
     const call = { remotePeers: 3, maxVideoProfile: "p720" as const };
     const { registry, sent, advance } = viewRegistryHarness({ dpr: 2, call });
     for (const id of ["ada", "bob", "cara"]) registry.channelOpened(id);
-    const ada = registry.register("ada", { featured: true });
+    // The docked pinned tile letterboxes a landscape camera.
+    const ada = registry.register("ada", { featured: true, contain: true });
     const bob = registry.register("bob", { featured: false });
     const cara = registry.register("cara", { featured: false });
     ada.update({ w: 491, h: 720 });
@@ -292,7 +386,7 @@ describe("featured link (#2464)", () => {
   });
 
   it("matches the worked examples for 3, 4 and 5 people docked and 4 people wide", () => {
-    const featured = view(491, 720, 2, true);
+    const featured = contained(491, 720, 2, true);
     const filmstrip = view(121, 76, 2);
     for (const [people, todayKbps, pinKbps] of [
       [3, 1_000, 920],

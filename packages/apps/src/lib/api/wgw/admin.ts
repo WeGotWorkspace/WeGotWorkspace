@@ -7,6 +7,7 @@ import {
   wgwReadJson,
   wgwSettingsStateRead,
 } from "@/lib/api/wgw/http";
+import { createWgwAdminSecurityPolicyOperations } from "@/lib/api/wgw/admin-security-policy";
 import { WgwRequestError } from "@/lib/api/wgw/request-error";
 import type {
   WgwAdminStateResponse,
@@ -170,9 +171,6 @@ export function mapWgwAdminStateToUI(
       turnUrls: state.rtc.turnUrls,
       turnSecretSet: state.rtc.turnSecretSet,
       turnStaticCredentialsPresent: state.rtc.turnStaticCredentialsPresent,
-      maxPeers: state.rtc.maxPeers,
-      maxPeersWithoutRelayTree: state.rtc.maxPeersWithoutRelayTree,
-      maxPeersWithRelayTree: state.rtc.maxPeersWithRelayTree,
       maxVideoProfile: state.rtc.maxVideoProfile,
       maxVideoProfileRelay: state.rtc.maxVideoProfileRelay,
       relayTree: state.rtc.relayTree === true,
@@ -402,6 +400,7 @@ export function createWgwAdminOperations(): AdminAPIOperations {
       : groupIdOrSlug;
 
   return {
+    ...createWgwAdminSecurityPolicyOperations(),
     refreshState: (opts) => fetchAdminUiData(opts),
     saveSettings: async (values, opts) => {
       const payload: WgwAdminSettingsSaveRequest = {

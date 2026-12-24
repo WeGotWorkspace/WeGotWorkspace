@@ -6,11 +6,16 @@ namespace Tests\Feature\Calendars;
 
 use App\Models\CalendarInstance;
 use App\Models\CalendarObject;
+use App\Models\CalendarRsvpToken;
 use App\Services\Calendars\CalendarEventMapper;
 use App\Services\Calendars\CalendarEventRepository;
 use App\Services\Jmap\JmapCapabilities;
+use App\Services\MailDelivery\MailDeliveryConfig;
+use App\Services\MailDelivery\MailDeliveryTransportResolver;
+use App\Services\Settings\SettingKeys;
 use App\Services\VObject\VObjectPayloadGuard;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\CalendarsTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
@@ -214,7 +219,41 @@ final class CalendarsEventImportTest extends WgwDatabaseTestCase
         $this->assertSame([], $this->schedulingObjectsFor('principals/carol'));
     }
 
-    public function test_imported_event_is_search_indexed(): void
+    /**
+     * An import copies events that already exist elsewhere (a Google or Fastmail
+     * export): their invitations went out there. Even with mail delivery on and an
+     * external guest, importing sends no iMIP and writes no scheduling inbox.
+     */
+    public function test_import_with_external_and_local_attendees_sends_no_invitation(): void
+    {
+        Mail::fake();
+        $this->setAppSettings([
+            SettingKeys::MAIL_DELIVERY_FROM => 'calendar@example.test',
+            SettingKeys::MAIL_DELIVERY_TRANSPORT => MailDeliveryConfig::TRANSPORT_PHP,
+        ]);
+        $this->app->instance(MailDeliveryTransportResolver::class, new MailDeliveryTransportResolver(
+            phpMailProbe: static fn (): bool => true,
+            sendmailProbe: static fn (): bool => true,
+        ));
+        $ics = implode("\r\n", [
+            'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Google Inc//Google Calendar 70.9054//EN',
+            'BEGIN:VEVENT', 'UID:import-no-imip@google.com', 'DTSTAMP:20261217T230000Z',
+            'DTSTART:20261230T100000Z', 'DTEND:20261230T110000Z', 'SUMMARY:Klantgesprek Acme',
+            'ORGANIZER;CN=Bob:mailto:bob@example.test',
+            'ATTENDEE;ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:carol@example.test',
+            'ATTENDEE;ROLE=OPT-PARTICIPANT;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:klant@elsewhere.test',
+            'X-GOOGLE-CONFERENCE:https://meet.google.com/abc-defg-hij',
+            'END:VEVENT', 'END:VCALENDAR', '',
+        ]);
+
+        $this->importIcs($ics)->assertCreated()->assertJsonCount(1, 'list')->assertJsonCount(0, 'errors');
+
+        Mail::assertNothingSent();
+        $this->assertSame(0, CalendarRsvpToken::query()->count());
+        $this->assertSame([], $this->schedulingObjectsFor('principals/carol'));
+    }
+
+    public function test_imported_event_is_not_search_indexed(): void
     {
         $event = $this->importIcs($this->sampleIcs('Searchable Import'))
             ->assertCreated()
@@ -223,15 +262,14 @@ final class CalendarsEventImportTest extends WgwDatabaseTestCase
         $stored = $this->findBobEvent((string) $event['id']);
         $this->assertNotNull($stored);
 
-        $sourceKey = 'bob|default|'.(string) $stored->uri;
-        $row = DB::connection('wgw')->table('search_documents')
-            ->where('source_type', 'caldav')
-            ->where('source_key', $sourceKey)
-            ->first();
-
-        $this->assertNotNull($row);
-        $this->assertSame('calendar', $row->category);
-        $this->assertStringContainsString('Searchable Import', (string) $row->title);
+        $this->assertSame(
+            0,
+            DB::connection('wgw')->table('search_documents')->where('source_type', 'caldav')->count(),
+            'An imported event is not copied into search (#3035).',
+        );
+        $this->withBearer($this->userBearerToken())
+            ->getJson('/api/v1/search/results?'.http_build_query(['q' => 'Searchable Import', 'sources' => ['caldav']]))
+            ->assertStatus(400);
     }
 
     public function test_import_bumps_synctoken_and_changes_lists_created_ids(): void

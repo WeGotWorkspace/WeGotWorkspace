@@ -113,7 +113,8 @@ describe("MeetRtcSession encodings", () => {
     const onVideoLimits = vi.fn();
     const session = new MeetRtcSession({
       rtcSettings: settings,
-      getLocalStream: () => ({ getVideoTracks: () => [track] }) as MediaStream,
+      getLocalStream: () =>
+        ({ getVideoTracks: () => [track], getAudioTracks: () => [] }) as unknown as MediaStream,
       onVideoLimits,
     });
     await session.join({ room: "room", peerId: "me", name: "Me" });
@@ -132,7 +133,10 @@ describe("MeetRtcSession encodings", () => {
       meshFor(video, { maxVideoProfile: "p720" });
       // The camera stream never holds the share; only the sender does.
       const cameraTrack = { kind: "video", id: "cam", enabled: true };
-      const camera = { getVideoTracks: () => [cameraTrack] } as unknown as MediaStream;
+      const camera = {
+        getVideoTracks: () => [cameraTrack],
+        getAudioTracks: () => [],
+      } as unknown as MediaStream;
       const session = new MeetRtcSession({ rtcSettings: settings, getLocalStream: () => camera });
       await session.join({ room: "room", peerId: "me", name: "Me" });
       const scale = () =>

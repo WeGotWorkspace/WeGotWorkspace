@@ -76,6 +76,14 @@ export type MeetStatsOutbound = {
   fps: number;
   limit: string;
   kbps: number;
+  /**
+   * From the receiver's RTCP reports (`remote-inbound-rtp`): packets lost in
+   * the last report, as a fraction 0–1; total packets lost; round trip ms.
+   * Null until the first report arrives.
+   */
+  loss: number | null;
+  lost: number | null;
+  rtt: number | null;
 };
 
 export type MeetStatsSummary = {
@@ -109,8 +117,22 @@ export type MeetStatsSummary = {
   plan: unknown;
   /** What this browser can do for video (once per call; null until the probe ends). */
   caps: MeetStatsCaps | null;
+  /**
+   * The local camera track: [readyState, muted, enabled], or null without one.
+   * A live, unmuted, enabled camera that sends black is #2959.
+   */
+  camera: [string, boolean, boolean] | null;
   /** [t, tile name, kind, a, b]: `first` (w, h), `size` (w, h), `css` (cw, ch). */
   ev: Array<[number, string, "first" | "size" | "css", number, number]>;
+  /**
+   * Per peer connection: [name, connection, ice, dtls, local candidate type,
+   * remote candidate type, protocol, rtt ms, available outgoing kbps].
+   */
+  links: Array<
+    [string, string, string, string, string, string, string, number | null, number | null]
+  >;
+  /** Link state changes since the last summary: [t, name, connection, ice]. */
+  lev: Array<[number, string, string, string]>;
 };
 
 export type MeetStatsSource = {
@@ -122,7 +144,16 @@ export type MeetStatsSource = {
   frames: () => unknown;
   /** The relay tree's last plan inputs, or null. */
   plan?: () => { viewers?: Array<[string, ...unknown[]]> } | null;
+  /** The local camera track (also an ended one), or null while there is none. */
+  camera?: () => MediaStreamTrack | null;
 };
+
+/** The local camera track's state (#2959): [readyState, muted, enabled], or null. */
+export function meetCameraTrackState(
+  track: Pick<MediaStreamTrack, "readyState" | "muted" | "enabled"> | null | undefined,
+): MeetStatsSummary["camera"] {
+  return track ? [track.readyState, track.muted, track.enabled] : null;
+}
 
 type FrameWatch = {
   video: HTMLVideoElement;
@@ -164,12 +195,69 @@ export function tileGaps(
   return { frames: times.length, freezes, longest: Math.round(longest) };
 }
 
-type StatEntry = Record<string, unknown> & { id: string; type: string };
+export type StatEntry = Record<string, unknown> & { id: string; type: string };
 
 const num = (value: unknown): number => (typeof value === "number" ? value : 0);
 const str = (value: unknown): string => (typeof value === "string" ? value : "");
 const bool = (value: unknown): boolean | null => (typeof value === "boolean" ? value : null);
 const round1 = (value: number) => Math.round(value * 10) / 10;
+
+/**
+ * One row of `links`: the connection's states, the selected candidate pair
+ * (falling back to the nominated, succeeded pair) and its RTT and outgoing estimate.
+ */
+export function linkRow(
+  name: string,
+  pc: Pick<RTCPeerConnection, "connectionState" | "iceConnectionState">,
+  entries: Map<string, StatEntry>,
+): MeetStatsSummary["links"][number] {
+  let dtls = "";
+  let pairId = "";
+  for (const entry of entries.values()) {
+    if (entry.type === "transport") {
+      dtls = str(entry.dtlsState);
+      pairId = str(entry.selectedCandidatePairId);
+    }
+  }
+  let pair = entries.get(pairId);
+  if (!pair) {
+    for (const entry of entries.values()) {
+      if (entry.type === "candidate-pair" && entry.nominated && entry.state === "succeeded") {
+        pair = entry;
+      }
+    }
+  }
+  const local = pair ? entries.get(str(pair.localCandidateId)) : undefined;
+  const remote = pair ? entries.get(str(pair.remoteCandidateId)) : undefined;
+  const rtt = pair ? num(pair.currentRoundTripTime) : 0;
+  const out = pair ? num(pair.availableOutgoingBitrate) : 0;
+  return [
+    name,
+    pc.connectionState,
+    pc.iceConnectionState,
+    dtls,
+    str(local?.candidateType),
+    str(remote?.candidateType),
+    str(local?.protocol),
+    rtt > 0 ? Math.round(rtt * 1000) : null,
+    out > 0 ? Math.round(out / 1000) : null,
+  ];
+}
+
+/** Loss and RTT for one outbound stream, from the receiver's `remote-inbound-rtp` report. */
+export function receiverReport(
+  entries: Map<string, StatEntry>,
+  outbound: StatEntry,
+): Pick<MeetStatsOutbound, "loss" | "lost" | "rtt"> {
+  const report = entries.get(str(outbound.remoteId));
+  if (!report) return { loss: null, lost: null, rtt: null };
+  const rtt = num(report.roundTripTime);
+  return {
+    loss: Math.round(num(report.fractionLost) * 1000) / 1000,
+    lost: num(report.packetsLost),
+    rtt: rtt > 0 ? Math.round(rtt * 1000) : null,
+  };
+}
 
 /** Trim the frames carrier's state to what a summary needs. */
 export function trimFramesState(state: unknown): unknown {
@@ -184,6 +272,7 @@ export function trimFramesState(state: unknown): unknown {
       kind?: unknown;
       failed?: unknown;
       lastStop?: unknown;
+      stall?: unknown;
     };
     receiving?: Record<
       string,
@@ -210,6 +299,7 @@ export function trimFramesState(state: unknown): unknown {
           kind: s.sending.kind ?? null,
           failed: s.sending.failed ?? [],
           lastStop: s.sending.lastStop ?? null,
+          stall: s.sending.stall ?? null,
         }
       : null,
     recv: receiving,
@@ -384,7 +474,27 @@ export function startMeetStatsBeacon(
       }
     }
   };
-  const scanTimer = setInterval(scan, 250);
+  const linkStates = new Map<string, string>();
+  const linkEvents: MeetStatsSummary["lev"] = [];
+  const scanLinks = () => {
+    const names = source.names();
+    for (const { remoteId, pc } of source.connections()) {
+      const state = `${pc.connectionState}/${pc.iceConnectionState}`;
+      if (linkStates.get(remoteId) === state) continue;
+      linkStates.set(remoteId, state);
+      linkEvents.push([
+        sinceStart(performance.now()),
+        names.get(remoteId) ?? remoteId,
+        pc.connectionState,
+        pc.iceConnectionState,
+      ]);
+      if (linkEvents.length > EVENTS_MAX) linkEvents.shift();
+    }
+  };
+  const scanTimer = setInterval(() => {
+    scan();
+    scanLinks();
+  }, 250);
   scan();
 
   const rtpStats = async (now: number) => {
@@ -393,6 +503,7 @@ export function startMeetStatsBeacon(
     const outbound: MeetStatsOutbound[] = [];
     let framesIn = 0;
     let framesOut = 0;
+    const links: MeetStatsSummary["links"] = [];
     const seconds = Math.max(0.001, (now - lastSummaryAt) / 1000);
     const rate = (key: string, bytes: number) => {
       const before = previousBytes.get(key);
@@ -412,6 +523,7 @@ export function startMeetStatsBeacon(
       const codecOf = (entry: StatEntry) =>
         str(entries.get(str(entry.codecId))?.mimeType).replace(/^video\//, "");
       const who = names.get(remoteId) ?? remoteId;
+      links.push(linkRow(who, pc, entries));
       for (const entry of entries.values()) {
         if (entry.type === "inbound-rtp" && entry.kind === "video") {
           const frzKey = `${remoteId}:${entry.id}:frz`;
@@ -450,6 +562,7 @@ export function startMeetStatsBeacon(
             fps: round1(num(entry.framesPerSecond)),
             limit: str(entry.qualityLimitationReason),
             kbps,
+            ...receiverReport(entries, entry),
           });
         }
         if (entry.type === "data-channel" && (entry.label === "vkey" || entry.label === "vdelta")) {
@@ -463,7 +576,7 @@ export function startMeetStatsBeacon(
       out: Math.max(0, Math.round(((framesOut - previousFrames.out) * 8) / 1000 / seconds)),
     };
     previousFrames = { in: framesIn, out: framesOut };
-    return { inbound, outbound, framesKbps };
+    return { inbound, outbound, framesKbps, links };
   };
 
   const deliver =
@@ -543,7 +656,10 @@ export function startMeetStatsBeacon(
         frames: trimFramesState(source.frames()),
         plan: namedPlan(source.plan?.() ?? null, source.names()),
         caps,
+        camera: meetCameraTrackState(source.camera?.()),
         ev: events.splice(0),
+        links: rtp.links,
+        lev: linkEvents.splice(0),
       };
       rafFrames = 0;
       if (longTaskMs !== null) longTaskMs = 0;

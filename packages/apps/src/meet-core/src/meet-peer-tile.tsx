@@ -8,7 +8,8 @@ import { MeetStreamVideo } from "@/meet-core/src/meet-stream-video";
 import { Tag } from "@/tag/src/tag";
 import { meetLabels } from "@/meet-core/src/meet-labels";
 import { usePeerStreamPresence } from "@/meet-core/src/use-peer-stream-presence";
-import { useMeetViewReport } from "@/meet-core/src/use-meet-view-report";
+import { useMeetViewReport, type MeetViewState } from "@/meet-core/src/use-meet-view-report";
+import { useMeetTileFit } from "@/meet-core/src/meet-tile-fit";
 import { cn } from "@/lib/utils";
 
 type MeetPeerTileProps = {
@@ -62,12 +63,6 @@ type MeetPeerTileProps = {
   remoteId?: string;
   /** The featured (large) tile of a pinned peer: that sender may send it sharper (#2464). */
   featured?: boolean;
-  /**
-   * The tile sits on a grid page the user does not look at (#2815). Its sender
-   * pauses video, so on the way back the avatar shows until a new frame comes:
-   * never the last frame, frozen.
-   */
-  offPage?: boolean;
 };
 
 export function MeetPeerTile({
@@ -91,7 +86,6 @@ export function MeetPeerTile({
   omitPlayback = false,
   remoteId,
   featured = false,
-  offPage = false,
 }: MeetPeerTileProps) {
   const toast = useAppToast();
   const [uncontrolledPinned, setUncontrolledPinned] = useState(false);
@@ -101,11 +95,20 @@ export function MeetPeerTile({
   // A remote tile shows the avatar until its first frame arrives (#2465): a
   // new speaker's link resumes from paused, and a black box reads as broken.
   const [framed, setFramed] = useState(false);
+  // Scrolled out of the grid's view (#2815): its sender pauses video, so the
+  // tile shows the avatar, and on the way back until a new frame comes:
+  // never the last frame, frozen.
+  const [away, setAway] = useState(false);
+  const onViewState = useCallback((state: MeetViewState) => setAway(state === "hidden"), []);
 
   const onPresentationViable = useCallback((viable: boolean) => {
     setRemoteVideoOk(viable);
   }, []);
   const onFirstFrame = useCallback(() => setFramed(true), []);
+  // Camera announced off, but frames arrive at a camera's pace again (#2801):
+  // the camera is back. The announcement comes over the server seconds later;
+  // show the picture now, and hide it again if the frames stop first.
+  const [cameraBack, setCameraBack] = useState(false);
 
   useEffect(() => {
     setRemoteVideoOk(true);
@@ -118,11 +121,16 @@ export function MeetPeerTile({
 
   // A screen share replaces the peer's video track — render it even when the
   // camera toggle is announced as off.
+  const cameraAnnouncedOff =
+    !!disclosedMedia && !disclosedMedia.camera && !disclosedMedia.screen && !hideVideo;
   const showRemoteVideo =
     !hideVideo &&
     !omitPlayback &&
     !!(
-      stream && (disclosedMedia ? disclosedMedia.camera || disclosedMedia.screen : cameraFromTracks)
+      stream &&
+      (disclosedMedia
+        ? disclosedMedia.camera || disclosedMedia.screen || cameraBack
+        : cameraFromTracks)
     );
   const isSelfMute = typeof onToggleMic === "function";
   const micLiveUi = isSelfMute
@@ -132,8 +140,11 @@ export function MeetPeerTile({
       : micFromTracks;
   const playbackStream = stream && stream.getTracks().length > 0 ? stream : null;
   useEffect(() => {
+    setCameraBack(false);
+  }, [disclosedMedia?.camera, playbackStream, away, hideVideo]);
+  useEffect(() => {
     setFramed(false);
-  }, [playbackStream, showRemoteVideo, offPage]);
+  }, [playbackStream, showRemoteVideo, away]);
   const awaitingFirstFrame = !self && showRemoteVideo && !framed;
   const showAvatarFill = !showRemoteVideo || !remoteVideoOk || awaitingFirstFrame;
   const mirrored = shouldMirrorMeetStream(stream, { local: self, screen: disclosedMedia?.screen });
@@ -142,7 +153,12 @@ export function MeetPeerTile({
   // low-data avatar tile reports nothing, so its sender sends audio only.
   const tileRef = useRef<HTMLDivElement | null>(null);
   const reportsView = !self && playbackStream !== null && !omitPlayback && !hideVideo;
-  useMeetViewReport(reportsView ? (remoteId ?? null) : null, tileRef, { featured });
+  const fit = useMeetTileFit(tileRef, { screen: Boolean(disclosedMedia?.screen), featured });
+  useMeetViewReport(reportsView ? (remoteId ?? null) : null, tileRef, {
+    featured,
+    contain: fit === "contain",
+    onState: onViewState,
+  });
   const playbackMuted = muted ?? isSelfMute;
   const canForceMute = !isSelfMute && typeof onMuteParticipant === "function";
   const canToggleMute = isSelfMute || canForceMute;
@@ -187,6 +203,9 @@ export function MeetPeerTile({
       // The stage flips `data-speaking` in the DOM on speech changes (#2640);
       // the ring and the tag follow it in CSS.
       data-speech-id={userId}
+      // The view registry's DOM check finds the tile by its remote (#2815).
+      data-meet-view={reportsView && remoteId ? remoteId : undefined}
+      data-fit={fit}
       data-speaking={speaking ? "" : undefined}
     >
       {playbackStream && !omitPlayback ? (
@@ -196,7 +215,8 @@ export function MeetPeerTile({
             mirrored={mirrored}
             muted={playbackMuted}
             onPresentationViable={showRemoteVideo ? onPresentationViable : undefined}
-            onFirstFrame={showRemoteVideo && !self && !offPage ? onFirstFrame : undefined}
+            onFirstFrame={showRemoteVideo && !self && !away ? onFirstFrame : undefined}
+            onFramesFlowing={cameraAnnouncedOff && !self && !away ? setCameraBack : undefined}
             className={cn(
               "meet-peer-tile__stream h-full w-full",
               !showRemoteVideo && "pointer-events-none absolute h-px w-px opacity-0",

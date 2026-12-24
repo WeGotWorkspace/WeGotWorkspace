@@ -266,6 +266,31 @@ final class McpConsentAndGrantsTest extends WgwDatabaseTestCase
         );
     }
 
+    public function test_consent_page_renders_for_a_share_only_request(): void
+    {
+        $html = view('mcp.authorize', [
+            'authToken' => 'token',
+            'client' => (object) [
+                'id' => 'client-1',
+                'name' => 'Claude',
+                'redirect_uris' => ['https://claude.ai/callback'],
+            ],
+            'user' => (object) ['username' => 'bob'],
+            'scopes' => [
+                (object) ['id' => 'drive.share', 'description' => 'Share'],
+            ],
+        ])->render();
+
+        $this->assertMatchesRegularExpression(
+            '/<input[^>]*value="drive\.share"(?![^>]*\bchecked\b)[^>]*>/',
+            $html,
+        );
+        $this->assertMatchesRegularExpression(
+            '/<option value="none" selected>None<\/option>/',
+            $html,
+        );
+    }
+
     public function test_approve_keeps_drive_share_only_when_checked(): void
     {
         $user = $this->mcpUser('bob');

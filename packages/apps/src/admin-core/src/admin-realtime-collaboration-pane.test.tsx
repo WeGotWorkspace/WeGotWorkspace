@@ -35,41 +35,15 @@ describe("AdminRealtimeCollaborationPane", () => {
     expect(screen.queryByLabelText("STUN URL 1")).toBeNull();
   });
 
-  it("explains what the call cap costs and offers 8, with 12 greyed out while video is not passed on", () => {
-    render(
-      <RealtimePaneHarness
-        form={{
-          maxPeers: "",
-          maxPeersWithoutRelayTree: 8,
-          maxPeersWithRelayTree: 12,
-          relayTree: false,
-        }}
-      />,
-    );
-    expect(screen.getByText("People per call")).toBeTruthy();
-    expect(screen.getByText(/each guest about/)).toBeTruthy();
-    expect(screen.getByText(/12 needs Pass video on\./)).toBeTruthy();
-    expect(screen.getByText(/more than 60 requests a minute/)).toBeTruthy();
-    const select = screen.getByRole("combobox", { name: /People per call/ });
-    expect(select.textContent).toContain("8");
-    expect(select.textContent).not.toContain("Default");
-    fireEvent.keyDown(select, { key: "ArrowDown" });
-    const options = screen.getAllByRole("option");
-    expect(options.map((option) => option.textContent)).toEqual(["8", "12"]);
-    expect(options[1]!.getAttribute("aria-disabled")).toBe("true");
-  });
-
-  it("shows a stored 12 as 8 while video is not passed on, and as 12 while it is", () => {
-    const limits = { maxPeers: "12", maxPeersWithoutRelayTree: 8, maxPeersWithRelayTree: 12 };
-    const { unmount } = render(<RealtimePaneHarness form={{ ...limits, relayTree: false }} />);
-    expect(screen.getByRole("combobox", { name: /People per call/ }).textContent).toBe("8");
-    unmount();
-
-    render(<RealtimePaneHarness form={{ ...limits, relayTree: true }} />);
-    const select = screen.getByRole("combobox", { name: /People per call/ });
-    expect(select.textContent).toBe("12");
-    fireEvent.keyDown(select, { key: "ArrowDown" });
-    expect(screen.getAllByRole("option")[1]!.getAttribute("aria-disabled")).toBeNull();
+  it("has no people-per-call setting: the cap is fixed, only the switch remains", () => {
+    for (const relayTree of [false, true]) {
+      const { unmount } = render(<RealtimePaneHarness form={{ relayTree }} />);
+      expect(screen.getByText("Calls")).toBeTruthy();
+      expect(screen.getByText("Pass video on in large calls")).toBeTruthy();
+      expect(screen.queryByText("People per call")).toBeNull();
+      expect(screen.queryByText(/needs Pass video on/)).toBeNull();
+      unmount();
+    }
   });
 
   it("shows the relay quality row only while a TURN relay is set up", () => {

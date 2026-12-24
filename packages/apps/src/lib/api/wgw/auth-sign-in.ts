@@ -15,6 +15,10 @@ import { WgwRequestError } from "@/lib/api/wgw/request-error";
  * `mfa_replace_required` with a new challenge and a new secret, and the user confirms a code
  * from that secret before tokens follow. The recovery code is spent either way.
  *
+ * A user the admin policy asks to turn two-factor on (#3049) gets `mfa_setup_required` with a
+ * new secret instead: a code from it turns two-factor on and signs in with new recovery codes;
+ * while `skippable`, the step can be skipped.
+ *
  * The web app and assistant connect run the same steps on different routes; an `oauth`
  * challenge is only accepted on `oauth/session` and a `spa` one only on the API routes.
  */
@@ -24,7 +28,16 @@ export type AuthenticatorSecret = { secret: string; otpauthUri: string };
 export type SignInStep =
   | { status: "ok"; redirect: string | null }
   | { status: "mfa_required"; challenge: string }
-  | { status: "mfa_replace_required"; challenge: string; secret: AuthenticatorSecret };
+  | { status: "mfa_replace_required"; challenge: string; secret: AuthenticatorSecret }
+  | {
+      status: "mfa_setup_required";
+      challenge: string;
+      secret: AuthenticatorSecret;
+      /** True until the policy's deadline: the step has a Skip. */
+      skippable: boolean;
+      /** When skipping ends (ISO date-time), or null. */
+      deadline: string | null;
+    };
 
 /** What proves the second step: a code from the app, or one recovery code. */
 export type SignInProof = { code: string } | { recoveryCode: string };
@@ -35,10 +48,21 @@ export type SignInOperations = {
   signIn: (username: string, password: string) => Promise<SignInStep>;
   verify: (challenge: string, proof: SignInProof) => Promise<SignInStep>;
   confirmReplacement: (challenge: string, code: string) => Promise<ReplacementConfirmed>;
+  /** The setup the admin policy asks for: a code from the new secret turns two-factor on. */
+  confirmSetup: (challenge: string, code: string) => Promise<ReplacementConfirmed>;
+  /** Signs in without the setup, only while the step is skippable. */
+  skipSetup: (challenge: string) => Promise<SignInStep>;
 };
 
 /** Why a step failed, from the HTTP status and the server's code, never the message. */
-export type SignInFailure = "credentials" | "invalid_code" | "expired" | "throttled" | "failed";
+export type SignInFailure =
+  | "credentials"
+  | "invalid_code"
+  | "expired"
+  | "throttled"
+  /** The setup step's skip period ended while the page was open (#3049). */
+  | "skip_ended"
+  | "failed";
 
 export class SignInError extends WgwRequestError {
   readonly reason: SignInFailure;
@@ -62,7 +86,8 @@ export class SignInError extends WgwRequestError {
 /**
  * The credentials step: 401 is a wrong username or password. The code step: 401/422 is a wrong
  * code unless the server says the account itself is refused (`unauthorized`, a user disabled
- * in between). A used or expired challenge is 404/410. Anything else, 403 included, is "failed".
+ * in between). A used or expired challenge is 404/410. A skip after the policy's deadline is
+ * 403 `mfa_setup_required`. Anything else, other 403s included, is "failed".
  */
 export function signInFailureReason(
   status: number,
@@ -71,6 +96,7 @@ export function signInFailureReason(
 ): SignInFailure {
   if (status === 429) return "throttled";
   if (status === 404 || status === 410) return "expired";
+  if (status === 403 && code === "mfa_setup_required") return "skip_ended";
   if (code === "mfa_code_invalid") return "invalid_code";
   if (status === 401 || status === 422) {
     if (step === "credentials" || code === "unauthorized" || code === "invalid")
@@ -107,7 +133,7 @@ function safeRedirect(value: unknown): string | null {
 }
 
 function noSecret(): SignInError {
-  return new SignInError("Replacement returned no secret.", 500, undefined, "failed", null);
+  return new SignInError("The step returned no secret.", 500, undefined, "failed", null);
 }
 
 /** The step a 200 body describes. Tokens in an `ok` web-app body are applied here. */
@@ -118,6 +144,16 @@ export function signInStepFromBody(body: unknown, client: "spa" | "oauth"): Sign
   if (o.status === "mfa_replace_required" && challenge) {
     if (typeof o.secret !== "string" || typeof o.otpauth_uri !== "string") throw noSecret();
     return { status: o.status, challenge, secret: { secret: o.secret, otpauthUri: o.otpauth_uri } };
+  }
+  if (o.status === "mfa_setup_required" && challenge) {
+    if (typeof o.secret !== "string" || typeof o.otpauth_uri !== "string") throw noSecret();
+    return {
+      status: o.status,
+      challenge,
+      secret: { secret: o.secret, otpauthUri: o.otpauth_uri },
+      skippable: o.skippable === true,
+      deadline: typeof o.deadline === "string" ? o.deadline : null,
+    };
   }
   if (client === "spa") wgwApplyMemberTokens(o);
   return { status: "ok", redirect: client === "oauth" ? safeRedirect(o.redirect) : null };
@@ -201,6 +237,18 @@ export function createWgwSignInOperations(): SignInOperations {
       );
       return { step: signInStepFromBody(body, "spa"), recoveryCodes: recoveryCodesFrom(body) };
     },
+    confirmSetup: async (challenge, code) => {
+      const { body } = await post(
+        challengePath(challenge, "setup"),
+        { code: normalizeTotpCode(code) },
+        "code",
+      );
+      return { step: signInStepFromBody(body, "spa"), recoveryCodes: recoveryCodesFrom(body) };
+    },
+    skipSetup: async (challenge) => {
+      const { body } = await post(challengePath(challenge, "skip"), {}, "code");
+      return signInStepFromBody(body, "spa");
+    },
   };
 }
 
@@ -210,12 +258,16 @@ export function createWgwSignInOperations(): SignInOperations {
  * assistant's session is made (its challenge cannot be redeemed for web-app tokens).
  */
 export function createWgwAssistantSignInOperations(intent?: string | null): SignInOperations {
-  const withIntent = (body: Record<string, string>) => {
+  const withIntent = (body: Record<string, string | boolean>) => {
     const token = intent?.trim();
     return token ? { ...body, intent: token } : body;
   };
-  const session = (body: Record<string, string>, step: "credentials" | "code") =>
+  const session = (body: Record<string, string | boolean>, step: "credentials" | "code") =>
     post(wgwOAuthSessionUrl(), withIntent(body), step);
+  const confirmNew = async (challenge: string, code: string): Promise<ReplacementConfirmed> => {
+    const { body } = await session({ challenge, code: normalizeTotpCode(code) }, "code");
+    return { step: signInStepFromBody(body, "oauth"), recoveryCodes: recoveryCodesFrom(body) };
+  };
   return {
     signIn: async (username, password) => {
       const { body } = await session({ username, password }, "credentials");
@@ -234,9 +286,12 @@ export function createWgwAssistantSignInOperations(intent?: string | null): Sign
       const { body } = await session({ challenge, ...proofBody(proof) }, "code");
       return signInStepFromBody(body, "oauth");
     },
-    confirmReplacement: async (challenge, code) => {
-      const { body } = await session({ challenge, code: normalizeTotpCode(code) }, "code");
-      return { step: signInStepFromBody(body, "oauth"), recoveryCodes: recoveryCodesFrom(body) };
+    // `oauth/session` tells the replacement and the setup apart by the challenge's kind.
+    confirmReplacement: confirmNew,
+    confirmSetup: confirmNew,
+    skipSetup: async (challenge) => {
+      const { body } = await session({ challenge, skip: true }, "code");
+      return signInStepFromBody(body, "oauth");
     },
   };
 }
@@ -251,6 +306,8 @@ export function createLocalSignInOperations(): SignInOperations {
     },
     verify: async () => ok,
     confirmReplacement: async () => ({ step: ok, recoveryCodes: [] }),
+    confirmSetup: async () => ({ step: ok, recoveryCodes: [] }),
+    skipSetup: async () => ok,
   };
 }
 

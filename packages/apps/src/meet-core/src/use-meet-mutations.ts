@@ -38,6 +38,36 @@ export type UseMeetMutationsArgs = {
   persistentCall?: boolean;
 };
 
+const leaveSlots = new WeakSet<Promise<void>>();
+
+/**
+ * Run `work` holding the join slot, so joins queue behind it. A join waits for the previous
+ * holder first. A leave does not wait on a join (it may hang), but it does wait on an earlier
+ * leave, so the slot only frees once every in-flight leave has finished its reset.
+ */
+async function holdJoinSlot(
+  ref: { current: Promise<void> | null } | undefined,
+  work: () => Promise<void>,
+  waitForPrevious: boolean,
+): Promise<void> {
+  const slot = ref ?? { current: null };
+  const previous = slot.current;
+  let release = (): void => {};
+  const current = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  slot.current = current;
+  if (!waitForPrevious) leaveSlots.add(current);
+  try {
+    if (previous && (waitForPrevious || leaveSlots.has(previous)))
+      await previous.catch(() => undefined);
+    await work();
+  } finally {
+    release();
+    if (slot.current === current) slot.current = null;
+  }
+}
+
 /**
  * What a failed join shows and rethrows. A full room (`room_full`) gets plain
  * words; every other error passes through as thrown.
@@ -65,25 +95,32 @@ export function useMeetMutations({
 
   const leave = useCallback(
     async (opts?: { preserveEndedMessage?: boolean }) => {
-      await meetRtc.leave();
-      stopLocalMedia();
+      // The call still reads as joined until the leave request is done: a join tapped
+      // meanwhile waits for the leave instead of being dropped as "already in this call".
+      await holdJoinSlot(
+        room.joinInFlightRef,
+        async () => {
+          await meetRtc.leave();
+          stopLocalMedia();
 
-      room.setStatus("idle");
-      room.setRoomCode(null);
-      room.setSelfId(null);
-      room.setStartedAt(null);
-      room.resetIdleMediaDefaults();
-      room.setPeers([]);
-      room.setChatMessages([]);
-      room.setWaitingForAdmission(false);
-      room.setKnockers([]);
-      if (!opts?.preserveEndedMessage) {
-        room.setEndedMessage(null);
-      }
-      room.resetPeerMaps();
-      room.roomCodeRef.current = null;
-      room.selfIdRef.current = null;
-      if (room.joinInFlightRef) room.joinInFlightRef.current = null;
+          room.setStatus("idle");
+          room.setRoomCode(null);
+          room.setSelfId(null);
+          room.setStartedAt(null);
+          room.resetIdleMediaDefaults();
+          room.setPeers([]);
+          room.setChatMessages([]);
+          room.setWaitingForAdmission(false);
+          room.setKnockers([]);
+          if (!opts?.preserveEndedMessage) {
+            room.setEndedMessage(null);
+          }
+          room.resetPeerMaps();
+          room.roomCodeRef.current = null;
+          room.selfIdRef.current = null;
+        },
+        false,
+      );
     },
     // Room setters/refs are stable; omit the room object to avoid recreating leave every render.
     [meetRtc, stopLocalMedia],
@@ -104,22 +141,7 @@ export function useMeetMutations({
   }, [room.remoteCallActiveRef, toast]);
 
   const runSerializedJoin = useCallback(
-    async (work: () => Promise<void>) => {
-      const slot = room.joinInFlightRef ?? { current: null };
-      const previous = slot.current;
-      let release = (): void => {};
-      const current = new Promise<void>((resolve) => {
-        release = resolve;
-      });
-      slot.current = current;
-      try {
-        if (previous) await previous.catch(() => undefined);
-        await work();
-      } finally {
-        release();
-        if (slot.current === current) slot.current = null;
-      }
-    },
+    (work: () => Promise<void>) => holdJoinSlot(room.joinInFlightRef, work, true),
     [room.joinInFlightRef],
   );
 

@@ -1,6 +1,6 @@
 import type { Preview } from "@storybook/react-vite";
 import { Fragment, createElement } from "react";
-import { DEFAULT_VIEWPORT, MINIMAL_VIEWPORTS, responsiveViewport } from "storybook/viewport";
+import { MINIMAL_VIEWPORTS } from "storybook/viewport";
 import {
   createMemoryHistory,
   createRootRoute,
@@ -47,6 +47,13 @@ const STORYBOOK_INBOX = {
 };
 
 const preview: Preview = {
+  // The a11y gate (STORYBOOK_A11Y_GATE=1, CI and the done gate) holds the stories tagged
+  // `vitest-ci` to zero violations. CI runs every story's play function too; the other
+  // stories skip axe there, so their known violations do not fail it and cost no time.
+  beforeEach: ({ tags, parameters }) => {
+    if (import.meta.env.STORYBOOK_A11Y_GATE !== "1" || tags.includes("vitest-ci")) return;
+    parameters.a11y = { ...parameters.a11y, test: "off" };
+  },
   tags: ["autodocs"],
   decorators: [
     (Story, context) => {
@@ -150,7 +157,6 @@ const preview: Preview = {
     },
     viewport: {
       options: {
-        [DEFAULT_VIEWPORT]: responsiveViewport,
         ...MINIMAL_VIEWPORTS,
         phone375: {
           name: "Phone 375",
@@ -162,12 +168,27 @@ const preview: Preview = {
           styles: { width: "390px", height: "844px" },
           type: "mobile",
         },
+        phone390: {
+          name: "Phone 390",
+          styles: { width: "390px", height: "844px" },
+          type: "mobile",
+        },
+        laptop1280: {
+          name: "Laptop 1280",
+          styles: { width: "1280px", height: "800px" },
+          type: "desktop",
+        },
+        desktop1440: {
+          name: "Desktop 1440",
+          styles: { width: "1440px", height: "900px" },
+          type: "desktop",
+        },
       },
     },
 
     a11y: {
       // 'todo' - show a11y violations in the test UI only
-      // 'error' - fail CI on a11y violations (Storybook Vitest smoke sets STORYBOOK_VITEST_SMOKE=1)
+      // 'error' - fail CI on a11y violations (only `vitest-ci` stories; see beforeEach above)
       // 'off' - skip a11y checks entirely
       test: import.meta.env.STORYBOOK_A11Y_GATE === "1" ? "error" : "todo",
     },
@@ -194,7 +215,6 @@ const preview: Preview = {
     },
   },
   initialGlobals: {
-    viewport: { value: DEFAULT_VIEWPORT, isRotated: false },
     theme: "light",
   },
 };

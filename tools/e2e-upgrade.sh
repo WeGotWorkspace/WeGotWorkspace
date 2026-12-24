@@ -139,6 +139,7 @@ build_current_image() {
 # use only /var/wgw via docker-compose.yml.
 run_migrator() {
   local image="$1"
+  local link_env="${2:-0}"
   echo "=== migrator ${image} ==="
   docker run --rm \
     --entrypoint /bin/sh \
@@ -155,10 +156,16 @@ run_migrator() {
     -v "${VOL_STORAGE}:/var/www/html/packages/api/storage" \
     -v "${VOL_STORAGE}:/var/wgw/storage" \
     -v "${VOL_CONFIG}:/wgw-config-vol" \
+    -e LINK_ENV="$link_env" \
     "$image" -c '
       set -eu
-      /usr/local/bin/wgw-install-seed-config.sh
-      ln -sfn /wgw-config-vol/api.env /var/www/html/packages/api/.env
+      # Current images link packages/api/.env to api.env themselves, so the
+      # target call leaves LINK_ENV=0 and exercises the real migrator path.
+      # The v0.1.99 baseline predates that link: create it by hand.
+      if [ "$LINK_ENV" = 1 ]; then
+        /usr/local/bin/wgw-install-seed-config.sh
+        ln -sfn /wgw-config-vol/api.env /var/www/html/packages/api/.env
+      fi
       /usr/local/bin/wgw-install-migrate.sh
       test -f /var/www/html/wgw-content/.installed
     '
@@ -228,7 +235,7 @@ docker volume create "$VOL_CONFIG" >/dev/null
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/wgw-upgrade-work.XXXXXX")"
 MANIFEST="$WORK/manifest.json"
 
-run_migrator "$FROM_IMAGE"
+run_migrator "$FROM_IMAGE" 1
 start_web "$FROM_IMAGE"
 BASE="http://127.0.0.1:${PORT}"
 if ! wait_until "baseline health" curl -fsS "${BASE}/api/v1/health"; then

@@ -26,7 +26,8 @@ import type { FramesCodecId } from "@/lib/rtc/frames/frames-wire";
  *   `reopen`; so does a switch the encoder could not make.
  * - Encode times feed the gate only once the encoder runs the current step:
  *   frames encoded before a switch still come out after it.
- *
+ * - While a lower relay rung runs the encoder below the step's size
+ *   (`setScaled`), encode times do not feed the gate (#2959).
  * - The gate counts both rungs (#2638): while the small rung runs, each
  *   sample is the main rung's encode time plus the small rung's for the same
  *   camera frame (`FramesRungCost`).
@@ -114,6 +115,8 @@ export class FramesCodecSender {
   private applied: FramesSendChoice;
   /** Encode times count only after the encoder's first config-change keyframe on the step. */
   private measuring = true;
+  /** The encoder runs below the step's size (a lower relay rung): its times say nothing of the step. */
+  private scaled = false;
   /** Bumped per switch, so a late answer of an older switch is ignored. */
   private switches = 0;
   private closed = false;
@@ -164,9 +167,23 @@ export class FramesCodecSender {
     this.cost.setSmall(on);
   }
 
+  /**
+   * The encoder runs below the step's size, or no longer (a lower relay rung,
+   * #2936). Its encode times then say nothing about the step, so the gate does
+   * not hear them: a weak phone on the 320×180 relay rung would otherwise
+   * remember a cost it never paid under the step's name, or a main-size spike
+   * under a step it runs small (#2959). Back on the step's size, the times
+   * count again from the encoder's next config-change keyframe.
+   */
+  setScaled(on: boolean): void {
+    if (on === this.scaled) return;
+    this.scaled = on;
+    if (!on) this.measuring = false;
+  }
+
   /** One frame out of this sender's encoder, of either rung. */
   onFrame(frame: FramesEncodedFrame): void {
-    if (this.closed) return;
+    if (this.closed || this.scaled) return;
     const step = stepOf(this.applied);
     if (!step) return;
     // The sample counts under the step's nominal size; the encoder fits the camera into it.

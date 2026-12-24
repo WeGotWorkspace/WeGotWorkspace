@@ -36,6 +36,18 @@ describe("wipeSharedDeviceLocalStorage", () => {
     expect(Object.keys(localStorage).sort()).toEqual([...kept].sort());
   });
 
+  it("keeps the session keys when a forced clear runs, and still removes everything else", () => {
+    localStorage.setItem("wgw.api.access_token", "token");
+    localStorage.setItem("wgw.api.refresh_token", "refresh");
+    localStorage.setItem("wgw.ui.docs.scroll", "{}");
+    wipeSharedDeviceLocalStorage(localStorage, { keepSession: true });
+    expect(localStorage.getItem("wgw.api.access_token")).toBe("token");
+    expect(localStorage.getItem("wgw.api.refresh_token")).toBe("refresh");
+    expect(localStorage.getItem("wgw.ui.docs.scroll")).toBeNull();
+    wipeSharedDeviceLocalStorage(localStorage);
+    expect(localStorage.getItem("wgw.api.access_token")).toBeNull();
+  });
+
   it("names the kept keys exactly", () => {
     expect(isKeptOnSharedDevice("wgw.ui.calendar.viewPrefs")).toBe(false);
     expect(isKeptOnSharedDevice("wgw.theme")).toBe(true);

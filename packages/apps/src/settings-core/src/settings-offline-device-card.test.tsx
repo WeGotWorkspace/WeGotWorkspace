@@ -190,6 +190,9 @@ describe("SettingsOfflineDeviceCard", () => {
     expect(mocks.answer).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Make it shared" }));
     await waitFor(() => expect(mocks.answer).toHaveBeenCalledWith("shared", { confirmed: true }));
+    // The save keeps Saving visible for a moment and toasts after it; wait for that here, or the
+    // late toast lands in a later test (seen in CI under shard load).
+    await waitFor(() => expect(mocks.showSuccess).toHaveBeenCalledTimes(1), { timeout: 3000 });
   });
 
   it("asks even when nothing would be lost, without counts", async () => {
@@ -254,6 +257,7 @@ describe("SettingsOfflineDeviceCard", () => {
     await waitFor(() => expect(mocks.changeStorageMode).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(readStoragePolicyState().profile).toBe("shared"));
     expect(screen.queryByText("Saved")).toBeNull();
+    await waitFor(() => expect(mocks.showError).toHaveBeenCalledTimes(1));
   });
 
   it("keeps the profile own when a later copy fails, and Try again raises that app", async () => {

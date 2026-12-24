@@ -14,6 +14,7 @@ import {
   priorityFromFilterSlug,
   type PriorityFilterSlug,
 } from "@/tasks-core/src/tasks-priority";
+import { normalizeTag } from "@/lib/tags/tag-rules";
 
 export const TASK_WORKFLOW_STATUSES = [
   "needs-action",
@@ -23,10 +24,6 @@ export const TASK_WORKFLOW_STATUSES = [
 ] as const;
 
 export type TaskWorkflowStatus = (typeof TASK_WORKFLOW_STATUSES)[number];
-
-export function normalizeTag(tag: string): string {
-  return tag.trim();
-}
 
 /** Preserve optimistic fields when the create API response omits them. */
 export function mergeCreatedTask(optimistic: Task, created: Task): Task {
@@ -321,15 +318,16 @@ export function filterTasksBySearch(tasks: Task[], query: string): Task[] {
   });
 }
 
-export function collectTaskTags(tasks: Task[]): string[] {
-  const tags = new Set<string>();
+/** The tags in use, once each ignoring case, A–Z. A tag keeps the spelling it was first seen in. */
+export function collectTaskTags(tasks: readonly Task[]): string[] {
+  const tags = new Map<string, string>();
   for (const task of tasks) {
     for (const tag of task.categories ?? []) {
-      const normalized = normalizeTag(tag);
-      if (normalized) tags.add(normalized);
+      const key = normalizeTag(tag);
+      if (key && !tags.has(key)) tags.set(key, tag.trim());
     }
   }
-  return [...tags].sort((a, b) => a.localeCompare(b));
+  return [...tags.values()].sort((a, b) => a.localeCompare(b));
 }
 
 export function isProtectedTaskList(list: TaskListIdentity): boolean {

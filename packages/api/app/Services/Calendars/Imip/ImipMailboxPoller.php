@@ -6,6 +6,11 @@ namespace App\Services\Calendars\Imip;
 
 use App\Models\CalendarReplyMailbox;
 use App\Services\Calendars\Imip\Dkim\DkimResult;
+use App\Services\Imap\ImapClient;
+use App\Services\Imap\ImapException;
+use App\Services\Imap\ImapFolder;
+use App\Services\Imap\ImapMessageSummary;
+use App\Services\Imap\ImapTransport;
 use App\Services\VObject\VObjectPayloadGuard;
 use Illuminate\Contracts\Cache\Repository;
 use Illuminate\Contracts\Container\Container;
