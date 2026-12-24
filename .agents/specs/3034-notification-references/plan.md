@@ -50,7 +50,7 @@ Considered: the existing `NotificationCopyFormatter` and client `formatNotificat
 
 ## Dependencies
 
-1. Chunk A (read-time framework, #3114) first. Rows written before chunk B still carry text facts, and some of them already carry ids (`channelUri`, `threadId`, `uid`, `taskId`). A source handles a row only when it has the kind's new references and none of its text keys; every other row is served from its stored facts, so main keeps working.
+1. Chunk A (read-time framework, #3114) first. Rows written before chunk B still carry text facts, and some of them already carry ids (`channelUri`, `threadId`, `uid`, `taskId`). A source handles a row only when it has the references that find its source (not the actor) and none of its text keys; every other row is served from its stored facts, so main keeps working.
 2. Chunks B1 to B4 (write path per kind) after A, in parallel with each other.
 3. Chunk C (access sweep) lands with B2, in the same PR: B2 stops storing `data.path`, so the sweep must match `data->nodeId` from that moment. Until D has rewritten the old rows, the sweep keeps its `data->path` match as well: old rows are served from their stored text without a read-time check, so a revoke must still delete them.
 4. Chunk D (migration of existing rows) after all B chunks and C.
@@ -115,7 +115,7 @@ Decided on 2026-12-24, each as recommended; see spec.md, "Decisions".
 
 - **id:** `b3-calendar`
 - **Skill:** api, testing
-- **Inputs:** invite and RSVP facts — `path: packages/api/app/Services/Notify/CalendarInviteNotify.php:52`, `packages/api/app/Services/Notify/CalendarRsvpNotify.php:91`; external RSVP label — `path: packages/api/app/Services/Calendars/Imip/ImipReplyIngest.php:377`; alarm facts — `path: packages/api/app/Services/Notify/AlertDueScheduler.php:193`; calendar share — `path: packages/api/app/Services/Calendars/CalendarRepository.php:559`.
+- **Inputs:** invite and RSVP facts — `path: packages/api/app/Services/Notify/CalendarInviteNotify.php:52`, `packages/api/app/Services/Notify/CalendarRsvpNotify.php:91`; external RSVP label — `path: packages/api/app/Services/Calendars/Imip/ImipReplyIngest.php:377`; alarm facts — `path: packages/api/app/Services/Notify/AlertDueScheduler.php:244`; calendar share — `path: packages/api/app/Services/Calendars/CalendarRepository.php:559`.
 - **Done when:** `calendar.invite`, `calendar.rsvp`, `calendar.alert_due`, `calendar.shared` store `uid`, usernames or the external email, the api `calendarId` plus `internalCalendarId`, enums and dates only; a tagged `NotificationSource` reads `SUMMARY`, `LOCATION` and `CN` from the recipient's reachable copy and emits the api ids and `actorUsername` the client reads; sentinel test covers these producers; feature tests for a live, a deleted and an unshared source.
 - **Verify with:** `vendor/bin/phpunit tests/Feature/Notify/CalendarInviteNotifyTest.php tests/Feature/Notify/CalendarRsvpNotifyTest.php tests/Feature/Notify/AlertDueSchedulerTest.php tests/Feature/Notify/CalendarCalDavNotifyTest.php tests/Feature/Notify/CollectionSharedNotifyTest.php`
 - **Parallel with:** `b1-chat-meet`, `b2-docs-sheets`, `b4-tasks-collections`
@@ -143,7 +143,7 @@ Decided on 2026-12-24, each as recommended; see spec.md, "Decisions".
 - **id:** `d-migrate-rows`
 - **Skill:** api, testing
 - **Inputs:** ids recoverable from `tag`, `dedupe_key` and `navigate` — spec.md section 6; bulk node lookup — `path: packages/api/app/Services/Jmap/FileNodes/FileNodeIndexService.php:116`; 90-day retention — `path: packages/api/app/Services/Notify/NotificationRetention.php:21`.
-- **Done when:** a `wgw` migration rewrites rows in batches to references, the neutral title and a null body, recovering each kind's references as in spec.md section 6 (never a mention's `tag` as a message id; mentions found by body scan for docs and sheets and `mentionsOf` for tasks, newest by the stored actor, with no `created_at` bound; `meet.started` gets its `uid` from the room's VEVENT); node ids are found from `ltrim(data.path, '/')` for files and folders; `security.app_password_needed` rows are left as they are; the sweep's `data->path` match is removed; rows without a recoverable reference keep only the neutral line; `down()` is documented as one-way; the migration test passes on SQLite and MySQL.
+- **Done when:** a `wgw` migration rewrites rows in batches to references, the neutral title and a null body, recovering each kind's references as in spec.md section 6 (never a mention's `tag` as a message id; mentions found by body scan for docs and sheets and `mentionsOf` for tasks, the newest whose author's display name matches the stored actor or whose body starts with the still-stored snippet, with no `created_at` bound; `meet.started` keeps the `uid` when every `MEET_ROOM` copy shares one); node ids are found from `ltrim(data.path, '/')` for files and folders; `security.app_password_needed` rows are left as they are; the sweep's `data->path` match is removed; rows without a recoverable reference keep only the neutral line; `down()` is documented as one-way; the migration test passes on SQLite and MySQL.
 - **Verify with:** `vendor/bin/phpunit tests/Feature/Notify/NotificationReferencesMigrationTest.php tests/Unit/Installer/WgwSchemaMigratorTest.php`
 - **Parallel with:** none
 
