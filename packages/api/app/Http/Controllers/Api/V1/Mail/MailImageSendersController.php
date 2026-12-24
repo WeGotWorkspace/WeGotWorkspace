@@ -11,6 +11,7 @@ use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Senders whose remote images the caller always loads (#401), "Always from this sender".
@@ -38,17 +39,23 @@ final class MailImageSendersController
     {
         $username = $this->username($request);
         $address = self::address($request->input('address'));
-        $existing = MailImageSender::query()->where('username', $username)->where('address', $address)->first();
-        if ($existing === null) {
-            if (MailImageSender::query()->where('username', $username)->count() >= self::MAX_SENDERS) {
-                throw new ApiHttpException(422, 'The list of senders is full; remove one first.', 'limit_reached');
-            }
-            try {
-                $existing = MailImageSender::query()->create(['username' => $username, 'address' => $address, 'created_at' => time()]);
-            } catch (UniqueConstraintViolationException) {
-                // Another device added the same sender at the same moment.
-                $existing = MailImageSender::query()->where('username', $username)->where('address', $address)->firstOrFail();
-            }
+        try {
+            $existing = DB::transaction(static function () use ($username, $address): MailImageSender {
+                // Lock the caller's rows so concurrent adds count one after the other.
+                $ids = MailImageSender::query()->where('username', $username)->lockForUpdate()->pluck('address');
+                $found = MailImageSender::query()->where('username', $username)->where('address', $address)->first();
+                if ($found !== null) {
+                    return $found;
+                }
+                if ($ids->count() >= self::MAX_SENDERS) {
+                    throw new ApiHttpException(422, 'The list of senders is full; remove one first.', 'limit_reached');
+                }
+
+                return MailImageSender::query()->create(['username' => $username, 'address' => $address, 'created_at' => time()]);
+            });
+        } catch (UniqueConstraintViolationException) {
+            // Another device added the same sender at the same moment.
+            $existing = MailImageSender::query()->where('username', $username)->where('address', $address)->firstOrFail();
         }
 
         return response()->json(['id' => (string) $existing->id, 'address' => $existing->address]);
@@ -57,7 +64,10 @@ final class MailImageSendersController
     public function destroy(Request $request, string $id): Response
     {
         // Someone else's id, one already gone or not a number is the same 204: the caller's list does not have it.
-        MailImageSender::query()->where('username', $this->username($request))->where('id', (int) $id)->delete();
+        $username = $this->username($request);
+        if (ctype_digit($id) && strlen($id) <= 18) {
+            MailImageSender::query()->where('username', $username)->where('id', (int) $id)->delete();
+        }
 
         return response()->noContent();
     }
