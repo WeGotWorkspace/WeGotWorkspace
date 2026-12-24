@@ -235,8 +235,11 @@ final class MailDueWork
             $id = MailJmapIds::id(MailJmapIds::EMAIL, $draft->id);
             $sent = MailMailbox::query()->where('account_id', $account->id)->where('role', 'sent')->first();
             if ($sent === null) {
-                // No Sent folder: the sent message stays where it is rather than disappear.
-                $row->delete();
+                // No Sent folder: the sent message stays where it is, marked sent so it is not sent twice.
+                $result = $this->emailSet->run($row->username, $account, ['update' => [$id => ['keywords/$draft' => null, 'keywords/$seen' => true]]]);
+                if (($result['notUpdated'] ?? []) === []) {
+                    $row->delete();
+                }
 
                 return;
             }

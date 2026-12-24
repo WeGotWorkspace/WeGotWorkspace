@@ -111,8 +111,8 @@ final class EmailSubmissionSetMethod implements JmapForeignAccountMethodInterfac
         }
         $state = 'u'.$account->state_seq;
         // Before runOnSuccess: an onSuccessDestroyEmail draft row must still exist to be filed.
-        $this->fileSentCopies($account, $args, $emailIdOf, $rawOf);
-        $this->runOnSuccess($username, $account, $args, $emailIdOf);
+        $unfiled = $this->fileSentCopies($account, $username, $args, $emailIdOf, $rawOf);
+        $this->runOnSuccess($username, $account, $args, $emailIdOf, $unfiled);
 
         return [
             'accountId' => $account->jmap_id,
@@ -215,8 +215,9 @@ final class EmailSubmissionSetMethod implements JmapForeignAccountMethodInterfac
     /**
      * @param  array<string, mixed>  $args
      * @param  array<string, string>  $emailIdOf
+     * @param  list<string>  $unfiled  Email ids whose copy never reached Sent: never destroyed
      */
-    private function runOnSuccess(string $username, MailAccount $account, array $args, array $emailIdOf): void
+    private function runOnSuccess(string $username, MailAccount $account, array $args, array $emailIdOf, array $unfiled = []): void
     {
         $update = [];
         foreach (is_array($args['onSuccessUpdateEmail'] ?? null) ? $args['onSuccessUpdateEmail'] : [] as $ref => $patch) {
@@ -226,7 +227,7 @@ final class EmailSubmissionSetMethod implements JmapForeignAccountMethodInterfac
         }
         $destroy = [];
         foreach (is_array($args['onSuccessDestroyEmail'] ?? null) ? $args['onSuccessDestroyEmail'] : [] as $ref) {
-            if (is_string($ref) && isset($emailIdOf[$ref])) {
+            if (is_string($ref) && isset($emailIdOf[$ref]) && ! in_array($emailIdOf[$ref], $unfiled, true)) {
                 $destroy[] = $emailIdOf[$ref];
             }
         }
@@ -306,15 +307,17 @@ final class EmailSubmissionSetMethod implements JmapForeignAccountMethodInterfac
      * @param  array<string, mixed>  $args
      * @param  array<string, string>  $emailIdOf
      * @param  array<string, string>  $rawOf  Email id => raw message
+     * @return list<string> Email ids whose APPEND failed: the original stays, the per-minute task retries
      */
-    private function fileSentCopies(MailAccount $account, array $args, array $emailIdOf, array $rawOf): void
+    private function fileSentCopies(MailAccount $account, string $username, array $args, array $emailIdOf, array $rawOf): array
     {
+        $unfiled = [];
         if ($rawOf === []) {
-            return;
+            return $unfiled;
         }
         $sent = MailMailbox::query()->where('account_id', $account->id)->where('role', 'sent')->first();
         if ($sent === null) {
-            return;
+            return $unfiled;
         }
         $sentId = MailJmapIds::id(MailJmapIds::MAILBOX, (int) $sent->id);
         $moved = [];
@@ -335,29 +338,40 @@ final class EmailSubmissionSetMethod implements JmapForeignAccountMethodInterfac
             if ($this->sentCopy->providerFiled($account, $row)) {
                 continue;
             }
-            $this->appendOnce($account, $sent, $raw, (string) $row->message_id);
+            if (! $this->appendOnce($account, $sent, $raw, (string) $row->message_id)) {
+                $unfiled[] = (string) $emailId;
+                try {
+                    $this->later->fileLater($account, $username, $row);
+                } catch (ImapException) {
+                    // Stays in place; nothing is destroyed.
+                }
+            }
         }
+
+        return $unfiled;
     }
 
     /**
      * APPEND the sent message to Sent, tried twice. Before the second try Sent is searched for
      * its Message-ID: an APPEND that landed but whose answer was lost is not repeated.
      */
-    private function appendOnce(MailAccount $account, MailMailbox $sent, string $raw, string $messageId): void
+    private function appendOnce(MailAccount $account, MailMailbox $sent, string $raw, string $messageId): bool
     {
         for ($try = 0; $try < 2; $try++) {
             if ($try > 0 && $messageId !== '' && $this->sentCopy->inSent($account, $sent, $messageId)) {
-                return;
+                return true;
             }
             try {
                 $this->writer->append($account, $sent, $raw, ['$seen']);
 
-                return;
+                return true;
             } catch (ImapException|MailSetException) {
                 // The message went out; try once more, then say so in the log.
             }
         }
-        Log::warning('Sent message not appended to Sent.', ['account' => $account->id]);
+        Log::error('Sent message not appended to Sent; the original stays.', ['account' => $account->id]);
+
+        return false;
     }
 
     /** @param  array<string, mixed>  $patch */
