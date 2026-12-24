@@ -30,9 +30,9 @@
     "reason": "Seeded from the CI build of #2781 (2026-12-11)."
   },
   "route:mail": {
-    "gzip": 326501,
-    "brotli": 275252,
-    "reason": "The Mail client (#401), with its JMAP source, list, reader and composer; +4.3 KiB gzip for chunk H: the device mirror (Dexie domain, per-mailbox windows), the paged first fill and the outbox. Settings → Mail loads lazily, so it stays out of the entry. Measured in a local production build of feat/401-mail-offline on 2026-12-23."
+    "gzip": 332306,
+    "brotli": 280378,
+    "reason": "The Mail client (#401), with its JMAP source, list, reader and composer, the device mirror and the outbox; +3.2 KiB gzip over integration/401-mail (329078) for remote images: the allow-list store and REST transport, the proxy URL rewrite and the banner (item 5). Settings → Mail reads its accounts from a small module, so the outbox stays out of the shared chunk. Measured in a local production build of feat/401-mail-remote-images-ui on 2026-12-24."
   },
   "route:meet": {
     "gzip": 511965,

@@ -89,6 +89,13 @@ const SettingsMailAccountPane = lazy(() =>
   })),
 );
 
+/** Mail's device preferences and image senders, under the mailboxes; loaded with the panel. */
+const SettingsMailPane = lazy(() =>
+  import("@/settings-core/src/settings-mail-pane").then((module) => ({
+    default: module.SettingsMailPane,
+  })),
+);
+
 /** Idempotent. Call from the SPA shell and from story-scope — not a side-effect import. */
 export function registerBuiltinSettings(): void {
   if (!markBuiltinSettingsRegistered()) return;
@@ -330,6 +337,15 @@ export function registerBuiltinSettings(): void {
             email: props.profile.email,
           }}
         />
+      </Suspense>
+    ),
+  });
+  registerSlice({
+    id: "mail-device",
+    panelIds: ["mail"],
+    render: () => (
+      <Suspense fallback={null}>
+        <SettingsMailPane continued />
       </Suspense>
     ),
   });

@@ -1,9 +1,5 @@
-import type {
-  JmapEmailMeta,
-  JmapMailboxRecord,
-  MailSessionAccount,
-} from "@/lib/api/wgw/mail-jmap-mapping";
-import type { JmapClient } from "@/lib/jmap-client/core/JmapClient";
+import type { JmapEmailMeta, JmapMailboxRecord } from "@/lib/api/wgw/mail-jmap-mapping";
+import { MAIL_IETF_CAPABILITY } from "@/lib/api/wgw/mail-session-accounts";
 import { JmapRequestError } from "@/lib/jmap-client/core/errors";
 import { CORE_CAPABILITY } from "@/lib/jmap-client/core/types";
 import type { MailAddress } from "@/lib/models/mail-types";
@@ -20,40 +16,13 @@ import {
   type PendingMailWrite,
 } from "@/lib/offline/mail/mail-outbox";
 
-export const MAIL_IETF_CAPABILITY = "urn:ietf:params:jmap:mail";
+export {
+  MAIL_ACCOUNT_CAPABILITY,
+  MAIL_IETF_CAPABILITY,
+  sessionAccounts,
+} from "@/lib/api/wgw/mail-session-accounts";
 export const SUBMISSION_CAPABILITY = "urn:ietf:params:jmap:submission";
-export const MAIL_ACCOUNT_CAPABILITY = "https://wegotworkspace.org/jmap/mail-account";
 export const MAIL_USING = [CORE_CAPABILITY, MAIL_IETF_CAPABILITY, SUBMISSION_CAPABILITY];
-
-/** The mail accounts of the JMAP session: the personal mailbox first, then the Teams by name. */
-export function sessionAccounts(client: JmapClient): MailSessionAccount[] {
-  const out: MailSessionAccount[] = [];
-  for (const [id, account] of Object.entries(client.session.accounts)) {
-    if (!(MAIL_IETF_CAPABILITY in account.accountCapabilities)) continue;
-    const meta = (account.accountCapabilities[MAIL_ACCOUNT_CAPABILITY] ?? {}) as Partial<{
-      kind: "personal" | "team";
-      teamSlug: string | null;
-      teamName: string | null;
-      email: string;
-      displayName: string;
-    }>;
-    out.push({
-      id,
-      kind: meta.kind ?? (account.isPersonal ? "personal" : "team"),
-      teamSlug: meta.teamSlug ?? null,
-      teamName: meta.teamName ?? null,
-      email: meta.email ?? account.name,
-      displayName: meta.displayName ?? account.name,
-    });
-  }
-  return out.sort((a, b) =>
-    a.kind !== b.kind
-      ? a.kind === "personal"
-        ? -1
-        : 1
-      : (a.teamName ?? "").localeCompare(b.teamName ?? ""),
-  );
-}
 
 export function mailboxOrder(a: JmapMailboxRecord, b: JmapMailboxRecord): number {
   const rank = (mailbox: JmapMailboxRecord) =>

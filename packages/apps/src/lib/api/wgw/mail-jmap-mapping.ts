@@ -1,5 +1,4 @@
 import type {
-  MailAccount,
   MailAddress,
   MailAttachment,
   MailMailbox,
@@ -305,33 +304,8 @@ export function mapThread(
   };
 }
 
-const ACCOUNT_COLORS = ["#0045ff", "#16853b", "#962fa8", "#d97706", "#0e7490", "#be123c"];
-
-export function accountColor(index: number): string {
-  return ACCOUNT_COLORS[index % ACCOUNT_COLORS.length];
-}
-
-export type MailSessionAccount = {
-  id: string;
-  kind: "personal" | "team";
-  teamSlug: string | null;
-  teamName: string | null;
-  email: string;
-  displayName: string;
-};
-
-export function mapAccount(account: MailSessionAccount, index: number): MailAccount {
-  const base = {
-    id: account.id,
-    address: account.email,
-    color: accountColor(index),
-  };
-  return account.kind === "team"
-    ? {
-        ...base,
-        kind: "team",
-        name: account.teamName || account.displayName,
-        teamId: account.teamSlug ?? "",
-      }
-    : { ...base, kind: "personal", name: account.displayName || account.email };
-}
+export {
+  accountColor,
+  mapAccount,
+  type MailSessionAccount,
+} from "@/lib/api/wgw/mail-session-accounts";

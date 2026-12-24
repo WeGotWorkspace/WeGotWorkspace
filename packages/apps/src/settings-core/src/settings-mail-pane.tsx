@@ -3,6 +3,7 @@ import { mailPrefsLabels as T, type MailRemoteImages } from "@/lib/mail-prefs";
 import { defaultMailImageSenders } from "@/lib/api/wgw/mail-image-senders";
 import type { MailAccount, MailImageSenders } from "@/lib/models/mail-types";
 import { SettingsMailImageSenders } from "@/settings-core/src/settings-mail-image-senders";
+import { useSettingsMailAccounts } from "@/settings-core/src/use-settings-mail-accounts";
 import { SettingsPrefsFormPane } from "@/settings-core/src/settings-prefs-form-pane";
 import { useSettingsMailForm } from "@/settings-core/src/use-settings-mail-form";
 import { CollectionGhostSelectTrigger } from "@/ui/collection-ghost-select";
@@ -20,18 +21,24 @@ const isRemoteImages = (value: string): value is MailRemoteImages =>
  * load, a list kept on the server) and one signature per account.
  */
 export function SettingsMailPane({
-  accounts,
+  accounts: givenAccounts,
   imageSenders,
+  continued = false,
 }: {
-  accounts: readonly MailAccount[];
+  /** Stories and tests; the app reads the mailboxes from the JMAP session. */
+  accounts?: readonly MailAccount[];
   /** Stories and tests; the app uses the list Mail shares. */
   imageSenders?: MailImageSenders;
+  /** Carries on the card above (the mailboxes in Settings → Mail). */
+  continued?: boolean;
 }) {
   const controller = useSettingsMailForm();
+  // Signatures show once the mailboxes are known (not offline before a first read).
+  const accounts = useSettingsMailAccounts(givenAccounts) ?? [];
   const [senders] = useState(() => imageSenders ?? defaultMailImageSenders());
   const { control } = controller.form;
   return (
-    <SettingsPrefsFormPane controller={controller}>
+    <SettingsPrefsFormPane controller={controller} continued={continued}>
       <FormField
         control={control}
         name="threaded"

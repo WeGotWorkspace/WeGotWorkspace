@@ -12,7 +12,13 @@ import { useSettingsPrefsForm } from "@/settings-core/src/use-settings-prefs-for
 export const settingsMailFormSchema = z.object({
   threaded: z.boolean(),
   remoteImages: z.enum(["never", "ask", "always"]),
-  signatures: z.record(z.string(), z.string()),
+  // `z.custom`, not `z.record`: the entry bundle already carries it, and record would add ~1 KiB.
+  signatures: z.custom<Record<string, string>>(
+    (value) =>
+      !!value &&
+      typeof value === "object" &&
+      Object.values(value).every((text) => typeof text === "string"),
+  ),
   signReplies: z.boolean(),
 });
 
