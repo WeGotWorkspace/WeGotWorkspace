@@ -125,4 +125,37 @@ describe("useMailController thread bodies", () => {
     );
     await waitFor(() => expect(loadThread).toHaveBeenCalledTimes(2));
   });
+
+  it("keeps a local edit to the open conversation without asking again", async () => {
+    const { data, session } = createMailAppBootstrap();
+    const thread = data.threads[0] as MailThread;
+    const loaded: MailThread = { ...thread, messages: thread.messages.map((m) => ({ ...m })) };
+    const loadThread = vi.fn(async () => loaded);
+    const operations = { loadThread } as unknown as MailAPIOperations;
+
+    const { result } = renderHook(() =>
+      useMailController({
+        data,
+        session,
+        operations,
+        initialThreadId: thread.id,
+        initialView: "all",
+      }),
+    );
+    await waitFor(() => expect(loadThread).toHaveBeenCalledTimes(1));
+
+    const local = { ...thread.messages[0], id: "local-reply" } as MailThread["messages"][number];
+    await act(async () =>
+      result.current.shell.setThreads((prev) =>
+        prev.map((item) =>
+          item.id === thread.id ? { ...item, messages: [...item.messages, local] } : item,
+        ),
+      ),
+    );
+    await act(async () => {});
+
+    expect(loadThread).toHaveBeenCalledTimes(1);
+    const open = result.current.shell.threads.find((item) => item.id === thread.id);
+    expect(open?.messages.map((m) => m.id)).toContain("local-reply");
+  });
 });

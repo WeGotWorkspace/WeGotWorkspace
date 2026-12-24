@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef } from "react";
 import { useWorkspaceListKeyboardShortcuts } from "@/hooks/use-workspace-list-keyboard-shortcuts";
-import type { MailAPIOperations, MailMessage, MailUIData } from "@/lib/models/mail-types";
+import type { MailAPIOperations, MailUIData } from "@/lib/models/mail-types";
 import type { WorkspaceSession } from "@/lib/workspace/workspace-session";
 import type { MailUILabels } from "@/mail-core/src/mail-labels";
 import { useMailCompose } from "@/mail-core/src/use-mail-compose";
@@ -90,18 +90,15 @@ function useMailThreadBodies(shell: ReturnType<typeof useMailShell>, activeId: s
   // that answer is empty. Ask again once the conversation is in the list.
   const open = shell.threads.find((thread) => thread.id === activeId);
   const listed = open !== undefined;
-  const messages = open?.messages;
-  // The messages this hook put in the list. When something else replaces them (a Team/Project
-  // filter copies the previews back in), the body is asked for again.
-  const loadedMessages = useRef<MailMessage[] | null>(null);
+  // When the scoped data replaces the list (a Team/Project filter, a sync), the previews come back
+  // and the body is asked for again. A local edit to the open thread does not, or it would lose it.
+  const sourceThreads = shell.data.threads;
   useEffect(() => {
     if (!activeId || !loadThread || !listed) return undefined;
-    if (messages && messages === loadedMessages.current) return undefined;
     let cancelled = false;
     void loadThread(activeId)
       .then((loaded) => {
         if (cancelled || !loaded) return;
-        loadedMessages.current = loaded.messages;
         setThreads((prev) =>
           prev.map((thread) =>
             thread.id === loaded.id ? { ...loaded, snoozedUntil: thread.snoozedUntil } : thread,
@@ -112,5 +109,5 @@ function useMailThreadBodies(shell: ReturnType<typeof useMailShell>, activeId: s
     return () => {
       cancelled = true;
     };
-  }, [activeId, listed, messages, loadThread, setThreads]);
+  }, [activeId, listed, sourceThreads, loadThread, setThreads]);
 }
