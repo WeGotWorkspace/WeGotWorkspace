@@ -40,7 +40,7 @@ final class CardKindIndex
             $stale = $this->db()->table('cards as c')
                 ->leftJoin('card_kinds as k', 'k.card_id', '=', 'c.id')
                 ->where(static function (Builder $query): void {
-                    $query->whereNull('k.card_id')->orWhereColumn('k.etag', '!=', 'c.etag');
+                    $query->whereNull('k.card_id')->orWhereRaw("k.etag != COALESCE(c.etag, '')");
                 })
                 ->when($addressBookId !== null, static fn (Builder $query) => $query->where('c.addressbookid', $addressBookId))
                 ->orderBy('c.id')
@@ -104,9 +104,25 @@ final class CardKindIndex
                 'kind' => $this->kindOf(is_string($card->carddata) ? $card->carddata : (string) $card->carddata),
             ];
         }
-        if ($rows !== []) {
-            $this->db()->table('card_kinds')->upsert($rows, ['card_id'], ['etag', 'kind']);
+        if ($rows === []) {
+            return;
         }
+
+        $db = $this->db();
+        $db->transaction(static function () use ($db, $rows): void {
+            // Only cards still at the etag that was parsed: one written since
+            // stays stale for the next refresh, so an older kind never lands
+            // under a newer etag.
+            $current = $db->table('cards')->whereIn('id', array_column($rows, 'card_id'))->pluck('etag', 'id');
+            $fresh = array_values(array_filter(
+                $rows,
+                static fn (array $row): bool => $current->has($row['card_id'])
+                    && (is_string($current[$row['card_id']]) ? $current[$row['card_id']] : '') === $row['etag'],
+            ));
+            if ($fresh !== []) {
+                $db->table('card_kinds')->upsert($fresh, ['card_id'], ['etag', 'kind']);
+            }
+        }, 3);
     }
 
     private function kindOf(string $raw): ?string
