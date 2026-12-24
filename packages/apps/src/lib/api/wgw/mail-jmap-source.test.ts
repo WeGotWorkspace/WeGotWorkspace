@@ -15,7 +15,9 @@ import {
   resetMemoryOfflineDatabasesForTests,
   resetOfflineDatabaseCache,
 } from "@/lib/offline/core/offline-db";
+import { setDeviceProfile } from "@/lib/offline/core/storage-policy";
 import { pendingMailWrites } from "@/lib/offline/mail/mail-outbox";
+import { notePendingMailSend } from "@/lib/offline/mail/mail-pending-sends";
 import { FakeMailServer } from "@/lib/offline/mail/mail-fake-jmap";
 import type { MailSendInput } from "@/lib/models/mail-types";
 
@@ -182,5 +184,50 @@ describe("mail source: a held send", () => {
     const held = source.operations.holdMessage!(input(server, ""));
     await held.cancel();
     expect(await pendingMailWrites(username)).toHaveLength(0);
+  });
+
+  it("replaces the draft an autosave still running stores, so none is left in Drafts", async () => {
+    setDeviceProfile("own");
+    const server = new FakeMailServer();
+    const client = clientFor(server);
+    const request = client.request.bind(client);
+    let open: () => void = () => {};
+    const gate = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    let held = true;
+    client.request = (async (...args: Parameters<typeof request>) => {
+      if (held) await gate;
+      return request(...args);
+    }) as typeof client.request;
+    const source = createMailJmapSource(client);
+    held = false;
+    await source.load();
+    held = true;
+    // The autosave's answer is still out when Send is pressed.
+    const saving = source.operations.saveDraft!(input(server, "draft-1"));
+    const send = source.operations.holdMessage!(input(server, "draft-1"));
+    held = false;
+    open();
+    await saving;
+    await send.release();
+    expect(server.submissions).toHaveLength(1);
+    const drafts = [...server.emails.values()].filter((email) => email.mailboxIds.drafts);
+    expect(drafts).toHaveLength(0);
+  });
+
+  it("a leftover Send note does not wait on a draft of the same local id open here", async () => {
+    setDeviceProfile("own");
+    const server = new FakeMailServer();
+    const source = createMailJmapSource(clientFor(server));
+    await source.load();
+    // Another page noted it; its local draft id happens to name the draft open here.
+    notePendingMailSend(username, {
+      input: { ...input(server, "draft-1"), subject: "Left over" },
+      replaces: null,
+      holdUntil: Date.now() - 1,
+    });
+    await source.operations.sendMessage!(input(server, "draft-1", { sendAt: later }));
+    await vi.waitFor(() => expect(server.submissions).toHaveLength(1));
   });
 });

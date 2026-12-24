@@ -112,6 +112,18 @@ describe("mail outbox", () => {
     expect(server.emails.get(server.submissions[0].emailId)?.mailboxIds).toEqual({ sent: true });
   });
 
+  it("two rows from one Send note, flushed one after the other, send once", async () => {
+    // A page closed between writing its row and dropping its note; a later load stored it again.
+    const server = new FakeMailServer();
+    const row = { ...sendPayload(server, "Noted at Send"), noteId: "note-1" };
+    await queueMailWrite(username, row);
+    expect(await flushMailOutbox(username, server.call)).toEqual({ flushed: 1, failed: 0 });
+    await queueMailWrite(username, row);
+    expect(await flushMailOutbox(username, server.call)).toEqual({ flushed: 1, failed: 0 });
+    expect(server.submissions.length).toBe(1);
+    expect(await rows()).toEqual([]);
+  });
+
   it("drops a change to a message someone else moved or deleted (last write wins on flags)", async () => {
     const server = new FakeMailServer();
     const a = server.add(daysAgo(1));
@@ -216,6 +228,63 @@ describe("mail outbox", () => {
       [...server.emails.values()].filter((email) => email.subject === "Flaky store"),
     ).toHaveLength(1);
     expect(server.emails.has(draft.id)).toBe(false);
+  });
+
+  describe("a send held in Sent (no Drafts folder), stored with $draft as the source does", () => {
+    const heldInSent = (server: FakeMailServer, noteId?: string) => {
+      const base = sendPayload(server, "No Drafts folder");
+      return {
+        ...base,
+        drafts: null,
+        create: { ...base.create, mailboxIds: { sent: true }, keywords: { $draft: true } },
+        ...(noteId ? { noteId } : {}),
+      };
+    };
+
+    it("from a Send note, is sent", async () => {
+      const server = new FakeMailServer();
+      await queueMailWrite(username, heldInSent(server, "note-3"));
+      expect(await flushMailOutbox(username, server.call)).toEqual({ flushed: 1, failed: 0 });
+      expect(server.submissions.length).toBe(1);
+    });
+
+    it("is sent once when the answer to its create is lost", async () => {
+      const server = new FakeMailServer();
+      await queueMailWrite(username, heldInSent(server));
+      server.dropAnswers = 1;
+      expect(await flushMailOutbox(username, server.call)).toEqual({ flushed: 0, failed: 1 });
+      expect(await flushMailOutbox(username, server.call)).toEqual({ flushed: 1, failed: 0 });
+      expect(server.submissions.length).toBe(1);
+    });
+
+    it("is sent after a submission that failed for now", async () => {
+      const server = new FakeMailServer();
+      await queueMailWrite(username, heldInSent(server));
+      server.failSubmissions = "serverFail";
+      expect(await flushMailOutbox(username, server.call)).toEqual({ flushed: 0, failed: 1 });
+      server.failSubmissions = null;
+      expect(await flushMailOutbox(username, server.call)).toEqual({ flushed: 1, failed: 0 });
+      expect(server.submissions.length).toBe(1);
+    });
+
+    it("two rows from one Send note send once", async () => {
+      const server = new FakeMailServer();
+      await queueMailWrite(username, heldInSent(server, "note-4"));
+      await queueMailWrite(username, heldInSent(server, "note-4"));
+      await flushMailOutbox(username, server.call);
+      expect(server.submissions.length).toBe(1);
+      expect(await rows()).toEqual([]);
+    });
+  });
+
+  it("two rows from one Send note, flushed together, send once", async () => {
+    const server = new FakeMailServer();
+    const payload = { ...sendPayload(server, "Noted twice"), noteId: "note-2" };
+    await queueMailWrite(username, payload);
+    await queueMailWrite(username, payload);
+    await flushMailOutbox(username, server.call);
+    expect(server.submissions.length).toBe(1);
+    expect(await rows()).toEqual([]);
   });
 
   it("does not send again when the answer to the submission is lost", async () => {

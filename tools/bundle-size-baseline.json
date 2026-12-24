@@ -30,9 +30,9 @@
     "reason": "Seeded from the CI build of #2781 (2026-12-11)."
   },
   "route:mail": {
-    "gzip": 326501,
-    "brotli": 275252,
-    "reason": "The Mail client (#401), with its JMAP source, list, reader and composer; +4.3 KiB gzip for chunk H: the device mirror (Dexie domain, per-mailbox windows), the paged first fill and the outbox. Settings → Mail loads lazily, so it stays out of the entry. Measured in a local production build of feat/401-mail-offline on 2026-12-23."
+    "gzip": 330041,
+    "brotli": 278505,
+    "reason": "The Mail send belt (#401): the per-note send lock, the pending-send rows with noteId, and the held-in-Sent $draft handling in the outbox and JMAP source (+3.5 KiB gzip over 326501). Measured in the CI build of run 51555167230 on 2026-12-24. Earlier: The Mail client (#401), with its JMAP source, list, reader and composer; +4.3 KiB gzip for chunk H: the device mirror (Dexie domain, per-mailbox windows), the paged first fill and the outbox. Settings → Mail loads lazily, so it stays out of the entry. Measured in a local production build of feat/401-mail-offline on 2026-12-23."
   },
   "route:meet": {
     "gzip": 511965,
