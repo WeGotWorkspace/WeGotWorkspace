@@ -1,7 +1,6 @@
 // Subtasks end to end (#1415, live app and API): a subtask is nested under its
 // parent, one created offline survives a reload, and a second tab sees the same.
-import type { Page } from "@playwright/test";
-import { expect, test } from "./helpers/live-test";
+import { expect, test, type Page } from "./helpers/live-test";
 import {
   cleanUpCase,
   createList,
