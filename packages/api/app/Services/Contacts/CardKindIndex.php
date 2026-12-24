@@ -23,8 +23,6 @@ final class CardKindIndex
 {
     private const BATCH = 200;
 
-    private const MAX_PER_REFRESH = 2000;
-
     public function __construct(
         private readonly VCardJsContactConverter $converter,
     ) {}
@@ -35,7 +33,7 @@ final class CardKindIndex
     public function refresh(?int $addressBookId = null): int
     {
         $done = 0;
-        while ($done < self::MAX_PER_REFRESH) {
+        while (true) {
             $stale = $this->db()->table('cards as c')
                 ->leftJoin('card_kinds as k', 'k.card_id', '=', 'c.id')
                 ->where(static function (Builder $query): void {

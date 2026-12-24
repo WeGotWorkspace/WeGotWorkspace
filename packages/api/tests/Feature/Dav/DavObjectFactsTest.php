@@ -13,6 +13,7 @@ use App\Services\Contacts\ContactCardKindFilter;
 use App\Services\Notify\AlertDueScheduler;
 use DateTimeImmutable;
 use DateTimeZone;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Sabre\CalDAV\Backend\PDO as CalPDO;
 use Tests\Support\CalendarsTestFixtures;
@@ -143,6 +144,76 @@ final class DavObjectFactsTest extends WgwDatabaseTestCase
         $this->assertSame('group', $db->table('card_kinds')->value('kind'));
         $this->assertSame(0, app(CalendarObjectFacts::class)->refresh());
         $this->assertSame(0, app(CardKindIndex::class)->refresh());
+    }
+
+    public function test_calendar_lookups_still_find_an_object_whose_data_became_unreadable(): void
+    {
+        $now = new DateTimeImmutable('2026-09-12T12:00:00Z', new DateTimeZone('UTC'));
+        $href = self::ORIGIN.'/meet/meetings/'.self::ROOM;
+        $start = $now->modify('+15 minutes')->format('Ymd\THis\Z');
+        $end = $now->modify('+75 minutes')->format('Ymd\THis\Z');
+        $ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\n"
+            ."BEGIN:VEVENT\r\nUID:first-uid\r\nDTSTART:{$start}\r\nDTEND:{$end}\r\nCONFERENCE;VALUE=URI:{$href}\r\n"
+            ."BEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:-PT15M\r\nDESCRIPTION:Reminder\r\nEND:VALARM\r\nEND:VEVENT\r\n"
+            ."BEGIN:VEVENT\r\nUID:second-uid\r\nDTSTART:{$start}\r\nDTEND:{$end}\r\nEND:VEVENT\r\n"
+            ."END:VCALENDAR\r\n";
+        $this->seedEventViaPdo('bob', 'unreadable.ics', $ics);
+        $facts = app(CalendarObjectFacts::class);
+        $facts->refresh();
+        $id = (int) CalendarObject::query()->where('uri', 'unreadable.ics')->value('id');
+
+        // As encryption at rest would: the blob changes, the etag does not.
+        DB::connection('wgw')->table('calendarobjects')->where('id', $id)
+            ->update(['calendardata' => 'ENC:'.base64_encode(random_bytes(64))]);
+        $this->assertSame(0, $facts->refresh());
+
+        $this->assertSame([$id], $this->ids($facts, CalendarObjectFacts::ALARM));
+        $this->assertSame([$id], $this->ids($facts, CalendarObjectFacts::MEET_ROOM, self::ROOM));
+        $this->assertSame([$id], $this->ids($facts, CalendarObjectFacts::UID, 'second-uid'));
+    }
+
+    public function test_the_contact_kind_filter_still_finds_a_card_whose_data_became_unreadable(): void
+    {
+        $bookId = (int) Addressbook::query()->where('principaluri', 'principals/bob')->firstOrFail()->id;
+        $this->seedCardViaPdo('bob', 'team.vcf', "BEGIN:VCARD\r\nVERSION:4.0\r\nUID:urn:uuid:team\r\nKIND:group\r\nFN:Team\r\nEND:VCARD\r\n");
+        $filter = app(ContactCardKindFilter::class);
+        $this->assertSame(['team'], $filter->keep($bookId, ['team'], 'group'));
+
+        DB::connection('wgw')->table('cards')->where('uri', 'team.vcf')
+            ->update(['carddata' => 'ENC:'.base64_encode(random_bytes(64))]);
+
+        $this->assertSame(['team'], $filter->keep($bookId, ['team'], 'group'));
+    }
+
+    public function test_the_group_member_backfill_skips_an_unreadable_card_and_repairs_another(): void
+    {
+        $janeUid = 'c4cf6038-5da0-41be-9c2d-d8cb9b4af90f';
+        $this->seedCardViaPdo('bob', 'locked.vcf', "BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Locked\r\nUID:locked\r\nEND:VCARD\r\n");
+        $this->seedCardViaPdo('bob', 'friends.vcf', "BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Friends\r\nX-ADDRESSBOOKSERVER-KIND:group\r\n"
+            ."X-ADDRESSBOOKSERVER-MEMBER:urn:uuid:\"urn:uuid:{$janeUid}\"\r\nUID:friends\r\nEND:VCARD\r\n");
+        $garbage = 'ENC:'.base64_encode(random_bytes(64));
+        DB::connection('wgw')->table('cards')->where('uri', 'locked.vcf')->update(['carddata' => $garbage]);
+
+        $this->assertSame(0, Artisan::call('wgw:contacts:sanitize-group-member-uris'));
+
+        $cards = DB::connection('wgw')->table('cards');
+        $this->assertSame($garbage, (string) $cards->where('uri', 'locked.vcf')->value('carddata'));
+        $fixed = (string) DB::connection('wgw')->table('cards')->where('uri', 'friends.vcf')->value('carddata');
+        $this->assertStringContainsString('MEMBER:urn:uuid:'.$janeUid, $fixed);
+        $this->assertStringNotContainsString('"urn:uuid:', $fixed);
+    }
+
+    public function test_refresh_reads_every_stale_object_not_just_the_first_batch(): void
+    {
+        $now = new DateTimeImmutable('2026-09-12T12:00:00Z', new DateTimeZone('UTC'));
+        $ics = $this->eventIcs($now, alarm: true);
+        for ($i = 0; $i < 450; $i++) {
+            $this->seedEventViaPdo('bob', "bulk-{$i}.ics", $ics);
+        }
+
+        $facts = app(CalendarObjectFacts::class);
+        $this->assertSame(450, $facts->refresh());
+        $this->assertCount(450, $this->ids($facts, CalendarObjectFacts::ALARM));
     }
 
     private function eventIcs(DateTimeImmutable $now, bool $alarm): string

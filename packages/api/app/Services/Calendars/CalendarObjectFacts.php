@@ -36,9 +36,6 @@ final class CalendarObjectFacts
     /** Objects read per query; keeps memory flat on large calendars. */
     private const BATCH = 200;
 
-    /** Upper bound per `refresh()` call; the migration fills the backlog. */
-    private const MAX_PER_REFRESH = 2000;
-
     public function __construct(
         private readonly CalendarMeetLinkHref $meetHrefs,
     ) {}
@@ -51,7 +48,7 @@ final class CalendarObjectFacts
     public function refresh(?int $calendarId = null): int
     {
         $done = 0;
-        while ($done < self::MAX_PER_REFRESH) {
+        while (true) {
             $stale = $this->db()->table('calendarobjects as o')
                 ->leftJoin('calendarobject_fact_state as s', 's.calendarobject_id', '=', 'o.id')
                 ->where(static function (Builder $query): void {
