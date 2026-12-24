@@ -29,13 +29,13 @@ const draftThread: MailThread = {
 };
 
 describe("useMailSend undo", () => {
-  it("brings back the opened draft and reopens the composer attached to it", () => {
+  it("brings back the opened draft and reopens the composer attached to it", async () => {
     let threads: MailThread[] = [draftThread];
     const setThreads = vi.fn((update: (prev: MailThread[]) => MailThread[]) => {
       threads = update(threads);
     });
     const startCompose = vi.fn();
-    let queued: { undo: () => void } | undefined;
+    let queued: { undo: () => void | Promise<void> } | undefined;
     const sendMessage = vi.fn();
     const { result } = renderHook(() =>
       useMailSend({
@@ -48,7 +48,9 @@ describe("useMailSend undo", () => {
           show: vi.fn(),
           showMutationError: vi.fn(),
         } as never,
-        list: { queueMutation: (mutation: { undo: () => void }) => (queued = mutation) } as never,
+        list: {
+          queueMutation: (mutation: { undo: () => void | Promise<void> }) => (queued = mutation),
+        } as never,
         composeRef: { current: { draft, draftThreadId: "d1" } } as never,
         clearSaveTimer: vi.fn(),
         startCompose,
@@ -60,7 +62,7 @@ describe("useMailSend undo", () => {
       result.current();
     });
     expect(threads.some((t) => t.id === "d1")).toBe(false);
-    act(() => queued?.undo());
+    await act(async () => queued?.undo());
     expect(sendMessage).not.toHaveBeenCalled();
     expect(threads.some((t) => t.id === "d1")).toBe(true);
     expect(startCompose).toHaveBeenCalledWith(draft, "dialog", "d1");
@@ -73,7 +75,8 @@ describe("useMailSend hold", () => {
     const cancel = vi.fn(async () => {});
     const holdMessage = vi.fn(() => ({ release, cancel }));
     const sendMessage = vi.fn();
-    let queued: { execute: () => Promise<void>; undo: () => void } | undefined;
+    const startCompose = vi.fn();
+    let queued: { execute: () => Promise<void>; undo: () => void | Promise<void> } | undefined;
     const { result } = renderHook(() =>
       useMailSend({
         shell: {
@@ -88,7 +91,7 @@ describe("useMailSend hold", () => {
         list: { queueMutation: (mutation: typeof queued) => (queued = mutation) } as never,
         composeRef: { current: { draft, draftThreadId: null } } as never,
         clearSaveTimer: vi.fn(),
-        startCompose: vi.fn(),
+        startCompose,
         endCompose: vi.fn(),
         accountAddress: () => ({ email: "me@example.test" }),
       }),
@@ -96,7 +99,7 @@ describe("useMailSend hold", () => {
     act(() => {
       result.current();
     });
-    return { holdMessage, sendMessage, release, cancel, queued: () => queued! };
+    return { holdMessage, sendMessage, release, cancel, startCompose, queued: () => queued! };
   };
 
   it("stores the send when Send is pressed, before Undo ends", () => {
@@ -115,10 +118,26 @@ describe("useMailSend hold", () => {
     expect(sendMessage).not.toHaveBeenCalled();
   });
 
-  it("removes the held send on Undo", () => {
+  it("removes the held send on Undo", async () => {
     const { release, cancel, queued } = setup();
-    act(() => queued().undo());
+    await act(async () => queued().undo());
     expect(cancel).toHaveBeenCalledTimes(1);
     expect(release).not.toHaveBeenCalled();
+  });
+
+  it("reopens the composer only once the cancel has settled", async () => {
+    const { cancel, startCompose, queued } = setup();
+    let settle = () => {};
+    cancel.mockImplementation(() => new Promise<void>((resolve) => (settle = resolve)));
+    let undone: Promise<void> | void;
+    await act(async () => {
+      undone = queued().undo();
+    });
+    expect(startCompose).not.toHaveBeenCalled();
+    await act(async () => {
+      settle();
+      await undone;
+    });
+    expect(startCompose).toHaveBeenCalledTimes(1);
   });
 });

@@ -14,7 +14,6 @@ import {
 } from "@/lib/api/wgw/mail-jmap-mapping";
 import {
   attachmentOperations,
-  offlineSendError,
   attachmentFiles,
   bodiesInWindow,
   emailCreateBody,
@@ -32,15 +31,17 @@ import {
   MAIL_USING,
   layOver,
   mailJmapClient,
+  queuedDraftBody,
   sessionAccounts,
 } from "@/lib/api/wgw/mail-jmap-session";
+import { mailDraftSaves } from "@/lib/api/wgw/mail-jmap-draft-saves";
+import { mailSends } from "@/lib/api/wgw/mail-jmap-sends";
 import type { JmapClient } from "@/lib/jmap-client/core/JmapClient";
 import { JmapRequestError } from "@/lib/jmap-client/core/errors";
 import type { JmapInvocation } from "@/lib/jmap-client/core/types";
 import type {
   MailAPIOperations,
   MailAddress,
-  MailHeldSend,
   MailMailbox,
   MailNotice,
   MailSendInput,
@@ -48,16 +49,11 @@ import type {
   MailThreadPatch,
   MailUIData,
 } from "@/lib/models/mail-types";
+import { mailAttachmentFile } from "@/lib/mail/mail-attachment-files";
 import { readBrowserOnline } from "@/lib/offline/core/browser-online";
 import { readOfflineUsername, rememberOfflineUsername } from "@/lib/offline/core/offline-account";
-import { removeOutboxMutation } from "@/lib/offline/core/outbox-store";
 import { mailWindows, storagePolicy } from "@/lib/offline/core/storage-policy";
-import {
-  draftQueue,
-  type StoredDraft,
-  storedDraftOf as storedDraftOfIn,
-  storeReplacingDraft,
-} from "@/lib/api/wgw/mail-jmap-drafts";
+import { draftQueue, type StoredDraft } from "@/lib/api/wgw/mail-jmap-drafts";
 import { MailError } from "@/lib/offline/mail/mail-error";
 import {
   mailWindowCutoffs,
@@ -70,7 +66,6 @@ import {
 } from "@/lib/offline/mail/mail-offline-store";
 import {
   flushMailOutbox,
-  MAIL_SEND_HOLD_MS,
   pendingMailWrites,
   queueMailWrite,
   takeMailOutboxNotices,
@@ -78,15 +73,7 @@ import {
   type MailOutboxPayload,
   type PendingMailWrite,
 } from "@/lib/offline/mail/mail-outbox";
-import {
-  dropPendingMailSend,
-  heldMailSendWithBelt,
-  importPendingMailSends,
-  pendingMailSendsNoted,
-  pendingMessageId,
-  replacedDraft,
-  type PendingMailSend,
-} from "@/lib/offline/mail/mail-pending-sends";
+import { pendingMailSendsNoted } from "@/lib/offline/mail/mail-pending-sends";
 import { MAIL_DOMAIN } from "@/lib/offline/mail/mail-schema";
 import {
   dropLostMailboxes,
@@ -144,6 +131,21 @@ export function createMailJmapSource(client: JmapClient = mailJmapClient()): Mai
     string,
     { accountId: string; blobId: string; name: string; type: string }
   >();
+  /**
+   * Files this composer uploaded: reused only for a save kept offline. Upload blobs expire, so an
+   * online save uploads the held file again (the blob id is a content hash; the expiry is fresh).
+   */
+  const uploaded = new Map<
+    string,
+    { accountId: string; blobId: string; name: string; type: string }
+  >();
+  const knownAttachments = (online: boolean) => {
+    const known = new Map(attachments);
+    for (const [id, file] of uploaded) {
+      if (!known.has(id) && (!online || !mailAttachmentFile(id))) known.set(id, file);
+    }
+    return known;
+  };
   let groups = new Map<string, MailThreadGroup>();
   /** Local draft id → the server's Email id of the stored draft. */
   const storedDrafts = new Map<string, StoredDraft>();
@@ -181,6 +183,36 @@ export function createMailJmapSource(client: JmapClient = mailJmapClient()): Mai
   };
   const windowsOf = (account: MailSessionAccount) => mailWindows(account.id, account.kind);
 
+  /**
+   * A queued write laid over its mailbox. A queued draft also brings its body, and its files,
+   * which are uploaded already: a save after a reload keeps them without a new upload.
+   */
+  const showWrite = (write: PendingMailWrite, states: Map<string, AccountState>) => {
+    const { payload } = write;
+    const state = states.get(payload.accountId);
+    if (state) layOver(state.emails, write);
+    const body = queuedDraftBody(write);
+    if (body) bodies.set(...body);
+    if (payload.kind !== "draft" || payload.discard) return;
+    const parts = (payload.create.attachments ?? []) as {
+      blobId?: string;
+      name?: string;
+      type?: string;
+    }[];
+    payload.input.attachments.forEach((attachment, index) => {
+      const part = parts[index];
+      if (!part?.blobId) return;
+      const { accountId } = payload;
+      const file = {
+        accountId,
+        blobId: part.blobId,
+        name: part.name || attachment.name,
+        type: part.type || attachment.contentType,
+      };
+      attachments.set(attachment.id, file);
+    });
+  };
+
   /** Read the mirror into memory, with queued writes laid over what the server last said. */
   const readStore = async (): Promise<void> => {
     const name = user();
@@ -199,10 +231,7 @@ export function createMailJmapSource(client: JmapClient = mailJmapClient()): Mai
       const mailboxes = (await readMailMailboxes(name, id)).sort(mailboxOrder);
       next.set(id, { account, mailboxes, emails });
     }
-    for (const write of await pendingMailWrites(name)) {
-      const state = next.get(write.payload.accountId);
-      if (state) layOver(state.emails, write);
-    }
+    for (const write of await pendingMailWrites(name)) showWrite(write, next);
     accounts.clear();
     for (const [id, state] of next) accounts.set(id, state);
   };
@@ -446,8 +475,7 @@ export function createMailJmapSource(client: JmapClient = mailJmapClient()): Mai
   const queue = async (payload: MailOutboxPayload): Promise<string> => {
     const id = await queueMailWrite(user(), payload);
     const write: PendingMailWrite = { id, createdAt: Date.now(), payload };
-    const state = accounts.get(payload.accountId);
-    if (state) layOver(state.emails, write);
+    showWrite(write, accounts);
     const scrolled = older.get(payload.accountId);
     if (scrolled && (payload.kind === "update" || payload.kind === "destroy")) {
       layOver(scrolled, write);
@@ -476,14 +504,14 @@ export function createMailJmapSource(client: JmapClient = mailJmapClient()): Mai
       // After a pending save of the same draft: its stored Email is the one to remove.
       await inDraftQueue(id, async () => {
         const group = groups.get(id);
-        if (group)
+        if (group) {
+          const stored = group.emails.filter((email) => !email.id.startsWith("queued-"));
           add(
             group.accountId,
-            group.emails.map((email) => email.id),
+            stored.map((email) => email.id),
           );
-        const saved = storedDrafts.get(id);
-        if (saved) add(saved.accountId, [saved.emailId]);
-        storedDrafts.delete(id);
+        }
+        for (const saved of await draftSaves.discard(id)) add(saved.accountId, [saved.emailId]);
       });
     }
     for (const [accountId, destroy] of perAccount) {
@@ -523,148 +551,82 @@ export function createMailJmapSource(client: JmapClient = mailJmapClient()): Mai
     };
   };
 
-  const createBody = (input: MailSendInput, mailboxId: string, draft: boolean) => {
+  const createBody = async (input: MailSendInput, mailboxId: string, draft: boolean) => {
     const state = accounts.get(input.accountId);
     if (!state) throw new MailError("accountNotFound");
     const answered = input.threadId ? groups.get(input.threadId) : undefined;
     // Only new attachments upload (they need the connection); after a load without the server
     // there is no session, and a message without them is still queued.
-    const uploadUrl = needsUpload(input, attachments) ? client.session.uploadUrl : "";
-    return emailCreateBody(
+    const known = knownAttachments(readBrowserOnline());
+    const uploadUrl = needsUpload(input, known) ? client.session.uploadUrl : "";
+    const body = await emailCreateBody(
       state.account,
       input,
       mailboxId,
       draft,
       answered,
       uploadUrl,
-      attachments,
+      known,
     );
-  };
-
-  const storedDraftOf = (draftId: string | undefined, accountId: string) =>
-    storedDraftOfIn(storedDrafts, groups, draftId, accountId);
-  /** Drafts are stored whole each time (online): the new one replaces the one saved before. */
-  const saveDraft = (input: MailSendInput) =>
-    inDraftQueue(input.draftId, async () => {
-      const drafts = roleMailbox(input.accountId, "drafts");
-      if (!drafts) return;
-      const previous = storedDraftOf(input.draftId, input.accountId);
-      const body = await createBody(input, drafts, true);
-      // A draft waiting to go out keeps its time when it is edited.
-      const domain = accounts.get(input.accountId)?.account.email.split("@")[1] || "wgw.invalid";
-      const create = previous?.sendAt
-        ? { ...body, messageId: [`${crypto.randomUUID()}@${domain}`], sendAt: previous.sendAt }
-        : body;
-      const emailId = await storeReplacingDraft(call, expect, input.accountId, create, previous);
-      if (input.draftId) {
-        storedDrafts.set(input.draftId, {
-          accountId: input.accountId,
-          emailId,
-          sendAt: previous?.sendAt ?? null,
-        });
+    // A file uploaded now is known to this composer by the id it holds: a later save keeps it
+    // without a connection. The parts are in the order of the input.
+    const parts = (body.attachments ?? []) as { blobId: string; name: string; type: string }[];
+    input.attachments.forEach((attachment, index) => {
+      const part = parts[index];
+      if (part && !attachments.has(attachment.id)) {
+        uploaded.set(attachment.id, { accountId: input.accountId, ...part });
       }
     });
-
-  /**
-   * A send is an outbox row (see `mail-outbox`). Online it is sent at once and a refusal throws,
-   * so the composer comes back with what was written. Without a connection it waits on an own
-   * device; on a shared device (`off`) nothing is kept, so a send needs the connection there.
-   * Send later (`sendAt`) stores it in Drafts with that time; the server sends it then. `storeSend`
-   * writes the row (held `holdMs`; `pending`: from a Send note) and answers its id. */
-  const storeSend = async (input: MailSendInput, holdMs?: number, pending?: PendingMailSend) => {
-    const later = input.sendAt ?? null;
-    const shared = storagePolicy("mail").mode === "off";
-    if (!readBrowserOnline() && (shared || needsUpload(input, attachments))) {
-      throw offlineSendError(shared);
-    }
-    const accountId = input.accountId;
-    const drafts = roleMailbox(accountId, "drafts");
-    const sent = roleMailbox(accountId, "sent");
-    const holding = later ? drafts : (drafts ?? sent);
-    const folder = later ? "Drafts folder." : "Drafts or Sent folder.";
-    if (!holding) throw new MailError("notFound", `This mailbox has no ${folder}`);
-    // Read in the draft queue, after an autosave still running; an imported note keeps its own.
-    const replaces = replacedDraft(user(), pending, storedDraftOf(input.draftId, accountId));
-    const body = await createBody(input, holding, true); // `$draft` until sent, also in Sent
-    const domain = accounts.get(accountId)?.account.email.split("@")[1] || "wgw.invalid";
-    // Chosen here, so a replay finds the message stored the first time.
-    const create = {
-      ...body,
-      messageId: [pending ? pendingMessageId(pending, domain) : `${crypto.randomUUID()}@${domain}`],
-      ...(later ? { sendAt: later } : {}),
-    };
-    const answered = input.threadId ? groups.get(input.threadId) : undefined;
-    const rowId = await queue({
-      kind: "send",
-      accountId,
-      drafts,
-      // Sent later: it waits in Drafts, where the list shows it until the server sends it.
-      sent: later ? null : sent,
-      subject: input.subject,
-      create,
-      replaces: replaces ?? null,
-      threadId: answered?.emails[0]?.threadId ?? null,
-      input: { ...input, draftId: undefined },
-      // Stamped after `createBody`, so a slow attachment upload does not eat the Undo window.
-      ...(holdMs ? { holdUntil: Date.now() + holdMs } : {}),
-      ...(pending ? { noteId: pending.id } : {}),
-    });
-    if (pending) dropPendingMailSend(user(), pending.id);
-    return rowId;
+    return body;
   };
 
-  /** Sends a stored row now, when online; a refusal throws so the composer comes back. */
-  const finishSend = async (input: MailSendInput, rowId: string) => {
-    const shared = storagePolicy("mail").mode === "off";
-    // Kept until the send is stored or queued, so a refused one is retried over the same draft.
-    if (!readBrowserOnline()) {
-      if (input.draftId) storedDrafts.delete(input.draftId);
-      return;
-    }
-    awaited.add(rowId);
-    try {
-      await flush(true);
-      const mine = (notice: MailOutboxNotice) =>
-        notice.kind === "notSent" && notice.rowId === rowId;
-      const [notice] = await takeMailOutboxNotices(user(), (entry) => !mine(entry));
-      if (notice?.kind === "notSent") {
-        throw new MailError(notice.savedAsDraft ? "notSentSavedAsDraft" : "notSent", notice.reason);
-      }
-      const pending = shared
-        ? (await pendingMailWrites(user())).find((write) => write.id === rowId)?.payload
-        : null;
-      if (pending) {
-        // Nothing waits on a shared device: the message is in Drafts or was never stored.
-        await removeOutboxMutation(user(), rowId);
-        throw new MailError(pending.kind === "submit" ? "notSentSavedAsDraft" : "notSent");
-      }
-      if (input.draftId) storedDrafts.delete(input.draftId);
-    } finally {
-      awaited.delete(rowId);
-    }
-  };
+  const domainOf = (accountId: string) =>
+    accounts.get(accountId)?.account.email.split("@")[1] || "wgw.invalid";
+  // Saved whole each time; without a connection a save waits in the outbox (a draft keeps its time).
+  const draftSaves = mailDraftSaves({
+    user,
+    call,
+    expect,
+    storedDrafts,
+    groups: () => groups,
+    roleMailbox,
+    domainOf,
+    createBody,
+    needsUpload: (input) => needsUpload(input, knownAttachments(false)),
+    show: (write) => {
+      showWrite(write, accounts);
+      rebuild();
+    },
+    hide: (accountId, rowId) => {
+      accounts.get(accountId)?.emails.delete(`queued-${rowId}`);
+      rebuild();
+    },
+    flush: () => flush(true),
+    inDraftQueue,
+  });
+  const { saveDraft, storedDraftOf } = draftSaves;
 
-  const sendMessage = (input: MailSendInput) =>
-    inDraftQueue(input.draftId, async () => finishSend(input, await storeSend(input)));
-
-  // Held for Undo past the page's Undo window; noted before any await (`mail-pending-sends`).
-  const holdMessage = (input: MailSendInput): MailHeldSend =>
-    heldMailSendWithBelt({
-      username: user(),
-      note: storagePolicy("mail").mode !== "off",
-      input,
-      replaces: storedDraftOf(input.draftId, input.accountId)?.emailId ?? null,
-      holdUntil: Date.now() + MAIL_SEND_HOLD_MS,
-      store: (pending) =>
-        inDraftQueue(input.draftId, () => storeSend(input, MAIL_SEND_HOLD_MS, pending)),
-      finish: (rowId) => finishSend(input, rowId),
-      cancelled: () => readStore().then(() => notify()),
-    });
-  const importPending = () =>
-    importPendingMailSends(user(), async (pending) => {
-      await storeSend({ ...pending.input, draftId: undefined }, 0, pending);
-      flushSoon();
-    }).finally(() => void deliverNotices());
+  const { sendMessage, holdMessage, importPending } = mailSends({
+    user,
+    needsUpload: (input) => needsUpload(input, knownAttachments(false)),
+    roleMailbox,
+    takeOver: draftSaves.takeOver,
+    storedDraftOf,
+    createBody,
+    domainOf,
+    answered: (threadId) => groups.get(threadId),
+    queue,
+    storedDrafts,
+    awaited,
+    flush: () => flush(true),
+    flushSoon,
+    inDraftQueue,
+    cancelled: async () => {
+      await readStore();
+      notify();
+    },
+    deliverNotices,
+  });
 
   const rememberAttachments = (accountId: string, body: JmapEmailBody) =>
     attachmentFiles(accountId, body).forEach(([key, file]) => attachments.set(key, file));

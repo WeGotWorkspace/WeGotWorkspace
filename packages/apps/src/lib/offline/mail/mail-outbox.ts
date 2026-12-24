@@ -1,15 +1,19 @@
 import { ConnectivitySyncRunnerRegistry } from "@/lib/offline/core/connectivity-sync-runner";
+import { crossTabTopic, type CrossTabTopic } from "@/lib/offline/core/cross-tab-topic";
 import { readMeta, writeMeta } from "@/lib/offline/core/meta-store";
 import {
   runOutboxFlush,
   parseOutboxPayload,
+  type OutboxFlushContext,
   type OutboxFlushCounts,
+  type OutboxSendOutcome,
 } from "@/lib/offline/core/outbox-flush";
 import {
   enqueueOutboxMutation,
   getOutboxMutation,
   listOutboxMutationsForDomain,
   putOutboxMutation,
+  settleSentOutboxMutation,
   updateOutboxMutation,
 } from "@/lib/offline/core/outbox-store";
 import type { OfflineOutboxRow } from "@/lib/offline/core/types";
@@ -19,8 +23,9 @@ import { MAIL_DOMAIN } from "@/lib/offline/mail/mail-schema";
 import type { MailJmapCall } from "@/lib/offline/mail/mail-sync";
 
 /**
- * The Mail outbox (#401 chunk H). Flag changes, moves, deletes and sends are outbox rows, sent in
- * the order they were made when the connection allows.
+ * The Mail outbox (#401 chunk H). Flag changes, moves, deletes, sends and drafts saved without a
+ * connection (one row per draft, `mail-draft-queue`) are outbox rows, sent in the order they were
+ * made when the connection allows.
  *
  * A send goes in two steps, so a replay never reaches the recipients twice: the message is
  * stored in Drafts under a Message-ID this device chose (a create replayed with it answers the
@@ -34,6 +39,10 @@ import type { MailJmapCall } from "@/lib/offline/mail/mail-sync";
  * then, see `mail-pending-sends`), held (`holdUntil`) while Undo is offered: Undo removes the row,
  * the page releases it when Undo ends. A page closed before that leaves the row, and the next
  * flush after the hold (in any tab, or the next load) sends it.
+ *
+ * A draft saved without a connection is one row per draft (`kind: "draft"`, see `mail-draft-queue`):
+ * the flush stores it in Drafts under a Message-ID this device chose, then removes the draft it
+ * replaces, so the server keeps one draft with the latest text.
  */
 
 export type MailUpdatePayload = {
@@ -60,8 +69,30 @@ type SendTarget = {
 };
 export type MailSendPayload = SendTarget & { kind: "send"; create: Record<string, unknown> };
 export type MailSubmitPayload = SendTarget & { kind: "submit"; emailId: string };
+/** A draft saved without a connection; a newer save of the same draft replaces its content. */
+export type MailDraftPayload = {
+  kind: "draft";
+  accountId: string;
+  /** The local id of the draft (the composer's), as it was first queued. */
+  draftId: string;
+  /** The Drafts folder (JMAP id). */
+  drafts: string;
+  subject: string;
+  /** What was written: the list shows it, and the composer opens it again. */
+  input: MailSendInput;
+  /** The `Email/set` create, with a Message-ID this device chose. */
+  create: Record<string, unknown>;
+  /** The stored draft this one replaces: removed once this one is stored. */
+  replaces: string | null;
+  /** A create of this content went out: the server may hold it under its Message-ID. */
+  tried?: boolean;
+  /** Message-IDs of earlier content that may be stored: removed by the next flush. */
+  stale?: string[];
+  /** Sent or discarded meanwhile: the flush only removes the `stale` copies. */
+  discard?: boolean;
+};
 export type MailOutboxPayload =
-  MailUpdatePayload | MailDestroyPayload | MailSendPayload | MailSubmitPayload;
+  MailUpdatePayload | MailDestroyPayload | MailSendPayload | MailSubmitPayload | MailDraftPayload;
 
 /** A queued write as the list lays it over what the server last said. */
 export type PendingMailWrite = { id: string; createdAt: number; payload: MailOutboxPayload };
@@ -270,7 +301,10 @@ export function onSuccessMove(
 const IDENTITY_ID = "i1";
 
 /** The draft saved before for a message that is now sent. Gone already is fine. */
-async function dropReplaced(call: MailJmapCall, target: SendTarget): Promise<void> {
+async function dropReplaced(
+  call: MailJmapCall,
+  target: Pick<SendTarget, "accountId" | "replaces">,
+): Promise<void> {
   if (!target.replaces) return;
   const set = result(
     await call([["Email/set", { accountId: target.accountId, destroy: [target.replaces] }, "r"]]),
@@ -338,13 +372,182 @@ async function submitStored(
   await addNotice(username, notSent(payload, rowId, failed.type, !gone));
 }
 
+/** The Message-ID a create names. */
+export const createdMessageId = (create: Record<string, unknown>): string | null =>
+  (create.messageId as string[] | undefined)?.[0] ?? null;
+
+/** Drafts the flush stored, per user, until the page that saved them learns their Email id. */
+export type FlushedMailDraft = Pick<MailDraftPayload, "accountId" | "draftId" | "drafts"> & {
+  rowId: string;
+  emailId: string;
+  sendAt: string | null;
+};
+const flushedDrafts = new Map<string, FlushedMailDraft[]>();
+// Only an open composer asks; one closed long ago never will.
+const FLUSHED_DRAFTS_KEPT = 50;
+
+/** The drafts flushed for `username`, here or in another tab (the live list: take by splicing). */
+export function flushedMailDrafts(username: string): FlushedMailDraft[] {
+  let list = flushedDrafts.get(username);
+  if (!list) flushedDrafts.set(username, (list = []));
+  return list;
+}
+
+function keepFlushed(username: string, entry: FlushedMailDraft): void {
+  const list = flushedMailDrafts(username);
+  list.push(entry);
+  if (list.length > FLUSHED_DRAFTS_KEPT) list.shift();
+}
+
+type FlushedDraftMessage = { username: string; entry: FlushedMailDraft };
+const isFlushedDraftMessage = (value: unknown): value is FlushedDraftMessage => {
+  const entry = (value as Partial<FlushedDraftMessage> | null)?.entry;
+  return (
+    typeof (value as Partial<FlushedDraftMessage> | null)?.username === "string" &&
+    typeof entry?.emailId === "string" &&
+    typeof entry.rowId === "string" &&
+    typeof entry.accountId === "string"
+  );
+};
+let flushedTopic: CrossTabTopic<FlushedDraftMessage> | null = null;
+const flushedDraftTopic = () =>
+  (flushedTopic ??= crossTabTopic("wgw-mail-flushed-drafts", isFlushedDraftMessage));
+let listening = false;
+
+/**
+ * Hears what other tabs' flushes store, so a composer open here learns the Email id of its draft
+ * when another tab stored it: its next save replaces that copy instead of adding a second one.
+ */
+export function listenForFlushedMailDrafts(): void {
+  if (listening) return;
+  listening = true;
+  flushedDraftTopic().subscribe(({ username, entry }) => keepFlushed(username, entry));
+}
+
+/** A draft the flush stored: this tab learns it, and so does every other open tab. */
+function rememberFlushedDraft(username: string, entry: FlushedMailDraft): void {
+  keepFlushed(username, entry);
+  flushedDraftTopic().publish({ username, entry }, { otherTabsOnly: true });
+}
+
+/** Marks a draft row as tried before its create goes out; null when it is gone. */
+async function markTried(
+  username: string,
+  rowId: string,
+): Promise<{ row: OfflineOutboxRow; payload: MailDraftPayload } | null> {
+  const box: { found: { row: OfflineOutboxRow; payload: MailDraftPayload } | null } = {
+    found: null,
+  };
+  await updateOutboxMutation(username, rowId, (current) => {
+    const payload = parseOutboxPayload<MailOutboxPayload>(current, MAIL_DOMAIN);
+    if (payload?.kind !== "draft") return null;
+    if (payload.tried || payload.discard) {
+      box.found = { row: current, payload };
+      return null;
+    }
+    const next: MailDraftPayload = { ...payload, tried: true };
+    box.found = { row: { ...current, payload: JSON.stringify(next) }, payload: next };
+    return box.found.row;
+  });
+  return box.found;
+}
+
+/**
+ * Removes the copies stored under earlier Message-IDs. A create naming one answers the message
+ * stored with it (or stores one now), which is then removed; never with a send time.
+ */
+async function dropStale(call: MailJmapCall, payload: MailDraftPayload): Promise<void> {
+  const { sendAt: _sendAt, ...probe } = payload.create;
+  for (const messageId of payload.stale ?? []) {
+    const create = { ...probe, messageId: [messageId] };
+    const set = result(
+      await call([["Email/set", { accountId: payload.accountId, create: { x: create } }, "x"]]),
+      "x",
+    );
+    const id = set.created?.x?.id;
+    if (!id) throw new MailError(set.notCreated?.x?.type ?? "serverFail");
+    await dropReplaced(call, { accountId: payload.accountId, replaces: id });
+  }
+}
+
+/**
+ * Stores a queued draft and removes the one it replaces. A replay names the same Message-ID and
+ * gets the message stored the first time. A newer save that arrived meanwhile stays queued, now
+ * replacing the draft just stored; a row sent or discarded meanwhile takes that draft back.
+ */
+async function storeQueuedDraft(
+  username: string,
+  call: MailJmapCall,
+  rowId: string,
+  context: OutboxFlushContext,
+): Promise<OutboxSendOutcome> {
+  const marked = await markTried(username, rowId);
+  if (!marked) return "handled";
+  const { payload } = marked;
+  const { accountId } = payload;
+  await dropStale(call, payload);
+  if (payload.discard) return;
+  const set = result(
+    await call([["Email/set", { accountId, create: { d: payload.create } }, "d"]]),
+    "d",
+  );
+  const emailId = set.created?.d?.id;
+  if (!emailId) {
+    const failed = set.notCreated?.d;
+    if (!failed || !PERMANENT_SEND_ERRORS.has(failed.type)) {
+      throw new MailError(failed?.type ?? "serverFail");
+    }
+    // Refused for good: the draft stored before (if any) stays.
+    await addNotice(username, { kind: "notApplied", accountId, count: 1, reason: failed.type });
+    return;
+  }
+  if (payload.replaces && payload.replaces !== emailId) {
+    try {
+      await dropReplaced(call, payload);
+    } catch (error) {
+      // Two drafts could mean two scheduled sends: the new copy goes, and this is tried again.
+      await call([["Email/set", { accountId, destroy: [emailId] }, "u"]]);
+      throw error;
+    }
+  }
+  const stored = createdMessageId(payload.create);
+  const cleaned = new Set(payload.stale ?? []);
+  const settlement = await settleSentOutboxMutation(username, marked.row, {
+    rebase: (row) => {
+      const next = parseOutboxPayload<MailOutboxPayload>(row, MAIL_DOMAIN);
+      if (next?.kind !== "draft") return row;
+      // A discarded row keeps the Message-ID just stored as stale, so its flush removes it.
+      const stale = (next.stale ?? []).filter(
+        (id) => !cleaned.has(id) && (next.discard || id !== stored),
+      );
+      const rebased = next.discard ? { ...next, stale } : { ...next, stale, replaces: emailId };
+      return { ...row, payload: JSON.stringify(rebased) };
+    },
+  });
+  if (settlement.kind === "changed") {
+    context.resend(settlement);
+    return "handled";
+  }
+  if (settlement.kind === "missing") {
+    // Removed meanwhile (the mailbox went): nothing is waiting for this copy.
+    await call([["Email/set", { accountId, destroy: [emailId] }, "u"]]);
+    return "handled";
+  }
+  const sendAt = (payload.create.sendAt as string | undefined) ?? null;
+  const { draftId, drafts } = payload;
+  rememberFlushedDraft(username, { rowId, accountId, draftId, drafts, emailId, sendAt });
+  return "settled";
+}
+
 async function sendPayload(
   username: string,
   call: MailJmapCall,
   payload: MailOutboxPayload,
   row: OfflineOutboxRow,
-): Promise<void> {
+  context: OutboxFlushContext,
+): Promise<OutboxSendOutcome> {
   const { accountId } = payload;
+  if (payload.kind === "draft") return storeQueuedDraft(username, call, row.id, context);
   if (payload.kind === "update" || payload.kind === "destroy") {
     const args = payload.kind === "update" ? { update: payload.update } : { destroy: payload.ids };
     const set = result(await call([["Email/set", { accountId, ...args }, "s"]]), "s");
@@ -454,7 +657,8 @@ export function flushMailOutbox(
         return null;
       },
       parse: (row) => parseOutboxPayload<MailOutboxPayload>(row, MAIL_DOMAIN),
-      send: (payload, row) => sendPayload(username, callers.get(username) ?? call, payload, row),
+      send: (payload, row, context) =>
+        sendPayload(username, callers.get(username) ?? call, payload, row, context),
     }),
   );
   return afterWrite ? runner.flushAfterWrite() : runner.flush();

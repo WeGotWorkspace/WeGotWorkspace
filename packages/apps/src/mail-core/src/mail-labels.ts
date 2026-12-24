@@ -152,6 +152,9 @@ export type MailUILabels = WorkspaceDestructiveDialogLabels & {
   composeDiscard: string;
   composeDraftSaved: string;
   composeSaving: string;
+  /** The draft could not be kept: the compose window stays open with what was written. */
+  composeNotSaved: string;
+  composeSaveFailed: string;
   composeMissingRecipient: string;
   composeInvalidRecipient: string;
   composeDiscardTitle: string;
@@ -330,6 +333,8 @@ export const defaultMailLabels: MailUILabels = {
   composeDiscard: "Discard draft",
   composeDraftSaved: "Draft saved",
   composeSaving: "Saving",
+  composeNotSaved: "Not saved",
+  composeSaveFailed: "This draft could not be saved. Keep the window open and try again.",
   composeMissingRecipient: "Add at least one recipient.",
   composeInvalidRecipient: "That is not a valid email address.",
   composeDiscardTitle: "Discard this draft?",

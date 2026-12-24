@@ -381,6 +381,7 @@ function MailWorkspaceScoped({
                     key={inlineDraft.sessionKey}
                     draft={inlineDraft.draft}
                     saveState={inlineDraft.saveState}
+                    saveError={inlineDraft.saveError}
                     accounts={data.accounts}
                     contacts={data.contacts}
                     L={L}
@@ -400,6 +401,7 @@ function MailWorkspaceScoped({
         key={dialogDraft?.sessionKey ?? "closed"}
         draft={dialogDraft?.draft ?? null}
         saveState={dialogDraft?.saveState}
+        saveError={dialogDraft?.saveError}
         accounts={data.accounts}
         contacts={data.contacts}
         L={L}
