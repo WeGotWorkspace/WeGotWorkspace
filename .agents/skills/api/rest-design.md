@@ -59,7 +59,7 @@ Collab used `/collab/*` with the same shapes; file paths now resolve to `f_*` ro
 
 ## Conventions (decided in #3085)
 
-New endpoints follow these. Existing endpoints move over through the spec lint ratchet (#3084) and per-app cleanup, not in one go.
+New endpoints follow paging, lists and preconditions now. Errors are a target: until phase 1 of the migration below lands, new REST endpoints still send today's body from [Errors](#errors). Existing endpoints move over through the spec lint ratchet (#3084) and per-app cleanup, not in one go.
 
 ### Paging
 
@@ -70,11 +70,11 @@ New endpoints follow these. Existing endpoints move over through the spec lint r
 
 ### Lists
 
-A list response is an object with the items under `list`, plus the paging fields: `{ "list": [...], "nextCursor": "…" }`. Do not use a name per resource (`devices`, `data`). A client or the CLI then reads every list the same way.
+A list response is an object with the items under `list`, plus the paging fields: `{ "list": [...], "nextCursor": "…" }`. A list the caller did not page (no `limit`) may leave `nextCursor` out. Do not use a name per resource (`devices`, `data`). A client or the CLI then reads every list the same way.
 
 ### Errors: RFC 9457 problem details
 
-The target is `application/problem+json` (RFC 9457) for every `/api/v1` error:
+The target is `application/problem+json` (RFC 9457) for REST errors under `/api/v1`. Protocol bodies keep their own shape, as listed in [Errors](#errors): JMAP (RFC 8620 problem details), OAuth on the MCP authorization endpoints, Sabre DAV XML, MCP tool errors and the installer wizard result.
 
 | Field | Meaning |
 |-------|---------|
@@ -91,13 +91,15 @@ The migration happens in phases, so no client breaks:
 2. The clients read `code` and `detail` instead of `error`.
 3. `error` is dropped.
 
-Until phase 1 lands, [Errors](#errors) below describes what the server sends today.
+Until phase 1 lands, [Errors](#errors) below describes what the server sends today, and new REST endpoints send that body too.
 
 ### Preconditions
 
-- A resource that has versions sends an `ETag` on GET and on successful writes.
-- `PUT`, `PATCH` and `DELETE` on it accept an optional `If-Match`. If it does not match the current version, the answer is `412` and nothing changes. There is no `428`: a write without `If-Match` still works.
-- An operation that can answer `412` declares `If-Match` as a header parameter in the contract.
+- A resource that has versions sends its version as the `ETag` header on GET and on successful writes. Where the JSON body already carries `etag` (tasks, notes, contacts), both hold the same value.
+- A precondition is **required** on writes to a resource that syncs to other devices or merges: notes, tasks, contacts and collaborative (Yjs) documents. A blind write there would silently overwrite another device's change.
+- Elsewhere `If-Match` on `PUT`, `PATCH` and `DELETE` is optional.
+- A precondition that does not match answers `412`, and nothing changes. A required precondition that is missing answers `428` (RFC 6585). Collaborative documents do this today. Notes, tasks and contacts answer `412` for a missing one; they move to `428` through the ratchet.
+- An operation that can answer `412` or `428` declares `If-Match` (or the precondition header it takes) as a header parameter in the contract.
 
 ## Errors
 
