@@ -189,6 +189,9 @@ export function MailComposeForm({
         formatBar={{ groups: MAIL_FORMAT_BAR_GROUPS, showPrint: false }}
         onUpdate={onBodyUpdate}
         onEditorReady={onEditorReady}
+        // The body never takes the caret by itself: a reply asks for it in `onEditorReady`, and a
+        // new message keeps it in To, where the person may already be typing (#3102).
+        autofocus={false}
       />
 
       {draft.attachments.length > 0 ? (
