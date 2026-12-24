@@ -181,10 +181,13 @@ const IDENTITY_ID = "i1";
 /** The draft saved before for a message that is now sent. Gone already is fine. */
 async function dropReplaced(call: MailJmapCall, target: SendTarget): Promise<void> {
   if (!target.replaces) return;
-  result(
+  const set = result(
     await call([["Email/set", { accountId: target.accountId, destroy: [target.replaces] }, "r"]]),
     "r",
   );
+  // Still there (not just gone already): the send is not done, so it is tried again.
+  const failed = Object.values(set.notDestroyed ?? {}).find((error) => error.type !== "notFound");
+  if (failed) throw new MailError(failed.type);
 }
 
 /**
@@ -289,7 +292,13 @@ async function sendPayload(
   }
   if (typeof payload.create.sendAt === "string") {
     // Sent later: the server sends it at that time; the draft saved before is replaced.
-    await dropReplaced(call, payload);
+    try {
+      await dropReplaced(call, payload);
+    } catch (error) {
+      // Take the new copy back, so a retry does not leave two scheduled sends.
+      await call([["Email/set", { accountId, destroy: [emailId] }, "u"]]);
+      throw error;
+    }
     return;
   }
   // Stored: from here on only the submission is left, so a replay never stores it again.

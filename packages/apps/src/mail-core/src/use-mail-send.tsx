@@ -99,6 +99,9 @@ export function useMailSend({
             tags: [],
             snoozedUntil: null,
           };
+      const openedDraft = draftThreadId
+        ? threads.find((thread) => thread.id === draftThreadId)
+        : undefined;
       setThreads((prev) => {
         const withoutDraft = draftThreadId ? prev.filter((t) => t.id !== draftThreadId) : prev;
         if (createdThread) return [createdThread, ...withoutDraft];
@@ -121,19 +124,21 @@ export function useMailSend({
           });
         },
         undo: () => {
-          setThreads((prev) =>
-            createdThread
+          setThreads((prev) => {
+            const restored = createdThread
               ? prev.filter((t) => t.id !== sentId)
               : prev.map((thread) =>
                   thread.id === draft.threadId
                     ? { ...thread, messages: thread.messages.filter((m) => m.id !== message.id) }
                     : thread,
-                ),
-          );
+                );
+            // The stored draft stays on the server: the reopened composer replaces it on its next save.
+            return openedDraft ? [openedDraft, ...restored] : restored;
+          });
           startCompose(
             draft,
             draft.mode === "forward" || draft.mode === "new" ? "dialog" : "inline",
-            null,
+            draftThreadId,
           );
         },
         undoToastMessage: L.toastUndone,

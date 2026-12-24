@@ -583,7 +583,6 @@ export function createMailJmapSource(
           {
             accountId: input.accountId,
             create: { d: create },
-            ...(previous ? { destroy: [previous.emailId] } : {}),
           },
           "s",
         ],
@@ -591,6 +590,23 @@ export function createMailJmapSource(
       const result = expect<SetAnswer>(responses, "s");
       const created = result.created?.d;
       if (!created) throw firstNotCreated(result);
+      if (previous) {
+        // The old one goes only once the new one exists; one that is still there is an error.
+        const dropped = expect<SetAnswer>(
+          await call([
+            ["Email/set", { accountId: input.accountId, destroy: [previous.emailId] }, "r"],
+          ]),
+          "r",
+        );
+        const failed = Object.values(dropped.notDestroyed ?? {}).find(
+          (error) => error.type !== "notFound",
+        );
+        if (failed) {
+          // Take the new copy back: two drafts could mean two scheduled sends.
+          await call([["Email/set", { accountId: input.accountId, destroy: [created.id] }, "u"]]);
+          throw new MailError(failed.type, failed.description);
+        }
+      }
       if (input.draftId) {
         storedDrafts.set(input.draftId, {
           accountId: input.accountId,

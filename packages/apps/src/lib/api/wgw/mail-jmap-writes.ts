@@ -207,6 +207,7 @@ export async function emailCreateBody(
 export type SetAnswer = {
   created?: Record<string, { id: string }> | null;
   notCreated?: Record<string, { type: string; description?: string }> | null;
+  notDestroyed?: Record<string, { type: string; description?: string }> | null;
 };
 
 export function firstNotCreated(answer: SetAnswer): MailError {

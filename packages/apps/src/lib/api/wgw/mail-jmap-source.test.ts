@@ -130,4 +130,21 @@ describe("mail source: editing a stored draft", () => {
     await source.operations.sendMessage?.(input(server, draftId, { sendAt: later }));
     expect(scheduled(server).map((email) => email.sendAt)).toEqual([later]);
   });
+
+  it("a refused save leaves the stored scheduled draft as it was", async () => {
+    const { server, source, stored, draftId } = await open();
+    server.failCreates = "invalidEmail";
+    await expect(source.operations.saveDraft?.(input(server, draftId))).rejects.toBeDefined();
+    server.failCreates = null;
+    expect(server.emails.has(stored.id)).toBe(true);
+    expect(scheduled(server).map((email) => email.sendAt)).toEqual([later]);
+  });
+
+  it("a failed destroy of the replaced draft does not leave two scheduled messages", async () => {
+    const { server, source, stored, draftId } = await open();
+    server.failDestroys = "forbidden";
+    await expect(source.operations.saveDraft?.(input(server, draftId))).rejects.toBeDefined();
+    expect(server.emails.has(stored.id)).toBe(true);
+    expect(scheduled(server)).toHaveLength(1);
+  });
 });

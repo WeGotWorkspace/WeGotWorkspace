@@ -35,6 +35,8 @@ export class FakeMailServer {
   failSubmissions: string | null = null;
   /** Next creates answer this set error type instead of storing. */
   failCreates: string | null = null;
+  /** The next destroy answers this set error type instead of removing. */
+  failDestroys: string | null = null;
   /** Next updates answer this set error type instead of changing. */
   failUpdates: string | null = null;
   /** Requests that fail as if offline. */
@@ -298,7 +300,13 @@ export class FakeMailServer {
           this.update(id, { keywords, mailboxIds, ...later });
         }
         for (const id of (args.destroy ?? []) as string[]) {
-          if (this.emails.has(id)) this.remove(id);
+          if (this.failDestroys) {
+            out.notDestroyed = {
+              ...(out.notDestroyed as object),
+              [id]: { type: this.failDestroys },
+            };
+            this.failDestroys = null;
+          } else if (this.emails.has(id)) this.remove(id);
           else out.notDestroyed = { ...(out.notDestroyed as object), [id]: { type: "notFound" } };
         }
         const create = (args.create ?? {}) as Record<
