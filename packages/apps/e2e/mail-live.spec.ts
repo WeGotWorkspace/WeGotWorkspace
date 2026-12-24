@@ -953,9 +953,30 @@ test.describe("Mail against Dovecot (#401)", () => {
       };
       const mailAccounts = Object.keys(session.accounts).filter((id) => id.startsWith("mail-"));
       expect(mailAccounts).toHaveLength(2);
-      await expect(
-        memberPage.locator(".mail-sidebar, nav, aside").getByText("Team", { exact: true }).first(),
-      ).toBeVisible({ timeout: 30_000 });
+      const sidebar = memberPage.locator(".mail-sidebar, nav, aside");
+      await expect(sidebar.getByText("Team", { exact: true }).first()).toBeVisible({
+        timeout: 30_000,
+      });
+
+      // The suite's Team/Project filter narrows Mail like the other apps (#401).
+      const personalName = mailAccounts
+        .map((id) => session.accounts[id].name)
+        .find((name) => name !== "Team") as string;
+      const personal = sidebar.getByText(personalName, { exact: true }).first();
+      await expect(personal).toBeVisible();
+      const pick = async (option: string) => {
+        await memberPage.getByRole("combobox", { name: "Project" }).click();
+        await memberPage.getByRole("option", { name: option, exact: true }).click();
+      };
+      await pick("Team");
+      await expect(personal).toBeHidden({ timeout: 10_000 });
+      await expect(sidebar.getByText("Team", { exact: true }).first()).toBeVisible();
+      await pick("Personal");
+      await expect(personal).toBeVisible({ timeout: 10_000 });
+      await expect(sidebar.getByText("Team", { exact: true })).toHaveCount(0);
+      await pick("All Teams");
+      await expect(sidebar.getByText("Team", { exact: true }).first()).toBeVisible();
+      await expect(personal).toBeVisible();
     } finally {
       await memberContext.close();
       await api(OWNER, "DELETE", "/teams/team/mail/account");

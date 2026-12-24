@@ -28,6 +28,7 @@ import {
   MAIL_VIEW_SNOOZED,
   MAIL_VIEW_STARRED,
 } from "@/mail-core/src/mail-views";
+import { useMailProjectScope } from "@/mail-core/src/use-mail-project-scope";
 import "@/note-detail-view/src/note-detail-desk.css";
 import "@/mail-core/src/mail-workspace.css";
 
@@ -36,7 +37,7 @@ import "@/mail-core/src/mail-workspace.css";
  * conversation with its actions, plus compose. A Collection shell like Notes.
  */
 export function MailWorkspace({
-  data,
+  data: unscoped,
   session,
   labels,
   operations,
@@ -49,6 +50,7 @@ export function MailWorkspace({
   onViewChange,
   onThreadChange,
 }: MailWorkspaceProps) {
+  const data = useMailProjectScope(unscoped);
   const { shell, list, mutations, composer, selectView } = useMailController({
     data,
     session,
