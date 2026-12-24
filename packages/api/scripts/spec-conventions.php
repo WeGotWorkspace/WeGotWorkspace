@@ -23,7 +23,20 @@ $conventions = new SpecConventions((new OpenApiSpecSource(dirname(__DIR__).'/ope
 $violations = $conventions->violations();
 
 if (in_array('--write-baseline', $args, true)) {
-    file_put_contents(SpecConventions::BASELINE, json_encode($violations, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)."\n");
+    $existing = json_decode((string) file_get_contents(SpecConventions::BASELINE), true);
+    $existing = is_array($existing) ? $existing : [];
+    $shrunk = SpecConventions::shrink($existing, $violations);
+    foreach ($violations as $rule => $keys) {
+        $refused = array_diff($keys, $shrunk[$rule]);
+        if ($refused !== []) {
+            printf("Not added to the baseline (new breaks of \"%s\"; it may only shrink):\n", $rule);
+            foreach ($refused as $key) {
+                echo "    {$key}\n";
+            }
+            printf("  Fix: %s\n", SpecConventions::RULES[$rule]);
+        }
+    }
+    file_put_contents(SpecConventions::BASELINE, json_encode($shrunk, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)."\n");
     printf("Wrote %s\n", SpecConventions::BASELINE);
 }
 

@@ -6,7 +6,7 @@ namespace Tests\Support\Contract;
 
 /**
  * The conventions every operation in the served OpenAPI document follows
- * (#3084, decided in #3085; see .agents/skills/api/rest-design.md).
+ * (#3084, decided in #3085).
  *
  * Each rule returns the keys of what breaks it. Existing breaks sit in
  * spec-conventions-baseline.json, which may only shrink:
@@ -35,7 +35,27 @@ final class SpecConventions
     private const METHODS = ['get', 'post', 'put', 'patch', 'delete'];
 
     /** Fields a list answer may carry next to its items. */
-    private const PAGING_FIELDS = ['nextCursor', 'total', 'state', 'since', 'queryState', 'position', 'limit', 'hasMore'];
+    private const PAGING_FIELDS = ['nextCursor', 'nextBefore', 'total', 'state', 'since', 'queryState', 'position', 'limit', 'hasMore'];
+
+    /**
+     * The baseline after a rewrite: per rule only entries that are still
+     * broken. A break the baseline does not list is never added.
+     *
+     * @param  array<string, list<string>>  $baseline
+     * @param  array<string, list<string>>  $violations
+     * @return array<string, list<string>>
+     */
+    public static function shrink(array $baseline, array $violations): array
+    {
+        $shrunk = [];
+        foreach ($violations as $rule => $keys) {
+            $kept = array_values(array_intersect($baseline[$rule] ?? [], $keys));
+            sort($kept);
+            $shrunk[$rule] = $kept;
+        }
+
+        return $shrunk;
+    }
 
     /** @param  array<string, mixed>  $doc */
     public function __construct(private readonly array $doc) {}
@@ -233,8 +253,10 @@ final class SpecConventions
     }
 
     /**
-     * A JSON list answer: a bare array, or an object whose only field besides
-     * paging fields is an array of objects, under a key other than `list`.
+     * A JSON list answer: a bare array, or an object (inside a one-field `data`
+     * envelope or not) with exactly one array-of-objects field besides paging
+     * fields, under a key other than `list`. Sibling metadata fields do not
+     * exempt it.
      *
      * @param  array<string, mixed>  $response
      */
@@ -244,19 +266,24 @@ final class SpecConventions
         if ($schema === []) {
             return false;
         }
+        if (array_keys($schema['properties'] ?? []) === ['data']) {
+            $schema = $this->resolve($schema['properties']['data']);
+        }
         if ($this->typeOf($schema) === 'array') {
             return true;
         }
-        $fields = array_diff(array_map('strval', array_keys($schema['properties'] ?? [])), self::PAGING_FIELDS);
-        if (count($fields) !== 1) {
-            return false;
+        $lists = [];
+        foreach ($schema['properties'] ?? [] as $name => $property) {
+            $name = (string) $name;
+            $property = $this->resolve($property);
+            if (! in_array($name, self::PAGING_FIELDS, true)
+                && $this->typeOf($property) === 'array'
+                && $this->typeOf($this->resolve($property['items'] ?? null)) === 'object') {
+                $lists[] = $name;
+            }
         }
-        $name = reset($fields);
-        $items = $this->resolve($schema['properties'][$name]);
 
-        return $name !== 'list'
-            && $this->typeOf($items) === 'array'
-            && $this->typeOf($this->resolve($items['items'] ?? null)) === 'object';
+        return count($lists) === 1 && $lists[0] !== 'list';
     }
 
     /**

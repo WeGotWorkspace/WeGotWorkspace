@@ -67,7 +67,7 @@ final class SpecConventionsRulesTest extends TestCase
     public function test_a_single_resource_with_one_array_field_is_not_a_list(): void
     {
         $violations = $this->check([
-            '/settings/state' => ['get' => [
+            '/settings/state/{id}' => ['get' => [
                 'operationId' => 'getSettingsState',
                 'responses' => ['200' => $this->json(['type' => 'object', 'properties' => [
                     'devices' => ['type' => 'array', 'items' => ['type' => 'object']],
@@ -77,6 +77,35 @@ final class SpecConventionsRulesTest extends TestCase
         ]);
 
         $this->assertSame([], $violations['list-key']);
+    }
+
+    public function test_a_list_wrapped_in_data_with_sibling_fields_is_flagged(): void
+    {
+        $violations = $this->check([
+            '/files/versions' => ['get' => [
+                'operationId' => 'listFileVersions',
+                'responses' => ['200' => $this->json(['type' => 'object', 'properties' => ['data' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'versions' => ['type' => 'array', 'items' => ['type' => 'object']],
+                        'nextBefore' => ['type' => 'string'],
+                        'principal' => ['type' => 'object'],
+                    ],
+                ]]])],
+            ]],
+        ]);
+
+        $this->assertSame(['GET /files/versions'], $violations['list-key']);
+    }
+
+    public function test_shrinking_the_baseline_drops_fixed_entries_and_refuses_new_breaks(): void
+    {
+        $shrunk = SpecConventions::shrink(
+            ['operation-id' => ['GET /fixed', 'GET /old']],
+            ['operation-id' => ['GET /new', 'GET /old'], 'enum' => ['Task.status']],
+        );
+
+        $this->assertSame(['operation-id' => ['GET /old'], 'enum' => []], $shrunk);
     }
 
     /**

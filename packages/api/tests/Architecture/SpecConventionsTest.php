@@ -17,8 +17,6 @@ use Tests\TestCase;
  */
 final class SpecConventionsTest extends TestCase
 {
-    private const DOC = '.agents/skills/api/rest-design.md#conventions-decided-in-3085';
-
     /** @var array<string, list<string>>|null */
     private static ?array $violations = null;
 
@@ -43,11 +41,10 @@ final class SpecConventionsTest extends TestCase
 
         $new = array_values(array_diff($found, $baseline));
         $this->assertSame([], $new, sprintf(
-            "OpenAPI rule \"%s\" is broken by:\n  %s\n\nFix: %s\nSee %s.",
+            "OpenAPI rule \"%s\" is broken by:\n  %s\n\nFix: %s",
             $rule,
             implode("\n  ", $new),
             SpecConventions::RULES[$rule],
-            self::DOC,
         ));
 
         $fixed = array_values(array_diff($baseline, $found));
