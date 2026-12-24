@@ -604,6 +604,38 @@ test.describe("Mail against Dovecot (#401)", () => {
     }
   });
 
+  test("an image that failed to load offline loads once the tab is back online", async ({
+    browser,
+  }) => {
+    test.setTimeout(300_000);
+    const subject = `${RUN} inline image offline`;
+    await bobSendsInlineImage(subject);
+    const context = await openUser(browser, OWNER);
+    const page = (await context.newPage()) as Tab;
+    try {
+      await openMail(page);
+      await fetchUntilVisible(page, subject);
+      await setTabOffline(page, true);
+      // The reload clears the body and image URLs held in memory; the body comes from the device.
+      await page.reload();
+      await expect(row(page, subject)).toBeVisible({ timeout: 45_000 });
+      await row(page, subject).click();
+      const image = page.frameLocator(".mail-thread iframe").first().locator("#wgw-inline");
+      await expect(image).toBeVisible({ timeout: 20_000 });
+      // The part cannot be fetched without the network: still `cid:`, nothing drawn.
+      expect(await image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(0);
+      await setTabOffline(page, false);
+      await expect
+        .poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth), {
+          timeout: 45_000,
+        })
+        .toBe(4);
+      expect(await image.getAttribute("src")).toMatch(/^blob:/);
+    } finally {
+      await context.close();
+    }
+  });
+
   test("an attachment downloads, the 1.2 MB message included", async ({ browser }) => {
     test.setTimeout(120_000);
     const context = await openUser(browser, OWNER);

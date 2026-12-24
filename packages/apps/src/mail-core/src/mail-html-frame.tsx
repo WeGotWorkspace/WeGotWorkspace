@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/button/src/button";
+import { useOnReconnect } from "@/hooks/use-connectivity";
 import type { MailInlineImage } from "@/lib/models/mail-types";
 import type { MailRemoteImages } from "@/lib/mail-prefs";
 import type { MailUILabels } from "@/mail-core/src/mail-labels";
@@ -25,11 +26,20 @@ function useInlineImages(
 ): ReadonlyMap<string, string> | undefined {
   const [urls, setUrls] = useState<ReadonlyMap<string, string>>();
   const [attempt, setAttempt] = useState(0);
+  const onBackOnline = useRef<() => void>(() => undefined);
+  // Mail's own reconnect signal (the probe hub), for when `online` never fires.
+  useOnReconnect(() => onBackOnline.current());
   useEffect(() => {
     if (!images?.length || !fetchUrl) return;
     let live = true;
     const made: string[] = [];
+    let failed = false;
+    let backOnline = false;
     const retry = () => setAttempt((n) => n + 1);
+    // Back online while a fetch is in flight is remembered; after a failure it retries.
+    const onBack = () => (failed ? retry() : (backOnline = true));
+    onBackOnline.current = onBack;
+    window.addEventListener("online", onBack);
     void Promise.all(
       images.map(({ cid, attachmentId }) =>
         fetchUrl(attachmentId).then(
@@ -43,14 +53,14 @@ function useInlineImages(
         return;
       }
       setUrls(new Map(found.filter((entry) => entry !== null)));
-      // A failed fetch (offline) is tried again once the browser is back online.
-      if (found.some((entry) => entry === null)) {
-        window.addEventListener("online", retry, { once: true });
-      }
+      // A failed fetch (offline) is tried again once connectivity is back.
+      failed = found.some((entry) => entry === null);
+      if (failed && backOnline) retry();
     });
     return () => {
       live = false;
-      window.removeEventListener("online", retry);
+      window.removeEventListener("online", onBack);
+      if (onBackOnline.current === onBack) onBackOnline.current = () => undefined;
       made.forEach((url) => URL.revokeObjectURL(url));
     };
   }, [images, fetchUrl, attempt]);
