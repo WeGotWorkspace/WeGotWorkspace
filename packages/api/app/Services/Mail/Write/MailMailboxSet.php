@@ -114,7 +114,7 @@ final class MailMailboxSet
             return $mailbox;
         });
         if ($role !== null) {
-            $this->roles->choose($account->refresh(), $mailbox, $role);
+            $this->freshness->indexWrite($account, fn (MailAccount $fresh) => $this->roles->choose($fresh, $mailbox->refresh(), $role));
         }
 
         return $mailbox;
@@ -137,7 +137,7 @@ final class MailMailboxSet
         }
         // After a rename, so the choice keeps the folder's new name.
         if ($role !== false) {
-            $this->roles->choose($account->refresh(), $mailbox->refresh(), $role);
+            $this->freshness->indexWrite($account, fn (MailAccount $fresh) => $this->roles->choose($fresh, $mailbox->refresh(), $role));
         }
     }
 
