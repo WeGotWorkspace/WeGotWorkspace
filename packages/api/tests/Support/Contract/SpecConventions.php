@@ -35,7 +35,7 @@ final class SpecConventions
     /** GETs that return one resource with an array field, not a list. */
     public const NOT_LISTS = ['GET /admin/security-policy', 'GET /calendars/working-hours', 'GET /capabilities', 'GET /settings/state'];
 
-    private const METHODS =['get', 'post', 'put', 'patch', 'delete'];
+    private const METHODS = ['get', 'post', 'put', 'patch', 'delete'];
 
     /** Fields a list answer may carry next to its items. */
     private const PAGING_FIELDS = ['nextCursor', 'nextBefore', 'total', 'state', 'since', 'queryState', 'position', 'limit', 'hasMore'];
