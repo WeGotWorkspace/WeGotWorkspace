@@ -479,27 +479,7 @@ export class RequestGovernor {
    * A request whose caller aborts leaves without spending a token.
    */
   private waitForTurn(signal: AbortSignal, started: number): Promise<void> {
-    const turn = this.queue.then(async () => {
-      for (;;) {
-        throwIfAborted(signal);
-        // A rate of 0 means pacing is off: leave at once, without spending a token.
-        if (this.options.backgroundPerMinute <= 0) return;
-        const now = this.options.now();
-        const remaining = this.options.maxWaitMs - (now - started);
-        if (remaining <= 0) break;
-        const braked = this.brakeUntil - now;
-        if (braked > 0) {
-          await this.sleepUnlessAborted(Math.min(braked, remaining), signal);
-          continue;
-        }
-        this.refill();
-        // A Meet room poll waiting ahead (`waitAhead`) takes the next token first.
-        if (this.tokens >= 1 && this.waitingAhead === 0) break;
-        await this.sleepUnlessAborted(Math.min(this.msToNextToken(), remaining), signal);
-      }
-      throwIfAborted(signal);
-      this.charge();
-    });
+    const turn = this.queue.then(() => this.takeTurn(signal, started, false));
     this.queue = turn.catch(() => undefined);
     return turn;
   }
@@ -512,26 +492,32 @@ export class RequestGovernor {
   private async waitAhead(signal: AbortSignal, started: number): Promise<void> {
     this.waitingAhead += 1;
     try {
-      for (;;) {
-        throwIfAborted(signal);
-        if (this.options.backgroundPerMinute <= 0) return;
-        const now = this.options.now();
-        const remaining = this.options.maxWaitMs - (now - started);
-        if (remaining <= 0) break;
-        const braked = this.brakeUntil - now;
-        if (braked > 0) {
-          await this.sleepUnlessAborted(Math.min(braked, remaining), signal);
-          continue;
-        }
-        this.refill();
-        if (this.tokens >= 1) break;
-        await this.sleepUnlessAborted(Math.min(this.msToNextToken(), remaining), signal);
-      }
-      throwIfAborted(signal);
-      this.charge();
+      await this.takeTurn(signal, started, true);
     } finally {
       this.waitingAhead -= 1;
     }
+  }
+
+  /** The wait loop of `waitForTurn` and `waitAhead`; queued requests give way to a poll waiting ahead. */
+  private async takeTurn(signal: AbortSignal, started: number, ahead: boolean): Promise<void> {
+    for (;;) {
+      throwIfAborted(signal);
+      // A rate of 0 means pacing is off: leave at once, without spending a token.
+      if (this.options.backgroundPerMinute <= 0) return;
+      const now = this.options.now();
+      const remaining = this.options.maxWaitMs - (now - started);
+      if (remaining <= 0) break;
+      const braked = this.brakeUntil - now;
+      if (braked > 0) {
+        await this.sleepUnlessAborted(Math.min(braked, remaining), signal);
+        continue;
+      }
+      this.refill();
+      if (this.tokens >= 1 && (ahead || this.waitingAhead === 0)) break;
+      await this.sleepUnlessAborted(Math.min(this.msToNextToken(), remaining), signal);
+    }
+    throwIfAborted(signal);
+    this.charge();
   }
 
   private msToNextToken(): number {
