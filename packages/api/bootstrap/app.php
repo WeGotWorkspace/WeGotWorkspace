@@ -79,6 +79,7 @@ $app = Application::configure(basePath: dirname(__DIR__))
         $schedule->command('wgw:auth:prune-challenges')->hourly()->withoutOverlapping();
         $schedule->command('wgw:link-previews:prune')->daily()->withoutOverlapping();
         $schedule->command('wgw:notify:prune')->daily()->withoutOverlapping();
+        $schedule->command('wgw:dav-facts:prune')->daily()->withoutOverlapping();
     })
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->encryptCookies(except: [

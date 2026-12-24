@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Support;
 
+use App\Services\Api\OpenApiSpecSource;
 use Illuminate\Support\Facades\Route;
 
 /**
@@ -11,19 +12,14 @@ use Illuminate\Support\Facades\Route;
  */
 final class OpenApiContract
 {
-    /** @return array<string, mixed> */
+    /**
+     * The contract with its modular schemas merged, as the server serves it.
+     *
+     * @return array<string, mixed>
+     */
     public static function loadSpec(): array
     {
-        $specPath = dirname(__DIR__, 2).'/openapi/openapi.json';
-        if (! is_readable($specPath)) {
-            throw new \RuntimeException('Missing openapi/openapi.json');
-        }
-        $spec = json_decode((string) file_get_contents($specPath), true);
-        if (! is_array($spec)) {
-            throw new \RuntimeException('Invalid openapi/openapi.json');
-        }
-
-        return $spec;
+        return (new OpenApiSpecSource(dirname(__DIR__, 2).'/openapi'))->load();
     }
 
     /**

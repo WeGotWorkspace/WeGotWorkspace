@@ -4,13 +4,12 @@ declare(strict_types=1);
 
 namespace Tests\Support;
 
+use App\Dav\Server\WgwCalendarBackendFactory;
 use App\Models\Principal;
 use App\Models\User;
 use App\Services\Tasks\InboxTaskListProvisioner;
 use App\Support\WgwSettings;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Sabre\CalDAV\Backend\PDO as CalPDO;
 
 /**
  * Shared CalDAV PDO fixtures for Tasks REST feature tests.
@@ -69,7 +68,7 @@ trait TasksTestFixtures
         string $ics,
         string $listUri = InboxTaskListProvisioner::URI,
     ): string {
-        $caldav = new CalPDO(DB::connection('wgw')->getPdo());
+        $caldav = app(WgwCalendarBackendFactory::class)->calBackend();
         $calendarId = $this->resolveCalendarIdPair($username, $listUri);
         $caldav->createCalendarObject($calendarId, $objectUri, $ics);
 
@@ -82,7 +81,7 @@ trait TasksTestFixtures
         string $ics,
         string $listUri = InboxTaskListProvisioner::URI,
     ): void {
-        $caldav = new CalPDO(DB::connection('wgw')->getPdo());
+        $caldav = app(WgwCalendarBackendFactory::class)->calBackend();
         $calendarId = $this->resolveCalendarIdPair($username, $listUri);
         $objectUri = str_ends_with($objectUri, '.ics') ? $objectUri : $objectUri.'.ics';
         $caldav->updateCalendarObject($calendarId, $objectUri, $ics);
@@ -149,7 +148,7 @@ trait TasksTestFixtures
      */
     private function resolveCalendarIdPair(string $username, string $listUri): array
     {
-        $caldav = new CalPDO(DB::connection('wgw')->getPdo());
+        $caldav = app(WgwCalendarBackendFactory::class)->calBackend();
         foreach ($caldav->getCalendarsForUser('principals/'.$username) as $calendar) {
             if (($calendar['uri'] ?? '') === $listUri) {
                 $id = $calendar['id'] ?? null;

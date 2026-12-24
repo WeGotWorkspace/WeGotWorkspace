@@ -1,0 +1,150 @@
+{
+  "InstallerRuntimeState": {
+    "type": "object",
+    "properties": {
+      "step": {
+        "$ref": "#/components/schemas/InstallerStep"
+      },
+      "flash": {
+        "type": ["string", "null"]
+      },
+      "db_driver": {
+        "$ref": "#/components/schemas/InstallerDbDriver"
+      },
+      "db": {
+        "$ref": "#/components/schemas/InstallerDbState"
+      },
+      "timezone": {
+        "type": "string"
+      },
+      "base_uri": {
+        "type": "string"
+      },
+      "enable_files": {
+        "type": "boolean"
+      },
+      "enable_calendars": {
+        "type": "boolean"
+      },
+      "enable_contacts": {
+        "type": "boolean"
+      },
+      "show_browser_ui": {
+        "type": "boolean"
+      },
+      "checks": {
+        "$ref": "#/components/schemas/InstallerChecks"
+      },
+      "already_installed": {
+        "type": "boolean"
+      },
+      "admin_updates_url": {
+        "type": "string"
+      },
+      "admin_username": {
+        "type": "string"
+      },
+      "admin_email": {
+        "type": "string"
+      },
+      "admin_display_name": {
+        "type": "string"
+      },
+      "data_dir": {
+        "$ref": "#/components/schemas/InstallerDataDir"
+      }
+    },
+    "required": [
+      "step",
+      "flash",
+      "db_driver",
+      "db",
+      "timezone",
+      "base_uri",
+      "enable_files",
+      "enable_calendars",
+      "enable_contacts",
+      "show_browser_ui",
+      "checks"
+    ]
+  },
+  "InstallerChecks": {
+    "type": "array",
+    "items": {
+      "$ref": "#/components/schemas/InstallerCheck"
+    }
+  },
+  "InstallerCheck": {
+    "type": "object",
+    "properties": {
+      "ok": {
+        "type": "boolean"
+      },
+      "label": {
+        "type": "string"
+      },
+      "detail": {
+        "type": "string"
+      }
+    },
+    "required": ["ok", "label", "detail"]
+  },
+  "InstallerStep": {
+    "type": "string",
+    "enum": [
+      "welcome",
+      "requirements",
+      "database",
+      "site",
+      "account",
+      "done",
+      "installed"
+    ]
+  },
+  "InstallerDataDir": {
+    "type": "object",
+    "description": "Where a fresh install will store the database, keys, and backups.",
+    "properties": {
+      "path": {
+        "type": "string"
+      },
+      "reason": {
+        "type": "string",
+        "enum": [
+          "environment",
+          "outside",
+          "fallback_owned",
+          "fallback_unavailable"
+        ]
+      },
+      "inside_web_root": {
+        "type": "boolean"
+      }
+    },
+    "required": ["path", "reason", "inside_web_root"]
+  },
+  "InstallerDbState": {
+    "type": "object",
+    "properties": {
+      "sqlite_path": {
+        "type": "string"
+      },
+      "mysql_host": {
+        "type": "string"
+      },
+      "mysql_port": {
+        "type": "integer"
+      },
+      "mysql_db": {
+        "type": "string"
+      },
+      "mysql_user": {
+        "type": "string"
+      }
+    }
+  },
+  "InstallerDbDriver": {
+    "type": "string",
+    "enum": ["sqlite", "mysql"]
+  }
+}

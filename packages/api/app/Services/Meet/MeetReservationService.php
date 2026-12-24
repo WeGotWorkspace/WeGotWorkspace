@@ -11,6 +11,7 @@ use App\Models\CalendarObject;
 use App\Models\MeetReservation;
 use App\Services\Admin\AdminConstants;
 use App\Services\Calendars\CalendarMeetLinkHref;
+use App\Services\Calendars\CalendarObjectFacts;
 use App\Services\Calendars\CalendarPrincipalAddresses;
 use App\Services\Calendars\CalendarRepository;
 use App\Services\Calendars\Conversion\LocationConversionSupport;
@@ -45,6 +46,7 @@ final class MeetReservationService
         private readonly ChatChannelRepository $channels,
         private readonly CalendarPrincipalAddresses $addresses,
         private readonly CalendarMeetLinkHref $meetHrefs,
+        private readonly CalendarObjectFacts $facts,
         private readonly EventDispatch $eventDispatch = new EventDispatch([]),
     ) {}
 
@@ -285,9 +287,10 @@ final class MeetReservationService
             return [];
         }
 
+        $this->facts->refresh();
         $rows = CalendarObject::query()
             ->where('componenttype', 'VEVENT')
-            ->where('calendardata', 'like', '%'.$needle.'%')
+            ->whereIn('id', $this->facts->objectIds(CalendarObjectFacts::MEET_ROOM, $needle))
             ->limit(50)
             ->get(['calendardata']);
 

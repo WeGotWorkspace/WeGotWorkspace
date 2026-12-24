@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, type ReactNode } from "react";
 import { monitorForElements } from "@atlaskit/pragmatic-drag-and-drop/element/adapter";
 import type { Task, TaskList } from "@/lib/models/tasks-types";
+import type { SubtaskProgress } from "@/lib/models/task-subtasks";
 import type { TasksUILabels } from "@/tasks-core/src/tasks-labels";
 import type { TaskWorkflowStatus } from "@/tasks-core/src/tasks-task-utils";
 import { boardColumns, type TasksBoardPlacement } from "@/tasks-core/src/tasks-board-model";
@@ -17,6 +18,8 @@ export type TasksBoardProps = {
   tasks: Task[];
   taskLists: TaskList[];
   L: TasksUILabels;
+  /** Done / total subtasks per parent task id (#1415), as on the list rows. */
+  subtaskProgress?: ReadonlyMap<string, SubtaskProgress>;
   /** The task whose quick view is open. */
   selectedTaskId: string | null;
   /** Lists the viewer may write to; a card of any other list does not drag. */
@@ -45,6 +48,7 @@ export function TasksBoard({
   tasks,
   taskLists,
   L,
+  subtaskProgress,
   selectedTaskId,
   writableListIds,
   isTouch,
@@ -113,6 +117,7 @@ export function TasksBoard({
               L={L}
               taskList={listById.get(task.taskListId)}
               taskLists={taskLists}
+              subtasks={subtaskProgress?.get(task.id)}
               selected={task.id === selectedTaskId}
               canDrag={!isTouch && writableListIds.has(task.taskListId)}
               onOpen={onOpenTask}

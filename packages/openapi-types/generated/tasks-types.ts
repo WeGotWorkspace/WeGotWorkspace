@@ -29,6 +29,7 @@ export type TaskListRights = components["schemas"]["TaskListRights"];
 export type TaskParticipant = components["schemas"]["TaskParticipant"];
 export type TaskPatch = components["schemas"]["TaskPatch"];
 export type TaskRecurrenceOverride = components["schemas"]["TaskRecurrenceOverride"];
+export type TaskRelation = components["schemas"]["TaskRelation"];
 export type TasksCapabilitiesResponse = components["schemas"]["TasksCapabilitiesResponse"];
 export type TaskTaskListListResponse = components["schemas"]["TaskTaskListListResponse"];
 

@@ -1,0 +1,278 @@
+{
+  "UpdateStateResponse": {
+    "type": "object",
+    "properties": {
+      "installedVersion": {
+        "type": "string"
+      },
+      "schemaVersion": {
+        "type": "integer"
+      },
+      "latest": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/UpdateReleaseMetadata"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "updateAvailable": {
+        "type": "boolean"
+      },
+      "compatible": {
+        "type": "boolean"
+      },
+      "backups": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/UpdateBackupItem"
+        }
+      },
+      "checks": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/UpdateCheckItem"
+        }
+      },
+      "inProgress": {
+        "type": "boolean"
+      },
+      "phase": {
+        "type": ["string", "null"]
+      },
+      "current": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/UpdateCurrentInfo"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "download": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/UpdateDownloadProgress"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "phaseProgress": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/UpdatePhaseProgress"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "cancelRequested": {
+        "type": "boolean"
+      },
+      "cancelAllowed": {
+        "type": "boolean"
+      },
+      "lastCheckedAt": {
+        "type": ["string", "null"]
+      },
+      "lastCheckError": {
+        "type": ["string", "null"]
+      },
+      "lastResult": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/UpdateApplyResult"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "installChannel": {
+        "type": ["string", "null"],
+        "description": "Install channel: `docker` disables Admin web updater; `zip` or null uses ZIP in-container updates."
+      },
+      "imageTag": {
+        "type": ["string", "null"],
+        "description": "Docker image tag from WGW_IMAGE when install channel is docker."
+      },
+      "updateChannel": {
+        "type": "string",
+        "enum": ["stable", "beta", "edge"],
+        "description": "Release feed the updater follows. Docker installs set it on the host (WGW_UPDATE_CHANNEL); edge is built from main and is not for production data."
+      }
+    },
+    "required": [
+      "installChannel",
+      "updateChannel",
+      "installedVersion",
+      "schemaVersion",
+      "latest",
+      "updateAvailable",
+      "compatible",
+      "backups",
+      "checks",
+      "inProgress",
+      "phase",
+      "current",
+      "download",
+      "phaseProgress",
+      "cancelRequested",
+      "cancelAllowed",
+      "lastCheckedAt",
+      "lastCheckError",
+      "lastResult"
+    ]
+  },
+  "UpdateApplyResult": {
+    "type": "object",
+    "properties": {
+      "ok": {
+        "type": "boolean"
+      },
+      "version": {
+        "type": "string"
+      },
+      "message": {
+        "type": "string"
+      },
+      "finishedAt": {
+        "type": ["string", "null"]
+      }
+    },
+    "required": ["ok", "version", "message", "finishedAt"]
+  },
+  "UpdateBackupItem": {
+    "type": "object",
+    "properties": {
+      "name": {
+        "type": "string"
+      },
+      "sizeBytes": {
+        "type": "integer"
+      },
+      "modifiedAt": {
+        "type": ["string", "null"]
+      },
+      "fromVersion": {
+        "type": ["string", "null"]
+      },
+      "toVersion": {
+        "type": ["string", "null"]
+      },
+      "format": {
+        "type": "string"
+      },
+      "downloadable": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "name",
+      "sizeBytes",
+      "modifiedAt",
+      "fromVersion",
+      "toVersion",
+      "format",
+      "downloadable"
+    ]
+  },
+  "UpdateCheckItem": {
+    "type": "object",
+    "properties": {
+      "ok": {
+        "type": "boolean"
+      },
+      "label": {
+        "type": "string"
+      },
+      "detail": {
+        "type": "string"
+      },
+      "status": {
+        "type": "string"
+      }
+    },
+    "required": ["ok", "label", "detail"]
+  },
+  "UpdateCurrentInfo": {
+    "type": "object",
+    "properties": {
+      "from": {
+        "type": "string"
+      },
+      "to": {
+        "type": "string"
+      },
+      "at": {
+        "type": "string"
+      }
+    },
+    "required": ["from", "to", "at"]
+  },
+  "UpdateDownloadProgress": {
+    "type": "object",
+    "properties": {
+      "downloadedBytes": {
+        "type": "integer"
+      },
+      "totalBytes": {
+        "type": ["integer", "null"]
+      },
+      "percent": {
+        "type": ["integer", "null"]
+      },
+      "updatedAt": {
+        "type": "string"
+      }
+    },
+    "required": ["downloadedBytes", "totalBytes", "percent", "updatedAt"]
+  },
+  "UpdatePhaseProgress": {
+    "type": "object",
+    "properties": {
+      "completed": {
+        "type": "integer"
+      },
+      "total": {
+        "type": "integer"
+      },
+      "percent": {
+        "type": "integer"
+      },
+      "updatedAt": {
+        "type": "string"
+      }
+    },
+    "required": ["completed", "total", "percent", "updatedAt"]
+  },
+  "UpdateReleaseMetadata": {
+    "type": "object",
+    "properties": {
+      "version": {
+        "type": "string"
+      },
+      "package_url": {
+        "type": "string"
+      },
+      "checksum_sha256": {
+        "type": "string"
+      },
+      "checksum_signature": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "version",
+      "package_url",
+      "checksum_sha256",
+      "checksum_signature"
+    ]
+  }
+}

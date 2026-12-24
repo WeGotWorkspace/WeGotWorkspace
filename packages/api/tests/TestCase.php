@@ -4,10 +4,34 @@ namespace Tests;
 
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Illuminate\Http\Request;
+use Illuminate\Testing\TestResponse;
+use Symfony\Component\HttpFoundation\Response;
+use Tests\Support\Contract\ContractRecorder;
 use Tests\Support\WgwInstallFixture;
 
 abstract class TestCase extends BaseTestCase
 {
+    /**
+     * Every HTTP call a test makes, so the contract checks see it (#3083).
+     *
+     * @param  array<mixed>  $parameters
+     * @param  array<mixed>  $cookies
+     * @param  array<mixed>  $files
+     * @param  array<mixed>  $server
+     * @param  string|null  $content
+     * @return TestResponse<Response>
+     */
+    public function call($method, $uri, $parameters = [], $cookies = [], $files = [], $server = [], $content = null)
+    {
+        $response = parent::call($method, $uri, $parameters, $cookies, $files, $server, $content);
+        $request = $this->app?->bound('request') ? $this->app->make('request') : null;
+        if ($request instanceof Request) {
+            ContractRecorder::check($request, $response->baseResponse);
+        }
+
+        return $response;
+    }
+
     protected function tearDown(): void
     {
         if ($this->app) {

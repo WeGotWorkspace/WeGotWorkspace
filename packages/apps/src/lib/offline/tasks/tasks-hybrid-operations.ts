@@ -131,6 +131,7 @@ async function queueOfflineCreate(username: string, body: TaskCreate): Promise<T
     sortOrder: Number.MAX_SAFE_INTEGER,
     categories: body.categories ?? [],
     alerts: body.alerts,
+    ...(body.relatedTo ? { relatedTo: body.relatedTo } : {}),
     etag: `local-etag-${tempId}`,
   };
   await upsertTaskInCache(username, optimistic, true);

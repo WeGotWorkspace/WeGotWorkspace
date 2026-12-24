@@ -15,6 +15,7 @@ use App\Services\Calendars\CalendarCollectionAccess;
 use App\Services\Collab\CollabTextState;
 use App\Services\Notify\TaskStatusChangedNotify;
 use App\Services\Tasks\Conversion\ConversionSupport;
+use App\Services\Tasks\Conversion\TaskRelatedTo;
 use App\Services\VObject\ICalendarInPlacePatcher;
 use App\Services\VObject\VJournalUidGuard;
 use App\Services\VObject\VObjectPayloadGuard;
@@ -409,9 +410,18 @@ final class TaskRepository
                 }
 
                 $target = $this->resolveMoveTarget($username, $targetListId, $instance, $objectUri, $vtodoUid);
+                $builtPayload = $buildPayload($existingTask);
+                // The stored UID is known only here: a PATCH, or a PUT without `uid`, cannot be checked earlier (#1415).
+                $relatedError = TaskRelatedTo::validationError(
+                    $builtPayload['relatedTo'] ?? null,
+                    is_string($existingTask['uid'] ?? null) ? $existingTask['uid'] : null,
+                );
+                if ($relatedError !== null) {
+                    throw new ApiHttpException(400, $relatedError, 'bad_request');
+                }
                 $taskPayload = $this->assignees->prepare(
                     $existingTask,
-                    $this->normalizeTaskPayload($buildPayload($existingTask), $existingTask),
+                    $this->normalizeTaskPayload($builtPayload, $existingTask),
                     $target,
                     $username,
                     $instance,
@@ -716,6 +726,10 @@ final class TaskRepository
         $baseline['id'] = $taskPayload['id'];
         $baseline['taskListId'] = $taskPayload['taskListId'];
         $baseline['uid'] = $taskPayload['uid'];
+        // A payload without `relatedTo` keeps the stored links; `null` or `{}` clears them.
+        if (! array_key_exists('relatedTo', $taskPayload) && isset($existingTask['relatedTo'])) {
+            $taskPayload['relatedTo'] = $existingTask['relatedTo'];
+        }
         $taskPayload = self::withSequenceBump($baseline, $taskPayload);
 
         return ICalendarInPlacePatcher::patch(
