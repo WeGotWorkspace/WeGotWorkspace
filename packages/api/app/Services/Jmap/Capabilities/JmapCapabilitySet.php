@@ -86,7 +86,8 @@ final class JmapCapabilitySet
 
     /**
      * URNs accepted in `using` (RFC 8620 §3.3): core plus every enabled
-     * domain that actually has registered methods.
+     * domain that actually has registered methods, plus the method-list URN
+     * (JmapCliHints::URN) the Session advertises.
      *
      * @return list<string>
      */
