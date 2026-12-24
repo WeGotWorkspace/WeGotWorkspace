@@ -52,7 +52,7 @@ Considered: the existing `NotificationCopyFormatter` and client `formatNotificat
 
 1. Chunk A (read-time framework, #3114) first. Rows written before chunk B still carry text facts, and some of them already carry ids (`channelUri`, `threadId`, `uid`, `taskId`). A source handles a row only when it has the kind's new references and none of its text keys; every other row is served from its stored facts, so main keeps working.
 2. Chunks B1 to B4 (write path per kind) after A, in parallel with each other.
-3. Chunk C (access sweep) after B2.
+3. Chunk C (access sweep) lands with B2, in the same PR: B2 stops storing `data.path`, so the sweep must match `data->nodeId` from that moment. Until D has rewritten the old rows, the sweep keeps its `data->path` match as well: old rows are served from their stored text without a read-time check, so a revoke must still delete them.
 4. Chunk D (migration of existing rows) after all B chunks and C.
 5. Chunk E (docs) after D.
 6. Chunk V last.
@@ -107,8 +107,8 @@ Decided on 2026-12-24, each as recommended; see spec.md, "Decisions".
 - **id:** `b2-docs-sheets`
 - **Skill:** api, security, testing
 - **Inputs:** path and snippet stored — `path: packages/api/app/Services/Notify/DocsThreadActivityNotify.php:60`; mentions without a comment id — `path: packages/api/app/Services/Docs/DocsThreadEventEmitter.php:105`; share notice without a node id — `path: packages/api/app/Services/Drive/DriveShareNotifier.php:48`; path fallback in the link — `path: packages/api/app/Services/Notify/DocsThreadActivityNotify.php:118`.
-- **Done when:** `docs.shared`, `docs.thread_activity`, `docs.mentioned`, `sheets.mentioned` store `nodeId` and ids only; the producers index a live file the index has not seen yet before notifying (`liveByKey ?? recordCreate(..., WriteKind::Discovered)`, spec.md section 3), so a live doc never gets a row without `nodeId`; mentions carry `messageId`; `navigate` never holds a path; resolved `data.path` (current path) keeps mark-read-on-open working for colleagues; a `NotificationSource` for these kinds is tagged, with a batched `mayView`; sentinel test covers these producers; feature tests show the same text as before for a live doc (including one not yet indexed), and the neutral line after the file is deleted or the share revoked.
-- **Verify with:** `vendor/bin/phpunit tests/Feature/Notify/DocShareNotifyTest.php tests/Feature/Notify/DocsThreadActivityNotifyTest.php tests/Feature/Notify/ThreadMentionedNotifyTest.php tests/Feature/Notify/GuestBellTest.php`
+- **Done when:** `docs.shared`, `docs.thread_activity`, `docs.mentioned`, `sheets.mentioned` store `nodeId` and ids only; the producers index a live file the index has not seen yet before notifying (`liveByKey ?? recordCreate(..., WriteKind::Discovered)`, spec.md section 3), with the storage key (`StoragePaths::virtualToStorageKey`, no leading slash) and covering folders, so a live doc or folder never gets a row without `nodeId`; mentions carry `messageId`; `navigate` never holds a path; resolved `data.path` (current path) keeps mark-read-on-open working for colleagues; a `NotificationSource` for these kinds is tagged, with a batched `mayView`; sentinel test covers these producers; feature tests show the same text as before for a live doc (including one not yet indexed), and the neutral line after the file is deleted or the share revoked.
+- **Verify with:** `vendor/bin/phpunit tests/Feature/Notify/DocShareNotifyTest.php tests/Feature/Notify/DocsThreadActivityNotifyTest.php tests/Feature/Notify/ThreadMentionedNotifyTest.php tests/Feature/Notify/GuestBellTest.php` (with chunk C in the same PR, so `test_revoking_the_share_clears_the_rows_about_it` stays true)
 - **Parallel with:** `b1-chat-meet`, `b3-calendar`, `b4-tasks-collections`
 
 ### Chunk B3: Calendar write path
@@ -134,7 +134,7 @@ Decided on 2026-12-24, each as recommended; see spec.md, "Decisions".
 - **id:** `c-access-sweep`
 - **Skill:** api, security, testing
 - **Inputs:** sweep by stored path — `path: packages/api/app/Services/Notify/NotificationAccessSweep.php:40`; callers on revoke — `path: packages/api/app/Services/Drive/DriveShareRevoker.php:54`, `packages/api/app/Services/Drive/DriveShareService.php:252`.
-- **Done when:** the sweep takes the node at the revoked path and its descendants (`liveSelfAndDescendants`), selects rows by `data->nodeId`, and deletes those whose reader fails `mayView`; revoking a share of the file itself still clears its rows; no `LIKE … ESCAPE` that differs between SQLite and MySQL.
+- **Done when:** lands in the same PR as B2; the sweep takes the node at the revoked path and its descendants (`liveSelfAndDescendants`), selects rows by `data->nodeId`, and also keeps today's `data->path` match until chunk D has rewritten the old rows (D removes it), and deletes those whose reader fails `mayView`; revoking a share of the file itself still clears its rows; no `LIKE … ESCAPE` that differs between SQLite and MySQL.
 - **Verify with:** `vendor/bin/phpunit tests/Feature/Notify/GuestBellTest.php`
 - **Parallel with:** none
 
@@ -143,7 +143,7 @@ Decided on 2026-12-24, each as recommended; see spec.md, "Decisions".
 - **id:** `d-migrate-rows`
 - **Skill:** api, testing
 - **Inputs:** ids recoverable from `tag`, `dedupe_key` and `navigate` — spec.md section 6; bulk node lookup — `path: packages/api/app/Services/Jmap/FileNodes/FileNodeIndexService.php:116`; 90-day retention — `path: packages/api/app/Services/Notify/NotificationRetention.php:21`.
-- **Done when:** a `wgw` migration rewrites rows in batches to references, the neutral title and a null body; node ids are found from `ltrim(data.path, '/')` for files and folders; rows without a recoverable reference keep only the neutral line; `down()` is documented as one-way; the migration test passes on SQLite and MySQL.
+- **Done when:** a `wgw` migration rewrites rows in batches to references, the neutral title and a null body, recovering each kind's references as in spec.md section 6 (never a mention's `tag` as a message id); node ids are found from `ltrim(data.path, '/')` for files and folders; `security.app_password_needed` rows are left as they are; the sweep's `data->path` match is removed; rows without a recoverable reference keep only the neutral line; `down()` is documented as one-way; the migration test passes on SQLite and MySQL.
 - **Verify with:** `vendor/bin/phpunit tests/Feature/Notify/NotificationReferencesMigrationTest.php tests/Unit/Installer/WgwSchemaMigratorTest.php`
 - **Parallel with:** none
 
