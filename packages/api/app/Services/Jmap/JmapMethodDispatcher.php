@@ -53,6 +53,7 @@ use App\Services\Jmap\Methods\JmapCapabilityAliasesInterface;
 use App\Services\Jmap\Methods\JmapForeignAccountMethodInterface;
 use App\Services\Jmap\Methods\JmapImplicitResponsesInterface;
 use App\Services\Jmap\Methods\JmapMethodInterface;
+use App\Services\Jmap\Methods\MailAttachmentCopyToDriveMethod;
 use App\Services\Jmap\Methods\MailboxChangesMethod;
 use App\Services\Jmap\Methods\MailboxGetMethod;
 use App\Services\Jmap\Methods\MailboxSetMethod;
@@ -161,6 +162,8 @@ final class JmapMethodDispatcher
         // urn:ietf:params:jmap:submission (RFC 8621 §7) on mail accounts (#401)
         IdentityGetMethod::class,
         EmailSubmissionSetMethod::class,
+        // WGW: an attachment saved in Drive on the server (#401)
+        MailAttachmentCopyToDriveMethod::class,
         // urn:ietf:params:jmap:quota (RFC 9425; one Drive quota per writable root)
         QuotaGetMethod::class,
         QuotaChangesMethod::class,
