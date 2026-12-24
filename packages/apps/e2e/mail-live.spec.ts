@@ -847,7 +847,8 @@ test.describe("Mail against Dovecot (#401)", () => {
       await page.keyboard.type(" Second version.");
       await page.keyboard.press("ControlOrMeta+s");
       await expectComposerClosed(page);
-      await expect(page.getByText("Saved to Drafts")).toBeVisible();
+      // The first save's toast can still show: the newest one is this save's.
+      await expect(page.getByText("Saved to Drafts").last()).toBeVisible();
       await waitFor(
         preview,
         (state) => state.count === 1 && state.inDrafts && /Second version/.test(state.preview),
