@@ -41,7 +41,7 @@ ResultReferences (§3.7): every `#key` argument is resolved against the matching
 | `CalendarEvent/get` | `CalendarEventRepository::show()` per id / `list()` per calendar | Multi-id loop lives in the dispatcher |
 | `CalendarEvent/changes` | per-calendar `CalendarEventRepository::changes()` | Account-wide fan-out (below) |
 | `CalendarEvent/set` | `CalendarEventSetService::set()` | True top-level `ifInState`; account-wide state recomposition (below) |
-| `CalendarEvent/query` | `CalendarEventRepository::query()` | Injects `filter.inCalendars` = all owned VEVENT calendars when absent (the shipped adapter never sends it) |
+| `CalendarEvent/query` | `CalendarEventRepository::query()` | Conditions: `inCalendars`, `after` + `before` (together), `title`; any other → `unsupportedFilter` (#3086). Injects `filter.inCalendars` = all owned VEVENT calendars when absent (the shipped adapter never sends it) |
 | `CalendarEvent/queryChanges` | — | Always `cannotCalculateChanges` (matches `canCalculateChanges: false`); part of the advertised capability, so `unknownMethod` would be a lie |
 | `AddressBook/get` | `AddressBookRepository::list()` | REST already emits the RFC 9610 shape incl. the 4-property `AddressBookRights` — no remapping (#437) |
 | `AddressBook/changes` | `AddressBookRepository::syncTokens()` | Existence/token diff via the envelope codec; card activity over-reports books as `updated` (same Sabre behavior as calendars) |
