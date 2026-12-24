@@ -239,6 +239,32 @@ final class AlertDueSchedulerTest extends WgwDatabaseTestCase
             ->pluck('calendarobject_id')->map(static fn ($id): int => (int) $id)->all());
     }
 
+    public function test_a_daily_task_series_starting_in_2010_fires_a_reminder(): void
+    {
+        // More than Sabre's 3500 instances lie between DTSTART and the scan.
+        $ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VTODO\r\nUID:daily-since-2010-task\r\nSUMMARY:Daily log\r\nDTSTART:20100101T120000Z\r\nDUE:20100101T121500Z\r\nRRULE:FREQ=DAILY\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:-PT15M\r\nDESCRIPTION:Reminder\r\nEND:VALARM\r\nEND:VTODO\r\nEND:VCALENDAR\r\n";
+        $this->seedTaskViaPdo('bob', 'daily-since-2010-task.ics', $ics);
+
+        app(AlertDueScheduler::class)->scan(new DateTimeImmutable('2026-10-12T11:45:00Z'));
+
+        $this->assertSame(['Daily log'], $this->alertTitles());
+    }
+
+    public function test_a_series_that_cannot_be_expanded_is_looked_at_again(): void
+    {
+        // Hourly since 2020: past Sabre's instance cap, and not anchored.
+        $ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:hourly-since-2020\r\nSUMMARY:Hourly since 2020\r\nDTSTART:20200101T000000Z\r\nDURATION:PT10M\r\nRRULE:FREQ=HOURLY\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:-PT5M\r\nDESCRIPTION:Reminder\r\nEND:VALARM\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+        $this->seedEventViaPdo('bob', 'hourly-since-2020.ics', $ics);
+
+        app(AlertDueScheduler::class)->scan(new DateTimeImmutable('2026-10-12T12:00:00Z'));
+
+        // A day after the window's start (now - 90 s), not never.
+        $this->assertSame(
+            (new DateTimeImmutable('2026-10-13T11:58:30Z'))->getTimestamp(),
+            (int) DB::connection('wgw')->table('calendarobject_alarm_checks')->value('next_check_at'),
+        );
+    }
+
     private function alarmedEvent(string $uid, string $summary, string $start, string $trigger): string
     {
         return "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:{$uid}\r\nSUMMARY:{$summary}\r\nDTSTART:{$start}\r\nDURATION:PT1H\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:{$trigger}\r\nDESCRIPTION:Reminder\r\nEND:VALARM\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
