@@ -45,17 +45,13 @@ return new class extends WgwMigration
             });
         }
 
+        // Filled through the index itself, so the backfill and later reads
+        // agree on what a fact is. Each refresh reads the whole backlog.
         if ($this->wgwHasTable('calendarobjects')) {
-            $facts = app(CalendarObjectFacts::class);
-            while ($facts->refresh() > 0) {
-                // Each call reads one batch of objects without facts.
-            }
+            app(CalendarObjectFacts::class)->refresh();
         }
         if ($this->wgwHasTable('cards')) {
-            $kinds = app(CardKindIndex::class);
-            while ($kinds->refresh() > 0) {
-                // Each call reads one batch of cards without a kind row.
-            }
+            app(CardKindIndex::class)->refresh();
         }
     }
 

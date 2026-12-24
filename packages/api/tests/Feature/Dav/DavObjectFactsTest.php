@@ -206,6 +206,25 @@ final class DavObjectFactsTest extends WgwDatabaseTestCase
         $this->assertSame([$last], $this->ids($facts, CalendarObjectFacts::UID, 'bulk-2101'));
     }
 
+    public function test_a_kind_refresh_reads_every_stale_card_however_many(): void
+    {
+        $bookId = (int) Addressbook::query()->where('principaluri', 'principals/bob')->firstOrFail()->id;
+        $db = DB::connection('wgw');
+        $db->transaction(static function () use ($db, $bookId): void {
+            for ($n = 1; $n <= 401; $n++) {
+                $kind = $n === 401 ? "KIND:group\r\n" : '';
+                $data = "BEGIN:VCARD\r\nVERSION:4.0\r\nUID:bulk-{$n}\r\n{$kind}FN:Bulk {$n}\r\nEND:VCARD\r\n";
+                $db->table('cards')->insert([
+                    'addressbookid' => $bookId, 'uri' => "bulk-{$n}.vcf", 'carddata' => $data,
+                    'etag' => md5($data), 'size' => strlen($data), 'lastmodified' => 1,
+                ]);
+            }
+        });
+
+        $this->assertSame(401, app(CardKindIndex::class)->refresh($bookId));
+        $this->assertSame(['bulk-401'], app(ContactCardKindFilter::class)->keep($bookId, ['bulk-400', 'bulk-401'], 'group'));
+    }
+
     public function test_the_migration_fills_the_index_for_existing_objects(): void
     {
         $now = new DateTimeImmutable('2026-09-12T12:00:00Z', new DateTimeZone('UTC'));
