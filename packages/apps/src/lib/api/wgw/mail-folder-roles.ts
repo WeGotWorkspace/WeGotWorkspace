@@ -44,12 +44,22 @@ function folderPaths(rows: readonly MailboxRow[]): MailFolder[] {
  */
 export function mailFolderRoleOperations(
   accountId: string,
-  client: Pick<JmapClient, "request"> = new JmapClient({
+  client: Pick<JmapClient, "request"> & Partial<Pick<JmapClient, "connect">> = new JmapClient({
     sessionUrl: "/jmap/session",
     fetch: (input, init) => wgwFetch(toApiRelativePath(input), init ?? {}),
   }),
 ): MailFolderRoleOperations {
+  // A request needs the session first; read it once, and again after a failed read.
+  let session: Promise<unknown> | null = null;
+  const connected = () => {
+    session ??= Promise.resolve(client.connect?.()).catch((error: unknown) => {
+      session = null;
+      throw error;
+    });
+    return session;
+  };
   const call = async (method: string, args: Record<string, unknown>) => {
+    await connected();
     const response = await client.request([[method, { accountId, ...args }, "r"]], USING);
     const [name, answer] = response.methodResponses[0] ?? [];
     if (name !== method) throw new Error(`${method} failed`);

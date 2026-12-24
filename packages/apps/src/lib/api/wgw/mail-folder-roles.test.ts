@@ -36,6 +36,23 @@ describe("mailFolderRoleOperations", () => {
     expect(sent[0]).toMatchObject({ accountId: "mail-a", ids: null });
   });
 
+  it("reads the session once before the first call", async () => {
+    const order: string[] = [];
+    const fake = {
+      connect: vi.fn(async () => {
+        order.push("connect");
+      }),
+      request: vi.fn(async () => {
+        order.push("request");
+        return { methodResponses: [["Mailbox/get", { list: [] }, "r"]], sessionState: "s" };
+      }),
+    } as unknown as NonNullable<Parameters<typeof mailFolderRoleOperations>[1]>;
+    const operations = mailFolderRoleOperations("mail-a", fake);
+    await operations.list();
+    await operations.list();
+    expect(order).toEqual(["connect", "request", "request"]);
+  });
+
   it("chooses and creates through Mailbox/set role", async () => {
     const { fake, sent } = client(["Mailbox/set", { updated: { v: null } }]);
     const operations = mailFolderRoleOperations("mail-a", fake);
