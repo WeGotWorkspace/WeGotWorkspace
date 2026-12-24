@@ -46,6 +46,9 @@ export type MailAttachment = {
   contentType: string;
 };
 
+/** A part of a message its HTML shows by `cid:` (`<img src="cid:…">`). */
+export type MailInlineImage = { cid: string; attachmentId: string };
+
 export type MailMessage = {
   id: string;
   from: MailAddress;
@@ -58,6 +61,8 @@ export type MailMessage = {
   attachments: MailAttachment[];
   /** The HTML part, as sent. Untrusted: it is only ever shown in a sandboxed frame. */
   html?: string;
+  /** Images the HTML shows by `cid:` (parts of the message itself, not remote content). */
+  inlineImages?: MailInlineImage[];
   unread: boolean;
   /** A message the user is still writing. */
   draft?: boolean;
@@ -151,6 +156,8 @@ export type MailAPIOperations = {
   loadThread?: (threadId: string) => Promise<MailThread | null>;
   /** Saves a file of a message to the device. */
   downloadAttachment?: (attachmentId: string) => Promise<void>;
+  /** A `blob:` URL of an image a message shows by `cid:`; the caller revokes it. */
+  inlineImageUrl?: (attachmentId: string) => Promise<string>;
   /**
    * One more page of a folder's older mail (past what this device keeps), when the list is
    * scrolled to its end. Resolves false when there is nothing older or no connection.

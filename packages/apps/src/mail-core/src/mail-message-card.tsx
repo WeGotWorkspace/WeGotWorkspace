@@ -24,6 +24,8 @@ export type MailMessageCardProps = {
   /** Only for a draft: opens it in the compose window. */
   onEditDraft?: () => void;
   onDownload?: (attachmentId: string) => void;
+  /** A `blob:` URL of an image the HTML shows by `cid:`. */
+  inlineImageUrl?: (attachmentId: string) => Promise<string>;
 };
 
 function recipientsSummary(message: MailMessage, myEmails: ReadonlySet<string>, L: MailUILabels) {
@@ -57,6 +59,7 @@ export function MailMessageCard({
   onForward,
   onEditDraft,
   onDownload,
+  inlineImageUrl,
 }: MailMessageCardProps) {
   const prefs = useMailPrefs();
   const [details, setDetails] = useState(false);
@@ -144,6 +147,8 @@ export function MailMessageCard({
         html={message.html}
         remoteImages={prefs.remoteImages}
         L={L}
+        inlineImages={message.inlineImages}
+        inlineImageUrl={inlineImageUrl}
       />
 
       {message.attachments.length > 0 ? (
