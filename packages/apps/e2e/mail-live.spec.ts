@@ -254,7 +254,6 @@ async function expectComposerClosed(page: Page) {
   });
 }
 
-/** One recipient, the way a person adds one: type, Enter once, and see the chip. */
 /**
  * Adds a recipient at a person's pace. Typing into a composer within milliseconds of it opening,
  * or of the chip appearing, can lose what was typed (a known race, in the testscript's known
