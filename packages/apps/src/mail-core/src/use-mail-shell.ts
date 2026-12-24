@@ -106,7 +106,10 @@ export function useMailShell({
   );
   useEffect(() => {
     if (view !== MAIL_VIEW_UNREAD) return;
-    const unread = viewThreads.filter(threadUnread).filter((thread) => !keepUnread.has(thread.id));
+    // Also refreshes the mailbox of an unread thread that moved since it was first kept.
+    const unread = viewThreads
+      .filter(threadUnread)
+      .filter((thread) => keepUnread.get(thread.id) !== thread.mailboxId);
     if (unread.length === 0) return;
     setKeepUnread((prev) => {
       const next = new Map(prev);

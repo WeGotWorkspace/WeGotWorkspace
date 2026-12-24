@@ -80,7 +80,9 @@ export function threadsForView(
     if (unified) return role === unified;
     if (view === MAIL_VIEW_UNREAD)
       return (
-        !hidden && !isSnoozed(thread, now) && (threadUnread(thread) || keepUnread.get(thread.id) === thread.mailboxId)
+        !hidden &&
+        !isSnoozed(thread, now) &&
+        (threadUnread(thread) || keepUnread.get(thread.id) === thread.mailboxId)
       );
     if (view === MAIL_VIEW_STARRED) return !hidden && thread.starred;
     if (view === MAIL_VIEW_SNOOZED) return !hidden && isSnoozed(thread, now);
