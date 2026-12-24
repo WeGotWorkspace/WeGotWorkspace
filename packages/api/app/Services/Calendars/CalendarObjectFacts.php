@@ -187,7 +187,7 @@ final class CalendarObjectFacts
             $current = $db->table('calendarobjects')->whereIn('id', array_keys($parsed))->pluck('etag', 'id');
             $ids = array_values(array_filter(
                 array_keys($parsed),
-                static fn (int $id): bool => isset($current[$id]) && (string) $current[$id] === $parsed[$id],
+                static fn (int $id): bool => $current->has($id) && (is_string($current[$id]) ? $current[$id] : '') === $parsed[$id],
             ));
             if ($ids === []) {
                 return;
