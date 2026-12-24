@@ -1,0 +1,134 @@
+Source: #3034 (body-hash: 0e8f78d6)
+
+# Notifications point to their source instead of copying its text
+
+Technical translation of #3034 (Epic #3030, milestone "Less plaintext at rest"). Written against `origin/main` on 2026-12-24. Design only: the PR that adds these files changes no code.
+
+## Goal
+
+A `notifications` row stores what it is about (ids, the kind of event, and a few non-text facts), never the words of the thing. The title and body are built when the bell is read, and when a Web Push goes out, from the source as it is at that moment and as the recipient may see it. The API and push payloads keep their current shape, so the bell, toasts, mentions and the service worker show the same text as today. A row whose source is gone, or that the recipient can no longer see, shows a neutral line.
+
+## Non-goals
+
+- Changing which events notify whom (recipients, allow-list, dedupe, supersede, urgency).
+- Changing the wording of any notification, or bringing the PHP and TypeScript wording in line where they already differ (for example "commented on" in the client, "left a comment on" in PHP).
+- Localizing notification text. Text stays English, as today.
+- Encrypting anything. This removes a copy; Epic #3030 covers encryption.
+- Scrubbing old database backups or logs.
+- Calendar scheduling notifications (`/calendars/scheduling/notifications`): a different store, not the `notifications` table.
+
+## Affected packages
+
+- `packages/api`: `NotifyListener`, the notify kinds, a new read-time resolver, `NotificationInboxService`, `VapidPushService`, `UrgentPushService`, `NotificationAccessSweep`, one data migration, OpenAPI description text.
+- `packages/apps`: no behaviour change expected. Tests only, to pin that a row without `data` shows its `title`.
+- `docs`: `docs/architecture/suite-notify.md`, `docs/architecture/notifications.md`.
+
+## Technical constraints
+
+### 1. What the code does today
+
+- `NotifyListener::upsertInbox` stores `data` (event data minus a deny-list of control keys), plus `title` and `body` built by `NotificationCopyFormatter` at write time (`packages/api/app/Events/NotifyListener.php:144`, `:148`, `:156` supersede, `:175` create). The deny-list is `NotificationCopyFormatter::factsFromEventData` (`NotificationCopyFormatter.php:79`): any new key a producer adds is stored.
+- On read, `title` and `body` columns are ignored whenever `data` is non-empty: `NotificationCopyFormatter::forNotification` formats again from `data` (`NotificationCopyFormatter.php:21`). The columns are already a redundant copy.
+- The inbox (`GET /notifications`, `NotificationInboxService::list`, newest 100 rows, `NotificationInboxService.php:31`) returns `data`, `title` and `body`. The client words the bell row itself from `data` (`packages/apps/src/notifications-core/src/format-notification-copy.ts:56`) and uses `title`/`body` only when `data` is empty. Mentions (`mentions.ts:57`), chat grouping (`chat-notification-channel.ts`, `group-chat-notifications.ts`), the avatar (`notification-item.tsx:22`, `data.actorUsername`), mark-read-on-open (`lib/notifications/notification-consume-match.ts:51`, `data.path`) and the RSVP link (`notification-destination.ts:18`, `data.uid`) also read `data`.
+- Web Push is built at send time from the stored row (`VapidPushService::pushPayload`, `VapidPushService.php:309`) and also ships `data` (`:344`). The service worker words the OS notification from `data` on the device, in its time zone (`packages/apps/src/sw.ts:132`). Urgent `meet.started` uses the same payload right after the response (`UrgentPushService.php:85`).
+- No email digest reads notifications. No MCP tool or JMAP method reads them; JMAP push only carries an inbox change marker (`InboxPushSource.php:27`).
+- Two sweeps delete rows on access loss: `NotificationAccessSweep` by `data->path` for `docs`/`sheets` (`NotificationAccessSweep.php:40`), `NotificationTeamSweep` by `group_slug` (`NotificationTeamSweep.php:26`). `NotificationRetention` deletes rows after 90 days and names the stored copies as its reason (`NotificationRetention.php:13`).
+- For someone from outside, `ExternalNotifications::facts` drops `data.path` and `navigate` drops `?file=` (`ExternalNotifications.php:32`, `:54`).
+
+### 2. Per kind: what is copied today, what replaces it
+
+"Actor" is a display name looked up at write time (`Principal::displayname`), or for an external RSVP the attendee's CN from the email. "Keep" are facts that stay stored: ids, enums, counts and dates.
+
+| Kind (`domain.action`) | Producer | Source text stored today | Store instead (references) | Resolve at read from | Recipient check at read |
+|---|---|---|---|---|---|
+| `chat.message_posted` | `ChatMessagePostedNotify` (`app/Services/Chat`), `ChatMessageRepository.php:692` | actor, `channelName`, `snippet` (first 140 chars) | `actorUsername`, `channelUri`, `channelKind`, `isDm`, `channelScope`, `messageId` (new; today only inside `tag`, `ChatMessagePostedNotify.php:62`) | message VJOURNAL by uid in that channel (body, attachment and file counts, tombstone); channel `displayname` | `ChatChannelRepository::findAccessibleInstanceForCalendar` (`:434`) |
+| `chat.mentioned` | `ChatMentionedNotify` | same as above | same, plus `mentions` (usernames) | same | same |
+| `meet.started` | `MeetStartedNotify`, `MeetReservationService.php:218` | actor, `roomName` (added by the caller, `:228`) | `actorUsername`, `room`, `channelUri`, `kind` | channel `displayname` via `MeetChannelJoinPolicy::resolveChannelForRoom` | channel roster, as chat; a room in no channel has no name to resolve |
+| `docs.shared` | `DocsSharedNotify`, `DriveShareNotifier.php:48` | actor, `path`, `fileName` | `actorUsername`, `shareId`, `nodeId` (new) | `JmapFileNode` by `node_id` (live `storage_key`, `name`) | `DriveShareAuthorizer::mayView` (`:51`) on the current path |
+| `docs.thread_activity` | `DocsThreadActivityNotify`, `DocsThreadEventEmitter.php:75` | actor, `path`, `fileName`, `snippet` | `actorUsername`, `nodeId`, `threadId`, `messageId`, `kind`, `isReply` | file node as above; the thread message body in the doc's thread pool | `mayView` |
+| `docs.mentioned`, `sheets.mentioned` | `DocsThreadEventEmitter::mentioned` (`:105`), copy in `ThreadMentionedNotify` | actor, `summary` (file name), `path`, `snippet` | `actorUsername`, `nodeId`, `subjectId` (thread id), `messageId` (new; not passed today), `kind` | as above | `mayView` |
+| `tasks.mentioned` | `ThreadNotifier::mentioned` (`ThreadNotifier.php:53`) | actor, `summary` (task title), `snippet` | `actorUsername`, `subjectId` (task id), `entryId` (new; `ThreadRepository::post` has it at `:77` but does not pass it, `:116`) | `TaskThreadSubject::resolve` for the label; the entry body from the task thread | `resolve($username, …)` returns null when unseen |
+| `tasks.assigned` | `TaskAssignedNotify` | actor, `summary` (task title) | `actorUsername`, `taskId` | `TaskRepository::locate` (`:184`) | `locate($username, …)` |
+| `tasks.status_changed` | `TaskStatusChangedNotify`, `TaskRepository.php:650` | actor, `summary` | `actorUsername`, `taskId`, `fromStatus`, `toStatus` | `TaskRepository::locate` | `locate` |
+| `calendar.alert_due`, `tasks.alert_due` | `AlertDueNotify`, `AlertDueScheduler.php:193` | `summary` | `uid` (new; today only inside `dedupe_key`/`tag`), `start`, `end` | the VEVENT/VTODO by uid (the occurrence override when there is one) | object in a calendar or list the recipient can reach |
+| `calendar.invite` | `CalendarInviteNotify`, `CalendarSchedulingNotifier.php:44` | actor (organizer), `summary`, `location` | `organizerUsername` (new), `uid` (new; today in `navigate`/`tag`), `start`, `end` | the recipient's own copy of the event by uid (`SUMMARY`, `LOCATION`) | object in a calendar owned by the recipient |
+| `calendar.rsvp` | `CalendarRsvpNotify`, `CalendarSchedulingNotifier.php:88`, `ImipReplyIngest.php:385` | actor (display name or the email's CN, `ImipReplyIngest.php:377`), `summary` | `attendee` (username, or email address for an external guest), `uid`, `participationStatus`, `start`, `end` | the organizer's event by uid (`SUMMARY`, the attendee's `CN`) | object in a calendar owned by the recipient |
+| `calendar.shared`, `notes.shared`, `tasks.list_shared` | `CollectionSharedNotify`, `CalendarRepository.php:559`, `NotebookRepository.php:510`, `TaskListRepository.php:416` | actor, `collectionName` and its alias (`calendarName`, `notebookName`, `listName`) | `actorUsername`, `calendarId` (internal, new), the per-domain api id, `access` | the recipient's own `calendarinstances` row for that calendar (`displayname`) | that row exists only while the share does |
+| `security.app_password_needed` | `SecurityPolicyAdmin.php:193` | system `title`/`body` with a date; not user text | `deadline` (`now` or a date) | nothing: worded from the fact | none |
+
+### 3. Write path
+
+- Each kind declares the keys it may store (an allow-list). `NotifyListener` stores only those; `factsFromEventData` stops being a deny-list. A producer that adds a text key later cannot reach the row by accident.
+- Producers may keep passing text in the event (the actor label, the summary): it is needed for nothing at write time and is dropped. Producers add the missing ids from the table above.
+- `title` stores the kind's neutral line (today's `NotifyListener::defaultTitle`, `NotifyListener.php:253`); `body` stores null. The column stays (`title` is `NOT NULL`, migration `2026_09_12_000390`, line 19), so an older build reading new rows shows a neutral line instead of failing.
+- `navigate` never holds a path: the Docs fallback `/docs?file=<path>` (`DocsThreadActivityNotify.php:118`) becomes `/docs` when no node id is known. Every other `navigate` already holds only ids.
+
+### 4. Read path
+
+- A `NotificationSourceResolver` with one resolver per kind turns stored references into the same `data` keys the client reads today (`actor`, `summary`, `snippet`, `channelName`, `fileName`, `path`, `location`, `roomName`, …), for one recipient. `NotificationCopyFormatter` and the client formatter keep working unchanged on that `data`.
+- `NotificationInboxService::list`, `VapidPushService::pushPayload` and `UrgentPushService` call the resolver. `ExternalNotifications::facts` runs after it, so `path` still never reaches someone from outside.
+- Every lookup is made as the recipient: the resolver uses the access-aware reads in the table (chat roster, `mayView`, task locator, calendars the recipient can reach). A source the recipient cannot see is treated exactly like a deleted one: no text, no hint that it still exists.
+- Gone or unseen source: the row is served with `data: null`, `title` = the neutral line, `body: null`. The bell and the service worker already fall back to `title`/`body` when `data` is null (`format-notification-copy.ts:61`, `sw.ts:132`), so the client needs no change. Navigation still uses `navigate`; the target app shows its own "not found".
+- A resolver that throws for one row logs and returns the neutral line for that row; it never fails the inbox.
+- A chat message that was deleted is a tombstone (`deletedAt`, `ChatMessageRepository.php:304`): resolved as gone.
+
+### 5. Performance
+
+- The inbox reads at most 100 rows. The resolver groups rows by kind and does one batched query per source type: calendar objects by `uid IN (…)`, file nodes by `node_id IN (…)`, task objects by uid, display names via one `principals` query (`ThreadAuthorNames::lookup`). Access checks are memoised per request (per calendar id, per path).
+- Chat must not use `ChatMessageRepository::getByIds`: it loads and sorts every message in the channel (`sortedChannelMessages`, `:476`). The resolver loads only the wanted VJOURNAL rows by uid.
+- Budget: a 100-row inbox mixing every kind costs at most 20 queries (today: 2). A query-count test pins it.
+- The inbox is fetched on the push marker and only polls every 15 s while push is down (`notifications-provider.tsx:325`), and one tab fetches for all tabs (`inbox-fan-out.ts`), so the extra cost is per change, not per second.
+- The VAPID sweep handles up to 100 due deliveries per run (`VapidPushService.php:18`); it resolves those rows in one batch per run.
+
+### 6. Existing rows
+
+- One data migration rewrites rows in batches: references are kept or recovered (the message id from `tag`, the uid from `dedupe_key`/`navigate`, a node id from `data.path` via `FileNodeIndexService::liveFileNodeIdsByKey`), text keys are removed, `title` becomes the neutral line and `body` null. A row whose reference cannot be recovered keeps only the neutral line.
+- The migration is one-way: `down()` cannot restore the text and says so (see the review finding of 2026-10-13 in `.agents/review-findings.md`).
+- At most 90 days of rows exist (`NotificationRetention::KEEP_DAYS`).
+
+### 7. Sweeps
+
+- `NotificationAccessSweep` matches on `data->path` today. With no path stored, it selects the live node ids under the revoked path from `jmap_file_nodes` and deletes rows whose `data->nodeId` is in that set and whose reader fails `mayView`. Read-time checks already hide such rows; the sweep keeps deleting them, as Epic #2840 asks.
+- `NotificationTeamSweep` and `NotificationRetention` are unchanged.
+
+### 8. Contract and docs
+
+- OpenAPI: the `Notification.data` shape stays `object | null` with free keys. Its description changes to say `data` is built at read time and is null when the source is gone or hidden. No generated type changes.
+- `docs/architecture/suite-notify.md` recommends "Format-at-edge facts on the row so push-only send can format without re-reading producers" (line 152). This spec reverses that: a push-only send in the future resolves at send time like push does now. Update that row and the Storage section.
+
+### 9. Language
+
+- Titles are English in PHP and in the client; there is no translation layer for notifications. Building text at read time is what a later translation needs (the reader's language is known then), but this spec adds none.
+
+## Edge cases
+
+- Source edited after the notification (chat message, comment, task title, event summary, file rename): the bell shows the current text. This is the issue's direction ("from the source as it is then").
+- Source deleted: neutral line. Chat tombstone, file in trash (`deleted_at`), task or event deleted, thread entry deleted, calendar unshared.
+- Recipient removed from a chat, a Team, a file share, a task list or a calendar: neutral line until a sweep (Team, file) or retention deletes the row.
+- Superseded rows (`docs.thread_activity`, mentions, invites, RSVP, task notices): the supersede stores the newest `messageId`/`entryId`, so the row shows the latest comment, as today.
+- Recurring events: `alert_due` and `rsvp` keep the occurrence `start`; the summary comes from the occurrence override when it has one, else the master.
+- Actor account deleted or renamed: the display name lookup falls back to the username, then "Someone", as the formatters already do.
+- External RSVP: the name comes from the attendee's `CN` on the organizer's event; when absent, the email address (which is stored as the reference).
+- Someone from outside: same resolution; `path` is still removed before the response and the push.
+- An open bell does not refresh when a source is edited or deleted, because the inbox marker does not move. The next fetch shows the new state.
+- An older client or service worker: the payload shape is unchanged, so it works.
+
+## Open questions
+
+1. **Neutral line wording.** Recommended: the kind's existing generic title from `NotifyListener::defaultTitle` ("New chat message", "Calendar invitation", "A document was shared with you"), no body, no actor, no place. It is what an older build would show too.
+2. **Existing rows.** Rewrite them to references in place (recommended; rows whose reference cannot be recovered show the neutral line), delete them all, or let 90-day retention age them out (leaves text at rest for up to 90 days).
+3. **Non-text facts.** Event `start`/`end`, task status, access level, attachment counts and the external attendee's email address stay stored. Recommended: keep them; they are not user-written and the device needs dates to word times in its own zone. Epic #3030 can revisit them for encryption.
+4. **Display names.** Recommended: resolve at read time and store only usernames. A display name is user-entered, and the external CN is text from an email.
+5. **Rows the recipient can no longer see.** Recommended: show the neutral line, not hide the row, so the unread count and ack stay simple and nothing reveals whether the source still exists. Sweeps and retention still delete such rows.
+
+## Notes on the issue text
+
+- `event_id` does not point at the source. It is a fresh ULID per in-process event (`WorkspaceEvent.php:55`), or the alert's dedupe key; no event store keeps it. The event `target`, which does name the source, is not stored. Only `navigate`, `tag` and `dedupe_key` carry ids today, and not for every kind.
+- Several kinds store no usable reference today: `chat.message_posted` has the message id only inside `tag`; `docs|sheets.mentioned` and `tasks.mentioned` store no comment id; `calendar.invite` and `alert_due` keep the uid only inside `navigate`/`tag`/`dedupe_key`; `docs.shared` has no node id; most kinds store the actor only as a display name.
+- Web Push does not only build text at send time: it also ships the `data` facts, and the service worker words the OS notification from them. Push therefore needs resolved facts, not only resolved text.
+- The client, not the server, words the bell row whenever `data` is present. "Same text as today" therefore means "same `data` keys at read time".
+- `title`/`body` columns are already ignored on read when `data` is present; the copy that matters is in `data`.
+- `navigate` can hold a file path (`/docs?file=<path>`) when no node id is known, which is a second copy of folder and file names.
+- `suite-notify.md` (line 152) recommends keeping formatted facts on the row; this issue reverses that.
+- `NotificationAccessSweep` depends on the stored path.
+- The issue counts "about 12" kinds: there are 12 `*Notify` classes (11 in `app/Services/Notify`, plus `ChatMessagePostedNotify` in `app/Services/Chat`) covering 17 allow-listed actions, plus `security.app_password_needed`, which has no class and stores system text in `title`/`body`.
