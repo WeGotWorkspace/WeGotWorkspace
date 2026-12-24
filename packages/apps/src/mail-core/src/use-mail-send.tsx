@@ -49,6 +49,9 @@ export function useMailSend({
       const { draft, draftThreadId } = state;
       if (sendAt) {
         // One message in Drafts: the server stores it with its time and replaces the autosaved draft.
+        const draftThread = draftThreadId
+          ? threads.find((thread) => thread.id === draftThreadId)
+          : undefined;
         if (draftThreadId) setThreads((prev) => prev.filter((t) => t.id !== draftThreadId));
         endCompose();
         // Said only once the draft is stored; a refusal brings the composer back.
@@ -64,10 +67,11 @@ export function useMailSend({
             }),
           () => {
             showMutationError();
+            if (draftThread) setThreads((prev) => [draftThread, ...prev]);
             startCompose(
               draft,
               draft.mode === "forward" || draft.mode === "new" ? "dialog" : "inline",
-              null,
+              draftThreadId,
             );
           },
         );

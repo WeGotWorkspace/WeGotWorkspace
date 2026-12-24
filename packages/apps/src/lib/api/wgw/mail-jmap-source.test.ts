@@ -8,7 +8,7 @@ import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { uiThreadId } from "@/lib/api/wgw/mail-jmap-mapping";
 import { createMailJmapSource } from "@/lib/api/wgw/mail-jmap-source";
-import type { JmapClient } from "@/lib/jmap-client/core/client";
+import type { JmapClient } from "@/lib/jmap-client/core/JmapClient";
 import {
   offlineAccountKeyFromUsername,
   offlineDbForAccount,
@@ -108,5 +108,26 @@ describe("mail source: editing a stored draft", () => {
     expect(left).toHaveLength(1);
     expect(left[0].subject).toBe("Edited");
     expect(left[0].sendAt).toBe(later);
+  });
+
+  it("saving an opened scheduled draft twice keeps one message with its time", async () => {
+    const { server, source, draftId } = await open();
+    await source.operations.saveDraft?.(input(server, draftId));
+    await source.operations.saveDraft?.(input(server, draftId, { subject: "Again" }));
+    const left = [...server.emails.values()];
+    expect(left).toHaveLength(1);
+    expect(left[0].sendAt).toBe(later);
+  });
+
+  it("a refused send later followed by another replaces the stored draft", async () => {
+    const { server, source, draftId } = await open();
+    await source.operations.saveDraft?.(input(server, draftId));
+    server.failCreates = "invalidEmail";
+    await expect(
+      source.operations.sendMessage?.(input(server, draftId, { sendAt: later })),
+    ).rejects.toBeDefined();
+    server.failCreates = null;
+    await source.operations.sendMessage?.(input(server, draftId, { sendAt: later }));
+    expect(scheduled(server).map((email) => email.sendAt)).toEqual([later]);
   });
 });

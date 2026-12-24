@@ -140,7 +140,10 @@ export function createMailJmapSource(
   >();
   let groups = new Map<string, MailThreadGroup>();
   /** Local draft id → the server's Email id of the stored draft. */
-  const storedDrafts = new Map<string, { accountId: string; emailId: string }>();
+  const storedDrafts = new Map<
+    string,
+    { accountId: string; emailId: string; sendAt: string | null }
+  >();
   /** Saves and sends of one draft run one after another. */
   const draftQueues = new Map<string, Promise<unknown>>();
   const listeners = new Set<(data: MailLiveData) => void>();
@@ -553,7 +556,7 @@ export function createMailJmapSource(
     const saved = storedDrafts.get(draftId);
     if (saved) {
       return saved.accountId === accountId
-        ? { emailId: saved.emailId, sendAt: null as string | null }
+        ? { emailId: saved.emailId, sendAt: saved.sendAt }
         : undefined;
     }
     const group = groups.get(draftId);
@@ -589,7 +592,11 @@ export function createMailJmapSource(
       const created = result.created?.d;
       if (!created) throw firstNotCreated(result);
       if (input.draftId) {
-        storedDrafts.set(input.draftId, { accountId: input.accountId, emailId: created.id });
+        storedDrafts.set(input.draftId, {
+          accountId: input.accountId,
+          emailId: created.id,
+          sendAt: previous?.sendAt ?? null,
+        });
       }
     });
 
@@ -639,7 +646,6 @@ export function createMailJmapSource(
         messageId: [`${crypto.randomUUID()}@${domain}`],
         ...(later ? { sendAt: later } : {}),
       };
-      if (input.draftId) storedDrafts.delete(input.draftId);
       const answered = input.threadId ? groups.get(input.threadId) : undefined;
       const rowId = await queue({
         kind: "send",
@@ -653,7 +659,11 @@ export function createMailJmapSource(
         threadId: answered?.emails[0]?.threadId ?? null,
         input: { ...input, draftId: undefined },
       });
-      if (!readBrowserOnline()) return;
+      // Kept until the send is stored or queued, so a refused one is retried over the same draft.
+      if (!readBrowserOnline()) {
+        if (input.draftId) storedDrafts.delete(input.draftId);
+        return;
+      }
       awaited.add(rowId);
       try {
         await flush(true);
@@ -672,6 +682,7 @@ export function createMailJmapSource(
           await removeOutboxMutation(user(), rowId);
           throw new MailError(pending.kind === "submit" ? "notSentSavedAsDraft" : "notSent");
         }
+        if (input.draftId) storedDrafts.delete(input.draftId);
       } finally {
         awaited.delete(rowId);
       }
