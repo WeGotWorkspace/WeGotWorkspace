@@ -9,7 +9,9 @@ use App\Services\Notify\NotificationCopyFormatter;
 use App\Services\Notify\NotificationInboxService;
 use App\Services\Notify\NotificationSource;
 use App\Services\Notify\VapidPushService;
+use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Tests\Support\Notify\FakeNotificationSource;
 use Tests\Support\WgwDatabaseTestCase;
@@ -70,6 +72,11 @@ final class NotificationViewsTest extends WgwDatabaseTestCase
 
     public function test_a_failing_source_shows_the_neutral_line_for_that_row_only(): void
     {
+        /** @var list<array{string, string}> $logged */
+        $logged = [];
+        Log::listen(function (MessageLogged $event) use (&$logged): void {
+            $logged[] = [$event->level, $event->message];
+        });
         $this->useSource(new FakeNotificationSource(['m1' => self::LIVE]));
         $this->row(['fakeRef' => 'm1'], '-2 minutes');
         $this->row(['fakeRef' => 'throws'], '-1 minute');
@@ -80,6 +87,10 @@ final class NotificationViewsTest extends WgwDatabaseTestCase
         $this->assertNull($list[0]['data']);
         $this->assertSame('New chat message', $list[0]['title']);
         $this->assertSame(self::LIVE, $list[1]['data']);
+        $this->assertSame([['error', 'notification_source_failed']], array_values(array_filter(
+            $logged,
+            fn (array $entry): bool => $entry[1] === 'notification_source_failed',
+        )));
     }
 
     public function test_the_inbox_resolves_each_kind_in_one_batch(): void
