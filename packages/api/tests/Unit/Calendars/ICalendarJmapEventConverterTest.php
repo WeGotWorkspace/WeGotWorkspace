@@ -628,4 +628,36 @@ final class ICalendarJmapEventConverterTest extends TestCase
         $this->assertStringContainsString('TZOFFSETTO:+0200', $roundTrip);
         $this->assertStringContainsString('DTSTART;TZID=Europe/Amsterdam:20260615T100000', $roundTrip);
     }
+
+    /**
+     * Several categories must stay several values. Joining them into one string made
+     * sabre/vobject escape the comma (CATEGORIES:Work\,Travel), which reads back as one.
+     */
+    public function test_several_categories_round_trip_as_separate_values(): void
+    {
+        $ics = $this->converter->icsFromEvent([
+            '@type' => 'Event',
+            'uid' => 'categories-1',
+            'title' => 'Trip',
+            'start' => '2026-06-15T10:00:00Z',
+            'duration' => 'PT1H',
+            'categories' => ['Work', 'Travel'],
+        ]);
+
+        $this->assertStringContainsString('CATEGORIES:Work,Travel', $ics);
+        $this->assertSame(['Work', 'Travel'], $this->converter->eventFromIcs($ics)['categories']);
+    }
+
+    public function test_categories_from_caldav_client_read_as_separate_values(): void
+    {
+        $ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:categories-2\r\nSUMMARY:Trip\r\n"
+            ."DTSTART:20260615T100000Z\r\nDTEND:20260615T110000Z\r\n"
+            ."CATEGORIES:Work,Travel\r\nCATEGORIES:Family\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+
+        $event = $this->converter->eventFromIcs($ics);
+        $this->assertSame(['Work', 'Travel', 'Family'], $event['categories']);
+
+        $roundTrip = $this->converter->eventFromIcs($this->converter->icsFromEvent($event));
+        $this->assertSame(['Work', 'Travel', 'Family'], $roundTrip['categories']);
+    }
 }
