@@ -8,7 +8,7 @@ import { workflowStatusLabel } from "@/tasks-core/src/tasks-workflow-status";
 import type { TasksListState } from "@/tasks-core/src/use-tasks-list";
 import type { TasksShellState } from "@/tasks-core/src/use-tasks-shell";
 
-type Args = {
+export type TaskWriteArgs = {
   shell: TasksShellState;
   queueMutation: TasksListState["queueMutation"];
   patchTaskInOrder: (
@@ -24,7 +24,7 @@ type Args = {
  * written; a column with no room between two cards is numbered once. The column is the dropped
  * card's own list: a sortable board shows one list, and other lists are never renumbered.
  */
-export function useBoardTaskMove({ shell, queueMutation, patchTaskInOrder }: Args) {
+export function useBoardTaskMove({ shell, queueMutation, patchTaskInOrder }: TaskWriteArgs) {
   const { L, operations, tasks, taskLists, setTasks } = shell;
   return useCallback(
     (

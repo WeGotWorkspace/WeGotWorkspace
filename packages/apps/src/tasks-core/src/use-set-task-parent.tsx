@@ -3,24 +3,13 @@ import type { Task, TaskPatch } from "@/lib/models/tasks-types";
 import { canWriteTaskList } from "@/lib/models/task-lists";
 import { taskListTitle } from "@/lib/models/task-fields";
 import { taskParentUid, withParentUid } from "@/lib/models/task-subtasks";
-import type { TasksListState } from "@/tasks-core/src/use-tasks-list";
-import type { TasksShellState } from "@/tasks-core/src/use-tasks-shell";
-
-type Args = {
-  shell: TasksShellState;
-  queueMutation: TasksListState["queueMutation"];
-  patchTaskInOrder: (
-    taskId: string,
-    patch: TaskPatch,
-    opts?: { signal?: AbortSignal; shown?: Partial<Task> },
-  ) => Promise<unknown>;
-};
+import type { TaskWriteArgs } from "@/tasks-core/src/use-board-task-move";
 
 /**
  * Puts a task under another task of its list, or takes it out (`null`) (#1415): one
  * undoable write of its `relatedTo`, on the task's save chain. Other relations stay.
  */
-export function useSetTaskParent({ shell, queueMutation, patchTaskInOrder }: Args) {
+export function useSetTaskParent({ shell, queueMutation, patchTaskInOrder }: TaskWriteArgs) {
   const { L, operations, tasks, taskLists, setTasks } = shell;
   return useCallback(
     (taskId: string, parentUid: string | null) => {
