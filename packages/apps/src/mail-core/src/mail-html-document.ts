@@ -1,8 +1,8 @@
 /**
  * The document an HTML message is shown in. The sender's markup is untrusted, so the frame that
  * shows it has three independent layers: the `sandbox` attribute (no scripts, no forms, no top
- * navigation), a Content-Security-Policy in the document (no script, no network except images
- * the reader allowed) and `base target=_blank` so links open outside the frame.
+ * navigation), a Content-Security-Policy in the document (no script, no network except the image
+ * proxy once the reader allowed images) and `base target=_blank` so links open outside the frame.
  */
 
 /** True when the markup would fetch something from the internet (images, CSS images, fonts). */
@@ -15,8 +15,11 @@ export function mailHtmlHasRemoteContent(html: string): boolean {
 }
 
 export type MailHtmlDocumentOptions = {
-  /** Remote images allowed for this message. Everything else stays blocked either way. */
-  allowRemote: boolean;
+  /**
+   * Where allowed remote images load from: the image proxy (`mailImageProxySources`). Empty blocks
+   * every remote image; the sender's own hosts are never listed.
+   */
+  imageSources: readonly string[];
   /**
    * `cid:` to a `blob:` URL of that part. A browser cannot load `cid:` itself; the parts are the
    * message's own images, so they show whatever the remote-images setting is.
@@ -47,9 +50,9 @@ export const MAIL_FRAME_SANDBOX = "allow-same-origin allow-popups allow-popups-t
 
 export function buildMailHtmlDocument(
   html: string,
-  { allowRemote, inline }: MailHtmlDocumentOptions,
+  { imageSources, inline }: MailHtmlDocumentOptions,
 ): string {
-  const images = allowRemote ? "img-src data: blob: https: cid:;" : "img-src data: blob: cid:;";
+  const images = ["img-src data: blob: cid:", ...imageSources].join(" ");
   const body = inline ? resolveMailInlineImages(html, inline) : html;
   const csp = [
     "default-src 'none'",
@@ -60,7 +63,7 @@ export function buildMailHtmlDocument(
     "base-uri 'none'",
     "style-src 'unsafe-inline'",
     "font-src data:",
-    images.replace(/;$/, ""),
+    images,
   ].join("; ");
   const style = `
     :root { color-scheme: light; }

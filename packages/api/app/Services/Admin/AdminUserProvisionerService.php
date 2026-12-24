@@ -11,6 +11,7 @@ use App\Models\GroupMember;
 use App\Models\GuestIdentity;
 use App\Models\GuestSignInLink;
 use App\Models\MailAccount;
+use App\Models\MailImageSender;
 use App\Models\Principal;
 use App\Models\User;
 use App\Services\Auth\AppPasswordService;
@@ -220,6 +221,7 @@ final class AdminUserProvisionerService
         User::query()->where('username', $username)->delete();
         CalendarReplyMailbox::query()->where('username', $username)->delete();
         app(MailAccountStore::class)->deleteOwner(MailAccount::OWNER_USER, $username);
+        MailImageSender::query()->where('username', $username)->delete();
         CalendarAvailabilityLink::query()->where('principal_uri', 'principals/'.$username)->delete();
         $this->appPasswords->forgetUser($username);
         $this->mfa->forget($username);

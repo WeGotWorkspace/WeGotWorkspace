@@ -3,7 +3,7 @@ import { useState } from "react";
 import { ChevronDown, ChevronUp, Forward, Pencil, Reply, ReplyAll } from "lucide-react";
 import { Button, IconButton } from "@/button/src/button";
 import { formatListDateTime } from "@/lib/datetime/format-list-date";
-import type { MailAddress, MailMessage } from "@/lib/models/mail-types";
+import type { MailAddress, MailImageSenders, MailMessage } from "@/lib/models/mail-types";
 import { UserAvatar } from "@/user-avatar/src/user-avatar";
 import type { DropdownMenuEntry } from "@/menu-dropdown/src/dropdown-menu";
 import { MailAttachmentChip } from "@/mail-core/src/mail-attachment-chip";
@@ -26,6 +26,8 @@ export type MailMessageCardProps = {
   /** Only for a draft: opens it in the compose window. */
   onEditDraft?: () => void;
   onDownload?: (attachmentId: string) => void;
+  /** Senders whose remote images always load (Always from this sender). */
+  imageSenders?: MailImageSenders;
   /** A `blob:` URL of an image the HTML shows by `cid:`. */
   inlineImageUrl?: (attachmentId: string) => Promise<string>;
   /** The menu beside Download (Save to Drive) for these files of the message. */
@@ -63,6 +65,7 @@ export function MailMessageCard({
   onForward,
   onEditDraft,
   onDownload,
+  imageSenders,
   inlineImageUrl,
   attachmentMenu,
 }: MailMessageCardProps) {
@@ -152,8 +155,14 @@ export function MailMessageCard({
         html={message.html}
         remoteImages={prefs.remoteImages}
         L={L}
-        inlineImages={message.inlineImages}
-        inlineImageUrl={inlineImageUrl}
+        images={{
+          messageId: message.id,
+          images: message.remoteImages,
+          sender: message.from.email,
+          imageSenders,
+          inlineImages: message.inlineImages,
+          inlineImageUrl,
+        }}
       />
 
       {message.attachments.length > 0 ? (

@@ -1,91 +1,68 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Button } from "@/button/src/button";
-import { useOnReconnect } from "@/hooks/use-connectivity";
-import type { MailInlineImage } from "@/lib/models/mail-types";
 import type { MailRemoteImages } from "@/lib/mail-prefs";
+import type { MailImageSenders, MailInlineImage, MailRemoteImage } from "@/lib/models/mail-types";
 import type { MailUILabels } from "@/mail-core/src/mail-labels";
-import {
-  buildMailHtmlDocument,
-  MAIL_FRAME_SANDBOX,
-  mailHtmlHasRemoteContent,
-} from "@/mail-core/src/mail-html-document";
+import { buildMailHtmlDocument, MAIL_FRAME_SANDBOX } from "@/mail-core/src/mail-html-document";
+import { mailImageProxySources, rewriteMailRemoteImages } from "@/mail-core/src/mail-remote-images";
+import { MailRemoteImagesBanner } from "@/mail-core/src/mail-remote-images-banner";
+import { useMailInlineImages } from "@/mail-core/src/use-mail-inline-images";
+import { useMailRemoteImagesChoice } from "@/mail-core/src/use-mail-remote-images-choice";
 
 export type MailHtmlFrameProps = {
   html: string;
   remoteImages: MailRemoteImages;
   L: MailUILabels;
+  /** The message, so Load images holds for it for the rest of the session. */
+  messageId?: string;
+  /** The remote images the server signed, with their proxy URLs. Others never load. */
+  images?: readonly MailRemoteImage[];
+  /** The sender's address, for Always from this sender. */
+  sender?: string;
+  imageSenders?: MailImageSenders;
   /** The message's own images its HTML shows by `cid:`, and how to fetch one. */
   inlineImages?: readonly MailInlineImage[];
   inlineImageUrl?: (attachmentId: string) => Promise<string>;
 };
 
-/** `blob:` URLs of a message's `cid:` images, revoked when the message closes. */
-function useInlineImages(
-  images: readonly MailInlineImage[] | undefined,
-  fetchUrl: ((attachmentId: string) => Promise<string>) | undefined,
-): ReadonlyMap<string, string> | undefined {
-  const [urls, setUrls] = useState<ReadonlyMap<string, string>>();
-  const [attempt, setAttempt] = useState(0);
-  const onBackOnline = useRef<() => void>(() => undefined);
-  // Mail's own reconnect signal (the probe hub), for when `online` never fires.
-  useOnReconnect(() => onBackOnline.current());
-  useEffect(() => {
-    if (!images?.length || !fetchUrl) return;
-    let live = true;
-    const made: string[] = [];
-    let failed = false;
-    let backOnline = false;
-    const retry = () => setAttempt((n) => n + 1);
-    // Back online while a fetch is in flight is remembered; after a failure it retries.
-    const onBack = () => (failed ? retry() : (backOnline = true));
-    onBackOnline.current = onBack;
-    window.addEventListener("online", onBack);
-    void Promise.all(
-      images.map(({ cid, attachmentId }) =>
-        fetchUrl(attachmentId).then(
-          (url) => (made.push(url), [cid, url] as const),
-          () => null,
-        ),
-      ),
-    ).then((found) => {
-      if (!live) {
-        made.forEach((url) => URL.revokeObjectURL(url));
-        return;
-      }
-      setUrls(new Map(found.filter((entry) => entry !== null)));
-      // A failed fetch (offline) is tried again once connectivity is back.
-      failed = found.some((entry) => entry === null);
-      if (failed && backOnline) retry();
-    });
-    return () => {
-      live = false;
-      window.removeEventListener("online", onBack);
-      if (onBackOnline.current === onBack) onBackOnline.current = () => undefined;
-      made.forEach((url) => URL.revokeObjectURL(url));
-    };
-  }, [images, fetchUrl, attempt]);
-  return urls;
-}
+const NO_IMAGES: readonly MailRemoteImage[] = [];
 
 /**
  * An HTML message in a sandboxed iframe (`srcdoc`, no scripts, a CSP, links open in a new
- * tab). Remote images follow the setting: never, after asking, or always. The frame grows to
- * its content, so the message scrolls with the conversation, not inside a box.
+ * tab). Remote images follow the setting (never, ask, always) and the list of senders whose
+ * images always load; allowed images load through the image proxy only. The message's own
+ * `cid:` images show as `blob:` URLs whatever that setting is. The frame grows to its content,
+ * so the message scrolls with the conversation, not inside a box.
  */
 export function MailHtmlFrame({
   html,
   remoteImages,
   L,
+  messageId,
+  images = NO_IMAGES,
+  sender,
+  imageSenders,
   inlineImages,
   inlineImageUrl,
 }: MailHtmlFrameProps) {
-  const [loadedHere, setLoadedHere] = useState(false);
-  const hasRemote = useMemo(() => mailHtmlHasRemoteContent(html), [html]);
-  const allowRemote = remoteImages === "always" || loadedHere;
-  const inline = useInlineImages(inlineImages, inlineImageUrl);
+  const choice = useMailRemoteImagesChoice({
+    html,
+    pref: remoteImages,
+    messageId,
+    images,
+    sender,
+    imageSenders,
+    L,
+  });
+  const inline = useMailInlineImages(inlineImages, inlineImageUrl);
   const srcDoc = useMemo(
-    () => buildMailHtmlDocument(html, { allowRemote, inline }),
-    [html, allowRemote, inline],
+    () =>
+      choice.load
+        ? buildMailHtmlDocument(rewriteMailRemoteImages(html, images), {
+            imageSources: mailImageProxySources(images),
+            inline,
+          })
+        : buildMailHtmlDocument(html, { imageSources: [], inline }),
+    [html, images, choice.load, inline],
   );
   const frame = useRef<HTMLIFrameElement>(null);
   const [height, setHeight] = useState(120);
@@ -118,19 +95,13 @@ export function MailHtmlFrame({
 
   return (
     <div className="mail-html">
-      {hasRemote && !allowRemote ? (
-        <div className="mail-html__notice" role="status">
-          <span>{L.remoteImagesBlocked}</span>
-          {remoteImages === "ask" ? (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              label={L.loadRemoteImages}
-              onClick={() => setLoadedHere(true)}
-            />
-          ) : null}
-        </div>
+      {choice.banner ? (
+        <MailRemoteImagesBanner
+          L={L}
+          onLoad={choice.loadHere}
+          onAlways={choice.alwaysFromSender}
+          alwaysOffline={choice.offline}
+        />
       ) : null}
       <iframe
         ref={frame}

@@ -1,0 +1,19 @@
+@import "../../styles.css" reference;
+
+/* Settings → Mail: the senders whose remote images always load, one quiet row each. */
+
+.settings-mail-image-senders__list {
+  @apply m-0 flex list-none flex-col p-0;
+}
+
+.settings-mail-image-senders__row {
+  @apply flex min-w-0 items-center justify-between gap-3 py-1;
+}
+
+.settings-mail-image-senders__address {
+  @apply min-w-0 truncate text-sm;
+}
+
+.settings-mail-image-senders__note {
+  @apply m-0 text-sm text-muted-foreground;
+}

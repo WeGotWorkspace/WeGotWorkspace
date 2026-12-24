@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Clock, Forward, Reply, ReplyAll } from "lucide-react";
 import { Button } from "@/button/src/button";
 import { formatListDateTime } from "@/lib/datetime/format-list-date";
-import type { MailThread } from "@/lib/models/mail-types";
+import type { MailImageSenders, MailThread } from "@/lib/models/mail-types";
 import { Tag, TagGroup } from "@/tag/src/tag";
 import { isValidNewTag } from "@/lib/tags/tag-rules";
 import { MailMessageCard, type MailMessageCardProps } from "@/mail-core/src/mail-message-card";
@@ -24,6 +24,7 @@ export type MailThreadViewProps = {
   onTagAdd?: (tag: string) => void;
   onTagRemove?: (tag: string) => void;
   onDownload?: (attachmentId: string) => void;
+  imageSenders?: MailImageSenders;
   inlineImageUrl?: (attachmentId: string) => Promise<string>;
   attachmentMenu?: MailMessageCardProps["attachmentMenu"];
 };
@@ -51,6 +52,7 @@ export function MailThreadView({
   onTagAdd,
   onTagRemove,
   onDownload,
+  imageSenders,
   inlineImageUrl,
   attachmentMenu,
 }: MailThreadViewProps) {
@@ -105,6 +107,7 @@ export function MailThreadView({
             onForward={() => onForward(message.id)}
             onEditDraft={onEditDraft}
             onDownload={onDownload}
+            imageSenders={imageSenders}
             inlineImageUrl={inlineImageUrl}
             attachmentMenu={attachmentMenu}
           />

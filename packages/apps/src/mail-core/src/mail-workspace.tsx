@@ -296,6 +296,7 @@ export function MailWorkspace({
                     }
                   : undefined
               }
+              imageSenders={operations?.imageSenders}
               inlineImageUrl={operations?.inlineImageUrl}
               attachmentMenu={saveToDrive.attachmentMenuFor?.(active.accountId)}
               availableTags={shell.allTags}

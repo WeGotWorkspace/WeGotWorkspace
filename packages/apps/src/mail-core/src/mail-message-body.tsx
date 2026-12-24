@@ -1,8 +1,7 @@
 import { Fragment } from "react";
-import type { MailInlineImage } from "@/lib/models/mail-types";
 import type { MailRemoteImages } from "@/lib/mail-prefs";
 import type { MailUILabels } from "@/mail-core/src/mail-labels";
-import { MailHtmlFrame } from "@/mail-core/src/mail-html-frame";
+import { MailHtmlFrame, type MailHtmlFrameProps } from "@/mail-core/src/mail-html-frame";
 
 type Block = { quote: boolean; lines: string[] };
 
@@ -23,29 +22,26 @@ function blocks(paragraph: string): Block[] {
 export function MailMessageBody({
   paragraphs,
   html,
-  remoteImages = "never",
+  remoteImages = "ask",
   L,
-  inlineImages,
-  inlineImageUrl,
+  images,
 }: {
   paragraphs: readonly string[];
   /** Untrusted sender markup; shown in a sandboxed frame instead of the text. */
   html?: string;
   remoteImages?: MailRemoteImages;
   L?: MailUILabels;
-  inlineImages?: readonly MailInlineImage[];
-  inlineImageUrl?: (attachmentId: string) => Promise<string>;
+  /**
+   * The frame's image inputs: the signed remote images, the message, the sender and the list,
+   * and the message's own `cid:` images with how to fetch one.
+   */
+  images?: Pick<
+    MailHtmlFrameProps,
+    "messageId" | "images" | "sender" | "imageSenders" | "inlineImages" | "inlineImageUrl"
+  >;
 }) {
   if (html && L) {
-    return (
-      <MailHtmlFrame
-        html={html}
-        remoteImages={remoteImages}
-        L={L}
-        inlineImages={inlineImages}
-        inlineImageUrl={inlineImageUrl}
-      />
-    );
+    return <MailHtmlFrame html={html} remoteImages={remoteImages} L={L} {...images} />;
   }
   return (
     <div className="mail-body">
