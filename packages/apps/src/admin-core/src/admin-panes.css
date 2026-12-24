@@ -434,3 +434,26 @@
 .admin-workspace .admin-storage-meter__fill {
   background-color: var(--workspace-icon-surface);
 }
+
+/* --- Security (#3049) --- */
+
+/* Who a policy still affects, under its row. */
+.admin-workspace .admin-security-pane__status {
+  @apply flex flex-col gap-2 py-3 text-sm text-muted-foreground;
+}
+
+:is(.admin-workspace, .admin-dialog-surface) .admin-security-pane__people {
+  @apply max-h-64 overflow-y-auto text-foreground;
+}
+
+:is(.admin-workspace, .admin-dialog-surface) .admin-security-pane__username {
+  @apply text-muted-foreground;
+}
+
+.admin-workspace .admin-security-pane__changes {
+  @apply flex flex-col gap-2 text-sm;
+}
+
+.admin-workspace .admin-security-pane__changes > li {
+  @apply flex flex-wrap justify-between gap-x-4;
+}

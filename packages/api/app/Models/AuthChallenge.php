@@ -10,8 +10,8 @@ use Illuminate\Support\Carbon;
 
 /**
  * The step between a correct password and a code (#2273). Only the sha256 of
- * the challenge id is stored. `kind` is `login` or `replace`; `client` is `spa`
- * or `oauth`. `pending_secret` holds the new secret of a replacement.
+ * the challenge id is stored. `kind` is `login`, `replace` or `setup`; `client` is `spa`
+ * or `oauth`. `pending_secret` holds the new secret of a replacement or a setup.
  *
  * @property int $id
  * @property string $id_hash
@@ -31,6 +31,9 @@ final class AuthChallenge extends Model
     public const string KIND_LOGIN = 'login';
 
     public const string KIND_REPLACE = 'replace';
+
+    /** Turning two-factor on at sign-in because the admin policy asks for it (#3049). */
+    public const string KIND_SETUP = 'setup';
 
     public const string CLIENT_SPA = 'spa';
 

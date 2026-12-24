@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, userEvent, within } from "storybook/test";
-import { writeMeetLowData } from "@/lib/meet-low-data";
+import { expect, userEvent, waitFor, within } from "storybook/test";
+import { readMeetLowData, writeMeetLowData } from "@/lib/meet-low-data";
 import { SettingsMeetPane } from "@/settings-core/src/settings-meet-pane";
 import { SettingsStoryScope } from "./settings-story-scope";
 
@@ -21,16 +21,18 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-/** Low data mode off; the switch waits for Save. */
+/** Low data mode off; the switch saves itself (preferences autosave, no Save button). */
 export const Default: Story = {
   beforeEach: () => {
     writeMeetLowData(false);
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const save = canvas.getByRole("button", { name: "Save" });
-    await expect(save).toBeDisabled();
-    await userEvent.click(canvas.getByRole("switch", { name: "Low data mode" }));
-    await expect(save).toBeEnabled();
+    await expect(canvas.queryByRole("button", { name: "Save" })).toBeNull();
+    const toggle = canvas.getByRole("switch", { name: "Low data mode" });
+    await expect(toggle).toHaveAttribute("aria-checked", "false");
+    await userEvent.click(toggle);
+    await waitFor(() => expect(readMeetLowData()).toBe(true));
+    await expect(toggle).toHaveAttribute("aria-checked", "true");
   },
 };

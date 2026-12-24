@@ -9,6 +9,7 @@ use App\Models\AppSetting;
 use App\Models\AuthChallenge;
 use App\Models\User;
 use App\Services\Auth\Mfa\MfaSignIn;
+use App\Services\Auth\Policy\SecurityPolicy;
 use App\Services\Native\NativeDeviceSessions;
 
 final class AuthTokenService
@@ -29,7 +30,8 @@ final class AuthTokenService
 
     /**
      * Tokens for a user without two-factor; for a user with it on, the
-     * `mfa_required` challenge and no tokens.
+     * `mfa_required` challenge and no tokens; for a user the admin policy asks
+     * to set it up (#3049), the `mfa_setup_required` challenge and no tokens.
      *
      * @return array{
      *   access_token: string,
@@ -39,9 +41,9 @@ final class AuthTokenService
      *   refresh_expires_in: int,
      *   role: 'guest'|'user'|'admin',
      *   username: string
-     * }|array{status: 'mfa_required', challenge: string, client: string}
+     * }|array{status: 'mfa_required', challenge: string, client: string}|array{status: 'mfa_setup_required', challenge: string, client: string, secret: string, otpauth_uri: string, skippable: bool, deadline: string|null}
      */
-    public function issueFromCredentials(string $identifier, string $password, string $ip): array
+    public function issueFromCredentials(string $identifier, string $password, string $ip, string $host = ''): array
     {
         $typed = strtolower(trim($identifier));
         if ($typed === '' || $password === '') {
@@ -73,7 +75,7 @@ final class AuthTokenService
 
         $this->rateLimiter->reset($username, $ip);
 
-        $challenge = $this->mfa->challengeAfterPassword($username, AuthChallenge::CLIENT_SPA);
+        $challenge = $this->mfa->challengeAfterPassword($username, AuthChallenge::CLIENT_SPA, $host);
         if ($challenge !== null) {
             return $challenge;
         }
@@ -115,6 +117,11 @@ final class AuthTokenService
 
         $username = $rotated['username'];
         $this->requireEnabled($username);
+        if ($this->mustSetUpTwoFactor($username)) {
+            // End this session: the next sign-in asks for the setup the policy requires.
+            $this->refreshTokens->revoke($rotated['refresh_token']);
+            $this->refuseUntilTwoFactor();
+        }
 
         return $this->tokenResponse($username, $this->roleFor($username), $rotated['refresh_token']);
     }
@@ -150,6 +157,9 @@ final class AuthTokenService
         }
         $username = $parent['username'];
         $this->requireEnabled($username);
+        if ($this->mustSetUpTwoFactor($username)) {
+            $this->refuseUntilTwoFactor();
+        }
         $role = $this->roleFor($username);
         $forked = $this->refreshTokens->issueForked($username, $role, $parent['family_id'], $parent['epoch']);
 
@@ -283,6 +293,17 @@ final class AuthTokenService
         if ($this->devices->deviceOf($refreshToken) !== null) {
             throw new ApiHttpException(401, 'Invalid refresh token.', 'unauthorized');
         }
+    }
+
+    /** Past the two-factor policy's deadline without it on (#3049): no more refreshes. */
+    private function mustSetUpTwoFactor(string $username): bool
+    {
+        return app(SecurityPolicy::class)->requiresSetupNow($username);
+    }
+
+    private function refuseUntilTwoFactor(): never
+    {
+        throw new ApiHttpException(401, 'Sign in again to set up two-factor sign-in.', 'mfa_setup_required');
     }
 
     private function requireEnabled(string $username): void

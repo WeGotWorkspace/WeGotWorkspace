@@ -23,6 +23,7 @@ import {
   LoginCodeStep,
   LoginRecoveryCodesStep,
   LoginReplaceStep,
+  LoginSetupStep,
 } from "@/login-core/src/login-two-factor-steps";
 import { useLoginSignIn, type LoginStep } from "@/login-core/src/use-login-sign-in";
 import "./login-screen.css";
@@ -139,6 +140,13 @@ export function LoginScreen({
         <LoginCodeStep signIn={signIn} recovery={signIn.step.recovery} />
       ) : signIn.step.kind === "replace" ? (
         <LoginReplaceStep signIn={signIn} secret={signIn.step.secret} />
+      ) : signIn.step.kind === "setup" ? (
+        <LoginSetupStep
+          signIn={signIn}
+          secret={signIn.step.secret}
+          skippable={signIn.step.skippable}
+          deadline={signIn.step.deadline}
+        />
       ) : signIn.step.kind === "codes" ? (
         <LoginRecoveryCodesStep signIn={signIn} codes={signIn.step.codes} />
       ) : (
@@ -203,6 +211,7 @@ export function LoginScreen({
 function loginTitle(step: LoginStep, passwordTitle: ReactNode): ReactNode {
   if (step.kind === "code") return labels.codeTitle;
   if (step.kind === "replace") return labels.replaceTitle;
+  if (step.kind === "setup") return labels.setupTitle;
   if (step.kind === "codes") return labels.codesTitle;
   return passwordTitle;
 }
