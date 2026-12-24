@@ -116,6 +116,9 @@ A `notifications` row stores what it is about (ids, the kind of event, and a few
 ## Open questions
 
 1. **Neutral line wording.** Recommended: the kind's existing generic title from `NotifyListener::defaultTitle` ("New chat message", "Calendar invitation", "A document was shared with you"), no body, no actor, no place. It is what an older build would show too.
+   - **Notifications keep their content.** The neutral line is only the fallback. Normally the bell and web push show the same rich text as today ("Anna in #marketing: can you look at the quote?"). The text is now built from the source at read or send time instead of being stored on the row.
+   - **When the neutral line shows.** Only when the source is gone (the message or task was deleted) or the recipient may no longer see it (removed from the channel, share revoked). Today the bell keeps showing the old text in both cases, for up to 90 days.
+   - **Later, with the E2EE vault.** When the server can no longer read a source, it can no longer word the notification either; the app then decrypts and words it on the device. The row already holds only references, so that later step needs no change to how rows are stored. It belongs to the vault milestone, not to this spec.
 2. **Existing rows.** Rewrite them to references in place (recommended; rows whose reference cannot be recovered show the neutral line), delete them all, or let 90-day retention age them out (leaves text at rest for up to 90 days).
 3. **Non-text facts.** Event `start`/`end`, task status, access level, attachment counts and the external attendee's email address stay stored. Recommended: keep them; they are not user-written and the device needs dates to word times in its own zone. Epic #3030 can revisit them for encryption.
 4. **Display names.** Recommended: resolve at read time and store only usernames. A display name is user-entered, and the external CN is text from an email.
