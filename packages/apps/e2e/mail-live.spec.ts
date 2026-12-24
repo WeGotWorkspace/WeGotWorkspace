@@ -349,22 +349,53 @@ async function expectComposerClosed(page: Page) {
   });
 }
 
-/**
- * Adds a recipient at a person's pace. Typing into a composer within milliseconds of it opening,
- * or of the chip appearing, can lose what was typed (a known race, in the testscript's known
- * issues); this spec proves sends, so it types as a person does.
- */
+/** One recipient, typed at machine speed: type, Enter once, and see the chip. */
 async function addRecipient(page: Page, email: string) {
   const dialog = page.getByRole("dialog");
   const to = dialog.getByRole("combobox", { name: "To" });
   await expect(to).toBeEditable({ timeout: 15_000 });
-  await page.waitForTimeout(400);
-  await to.pressSequentially(email, { delay: 15 });
+  await to.fill(email);
   await expect(to).toHaveValue(email);
   await to.press("Enter");
   await expect(dialog.getByRole("button", { name: /^Remove / })).toHaveCount(1);
   await expect(to).toHaveValue("");
-  await page.waitForTimeout(300);
+}
+
+/**
+ * Holds the page's animation frames, as a busy main thread does (a large mailbox loading), and
+ * releases them on demand. Install before the page loads.
+ */
+async function holdableAnimationFrames(page: Page) {
+  await page.addInitScript(() => {
+    const w = window as unknown as {
+      __wgwHoldFrames: boolean;
+      __wgwReleaseFrames: () => void;
+    };
+    const native = window.requestAnimationFrame.bind(window);
+    const queued: FrameRequestCallback[] = [];
+    w.__wgwHoldFrames = false;
+    w.__wgwReleaseFrames = () => {
+      w.__wgwHoldFrames = false;
+      for (const callback of queued.splice(0)) native(callback);
+    };
+    window.requestAnimationFrame = (callback) => {
+      if (!w.__wgwHoldFrames) return native(callback);
+      queued.push(callback);
+      return 0;
+    };
+  });
+  return {
+    hold: () =>
+      page.evaluate(() => {
+        (window as unknown as { __wgwHoldFrames: boolean }).__wgwHoldFrames = true;
+      }),
+    /** Runs what waited, and returns once two frames have been drawn. */
+    release: () =>
+      page.evaluate(async () => {
+        (window as unknown as { __wgwReleaseFrames: () => void }).__wgwReleaseFrames();
+        await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      }),
+  };
 }
 
 function row(page: Page, subject: string) {
@@ -970,6 +1001,56 @@ test.describe("Mail against Dovecot (#401)", () => {
       const mine = await find(OWNER, subject);
       expect(mine.filter((email) => email.mailboxIds[sent])).toHaveLength(1);
       expect(mine).toHaveLength(1);
+    } finally {
+      await context.close();
+    }
+  });
+
+  test("what you type in a new message stays where you type it while the page is busy (#3102)", async ({
+    browser,
+  }) => {
+    test.setTimeout(120_000);
+    const context = await openUser(browser, OWNER);
+    const page = (await context.newPage()) as Tab;
+    try {
+      const frames = await holdableAnimationFrames(page);
+      await openMail(page);
+      await expect(page.getByRole("region", { name: "Personal" })).toBeVisible({
+        timeout: 45_000,
+      });
+      // A busy page draws late: the composer opens and the person types before the next frame.
+      await frames.hold();
+      await page.getByRole("button", { name: "Compose" }).click();
+      const dialog = page.getByRole("dialog");
+      const to = dialog.getByRole("combobox", { name: "To" });
+      await expect(to).toBeFocused();
+      await page.keyboard.type("bob@exa");
+      await frames.release();
+      await page.keyboard.type("mple.test");
+      // Nothing took the caret: the address is still being typed, not a chip.
+      await expect(to).toBeFocused();
+      await expect(to).toHaveValue("bob@example.test");
+      await expect(dialog.getByRole("button", { name: /^Remove / })).toHaveCount(0);
+
+      // The same for the subject, typed the moment the chip appears.
+      await to.press("Enter");
+      await expect(dialog.getByRole("button", { name: /^Remove / })).toHaveCount(1);
+      const subject = dialog.getByRole("textbox", { name: "Subject" });
+      // Keyboard only, no click: the first chip must not move the caret into the body.
+      for (
+        let i = 0;
+        i < 6 && !(await subject.evaluate((el) => el === document.activeElement));
+        i++
+      ) {
+        await page.keyboard.press("Tab");
+      }
+      await expect(subject).toBeFocused();
+      await frames.hold();
+      await page.keyboard.type("Typed while busy");
+      await frames.release();
+      await page.keyboard.type(" stays");
+      await expect(subject).toBeFocused();
+      await expect(subject).toHaveValue("Typed while busy stays");
     } finally {
       await context.close();
     }
