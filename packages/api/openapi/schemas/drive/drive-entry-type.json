@@ -1,0 +1,6 @@
+{
+  "DriveEntryType": {
+    "type": "string",
+    "enum": ["dir", "file"]
+  }
+}

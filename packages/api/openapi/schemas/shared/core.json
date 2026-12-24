@@ -1,0 +1,88 @@
+{
+  "Error": {
+    "type": "object",
+    "description": "API error body (.agents/skills/api/rest-design.md#errors). Most routes put a sentence in `error` and the machine code in `code`; the realtime routes put the machine code in both `error` and `code` and an optional sentence in `message`.",
+    "required": ["error"],
+    "properties": {
+      "error": {
+        "type": "string"
+      },
+      "code": {
+        "type": "string",
+        "description": "Stable machine code. Clients classify on the HTTP status and this field."
+      },
+      "message": {
+        "type": "string",
+        "description": "Realtime routes only: a sentence for a person."
+      }
+    }
+  },
+  "OkResponse": {
+    "type": "object",
+    "properties": {
+      "ok": {
+        "type": "boolean"
+      }
+    }
+  },
+  "CapabilitiesResponse": {
+    "type": "object",
+    "required": ["apiVersion", "mailClient", "auth", "domains"],
+    "properties": {
+      "apiVersion": {
+        "type": "string"
+      },
+      "mailClient": {
+        "type": "boolean",
+        "description": "False while the Mail client is unshipped. mail_enabled does not mean a mailbox client is on the wire."
+      },
+      "auth": {
+        "type": "object",
+        "required": [
+          "type",
+          "tokenEndpoint",
+          "refreshEndpoint",
+          "revokeEndpoint",
+          "jwksEndpoint",
+          "passwordRecovery"
+        ],
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "tokenEndpoint": {
+            "type": "string"
+          },
+          "refreshEndpoint": {
+            "type": "string"
+          },
+          "revokeEndpoint": {
+            "type": "string"
+          },
+          "jwksEndpoint": {
+            "type": "string"
+          },
+          "passwordRecovery": {
+            "type": "boolean",
+            "description": "True when platform mail delivery canSubmit, so guest password recovery is offered."
+          }
+        }
+      },
+      "domains": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "required": ["name", "requiredRole"],
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "requiredRole": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -14414,9 +14414,13 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description API error body (.agents/skills/api/rest-design.md#errors). Most routes put a sentence in `error` and the machine code in `code`; the realtime routes put the machine code in both `error` and `code` and an optional sentence in `message`. */
         Error: {
             error: string;
+            /** @description Stable machine code. Clients classify on the HTTP status and this field. */
             code?: string;
+            /** @description Realtime routes only: a sentence for a person. */
+            message?: string;
         };
         AuthTokenResponse: {
             /**
@@ -14457,9 +14461,22 @@ export interface components {
             timestamp?: string;
         };
         CapabilitiesResponse: {
-            apiVersion?: string;
-            auth?: Record<string, never>;
-            domains?: Record<string, never>[];
+            apiVersion: string;
+            /** @description False while the Mail client is unshipped. mail_enabled does not mean a mailbox client is on the wire. */
+            mailClient: boolean;
+            auth: {
+                type: string;
+                tokenEndpoint: string;
+                refreshEndpoint: string;
+                revokeEndpoint: string;
+                jwksEndpoint: string;
+                /** @description True when platform mail delivery canSubmit, so guest password recovery is offered. */
+                passwordRecovery: boolean;
+            };
+            domains: {
+                name: string;
+                requiredRole: string;
+            }[];
         };
         /** @enum {string} */
         InstallerStep: "welcome" | "requirements" | "database" | "site" | "account" | "done" | "installed";
@@ -16828,6 +16845,7 @@ export interface components {
                 [key: string]: string;
             };
         };
+        /** @description REST list for GET /tasks/items. This response has no total. Tasks whose stored iCalendar exceeds the per-object payload or component cap (512 KiB / 64 combined VEVENT+VTODO+VALARM) are omitted from list; the response stays 200. */
         TaskListResponse: {
             list: components["schemas"]["Task"][];
             /** @description Present with `limit`: pass it as `cursor` for the next page; null when this was the last page. */
@@ -17504,7 +17522,7 @@ export interface components {
         };
         /** @description JMAP Session resource (RFC 8620 §2). One account per authenticated principal; accountId is the raw username. All URLs are absolute. */
         JmapSession: {
-            /** @description Session-level capabilities. `urn:ietf:params:jmap:core` carries the limits object; `urn:ietf:params:jmap:calendars` (draft-ietf-jmap-calendars-27 §1.5.1), `urn:ietf:params:jmap:contacts` (RFC 9610 §1.3), and `urn:ietf:params:jmap:filenode` (draft-ietf-jmap-filenode-14 §2.1) are empty objects — their capability objects live per account in accountCapabilities. The vendor envelopes `urn:wgw:jmap:notes` (Notes over CalDAV VJOURNAL) and `urn:wgw:jmap:chat` (Meet chat channels/messages over CalDAV VJOURNAL; ChatChannel get+changes and ChatMessage get+changes+query, mutations stay on REST /chat/*) follow the same shape. The vendor capability `urn:wgw:jmap:availability` (Team availability: TeamMember/get and TeamMember/getAvailability, schemas CalendarAvailabilityTeamMember* and CalendarAvailabilityGet*) is an empty object here; its account object is CalendarAvailabilityAccountCapability. It is advertised while calendars are enabled. Feature-gated-off domains are absent. */
+            /** @description Session-level capabilities. `urn:ietf:params:jmap:core` carries the limits object; `urn:ietf:params:jmap:calendars` (draft-ietf-jmap-calendars-27 §1.5.1), `urn:ietf:params:jmap:contacts` (RFC 9610 §1.3), and `urn:ietf:params:jmap:filenode` (draft-ietf-jmap-filenode-14 §2.1) are empty objects — their capability objects live per account in accountCapabilities. The vendor envelopes `urn:wgw:jmap:notes` (Notes over CalDAV VJOURNAL) and `urn:wgw:jmap:chat` (Meet chat channels/messages over CalDAV VJOURNAL; ChatChannel get+changes and ChatMessage get+changes+query, mutations stay on REST /chat/*) follow the same shape. The vendor capability `urn:wgw:jmap:availability` (Team availability: TeamMember/get and TeamMember/getAvailability, schemas CalendarAvailabilityTeamMember* and CalendarAvailabilityGet*) is an empty object here; its account object is CalendarAvailabilityAccountCapability. It is advertised while calendars are enabled. The vendor capability `urn:wgw:jmap:mail` (Mailbox/get over the IMAP mailbox connected in Settings, schema MailMailbox; RFC 8621 Mailbox objects, read-only, no Email yet) is an empty object here; its account object is MailAccountCapability. It follows the calendars gate, and each Mailbox/get logs in once and counts with saving and testing the mailbox (serverUnavailable with retryAfter when spent; serverFail with the IMAP code when the mailbox cannot be opened). `urn:ietf:params:jmap:quota` (RFC 9425) is an empty object here and in accountCapabilities; Quota/get|changes|query|queryChanges return one `octets` Drive quota per writable root (personal drive and each writable group drive), ids `dq-{rootNodeId}`, `hardLimit = used + free disk space`, and no Drive quota when free space is unknown or `urn:ietf:params:jmap:filenode` is not in `using`. `urn:ietf:params:jmap:blob` (RFC 9404) is an empty object here; its account object has maxSizeBlobSet, maxDataSources (within the step budget, raised to the RFC floor of 64), and empty supportedTypeNames / supportedDigestAlgorithms (Blob/upload, Blob/get with id and size only). The WGW extensions `https://wegotworkspace.org/jmap/blob-assembly` (BlobAssembly/set|append|finish|get; account object maxSizeAssembly, stepBudgetBytes, assemblyTtlSeconds), `https://wegotworkspace.org/jmap/filenode-version-check` (the FileNode/set update property expectedBlobId, the FileNode/set argument destroyExpectedBlobIds { nodeId: blobId } for ids in destroy, SetError versionMismatch, FileNode property contentHashPending), `https://wegotworkspace.org/jmap/filenode-client-modified` (`modified` on a FileNode/set create or update becomes the file's modification time; more than a day ahead becomes the server's time; the updated entry returns the stored value), and `https://wegotworkspace.org/jmap/filenode-share-flags` (FileNode/get property shareFlags { hasShares, hasPublicShare, hasTeamShare } with the caller's own shares; members only) are empty objects here; see packages/api/docs/files/jmap-blob-assembly.md. The WGW extension `https://wegotworkspace.org/jmap/filenode-tree` (#2063) is an empty object here and in accountCapabilities: with it in `using`, FileNode/query takes the top-level arguments `idAfter` (ascending node id keyset over the unfiltered visible tree; no filter, sort only `id`, no position) and `asOfState` (only nodes created at or before that state's sequence), and FileNode/get returns `path`, the node's virtual path; see packages/api/docs/files/jmap-filenode-design.md. The capability `https://wegotworkspace.org/jmap/native-client` holds contractVersion, oldestContractVersion and minimumClientVersion, the same values as GET /native/discovery. Feature-gated-off domains are absent. */
             capabilities: {
                 [key: string]: Record<string, never>;
             };
@@ -17776,6 +17794,8 @@ export interface components {
             status: "FINAL" | "CANCELLED" | null;
             etag: string;
             starred?: boolean;
+            /** @description Entity tag of the note's text: sha1 of DESCRIPTION and SUMMARY. Only `GET /notes/items/{noteId}` sends it. A collaborative save names it in `X-Wgw-External-Write` after the person saw an outside edit. A tag, move, or archive does not change it. */
+            contentEtag?: string;
         };
         NoteListResponse: {
             list: components["schemas"]["Note"][];
@@ -17802,6 +17822,8 @@ export interface components {
             categoriesRemove?: string[];
             /** @enum {string|null} */
             status?: "FINAL" | "CANCELLED" | null;
+            /** @description Yjs document state as a list of bytes (0-255). Omitted leaves the stored state unchanged. The collaborative PUT is the save that writes this state. Rejected with 413 above 5 MiB. */
+            yjs?: number[];
         };
         Notebook: {
             id: string;

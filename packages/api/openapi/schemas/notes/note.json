@@ -32,6 +32,10 @@
       },
       "starred": {
         "type": "boolean"
+      },
+      "contentEtag": {
+        "type": "string",
+        "description": "Entity tag of the note's text: sha1 of DESCRIPTION and SUMMARY. Only `GET /notes/items/{noteId}` sends it. A collaborative save names it in `X-Wgw-External-Write` after the person saw an outside edit. A tag, move, or archive does not change it."
       }
     }
   },
@@ -117,6 +121,16 @@
       "status": {
         "type": ["string", "null"],
         "enum": ["FINAL", "CANCELLED", null]
+      },
+      "yjs": {
+        "type": "array",
+        "description": "Yjs document state as a list of bytes (0-255). Omitted leaves the stored state unchanged. The collaborative PUT is the save that writes this state. Rejected with 413 above 5 MiB.",
+        "maxItems": 5242880,
+        "items": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255
+        }
       }
     }
   },
