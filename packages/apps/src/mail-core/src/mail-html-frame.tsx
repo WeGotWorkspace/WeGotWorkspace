@@ -24,10 +24,12 @@ function useInlineImages(
   fetchUrl: ((attachmentId: string) => Promise<string>) | undefined,
 ): ReadonlyMap<string, string> | undefined {
   const [urls, setUrls] = useState<ReadonlyMap<string, string>>();
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!images?.length || !fetchUrl) return;
     let live = true;
     const made: string[] = [];
+    const retry = () => setAttempt((n) => n + 1);
     void Promise.all(
       images.map(({ cid, attachmentId }) =>
         fetchUrl(attachmentId).then(
@@ -36,14 +38,22 @@ function useInlineImages(
         ),
       ),
     ).then((found) => {
-      if (live) setUrls(new Map(found.filter((entry) => entry !== null)));
-      else made.forEach((url) => URL.revokeObjectURL(url));
+      if (!live) {
+        made.forEach((url) => URL.revokeObjectURL(url));
+        return;
+      }
+      setUrls(new Map(found.filter((entry) => entry !== null)));
+      // A failed fetch (offline) is tried again once the browser is back online.
+      if (found.some((entry) => entry === null)) {
+        window.addEventListener("online", retry, { once: true });
+      }
     });
     return () => {
       live = false;
+      window.removeEventListener("online", retry);
       made.forEach((url) => URL.revokeObjectURL(url));
     };
-  }, [images, fetchUrl]);
+  }, [images, fetchUrl, attempt]);
   return urls;
 }
 
