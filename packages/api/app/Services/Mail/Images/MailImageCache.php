@@ -39,7 +39,7 @@ final class MailImageCache
             $root = rtrim((string) config('filesystems.disks.wgw_data.root', storage_path('app/wgw-data')), '/').'/cache/mail-images';
         }
 
-        return self::at($root, max(1024 * 1024, (int) config('wgw.mail_image_cache_bytes', self::DEFAULT_CAP_BYTES)));
+        return self::at($root, max(MailImageProxy::MAX_BYTES, (int) config('wgw.mail_image_cache_bytes', self::DEFAULT_CAP_BYTES)));
     }
 
     public static function at(string $root, int $capBytes = self::DEFAULT_CAP_BYTES): self

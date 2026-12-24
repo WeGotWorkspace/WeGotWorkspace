@@ -34,11 +34,11 @@ final class MailImageController
         $url = MailRemoteImageUrls::normalize((string) $request->query('url', ''));
         $signature = (string) $request->query('sig', '');
         if ($username === '' || $url === null || ! $this->signer->valid($username, $url, $signature)) {
-            throw new ApiHttpException(404, 'not_found', 'The image could not be loaded.');
+            throw new ApiHttpException(404, 'The image could not be loaded.', 'not_found');
         }
         $image = $this->proxy->image($url);
         if ($image === null) {
-            throw new ApiHttpException(404, 'not_found', 'The image could not be loaded.');
+            throw new ApiHttpException(404, 'The image could not be loaded.', 'not_found');
         }
 
         $response = new BinaryFileResponse($image['path'], 200, [

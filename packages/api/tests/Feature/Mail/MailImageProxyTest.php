@@ -63,6 +63,24 @@ final class MailImageProxyTest extends WgwDatabaseTestCase
         Http::assertNothingSent();
     }
 
+    public function test_a_configured_cap_below_the_fetch_limit_still_holds_a_fetched_image(): void
+    {
+        config(['wgw.mail_image_cache_path' => $this->dir.'/capped', 'wgw.mail_image_cache_bytes' => 1024 * 1024]);
+        $cache = MailImageCache::fromConfig();
+        $bytes = str_repeat('x', 2 * 1024 * 1024);
+        $cache->putImage(MailImageCache::key('big'), $bytes, 'image/png', null, null, $this->now + 100);
+        $this->assertNotNull($cache->get(MailImageCache::key('big')));
+    }
+
+    public function test_a_missing_image_answers_with_the_error_and_code_the_clients_read(): void
+    {
+        Http::fake();
+        $url = 'https://news.example.test/logo.png';
+        $this->image('alice', $url, 'nope')->assertStatus(404)
+            ->assertJsonPath('code', 'not_found')
+            ->assertJsonPath('error', 'The image could not be loaded.');
+    }
+
     public function test_serves_the_image_with_private_long_caching_and_no_sniffing(): void
     {
         $png = LinkPreviewTestImages::png(40, 40);

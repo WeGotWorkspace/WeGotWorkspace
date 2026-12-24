@@ -60,7 +60,7 @@ final class MailImageProxy
             return $this->served($key, $entry);
         }
 
-        $headers = ['User-Agent' => self::USER_AGENT, 'Accept' => 'image/avif,image/webp,image/png,image/jpeg,image/gif,image/*;q=0.8'];
+        $headers = ['User-Agent' => self::USER_AGENT, 'Accept' => 'image/png,image/jpeg,image/webp,image/gif,image/x-icon;q=0.9'];
         $stale = $entry !== null && $entry['ok'] ? $entry : null;
         if ($stale !== null && $stale['etag'] !== null) {
             $headers['If-None-Match'] = $stale['etag'];
