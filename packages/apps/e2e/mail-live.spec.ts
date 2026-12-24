@@ -465,17 +465,29 @@ test.describe("Mail against Dovecot (#401)", () => {
 
       await page.getByRole("button", { name: "Connect: Your mailbox" }).click();
       const dialog = page.getByRole("dialog");
+      // Step 1: name, address and password; the servers are looked up from the address.
       await dialog.getByRole("textbox", { name: "Your name" }).fill(ALICE.name);
       await dialog.getByRole("textbox", { name: "Email address" }).fill(ALICE.email);
-      const servers = dialog.getByRole("textbox", { name: "Mail server" });
-      const usernames = dialog.getByRole("textbox", { name: "Username" });
-      await servers.nth(0).fill(IMAP_HOST);
-      await dialog.getByPlaceholder("993").fill(IMAP_PORT);
-      await usernames.nth(0).fill(ALICE.email);
       await dialog.getByRole("textbox", { name: "Password" }).first().fill(ALICE.password);
-      await servers.nth(1).fill(IMAP_HOST);
+      await dialog.getByRole("button", { name: "Connect" }).click();
+      // Step 2: a test domain has no published servers, so their names are asked.
+      await expect(dialog.getByRole("heading", { name: "Mail servers" })).toBeVisible({
+        timeout: 30_000,
+      });
+      await dialog.getByRole("textbox", { name: "Incoming mail server" }).fill(IMAP_HOST);
+      await dialog.getByRole("textbox", { name: "Outgoing mail server" }).fill(IMAP_HOST);
+      await dialog.getByRole("button", { name: "Connect" }).click();
+      // Step 3: the usual ports do not answer here; the rest is filled in from the steps before.
+      await expect(dialog.getByRole("heading", { name: "Server settings" })).toBeVisible({
+        timeout: 30_000,
+      });
+      const servers = dialog.getByRole("textbox", { name: "Mail server" });
+      await expect(servers.nth(0)).toHaveValue(IMAP_HOST);
+      await expect(dialog.getByRole("textbox", { name: "Username" }).nth(0)).toHaveValue(
+        ALICE.email,
+      );
+      await dialog.getByPlaceholder("993").fill(IMAP_PORT);
       await dialog.getByPlaceholder("465").fill(SMTP_PORT);
-      await usernames.nth(1).fill("");
       await dialog.getByRole("button", { name: "Connect" }).click();
       await expect(dialog).toBeHidden({ timeout: 45_000 });
       await expect(page.getByRole("status").filter({ hasText: "Connected" })).toBeVisible();
