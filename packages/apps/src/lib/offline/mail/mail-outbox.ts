@@ -54,6 +54,8 @@ type SendTarget = {
   input: MailSendInput;
   /** While Undo is offered: no flush sends it before this time (ms), unless the page releases it. */
   holdUntil?: number;
+  /** Stored for a Send note: another row may carry the same message, so a submit checks `$draft`. */
+  fromNote?: boolean;
 };
 export type MailSendPayload = SendTarget & { kind: "send"; create: Record<string, unknown> };
 export type MailSubmitPayload = SendTarget & { kind: "submit"; emailId: string };
@@ -220,6 +222,24 @@ async function addNotice(username: string, notice: MailOutboxNotice): Promise<vo
   await writeMeta(username, NOTICES_KEY, JSON.stringify(list), MAIL_DOMAIN);
 }
 
+/** A send that could not be stored for good (from a Send note): the user gets the message back. */
+export async function addUnstoredMailSendNotice(
+  username: string,
+  input: MailSendInput,
+  rowId: string,
+  reason: string,
+): Promise<void> {
+  await addNotice(
+    username,
+    notSent(
+      { accountId: input.accountId, subject: input.subject, input } as SendTarget,
+      rowId,
+      reason,
+      false,
+    ),
+  );
+}
+
 function notSent(target: SendTarget, rowId: string, reason: string, savedAsDraft: boolean) {
   return {
     kind: "notSent" as const,
@@ -342,7 +362,13 @@ async function sendPayload(
     return;
   }
   if (payload.kind === "submit") {
-    await submitStored(username, call, payload, row.id, row.retries > 0);
+    await submitStored(
+      username,
+      call,
+      payload,
+      row.id,
+      row.retries > 0 || payload.fromNote === true,
+    );
     return;
   }
   if (!(payload.drafts ?? payload.sent)) {
@@ -379,7 +405,7 @@ async function sendPayload(
   const next: MailSubmitPayload = { ...target, kind: "submit", emailId };
   await putOutboxMutation(username, { ...row, op: "submit", payload: JSON.stringify(next) });
   // A send tried before may have been stored and sent already: the create answered that message.
-  await submitStored(username, call, next, row.id, row.retries > 0);
+  await submitStored(username, call, next, row.id, row.retries > 0 || next.fromNote === true);
 }
 
 const registry = new ConnectivitySyncRunnerRegistry<OutboxFlushCounts>(MAIL_DOMAIN);

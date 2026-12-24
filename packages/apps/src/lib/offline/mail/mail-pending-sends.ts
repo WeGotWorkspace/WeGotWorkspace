@@ -1,5 +1,10 @@
 import type { MailHeldSend, MailSendInput } from "@/lib/models/mail-types";
-import { heldMailSend, pendingMailWrites } from "@/lib/offline/mail/mail-outbox";
+import { MailError } from "@/lib/offline/mail/mail-error";
+import {
+  addUnstoredMailSendNotice,
+  heldMailSend,
+  pendingMailWrites,
+} from "@/lib/offline/mail/mail-outbox";
 
 /**
  * The belt under a held send (`heldMailSend`). The outbox row is written after the message is
@@ -7,8 +12,9 @@ import { heldMailSend, pendingMailWrites } from "@/lib/offline/mail/mail-outbox"
  * before any await, the compose state also goes to localStorage, which writes synchronously. The
  * row's Message-ID comes from the same id, and the entry is dropped once the row is written.
  *
- * A later load (this tab or another) stores a leftover once its hold is over: by then a page that
- * was still writing its own row has done so, and a row with that Message-ID is never written twice.
+ * A later load (this tab or another) stores a leftover once its hold is over. A page still writing
+ * its own row (a slow upload) may write a second one for the same note; both carry `fromNote`, so
+ * the submit checks `$draft` and the replayed message goes out once.
  * A shared device (`off`) keeps nothing, so it has no belt.
  */
 export type PendingMailSend = {
@@ -38,6 +44,18 @@ function write(username: string, list: PendingMailSend[]): void {
     // No storage (quota, private mode): the outbox row is the only copy, as without the belt.
   }
 }
+
+/** Failures a retry will not fix: the note is dropped and the user gets the message back. */
+const PERMANENT_TYPES = new Set([
+  "invalidProperties",
+  "accountNotFound",
+  "notFound",
+  "invalidRecipients",
+  "noRecipients",
+  "tooManyRecipients",
+  "invalidEmail",
+  "tooLarge",
+]);
 
 /** The Message-ID a send stored from this entry carries. */
 export const pendingMessageId = (pending: PendingMailSend, domain: string) =>
@@ -126,7 +144,9 @@ async function importDue(
     const rows = await pendingMailWrites(username);
     const ids = new Set(
       rows.flatMap((row) =>
-        row.payload.kind === "send" ? ((row.payload.create.messageId as string[]) ?? []) : [],
+        row.payload.kind === "send" && Array.isArray(row.payload.create.messageId)
+          ? (row.payload.create.messageId as string[])
+          : [],
       ),
     );
     for (const pending of due) {
@@ -137,8 +157,14 @@ async function importDue(
           stored += 1;
         }
         dropPendingMailSend(username, pending.id);
-      } catch {
-        // Kept: stored on the next load or flush.
+      } catch (error) {
+        if (error instanceof MailError && PERMANENT_TYPES.has(error.type)) {
+          dropPendingMailSend(username, pending.id);
+          await addUnstoredMailSendNotice(username, pending.input, pending.id, error.type).catch(
+            () => {},
+          );
+        }
+        // Otherwise kept: stored on the next load or flush.
       }
     }
   }

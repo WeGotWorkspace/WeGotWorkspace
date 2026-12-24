@@ -218,6 +218,16 @@ describe("mail outbox", () => {
     expect(server.emails.has(draft.id)).toBe(false);
   });
 
+  it("two rows for one Send note send the message once", async () => {
+    const server = new FakeMailServer();
+    const payload = { ...sendPayload(server, "Noted twice"), fromNote: true };
+    await queueMailWrite(username, payload);
+    await queueMailWrite(username, payload);
+    await flushMailOutbox(username, server.call);
+    expect(server.submissions.length).toBe(1);
+    expect(await rows()).toEqual([]);
+  });
+
   it("does not send again when the answer to the submission is lost", async () => {
     const server = new FakeMailServer();
     await queueMailWrite(username, sendPayload(server, "Flaky submit"));
