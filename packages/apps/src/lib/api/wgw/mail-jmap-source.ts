@@ -15,7 +15,6 @@ import {
   type MailThreadGroup,
 } from "@/lib/api/wgw/mail-jmap-mapping";
 import {
-  attachmentDownloadUrl,
   attachmentFiles,
   bodiesInWindow,
   emailCreateBody,
@@ -34,7 +33,7 @@ import {
   layOver,
   sessionAccounts,
 } from "@/lib/api/wgw/mail-jmap-session";
-import { saveBlob } from "@/lib/files/save-blob";
+import { mailAttachmentOperations } from "@/lib/api/wgw/mail-jmap-attachments";
 import { JmapClient } from "@/lib/jmap-client/core/JmapClient";
 import { JmapRequestError } from "@/lib/jmap-client/core/errors";
 import type { JmapInvocation } from "@/lib/jmap-client/core/types";
@@ -772,15 +771,6 @@ export function createMailJmapSource(
     return true;
   };
 
-  const downloadAttachment = async (attachmentId: string) => {
-    const known = attachments.get(attachmentId);
-    if (!known) throw new MailError("notFound");
-    const url = attachmentDownloadUrl(client.session.downloadUrl, known);
-    const res = await wgwFetch(toApiRelativePath(url));
-    if (!res.ok) throw new MailError("serverFail");
-    saveBlob(await res.blob(), known.name);
-  };
-
   return {
     load,
     subscribe,
@@ -793,7 +783,11 @@ export function createMailJmapSource(
       saveDraft,
       loadThread,
       loadOlder,
-      downloadAttachment,
+      ...mailAttachmentOperations({
+        attachments,
+        call,
+        downloadUrl: () => client.session.downloadUrl,
+      }),
       subscribeNotices,
     },
   };

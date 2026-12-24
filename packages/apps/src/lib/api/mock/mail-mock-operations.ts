@@ -14,6 +14,11 @@ export function createMockMailOperations(): Required<MailAPIOperations> {
     saveDraft: async () => {},
     loadThread: async () => null,
     downloadAttachment: async () => {},
+    saveAttachmentToDrive: async ({ attachmentId, folderId }) => ({
+      fileNodeId: `node-${attachmentId}`,
+      name: attachmentId,
+      parentId: folderId ?? "node-mail-attachments",
+    }),
     loadOlder: async () => false,
     subscribeNotices: () => () => {},
     createMailbox: async ({ accountId, parentId, name }) => ({

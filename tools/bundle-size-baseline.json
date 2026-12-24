@@ -30,9 +30,9 @@
     "reason": "Seeded from the CI build of #2781 (2026-12-11)."
   },
   "route:mail": {
-    "gzip": 326501,
-    "brotli": 275252,
-    "reason": "The Mail client (#401), with its JMAP source, list, reader and composer; +4.3 KiB gzip for chunk H: the device mirror (Dexie domain, per-mailbox windows), the paged first fill and the outbox. Settings → Mail loads lazily, so it stays out of the entry. Measured in a local production build of feat/401-mail-offline on 2026-12-23."
+    "gzip": 331531,
+    "brotli": 279612,
+    "reason": "The Mail client (#401), with its JMAP source, list, reader and composer; +4.3 KiB gzip for chunk H: the device mirror (Dexie domain, per-mailbox windows), the paged first fill and the outbox. Settings \u2192 Mail loads lazily, so it stays out of the entry. Measured in a local production build of feat/401-mail-offline on 2026-12-23. +2.4 KiB gzip for Save to Drive on attachments (#401 item 6): the split chip menu, Download all, labels and the save hook; Drive's folder picker, Drive operations and the folder lookup load in their own chunks when the picker opens. Measured in a local production build of feat/401-mail-attachments-to-drive-ui on 2026-12-24 (the branch base measured 329078)."
   },
   "route:meet": {
     "gzip": 511965,

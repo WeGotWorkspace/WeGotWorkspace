@@ -126,6 +126,31 @@ export type MailUILabels = WorkspaceDestructiveDialogLabels & {
   remoteImagesBlocked: string;
   loadRemoteImages: string;
   download: string;
+  downloadAll: string;
+  /** The menu beside a file's Download (Save to Drive). */
+  attachmentMore: (name: string) => string;
+  attachmentsMore: string;
+  saveToDrive: string;
+  saveToDrivePick: string;
+  saveAllToDrive: string;
+  saveAllToDrivePick: string;
+  /** Shown under the Drive items while there is no connection. */
+  saveToDriveNeedsConnection: string;
+  savedToDrive: (name: string) => string;
+  savedManyToDrive: (count: number) => string;
+  openInDrive: string;
+  openInDriveFailed: string;
+  saveToDriveFull: string;
+  saveToDriveOffline: string;
+  saveToDriveTooLarge: string;
+  /** A folder outside the mailbox owner's Drive (`driveName`). */
+  saveToDriveWrongDrive: (driveName: string) => string;
+  saveToDriveFailed: string;
+  saveToDrivePickTitle: string;
+  saveToDrivePickDescription: (driveName: string) => string;
+  saveToDrivePickConfirm: string;
+  /** The personal Drive's name in the folder picker. */
+  saveToDrivePersonal: string;
   quickReplyPlaceholder: string;
   quickReplyTo: (who: string) => string;
   openInWindow: string;
@@ -303,6 +328,27 @@ export const defaultMailLabels: MailUILabels = {
   editDraft: "Edit draft",
   attachments: (count) => `${count} ${plural(count, "attachment", "attachments")}`,
   download: "Download",
+  downloadAll: "Download all",
+  attachmentMore: (name) => `More for ${name}`,
+  attachmentsMore: "More for all attachments",
+  saveToDrive: "Save to Drive",
+  saveToDrivePick: "Save to Drive…",
+  saveAllToDrive: "Save all to Drive",
+  saveAllToDrivePick: "Save all to Drive…",
+  saveToDriveNeedsConnection: "Needs a connection",
+  savedToDrive: (name) => `Saved to Drive: ${name}`,
+  savedManyToDrive: (count) => `Saved ${count} files to Drive`,
+  openInDrive: "Open in Drive",
+  openInDriveFailed: "Could not open Drive",
+  saveToDriveFull: "Drive is full",
+  saveToDriveOffline: "You're offline; try again when connected",
+  saveToDriveTooLarge: "This file is too large for Drive",
+  saveToDriveWrongDrive: (driveName) => `This mailbox saves only into ${driveName}`,
+  saveToDriveFailed: "Could not save to Drive",
+  saveToDrivePickTitle: "Save to Drive",
+  saveToDrivePickDescription: (driveName) => `Choose a folder in ${driveName}.`,
+  saveToDrivePickConfirm: "Save here",
+  saveToDrivePersonal: "Personal",
   htmlBodyTitle: "Message content",
   remoteImagesBlocked: "Images from the internet are not shown.",
   loadRemoteImages: "Show images",
