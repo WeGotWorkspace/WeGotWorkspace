@@ -31,6 +31,11 @@ final class FakeNotificationSource implements NotificationSource
         return isset($data['fakeRef']);
     }
 
+    public function references(array $facts): array
+    {
+        return $facts;
+    }
+
     public function resolve(string $reader, array $rows): array
     {
         $this->calls[] = [$reader, count($rows)];

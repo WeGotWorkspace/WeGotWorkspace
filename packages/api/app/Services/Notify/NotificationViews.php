@@ -41,17 +41,20 @@ final class NotificationViews
 
     /**
      * Resolves these rows' sources in batches, so the views that {@see of()}
-     * then returns cost no further query.
+     * then returns cost no further query. Each call starts from the sources
+     * as they are now: an instance that outlives a request (a controller kept
+     * on its route, a long-running loop) never serves an older view.
      *
      * @param  iterable<Notification>  $rows
      */
     public function prime(iterable $rows): void
     {
+        $this->views = [];
         /** @var array<string, array{0: NotificationSource, 1: string, 2: list<Notification>}> $batches */
         $batches = [];
         foreach ($rows as $row) {
             $source = $this->sourceFor($row);
-            if ($source === null || isset($this->views[$this->key($row)])) {
+            if ($source === null) {
                 continue;
             }
             $reader = (string) $row->principal;
@@ -135,6 +138,12 @@ final class NotificationViews
         $copy = NotificationCopyFormatter::forNotification($row);
 
         return new NotificationView($this->external->facts($row), $copy['title'], $copy['body']);
+    }
+
+    /** The source that resolves rows of this kind, if the kind stores references. */
+    public function sourceForKind(string $domain, string $action): ?NotificationSource
+    {
+        return $this->sources[$domain.'.'.$action] ?? null;
     }
 
     private function sourceFor(Notification $row): ?NotificationSource

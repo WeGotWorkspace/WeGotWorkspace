@@ -26,6 +26,7 @@ final class ChatMessagePostedNotify
      *     attachmentCount: int,
      *     fileCount: int,
      *     isDm: bool,
+     *     messageId: string,
      *     navigate: string,
      *     tag: string
      * }
@@ -58,6 +59,7 @@ final class ChatMessagePostedNotify
             'attachmentCount' => max(0, $attachmentCount),
             'fileCount' => max(0, $fileCount),
             'isDm' => $isDm,
+            'messageId' => $messageUid,
             'navigate' => self::navigate($channelUri, $kind, $authorUsername),
             'tag' => 'chat.message:'.$messageUid,
         ];

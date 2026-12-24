@@ -65,7 +65,10 @@ final class NotificationInboxService
             ->whereNull('acked_at')
             ->update(['acked_at' => $now]);
 
-        return $this->serialize($row->fresh() ?? $row);
+        $row = $row->fresh() ?? $row;
+        $this->views->prime([$row]);
+
+        return $this->serialize($row);
     }
 
     /**
