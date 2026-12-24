@@ -253,14 +253,31 @@ export const offlineSendError = (shared: boolean) =>
   );
 
 /** Downloads an attachment this page has seen and saves it as a file. */
-export async function downloadMailAttachment(
-  template: string,
-  known: { accountId: string; blobId: string; name: string; type: string } | undefined,
-): Promise<void> {
-  if (!known) throw new MailError("notFound");
-  const res = await wgwFetch(toApiRelativePath(attachmentDownloadUrl(template, known)));
-  if (!res.ok) throw new MailError("serverFail");
-  saveBlob(await res.blob(), known.name);
+type KnownPart = { accountId: string; blobId: string; name: string; type: string };
+
+/**
+ * Saving a file of a message, and a `blob:` URL of an image its HTML shows by `cid:` (the caller
+ * revokes it). Both fetch the part with the session.
+ */
+export function attachmentOperations(
+  template: () => string,
+  find: (attachmentId: string) => KnownPart | undefined,
+) {
+  const fetchPart = async (attachmentId: string) => {
+    const known = find(attachmentId);
+    if (!known) throw new MailError("notFound");
+    const res = await wgwFetch(toApiRelativePath(attachmentDownloadUrl(template(), known)));
+    if (!res.ok) throw new MailError("serverFail");
+    return { blob: await res.blob(), name: known.name };
+  };
+  return {
+    downloadAttachment: async (attachmentId: string) => {
+      const { blob, name } = await fetchPart(attachmentId);
+      saveBlob(blob, name);
+    },
+    inlineImageUrl: async (attachmentId: string) =>
+      URL.createObjectURL((await fetchPart(attachmentId)).blob),
+  };
 }
 
 /** The bodies received inside the window (`null` cutoff: all), shaped for the device store. */

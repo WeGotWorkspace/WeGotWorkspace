@@ -11,7 +11,15 @@ import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, type Locator, test, type Page } from "./helpers/live-test";
-import { api, openUser, OWNER, setTabOffline, TEAMMATE, type Tab } from "./helpers/live-matrix";
+import {
+  api,
+  apiToken,
+  openUser,
+  OWNER,
+  setTabOffline,
+  TEAMMATE,
+  type Tab,
+} from "./helpers/live-matrix";
 
 const RUN = `[wgw-e2e ${Date.now().toString(36)}]`;
 const IMAP_HOST = process.env.WGW_E2E_IMAP_HOST ?? "127.0.0.1";
@@ -121,6 +129,67 @@ async function bobSends(subject: string, text: string) {
             subject,
             bodyValues: { t: { value: text } },
             textBody: [{ partId: "t", type: "text/plain" }],
+          },
+        },
+      },
+      "e",
+    ],
+    [
+      "EmailSubmission/set",
+      {
+        accountId,
+        create: { s: { identityId: "i1", emailId: "#m" } },
+        onSuccessUpdateEmail: {
+          "#s": {
+            [`mailboxIds/${drafts}`]: null,
+            [`mailboxIds/${sent}`]: true,
+            "keywords/$draft": null,
+          },
+        },
+      },
+      "u",
+    ],
+  ]);
+  expect(result<{ created?: Record<string, unknown> }>(responses, "u").created?.s).toBeTruthy();
+}
+
+/** A 4×4 red PNG: a message's own image, shown by `cid:`. */
+const INLINE_PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAEElEQVR4nGP4z8AARwzEcQCukw/x0F8jngAAAABJRU5ErkJggg==",
+  "base64",
+);
+
+/** bob sends alice an HTML message whose image is a part of it (`multipart/related`). */
+async function bobSendsInlineImage(subject: string) {
+  const accountId = await personalAccount(TEAMMATE);
+  const base = process.env.WGW_E2E_API_URL ?? "http://127.0.0.1:9080";
+  const upload = await fetch(`${base}/api/v1/jmap/upload/${accountId}`, {
+    method: "POST",
+    headers: { "Content-Type": "image/png", Authorization: `Bearer ${await apiToken(TEAMMATE)}` },
+    body: INLINE_PNG,
+  });
+  expect(upload.status).toBe(201);
+  const { blobId } = (await upload.json()) as { blobId: string };
+  const drafts = await roleMailbox(TEAMMATE, accountId, "drafts");
+  const sent = await roleMailbox(TEAMMATE, accountId, "sent");
+  const html = '<p>Our logo:</p><img id="wgw-inline" src="cid:logo.1@example.test" alt="logo">';
+  const responses = await jmap(TEAMMATE, [
+    [
+      "Email/set",
+      {
+        accountId,
+        create: {
+          m: {
+            mailboxIds: { [drafts]: true },
+            keywords: { $draft: true, $seen: true },
+            from: [{ name: BOB.name, email: BOB.email }],
+            to: [{ name: ALICE.name, email: ALICE.email }],
+            subject,
+            bodyValues: { h: { value: html } },
+            htmlBody: [{ partId: "h", type: "text/html" }],
+            attachments: [
+              { blobId, type: "image/png", disposition: "inline", cid: "logo.1@example.test" },
+            ],
           },
         },
       },
@@ -500,6 +569,36 @@ test.describe("Mail against Dovecot (#401)", () => {
         (list) => list.some((email) => email.mailboxIds[trash]),
         "in Trash on the server",
       );
+    } finally {
+      await context.close();
+    }
+  });
+
+  test("an image a message shows by cid: loads, with remote images off; it is not a file", async ({
+    browser,
+  }) => {
+    test.setTimeout(300_000);
+    const subject = `${RUN} inline image`;
+    await bobSendsInlineImage(subject);
+    const context = await openUser(browser, OWNER);
+    const page = await context.newPage();
+    try {
+      await openMail(page);
+      await fetchUntilVisible(page, subject);
+      await row(page, subject).click();
+      const image = page.frameLocator(".mail-thread iframe").first().locator("#wgw-inline");
+      await expect(image).toBeVisible({ timeout: 20_000 });
+      await expect
+        .poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth), {
+          timeout: 20_000,
+        })
+        .toBe(4);
+      expect(await image.getAttribute("src")).toMatch(/^blob:/);
+      // Its own image, not remote content: no notice, and not listed as a file to download.
+      await expect(page.getByText("Images from the internet are not shown.")).toHaveCount(0);
+      await expect(
+        page.locator(".mail-thread").getByRole("button", { name: /Download/ }),
+      ).toHaveCount(0);
     } finally {
       await context.close();
     }

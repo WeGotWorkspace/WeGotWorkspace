@@ -4,6 +4,7 @@ import type {
   MailAttachment,
   MailMailbox,
   MailMailboxRole,
+  MailInlineImage,
   MailMessage,
   MailThread,
 } from "@/lib/models/mail-types";
@@ -72,7 +73,13 @@ export type JmapMailboxRecord = {
 };
 
 /** What the UI needs of a message body: paragraphs, the HTML and the files. */
-export type MailBodyView = { body: string[]; html?: string; attachments: MailAttachment[] };
+export type MailBodyView = {
+  body: string[];
+  html?: string;
+  attachments: MailAttachment[];
+  /** Parts the HTML shows by `cid:` (a `multipart/related` image, with or without a name). */
+  inlineImages?: MailInlineImage[];
+};
 
 const ROLE_MAP: Record<string, MailMailboxRole> = {
   inbox: "inbox",
@@ -172,9 +179,17 @@ export function mapBody(accountId: string, body: JmapEmailBody): MailBodyView {
       .join("\n");
   const text = value(body.textBody, "text/plain");
   const html = value(body.htmlBody, "text/html");
+  const inlineImages = html
+    ? body.attachments.flatMap((part) =>
+        part.blobId && part.cid
+          ? [{ cid: part.cid, attachmentId: uiAttachmentId(accountId, part.blobId) }]
+          : [],
+      )
+    : [];
   return {
     body: textParagraphs(text),
     ...(html ? { html } : {}),
+    ...(inlineImages.length > 0 ? { inlineImages } : {}),
     attachments: body.attachments
       .filter((part) => part.blobId && !(part.disposition === "inline" && part.cid))
       .map((part) => ({
@@ -202,6 +217,7 @@ export function mapMessage(
     body: body && body.body.length > 0 ? body.body : email.preview ? [email.preview] : [],
     attachments: body ? body.attachments : [],
     ...(body?.html ? { html: body.html } : {}),
+    ...(body?.inlineImages ? { inlineImages: body.inlineImages } : {}),
     unread: !email.keywords.$seen,
     ...(email.keywords.$draft ? { draft: true } : {}),
   };
