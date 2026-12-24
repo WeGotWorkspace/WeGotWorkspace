@@ -48,13 +48,13 @@ return new class extends WgwMigration
         if ($this->wgwHasTable('calendarobjects')) {
             $facts = app(CalendarObjectFacts::class);
             while ($facts->refresh() > 0) {
-                // Each call reads one batch of objects without facts.
+                // refresh() drains every object without facts; a second call finds any written meanwhile.
             }
         }
         if ($this->wgwHasTable('cards')) {
             $kinds = app(CardKindIndex::class);
             while ($kinds->refresh() > 0) {
-                // Each call reads one batch of cards without a kind row.
+                // refresh() drains every card without a kind row; a second call finds any written meanwhile.
             }
         }
     }
