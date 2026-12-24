@@ -70,6 +70,10 @@ final class MailDiscovery
         $smtpPool = [];
         $provider = null;
         foreach ($sets as $set) {
+            if ($set->provider !== null && ! $set->provider->passwordLogin) {
+                // The password would only be refused: it is not sent there at all.
+                return new MailDiscoveryResult(MailDiscoveryResult::NOT_SUPPORTED, null, null, $set->provider);
+            }
             $firstImap ??= $set->imap[0] ?? null;
             $provider ??= $set->provider;
             $attempt = $this->firstLogin('imap', $set->imap, $email, $password, null);
@@ -83,7 +87,11 @@ final class MailDiscovery
                 $provider ??= $this->sources->provider($email);
 
                 return new MailDiscoveryResult(
-                    $provider?->appPasswordHelpUrl !== null ? MailDiscoveryResult::APP_PASSWORD : MailDiscoveryResult::AUTH_FAILED,
+                    match (true) {
+                        $provider !== null && ! $provider->passwordLogin => MailDiscoveryResult::NOT_SUPPORTED,
+                        $provider?->appPasswordHelpUrl !== null => MailDiscoveryResult::APP_PASSWORD,
+                        default => MailDiscoveryResult::AUTH_FAILED,
+                    },
                     $attempt['candidate'],
                     $smtpPool[0] ?? null,
                     $provider,

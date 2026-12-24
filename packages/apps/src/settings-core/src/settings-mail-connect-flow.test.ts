@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { isMicrosoftPersonalAddress } from "@/settings-core/src/settings-mail-connect-flow";
+import {
+  isMicrosoftPersonalAddress,
+  mailConnectLabels,
+  noticeFor,
+} from "@/settings-core/src/settings-mail-connect-flow";
 
 describe("isMicrosoftPersonalAddress", () => {
   it.each([
@@ -20,4 +24,19 @@ describe("isMicrosoftPersonalAddress", () => {
       expect(isMicrosoftPersonalAddress(email)).toBe(false);
     },
   );
+});
+
+describe("noticeFor", () => {
+  it("says a Microsoft 365 domain the server recognised cannot connect yet", () => {
+    const discovery = {
+      outcome: "notSupported",
+      account: null,
+      provider: null,
+      suggestion: { imap: null, smtp: null },
+    } as const;
+    expect(noticeFor(discovery, "not found")).toEqual({
+      kind: "error",
+      text: mailConnectLabels.microsoftNotYet,
+    });
+  });
 });

@@ -109,7 +109,7 @@
     "required": ["outcome", "account", "provider", "suggestion"],
     "additionalProperties": false,
     "properties": {
-      "outcome": { "type": "string", "enum": ["connected", "authFailed", "appPassword", "notFound"], "description": "`connected`: stored, see `account`. `authFailed`: a server refused the password. `appPassword`: the provider wants an app password. `notFound`: nothing worked; try `suggestion` next." },
+      "outcome": { "type": "string", "enum": ["connected", "authFailed", "appPassword", "notFound", "notSupported"], "description": "`connected`: stored, see `account`. `authFailed`: a server refused the password. `appPassword`: the provider wants an app password. `notFound`: nothing worked; try `suggestion` next. `notSupported`: the provider takes no password over IMAP (Microsoft: Outlook.com, Hotmail, Live, Microsoft 365); the password was not sent." },
       "account": { "oneOf": [{ "$ref": "#/components/schemas/MailAccount" }, { "type": "null" }] },
       "provider": {
         "oneOf": [

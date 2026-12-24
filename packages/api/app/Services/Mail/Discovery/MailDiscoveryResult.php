@@ -10,6 +10,8 @@ use App\Services\Mail\MailServerSettings;
  * What discovery found. `connected`: both logins worked, `imap` and `smtp`
  * hold them. `authFailed`: a server answered and refused the password.
  * `appPassword`: that server belongs to a provider that wants an app password.
+ * `notSupported`: the provider takes no password over IMAP (Microsoft); nothing
+ * was sent to it.
  * `notFound`: nothing answered (or sending did not work); the suggestion is the
  * best guess to show the user next.
  */
@@ -22,6 +24,8 @@ final readonly class MailDiscoveryResult
     public const APP_PASSWORD = 'appPassword';
 
     public const NOT_FOUND = 'notFound';
+
+    public const NOT_SUPPORTED = 'notSupported';
 
     public function __construct(
         public string $outcome,

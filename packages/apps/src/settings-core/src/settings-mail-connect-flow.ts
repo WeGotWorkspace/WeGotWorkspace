@@ -152,5 +152,9 @@ export function noticeFor(
   if (discovery.outcome === "authFailed") {
     return { kind: "error", text: mailConnectLabels.passwordWrong };
   }
+  // A Microsoft 365 domain the address alone did not show; the server sent no password.
+  if (discovery.outcome === "notSupported") {
+    return { kind: "error", text: mailConnectLabels.microsoftNotYet };
+  }
   return notFound ? { kind: "error", text: notFound } : null;
 }

@@ -92,7 +92,8 @@ export function useMailConnectFlow({
       if (!found) return;
       if (found.outcome !== "notFound") {
         setNotice(noticeFor(found, null));
-        setRefused(found);
+        // Entering the settings by hand cannot help a provider that takes no password.
+        if (found.outcome !== "notSupported") setRefused(found);
         return;
       }
       const guessed = hostsFromDiscovery(found, signIn.email);

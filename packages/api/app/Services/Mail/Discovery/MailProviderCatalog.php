@@ -8,7 +8,10 @@ namespace App\Services\Mail\Discovery;
  * A small curated list of mail providers, bundled with the server. Discovery
  * matches an address domain or the domain's MX hosts against it; it never asks
  * a third party (such as Thunderbird's ISPDB) which provider hosts a domain.
- * All five providers here want an app password instead of the account password.
+ * Four providers here want an app password instead of the account password.
+ * Microsoft (Outlook.com, Hotmail, Live and Microsoft 365 domains, found by MX)
+ * takes no password over IMAP: it needs signing in through Microsoft, which
+ * comes later, so discovery answers `notSupported` for it.
  */
 final class MailProviderCatalog
 {
@@ -73,7 +76,7 @@ final class MailProviderCatalog
                 ['protection.outlook.com'],
                 new MailServerCandidate('outlook.office365.com', 993, 'ssl'),
                 new MailServerCandidate('smtp-mail.outlook.com', 587, 'starttls'),
-                'https://support.microsoft.com/en-us/account-billing/how-to-get-and-use-app-passwords-5896ed9b-4263-e681-128a-a6f2979a7944',
+                passwordLogin: false,
             ),
             new MailProvider(
                 'yahoo',

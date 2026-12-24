@@ -20527,10 +20527,10 @@ export interface components {
         };
         MailAccountDiscovery: {
             /**
-             * @description `connected`: stored, see `account`. `authFailed`: a server refused the password. `appPassword`: the provider wants an app password. `notFound`: nothing worked; try `suggestion` next.
+             * @description `connected`: stored, see `account`. `authFailed`: a server refused the password. `appPassword`: the provider wants an app password. `notFound`: nothing worked; try `suggestion` next. `notSupported`: the provider takes no password over IMAP (Microsoft: Outlook.com, Hotmail, Live, Microsoft 365); the password was not sent.
              * @enum {string}
              */
-            outcome: "connected" | "authFailed" | "appPassword" | "notFound";
+            outcome: "connected" | "authFailed" | "appPassword" | "notFound" | "notSupported";
             account: components["schemas"]["MailAccount"] | null;
             /** @description Set for `appPassword`: where the provider explains app passwords. */
             provider: {

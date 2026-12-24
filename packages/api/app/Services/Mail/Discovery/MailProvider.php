@@ -7,6 +7,8 @@ namespace App\Services\Mail\Discovery;
 /**
  * A mail provider from the bundled catalog. `appPasswordHelpUrl` is set for
  * providers that refuse the account password over IMAP and want an app password.
+ * `passwordLogin` is false for a provider that takes no password over IMAP at all
+ * (Microsoft): discovery then says so without sending the password anywhere.
  */
 final readonly class MailProvider
 {
@@ -22,6 +24,7 @@ final readonly class MailProvider
         public MailServerCandidate $imap,
         public MailServerCandidate $smtp,
         public ?string $appPasswordHelpUrl = null,
+        public bool $passwordLogin = true,
     ) {}
 
     public function candidates(string $source): MailCandidateSet

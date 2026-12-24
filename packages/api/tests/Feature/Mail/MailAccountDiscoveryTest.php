@@ -158,6 +158,28 @@ XML;
             ->assertJsonPath('provider.helpUrl', 'https://support.google.com/accounts/answer/185833');
     }
 
+    public function test_a_microsoft_address_is_not_supported_and_gets_no_password(): void
+    {
+        $this->discover('bob', ['email' => 'bob@hotmail.com'])->assertOk()
+            ->assertJsonPath('outcome', 'notSupported')
+            ->assertJsonPath('account', null)
+            ->assertJsonPath('provider', null);
+
+        $this->assertSame([], $this->probe->calls);
+        $this->assertSame(0, MailAccount::query()->count());
+    }
+
+    public function test_a_microsoft_365_domain_found_by_mx_is_not_supported_and_gets_no_password(): void
+    {
+        $this->dns->mx['example.net'] = ['example-net.mail.protection.outlook.com'];
+
+        $this->discover('bob', ['email' => 'bob@example.net'])->assertOk()
+            ->assertJsonPath('outcome', 'notSupported');
+
+        // The usual guesses come after the MX: the search stops before them.
+        $this->assertSame([], $this->probe->calls);
+    }
+
     public function test_the_domains_autoconfig_document_is_read_first(): void
     {
         $this->http = [
