@@ -36,7 +36,7 @@ final class AlertDueScheduler
         private readonly EventDispatch $events,
         private readonly CalendarEventExpansionService $expansion,
         private readonly CalendarObjectFacts $facts = new CalendarObjectFacts(new CalendarMeetLinkHref),
-        private ?AlarmChecks $checks = null,
+        private readonly AlarmChecks $checks = new AlarmChecks(new CalendarObjectFacts(new CalendarMeetLinkHref)),
     ) {}
 
     /**
@@ -94,7 +94,7 @@ final class AlertDueScheduler
      */
     private function eachObjectToRead(?int $dueBy, callable $visit): void
     {
-        $checks = $this->checks();
+        $checks = $this->checks;
         $afterId = 0;
         while (true) {
             $ids = $checks->toRead($dueBy, $afterId, self::BATCH);
@@ -139,7 +139,9 @@ final class AlertDueScheduler
             }
         }
         if ($parsed === null) {
-            $this->checks()->record($id, $etag, null);
+            // Looked at again a day later: data that cannot be read now
+            // (a key not yet available, say) may be readable then.
+            $this->checks->record($id, $etag, $windowStart->modify('+1 day')->getTimestamp());
 
             return 0;
         }
@@ -186,14 +188,9 @@ final class AlertDueScheduler
                 $next = $at;
             }
         }
-        $this->checks()->record($id, $etag, $next?->getTimestamp());
+        $this->checks->record($id, $etag, $next?->getTimestamp());
 
         return $fired;
-    }
-
-    private function checks(): AlarmChecks
-    {
-        return $this->checks ??= new AlarmChecks($this->facts);
     }
 
     private function warnOnNullCalendarData(): void
@@ -312,36 +309,33 @@ final class AlertDueScheduler
             return [];
         }
         $out = [];
-        $relative = [];
         foreach ($this->alarms($component) as $alarm) {
-            if ($alarm['trigger']['kind'] !== 'absolute') {
-                $relative[] = $alarm;
+            if ($alarm['trigger']['kind'] === 'absolute') {
+                $at = $this->triggerAt($alarm['trigger'], $component, $start);
+                if ($at !== null && $at >= $from && $at <= $to) {
+                    $out[] = [$start, $alarm['index'], $alarm['trigger']];
+                }
 
                 continue;
             }
-            $at = $this->triggerAt($alarm['trigger'], $component, $start);
-            if ($at !== null && $at >= $from && $at <= $to) {
-                $out[] = [$start, $alarm['index'], $alarm['trigger']];
+            $reach = $this->reach($alarm['trigger'], $component, $start);
+            if ($reach === null) {
+                continue;
             }
-        }
-        if ($relative === []) {
-            return $out;
-        }
-
-        [$lag, $lead] = $this->reach($component, $relative, $start);
-        $this->walk($component, $from->modify("-{$lag} seconds"), function (DateTimeImmutable $occurrence) use ($component, $relative, $from, $to, $lead, &$out): bool {
-            if ($occurrence->getTimestamp() - $lead > $to->getTimestamp()) {
-                return false;
-            }
-            foreach ($relative as $alarm) {
+            [$delta, $slack] = $reach;
+            $last = $to->getTimestamp() - $delta + $slack;
+            $this->walk($component, $from->modify(sprintf('%+d seconds', -$delta - $slack)), function (DateTimeImmutable $occurrence) use ($alarm, $component, $from, $to, $last, &$out): bool {
+                if ($occurrence->getTimestamp() > $last) {
+                    return false;
+                }
                 $at = $this->triggerAt($alarm['trigger'], $component, $occurrence);
                 if ($at !== null && $at >= $from && $at <= $to) {
                     $out[] = [$occurrence, $alarm['index'], $alarm['trigger']];
                 }
-            }
 
-            return true;
-        });
+                return true;
+            });
+        }
 
         return $out;
     }
@@ -358,37 +352,39 @@ final class AlertDueScheduler
             return null;
         }
         $best = null;
-        $relative = [];
+        $incomplete = false;
         foreach ($this->alarms($component) as $alarm) {
-            if ($alarm['trigger']['kind'] !== 'absolute') {
-                $relative[] = $alarm;
-
-                continue;
-            }
-            $at = $this->triggerAt($alarm['trigger'], $component, $start);
-            if ($at !== null && $at > $after && ($best === null || $at < $best)) {
-                $best = $at;
-            }
-        }
-        if ($relative === []) {
-            return $best;
-        }
-
-        [$lag, $lead] = $this->reach($component, $relative, $start);
-        $walked = $this->walk($component, $after->modify("-{$lag} seconds"), function (DateTimeImmutable $occurrence) use ($component, $relative, $after, $lead, &$best): bool {
-            if ($best !== null && $occurrence->getTimestamp() - $lead > $best->getTimestamp()) {
-                return false;
-            }
-            foreach ($relative as $alarm) {
-                $at = $this->triggerAt($alarm['trigger'], $component, $occurrence);
+            if ($alarm['trigger']['kind'] === 'absolute') {
+                $at = $this->triggerAt($alarm['trigger'], $component, $start);
                 if ($at !== null && $at > $after && ($best === null || $at < $best)) {
                     $best = $at;
                 }
-            }
 
-            return true;
-        });
-        if (! $walked) {
+                continue;
+            }
+            $reach = $this->reach($alarm['trigger'], $component, $start);
+            if ($reach === null) {
+                continue;
+            }
+            [$delta, $slack] = $reach;
+            $found = null;
+            $walked = $this->walk($component, $after->modify(sprintf('%+d seconds', -$delta - $slack)), function (DateTimeImmutable $occurrence) use ($alarm, $component, $after, $delta, $slack, &$found): bool {
+                if ($found !== null && $occurrence->getTimestamp() + $delta - $slack > $found->getTimestamp()) {
+                    return false;
+                }
+                $at = $this->triggerAt($alarm['trigger'], $component, $occurrence);
+                if ($at !== null && $at > $after && ($found === null || $at < $found)) {
+                    $found = $at;
+                }
+
+                return true;
+            });
+            $incomplete = $incomplete || ! $walked;
+            if ($found !== null && ($best === null || $found < $best)) {
+                $best = $found;
+            }
+        }
+        if ($incomplete) {
             $later = $after->modify('+1 day');
 
             return $best !== null && $best < $later ? $best : $later;
@@ -398,33 +394,28 @@ final class AlertDueScheduler
     }
 
     /**
-     * How far the relative alarms reach from an occurrence's start: the
-     * latest trigger after it (lag) and the earliest before it (lead), in
-     * seconds. Both are 0 or more.
+     * Where a relative alarm falls from its occurrence's start, in seconds
+     * (negative before it), and how far that can drift between occurrences:
+     * a month or year offset is not a fixed number of seconds.
      *
-     * @param  list<array{index: int, trigger: array{kind: string, offset?: string, relatedTo?: string, when?: string}}>  $alarms
-     * @return array{0: int, 1: int}
+     * @param  array{kind: string, offset?: string, relatedTo?: string, when?: string}  $trigger
+     * @return array{0: int, 1: int}|null
      */
-    private function reach(VEvent|VTodo $component, array $alarms, DateTimeImmutable $start): array
+    private function reach(array $trigger, VEvent|VTodo $component, DateTimeImmutable $start): ?array
     {
-        $lag = 0;
-        $lead = 0;
-        foreach ($alarms as $alarm) {
-            $at = $this->triggerAt($alarm['trigger'], $component, $start);
-            if ($at === null) {
-                continue;
-            }
-            $delta = $at->getTimestamp() - $start->getTimestamp();
-            $lag = max($lag, $delta);
-            $lead = max($lead, -$delta);
+        $at = $this->triggerAt($trigger, $component, $start);
+        if ($at === null) {
+            return null;
         }
+        $datePart = explode('T', ltrim($trigger['offset'] ?? '', '+-'), 2)[0];
+        $slack = preg_match('/[YM]/', $datePart) === 1 ? 4 * 86400 : 0;
 
-        return [$lag, $lead];
+        return [$at->getTimestamp() - $start->getTimestamp(), $slack];
     }
 
     /**
      * Visits the component's occurrence starts in order, from the first that
-     * ends after `$from`, until `$visit` returns false or none is left.
+     * ends at or after `$from`, until `$visit` returns false or none is left.
      *
      * @param  callable(DateTimeImmutable): bool  $visit
      * @return bool false when it stopped at WALK_LIMIT occurrences
@@ -442,8 +433,11 @@ final class AlertDueScheduler
         }
         try {
             $anchored = $this->expansion->anchorNearWindow([clone $component], $from)[0];
-            $iterator = new EventIterator($anchored, null, new DateTimeZone('UTC'));
-            $iterator->fastForward($from);
+            // An array: the iterator takes a VTODO only that way.
+            $iterator = new EventIterator([$anchored], null, new DateTimeZone('UTC'));
+            // fastForward() drops occurrences that end at or before its
+            // argument; one second earlier keeps those ending at `$from`.
+            $iterator->fastForward($from->modify('-1 second'));
             for ($walked = 0; $iterator->valid(); $walked++) {
                 if ($walked >= self::WALK_LIMIT) {
                     return false;
@@ -532,10 +526,17 @@ final class AlertDueScheduler
             return $start;
         }
         try {
-            return DateTimeImmutable::createFromInterface($prop->getDateTime())->setTimezone(new DateTimeZone('UTC'));
+            $end = DateTimeImmutable::createFromInterface($prop->getDateTime())->setTimezone(new DateTimeZone('UTC'));
         } catch (\Throwable) {
             return $start;
         }
+        // A later occurrence of a series ends as long after its own start as
+        // the first one does.
+        $first = $this->startDate($component);
+
+        return $first === null || $first == $start
+            ? $end
+            : $start->modify(sprintf('%+d seconds', $end->getTimestamp() - $first->getTimestamp()));
     }
 
     private function applyIcalDuration(DateTimeImmutable $anchor, string $offset): ?DateTimeImmutable
