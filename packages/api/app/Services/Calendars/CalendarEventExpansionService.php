@@ -255,9 +255,8 @@ final class CalendarEventExpansionService
         }
 
         $master = $vevents[$masterIndex];
-        if (! $master instanceof VEvent) {
-            return $vevents;
-        }
+        // A recurring task is anchored the same way (#3068): DUE moves with
+        // DTSTART.
         $rule = $this->shiftableRule($master);
         $startProp = $master->DTSTART ?? null;
         if ($rule === null || ! $startProp instanceof IcsDateTime) {
@@ -287,7 +286,7 @@ final class CalendarEventExpansionService
     /**
      * @return array{frequency: string, interval: int, parts: array<mixed>}|null
      */
-    private function shiftableRule(VEvent $master): ?array
+    private function shiftableRule(VEvent|VTodo $master): ?array
     {
         $rules = [];
         foreach ($master->select('RRULE') as $property) {
@@ -355,7 +354,7 @@ final class CalendarEventExpansionService
      * Seconds the master occupies. DTEND wins, then DURATION. A DATE value
      * with neither lasts one day; a DATE-TIME with neither lasts zero.
      */
-    private function masterDurationSeconds(VEvent $master): int
+    private function masterDurationSeconds(VEvent|VTodo $master): int
     {
         $startProp = $master->DTSTART ?? null;
         if (! $startProp instanceof IcsDateTime) {
@@ -371,6 +370,13 @@ final class CalendarEventExpansionService
 
         if (isset($master->DURATION)) {
             return $this->dateIntervalSeconds($master->DURATION->getDateInterval());
+        }
+
+        if ($master instanceof VTodo && isset($master->DUE)) {
+            $start = DateTimeImmutable::createFromInterface($startProp->getDateTime());
+            $due = DateTimeImmutable::createFromInterface($master->DUE->getDateTime());
+
+            return max(0, $due->getTimestamp() - $start->getTimestamp());
         }
 
         if (! $startProp->hasTime()) {
@@ -446,7 +452,7 @@ final class CalendarEventExpansionService
         return $origin->modify(sprintf('+%d %s', $steps * $interval, $unit));
     }
 
-    private function moveAnchoredDates(VEvent $master, DateTimeImmutable $newStart): void
+    private function moveAnchoredDates(VEvent|VTodo $master, DateTimeImmutable $newStart): void
     {
         $startProp = $master->DTSTART;
         if (! $startProp instanceof IcsDateTime) {
@@ -459,7 +465,7 @@ final class CalendarEventExpansionService
             if (! isset($master->{$name})) {
                 continue;
             }
-            $prop = $master->{$name};
+            $prop = $master->__get($name);
             if (! $prop instanceof IcsDateTime) {
                 continue;
             }

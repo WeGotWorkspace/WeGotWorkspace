@@ -418,7 +418,8 @@ final class AlertDueScheduler
      * ends at or after `$from`, until `$visit` returns false or none is left.
      *
      * @param  callable(DateTimeImmutable): bool  $visit
-     * @return bool false when it stopped at WALK_LIMIT occurrences
+     * @return bool false when it stopped before the series ended: at
+     *              WALK_LIMIT occurrences, or when the series could not be expanded
      */
     private function walk(VEvent|VTodo $component, DateTimeImmutable $from, callable $visit): bool
     {
@@ -431,6 +432,7 @@ final class AlertDueScheduler
 
             return true;
         }
+        $visited = false;
         try {
             $anchored = $this->expansion->anchorNearWindow([clone $component], $from)[0];
             // An array: the iterator takes a VTODO only that way.
@@ -443,6 +445,7 @@ final class AlertDueScheduler
                     return false;
                 }
                 $occurrence = DateTimeImmutable::createFromInterface($iterator->getDtStart())->setTimezone(new DateTimeZone('UTC'));
+                $visited = true;
                 if ($visit($occurrence) === false) {
                     return true;
                 }
@@ -451,9 +454,13 @@ final class AlertDueScheduler
 
             return true;
         } catch (\Throwable) {
-            $visit($start);
+            // Sabre stops a series past its instance cap, or one it cannot
+            // expand: incomplete, so the next alarm is looked for again later.
+            if (! $visited) {
+                $visit($start);
+            }
 
-            return true;
+            return false;
         }
     }
 
