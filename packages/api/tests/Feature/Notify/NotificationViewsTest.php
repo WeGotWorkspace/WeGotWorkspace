@@ -33,7 +33,8 @@ final class NotificationViewsTest extends WgwDatabaseTestCase
 
         $item = $this->inboxItem('alice');
 
-        $this->assertSame($row->data, $item['data']);
+        // MySQL's JSON column does not keep key order.
+        $this->assertEquals($row->data, $item['data']);
         $this->assertSame(NotificationCopyFormatter::forNotification($row)['title'], $item['title']);
     }
 
