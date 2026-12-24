@@ -56,7 +56,7 @@ export const SaveToDrive: Story = {
   tags: ["vitest-ci"],
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("button", { name: /Quarterly invoice/ }));
+    await userEvent.click(canvas.getByRole("button", { name: /^Download Quarterly invoice/ }));
     await expect(args.onOpen).toHaveBeenCalled();
     await userEvent.click(canvas.getByRole("button", { name: L.attachmentMore(attachment.name) }));
     const page = within(canvasElement.ownerDocument.body);

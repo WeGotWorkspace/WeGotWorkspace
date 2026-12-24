@@ -60,6 +60,7 @@ export function MailDriveFolderPicker({
       currentUsername={username}
       groupRootNames={groupRootNames}
       rootLabels={{ [startPath]: root.name }}
+      hidePersonalRoot={Boolean(teamSlug)}
       onClose={onClose}
       onConfirm={(uiPath) => onConfirm(apiPathFromUiPath(uiPath, username, groupRootNames))}
     />
