@@ -36,22 +36,20 @@ final class CalendarObjectFacts
     /** Objects read per query; keeps memory flat on large calendars. */
     private const BATCH = 200;
 
-    /** Upper bound per `refresh()` call; the migration fills the backlog. */
-    private const MAX_PER_REFRESH = 2000;
-
     public function __construct(
         private readonly CalendarMeetLinkHref $meetHrefs,
     ) {}
 
     /**
-     * Reads the objects whose facts are missing or older than their etag.
+     * Reads every object in the scope whose facts are missing or older than
+     * its etag, in batches, so a reader never queries a partial index.
      *
      * @return int how many objects were read
      */
     public function refresh(?int $calendarId = null): int
     {
         $done = 0;
-        while ($done < self::MAX_PER_REFRESH) {
+        while (true) {
             $stale = $this->db()->table('calendarobjects as o')
                 ->leftJoin('calendarobject_fact_state as s', 's.calendarobject_id', '=', 'o.id')
                 ->where(static function (Builder $query): void {
@@ -69,9 +67,6 @@ final class CalendarObjectFacts
             }
             $this->read(array_values($stale));
             $done += count($stale);
-            if (count($stale) < self::BATCH) {
-                break;
-            }
         }
 
         return $done;
@@ -107,7 +102,7 @@ final class CalendarObjectFacts
             $db->transaction(static function () use ($db, $chunk): void {
                 $db->table('calendarobject_facts')->whereIn('calendarobject_id', $chunk)->delete();
                 $db->table('calendarobject_fact_state')->whereIn('calendarobject_id', $chunk)->delete();
-            });
+            }, 3);
         }
 
         return count($ids);
@@ -186,7 +181,9 @@ final class CalendarObjectFacts
                 // Upsert: two readers may refresh the same object at once.
                 $db->table('calendarobject_fact_state')->upsert($states, ['calendarobject_id'], ['etag']);
             }
-        });
+            // Retried: on MySQL two refreshes of the same new rows can
+            // deadlock on gap locks.
+        }, 3);
     }
 
     private function db(): Connection
