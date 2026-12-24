@@ -260,13 +260,13 @@ type KnownPart = { accountId: string; blobId: string; name: string; type: string
  * revokes it). Both fetch the part with the session.
  */
 export function attachmentOperations(
-  template: () => string,
+  template: () => string | Promise<string>,
   find: (attachmentId: string) => KnownPart | undefined,
 ) {
   const fetchPart = async (attachmentId: string) => {
     const known = find(attachmentId);
     if (!known) throw new MailError("notFound");
-    const res = await wgwFetch(toApiRelativePath(attachmentDownloadUrl(template(), known)));
+    const res = await wgwFetch(toApiRelativePath(attachmentDownloadUrl(await template(), known)));
     if (!res.ok) throw new MailError("serverFail");
     return { blob: await res.blob(), name: known.name };
   };

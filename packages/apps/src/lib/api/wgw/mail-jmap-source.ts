@@ -791,7 +791,11 @@ export function createMailJmapSource(client: JmapClient = mailJmapClient()): Mai
       loadThread,
       loadOlder,
       ...attachmentOperations(
-        () => client.session.downloadUrl,
+        // A reload that could not reach the session leaves the client unconnected.
+        async () => {
+          if (!client.isConnected) await client.connect();
+          return client.session.downloadUrl;
+        },
         (id) => attachments.get(id),
       ),
       subscribeNotices,

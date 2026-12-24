@@ -629,12 +629,14 @@ test.describe("Mail against Dovecot (#401)", () => {
       await page.reload();
       await expect(row(page, subject)).toBeVisible({ timeout: 45_000 });
       await setTabOffline(page, true);
-      await context.unroute("**/api/v1/**");
       // After a reload the conversation may already be open.
       if (!(await image.isVisible())) await row(page, subject).click();
       await expect(image).toBeVisible({ timeout: 20_000 });
       // The part cannot be fetched without the network: still `cid:`, nothing drawn.
       expect(await image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(0);
+      // Lift the block only to reconnect: while routed the HTTP cache is off, so the image
+      // could not come from it while offline.
+      await context.unroute("**/api/v1/**");
       await setTabOffline(page, false);
       await expect
         .poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth), {
