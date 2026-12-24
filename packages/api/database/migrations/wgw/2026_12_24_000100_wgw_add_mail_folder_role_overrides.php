@@ -7,7 +7,7 @@ use Illuminate\Database\Schema\Blueprint;
 
 /**
  * Folder roles a person chose (#401): which folder is Sent, Drafts, Trash,
- * Spam or Archive when the server's SPECIAL-USE flags and the folder names
+ * Junk or Archive when the server's SPECIAL-USE flags and the folder names
  * guess wrong or find nothing.
  *
  * - `mail_accounts.folder_roles`: JSON `{role: imap folder name}`, the choices.
