@@ -7,6 +7,7 @@ import {
   type SetStateAction,
 } from "react";
 import type { MailAddress, MailThread } from "@/lib/models/mail-types";
+import { MailError } from "@/lib/offline/mail/mail-error";
 import {
   composedMessage,
   draftHasContent,
@@ -37,7 +38,7 @@ export function useMailDraftAutosave({
   setCompose: Dispatch<SetStateAction<MailComposeState | null>>;
   accountAddress: (accountId: string) => MailAddress;
 }) {
-  const { operations, setThreads, clock } = shell;
+  const { L, operations, setThreads, clock } = shell;
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const clearSaveTimer = useCallback(() => {
@@ -46,11 +47,15 @@ export function useMailDraftAutosave({
   }, []);
   useEffect(() => clearSaveTimer, [clearSaveTimer]);
 
-  /** Writes the open draft to its Drafts thread (creating it the first time). */
-  const persistDraft = useCallback(() => {
+  /**
+   * Writes the open draft to its Drafts thread (creating it the first time). Resolves to false
+   * when the save failed: the compose window then says why, and a new draft leaves Drafts again.
+   */
+  const persistDraft = useCallback(async (): Promise<boolean> => {
     const state = composeRef.current;
-    if (!state || !draftHasContent(state.draft)) return;
-    const { draft } = state;
+    if (!state || !draftHasContent(state.draft)) return true;
+    const { draft, sessionKey } = state;
+    const isNew = state.draftThreadId === null;
     const threadId = state.draftThreadId ?? nextMailLocalId();
     const stored: MailThread = {
       id: threadId,
@@ -74,15 +79,45 @@ export function useMailDraftAutosave({
         ? prev.map((thread) => (thread.id === threadId ? stored : thread))
         : [stored, ...prev],
     );
-    setCompose((prev) => (prev ? { ...prev, draftThreadId: threadId, saveState: "saved" } : prev));
-    void operations?.saveDraft?.({ ...draftSendInput(draft), draftId: threadId });
-  }, [accountAddress, clock, composeRef, operations, setCompose, setThreads]);
+    const same = (prev: MailComposeState | null) => prev !== null && prev.sessionKey === sessionKey;
+    setCompose((prev) => (same(prev) ? { ...prev!, draftThreadId: threadId } : prev));
+    try {
+      await operations?.saveDraft?.({ ...draftSendInput(draft), draftId: threadId });
+    } catch (error) {
+      if (isNew) {
+        setThreads((prev) => prev.filter((thread) => thread.id !== threadId));
+      }
+      // A draft this device cannot keep says why; anything else gets the general sentence.
+      const reason =
+        error instanceof MailError && error.type === "offline" && error.description
+          ? error.description
+          : L.composeSaveFailed;
+      setCompose((prev) =>
+        same(prev)
+          ? {
+              ...prev!,
+              draftThreadId: isNew ? null : prev!.draftThreadId,
+              saveState: "failed",
+              saveError: reason,
+            }
+          : prev,
+      );
+      return false;
+    }
+    // A newer change is saving already: it says "Saved" when it is done.
+    setCompose((prev) =>
+      same(prev) && prev!.saveState !== "saving"
+        ? { ...prev!, saveState: "saved", saveError: null }
+        : prev,
+    );
+    return true;
+  }, [L.composeSaveFailed, accountAddress, clock, composeRef, operations, setCompose, setThreads]);
 
   const changeDraft = useCallback(
     (draft: MailComposeDraft) => {
       setCompose((prev) => (prev ? { ...prev, draft, saveState: "saving" } : prev));
       clearSaveTimer();
-      saveTimerRef.current = setTimeout(persistDraft, AUTOSAVE_DELAY_MS);
+      saveTimerRef.current = setTimeout(() => void persistDraft(), AUTOSAVE_DELAY_MS);
     },
     [clearSaveTimer, persistDraft, setCompose],
   );

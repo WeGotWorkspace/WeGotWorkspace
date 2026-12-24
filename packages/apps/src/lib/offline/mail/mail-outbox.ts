@@ -1,4 +1,5 @@
 import { ConnectivitySyncRunnerRegistry } from "@/lib/offline/core/connectivity-sync-runner";
+import { crossTabTopic, type CrossTabTopic } from "@/lib/offline/core/cross-tab-topic";
 import { readMeta, writeMeta } from "@/lib/offline/core/meta-store";
 import {
   runOutboxFlush,
@@ -381,12 +382,51 @@ export type FlushedMailDraft = Pick<MailDraftPayload, "accountId" | "draftId" | 
   sendAt: string | null;
 };
 const flushedDrafts = new Map<string, FlushedMailDraft[]>();
+// Only an open composer asks; one closed long ago never will.
+const FLUSHED_DRAFTS_KEPT = 50;
 
-/** The drafts flushed in this tab for `username` (the list is the live one: take by splicing). */
+/** The drafts flushed for `username`, here or in another tab (the live list: take by splicing). */
 export function flushedMailDrafts(username: string): FlushedMailDraft[] {
   let list = flushedDrafts.get(username);
   if (!list) flushedDrafts.set(username, (list = []));
   return list;
+}
+
+function keepFlushed(username: string, entry: FlushedMailDraft): void {
+  const list = flushedMailDrafts(username);
+  list.push(entry);
+  if (list.length > FLUSHED_DRAFTS_KEPT) list.shift();
+}
+
+type FlushedDraftMessage = { username: string; entry: FlushedMailDraft };
+const isFlushedDraftMessage = (value: unknown): value is FlushedDraftMessage => {
+  const entry = (value as Partial<FlushedDraftMessage> | null)?.entry;
+  return (
+    typeof (value as Partial<FlushedDraftMessage> | null)?.username === "string" &&
+    typeof entry?.emailId === "string" &&
+    typeof entry.rowId === "string" &&
+    typeof entry.accountId === "string"
+  );
+};
+let flushedTopic: CrossTabTopic<FlushedDraftMessage> | null = null;
+const flushedDraftTopic = () =>
+  (flushedTopic ??= crossTabTopic("wgw-mail-flushed-drafts", isFlushedDraftMessage));
+let listening = false;
+
+/**
+ * Hears what other tabs' flushes store, so a composer open here learns the Email id of its draft
+ * when another tab stored it: its next save replaces that copy instead of adding a second one.
+ */
+export function listenForFlushedMailDrafts(): void {
+  if (listening) return;
+  listening = true;
+  flushedDraftTopic().subscribe(({ username, entry }) => keepFlushed(username, entry));
+}
+
+/** A draft the flush stored: this tab learns it, and so does every other open tab. */
+function rememberFlushedDraft(username: string, entry: FlushedMailDraft): void {
+  keepFlushed(username, entry);
+  flushedDraftTopic().publish({ username, entry }, { otherTabsOnly: true });
 }
 
 /** Marks a draft row as tried before its create goes out; null when it is gone. */
@@ -494,10 +534,7 @@ async function storeQueuedDraft(
   }
   const sendAt = (payload.create.sendAt as string | undefined) ?? null;
   const { draftId, drafts } = payload;
-  const flushed = flushedMailDrafts(username);
-  flushed.push({ rowId, accountId, draftId, drafts, emailId, sendAt });
-  // Only an open composer asks; one closed long ago never will.
-  if (flushed.length > 50) flushed.shift();
+  rememberFlushedDraft(username, { rowId, accountId, draftId, drafts, emailId, sendAt });
   return "settled";
 }
 

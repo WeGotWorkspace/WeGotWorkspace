@@ -1,6 +1,8 @@
 /** @vitest-environment jsdom */
 import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { MailError } from "@/lib/offline/mail/mail-error";
+import { defaultMailLabels } from "@/mail-core/src/mail-labels";
 import { useMailCompose } from "@/mail-core/src/use-mail-compose";
 
 describe("useMailCompose without an account", () => {
@@ -25,5 +27,77 @@ describe("useMailCompose without an account", () => {
     );
     expect(() => act(() => result.current.openNew())).not.toThrow();
     expect(result.current.compose).toBeNull();
+  });
+});
+
+describe("useMailCompose: a draft that cannot be saved", () => {
+  const account = {
+    id: "me",
+    kind: "personal",
+    name: "Me",
+    address: "me@example.test",
+  };
+  function opened(saveDraft: () => Promise<void>) {
+    let threads: unknown[] = [];
+    const setThreads = vi.fn((next: unknown) => {
+      threads =
+        typeof next === "function"
+          ? (next as (prev: unknown[]) => unknown[])(threads)
+          : (next as unknown[]);
+    });
+    const show = vi.fn();
+    const shell = {
+      L: defaultMailLabels,
+      prefs: { signatures: {}, signReplies: false },
+      data: { accounts: [account], mailboxes: [], threads: [] },
+      mailboxes: [],
+      session: { user: { displayName: "Me", email: "me@example.test" } },
+      threads: [],
+      setThreads,
+      myEmails: [],
+      show,
+      showMutationError: vi.fn(),
+      view: "mb:me:inbox",
+      operations: { saveDraft: vi.fn(saveDraft) },
+      clock: () => new Date("2026-12-24T08:00:00Z"),
+    };
+    const hook = renderHook(() =>
+      useMailCompose({ shell: shell as never, list: { queueMutation: vi.fn() } as never }),
+    );
+    act(() => hook.result.current.openNew("me"));
+    act(() =>
+      hook.result.current.changeDraft({
+        ...hook.result.current.compose!.draft,
+        subject: "Written on the train",
+        text: "Hello",
+      }),
+    );
+    return { ...hook, show, threads: () => threads };
+  }
+
+  it("closing keeps the window open and says why when the save fails", async () => {
+    const reason = "Saving a draft needs a connection on a shared device.";
+    const { result, show, threads } = opened(() =>
+      Promise.reject(new MailError("offline", reason)),
+    );
+    await act(() => result.current.closeCompose());
+    expect(result.current.compose).not.toBeNull();
+    expect(result.current.compose).toMatchObject({ saveState: "failed", saveError: reason });
+    expect(show).not.toHaveBeenCalledWith(defaultMailLabels.toastDraftSaved);
+    // The draft never reached Drafts: it does not stay listed there.
+    expect(threads()).toEqual([]);
+  });
+
+  it("any other failure gets the general sentence", async () => {
+    const { result } = opened(() => Promise.reject(new MailError("serverFail", "boom")));
+    await act(() => result.current.closeCompose());
+    expect(result.current.compose?.saveError).toBe(defaultMailLabels.composeSaveFailed);
+  });
+
+  it("closing after a save that went through closes and says Draft saved", async () => {
+    const { result, show } = opened(() => Promise.resolve());
+    await act(() => result.current.closeCompose());
+    expect(result.current.compose).toBeNull();
+    expect(show).toHaveBeenCalledWith(defaultMailLabels.toastDraftSaved);
   });
 });

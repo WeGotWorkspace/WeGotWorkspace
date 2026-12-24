@@ -16,7 +16,7 @@ import {
   type QueuedMailDraft,
 } from "@/lib/offline/mail/mail-draft-queue";
 import { MailError } from "@/lib/offline/mail/mail-error";
-import type { PendingMailWrite } from "@/lib/offline/mail/mail-outbox";
+import { listenForFlushedMailDrafts, type PendingMailWrite } from "@/lib/offline/mail/mail-outbox";
 import type { MailJmapCall } from "@/lib/offline/mail/mail-sync";
 
 type Responses = Map<string, [string, unknown]>;
@@ -69,6 +69,8 @@ const lostConnection = (error: unknown) =>
  */
 export function mailDraftSaves(ctx: MailDraftSaveContext) {
   const { user } = ctx;
+  // A draft open here may be stored by another tab's flush: its next save must replace that copy.
+  listenForFlushedMailDrafts();
 
   /** The stored Email a draft stands for (never a queued one); learns what a flush here stored. */
   const storedDraftOf = (draftId: string | undefined, accountId: string) => {

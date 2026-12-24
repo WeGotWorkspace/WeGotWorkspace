@@ -19,7 +19,7 @@ import {
 } from "@/lib/offline/core/offline-db";
 import { setDeviceProfile } from "@/lib/offline/core/storage-policy";
 import { FakeMailServer } from "@/lib/offline/mail/mail-fake-jmap";
-import { pendingMailWrites } from "@/lib/offline/mail/mail-outbox";
+import { flushedMailDrafts, pendingMailWrites } from "@/lib/offline/mail/mail-outbox";
 
 // One user per test: retries and flushed drafts a test leaves behind never reach the next one.
 let runs = 0;
@@ -141,6 +141,23 @@ describe("mail source: drafts without a connection", () => {
     // The page learns what the flush stored: the next save online replaces it.
     await save(input(server, "Back online"));
     expect(serverDrafts(server).map((email) => email.subject)).toEqual(["Back online"]);
+  });
+
+  it("a draft another tab stored is replaced by the next save here, not copied", async () => {
+    const { server, save } = await opened();
+    offline(server);
+    await save(input(server, "Written in this tab"));
+    online(server);
+    // Another tab: its own copy of the modules, the same IndexedDB, a BroadcastChannel between.
+    vi.resetModules();
+    const { createMailJmapSource: otherTab } = await import("@/lib/api/wgw/mail-jmap-source");
+    await otherTab(clientFor(server)).load();
+    expect(await draftRows()).toHaveLength(0);
+    expect(serverDrafts(server)).toHaveLength(1);
+    await vi.waitFor(() => expect(flushedMailDrafts(username)).toHaveLength(1));
+    // The composer here is still open on the same draft: its next save replaces that copy.
+    await save(input(server, "Still typing here"));
+    expect(serverDrafts(server).map((email) => email.subject)).toEqual(["Still typing here"]);
   });
 
   it("a replay after a lost answer mid-flush leaves one draft", async () => {
