@@ -14,6 +14,29 @@ A domain is **not done** until feature tests pass for its routes without calling
 - `ConfiguresAppSettings` on `WgwDatabaseTestCase` (`setAppSetting()`, `setAppSettings()`)
 - File features: `Storage::fake('wgw_files')` (and `wgw_notes` only if a test still touches leftover `.notes` trees) — no manual `$tmpDir` unless configuring fake disk root
 
+## Contract checks
+
+Every `/api/v1` response a test gets through `$this->get()`, `postJson()` and friends is checked against the OpenAPI contract (`Tests\TestCase::call()` → `tests/Support/Contract/`, #3083):
+
+- The status code must be documented for the operation (or a `4XX` / `default` response).
+- A JSON body must match the response schema, `$ref`s included. OpenAPI 3.1 schemas are JSON Schema 2020-12; `opis/json-schema` validates them.
+
+A mismatch fails the test with the path, status and the first JSON pointer that is off. Fix the response or the contract; do not add to the baseline. `tests/Support/Contract/contract-baseline.json` holds the debt from when the check started:
+
+- `mismatches`: "METHOD path status" keys allowed to mismatch for now.
+- `uncovered`: operations no test calls with a 2xx answer.
+
+Contract coverage runs in CI on the `api-coverage` job, over all shards together: `php scripts/contract-coverage.php build/contract --check`. It fails when a new operation has no 2xx call in any feature test, and when a baseline entry is stale (covered now, or matching now). Remove stale entries; the list only shrinks.
+
+Locally:
+
+```bash
+WGW_CONTRACT_RECORD=/tmp/contract vendor/bin/phpunit
+php scripts/contract-coverage.php /tmp/contract
+```
+
+The second command lists which operations are covered, which only answer 4xx/5xx in tests and which are never called.
+
 ## `WgwDatabaseTestCase`
 
 Most API and model tests extend `tests/Support/WgwDatabaseTestCase.php`:

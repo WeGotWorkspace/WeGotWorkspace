@@ -757,6 +757,9 @@ jobs:
 
       - name: PHPUnit coverage (shard ${{ matrix.shard }}/4)
         working-directory: packages/api
+        env:
+          # Which API operations the tests call (#3083); api-coverage checks it.
+          WGW_CONTRACT_RECORD: build/contract
         run: |
           set -euo pipefail
           mkdir -p build/coverage
@@ -766,6 +769,13 @@ jobs:
         with:
           name: phpunit-coverage-shard-${{ matrix.shard }}
           path: packages/api/build/coverage/shard-${{ matrix.shard }}.cov
+          if-no-files-found: error
+          retention-days: 3
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: contract-calls-shard-${{ matrix.shard }}
+          path: packages/api/build/contract/
           if-no-files-found: error
           retention-days: 3
 
@@ -817,6 +827,19 @@ jobs:
           fi
           php -d memory_limit=4G scripts/merge-coverage.php build/logs/clover.xml "${shards[@]}"
           php -r 'if (!preg_match("/<file\\b/", file_get_contents("build/logs/clover.xml"))) { fwrite(STDERR, "clover lists no files\n"); exit(1); }'
+
+      - name: Download contract call recordings
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: contract-calls-shard-*
+          path: packages/api/build/contract
+          merge-multiple: true
+
+      # Every operation in openapi.json gets a 2xx from some feature test, and
+      # the baseline of known gaps only shrinks (#3083).
+      - name: Contract coverage ratchet
+        working-directory: packages/api
+        run: php scripts/contract-coverage.php build/contract --check
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
