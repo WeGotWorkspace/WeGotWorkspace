@@ -15,6 +15,11 @@ const PROXY = "https://suite.example/api/v1/mail/images?url=a&sig=s";
 const HTML =
   '<p>News</p><img src="https://shop.example/a.png"><img src="https://tracker.example/p.gif">';
 const images = [{ url: "https://shop.example/a.png", proxyUrl: PROXY }];
+const LOCAL = "blob:http://app/shop-a";
+/** Stands in for the app's fetch through the proxy; records what it was asked for. */
+const remoteImageUrl = vi.fn((proxyUrl: string) =>
+  proxyUrl === PROXY ? Promise.resolve(LOCAL) : Promise.reject(new Error("not signed")),
+);
 let nextId = 0;
 
 function frame(props: Partial<MailHtmlFrameProps> = {}) {
@@ -27,6 +32,7 @@ function frame(props: Partial<MailHtmlFrameProps> = {}) {
       messageId={`m${nextId}`}
       images={images}
       sender="News@Shop.example"
+      remoteImageUrl={remoteImageUrl}
       {...props}
     />,
   );
@@ -36,6 +42,7 @@ function frame(props: Partial<MailHtmlFrameProps> = {}) {
 
 afterEach(() => {
   cleanup();
+  remoteImageUrl.mockClear();
   connectivity.online = true;
 });
 
@@ -43,20 +50,23 @@ describe("MailHtmlFrame remote images", () => {
   it("Ask: holds images back behind the banner, without any proxy or sender URL allowed", () => {
     const { srcDoc } = frame();
     expect(screen.getByRole("status").textContent).toContain(L.remoteImagesBlocked);
+    expect(remoteImageUrl).not.toHaveBeenCalled();
     expect(srcDoc()).toContain('img-src data: blob: cid:">');
     expect(srcDoc()).not.toContain("suite.example");
     expect(srcDoc()).not.toMatch(/img-src[^;"]*https/);
   });
 
-  it("Load images: the listed image loads through the proxy only; the rest stays blocked", () => {
+  it("Load images: the app fetches the listed image through the proxy; the frame stays offline", async () => {
     const { srcDoc } = frame();
     fireEvent.click(screen.getByRole("button", { name: L.loadRemoteImages }));
     expect(screen.queryByRole("status")).toBeNull();
+    await waitFor(() => expect(srcDoc()).toContain(LOCAL));
     const doc = srcDoc();
-    expect(doc).toContain(PROXY.replace(/&/g, "&amp;"));
+    expect(remoteImageUrl).toHaveBeenCalledWith(PROXY);
     expect(doc).not.toContain("https://shop.example/a.png");
+    expect(doc).not.toContain("suite.example");
     expect(doc).toContain("https://tracker.example/p.gif");
-    expect(doc).toContain("img-src data: blob: cid: https://suite.example/api/v1/mail/images");
+    expect(doc).toContain('img-src data: blob: cid:">');
   });
 
   it("Load images holds for the same message for the rest of the session", () => {
@@ -69,10 +79,10 @@ describe("MailHtmlFrame remote images", () => {
     expect(screen.queryByRole("status")).toBeNull();
   });
 
-  it("Always: loads through the proxy without a banner", () => {
+  it("Always: loads through the proxy without a banner", async () => {
     const { srcDoc } = frame({ remoteImages: "always" });
     expect(screen.queryByRole("status")).toBeNull();
-    expect(srcDoc()).toContain(PROXY.replace(/&/g, "&amp;"));
+    await waitFor(() => expect(srcDoc()).toContain(LOCAL));
   });
 
   it("Never: states it, offers nothing, and never asks for the list", () => {
@@ -102,7 +112,7 @@ describe("MailHtmlFrame remote images", () => {
       "news@shop.example",
     ]);
     expect(screen.queryByRole("status")).toBeNull();
-    expect(srcDoc()).toContain(PROXY.replace(/&/g, "&amp;"));
+    await waitFor(() => expect(srcDoc()).toContain(LOCAL));
   });
 
   it("offline: Always from this sender is disabled with the reason; Load images still works", () => {
@@ -196,9 +206,9 @@ describe("MailHtmlFrame inline images", () => {
     expect(screen.getByRole("status").textContent).toContain(L.remoteImagesBlocked);
     expect(srcDoc()).not.toContain("suite.example");
     fireEvent.click(screen.getByRole("button", { name: L.loadRemoteImages }));
+    await waitFor(() => expect(srcDoc()).toContain(LOCAL));
     const doc = srcDoc();
     expect(doc).toContain('<img src="blob:logo">');
-    expect(doc).toContain(PROXY.replace(/&/g, "&amp;"));
-    expect(doc).toContain("img-src data: blob: cid: https://suite.example/api/v1/mail/images");
+    expect(doc).toContain('img-src data: blob: cid:">');
   });
 });

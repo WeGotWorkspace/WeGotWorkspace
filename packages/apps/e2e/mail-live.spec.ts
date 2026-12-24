@@ -1428,12 +1428,26 @@ test.describe("Mail against Dovecot (#401)", () => {
     );
     const context = await openUser(browser, OWNER);
     const page = await context.newPage();
-    const hosts: string[] = [];
+    // Requests to the sender's host, and how each ended: only ever blocked by the frame's policy.
+    const senderHost: string[] = [];
     const proxied: string[] = [];
+    const proxyStatus: number[] = [];
     page.on("request", (request) => {
       const url = new URL(request.url());
-      hosts.push(url.host);
       if (url.pathname.endsWith("/api/v1/mail/images")) proxied.push(request.url());
+    });
+    page.on("requestfailed", (request) => {
+      if (new URL(request.url()).host === remoteHost) {
+        senderHost.push(request.failure()?.errorText ?? "failed");
+      }
+    });
+    page.on("requestfinished", (request) => {
+      if (new URL(request.url()).host === remoteHost) senderHost.push("sent");
+    });
+    page.on("response", (response) => {
+      if (new URL(response.url()).pathname.endsWith("/api/v1/mail/images")) {
+        proxyStatus.push(response.status());
+      }
     });
     try {
       await openMail(page);
@@ -1447,8 +1461,12 @@ test.describe("Mail against Dovecot (#401)", () => {
       await expect(banner).toBeHidden();
       await expect.poll(() => proxied.length, { timeout: 15_000 }).toBeGreaterThan(0);
       expect(new URL(proxied[0]).searchParams.get("url")).toBe(`https://${remoteHost}/header.png`);
-      // The browser never asked the sender's host for anything.
-      expect(hosts.filter((host) => host === remoteHost)).toEqual([]);
+      // The proxy answered a signed-in request: the app fetches it with the session (an <img>
+      // could not), so this is never 401. The test host does not exist, so it finds nothing.
+      await expect.poll(() => proxyStatus.length, { timeout: 15_000 }).toBeGreaterThan(0);
+      expect(proxyStatus.filter((status) => status === 401)).toEqual([]);
+      // Nothing ever left the browser for the sender's host: the frame's policy blocks it.
+      expect(senderHost.filter((end) => !end.includes("ERR_BLOCKED_BY_CSP"))).toEqual([]);
     } finally {
       await context.close();
     }

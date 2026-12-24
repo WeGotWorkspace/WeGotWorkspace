@@ -44,6 +44,8 @@ const meta = {
     L,
     images: IMAGES,
     sender: SENDER,
+    // The app fetches allowed images through the proxy; here the stand-in is already local.
+    remoteImageUrl: (proxyUrl: string) => Promise.resolve(proxyUrl),
   },
 } satisfies Meta<typeof MailHtmlFrame>;
 
@@ -81,7 +83,7 @@ export const AskBeforeLoading: Story = {
     await userEvent.click(await canvas.findByRole("button", { name: L.loadRemoteImages }));
     await waitFor(() => expect(canvas.queryByRole("status")).not.toBeInTheDocument());
     // The image now loads from the proxy URL (here a data URL), never from the sender's host.
-    await expect(srcDoc(canvasElement)).toContain(PROXIED_HEADER.slice(0, 40));
+    await waitFor(() => expect(srcDoc(canvasElement)).toContain(PROXIED_HEADER.slice(0, 40)));
     await expect(srcDoc(canvasElement)).not.toContain("https://images.fieldnotes.example");
   },
 };

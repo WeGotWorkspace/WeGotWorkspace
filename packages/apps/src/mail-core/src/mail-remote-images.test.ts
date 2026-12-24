@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { mailImageProxySources, rewriteMailRemoteImages } from "@/mail-core/src/mail-remote-images";
+import { rewriteMailRemoteImages } from "@/mail-core/src/mail-remote-images";
 
 const PROXY = "https://suite.example/api/v1/mail/images";
 const proxied = (name: string) => `${PROXY}?url=${name}&sig=s`;
@@ -47,12 +47,5 @@ describe("rewriteMailRemoteImages", () => {
     expect(rewriteMailRemoteImages('<img src="https://t.example/a.png">', [])).toBe(
       '<img src="https://t.example/a.png">',
     );
-  });
-});
-
-describe("mailImageProxySources", () => {
-  it("allows the proxy path only, once", () => {
-    expect(mailImageProxySources(images)).toEqual([PROXY]);
-    expect(mailImageProxySources([{ url: "x", proxyUrl: "/relative" }])).toEqual([]);
   });
 });

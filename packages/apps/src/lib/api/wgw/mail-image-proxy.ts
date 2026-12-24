@@ -1,4 +1,5 @@
-import { wgwApiBaseUrl } from "@/lib/api/wgw/http";
+import { toApiRelativePath } from "@/lib/api/wgw/drive-jmap";
+import { wgwApiBaseUrl, wgwFetch } from "@/lib/api/wgw/http";
 import type { MailRemoteImage } from "@/lib/models/mail-types";
 
 /** A remote image of a message as `Email/get` lists it (`remoteImages`): signed for this user. */
@@ -20,4 +21,14 @@ export function mailRemoteImages(list: readonly JmapRemoteImage[] | undefined): 
   return (list ?? [])
     .filter((image) => typeof image?.url === "string" && typeof image.sig === "string")
     .map((image) => ({ url: image.url, proxyUrl: mailImageProxyUrl(image.url, image.sig) }));
+}
+
+/**
+ * A proxied image as a `blob:` URL. The proxy needs the session, which an `<img>` in the
+ * message frame cannot send, so the app fetches it; the frame then needs no network at all.
+ */
+export async function fetchMailRemoteImage(proxyUrl: string): Promise<string> {
+  const response = await wgwFetch(toApiRelativePath(proxyUrl), { headers: { Accept: "image/*" } });
+  if (!response.ok) throw new Error(`The image could not be loaded (${response.status}).`);
+  return URL.createObjectURL(await response.blob());
 }

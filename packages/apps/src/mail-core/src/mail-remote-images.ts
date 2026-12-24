@@ -3,8 +3,8 @@ import type { MailRemoteImage } from "@/lib/models/mail-types";
 /**
  * Remote images of an HTML message load only through the server's image proxy (#401), so the
  * sender never sees the reader's address or when the message was read. The server lists the
- * URLs it signed; exactly those are rewritten here and everything else stays blocked by the
- * frame's Content-Security-Policy, which allows the proxy path and nothing else.
+ * URLs it signed; the app fetches exactly those and they are rewritten here to the local copy.
+ * Everything else stays blocked by the frame's Content-Security-Policy, which allows no network.
  */
 
 /** The URL the server signs: trimmed, and `//host/x` read as https (`MailRemoteImageUrls`). */
@@ -35,7 +35,8 @@ function rewriteSrcset(value: string, lookup: (url: string) => string | undefine
 }
 
 /**
- * The sender's markup with each listed remote image pointing at its proxy URL. Parsed in an
+ * The sender's markup with each listed remote image pointing at `proxyUrl`: the local copy the
+ * app fetched through the proxy. Parsed in an
  * inert document (nothing loads, nothing runs); URLs not on the list are left as written.
  */
 export function rewriteMailRemoteImages(html: string, images: readonly MailRemoteImage[]): string {
@@ -60,23 +61,4 @@ export function rewriteMailRemoteImages(html: string, images: readonly MailRemot
     }
   }
   return doc.head.innerHTML + doc.body.innerHTML;
-}
-
-/**
- * CSP sources for the proxy: origin and path of each proxy URL (a path source ignores the
- * query), so the frame may load the proxy and not the rest of this site.
- */
-export function mailImageProxySources(images: readonly MailRemoteImage[]): string[] {
-  const sources = new Set<string>();
-  for (const image of images) {
-    try {
-      const url = new URL(image.proxyUrl);
-      if (url.protocol === "http:" || url.protocol === "https:") {
-        sources.add(`${url.origin}${url.pathname}`);
-      }
-    } catch {
-      // A relative or broken URL gets no source: the image stays blocked.
-    }
-  }
-  return [...sources];
 }

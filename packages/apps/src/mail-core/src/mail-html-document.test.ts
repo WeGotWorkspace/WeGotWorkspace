@@ -55,7 +55,6 @@ describe("resolveMailInlineImages", () => {
 describe("buildMailHtmlDocument", () => {
   it("shows the message's own images without allowing remote ones", () => {
     const doc = buildMailHtmlDocument('<img src="cid:a@b">', {
-      imageSources: [],
       inline: new Map([["a@b", "blob:http://app/2"]]),
     });
     expect(doc).toContain('<img src="blob:http://app/2">');
@@ -64,22 +63,19 @@ describe("buildMailHtmlDocument", () => {
   });
 
   it("blocks scripts and remote images by default", () => {
-    const doc = buildMailHtmlDocument("<p>hi</p>", { imageSources: [] });
+    const doc = buildMailHtmlDocument("<p>hi</p>");
     expect(doc).toContain("script-src 'none'");
     expect(doc).toContain("default-src 'none'");
     expect(doc).toContain("img-src data: blob: cid:");
     expect(doc).not.toContain("https:");
   });
-  it("allows only the image proxy when asked, never any https host, and still no scripts", () => {
-    const proxy = "https://suite.example/api/v1/mail/images";
-    const doc = buildMailHtmlDocument("<p>hi</p>", { imageSources: [proxy] });
-    expect(doc).toContain(`img-src data: blob: cid: ${proxy}`);
-    expect(doc).not.toContain("https:;");
-    expect(doc).not.toMatch(/img-src[^;]*https: /);
-    expect(doc).toContain("script-src 'none'");
+  it("never allows any network host for images, the image proxy included", () => {
+    const doc = buildMailHtmlDocument('<img src="https://suite.example/api/v1/mail/images">');
+    expect(doc).toContain('img-src data: blob: cid:">');
+    expect(doc).not.toMatch(/img-src[^"]*(https?:|suite\.example)/);
   });
   it("opens links outside the frame", () => {
-    expect(buildMailHtmlDocument("", { imageSources: [] })).toContain('<base target="_blank">');
+    expect(buildMailHtmlDocument("")).toContain('<base target="_blank">');
   });
 });
 
