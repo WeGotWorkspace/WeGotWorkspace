@@ -585,7 +585,7 @@ export function createMailJmapSource(client: JmapClient = mailJmapClient()): Mai
     if (!holding) throw new MailError("notFound", `This mailbox has no ${folder}`);
     // Read in the draft queue, after an autosave still running; an imported note keeps its own.
     const replaces = replacedDraft(user(), pending, storedDraftOf(input.draftId, accountId));
-    const body = await createBody(input, holding, drafts !== null);
+    const body = await createBody(input, holding, true); // `$draft` until sent, also in Sent
     const domain = accounts.get(accountId)?.account.email.split("@")[1] || "wgw.invalid";
     // Chosen here, so a replay finds the message stored the first time.
     const create = {

@@ -404,11 +404,12 @@ async function sendPayload(
 }
 
 /**
- * A try before may have sent it, or another row from the same Send note did. A message held in
- * Sent (no Drafts folder) never had `$draft`, so only a retry is checked there.
+ * A try before may have sent it, or another row from the same Send note did. A send is stored with
+ * `$draft` wherever it is held (Drafts, or Sent without a Drafts folder) and the submission clears
+ * it, so a missing `$draft` means sent.
  */
 const verifies = (payload: MailSubmitPayload, row: OfflineOutboxRow) =>
-  row.retries > 0 || (payload.noteId !== undefined && payload.drafts !== null);
+  row.retries > 0 || payload.noteId !== undefined;
 
 const registry = new ConnectivitySyncRunnerRegistry<OutboxFlushCounts>(MAIL_DOMAIN);
 const callers = new Map<string, MailJmapCall>();
