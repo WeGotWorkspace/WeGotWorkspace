@@ -64,29 +64,34 @@ export function useMailSaveToDrive({
     async (root: MailDriveRoot, attachmentIds: readonly string[], folderId: string | null) => {
       if (!save) return;
       const saved: MailSavedToDrive[] = [];
+      let failure: { error: unknown } | null = null;
       try {
         for (const attachmentId of attachmentIds)
           saved.push(await save({ attachmentId, folderId }));
       } catch (error) {
-        showError(saveToDriveErrorMessage(L, error, root));
-        return;
+        failure = { error };
       }
+      // Files that landed before a failure are reported too, so a retry does not copy them again.
       const first = saved[0];
-      if (!first) return;
-      showSuccess(
-        saved.length === 1 ? L.savedToDrive(first.name) : L.savedManyToDrive(saved.length),
-        {
-          duration: SAVED_TOAST_MS,
-          ...(drive
-            ? {
-                canRetry: true,
-                onRetry: () =>
-                  void drive.openFile(first.fileNodeId).catch(() => showError(L.openInDriveFailed)),
-                retryLabel: L.openInDrive,
-              }
-            : {}),
-        },
-      );
+      if (first) {
+        showSuccess(
+          saved.length === 1 ? L.savedToDrive(first.name) : L.savedManyToDrive(saved.length),
+          {
+            duration: SAVED_TOAST_MS,
+            ...(drive
+              ? {
+                  canRetry: true,
+                  onRetry: () =>
+                    void drive
+                      .openFile(first.fileNodeId)
+                      .catch(() => showError(L.openInDriveFailed)),
+                  retryLabel: L.openInDrive,
+                }
+              : {}),
+          },
+        );
+      }
+      if (failure) showError(saveToDriveErrorMessage(L, failure.error, root));
     },
     [L, drive, save, showError, showSuccess],
   );

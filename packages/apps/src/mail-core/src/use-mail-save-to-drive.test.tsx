@@ -159,6 +159,21 @@ describe("Save to Drive on a message's files", () => {
     expect(toast.showSuccess).not.toHaveBeenCalled();
   });
 
+  it("reports the files already saved when a later one fails", async () => {
+    const { saveAttachmentToDrive } = setup({});
+    const { MailError } = await import("@/lib/offline/mail/mail-error");
+    saveAttachmentToDrive.mockResolvedValueOnce({
+      fileNodeId: "fn-t:mb-1",
+      name: "Invoice.pdf",
+      parentId: "fn-folder",
+    });
+    saveAttachmentToDrive.mockRejectedValueOnce(new MailError("overQuota"));
+    openMenu(L.attachmentsMore);
+    fireEvent.click(screen.getByRole("menuitem", { name: L.saveAllToDrive }));
+    await waitFor(() => expect(toast.showError).toHaveBeenCalledWith("Drive is full"));
+    expect(toast.showSuccess.mock.calls[0]?.[0]).toBe("Saved to Drive: Invoice.pdf");
+  });
+
   it("opens Drive's picker on the Team's Drive and saves into the picked folder", async () => {
     const { saveAttachmentToDrive, access } = setup({});
     openMenu(L.attachmentMore("Invoice.pdf"));

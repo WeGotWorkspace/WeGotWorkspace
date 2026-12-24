@@ -21,7 +21,7 @@ export type MailDriveFolderPickerProps = {
 
 /**
  * "Save to Drive…": Drive's folder picker (the one *Move to* uses) on the mailbox owner's Drive.
- * A Team mailbox lists only that Team's Drive beside the personal one. Its own chunk: Mail loads
+ * A Team mailbox lists only that Team's Drive, without the personal one. Its own chunk: Mail loads
  * it when the picker first opens.
  */
 export function MailDriveFolderPicker({
