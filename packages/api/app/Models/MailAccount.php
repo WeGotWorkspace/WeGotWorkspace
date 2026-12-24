@@ -34,6 +34,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string|null $last_error_code
  * @property string $sent_copy
  * @property string|null $folder_roles JSON {role: IMAP folder name}, the folders a person chose (MailFolderRoles)
+ * @property string|null $drive_folder_id FileNode id of the Drive folder attachments save into (MailAccountDriveFolder)
  * @property int|null $last_fetched_at
  * @property int|null $next_fetch_at
  * @property int $state_seq

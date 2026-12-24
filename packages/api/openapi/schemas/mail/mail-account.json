@@ -12,7 +12,7 @@
   },
   "MailAccount": {
     "type": "object",
-    "required": ["accountId", "kind", "teamSlug", "name", "email", "imap", "smtp", "passwordSet", "status", "lastError", "lastFetchedAt"],
+    "required": ["accountId", "kind", "teamSlug", "name", "email", "imap", "smtp", "passwordSet", "status", "lastError", "lastFetchedAt", "driveFolder"],
     "additionalProperties": false,
     "description": "A connected IMAP and SMTP account for Mail. Passwords are never returned.",
     "properties": {
@@ -26,7 +26,28 @@
       "passwordSet": { "type": "boolean" },
       "status": { "type": "string", "enum": ["ok", "needsAttention"], "description": "`needsAttention` after a login failed; fetching stops until a save or test succeeds." },
       "lastError": { "type": ["string", "null"] },
-      "lastFetchedAt": { "type": ["string", "null"], "format": "date-time" }
+      "lastFetchedAt": { "type": ["string", "null"], "format": "date-time" },
+      "driveFolder": {
+        "oneOf": [{ "$ref": "#/components/schemas/MailAccountDriveFolder" }, { "type": "null" }],
+        "description": "Where Save to Drive puts attachments by default; null means \"Mail attachments\"."
+      }
+    }
+  },
+  "MailAccountDriveFolder": {
+    "type": "object",
+    "required": ["id", "path"],
+    "additionalProperties": false,
+    "properties": {
+      "id": { "type": "string", "description": "FileNode id of the folder." },
+      "path": { "type": "string", "description": "Its path inside the mailbox's Drive, as \"Projects / Receipts\"; empty for the top." }
+    }
+  },
+  "MailAccountDriveFolderUpdate": {
+    "type": "object",
+    "required": ["folderId"],
+    "additionalProperties": false,
+    "properties": {
+      "folderId": { "type": ["string", "null"], "maxLength": 64, "description": "A folder in the mailbox's own Drive, or null for \"Mail attachments\"." }
     }
   },
   "MailAccountState": {
