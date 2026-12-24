@@ -9,7 +9,6 @@ vi.mock("@/hooks/use-workspace-list-keyboard-shortcuts", () => ({
   useWorkspaceListKeyboardShortcuts: () => undefined,
 }));
 vi.mock("@/mail-core/src/use-mail-shortcuts", () => ({ useMailShortcuts: () => undefined }));
-vi.mock("@/mail-core/src/use-mail-thread-bodies", () => ({ useMailThreadBodies: () => undefined }));
 
 vi.stubGlobal("matchMedia", () => ({
   matches: false,
@@ -93,5 +92,37 @@ describe("useMailController thread bodies", () => {
       ),
     );
     expect(loadThread).toHaveBeenCalledWith(thread.id);
+  });
+
+  it("asks again when a filter change copies the previews over a loaded body", async () => {
+    const { data, session } = createMailAppBootstrap();
+    const thread = data.threads[0] as MailThread;
+    const loaded: MailThread = { ...thread, messages: thread.messages.map((m) => ({ ...m })) };
+    const loadThread = vi.fn(async () => loaded);
+    const operations = { loadThread } as unknown as MailAPIOperations;
+
+    const { rerender } = renderHook(
+      ({ current }: { current: MailUIData }) =>
+        useMailController({
+          data: current,
+          session,
+          operations,
+          initialThreadId: thread.id,
+          initialView: "all",
+        }),
+      { initialProps: { current: data } },
+    );
+    await waitFor(() => expect(loadThread).toHaveBeenCalledTimes(1));
+
+    // The scoped copy carries the list previews again, as a Team/Project filter change does.
+    await act(async () =>
+      rerender({
+        current: {
+          ...data,
+          threads: data.threads.map((item) => ({ ...item, messages: [...item.messages] })),
+        },
+      }),
+    );
+    await waitFor(() => expect(loadThread).toHaveBeenCalledTimes(2));
   });
 });

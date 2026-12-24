@@ -118,6 +118,26 @@ describe("mail JMAP mapping", () => {
     expect(body.inlineImages).toEqual([{ cid: "logo@x", attachmentId: `${ACCOUNT}:mb-e1-4` }]);
   });
 
+  it("keeps only raster images with a cid as inline images", () => {
+    const part = (partId: string, type: string) => ({
+      partId,
+      blobId: `mb-e1-${partId}`,
+      size: 5,
+      name: null,
+      type,
+      disposition: "attachment",
+      cid: `c${partId}`,
+    });
+    const body = mapBody(ACCOUNT, {
+      id: "e1",
+      bodyValues: { "1": { value: "<p>Hi</p>" } },
+      textBody: [],
+      htmlBody: [{ partId: "1", blobId: "mb-e1-1", size: 10, name: null, type: "text/html" }],
+      attachments: [part("2", "text/html"), part("3", "image/svg+xml"), part("4", "image/png")],
+    });
+    expect(body.inlineImages).toEqual([{ cid: "c4", attachmentId: `${ACCOUNT}:mb-e1-4` }]);
+  });
+
   it("drops blank paragraphs", () => {
     expect(textParagraphs("\r\n\r\nOne\r\n\r\n  \r\nTwo\n")).toEqual(["One", "Two"]);
   });
