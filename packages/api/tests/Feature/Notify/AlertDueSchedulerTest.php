@@ -9,6 +9,7 @@ use App\Models\Notification;
 use App\Services\Notify\AlertDueScheduler;
 use DateTimeImmutable;
 use DateTimeZone;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Sabre\CalDAV\Backend\PDO as CalPDO;
 use Tests\Support\CalendarsTestFixtures;
@@ -170,6 +171,72 @@ final class AlertDueSchedulerTest extends WgwDatabaseTestCase
         app(AlertDueScheduler::class)->scan(new DateTimeImmutable('2026-09-15T10:00:00Z'));
 
         $this->assertSame(['Weekly review'], $this->alertTitles());
+    }
+
+    public function test_a_daily_task_alarm_fires_for_a_later_occurrence(): void
+    {
+        $ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VTODO\r\nUID:daily-plants\r\nSUMMARY:Water the plants\r\nDTSTART:20260901T080000Z\r\nDUE:20260901T090000Z\r\nRRULE:FREQ=DAILY\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:-PT10M\r\nDESCRIPTION:Reminder\r\nEND:VALARM\r\nEND:VTODO\r\nEND:VCALENDAR\r\n";
+        $this->seedTaskViaPdo('bob', 'daily-plants.ics', $ics);
+
+        app(AlertDueScheduler::class)->scan(new DateTimeImmutable('2026-09-12T07:50:00Z'));
+
+        $this->assertSame(['Water the plants'], $this->alertTitles());
+    }
+
+    public function test_an_hourly_alarm_six_weeks_ahead_fires(): void
+    {
+        // Six weeks of hourly occurrences lie between the alarm and its
+        // occurrence: more than one walk may visit.
+        $ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:hourly-check\r\nSUMMARY:Hourly check\r\nDTSTART:20260901T000000Z\r\nDURATION:PT10M\r\nRRULE:FREQ=HOURLY\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:-P42D\r\nDESCRIPTION:Reminder\r\nEND:VALARM\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+        $this->seedEventViaPdo('bob', 'hourly-check.ics', $ics);
+
+        app(AlertDueScheduler::class)->scan(new DateTimeImmutable('2026-09-12T05:00:00Z'));
+
+        $this->assertSame(['Hourly check'], $this->alertTitles());
+    }
+
+    public function test_an_alarm_at_the_start_of_the_window_fires_for_an_occurrence_without_an_end(): void
+    {
+        $ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:daily-moment\r\nSUMMARY:Daily moment\r\nDTSTART:20260901T090000Z\r\nRRULE:FREQ=DAILY\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:PT0S\r\nDESCRIPTION:Reminder\r\nEND:VALARM\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+        $this->seedEventViaPdo('bob', 'daily-moment.ics', $ics);
+
+        // The window is (now - 90 s, now + 30 s]: its start is 09:00.
+        app(AlertDueScheduler::class)->scan(new DateTimeImmutable('2026-09-12T09:01:30Z'));
+
+        $this->assertSame(['Daily moment'], $this->alertTitles());
+    }
+
+    public function test_an_object_that_cannot_be_read_is_looked_at_again_a_day_later(): void
+    {
+        $now = new DateTimeImmutable('2026-09-12T12:00:00Z', new DateTimeZone('UTC'));
+        $this->seedEventViaPdo('bob', 'sealed.ics', $this->alarmedEvent('sealed', 'Sealed', '20260913T121500Z', '-PT15M'));
+        app(AlertDueScheduler::class)->scan($now);
+
+        // Unreadable when its alarm comes due, readable again a day later
+        // under the same etag, with the alarm moved a day on.
+        CalendarObject::query()->where('uri', 'sealed.ics')->update(['calendardata' => 'not a calendar']);
+        app(AlertDueScheduler::class)->scan($now->modify('+1 day'));
+        CalendarObject::query()->where('uri', 'sealed.ics')->update([
+            'calendardata' => $this->alarmedEvent('sealed', 'Sealed', '20260914T121500Z', '-PT15M'),
+        ]);
+        app(AlertDueScheduler::class)->scan($now->modify('+2 days'));
+
+        $this->assertSame(['Sealed'], $this->alertTitles());
+    }
+
+    public function test_the_prune_command_removes_the_checks_of_deleted_objects(): void
+    {
+        $this->seedEventViaPdo('bob', 'gone.ics', $this->alarmedEvent('gone', 'Gone', '20260919T121500Z', '-PT15M'));
+        $this->seedEventViaPdo('bob', 'kept.ics', $this->alarmedEvent('kept', 'Kept', '20260919T121500Z', '-PT15M'));
+        app(AlertDueScheduler::class)->scan(new DateTimeImmutable('2026-09-12T12:00:00Z'));
+        $kept = (int) CalendarObject::query()->where('uri', 'kept.ics')->value('id');
+        (new CalPDO(DB::connection('wgw')->getPdo()))->deleteCalendarObject($this->resolveCalendarBackendId('bob', 'default'), 'gone.ics');
+
+        $this->assertSame(0, Artisan::call('wgw:dav-facts:prune'));
+        $this->assertStringContainsString('1 alarm check(s)', Artisan::output());
+
+        $this->assertSame([$kept], DB::connection('wgw')->table('calendarobject_alarm_checks')
+            ->pluck('calendarobject_id')->map(static fn ($id): int => (int) $id)->all());
     }
 
     private function alarmedEvent(string $uid, string $summary, string $start, string $trigger): string
