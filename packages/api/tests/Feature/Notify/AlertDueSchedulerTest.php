@@ -183,6 +183,22 @@ final class AlertDueSchedulerTest extends WgwDatabaseTestCase
         $this->assertSame(['Water the plants'], $this->alertTitles());
     }
 
+    public function test_a_daily_task_older_than_the_iterator_cap_plans_its_next_alarm(): void
+    {
+        // More than 3,500 days before the scan: anchored near the window,
+        // so the next alarm is the next morning's, not a retry.
+        $ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VTODO\r\nUID:daily-old-task\r\nSUMMARY:Old chore\r\nDTSTART:20100101T080000Z\r\nDUE:20100101T090000Z\r\nRRULE:FREQ=DAILY\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:-PT10M\r\nDESCRIPTION:Reminder\r\nEND:VALARM\r\nEND:VTODO\r\nEND:VCALENDAR\r\n";
+        $this->seedTaskViaPdo('bob', 'daily-old-task.ics', $ics);
+        $now = new DateTimeImmutable('2026-09-12T12:00:00Z', new DateTimeZone('UTC'));
+
+        app(AlertDueScheduler::class)->scan($now);
+
+        $object = CalendarObject::query()->where('uri', 'daily-old-task.ics')->firstOrFail();
+        $nextCheckAt = DB::connection('wgw')->table('calendarobject_alarm_checks')
+            ->where('calendarobject_id', $object->id)->value('next_check_at');
+        $this->assertSame((new DateTimeImmutable('2026-09-13T07:50:00Z'))->getTimestamp(), (int) $nextCheckAt);
+    }
+
     public function test_an_hourly_alarm_six_weeks_ahead_fires(): void
     {
         // Six weeks of hourly occurrences lie between the alarm and its
