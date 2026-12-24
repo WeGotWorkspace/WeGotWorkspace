@@ -161,6 +161,40 @@ describe("Connect mailbox dialog", () => {
     expect(within(screen.getByRole("dialog")).queryByRole("button", { name: "Back" })).toBeNull();
   });
 
+  it("opens the full settings after a refusal, with the refused server prefilled", async () => {
+    const ops = operations([
+      answer("authFailed", {
+        suggestion: {
+          imap: { host: "imap.example.net", port: 993, security: "ssl", username: "bob" },
+          smtp: { host: "smtp.example.net", port: 465, security: "ssl", username: "bob" },
+        },
+      }),
+    ]);
+    renderPane(ops);
+    await openConnect();
+    type(labels.signIn.password, "mailbox-pass");
+    press(labels.connect);
+    await screen.findByRole("alert");
+    press(labels.enterSettings);
+
+    expect(heading()).toBe(labels.manual.title);
+    const hosts = within(screen.getByRole("dialog")).getAllByLabelText(mailAccountLabels.host);
+    expect(hosts.map((input) => (input as HTMLInputElement).value)).toEqual([
+      "imap.example.net",
+      "smtp.example.net",
+    ]);
+    const users = within(screen.getByRole("dialog")).getAllByLabelText("Username");
+    fireEvent.change(users[0], { target: { value: "provider-user-7" } });
+    press(labels.connect);
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(ops.save).toHaveBeenCalledWith(
+      expect.objectContaining({
+        imap: expect.objectContaining({ host: "imap.example.net", username: "provider-user-7" }),
+      }),
+    );
+  });
+
   it("explains an app password with the provider's help page", async () => {
     const ops = operations([
       answer("appPassword", {

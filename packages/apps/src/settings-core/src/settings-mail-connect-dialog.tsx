@@ -1,4 +1,5 @@
 import { useId, type ReactNode } from "react";
+import { Button } from "@/button/src/button";
 import { StepperDialog, type StepperDialogStep } from "@/stepper-dialog/src/stepper-dialog";
 import {
   mailAccountLabels,
@@ -191,6 +192,11 @@ function SignInStep({ flow }: { flow: MailConnectFlow }) {
       />
       <Searching flow={flow} text={labels.signIn.searching} />
       <Notice notice={flow.notice} />
+      {flow.canEnterSettings ? (
+        <Button type="button" variant="link" onClick={flow.enterSettings}>
+          {labels.enterSettings}
+        </Button>
+      ) : null}
     </StepForm>
   );
 }

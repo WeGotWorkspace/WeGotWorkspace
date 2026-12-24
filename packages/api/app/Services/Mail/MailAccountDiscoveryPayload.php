@@ -131,7 +131,7 @@ final class MailAccountDiscoveryPayload
         $host = strtolower($this->text($value, $field, 253));
         $ip = trim($host, '[]');
         if (filter_var($ip, FILTER_VALIDATE_IP) !== false) {
-            return $ip;
+            return filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) !== false ? '['.$ip.']' : $ip;
         }
         if (! MailDomain::isHostName($host)) {
             throw new ApiHttpException(400, $field.' must be a host name or an IP address.', 'bad_request');

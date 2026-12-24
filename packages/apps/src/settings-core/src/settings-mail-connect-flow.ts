@@ -44,6 +44,7 @@ export const mailConnectLabels = {
       "Enter the settings your mail provider gives. Connecting signs in to both servers first; nothing is saved if that fails.",
     notFound: "Could not sign in with these servers. Check the settings below.",
   },
+  enterSettings: "Enter the server settings yourself",
   passwordWrong: "The password is not right. Check it and try again.",
   appPassword: (provider: string) =>
     `${provider} needs an app password here, not your usual password. Create one and enter it above.`,

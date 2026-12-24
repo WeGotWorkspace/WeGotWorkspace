@@ -39,6 +39,7 @@ export function useMailConnectFlow({
   const [hosts, setHosts] = useState<MailConnectHosts>({ imap: "", smtp: "" });
   const [manual, setManual] = useState<MailAccountFormValues>(() => mailAccountToForm(null));
   const [notice, setNotice] = useState<MailConnectNotice>(null);
+  const [refused, setRefused] = useState<MailAccountDiscovery | null>(null);
   const [working, setWorking] = useState(false);
 
   useResetOnOpen(open, () => {
@@ -46,11 +47,13 @@ export function useMailConnectFlow({
     setSignIn({ name: prefill.name ?? "", email: prefill.email ?? "", password: "" });
     setHosts({ imap: "", smtp: "" });
     setNotice(null);
+    setRefused(null);
   });
 
   /** Runs one discovery; resolves to its answer, or null after showing why it failed. */
   const discover = async (withHosts: boolean): Promise<MailAccountDiscovery | null> => {
     setNotice(null);
+    setRefused(null);
     setWorking(true);
     const answer = await controller.discover({
       name: signIn.name.trim(),
@@ -80,6 +83,7 @@ export function useMailConnectFlow({
       if (!found) return;
       if (found.outcome !== "notFound") {
         setNotice(noticeFor(found, null));
+        setRefused(found);
         return;
       }
       const guessed = hostsFromDiscovery(found, signIn.email);
@@ -96,6 +100,15 @@ export function useMailConnectFlow({
     if (!found) return;
     setManual(manualFormFromDiscovery(signIn, hosts, found));
     setNotice(noticeFor(found, labels.manual.notFound));
+    setStep(2);
+  };
+
+  /** After a refusal on step 1: the full settings, with the refused server and login filled in. */
+  const enterSettings = () => {
+    if (!refused) return;
+    setManual(manualFormFromDiscovery(signIn, hostsFromDiscovery(refused, signIn.email), refused));
+    setNotice(null);
+    setRefused(null);
     setStep(2);
   };
 
@@ -127,6 +140,9 @@ export function useMailConnectFlow({
     next: () => void next(),
     finish: () => void finish(),
     back,
+    /** Set while step 1 shows a refusal the user may settle in the full settings. */
+    canEnterSettings: refused !== null,
+    enterSettings,
   };
 }
 

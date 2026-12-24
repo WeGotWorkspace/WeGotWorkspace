@@ -314,6 +314,16 @@ XML;
         Http::assertNothingSent();
     }
 
+    public function test_step_two_stores_an_ipv6_literal_in_its_bracketed_form(): void
+    {
+        $this->probe->server('imap', '[2001:db8::1]', 993, ['bob@example.net'])
+            ->server('smtp', 'out.example.org', 465, ['bob@example.net']);
+
+        $this->discover('bob', ['email' => 'bob@example.net', 'imapHost' => '[2001:db8::1]', 'smtpHost' => 'out.example.org'])->assertOk()
+            ->assertJsonPath('outcome', 'connected')
+            ->assertJsonPath('account.imap.host', '[2001:db8::1]');
+    }
+
     public function test_step_two_that_finds_nothing_prefills_step_three_with_the_typed_hosts(): void
     {
         $this->probe->otherwise = 'unreachable';

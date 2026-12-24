@@ -54,7 +54,7 @@ final class ImapSocketTransport implements ImapTransport
 
     public function startTls(): void
     {
-        $stream = $this->requireStream();
+        $stream = $this->armTimeout();
         $ok = @stream_socket_enable_crypto(
             $stream,
             true,
