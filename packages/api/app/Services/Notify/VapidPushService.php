@@ -36,6 +36,7 @@ final class VapidPushService
         private readonly InstallerVapidKeyGenerator $keys,
         private readonly WebPushSender $sender,
         private readonly PushEndpointPolicy $endpoints,
+        private readonly NotificationViews $views,
     ) {}
 
     public function publicKey(): string
@@ -135,7 +136,7 @@ final class VapidPushService
         $this->failedEndpoints = [];
         // One query for the rows, and one resolve per source for the batch (#3034).
         $notifications = Notification::query()->whereIn('id', $due->pluck('notification_id')->all())->get()->keyBy('id');
-        app(NotificationViews::class)->prime($notifications->values());
+        $this->views->prime($notifications->values());
         try {
             foreach ($due as $delivery) {
                 $notification = $notifications->get($delivery->notification_id);
@@ -312,7 +313,7 @@ final class VapidPushService
      */
     public function pushPayload(Notification $notification, string $scope = PushScopes::ROOT): array
     {
-        $view = app(NotificationViews::class)->of($notification);
+        $view = $this->views->of($notification);
         $title = $view->title;
         $body = (string) ($view->body ?? '');
         // Normalised, so the link opens the app it was routed to.

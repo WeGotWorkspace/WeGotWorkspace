@@ -60,12 +60,9 @@ final class NotificationViews
             $batches[$batch][2][] = $row;
         }
         foreach ($batches as [$source, $reader, $batchRows]) {
-            foreach ($this->resolveBatch($source, $reader, $batchRows) as $id => $facts) {
-                foreach ($batchRows as $row) {
-                    if ((string) $row->id === $id) {
-                        $this->views[$this->key($row)] = $this->viewFrom($row, $facts);
-                    }
-                }
+            $resolved = $this->resolveBatch($source, $reader, $batchRows);
+            foreach ($batchRows as $row) {
+                $this->views[$this->key($row)] = $this->viewFrom($row, $resolved[(string) $row->id] ?? null);
             }
         }
     }

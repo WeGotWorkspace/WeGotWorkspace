@@ -5,9 +5,10 @@ declare(strict_types=1);
 namespace App\Services\Notify;
 
 /**
- * The line a notification shows without its source: stored as the row's
- * title, and shown when the source is gone or the reader may not see it
- * (#3034). It names the kind and nothing from the source.
+ * The line a notification shows without its source (#3034): shown when the
+ * source is gone or the reader may not see it, and the title a row of a kind
+ * that stores references keeps. It names the kind and nothing from the
+ * source.
  */
 final class NotificationNeutralTitle
 {
