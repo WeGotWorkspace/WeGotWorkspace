@@ -12,6 +12,7 @@ use App\Services\Imap\ImapNamespace;
 use App\Services\Jmap\JmapMethodException;
 use App\Services\Mail\Index\MailChangeLog;
 use App\Services\Mail\Jmap\MailJmapIds;
+use App\Services\Mail\Sync\MailFolderRoles;
 use App\Services\Mail\Sync\MailFreshness;
 use App\Services\Mail\Sync\MailSyncer;
 
@@ -21,6 +22,11 @@ use App\Services\Mail\Sync\MailSyncer;
  * the ids of its Emails: the index rows of the folder and its sub-folders
  * get their new IMAP names before the sync sees them. Folders with a role
  * (Inbox, Sent, …) are not renamed or deleted.
+ *
+ * `role` can be set on update and create: the folder a person chose for Sent,
+ * Drafts, Trash, Junk or Archive ({@see MailFolderRoles}); null gives the folder
+ * back to what the server's flags and names say. That changes only the index,
+ * never a folder on the server.
  */
 final class MailMailboxSet
 {
@@ -28,6 +34,7 @@ final class MailMailboxSet
         private readonly MailFreshness $freshness,
         private readonly MailSyncer $syncer,
         private readonly MailCreationIds $creationIds,
+        private readonly MailFolderRoles $roles,
     ) {}
 
     /**
@@ -91,10 +98,11 @@ final class MailMailboxSet
     /** @param  array<string, mixed>  $object */
     private function create(MailAccount $account, array $object): MailMailbox
     {
+        $role = array_key_exists('role', $object) ? $this->role($object['role']) : null;
         $name = $this->name($object['name'] ?? null);
         $parent = ($object['parentId'] ?? null) !== null ? $this->mailbox($account, (string) $object['parentId']) : null;
 
-        return $this->freshness->write($account, function (MailAccount $fresh, ImapClient $client) use ($name, $parent): MailMailbox {
+        $mailbox = $this->freshness->write($account, function (MailAccount $fresh, ImapClient $client) use ($name, $parent): MailMailbox {
             $full = $this->fullName($client, $parent, $name);
             $client->createFolder($full);
             $this->syncer->syncFolders($fresh, $client);
@@ -105,19 +113,37 @@ final class MailMailboxSet
 
             return $mailbox;
         });
+        if ($role !== null) {
+            $this->roles->choose($account->refresh(), $mailbox, $role);
+        }
+
+        return $mailbox;
     }
 
     /** @param  array<string, mixed>  $patch */
     private function update(MailAccount $account, MailMailbox $mailbox, array $patch): void
     {
         foreach (array_keys($patch) as $property) {
-            if (! in_array($property, ['name', 'parentId', 'sortOrder', 'isSubscribed'], true)) {
-                throw MailSetException::invalid('Only name and parentId can change.', [(string) $property]);
+            if (! in_array($property, ['name', 'parentId', 'sortOrder', 'isSubscribed', 'role'], true)) {
+                throw MailSetException::invalid('Only name, parentId and role can change.', [(string) $property]);
             }
         }
-        if (! array_key_exists('name', $patch) && ! array_key_exists('parentId', $patch)) {
-            return;
+        $role = array_key_exists('role', $patch) ? $this->role($patch['role']) : false;
+        if ($role !== false && strcasecmp($mailbox->imap_name, 'INBOX') === 0) {
+            throw new MailSetException('forbidden', 'The inbox keeps its role.');
         }
+        if (array_key_exists('name', $patch) || array_key_exists('parentId', $patch)) {
+            $this->move($account, $mailbox, $patch);
+        }
+        // After a rename, so the choice keeps the folder's new name.
+        if ($role !== false) {
+            $this->roles->choose($account->refresh(), $mailbox->refresh(), $role);
+        }
+    }
+
+    /** @param  array<string, mixed>  $patch */
+    private function move(MailAccount $account, MailMailbox $mailbox, array $patch): void
+    {
         if ($mailbox->role !== null) {
             throw new MailSetException('forbidden', 'A folder with a role keeps its name and place.');
         }
@@ -145,6 +171,7 @@ final class MailMailboxSet
                     $row->save();
                 }
             }
+            MailFolderRoles::renamed($fresh, $old, $new, $delimiter);
             $this->syncer->syncFolders($fresh, $client);
             $this->freshnessTouch($fresh, $mailbox);
         });
@@ -202,6 +229,18 @@ final class MailMailboxSet
         }
 
         return trim($name);
+    }
+
+    private function role(mixed $role): ?string
+    {
+        if ($role === null) {
+            return null;
+        }
+        if (! is_string($role) || ! in_array($role, MailFolderRoles::CHOOSABLE, true)) {
+            throw MailSetException::invalid('role is one of '.implode(', ', MailFolderRoles::CHOOSABLE).', or null.', ['role']);
+        }
+
+        return $role;
     }
 
     private function mailbox(MailAccount $account, string $id): MailMailbox

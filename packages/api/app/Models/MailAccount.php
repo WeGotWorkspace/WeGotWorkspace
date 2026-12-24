@@ -33,6 +33,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $status
  * @property string|null $last_error_code
  * @property string $sent_copy
+ * @property string|null $folder_roles JSON {role: IMAP folder name}, the folders a person chose (MailFolderRoles)
  * @property int|null $last_fetched_at
  * @property int|null $next_fetch_at
  * @property int $state_seq
