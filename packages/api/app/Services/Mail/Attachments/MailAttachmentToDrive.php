@@ -50,7 +50,7 @@ final class MailAttachmentToDrive
     {
         $root = MailAccountDriveFolder::rootKey($account);
         $roots = $this->accounts->ensureAccountIndexed($username);
-        $parentId ??= $this->folder->chosen($account)?->node_id ?? $this->defaultFolder($username, $root, $roots);
+        $parentId ??= $this->folder->chosen($account)->node_id ?? $this->defaultFolder($username, $root, $roots);
         $parent = $this->accounts->visibleLiveNode($parentId, $roots);
         if ($parent === null || ! $parent->is_dir) {
             throw new JmapMethodException('invalidArguments', 'parentId is not a folder you can see.');
