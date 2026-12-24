@@ -225,6 +225,19 @@ describe("Connect mailbox dialog", () => {
     expect(ops.discover).not.toHaveBeenCalled();
   });
 
+  it("says Outlook, Hotmail and Live are not supported yet, without asking the server", async () => {
+    const ops = operations([]);
+    renderPane(ops);
+    await openConnect();
+    type(mailAccountLabels.email, "bob@Hotmail.co.uk");
+    type(labels.signIn.password, "mailbox-pass");
+    press(labels.connect);
+
+    expect(await screen.findByRole("alert")).toHaveProperty("textContent", labels.microsoftNotYet);
+    expect(ops.discover).not.toHaveBeenCalled();
+    expect(heading()).toBe("Your mailbox");
+  });
+
   it("moves to the two host names, then to every setting, prefilled each time", async () => {
     const ops = operations([
       answer("notFound", {

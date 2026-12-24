@@ -49,6 +49,8 @@ export const mailConnectLabels = {
   appPassword: (provider: string) =>
     `${provider} needs an app password here, not your usual password. Create one and enter it above.`,
   appPasswordLink: "How to create an app password",
+  microsoftNotYet:
+    "Not supported yet: Microsoft no longer accepts a password for IMAP. This comes with signing in through Microsoft (phase 2).",
 } as const;
 
 /** What the dialog shows under a step: an error, or the app-password note with its link. */
@@ -68,6 +70,18 @@ function domainOf(email: string): string {
         .slice(at + 1)
         .trim()
         .toLowerCase();
+}
+
+/**
+ * Outlook.com, Hotmail, Live and MSN addresses (country variants too, such as hotmail.nl or
+ * live.co.uk). Microsoft turned off password sign-in for IMAP on these, so connecting needs
+ * signing in through Microsoft, which is not built yet. A business domain on Microsoft 365 cannot
+ * be told from the address; the server's answer covers that one.
+ */
+const MICROSOFT_PERSONAL = /^(outlook|hotmail|live|msn|windowslive)(\.[a-z]{2,3}){1,2}$/;
+
+export function isMicrosoftPersonalAddress(email: string): boolean {
+  return MICROSOFT_PERSONAL.test(domainOf(email));
 }
 
 /** Step 2's two fields, from what step 1 found or guessed. */

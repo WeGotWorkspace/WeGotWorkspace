@@ -7,6 +7,7 @@ import {
 } from "@/settings-core/src/settings-mail-account-form";
 import {
   hostsFromDiscovery,
+  isMicrosoftPersonalAddress,
   mailConnectLabels as labels,
   manualFormFromDiscovery,
   noticeFor,
@@ -73,8 +74,16 @@ export function useMailConnectFlow({
     return answer.discovery;
   };
 
+  /** True (with the reason shown) for an address that cannot connect with a password yet. */
+  const microsoftNotYet = (email: string) => {
+    if (!isMicrosoftPersonalAddress(email)) return false;
+    setNotice({ kind: "error", text: labels.microsoftNotYet });
+    return true;
+  };
+
   const next = async () => {
     if (step === 0) {
+      if (microsoftNotYet(signIn.email)) return;
       if (!signIn.name.trim() || !signIn.email.trim() || !signIn.password) {
         setNotice({ kind: "error", text: labels.signIn.required });
         return;
@@ -113,6 +122,7 @@ export function useMailConnectFlow({
   };
 
   const finish = async () => {
+    if (microsoftNotYet(manual.email)) return;
     setNotice(null);
     const failed = await controller.save(manual);
     if (failed) setNotice({ kind: "error", text: failed });
