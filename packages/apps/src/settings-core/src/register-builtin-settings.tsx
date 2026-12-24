@@ -88,6 +88,11 @@ const SettingsMailAccountPane = lazy(() =>
     default: module.SettingsMailAccountPane,
   })),
 );
+const SettingsMailDeviceCard = lazy(() =>
+  import("@/settings-core/src/settings-mail-device-card").then((module) => ({
+    default: module.SettingsMailDeviceCard,
+  })),
+);
 
 /** Idempotent. Call from the SPA shell and from story-scope — not a side-effect import. */
 export function registerBuiltinSettings(): void {
@@ -330,6 +335,15 @@ export function registerBuiltinSettings(): void {
             email: props.profile.email,
           }}
         />
+      </Suspense>
+    ),
+  });
+  registerSlice({
+    id: "mail-device",
+    panelIds: ["mail"],
+    render: () => (
+      <Suspense fallback={null}>
+        <SettingsMailDeviceCard />
       </Suspense>
     ),
   });
