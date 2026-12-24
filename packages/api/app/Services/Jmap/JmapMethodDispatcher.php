@@ -35,6 +35,12 @@ use App\Services\Jmap\Methods\ContactCardQueryChangesMethod;
 use App\Services\Jmap\Methods\ContactCardQueryMethod;
 use App\Services\Jmap\Methods\ContactCardSetMethod;
 use App\Services\Jmap\Methods\CoreEchoMethod;
+use App\Services\Jmap\Methods\EmailChangesMethod;
+use App\Services\Jmap\Methods\EmailGetMethod;
+use App\Services\Jmap\Methods\EmailQueryChangesMethod;
+use App\Services\Jmap\Methods\EmailQueryMethod;
+use App\Services\Jmap\Methods\EmailSetMethod;
+use App\Services\Jmap\Methods\EmailSubmissionSetMethod;
 use App\Services\Jmap\Methods\FileNodeChangesMethod;
 use App\Services\Jmap\Methods\FileNodeCopyMethod;
 use App\Services\Jmap\Methods\FileNodeGetMethod;
@@ -42,8 +48,14 @@ use App\Services\Jmap\Methods\FileNodeQueryChangesMethod;
 use App\Services\Jmap\Methods\FileNodeQueryMethod;
 use App\Services\Jmap\Methods\FileNodeSetMethod;
 use App\Services\Jmap\Methods\FileNodeTagsMethod;
+use App\Services\Jmap\Methods\IdentityGetMethod;
+use App\Services\Jmap\Methods\JmapCapabilityAliasesInterface;
+use App\Services\Jmap\Methods\JmapForeignAccountMethodInterface;
+use App\Services\Jmap\Methods\JmapImplicitResponsesInterface;
 use App\Services\Jmap\Methods\JmapMethodInterface;
+use App\Services\Jmap\Methods\MailboxChangesMethod;
 use App\Services\Jmap\Methods\MailboxGetMethod;
+use App\Services\Jmap\Methods\MailboxSetMethod;
 use App\Services\Jmap\Methods\NotebookChangesMethod;
 use App\Services\Jmap\Methods\NotebookGetMethod;
 use App\Services\Jmap\Methods\NotebookSetMethod;
@@ -58,6 +70,8 @@ use App\Services\Jmap\Methods\QuotaQueryChangesMethod;
 use App\Services\Jmap\Methods\QuotaQueryMethod;
 use App\Services\Jmap\Methods\TeamMemberGetAvailabilityMethod;
 use App\Services\Jmap\Methods\TeamMemberGetMethod;
+use App\Services\Jmap\Methods\ThreadChangesMethod;
+use App\Services\Jmap\Methods\ThreadGetMethod;
 use App\Support\Timing\RequestTimings;
 use Closure;
 
@@ -134,6 +148,19 @@ final class JmapMethodDispatcher
         TeamMemberGetAvailabilityMethod::class,
         // urn:wgw:jmap:mail (vendor; Mailboxes of the connected IMAP mailbox)
         MailboxGetMethod::class,
+        // urn:ietf:params:jmap:mail (RFC 8621) on mail accounts (#401); Mailbox/get above serves both
+        MailboxChangesMethod::class,
+        EmailQueryMethod::class,
+        EmailQueryChangesMethod::class,
+        EmailGetMethod::class,
+        EmailChangesMethod::class,
+        ThreadGetMethod::class,
+        ThreadChangesMethod::class,
+        MailboxSetMethod::class,
+        EmailSetMethod::class,
+        // urn:ietf:params:jmap:submission (RFC 8621 §7) on mail accounts (#401)
+        IdentityGetMethod::class,
+        EmailSubmissionSetMethod::class,
         // urn:ietf:params:jmap:quota (RFC 9425; one Drive quota per writable root)
         QuotaGetMethod::class,
         QuotaChangesMethod::class,
@@ -181,6 +208,11 @@ final class JmapMethodDispatcher
         $urns = [];
         foreach ($this->methods as $method) {
             $urns[$method::capability()] = true;
+            if (is_subclass_of($method, JmapCapabilityAliasesInterface::class)) {
+                foreach ($method::capabilityAliases() as $alias) {
+                    $urns[$alias] = true;
+                }
+            }
         }
 
         return array_keys($urns);
@@ -221,7 +253,7 @@ final class JmapMethodDispatcher
             }
 
             $class = $this->methods[$name] ?? null;
-            if ($class === null || ! in_array($class::capability(), $using, true)) {
+            if ($class === null || ! self::usable($class, $using)) {
                 $responses[] = ['error', ['type' => 'unknownMethod'], $callId];
 
                 continue;
@@ -235,7 +267,8 @@ final class JmapMethodDispatcher
 
                     continue;
                 }
-                if ($accountId !== $username) {
+                if ($accountId !== $username
+                    && ! ($method instanceof JmapForeignAccountMethodInterface && $method->acceptsAccount($username, $accountId))) {
                     $responses[] = ['error', ['type' => 'accountNotFound'], $callId];
 
                     continue;
@@ -250,6 +283,11 @@ final class JmapMethodDispatcher
             try {
                 // Timed under the registered name only: never arguments (#2244).
                 $responses[] = [$name, $this->timings->method($name, fn (): array => $method->handle($username, $args)), $callId];
+                if ($method instanceof JmapImplicitResponsesInterface) {
+                    foreach ($method->takeImplicitResponses() as [$implicitName, $implicitArgs]) {
+                        $responses[] = [$implicitName, $implicitArgs, $callId];
+                    }
+                }
             } catch (JmapMethodException $e) {
                 $responses[] = ['error', $e->errorArgs(), $callId];
             } catch (ApiHttpException $e) {
@@ -267,6 +305,24 @@ final class JmapMethodDispatcher
                 $this->context->forget();
             }
         }
+    }
+
+    /**
+     * The method's capability, or one of its aliases, is in `using`.
+     *
+     * @param  class-string<JmapMethodInterface>  $class
+     * @param  list<string>  $using
+     */
+    private static function usable(string $class, array $using): bool
+    {
+        if (in_array($class::capability(), $using, true)) {
+            return true;
+        }
+        if (is_subclass_of($class, JmapCapabilityAliasesInterface::class)) {
+            return array_intersect($class::capabilityAliases(), $using) !== [];
+        }
+
+        return false;
     }
 
     private static function isReadOnly(string $name): bool

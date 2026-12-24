@@ -5224,7 +5224,7 @@ export interface paths {
                     "X-WGW-Rtc-Peers"?: string;
                 };
                 path: {
-                    /** @description `*` or a comma-separated list of type names: Note, Notebook, CalendarEvent, Calendar, ContactCard, AddressBook, ChatMessage, ChatChannel, FileNode, Task, TaskList, Notification, DocThread, ThreadEntry, RtcRoom, Project, MeetCall, TeamAvailability. Unknown names are ignored. */
+                    /** @description `*` or a comma-separated list of type names: Note, Notebook, CalendarEvent, Calendar, ContactCard, AddressBook, ChatMessage, ChatChannel, FileNode, Task, TaskList, Notification, DocThread, ThreadEntry, RtcRoom, Project, MeetCall, TeamAvailability, Email. Unknown names are ignored. */
                     types: string;
                     /** @description Accepted for RFC compatibility; every response closes after one block. */
                     closeafter: "state" | "no";
@@ -14410,6 +14410,369 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/mail/account": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read my mail account
+         * @description The IMAP and SMTP account Mail reads and sends with. `account` is null when none is connected.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The mail account */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MailAccountState"];
+                    };
+                };
+                403: components["responses"]["JmapForbidden"];
+            };
+        };
+        /**
+         * Connect or change my mail account
+         * @description Logs in to IMAP and to SMTP before anything is stored. Ten logins per owner per ten minutes across save and test, then 429. Changing the IMAP host or login drops everything indexed for the old mailbox.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["MailAccountUpdate"];
+                };
+            };
+            responses: {
+                /** @description The mail account */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MailAccountState"];
+                    };
+                };
+                400: components["responses"]["JmapBadRequest"];
+                403: components["responses"]["JmapForbidden"];
+                /** @description A server refused the login; `code` is `auth_failed`, `connect_failed`, `tls_failed`, `host_not_allowed`, `protocol_error`, `smtp_auth_failed`, `smtp_connect_failed` or `smtp_rejected`, and nothing is stored */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Too many logins in the window; `Retry-After` says when to try again */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        /**
+         * Disconnect my mail account
+         * @description Removes the account, its stored passwords and everything indexed for it. Nothing changes in the mailbox itself.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Disconnected (also when none was connected) */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                403: components["responses"]["JmapForbidden"];
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/mail/account/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test my mail account
+         * @description Logs in again with the stored settings. Success clears `needsAttention` and fetches soon; a refused login sets it.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The mail account */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MailAccountState"];
+                    };
+                };
+                403: components["responses"]["JmapForbidden"];
+                /** @description No mail account is connected */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description A server refused the login */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Too many logins in the window */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{team}/mail/account": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the Team's mail account
+         * @description The IMAP and SMTP account Mail reads and sends with. `account` is null when none is connected. Team admins of the Team only; anyone else gets the same 404 as for an unknown Team.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    team: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The mail account */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MailAccountState"];
+                    };
+                };
+                403: components["responses"]["JmapForbidden"];
+                404: components["responses"]["JmapNotFound"];
+            };
+        };
+        /**
+         * Connect or change the Team's mail account
+         * @description Logs in to IMAP and to SMTP before anything is stored. Ten logins per owner per ten minutes across save and test, then 429. Changing the IMAP host or login drops everything indexed for the old mailbox. Team admins of the Team only; anyone else gets the same 404 as for an unknown Team.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    team: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["MailAccountUpdate"];
+                };
+            };
+            responses: {
+                /** @description The mail account */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MailAccountState"];
+                    };
+                };
+                400: components["responses"]["JmapBadRequest"];
+                403: components["responses"]["JmapForbidden"];
+                404: components["responses"]["JmapNotFound"];
+                /** @description A server refused the login; `code` is `auth_failed`, `connect_failed`, `tls_failed`, `host_not_allowed`, `protocol_error`, `smtp_auth_failed`, `smtp_connect_failed` or `smtp_rejected`, and nothing is stored */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Too many logins in the window; `Retry-After` says when to try again */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        /**
+         * Disconnect the Team's mail account
+         * @description Removes the account, its stored passwords and everything indexed for it. Nothing changes in the mailbox itself. Team admins of the Team only; anyone else gets the same 404 as for an unknown Team.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    team: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Disconnected (also when none was connected) */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                403: components["responses"]["JmapForbidden"];
+                404: components["responses"]["JmapNotFound"];
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{team}/mail/account/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test the Team's mail account
+         * @description Logs in again with the stored settings. Success clears `needsAttention` and fetches soon; a refused login sets it. Team admins of the Team only; anyone else gets the same 404 as for an unknown Team.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    team: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The mail account */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MailAccountState"];
+                    };
+                };
+                403: components["responses"]["JmapForbidden"];
+                /** @description No mail account is connected */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description A server refused the login */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Too many logins in the window */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -19615,6 +19978,57 @@ export interface components {
              * @description When skipping ends, for every user the policy covers.
              */
             deadline: string | null;
+        };
+        MailAccountServer: {
+            host: string;
+            port: number;
+            /** @enum {string} */
+            security: "ssl" | "starttls";
+            /** @description Login name. For SMTP, null means the IMAP login. */
+            username: string | null;
+        };
+        /** @description A connected IMAP and SMTP account for Mail. Passwords are never returned. */
+        MailAccount: {
+            /** @description The JMAP account id of this mailbox. */
+            accountId: string;
+            /** @enum {string} */
+            kind: "personal" | "team";
+            teamSlug: string | null;
+            /** @description Name shown as the sender. */
+            name: string;
+            /** @description Sender address. */
+            email: string;
+            imap: components["schemas"]["MailAccountServer"];
+            smtp: components["schemas"]["MailAccountServer"];
+            passwordSet: boolean;
+            /**
+             * @description `needsAttention` after a login failed; fetching stops until a save or test succeeds.
+             * @enum {string}
+             */
+            status: "ok" | "needsAttention";
+            lastError: string | null;
+            /** Format: date-time */
+            lastFetchedAt: string | null;
+        };
+        MailAccountState: {
+            account: components["schemas"]["MailAccount"] | null;
+        };
+        MailAccountServerUpdate: {
+            host: string;
+            /** @description IMAP: 993 for ssl, 143 for starttls. SMTP: 465 for ssl, 587 for starttls. */
+            port?: number | null;
+            /** @enum {string} */
+            security: "ssl" | "starttls";
+            /** @description Required for IMAP. For SMTP, null means the IMAP login. */
+            username?: string | null;
+            /** @description IMAP: required on the first save and when a host or port changes; null keeps the stored one. SMTP: null means the IMAP password. */
+            password?: string | null;
+        };
+        MailAccountUpdate: {
+            name: string;
+            email: string;
+            imap: components["schemas"]["MailAccountServerUpdate"];
+            smtp: components["schemas"]["MailAccountServerUpdate"];
         };
     };
     responses: {

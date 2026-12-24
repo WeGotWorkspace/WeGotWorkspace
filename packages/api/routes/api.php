@@ -61,6 +61,7 @@ use App\Http\Controllers\Api\V1\Jmap\JmapEventSourceController;
 use App\Http\Controllers\Api\V1\Jmap\JmapFolderDownloadTicketController;
 use App\Http\Controllers\Api\V1\Jmap\JmapSessionController;
 use App\Http\Controllers\Api\V1\LinkPreviews\LinkPreviewsController;
+use App\Http\Controllers\Api\V1\Mail\MailAccountController;
 use App\Http\Controllers\Api\V1\Meetings\MeetingsController;
 use App\Http\Controllers\Api\V1\Native\DiscoveryController as NativeDiscoveryController;
 use App\Http\Controllers\Api\V1\Native\TokensController as NativeTokensController;
@@ -292,6 +293,11 @@ Route::middleware(['wgw.auth', 'throttle:wgw-api', 'wgw.role:user'])->group(func
         ->where('resultId', '.+')->middleware('wgw.not-external');
 
     Route::get('settings/state', SettingsStateController::class);
+    // The caller's own IMAP and SMTP account for Mail (#401).
+    Route::get('mail/account', [MailAccountController::class, 'show'])->middleware('wgw.not-external');
+    Route::put('mail/account', [MailAccountController::class, 'update'])->middleware('wgw.not-external');
+    Route::post('mail/account/test', [MailAccountController::class, 'test'])->middleware('wgw.not-external');
+    Route::delete('mail/account', [MailAccountController::class, 'destroy'])->middleware('wgw.not-external');
     // Member management by a team admin of the Team or an organization admin (#2278).
     // The controller answers a Team the caller may not manage like an unknown Team.
     Route::prefix('teams/{team}')->middleware('wgw.not-external')->where(['team' => '[a-z0-9_-]+', 'username' => '[a-z0-9_-]+'])
@@ -302,6 +308,11 @@ Route::middleware(['wgw.auth', 'throttle:wgw-api', 'wgw.role:user'])->group(func
             Route::delete('members/{username}', [TeamMembersController::class, 'destroy']);
             Route::put('admins/{username}', [TeamMembersController::class, 'appoint']);
             Route::delete('admins/{username}', [TeamMembersController::class, 'dismiss']);
+            // The Team's mail account (#401): Team admins only.
+            Route::get('mail/account', [MailAccountController::class, 'show']);
+            Route::put('mail/account', [MailAccountController::class, 'update']);
+            Route::post('mail/account/test', [MailAccountController::class, 'test']);
+            Route::delete('mail/account', [MailAccountController::class, 'destroy']);
         });
     // Projects of the caller's Teams (#817): membership reads, the team-admin role writes.
     Route::get('projects', [ProjectsController::class, 'index']);

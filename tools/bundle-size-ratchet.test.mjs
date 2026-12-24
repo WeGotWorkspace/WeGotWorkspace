@@ -268,13 +268,14 @@ test("a route prefix does not match a longer chunk name", () => {
   assert.match(errors[0], /found no chunk/);
 });
 
-test("the route table covers the ten app routes from the spec", () => {
+test("the route table covers the eleven app routes from the spec", () => {
   assert.deepEqual(Object.keys(ROUTE_CHUNKS).sort(), [
     "admin",
     "calendar",
     "contacts",
     "docs",
     "drive",
+    "mail",
     "meet",
     "notes",
     "settings",

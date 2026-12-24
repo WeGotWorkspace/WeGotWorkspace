@@ -45,6 +45,7 @@ import "@/lib/offline/contacts/contacts-schema";
 import "@/lib/offline/calendars/calendars-schema";
 import "@/lib/offline/meet-chat/meet-chat-schema";
 import "@/lib/offline/versions/versions-schema";
+import "@/lib/offline/mail/mail-schema";
 
 const username = "gate-user";
 const accountKey = offlineAccountKeyFromUsername(username);

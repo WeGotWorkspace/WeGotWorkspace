@@ -56,3 +56,10 @@
 .settings-incoming-email__row-actions {
   @apply inline-flex items-center gap-3;
 }
+
+/* Settings → Mail: the incoming and outgoing servers in one dialog (#401). */
+.settings-mail-account__section {
+  margin: 0.75rem 0 0;
+  font-size: var(--text-sm, 0.875rem);
+  font-weight: 600;
+}

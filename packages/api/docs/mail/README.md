@@ -22,7 +22,7 @@ Specs: [.agents/specs/1589-imip-replies/](../../../../.agents/specs/1589-imip-re
 
 ## What is left on purpose
 
-- `GET /mail` and `GET /mail/*` answer **302** to `/` (never 301: a client may return, and browsers cache a permanent redirect). The client router redirects the same paths, because a service worker can serve the shell from cache without asking the server. Old bookmarks and an installed Mail PWA land on the suite home.
+- `/mail` is a shell route (`app/Ui/shell-routes.json`): a hard refresh, a bookmark and the Mail PWA `start_url` open the Mail app.
 - `GET /api/v1/capabilities` and MCP `whoami` still report `mailClient: false`, and the workspace state still reports `availability.mail: false`. Both are contract fields; they stay false.
 - MCP `mail.read` and `mail.send` are retired. They are not advertised and not offered on consent, and no tool needs them. Passport still recognizes them: a refresh re-validates a token's scopes, so dropping them would break every grant issued with them. Settings → Connected assistants lists them under Other so an old grant can be revoked.
 - The `mail_smtp_*` settings stay: the Admin System email form prefills from them when no delivery host is set. The `mail_user_credentials` table and the `mail_imap_*` settings were dropped with #1589, which stores reply mailboxes in `calendar_reply_mailboxes` instead.

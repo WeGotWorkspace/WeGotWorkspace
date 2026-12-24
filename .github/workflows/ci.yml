@@ -149,6 +149,7 @@ jobs:
           WGW_TEST_IMAP_HOST: 127.0.0.1
           WGW_TEST_IMAP_PORT: 1993
           WGW_TEST_IMAP_STARTTLS_PORT: 1143
+          WGW_TEST_SMTP_PORT: 1465
           WGW_TEST_IMAP_REQUIRED: "1"
         run: pnpm run ci:quality:api
 

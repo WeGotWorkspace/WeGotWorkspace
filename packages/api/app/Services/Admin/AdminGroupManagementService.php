@@ -8,6 +8,7 @@ use App\Dav\Server\WgwCardBackend;
 use App\Models\Addressbook;
 use App\Models\AddressBookShareDismissal;
 use App\Models\GroupMember;
+use App\Models\MailAccount;
 use App\Models\Principal;
 use App\Services\Calendars\UserCalendarCollectionsProvisioner;
 use App\Services\Chat\ChatGroupDefaultChannelProvisioner;
@@ -16,6 +17,7 @@ use App\Services\Contacts\AddressBookShareInvites;
 use App\Services\Drive\DriveShareRevoker;
 use App\Services\Drive\GroupFilesHomeProvisioner;
 use App\Services\Installer\InstallerSeeder;
+use App\Services\Mail\MailAccountStore;
 use App\Services\Projects\DefaultProjectProvisioner;
 use App\Services\Projects\ProjectTeamTeardown;
 use App\Services\Settings\GroupDirectoryService;
@@ -125,6 +127,7 @@ final class AdminGroupManagementService
 
             $this->driveShares->revokeAllUnderPath('/groups/'.$slug);
             $this->driveShares->removeGrantsToGroup($slug);
+            app(MailAccountStore::class)->deleteOwner(MailAccount::OWNER_TEAM, $slug);
         });
 
         $groupFiles = $this->groupFiles->pathForSlug($slug);

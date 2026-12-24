@@ -36,6 +36,8 @@ use App\Services\Jmap\FileNodes\FileNodeReindexer;
 use App\Services\Jmap\Push\PushTypesDocs;
 use App\Services\LinkPreviews\LinkPreviewImageStore;
 use App\Services\LinkPreviews\LinkPreviewService;
+use App\Services\Mail\Later\MailDueWork;
+use App\Services\Mail\Sync\MailFetcher;
 use App\Services\Meet\MeetReservationService;
 use App\Services\Notes\EventCalendarJournalStripper;
 use App\Services\Notes\NotesFileMigrator;
@@ -687,6 +689,20 @@ Artisan::command('wgw:calendar:imip-poll', function (ImipMailboxPoller $poller):
 
     return Command::SUCCESS;
 })->purpose('Read invitation replies from the reply mailboxes users connected in Calendar settings (#1589)');
+
+Artisan::command('wgw:mail:due', function (MailDueWork $work): int {
+    $done = $work->run();
+    $this->info(sprintf('Woke %d snoozed thread(s), sent %d scheduled message(s).', $done['woken'], $done['sent']));
+
+    return 0;
+})->purpose('Snoozed threads come back and drafts sent later go out when their time has come (#401)');
+
+Artisan::command('wgw:mail:fetch', function (MailFetcher $fetcher): int {
+    $fetched = $fetcher->fetchDue();
+    $this->info(sprintf('Fetched %d mail account(s).', $fetched));
+
+    return Command::SUCCESS;
+})->purpose('Fetch new mail for the mail accounts whose turn has come (#401); the mail push source rings the readers');
 
 Artisan::command('wgw:notify:due-alarms', function (AlertDueScheduler $scheduler): int {
     $fired = $scheduler->scan();

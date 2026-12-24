@@ -10,8 +10,8 @@ import shellRoutes from "../../../../api/app/Ui/shell-routes.json";
  * Add a new top-level route to the router, and this test fails until the same
  * path is in the JSON file.
  */
-/** Router paths the server serves another way: /install has its own dist, /mail is an unshipped redirect. */
-const NOT_ON_THE_SHELL_LIST = new Set(["/install", "/mail"]);
+/** Router paths the server serves another way: /install has its own dist. */
+const NOT_ON_THE_SHELL_LIST = new Set(["/install"]);
 
 function topLevel(path: string): string {
   const segment = path.split("/").filter(Boolean)[0];

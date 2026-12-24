@@ -60,7 +60,7 @@ describe("settings-registry", () => {
     expect(panelsForNav({ mcpEnabled: true }).map((panel) => panel.id)).toContain("assistants");
   });
 
-  it("keeps Calendar, Tasks, Contacts, Notes, Docs, and Meet under Apps with no Mail and no production Notifications panel", () => {
+  it("keeps Calendar, Tasks, Contacts, Notes, Docs, Mail and Meet under Apps with no production Notifications panel", () => {
     registerBuiltinSettings();
     const nav = panelsForNav({});
     expect(nav.filter((panel) => panel.group === "apps").map((panel) => panel.id)).toEqual([
@@ -69,9 +69,9 @@ describe("settings-registry", () => {
       "contacts",
       "notes",
       "docs",
+      "mail",
       "meet",
     ]);
-    expect(nav.map((panel) => panel.id)).not.toContain("mail");
     expect(nav.map((panel) => panel.id)).not.toContain("notifications");
     expect(getSettingsPanel("notifications")).toBeUndefined();
     expect(panelForApp("calendar", {})?.id).toBe("calendar");
@@ -80,7 +80,7 @@ describe("settings-registry", () => {
     expect(panelForApp("notes", {})?.id).toBe("notes");
     expect(panelForApp("meet", {})?.id).toBe("meet");
     expect(panelForApp("drive", {})).toBeUndefined();
-    expect(getSettingsPanel("mail")).toBeUndefined();
+    expect(panelForApp("mail", {})?.id).toBe("mail");
   });
 
   it("returns the same test-only dual-placement slice from two panel queries", () => {
