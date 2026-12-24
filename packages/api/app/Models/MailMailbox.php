@@ -17,6 +17,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $name
  * @property int|null $parent_id
  * @property string|null $role
+ * @property string|null $detected_role what SPECIAL-USE and the name say; `role` is the chosen one, else this
  * @property int $sort_order
  * @property int|null $uidvalidity
  * @property int|null $uidnext

@@ -6,6 +6,8 @@ import { MailboxLoginsLimitedError } from "@/lib/api/wgw/calendar-reply-mailbox"
 import { wgwLiveApiEnabled } from "@/lib/api/wgw/http";
 import {
   createWgwMailAccountOperations,
+  type MailAccountDiscoverRequest,
+  type MailAccountDiscovery,
   type MailAccountOperations,
   type MailAccountOwner,
   type MailAccountRecord,
@@ -30,6 +32,10 @@ export type MailAccountController = {
   failure: string | null;
   /** Logs in to both servers, then stores. Resolves to why it failed, or null. */
   save: (values: MailAccountFormValues) => Promise<string | null>;
+  /** Connect dialog steps 1 and 2: what the server found, or why the request failed. */
+  discover: (
+    request: MailAccountDiscoverRequest,
+  ) => Promise<{ discovery: MailAccountDiscovery } | { failure: string }>;
   check: () => void;
   disconnect: () => Promise<void>;
   retry: () => void;
@@ -40,7 +46,7 @@ const mockAccounts = new Map<string, MailAccountOperations>();
 /** A mailbox kept in memory, for a dev build without an API and for stories. */
 function createMockMailAccountOperations(owner: MailAccountOwner): MailAccountOperations {
   let account: MailAccountRecord | null = null;
-  return {
+  const ops: MailAccountOperations = {
     load: async () => ({ account }),
     save: async (update) => {
       account = {
@@ -58,11 +64,38 @@ function createMockMailAccountOperations(owner: MailAccountOwner): MailAccountOp
       } as MailAccountRecord;
       return { account };
     },
+    // Step 1 finds nothing; step 2 connects with whatever hosts were typed.
+    discover: async ({ name, email, password, imapHost, smtpHost }) => {
+      const domain = email.slice(email.lastIndexOf("@") + 1);
+      if (!imapHost || !smtpHost) {
+        const guess = (host: string, port: number) =>
+          ({ host, port, security: "ssl", username: email }) as const;
+        return {
+          outcome: "notFound",
+          account: null,
+          provider: null,
+          suggestion: { imap: guess(`imap.${domain}`, 993), smtp: guess(`smtp.${domain}`, 465) },
+        };
+      }
+      const state = await ops.save({
+        name,
+        email,
+        imap: { host: imapHost, security: "ssl", port: 993, username: email, password },
+        smtp: { host: smtpHost, security: "ssl", port: 465, username: null },
+      });
+      return {
+        outcome: "connected",
+        account: state.account,
+        provider: null,
+        suggestion: { imap: null, smtp: null },
+      };
+    },
     test: async () => ({ account }),
     disconnect: async () => {
       account = null;
     },
   };
+  return ops;
 }
 
 export function defaultMailAccountOperations(owner: MailAccountOwner): MailAccountOperations {
@@ -163,6 +196,23 @@ export function useSettingsMailAccount(
     return failed;
   };
 
+  const discover = async (request: MailAccountDiscoverRequest) => {
+    setBusy("save");
+    setFailure(null);
+    try {
+      const discovery = await ops.discover(request);
+      if (discovery.account) {
+        setAccount(discovery.account);
+        showSuccess(labels.connected);
+      }
+      return { discovery };
+    } catch (error) {
+      return { failure: mailAccountFailureSentence(error) };
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const check = () => {
     if (!accountRef.current) return;
     void run("test", async () => {
@@ -180,5 +230,15 @@ export function useSettingsMailAccount(
     });
   };
 
-  return { phase, account, busy, failure, save, check, disconnect, retry: () => void load() };
+  return {
+    phase,
+    account,
+    busy,
+    failure,
+    save,
+    discover,
+    check,
+    disconnect,
+    retry: () => void load(),
+  };
 }

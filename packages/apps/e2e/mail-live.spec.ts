@@ -318,6 +318,17 @@ test.describe("Mail against Dovecot (#401)", () => {
       await expect(dialog).toBeHidden({ timeout: 45_000 });
       await expect(page.getByRole("status").filter({ hasText: "Connected" })).toBeVisible();
       await expect(page.getByText(`Signed in as ${ALICE.email}`)).toBeVisible();
+      // The folder of each role, as the server's flags and names say; nothing is changed here.
+      await page.getByRole("button", { name: "More options: Your mailbox" }).click();
+      await page.getByRole("menuitem", { name: "Folders…" }).click();
+      const folders = page.getByRole("dialog", { name: "Folders: Your mailbox" });
+      for (const role of ["Sent", "Drafts", "Trash"]) {
+        await expect(folders.getByRole("combobox", { name: role })).toContainText(role, {
+          timeout: 20_000,
+        });
+      }
+      await folders.getByRole("button", { name: "Done" }).click();
+      await expect(folders).toBeHidden();
 
       await openMail(page);
       // Folders from the server, a nested one included.

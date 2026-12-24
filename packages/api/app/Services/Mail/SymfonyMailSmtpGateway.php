@@ -22,7 +22,10 @@ final class SymfonyMailSmtpGateway implements MailSmtpGateway
 {
     private const TIMEOUT_SECONDS = 20.0;
 
-    public function __construct(private readonly ImipEndpointResolver $resolver) {}
+    public function __construct(
+        private readonly ImipEndpointResolver $resolver,
+        private readonly float $timeoutSeconds = self::TIMEOUT_SECONDS,
+    ) {}
 
     public function verify(MailServerSettings $smtp): void
     {
@@ -68,7 +71,7 @@ final class SymfonyMailSmtpGateway implements MailSmtpGateway
             );
         }
         $stream = new SocketStream;
-        $stream->setTimeout(self::TIMEOUT_SECONDS);
+        $stream->setTimeout($this->timeoutSeconds);
         $stream->setStreamOptions(['ssl' => [
             'peer_name' => $endpoint->host,
             'SNI_enabled' => true,
