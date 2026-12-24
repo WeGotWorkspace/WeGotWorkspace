@@ -109,17 +109,31 @@ export async function keepMailDraft(
  * be stored already, left to remove that copy only). Answers the stored draft it was to replace,
  * which the send or discard removes; null when no save was queued.
  */
+export type TakenMailDraft = {
+  /** The outbox row the save was queued in. */
+  rowId: string;
+  accountId: string;
+  replaces: string | null;
+  /** The save as it was queued, to put back when the send is undone. */
+  payload: MailDraftPayload;
+};
+
 export async function takeOverQueuedMailDraft(
   username: string,
   draftId: string | undefined,
-): Promise<{ accountId: string; replaces: string | null } | null> {
+): Promise<TakenMailDraft | null> {
   const queued = await queuedMailDraft(username, draftId);
   if (!queued) return null;
-  const box: { taken: { accountId: string; replaces: string | null } | null } = { taken: null };
+  const box: { taken: TakenMailDraft | null } = { taken: null };
   await updateOutboxMutation(username, queued.id, (row) => {
     const current = asDraft(parseOutboxPayload<MailOutboxPayload>(row, MAIL_DOMAIN));
     if (!current) return null;
-    box.taken = { accountId: current.accountId, replaces: current.replaces };
+    box.taken = {
+      rowId: queued.id,
+      accountId: current.accountId,
+      replaces: current.replaces,
+      payload: current,
+    };
     const stored = current.tried ? createdMessageId(current.create) : null;
     const stale = [...(current.stale ?? []), ...(stored ? [stored] : [])];
     if (stale.length === 0) return "remove";
@@ -127,4 +141,23 @@ export async function takeOverQueuedMailDraft(
     return { ...row, payload: JSON.stringify(next) };
   });
   return box.taken;
+}
+
+/**
+ * A send that took a queued save over was undone: the save goes back in the queue, so the text
+ * written offline is not lost with the cancelled send. It gets a new Message-ID: a copy the old
+ * one may have stored is removed by the row the take-over left behind.
+ */
+export async function restoreTakenMailDraft(
+  username: string,
+  taken: TakenMailDraft,
+): Promise<QueuedMailDraft> {
+  const { tried: _tried, stale: _stale, discard: _discard, ...content } = taken.payload;
+  const old = createdMessageId(content.create);
+  const domain = old?.slice(old.lastIndexOf("@") + 1) || "wgw.invalid";
+  const payload: MailDraftPayload = {
+    ...content,
+    create: { ...content.create, messageId: [`${crypto.randomUUID()}@${domain}`] },
+  };
+  return { id: await queueMailWrite(username, payload), payload };
 }

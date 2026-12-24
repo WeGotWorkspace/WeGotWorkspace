@@ -23,8 +23,9 @@ import { MAIL_DOMAIN } from "@/lib/offline/mail/mail-schema";
 import type { MailJmapCall } from "@/lib/offline/mail/mail-sync";
 
 /**
- * The Mail outbox (#401 chunk H). Flag changes, moves, deletes and sends are outbox rows, sent in
- * the order they were made when the connection allows.
+ * The Mail outbox (#401 chunk H). Flag changes, moves, deletes, sends and drafts saved without a
+ * connection (one row per draft, `mail-draft-queue`) are outbox rows, sent in the order they were
+ * made when the connection allows.
  *
  * A send goes in two steps, so a replay never reaches the recipients twice: the message is
  * stored in Drafts under a Message-ID this device chose (a create replayed with it answers the

@@ -19,7 +19,11 @@ import {
 } from "@/lib/offline/core/offline-db";
 import { setDeviceProfile } from "@/lib/offline/core/storage-policy";
 import { FakeMailServer } from "@/lib/offline/mail/mail-fake-jmap";
-import { flushedMailDrafts, pendingMailWrites } from "@/lib/offline/mail/mail-outbox";
+import {
+  flushedMailDrafts,
+  pendingMailWrites,
+  queueMailWrite,
+} from "@/lib/offline/mail/mail-outbox";
 
 // One user per test: retries and flushed drafts a test leaves behind never reach the next one.
 let runs = 0;
@@ -188,6 +192,34 @@ describe("mail source: drafts without a connection", () => {
     expect(serverDrafts(server).map((email) => email.subject)).toEqual(["Second"]);
   });
 
+  it("Send then Undo keeps a draft written offline, after a reload too", async () => {
+    const { server, save, source } = await opened();
+    offline(server);
+    await save(input(server, "Written offline"));
+    const held = source.operations.holdMessage!(input(server, "Written offline"));
+    await held.cancel();
+    const rows = await draftRows();
+    expect(rows).toHaveLength(1);
+    expect(rows[0].payload).toMatchObject({ subject: "Written offline" });
+    online(server);
+    await source.load();
+    expect(server.submissions).toHaveLength(0);
+    expect(serverDrafts(server).map((email) => email.subject)).toEqual(["Written offline"]);
+  });
+
+  it("Send then Undo of an offline edit keeps the edit, not the older stored draft", async () => {
+    const { server, save, source } = await opened();
+    await save(input(server, "Stored online"));
+    offline(server);
+    await save(input(server, "Edited offline"));
+    const held = source.operations.holdMessage!(input(server, "Edited offline"));
+    await held.cancel();
+    online(server);
+    await source.load();
+    expect(server.submissions).toHaveLength(0);
+    expect(serverDrafts(server).map((email) => email.subject)).toEqual(["Edited offline"]);
+  });
+
   it("a send after a queued save leaves no draft", async () => {
     const { server, save, source } = await opened();
     await save(input(server, "Stored online"));
@@ -278,6 +310,52 @@ describe("mail source: drafts without a connection", () => {
     offline(server);
     await expect(save(input(server, "Shared"))).rejects.toMatchObject({ type: "offline" });
     expect(await draftRows()).toHaveLength(0);
+  });
+
+  it("after a reload an offline edit of a stored draft shows once, not beside the old one", async () => {
+    const { server, save, source } = await opened();
+    await save(input(server, "Stored online"));
+    // The device's copy of Drafts now holds the stored draft.
+    await source.load();
+    offline(server);
+    await save(input(server, "Edited offline"));
+    const data = await createMailJmapSource(clientFor(server)).load();
+    const drafts = data.threads.filter(
+      (thread) => thread.mailboxId === `${server.accountId}:drafts`,
+    );
+    expect(drafts.map((thread) => thread.subject)).toEqual(["Edited offline"]);
+  });
+
+  it("after a reload a queued draft keeps its uploaded file: the next offline save works", async () => {
+    const { server } = await opened();
+    offline(server);
+    const file = {
+      id: `${server.accountId}:b-file`,
+      name: "a.pdf",
+      sizeBytes: 10,
+      contentType: "application/pdf",
+    };
+    const queued = input(server, "With a file", { attachments: [file] });
+    await queueMailWrite(username, {
+      kind: "draft",
+      accountId: server.accountId,
+      draftId: "draft-1",
+      drafts: "drafts",
+      subject: queued.subject,
+      input: queued,
+      create: {
+        subject: queued.subject,
+        attachments: [{ blobId: "b-file", name: "a.pdf", type: "application/pdf" }],
+        messageId: ["m1@example.test"],
+      },
+      replaces: null,
+    });
+    const reloaded = createMailJmapSource(clientFor(server));
+    await reloaded.load();
+    await reloaded.operations.saveDraft!({ ...queued, subject: "Still with the file" });
+    const rows = await draftRows();
+    expect(rows).toHaveLength(1);
+    expect(rows[0].payload).toMatchObject({ subject: "Still with the file" });
   });
 
   it("a new attachment offline is an error: it needs the upload", async () => {

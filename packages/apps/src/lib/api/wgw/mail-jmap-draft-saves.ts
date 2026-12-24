@@ -11,6 +11,7 @@ import { storagePolicy } from "@/lib/offline/core/storage-policy";
 import {
   keepMailDraft,
   queuedMailDraft,
+  restoreTakenMailDraft,
   takeFlushedMailDraft,
   takeOverQueuedMailDraft,
   type QueuedMailDraft,
@@ -41,6 +42,8 @@ export type MailDraftSaveContext = {
   needsUpload: (input: MailSendInput) => boolean;
   /** Lays a queued save over the list at once. */
   show: (write: PendingMailWrite) => void;
+  /** Takes a queued save the send or discard took over off the list. */
+  hide: (accountId: string, rowId: string) => void;
   /** Sends what is queued, now. */
   flush: () => Promise<void>;
   inDraftQueue: <T>(draftId: string | undefined, task: () => Promise<T>) => Promise<T>;
@@ -145,10 +148,22 @@ export function mailDraftSaves(ctx: MailDraftSaveContext) {
       }
     });
 
-  /** Before a send: a queued save of the draft goes (the send wins); answers what it replaces. */
-  const takeOver = async (draftId: string | undefined, accountId: string) => {
+  /**
+   * Before a send: a queued save of the draft goes (the send wins); answers what it replaces.
+   * `onTaken` gets a way to put that save back, for a send that is undone.
+   */
+  const takeOver = async (
+    draftId: string | undefined,
+    accountId: string,
+    onTaken?: (restore: () => Promise<void>) => void,
+  ) => {
     const taken = await takeOverQueuedMailDraft(user(), draftId);
     if (!taken) return storedDraftOf(draftId, accountId);
+    ctx.hide(taken.accountId, taken.rowId);
+    onTaken?.(async () => {
+      const kept = await restoreTakenMailDraft(user(), taken);
+      ctx.show({ id: kept.id, createdAt: Date.now(), payload: kept.payload });
+    });
     return taken.replaces && taken.accountId === accountId
       ? { emailId: taken.replaces, sendAt: null }
       : undefined;
@@ -157,6 +172,7 @@ export function mailDraftSaves(ctx: MailDraftSaveContext) {
   /** A discarded draft: its queued save goes; answers the stored Emails to remove. */
   const discard = async (draftId: string) => {
     const taken = await takeOverQueuedMailDraft(user(), draftId);
+    if (taken) ctx.hide(taken.accountId, taken.rowId);
     const flushed = takeFlushedMailDraft(user(), draftId);
     const saved = ctx.storedDrafts.get(draftId);
     ctx.storedDrafts.delete(draftId);

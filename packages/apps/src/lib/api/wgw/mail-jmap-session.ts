@@ -179,6 +179,8 @@ export function layOver(emails: Map<string, JmapEmailMeta>, write: PendingMailWr
     for (const id of payload.ids) emails.delete(id);
   } else if (payload.kind === "send" || payload.kind === "draft") {
     if (payload.kind === "draft" && payload.discard) return;
+    // The stored draft a queued save replaces is not shown beside it.
+    if (payload.kind === "draft" && payload.replaces) emails.delete(payload.replaces);
     const email = queuedEmail(write.id, write.createdAt, payload);
     if (email) emails.set(email.id, email);
   } else {
