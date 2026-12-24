@@ -162,30 +162,45 @@ final class CalendarObjectFacts
         $db = $this->db();
         $rows = $db->table('calendarobjects')->whereIn('id', $ids)->get(['id', 'etag', 'calendardata']);
         $facts = [];
-        $states = [];
+        $parsed = [];
         foreach ($rows as $row) {
             $id = (int) $row->id;
             $raw = is_string($row->calendardata) ? $row->calendardata : (string) $row->calendardata;
+            $facts[$id] = [];
             foreach ($this->extract($raw) as [$kind, $value]) {
                 // Keyed, so a UID repeated by a recurrence override is one fact.
                 $hash = self::hash($value);
-                $facts[$id.':'.$kind.':'.$hash] = ['calendarobject_id' => $id, 'kind' => $kind, 'value_hash' => $hash];
+                $facts[$id][$kind.':'.$hash] = ['calendarobject_id' => $id, 'kind' => $kind, 'value_hash' => $hash];
             }
-            $states[] = ['calendarobject_id' => $id, 'etag' => is_string($row->etag) ? $row->etag : ''];
+            $parsed[$id] = is_string($row->etag) ? $row->etag : '';
+        }
+        if ($parsed === []) {
+            return;
         }
 
         // Retried: on MySQL two refreshes of the same new rows can
         // deadlock on gap locks.
-        $db->transaction(static function () use ($db, $ids, $facts, $states): void {
+        $db->transaction(static function () use ($db, $facts, $parsed): void {
+            // Only objects still at the etag that was parsed: one written
+            // since stays stale for the next refresh, so an older fact set
+            // never lands under a newer etag.
+            $current = $db->table('calendarobjects')->whereIn('id', array_keys($parsed))->pluck('etag', 'id');
+            $ids = array_values(array_filter(
+                array_keys($parsed),
+                static fn (int $id): bool => isset($current[$id]) && (string) $current[$id] === $parsed[$id],
+            ));
+            if ($ids === []) {
+                return;
+            }
             $db->table('calendarobject_facts')->whereIn('calendarobject_id', $ids)->delete();
-            foreach (array_chunk(array_values($facts), self::BATCH) as $chunk) {
+            $rows = array_merge(...array_map(static fn (int $id): array => array_values($facts[$id]), $ids));
+            foreach (array_chunk($rows, self::BATCH) as $chunk) {
                 // Ignore: an overlapping refresh may have written the same fact.
                 $db->table('calendarobject_facts')->insertOrIgnore($chunk);
             }
-            if ($states !== []) {
-                // Upsert: two readers may refresh the same object at once.
-                $db->table('calendarobject_fact_state')->upsert($states, ['calendarobject_id'], ['etag']);
-            }
+            $states = array_map(static fn (int $id): array => ['calendarobject_id' => $id, 'etag' => $parsed[$id]], $ids);
+            // Upsert: two readers may refresh the same object at once.
+            $db->table('calendarobject_fact_state')->upsert($states, ['calendarobject_id'], ['etag']);
         }, 3);
     }
 
