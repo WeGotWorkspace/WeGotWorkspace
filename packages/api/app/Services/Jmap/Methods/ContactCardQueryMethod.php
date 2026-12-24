@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Services\Jmap\Methods;
 
 use App\Services\Contacts\AddressBookRepository;
+use App\Services\Contacts\CardTextIndex;
 use App\Services\Contacts\ContactCardKindFilter;
+use App\Services\Contacts\ContactCardMapper;
 use App\Services\Contacts\ContactCardRepository;
 use App\Services\Jmap\JmapAccountStateCodec;
 use App\Services\Jmap\JmapCapabilities;
@@ -16,7 +18,9 @@ use App\Services\Jmap\Methods\Concerns\HandlesQueryArguments;
  * ContactCard/query over the existing ContactCardRepository::query().
  *
  * The repository requires filter.inAddressBook and supports the uid
- * condition; kind is applied on top by ContactCardKindFilter. The envelope
+ * condition; kind is applied on top by ContactCardKindFilter, and text
+ * (name, nickname, email, phone, organisation; case and accents ignored)
+ * by CardTextIndex (#3087). The envelope
  * fans a book-less query out over every owned book
  * (RFC 9610 filter conditions are optional). Filter conditions and sort
  * comparators the backing query cannot honour are rejected with
@@ -28,12 +32,16 @@ final class ContactCardQueryMethod implements JmapMethodInterface
 {
     use HandlesQueryArguments;
 
-    private const SUPPORTED_FILTER_CONDITIONS = ['inAddressBook', 'uid', 'uidIn', 'kind'];
+    private const SUPPORTED_FILTER_CONDITIONS = ['inAddressBook', 'uid', 'uidIn', 'kind', 'text'];
+
+    /** A longer query is refused: no card field is searched that long. */
+    private const MAX_TEXT_LENGTH = 200;
 
     public function __construct(
         private readonly AddressBookRepository $books,
         private readonly ContactCardRepository $cards,
         private readonly ContactCardKindFilter $kinds,
+        private readonly CardTextIndex $texts,
     ) {}
 
     public static function name(): string
@@ -64,6 +72,11 @@ final class ContactCardQueryMethod implements JmapMethodInterface
         }
         if ($kind !== null && ! in_array($kind, ContactCardKindFilter::KINDS, true)) {
             throw new JmapMethodException('unsupportedFilter', 'filter.kind must be an RFC 9553 card kind.');
+        }
+
+        $text = $filter['text'] ?? null;
+        if ($text !== null && (! is_string($text) || trim($text) === '' || mb_strlen($text) > self::MAX_TEXT_LENGTH)) {
+            throw new JmapMethodException('invalidArguments', 'filter.text must be a non-empty string of at most '.self::MAX_TEXT_LENGTH.' characters.');
         }
 
         $uidIn = $filter['uidIn'] ?? null;
@@ -101,9 +114,18 @@ final class ContactCardQueryMethod implements JmapMethodInterface
                 $bookFilter['uidIn'] = $uidIn;
             }
             $bookIds = $this->cards->query($username, $bookFilter, null)['ids'];
+            $bookId = $kind !== null || $text !== null
+                ? (int) $this->books->requireAccessibleBook($username, $bookUri)->id
+                : 0;
             if ($kind !== null) {
-                $bookId = (int) $this->books->requireAccessibleBook($username, $bookUri)->id;
                 $bookIds = $this->kinds->keep($bookId, $bookIds, $kind);
+            }
+            if ($text !== null) {
+                $matching = [];
+                foreach (array_keys($this->texts->urisMatching($bookId, trim($text))) as $uri) {
+                    $matching[ContactCardMapper::cardIdFromUri((string) $uri)] = true;
+                }
+                $bookIds = array_values(array_filter($bookIds, static fn (string $id): bool => isset($matching[$id])));
             }
             array_push($ids, ...$bookIds);
         }
