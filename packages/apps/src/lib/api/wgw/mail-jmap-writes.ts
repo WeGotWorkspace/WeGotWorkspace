@@ -253,7 +253,7 @@ export const offlineSendError = (shared: boolean) =>
       : "Attachments are uploaded when you send; that needs a connection.",
   );
 
-/** Downloads an attachment this page has seen and saves it as a file. */
+/** A part of a message this page has seen, enough to fetch it with the session. */
 type KnownPart = { accountId: string; blobId: string; name: string; type: string };
 
 /**
