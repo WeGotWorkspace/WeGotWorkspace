@@ -7,7 +7,6 @@ namespace App\Http\Controllers\Api\V1\Jmap;
 use App\Http\Middleware\AuthenticateWgwApi;
 use App\Services\Guest\ExternalUserGate;
 use App\Services\Jmap\Capabilities\JmapCapabilitySet;
-use App\Services\Jmap\Capabilities\JmapCliHints;
 use App\Services\Jmap\Guest\GuestJmapGateway;
 use App\Services\Jmap\Guest\GuestUploadGate;
 use Illuminate\Http\JsonResponse;
@@ -46,12 +45,8 @@ final class JmapSessionController
         // An invited guest's Session leaves out Mail, Contacts and Availability (Epic #2840).
         $capabilities = $this->capabilities->without($this->external->excludedJmapCapabilities($username));
 
-        // The method list (#3088): clients such as the CLI learn the methods from the server.
-        $sessionCapabilities = $capabilities->sessionCapabilities();
-        $sessionCapabilities[JmapCliHints::URN] = $capabilities->methodList();
-
         return response()->json([
-            'capabilities' => $sessionCapabilities,
+            'capabilities' => $capabilities->sessionCapabilities(),
             'accounts' => [
                 $username => [
                     'name' => $username,

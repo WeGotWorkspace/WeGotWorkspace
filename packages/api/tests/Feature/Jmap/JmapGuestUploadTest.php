@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Jmap;
 
+use App\Services\Jmap\Capabilities\JmapCliHints;
+use App\Services\Jmap\Guest\GuestJmapGateway;
 use App\Services\Jmap\JmapCapabilities;
 use App\Storage\WgwStorage;
 use Illuminate\Support\Facades\DB;
@@ -52,10 +54,29 @@ final class JmapGuestUploadTest extends WgwDatabaseTestCase
         $this->assertStringEndsWith('/api/v1/jmap/guest/upload/{accountId}', (string) $session->json('uploadUrl'));
         $capabilities = array_keys((array) $session->json('capabilities'));
         sort($capabilities);
-        $expected = self::GUEST_USING;
+        $expected = [...self::GUEST_USING, JmapCliHints::URN];
         sort($expected);
         $this->assertSame($expected, $capabilities);
+        // The method list is the guest dispatcher's own table: no member-only method.
+        $methods = (array) $session->json('capabilities')[JmapCliHints::URN]['methods'];
+        $names = array_map(fn (string $class): string => $class::name(), GuestJmapGateway::METHODS);
+        sort($names);
+        $listed = array_keys($methods);
+        sort($listed);
+        $this->assertSame($names, $listed);
+        $this->assertArrayHasKey('Core/echo', $methods);
+        $this->assertArrayHasKey('FileNode/get', $methods);
+        $this->assertArrayNotHasKey('ContactCard/query', $methods);
+        $this->assertArrayNotHasKey('CalendarEvent/query', $methods);
         $this->assertStringStartsWith('share:', (string) $session->json('username'));
+    }
+
+    public function test_a_member_may_name_the_method_list_capability_in_using(): void
+    {
+        $this->withBearer($this->userBearerToken())->postJson('/api/v1/jmap', [
+            'using' => [JmapCapabilities::CORE, JmapCliHints::URN],
+            'methodCalls' => [['Core/echo', ['hello' => 'world'], 'c0']],
+        ])->assertOk()->assertJsonPath('methodResponses.0.0', 'Core/echo');
     }
 
     public function test_a_member_session_is_unchanged(): void

@@ -92,6 +92,17 @@ final class JmapCapabilitySet
      */
     public function supportedUrns(): array
     {
+        // The method list is advertised in the Session, so `using` accepts it (RFC 8620 §3.3).
+        return [...$this->domainUrns(), JmapCliHints::URN];
+    }
+
+    /**
+     * Core plus every enabled domain: the capabilities that own methods.
+     *
+     * @return list<string>
+     */
+    private function domainUrns(): array
+    {
         $urns = [JmapCapabilities::CORE];
         foreach ($this->enabledProviders() as $provider) {
             $urns[] = $provider->urn();
@@ -109,7 +120,7 @@ final class JmapCapabilitySet
      */
     public function methodList(): array
     {
-        $urns = $this->supportedUrns();
+        $urns = $this->domainUrns();
         $methods = array_filter(
             $this->dispatcher->methodCapabilities(),
             fn (string $urn): bool => in_array($urn, $urns, true),
@@ -129,6 +140,7 @@ final class JmapCapabilitySet
         foreach ($this->enabledProviders() as $provider) {
             $capabilities[$provider->urn()] = $provider->sessionCapability();
         }
+        $capabilities[JmapCliHints::URN] = $this->methodList();
 
         return $capabilities;
     }
