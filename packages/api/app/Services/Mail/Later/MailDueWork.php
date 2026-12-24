@@ -215,7 +215,10 @@ final class MailDueWork
         return true;
     }
 
-    /** File a submitted draft in Sent (or remove it when the provider files its own copy), then forget the row. */
+    /**
+     * File a submitted draft in Sent (or remove it once the provider's own copy is there), then
+     * forget the row. Also the retry for an immediate send whose move to Sent failed.
+     */
     private function file(MailScheduledSend $row): void
     {
         $account = MailAccount::query()->find($row->account_id);
@@ -231,13 +234,20 @@ final class MailDueWork
             }
             $id = MailJmapIds::id(MailJmapIds::EMAIL, $draft->id);
             $sent = MailMailbox::query()->where('account_id', $account->id)->where('role', 'sent')->first();
-            $args = $sent !== null && ! $this->sentCopy->providerFiles($account, $draft)
-                ? ['update' => [$id => [
+            if ($sent === null) {
+                // No Sent folder: the sent message stays where it is rather than disappear.
+                $row->delete();
+
+                return;
+            }
+            // Removed only when the provider's own copy of this message is in Sent.
+            $args = $this->sentCopy->providerFiled($account, $draft)
+                ? ['destroy' => [$id]]
+                : ['update' => [$id => [
                     'mailboxIds' => [MailJmapIds::id(MailJmapIds::MAILBOX, $sent->id) => true],
                     'keywords/$draft' => null,
                     'keywords/$seen' => true,
-                ]]]
-                : ['destroy' => [$id]];
+                ]]];
             $result = $this->emailSet->run($row->username, $account, $args);
             $failed = array_filter([...array_values($result['notUpdated'] ?? []), ...array_values($result['notDestroyed'] ?? [])],
                 static fn (array $error): bool => ($error['type'] ?? '') !== 'notFound');

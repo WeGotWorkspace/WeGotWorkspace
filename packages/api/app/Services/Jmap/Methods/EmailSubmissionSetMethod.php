@@ -15,6 +15,7 @@ use App\Services\Mail\Jmap\MailJmapAccounts;
 use App\Services\Mail\Jmap\MailJmapIds;
 use App\Services\Mail\Jmap\MailMessageSource;
 use App\Services\Mail\Later\MailDueWork;
+use App\Services\Mail\Later\MailScheduledSends;
 use App\Services\Mail\MailAccountStore;
 use App\Services\Mail\MailSmtpException;
 use App\Services\Mail\MailSmtpGateway;
@@ -23,6 +24,7 @@ use App\Services\Mail\Write\MailEmailSet;
 use App\Services\Mail\Write\MailSentCopy;
 use App\Services\Mail\Write\MailSetException;
 use App\Services\Mail\Write\MailWriter;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
 
 /**
@@ -54,6 +56,7 @@ final class EmailSubmissionSetMethod implements JmapForeignAccountMethodInterfac
         private readonly MailEmailSet $emailSet,
         private readonly MailSentCopy $sentCopy,
         private readonly MailWriter $writer,
+        private readonly MailScheduledSends $later,
     ) {}
 
     public static function name(): string
@@ -227,29 +230,72 @@ final class EmailSubmissionSetMethod implements JmapForeignAccountMethodInterfac
                 $destroy[] = $emailIdOf[$ref];
             }
         }
-        // A provider that files its own copy in Sent gets no second one: the move becomes a destroy.
+        // A provider that filed its own copy of this message in Sent gets no second one: the move
+        // becomes a destroy. Only when that copy is there; otherwise ours is moved.
         $sent = MailMailbox::query()->where('account_id', $account->id)->where('role', 'sent')->first();
-        if ($sent !== null) {
-            $sentId = MailJmapIds::id(MailJmapIds::MAILBOX, (int) $sent->id);
+        $sentId = $sent === null ? null : MailJmapIds::id(MailJmapIds::MAILBOX, (int) $sent->id);
+        $moves = [];
+        if ($sentId !== null) {
             foreach ($update as $emailId => $patch) {
                 if (! self::movesInto($patch, $sentId)) {
                     continue;
                 }
                 $rowId = MailJmapIds::row(MailJmapIds::EMAIL, $emailId);
                 $row = $rowId === null ? null : MailMessage::query()->where('account_id', $account->id)->find($rowId);
-                if ($row !== null && $this->sentCopy->providerFiles($account, $row)) {
+                if ($row !== null && $this->sentCopy->providerFiled($account, $row)) {
                     unset($update[$emailId]);
                     $destroy[] = $emailId;
+                } elseif ($row !== null) {
+                    $moves[$emailId] = $row;
                 }
             }
         }
         if ($update === [] && $destroy === []) {
             return;
         }
-        $this->implicit[] = ['Email/set', $this->emailSet->run($username, $account->refresh(), [
+        $result = $this->emailSet->run($username, $account->refresh(), [
             'update' => $update === [] ? null : $update,
             'destroy' => $destroy === [] ? null : $destroy,
-        ])];
+        ]);
+        $this->implicit[] = ['Email/set', $this->retryMoves($username, $account, $update, $moves, $result)];
+    }
+
+    /**
+     * A sent message whose move to Sent failed is tried once more; if that fails too, the
+     * per-minute task files it, and the failure stays in the answer so the client can say so.
+     *
+     * @param  array<string, mixed>  $update
+     * @param  array<string, MailMessage>  $moves
+     * @param  array<string, mixed>  $result
+     * @return array<string, mixed>
+     */
+    private function retryMoves(string $username, MailAccount $account, array $update, array $moves, array $result): array
+    {
+        $failed = array_filter(
+            array_intersect_key(is_array($result['notUpdated'] ?? null) ? $result['notUpdated'] : [], $moves),
+            static fn (mixed $error): bool => (is_array($error) ? ($error['type'] ?? '') : '') !== 'notFound',
+        );
+        if ($failed === []) {
+            return $result;
+        }
+        $again = $this->emailSet->run($username, $account->refresh(), ['update' => array_intersect_key($update, $failed)]);
+        foreach (is_array($again['updated'] ?? null) ? $again['updated'] : [] as $emailId => $value) {
+            unset($result['notUpdated'][$emailId]);
+            $result['updated'] = [...(is_array($result['updated'] ?? null) ? $result['updated'] : []), $emailId => $value];
+        }
+        foreach (array_keys(is_array($again['notUpdated'] ?? null) ? $again['notUpdated'] : []) as $emailId) {
+            try {
+                $handed = $this->later->fileLater($account, $username, $moves[$emailId]);
+            } catch (ImapException) {
+                $handed = false;
+            }
+            Log::warning('Sent message not moved to Sent.', ['account' => $account->id, 'retry' => $handed]);
+        }
+        if (($result['notUpdated'] ?? null) === []) {
+            $result['notUpdated'] = null;
+        }
+
+        return $result;
     }
 
     /**
@@ -286,15 +332,32 @@ final class EmailSubmissionSetMethod implements JmapForeignAccountMethodInterfac
             if ($row === null || (int) $row->mailbox_id === (int) $sent->id) {
                 continue;
             }
-            if ($this->sentCopy->providerFiles($account, $row)) {
+            if ($this->sentCopy->providerFiled($account, $row)) {
                 continue;
+            }
+            $this->appendOnce($account, $sent, $raw, (string) $row->message_id);
+        }
+    }
+
+    /**
+     * APPEND the sent message to Sent, tried twice. Before the second try Sent is searched for
+     * its Message-ID: an APPEND that landed but whose answer was lost is not repeated.
+     */
+    private function appendOnce(MailAccount $account, MailMailbox $sent, string $raw, string $messageId): void
+    {
+        for ($try = 0; $try < 2; $try++) {
+            if ($try > 0 && $messageId !== '' && $this->sentCopy->inSent($account, $sent, $messageId)) {
+                return;
             }
             try {
                 $this->writer->append($account, $sent, $raw, ['$seen']);
+
+                return;
             } catch (ImapException|MailSetException) {
-                // The message went out; a missing Sent copy is not a failed send.
+                // The message went out; try once more, then say so in the log.
             }
         }
+        Log::warning('Sent message not appended to Sent.', ['account' => $account->id]);
     }
 
     /** @param  array<string, mixed>  $patch */

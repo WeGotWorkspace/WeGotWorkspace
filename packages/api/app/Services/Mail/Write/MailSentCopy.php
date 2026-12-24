@@ -12,11 +12,14 @@ use App\Services\Imap\ImapException;
 use App\Services\Mail\Sync\MailFreshness;
 
 /**
- * Whether the provider files its own copy of sent mail in Sent (#401). Some do (Gmail and
- * most hosted mail), many do not. The first send from an account looks: is a message with
- * this Message-ID in Sent a moment after SMTP took it? The answer is kept on the account,
- * and a changed server starts over. When the provider files a copy, a client's request to
- * move its own copy to Sent becomes a destroy, so Sent never holds the message twice.
+ * Whether the provider filed its own copy of a sent message in Sent (#401). Some do (Gmail and
+ * most hosted mail), many do not. A client's move of its own copy to Sent becomes a destroy
+ * only when the provider's copy of *this* message is found there (by Message-ID), so a wrong
+ * guess can never leave Sent without the message.
+ *
+ * The account remembers what the first look found. "We append" skips the look from then on
+ * (at worst Sent holds the message twice). "The provider files it" still looks every time, and
+ * a look that finds nothing puts the account back to unknown, so the next send looks afresh.
  */
 class MailSentCopy
 {
@@ -25,11 +28,9 @@ class MailSentCopy
 
     public function __construct(private readonly MailFreshness $freshness) {}
 
-    public function providerFiles(MailAccount $account, MailMessage $sentRow): bool
+    /** True only when the provider's own copy of $sentRow's message is in Sent now. */
+    public function providerFiled(MailAccount $account, MailMessage $sentRow): bool
     {
-        if ($account->sent_copy === MailAccount::SENT_COPY_SERVER) {
-            return true;
-        }
         if ($account->sent_copy === MailAccount::SENT_COPY_APPEND) {
             return false;
         }
@@ -58,13 +59,34 @@ class MailSentCopy
                 return false;
             });
         } catch (ImapException) {
-            // Not known yet: the next send looks again.
+            // Not known: keep our copy (at worst twice in Sent), and look again next time.
             return false;
         }
         $account->refresh();
-        $account->sent_copy = $found ? MailAccount::SENT_COPY_SERVER : MailAccount::SENT_COPY_APPEND;
-        $account->save();
+        $was = $account->sent_copy;
+        if ($found) {
+            $account->sent_copy = MailAccount::SENT_COPY_SERVER;
+        } else {
+            $account->sent_copy = $was === MailAccount::SENT_COPY_SERVER ? MailAccount::SENT_COPY_UNKNOWN : MailAccount::SENT_COPY_APPEND;
+        }
+        if ($account->sent_copy !== $was) {
+            $account->save();
+        }
 
         return $found;
+    }
+
+    /** Whether Sent already holds a message with $messageId (a retried APPEND must not double it). */
+    public function inSent(MailAccount $account, MailMailbox $sent, string $messageId): bool
+    {
+        try {
+            return (bool) $this->freshness->write($account, static function (MailAccount $fresh, ImapClient $client) use ($sent, $messageId): bool {
+                $client->select($sent->imap_name, true);
+
+                return $client->searchHeaderUids('Message-ID', $messageId) !== [];
+            });
+        } catch (ImapException) {
+            return false;
+        }
     }
 }
