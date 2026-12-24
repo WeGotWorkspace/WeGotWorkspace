@@ -15,6 +15,7 @@ import {
   resetMemoryOfflineDatabasesForTests,
   resetOfflineDatabaseCache,
 } from "@/lib/offline/core/offline-db";
+import { pendingMailWrites } from "@/lib/offline/mail/mail-outbox";
 import { FakeMailServer } from "@/lib/offline/mail/mail-fake-jmap";
 import type { MailSendInput } from "@/lib/models/mail-types";
 
@@ -154,5 +155,32 @@ describe("mail source: editing a stored draft", () => {
     await source.operations.deleteThreads?.([draftId]);
     await vi.waitFor(() => expect(server.emails.has(stored.id)).toBe(false));
     expect(scheduled(server)).toHaveLength(0);
+  });
+});
+
+describe("mail source: a held send", () => {
+  beforeEach(resetAll);
+  afterEach(() => {
+    vi.restoreAllMocks();
+    return resetAll();
+  });
+
+  it("can be undone when storing it outlasts the hold", async () => {
+    const server = new FakeMailServer();
+    const client = clientFor(server);
+    const source = createMailJmapSource(client);
+    await source.load();
+    const real = Date.now();
+    let skew = 0;
+    vi.spyOn(Date, "now").mockImplementation(() => real + skew);
+    // Storing takes a minute, longer than the hold: the message id is chosen late in `storeSend`.
+    const randomUUID = crypto.randomUUID.bind(crypto);
+    vi.spyOn(crypto, "randomUUID").mockImplementation(() => {
+      skew = 60_000;
+      return randomUUID();
+    });
+    const held = source.operations.holdMessage!(input(server, ""));
+    await held.cancel();
+    expect(await pendingMailWrites(username)).toHaveLength(0);
   });
 });

@@ -565,8 +565,8 @@ export function createMailJmapSource(
    * Send later (`sendAt`) stores the message in Drafts with that time; the server sends it then,
    * with no browser open. It goes through the outbox like a send.
    */
-  /** Stores the send as an outbox row (held until `holdUntil` when given); answers its id. */
-  const storeSend = async (input: MailSendInput, holdUntil?: number) => {
+  /** Stores the send as an outbox row (held for `holdMs` from when the row is written, when given); answers its id. */
+  const storeSend = async (input: MailSendInput, holdMs?: number) => {
     const later = input.sendAt ?? null;
     const shared = storagePolicy("mail").mode === "off";
     if (!readBrowserOnline() && (shared || needsUpload(input, attachments))) {
@@ -608,7 +608,8 @@ export function createMailJmapSource(
       replaces: previous?.emailId ?? null,
       threadId: answered?.emails[0]?.threadId ?? null,
       input: { ...input, draftId: undefined },
-      ...(holdUntil ? { holdUntil } : {}),
+      // Stamped after `createBody`, so a slow attachment upload does not eat the Undo window.
+      ...(holdMs ? { holdUntil: Date.now() + holdMs } : {}),
     });
     return rowId;
   };
@@ -651,7 +652,7 @@ export function createMailJmapSource(
   const holdMessage = (input: MailSendInput) =>
     heldMailSend(
       user(),
-      inDraftQueue(input.draftId, () => storeSend(input, Date.now() + MAIL_SEND_HOLD_MS)),
+      inDraftQueue(input.draftId, () => storeSend(input, MAIL_SEND_HOLD_MS)),
       (rowId) => finishSend(input, rowId),
       async () => {
         await readStore();
