@@ -6,6 +6,7 @@ import {
   FileText,
   Folder,
   Inbox,
+  Mail,
   OctagonAlert,
   Send,
   Star,
@@ -26,6 +27,8 @@ import {
   MAIL_VIEW_ALL_INBOXES,
   MAIL_VIEW_SNOOZED,
   MAIL_VIEW_STARRED,
+  MAIL_VIEW_UNREAD,
+  roleView,
   tagView,
   mailboxView,
   viewBadgeCount,
@@ -103,10 +106,16 @@ export function useMailSidebarModel({
       onClick: choose(target),
     });
 
+    // Views across every mailbox; each mailbox's own folders stay in its section below.
     const primaryItems: MenuItemProps[] = [
-      row(MAIL_VIEW_ALL_INBOXES, L.viewAllInboxes, <Inbox className="size-3.5" aria-hidden />),
+      row(MAIL_VIEW_UNREAD, L.viewUnread, <Mail className="size-3.5" aria-hidden />),
+      row(MAIL_VIEW_ALL_INBOXES, L.viewAllInboxes, ROLE_ICONS.inbox),
+      row(roleView("drafts"), L.viewAllDrafts, ROLE_ICONS.drafts),
+      row(roleView("sent"), L.viewAllSent, ROLE_ICONS.sent),
       row(MAIL_VIEW_STARRED, L.viewStarred, <Star className="size-3.5" aria-hidden />, false),
       row(MAIL_VIEW_SNOOZED, L.viewSnoozed, <Clock className="size-3.5" aria-hidden />, false),
+      row(roleView("spam"), L.viewAllSpam, ROLE_ICONS.spam),
+      row(roleView("trash"), L.viewAllTrash, ROLE_ICONS.trash),
     ];
 
     const accountSections: MailSidebarAccountSection[] = mailSidebarAccounts(accounts).map(

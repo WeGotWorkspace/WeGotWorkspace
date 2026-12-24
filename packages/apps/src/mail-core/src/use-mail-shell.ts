@@ -23,14 +23,19 @@ import {
   parseMailSearch,
   threadMatchesSearch,
 } from "@/mail-core/src/mail-search";
-import { compareThreadsDesc, mailTagsInUse } from "@/mail-core/src/mail-thread-utils";
+import { compareThreadsDesc, mailTagsInUse, threadUnread } from "@/mail-core/src/mail-thread-utils";
 import {
   applyMailFilters,
   messageRows,
   NO_MAIL_FILTERS,
   type MailListFilters,
 } from "@/mail-core/src/mail-list-model";
-import { MAIL_VIEW_ALL_INBOXES, threadsForView, viewTitle } from "@/mail-core/src/mail-views";
+import {
+  MAIL_VIEW_ALL_INBOXES,
+  MAIL_VIEW_UNREAD,
+  threadsForView,
+  viewTitle,
+} from "@/mail-core/src/mail-views";
 
 export type UseMailShellArgs = {
   data: MailUIData;
@@ -80,8 +85,16 @@ export function useMailShell({
     return emails;
   }, [data.accounts, session.user.email]);
 
+  // Unread keeps a thread that was read during this visit, so the open row stays put.
+  // Each id maps to the mailbox it was kept in; the map starts over on every view change.
+  const [keepUnread, setKeepUnread] = useState<ReadonlyMap<string, string>>(new Map());
+  const viewRef = useRef(view);
+  viewRef.current = view;
   const setView = useCallback(
     (next: string) => {
+      // Selecting the view that is already open must not drop the thread being read.
+      if (next !== viewRef.current) setKeepUnread(new Map());
+      viewRef.current = next;
       setViewState(next);
       onViewChange?.(next);
     },
@@ -92,9 +105,22 @@ export function useMailShell({
   const searching = !mailSearchIsEmpty(query);
   const nowKey = nowDate.getTime();
   const viewThreads = useMemo(
-    () => threadsForView(threads, mailboxes, view, new Date(nowKey)),
-    [threads, mailboxes, view, nowKey],
+    () => threadsForView(threads, mailboxes, view, new Date(nowKey), keepUnread),
+    [threads, mailboxes, view, nowKey, keepUnread],
   );
+  useEffect(() => {
+    if (view !== MAIL_VIEW_UNREAD) return;
+    // Also refreshes the mailbox of an unread thread that moved since it was first kept.
+    const unread = viewThreads
+      .filter(threadUnread)
+      .filter((thread) => keepUnread.get(thread.id) !== thread.mailboxId);
+    if (unread.length === 0) return;
+    setKeepUnread((prev) => {
+      const next = new Map(prev);
+      for (const thread of unread) next.set(thread.id, thread.mailboxId);
+      return next;
+    });
+  }, [view, viewThreads, keepUnread]);
   const visibleThreads = useMemo(() => {
     let rows = viewThreads;
     if (searching) {
@@ -123,6 +149,13 @@ export function useMailShell({
       allInboxes: L.viewAllInboxes,
       starred: L.viewStarred,
       snoozed: L.viewSnoozed,
+      unread: L.viewUnread,
+      roles: {
+        drafts: L.viewAllDrafts,
+        sent: L.viewAllSent,
+        spam: L.viewAllSpam,
+        trash: L.viewAllTrash,
+      },
     },
   );
 

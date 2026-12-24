@@ -79,7 +79,13 @@ describe("views", () => {
   });
 
   it("titles a Team inbox with its account", () => {
-    const titles = { allInboxes: "All inboxes", starred: "Starred", snoozed: "Snoozed" };
+    const titles = {
+      allInboxes: "All inboxes",
+      starred: "Starred",
+      snoozed: "Snoozed",
+      unread: "Unread",
+      roles: { drafts: "All drafts", sent: "All sent", spam: "All spam", trash: "All trash" },
+    };
     expect(viewTitle(mailboxView("support:inbox"), data, titles)).toBe("Support · Inbox");
     expect(viewTitle(mailboxView("me:inbox"), data, titles)).toBe("Inbox");
     expect(viewTitle(tagView("travel"), data, titles)).toBe("travel");

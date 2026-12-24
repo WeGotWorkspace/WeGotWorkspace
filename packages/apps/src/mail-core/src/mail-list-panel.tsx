@@ -31,7 +31,7 @@ export type MailListPanelProps = {
   threads: MailThread[];
   accounts: readonly MailAccount[];
   myEmails: ReadonlySet<string>;
-  /** The list mixes accounts (All inboxes, Starred, search): rows show their account. */
+  /** The list mixes accounts (a unified view or search): rows show their account. */
   showAccount: boolean;
   searching: boolean;
   listLoading: boolean;
