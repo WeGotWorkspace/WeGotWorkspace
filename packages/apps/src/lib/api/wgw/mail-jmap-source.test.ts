@@ -5,7 +5,7 @@
  * Email, so a scheduled draft is never sent twice, and an edit keeps its time.
  */
 import "fake-indexeddb/auto";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { uiThreadId } from "@/lib/api/wgw/mail-jmap-mapping";
 import { createMailJmapSource } from "@/lib/api/wgw/mail-jmap-source";
 import type { JmapClient } from "@/lib/jmap-client/core/JmapClient";
@@ -162,5 +162,12 @@ describe("mail source: editing a stored draft", () => {
     await expect(source.operations.saveDraft?.(input(server, draftId))).rejects.toBeDefined();
     expect(server.emails.has(stored.id)).toBe(true);
     expect(scheduled(server)).toHaveLength(1);
+  });
+
+  it("discarding an opened scheduled draft leaves nothing scheduled", async () => {
+    const { server, source, stored, draftId } = await open();
+    await source.operations.deleteThreads?.([draftId]);
+    await vi.waitFor(() => expect(server.emails.has(stored.id)).toBe(false));
+    expect(scheduled(server)).toHaveLength(0);
   });
 });

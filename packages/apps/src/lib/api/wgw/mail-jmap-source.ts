@@ -482,16 +482,30 @@ export function createMailJmapSource(
   };
 
   const deleteThreads = async (ids: string[]) => {
-    const perAccount = new Map<string, string[]>();
+    const perAccount = new Map<string, Set<string>>();
+    const add = (accountId: string, emailIds: string[]) => {
+      const set = perAccount.get(accountId) ?? new Set<string>();
+      for (const emailId of emailIds) set.add(emailId);
+      perAccount.set(accountId, set);
+    };
     for (const id of ids) {
-      const group = groups.get(id);
-      if (!group) continue;
-      const list = perAccount.get(group.accountId) ?? [];
-      list.push(...group.emails.map((email) => email.id));
-      perAccount.set(group.accountId, list);
+      // After a pending save of the same draft: its stored Email is the one to remove.
+      await inDraftQueue(id, async () => {
+        const group = groups.get(id);
+        if (group)
+          add(
+            group.accountId,
+            group.emails.map((email) => email.id),
+          );
+        const saved = storedDrafts.get(id);
+        if (saved) {
+          add(saved.accountId, [saved.emailId]);
+          storedDrafts.delete(id);
+        }
+      });
     }
     for (const [accountId, destroy] of perAccount) {
-      await queue({ kind: "destroy", accountId, ids: destroy });
+      await queue({ kind: "destroy", accountId, ids: [...destroy] });
     }
     flushSoon();
   };
