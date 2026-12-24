@@ -615,12 +615,23 @@ test.describe("Mail against Dovecot (#401)", () => {
     try {
       await openMail(page);
       await fetchUntilVisible(page, subject);
-      await setTabOffline(page, true);
-      // The reload clears the body and image URLs held in memory; the body comes from the device.
+      const image = page.frameLocator(".mail-thread iframe").first().locator("#wgw-inline");
+      // Read once online, so its body is on the device.
+      await row(page, subject).click();
+      await expect
+        .poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth), {
+          timeout: 20_000,
+        })
+        .toBe(4);
+      // The dev server has no service worker: block the API, not the shell, for the reload. It
+      // clears the body and image URLs held in memory; the body comes from the device.
+      await context.route("**/api/v1/**", (route) => route.abort("failed"));
       await page.reload();
       await expect(row(page, subject)).toBeVisible({ timeout: 45_000 });
-      await row(page, subject).click();
-      const image = page.frameLocator(".mail-thread iframe").first().locator("#wgw-inline");
+      await setTabOffline(page, true);
+      await context.unroute("**/api/v1/**");
+      // After a reload the conversation may already be open.
+      if (!(await image.isVisible())) await row(page, subject).click();
       await expect(image).toBeVisible({ timeout: 20_000 });
       // The part cannot be fetched without the network: still `cid:`, nothing drawn.
       expect(await image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(0);
