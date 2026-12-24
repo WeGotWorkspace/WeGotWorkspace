@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { MailUIData } from "@/lib/models/mail-types";
 import { MailWorkspace } from "@/mail-core/src/mail-workspace";
@@ -7,6 +7,7 @@ import type { MailWorkspaceProps } from "@/mail-core/src/mail-workspace-props";
 
 const controller = vi.fn();
 let scoped: MailUIData;
+const closeMobileDetail = vi.fn();
 vi.mock("@/mail-core/src/use-mail-controller", () => ({
   useMailController: (args: unknown) => controller(args),
 }));
@@ -25,16 +26,25 @@ vi.mock("@/workspace-app/src/workspace-app", () => ({
     sidebar,
     list,
     detail,
+    actionBar,
   }: {
     sidebar: (chrome: unknown) => React.ReactNode;
     list: (chrome: unknown) => { header?: React.ReactNode };
     detail: () => React.ReactNode;
+    actionBar?: (chrome: unknown) => React.ReactNode;
   }) => {
-    const chrome = { sidebarOpen: false, toggleSidebar: () => undefined, closeSidebar: () => {} };
+    const chrome = {
+      sidebarOpen: false,
+      toggleSidebar: () => undefined,
+      closeSidebar: () => {},
+      detailOpenMobile: true,
+      closeMobileDetail,
+    };
     return (
       <div>
         {sidebar(chrome)}
         {list(chrome).header}
+        {actionBar?.(chrome)}
         {detail()}
       </div>
     );
@@ -106,6 +116,15 @@ describe("MailWorkspace", () => {
     expect(screen.getByLabelText("Toggle sidebar")).toBeTruthy();
     expect(screen.queryByText("Compose")).toBeNull();
     expect(controller).toHaveBeenCalled();
+  });
+
+  it("offers a Back control over the filtered-out pane on a phone", () => {
+    closeMobileDetail.mockReset();
+    controller.mockReturnValue(shell("mb:me:inbox"));
+    scoped = { ...full, accounts: [], mailboxes: [], threads: [] } as unknown as MailUIData;
+    render(<MailWorkspace {...props(full)} />);
+    fireEvent.click(document.querySelector(".action-bar__back") as Element);
+    expect(closeMobileDetail).toHaveBeenCalled();
   });
 
   it("keeps the open mailbox view through a filter that keeps no mailbox", () => {

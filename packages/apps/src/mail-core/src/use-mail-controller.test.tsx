@@ -1,0 +1,60 @@
+/** @vitest-environment jsdom */
+import { renderHook } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import type { MailUIData } from "@/lib/models/mail-types";
+import { useMailController } from "@/mail-core/src/use-mail-controller";
+
+vi.mock("@/hooks/use-workspace-list-keyboard-shortcuts", () => ({
+  useWorkspaceListKeyboardShortcuts: () => undefined,
+}));
+vi.mock("@/mail-core/src/use-mail-shortcuts", () => ({ useMailShortcuts: () => undefined }));
+vi.mock("@/mail-core/src/use-mail-thread-bodies", () => ({ useMailThreadBodies: () => undefined }));
+
+vi.stubGlobal("matchMedia", () => ({
+  matches: false,
+  addEventListener: () => undefined,
+  removeEventListener: () => undefined,
+}));
+
+const thread = {
+  id: "t1",
+  accountId: "me",
+  mailboxId: "me:inbox",
+  subject: "Hi",
+  messages: [],
+  starred: false,
+  tags: [],
+  snoozedUntil: null,
+};
+const full = {
+  accounts: [{ id: "me", kind: "personal", address: "me@example.test" }],
+  mailboxes: [{ id: "me:inbox", accountId: "me", role: "inbox", name: "Inbox" }],
+  threads: [thread],
+  contacts: [],
+} as unknown as MailUIData;
+const none = { ...full, accounts: [], mailboxes: [], threads: [] } as unknown as MailUIData;
+
+describe("useMailController through a filter that keeps no mailbox", () => {
+  it("keeps the open thread when the mailbox comes back", () => {
+    const onThreadChange = vi.fn();
+    const session = { user: { displayName: "Me", email: "me@example.test" } } as never;
+    const { result, rerender } = renderHook(
+      ({ data }: { data: MailUIData }) =>
+        useMailController({
+          data,
+          session,
+          initialView: "mb:me:inbox",
+          initialThreadId: "t1",
+          now: new Date("2026-12-24T08:00:00Z"),
+          onThreadChange,
+        }),
+      { initialProps: { data: full } },
+    );
+    expect(result.current.list.activeId).toBe("t1");
+    rerender({ data: none });
+    rerender({ data: full });
+    expect(result.current.list.activeId).toBe("t1");
+    expect(result.current.shell.view).toBe("mb:me:inbox");
+    expect(onThreadChange).not.toHaveBeenCalledWith("");
+  });
+});

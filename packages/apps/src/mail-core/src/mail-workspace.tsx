@@ -295,7 +295,11 @@ function MailWorkspaceScoped({
               })
         }
         actionBar={(c) =>
-          filteredOut ? null : showDetail && active ? (
+          filteredOut ? (
+            c.detailOpenMobile ? (
+              <ActionBar onBack={() => c.closeMobileDetail()} backLabel={viewLabel} />
+            ) : null
+          ) : showDetail && active ? (
             <MailDetailActionBar
               thread={active}
               role={activeRole}
