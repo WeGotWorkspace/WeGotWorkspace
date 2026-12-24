@@ -124,6 +124,21 @@ describe("mail outbox", () => {
     expect(await rows()).toEqual([]);
   });
 
+  it("sends a noted message held in Sent: with no Drafts folder it never had $draft", async () => {
+    const server = new FakeMailServer();
+    const base = sendPayload(server, "Held in Sent");
+    const row = {
+      ...base,
+      drafts: null,
+      noteId: "note-2",
+      create: { ...base.create, mailboxIds: { sent: true }, keywords: { $seen: true } },
+    };
+    await queueMailWrite(username, row);
+    expect(await flushMailOutbox(username, server.call)).toEqual({ flushed: 1, failed: 0 });
+    expect(server.submissions.length).toBe(1);
+    expect(await rows()).toEqual([]);
+  });
+
   it("drops a change to a message someone else moved or deleted (last write wins on flags)", async () => {
     const server = new FakeMailServer();
     const a = server.add(daysAgo(1));
