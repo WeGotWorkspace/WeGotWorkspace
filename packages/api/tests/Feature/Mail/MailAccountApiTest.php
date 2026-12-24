@@ -100,6 +100,18 @@ final class MailAccountApiTest extends WgwDatabaseTestCase
         $this->assertStringNotContainsString('imap.example.test', $row->jmap_id);
     }
 
+    public function test_changing_the_imap_host_drops_the_chosen_folder_roles(): void
+    {
+        $this->putAccount('bob', 'mail/account', $this->body())->assertOk();
+        MailAccount::query()->update(['folder_roles' => json_encode(['sent' => 'Verzonden'])]);
+
+        $this->putAccount('bob', 'mail/account', $this->body(['name' => 'Bob B', 'imap' => ['password' => null]]))->assertOk();
+        $this->assertNotNull(MailAccount::query()->firstOrFail()->folder_roles);
+
+        $this->putAccount('bob', 'mail/account', $this->body(['imap' => ['host' => 'imap.other.example']]))->assertOk();
+        $this->assertNull(MailAccount::query()->firstOrFail()->folder_roles);
+    }
+
     public function test_wrong_imap_password_is_422_and_nothing_is_stored(): void
     {
         $this->putAccount('bob', 'mail/account', $this->body(['imap' => ['password' => 'wrong']]))
