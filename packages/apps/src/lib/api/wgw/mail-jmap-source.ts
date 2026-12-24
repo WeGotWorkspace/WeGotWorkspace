@@ -562,10 +562,9 @@ export function createMailJmapSource(
    * A send is an outbox row (see `mail-outbox`). Online it is sent at once and a refusal throws,
    * so the composer comes back with what was written. Without a connection it waits on an own
    * device; on a shared device (`off`) nothing is kept, so a send needs the connection there.
-   * Send later (`sendAt`) stores the message in Drafts with that time; the server sends it then,
-   * with no browser open. It goes through the outbox like a send.
+   * Send later (`sendAt`) stores the message in Drafts with that time; the server sends it then.
+   * `storeSend` writes the row (held for `holdMs` from then, when given) and answers its id.
    */
-  /** Stores the send as an outbox row (held for `holdMs` from when the row is written, when given); answers its id. */
   const storeSend = async (input: MailSendInput, holdMs?: number) => {
     const later = input.sendAt ?? null;
     const shared = storagePolicy("mail").mode === "off";
