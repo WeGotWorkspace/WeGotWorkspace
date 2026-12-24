@@ -31,7 +31,7 @@ Contract coverage runs in CI on the `api-coverage` job, over all shards together
 Locally:
 
 ```bash
-WGW_CONTRACT_RECORD=/tmp/contract vendor/bin/phpunit --exclude-testsuite Architecture
+WGW_CONTRACT_RECORD=/tmp/contract vendor/bin/phpunit
 php scripts/contract-coverage.php /tmp/contract
 ```
 

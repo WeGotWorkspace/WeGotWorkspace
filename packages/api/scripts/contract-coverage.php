@@ -7,7 +7,7 @@ declare(strict_types=1);
  * Contract coverage (#3083): which OpenAPI operations the feature tests call.
  *
  * Usage:
- *   WGW_CONTRACT_RECORD=/tmp/rec vendor/bin/phpunit      # record calls
+ *   WGW_CONTRACT_RECORD=/tmp/rec vendor/bin/phpunit      # record calls (whole suite, Architecture included)
  *   php scripts/contract-coverage.php /tmp/rec            # report
  *   php scripts/contract-coverage.php /tmp/rec --json     # machine-readable
  *   php scripts/contract-coverage.php /tmp/rec --check    # CI ratchet
@@ -27,7 +27,7 @@ require dirname(__DIR__).'/vendor/autoload.php';
 
 use App\Services\Api\OpenApiSpecSource;
 
-$args = array_slice($_SERVER['argv'] ?? [], 1);
+$args = array_slice($argv ?? [], 1);
 $json = in_array('--json', $args, true);
 $check = in_array('--check', $args, true);
 $writeBaseline = in_array('--write-baseline', $args, true);
