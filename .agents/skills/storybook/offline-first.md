@@ -60,7 +60,7 @@ Users and agents should never need the API to click through UI states, open menu
 
 ## Automated interaction tests
 
-Prefer mock-tier **`play`** functions for critical flows (`storybook/test`). Vitest browser smoke uses the `vitest-ci` tag — see [.agents/POLICY.md](../../POLICY.md) for what CI runs vs local-only.
+Prefer mock-tier **`play`** functions for critical flows (`storybook/test`). CI runs every `play` function; the `vitest-ci` tag adds the a11y gate — see [.agents/POLICY.md](../../POLICY.md) for what CI runs vs local-only.
 
 When adding `play` tests, keep them on **mock-tier** stories only. DOM-heavy logic: [testing/ui-architecture.md](../testing/ui-architecture.md).
 
@@ -133,8 +133,8 @@ Run `node packages/apps/scripts/check-storybook-coverage.mjs --update-baseline` 
 |-----|--------|
 | Storybook baseline debt | **0** — CI fails on new exports without stories |
 | Ops DI in product controllers/hooks/workspaces | **Done** (#77); wgw remains in `*-api-source`, app shells, login |
-| `play` / `vitest-ci` breadth | **Good** — 14 `play`, 18 `vitest-ci` story files (37 smoke tests), all 7 product verticals; 83 story files still skipped in smoke |
-| WCAG gate in CI | **On** — a11y `error` for `vitest-ci` smoke in CI and done gate; violations fixed (labels, nested-interactive tiles, meet contrast) |
+| `play` / `vitest-ci` breadth | **Good** — CI runs every story's `play` (#2998); `vitest-ci` marks the stories under the a11y gate |
+| WCAG gate in CI | **On** — a11y `error` for `vitest-ci` stories in CI and done gate; violations fixed (labels, nested-interactive tiles, meet contrast) |
 | Apps done gate | **Built** (#80, #86) — `pnpm test:apps-done-gate`; wired into `ci:quality` |
 | Multitask verifier subagents | **Built** (#79) — [multitask-verifier.md](../developer/multitask-verifier.md) |
 

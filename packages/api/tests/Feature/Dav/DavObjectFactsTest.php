@@ -246,7 +246,57 @@ final class DavObjectFactsTest extends WgwDatabaseTestCase
         $this->seedCardViaPdo('bob', 'odd.vcf', "BEGIN:VCARD\r\nVERSION:4.0\r\nUID:urn:uuid:odd\r\nKIND:{$kind}\r\nFN:Odd\r\nEND:VCARD\r\n");
 
         $this->assertSame(1, app(CardKindIndex::class)->refresh($bookId));
+        $this->assertSame($kind, DB::connection('wgw')->table('card_kinds')->value('kind'));
         $this->assertSame([], app(ContactCardKindFilter::class)->keep($bookId, ['odd'], 'group'));
+    }
+
+    public function test_an_object_written_during_a_refresh_gets_the_facts_of_its_new_data(): void
+    {
+        $now = new DateTimeImmutable('2026-09-12T12:00:00Z', new DateTimeZone('UTC'));
+        $this->seedEventViaPdo('bob', 'racing.ics', $this->eventIcs($now, alarm: false));
+        $written = false;
+        // Another writer saves the object right after this refresh read it.
+        DB::connection('wgw')->listen(function ($query) use (&$written, $now): void {
+            if (! $written && str_contains($query->sql, 'calendardata') && str_starts_with(strtolower($query->sql), 'select')) {
+                $written = true;
+                $this->updateEventViaPdo('bob', 'racing.ics', $this->eventIcs($now, alarm: true));
+            }
+        });
+        $facts = app(CalendarObjectFacts::class);
+        $facts->refresh();
+
+        $this->assertTrue($written);
+        $id = (int) CalendarObject::query()->where('uri', 'racing.ics')->value('id');
+        $this->assertSame([$id], $this->ids($facts, CalendarObjectFacts::ALARM));
+        $this->assertSame(
+            (string) CalendarObject::query()->whereKey($id)->value('etag'),
+            (string) DB::connection('wgw')->table('calendarobject_fact_state')->where('calendarobject_id', $id)->value('etag'),
+        );
+    }
+
+    public function test_an_object_with_a_null_etag_is_indexed_once(): void
+    {
+        $now = new DateTimeImmutable('2026-09-12T12:00:00Z', new DateTimeZone('UTC'));
+        $this->seedEventViaPdo('bob', 'no-etag.ics', $this->eventIcs($now, alarm: true));
+        $db = DB::connection('wgw');
+        if ($db->getDriverName() === 'sqlite') {
+            // Sabre's SQLite bundle marks etag NOT NULL; MySQL leaves it nullable.
+            $sql = (string) $db->selectOne("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'calendarobjects'")->sql;
+            $this->assertStringContainsString('etag text NOT NULL', $sql);
+            $db->statement('PRAGMA foreign_keys = OFF');
+            $db->statement('ALTER TABLE calendarobjects RENAME TO calendarobjects_notnull');
+            $db->statement(str_replace('etag text NOT NULL', 'etag text', $sql));
+            $db->statement('INSERT INTO calendarobjects SELECT * FROM calendarobjects_notnull');
+            $db->statement('DROP TABLE calendarobjects_notnull');
+            $db->statement('PRAGMA foreign_keys = ON');
+        }
+        $db->table('calendarobjects')->where('uri', 'no-etag.ics')->update(['etag' => null]);
+        $facts = app(CalendarObjectFacts::class);
+
+        $this->assertSame(1, $facts->refresh());
+        $this->assertSame(0, $facts->refresh());
+        $id = (int) CalendarObject::query()->where('uri', 'no-etag.ics')->value('id');
+        $this->assertSame([$id], $this->ids($facts, CalendarObjectFacts::ALARM));
     }
 
     public function test_the_migration_fills_the_index_for_existing_objects(): void
