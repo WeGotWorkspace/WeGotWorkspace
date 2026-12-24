@@ -88,10 +88,14 @@ export function useMailShell({
   // Unread keeps a thread that was read during this visit, so the open row stays put.
   // Each id maps to the mailbox it was kept in; the map starts over on every view change.
   const [keepUnread, setKeepUnread] = useState<ReadonlyMap<string, string>>(new Map());
+  const viewRef = useRef(view);
+  viewRef.current = view;
   const setView = useCallback(
     (next: string) => {
+      // Selecting the view that is already open must not drop the thread being read.
+      if (next !== viewRef.current) setKeepUnread(new Map());
+      viewRef.current = next;
       setViewState(next);
-      setKeepUnread(new Map());
       onViewChange?.(next);
     },
     [onViewChange],

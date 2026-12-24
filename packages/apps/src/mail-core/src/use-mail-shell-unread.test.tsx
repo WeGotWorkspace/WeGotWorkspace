@@ -49,6 +49,23 @@ describe("useMailShell Unread view", () => {
     expect(listed()).toEqual(["b"]);
   });
 
+  it("keeps a read thread listed when Unread is selected again while open", () => {
+    const now = new Date("2026-12-24T12:00:00Z");
+    const { result } = renderHook(() =>
+      useMailShell({ data, session, now, initialView: MAIL_VIEW_UNREAD }),
+    );
+    const listed = () => result.current.visibleThreads.map((t) => t.id).sort();
+    act(() => {
+      result.current.setThreads((prev) =>
+        prev.map((t) =>
+          t.id === "a" ? { ...t, messages: t.messages.map((m) => ({ ...m, unread: false })) } : t,
+        ),
+      );
+    });
+    act(() => result.current.setView(MAIL_VIEW_UNREAD));
+    expect(listed()).toEqual(["a", "b"]);
+  });
+
   it("drops a read thread from Unread once it moves to another mailbox", () => {
     const now = new Date("2026-12-24T12:00:00Z");
     const { result } = renderHook(() =>
