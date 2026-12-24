@@ -320,6 +320,13 @@ test.describe("Mail against Dovecot (#401)", () => {
       await expect(page.getByText(`Signed in as ${ALICE.email}`)).toBeVisible();
 
       await openMail(page);
+      // Mail's settings open from the create menu, in the suite's Settings dialog.
+      await page.getByRole("button", { name: "More ways to compose" }).click();
+      await page.getByRole("menuitem", { name: "Settings" }).click();
+      const settings = page.getByRole("dialog");
+      await expect(settings.getByText("Your mailbox").first()).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(settings).toBeHidden();
       // Folders from the server, a nested one included.
       for (const name of ["Inbox", "Archive", "Drafts", "Sent", "Trash", "Projects", "Clients"]) {
         await expect(folder(page, name)).toBeVisible();
