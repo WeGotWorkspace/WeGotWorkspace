@@ -201,6 +201,22 @@ async function dumpOutbox(page: Page, log: string[], subject: string) {
   writeFileSync(file, JSON.stringify({ subject, at: Date.now(), outbox, log }, null, 2));
 }
 
+/** Removes a file this run saved in Drive (by path), so runs do not pile up copies. */
+async function destroyDriveFile(user: string, path: string) {
+  const located = await api(user, "GET", `/files/node?path=${encodeURIComponent(path)}`);
+  if (located.status !== 200) return;
+  const id = (located.json as { data: { id: string } }).data.id;
+  const session = (await api(user, "GET", "/jmap/session")).json as {
+    primaryAccounts: Record<string, string>;
+  };
+  const accountId = session.primaryAccounts["urn:ietf:params:jmap:filenode"];
+  if (!accountId) return;
+  await api(user, "POST", "/jmap", {
+    using: ["urn:ietf:params:jmap:core", "urn:ietf:params:jmap:filenode"],
+    methodCalls: [["FileNode/set", { accountId, destroy: [id] }, "d"]],
+  });
+}
+
 async function openMail(page: Page) {
   await page.goto("/mail");
   await expect(page.getByRole("heading", { name: "All inboxes" })).toBeVisible({ timeout: 45_000 });
@@ -532,6 +548,45 @@ test.describe("Mail against Dovecot (#401)", () => {
       expect(parts[0].size).toBeGreaterThan(800_000);
       expect(statSync(path).size).toBe(parts[0].size);
     } finally {
+      await context.close();
+    }
+  });
+
+  test("an attachment saves to Drive: the toast names it, the file is in Mail attachments", async ({
+    browser,
+  }) => {
+    test.setTimeout(120_000);
+    const context = await openUser(browser, OWNER);
+    const page = await context.newPage();
+    let savedPath: string | null = null;
+    try {
+      await openMail(page);
+      await row(page, "Large attachment").click();
+      const more = page
+        .locator(".mail-thread")
+        .getByRole("button", { name: /^More for / })
+        .first();
+      await expect(more).toBeVisible({ timeout: 30_000 });
+      await more.click();
+      await page.getByRole("menuitem", { name: "Save to Drive", exact: true }).click();
+
+      const toast = page.getByText(/^Saved to Drive: /);
+      await expect(toast).toBeVisible({ timeout: 30_000 });
+      const name = ((await toast.textContent()) ?? "").replace(/^Saved to Drive: /, "").trim();
+      expect(name).not.toBe("");
+      savedPath = `/users/${OWNER}/Mail attachments/${name}`;
+      const located = await api(OWNER, "GET", `/files/node?path=${encodeURIComponent(savedPath)}`);
+      expect(located.status, JSON.stringify(located.json)).toBe(200);
+
+      // Open in Drive shows the folder the file landed in, in a new tab.
+      const [drive] = await Promise.all([
+        context.waitForEvent("page"),
+        page.getByRole("button", { name: "Open in Drive" }).click(),
+      ]);
+      await expect(drive).toHaveURL(/\/drive\?view=folder&path=/, { timeout: 30_000 });
+      await expect(drive.getByText(name).first()).toBeVisible({ timeout: 45_000 });
+    } finally {
+      if (savedPath) await destroyDriveFile(OWNER, savedPath);
       await context.close();
     }
   });

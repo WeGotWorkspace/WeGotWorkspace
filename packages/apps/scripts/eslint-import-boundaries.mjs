@@ -54,6 +54,12 @@ export const CORE_ALLOWLIST = Object.freeze([
     reason:
       "Chat images are picked with Drive's image picker, the same dialog Docs uses to insert an image (#2495).",
   },
+  {
+    from: "mail-core",
+    to: "drive-core",
+    reason:
+      "Save to Drive… picks the folder with Drive's folder picker, the dialog Move to uses (#401). Loaded in its own chunk when the picker opens.",
+  },
   ...[
     "calendar-core",
     "docs-core",

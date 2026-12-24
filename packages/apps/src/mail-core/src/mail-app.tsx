@@ -9,6 +9,8 @@ import {
   type MailJmapSource,
   type MailLiveData,
 } from "@/lib/api/wgw/mail-jmap-source";
+import type { MailDriveAccess } from "@/lib/models/mail-types";
+import { openTabAt } from "@/lib/files/open-tab-at";
 import { WorkspaceLiveAppShell } from "@/lib/live/workspace-live-app-shell";
 import { useLivePull } from "@/lib/live/use-live-pull";
 import { MailWorkspace } from "@/mail-core/src/mail-workspace";
@@ -42,6 +44,34 @@ function writeLocation(patch: { view?: string; thread?: string }) {
   if (next !== `${window.location.pathname}${window.location.search}`) {
     window.history.replaceState(window.history.state, "", next);
   }
+}
+
+/**
+ * Drive for "Save to Drive…": its listings and path lookup load on first use (own chunks), so
+ * Mail's route stays small. A saved file opens in its Drive folder.
+ */
+function createMailDriveAccess(username: string): MailDriveAccess {
+  let operations: ReturnType<MailDriveAccess["loadOperations"]> | null = null;
+  return {
+    loadOperations: () => {
+      operations ??= import("@/lib/api/wgw/drive").then((m) => m.createWgwDriveOperations("/"));
+      // A failed load (offline) is tried again next time.
+      operations.catch(() => {
+        operations = null;
+      });
+      return operations;
+    },
+    folderId: (apiPath) =>
+      import("@/lib/api/wgw/drive-folder-node").then((m) =>
+        m.fetchDriveFolderNodeId(apiPath, username),
+      ),
+    openFile: (fileNodeId) =>
+      openTabAt(() =>
+        import("@/lib/files/chat-file-open").then((m) =>
+          m.driveFolderHrefForNode(fileNodeId, username),
+        ),
+      ),
+  };
 }
 
 /**
@@ -95,6 +125,8 @@ export function MailApp({ source: given }: { source?: MailJmapSource } = {}) {
   const onViewChange = useCallback((view: string) => writeLocation({ view, thread: "" }), []);
   const onThreadChange = useCallback((thread: string) => writeLocation({ thread }), []);
   const onLogout = useCallback(() => window.location.assign("/logout"), []);
+  const username = data.session.user.username ?? "";
+  const drive = useMemo(() => createMailDriveAccess(username), [username]);
 
   useLivePull(
     "Mail",
@@ -146,6 +178,7 @@ export function MailApp({ source: given }: { source?: MailJmapSource } = {}) {
             data={data}
             session={data.session}
             operations={source.operations}
+            drive={drive}
             listLoading={phase === "loading"}
             initialView={initial.view}
             initialThreadId={initial.thread}

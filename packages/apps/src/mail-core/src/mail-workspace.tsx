@@ -23,6 +23,7 @@ import { useMailSidebarModel } from "@/mail-core/src/mail-sidebar-model";
 import { MailThreadView } from "@/mail-core/src/mail-thread-view";
 import type { MailWorkspaceProps } from "@/mail-core/src/mail-workspace-props";
 import { useMailController } from "@/mail-core/src/use-mail-controller";
+import { useMailSaveToDrive } from "@/mail-core/src/use-mail-save-to-drive";
 import {
   MAIL_VIEW_ALL_INBOXES,
   MAIL_VIEW_SNOOZED,
@@ -40,6 +41,7 @@ export function MailWorkspace({
   session,
   labels,
   operations,
+  drive,
   listLoading = false,
   now,
   onLogout,
@@ -81,6 +83,14 @@ export function MailWorkspace({
     selectView,
     dropZoneProps: list.sidebarDropZoneProps,
     moveToMailbox: mutations.moveToMailbox,
+  });
+
+  const saveToDrive = useMailSaveToDrive({
+    L,
+    accounts: data.accounts,
+    operations,
+    drive,
+    username: session.user.username ?? "",
   });
 
   const activeRole = active
@@ -283,6 +293,7 @@ export function MailWorkspace({
                     }
                   : undefined
               }
+              attachmentMenu={saveToDrive.attachmentMenuFor?.(active.accountId)}
               availableTags={shell.allTags}
               onTagAdd={(tag) => {
                 if (!active.tags.includes(tag)) mutations.toggleTag([active.id], tag);
@@ -349,6 +360,7 @@ export function MailWorkspace({
         />
       ) : null}
       {mutations.confirmDialog}
+      {saveToDrive.picker}
     </TooltipProvider>
   );
 }
