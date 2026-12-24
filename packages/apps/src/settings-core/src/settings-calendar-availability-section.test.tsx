@@ -148,16 +148,14 @@ describe("SettingsCalendarAvailabilitySection", () => {
     expect(optionNames("Editorial")).toEqual([labels.exclude, labels.detailBusy]);
   });
 
-  it("says under a Team calendar that it counts for the whole Team", async () => {
+  it("shows no whole-Team rule under a Team calendar: Show as decides (#1907)", async () => {
     renderSection(
       createMockCalendarAvailabilitySettingsOperations(
         mockCalendarAvailabilitySettings({ enabled: true }),
       ),
     );
     await screen.findByText(labels.calendarsHeading);
-    expect(within(calendarRow("Editorial")).getByText(labels.teamHint)).toBeTruthy();
-    expect(within(calendarRow("Work")).queryByText(labels.teamHint)).toBeNull();
-    expect(screen.getAllByText(labels.teamHint)).toHaveLength(1);
+    expect(screen.queryByText(/whole Team/i)).toBeNull();
   });
 
   it("saves the switch and changed calendars through the REST operations as they change", async () => {
@@ -188,6 +186,35 @@ describe("SettingsCalendarAvailabilitySection", () => {
       sliceId: "calendar-availability",
     });
     expect(window.localStorage.length).toBe(0);
+  });
+
+  it("hides the calendar choices while sharing is off and points to the public link", async () => {
+    renderSection(spiedOperations(mockCalendarAvailabilitySettings({ enabled: false })));
+    await screen.findByRole("switch", { name: labels.switch });
+    expect(screen.queryByText(labels.calendarsHeading)).toBeNull();
+
+    fireEvent.click(screen.getByRole("switch", { name: labels.switch }));
+    expect(await screen.findByText(labels.calendarsHeading)).toBeTruthy();
+    expect(screen.getByText(labels.publicLinkWhere)).toBeTruthy();
+  });
+
+  it("asks before turning sharing off, and keeps it on when the user cancels", async () => {
+    const operations = spiedOperations(mockCalendarAvailabilitySettings({ enabled: true }));
+    renderSection(operations);
+    const toggle = await screen.findByRole("switch", { name: labels.switch });
+
+    fireEvent.click(toggle);
+    let dialog = await screen.findByRole("alertdialog", { name: labels.stopSharingTitle });
+    fireEvent.click(within(dialog).getByRole("button", { name: labels.cancel }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(toggle.getAttribute("aria-checked")).toBe("true");
+
+    fireEvent.click(toggle);
+    dialog = await screen.findByRole("alertdialog", { name: labels.stopSharingTitle });
+    fireEvent.click(within(dialog).getByRole("button", { name: labels.stopSharingConfirm }));
+    await waitFor(() => expect(operations.save).toHaveBeenCalledTimes(1));
+    expect(operations.save).toHaveBeenCalledWith({ enabled: false });
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith(labels.sharingOff));
   });
 
   it("keeps and sends a change made while the previous save is still running", async () => {

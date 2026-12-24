@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Principal;
 
+use App\Events\ProjectCollaboratorRemoved;
 use App\Exceptions\RealtimeApiException;
 use App\Services\Rtc\RtcRelayService;
 use App\Services\Rtc\RtcSettingsService;
@@ -11,6 +12,7 @@ use App\Services\Rtc\Signaling\HttpSignalingStore;
 use App\Services\Rtc\Signaling\RtcBrowserId;
 use App\Services\Rtc\Signaling\RtcNetClass;
 use App\Services\Rtc\Signaling\RtcPeerCaps;
+use App\Services\Rtc\Signaling\RtcPushHeartbeat;
 use App\Services\Rtc\Signaling\RtcSignalingException;
 use App\Services\Rtc\Signaling\RtcSignalingPolicy;
 use Illuminate\Http\Request;
@@ -187,11 +189,48 @@ final class PrincipalSignalingService
 
                 return ['ok' => true];
             }
+            // A tab closing twice or after the peer timed out: nothing is left to leave, so
+            // answer ok instead of a 404 that WAFs read as probing (the peer id carries the user name).
+            if ($this->store->peerIsGone($room, $peerId)) {
+                return ['ok' => true];
+            }
             $this->store->assertPeerOwnedByActor($room, $peerId, $ownerMarker);
             $this->store->leave($room, $peerId);
 
             return ['ok' => true];
         });
+    }
+
+    /**
+     * The push read's access check (#2287), like a poll's: a member removed
+     * from the group leaves the room (its `RtcRoom` state changes, so the tab
+     * polls and gets the 403) instead of being kept alive by the push read.
+     * Runs at most every {@see RtcPushHeartbeat::RECHECK_SECONDS} per peer.
+     *
+     * @return bool whether the caller's peers in the room may be kept alive
+     */
+    public function recheckForPushHeartbeat(string $username, string $room): bool
+    {
+        try {
+            $this->assertStillMayJoin($room, $username, $this->actors->ownerMarker($username));
+        } catch (RealtimeApiException) {
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * A collaborator lost their grant on a Project (#2841): their peers leave the
+     * Project room at once, so the others stop seeing them before their next poll
+     * (which would also refuse them).
+     */
+    public function dropFromProjectRoom(ProjectCollaboratorRemoved $removed): void
+    {
+        $this->store->leaveOwnedPeers(
+            PrincipalRoomAuthorizer::PROJECT_ROOM_PREFIX.$removed->projectId,
+            $this->actors->ownerMarker($removed->username),
+        );
     }
 
     /**

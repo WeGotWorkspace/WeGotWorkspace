@@ -31,10 +31,12 @@
 :where(.contacts-workspace),
 :where(.drive-workspace),
 :where(.docs-workspace),
+:where(.sheets-workspace),
 :where(.meet-workspace),
 :where(.meet-workspace--split),
 :where(.admin-dialog-surface),
 :where(.docs-dialog-surface),
+:where(.sheets-dialog-surface),
 :where(.notes-dialog-surface),
 :where(.tasks-dialog-surface),
 :where(.calendar-dialog-surface),
@@ -50,6 +52,7 @@
 :where(.meet-call-stage),
 :where(.meet-call-expanded),
 :where(.meet-peer-tile),
+:where(.meet-call-phone),
 :where(.share-dialog),
 :where(.share-access-card),
 :where(.dropdown-menu-ui__content),
@@ -98,26 +101,27 @@
   --button-hover-background: var(--button-outline-active-background);
   --button-ghost-hover-background: var(--button-hover-background);
   --button-active-color: var(--workspace-accent-strong);
-  --field-label-color: var(--workspace-foreground);
+  /* Labels a touch quieter than the values they name (as in dialogs). */
+  --field-label-color: color-mix(in oklab, var(--workspace-foreground) 85%, transparent);
 
   /*
    * Selected (sidebar rows, list rows, tiles, pressed toggles): one flat wash of
-   * sky in both themes (`--scheme-selection-*`). Mixed in oklab: white paper has no
-   * real hue, and an oklch mix with it swings the sky towards pink.
+   * brand blue in both themes (`--scheme-selection-*`). Mixed in oklab: white paper has no
+   * real hue, and an oklch mix with it swings the blue towards pink.
    */
   --workspace-selected-background: color-mix(
     in oklab,
     var(--scheme-selection) var(--scheme-selection-strength),
     var(--workspace-surface)
   );
-  /* A hovered list row (Notes, Tasks, Contacts, Drive): a lighter step of the same sky. */
+  /* A hovered list row (Notes, Tasks, Contacts, Drive): a lighter step of the same blue. */
   --workspace-hover-background: color-mix(
     in oklab,
     var(--scheme-selection) var(--scheme-selection-hover-strength),
     var(--workspace-surface)
   );
   /* A ghost control (ghost dropdown, ghost field, an empty done ring) under the
-     pointer or while typing: a faint ink wash, not the sky of a list row. */
+     pointer or while typing: a faint ink wash, not the blue of a list row. */
   --workspace-ghost-hover-background: color-mix(
     in oklab,
     var(--workspace-foreground) 6%,
@@ -128,8 +132,8 @@
   --workspace-selected-color: var(--workspace-foreground);
   /*
    * Selection marks: one solid fill in the selected wash's own colour at a stronger
-   * mix (bright sky). Editor task checkboxes fill with it
-   * (dark check: a deep shade of that same colour); multi-selected list items, Drive
+   * mix (brand blue). Editor task checkboxes fill with it
+   * (white check); multi-selected list items, Drive
    * rows and tiles show it as a thick bar just inside their leading edge (no checkboxes there).
    */
   --workspace-selected-mark-border: color-mix(
@@ -138,7 +142,7 @@
     var(--workspace-surface)
   );
   --workspace-selected-mark-background: var(--workspace-selected-mark-border);
-  --workspace-selected-mark-color: color-mix(in oklch, var(--scheme-selection) 25%, black);
+  --workspace-selected-mark-color: white;
   --workspace-selected-bar-width: 0.25rem;
   --workspace-selected-bar-inset: 0.375rem;
   /* Unchecked: an empty ring (the editor's task checkboxes). */
@@ -189,7 +193,7 @@
   --segmented-control-active-fg: var(--button-active-color);
 
   /* Off: a light tint of the text ink (surface lightness, chroma stripped, hue omitted
-     so paper does not pull it). On: the selection mark (bright sky), like a selected
+     so paper does not pull it). On: the selection mark (brand blue), like a selected
      row or a checked task. */
   --switch-off-bg: color-mix(
     in oklch,
@@ -199,8 +203,6 @@
   --switch-on-bg: var(--workspace-selected-mark-background);
   --switch-on-thumb-bg: oklch(1 0 0);
   --list-sticky-header-color: var(--workspace-foreground);
-  /* Selected sidebar count: default fill is foreground, so ink is the surface. */
-  --sidebar-badge-fg: var(--workspace-surface);
 
   --background: var(--workspace-surface);
   --foreground: var(--workspace-foreground);
@@ -270,6 +272,8 @@
   --sheet-shadow:
     0 1px 2px color-mix(in oklch, var(--workspace-foreground) 4%, transparent),
     0 10px 30px -10px color-mix(in oklch, var(--workspace-foreground) 12%, transparent);
+  /* Paper is only barely rounded (Docs pages, the Sheets grid). */
+  --paper-sheet-radius: 2px;
   --control-shadow:
     0 1px 2px color-mix(in oklch, var(--workspace-foreground) 4%, transparent),
     0 10px 30px -10px color-mix(in oklch, var(--workspace-foreground) 12%, transparent);

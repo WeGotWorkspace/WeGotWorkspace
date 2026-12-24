@@ -3,6 +3,9 @@
  */
 import { renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { MeetAPIOperations } from "@/lib/models/meet-types";
+import { meetMediaStateFrame } from "@/meet-core/src/meet-data-chat";
+import { buildMeetControlMessage } from "@/meet-core/src/meet-control-messages";
 import type { MeetRoomState } from "@/meet-core/src/use-meet-room-state";
 import { useMeetCallSession } from "@/meet-core/src/use-meet-call-session";
 import type { UseMeetRtcOptions } from "@/meet-core/src/use-meet-rtc";
@@ -104,15 +107,21 @@ function createRoom(signalingRoster: Map<string, string>): MeetRoomState {
   } as unknown as MeetRoomState;
 }
 
-function renderCallSession(signalingRoster: Map<string, string>): void {
+function renderCallSession(
+  signalingRoster: Map<string, string>,
+  room: MeetRoomState = createRoom(signalingRoster),
+  operations?: MeetAPIOperations,
+): MeetRoomState {
   renderHook(() =>
     useMeetCallSession({
-      room: createRoom(signalingRoster),
+      room,
       rtc: { stunUrls: "", turnAvailable: false, forceRelay: false },
+      operations,
       isGuestSession: false,
       leaveRef: { current: null },
     }),
   );
+  return room;
 }
 
 describe("useMeetCallSession offer gate", () => {
@@ -136,5 +145,65 @@ describe("useMeetCallSession offer gate", () => {
     renderCallSession(new Map([["host-1", "Admin"]]));
 
     expect(rtcOptions?.shouldAcceptOffer?.("forged-1")).toBe(false);
+  });
+});
+
+describe("useMeetCallSession media state on the call data channel (#2542)", () => {
+  beforeEach(() => {
+    rtcOptions = null;
+  });
+
+  it("posts nothing over HTTP when a peer connects", () => {
+    const chat = vi.fn(async () => ({}));
+    renderCallSession(new Map(), undefined, { chat } as unknown as MeetAPIOperations);
+
+    rtcOptions?.onPeerConnected?.("peer-2");
+
+    expect(chat).not.toHaveBeenCalled();
+  });
+
+  it("hands the mesh this tab's mic, camera and screen while in the call", () => {
+    const room = renderCallSession(new Map());
+
+    expect(rtcOptions?.mediaState?.()).toEqual({ mic: true, camera: false, screen: false });
+    room.videoOnRef.current = true;
+    expect(rtcOptions?.mediaState?.()).toEqual({ mic: true, camera: true, screen: false });
+    room.statusRef.current = "waiting";
+    expect(rtcOptions?.mediaState?.()).toBeNull();
+  });
+
+  it("stores a media frame under the connection it arrived on", () => {
+    const room = renderCallSession(new Map());
+    const refresh = vi.fn();
+    room.refreshPeersRef.current = refresh;
+
+    rtcOptions?.onMeetData?.(
+      "peer-2",
+      JSON.stringify(meetMediaStateFrame({ mic: false, camera: true, screen: true })),
+    );
+
+    expect(room.peerDisclosedMediaRef.current.get("peer-2")).toEqual({
+      mic: false,
+      camera: true,
+      screen: true,
+    });
+    expect(room.peerDisclosedMediaRef.current.size).toBe(1);
+    expect(refresh).toHaveBeenCalled();
+    expect(room.setChatMessages).not.toHaveBeenCalled();
+  });
+
+  it("does not run mute that arrives on the data channel", () => {
+    const room = renderCallSession(new Map());
+    const frame = {
+      t: "chat",
+      id: "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+      text: buildMeetControlMessage({ kind: "mute", peerId: "self-1" }),
+      ts: 1,
+    };
+
+    rtcOptions?.onMeetData?.("peer-2", JSON.stringify(frame));
+
+    expect(room.peerDisclosedMediaRef.current.size).toBe(0);
+    expect(room.setChatMessages).not.toHaveBeenCalled();
   });
 });

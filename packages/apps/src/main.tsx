@@ -6,6 +6,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { shouldRegisterServiceWorker } from "@/lib/offline/core/should-register-service-worker";
 import { rememberLaunchPath } from "@/lib/notifications/push-scope";
+import { wgwRestoreInstalledAppSession } from "@/lib/api/wgw/installed-app-session";
 import { syncDocumentTheme } from "@/lib/theme-preference";
 import { WeGotWorkspaceApp } from "@/wegotworkspace/src/wegotworkspace-app";
 import "@/styles.css";
@@ -76,8 +77,14 @@ if (!rootElement) {
   throw new Error("Missing #root element");
 }
 
-createRoot(rootElement).render(
-  <StrictMode>
-    <WeGotWorkspaceApp />
-  </StrictMode>,
-);
+const root = rootElement;
+// A freshly installed web app has no session in its own storage yet. Restore it
+// before the first render, so no route loads data signed out (a browser tab
+// returns at once).
+void wgwRestoreInstalledAppSession().finally(() => {
+  createRoot(root).render(
+    <StrictMode>
+      <WeGotWorkspaceApp />
+    </StrictMode>,
+  );
+});

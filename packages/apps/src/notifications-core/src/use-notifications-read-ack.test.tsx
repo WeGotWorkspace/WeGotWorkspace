@@ -140,7 +140,7 @@ describe("useNotificationsReadAck", () => {
     expect(send).toHaveBeenCalledTimes(1);
   });
 
-  it("after the backoff runs out, the next inbox refresh retries", async () => {
+  it("after the backoff runs out, the last delay repeats until the server confirms", async () => {
     send.mockRejectedValue(new TypeError("Failed to fetch"));
     const result = mount();
 
@@ -152,18 +152,23 @@ describe("useNotificationsReadAck", () => {
     }
     const tries = send.mock.calls.length;
     expect(tries).toBe(READ_ACK_RETRY_MS.length + 1);
+
+    const last = READ_ACK_RETRY_MS[READ_ACK_RETRY_MS.length - 1];
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(600_000);
+      await vi.advanceTimersByTimeAsync(last);
     });
-    expect(send).toHaveBeenCalledTimes(tries);
+    expect(send).toHaveBeenCalledTimes(tries + 1);
 
     send.mockResolvedValue(undefined);
     await act(async () => {
-      result.current.retryUnconfirmed();
-      await vi.advanceTimersByTimeAsync(0);
+      await vi.advanceTimersByTimeAsync(last);
     });
+    expect(send).toHaveBeenCalledTimes(tries + 2);
 
-    expect(send).toHaveBeenCalledTimes(tries + 1);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(600_000);
+    });
+    expect(send).toHaveBeenCalledTimes(tries + 2);
   });
 
   it("drops rows the server refuses for good instead of retrying them", async () => {
@@ -192,5 +197,59 @@ describe("useNotificationsReadAck", () => {
     expect(result.current.hideMarkedRead(inbox(["n1", "n2"]))).toEqual(inbox(["n2"]));
     now += READ_ACK_SETTLE_MS + 1;
     expect(result.current.hideMarkedRead(inbox(["n1", "n2"]))).toEqual(inbox(["n1", "n2"]));
+  });
+});
+
+describe("useNotificationsReadAck.markReadVia (#2986)", () => {
+  let send: ReturnType<typeof vi.fn<(ids: readonly string[]) => Promise<void>>>;
+
+  function mount() {
+    const deps: ReadAckDeps = { send, now: () => 1_000_000 };
+    return renderHook(() => useNotificationsReadAck(deps)).result;
+  }
+
+  beforeEach(() => {
+    send = vi.fn(async () => undefined);
+  });
+
+  afterEach(() => cleanup());
+
+  it("sends no ack when the carrier marked the rows read, and keeps them hidden", async () => {
+    const result = mount();
+    const carry = vi.fn(async () => true);
+
+    await act(() => result.current.markReadVia(["n1", "n2"], carry));
+
+    expect(carry).toHaveBeenCalledWith(["n1", "n2"]);
+    expect(send).not.toHaveBeenCalled();
+    expect(result.current.hideMarkedRead(inbox(["n1", "n2", "n3"])).list.map((r) => r.id)).toEqual([
+      "n3",
+    ]);
+  });
+
+  it("hides the rows while the carrier is in flight", async () => {
+    const result = mount();
+    let finish: (carried: boolean) => void = () => undefined;
+    const pending = result.current.markReadVia(
+      ["n1"],
+      () => new Promise<boolean>((resolve) => (finish = resolve)),
+    );
+
+    expect(result.current.hideMarkedRead(inbox(["n1"])).list).toEqual([]);
+    finish(true);
+    await act(() => pending);
+  });
+
+  it("falls back to the ack when the carrier did not take the rows", async () => {
+    const result = mount();
+
+    await act(() => result.current.markReadVia(["n1"], async () => false));
+    await act(() =>
+      result.current.markReadVia(["n2"], async () => {
+        throw new Error("offline");
+      }),
+    );
+
+    expect(send.mock.calls.map(([batch]) => batch)).toEqual([["n1"], ["n2"]]);
   });
 });

@@ -180,6 +180,8 @@ final class OpenApiContract
             '{messageId}' => 'INBOX:1',
             '{username}' => 'bob',
             '{group}' => 'testgroup',
+            '{team}' => 'testteam',
+            '{project}' => '01hzzzzzzzzzzzzzzzzzzzzzzz',
             '{participantId}' => 'peer-alpha',
             '{id}' => 'demo-plugin',
             '{name}' => 'backup.zip',
@@ -199,8 +201,16 @@ final class OpenApiContract
             '{shareId}' => '550e8400-e29b-41d4-a716-446655440001',
             '{inviteId}' => '550e8400-e29b-41d4-a716-446655440002',
             '{clientId}' => '550e8400-e29b-41d4-a716-446655440099',
+            '{deviceId}' => '01ARZ3NDEKTSV4RRFFQ69G5FAV',
             '{notificationId}' => 'missing-notification.ics',
             '{token}' => 'missingrsvptoken',
+            '{subjectType}' => 'task',
+            '{subjectId}' => 'demo-task',
+            '{entryId}' => '01J6Y6M0R2V9GKJ4W1T8Q3ZBEX',
+            '{versionId}' => '01J6Y6M0R2V9GKJ4W1T8Q3ZBEY',
+            '{appPasswordId}' => '1',
+            '{challenge}' => str_repeat('0', 64),
+            '{imageId}' => str_repeat('0', 64),
         ];
 
         $path = $openApiPath;

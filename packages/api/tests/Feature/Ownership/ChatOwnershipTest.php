@@ -9,6 +9,7 @@ use App\Models\ChatReadMarker;
 use App\Services\Chat\ChatCollectionUris;
 use App\Services\Jmap\JmapAccountStateCodec;
 use App\Services\Jmap\JmapCapabilities;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use LogicException;
@@ -23,6 +24,7 @@ use Tests\Support\Ownership\OwnershipSuite;
 use Tests\Support\Ownership\OwnershipWorld;
 use Tests\Support\Ownership\Scope;
 use Tests\Support\WgwDatabaseTestCase;
+use Tests\Support\WgwTestDisks;
 
 /**
  * Ownership matrix for chat channels and messages, REST and JMAP (plan
@@ -61,6 +63,8 @@ final class ChatOwnershipTest extends WgwDatabaseTestCase implements OwnershipSu
     /** Message writes open to every member with write access. */
     private const ITEM_WRITE_OPS = [
         'POST /chat/channels/{channelId}/messages',
+        'POST /chat/channels/{channelId}/images',
+        'POST /chat/channels/{channelId}/file-access',
         'POST /chat/messages/{messageId}/reactions',
     ];
 
@@ -90,6 +94,8 @@ final class ChatOwnershipTest extends WgwDatabaseTestCase implements OwnershipSu
         'PATCH /chat/channels/{channelId}',
         'PATCH /chat/messages/{messageId}',
         'POST /chat/channels',
+        'POST /chat/channels/{channelId}/file-access',
+        'POST /chat/channels/{channelId}/images',
         'POST /chat/channels/{channelId}/messages',
         'POST /chat/dms',
         'POST /chat/messages/{messageId}/reactions',
@@ -139,6 +145,8 @@ final class ChatOwnershipTest extends WgwDatabaseTestCase implements OwnershipSu
             'GET /chat/messages/changes',
             'PUT /chat/channels/{channelId}/read-marker',
             'POST /chat/channels/{channelId}/messages',
+            'POST /chat/channels/{channelId}/images',
+            'POST /chat/channels/{channelId}/file-access',
             'POST /chat/messages/{messageId}/reactions',
             'PATCH /chat/messages/{messageId}',
             'DELETE /chat/messages/{messageId}',
@@ -159,10 +167,24 @@ final class ChatOwnershipTest extends WgwDatabaseTestCase implements OwnershipSu
 
     private const EMOJI = "\u{1F44D}";
 
+    /** 1x1 PNG for the image upload rows. */
+    private const PNG_BASE64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
+
+    /** Drive disks, set up only by the image rows. */
+    private string $dataDir = '';
+
     protected function setUp(): void
     {
         parent::setUp();
         $this->seedOwnershipWorld();
+    }
+
+    protected function tearDown(): void
+    {
+        if ($this->dataDir !== '' && File::isDirectory($this->dataDir)) {
+            File::deleteDirectory($this->dataDir);
+        }
+        parent::tearDown();
     }
 
     public static function ownershipCases(): array
@@ -301,7 +323,8 @@ final class ChatOwnershipTest extends WgwDatabaseTestCase implements OwnershipSu
 
         $cases = [
             OwnershipCase::of($create, $actor, Scope::OwnUser, Outcome::Allowed),
-            OwnershipCase::of($create, $actor, Scope::OwnGroup, Outcome::Allowed),
+            // Adding a channel to a Team is for its team admins (#2278); neither actor is one in crew.
+            OwnershipCase::of($create, $actor, Scope::OwnGroup, Outcome::Forbidden)->withCode('team_admin_only'),
             // The membership check answers 403 for every slug the caller is
             // not in, existing or not, so it reveals nothing (see unknown-group).
             OwnershipCase::of($create, $actor, Scope::OtherGroup, Outcome::Forbidden),
@@ -371,8 +394,9 @@ final class ChatOwnershipTest extends WgwDatabaseTestCase implements OwnershipSu
         if ($sharee) {
             return OwnershipCase::of($op, $actor, $scope, Outcome::Dismissed);
         }
-        if ($scope === Scope::OwnGroup && $actor === Actor::Member) {
-            return OwnershipCase::of($op, $actor, $scope, Outcome::Forbidden)->withCode('group_delete_admin_only');
+        // Deleting a Team channel is for its team admins (#2278): not a plain member, not an organization admin.
+        if ($scope === Scope::OwnGroup) {
+            return OwnershipCase::of($op, $actor, $scope, Outcome::Forbidden)->withCode('team_admin_only');
         }
 
         return OwnershipCase::of($op, $actor, $scope, Outcome::Allowed);
@@ -416,6 +440,8 @@ final class ChatOwnershipTest extends WgwDatabaseTestCase implements OwnershipSu
             'GET /chat/messages/changes' => $this->runMessageChanges($case, $target),
             'PUT /chat/channels/{channelId}/read-marker' => $this->runReadMarker($case, $target),
             'POST /chat/channels/{channelId}/messages' => $this->runMessageCreate($case, $target),
+            'POST /chat/channels/{channelId}/images' => $this->runImageCreate($case, $target),
+            'POST /chat/channels/{channelId}/file-access' => $this->runFileAccess($case, $target),
             'POST /chat/messages/{messageId}/reactions' => $this->runReaction($case, $target),
             'PATCH /chat/messages/{messageId}', 'DELETE /chat/messages/{messageId}' => $this->runAuthorWrite($case, $target),
             OwnershipRegistry::jmapKey('ChatChannel/get') => $this->runJmapChannelGet($case, $target),
@@ -992,6 +1018,55 @@ final class ChatOwnershipTest extends WgwDatabaseTestCase implements OwnershipSu
         $body = ['id' => (string) Str::ulid(), 'body' => 'posted by actor'];
         if ($case->outcome === Outcome::Allowed) {
             $this->assertRestOutcome($this->requestAs($case->actor, 'POST', $uri, $body), $case);
+
+            return;
+        }
+        $this->sendDenied($case, $target, 'POST', $uri, $body);
+    }
+
+    /**
+     * @param  array{owner: string, channelId: string, messageId: string}  $target
+     */
+    private function runFileAccess(OwnershipCase $case, array $target): void
+    {
+        $uri = '/chat/channels/'.$target['channelId'].'/file-access';
+        $body = ['nodeIds' => ['fn-unknown']];
+        if ($case->outcome === Outcome::Allowed) {
+            $response = $this->requestAs($case->actor, 'POST', $uri, $body);
+            $this->assertRestOutcome($response, $case);
+            $this->assertSame(['fn-unknown'], $response->json('notFound'), $case->key());
+
+            return;
+        }
+        $this->sendDenied($case, $target, 'POST', $uri, $body);
+    }
+
+    /**
+     * The actor's own upload, stored as an image of the target channel (#2495).
+     *
+     * @param  array{owner: string, channelId: string, messageId: string}  $target
+     */
+    private function runImageCreate(OwnershipCase $case, array $target): void
+    {
+        $this->dataDir = storage_path('framework/testing/wgw-ownership-chat-'.uniqid('', true));
+        File::ensureDirectoryExists($this->dataDir.'/files/users');
+        File::ensureDirectoryExists($this->dataDir.'/files/groups');
+        WgwTestDisks::refresh($this->dataDir);
+
+        $username = $this->usernameFor($case->actor);
+        $blobId = (string) $this->call(
+            'POST',
+            '/api/v1/jmap/upload/'.$username,
+            server: $this->transformHeadersToServerVars($this->headersFor($case->actor) + ['Content-Type' => 'image/png']),
+            content: (string) base64_decode(self::PNG_BASE64),
+        )->assertCreated()->json('blobId');
+
+        $uri = '/chat/channels/'.$target['channelId'].'/images';
+        $body = ['blobId' => $blobId, 'name' => 'actor.png'];
+        if ($case->outcome === Outcome::Allowed) {
+            $response = $this->requestAs($case->actor, 'POST', $uri, $body);
+            $this->assertRestOutcome($response, $case);
+            $this->assertSame('image/png', $response->json('type'), $case->key());
 
             return;
         }

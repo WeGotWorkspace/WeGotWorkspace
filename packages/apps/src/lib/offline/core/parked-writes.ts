@@ -71,7 +71,7 @@ async function update<T, R>(
   domain: string,
   change: (rows: ParkedWrite<T>[]) => { rows: ParkedWrite<T>[]; result: R },
 ): Promise<R> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), domain);
   const key = metaKey(domain);
   const result = await db.transaction("rw", db.meta, async () => {
     const next = change(parse<T>((await db.meta.get(key))?.value));
@@ -87,7 +87,7 @@ export async function listParkedWrites<T>(
   username: string,
   domain: string,
 ): Promise<ParkedWrite<T>[]> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), domain);
   return parse<T>((await db.meta.get(metaKey(domain)))?.value);
 }
 
@@ -155,7 +155,7 @@ async function updateWithClaims<T, R>(
     result: R;
   },
 ): Promise<R> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), domain);
   const result = await db.transaction("rw", db.meta, async () => {
     const next = change({
       rows: parse<T>((await db.meta.get(metaKey(domain)))?.value),
@@ -227,7 +227,7 @@ export async function claimParkedWrites<T>(
  * reloaded mid-rescue). Claims whose tab still holds its lock are left alone.
  */
 export async function restoreAbandonedClaims(username: string, domain: string): Promise<void> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), domain);
   const claims = parseClaims<unknown>((await db.meta.get(claimsKey(domain)))?.value);
   for (const { claim } of claims) {
     await withCrossTabLockIfFree(claimLockName(username, domain, claim), () =>

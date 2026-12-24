@@ -18,6 +18,12 @@ const COLLAB_STABLE_POLL_INTERVAL_MS = 5_000;
 const MEET_IDLE_POLL_INTERVAL_MS = 4000;
 /** Hidden-tab backoff — applies only when the mesh holds no peer connections at all. */
 const HIDDEN_IDLE_POLL_INTERVAL_MS = 60000;
+/**
+ * Room heartbeat while the push doorbell is connected and nobody is connecting (#2294).
+ * Below the shortest peer timeout (Meet, 60 s; collab and presence 90 s), so a lone peer
+ * stays on the roster; newcomers are found through the doorbell, not this poll.
+ */
+export const DOORBELL_HEARTBEAT_POLL_INTERVAL_MS = 30_000;
 /** Encoded knocker roster names — keep fast poll while guests wait for admit. */
 const MEET_KNOCK_ROSTER_PREFIX = "__wgw_knock__:";
 
@@ -35,8 +41,20 @@ export type MeshPollCadenceSnapshot = {
    * poll (`RosterPeerClock`). Without it every unlinked peer counts as dialling.
    */
   isDialing?: (peerId: string, linkedNow: boolean) => boolean;
+  /**
+   * True while an unlinked peer is a fresh dial that may ride the signaling lane
+   * (`RosterPeerClock.isFreshDial`, #2460). Without it the lane follows `isDialing`.
+   */
+  isFreshDial?: (peerId: string, linkedNow: boolean, state: RtcLinkState | null) => boolean;
   /** A collab peer linked through another channel (collab reuse over the presence mesh). */
   linkedElsewhere?: (peerId: string) => boolean;
+  /** The push doorbell is connected (`room-doorbell.ts`): newcomers ring instead of being polled for. */
+  doorbell?: boolean;
+  /**
+   * Each push read names this room's peer, so it keeps the peer alive
+   * (`push-heartbeat-peers.ts`, #2287): behind the doorbell the room needs no poll at all.
+   */
+  pushHeartbeat?: boolean;
 };
 
 function allPeersConnected(
@@ -49,6 +67,29 @@ function allPeersConnected(
 function isCollabDataMesh(snapshot: MeshPollCadenceSnapshot): boolean {
   return (
     snapshot.channel === "collab" && snapshot.bindingKind === "data" && snapshot.rtcSignalsEnabled
+  );
+}
+
+/**
+ * A rostered peer is still being dialled: not linked, and (with a roster clock) new enough
+ * to count. While one is, the room keeps its fast cadence even behind the doorbell.
+ */
+export function isAnyPeerConnecting(snapshot: MeshPollCadenceSnapshot): boolean {
+  return snapshot.roomPeers.some((peer) => {
+    const linked = isCollabPeerLinked(snapshot, peer.id);
+    return snapshot.isDialing ? snapshot.isDialing(peer.id, linked) : !linked;
+  });
+}
+
+/**
+ * A rostered peer is a fresh dial: not linked, not failed, and new enough for the
+ * signaling lane. A stale or failed peer keeps the fast cadence but not the lane (#2460).
+ */
+export function isAnyPeerFreshDial(snapshot: MeshPollCadenceSnapshot): boolean {
+  const isFreshDial = snapshot.isFreshDial;
+  if (!isFreshDial) return isAnyPeerConnecting(snapshot);
+  return snapshot.roomPeers.some((peer) =>
+    isFreshDial(peer.id, isCollabPeerLinked(snapshot, peer.id), snapshot.linkStateOf(peer.id)),
   );
 }
 
@@ -104,7 +145,10 @@ function isHiddenWithoutPeerConnections(snapshot: MeshPollCadenceSnapshot): bool
 
 /**
  * Delay before the next steady-state poll: the configured cadence, stretched by
- * whichever idle backoff the mesh currently qualifies for.
+ * whichever idle backoff the mesh currently qualifies for, or to the doorbell
+ * heartbeat while push is connected and no peer is connecting (#2294).
+ * `Infinity` means no steady poll: the push read is the heartbeat (#2287), and a
+ * ring or a push status change wakes the room.
  */
 export function steadyPollDelayMs(
   intervals: RtcPollIntervals,
@@ -115,6 +159,13 @@ export function steadyPollDelayMs(
     delay = collabDelayMs(intervals, snapshot);
   } else if (hasStableMeetTopology(snapshot)) {
     delay = Math.max(delay, MEET_IDLE_POLL_INTERVAL_MS);
+  }
+  // Behind the doorbell a quiet room only heartbeats, and not even that when the push
+  // read carries its peer (#2287); it never polls more than before.
+  if (snapshot.doorbell && !isAnyPeerConnecting(snapshot)) {
+    delay = snapshot.pushHeartbeat
+      ? Number.POSITIVE_INFINITY
+      : Math.max(delay, DOORBELL_HEARTBEAT_POLL_INTERVAL_MS);
   }
   if (isHiddenWithoutPeerConnections(snapshot)) {
     delay = Math.max(delay, HIDDEN_IDLE_POLL_INTERVAL_MS);

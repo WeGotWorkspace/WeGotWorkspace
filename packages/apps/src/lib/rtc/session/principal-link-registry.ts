@@ -1,4 +1,7 @@
 import type { CollabReuseEnvelope } from "@/lib/rtc/session/collab-reuse-envelope";
+import { rtcLog } from "@/lib/rtc/log";
+import type { RtcSignalEnvelope } from "@/lib/rtc/session/peer-link-signal-envelope";
+import type { SignalingChannel } from "@/lib/rtc/types";
 
 export type PrincipalLinkSend = (payload: unknown, bytes?: Uint8Array) => void;
 
@@ -13,6 +16,32 @@ export type PrincipalCollabReuseListener = (
   fromPrincipalPeerId: string,
   envelope: CollabReuseEnvelope,
 ) => void | Promise<void>;
+
+/**
+ * An `rtc-signal` frame from a presence link. `fromUsername` is the presence
+ * roster's `user` for the link (server-derived), never a value from the frame.
+ */
+export type PrincipalRtcSignalListener = (
+  fromUsername: string,
+  fromPrincipalPeerId: string,
+  envelope: RtcSignalEnvelope,
+) => void;
+
+/** A receiver applies at most this many `rtc-signal` frames per second per link. */
+export const RTC_SIGNAL_MAX_PER_SECOND = 100;
+
+/**
+ * Follower window (#2544): the presence leader's links, reached over the tab
+ * channel. `hasLink` answers from the leader's relayed roster; `send` hands
+ * the frame to the leader and returns how many links it expects to use.
+ */
+export type PrincipalSignalRelay = {
+  hasLink: (username: string) => boolean;
+  send: (username: string, envelope: RtcSignalEnvelope) => number;
+};
+
+/** A Meet (or other mesh) peer id this tab answers for, so a leader can forward its frames. */
+export type PrincipalSignalClaim = { channel: SignalingChannel; room: string; peerId: string };
 
 export type PrincipalLinkOpenListener = (username: string, principalPeerId: string) => void;
 
@@ -48,6 +77,21 @@ export class PrincipalLinkRegistry {
 
   private readonly principalWokenAt = new Map<string, number>();
 
+  private readonly signalListeners = new Map<string, Set<PrincipalRtcSignalListener>>();
+
+  /** Per link: the current one-second window and how many frames it let through. */
+  private readonly signalWindows = new Map<string, { start: number; count: number }>();
+
+  private signalRelay: PrincipalSignalRelay | null = null;
+
+  /** Leader window: every admitted inbound frame, so followers get theirs. */
+  private signalForward: PrincipalRtcSignalListener | null = null;
+
+  /** Peer ids of meshes in this tab, with a count per key (a mesh may restart). */
+  private readonly signalClaims = new Map<string, PrincipalSignalClaim & { count: number }>();
+
+  private readonly claimListeners = new Set<() => void>();
+
   registerLink(link: PrincipalLink): void {
     const wasLive = this.links.has(link.principalPeerId);
     this.links.set(link.principalPeerId, link);
@@ -55,6 +99,7 @@ export class PrincipalLinkRegistry {
   }
 
   unregisterLink(principalPeerId: string): void {
+    this.signalWindows.delete(principalPeerId);
     if (!this.links.delete(principalPeerId)) return;
     this.notifyLinks();
   }
@@ -65,6 +110,7 @@ export class PrincipalLinkRegistry {
     for (const id of [...this.links.keys()]) {
       if (liveIds.has(id)) continue;
       this.links.delete(id);
+      this.signalWindows.delete(id);
       changed = true;
     }
     if (changed) this.notifyLinks();
@@ -103,6 +149,72 @@ export class PrincipalLinkRegistry {
     return links.length;
   }
 
+  /** An open link to this user here, or through the presence leader in a follower window. */
+  hasSignalLink(username: string): boolean {
+    if (this.hasOpenLink(username)) return true;
+    return username !== "" && (this.signalRelay?.hasLink(username) ?? false);
+  }
+
+  /** Send an `rtc-signal` frame on this tab's links, or through the leader. 0: use HTTP. */
+  sendSignal(username: string, envelope: RtcSignalEnvelope): number {
+    const sent = this.sendToUsername(username, envelope);
+    if (sent > 0 || !username) return sent;
+    return this.signalRelay?.send(username, envelope) ?? 0;
+  }
+
+  /** Follower window: how `sendSignal` and `hasSignalLink` reach the leader. Null as leader. */
+  setSignalRelay(relay: PrincipalSignalRelay | null): void {
+    this.signalRelay = relay;
+  }
+
+  /** Leader window: gets every inbound frame after the rate limit (null as follower). */
+  setSignalForward(forward: PrincipalRtcSignalListener | null): void {
+    this.signalForward = forward;
+  }
+
+  /**
+   * A mesh in this tab answers for `peerId`. A follower window tells the leader,
+   * which then forwards that peer's frames here. Returns the release.
+   */
+  claimSignalPeer(channel: SignalingChannel, room: string, peerId: string): () => void {
+    const key = `${signalKey(channel, room)}\0${peerId}`;
+    const existing = this.signalClaims.get(key);
+    if (existing) existing.count += 1;
+    else this.signalClaims.set(key, { channel, room, peerId, count: 1 });
+    this.notifyClaims();
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      const entry = this.signalClaims.get(key);
+      if (!entry) return;
+      entry.count -= 1;
+      if (entry.count > 0) return;
+      this.signalClaims.delete(key);
+      this.notifyClaims();
+    };
+  }
+
+  signalPeerClaims(): PrincipalSignalClaim[] {
+    return [...this.signalClaims.values()].map(({ channel, room, peerId }) => ({
+      channel,
+      room,
+      peerId,
+    }));
+  }
+
+  /** Fires when this tab's claimed peer ids change. */
+  subscribeSignalClaims(listener: () => void): () => void {
+    this.claimListeners.add(listener);
+    return () => {
+      this.claimListeners.delete(listener);
+    };
+  }
+
+  private notifyClaims(): void {
+    for (const listener of this.claimListeners) listener();
+  }
+
   sendToPrincipalPeer(principalPeerId: string, payload: unknown, bytes?: Uint8Array): boolean {
     const link = this.links.get(principalPeerId);
     if (!link) return false;
@@ -122,6 +234,57 @@ export class PrincipalLinkRegistry {
     }
     if (pending.length === 0) return;
     return Promise.all(pending).then(() => undefined);
+  }
+
+  /**
+   * Hand an `rtc-signal` frame to the mesh of its `(channel, room)`. Beyond
+   * `RTC_SIGNAL_MAX_PER_SECOND` frames per link in one second, frames are
+   * dropped (the first drop of a window is logged).
+   */
+  receiveSignal(
+    fromUsername: string,
+    fromPrincipalPeerId: string,
+    envelope: RtcSignalEnvelope,
+    now = Date.now(),
+  ): void {
+    if (!this.takeSignalSlot(fromPrincipalPeerId, envelope, now)) return;
+    const listeners = this.signalListeners.get(signalKey(envelope.channel, envelope.room));
+    for (const listener of listeners ?? []) listener(fromUsername, fromPrincipalPeerId, envelope);
+    this.signalForward?.(fromUsername, fromPrincipalPeerId, envelope);
+  }
+
+  subscribeSignal(
+    channel: SignalingChannel,
+    room: string,
+    listener: PrincipalRtcSignalListener,
+  ): () => void {
+    const key = signalKey(channel, room);
+    const listeners = this.signalListeners.get(key) ?? new Set();
+    listeners.add(listener);
+    this.signalListeners.set(key, listeners);
+    return () => {
+      listeners.delete(listener);
+      if (listeners.size === 0 && this.signalListeners.get(key) === listeners) {
+        this.signalListeners.delete(key);
+      }
+    };
+  }
+
+  private takeSignalSlot(linkId: string, envelope: RtcSignalEnvelope, now: number): boolean {
+    let window = this.signalWindows.get(linkId);
+    if (!window || now - window.start >= 1_000) {
+      window = { start: now, count: 0 };
+      this.signalWindows.set(linkId, window);
+    }
+    window.count += 1;
+    if (window.count <= RTC_SIGNAL_MAX_PER_SECOND) return true;
+    if (window.count === RTC_SIGNAL_MAX_PER_SECOND + 1) {
+      rtcLog({ channel: envelope.channel, peerId: null }, "peer-link-signal-dropped", {
+        reason: "rate",
+        link: linkId,
+      });
+    }
+    return false;
   }
 
   subscribe(listener: PrincipalCollabReuseListener): () => void {
@@ -220,6 +383,10 @@ export class PrincipalLinkRegistry {
       listener(username, principalPeerId);
     }
   }
+}
+
+function signalKey(channel: SignalingChannel, room: string): string {
+  return `${channel}\0${room}`;
 }
 
 let singleton = new PrincipalLinkRegistry();

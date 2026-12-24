@@ -1,3 +1,4 @@
+import { chatBodyWithoutFileLinks } from "@/lib/files/chat-file-links";
 import type { ChatMessage } from "@/lib/models/meet-types";
 
 /**
@@ -60,6 +61,41 @@ export function meetRoomChatEchoId(messageId: string | null | undefined): string
   const id = messageId?.trim() ?? "";
   if (id === "" || id.startsWith(LOCAL_MESSAGE_ID_PREFIX)) return null;
   return CHANNEL_CHAT_ECHO_ID.test(id) ? id : null;
+}
+
+/**
+ * What the room hears of a channel message. Room guests cannot read chat
+ * images or Drive files, so a message with them leads with a "Photo" and a "File"
+ * line instead (no name, no id, no link); the caption follows. The lines go first
+ * so a long caption cut by the room limit never cuts them. The caller removes
+ * links to this instance's files from the caption first.
+ */
+export function meetRoomChatBody(body: string, attachmentCount: number, fileCount = 0): string {
+  const caption = body.trim();
+  const lines = [
+    ...(attachmentCount > 0
+      ? [attachmentCount === 1 ? "📷 Photo" : `📷 ${attachmentCount} photos`]
+      : []),
+    ...(fileCount > 0 ? [fileCount === 1 ? "📎 File" : `📎 ${fileCount} files`] : []),
+  ];
+  return [...lines, ...(caption ? [caption] : [])].join("\n");
+}
+
+/**
+ * The room body of one channel message: what the sender echoes and what members
+ * expect back when they merge the room line into the channel. One helper so the two
+ * can never differ (links to this instance's files leave the caption).
+ */
+export function meetRoomChatBodyForMessage(message: {
+  body: string;
+  attachments?: readonly unknown[];
+  files?: readonly unknown[];
+}): string {
+  return meetRoomChatBody(
+    chatBodyWithoutFileLinks(message.body),
+    message.attachments?.length ?? 0,
+    message.files?.length ?? 0,
+  );
 }
 
 /** Room text for a saved channel message, cut the way the signaling send cuts it. */

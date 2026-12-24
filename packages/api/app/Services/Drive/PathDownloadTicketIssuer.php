@@ -8,6 +8,7 @@ use App\Exceptions\ApiHttpException;
 use App\Services\Jmap\Download\DownloadTicketService;
 use App\Services\Jmap\FileNodes\FileNodeIndexService;
 use App\Services\Jmap\FileNodes\FileNodeMapper;
+use App\Services\Versions\WriteKind;
 use App\Storage\StoragePaths;
 
 /**
@@ -49,7 +50,7 @@ final class PathDownloadTicketIssuer
         $node = $this->index->liveByKey($key);
         if ($node === null && $this->index->isIndexableKey($key)) {
             // A file written out of band that no listing has indexed yet.
-            $node = $this->index->recordCreate($key);
+            $node = $this->index->recordCreate($key, null, null, WriteKind::Discovered);
         }
         if ($node === null || (bool) $node->is_dir) {
             throw new ApiHttpException(404, 'Path not found.', 'not_found');

@@ -15,7 +15,8 @@ API reference: [packages/api/docs/calendars/availability.md](../../packages/api/
 5. **Each calendar can be left out**, and a personal calendar can share `details` (title and location) instead of `busy`. Team calendars are always `busy`.
 6. **"Show as: Free" and cancelled never count.** A decline frees the time only on a personal calendar; a Team calendar event counts for every member.
 7. **Never falsely free.** When the server could not work out all busy time in a week, that week is `complete: false`. CalDAV answers `3.7` instead of a partial reply.
-8. **Nothing is copied per viewer.** The server reads the owner's calendars when someone asks; a change shows on the next fetch. Why there is no projected calendar is under "Not built here".
+8. **Working hours are a rule, not busy time** (#2933). A person may set one range per weekday in their own timezone. `TeamMember/get` carries the rule; CalDAV free/busy writes the time outside it as `BUSY-UNAVAILABLE`; the invitee list says "Outside working hours". Busy periods and the week cache do not change. The public link ignores working hours.
+9. **Nothing is copied per viewer.** The server reads the owner's calendars when someone asks; a change shows on the next fetch. Why there is no projected calendar is under "Not built here".
 
 ## Flow
 
@@ -44,6 +45,7 @@ API reference: [packages/api/docs/calendars/availability.md](../../packages/api/
 
 | Part | Where | What it does |
 | --- | --- | --- |
+| Working hours | `calendar_working_hours`; `WorkingHoursStore`, `WorkingHoursSchedule`, `WorkingHoursPayload` (`/calendars/working-hours`) | Switch, IANA zone and one `HH:MM` range per ISO weekday per person. No row means off with Monday to Friday 09:00–17:00. `WorkingHoursSchedule::unavailableIntervals` works out the time outside working hours per local day, so the hours hold across DST. Spec: [.agents/specs/2933-calendar-working-hours/](../../.agents/specs/2933-calendar-working-hours/). |
 | Settings storage | `calendar_availability_owners`, `calendar_availability_prefs`; `AvailabilitySettings` | Switch per person; `include` and `detail` per (person, calendar id). No row means off / included and `busy`. Rows for a deleted calendar cascade with it. |
 | Sources | `CalendarCollectionAccess::availabilitySourceInstances` | Read-only list of the owner's own personal and Team event calendars. Never provisions. |
 | Reader | `AvailabilityOccurrenceReader` | Reads one UTC week: candidate objects in lazy chunks, payload size guard, recurrence expansion with overrides, the busy rules. Skipped objects, a series over the instance limit or more than 2000 periods make the week incomplete. |
@@ -60,7 +62,7 @@ API reference: [packages/api/docs/calendars/availability.md](../../packages/api/
 - **Fingerprint.** sha256 of every source calendar's id and `synctoken`, plus a hash of the app key. Sabre bumps the synctoken on every write over CalDAV, JMAP or REST, so any write misses the cache on the next call.
 - **Read before and after.** The fingerprint is read before the objects and again after. When it moved during the read, the result is returned but not stored, so a half-old week is never cached.
 - **Settings are applied after the cache.** The cache holds every occurrence of every source, so a change to `include` or `detail` takes effect on the next call without a miss. This also keeps the entry independent of the viewer: the key is owner, week and fingerprint, and `detail` is per calendar, so it applies to every teammate who can see the person. A per-Team (per-viewer) detail level would put the viewer in the cache key. Do not add one casually.
-- **Version and state.** A person's `version` is a hash of their name and settings stamp (the latest `updated_at` of their switch and calendar choices, with microseconds). `TeamMember/get` `state` is a hash of every visible (id, version), so joining, leaving, a switch, include, detail or name change all move it. A client drops a person's cached weeks when their `version` changes.
+- **Version and state.** A person's `version` is a hash of their name and settings stamp (the latest `updated_at` of their switch, calendar choices and working hours, with microseconds). `TeamMember/get` `state` is a hash of every visible (id, version), so joining, leaving, a switch, include, detail or name change all move it. A client drops a person's cached weeks when their `version` changes.
 
 ## Period fields
 
@@ -84,9 +86,24 @@ Stock Sabre answers the outbox free/busy report for every principal: `Inbox::get
 - The caller comes from the auth plugin, the target from `CalendarPrincipalAddresses::principalForMailto`.
 - No access (no shared Team, switch off, or disabled) → `3.7;Could not find principal` (`UNKNOWN_ADDRESS_STATUS`).
 - The calculator runs over the whole UTC weeks covering DTSTART–DTEND. More than 54 covering weeks (an unaligned 54-week window covers 55), or an incomplete result → `3.7`.
-- Otherwise a `METHOD:REPLY` VFREEBUSY: busy periods clipped to the window, merged, as plain `FREEBUSY` lines, with no titles. `schedule-calendar-transp` and the inbox `calendar-availability` are no longer read; the per-calendar include replaces them.
+- Otherwise a `METHOD:REPLY` VFREEBUSY: busy periods clipped to the window, merged, as plain `FREEBUSY` lines, with no titles. While the target's working hours are on, the time outside them follows as `FREEBUSY;FBTYPE=BUSY-UNAVAILABLE` lines. `schedule-calendar-transp` and the inbox `calendar-availability` are no longer read; the per-calendar include replaces them.
 
 External CalDAV clients (Apple Calendar, Thunderbird) therefore stop getting free/busy for a colleague until that colleague turns the switch on. This was decided with the product owner on 2026-11-04: one rule everywhere.
+
+## Public availability link
+
+A second audience: people outside the workspace. Epic #2404 (Goal WeGotWorkspace/Product#156). Spec: [.agents/specs/2404-availability-public-link/](../../.agents/specs/2404-availability-public-link/).
+
+- **Off until turned on, one link per person.** A row in `calendar_availability_links` means on. The owner turns it on, sees it, makes a new link or turns it off under `/calendars/availability/public-link`. A new link replaces the token in one update, so the old URL answers 404 at once. Turning on while on returns the same link.
+- **Needs the Team switch** (revision 2026-12-12). Turning on is 409 while "Share my availability" is off, turning the switch off deletes the link (`AvailabilitySettings::setEnabled`), and the feed checks the switch too. A person without a Team can still turn the switch on and publish. The per-calendar choices are shared: a calendar set to "Do not add" counts for no audience.
+- **Where it lives in the UI.** The pencil on the user's own row under Team availability in the Calendar sidebar opens "Edit availability" with the link. That row exists only while the switch is on.
+- **Busy only, or follow the detail choices.** `follow_details` on the link row, false by default. `AvailabilityCalculator::publicBusyPeriods` runs the same read, week cache, `include`, dedupe, Free, cancelled and subscription rules; with Busy only the period filter is forced to time only, otherwise it applies the owner's detail choices exactly as for Teammates (personal calendars set to "Title and location", never private or confidential events, URL locations dropped).
+- **The feed** (`GET /calendars/availability/feeds/{token}`, no sign-in) is one `VCALENDAR` of `VEVENT`s, because calendar apps import events from a subscribed URL and ignore `VFREEBUSY`. Each busy event holds exactly `UID`, `DTSTAMP`, `DTSTART`, `DTEND` (UTC), `SUMMARY:Busy`, `TRANSP:OPAQUE` and `CLASS:PUBLIC`. With Busy only off, a period that carries a title is its own event with that title as `SUMMARY` and `LOCATION` when present, never merged. Overlapping and touching periods are merged first, so nobody can count events or see their edges. The UID is a keyed hash of the merged block under the link's secret: no event UID leaves the server, and a new link changes every UID.
+- **Range.** Last week and the next 26 weeks, in whole UTC weeks.
+- **Never falsely free.** An incomplete week answers 503 with `Retry-After` rather than a feed with a gap.
+- **Refusals look the same.** Unknown, revoked, replaced and disabled-owner tokens all give the same 404.
+- **Abuse limits** run before the token is looked up or a calendar is read: 120 requests an hour per address, 30 unknown-token requests an hour per address, 600 an hour per link. A 429 carries `Retry-After`. The week cache serves every subscriber; `ETag` and `If-None-Match` give a `304`; `Cache-Control: no-cache` means a revoked link stops at the next request.
+- **Token.** 48 random characters, stored as a SHA-256 hash for lookup and encrypted with the app key so the owner can see the link again (the same trade-off as published calendars: a leaked app key recovers issued links).
 
 ## Limits
 

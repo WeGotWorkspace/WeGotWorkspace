@@ -1,6 +1,6 @@
 import type { TasksAppBootstrap } from "@/lib/api/mock/tasks-bootstrap";
 import { rememberOfflineTasksUsername } from "@/lib/offline/core/offline-session";
-import type { Task, TaskList, TaskPatch } from "@/lib/models/tasks-types";
+import type { Task, TaskList, TaskListMember, TaskPatch } from "@/lib/models/tasks-types";
 import { offlineAccountKeyFromUsername, offlineDbForAccount } from "@/lib/offline/core/offline-db";
 import {
   parseMirrorRows,
@@ -49,7 +49,7 @@ function taskRow(task: Task, pendingSync: boolean): OfflineTaskRow {
 export async function readTasksBootstrapFromCache(
   username: string,
 ): Promise<TasksAppBootstrap | null> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "tasks");
   const session = await readMirrorSession<TasksAppBootstrap["session"]>(db, META_SESSION);
   if (!session) return null;
 
@@ -74,7 +74,7 @@ export async function writeTasksBootstrapToCache(
   username: string,
   bootstrap: TasksAppBootstrap,
 ): Promise<void> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "tasks");
   await writeMirrorSession(db, META_SESSION, bootstrap.session);
   // Unknown Teams (failed load) keep the cached list instead of reading as "no Team".
   if (bootstrap.data.groups) {
@@ -99,23 +99,23 @@ export async function upsertTaskInCache(
   task: Task,
   pendingSync = false,
 ): Promise<void> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "tasks");
   await tasksItemsTable(db).put(taskRow(task, pendingSync));
 }
 
 export async function getTaskFromCache(username: string, taskId: string): Promise<Task | null> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "tasks");
   const row = await tasksItemsTable(db).get(taskId);
   return row ? (JSON.parse(row.data) as Task) : null;
 }
 
 export async function removeTaskFromCache(username: string, taskId: string): Promise<void> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "tasks");
   await tasksItemsTable(db).delete(taskId);
 }
 
 export async function upsertTaskListInCache(username: string, list: TaskList): Promise<void> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "tasks");
   await tasksListsTable(db).put({
     id: list.id,
     data: JSON.stringify(list),
@@ -123,18 +123,18 @@ export async function upsertTaskListInCache(username: string, list: TaskList): P
 }
 
 export async function removeTaskListFromCache(username: string, listId: string): Promise<void> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "tasks");
   await tasksListsTable(db).delete(listId);
 }
 
 export async function listCachedTasksForList(username: string, listId: string): Promise<Task[]> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "tasks");
   const rows = await tasksItemsTable(db).where("taskListId").equals(listId).toArray();
   return rows.map((row) => JSON.parse(row.data) as Task);
 }
 
 export function readTasksChangesState(username: string): Promise<string | null> {
-  return readMeta(username, META_CHANGES_STATE);
+  return readMeta(username, META_CHANGES_STATE, "tasks");
 }
 
 export async function writeTasksChangesState(
@@ -142,11 +142,11 @@ export async function writeTasksChangesState(
   state: string | null,
 ): Promise<void> {
   if (state === null) {
-    const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+    const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "tasks");
     await db.meta.delete(META_CHANGES_STATE);
     return;
   }
-  await writeMeta(username, META_CHANGES_STATE, state);
+  await writeMeta(username, META_CHANGES_STATE, state, "tasks");
 }
 
 export async function listFailedTaskOutbox(username: string): Promise<OfflineOutboxRow[]> {
@@ -155,7 +155,7 @@ export async function listFailedTaskOutbox(username: string): Promise<OfflineOut
 }
 
 export async function listPendingTaskIds(username: string): Promise<string[]> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "tasks");
   const rows = await tasksItemsTable(db)
     .filter((row) => row.pendingSync)
     .toArray();
@@ -199,4 +199,34 @@ export function createTempTaskId(): string {
 
 export function createTempTaskListId(): string {
   return createLocalEntityId("local-list-");
+}
+
+const META_LIST_MEMBERS_PREFIX = "tasks:list-members:";
+
+/** The list audience last fetched online, for the picker offline (#2172). */
+export async function readCachedTaskListMembers(
+  username: string,
+  taskListId: string,
+): Promise<TaskListMember[] | null> {
+  const raw = await readMeta(username, META_LIST_MEMBERS_PREFIX + taskListId, "tasks");
+  if (raw === null) return null;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as TaskListMember[]) : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function writeCachedTaskListMembers(
+  username: string,
+  taskListId: string,
+  members: readonly TaskListMember[],
+): Promise<void> {
+  await writeMeta(
+    username,
+    META_LIST_MEMBERS_PREFIX + taskListId,
+    JSON.stringify(members),
+    "tasks",
+  );
 }

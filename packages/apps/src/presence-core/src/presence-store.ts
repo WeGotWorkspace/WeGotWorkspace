@@ -1,11 +1,16 @@
 import { wgwCurrentAccessToken } from "@/lib/api/wgw/http";
 import { CheckNowThrottle } from "@/lib/jmap-client/push/check-now-throttle";
-import type { MeshCheckNowPort } from "@/lib/jmap-client/push/mesh-check-now";
+import type { InboundWake, MeshCheckNowPort } from "@/lib/jmap-client/push/mesh-check-now";
 import { encodePrincipalRoomId } from "@/lib/rtc/room-id";
-import { getPrincipalLinkRegistry } from "@/lib/rtc/session/principal-link-registry";
+import {
+  getPrincipalLinkRegistry,
+  type PrincipalLinkRegistry,
+} from "@/lib/rtc/session/principal-link-registry";
 import { FollowerPresenceSession } from "@/presence-core/src/follower-presence-session";
+import { PrincipalSignalRelay } from "@/presence-core/src/principal-signal-relay";
 import { sendPresenceLeaveBeacon } from "@/presence-core/src/presence-leave-beacon";
 import { presenceCheckNowEnvelope } from "@/presence-core/src/presence-envelope";
+import { PresenceRoomWakes } from "@/presence-core/src/presence-room-wakes";
 import {
   toPresenceCheckNowEvent,
   toPresenceMeetFanoutEvent,
@@ -15,6 +20,7 @@ import {
   type PresenceChatMessage,
   type PresenceCoworker,
   type PresenceEnvelope,
+  type PresenceEnvelopeEvent,
   type PresenceMeetFanoutEvent,
   type PresenceMeshSession,
   type PresenceSnapshot,
@@ -22,6 +28,7 @@ import {
 } from "@/presence-core/src/presence-types";
 import {
   PrincipalTabCoordinator,
+  type PrincipalRosterSnapshot,
   type PrincipalTabSyncHandlers,
 } from "@/presence-core/src/principal-tab-sync";
 
@@ -51,12 +58,16 @@ export type PresenceStoreOptions = {
    */
   crossWindowLeader?: boolean;
   createTabCoordinator?: (handlers: PrincipalTabSyncHandlers) => PrincipalTabCoordinator;
+  /** This window's presence links (tests inject their own). */
+  linkRegistry?: PrincipalLinkRegistry;
   visibility?: PresenceVisibilityPort | null;
   now?: () => number;
   setTimeoutFn?: typeof setTimeout;
   clearTimeoutFn?: typeof clearTimeout;
   typingTtlMs?: number;
   channelTypingTtlMs?: number;
+  /** Team room of a Project room this user is a member of: enables the relay (#2980 Decision 5). */
+  wakeRelayTeamRoomOf?: (projectRoom: string) => string | null;
 };
 
 const DEFAULT_TYPING_TTL_MS = 5000;
@@ -98,7 +109,7 @@ export class PresenceStore implements MeshCheckNowPort {
 
   private readonly meetListeners = new Set<(event: PresenceMeetFanoutEvent) => void>();
 
-  private readonly checkNowListeners = new Set<() => void>();
+  private readonly checkNowListeners = new Set<(wake: InboundWake) => void>();
 
   private readonly meetJoinHintListeners = new Set<(room: string) => void>();
 
@@ -107,6 +118,9 @@ export class PresenceStore implements MeshCheckNowPort {
   private followerSession: FollowerPresenceSession | null = null;
 
   private coordinator: PrincipalTabCoordinator | null = null;
+
+  /** Carries a follower window's call signaling through the leader's links (#2544). */
+  private signalRelay: PrincipalSignalRelay | null = null;
 
   private unsubscribeSession: (() => void) | null = null;
 
@@ -143,6 +157,8 @@ export class PresenceStore implements MeshCheckNowPort {
   private stopped = false;
 
   private isMeshLeader = false;
+  /** Bumped per role transition so a slow, stale one cannot overwrite a newer one. */
+  private roleGeneration = 0;
 
   private chatCounter = 0;
 
@@ -161,6 +177,9 @@ export class PresenceStore implements MeshCheckNowPort {
 
   private readonly checkNowThrottle: CheckNowThrottle;
 
+  /** Team and Project room wakes and the collaborator relay (#2982). */
+  private readonly roomWakes: PresenceRoomWakes;
+
   constructor(private readonly options: PresenceStoreOptions) {
     this.visibility =
       options.visibility === undefined ? defaultVisibilityPort() : options.visibility;
@@ -174,6 +193,16 @@ export class PresenceStore implements MeshCheckNowPort {
       options.createTabCoordinator ?? ((handlers) => new PrincipalTabCoordinator(handlers));
     this.checkNowThrottle = new CheckNowThrottle({
       send: (usernames) => this.sendToUsernames(usernames, presenceCheckNowEnvelope()),
+      now: this.now,
+      setTimeoutFn: (callback, ms) => this.scheduleTimeout(callback, ms),
+      clearTimeoutFn: (handle) => this.cancelTimeout(handle as ReturnType<typeof setTimeout>),
+    });
+    this.roomWakes = new PresenceRoomWakes({
+      joinedSession: () =>
+        this.session && this.joined
+          ? { session: this.session, selfUsername: this.selfUsername }
+          : null,
+      teamRoomOf: options.wakeRelayTeamRoomOf,
       now: this.now,
       setTimeoutFn: (callback, ms) => this.scheduleTimeout(callback, ms),
       clearTimeoutFn: (handle) => this.cancelTimeout(handle as ReturnType<typeof setTimeout>),
@@ -222,7 +251,7 @@ export class PresenceStore implements MeshCheckNowPort {
   };
 
   /** A peer's content-free `check-now`: ask the server, never trust the mesh for data. */
-  subscribeCheckNow = (listener: () => void): (() => void) => {
+  subscribeCheckNow = (listener: (wake: InboundWake) => void): (() => void) => {
     this.checkNowListeners.add(listener);
     return () => {
       this.checkNowListeners.delete(listener);
@@ -260,41 +289,55 @@ export class PresenceStore implements MeshCheckNowPort {
         onResignLeader: () => {
           void this.onResignLeader();
         },
-        onEnvelopeFromFollower: ({ envelope, peerId }) => {
+        onEnvelopeFromFollower: ({ envelope, peerId, room }) => {
           if (!this.isMeshLeader || !this.session) return;
+          if (room) {
+            // Only wakes go to a room; the follower's own throttle already spaced them.
+            if (envelope.kind === "check-now") this.roomWakes.sendNow(room);
+            return;
+          }
           if (peerId) this.session.sendTo(peerId, envelope);
           else this.session.broadcast(envelope);
         },
-        onEnvelopeFromLeader: ({ peerId, envelope }) => {
-          this.followerSession?.applyEnvelope(peerId, envelope);
+        onEnvelopeFromLeader: ({ peerId, envelope, room }) => {
+          this.followerSession?.applyEnvelope(peerId, envelope, room);
         },
         onRosterFromLeader: (snapshot) => {
           this.followerSession?.applyRoster(snapshot);
+          this.signalRelay?.onLeaderRoster(linkedUsernames(snapshot));
           if (!this.joined) {
             this.joined = true;
             getPrincipalLinkRegistry().markPrincipalJoinAttempted();
             this.update({ status: "online" });
           }
         },
+        onNewFollower: () => {
+          // Before our own join there is no roster yet; the join publishes it.
+          if (this.joined) this.relayRosterToFollowers();
+        },
         onOwnerPageHide: () => this.sendOwnerLeaveBeacon(),
+        onSignalMessage: (message) => this.signalRelay?.handle(message),
+        onTabGone: (tabId) => this.signalRelay?.dropTab(tabId),
       });
-      this.coordinator.start();
+      const coordinator = this.coordinator;
+      this.signalRelay = new PrincipalSignalRelay({
+        registry: this.options.linkRegistry ?? getPrincipalLinkRegistry(),
+        tabId: coordinator.tabId,
+        post: (message) => coordinator.publishSignal(message),
+      });
       // Cold followers never see onResignLeader — attach the proxy while waiting / after loss.
       // During election grace the tab is not yet leader; stay on the follower proxy until
-      // onBecomeLeader swaps in the real mesh session.
-      if (!this.isMeshLeader) {
-        this.attachFollowerSession();
-        this.update({ status: "waiting" });
-      }
+      // onBecomeLeader swaps in the real mesh session. Attach before start() so the
+      // proxy is ready for the leader's roster answering our first ping.
+      this.attachFollowerSession();
+      this.update({ status: "waiting" });
+      this.coordinator.start();
       return;
     }
 
     this.attachRealSession();
-    if (this.options.joinMode === "eager" || this.isVisible()) {
-      void this.joinNow();
-    } else {
-      this.update({ status: "waiting" });
-    }
+    if (this.options.joinMode === "eager" || this.isVisible()) void this.joinNow();
+    else this.update({ status: "waiting" });
     this.installLazyVisibility();
   }
 
@@ -302,6 +345,8 @@ export class PresenceStore implements MeshCheckNowPort {
     this.stopped = true;
     this.unsubscribeVisibility?.();
     this.unsubscribeVisibility = null;
+    this.signalRelay?.stop();
+    this.signalRelay = null;
     this.coordinator?.stop();
     this.coordinator = null;
     this.isMeshLeader = false;
@@ -319,6 +364,7 @@ export class PresenceStore implements MeshCheckNowPort {
     this.meetListeners.clear();
     this.checkNowListeners.clear();
     this.checkNowThrottle.dispose();
+    this.roomWakes.dispose();
     const session = this.session;
     this.session = null;
     this.followerSession = null;
@@ -369,6 +415,15 @@ export class PresenceStore implements MeshCheckNowPort {
     this.checkNowThrottle.request(usernames);
   }
 
+  /** Presence carries the Team rooms and the Project rooms (#2982). */
+  holdsRoom = (room: string): boolean => this.roomWakes.holdsRoom(room);
+
+  /**
+   * Room wake after a write: one `check-now` to every linked peer of the room except this user's
+   * own, at most once per room per gap. A follower window's wake goes out through the leader.
+   */
+  sendRoomWake = (room: string): void => this.roomWakes.request(room);
+
   /**
    * Targeted send for Meet / check-now payloads. Looks up every live peer id for each
    * username (multi-tab) and never broadcasts — missing peers just miss the
@@ -405,16 +460,15 @@ export class PresenceStore implements MeshCheckNowPort {
   private async onBecomeLeader(): Promise<void> {
     if (this.stopped) return;
     this.isMeshLeader = true;
+    const generation = ++this.roleGeneration;
     await this.detachSession();
-    if (this.stopped) return;
+    if (this.stopped || generation !== this.roleGeneration) return;
+    this.signalRelay?.becomeLeader();
     this.attachRealSession();
     this.joined = false;
     this.installLazyVisibility();
-    if (this.options.joinMode === "eager" || this.isVisible()) {
-      void this.joinNow();
-    } else {
-      this.update({ status: "waiting" });
-    }
+    if (this.options.joinMode === "eager" || this.isVisible()) void this.joinNow();
+    else this.update({ status: "waiting" });
   }
 
   private async onResignLeader(): Promise<void> {
@@ -422,8 +476,9 @@ export class PresenceStore implements MeshCheckNowPort {
     this.isMeshLeader = false;
     this.unsubscribeVisibility?.();
     this.unsubscribeVisibility = null;
+    const generation = ++this.roleGeneration;
     await this.detachSession();
-    if (this.stopped) return;
+    if (this.stopped || generation !== this.roleGeneration) return;
     this.attachFollowerSession();
     this.joined = false;
     this.update({ status: "waiting" });
@@ -441,23 +496,24 @@ export class PresenceStore implements MeshCheckNowPort {
         this.publishRoster();
         this.relayRosterToFollowers();
       } else if (event.type === "envelope") {
-        this.handleEnvelope(event.peerId, event.envelope);
-        this.coordinator?.publishEnvelopeIn(event.peerId, event.envelope);
+        this.handleEnvelope(event, true);
+        this.coordinator?.publishEnvelopeIn(event.peerId, event.envelope, event.room);
       }
     });
   }
 
   private attachFollowerSession(): void {
-    const proxy = new FollowerPresenceSession((envelope, peerId) => {
-      this.coordinator?.publishEnvelopeOut(envelope, peerId);
+    const proxy = new FollowerPresenceSession((envelope, peerId, room) => {
+      this.coordinator?.publishEnvelopeOut(envelope, peerId, room);
     });
     this.followerSession = proxy;
     this.session = proxy;
+    this.signalRelay?.becomeFollower();
     this.unsubscribeSession = this.session.onEvent((event) => {
       if (event.type === "roster") {
         this.publishRoster();
       } else if (event.type === "envelope") {
-        this.handleEnvelope(event.peerId, event.envelope);
+        this.handleEnvelope(event, false);
       }
     });
   }
@@ -555,7 +611,9 @@ export class PresenceStore implements MeshCheckNowPort {
     }
   }
 
-  private handleEnvelope(peerId: string, envelope: PresenceEnvelope): void {
+  /** `dialing`: this window holds the mesh (not a follower proxy), so it may relay a wake. */
+  private handleEnvelope(event: PresenceEnvelopeEvent, dialing: boolean): void {
+    const { peerId, envelope, room } = event;
     if (envelope.kind === "presence") {
       this.peerStatuses.set(peerId, envelope.status);
       this.publishRoster();
@@ -604,15 +662,18 @@ export class PresenceStore implements MeshCheckNowPort {
       return;
     }
 
-    if (toPresenceCheckNowEvent(envelope, senderUsername)) this.emitCheckNow();
+    if (toPresenceCheckNowEvent(envelope, senderUsername)) {
+      this.emitCheckNow({ room: room ?? null, sender: senderUsername, heardOnOwnMesh: dialing });
+    }
   }
 
   private emitMeetFanout(event: PresenceMeetFanoutEvent): void {
     for (const listener of this.meetListeners) listener(event);
   }
 
-  private emitCheckNow(): void {
-    for (const listener of this.checkNowListeners) listener();
+  private emitCheckNow(wake: InboundWake): void {
+    this.roomWakes.onInbound(wake, wake.heardOnOwnMesh === true);
+    for (const listener of this.checkNowListeners) listener(wake);
   }
 
   private handleChannelTyping(channelId: string, username: string, stop: boolean): void {
@@ -724,6 +785,12 @@ export class PresenceStore implements MeshCheckNowPort {
   private notify(): void {
     for (const listener of this.listeners) listener();
   }
+}
+
+/** Users the leader holds an open presence link to, from its relayed roster. */
+function linkedUsernames(snapshot: PrincipalRosterSnapshot): string[] {
+  const linked = new Set(snapshot.linkedPeerIds ?? []);
+  return snapshot.peers.filter((peer) => linked.has(peer.id)).map((peer) => peer.user ?? "");
 }
 
 export function createPresenceStore(options: PresenceStoreOptions): PresenceStore {

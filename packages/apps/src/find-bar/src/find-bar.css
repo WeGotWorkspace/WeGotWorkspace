@@ -1,0 +1,72 @@
+@import "../../styles.css" reference;
+
+/* The card: a column of rows. Where it sits and how wide it is belongs to the host. */
+.find-bar {
+  @apply flex-col items-stretch;
+  gap: 0;
+  padding: 0.25rem 0.75rem;
+}
+
+.find-bar__row {
+  @apply flex items-center gap-1;
+  padding-block: 0.375rem;
+}
+
+/* A hairline between the rows, the divider the sheets panels use. */
+.find-bar__head + .find-bar__row,
+.find-bar__row + .find-bar__row {
+  border-top: 1px solid var(--workspace-divider-color);
+}
+
+/*
+ * Washes laid over the card itself (not over the page surface): the fields rest on one so they
+ * read as fields before they are focused, and the buttons take a stronger one on hover. Mixed
+ * from the ink into transparent, so they show on the frost in light and in dark.
+ */
+.find-bar {
+  --input-background: color-mix(in oklab, var(--workspace-foreground) 8%, transparent);
+  --input-background-focus: color-mix(in oklab, var(--workspace-foreground) 12%, transparent);
+  --button-hover-background: color-mix(in oklab, var(--workspace-foreground) 14%, transparent);
+  --button-ghost-hover-background: var(--button-hover-background);
+}
+
+.find-bar__field {
+  @apply relative min-w-0 flex-1;
+}
+
+/* The count sits at the end of the search field, over its padding. */
+.find-bar__field .find-bar__count {
+  @apply pointer-events-none absolute whitespace-nowrap text-xs;
+  inset-block: 0;
+  inset-inline-end: 0.625rem;
+  display: flex;
+  align-items: center;
+  color: var(--workspace-muted-foreground, inherit);
+}
+
+/* The room for the count is kept only while there is one; a long placeholder ends in "…". */
+.find-bar__field input {
+  text-overflow: ellipsis;
+}
+
+.find-bar__field--counted input {
+  padding-inline-end: 6.5rem;
+}
+
+/* The heading is the handle the card is dragged by; the close button sits at its end. */
+.find-bar__head {
+  @apply flex items-center justify-between;
+}
+
+/* Look and size come from `.field-label-row__label`, as in the sidebars. */
+.find-bar__title {
+  @apply m-0 flex-1 select-none;
+  padding-inline: 0.25rem;
+  --field-label-color: var(--workspace-label-color, var(--workspace-foreground));
+}
+
+@media print {
+  .find-bar {
+    display: none;
+  }
+}

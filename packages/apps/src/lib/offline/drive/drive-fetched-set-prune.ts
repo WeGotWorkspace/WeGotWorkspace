@@ -1,3 +1,6 @@
+import { collabRoomsInMemory, deleteCollabRoom } from "@/lib/collab/collab-room-backend";
+import { collabUploadLockName } from "@/lib/collab/docs-collab-pending-registry";
+import { withCrossTabLockIfFree } from "@/lib/offline/core/cross-tab-lock";
 import { isDocsCollabEditablePath } from "@/lib/files/docs-collab-text-files";
 import type { WgwDriveDirectoryEntry } from "@/lib/api/wgw/types";
 import { parentAndName } from "@/lib/files/api-path";
@@ -25,6 +28,7 @@ import {
   type OfflineDriveEntryRow,
 } from "@/lib/offline/drive/drive-schema";
 import { reportDriveSyncConflicts } from "@/lib/offline/drive/drive-sync-conflicts";
+import { isDotName } from "@/lib/offline/drive/drive-tree-rows";
 import { uploadPlaceholderProtectedPaths } from "@/lib/offline/drive/upload/drive-upload-placeholders";
 import {
   collabIndexedDbHasPendingServerSave,
@@ -89,12 +93,15 @@ export async function pruneDriveEntriesMissingFromFetch(
   }
 
   const fetchedIds = new Set(entries.map((entry) => normalizeDriveEntryPath(entry.path)));
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "drive");
   const table = driveEntriesTable(db);
   const rows = await table.where("parentPath").equals(normalizedParent).toArray();
   const removedPaths: string[] = [];
   const keptUnsavedPaths: string[] = [];
-  const missing = rows.filter((row) => !fetchedIds.has(row.id));
+  // A folder listing never returns dot names; `.Trash` rows belong to the tree sync.
+  const missing = rows.filter(
+    (row) => !fetchedIds.has(row.id) && !isDotName(row.id.split("/").pop() ?? ""),
+  );
   if (missing.length === 0) return { removedPaths, keptUnsavedPaths };
 
   const protectedPaths = await prunerProtectedPaths(username);
@@ -118,12 +125,71 @@ export async function pruneDriveEntriesMissingFromFetch(
   return { removedPaths, keptUnsavedPaths };
 }
 
+/**
+ * The prune of a complete tree pass (#2063): every `drive_entries` row whose
+ * path is not in `keep` goes, with its blob and pins. Call it only after the
+ * walk and its `FileNode/changes` catch-up both succeeded.
+ *
+ * Kept anyway: rows `prunerProtectedPaths` covers (open outbox paths and their
+ * targets, upload placeholders) and the folders above them, and Docs with a
+ * pending server save (or a collab database that will not delete) and the
+ * folders above them.
+ */
+export async function pruneDriveEntriesToKeepSet(
+  username: string,
+  keep: ReadonlySet<string>,
+): Promise<FetchedDirectorySnapshotResult> {
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "drive");
+  const table = driveEntriesTable(db);
+  const protectedPaths = await prunerProtectedPaths(username);
+  const keepIds = new Set(keep);
+  for (const path of protectedPaths) keepWithAncestors(keepIds, path, "");
+  const missing = (await table.toArray()).filter(
+    (row) => !keepIds.has(row.id) && !isProtectedFromPrune(row.id, protectedPaths),
+  );
+  const removedPaths: string[] = [];
+  const keptUnsavedPaths: string[] = [];
+  if (missing.length === 0) return { removedPaths, keptUnsavedPaths };
+
+  let databaseNames: ReadonlySet<string> | null | undefined;
+  const namesForPendingSave = async (): Promise<ReadonlySet<string> | null> => {
+    if (databaseNames === undefined) databaseNames = await listExistingIndexedDatabaseNames();
+    return databaseNames;
+  };
+  for (const row of missing) {
+    if (row.type === "dir") continue;
+    if (await documentHasPendingServerSave(row, table, namesForPendingSave)) {
+      keptUnsavedPaths.push(row.id);
+      keepWithAncestors(keepIds, row.id, "");
+      continue;
+    }
+    if (await removePrunedFile(username, row, table)) removedPaths.push(row.id);
+    else keepWithAncestors(keepIds, row.id, "");
+  }
+  for (const row of missing) {
+    if (row.type !== "dir" || keepIds.has(row.id)) continue;
+    await table.delete(row.id);
+    await removeDriveContentBlob(username, row.id);
+    await removeDriveAvailability(username, row.id);
+    removedPaths.push(row.id);
+  }
+
+  if (keptUnsavedPaths.length > 0) {
+    await rememberKeptUnsavedDocuments(username, keptUnsavedPaths);
+    reportDocsSyncConflicts(keptUnsavedPaths);
+    reportDriveSyncConflicts(keptUnsavedPaths);
+  }
+  return { removedPaths, keptUnsavedPaths };
+}
+
 export async function listKeptUnsavedDocumentPaths(username: string): Promise<string[]> {
-  const raw = await readMeta(username, KEPT_UNSAVED_DOCUMENTS_META_KEY);
+  const raw = await readMeta(username, KEPT_UNSAVED_DOCUMENTS_META_KEY, "drive");
   const stored = parsePathList(raw);
   if (stored.length === 0) return [];
   const existingDatabaseNames = await listExistingIndexedDatabaseNames();
-  const table = driveEntriesTable(offlineDbForAccount(offlineAccountKeyFromUsername(username)));
+  const table = driveEntriesTable(
+    offlineDbForAccount(offlineAccountKeyFromUsername(username), "drive"),
+  );
   const stillKept: string[] = [];
   for (const path of stored) {
     const row = (await table.get(path)) ?? { id: path };
@@ -236,11 +302,14 @@ async function dropMissingDirectory(
   }
 }
 
-/** Keep `id` and each directory from its parent up through `rootId`. */
+/** Keep `id` and each directory from its parent up through `rootId` (`""`: every ancestor). */
 function keepWithAncestors(keepIds: Set<string>, id: string, rootId: string): void {
   keepIds.add(id);
   let current = parentId(id);
-  while (current.length > 0 && (current === rootId || current.startsWith(`${rootId}/`))) {
+  while (
+    current.length > 0 &&
+    (rootId === "" || current === rootId || current.startsWith(`${rootId}/`))
+  ) {
     keepIds.add(current);
     if (current === rootId) break;
     current = parentId(current);
@@ -254,8 +323,14 @@ function parentId(id: string): string {
 
 /**
  * Drops the listing row, content blob, and drive availability pin.
- * A Docs path also drops its pin and collab database. Returns false when a
- * collab database delete is blocked or errors, and leaves that row in place.
+ * A Docs path also drops its pin and the collab databases keyed on that path.
+ * When its node still has a row elsewhere (a move), the pin follows it and the
+ * identity database stays. Path-keyed copies at the old path go either way:
+ * a tree pass has already moved them by its final map (#2063 C7), and the
+ * callers keep every row whose copy holds unsaved text, so only synced copies
+ * reach this point. A stale one would otherwise be opened by the next Doc on
+ * that path. Returns false when a collab database delete is blocked or errors,
+ * and leaves that row in place.
  */
 async function removePrunedFile(
   username: string,
@@ -273,7 +348,7 @@ async function removePrunedFile(
       await removeDocsAvailability(username, apiPath);
     }
   }
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "drive");
   await driveEntriesTable(db).delete(apiPath);
   await removeDriveContentBlob(username, apiPath);
   await removeDriveAvailability(username, apiPath);
@@ -285,7 +360,9 @@ export async function rememberKeptUnsavedDocuments(
   username: string,
   paths: readonly string[],
 ): Promise<void> {
-  const existing = parsePathList(await readMeta(username, KEPT_UNSAVED_DOCUMENTS_META_KEY));
+  const existing = parsePathList(
+    await readMeta(username, KEPT_UNSAVED_DOCUMENTS_META_KEY, "drive"),
+  );
   const merged = [...new Set([...existing, ...paths])];
   await writeKeptUnsavedDocuments(username, merged);
 }
@@ -294,7 +371,7 @@ async function writeKeptUnsavedDocuments(
   username: string,
   paths: readonly string[],
 ): Promise<void> {
-  await writeMeta(username, KEPT_UNSAVED_DOCUMENTS_META_KEY, JSON.stringify(paths));
+  await writeMeta(username, KEPT_UNSAVED_DOCUMENTS_META_KEY, JSON.stringify(paths), "drive");
 }
 
 function parsePathList(raw: string | null): string[] {
@@ -350,11 +427,23 @@ async function dropCollabDatabase(apiPath: string, identity: string | null): Pro
   const room = docsCollabRoomKey(apiPath);
   if (!room) return true;
   const names = identity ? [identity, ...indexedDbNamesForRoom(room)] : indexedDbNamesForRoom(room);
-  const results = await Promise.all(names.map((name) => deleteIndexedDatabase(name)));
+  // An open editor holds its store's lock. Deleting under it closes the store, and what the
+  // person types next is never kept (the access-revoked case: the sync no longer lists a Doc
+  // that is still open). Such a store stays, and so does its row, until the next pass after the
+  // editor has let go.
+  const results = await Promise.all(
+    names.map((name) =>
+      withCrossTabLockIfFree(collabUploadLockName(name), () => deleteIndexedDatabase(name)),
+    ),
+  );
   return results.every(Boolean);
 }
 
-function deleteIndexedDatabase(databaseName: string): Promise<boolean> {
+async function deleteIndexedDatabase(databaseName: string): Promise<boolean> {
+  if (collabRoomsInMemory("docs")) {
+    await deleteCollabRoom("docs", databaseName);
+    return true;
+  }
   return new Promise((resolve) => {
     let request: IDBOpenDBRequest;
     try {

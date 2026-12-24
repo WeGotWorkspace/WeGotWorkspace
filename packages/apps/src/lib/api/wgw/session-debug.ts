@@ -1,7 +1,16 @@
+import { readLoggedOutMarker } from "@/lib/api/wgw/logged-out-marker";
 import { readBrowserOnline } from "@/lib/offline/core/browser-online";
 
 const SESSION_DEBUG_RING_KEY = "wgw.api.session_debug";
 const SESSION_DEBUG_RING_MAX = 20;
+
+export function clearSessionDebugRing(): void {
+  try {
+    window.localStorage.removeItem(SESSION_DEBUG_RING_KEY);
+  } catch {
+    // Storage blocked: nothing was written either.
+  }
+}
 
 export function appendSessionCleared(
   reason: string,
@@ -37,6 +46,8 @@ export function appendSessionDebugRecord(record: Record<string, unknown>): void 
     console.debug(record.event, record);
   }
   if (typeof window === "undefined" || typeof window.localStorage === "undefined") return;
+  // Signed out: the ring was removed with the account data and stays removed.
+  if (readLoggedOutMarker()) return;
   try {
     const raw = window.localStorage.getItem(SESSION_DEBUG_RING_KEY);
     const parsed = raw ? (JSON.parse(raw) as unknown[]) : [];

@@ -19,8 +19,10 @@ const installerTypesPath = path.resolve(generatedDir, "installer-types.ts");
 const contactsTypesPath = path.resolve(generatedDir, "contacts-types.ts");
 const calendarsTypesPath = path.resolve(generatedDir, "calendars-types.ts");
 const tasksTypesPath = path.resolve(generatedDir, "tasks-types.ts");
+const projectsTypesPath = path.resolve(generatedDir, "projects-types.ts");
 const chatTypesPath = path.resolve(generatedDir, "chat-types.ts");
 const notificationsTypesPath = path.resolve(generatedDir, "notifications-types.ts");
+const versionsTypesPath = path.resolve(generatedDir, "versions-types.ts");
 
 function buildDomainTypesModule({
   domainName,
@@ -124,8 +126,15 @@ export async function generateOpenApiDomainTypes() {
     outputPath: tasksTypesPath,
   });
   buildDomainTypesModule({
+    domainName: "Projects",
+    domainPrefix: "Project",
+    pathPrefix: "projects",
+    outputPath: projectsTypesPath,
+  });
+  buildDomainTypesModule({
     domainName: "Chat",
-    domainPrefix: "Chat",
+    // Link previews (#2492) belong to chat messages; /link-previews stays unprefixed for other threads.
+    domainPrefix: ["Chat", "LinkPreview"],
     pathPrefix: "chat",
     outputPath: chatTypesPath,
   });
@@ -134,6 +143,12 @@ export async function generateOpenApiDomainTypes() {
     domainPrefix: ["Notification", "Vapid", "Push"],
     pathPrefix: "notifications",
     outputPath: notificationsTypesPath,
+  });
+  buildDomainTypesModule({
+    domainName: "Versions",
+    domainPrefix: "FileVersion",
+    pathPrefix: "files/versions",
+    outputPath: versionsTypesPath,
   });
 
   generateSettingsRequestZod();
@@ -154,6 +169,7 @@ if (import.meta.url === new URL(process.argv[1], "file://").href) {
   process.stdout.write(`Wrote ${tasksTypesPath}\n`);
   process.stdout.write(`Wrote ${chatTypesPath}\n`);
   process.stdout.write(`Wrote ${notificationsTypesPath}\n`);
+  process.stdout.write(`Wrote ${versionsTypesPath}\n`);
   process.stdout.write(
     `Wrote ${path.resolve(packageRoot, "generated/settings-request-zod.ts")}\n`,
   );

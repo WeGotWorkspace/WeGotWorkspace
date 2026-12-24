@@ -12,6 +12,7 @@ import { isTouchResizeHandleActive, shouldMountResizeHandles } from "../ResizeHa
 import { getEventColorStyles } from "../utils/EventColor";
 import type {
   TimeLineLayout,
+  TimelineBackdrop,
   TimelineEvent,
   TimelineEventCreateDetail,
   TimelineEventMoveCommitDetail,
@@ -23,6 +24,7 @@ import type {
   TimelineResizeEdge,
 } from "../types/TimeLine";
 import { computeStaggerLayout } from "./StaggerLayout";
+import { backdropFragments, markerFragments } from "./TimeLineCellLayers";
 
 type DragOverlayBox = { left: number; top: number; width: number; height: number };
 
@@ -255,6 +257,10 @@ export class TimeLine extends LitElement {
    */
   @property({ type: Array })
   accessor markers: number[] = [];
+
+  /** Shaded stretches behind the events, on the same absolute axis (e.g. teammates' off-hours). */
+  @property({ attribute: false })
+  accessor backdrops: TimelineBackdrop[] = [];
 
   /**
    * Day-column index whose marker is today’s (full color + lead dot). Other markers render
@@ -2029,29 +2035,6 @@ export class TimeLine extends LitElement {
     `;
   }
 
-  /** Marker lines for values falling inside this cell's absolute range. */
-  #markerFragments(cell: number, span: number, gridMax: number, w0: number, w1: number) {
-    const markers = this.markers;
-    if (!markers?.length) return nothing;
-    const frags: TemplateResult[] = [];
-    for (const m of markers) {
-      if (!Number.isFinite(m) || m < 0 || m >= gridMax) continue;
-      if (Math.floor(m / span) !== cell) continue;
-      const pct = this.#axisPct(m - cell * span, w0, w1);
-      if (pct < 0 || pct > 100) continue;
-      const isToday = this.markerTodayCell === cell;
-      const emphasisClass = isToday ? " marker--anchor" : " marker--dimmed";
-      frags.push(
-        html`<div
-          class="marker${emphasisClass}"
-          part="marker${isToday ? "" : " marker-dimmed"}"
-          style="--__marker-pos:${pct}%"
-        ></div>`,
-      );
-    }
-    return frags;
-  }
-
   /** Drag-to-create preview segments for this cell (same segment math as events). */
   #createPreviewFragments(
     cell: number,
@@ -2187,6 +2170,7 @@ export class TimeLine extends LitElement {
       : `--__lane-count: ${laneCount}`;
 
     const { w0, w1 } = this.#effectiveWindow(span);
+    const toPct = (local: number) => this.#axisPct(local, w0, w1);
     const windowed = w0 > 0 || w1 < span;
     const gridClass = this.#effectiveGridInterval() > 0 && w1 > w0 ? " cell-main--grid" : "";
     const isLastRow = Math.floor(cell / cols) === Math.floor((cellCount - 1) / cols);
@@ -2217,10 +2201,11 @@ export class TimeLine extends LitElement {
           @pointerdown=${this.#onCellMainPointerDown}
           @dblclick=${this.#onCellMainDblClick}
         >
+          ${backdropFragments(this.backdrops, cell, span, toPct)}
           ${visibleCellEvents.map((seg) =>
             this.#eventSegmentFragment(seg, laneMode, horiz, rl, vl),
           )}
-          ${this.#markerFragments(cell, span, gridMax, w0, w1)}
+          ${markerFragments(this.markers, this.markerTodayCell, cell, span, gridMax, toPct)}
           ${this.#createPreviewFragments(cell, horiz, cols, span, gridMax, w0, w1)}
           ${this.#moveGhostFragments(cell, horiz, cols, span, gridMax, w0, w1, laneMode, rl, vl)}
         </div>

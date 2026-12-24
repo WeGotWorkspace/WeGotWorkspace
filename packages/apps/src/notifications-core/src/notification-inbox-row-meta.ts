@@ -8,6 +8,7 @@ const DOMAIN_APP: Record<string, WorkspaceAppId> = {
   tasks: "tasks",
   notes: "notes",
   docs: "docs",
+  sheets: "sheets",
   drive: "drive",
 };
 
@@ -52,4 +53,9 @@ export function formatNotificationRelativeTime(
   if (diffDay < 7) return `${diffDay}d`;
 
   return date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+}
+
+/** The tray's quiet line when the Project filter hides `count` rows. */
+export function notificationHiddenByProjectLabel(count: number): string {
+  return `${count} hidden by the Project filter`;
 }

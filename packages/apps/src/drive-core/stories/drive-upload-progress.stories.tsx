@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, within } from "storybook/test";
+import { expect, waitFor, within } from "storybook/test";
 import { driveLabels } from "@/drive-core/src/drive-labels";
 import type { ViewKey } from "@/lib/files/drive-models";
 import { useDriveSidebarModel } from "@/drive-core/src/use-drive-sidebar-model";
@@ -300,10 +300,11 @@ export const UploadsView: Story = {
   render: () => <UploadsViewHarness />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByText("8 files · 2 failed")).toBeInTheDocument();
+    await expect(canvas.getByText("8 files")).toBeInTheDocument();
+    await expect(canvas.getByText("2 failed")).toBeInTheDocument();
     await expect(canvas.getByRole("button", { name: "Retry all failed" })).toBeInTheDocument();
-    await expect(canvas.getByRole("button", { name: "Retry Scan 0042.png" })).toBeInTheDocument();
-    await expect(canvas.queryByRole("button", { name: "Retry Interview notes.txt" })).toBeNull();
+    // Row actions live in each row's ⋯ menu; only rows that can act have one.
+    await expect(canvas.getAllByRole("button", { name: "More actions" })).toHaveLength(5);
   },
 };
 
@@ -312,7 +313,12 @@ export const UploadsViewDark: Story = {
   tags: ["vitest-ci"],
   decorators: [withDarkTheme],
   render: () => <UploadsViewHarness />,
-  play: async ({ canvasElement }) => expectRings(canvasElement, 6),
+  play: async ({ canvasElement }) => {
+    // One status tag per file.
+    await waitFor(() =>
+      expect(canvasElement.querySelectorAll(".drive-uploads__status")).toHaveLength(8),
+    );
+  },
 };
 
 export const UploadsAllDone: Story = {

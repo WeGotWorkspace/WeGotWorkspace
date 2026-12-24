@@ -39,6 +39,32 @@ final class JmapCapabilities
     public const FILENODE_VERSION_CHECK = 'https://wegotworkspace.org/jmap/filenode-version-check';
 
     /**
+     * WGW extension to draft-ietf-jmap-filenode-14: `modified` on a
+     * FileNode/set create or update becomes the file's modification time.
+     */
+    public const FILENODE_CLIENT_MODIFIED = 'https://wegotworkspace.org/jmap/filenode-client-modified';
+
+    /**
+     * WGW extension to draft-ietf-jmap-filenode-14 (#2063): the FileNode
+     * property `shareFlags` { hasShares, hasPublicShare, hasTeamShare } with
+     * the caller's own shares on the node.
+     */
+    public const FILENODE_SHARE_FLAGS = 'https://wegotworkspace.org/jmap/filenode-share-flags';
+
+    /**
+     * WGW extension to draft-ietf-jmap-filenode-14 (#2063): the FileNode/query
+     * arguments `idAfter` (node id keyset) and `asOfState` (nodes that existed at
+     * a state), and the FileNode property `path` (the node's virtual path), so a
+     * client can page the whole visible tree in a few chained requests.
+     */
+    public const FILENODE_TREE = 'https://wegotworkspace.org/jmap/filenode-tree';
+
+    /**
+     * The contract with the native client WeGotDrive, with its version ({@see NativeContract}).
+     */
+    public const NATIVE_CLIENT = 'https://wegotworkspace.org/jmap/native-client';
+
+    /**
      * Vendor Notes envelope over CalDAV VJOURNAL. There is no IETF Notes
      * datatype — do not advertise urn:ietf:params:jmap:notes.
      */
@@ -76,6 +102,13 @@ final class JmapCapabilities
 
     public const MAX_CALLS_IN_REQUEST = 32;
 
+    /**
+     * One number for every /get, advertised as maxObjectsInGet. It stays 500
+     * because a full-property worst case does not fit 128 MB at 1000: notes
+     * (bodies up to 2_097_152 bytes) and calendar events (524_288) are kept
+     * whole in the method's list, chat bodies (65_536) are 64 MB of text before
+     * the JSON copy, and ids: null still loads every row of a collection first.
+     */
     public const MAX_OBJECTS_IN_GET = 500;
 
     public const MAX_OBJECTS_IN_SET = 200;
@@ -85,15 +118,15 @@ final class JmapCapabilities
      *
      * @return array<string, mixed>
      */
-    public static function coreCapability(): array
+    public static function coreCapability(?string $postMaxSize = null): array
     {
         return [
             // Enforced by POST /jmap/upload: the smaller of the config value
             // and post_max_size (JmapBlobLimits). Limits outside PHP are
             // handled by the client adapting its part size.
-            'maxSizeUpload' => JmapBlobLimits::maxSizeUpload(),
+            'maxSizeUpload' => JmapBlobLimits::maxSizeUpload($postMaxSize),
             'maxConcurrentUpload' => 4,
-            'maxSizeRequest' => 2_000_000,
+            'maxSizeRequest' => JmapBlobLimits::maxSizeRequest($postMaxSize),
             'maxConcurrentRequests' => 4,
             'maxCallsInRequest' => self::MAX_CALLS_IN_REQUEST,
             'maxObjectsInGet' => self::MAX_OBJECTS_IN_GET,
@@ -151,7 +184,7 @@ final class JmapCapabilities
             // rejected via forbiddenNodeNames.
             'forbiddenNameChars' => "/\\\0",
             'forbiddenNodeNames' => ['.', '..'],
-            'fileNodeQuerySortOptions' => ['name', 'nodeType'],
+            'fileNodeQuerySortOptions' => ['name', 'nodeType', 'id'],
             // Roots are fixed (the personal home + member group trees).
             'mayCreateTopLevelFileNode' => false,
             'webTrashUrl' => null,
@@ -210,7 +243,10 @@ final class JmapCapabilities
      * Limits of TeamMember/getAvailability; a larger request is
      * `invalidArguments` before any read.
      *
-     * @return array{maxIdsPerCall: int, maxWeeksPerCall: int, maxPersonWeeksPerCall: int}
+     * `pushType` (#2520) tells the client this server rings that push type, so it can leave
+     * the backup timer to push; an older server lacks it and the client keeps polling.
+     *
+     * @return array{maxIdsPerCall: int, maxWeeksPerCall: int, maxPersonWeeksPerCall: int, pushType: string}
      */
     public static function availabilityAccountCapability(): array
     {
@@ -218,6 +254,7 @@ final class JmapCapabilities
             'maxIdsPerCall' => 50,
             'maxWeeksPerCall' => 54,
             'maxPersonWeeksPerCall' => 540,
+            'pushType' => 'TeamAvailability',
         ];
     }
 

@@ -8,6 +8,7 @@ Detail lives in two companion docs:
 
 - [jmap-push.md](jmap-push.md): per-user state, the JMAP event source, the push hub and its transports.
 - [suite-notify.md](suite-notify.md): the server pipeline for active news (inbox rows, local-ack, Web Push).
+- [mentions-data.md](mentions-data.md): mentions as inbox rows (`docs|sheets|tasks|chat.mentioned`) and the `useMentions` hook.
 
 ---
 
@@ -54,7 +55,7 @@ Later: per-event preferences (inbox on or off, push on or off), already designed
 
 |                 | Silent                                                                                                                                      | Active                                                                                                                 |
 | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| What creates it | any write; the data's own change counter moves                                                                                              | a write or a schedule that `NotifyListener` allow-lists (`meet.started`, `docs.thread_activity`, `calendar.invite`, …) |
+| What creates it | any write; the data's own change counter moves                                                                                              | a write or a schedule that `NotifyListener` allow-lists (`meet.started`, `docs.thread_activity`, `calendar.invite`, `tasks.assigned`, …) |
 | Stored as       | nothing new: the per-user JMAP `state` is derived                                                                                           | a `notifications` row per recipient                                                                                    |
 | Who receives it | everyone whose state changes, i.e. who can read the collection                                                                              | recipients chosen by the producer, never the actor                                                                     |
 | Push type       | `Note`, `Notebook`, `CalendarEvent`, `Calendar`, `ContactCard`, `AddressBook`, `FileNode`, `ChatMessage`, `ChatChannel`, `Task`, `TaskList` | `Notification` (new)                                                                                                   |
@@ -113,12 +114,13 @@ While push is down, the inbox polls every 15 s (`NOTIFICATIONS_INBOX_POLL_MS`) a
 1. The server exposes a per-user `Notification` state in the event source. The `notifications` table has no change marker today, and `supersede` rewrites rows in place. So it gets one: an `updated_at` (or a per-principal sequence) that create, supersede, clear and read all touch.
 2. When the `Notification` state changes, one tab fetches the inbox once and fans the new rows out to every tab. That tab is the one that holds the push stream (`hub.leading`), which is visible whenever any tab is, so a paused background tab never delays the bell. The others skip the fetch and show the rows it shares on a `crossTabTopic` (`inbox-fan-out.ts`), tagged with the pushed state they answer. A tab confirms the push only once it has those rows: the stream tab after its fetch, another tab after the share for that state arrives. A failed fetch is shared as failed and not confirmed, and a tab that hears nothing within 10 s (`INBOX_SHARE_WAIT_MS`: the stream tab closed mid-fetch) does not confirm either, so the server sends the change again. A poll or visibility refresh that starts meanwhile does not cancel the push fetch. `Notification` states are the server's per-user inbox counter, so a share for an older state that arrives late is ignored (the stream tab claims its state before it fetches, so this also holds while its GET runs), and rows for a newer state also answer a wait for an older one.
 3. **Local-ack** follows #1605: only a visible window, or one in a Meet call, acks a delivery, so VAPID skips it. Receiving through push instead of a poll makes that ack earlier, which only makes a duplicate Web Push less likely. A refresh sends every row not yet acked in one `POST /notifications/local-ack` (#1826), and the browser remembers the acked ids in `localStorage` (`wgw.offline.notifications.localAcked`, newest 500, wiped on sign-out; `local-acked-store.ts`), so a reload or another tab sends nothing for them, also a tab that takes over the event stream from the tab that acked them (#1834). Tabs flush one at a time under the Web Lock `wgw-notifications/local-ack` and re-read that list once they hold it, so two visible tabs never send the same rows. A failed batch is remembered for nothing and retried on the next refresh.
+   **Rows for what you are looking at** (#2986): an open Meet channel or Docs file registers as a consumer with the inbox (`lib/notifications/notification-consumers.ts`, `use-notifications-mark-read-on-consume.ts`). A row it matches is read the moment it arrives: it never reaches the tray or the local-ack (a read row needs no push). Docs acks it with `POST /notifications/ack`. Meet sends it with the channel's read-marker post instead: `PUT /chat/channels/{id}/read-marker` takes `notificationIds` and marks those rows of the caller read and local-acked. The post waits 750 ms (`READ_MARKER_COALESCE_MS`), so the marker for a new message and its inbox row go in one request; if the post fails, the rows fall back to the ack queue. `ack` and `local-ack` stay for the tray, "Mark all read", Docs and rows of other screens.
 4. **One tab shows the toast:** the most recently focused visible tab, elected through the hub. Every tab reports its focus, visibility and current route to the hub. If no tab is visible, no tab shows anything itself and nothing is acked: the Web Push service worker is the only OS notification path (#1605).
    Each tab's `tab` message on the hub's `crossTabTopic` carries the time of its last window focus and its route (path plus query, reported by the shell on every navigation). `hub.frontTab()` takes the tabs that hold a visible lock (so a crashed tab never wins) and picks the one focused last; ties go to the lowest tab id, so every tab elects the same one. A tab that sees a new unread row asks the hub: if it is in front it toasts the row, if another tab is in front it leaves the row to that tab, and if no tab is visible the row gets no toast, then or later. A row created while the front tab was hidden gets no toast either when that tab only fetches it after the user comes back (a throttled or frozen background tab): Web Push alerted the user, so the row waits in the popover. The rule compares the row's `createdAt` (whole seconds) with the moment the tab became visible again, with 2 s of slack; a browser clock further ahead of the server can hide toasts for news that arrives in that gap.
    A tab answers another tab's first `tab` message with its own, so a tab that joins (for example one opened in the background) knows every tab's focus at once and elects the same front tab. The decision is kept per browser in `localStorage` (`wgw.offline.notifications.toastDecided`, newest 500), so a row toasts at most once, also when the front tab moves or a slower tab fetches the row later. Rows already unread when the app loads never toast.
 5. The toast uses the existing toast primitive (`ui/sonner.tsx`, `AppToastCallout`) in a notification style. It names the app and the actor, acts on click through the item's `navigate`, and marks the row read on that click. It is `role="status"`, never takes focus, and follows reduced motion.
 6. **No toast for what you are looking at.** If the item's `navigate` points at the screen the toast tab already shows (a comment on the Doc you have open), the item goes to the popover without a toast. The open app already shows the change. "Points at" means the same path (DM peers compared case-insensitively) and every query parameter of `navigate` present on the route with the same value; `/calendar` matches the Calendar start screen, not a week view under `/calendar/…`.
-7. The 15 s poll stays as the fallback and slows to 60 s (`NOTIFICATIONS_INBOX_PUSH_POLL_MS`) while push is connected. When push is down it returns to 15 s, below the 20 s local-ack grace.
+7. The 15 s poll is only the fallback while push is down, below the 20 s local-ack grace; then every tab polls. While push is connected no tab polls the inbox (#2287): the `Notification` state is the doorbell, and a fetch for it that fails leaves the state unconfirmed, so the hub offers it again. No timer runs while push is connected (#2582); a read ack that failed keeps retrying on its own backoff (the last delay repeats) until the server confirms it, and a pushed inbox fetch retries it too.
 
 ### Measured (#1668)
 
@@ -161,12 +163,12 @@ The principal presence mesh already carries chat acceleration (`meet-core/src/me
 
 Who receives a chat preview, and the chat `check-now` that follows it (`meet-core/src/meet-mesh-fanout-targets.ts`):
 
-| Channel | Receivers |
-|---|---|
-| DM | the other person |
+| Channel                                    | Receivers                                                                                              |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------ |
+| DM                                         | the other person                                                                                       |
 | Team channel, shared channel, meeting chat | the channel's `members`: the server roster (owner side plus sharees, Teams expanded), minus the writer |
-| A cached row without `members` | its explicit user grants in `shareWith`; nobody for a Team channel |
-| A channel the writer has not cached | nobody |
+| A cached row without `members`             | its explicit user grants in `shareWith`; nobody for a Team channel                                     |
+| A channel the writer has not cached        | nobody                                                                                                 |
 
 Never the presence rooms as a whole: each own Team has one (#1921), and it holds every online member of that Team, most of whom may not read the channel. Guests do not join presence rooms. A receiver drops a preview for a channel it does not hold, or whose cached roster lacks the sender or itself, before anything is stored. Unit tests pin this in `meet-mesh-fanout-targets.test.ts`; the live spec `meet-mesh-channel-roster` checks that a coworker who shares another Team (so the same presence room) but not the channel's Team gets no frame.
 
@@ -180,7 +182,7 @@ How `check-now` works:
 
 - Writes that come from an active collab room (Yjs saves of a note or doc being edited together) send no check-now: the Yjs channel has delivered the content, and the event source catches the metadata within its retry.
 - The receiving hub reconnects its event source at once. It allows at most one early reconnect per 2 s, so even a storm of writes costs each browser at most 30 extra requests a minute.
-- Built (#1662): the writer's audience comes from `X-Wgw-Notified` (active news: the server names the users this request notified) and from the cached `shareWith` user grants of the collection (silent news, `lib/offline/core/collection-check-now.ts`). Group grants, group collections and Drive have no member list on the client, so they nudge nobody. Meet chat sends its check-now to the same channel `members` as its previews (`meet-mesh-sot.ts`).
+- Built (#1662): the writer's audience comes from `X-Wgw-Notified` (active news: the server names the users this request notified, filtered to names the writer may already see, `NotifiedAudience`, #2978) and from the cached `shareWith` user grants of the collection (silent news, `lib/offline/core/collection-check-now.ts`). Group grants, group collections and Drive have no member list on the client, so they nudge nobody. Meet chat sends its check-now to the same channel `members` as its previews (`meet-mesh-sot.ts`).
 - The chat preview kinds stay as they are, under rule 9.
 
 ### Rule 9: when a transport may carry content
@@ -190,7 +192,7 @@ A preview is allowed only when all of these hold:
 - the item is small and self-contained (a chat message, not a file listing);
 - the sender sends it only to the users the server lists as readers of the collection, never to the presence room as a whole;
 - the receiver checks the sender against the collection's ACL it already holds;
-- the server confirms it: the next sync replaces the preview with the stored item, or removes it;
+- the server confirms it: the preview only ever creates a new row, marked unconfirmed internally (never shown differently); a server write or a pull that lists the id clears the mark, and a completed pull that started after the preview and does not list the id removes the row (one bounded fallback pull per channel, no timer re-list; spec 5.3.1 of the live architecture);
 - losing the preview loses nothing, because the event source delivers the same change.
 
 Today only Meet chat qualifies. A new preview needs a line in this section first.

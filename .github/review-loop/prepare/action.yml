@@ -29,18 +29,18 @@ outputs:
 runs:
   using: composite
   steps:
-    - uses: actions/checkout@v7
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         ref: ${{ inputs.ref }}
         path: pr
         fetch-depth: 0
         persist-credentials: false
 
-    - uses: pnpm/action-setup@v6.1.1
+    - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       with:
         package_json_file: pr/package.json
 
-    - uses: actions/setup-node@v7
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
         node-version: "24"
         cache: "pnpm"
@@ -55,7 +55,7 @@ runs:
     # checks off because no PHP code runs. A failure only costs the agent that
     # reference, so none of these steps fails the job. With e2e, the API runs,
     # so Composer runs its scripts and the live tier's extensions are there.
-    - uses: shivammathur/setup-php@v2
+    - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
       if: inputs.php-vendor == 'true' || inputs.e2e == 'true'
       continue-on-error: true
       with:
@@ -68,7 +68,7 @@ runs:
     # scripts, a read-only one does not, so each gets its own key.
     - name: Cache Composer vendor
       if: inputs.php-vendor == 'true' || inputs.e2e == 'true'
-      uses: actions/cache@v6
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: pr/packages/api/vendor
         key: ${{ runner.os }}-review-loop-composer-${{ inputs.e2e == 'true' && 'e2e-' || '' }}${{ hashFiles('pr/packages/api/composer.lock') }}
@@ -95,7 +95,7 @@ runs:
       if: inputs.e2e == 'true'
       id: playwright-cache
       continue-on-error: true
-      uses: actions/cache@v6
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.cache/ms-playwright
         key: ${{ runner.os }}-playwright-chromium-${{ hashFiles('pr/pnpm-lock.yaml') }}

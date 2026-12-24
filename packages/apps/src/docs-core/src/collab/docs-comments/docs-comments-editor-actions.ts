@@ -2,9 +2,22 @@ import type { Editor } from "@tiptap/react";
 import type { MutableRefObject, Dispatch, SetStateAction } from "react";
 import {
   findCommentMarkIdInSelection,
+  findCommentMarkRange,
   syncPersistedCommentMarks,
 } from "@/text-editor-core/src/text-editor-comment-commands";
 import type { DocsCommentThread } from "@/text-editor-core/docs-collab/docs-comments-types";
+
+/**
+ * True when a selection reaches beyond the comment's text, such as a double-click on a
+ * paragraph that holds one: that selection is the person's, so opening the thread must
+ * not pull it into the comment.
+ */
+export function selectionExceedsComment(editor: Editor, threadId: string): boolean {
+  const range = findCommentMarkRange(editor.state.doc, threadId);
+  if (!range) return false;
+  const { from, to } = editor.state.selection;
+  return from < range.from || to > range.to;
+}
 
 export function markCommentThreadActive(
   threadId: string,
@@ -40,6 +53,10 @@ export function activateCommentThreadInEditor(
 
   const { empty, $anchor } = editor.state.selection;
   if (!empty) {
+    if (selectionExceedsComment(editor, threadId)) {
+      editor.commands.selectComment(threadId, { preserveSelection: true });
+      return;
+    }
     editor.commands.selectComment(threadId, { caretPos: $anchor.pos });
     return;
   }
@@ -59,7 +76,7 @@ export function selectCommentThreadInEditor(
   const selectedMarkId = findCommentMarkIdInSelection(editor, { allowedIds: openThreadIds });
 
   if (selectedMarkId === threadId) {
-    if (empty) {
+    if (empty || selectionExceedsComment(editor, threadId)) {
       editor.commands.selectComment(threadId, { preserveSelection: true });
     } else {
       editor.commands.selectComment(threadId, { caretPos: $anchor.pos });

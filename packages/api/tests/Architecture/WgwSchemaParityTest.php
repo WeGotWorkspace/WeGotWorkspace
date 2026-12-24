@@ -22,6 +22,8 @@ final class WgwSchemaParityTest extends WgwDatabaseTestCase
             'cards',
             'app_update_history',
             'api_refresh_tokens',
+            'native_devices',
+            'native_auth_codes',
             'api_password_reset_tokens',
             'api_revoked_tokens',
             'meet_peers',
@@ -45,6 +47,7 @@ final class WgwSchemaParityTest extends WgwDatabaseTestCase
             'addressbook_share_dismissals',
             'note_stars',
             'note_yjs_state',
+            'task_yjs_state',
             'doc_yjs_state',
             'oauth_clients',
             'oauth_auth_codes',
@@ -54,6 +57,11 @@ final class WgwSchemaParityTest extends WgwDatabaseTestCase
             'mcp_sessions',
             'mcp_consents',
             'docs_thread_index',
+            'thread_index',
+            'app_passwords',
+            'user_mfa',
+            'mfa_recovery_codes',
+            'auth_challenges',
             'notifications',
             'notification_deliveries',
             'notification_markers',
@@ -61,6 +69,10 @@ final class WgwSchemaParityTest extends WgwDatabaseTestCase
             'jmap_file_node_departures',
             'push_subscriptions',
             'rtc_relay_events',
+            'team_admins',
+            'projects',
+            'project_resources',
+            'project_markers',
         ] as $table) {
             $this->assertTrue(
                 Schema::connection('wgw')->hasTable($table),
@@ -85,10 +97,17 @@ final class WgwSchemaParityTest extends WgwDatabaseTestCase
         $this->assertTrue(Schema::connection('wgw')->hasColumn('mcp_audit_events', 'outcome'));
         $this->assertTrue(Schema::connection('wgw')->hasColumn('users', 'enabled'));
         $this->assertTrue(Schema::connection('wgw')->hasColumn('users', 'ui_session_epoch'));
+        $this->assertTrue(Schema::connection('wgw')->hasColumn('users', 'access_token_epoch'));
+        $this->assertTrue(Schema::connection('wgw')->hasColumn('users', 'dav_password_used_at'));
+        $this->assertTrue(Schema::connection('wgw')->hasColumn('app_passwords', 'token_hash'));
+        $this->assertTrue(Schema::connection('wgw')->hasColumn('user_mfa', 'last_used_step'));
+        $this->assertTrue(Schema::connection('wgw')->hasColumn('auth_challenges', 'pending_secret'));
         $this->assertTrue(Schema::connection('wgw')->hasColumn('api_refresh_tokens', 'family_id'));
         $this->assertTrue(Schema::connection('wgw')->hasColumn('api_refresh_tokens', 'rotated_at'));
         $this->assertTrue(Schema::connection('wgw')->hasColumn('api_refresh_tokens', 'successor_hash'));
         $this->assertTrue(Schema::connection('wgw')->hasColumn('api_refresh_tokens', 'successor_token'));
+        $this->assertTrue(Schema::connection('wgw')->hasColumn('api_refresh_tokens', 'access_token_epoch'));
+        $this->assertTrue(Schema::connection('wgw')->hasColumn('api_refresh_tokens', 'parent_family_id'));
         $this->assertTrue(Schema::connection('wgw')->hasColumn('collab_peers', 'access'));
         $this->assertTrue(Schema::connection('wgw')->hasColumn('collab_peers', 'browser_id'));
         $this->assertTrue(Schema::connection('wgw')->hasColumn('principal_peers', 'browser_id'));

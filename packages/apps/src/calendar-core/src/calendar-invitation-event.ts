@@ -93,6 +93,18 @@ export function filterInvitationsByTab(
   );
 }
 
+/** The tab a linked invitation (`?invite=<uid>`) sits on: Responded once it is answered. */
+export function linkedInvitationTab(
+  notifications: CalendarSchedulingNotification[],
+  uid: string,
+): { tab: CalendarInvitationInboxTab; id: string } | null {
+  const found = collapseInvitationsByUid(notifications).find(
+    (notification) => notification.uid === uid && isInviteeNotification(notification),
+  );
+  const tab = found ? invitationInboxTab(found) : null;
+  return found && tab ? { tab, id: found.id } : null;
+}
+
 export function pendingInvitationCount(notifications: CalendarSchedulingNotification[]): number {
   return filterInvitationsByTab(notifications, "new").length;
 }

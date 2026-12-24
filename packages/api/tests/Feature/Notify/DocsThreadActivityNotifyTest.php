@@ -7,6 +7,7 @@ namespace Tests\Feature\Notify;
 use App\Models\Notification;
 use App\Services\Jmap\FileNodes\FileNodeIndexService;
 use App\Services\Notify\DocsThreadActivityNotify;
+use App\Services\Versions\WriteKind;
 use PHPUnit\Framework\Attributes\Group;
 use Tests\Support\DocsTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
@@ -68,7 +69,7 @@ final class DocsThreadActivityNotifyTest extends WgwDatabaseTestCase
 
     public function test_comment_notification_links_to_the_doc_by_node_id(): void
     {
-        $node = app(FileNodeIndexService::class)->recordCreate(ltrim(self::PATH, '/'));
+        $node = app(FileNodeIndexService::class)->recordCreate(ltrim(self::PATH, '/'), null, null, WriteKind::Discovered);
         $this->assertNotNull($node);
         $this->shareWithAliceComment();
 
@@ -138,11 +139,18 @@ final class DocsThreadActivityNotifyTest extends WgwDatabaseTestCase
             'anchorText' => 'Plan',
         ])->assertCreated();
 
+        // The mention row replaces the general one (#2591) ...
         $this->assertSame(1, Notification::query()
+            ->where('principal', 'carol')
+            ->where('domain', 'docs')
+            ->where('action', 'mentioned')
+            ->count());
+        $this->assertSame(0, Notification::query()
             ->where('principal', 'carol')
             ->where('action', DocsThreadActivityNotify::ACTION)
             ->count());
 
+        // ... and she still follows the thread.
         Notification::query()->delete();
 
         $this->asBob()->postJson($this->threadUrl($rootId.'/replies'), [

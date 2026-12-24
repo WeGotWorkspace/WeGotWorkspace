@@ -56,6 +56,7 @@ for (const [audioOnlyUser, videoUser] of [
       await starter.getByRole("button", { name: "Disable video" }).click();
       await expect(tile(joiner, audioName).locator(".meet-peer-tile__fill")).toBeVisible();
       expect(await sendsEnabledCamera(starter), "the camera track is switched off").toBe(false);
+      expect(await localCameraTracks(starter), "the camera is released").toBe(0);
 
       // And on again: the same slot carries the camera a second time.
       await starter.getByRole("button", { name: "Enable video" }).click();
@@ -73,6 +74,8 @@ async function setUp(group: string): Promise<string> {
     ["POST", "/admin/groups", { slug: group, displayName: group }],
     ["PUT", `/admin/groups/${group}/members/${OWNER}`, undefined],
     ["PUT", `/admin/groups/${group}/members/${TEAMMATE}`, undefined],
+    // A named Team channel is added by a team admin of that Team.
+    ["PUT", `/teams/${group}/admins/${OWNER}`, undefined],
   ] as const;
   for (const [method, path, body] of steps) {
     const res = await api(OWNER, method, path, body);
@@ -173,7 +176,7 @@ async function offeredFirst(page: Page): Promise<boolean> {
 
 async function sendsEnabledCamera(page: Page): Promise<boolean> {
   return page.evaluate(
-    `(${mediaConnections.toString()})().some((pc) => pc.getSenders().some((s) => s.track?.kind === "video" && s.track.enabled))`,
+    `(${mediaConnections.toString()})().some((pc) => pc.getSenders().some((s) => s.track?.kind === "video" && s.track.readyState === "live" && s.track.enabled))`,
   );
 }
 

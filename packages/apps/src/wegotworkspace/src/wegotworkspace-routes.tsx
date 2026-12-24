@@ -9,6 +9,7 @@ import {
   type RouteComponent,
   type RouterHistory,
 } from "@tanstack/react-router";
+import { EXTERNAL_HOME_PATH, isExternalAccount } from "@/lib/api/wgw/external-account";
 import { validateCalendarRouteSearch } from "@/calendar-core/src/calendar-route-search";
 import { validateDocsRouteSearch } from "@/lib/files/docs-route-search";
 import { validateDriveRouteSearch } from "@/drive-core/src/drive-route-search";
@@ -19,6 +20,11 @@ import {
 } from "@/lib/meetings/meet-route-search";
 import { MEET_MEETINGS_ROUTE } from "@/meet-core/src/meet-chat-route";
 import { validateTasksRouteSearch } from "@/tasks-core/src/tasks-route-search";
+import {
+  DASHBOARD_VIEWS,
+  DEFAULT_DASHBOARD_VIEW,
+  validateDashboardRouteSearch,
+} from "@/wegotworkspace/src/dashboard/dashboard-route";
 import { WeGotWorkspaceLiveHome } from "@/wegotworkspace/src/wegotworkspace-live-home";
 import {
   loginRouteBeforeLoad,
@@ -28,6 +34,8 @@ import {
   type LoginSearch,
   type ResetPasswordSearch,
 } from "@/wegotworkspace/src/wegotworkspace-login-route";
+import { GuestInvitationScreen } from "@/login-core/src/guest-invitation-screen";
+import { GuestSignInScreen } from "@/login-core/src/guest-sign-in-screen";
 import { WeGotWorkspaceLogout } from "@/wegotworkspace/src/wegotworkspace-logout";
 import { withWeGotWorkspaceAuth } from "@/wegotworkspace/src/wegotworkspace-require-auth";
 import { wegotworkspaceRootRoute } from "@/wegotworkspace/src/wegotworkspace-router-shared";
@@ -55,6 +63,7 @@ const ContactsApp = lazyRouteComponent(
   "ContactsApp",
 );
 const DocsApp = lazyRouteComponent(() => import("@/docs-core/src/docs-app"), "DocsApp");
+const SheetsApp = lazyRouteComponent(() => import("@/sheets-core/src/sheets-app"), "SheetsApp");
 const DriveApp = lazyRouteComponent(
   () => import("@/docs-core/src/drive-app-with-docs"),
   "DriveAppWithDocs",
@@ -86,6 +95,7 @@ export type WeGotWorkspaceMockRoutes = Record<
   | "notes"
   | "drive"
   | "docs"
+  | "sheets"
   | "settings"
   | "meet"
   | "admin"
@@ -97,6 +107,11 @@ export type WeGotWorkspaceMockRoutes = Record<
 >;
 
 const homePwaHead = () => createWorkspacePwaHead("home");
+const guestPwaHead = () =>
+  createWorkspacePwaHead("home", {
+    title: "Invitation — WeGotWorkspace",
+    description: "Open what was shared with you.",
+  });
 const loginPwaHead = () =>
   createWorkspacePwaHead("home", {
     title: "Sign in — WeGotWorkspace",
@@ -105,6 +120,7 @@ const loginPwaHead = () =>
 const notesPwaHead = () => createWorkspacePwaHead("notes");
 const drivePwaHead = () => createWorkspacePwaHead("drive");
 const docsPwaHead = () => createWorkspacePwaHead("docs");
+const sheetsPwaHead = () => createWorkspacePwaHead("sheets");
 const settingsPwaHead = () => createWorkspacePwaHead("settings");
 const meetPwaHead = () => createWorkspacePwaHead("meet");
 const meetGuestPwaHead = () =>
@@ -130,12 +146,30 @@ function buildRouteTree(mode: WeGotWorkspaceRouteMode, mockRoutes?: WeGotWorkspa
   const mock = mockRoutes as WeGotWorkspaceMockRoutes;
   const Home = isLive ? WeGotWorkspaceLiveHome : mock.home;
 
+  // `/` stays the address of Home (rail tile, PWA start, old links) and lands on the default view.
   const indexRoute = createRoute({
     getParentRoute: () => wegotworkspaceRootRoute,
     path: "/",
     head: homePwaHead,
-    component: isLive ? withWeGotWorkspaceAuth(Home) : Home,
+    beforeLoad: () => {
+      // Someone from outside has no dashboard: they start in Drive (Epic #2840).
+      if (isExternalAccount()) throw redirect({ to: EXTERNAL_HOME_PATH, replace: true });
+      throw redirect({ to: `/${DEFAULT_DASHBOARD_VIEW}`, replace: true });
+    },
   });
+  const HomeComponent = isLive ? withWeGotWorkspaceAuth(Home) : Home;
+  const dashboardRoutes = DASHBOARD_VIEWS.map((view) =>
+    createRoute({
+      getParentRoute: () => wegotworkspaceRootRoute,
+      path: `/${view}`,
+      head: homePwaHead,
+      beforeLoad: () => {
+        if (isExternalAccount()) throw redirect({ to: EXTERNAL_HOME_PATH, replace: true });
+      },
+      validateSearch: validateDashboardRouteSearch,
+      component: HomeComponent,
+    }),
+  );
 
   const loginRoute = createRoute({
     getParentRoute: () => wegotworkspaceRootRoute,
@@ -169,6 +203,22 @@ function buildRouteTree(mode: WeGotWorkspaceRouteMode, mockRoutes?: WeGotWorkspa
       token: typeof search.token === "string" ? search.token : undefined,
     }),
     component: WeGotWorkspaceResetPasswordRoute,
+  });
+
+  // People from outside (Epic #2840): the invitation email and the sign-in link open these.
+  // Both are public; the token is in the fragment, so it never reaches a server log.
+  const guestInvitationRoute = createRoute({
+    getParentRoute: () => wegotworkspaceRootRoute,
+    path: "/guest/invitation",
+    head: guestPwaHead,
+    component: GuestInvitationScreen,
+  });
+
+  const guestSignInRoute = createRoute({
+    getParentRoute: () => wegotworkspaceRootRoute,
+    path: "/guest/sign-in",
+    head: guestPwaHead,
+    component: GuestSignInScreen,
   });
 
   const logoutRoute = createRoute({
@@ -322,6 +372,14 @@ function buildRouteTree(mode: WeGotWorkspaceRouteMode, mockRoutes?: WeGotWorkspa
     head: docsPwaHead,
     validateSearch: validateDocsRouteSearch,
     component: isLive ? withWeGotWorkspaceAuth(DocsApp) : mock.docs,
+  });
+
+  const sheetsRoute = createRoute({
+    getParentRoute: () => wegotworkspaceRootRoute,
+    path: "/sheets",
+    head: sheetsPwaHead,
+    validateSearch: validateDocsRouteSearch,
+    component: isLive ? withWeGotWorkspaceAuth(SheetsApp) : mock.sheets,
   });
 
   const settingsRoute = createRoute({
@@ -525,9 +583,8 @@ function buildRouteTree(mode: WeGotWorkspaceRouteMode, mockRoutes?: WeGotWorkspa
     getParentRoute: () => wegotworkspaceRootRoute,
     path: "/tasks/tags/$tagSlug",
     head: tasksPwaHead,
-    beforeLoad: () => {
-      throw redirect({ to: "/tasks/state/all" });
-    },
+    validateSearch: validateTasksRouteSearch,
+    component: TasksComponent,
   });
 
   const tasksListRoute = createRoute({
@@ -541,6 +598,14 @@ function buildRouteTree(mode: WeGotWorkspaceRouteMode, mockRoutes?: WeGotWorkspa
   const tasksPriorityRoute = createRoute({
     getParentRoute: () => wegotworkspaceRootRoute,
     path: "/tasks/priority/$prioritySlug",
+    head: tasksPwaHead,
+    validateSearch: validateTasksRouteSearch,
+    component: TasksComponent,
+  });
+
+  const tasksAssignedRoute = createRoute({
+    getParentRoute: () => wegotworkspaceRootRoute,
+    path: "/tasks/assigned/$username",
     head: tasksPwaHead,
     validateSearch: validateTasksRouteSearch,
     component: TasksComponent,
@@ -621,7 +686,10 @@ function buildRouteTree(mode: WeGotWorkspaceRouteMode, mockRoutes?: WeGotWorkspa
 
   return wegotworkspaceRootRoute.addChildren([
     indexRoute,
+    ...dashboardRoutes,
     loginRoute.addChildren([loginIndexRoute, loginForgotRoute, loginResetRoute]),
+    guestInvitationRoute,
+    guestSignInRoute,
     logoutRoute,
     mailRoute,
     mailSplatRoute,
@@ -642,6 +710,7 @@ function buildRouteTree(mode: WeGotWorkspaceRouteMode, mockRoutes?: WeGotWorkspa
     notesNotebookNoteRoute,
     driveRoute,
     docsRoute,
+    sheetsRoute,
     settingsRoute,
     settingsSectionRoute,
     meetRoute.addChildren([
@@ -665,6 +734,7 @@ function buildRouteTree(mode: WeGotWorkspaceRouteMode, mockRoutes?: WeGotWorkspa
     tasksTagRoute,
     tasksListRoute,
     tasksPriorityRoute,
+    tasksAssignedRoute,
     calendarRsvpRoute,
     calendarIndexRoute,
     calendarListViewDateRoute,

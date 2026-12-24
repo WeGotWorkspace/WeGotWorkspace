@@ -1,7 +1,10 @@
 import type { ReactNode, RefObject } from "react";
 import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
 import { IconButton } from "@/button/src/button";
-import type { DropdownMenuEntry } from "@/menu-dropdown/src/dropdown-menu";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { cn } from "@/lib/utils";
+import { DropdownMenu, type DropdownMenuEntry } from "@/menu-dropdown/src/dropdown-menu";
+import { CollectionGhostButton } from "@/ui/collection-ghost-select";
 import { ViewHeader } from "@/view-header/src/view-header";
 import { ViewModeToggle } from "@/view-mode-toggle/src/view-mode-toggle";
 import type { CalendarPresentation, CalendarViewId } from "@/lib/models/calendar-types";
@@ -36,14 +39,15 @@ export type CalendarWorkspaceHeaderProps = {
   onToday: () => void;
   onPrevious: () => void;
   onNext: () => void;
-  /** The grid's invitations inbox (list mode has none). */
+  /** The invitations inbox, in both modes (list mode opens it as a side drawer). */
   invitationsTrigger: ReactNode;
 };
 
 /**
- * The calendar's header, one row in both modes: the range title (its menu holds the
- * period views and Today), then the grid/list menu and previous / next. List mode puts
- * those controls at the end and searches; the grid keeps them by the title, inbox last.
+ * The calendar's header. Wide screens open with the calendar/list switch, then the range title
+ * (its menu holds Today); the wide grid keeps one row with the period menu, previous / next and
+ * the inbox. List mode puts the period menu and arrows on a second row. Phones: the title row,
+ * then calendar/list (a menu) and the period menu, with the arrows at the end.
  */
 export function CalendarWorkspaceHeader({
   L,
@@ -75,32 +79,52 @@ export function CalendarWorkspaceHeader({
     day: L.viewDay,
     year: L.viewYear,
   };
+  const periodMenu: DropdownMenuEntry[] = CALENDAR_VIEW_ORDER.map((id) => ({
+    id,
+    label: viewLabels[id],
+    checked: view === id,
+    onClick: () => onSelectView(id),
+  }));
+  // The range title's menu has one entry: back to today.
   const titleMenu: DropdownMenuEntry[] = [
-    ...CALENDAR_VIEW_ORDER.map((id) => ({
-      id,
-      label: viewLabels[id],
-      checked: view === id,
-      onClick: () => onSelectView(id),
-    })),
-    { type: "separator" as const, id: "today-separator" },
     { id: "today", label: L.today, icon: <CalendarDays />, onClick: onToday },
   ];
-  const nav = (
-    <div className="calendar-header-nav">
-      <ViewModeToggle
-        value={presentation}
-        onChange={onPresentationChange}
-        gridLabel={L.showAsCalendar}
-        listLabel={L.showAsList}
-        disabled={searching}
-        variant="menu"
-        onOpenChange={onMenuOpenChange}
-      />
+  const isMobile = useIsMobile();
+  // The grid has the full width for one row; the list header only has its narrow column.
+  const oneRow = !isMobile && !listLayout;
+  const periodMenuButton = (
+    <DropdownMenu
+      items={periodMenu}
+      disabled={searching}
+      onOpenChange={onMenuOpenChange}
+      trigger={
+        <CollectionGhostButton
+          className="calendar-header-toolbar__period"
+          label={viewLabels[view]}
+          disabled={searching}
+        />
+      }
+    />
+  );
+  const presentationSwitch = (
+    <ViewModeToggle
+      value={presentation}
+      onChange={onPresentationChange}
+      gridLabel={L.showAsCalendar}
+      listLabel={L.showAsList}
+      disabled={searching}
+      // Phones keep the compact menu; wide headers show both modes side by side.
+      variant={isMobile ? "menu" : "segmented"}
+      onOpenChange={onMenuOpenChange}
+    />
+  );
+  const periodArrows = (
+    <>
       <IconButton
         label={periodNav.previous}
         icon={<ChevronLeft className="size-4" />}
         size="md"
-        variant="outline"
+        variant="ghost"
         disabled={searching}
         onClick={onPrevious}
       />
@@ -108,36 +132,56 @@ export function CalendarWorkspaceHeader({
         label={periodNav.next}
         icon={<ChevronRight className="size-4" />}
         size="md"
-        variant="outline"
+        variant="ghost"
         disabled={searching}
         onClick={onNext}
       />
+    </>
+  );
+  const toolbar = (
+    <div
+      className={cn("calendar-header-toolbar", isMobile && "calendar-header-toolbar--with-switch")}
+    >
+      {isMobile ? presentationSwitch : null}
+      {periodMenuButton}
+      <div className="calendar-header-toolbar__end">{periodArrows}</div>
     </div>
   );
   return (
-    <ViewHeader
-      title={searching ? L.searchTitle : title}
-      // Narrow headers (phones, the grid) fall back to the short range.
-      compactTitle={searching || wideList ? undefined : compactTitle}
-      titleMenu={searching ? undefined : titleMenu}
-      onTitleMenuOpenChange={onMenuOpenChange}
-      sidebarOpen={sidebarOpen}
-      onToggleSidebar={onToggleSidebar}
-      {...(listLayout
-        ? {
-            searchPlaceholder: L.searchPlaceholder,
-            searchValue: searchQuery,
-            onSearchInput,
-            searchMinLength: CALENDAR_SEARCH_MIN_QUERY_LENGTH,
-            searchHidden: multiSelected,
-            searchInputRef,
+    <>
+      <div className="calendar-header-row">
+        <ViewHeader
+          title={searching ? L.searchTitle : title}
+          // Narrow headers (phones, the grid) fall back to the short range.
+          compactTitle={searching || wideList ? undefined : compactTitle}
+          titleMenu={searching ? undefined : titleMenu}
+          onTitleMenuOpenChange={onMenuOpenChange}
+          sidebarOpen={sidebarOpen}
+          onToggleSidebar={onToggleSidebar}
+          {...(listLayout
+            ? {
+                searchPlaceholder: L.searchPlaceholder,
+                searchValue: searchQuery,
+                onSearchInput,
+                searchMinLength: CALENDAR_SEARCH_MIN_QUERY_LENGTH,
+                searchHidden: multiSelected,
+                searchInputRef,
+              }
+            : {})}
+          actions={
+            !oneRow ? undefined : (
+              <div className="calendar-header-actions">
+                {periodMenuButton}
+                <div className="calendar-header-actions__arrows">{periodArrows}</div>
+              </div>
+            )
           }
-        : {})}
-      // List: the range left, its controls at the end. Grid: the controls right after
-      // the range (lined up with list mode's on wide screens, CSS), the inbox last.
-      titleSuffix={listLayout ? undefined : nav}
-      titleTrailing={listLayout ? undefined : invitationsTrigger}
-      actions={listLayout ? nav : undefined}
-    />
+          // Wide screens: calendar/list leads the title row; phones keep it on the second row.
+          titlePrefix={isMobile ? undefined : presentationSwitch}
+          titleTrailing={invitationsTrigger}
+        />
+      </div>
+      {oneRow ? null : toolbar}
+    </>
   );
 }

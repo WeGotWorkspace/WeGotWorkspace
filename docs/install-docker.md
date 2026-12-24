@@ -21,7 +21,7 @@ One command — no git clone, no `chmod`, no separate start step:
 curl -fsSL https://github.com/WeGotWorkspace/wegotworkspace/releases/latest/download/install | sh
 ```
 
-This creates `./wegotworkspace/` in the current directory (override with `WGW_INSTALL_DIR`), downloads the release `docker-compose.yml` and `.env`, pulls the image, starts the stack, and prints the installer URL when healthy.
+This creates `./wegotworkspace/` in the current directory (override with `WGW_INSTALL_DIR`), downloads the release `docker-compose.yml`, `.env` and `setup.sh`, pulls the image, starts the stack, and prints the installer URL when healthy.
 
 Optional flags (pipe-friendly):
 
@@ -37,7 +37,7 @@ Then open:
 http://localhost:8080/install/
 ```
 
-Default host port is **8080** (`WGW_HTTP_PORT`). It listens on `127.0.0.1` only, so the installer and plain http are not reachable from the network: put the [TLS proxy](#tls-https) in front, or set `WGW_HTTP_BIND=0.0.0.0` in `.env` to publish the port on every interface on purpose. Docker's published ports go around host firewalls such as ufw.
+Default host port is **8080** (`WGW_HTTP_PORT`). It listens on `127.0.0.1` only, so the installer and plain http are not reachable from the network: put the [TLS proxy](#tls-https) in front, or set `WGW_HTTP_BIND=0.0.0.0` in `.env` to publish the port on every interface on purpose. After changing it, run `bash setup.sh restart`. The script's health check follows `WGW_HTTP_BIND`: a specific address is checked on that address, `0.0.0.0` on loopback. Docker's published ports go around host firewalls such as ufw.
 
 ### MySQL first-run defaults
 
@@ -52,7 +52,7 @@ When using the default MySQL stack (`COMPOSE_PROFILES=mysql`), use these in the 
 
 ## Lifecycle commands
 
-After the first install, use the same script from `wegotworkspace/` (or re-download `setup.sh` from GitHub Releases):
+After the first install, use `setup.sh` in `wegotworkspace/`. Install saves it there and every upgrade refreshes it to the new release's copy (installs from before v0.1.138 lack it: download `setup.sh` from GitHub Releases once):
 
 ```bash
 cd wegotworkspace
@@ -60,7 +60,7 @@ bash setup.sh status         # install dir, image tag, health, profile
 bash setup.sh check          # compare installed tag to latest release
 bash setup.sh start          # after stop
 bash setup.sh stop
-bash setup.sh restart
+bash setup.sh restart        # recreates containers, so .env changes apply
 bash setup.sh logs
 bash setup.sh backup
 bash setup.sh upgrade        # latest from manifest.json (confirms interactively)
@@ -199,6 +199,9 @@ Set these in `packages/api/.env` (Docker: the `api.env` file on the `wgw-install
 | `WGW_INSTALL_ENABLE_CALENDARS` | (site defaults) | Optional |
 | `WGW_INSTALL_ENABLE_CONTACTS` | (site defaults) | Optional |
 | `WGW_INSTALL_CHANNEL` | — | `docker` — disables Admin web updater (set in the image, and seeded into `api.env` on Docker) |
+| `WGW_TRAFFIC_PROFILE` | `standard` (`shared` on ZIP installs) | Browser request budget the service worker paces to: `shared`, `standard`, or `off`. See [realtime-capacity.md](realtime-capacity.md#browser-traffic-budget-2291) |
+| `WGW_TRAFFIC_BACKGROUND_PER_MINUTE` / `WGW_TRAFFIC_BULK_PER_MINUTE` / `WGW_TRAFFIC_BURST` | (profile) | Override one number of the profile (0–10000; `0` = unpaced for the two per-minute numbers, a burst of `0` counts as 1) |
+| `WGW_TRAFFIC_NATIVE_DOORBELL_PER_MINUTE` / `WGW_TRAFFIC_NATIVE_WORK_PER_MINUTE` | (profile) | The same for all native clients behind one address together ([Native clients](realtime-capacity.md#native-clients)) |
 
 **Autofill:** partial `WGW_INSTALL_*` values pre-populate first-run (for example database from env skips the Database screen); the operator still confirms remaining screens.
 

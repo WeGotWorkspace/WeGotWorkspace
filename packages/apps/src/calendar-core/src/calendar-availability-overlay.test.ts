@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  availabilityColor,
   availabilityPeriodEvent,
+  buildAvailabilityOffHours,
   buildAvailabilityOverlayEvents,
   resolveAvailabilityColors,
 } from "@/calendar-core/src/calendar-availability-overlay";
@@ -141,5 +143,51 @@ describe("resolveAvailabilityColors", () => {
     const colors = resolveAvailabilityColors(many);
     expect(new Set([...colors.values()].slice(0, 8)).size).toBe(8);
     expect(colors.size).toBe(9);
+  });
+});
+
+describe("buildAvailabilityOffHours", () => {
+  const hours = {
+    timeZone: "UTC",
+    days: [1, 2, 3, 4, 5].map((day) => ({ day, start: "09:00", end: "17:00" })),
+  };
+  const member = (id: string, workingHours: typeof hours | null, isSelf = false) => ({
+    id,
+    name: id,
+    isSelf,
+    version: "1",
+    workingHours,
+  });
+
+  it("shades only shown teammates who set working hours, in their colour", () => {
+    const backdrops = buildAvailabilityOffHours(
+      [member("ann", hours), member("bob", hours), member("cas", null)],
+      ["ann", "cas"],
+      ["2030-01-07"],
+    );
+    expect(new Set(backdrops.map((backdrop) => backdrop.key.split("#")[0]))).toEqual(
+      new Set(["ann"]),
+    );
+    expect(backdrops.every((backdrop) => backdrop.color === availabilityColor("ann"))).toBe(true);
+    // One week Monday 00:00Z → next Monday 00:00Z: before Monday 09:00, four nights, the weekend.
+    expect(backdrops).toHaveLength(6);
+    expect(backdrops[0]!.start.toString()).toBe("2030-01-07T00:00:00Z");
+    expect(backdrops.at(-1)!.end.toString()).toBe("2030-01-14T00:00:00Z");
+  });
+
+  it("never shades your own row, even when you tick yourself", () => {
+    const backdrops = buildAvailabilityOffHours(
+      [member("me", hours, true), member("ann", hours)],
+      ["me", "ann"],
+      ["2030-01-07"],
+    );
+    expect(backdrops.some((backdrop) => backdrop.key.startsWith("me#"))).toBe(false);
+    expect(backdrops).toHaveLength(6);
+  });
+
+  it("is empty with nobody shown, no weeks or no member list", () => {
+    expect(buildAvailabilityOffHours([member("ann", hours)], [], ["2030-01-07"])).toEqual([]);
+    expect(buildAvailabilityOffHours([member("ann", hours)], ["ann"], [])).toEqual([]);
+    expect(buildAvailabilityOffHours(null, ["ann"], ["2030-01-07"])).toEqual([]);
   });
 });

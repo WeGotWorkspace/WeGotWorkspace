@@ -6,11 +6,14 @@ namespace App\Services\Jmap\FileNodes;
 
 use App\Events\EventDispatch;
 use App\Models\JmapFileNode;
+use App\Services\Drive\ChatAttachmentPaths;
 use App\Services\Drive\DocAttachmentPaths;
 use App\Services\Drive\DriveShareAuthorizer;
 use App\Services\Drive\DriveStarService;
 use App\Services\Jmap\Blobs\JmapBlobService;
 use App\Services\Jmap\Blobs\StorageFullException;
+use App\Services\Versions\WriteActor;
+use App\Services\Versions\WriteKind;
 use App\Storage\WgwStorage;
 
 /**
@@ -41,12 +44,11 @@ use App\Storage\WgwStorage;
  */
 final class FileNodeSetService
 {
-    // `modified` is accepted on create solely for onExists=newest
-    // comparisons (draft-14); it is not persisted — mtime is the write time
-    // (documented deviation: no client-controlled timestamps).
+    // `modified` on a create decides onExists=newest (draft-14); it is stored
+    // only with the client-modified capability ({@see FileNodeClientModified}).
     private const SUPPORTED_CREATE_PROPS = ['parentId', 'name', 'nodeType', 'blobId', 'size', 'type', 'modified'];
 
-    private const SUPPORTED_UPDATE_PROPS = ['parentId', 'name', 'blobId', 'size'];
+    private const SUPPORTED_UPDATE_PROPS = ['parentId', 'name', 'blobId', 'size', 'tagsAdd', 'tagsRemove'];
 
     /** @var array<string, int> blobId → references left in this request */
     private array $blobReferences = [];
@@ -79,16 +81,20 @@ final class FileNodeSetService
         private readonly DriveStarService $stars,
         private readonly DriveShareAuthorizer $authorizer,
         private readonly FileNodeRelocator $relocator,
+        private readonly FileNodeDestroyer $destroyer,
         private readonly FileNodeRootMarkers $markers,
         private readonly FileNodeBlobAttacher $attacher,
         private readonly FileNodeVersionCheck $versionCheck,
+        private readonly FileNodeClientModified $clientModified,
         private readonly EventDispatch $eventDispatch = new EventDispatch([]),
+        private readonly FileNodeTags $tags = new FileNodeTags,
     ) {}
 
     /**
      * @param  array<string, mixed>  $create
      * @param  array<string, mixed>  $update
      * @param  list<mixed>  $destroy
+     * @param  array<string, string>  $destroyVersions  node id => expected blobId
      * @return array<string, mixed>
      */
     public function apply(
@@ -99,6 +105,7 @@ final class FileNodeSetService
         ?string $onExists,
         bool $onDestroyRemoveChildren,
         bool $compareCaseInsensitively,
+        array $destroyVersions = [],
     ): array {
         $this->created = $this->updated = $this->notCreated = $this->notUpdated = $this->notDestroyed = [];
         $this->destroyed = [];
@@ -106,13 +113,13 @@ final class FileNodeSetService
 
         // One marker batch for the whole call: a batch move or upload bumps
         // each Drive root once ({@see FileNodeRootMarkers}).
-        $this->markers->batch(function () use ($username, $create, $update, $destroy, $onExists, $onDestroyRemoveChildren, $compareCaseInsensitively): void {
+        $this->markers->batch(function () use ($username, $create, $update, $destroy, $onExists, $onDestroyRemoveChildren, $compareCaseInsensitively, $destroyVersions): void {
             $principal = $this->accounts->principalFor($username);
             $roots = $this->accounts->ensureAccountIndexed($username);
 
             // Destroys first, deepest-first, so replace/create can reuse names
             // and "all children destroyed in the same operation" holds (§3.2.3).
-            $this->applyDestroys($destroy, $principal, $roots, $onDestroyRemoveChildren);
+            $this->applyDestroys($destroy, $principal, $roots, $onDestroyRemoveChildren, $destroyVersions);
 
             foreach ($create as $creationId => $payload) {
                 $creationId = (string) $creationId;
@@ -157,8 +164,9 @@ final class FileNodeSetService
      * @param  list<mixed>  $destroy
      * @param  array{username: string, role: string}  $principal
      * @param  list<string>  $roots
+     * @param  array<string, string>  $versions
      */
-    private function applyDestroys(array $destroy, array $principal, array $roots, bool $onDestroyRemoveChildren): void
+    private function applyDestroys(array $destroy, array $principal, array $roots, bool $onDestroyRemoveChildren, array $versions): void
     {
         $targets = [];
         foreach ($destroy as $nodeId) {
@@ -178,50 +186,24 @@ final class FileNodeSetService
         // call never trips nodeHasChildren.
         uasort($targets, static fn (JmapFileNode $a, JmapFileNode $b): int => substr_count((string) $b->storage_key, '/') <=> substr_count((string) $a->storage_key, '/'));
 
+        $keptFolders = [];
         foreach ($targets as $nodeId => $node) {
+            $key = (string) $node->storage_key;
             try {
-                $this->destroyNode($node, $principal, $onDestroyRemoveChildren);
+                // A file that changed is kept, also when its folder is in the same call.
+                if (isset($keptFolders[$key])) {
+                    throw new FileNodeSetError(['type' => 'nodeHasChildren', 'description' => 'A file in this directory changed and was kept.']);
+                }
+                $this->destroyer->destroy($node, $principal, $onDestroyRemoveChildren, $versions[$nodeId] ?? null);
                 $this->destroyed[] = $nodeId;
             } catch (FileNodeSetError $e) {
                 $this->notDestroyed[$nodeId] = $e->shape;
+                if ($e->shape['type'] === 'versionMismatch') {
+                    for ($folder = dirname($key); $folder !== '.'; $folder = dirname($folder)) {
+                        $keptFolders[$folder] = true;
+                    }
+                }
             }
-        }
-    }
-
-    /**
-     * @param  array{username: string, role: string}  $principal
-     */
-    private function destroyNode(JmapFileNode $node, array $principal, bool $onDestroyRemoveChildren): void
-    {
-        $key = (string) $node->storage_key;
-        $this->guardDestroy($node, $principal, $onDestroyRemoveChildren);
-
-        if ($this->relocator->trashIfGrantee($node, $principal)) {
-            return;
-        }
-
-        $disk = $this->storage->files();
-        if ($node->is_dir) {
-            $disk->deleteDirectory($key);
-        } elseif ($disk->fileExists($key)) {
-            $disk->delete($key);
-        }
-        $this->relocator->afterHardDelete($key);
-    }
-
-    /**
-     * @param  array{username: string, role: string}  $principal
-     */
-    private function guardDestroy(JmapFileNode $node, array $principal, bool $onDestroyRemoveChildren): void
-    {
-        if ($node->parent_node_id === null) {
-            throw new FileNodeSetError(['type' => 'forbidden', 'description' => 'Root nodes cannot be destroyed.']);
-        }
-        if (! $this->mapper->rightsFor((string) $node->storage_key, $principal)['mayDelete']) {
-            throw new FileNodeSetError(['type' => 'forbidden', 'description' => 'No permission to destroy this node.']);
-        }
-        if ($node->is_dir && ! $onDestroyRemoveChildren && $this->index->hasLiveChildren((string) $node->node_id)) {
-            throw new FileNodeSetError(['type' => 'nodeHasChildren', 'description' => 'The directory has children; pass onDestroyRemoveChildren to remove them.']);
         }
     }
 
@@ -265,8 +247,10 @@ final class FileNodeSetService
             throw new FileNodeSetError(['type' => 'forbidden', 'description' => 'No permission to create children here.']);
         }
 
-        $name = $this->validName($payload['name'] ?? null);
+        $name = FileNodeNames::valid($payload['name'] ?? null);
+        $this->assertNotChatAttachmentKey($parent->storage_key.'/'.$name);
         $note = $this->notes->patch($payload);
+        $modified = $this->clientModified->requested($payload);
         $blobId = $payload['blobId'] ?? null;
         $hasBlob = is_string($blobId) && $blobId !== '';
         $nodeType = $payload['nodeType'] ?? ($hasBlob || $note !== null ? 'file' : 'directory');
@@ -287,16 +271,19 @@ final class FileNodeSetService
         $name = $this->resolveCollision($parent, $name, $onExists, $onDestroyRemoveChildren, $compareCaseInsensitively, $principal, $payload, incomingIsFile: $nodeType === 'file', pending: $pending);
         $key = $parent->storage_key.'/'.$name;
         $disk = $this->storage->files();
+        $replaced = $this->clientModified->versionOnDisk($key, $modified);
 
         if ($nodeType === 'directory') {
             if ($pending !== null) {
                 $pending();
             }
             $disk->makeDirectory($key);
-            $node = $this->index->recordCreate($key);
+            $this->clientModified->stamp($key, $modified);
+            $node = $this->index->recordCreate($key, null, WriteActor::fromPrincipal($principal), WriteKind::Create);
         } else {
             $sha256 = $this->writeContent($username, $key, $name, $note, $hasBlob ? (string) $blobId : null, $payload['size'] ?? null, $pending);
-            $node = $this->index->recordContentWrite($key, $sha256);
+            $this->clientModified->stamp($key, $modified, $replaced);
+            $node = $this->index->recordContentWrite($key, $sha256, WriteActor::fromPrincipal($principal), WriteKind::Create);
         }
 
         if ($node === null) {
@@ -331,7 +318,7 @@ final class FileNodeSetService
             throw new FileNodeSetError(['type' => 'notFound', 'description' => 'FileNode not found.']);
         }
 
-        $unsupported = array_diff(array_keys($patch), $this->versionCheck->supportedUpdateProps(self::SUPPORTED_UPDATE_PROPS));
+        $unsupported = array_diff(array_keys($patch), $this->clientModified->supportedUpdateProps($this->versionCheck->supportedUpdateProps(self::SUPPORTED_UPDATE_PROPS)));
         if ($unsupported !== []) {
             throw new FileNodeSetError($this->invalidProperties(
                 'Unsupported update properties: '.implode(', ', array_map(strval(...), $unsupported)).'.',
@@ -346,6 +333,19 @@ final class FileNodeSetService
 
         $serverSet = [];
         $note = $this->notes->patch($patch);
+        $modified = $this->clientModified->requested($patch);
+        if ($modified !== null && ! $this->mapper->rightsFor((string) $node->storage_key, $principal)['mayModifyContent']) {
+            throw new FileNodeSetError(['type' => 'forbidden', 'description' => 'No permission to change the modification time.']);
+        }
+        $tagDelta = $this->tags->patch($patch);
+        if ($tagDelta !== null && ! $this->mayChangeTags((string) $node->storage_key, $principal)) {
+            throw new FileNodeSetError(['type' => 'forbidden', 'description' => 'No permission to change the tags of this node.']);
+        }
+        if ($tagDelta !== null) {
+            // Before any move, rename or content write: a refused tag change
+            // must leave the node untouched.
+            $this->tags->assertFits((string) $node->node_id, $tagDelta['add'], $tagDelta['remove']);
+        }
         // Destroying a replaced sibling and renaming run together, just
         // before the content changes: an attach that is refused leaves both
         // undone.
@@ -395,12 +395,13 @@ final class FileNodeSetService
             }
 
             $newName = array_key_exists('name', $patch)
-                ? $this->validName($patch['name'])
+                ? FileNodeNames::valid($patch['name'])
                 : (string) $node->name;
             $newName = $this->resolveCollision($newParent, $newName, $onExists, $onDestroyRemoveChildren, $compareCaseInsensitively, $principal, $patch, (string) $node->node_id, pending: $pending);
 
             $fromKey = (string) $node->storage_key;
             $toKey = $newParent->storage_key.'/'.$newName;
+            $this->assertNotChatAttachmentKey($toKey);
             if ($toKey !== $fromKey) {
                 $relocate = function () use (&$node, $toKey): void {
                     $node = $this->relocator->move($node, $toKey);
@@ -430,6 +431,8 @@ final class FileNodeSetService
             $before();
         }
         if ($wantsContent) {
+            $replaced = $this->clientModified->versionOnDisk((string) $node->storage_key, $modified);
+            $replacedSha = $node->content_sha256;
             if ($node->is_dir) {
                 throw new FileNodeSetError($this->invalidProperties(
                     'Directory nodes have no content.',
@@ -456,7 +459,8 @@ final class FileNodeSetService
                 }
                 throw $e;
             }
-            $node = $this->index->recordContentWrite($targetKey, $sha256) ?? $node;
+            $this->clientModified->stamp($targetKey, $modified, $replacedSha === $sha256 ? null : $replaced);
+            $node = $this->index->recordContentWrite($targetKey, $sha256, WriteActor::fromPrincipal($principal), WriteKind::Outside) ?? $node;
             $this->eventDispatch->fireMutation('system', 'drive', 'written', 'files/'.(string) $node->storage_key);
             $shape = $this->mapper->toFileNode($node, $principal);
             $serverSet['size'] = $shape['size'];
@@ -464,6 +468,19 @@ final class FileNodeSetService
             if (isset($shape['note'])) {
                 $serverSet['note'] = $shape['note'];
             }
+        }
+
+        if ($tagDelta !== null) {
+            $serverSet['tags'] = $this->tags->apply((string) $node->node_id, $tagDelta['add'], $tagDelta['remove']);
+        }
+        if ($modified !== null) {
+            if (! $wantsContent) {
+                $this->clientModified->stamp((string) $node->storage_key, $modified);
+            }
+            $serverSet['modified'] = $this->mapper->modified($node);
+        }
+        if ($tagDelta !== null || ($modified !== null && ! $wantsContent)) {
+            $this->index->recordMetadataChange($node);
         }
 
         return $serverSet === [] ? null : $serverSet;
@@ -495,11 +512,11 @@ final class FileNodeSetService
                 // new bytes are in place (the rename replaces it), so a
                 // placement that fails leaves it as it was.
                 $placed = null;
-                $place = function () use ($beforePlace, $key, &$placed): void {
+                $place = function () use ($beforePlace, $key, $username, &$placed): void {
                     if ($beforePlace !== null) {
                         $placed = $beforePlace(true);
                     }
-                    $this->index->recordBeforeContentWrite($key);
+                    $this->index->recordBeforeContentWrite($key, WriteActor::fromUsername($username));
                 };
                 $sha256 = $this->attacher->attach($username, $blobId, $key, $remaining <= 0, $expectedSize, $place)['sha256'];
                 if ($placed instanceof \Closure) {
@@ -524,7 +541,7 @@ final class FileNodeSetService
                 $beforePlace();
             }
             $contents = $this->notes->contentsForWrite($key, $name, $note, $blobContents);
-            $this->index->recordBeforeContentWrite($key);
+            $this->index->recordBeforeContentWrite($key, WriteActor::fromUsername($username));
             $this->storage->files()->put($key, $contents);
 
             return hash('sha256', $contents);
@@ -554,6 +571,14 @@ final class FileNodeSetService
         }
 
         return $counts;
+    }
+
+    /** Only POST /chat/channels/{channelId}/images writes chat image folders (#2495). */
+    private function assertNotChatAttachmentKey(string $key): void
+    {
+        if (ChatAttachmentPaths::parseStorageKey($key) !== null) {
+            throw new FileNodeSetError(['type' => 'forbidden', 'description' => 'Chat image folders are written by the server only.']);
+        }
     }
 
     private function finalizeAttachmentFileName(JmapFileNode $node, JmapFileNode $parent): JmapFileNode
@@ -614,7 +639,7 @@ final class FileNodeSetService
                 return $name;
             case 'rename':
                 for ($i = 2; $i < 1000; $i++) {
-                    $candidate = $this->numberedName($name, $i);
+                    $candidate = FileNodeNames::numbered($name, $i);
                     if ($this->findSibling($parent, $candidate, $compareCaseInsensitively, $ignoreNodeId) === null) {
                         return $candidate;
                     }
@@ -661,16 +686,17 @@ final class FileNodeSetService
         // node once the new bytes are in place. A grantee's replace still
         // moves the old file into the owner's trash first.
         if ($sameFile && $deferUnlink && $this->authorizer->memberGrantOwner('/'.$newKey, $principal) === null) {
-            $this->guardDestroy($existing, $principal, $onDestroyRemoveChildren);
+            $this->destroyer->guard($existing, $principal, $onDestroyRemoveChildren);
 
-            return function () use ($existing, $newKey): void {
-                $this->index->replaceKeepingDocsState($newKey, fn () => $this->relocator->afterHardDelete($newKey));
+            return function () use ($existing, $newKey, $principal): void {
+                // The pre-write hook already sealed the old bytes, which are gone now.
+                $this->index->replaceKeepingDocsState($newKey, fn () => $this->relocator->afterHardDelete($newKey), WriteActor::fromPrincipal($principal), sealFirst: false);
                 $this->destroyed[] = (string) $existing->node_id;
             };
         }
-        $destroy = fn () => $this->destroyNode($existing, $principal, $onDestroyRemoveChildren);
+        $destroy = fn () => $this->destroyer->destroy($existing, $principal, $onDestroyRemoveChildren);
         if ($sameFile) {
-            $this->index->replaceKeepingDocsState($newKey, $destroy);
+            $this->index->replaceKeepingDocsState($newKey, $destroy, WriteActor::fromPrincipal($principal), sealFirst: true);
         } else {
             $destroy();
         }
@@ -696,37 +722,6 @@ final class FileNodeSetService
         return null;
     }
 
-    private function numberedName(string $name, int $number): string
-    {
-        $dot = strrpos($name, '.');
-        if ($dot !== false && $dot > 0) {
-            return substr($name, 0, $dot).' ('.$number.')'.substr($name, $dot);
-        }
-
-        return $name.' ('.$number.')';
-    }
-
-    private function validName(mixed $name): string
-    {
-        if (! is_string($name)) {
-            throw new FileNodeSetError($this->invalidProperties('name is required.', ['name']));
-        }
-        $name = trim($name);
-        if (
-            $name === ''
-            || $name === '.'
-            || $name === '..'
-            || str_contains($name, '/')
-            || str_contains($name, '\\')
-            || str_contains($name, "\0")
-            || strlen($name) > 255
-        ) {
-            throw new FileNodeSetError($this->invalidProperties('Invalid node name.', ['name']));
-        }
-
-        return $name;
-    }
-
     /**
      * @param  list<string>  $properties
      * @return array<string, mixed>
@@ -734,5 +729,22 @@ final class FileNodeSetService
     private function invalidProperties(string $description, array $properties = []): array
     {
         return ['type' => 'invalidProperties', 'description' => $description, 'properties' => $properties];
+    }
+
+    /**
+     * Tags are metadata: whoever may write the item may tag it, the owner and Team members
+     * (structure rights) and internal people it is shared with at edit level. Guests never
+     * (their projection has no tags and the guest write path refuses the property).
+     *
+     * @param  array{username: string, role: string}  $principal
+     */
+    private function mayChangeTags(string $storageKey, array $principal): bool
+    {
+        if (strtolower($principal['role']) === 'guest') {
+            return false;
+        }
+        $rights = $this->mapper->rightsFor($storageKey, $principal);
+
+        return $rights['mayRename'] || $rights['mayModifyContent'];
     }
 }

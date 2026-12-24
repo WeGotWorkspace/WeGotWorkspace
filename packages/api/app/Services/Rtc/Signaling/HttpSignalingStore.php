@@ -112,10 +112,12 @@ final class HttpSignalingStore
     }
 
     /**
-     * @param  array{caps?: string, net?: string, access?: string}  $facts
-     *                                                                      Join-time facts: advertised capabilities, measured network class, and
-     *                                                                      (collab only) the computed access right. The access column defaults to
-     *                                                                      `read`, and only this write can widen it.
+     * @param  array{caps?: string, net?: string, access?: string, room_path?: string}  $facts
+     *                                                                                          Join-time facts: advertised capabilities, measured network class, and
+     *                                                                                          (collab only) the computed access right and the canonical room the
+     *                                                                                          right was resolved from. The access column defaults to `read`, and
+     *                                                                                          only this write can widen it. The push heartbeat (#2287) re-checks
+     *                                                                                          the right on `room_path`, since `room` is only its hash.
      */
     public function upsertPeer(
         string $room,
@@ -145,6 +147,10 @@ final class HttpSignalingStore
         if ($this->policy->rosterIncludesAccess) {
             $row['access'] = $facts['access'] ?? RtcPeerAccess::READ;
             $update[] = 'access';
+        }
+        if (isset($facts['room_path'])) {
+            $row['room_path'] = $facts['room_path'];
+            $update[] = 'room_path';
         }
 
         $this->policy->peerModelClass::upsert([$row], ['room', 'peer_id'], $update);
@@ -185,6 +191,16 @@ final class HttpSignalingStore
         return $this->peerQuery()
             ->where('room', $room)
             ->count();
+    }
+
+    public function browserIdOfPeer(string $room, string $peerId): ?string
+    {
+        $browserId = $this->peerQuery()
+            ->where('room', $room)
+            ->where('peer_id', $peerId)
+            ->value('browser_id');
+
+        return is_string($browserId) && $browserId !== '' ? $browserId : null;
     }
 
     public function deletePeer(string $room, string $peerId): void
@@ -261,39 +277,61 @@ final class HttpSignalingStore
     public function peerList(string $room, string $selfId, ?bool $withOwner = null): array
     {
         $withOwner ??= $this->policy->rosterIncludesOwner;
+        $columns = $this->rosterColumns();
+
+        return array_values($this->peerQuery()
+            ->where('room', $room)
+            ->where('peer_id', '!=', $selfId)
+            // Same liveness test as the push roster, so the poll a ring triggers agrees with it.
+            ->where('seen_at', '>=', time() - $this->policy->peerTimeoutSeconds)
+            ->get($columns)
+            ->map(fn (Model $row): array => $this->rosterEntry($row, $withOwner))
+            ->all());
+    }
+
+    /**
+     * One roster entry from a peer row selected with {@see rosterColumns()}.
+     *
+     * @return array{id: string, name: string, user?: string, access?: string, caps?: list<string>, net?: string}
+     */
+    public function rosterEntry(Model $row, bool $withOwner): array
+    {
+        $peer = [
+            'id' => (string) $row->getAttribute('id'),
+            'name' => (string) $row->getAttribute('name'),
+        ];
+        $owner = (string) ($row->getAttribute('owner_user') ?? '');
+        if ($withOwner && str_starts_with($owner, 'u:')) {
+            $peer['user'] = $this->ownerUsername($owner);
+        }
+        if ($this->policy->rosterIncludesAccess) {
+            $peer['access'] = RtcPeerAccess::normalize($row->getAttribute('access'));
+        }
+        $caps = RtcPeerCaps::decode($row->getAttribute('caps'));
+        if ($caps !== []) {
+            $peer['caps'] = $caps;
+        }
+        $net = trim((string) ($row->getAttribute('net') ?? ''));
+        if ($net !== '') {
+            $peer['net'] = $net;
+        }
+
+        return $peer;
+    }
+
+    /**
+     * Columns {@see rosterEntry()} reads.
+     *
+     * @return list<string>
+     */
+    public function rosterColumns(): array
+    {
         $columns = ['peer_id as id', 'name', 'caps', 'net', 'owner_user'];
         if ($this->policy->rosterIncludesAccess) {
             $columns[] = 'access';
         }
 
-        return array_values($this->peerQuery()
-            ->where('room', $room)
-            ->where('peer_id', '!=', $selfId)
-            ->get($columns)
-            ->map(function ($row) use ($withOwner): array {
-                $peer = [
-                    'id' => (string) $row->getAttribute('id'),
-                    'name' => (string) $row->getAttribute('name'),
-                ];
-                $owner = (string) ($row->owner_user ?? '');
-                if ($withOwner && str_starts_with($owner, 'u:')) {
-                    $peer['user'] = $this->ownerUsername($owner);
-                }
-                if ($this->policy->rosterIncludesAccess) {
-                    $peer['access'] = RtcPeerAccess::normalize($row->getAttribute('access'));
-                }
-                $caps = RtcPeerCaps::decode($row->getAttribute('caps'));
-                if ($caps !== []) {
-                    $peer['caps'] = $caps;
-                }
-                $net = trim((string) ($row->getAttribute('net') ?? ''));
-                if ($net !== '') {
-                    $peer['net'] = $net;
-                }
-
-                return $peer;
-            })
-            ->all());
+        return $columns;
     }
 
     /**
@@ -488,6 +526,16 @@ final class HttpSignalingStore
         ]);
     }
 
+    /**
+     * True when this channel answers "unknown peer" for a missing peer and the peer is
+     * no longer in the room. A leave for such a peer has nothing left to do.
+     */
+    public function peerIsGone(string $room, string $peerId): bool
+    {
+        return $this->policy->unknownPeerWhenMissing
+            && ! $this->peerQuery()->where('room', $room)->where('peer_id', $peerId)->exists();
+    }
+
     public function leave(string $room, string $peerId): void
     {
         $this->peerQuery()
@@ -603,10 +651,11 @@ final class HttpSignalingStore
     /**
      * @return list<object{owner_user: mixed, name: mixed}>
      */
-    public function peersInRoom(string $room, int $limit = 32): array
+    public function peersInRoom(string $room, int $limit = 32, ?int $seenSince = null): array
     {
         return array_values($this->peerQuery()
             ->where('room', $room)
+            ->when($seenSince !== null, static fn ($query) => $query->where('seen_at', '>=', $seenSince))
             ->limit($limit)
             ->get(['owner_user', 'name'])
             ->map(static function ($row): object {

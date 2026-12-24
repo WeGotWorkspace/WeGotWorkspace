@@ -41,7 +41,7 @@ final class VCardToJsContactConverter
             $card['uid'] = trim((string) $document->UID->getValue());
         } else {
             // RFC 9555 §2.1.1 for version "1.0"; RFC 9982 §5 omits uid for version "2.0"+.
-            $card['uid'] = ConversionSupport::generateUid($vcard);
+            $card['uid'] = ConversionSupport::seedVCardUid($vcard);
         }
 
         if (isset($document->KIND)) {

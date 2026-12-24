@@ -1,9 +1,13 @@
-import { memo } from "react";
-import { ChatComposer } from "@/chat-ui/src/chat-composer";
+import { memo, type ReactNode } from "react";
+import { ChatComposer, type ChatComposerImagesOptions } from "@/chat-ui/src/chat-composer";
+import type { ChatComposerFilesOptions } from "@/chat-ui/src/use-chat-composer-files";
+import { CHAT_COMPOSER_RICH } from "@/chat-ui/src/chat-composer-allow";
+import { ReactionNamesProvider } from "@/reaction-picker/src/reaction-names";
 import { ChatMessageList } from "@/chat-ui/src/chat-message-list";
 import { useChatDock } from "@/chat-ui/src/use-chat-dock";
 import type {
   ChatAuthorPresenceMap,
+  ChatLinkPreviewRequest,
   ChatMentionPrincipal,
   ChatSendPayload,
 } from "@/lib/models/chat-types";
@@ -17,7 +21,7 @@ export type MeetChatColumnProps = {
   currentUserId: string;
   principals: readonly ChatMentionPrincipal[];
   placeholder?: string;
-  onSend: (payload: ChatSendPayload) => void;
+  onSend: (payload: ChatSendPayload) => void | Promise<unknown>;
   onReact: (messageId: string, emoji: string) => void;
   onReply: (message: MeetChatMessage) => void;
   onDelete: (messageId: string) => void;
@@ -31,6 +35,14 @@ export type MeetChatColumnProps = {
   /** Composer activity for typing broadcasts: `true` = content present, `false` = stop. */
   onComposerTyping?: (typing: boolean) => void;
   onCaughtUpChange?: (caughtUp: boolean) => void;
+  /** Images in the conversation composer; absent when this channel cannot take them. */
+  images?: ChatComposerImagesOptions;
+  /** Drive files in the composer; absent when this channel cannot take them. */
+  files?: ChatComposerFilesOptions;
+  /** Previews for pasted outside links (#2492); absent: no card on paste. */
+  requestLinkPreview?: ChatLinkPreviewRequest;
+  /** The open thread, shown under its message instead of in the side panel. */
+  inlineThread?: { messageId: string; node: ReactNode } | null;
   className?: string;
 };
 
@@ -51,56 +63,64 @@ export const MeetChatColumn = memo(function MeetChatColumn({
   typingNames = [],
   onComposerTyping,
   onCaughtUpChange,
+  images,
+  files,
+  requestLinkPreview,
+  inlineThread,
   className,
 }: MeetChatColumnProps) {
   const typingLabel = meetTypingLabel(typingNames);
   const { hostRef, dockRef } = useChatDock<HTMLDivElement, HTMLDivElement>();
   return (
     <div ref={hostRef} className={cn("meet-workspace__chat-column", className)}>
-      <ChatMessageList
-        messages={messages}
-        currentUserId={currentUserId}
-        onToggleReaction={onReact}
-        onCaughtUpChange={onCaughtUpChange}
-        onOpenThread={(message) => {
-          if (!chatMessageCanOpenThread(message)) return;
-          const meetMessage = messages.find((row) => row.id === message.id);
-          if (meetMessage) onReply(meetMessage);
-        }}
-        authorPresence={authorPresence}
-        editingMessageId={editingMessageId}
-        editComposer={(message) => (
-          <ChatComposer
-            key={message.id}
-            principals={principals}
-            initialContent={message.body}
-            onSend={(payload) => onSaveEdit?.(message.id, payload)}
-            onCancel={onCancelEdit}
-          />
-        )}
-        actionsForMessage={(message) => {
-          const canWrite = message.authorId === currentUserId;
-          const canOpenThread = chatMessageCanOpenThread(message);
-          return [
-            ...(canOpenThread
-              ? [
-                  {
-                    id: "reply" as const,
-                    onClick: () => {
-                      const meetMessage = messages.find((row) => row.id === message.id);
-                      if (meetMessage) onReply(meetMessage);
+      <ReactionNamesProvider people={principals} selfId={currentUserId}>
+        <ChatMessageList
+          messages={messages}
+          currentUserId={currentUserId}
+          onToggleReaction={onReact}
+          onCaughtUpChange={onCaughtUpChange}
+          onOpenThread={(message) => {
+            if (!chatMessageCanOpenThread(message)) return;
+            const meetMessage = messages.find((row) => row.id === message.id);
+            if (meetMessage) onReply(meetMessage);
+          }}
+          authorPresence={authorPresence}
+          inlineThread={inlineThread}
+          editingMessageId={editingMessageId}
+          editComposer={(message) => (
+            <ChatComposer
+              allow={CHAT_COMPOSER_RICH}
+              key={message.id}
+              principals={principals}
+              initialContent={message.body}
+              onSend={(payload) => onSaveEdit?.(message.id, payload)}
+              onCancel={onCancelEdit}
+            />
+          )}
+          actionsForMessage={(message) => {
+            const canWrite = message.authorId === currentUserId;
+            const canOpenThread = chatMessageCanOpenThread(message);
+            return [
+              ...(canOpenThread
+                ? [
+                    {
+                      id: "reply" as const,
+                      onClick: () => {
+                        const meetMessage = messages.find((row) => row.id === message.id);
+                        if (meetMessage) onReply(meetMessage);
+                      },
                     },
-                  },
-                ]
-              : []),
-            { id: "react", onClick: () => undefined },
-            ...(canWrite && onStartEdit
-              ? [{ id: "edit" as const, onClick: () => onStartEdit(message.id) }]
-              : []),
-            ...(canWrite ? [{ id: "delete" as const, onClick: () => onDelete(message.id) }] : []),
-          ];
-        }}
-      />
+                  ]
+                : []),
+              { id: "react", onClick: () => undefined },
+              ...(canWrite && onStartEdit
+                ? [{ id: "edit" as const, onClick: () => onStartEdit(message.id) }]
+                : []),
+              ...(canWrite ? [{ id: "delete" as const, onClick: () => onDelete(message.id) }] : []),
+            ];
+          }}
+        />
+      </ReactionNamesProvider>
       {/* Floats over the messages: the typing line, then the frosted composer. */}
       <div ref={dockRef} className="meet-workspace__chat-dock">
         <div className="meet-workspace__typing" aria-live="polite">
@@ -108,10 +128,14 @@ export const MeetChatColumn = memo(function MeetChatColumn({
         </div>
         <div className="meet-workspace__chat-composer">
           <ChatComposer
+            allow={CHAT_COMPOSER_RICH}
             principals={principals}
             placeholder={placeholder}
             onSend={onSend}
             onTypingChange={onComposerTyping}
+            images={images}
+            files={files}
+            requestLinkPreview={requestLinkPreview}
           />
         </div>
       </div>

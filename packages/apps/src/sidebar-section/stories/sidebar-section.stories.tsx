@@ -105,17 +105,17 @@ export const WithToggleAll: Story = {
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const all = canvas.getByRole("checkbox", { name: "Show all reminders" });
-    await expect(all).toHaveAttribute("aria-checked", "mixed");
+    const all = canvas.getByRole("button", { name: "Show all reminders" });
+    await expect(all).toHaveAttribute("data-state", "mixed");
     await userEvent.click(all);
     await expect(canvas.getByRole("checkbox", { name: "Hide Work" })).toBeTruthy();
-    // Keyboard: Space on the focused dot hides everything.
-    const hideAll = canvas.getByRole("checkbox", { name: "Hide all reminders" });
+    // Keyboard: Space on the focused eye hides everything.
+    const hideAll = canvas.getByRole("button", { name: "Hide all reminders" });
     hideAll.focus();
     await userEvent.keyboard(" ");
-    await expect(canvas.getByRole("checkbox", { name: "Show all reminders" })).toHaveAttribute(
-      "aria-checked",
-      "false",
+    await expect(canvas.getByRole("button", { name: "Show all reminders" })).toHaveAttribute(
+      "data-state",
+      "off",
     );
     await expect(canvas.getByRole("checkbox", { name: "Show Personal" })).toBeTruthy();
   },

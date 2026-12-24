@@ -5,13 +5,19 @@ declare(strict_types=1);
 namespace App\Services\Calendars;
 
 use App\Exceptions\ApiHttpException;
+use App\Models\CalendarCollectionMeta;
 use App\Models\CalendarInstance;
 use App\Models\CalendarSubscription;
-use App\Models\Principal;
+use App\Models\ChatChannelMeta;
 use App\Services\Admin\AdminConstants;
 use App\Services\Auth\AdminRoleResolver;
 use App\Services\Drive\DriveGroupResolver;
+use App\Services\Projects\ProjectCollaboratorGrants;
+use App\Services\Projects\ProjectRegistry;
+use App\Services\Teams\TeamRoles;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Sabre\CalDAV\Plugin as CalDAVPlugin;
 use Sabre\DAV\Sharing\Plugin as SharingPlugin;
 
@@ -24,12 +30,17 @@ use Sabre\DAV\Sharing\Plugin as SharingPlugin;
  */
 final class CalendarCollectionAccess
 {
+    public const PROJECT_ITEM_MESSAGE = 'This belongs to a Project. Rename, recolor or delete the Project instead.';
+
     public function __construct(
         private readonly DriveGroupResolver $groups,
         private readonly CalendarShareInvites $shareInvites,
         private readonly CalendarShareVisibility $shareVisibility,
         private readonly UserCalendarCollectionsProvisioner $calendarCollectionsProvisioner,
+        private readonly TeamRoles $teamRoles,
         private readonly AdminRoleResolver $admins,
+        private readonly ProjectRegistry $projects,
+        private readonly ProjectCollaboratorGrants $collaborators,
     ) {}
 
     /**
@@ -40,14 +51,62 @@ final class CalendarCollectionAccess
      */
     public function accessibleInstances(string $username, CollectionKind $kind)
     {
-        $instances = $this->personalInstances($username, $kind);
-        foreach ($this->groups->allowedGroupSlugs($username) as $slug) {
-            foreach ($this->groupInstances($slug, $kind) as $groupInstance) {
-                $instances->push($groupInstance);
+        return $this->accessibleInstancesByKind($username, [$kind])[$kind->value];
+    }
+
+    /**
+     * {@see accessibleInstances()} for several kinds with one read of the instances, so the
+     * JMAP push check does not repeat the Team lookups per kind (#2243). Every kind lists
+     * exactly what accessibleInstances() lists for it, in the same order: personal
+     * instances first, then each Team's, each by calendarorder and id. A collection has one
+     * kind, so the filters (all per instance or per calendarid) give the same result per kind.
+     *
+     * @param  non-empty-list<CollectionKind>  $kinds
+     * @return array<string, Collection<int, CalendarInstance>> keyed by the kind's value
+     */
+    public function accessibleInstancesByKind(string $username, array $kinds): array
+    {
+        $owners = [$this->principalUri($username), ...$this->provisionedGroupUris($username)];
+        $ownerRank = [];
+        foreach ($owners as $rank => $owner) {
+            $ownerRank[strtolower($owner)] = $rank;
+        }
+
+        $fetched = CalendarInstance::query()
+            ->with('calendar')
+            ->whereIn('principaluri', $owners)
+            ->whereHas('calendar', fn ($query) => $query->ofKinds($kinds))
+            ->orderBy('calendarorder')
+            ->orderBy('id')
+            ->get()
+            ->all();
+        // Project collaborators (#2841): the Team-owned instances of the Projects' collections,
+        // after the user's own and their Teams'. Web only: no DAV path reads this class.
+        foreach ($this->collaboratorInstances($username, $kinds, $owners) as $instance) {
+            $ownerRank[strtolower((string) $instance->principaluri)] ??= count($ownerRank);
+            $fetched[] = $instance;
+        }
+        // usort is stable: inside one owner the calendarorder, id order of the query stays.
+        usort($fetched, static fn (CalendarInstance $a, CalendarInstance $b): int => ($ownerRank[strtolower((string) $a->principaluri)] ?? PHP_INT_MAX)
+            <=> ($ownerRank[strtolower((string) $b->principaluri)] ?? PHP_INT_MAX));
+        $visible = $this->visibleHighestAccess($username, new Collection($fetched));
+
+        $byKind = [];
+        foreach ($kinds as $kind) {
+            $byKind[$kind->value] = new Collection;
+        }
+        $kindOf = count($kinds) === 1 ? [] : CalendarCollectionMeta::query()
+            ->whereIn('calendarid', $visible->map(static fn (CalendarInstance $i): int => (int) $i->calendarid)->unique()->values()->all())
+            ->pluck('kind', 'calendarid')
+            ->all();
+        foreach ($visible as $instance) {
+            $kind = count($kinds) === 1 ? $kinds[0]->value : (string) ($kindOf[(int) $instance->calendarid] ?? '');
+            if (isset($byKind[$kind])) {
+                $byKind[$kind]->push($instance);
             }
         }
 
-        return $this->visibleHighestAccess($username, $instances);
+        return $byKind;
     }
 
     /**
@@ -59,10 +118,10 @@ final class CalendarCollectionAccess
      */
     public function visibleHighestAccess(string $username, $instances)
     {
-        return $this->shareVisibility->rejectDismissedSharees(
+        return $this->withoutArchivedProjects($this->shareVisibility->rejectDismissedSharees(
             $username,
             $this->preferHighestAccessPerCalendar($this->shareVisibility->rejectHiddenSharees($username, $instances)),
-        );
+        ));
     }
 
     /**
@@ -105,18 +164,21 @@ final class CalendarCollectionAccess
     }
 
     /**
-     * Sharees may change their instance name/color only.
+     * Sharees may change their instance name/color only. On the owner side, a Project
+     * collection's name and color are the Project's (#817 B1).
      *
      * @param  list<string>  $disallowedKeys
      * @param  array<string, mixed>  $payload
      */
-    public function assertShareePatchAllowed(
+    public function assertPatchAllowed(
         CalendarInstance $instance,
         array $payload,
         array $disallowedKeys,
         string $message,
     ): void {
         if (! $this->shareInvites->isSharee($instance)) {
+            $this->assertProjectPatchAllowed($instance, $payload);
+
             return;
         }
 
@@ -130,25 +192,35 @@ final class CalendarCollectionAccess
     }
 
     /**
-     * Group-owned collections (not inbound sharee copies) may be destroyed
-     * only by an instance admin. Sharees still dismiss; personal owners stay.
+     * Team-owned collections (not inbound sharee copies) may be destroyed only
+     * by a team admin of that Team (#2278). An organization admin has no bypass.
+     * Sharees still dismiss; personal owners stay. A Team meeting room is no Team
+     * collection ($meeting): it keeps the organization-admin rule from before #2278.
      */
-    public function mayDeleteGroupOwned(string $username, CalendarInstance $instance): bool
+    public function mayDeleteGroupOwned(string $username, CalendarInstance $instance, bool $meeting = false): bool
     {
         if ($this->shareInvites->isSharee($instance)) {
             return true;
+        }
+        if ($this->isProjectCollection($instance)) {
+            return false;
         }
 
         $principalUri = $instance->principaluri;
 
         return ! is_string($principalUri)
             || ! str_starts_with($principalUri, AdminConstants::GROUP_PREFIX)
-            || $this->admins->isAdmin($username);
+            || ($meeting
+                ? $this->admins->isAdmin($username)
+                : $this->teamRoles->mayManageTeamCollections(
+                    $username,
+                    substr($principalUri, strlen(AdminConstants::GROUP_PREFIX)),
+                ));
     }
 
-    public function assertGroupOwnedDeleteAllowed(string $username, CalendarInstance $instance): void
+    public function assertGroupOwnedDeleteAllowed(string $username, CalendarInstance $instance, bool $meeting = false): void
     {
-        $this->assertGroupOwnedAdmin($username, $instance, 'Only an instance admin can delete a team collection.');
+        $this->assertGroupOwnedAdmin($username, $instance, 'Only a team admin can delete a team collection.', $meeting);
     }
 
     /**
@@ -156,13 +228,38 @@ final class CalendarCollectionAccess
      * another group) removes it for the rest of the group, so it needs the
      * same right as deleting it. Personal collections move freely.
      */
-    public function assertGroupOwnedTransferAllowed(string $username, CalendarInstance $instance): void
+    public function assertGroupOwnedTransferAllowed(string $username, CalendarInstance $instance, bool $meeting = false): void
     {
         $this->assertGroupOwnedAdmin(
             $username,
             $instance,
-            'Only an instance admin can move a team collection out of its team.',
+            'Only a team admin can move a team collection out of its team.',
+            $meeting,
         );
+    }
+
+    /**
+     * Adding a collection to a Team, by creating it there or by moving one in,
+     * is for that Team's team admins (#2278). The caller has checked membership.
+     */
+    public function assertMayAddToTeam(string $username, string $groupSlug): void
+    {
+        $this->teamRoles->assertMayManageTeamCollections(
+            $username,
+            $groupSlug,
+            'Only a team admin can add a collection to a team.',
+        );
+    }
+
+    /**
+     * A named channel is a Team collection. A meeting room started with a Team is not:
+     * every member may open one.
+     */
+    public function assertMayAddChannelToTeam(string $username, string $groupSlug, string $chatKind): void
+    {
+        if ($chatKind !== ChatChannelMeta::KIND_MEETING) {
+            $this->assertMayAddToTeam($username, $groupSlug);
+        }
     }
 
     /**
@@ -181,10 +278,87 @@ final class CalendarCollectionAccess
         return true;
     }
 
-    private function assertGroupOwnedAdmin(string $username, CalendarInstance $instance, string $message): void
+    /** The id of the Project that owns this collection, or null (#817 B1). */
+    public function projectIdOf(CalendarInstance $instance): ?string
     {
-        if (! $this->mayDeleteGroupOwned($username, $instance)) {
-            throw new ApiHttpException(403, $message, 'group_delete_admin_only');
+        return $this->projects->projectIdFor((int) $instance->calendarid);
+    }
+
+    /**
+     * The owner and sharing fields a task list or notebook ends with: scope, Team, the sharee list
+     * (none for a sharee or a Project collaborator, #2841) and the Project fields.
+     *
+     * @param  array<string, bool>  $rights
+     * @return array<string, mixed>
+     */
+    public function ownerFields(string $username, CalendarInstance $instance, ?string $groupSlug, array $rights): array
+    {
+        return [
+            'scope' => $groupSlug !== null ? 'group' : 'personal',
+            'groupSlug' => $groupSlug,
+            'shareWith' => $this->shareInvites->shareWithFor($username, $instance, $groupSlug),
+            'isSharee' => $this->shareInvites->isSharee($instance),
+            ...$this->projectFields($instance, $rights),
+        ];
+    }
+
+    /**
+     * The Project fields of a collection response: `projectId`, and `myRights` with `mayRename`.
+     *
+     * @param  array<string, bool>  $rights
+     * @return array{projectId: ?string, myRights: array<string, bool>}
+     */
+    public function projectFields(CalendarInstance $instance, array $rights): array
+    {
+        return [
+            'projectId' => $this->projectIdOf($instance),
+            'myRights' => [...$rights, 'mayRename' => $this->mayRename($instance)],
+        ];
+    }
+
+    /**
+     * Whether the caller may rename or recolor the collection itself. A Project collection
+     * follows its Project, so only a sharee's own copy can be renamed (#817 B1).
+     */
+    public function mayRename(CalendarInstance $instance): bool
+    {
+        return $this->shareInvites->isSharee($instance) || ! $this->isProjectCollection($instance);
+    }
+
+    /**
+     * A Project collection's name and color are the Project's: an owner-side change is 403.
+     * A sharee's own name and color stay theirs; other properties stay writable.
+     *
+     * @param  array<string, mixed>  $payload
+     */
+    private function assertProjectPatchAllowed(CalendarInstance $instance, array $payload): void
+    {
+        if ($this->mayRename($instance)) {
+            return;
+        }
+        // Sending the current value back (a form that posts every field) is no change.
+        $renames = array_key_exists('name', $payload)
+            && trim((string) $payload['name']) !== trim((string) ($instance->displayname ?? ''));
+        $recolors = array_key_exists('color', $payload)
+            && CalendarColorPalette::normalize($payload['color'])
+                !== CalendarColorPalette::normalize($instance->calendarcolor);
+        if ($renames || $recolors) {
+            throw new ApiHttpException(403, self::PROJECT_ITEM_MESSAGE, 'project_item');
+        }
+    }
+
+    private function isProjectCollection(CalendarInstance $instance): bool
+    {
+        return $this->projectIdOf($instance) !== null;
+    }
+
+    private function assertGroupOwnedAdmin(string $username, CalendarInstance $instance, string $message, bool $meeting): void
+    {
+        if (! $this->shareInvites->isSharee($instance) && $this->isProjectCollection($instance)) {
+            throw new ApiHttpException(403, self::PROJECT_ITEM_MESSAGE, 'project_item');
+        }
+        if (! $this->mayDeleteGroupOwned($username, $instance, $meeting)) {
+            throw new ApiHttpException(403, $message, 'team_admin_only');
         }
     }
 
@@ -203,6 +377,7 @@ final class CalendarCollectionAccess
                 break;
             }
         }
+        $instance ??= $this->findThroughCollaboration($username, $findIn);
 
         return $instance === null
             ? null
@@ -219,7 +394,21 @@ final class CalendarCollectionAccess
      */
     public function withoutDismissedOrHidden(string $username, Collection $instances): Collection
     {
-        return $this->shareVisibility->rejectInvisibleSharees($username, $instances);
+        return $this->withoutArchivedProjects($this->shareVisibility->rejectInvisibleSharees($username, $instances));
+    }
+
+    /**
+     * The collections of an archived Project are gone for everyone, sharees included, until
+     * it is unarchived (#819 B2).
+     *
+     * @param  Collection<int, CalendarInstance>  $instances
+     * @return Collection<int, CalendarInstance>
+     */
+    public function withoutArchivedProjects(Collection $instances): Collection
+    {
+        return $instances
+            ->reject(fn (CalendarInstance $instance): bool => $this->projects->isArchived((int) $instance->calendarid))
+            ->values();
     }
 
     /**
@@ -310,6 +499,92 @@ final class CalendarCollectionAccess
     }
 
     /**
+     * Lookup by id through a collaborator grant (#2841): a Team-owned instance, only when the
+     * grant opens its collection. For lookups that walk the owners themselves.
+     *
+     * @param  callable(string): ?CalendarInstance  $findIn  the instance with the id under a principal uri
+     */
+    public function findThroughCollaboration(string $username, callable $findIn): ?CalendarInstance
+    {
+        foreach ($this->collaborators->ownerPrincipalUrisOf($username) as $ownerUri) {
+            $candidate = $findIn($ownerUri);
+            if ($candidate !== null && $this->collaborators->opensCalendar($username, (int) $candidate->calendarid)) {
+                return $this->withoutArchivedProjects(new Collection([$candidate]))->first();
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Limits an instance query to what the user reaches: instances under these principal uris
+     * (their own and their Teams'), or a Team-owned instance of a collection a collaborator grant
+     * opens (#2841). For item lookups that join `calendarinstances` themselves.
+     *
+     * @param  Builder<*>|QueryBuilder  $query  narrowed in place
+     * @param  list<string>  $principalUris
+     */
+    public function whereReachable(Builder|QueryBuilder $query, string $username, array $principalUris, string $principalColumn = 'principaluri', string $calendarColumn = 'calendarid'): void
+    {
+        $calendarIds = array_keys($this->collaborators->calendarIdsOf($username));
+        if ($calendarIds === []) {
+            $query->whereIn($principalColumn, $principalUris);
+
+            return;
+        }
+        $owners = $this->collaborators->ownerPrincipalUrisOf($username);
+        $query->where(static fn ($where) => $where
+            ->whereIn($principalColumn, $principalUris)
+            ->orWhere(static fn ($collab) => $collab->whereIn($principalColumn, $owners)->whereIn($calendarColumn, $calendarIds)));
+    }
+
+    /**
+     * The collaborator write rule (#2841): whether a grant opens any of these collections. A
+     * collaborator writes items in every collection of their Projects, so this is the same
+     * predicate as reaching one.
+     *
+     * @param  list<int>  $calendarIds
+     */
+    public function collaboratorWritesAny(string $username, array $calendarIds): bool
+    {
+        foreach ($calendarIds as $calendarId) {
+            if ($this->collaborators->opensCalendar($username, $calendarId)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * The Team-owned instances of the collections a collaborator grant opens, of these kinds,
+     * leaving out owners the user already reaches as a member.
+     *
+     * @param  non-empty-list<CollectionKind>  $kinds
+     * @param  list<string>  $memberOwners
+     * @return list<CalendarInstance>
+     */
+    private function collaboratorInstances(string $username, array $kinds, array $memberOwners): array
+    {
+        $calendarIds = array_keys($this->collaborators->calendarIdsOf($username));
+        $ownerUris = array_values(array_diff($this->collaborators->ownerPrincipalUrisOf($username), $memberOwners));
+        if ($calendarIds === [] || $ownerUris === []) {
+            return [];
+        }
+
+        return array_values(CalendarInstance::query()
+            ->with('calendar')
+            ->whereIn('principaluri', $ownerUris)
+            ->whereIn('calendarid', $calendarIds)
+            ->where('access', SharingPlugin::ACCESS_SHAREDOWNER)
+            ->whereHas('calendar', fn ($query) => $query->ofKinds($kinds))
+            ->orderBy('calendarorder')
+            ->orderBy('id')
+            ->get()
+            ->all());
+    }
+
+    /**
      * Read-only: the event calendars that count toward $username's Team
      * availability, as they exist now. Personal ones are the owner's own
      * (`ACCESS_SHAREDOWNER` under their principal); Team ones are owned by a
@@ -334,72 +609,42 @@ final class CalendarCollectionAccess
             ->orderBy('id')
             ->get();
 
-        $personalSubscriptions = CalendarSubscription::query()->where('username', $username)->pluck('calendar_uri')->all();
+        $personalSubscriptions = CalendarSubscription::query()
+            ->where('principal_uri', $this->principalUri($username))
+            ->pluck('calendar_uri')
+            ->all();
         $personal = $owned([$this->principalUri($username)])
             ->reject(fn (CalendarInstance $instance): bool => in_array((string) $instance->uri, $personalSubscriptions, true));
         $team = $teamUris === [] ? new Collection : $owned($teamUris)
-            ->reject(fn (CalendarInstance $instance): bool => $this->isTeamSubscription((string) $instance->uri));
+            ->reject(fn (CalendarInstance $instance): bool => $this->isTeamSubscription((string) $instance->principaluri, (string) $instance->uri));
 
-        return ['personal' => array_values($personal->all()), 'team' => array_values($team->all())];
+        return [
+            'personal' => array_values($this->withoutArchivedProjects($personal->values())->all()),
+            'team' => array_values($this->withoutArchivedProjects($team->values())->all()),
+        ];
+    }
+
+    /** A subscription made into a Team is keyed on the Team principal that owns the calendar. */
+    private function isTeamSubscription(string $teamPrincipalUri, string $calendarUri): bool
+    {
+        return CalendarSubscription::query()
+            ->where('principal_uri', $teamPrincipalUri)
+            ->where('calendar_uri', $calendarUri)
+            ->exists();
     }
 
     /**
-     * A subscription made into a Team lives under the Team principal; its row
-     * names the member who added it, who has no personal instance of that uri.
+     * The principal uris of the user's Teams that exist, in allowedGroupSlugs() order, after
+     * provisioning their default collections.
+     *
+     * @return list<string>
      */
-    private function isTeamSubscription(string $calendarUri): bool
+    private function provisionedGroupUris(string $username): array
     {
-        foreach (CalendarSubscription::query()->where('calendar_uri', $calendarUri)->pluck('username') as $subscriber) {
-            $personalCopy = CalendarInstance::query()
-                ->where('principaluri', $this->principalUri((string) $subscriber))
-                ->where('uri', $calendarUri)
-                ->exists();
-            if (! $personalCopy) {
-                return true;
-            }
-        }
+        $displayNames = $this->groups->groupDisplayNames($username);
+        $this->calendarCollectionsProvisioner->ensureForGroupPrincipals($displayNames);
 
-        return false;
-    }
-
-    /**
-     * @return Collection<int, CalendarInstance>
-     */
-    private function personalInstances(string $username, CollectionKind $kind)
-    {
-        return CalendarInstance::query()
-            ->with('calendar')
-            ->where('principaluri', $this->principalUri($username))
-            ->whereHas('calendar', fn ($query) => $query->ofKind($kind))
-            ->orderBy('calendarorder')
-            ->orderBy('id')
-            ->get();
-    }
-
-    /**
-     * @return list<CalendarInstance>
-     */
-    private function groupInstances(string $groupSlug, CollectionKind $kind): array
-    {
-        $groupUri = AdminConstants::GROUP_PREFIX.$groupSlug;
-        $group = Principal::query()->where('uri', $groupUri)->first(['uri', 'displayname']);
-        if ($group === null) {
-            return [];
-        }
-
-        $this->calendarCollectionsProvisioner->ensureForGroupPrincipal(
-            (string) $group->uri,
-            (string) ($group->displayname ?? $groupSlug),
-        );
-
-        return array_values(CalendarInstance::query()
-            ->with('calendar')
-            ->where('principaluri', $groupUri)
-            ->whereHas('calendar', fn ($query) => $query->ofKind($kind))
-            ->orderBy('calendarorder')
-            ->orderBy('id')
-            ->get()
-            ->all());
+        return array_map('strval', array_keys($displayNames));
     }
 
     private function principalUri(string $username): string

@@ -5,13 +5,11 @@
 }
 
 /* Frosted floating chrome, as the menus and the format bar: it floats over the
-   messages, which blur past beneath it. */
+   messages, which pass beneath it. */
 .chat-composer__card {
   @apply flex min-w-0 max-w-full cursor-text flex-col overflow-hidden;
   border-radius: var(--floating-toolbar-radius);
   background: var(--frost-background);
-  -webkit-backdrop-filter: var(--frost-blur);
-  backdrop-filter: var(--frost-blur);
   box-shadow: var(--frost-shadow);
 }
 
@@ -19,17 +17,64 @@
   @apply cursor-pointer;
 }
 
-/* One row: the text grows upward from a single line; the buttons stay at its foot. */
+/* The row is the scroller (not the text sheet): its scrollbar then runs along the
+   card's own right edge instead of squeezing in between the text and the buttons.
+   One row: the text grows from a single line; the buttons stay at its foot. */
 .chat-composer__row {
-  @apply flex min-w-0 items-end gap-0.5 p-1.5 ps-4;
+  @apply min-w-0 gap-0.5 p-1.5 ps-4;
+  /* A grid, not a flex row: its one track is as tall as the text (a flex line is
+     clamped to `max-height` and would leave the buttons floating mid-scroll). */
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: auto;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: end;
+  max-height: 12rem;
+  overflow-y: auto;
+}
+
+/* The buttons stay pinned at the foot while long text scrolls past. */
+.chat-composer__row > :not(.chat-composer__sheet) {
+  @apply sticky bottom-0;
 }
 
 .chat-composer__sheet {
-  @apply min-w-0 flex-1 py-1.5;
+  @apply min-w-0 py-1.5;
   /* One line at the control height (with the row padding). */
   --text-editor-prose-line-height: 1.5;
-  max-height: 12rem;
-  overflow-y: auto;
+  /* A message you type is not a document: full ink, paragraphs close together. */
+  --text-editor-prose-body-ink: var(--foreground);
+  --text-editor-prose-block-gap: 0.6rem;
+}
+
+/* A slim thumb with no track, set in from the card's edges; it only shows while
+   there is something to scroll. (Standard properties for engines without the
+   WebKit pseudo-elements.) */
+.chat-composer__row::-webkit-scrollbar {
+  width: 0.75rem;
+}
+
+.chat-composer__row::-webkit-scrollbar-track {
+  background: transparent;
+  margin-block: 0.5rem;
+}
+
+.chat-composer__row::-webkit-scrollbar-thumb {
+  background-color: color-mix(in oklab, var(--workspace-foreground) 28%, transparent);
+  background-clip: padding-box;
+  border: 0.25rem solid transparent;
+  border-radius: 9999px;
+}
+
+.chat-composer__row::-webkit-scrollbar-thumb:hover {
+  background-color: color-mix(in oklab, var(--workspace-foreground) 45%, transparent);
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  .chat-composer__row {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in oklab, var(--workspace-foreground) 28%, transparent) transparent;
+  }
 }
 
 .chat-composer__sheet .text-editor-prose > :first-child {
@@ -40,6 +85,45 @@
   @apply mb-0;
 }
 
-.chat-composer__mentions {
-  @apply px-2 pt-2;
+/* The mention menu: the shared frosted popover; the menu brings its own padding. */
+.chat-composer__mentions.popover-ui--frost {
+  @apply w-64 p-0;
+}
+
+/* With an avatar before it (thread comments, #2173): avatar, then the card. */
+.chat-composer--leading {
+  @apply flex-row items-end gap-3;
+}
+
+.chat-composer--leading .chat-composer__card {
+  @apply flex-1;
+}
+
+.chat-composer__leading {
+  @apply flex shrink-0 items-center pb-1.5;
+}
+
+.chat-composer__submit {
+  @apply shrink-0 gap-2;
+}
+
+.chat-composer__shortcut {
+  @apply font-sans text-xs font-normal;
+  color: var(--chat-muted, var(--workspace-label-color));
+}
+
+/* A picked mention: the same mark as in a sent message (chat-message.css). */
+.chat-composer .chat-mention-chip {
+  @apply rounded-sm px-0.5;
+  background-color: var(
+    --chat-mention-bg,
+    color-mix(in oklab, var(--color-warning) 32%, transparent)
+  );
+  color: inherit;
+  white-space: nowrap;
+}
+
+/* Outside-link cards for pasted links (#2492): above the text, like queued images. */
+.chat-composer__link-previews {
+  @apply flex flex-col gap-2 px-3 pt-3;
 }

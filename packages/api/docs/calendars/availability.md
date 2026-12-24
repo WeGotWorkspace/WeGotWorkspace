@@ -27,7 +27,8 @@ Everyone the caller may read: people who share at least one Team with the caller
 | `id` | Username, the same string as the person's JMAP `accountId` |
 | `name` | Display name, or the username |
 | `isSelf` | `true` for the caller |
-| `version` | Hash of the name and the settings stamp; drop that person's cached weeks when it changes |
+| `workingHours` | `{ timeZone, days }` while the person's working hours are on, else `null` (see Working hours below) |
+| `version` | Hash of the name and the settings stamp (switch, calendar choices, working hours); drop that person's cached weeks when it changes |
 
 The response `state` is a hash of every visible (id, version). There is no `TeamMember/changes`. Anyone the caller may not read is in `notFound`, whatever the reason.
 
@@ -83,12 +84,45 @@ PUT body: `{ "enabled"?: boolean, "calendars"?: [{ "calendarId", "include"?, "de
 
 Nothing is written unless the whole body is valid. Choices are kept while the switch is off. There is no push for settings: other devices read them again when their settings pane opens.
 
+## Working hours
+
+#2933. A person's own setting, kept while "Share my availability" is off and independent of it. Teammates only see it through `TeamMember/get` and CalDAV, so only while the switch is on.
+
+| Method | Path | Description |
+| --- | --- | --- |
+| GET | `/calendars/working-hours` | `{ enabled, timeZone, days }` |
+| PUT | `/calendars/working-hours` | Partial update; `days` replaces the whole list; returns the full model |
+
+```json
+{ "enabled": true, "timeZone": "Europe/Amsterdam", "days": [{ "day": 1, "start": "09:00", "end": "17:00" }] }
+```
+
+- `day` is the ISO weekday (1 = Monday). At most one range per day; a day not listed is not a working day. `start` and `end` are `HH:MM` local time in `timeZone`, `end` may be `24:00`.
+- Someone who never saved gets `enabled: false`, `timeZone: null`, Monday to Friday 09:00–17:00.
+- 400: not an object, an unknown field, a wrong type or time format, more than 7 days. 422: an unknown timezone, a range that does not end after it starts, a weekday listed twice, or `enabled: true` without a timezone. Nothing is written unless the whole body is valid.
+- Stored in `calendar_working_hours`; its `updated_at` is part of the settings stamp and of the `TeamAvailability` push state.
+
 ## CalDAV
 
-The outbox free/busy report (`POST` a `VFREEBUSY` `METHOD:REQUEST` to `/calendars/{user}/outbox`) follows the same rules. A target the caller may not read, a window covered by more than 54 UTC weeks, or an incomplete result answers `3.7;Could not find principal`. Otherwise the reply holds the busy time clipped to the requested window, merged, without titles.
+The outbox free/busy report (`POST` a `VFREEBUSY` `METHOD:REQUEST` to `/calendars/{user}/outbox`) follows the same rules. A target the caller may not read, a window covered by more than 54 UTC weeks, or an incomplete result answers `3.7;Could not find principal`. Otherwise the reply holds the busy time clipped to the requested window, merged, without titles. While the target's working hours are on, the time outside them in the window follows as `FREEBUSY;FBTYPE=BUSY-UNAVAILABLE` lines, worked out per local day in their timezone.
 
 ## Operations
 
 - Cache: file store `availability` under `storage/framework/cache/availability`, one entry per (owner, week, fingerprint), 5 minutes.
 - `php artisan wgw:availability:prune-cache` deletes expired entries; the scheduler runs it hourly.
 - Logs: `calendar.availability.object_skipped` (an object that could not be read; `reason` `recurrence_limit` for a series over the instance limit), `calendar.availability.slow` (a call over 500 ms).
+
+## Public availability link
+
+Epic #2404. Architecture: [docs/architecture/calendar-availability.md](../../../../docs/architecture/calendar-availability.md#public-availability-link).
+
+| Method | Path | Description |
+| --- | --- | --- |
+| GET | `/calendars/availability/public-link` | `{ "enabled": false }`, or `{ "enabled": true, "followDetails", "httpsUrl", "webcalUrl" }` |
+| POST | `/calendars/availability/public-link` | Turn on. 201 when created, 200 with the same link when already on. 409 while "Share my availability" is off |
+| PUT | `/calendars/availability/public-link` | Make a new link; the old one stops. 409 while off |
+| PATCH | `/calendars/availability/public-link` | `{ "followDetails": bool }`: false is Busy only (default), true follows the per-calendar detail choices. Keeps the token. 409 while off, 422 for a non-boolean |
+| DELETE | `/calendars/availability/public-link` | Turn off. 204, also when already off |
+| GET | `/calendars/availability/feeds/{token}` | Public `text/calendar` feed of busy blocks. No sign-in. Optional `.ics` suffix |
+
+Turning "Share my availability" off deletes the link. The feed returns 404 for an unknown, revoked, replaced or disabled-owner token, or an owner whose switch is off, 429 with `Retry-After` over a limit, 503 with `Retry-After` when some busy time could not be worked out, and 304 for a matching `If-None-Match`.

@@ -8,6 +8,8 @@ import {
   type PushedState,
   type StateChangeListener,
 } from "./state-change-subscription";
+import { RoomWakeReceiver, type RoomWakeReceiverOptions } from "@/lib/live/wake/wake-receiver";
+import { recordTierEvent } from "./tier-counters";
 import { heldLockSuffixes, holdWebLock, runWhileLeader, type WebLocks } from "./web-locks-leader";
 
 export const PUSH_LOCK_PREFIX = "wgw-jmap-push/";
@@ -16,6 +18,8 @@ const TAB_LOCK = `${PUSH_LOCK_PREFIX}tab/`;
 const VISIBLE_LOCK = `${PUSH_LOCK_PREFIX}visible/`;
 /** Held by a tab in a live Meet call: it keeps the stream at the visible pace (#2129). */
 const AWAKE_LOCK = `${PUSH_LOCK_PREFIX}awake/`;
+/** The wake reason of a peer's room wake; the leader runs it through the coalescer and budget. */
+export const ROOM_WAKE_REASON = "check-now";
 
 /** Messages on the hub's `crossTabTopic`. Every tab keeps the same copy of the map. */
 export type PushMessage =
@@ -88,8 +92,16 @@ export type JmapPushHubOptions = {
   /** Window focus, for the front-tab election; without it every tab counts as never focused. */
   focus?: FocusSource;
   createEventSource: (ctx: EventSourceContext) => EventSourceLike;
-  /** Wake-only transports (mesh `check-now`, #1662); their `deliver` is ignored. */
+  /** Wake-only transports; their `deliver` is ignored. They run in the leader tab only. */
   wakeTransports?: () => PushTransport[];
+  /**
+   * Peers' room wakes this tab receives (#2982). Every subscribed tab listens; a tab that does
+   * not lead forwards each wake to the leader over the topic, and the leader runs all of them
+   * through one {@link RoomWakeReceiver} (one early read per wake gap, 20 a minute).
+   */
+  roomWakes?: (listener: (wake?: { heardOnOwnMesh?: boolean }) => void) => () => void;
+  /** Overrides for the leader's {@link RoomWakeReceiver} (tests). */
+  roomWakeTiming?: Omit<RoomWakeReceiverOptions, "fire">;
   /** Fires when the page goes away, to say bye before the locks drop. */
   onPageHide?: (listener: () => void) => () => void;
 };
@@ -115,6 +127,8 @@ export class JmapPushHub {
   #stopRunning: (() => void) | null = null;
   #leaveLeaderQueue: (() => void) | null = null;
   #eventSource: EventSourceLike | null = null;
+  /** Coalescer and budget of room wakes while this tab leads. */
+  #roomWakeReceiver: RoomWakeReceiver | null = null;
   /** The stream's status while this tab leads, re-sent to tabs that join later. */
   #leaderStatus = false;
   /** The screen this tab shows, as the app last reported it. */
@@ -222,6 +236,8 @@ export class JmapPushHub {
       }),
     );
     if (this.#options.focus) cleanups.push(this.#options.focus.subscribe(() => this.#publishTab()));
+    if (this.#options.roomWakes)
+      cleanups.push(this.#options.roomWakes((wake) => this.#onRoomWake(wake)));
     cleanups.push(() => releaseVisible?.());
 
     const awake = this.#options.awake;
@@ -330,6 +346,9 @@ export class JmapPushHub {
         return busy !== null && busy.size === 0;
       },
       onStatus: (connected) => {
+        // Counted here, not in `#setConnected`: a handover or a stop also flips
+        // the shared status, and neither is a failed stream.
+        recordTierEvent(connected ? "streamUp" : "streamDown");
         this.#leaderStatus = connected;
         this.#publish({ v: 1, kind: "status", connected });
       },
@@ -348,6 +367,14 @@ export class JmapPushHub {
       wake: (reason) => eventSource.reconnectNow(reason),
     };
     const wakeOnly: PushSink = { deliver: () => undefined, wake: sink.wake };
+    const roomWakeReceiver = new RoomWakeReceiver({
+      ...this.#options.roomWakeTiming,
+      fire: () => {
+        recordTierEvent("meshWake");
+        eventSource.reconnectNow(ROOM_WAKE_REASON);
+      },
+    });
+    this.#roomWakeReceiver = roomWakeReceiver;
     const stops = [
       eventSource.start(sink),
       ...(this.#options.wakeTransports?.() ?? []).map((transport) => transport.start(wakeOnly)),
@@ -355,6 +382,8 @@ export class JmapPushHub {
     void this.#handOverIfHidden();
     return () => {
       for (const stop of stops) stop();
+      roomWakeReceiver.dispose();
+      if (this.#roomWakeReceiver === roomWakeReceiver) this.#roomWakeReceiver = null;
       if (this.#eventSource === eventSource) this.#eventSource = null;
     };
   }
@@ -362,6 +391,7 @@ export class JmapPushHub {
   #onMessage(message: PushMessage): void {
     switch (message.kind) {
       case "state":
+        recordTierEvent("streamDelivery");
         this.#confirmations.noteLatest(message.hashes);
         this.#offer(message.changed, message.hashes);
         break;
@@ -402,12 +432,29 @@ export class JmapPushHub {
         this.#setConnected(message.connected);
         break;
       case "wake":
+        if (message.reason === ROOM_WAKE_REASON) {
+          this.#roomWakeReceiver?.admit();
+          break;
+        }
         if (message.reason === "visible" || message.reason === "awake") {
           void this.#handOverIfHidden(true);
         }
         this.#eventSource?.reconnectNow(message.reason);
         break;
     }
+  }
+
+  /** A peer's room wake reached this tab: the leader admits it, any other tab forwards it. */
+  #onRoomWake(wake?: { heardOnOwnMesh?: boolean }): void {
+    if (!this.#active) return;
+    // A copy of an envelope another window dialed in: that window admits or forwards it, so the
+    // browser admits each wake once.
+    if (wake?.heardOnOwnMesh === false) return;
+    if (this.#roomWakeReceiver) {
+      this.#roomWakeReceiver.admit();
+      return;
+    }
+    this.#publish({ v: 1, kind: "wake", reason: ROOM_WAKE_REASON }, { otherTabsOnly: true });
   }
 
   #offer(changed: StateChange["changed"], hashes: PushHashes): void {

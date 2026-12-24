@@ -1,7 +1,9 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 import { withDarkTheme } from "@/branding-playground/dark-theme-story";
-import { createTasksAppBootstrap } from "@/lib/api/mock/tasks-bootstrap";
+import { createTasksAppBootstrap, MOCK_TASK_LIST_COLLEAGUES } from "@/lib/api/mock/tasks-bootstrap";
+import type { Task, TaskListMember } from "@/lib/models/tasks-types";
+import { assigneeParticipant } from "@/tasks-core/src/tasks-assignees";
 import { TasksDetailView } from "@/tasks-core/src/tasks-detail-view";
 import { defaultTasksLabels } from "@/tasks-core/src/tasks-labels";
 import { TasksWorkspace } from "@/tasks-core/src/tasks-workspace";
@@ -17,6 +19,44 @@ function TasksPanesHarness() {
     <TasksStoryScope>
       <TasksWorkspace
         data={bootstrap.data}
+        session={bootstrap.session}
+        operations={tasksStoryOperations}
+        initialView="state:all"
+      />
+    </TasksStoryScope>
+  );
+}
+
+const STACK_PEOPLE: TaskListMember[] = [
+  { username: "me", displayName: "Morgan Vale", email: "morgan@example.org", access: "write" },
+  ...MOCK_TASK_LIST_COLLEAGUES.filter((member) => member.access === "write"),
+  { username: "kai", displayName: "Kai Okafor", email: "kai@example.org", access: "write" },
+];
+
+const STACK_TITLES = ["One assignee", "Two assignees", "Five assignees"] as const;
+
+/** Three rows with one, two and five assignees: the list row shows two, then "+N". */
+function TasksAssigneeStackHarness() {
+  const bootstrap = createTasksAppBootstrap();
+  const counts = [1, 2, 5];
+  const tasks = bootstrap.data.tasks.map((task, index): Task => {
+    const count = counts[index];
+    if (count === undefined) return task;
+    return {
+      ...task,
+      title: STACK_TITLES[index]!,
+      participants: Object.fromEntries(
+        STACK_PEOPLE.slice(0, count).map((member) => [
+          `u:${member.username}`,
+          assigneeParticipant(member),
+        ]),
+      ),
+    };
+  });
+  return (
+    <TasksStoryScope>
+      <TasksWorkspace
+        data={{ ...bootstrap.data, tasks }}
         session={bootstrap.session}
         operations={tasksStoryOperations}
         initialView="state:all"
@@ -72,12 +112,23 @@ async function playListAndDetail(canvasElement: HTMLElement) {
   const sheet = canvasElement.querySelector<HTMLElement>(".tasks-detail-view.paper-sheet")!;
   expect(getComputedStyle(sheet).boxShadow).toBe("none");
   const fields = sheet.querySelectorAll(".tasks-detail-view__field");
-  expect(fields).toHaveLength(5);
+  expect(fields).toHaveLength(6);
+  // The Assignee comes first, above Status (#2172).
   expect(
     Array.from(fields).map((field) => field.querySelector(".card__row-title")?.textContent),
-  ).toEqual([L.addTaskStatus, L.dueLabel, L.dueAllDay, L.addTaskPriority, L.detailAlarm(1)]);
-  for (const field of Array.from(fields)) {
-    expect(getComputedStyle(field).borderBottomStyle).toBe("solid");
+  ).toEqual([
+    L.assigneeLabel,
+    L.addTaskStatus,
+    L.dueLabel,
+    L.dueAllDay,
+    L.addTaskPriority,
+    L.detailAlarm(1),
+  ]);
+  for (const [index, field] of Array.from(fields).entries()) {
+    // Rows are split by a line; the last row has none (2026-11-18).
+    expect(getComputedStyle(field).borderBottomStyle).toBe(
+      index === fields.length - 1 ? "none" : "solid",
+    );
     // Each value is the shared ghost dropdown (no chrome), its label at the same size;
     // All day is a switch.
     if (field.querySelector('[role="switch"]')) continue;
@@ -106,6 +157,49 @@ export const ListAndDetail: Story = {
   tags: ["vitest-ci"],
   play: async ({ canvasElement }) => {
     await playListAndDetail(canvasElement);
+  },
+};
+
+async function playAssigneeStacks(canvasElement: HTMLElement) {
+  await waitFor(() => expect(canvasElement.querySelector(".tasks-list-row")).toBeTruthy());
+  const avatars = (title: string) =>
+    rowFor(canvasElement, title).querySelectorAll(".tasks-assignee-avatars__item").length;
+  const more = (title: string) =>
+    rowFor(canvasElement, title).querySelector(".tasks-assignee-avatars__more")?.textContent ??
+    null;
+
+  expect([avatars("One assignee"), more("One assignee")]).toEqual([1, null]);
+  expect([avatars("Two assignees"), more("Two assignees")]).toEqual([2, null]);
+  // At most two in a row, then a "+N" disc.
+  expect([avatars("Five assignees"), more("Five assignees")]).toEqual([2, L.assigneeMore(3)]);
+
+  // Selected: the overlap is a transparent notch, never a ring in the surface colour.
+  const row = rowFor(canvasElement, "Five assignees");
+  await userEvent.click(row.querySelector<HTMLElement>(".list-item__button")!);
+  await waitFor(() =>
+    expect(row.querySelector(".list-item__button")).toHaveAttribute("data-selected", "true"),
+  );
+  for (const mark of row.querySelectorAll<HTMLElement>(
+    ".tasks-assignee-avatars .user-avatar__mark",
+  )) {
+    expect(getComputedStyle(mark).boxShadow).toBe("none");
+  }
+}
+
+export const AssigneeStacks: StoryObj<typeof TasksAssigneeStackHarness> = {
+  tags: ["vitest-ci"],
+  render: () => <TasksAssigneeStackHarness />,
+  play: async ({ canvasElement }) => {
+    await playAssigneeStacks(canvasElement);
+  },
+};
+
+export const AssigneeStacksDark: StoryObj<typeof TasksAssigneeStackHarness> = {
+  tags: ["vitest-ci"],
+  decorators: [withDarkTheme],
+  render: () => <TasksAssigneeStackHarness />,
+  play: async ({ canvasElement }) => {
+    await playAssigneeStacks(canvasElement);
   },
 };
 
@@ -172,11 +266,16 @@ function TasksDetailHarness({
   onSave,
   onToggleComplete = () => {},
   taskId = "task-review-spec",
+  onTagAdd,
+  onTagRemove,
 }: {
   readOnly: boolean;
   onSave: () => void;
   onToggleComplete?: (taskId: string) => void;
   taskId?: string;
+  /** With these, the task shows its tag chips and editor (#2935). */
+  onTagAdd?: (taskId: string, tag: string) => void;
+  onTagRemove?: (taskId: string, tag: string) => void;
 }) {
   const bootstrap = createTasksAppBootstrap();
   const task = bootstrap.data.tasks.find((item) => item.id === taskId)!;
@@ -192,6 +291,15 @@ function TasksDetailHarness({
             readOnly={readOnly}
             onSave={onSave}
             onToggleComplete={onToggleComplete}
+            tagEditor={
+              onTagAdd && onTagRemove
+                ? {
+                    suggestions: ["errands", "review", "work"],
+                    onAdd: onTagAdd,
+                    onRemove: onTagRemove,
+                  }
+                : undefined
+            }
           />
         </div>
       </div>
@@ -240,6 +348,36 @@ export const DetailReadOnly: StoryObj<typeof TasksDetailHarness> = {
     }
     // The done box is there but cannot be ticked.
     expect(canvas.getByRole("checkbox", { name: L.markComplete })).toBeDisabled();
+  },
+};
+
+/** Tags under the title, as on a note: add from the field, remove from a chip (#2935). */
+export const DetailTags: StoryObj<typeof TasksDetailHarness> = {
+  tags: ["vitest-ci"],
+  render: (args) => <TasksDetailHarness {...args} />,
+  args: { readOnly: false, onSave: fn(), onTagAdd: fn(), onTagRemove: fn() },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    expect(canvas.getByText("review")).toBeVisible();
+    expect(canvas.getByText("work")).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Remove tag review" }));
+    expect(args.onTagRemove).toHaveBeenCalledWith("task-review-spec", "review");
+    await userEvent.click(canvas.getByRole("button", { name: "Add tag" }));
+    await userEvent.type(canvas.getByRole("combobox", { name: "Add tag" }), "client-a{Enter}");
+    expect(args.onTagAdd).toHaveBeenCalledWith("task-review-spec", "client-a");
+  },
+};
+
+/** A list you can only read: the chips show, with nothing to add or remove. */
+export const DetailTagsReadOnly: StoryObj<typeof TasksDetailHarness> = {
+  tags: ["vitest-ci"],
+  render: (args) => <TasksDetailHarness {...args} />,
+  args: { readOnly: true, onSave: fn(), onTagAdd: fn(), onTagRemove: fn() },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    expect(canvas.getByText("review")).toBeVisible();
+    expect(canvas.queryByRole("button", { name: "Add tag" })).toBeNull();
+    expect(canvas.queryByRole("button", { name: "Remove tag review" })).toBeNull();
   },
 };
 

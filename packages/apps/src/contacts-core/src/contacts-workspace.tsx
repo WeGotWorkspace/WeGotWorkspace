@@ -1,4 +1,8 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import {
+  useContactsProjectHiddenIds,
+  useLeaveProjectHiddenView,
+} from "@/contacts-core/src/use-contacts-hidden-ids";
 import { AppSidebar } from "@/app-sidebar/src/app-sidebar";
 import { SidebarSection } from "@/sidebar-section/src/sidebar-section";
 import { MultiSelectionView } from "@/multi-selection-view/src/multi-selection-view";
@@ -61,7 +65,9 @@ import { useContactsFailedSync } from "@/contacts-core/src/use-contacts-failed-s
 import { useContactsPendingSync } from "@/contacts-core/src/use-contacts-pending-sync";
 import { useContactsSidebarModel } from "@/contacts-core/src/use-contacts-sidebar-model";
 import { getContactsSyncRunner } from "@/lib/offline/contacts/contacts-hybrid-operations";
+import { useContactsAppleContactsSource } from "@/contacts-core/src/use-contacts-apple-contacts-source";
 import { resolveContactsOfflineUsername } from "@/lib/offline/core/offline-session";
+import { useMarkItemOpened } from "@/lib/offline/core/use-mark-item-opened";
 import "@/contacts-core/src/contacts-workspace.css";
 
 export function ContactsWorkspace({
@@ -73,6 +79,7 @@ export function ContactsWorkspace({
   listRefreshing: incomingListRefreshing = false,
   mutationsLocked = false,
   pendingContactCount,
+  partialCardIds,
   onRefreshList,
   onLogout,
   className,
@@ -104,6 +111,7 @@ export function ContactsWorkspace({
     canImportVcf,
     canCreateGroup,
     canEdit,
+    activeIsPartial,
     canMoveActiveContact,
     canSaveCreate,
     writableMoveBooks,
@@ -175,6 +183,7 @@ export function ContactsWorkspace({
     listLoading: incomingListLoading,
     listRefreshing: incomingListRefreshing,
     mutationsLocked,
+    partialCardIds,
     operations,
     onRefreshList,
     initialView,
@@ -184,6 +193,7 @@ export function ContactsWorkspace({
   });
 
   const offlineUsername = resolveContactsOfflineUsername(session.user.username);
+  const appleContacts = useContactsAppleContactsSource(session.user.username);
   const pendingCardIds = useContactsPendingSync(offlineUsername, data.cards.length);
   const failedSyncCount = useContactsFailedSync(offlineUsername, data.cards.length);
 
@@ -218,10 +228,22 @@ export function ContactsWorkspace({
     hideSharedAddressBook,
   } = bookMutations;
 
+  // The address books the Project filter hides stay out of the sidebar (#818), and a view of one closes.
+  const projectHiddenAddressBookIds = useContactsProjectHiddenIds(addressBooks);
+  useLeaveProjectHiddenView(
+    view,
+    projectHiddenAddressBookIds,
+    selectedGroup ? firstEnabledAddressBookId(selectedGroup.addressBookIds) : undefined,
+    selectView,
+  );
+  const sidebarBooks = useMemo(
+    () => books.filter((book) => !projectHiddenAddressBookIds.has(book.id)),
+    [books, projectHiddenAddressBookIds],
+  );
   const { primarySidebarItems, ownedAddressBooks, sharedAddressBooks } = useContactsSidebarModel({
     labels: L,
     view,
-    addressBooks: books,
+    addressBooks: sidebarBooks,
     selectView,
   });
 
@@ -294,6 +316,7 @@ export function ContactsWorkspace({
     };
   }, [sharing, online]);
 
+  useMarkItemOpened("contacts", offlineUsername, active?.id);
   const browserTitleContext = active && selectedIds.length <= 1 ? displayName : viewLabel;
   useDocumentTitle(browserTitleContext);
 
@@ -494,6 +517,9 @@ export function ContactsWorkspace({
               card={active}
               createMode={createMode}
               readOnly={!canEdit}
+              detailsNotice={
+                activeIsPartial ? (online ? L.detailsLoading : L.detailsOffline) : undefined
+              }
               editDraft={editDraft}
               displayName={displayName}
               groupTags={groupTags}
@@ -601,6 +627,7 @@ export function ContactsWorkspace({
       <ContactsAddressBookDialog
         dialog={addressBookDialog}
         labels={contactsAddressBookDialogLabelsFrom(L)}
+        appleContacts={appleContacts}
         onClose={() => setAddressBookDialog(null)}
         share={
           addressBookDialog?.mayShare

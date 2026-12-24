@@ -9,6 +9,8 @@ export type CollectionStateProps = {
   children: ReactNode;
   className?: string;
   variant?: "default" | "loading";
+  /** Under the copy, such as the New button of an empty folder. Ignored while loading. */
+  action?: ReactNode;
 };
 
 /**
@@ -20,6 +22,7 @@ export function CollectionState({
   icon,
   children,
   className,
+  action,
 }: CollectionStateProps) {
   if (variant === "loading") {
     return (
@@ -42,6 +45,7 @@ export function CollectionState({
         {icon}
       </div>
       <div className="collection-state__body">{children}</div>
+      {action ? <div className="collection-state__action">{action}</div> : null}
     </div>
   );
 }

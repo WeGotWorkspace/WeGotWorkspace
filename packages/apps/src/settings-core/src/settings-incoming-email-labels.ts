@@ -28,6 +28,13 @@ export const incomingEmailLabels = {
   passwordChanged: "Mailbox password changed",
   cancel: "Cancel",
   connect: "Connect",
+  edit: "Edit",
+  save: "Save",
+  moreOptions: "More options: mailbox",
+  noMailbox: "No mailbox connected",
+  notConnectedDescription: "Apps can read it once it is connected.",
+  dialogTitle: "Incoming mailbox",
+  dialogDescription: "Saving signs in to the mailbox first. Nothing is saved if that fails.",
   connecting: "Connecting…",
   disconnect: "Disconnect",
   disconnectTitle: "Disconnect this mailbox?",
@@ -67,7 +74,8 @@ export const incomingEmailLabels = {
   } as Record<string, string>,
   required: "Fill in the mail server, username and password.",
   requiredConnected: "Fill in the mail server and username.",
-  passwordAgain: "A new mail server or port needs the password again: use Change next to Password.",
+  passwordAgain:
+    "A new mail server or port needs the password again: choose Replace next to Password.",
   invalid: "Check the mail server, port and username.",
   loginsLimited: (when: string) =>
     `The mail server was tested several times in a row. Test again after ${when}.`,

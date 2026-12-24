@@ -1,7 +1,6 @@
+import { DialogDangerButton } from "@/ui/dialog-danger-button";
 import { useEffect, useState } from "react";
-import { Trash2 } from "lucide-react";
 import { Button } from "@/button/src/button";
-import { IconButton } from "@/button/src/icon-button";
 import { Input } from "@/ui/input";
 import { FieldLabelRow } from "@/ui/field-label-row";
 import {
@@ -164,12 +163,7 @@ export function ContactsEditGroupDialog({
             <DialogFooter
               start={
                 showDelete ? (
-                  <IconButton
-                    type="button"
-                    variant="outline"
-                    severity="danger"
-                    size="md"
-                    icon={<Trash2 className="size-3.5" aria-hidden />}
+                  <DialogDangerButton
                     label={labels.deleteGroup}
                     onClick={() => setConfirmDeleteOpen(true)}
                   />

@@ -72,8 +72,7 @@ final class ContactCardRepository
         $book = $this->books->requireAccessibleBook($username, $addressBookId);
 
         $uidFilter = isset($filter['uid']) && is_string($filter['uid']) ? $filter['uid'] : null;
-
-        $uris = $this->cardsInBook((int) $book->id, $uidFilter)->pluck('uri');
+        $uris = $this->cardsInBook((int) $book->id, $uidFilter, $filter['uidIn'] ?? null)->pluck('uri');
 
         $ids = [];
         foreach ($limit === null ? $uris : $uris->take($limit) as $uri) {
@@ -118,14 +117,20 @@ final class ContactCardRepository
     /**
      * @return array<string, mixed>
      */
-    public function show(string $username, string $cardId): array
+    public function show(string $username, string $cardId, bool $withMedia = true): array
     {
         $located = $this->findOwnedCard($username, $cardId);
         if ($located === null) {
             throw new ApiHttpException(404, 'Contact card not found.', 'not_found');
         }
 
-        return $this->mapper->toContactCard($located['card'], $located['bookApiId'], $username);
+        return $this->mapper->toContactCard($located['card'], $located['bookApiId'], $username, $withMedia);
+    }
+
+    /** @param  list<string>  $cardIds @return \Generator<string, array<string, mixed>|null> */
+    public function showEach(string $username, array $cardIds, bool $withMedia = true): \Generator
+    {
+        return (new ContactCardBatchReader($this->mapper, $this->books, $this->contactStates))->each($username, $cardIds, $withMedia, fn (string $id): ?Card => $this->findOwnedCard($username, $id)['card'] ?? null);
     }
 
     /**
@@ -779,15 +784,17 @@ final class ContactCardRepository
     }
 
     /**
-     * Cards of one book in URI order, optionally only the one holding a UID.
+     * Cards of one book in URI order, optionally only those holding a UID.
      *
+     * @param  list<string>|null  $uidIn  any of these UIDs, normalized like `uid`
      * @return Builder<Card>
      */
-    private function cardsInBook(int $addressBookId, ?string $uid): Builder
+    private function cardsInBook(int $addressBookId, ?string $uid, ?array $uidIn = null): Builder
     {
         return Card::query()
             ->where('addressbookid', $addressBookId)
             ->when($uid !== null, fn (Builder $query) => $query->where('uid', CardUid::normalize((string) $uid) ?? ''))
+            ->when($uidIn !== null, fn (Builder $query) => $query->whereIn('uid', CardUid::normalizeAll($uidIn ?? [])))
             ->orderBy('uri');
     }
 }

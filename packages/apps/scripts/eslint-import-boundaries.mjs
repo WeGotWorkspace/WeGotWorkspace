@@ -37,16 +37,42 @@ export const CORE_ALLOWLIST = Object.freeze([
     reason:
       "Docs documents are Drive files: the Docs home reuses Drive's file browser, lists and share dialog.",
   },
-  ...["calendar-core", "docs-core", "drive-core", "meet-core", "notes-core"].map((from) => ({
+  {
+    from: "sheets-core",
+    to: "docs-core",
+    reason:
+      "Sheets home is the Docs home with a spreadsheet file kind, and Sheets opens Drive files with the Docs route hooks (Epic #2430). Lift both into a shared file-home module when a third app needs them.",
+  },
+  {
+    from: "sheets-core",
+    to: "drive-core",
+    reason: "Spreadsheets are Drive files: rename and share use Drive's dialogs, as in Docs.",
+  },
+  {
+    from: "meet-core",
+    to: "drive-core",
+    reason:
+      "Chat images are picked with Drive's image picker, the same dialog Docs uses to insert an image (#2495).",
+  },
+  ...[
+    "calendar-core",
+    "docs-core",
+    "drive-core",
+    "meet-core",
+    "notes-core",
+    "sheets-core",
+    "tasks-core",
+  ].map((from) => ({
     from,
     to: "text-editor-core",
     reason:
       "text-editor-core is the shared rich-text editor and collaboration layer (docs-collab) that apps embed.",
   })),
-  ...["meet-core", "notifications-core"].map((from) => ({
+  ...["meet-core", "notifications-core", "tasks-core"].map((from) => ({
     from,
     to: "presence-core",
-    reason: "presence-core is the shared presence service that calls and the inbox build on.",
+    reason:
+      "presence-core is the shared presence service that calls, the inbox and the status dots on comment avatars build on.",
   })),
 ]);
 

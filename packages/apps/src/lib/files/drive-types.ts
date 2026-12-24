@@ -76,6 +76,12 @@ export type DriveShareOperations = {
     opts?: DriveShareMutationOpts,
   ) => Promise<DriveShareInvite>;
   deleteInvite: (shareId: string, inviteId: string, opts?: DriveShareMutationOpts) => Promise<void>;
+  /** Send a pending invitation again; the old link stops working. */
+  resendInvite: (
+    shareId: string,
+    inviteId: string,
+    opts?: DriveShareMutationOpts,
+  ) => Promise<DriveShareInvite>;
   revokeAllPublic: (
     path: string,
     opts?: DriveShareMutationOpts,
@@ -113,6 +119,12 @@ export type { DriveUploadQueueSnapshot };
 export type DriveAPIOperations = {
   refreshState: (opts?: { signal?: AbortSignal }) => Promise<DriveUIData>;
   changeDir: (to: string, opts?: { signal?: AbortSignal }) => Promise<DriveUIData>;
+  /**
+   * `changeDir` for a folder that is already open, after the change stamped
+   * `wave` (`subscribeDriveRemoteChanges`). Tabs of one browser that show the
+   * same folder share one fetch. Absent where tabs do not share (guests, mock).
+   */
+  refreshDir?: (to: string, opts: { signal?: AbortSignal; wave: number }) => Promise<DriveUIData>;
   /** List a directory without updating the session working directory. */
   listDirectory: (at: string, opts?: { signal?: AbortSignal }) => Promise<DriveUIData>;
   /**
@@ -120,6 +132,11 @@ export type DriveAPIOperations = {
    * folder has no cached rows. Lets folder views paint before `changeDir`.
    */
   readCachedDirectory?: (at: string) => Promise<DriveUIData | null>;
+  /**
+   * True when every Drive view reads the device's file tree (`drive_entries`,
+   * #2063): members on the live API. Guests and mocks list from the server.
+   */
+  localTree?: boolean;
   /** List raw directory children, including dot-prefixed names such as `.Trash`. */
   listAllDirectoryEntries?: (
     at: string,
@@ -173,6 +190,26 @@ export type DriveAPIOperations = {
     input: { path: string; starred: boolean },
     opts?: { signal?: AbortSignal },
   ) => Promise<void>;
+  /**
+   * Add and remove tags on one file or folder (#2402), as a delta. Resolves with the
+   * tags it has now. Absent where tags are not offered (guests, the mock API).
+   */
+  setTags?: (
+    input: { path: string; tagsAdd?: string[]; tagsRemove?: string[] },
+    opts?: { signal?: AbortSignal },
+  ) => Promise<string[]>;
+  /**
+   * The same tag delta on many items in one request (bulk tagging, #2402). `nodeId` skips the
+   * path lookup. Resolves with the tags each item has now, by path.
+   */
+  setTagsBulk?: (
+    input: {
+      items: { path: string; nodeId?: string }[];
+      tagsAdd?: string[];
+      tagsRemove?: string[];
+    },
+    opts?: { signal?: AbortSignal },
+  ) => Promise<Map<string, string[]>>;
   uploadFiles: (
     input: { cwd: string; files: File[] },
     opts?: {

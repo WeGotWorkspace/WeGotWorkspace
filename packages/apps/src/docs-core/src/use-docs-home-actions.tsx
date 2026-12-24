@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Download, Pencil, Star, StarOff, Trash2 } from "lucide-react";
 import { runQueuedBatchAction } from "@/hooks/use-batch-actions";
-import { settleAll, useQueuedMutation } from "@/hooks/use-queued-mutation";
+import { settleAll, useQueuedMutation, type CompletedWriteKeys } from "@/hooks/use-queued-mutation";
 import { useAppToast } from "@/hooks/use-app-toast";
-import { DOCS_DELETE_NEEDS_CONNECTION } from "@/lib/offline/docs/docs-hybrid-operations";
+import { DRIVE_DELETE_NEEDS_CONNECTION } from "@/lib/offline/drive/drive-hybrid-operations";
 import { getConnectivitySnapshot } from "@/lib/offline/core/browser-online";
 import type { DriveAPIOperations } from "@/lib/files/drive-types";
+import type { DocsHomeHiddenFiles } from "@/docs-core/src/docs-home-workspace-model";
 import type { DriveFile } from "@/lib/files/drive-models";
 import { runImmediateDriveBatch } from "@/drive-core/src/run-immediate-drive-batch";
 import {
@@ -56,14 +57,17 @@ function filesWithApiPath(
 
 /** A Doc moved back out of Trash gets its old row id again: stop hiding it (#1563). */
 function unhideArrivedFiles(
-  hidden: Set<string>,
+  hidden: DocsHomeHiddenFiles,
   destination: string,
   moved: readonly DriveFile[],
-): Set<string> {
-  const arrived = moved.map(
-    (file) => `:${normalizeApiVirtualPath(`${destination}/${file.title}`).replace(/^\/+/, "")}`,
+): DocsHomeHiddenFiles {
+  const arrived = moved.map((file) =>
+    normalizeApiVirtualPath(`${destination}/${file.title}`).replace(/^\/+/, ""),
   );
-  const next = new Set([...hidden].filter((id) => !arrived.some((key) => id.endsWith(key))));
+  // Tree rows are keyed by their API path (#2063 C4); server listing rows end in `:<path>`.
+  const isArrived = (id: string) =>
+    arrived.some((path) => id === `/${path}` || id.endsWith(`:${path}`));
+  const next: DocsHomeHiddenFiles = new Map([...hidden].filter(([id]) => !isArrived(id)));
   return next.size === hidden.size ? hidden : next;
 }
 
@@ -74,8 +78,21 @@ function permanentDeleteNeedsConnection(
   showError: (message: string) => void,
 ): boolean {
   if (!state.permanent || !offlineUsername || getConnectivitySnapshot()) return false;
-  showError(DOCS_DELETE_NEEDS_CONNECTION);
+  showError(DRIVE_DELETE_NEEDS_CONNECTION);
   return true;
+}
+
+async function revertStars(
+  operations: DriveAPIOperations,
+  paths: string[],
+  starred: boolean,
+  completedKeys: CompletedWriteKeys,
+) {
+  await Promise.all(
+    paths
+      .filter((path) => !completedKeys || completedKeys.has(path))
+      .map((path) => operations.setStar({ path, starred })),
+  );
 }
 
 export function useDocsHomeActions({
@@ -98,7 +115,7 @@ export function useDocsHomeActions({
     delayMs: WRITE_QUEUE_DELAY_MS,
     onMutationError: showMutationError,
   });
-  const [hiddenFileIds, setHiddenFileIds] = useState<Set<string>>(() => new Set());
+  const [hiddenFileIds, setHiddenFileIds] = useState<DocsHomeHiddenFiles>(() => new Map());
 
   const filesById = useMemo(() => {
     const map = new Map<string, DriveFile>();
@@ -303,14 +320,14 @@ export function useDocsHomeActions({
 
     const ids = rows.map((file) => file.id);
     setHiddenFileIds((prev) => {
-      const next = new Set(prev);
-      for (const id of ids) next.add(id);
+      const next = new Map(prev);
+      for (const file of rows) next.set(file.id, file.nodeId);
       return next;
     });
 
     const rollbackUi = () => {
       setHiddenFileIds((prev) => {
-        const next = new Set(prev);
+        const next = new Map(prev);
         for (const id of ids) next.delete(id);
         return next;
       });
@@ -447,13 +464,7 @@ export function useDocsHomeActions({
             }),
           );
         },
-        revert: async (completedKeys) => {
-          await Promise.all(
-            starChanges
-              .filter((path) => !completedKeys || completedKeys.has(path))
-              .map((path) => operations.setStar({ path, starred: !nextValue })),
-          );
-        },
+        revert: (completedKeys) => revertStars(operations, starChanges, !nextValue, completedKeys),
         rollback: () => setStarredPaths(previousPaths),
         undoToastMessage: "Star changes undone.",
       });
@@ -468,6 +479,7 @@ export function useDocsHomeActions({
     fileById,
     hiddenFileIds,
     undoLatest,
+    queueMutation,
     onStar,
     onDownload,
     onRename,

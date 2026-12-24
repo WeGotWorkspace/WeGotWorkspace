@@ -1,3 +1,4 @@
+import { useMeetChatDirectoryRefresh } from "@/meet-core/src/use-meet-chat-directory-refresh";
 import { useEffect, useRef, useState } from "react";
 import {
   chatMessageFromWire,
@@ -6,7 +7,8 @@ import {
 } from "@/lib/api/wgw/meet-chat";
 import { createMeetChatJmapClient } from "@/lib/api/wgw/meet-chat-jmap";
 import { wgwLiveApiEnabled } from "@/lib/api/wgw/http";
-import { useJmapPushConnected, useJmapStateChange } from "@/lib/api/wgw/use-jmap-state-change";
+import { LIVE_ADAPTER_SOURCES } from "@/lib/live/sources";
+import { useLiveSource } from "@/lib/live/use-live-source";
 import { JmapChatAdapter, type JmapChatChannel, type JmapChatMessage } from "@/lib/jmap-client";
 import { backfillChatChannelHistory } from "@/lib/offline/meet-chat/meet-chat-inbound-sync";
 import {
@@ -19,17 +21,10 @@ import {
 import { notifyMeetChatCacheChanged } from "@/lib/offline/meet-chat/meet-chat-cache-changed";
 import { isChatChannelBackfilled } from "@/lib/offline/meet-chat/meet-chat-offline-store";
 
-/** Inbound `/changes` poll while push is down: chat cadence (Notes polls every 10 s). */
-export const CHAT_CHANGES_POLL_MS = 4_000;
-/**
- * While push is connected the poll only backs it up. 30 s, not the 60 s of
- * Notes and Contacts: past 30 s the saving is 2 requests a minute per tab,
- * while a missed chat message is noticed sooner than a missed note (#1667).
- */
-export const CHAT_CHANGES_PUSH_POLL_MS = 30_000;
+/** Backup `/changes` poll while push is not healthy: chat cadence (Notes polls every 10 s). */
+export const CHAT_CHANGES_POLL_MS = LIVE_ADAPTER_SOURCES.MeetChat.backup.intervalMs;
 
-const PUSH_TYPES = ["ChatChannel", "ChatMessage"] as const;
-const NO_TYPES: readonly string[] = [];
+const noSharedRepaint = () => undefined;
 
 /** JMAP wire chat objects mirror the REST schemas: see docs/meet-chat-client.md. */
 function jmapChatMessageToApp(message: JmapChatMessage) {
@@ -47,13 +42,16 @@ type UseMeetChatLiveInboundArgs = {
   enabled: boolean;
   /** Re-read the cache into the list after an ingest. */
   patchFromCache: () => Promise<void>;
+  /** Every chat push (the doorbell rang), after its `/changes` round. */
+  onPush?: () => void;
 };
 
 /**
  * Live inbound Meet chat sync over JMAP (#1667): a push for `ChatMessage` or
  * `ChatChannel` runs one `/changes` round when the pushed state differs from
- * the adapter's own. The poll backs it up every 4 s, or every 30 s while push
- * is connected. Peers on the mesh still see a message first through the mesh
+ * the adapter's own. The poll backs it up every 4 s, only while push
+ * is not healthy. One tab per browser does this; the others re-read the cache
+ * it writes (#2252). Peers on the mesh still see a message first through the mesh
  * preview (`meet-mesh-sot.ts`); this is the server-authoritative path, and the
  * only one for peers without a mesh. Without the chat capability the REST
  * reconnect and refresh paths still converge.
@@ -62,9 +60,14 @@ export function useMeetChatLiveInbound({
   username,
   enabled,
   patchFromCache,
+  onPush,
 }: UseMeetChatLiveInboundArgs): void {
   const [adapter, setAdapter] = useState<JmapChatAdapter | null>(null);
   const latestPatch = useRef(patchFromCache);
+  // A destroyed channel (a Project DM closes this way) changes who may be messaged.
+  const onDestroyed = useMeetChatDirectoryRefresh({ username, enabled, patchFromCache });
+  const latestDestroyed = useRef(onDestroyed);
+  latestDestroyed.current = onDestroyed;
   useEffect(() => {
     latestPatch.current = patchFromCache;
   }, [patchFromCache]);
@@ -74,12 +77,17 @@ export function useMeetChatLiveInbound({
     if (typeof window === "undefined" || !wgwLiveApiEnabled()) return;
 
     // This tab repaints; the others re-read the shared cache when told.
-    const ingested = (work: Promise<unknown>) =>
-      void work.then(() => {
-        notifyMeetChatCacheChanged(username);
-        return latestPatch.current();
-      });
-    const next = new JmapChatAdapter({
+    const ingested = (work: Promise<unknown>) => {
+      next.ingesting(work);
+      // A failed write is the adapter's to handle: it rewinds the cursor.
+      void work
+        .then(() => {
+          notifyMeetChatCacheChanged(username);
+          return latestPatch.current();
+        })
+        .catch(() => undefined);
+    };
+    const next: JmapChatAdapter = new JmapChatAdapter({
       client: createMeetChatJmapClient(),
       onRemoteMessage: (message) =>
         ingested(ingestRemoteChatMessage(username, jmapChatMessageToApp(message))),
@@ -91,12 +99,16 @@ export function useMeetChatLiveInbound({
             await ingestRemoteChatChannel(username, jmapChatChannelToWire(channel));
             // A channel newly shared or created remotely needs its history pulled once.
             if (!(await isChatChannelBackfilled(username, channel.id))) {
-              await backfillChatChannelHistory(username, channel.id).catch(() => undefined);
+              await backfillChatChannelHistory(username, channel.id);
             }
           })(),
         ),
       onRemoteChannelDestroyed: (channelId) =>
-        ingested(ingestRemoteChatChannelDestroyed(username, channelId)),
+        ingested(
+          ingestRemoteChatChannelDestroyed(username, channelId).then(() =>
+            latestDestroyed.current().catch(() => undefined),
+          ),
+        ),
       onRefetchAll: ({ channels, messages }) =>
         ingested(
           reconcileMeetChatSnapshot(
@@ -126,14 +138,16 @@ export function useMeetChatLiveInbound({
     };
   }, [enabled, username]);
 
-  const pushConnected = useJmapPushConnected();
+  // The syncing tab already tells the others per write (`notifyMeetChatCacheChanged`).
+  const latestOnPush = useRef(onPush);
   useEffect(() => {
-    if (!adapter) return;
-    adapter.startPolling(pushConnected ? CHAT_CHANGES_PUSH_POLL_MS : CHAT_CHANGES_POLL_MS);
-    return () => adapter.stopPolling();
-  }, [adapter, pushConnected]);
+    latestOnPush.current = onPush;
+  }, [onPush]);
 
-  useJmapStateChange(adapter ? PUSH_TYPES : NO_TYPES, (states, accountId) =>
-    adapter ? adapter.syncIfStale(states, accountId) : false,
-  );
+  // The doorbell also retries history this device still lacks (a failed first pull).
+  useLiveSource("MeetChat", adapter, {
+    username,
+    onSharedRound: noSharedRepaint,
+    afterRing: () => latestOnPush.current?.(),
+  });
 }

@@ -108,7 +108,9 @@ final class ContactsCardUidUniquenessTest extends WgwDatabaseTestCase
             ->assertOk()
             ->assertJsonPath('methodResponses.0.1.created', [])
             ->assertJsonPath('methodResponses.0.1.notCreated.k0.type', 'invalidProperties')
-            ->assertJsonPath('methodResponses.0.1.notCreated.k0.description', 'A contact with this UID already exists in this address book.');
+            ->assertJsonPath('methodResponses.0.1.notCreated.k0.description', 'A contact with this UID already exists in this address book.')
+            // One typed answer for a duplicate UID: the property is named.
+            ->assertJsonPath('methodResponses.0.1.notCreated.k0.properties', ['uid']);
         $this->assertSame(1, $this->bobCards()->count());
     }
 

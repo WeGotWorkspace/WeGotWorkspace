@@ -6,6 +6,7 @@ import {
   isPrincipalTabStale,
   PRINCIPAL_ELECTION_GRACE_MS,
   PRINCIPAL_LEADER_STALE_MS,
+  PRINCIPAL_TAB_ALIVE_LOCK_PREFIX,
   PRINCIPAL_TAB_CHANNEL,
   PRINCIPAL_TAB_PING_INTERVAL_MS,
   PrincipalTabCoordinator,
@@ -81,7 +82,25 @@ function handlers() {
     onEnvelopeFromFollower: vi.fn(),
     onEnvelopeFromLeader: vi.fn(),
     onRosterFromLeader: vi.fn(),
+    onNewFollower: vi.fn(),
     onOwnerPageHide: undefined as (() => void) | undefined,
+  };
+}
+
+/** The listeners one window would run; jsdom shares `window`, so call them per tab. */
+function pageEvents(coordinator: PrincipalTabCoordinator) {
+  const tab = coordinator as unknown as {
+    onPageHide: () => void;
+    onVisibilityChange: () => void;
+    onPageShow: (event: { persisted: boolean }) => void;
+  };
+  return {
+    // A reload in Chrome: `pagehide`, then `visibilitychange` while the page unloads.
+    unload: () => {
+      tab.onPageHide();
+      tab.onVisibilityChange();
+    },
+    restore: () => tab.onPageShow({ persisted: true }),
   };
 }
 
@@ -263,6 +282,44 @@ describe("PrincipalTabCoordinator", () => {
     expect(b.onBecomeLeader).toHaveBeenCalledTimes(1);
   });
 
+  it("a page back from the back/forward cache joins as a follower of the sitting leader", () => {
+    const a = handlers();
+    const b = handlers();
+    const leaderA = new PrincipalTabCoordinator(a, "tab-a");
+    const followerB = new PrincipalTabCoordinator(b, "tab-b");
+    leaderA.start();
+    followerB.start();
+    advanceElectionGrace();
+
+    pageEvents(leaderA).unload();
+    vi.advanceTimersByTime(PRINCIPAL_TAB_PING_INTERVAL_MS);
+    expect(followerB.meshLeader).toBe(true);
+
+    pageEvents(leaderA).restore();
+    advanceElectionGrace();
+    vi.advanceTimersByTime(PRINCIPAL_TAB_PING_INTERVAL_MS * 3);
+    expect(leaderA.meshLeader).toBe(false);
+    expect(leaderA.leaderTabId).toBe("tab-b");
+    expect(followerB.meshLeader).toBe(true);
+    leaderA.stop();
+    followerB.stop();
+  });
+
+  it("a page back from the back/forward cache leads again when it is the only tab", () => {
+    const a = handlers();
+    const only = new PrincipalTabCoordinator(a, "tab-a");
+    only.start();
+    advanceElectionGrace();
+    pageEvents(only).unload();
+    expect(only.meshLeader).toBe(false);
+
+    pageEvents(only).restore();
+    advanceElectionGrace();
+    expect(only.meshLeader).toBe(true);
+    expect(a.onBecomeLeader).toHaveBeenCalledTimes(2);
+    only.stop();
+  });
+
   it("does not become leader when the sticky leader stops pinging (timer throttle)", () => {
     const a = handlers();
     const b = handlers();
@@ -352,6 +409,23 @@ describe("PrincipalTabCoordinator", () => {
     expect(a.onEnvelopeFromLeader).not.toHaveBeenCalled();
   });
 
+  it("tells the leader once when a new tab appears", () => {
+    const a = handlers();
+    const b = handlers();
+    const leaderA = new PrincipalTabCoordinator(a, "tab-a");
+    leaderA.start();
+    advanceElectionGrace();
+    expect(leaderA.meshLeader).toBe(true);
+    expect(a.onNewFollower).not.toHaveBeenCalled();
+
+    new PrincipalTabCoordinator(b, "tab-b").start();
+    expect(a.onNewFollower).toHaveBeenCalledTimes(1);
+
+    vi.advanceTimersByTime(PRINCIPAL_TAB_PING_INTERVAL_MS * 2);
+    expect(a.onNewFollower).toHaveBeenCalledTimes(1);
+    expect(b.onNewFollower).not.toHaveBeenCalled();
+  });
+
   it("passes the leader's targetPeerIds through to followers", () => {
     const a = handlers();
     const b = handlers();
@@ -393,6 +467,47 @@ describe("PrincipalTabCoordinator async BroadcastChannel", () => {
     DeferredBroadcastChannel.queue = [];
   });
 
+  it("a reloading leader with the lowest id does not take leadership back as it unloads", () => {
+    const a = handlers();
+    const b = handlers();
+    const leaderA = new PrincipalTabCoordinator(a, "tab-a");
+    const followerB = new PrincipalTabCoordinator(b, "tab-b");
+    leaderA.start();
+    followerB.start();
+    DeferredBroadcastChannel.flush();
+    advanceElectionGrace();
+    DeferredBroadcastChannel.flush();
+    expect(leaderA.meshLeader).toBe(true);
+    expect(followerB.leaderTabId).toBe("tab-a");
+
+    // The page posts its goodbye and anything else in the same task, then it is gone.
+    pageEvents(leaderA).unload();
+    (leaderA as unknown as { channel: DeferredBroadcastChannel | null }).channel?.close();
+    DeferredBroadcastChannel.flush();
+    vi.advanceTimersByTime(PRINCIPAL_TAB_PING_INTERVAL_MS * 3);
+    DeferredBroadcastChannel.flush();
+
+    expect(followerB.meshLeader).toBe(true);
+    expect(followerB.leaderTabId).toBe("tab-b");
+    expect(b.onResignLeader).not.toHaveBeenCalled();
+
+    // The reloaded page (a new tab id that sorts first) follows the sitting leader.
+    const c = handlers();
+    const reloaded = new PrincipalTabCoordinator(c, "tab-0");
+    reloaded.start();
+    DeferredBroadcastChannel.flush();
+    advanceElectionGrace();
+    DeferredBroadcastChannel.flush();
+    vi.advanceTimersByTime(PRINCIPAL_TAB_PING_INTERVAL_MS * 3);
+    DeferredBroadcastChannel.flush();
+    expect(reloaded.meshLeader).toBe(false);
+    expect(reloaded.leaderTabId).toBe("tab-b");
+    expect(followerB.meshLeader).toBe(true);
+    leaderA.stop();
+    followerB.stop();
+    reloaded.stop();
+  });
+
   it("second tab does not become leader when existing leader pings arrive before grace ends", () => {
     const a = handlers();
     const b = handlers();
@@ -414,6 +529,68 @@ describe("PrincipalTabCoordinator async BroadcastChannel", () => {
     expect(leaderA.meshLeader).toBe(true);
     expect(leaderB.meshLeader).toBe(false);
     expect(b.onBecomeLeader).not.toHaveBeenCalled();
+  });
+
+  it("newcomer with a smaller tab id does not take over from a sitting leader", () => {
+    const old = handlers();
+    const fresh = handlers();
+    const sitting = new PrincipalTabCoordinator(old, "tab-9");
+    const newcomer = new PrincipalTabCoordinator(fresh, "tab-1");
+
+    sitting.start();
+    DeferredBroadcastChannel.flush();
+    advanceElectionGrace();
+    DeferredBroadcastChannel.flush();
+    expect(sitting.meshLeader).toBe(true);
+
+    // The newcomer runs its first election before any BC delivery, like a real tab.
+    newcomer.start();
+    DeferredBroadcastChannel.flush();
+    advanceElectionGrace();
+    DeferredBroadcastChannel.flush();
+
+    expect(sitting.meshLeader).toBe(true);
+    expect(newcomer.meshLeader).toBe(false);
+    expect(newcomer.leaderTabId).toBe("tab-9");
+    expect(fresh.onBecomeLeader).not.toHaveBeenCalled();
+    expect(old.onResignLeader).not.toHaveBeenCalled();
+  });
+
+  it("newcomer follows the sitting leader even when a smaller follower pings first", () => {
+    const leaderHandlers = handlers();
+    const followerHandlers = handlers();
+    const newcomerHandlers = handlers();
+    const leader = new PrincipalTabCoordinator(leaderHandlers, "tab-9");
+    const follower = new PrincipalTabCoordinator(followerHandlers, "tab-5");
+    // Register the follower's channel first so its reply ping is delivered first.
+    follower.start();
+    leader.start();
+    DeferredBroadcastChannel.flush();
+    advanceElectionGrace();
+    DeferredBroadcastChannel.flush();
+    // Cold start: lex-min wins, so make tab-9 the sitting leader explicitly.
+    follower.stop();
+    DeferredBroadcastChannel.flush();
+    expect(leader.meshLeader).toBe(true);
+    const follower2 = new PrincipalTabCoordinator(followerHandlers, "tab-5");
+    follower2.start();
+    DeferredBroadcastChannel.flush();
+    advanceElectionGrace();
+    DeferredBroadcastChannel.flush();
+    expect(leader.meshLeader).toBe(true);
+    expect(follower2.meshLeader).toBe(false);
+
+    const newcomer = new PrincipalTabCoordinator(newcomerHandlers, "tab-1");
+    newcomer.start();
+    DeferredBroadcastChannel.flush();
+    advanceElectionGrace();
+    DeferredBroadcastChannel.flush();
+
+    expect(leader.meshLeader).toBe(true);
+    expect(follower2.meshLeader).toBe(false);
+    expect(newcomer.meshLeader).toBe(false);
+    expect(newcomer.leaderTabId).toBe("tab-9");
+    expect(follower2.leaderTabId).toBe("tab-9");
   });
 
   it("resolves split-brain when delayed delivery lets both tabs claim leadership", () => {
@@ -475,5 +652,148 @@ describe("PrincipalTabCoordinator async BroadcastChannel", () => {
     const successors = [leaderB, leaderC].filter((t) => t.meshLeader);
     expect(successors).toHaveLength(1);
     expect(successors[0]?.tabId).toBe("tab-b");
+  });
+});
+
+/** Web Locks for one browser: a lock is held while its callback's promise is pending. */
+class FakeLocks {
+  readonly held = new Set<string>();
+
+  queries = 0;
+
+  request(
+    name: string,
+    _options: { mode?: "exclusive" },
+    callback: (lock: { name: string } | null) => unknown,
+  ): Promise<unknown> {
+    this.held.add(name);
+    return Promise.resolve(callback({ name })).finally(() => this.held.delete(name));
+  }
+
+  query() {
+    this.queries += 1;
+    return Promise.resolve({ held: [...this.held].map((name) => ({ name })) });
+  }
+
+  /** The browser frees a crashed tab's locks; its callback never settles. */
+  crash(tabId: string): void {
+    this.held.delete(PRINCIPAL_TAB_ALIVE_LOCK_PREFIX + tabId);
+  }
+}
+
+/** The tab's page dies with no `pagehide`: no goodbye, no more pings, its alive lock freed. */
+function crash(coordinator: PrincipalTabCoordinator, locks: FakeLocks): void {
+  const tab = coordinator as unknown as {
+    channel: MockBroadcastChannel | null;
+    pingTimer: ReturnType<typeof setInterval> | null;
+    electTimer: ReturnType<typeof setInterval> | null;
+  };
+  if (tab.pingTimer) clearInterval(tab.pingTimer);
+  if (tab.electTimer) clearInterval(tab.electTimer);
+  tab.channel?.close();
+  locks.crash(coordinator.tabId);
+}
+
+describe("PrincipalTabCoordinator leader liveness (Web Locks)", () => {
+  beforeEach(() => {
+    MockBroadcastChannel.peers = [];
+    Reflect.deleteProperty(globalThis, "BroadcastChannel");
+    vi.stubGlobal("BroadcastChannel", MockBroadcastChannel);
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    MockBroadcastChannel.peers = [];
+  });
+
+  async function twoTabs(locks: FakeLocks) {
+    const a = handlers();
+    const b = handlers();
+    const leaderA = new PrincipalTabCoordinator(a, "tab-a", PRINCIPAL_TAB_CHANNEL, locks);
+    const followerB = new PrincipalTabCoordinator(b, "tab-b", PRINCIPAL_TAB_CHANNEL, locks);
+    leaderA.start();
+    followerB.start();
+    await vi.advanceTimersByTimeAsync(PRINCIPAL_ELECTION_GRACE_MS);
+    expect(leaderA.meshLeader).toBe(true);
+    expect(followerB.leaderTabId).toBe("tab-a");
+    return { a, b, leaderA, followerB };
+  }
+
+  it("each tab holds its alive lock until it stops", async () => {
+    const locks = new FakeLocks();
+    const { leaderA, followerB } = await twoTabs(locks);
+    expect([...locks.held].sort()).toEqual([
+      `${PRINCIPAL_TAB_ALIVE_LOCK_PREFIX}tab-a`,
+      `${PRINCIPAL_TAB_ALIVE_LOCK_PREFIX}tab-b`,
+    ]);
+    leaderA.stop();
+    followerB.stop();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(locks.held.size).toBe(0);
+  });
+
+  it("a follower takes over within one leader timeout when the leader dies without a goodbye", async () => {
+    const locks = new FakeLocks();
+    const { b, leaderA, followerB } = await twoTabs(locks);
+
+    crash(leaderA, locks);
+    // Not before the leader is stale: a live leader may just be late with a ping.
+    await vi.advanceTimersByTimeAsync(PRINCIPAL_LEADER_STALE_MS - PRINCIPAL_TAB_PING_INTERVAL_MS);
+    expect(followerB.meshLeader).toBe(false);
+    await vi.advanceTimersByTimeAsync(PRINCIPAL_TAB_PING_INTERVAL_MS * 2);
+
+    expect(followerB.meshLeader).toBe(true);
+    expect(followerB.leaderTabId).toBe("tab-b");
+    expect(b.onBecomeLeader).toHaveBeenCalledTimes(1);
+    followerB.stop();
+  });
+
+  it("a newcomer after the crash follows the tab that took over", async () => {
+    const locks = new FakeLocks();
+    const { leaderA, followerB } = await twoTabs(locks);
+    crash(leaderA, locks);
+    await vi.advanceTimersByTimeAsync(PRINCIPAL_LEADER_STALE_MS + PRINCIPAL_TAB_PING_INTERVAL_MS);
+    expect(followerB.meshLeader).toBe(true);
+
+    const reopened = new PrincipalTabCoordinator(handlers(), "tab-0", PRINCIPAL_TAB_CHANNEL, locks);
+    reopened.start();
+    await vi.advanceTimersByTimeAsync(PRINCIPAL_ELECTION_GRACE_MS + PRINCIPAL_TAB_PING_INTERVAL_MS);
+    expect(reopened.meshLeader).toBe(false);
+    expect(reopened.leaderTabId).toBe("tab-b");
+    followerB.stop();
+    reopened.stop();
+  });
+
+  it("keeps a throttled leader that holds its alive lock, however long it is silent", async () => {
+    const locks = new FakeLocks();
+    const { b, leaderA, followerB } = await twoTabs(locks);
+
+    // Timer throttling: the leader stops pinging but its page (and lock) live on.
+    const tab = leaderA as unknown as {
+      pingTimer: ReturnType<typeof setInterval> | null;
+      electTimer: ReturnType<typeof setInterval> | null;
+    };
+    if (tab.pingTimer) clearInterval(tab.pingTimer);
+    if (tab.electTimer) clearInterval(tab.electTimer);
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+
+    expect(followerB.meshLeader).toBe(false);
+    expect(followerB.leaderTabId).toBe("tab-a");
+    expect(b.onBecomeLeader).not.toHaveBeenCalled();
+    expect(locks.queries).toBeGreaterThan(0);
+    leaderA.stop();
+    followerB.stop();
+  });
+
+  it("does not query the locks while the leader pings", async () => {
+    const locks = new FakeLocks();
+    const { leaderA, followerB } = await twoTabs(locks);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(locks.queries).toBe(0);
+    expect(followerB.leaderTabId).toBe("tab-a");
+    leaderA.stop();
+    followerB.stop();
   });
 });

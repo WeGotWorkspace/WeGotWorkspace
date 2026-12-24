@@ -32,7 +32,7 @@ SMTP and sendmail use a **10s** timeout (`DeliveryResult` `timeout`). Forced `tr
 | `lastTestSend` | Result of the last Admin test send (or `null`). Success is `accepted_by_transport` |
 | (none) | There is **no** `available` field and no inbox-placement claim |
 
-Admin UI: **Email delivery** pane (not the Mail IMAP/SMTP pane). Copy splits capability vs last test-send. The pane still asks for a real From; it does not hide that a placeholder is used.
+Admin UI: **System email** pane (not the Mail IMAP/SMTP pane). Copy splits capability vs last test-send. The pane still asks for a real From; it does not hide that a placeholder is used.
 
 ## Placeholder From
 

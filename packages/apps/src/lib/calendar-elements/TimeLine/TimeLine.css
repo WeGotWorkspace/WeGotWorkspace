@@ -135,6 +135,35 @@
    does not contain this shadow tree versus portaled UI — create-preview 500 would beat
    Radix dialog z-50. Week/day also get an ancestor trap from swipe-container's
    transformed `.container`. */
+/* Backdrops: shaded stretches behind everything else in the cell (Team availability draws
+   teammates' off-hours with them). A light tint plus hatching in the given colour; several
+   overlapping backdrops darken, so time when everyone is off reads strongest. */
+.backdrop {
+  position: absolute;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    repeating-linear-gradient(
+      135deg,
+      color-mix(in srgb, var(--__backdrop-color, currentColor) 16%, transparent) 0 2px,
+      transparent 2px 8px
+    ),
+    color-mix(in srgb, var(--__backdrop-color, currentColor) 6%, transparent);
+}
+
+:host([flow="vertical"]) .backdrop {
+  inset-inline: 0;
+  top: var(--__backdrop-from, 0);
+  bottom: calc(100% - var(--__backdrop-to, 0));
+}
+
+:host([flow="horizontal"]) .backdrop {
+  top: 0;
+  bottom: 0;
+  inset-inline-start: var(--__backdrop-from, 0);
+  inset-inline-end: calc(100% - var(--__backdrop-to, 0));
+}
+
 .marker {
   position: absolute;
   z-index: 700;

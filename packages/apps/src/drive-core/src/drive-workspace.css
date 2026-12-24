@@ -13,9 +13,7 @@
   --file-drop-overlay-card-color: var(--workspace-accent);
   --drive-detail-tag-bg: color-mix(in oklch, var(--workspace-accent) 12%, transparent);
   --drive-detail-tag-fg: var(--workspace-accent);
-  /* Same flex-dock pattern as Calendar invitations / Docs review. */
-  --drive-detail-column-width: 22rem;
-  --workspace-panel-width: var(--drive-detail-column-width);
+  /* The details panel is a `SidePanel`: the suite width, like Calendar invitations. */
 
   /*
    * Outline language for segmented / tile chrome outside the sidebar.
@@ -32,15 +30,6 @@
 
 .drive-workspace .workspace-app-layout__main-content {
   @apply mx-0 flex min-h-full flex-1 flex-col w-full max-w-none px-0 py-0;
-}
-
-/*
- * Bell lives in the header (sibling of scroll). Unread badge is severity red
- * (`--color-error`) with accent-foreground ink — not the Dark accent.
- */
-.drive-workspace .app-sidebar__notifications {
-  --notification-inbox-badge-bg: var(--color-error);
-  --notification-inbox-badge-fg: var(--workspace-accent-foreground);
 }
 
 .drive-workspace .drive-main-pane {
@@ -97,6 +86,10 @@
 
 .drive-workspace .drive-main-pane__retry {
   @apply mt-3;
+}
+
+.drive-workspace .drive-main-pane__hint {
+  @apply mt-1 max-w-sm text-sm opacity-80;
 }
 
 .drive-workspace .workspace-app-layout__main {

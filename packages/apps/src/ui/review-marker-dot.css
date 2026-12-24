@@ -1,0 +1,39 @@
+@import "../styles.css" reference;
+
+.review-marker-dot {
+  @apply pointer-events-auto absolute size-2 -translate-x-1/2 -translate-y-1/2 cursor-pointer rounded-full border-0 p-0 transition-transform duration-150;
+  background-color: var(--review-dot-color);
+}
+
+/* The dot stays small; its hit area is larger: 28px for a mouse, 44px (the touch minimum) for a finger. */
+.review-marker-dot::after {
+  content: "";
+  @apply absolute -inset-[10px] rounded-full;
+}
+
+@media (pointer: coarse) {
+  .review-marker-dot::after {
+    @apply -inset-[18px];
+  }
+}
+
+.review-marker-dot[data-kind="comment"] {
+  --review-dot-color: var(--highlight-amber-active, oklch(0.86 0.17 78));
+}
+
+.review-marker-dot[data-kind="suggestion"] {
+  --review-dot-color: oklch(0.68 0.2 150);
+}
+
+.review-marker-dot[data-kind="removal"] {
+  --review-dot-color: oklch(0.66 0.23 22);
+}
+
+.review-marker-dot:hover,
+.review-marker-dot[data-active="true"] {
+  @apply scale-150;
+}
+
+.review-marker-dot[data-active="true"] {
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--review-dot-color) 30%, transparent);
+}

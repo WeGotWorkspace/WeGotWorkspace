@@ -2,12 +2,18 @@ import type { MutableRefObject } from "react";
 import type { IndexeddbPersistence } from "y-indexeddb";
 import type * as awarenessProtocol from "y-protocols/awareness";
 import type * as Y from "yjs";
+import type { StorageApp } from "@/lib/offline/core/storage-policy";
 import type { TextEditorContentFormat } from "@/text-editor-core/src/text-editor-content";
 import type { DocsCollabAccess } from "./docs-collab-access";
 import type { DocsCollabWireOperations } from "./docs-collab-wire";
 import type { DocsRtcSession } from "./docs-rtc-session";
 
-export type DocsCollabMeshPeer = { id: string; name: string };
+export type DocsCollabMeshPeer = {
+  id: string;
+  name: string;
+  /** Their username, for the avatar colour they have elsewhere; older clients do not send it. */
+  username?: string;
+};
 
 export type DocsCollabPeerLinkState =
   "connected" | "connecting" | "failed" | "disconnected" | "closed";
@@ -32,6 +38,8 @@ export type DocsCollabMeshMessage =
   | { type: "dc-open"; from: string }
   /** A data-channel send failed. The mesh should sync this peer again. */
   | { type: "resync"; from: string }
+  /** A room wake (#2983): the content-free envelope, nothing else is read from it. */
+  | { type: "wake"; v: 1; kind: "check-now"; from?: string; trust?: DocsCollabSenderTrust }
   /** The server refused the poll: read access is gone, leave the room. */
   | { type: "forbidden" }
   | { type: "link" };
@@ -42,6 +50,8 @@ export type DocsCollabTabSyncApi = {
   relayMeshMessage: (msg: DocsCollabMeshMessage) => void;
   publishMeshState: (state: import("./docs-collab-tab-sync").TabMeshStateSnapshot) => void;
   isMeshLeader: () => boolean;
+  /** Ask the tab that holds the mesh to send a room wake (#2983). */
+  requestWake: () => void;
 };
 
 export type DocsCollabUrls = {
@@ -73,6 +83,20 @@ export type DocsCollabUrls = {
    * decides, which fits a Drive path but not an id such as a note UID.
    */
   documentFormat?: TextEditorContentFormat;
+  /**
+   * `text-fields` (#2208): a title and a plain description, each a `Y.Text`,
+   * with no editor schema (Tasks). The session asks the shape for the seed,
+   * emptiness, save body and re-read. Without it the Docs/Notes shape applies.
+   */
+  documentShape?: "text-fields" | (string & {});
+  /** The title a text-fields document seeds with offline, before the server answers. */
+  seedTitle?: string;
+  /**
+   * True while the document holds text the server would refuse (a blank task
+   * title, a field over its limit): the save waits, the edit stays unsaved,
+   * and the next edit tries again. The app shows why.
+   */
+  holdSave?: () => boolean;
   onPersistForbidden?: () => void;
   /**
    * The server answered 404: the document was deleted, or this account lost read
@@ -94,6 +118,8 @@ export type DocsCollabUrls = {
     markdown: string;
     title: string | null;
     serverState: Uint8Array;
+    contentTag?: string | null;
+    objectEtag?: string;
   }) => void;
   /** Called with the markdown the server accepted. */
   onPersistSuccess?: (markdown: string) => void;
@@ -112,11 +138,15 @@ export type DocsCollabSession = {
   ydoc: Y.Doc;
   awareness: awarenessProtocol.Awareness;
   /** Caret label and colour for peers (awareness only, never stored in the document). */
-  user: { name: string; color: string };
+  user: { name: string; color: string; username?: string };
 };
 
 export type UseDocsCollabOptions = {
+  /** The app whose storage policy governs the room's device copy. Docs unless named. */
+  app?: StorageApp;
   userName: string;
+  /** Sent to peers with the name, so their avatar of you has your usual colour. */
+  username?: string;
   autoJoin?: boolean;
   urls?: DocsCollabUrls;
   wire?: DocsCollabWireOperations;
@@ -167,4 +197,11 @@ export type DocsCollabSessionRefs = {
   lastSuccessfulSaveSignatureRef: MutableRefObject<string | null>;
   sessionRef: MutableRefObject<DocsCollabSession | null>;
   tabSyncRef: MutableRefObject<DocsCollabTabSyncApi | null>;
+  /**
+   * The session's re-read (`mergeServerState`). A refused text-fields save
+   * runs it, so the refusal decides as a read-time outside write does.
+   */
+  rereadServerRef: MutableRefObject<((authToken: string | undefined) => Promise<boolean>) | null>;
+  /** Room wakes over this document's mesh (#2983), while joined. */
+  roomWakeRef: MutableRefObject<import("./docs-collab-room-wake").DocsCollabRoomWake | null>;
 };

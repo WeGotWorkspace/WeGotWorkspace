@@ -1,4 +1,13 @@
-import type { ChatAuthorPresenceMap, ChatMessageSyncState } from "@/lib/models/chat-types";
+import type { DriveAPIOperations } from "@/lib/files/drive-types";
+import type { TeamOwnerOption } from "@/lib/sharing/team-owner-options";
+import type {
+  ChatAttachment,
+  ChatAuthorPresenceMap,
+  ChatFileAccessResult,
+  ChatFileRef,
+  ChatMessageSyncState,
+  ChatSendFile,
+} from "@/lib/models/chat-types";
 import type { HttpSignalingFetch } from "@/lib/rtc/signaling/http-client";
 import type { WorkspaceSession } from "@/lib/workspace/workspace-session";
 import type { CollectionSharePrincipal, CollectionShareWith } from "@/lib/sharing/collection-share";
@@ -30,6 +39,8 @@ export type MeetChannelRights = {
   mayShare?: boolean;
   mayReadItems?: boolean;
   mayDelete?: boolean;
+  /** False for a Project channel: its name follows the Project. */
+  mayRename?: boolean;
 };
 
 export type MeetChannel = {
@@ -39,8 +50,12 @@ export type MeetChannel = {
   kind: MeetChannelKind;
   scope: "personal" | "group";
   groupSlug?: string | null;
+  /** The Project this channel belongs to (#818), or null. Mocks may leave it out. */
+  projectId?: string | null;
   shareWith?: CollectionShareWith | null;
   isSharee?: boolean;
+  /** A Team's own channel: named after the Team, so never renamed or edited. */
+  isDefault?: boolean;
   myRights?: MeetChannelRights | null;
   /** Meeting kind: guest access is on by default. */
   guestAccess?: boolean;
@@ -70,19 +85,9 @@ export type ChatMention = {
   displayName: string;
 };
 
-export type ChatLinkPreviewKind = "internal-file" | "internal-docs" | "external";
-
-export type ChatLinkPreview = {
-  url: string;
-  kind: ChatLinkPreviewKind;
-  title?: string;
-  description?: string;
-  siteName?: string;
-  fileId?: string;
-  docsId?: string;
-  /** Optional fixture body for compact Docs previews (no network). */
-  content?: string;
-};
+// One preview shape for every chat surface (chat-ui owns it).
+export type { ChatLinkPreview, ChatLinkPreviewKind } from "@/lib/models/chat-types";
+import type { ChatLinkPreview, ChatLinkPreviewRequest } from "@/lib/models/chat-types";
 
 export type ChatMessage = {
   id: string;
@@ -96,6 +101,10 @@ export type ChatMessage = {
   reactions: ChatReaction[];
   mentions: ChatMention[];
   previews: ChatLinkPreview[];
+  /** Images on the message; absent or empty when it has none. */
+  attachments?: ChatAttachment[];
+  /** Drive files on the message; absent or empty when it has none. */
+  files?: ChatFileRef[];
   threadId?: string | null;
   replyCount?: number;
   parentId?: string | null;
@@ -106,14 +115,16 @@ export type ChatMessage = {
    * Derived from the outbox when the cache is read; never stored.
    */
   syncState?: ChatMessageSyncState;
+  /**
+   * The message's `send` is still queued: the server has never seen it. Derived
+   * from the outbox like `syncState`; never stored.
+   */
+  sendQueued?: boolean;
 };
 
-export type { ChatMessageSyncState };
+export type { ChatAttachment, ChatMessageSyncState };
 
-export type MeetDirectoryGroup = {
-  slug: string;
-  displayName: string;
-};
+export type MeetDirectoryGroup = TeamOwnerOption;
 
 export type MeetUnfurlMap = Record<string, ChatLinkPreview>;
 
@@ -142,17 +153,60 @@ export type MeetChatOperations = {
   sendMessage?: (
     channelId: string,
     body: string,
-    opts?: { parentId?: string | null; messageId?: string },
+    opts?: {
+      parentId?: string | null;
+      messageId?: string;
+      mentions?: ChatMention[];
+      attachments?: ChatAttachment[];
+      /** Drive files, with the access the sender chose. Needs the network; never queued. */
+      files?: ChatSendFile[];
+      /** Outside-link previews the sender kept; their ids go up as `previewIds` (#2492). */
+      previews?: ChatLinkPreview[];
+    },
   ) => Promise<ChatMessage>;
+  /**
+   * Asks the server for a preview of a pasted outside link (#2492). Absent (mock
+   * tier, guests): pasting a link shows no card.
+   */
+  requestLinkPreview?: ChatLinkPreviewRequest;
+  /**
+   * Asks what attaching Drive files to this channel needs (#1625). Absent (guests): the
+   * composer has no Attach file button.
+   */
+  checkFileAccess?: (
+    channelId: string,
+    nodeIds: string[],
+    signal?: AbortSignal,
+  ) => Promise<ChatFileAccessResult>;
+  /**
+   * Stores one image for a message in this channel (needs the network). The
+   * message then attaches the answer with `sendMessage`.
+   */
+  uploadImage?: (
+    channelId: string,
+    file: File,
+    opts?: { signal?: AbortSignal },
+  ) => Promise<ChatAttachment>;
+  /**
+   * The viewer's Drive, for picking an image already there (the chat image dialog).
+   * Absent (mock tier, guests): the composer opens the computer's file chooser.
+   */
+  imageDrive?: DriveAPIOperations;
+
   /**
    * Mints the client ULID the next `sendMessage` will save under. The room
    * echo needs that id before the save starts, so it cannot be minted inside.
    */
   newMessageId?: () => string;
   editMessage?: (messageId: string, body: string) => Promise<ChatMessage>;
-  deleteMessage?: (messageId: string) => Promise<void>;
+  /** `signal` aborts the request when Undo is used while it is in flight. */
+  deleteMessage?: (messageId: string, opts?: { signal?: AbortSignal }) => Promise<void>;
   react?: (messageId: string, emoji: string) => Promise<ChatMessage>;
-  reply?: (parentId: string, body: string) => Promise<ChatMessage>;
+  reply?: (
+    parentId: string,
+    body: string,
+    opts?: { mentions?: ChatMention[] },
+  ) => Promise<ChatMessage>;
   createChannel?: (input: MeetChannelWriteInput) => Promise<MeetChannel>;
   patchChannel?: (channelId: string, patch: MeetChannelPatchInput) => Promise<MeetChannel>;
   deleteChannel?: (channelId: string) => Promise<void>;
@@ -164,6 +218,12 @@ export type MeetChatOperations = {
   openDm?: (principalId: string) => Promise<MeetChannel>;
   /** Advance the server read marker and zero local unread for this UI channel id. */
   markChannelRead?: (channelId: string) => Promise<void>;
+  /**
+   * Mark these inbox rows read with the channel's next read-marker post
+   * instead of separate acks (#2986). Resolves true when the server took
+   * them; false means the caller acks them itself.
+   */
+  clearChannelNotifications?: (channelId: string, notificationIds: string[]) => Promise<boolean>;
   startCall?: (channelId: string, options?: { video?: boolean }) => Promise<void>;
   leaveCall?: (channelId: string) => Promise<void>;
   searchSharePrincipals?: (query: string) => Promise<CollectionSharePrincipal[]>;

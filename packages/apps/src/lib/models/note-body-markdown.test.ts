@@ -27,6 +27,14 @@ describe("markdownToPlainText", () => {
   });
 });
 
+describe("markdownToPlainText hard breaks", () => {
+  it("drops the trailing backslash hard-break marker", () => {
+    expect(markdownToPlainText("line one\\\nline two")).toBe("line one line two");
+    expect(markdownToPlainText("a\\\n\\\nb\\")).toBe("a b");
+    expect(markdownToPlainText("keep C:\\dir here")).toBe("keep C:\\dir here");
+  });
+});
+
 describe("noteBodyToMarkdown / markdownToNoteBody", () => {
   it("round-trips blank-line separated paragraphs", () => {
     const body = ["First para", "Second para"];

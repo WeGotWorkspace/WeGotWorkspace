@@ -7,6 +7,8 @@ import {
   validateCreateUser,
   validatePasswordChange,
 } from "@/admin-core/src/admin-user-directory";
+import { isEmailInUseMessage } from "@/lib/email-in-use";
+import { isApiError } from "@/lib/api/api-error";
 import { mutationErrorMessage } from "@/admin-core/src/admin-mutation-feedback";
 import type { AdminMutationSliceArgs } from "@/admin-core/src/admin-mutation-slice";
 
@@ -15,14 +17,21 @@ type UserShell = AdminMutationSliceArgs<"users" | "setUsers" | "currentUser" | "
 export function useAdminUserMutations({ operations, shell, showSuccess, showError }: UserShell) {
   const { users, setUsers, currentUser, applyAdminData } = shell;
 
-  const createUser = async (input: {
-    username: string;
-    displayName: string;
-    email: string;
-    isAdmin: boolean;
-  }) => {
+  const createUser = async (
+    input: {
+      username: string;
+      displayName: string;
+      email: string;
+      isAdmin: boolean;
+    },
+    /** Called with the reason when the username is the problem, so the dialog can show it by the field. */
+    onUsernameError?: (message: string) => void,
+    /** Called with the reason when the email address is the problem (already in use). */
+    onEmailError?: (message: string) => void,
+  ) => {
     const decision = validateCreateUser(users, input.username);
     if (!decision.ok) {
+      onUsernameError?.(decision.message);
       showError(decision.message);
       return false;
     }
@@ -40,7 +49,13 @@ export function useAdminUserMutations({ operations, shell, showSuccess, showErro
         showSuccess("User created");
         return true;
       } catch (error) {
-        showError(mutationErrorMessage(error, "Could not create user"));
+        const message = mutationErrorMessage(error, "Could not create user");
+        // 400 is the server rejecting the username (taken or not allowed) or the email (in use):
+        // the password is generated, so no other field can be the cause.
+        if (isApiError(error) && error.status === 400) {
+          (isEmailInUseMessage(message) ? onEmailError : onUsernameError)?.(message);
+        }
+        showError(message);
         return false;
       }
     }
@@ -61,6 +76,7 @@ export function useAdminUserMutations({ operations, shell, showSuccess, showErro
   const updateUser = async (
     userId: string,
     input: { displayName: string; email: string; username?: string; isAdmin?: boolean },
+    onEmailError?: (message: string) => void,
   ) => {
     const user = users.find((candidate) => candidate.id === userId);
     if (input.isAdmin === false && user?.isAdmin && user.username === currentUser) {
@@ -80,7 +96,13 @@ export function useAdminUserMutations({ operations, shell, showSuccess, showErro
         showSuccess("User updated");
         return true;
       } catch (error) {
-        showError(mutationErrorMessage(error, "Could not update user"));
+        const message = mutationErrorMessage(error, "Could not update user");
+        // A 400 can also be a refused role change or a missing principal; only the in-use
+        // message belongs on the email field, the toast covers the rest.
+        if (isApiError(error) && error.status === 400 && isEmailInUseMessage(message)) {
+          onEmailError?.(message);
+        }
+        showError(message);
         return false;
       }
     }
@@ -154,5 +176,26 @@ export function useAdminUserMutations({ operations, shell, showSuccess, showErro
     return true;
   };
 
-  return { createUser, updateUser, setUserEnabled, deleteUser, updateUserPassword };
+  const resetUserMfa = async (userId: string) => {
+    const user = users.find((candidate) => candidate.id === userId);
+    if (!user) return false;
+    if (operations?.resetUserMfa) {
+      try {
+        applyAdminData(await operations.resetUserMfa(user.username));
+      } catch (error) {
+        showError(mutationErrorMessage(error, "Could not reset two-factor sign-in"));
+        return false;
+      }
+    } else {
+      setUsers((prev) =>
+        prev.map((candidate) =>
+          candidate.id === userId ? { ...candidate, mfaEnabled: false } : candidate,
+        ),
+      );
+    }
+    showSuccess("Two-factor sign-in reset");
+    return true;
+  };
+
+  return { createUser, updateUser, setUserEnabled, deleteUser, updateUserPassword, resetUserMfa };
 }

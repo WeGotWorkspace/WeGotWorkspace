@@ -12,7 +12,10 @@ use Illuminate\Support\Str;
 
 final class NotificationInboxService
 {
-    public function __construct(private readonly NotificationInboxMarkers $markers) {}
+    public function __construct(
+        private readonly NotificationInboxMarkers $markers,
+        private readonly ExternalNotifications $external,
+    ) {}
 
     /**
      * @return array{list: list<array<string, mixed>>, unreadCount: int}
@@ -154,7 +157,7 @@ final class NotificationInboxService
     public function serialize(Notification $row): array
     {
         $copy = NotificationCopyFormatter::forNotification($row);
-        $data = is_array($row->data) && $row->data !== [] ? $row->data : null;
+        $data = $this->external->facts($row);
 
         return [
             'id' => (string) $row->id,
@@ -166,6 +169,8 @@ final class NotificationInboxService
             'body' => $copy['body'],
             'navigate' => (string) $row->navigate,
             'tag' => $row->tag !== null ? (string) $row->tag : null,
+            'projectId' => $this->external->scope($row, $row->project_id !== null ? (string) $row->project_id : null),
+            'groupSlug' => $this->external->scope($row, $row->group_slug !== null ? (string) $row->group_slug : null),
             'readAt' => $row->read_at?->toIso8601String(),
             'createdAt' => $row->created_at->toIso8601String(),
         ];

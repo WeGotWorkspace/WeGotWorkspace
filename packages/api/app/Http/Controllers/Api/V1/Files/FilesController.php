@@ -160,10 +160,12 @@ final class FilesController
 
                 // Opt-in: "no sidecar" plus the markdown in one response, marked so a
                 // client never mistakes it for sidecar bytes.
+                $markdown = $this->collabDocuments->getMarkdown($request, $path);
                 $response = $this->collaborationBody(
                     $request,
-                    $this->collabDocuments->getMarkdown($request, $path),
+                    $markdown,
                     'text/markdown; charset=utf-8',
+                    versionHeaders: $this->collabDocuments->versionHeaders($request, $path, $markdown),
                 );
                 $response->headers->set(self::COLLAB_FALLBACK_HEADER, 'markdown');
 
@@ -175,27 +177,38 @@ final class FilesController
                 $snapshot['bytes'],
                 'application/octet-stream',
                 $snapshot['externalWrite'],
+                $this->collabDocuments->versionHeaders($request, $path, null, $snapshot['bytes']),
             );
         }
 
+        $markdown = $this->collabDocuments->getMarkdown($request, $path);
+
         return $this->collaborationBody(
             $request,
-            $this->collabDocuments->getMarkdown($request, $path),
+            $markdown,
             'text/markdown; charset=utf-8',
+            versionHeaders: $this->collabDocuments->versionHeaders($request, $path, $markdown),
         );
     }
 
-    /** 304 when `If-None-Match` still names this body. `*` matches any stored representation. */
+    /**
+     * 304 when `If-None-Match` still names this body. `*` matches any stored representation.
+     * The version headers (Epic #2399) ride on 200 and 304 alike.
+     *
+     * @param  array<string, string>  $versionHeaders
+     */
     private function collaborationBody(
         Request $request,
         string $bytes,
         string $contentType,
         bool $externalWrite = false,
+        array $versionHeaders = [],
     ): Response {
         $etag = DocCollabDocumentService::sidecarEtag($bytes);
         $headers = [
             'Content-Type' => $contentType,
             'ETag' => $etag,
+            ...$versionHeaders,
         ];
         if ($externalWrite) {
             // A 304 would hide the signal. The sidecar bytes are unchanged, and
@@ -207,7 +220,7 @@ final class FilesController
 
         $ifNoneMatch = trim((string) $request->headers->get('If-None-Match', ''));
         if ($ifNoneMatch === '*' || $this->etagListed($ifNoneMatch, $etag)) {
-            return response('', 304, ['ETag' => $etag]);
+            return response('', 304, ['ETag' => $etag, ...$versionHeaders]);
         }
 
         return response($bytes, 200, $headers);
@@ -237,7 +250,8 @@ final class FilesController
         $path = $this->requirePath($request);
         $result = $this->collabDocuments->put($request, $this->collaborationPayload($request, $path));
         $etag = $result['etag'];
-        $response = response()->json(['ok' => $result['ok']]);
+        unset($result['etag']);
+        $response = response()->json($result);
 
         return $etag === null ? $response : $response->header('ETag', $etag);
     }

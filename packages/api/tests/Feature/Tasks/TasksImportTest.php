@@ -61,6 +61,21 @@ final class TasksImportTest extends WgwDatabaseTestCase
         }
     }
 
+    public function test_an_imported_attendee_cannot_claim_an_account(): void
+    {
+        // #2172: only the app writes X-WGW-USERNAME; a file names people by address.
+        $todo = "BEGIN:VTODO\r\nUID:claim@example.test\r\nSUMMARY:Claimed\r\n"
+            ."ATTENDEE;X-WGW-USERNAME=carol;CN=Carol:mailto:someone@outside.test\r\nX-VENDOR-FLAG:keep-me\r\nEND:VTODO";
+
+        $participants = $this->importIcs($this->calendar($todo))->assertCreated()->json('list.0.participants');
+
+        $this->assertSame(['e:someone@outside.test'], array_keys($participants));
+        $this->assertNull($participants['e:someone@outside.test']['username']);
+        $stored = $this->storedIcs('claim@example.test');
+        $this->assertStringNotContainsString('X-WGW-USERNAME', $stored);
+        $this->assertStringContainsString('X-VENDOR-FLAG:keep-me', $stored);
+    }
+
     public function test_due_time_zone_is_carried_into_the_group(): void
     {
         $zone = "BEGIN:VTIMEZONE\r\nTZID:Europe/Amsterdam\r\nBEGIN:STANDARD\r\nDTSTART:19701025T030000\r\n"
@@ -220,7 +235,7 @@ final class TasksImportTest extends WgwDatabaseTestCase
             ->assertJsonPath('code', 'payload_too_large');
     }
 
-    public function test_imported_tasks_are_indexed_and_fire_one_mutation_event_each(): void
+    public function test_imported_tasks_stay_out_of_search_and_fire_one_mutation_event_each(): void
     {
         $events = [];
         app(EventDispatch::class)->listen(new class($events) implements WorkspaceEventListener
@@ -239,12 +254,8 @@ final class TasksImportTest extends WgwDatabaseTestCase
             $this->vtodo('indexed-two@example.test', 'Searchable import two'),
         ))->assertCreated();
 
-        $rows = DB::connection('wgw')->table('search_documents')
-            ->where('source_type', 'caldav')
-            ->where('owner_username', 'bob')
-            ->where('title', 'like', 'Searchable import%')
-            ->count();
-        $this->assertSame(2, $rows);
+        // Tasks are not copied into search (#3035).
+        $this->assertSame(0, DB::connection('wgw')->table('search_documents')->where('source_type', 'caldav')->count());
 
         $taskEvents = array_values(array_filter(
             $events,

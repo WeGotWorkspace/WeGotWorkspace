@@ -137,6 +137,20 @@ final class DocYjsStateStore
         return ! hash_equals($row->content_etag, $this->storedHash('sha256', $documentKey));
     }
 
+    /**
+     * Epic #2399: sha256 of the text this sidecar was saved against, or of the
+     * stored text when no row links the two.
+     */
+    public function savedContentHash(string $documentKey, string $sidecarBytes): string
+    {
+        $row = $this->find($documentKey);
+        if ($row !== null && hash_equals($row->sidecar_etag, sha1($sidecarBytes))) {
+            return (string) $row->content_etag;
+        }
+
+        return $this->storedHash('sha256', $documentKey);
+    }
+
     /** The entity tag of the markdown representation: sha1 of the stored bytes. */
     public function storedTextEtag(string $documentKey): string
     {

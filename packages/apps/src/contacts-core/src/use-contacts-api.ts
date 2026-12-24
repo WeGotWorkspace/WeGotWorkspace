@@ -25,7 +25,7 @@ import { defaultContactsLabels } from "@/contacts-core/src/contacts-labels";
 import type { ContactsAppBootstrap } from "@/lib/api/mock/contacts-bootstrap";
 import type { ContactsUIData } from "@/lib/models/contacts-types";
 import { createDefaultContactsApiSource, type ContactsApiSource } from "./contacts-api-source";
-import { useContactsLiveInbound } from "./use-contacts-live-inbound";
+import { useContactsLiveInbound } from "@/lib/offline/contacts/use-contacts-live-inbound";
 
 export type UseContactsAPIOptions = {
   onSyncConflict?: (cardIds: string[]) => void;
@@ -158,6 +158,8 @@ export function useContactsAPI(source?: ContactsApiSource, options?: UseContacts
     mutationsLocked: coldDownload,
     /** Non-group cards the cold download has not fetched yet; undefined when none is running or it is unknown. */
     pendingContactCount: coldDownload ? data?.pendingContactCount : undefined,
+    /** Cards still partial (lean first download); each is read-only until its details arrive. */
+    partialCardIds: data?.partialCardIds,
     refreshList,
     session: data?.session ?? mockWorkspaceSession,
     data: data?.data ?? placeholderData,

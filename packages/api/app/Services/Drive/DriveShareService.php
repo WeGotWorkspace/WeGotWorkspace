@@ -10,6 +10,8 @@ use App\Models\DriveShareGrant;
 use App\Models\DriveShareSession;
 use App\Services\Auth\JwtTokenService;
 use App\Services\Jmap\FileNodes\FileNodeIndexService;
+use App\Services\Notify\NotificationAccessSweep;
+use App\Services\Versions\WriteKind;
 use App\Storage\StoragePaths;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -33,10 +35,13 @@ final class DriveShareService
         private DriveShareAtPathQuery $atPathQuery,
         private DriveShareByPrincipalQuery $byPrincipalQuery,
         private DriveShareNotifier $notifier,
+        private NotificationAccessSweep $notificationSweep,
         private FileNodeIndexService $fileNodes,
         private DriveShareOwnerReach $ownerReach,
         private DriveShareRevoker $revoker,
         private DriveShareGrantVisibility $grantVisibility,
+        private DriveShareIndicators $indicators,
+        private DriveShareChangeRecorder $shareChanges,
     ) {}
 
     /**
@@ -100,6 +105,9 @@ final class DriveShareService
                 $share->updated_at = $now;
                 $share->save();
                 $share->timestamps = true;
+                // recordMove bumps only the moved node, and before this row moved: bump the
+                // share's node again now its flags resolve at the new path (#2063).
+                $this->shareChanges->record((string) $share->path);
                 $count++;
             }
 
@@ -108,10 +116,13 @@ final class DriveShareService
     }
 
     /**
+     * `$notifySharees` false leaves the share notice to the caller, who sends it after its own
+     * transaction commits (chat file attachments, #1625). Every other caller keeps the default.
+     *
      * @param  array<string, mixed>  $input
      * @return array<string, mixed>
      */
-    public function createShare(string $username, array $input): array
+    public function createShare(string $username, array $input, bool $notifySharees = true): array
     {
         $owner = strtolower(trim($username));
         $path = $this->rules->requiredPath($input['path'] ?? null);
@@ -141,7 +152,8 @@ final class DriveShareService
             $expiresAt,
             $password,
             $publicToken,
-            $shareWith
+            $shareWith,
+            $notifySharees
         ): array {
             $share = new DriveShare;
             $share->id = (string) Str::uuid();
@@ -160,8 +172,11 @@ final class DriveShareService
             }
 
             $share->refresh();
+            $this->shareChanges->record($path);
             $serialized = $this->presenter->serializeShareForOwner($share);
-            $this->notifier->notifySharees($owner, $share);
+            if ($notifySharees) {
+                $this->notifier->notifySharees($owner, $share);
+            }
 
             return $serialized;
         });
@@ -227,9 +242,14 @@ final class DriveShareService
                 $share->refresh();
             }
 
+            // Access, expiry and grants all feed the node's share flags.
+            $this->shareChanges->record((string) $share->path);
+
             if ($addedSharees !== null && $addedSharees !== []) {
                 $this->notifier->notifySharees($username, $share, $addedSharees);
             }
+            // A grant removed or lowered, or an expiry set: readers who lost the file lose its rows.
+            $this->notificationSweep->afterAccessLoss((string) $share->path);
 
             return $this->presenter->serializeShareForOwner($share);
         });
@@ -285,40 +305,6 @@ final class DriveShareService
     public function byPrincipal(string $ownerUsername, string $principal, ?string $scope = null): array
     {
         return $this->byPrincipalQuery->byPrincipal($ownerUsername, $principal, $scope);
-    }
-
-    /**
-     * @param  array<string, mixed>  $input
-     * @return array<string, mixed>
-     */
-    public function createInvite(string $username, string $shareId, array $input): array
-    {
-        $email = strtolower(trim((string) ($input['email'] ?? '')));
-        if ($email === '' || ! filter_var($email, FILTER_VALIDATE_EMAIL)) {
-            throw new ApiHttpException(400, 'Valid email is required.', 'bad_request');
-        }
-        $access = $this->rules->normalizeAccess((string) ($input['access'] ?? ''));
-
-        return DB::connection('wgw')->transaction(function () use ($username, $shareId, $email, $access): array {
-            $share = $this->ownerShareOrFail($username, $shareId, lockForUpdate: true);
-            if ($this->paths->isNotePath((string) $share->path)) {
-                throw new ApiHttpException(400, 'Email invites are not supported for note paths.', 'bad_request');
-            }
-            $this->rules->assertCommentReviewApplicable($share->path, $access);
-
-            $grant = $this->grantWriter->upsertEmailInviteGrant($share, $email, $access, rotatePending: true);
-            $inviteToken = $grant->displayedInviteToken();
-            if (! is_string($inviteToken) || $inviteToken === '') {
-                throw new ApiHttpException(500, 'Invite token could not be issued.', 'server_error');
-            }
-
-            return [
-                'id' => (string) $grant->id,
-                'email' => $email,
-                'access' => $access,
-                'inviteToken' => $inviteToken,
-            ];
-        });
     }
 
     public function revokeInvite(string $username, string $shareId, string $inviteId): void
@@ -382,7 +368,7 @@ final class DriveShareService
         $now = Carbon::now();
         $inForce = function (DriveShare $share) use ($now): bool {
             return $this->presenter->isShareLive($share, $now)
-                && ! $this->scope->isInProductTrash((string) $share->path)
+                && ! $this->scope->isInert((string) $share->path)
                 && $this->ownerReach->ownerReachesShare($share);
         };
 
@@ -472,7 +458,7 @@ final class DriveShareService
     private function fileNodeIdForSharePath(string $virtualPath): ?string
     {
         $key = $this->paths->virtualToStorageKey($virtualPath);
-        $node = $this->fileNodes->liveByKey($key) ?? $this->fileNodes->recordCreate($key);
+        $node = $this->fileNodes->liveByKey($key) ?? $this->fileNodes->recordCreate($key, null, null, WriteKind::Discovered);
 
         return $node !== null ? (string) $node->node_id : null;
     }
@@ -565,136 +551,12 @@ final class DriveShareService
     }
 
     /**
-     * @return array<string, mixed>
-     */
-    public function acceptInvite(string $username, string $inviteToken): array
-    {
-        $inviteToken = trim($inviteToken);
-        if ($inviteToken === '') {
-            throw new ApiHttpException(400, 'inviteToken is required.', 'bad_request');
-        }
-
-        return DB::connection('wgw')->transaction(function () use ($username, $inviteToken): array {
-            $expectedHash = DriveShareGrant::hashInviteToken($inviteToken);
-            /** @var DriveShareGrant|null $grant */
-            $grant = DriveShareGrant::query()
-                ->with('share')
-                ->where('invite_token_hash', $expectedHash)
-                ->where('grantee_type', 'email')
-                ->where('status', 'pending')
-                ->lockForUpdate()
-                ->first();
-
-            // Same shape as CalendarFeedToken::findByRawToken(). The index lookup already
-            // compared the hash; hash_equals is that form, not a timing defense.
-            $storedHash = $grant?->invite_token_hash;
-            if (
-                $grant === null
-                || ! is_string($storedHash)
-                || ! hash_equals($storedHash, $expectedHash)
-                || $grant->share === null
-                || $grant->share->revoked_at !== null
-                || ! $this->ownerReach->ownerReachesShare($grant->share)
-            ) {
-                throw new ApiHttpException(404, 'Invite not found.', 'not_found');
-            }
-
-            if ($grant->invite_expires_at !== null && $grant->invite_expires_at->lessThanOrEqualTo(Carbon::now())) {
-                throw new ApiHttpException(410, 'This invite has expired.', 'invite_expired');
-            }
-
-            $grant->grantee_type = 'user';
-            $grant->grantee_user = strtolower($username);
-            $grant->status = 'active';
-            $grant->invite_token = null;
-            $grant->invite_token_hash = null;
-            $grant->invite_token_cipher = null;
-            $grant->invite_expires_at = null;
-            $grant->save();
-
-            return ['shareId' => (string) $grant->share_id, 'accepted' => true];
-        });
-    }
-
-    /**
      * @param  list<string>  $virtualPaths
      * @return array<string, array{hasPublicShare: bool, hasTeamShare: bool}>
      */
     public function shareIndicatorsForPaths(string $ownerUsername, array $virtualPaths): array
     {
-        $owner = strtolower(trim($ownerUsername));
-        if ($owner === '' || $virtualPaths === []) {
-            return [];
-        }
-
-        $pathList = [];
-        foreach ($virtualPaths as $virtualPath) {
-            $normalized = $this->scope->normalize($virtualPath);
-            if ($normalized !== '') {
-                $pathList[$normalized] = true;
-            }
-        }
-        if ($pathList === []) {
-            return [];
-        }
-
-        /** @var array<string, array{hasPublicShare: bool, hasTeamShare: bool}> $indicators */
-        $indicators = [];
-
-        /** @var Collection<int, DriveShare> $shares */
-        $shares = DriveShare::query()
-            ->where('owner_username', $owner)
-            ->whereNull('revoked_at')
-            ->whereIn('path', array_keys($pathList))
-            ->get(['id', 'path', 'kind', 'owner_username']);
-
-        if ($shares->isEmpty()) {
-            return [];
-        }
-
-        $memberShareIds = [];
-        foreach ($shares as $share) {
-            $path = $this->scope->normalize((string) $share->path);
-            if ($share->kind === 'public') {
-                $indicators[$path] ??= ['hasPublicShare' => false, 'hasTeamShare' => false];
-                $indicators[$path]['hasPublicShare'] = true;
-
-                continue;
-            }
-            if ($share->kind === 'member') {
-                $memberShareIds[] = (string) $share->id;
-            }
-        }
-
-        if ($memberShareIds !== []) {
-            $sharesById = $shares->keyBy(static fn (DriveShare $share): string => (string) $share->id);
-            // A grant hidden by Epic #1915 does not count, so the badge matches the access panel.
-            $activeMemberShareIds = [];
-            $grants = DriveShareGrant::query()
-                ->whereIn('share_id', $memberShareIds)
-                ->whereIn('grantee_type', ['user', 'group'])
-                ->where('status', 'active')
-                ->get(['id', 'share_id', 'grantee_type', 'grantee_user', 'grantee_group']);
-            foreach ($grants as $grant) {
-                $share = $sharesById->get((string) $grant->share_id);
-                if ($share !== null && $this->grantVisibility->isVisible($grant, $share)) {
-                    $activeMemberShareIds[(string) $grant->share_id] = true;
-                }
-            }
-            foreach ($shares as $share) {
-                if ($share->kind !== 'member') {
-                    continue;
-                }
-                if (! isset($activeMemberShareIds[(string) $share->id])) {
-                    continue;
-                }
-                $path = $this->scope->normalize((string) $share->path);
-                $indicators[$path] ??= ['hasPublicShare' => false, 'hasTeamShare' => false];
-                $indicators[$path]['hasTeamShare'] = true;
-            }
-        }
-
-        return $indicators;
+        return $this->indicators->forPaths($ownerUsername, $virtualPaths);
     }
 
     /**

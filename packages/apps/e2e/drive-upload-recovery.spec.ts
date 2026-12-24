@@ -13,6 +13,8 @@ import {
   trashFolderOnServer,
   uniqueName,
   uploadInput,
+  chooseUploadRowAction,
+  expectUploadRowTip,
   uploadRow,
 } from "./helpers/drive-upload-live";
 import { E2E_PASSWORD, E2E_USERNAME } from "./helpers/notes-live";
@@ -68,11 +70,13 @@ test.describe("Drive upload recovery (live app)", () => {
     await trashFolderOnServer(page, gone);
     await goOnlineAgain(page);
     await expect(uploadRow(page, file)).toContainText(GONE, { timeout: 60_000 });
-    await expect(uploadRow(page, file)).toContainText(
+    await expectUploadRowTip(
+      page,
+      uploadRow(page, file),
       "Choose another folder for it, or remove it.",
     );
 
-    await page.getByRole("button", { name: `Choose another folder: ${file}` }).click();
+    await chooseUploadRowAction(page, uploadRow(page, file), "Choose another folder");
     const picker = page.getByRole("dialog", { name: `Choose a folder for ${file}` });
     await expect(picker).toBeVisible();
     await picker.getByText(dest, { exact: true }).first().click();
@@ -160,16 +164,14 @@ test.describe("Drive upload recovery (live app)", () => {
     expect(page.isClosed()).toBe(false);
 
     // The uploader outlives the Drive view: the warning does too.
-    await page.getByRole("button", { name: "Drive, switch apps" }).click();
-    await page.getByRole("menuitem", { name: /^Notes/ }).click();
+    await page.getByRole("link", { name: /^Open Notes/ }).click();
     await expect(page).toHaveURL(/\/notes/, { timeout: 30_000 });
     await expect(uploadInput(page)).toHaveCount(0);
     await page.waitForTimeout(3_500);
     expect(await closeAsksToLeave(page)).toBe(true);
 
     // Back in Drive, with a second Drive tab waiting on the lock.
-    await page.getByRole("button", { name: /switch apps/ }).click();
-    await page.getByRole("menuitem", { name: /^Drive/ }).click();
+    await page.getByRole("link", { name: /^Open Drive/ }).click();
     await expect(uploadInput(page)).toBeAttached({ timeout: 30_000 });
     const tabB = await page.context().newPage();
     await openMyDrive(tabB);
@@ -258,12 +260,10 @@ test.describe("Drive upload recovery (live app)", () => {
     await expect(uploadRow(page, file)).toContainText("Sign in again to upload", {
       timeout: 60_000,
     });
-    await expect(uploadRow(page, file)).toContainText("Retry takes you to sign in");
+    await expectUploadRowTip(page, uploadRow(page, file), "Retry takes you to sign in");
 
     await page.context().unrouteAll({ behavior: "ignoreErrors" });
-    await uploadRow(page, file)
-      .getByRole("button", { name: `Retry ${file}` })
-      .click();
+    await chooseUploadRowAction(page, uploadRow(page, file), "Retry");
     await expect(page).toHaveURL(/\/login\?return=%2Fdrive%3Fview%3Duploads/, {
       timeout: 30_000,
     });

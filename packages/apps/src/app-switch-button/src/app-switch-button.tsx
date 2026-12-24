@@ -2,13 +2,19 @@ import { memo } from "react";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { DropdownMenu } from "@/menu-dropdown/src/dropdown-menu";
 import type { DropdownMenuEntry } from "@/menu-dropdown/src/dropdown-menu";
-import { WorkspaceAppIcon, WorkspaceHomeIcon } from "@/lib/workspace-app-icon";
+import {
+  WorkspaceAppIcon,
+  WorkspaceAppIconOverrideProvider,
+  WorkspaceHomeIcon,
+} from "@/lib/workspace-app-icon";
+import { WORKSPACE_FUTURE_APP_ICON_INLINE } from "@/lib/workspace-app-icon-svgs";
 import { workspaceAppLabelFromPath, type WorkspaceAppId } from "@/lib/workspace-app-icons";
 import { cn } from "@/lib/utils";
+import { useProjectCollaborator } from "@/lib/projects/use-project-collaborator";
 import {
-  APP_SWITCH_PRODUCT_APPS,
   APP_SWITCH_WORKSPACE_APPS,
-  appSwitchUtilityApps,
+  appSwitchProductApps,
+  appSwitchUtilityAppsFor,
   type AppSwitchMenuApp,
 } from "@/app-switch-button/src/app-switch-menu-apps";
 import { useShowAdminApp } from "@/app-switch-button/src/use-show-admin-app";
@@ -20,6 +26,13 @@ import "@/app-switch-button/src/app-switch-button.css";
 
 /** Typographic dropdown mark — same font metrics as the app name (not a Lucide glyph). */
 const CHEVRON = "▾";
+
+function futureAppIconMarkup(label: string): string | undefined {
+  const id = label.toLowerCase();
+  return Object.hasOwn(WORKSPACE_FUTURE_APP_ICON_INLINE, id)
+    ? WORKSPACE_FUTURE_APP_ICON_INLINE[id as keyof typeof WORKSPACE_FUTURE_APP_ICON_INLINE]
+    : undefined;
+}
 
 export type AppSwitchButtonProps = {
   disabled?: boolean;
@@ -40,7 +53,9 @@ export const AppSwitchButton = memo(function AppSwitchButton({
   const path = useRouterState({ select: (r) => r.location.pathname });
   const navigate = useNavigate();
   const showAdmin = useShowAdminApp();
-  const utilityApps = appSwitchUtilityApps(showAdmin);
+  const { external, collaborator } = useProjectCollaborator();
+  const productApps = appSwitchProductApps(external, collaborator);
+  const utilityApps = appSwitchUtilityAppsFor(external, showAdmin, collaborator);
   const fromPath = APP_SWITCH_WORKSPACE_APPS.find(
     (a) => path === a.to || path.startsWith(`${a.to}/`),
   );
@@ -49,8 +64,13 @@ export const AppSwitchButton = memo(function AppSwitchButton({
       ? APP_SWITCH_WORKSPACE_APPS.find((a) => a.label.toLowerCase() === subtitleProp.toLowerCase())
       : undefined;
   const current = fromSubtitle ?? fromPath ?? APP_SWITCH_WORKSPACE_APPS[0];
+  // An app that has artwork but no route yet (Sheets while it is built): its own mark on
+  // the trigger, and no suite app is ticked in the menu.
+  const previewIconMarkup =
+    subtitleProp && !fromSubtitle ? futureAppIconMarkup(subtitleProp) : undefined;
   const subtitle = subtitleProp ?? workspaceAppLabelFromPath(path);
   const isWorkspaceContext = subtitleProp === "Workspace";
+  const hasCurrentApp = !isWorkspaceContext && !previewIconMarkup;
   const menuSurfaceKey = isWorkspaceContext ? "workspace" : current.id;
   const onSelect =
     onSelectProp ??
@@ -69,18 +89,18 @@ export const AppSwitchButton = memo(function AppSwitchButton({
     ),
     // Home / Workspace lockup is not a product app — nothing is current, and every
     // product entry must remain navigable (do not treat the fallback `current` as selected).
-    checked: !isWorkspaceContext && app.id === current.id,
-    selected: !isWorkspaceContext && app.id === current.id,
+    checked: hasCurrentApp && app.id === current.id,
+    selected: hasCurrentApp && app.id === current.id,
     onClick: () => {
       if (disabled) return;
-      if (!isWorkspaceContext && app.id === current.id) return;
+      if (hasCurrentApp && app.id === current.id) return;
       onSelect?.(app);
     },
   });
 
   const menuItems: DropdownMenuEntry[] = [
-    ...APP_SWITCH_PRODUCT_APPS.map(toMenuItem),
-    ...(APP_SWITCH_PRODUCT_APPS.length > 0 && utilityApps.length > 0
+    ...productApps.map(toMenuItem),
+    ...(productApps.length > 0 && utilityApps.length > 0
       ? [{ type: "separator" as const, id: "app-switch-utility-sep" }]
       : []),
     ...utilityApps.map(toMenuItem),
@@ -102,6 +122,14 @@ export const AppSwitchButton = memo(function AppSwitchButton({
         >
           {isWorkspaceContext ? (
             <WorkspaceHomeIcon className="app-switch-button__icon" variant="switch-trigger" />
+          ) : previewIconMarkup ? (
+            <WorkspaceAppIconOverrideProvider svgMarkup={previewIconMarkup}>
+              <WorkspaceAppIcon
+                appId={current.id as WorkspaceAppId}
+                className="app-switch-button__icon"
+                variant="switch-trigger"
+              />
+            </WorkspaceAppIconOverrideProvider>
           ) : (
             <WorkspaceAppIcon
               appId={current.id as WorkspaceAppId}

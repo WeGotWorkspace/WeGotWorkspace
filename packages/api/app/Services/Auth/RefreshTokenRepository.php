@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Auth;
 
 use App\Models\ApiRefreshToken;
+use App\Models\User;
 use Closure;
 use Illuminate\Support\Str;
 
@@ -28,20 +29,80 @@ final class RefreshTokenRepository
     /**
      * @param  'guest'|'user'|'admin'  $role
      */
-    public function issue(string $username, string $role, ?string $familyId = null): string
+    public function issue(string $username, string $role, ?string $familyId = null, ?int $epoch = null): string
     {
         $this->cleanupExpired();
 
-        return $this->store($username, $role, $familyId);
+        return $this->store($username, $role, $familyId, $epoch ?? $this->userEpoch($username));
     }
 
     /**
      * Insert the successor for a rotation. consume() already swept, and this
      * runs inside that transaction, so it must not sweep again.
      */
-    public function issueRotated(string $username, string $role, string $familyId): string
+    public function issueRotated(string $username, string $role, string $familyId, int $epoch): string
     {
-        return $this->store($username, $role, $familyId);
+        return $this->store($username, $role, $familyId, $epoch);
+    }
+
+    /**
+     * The session an installed web app may fork from this token, or null.
+     *
+     * iOS and macOS copy the browser's cookies once when a page is added to the
+     * Home Screen or Dock, so the app starts with a snapshot of the browser's
+     * refresh token. Redeeming that copy would share one family between two
+     * cookie jars, and the first rotation by either would make the other's next
+     * refresh look like theft. A fork leaves the presented token alone.
+     *
+     * A live token may fork. A rotated one may fork only inside the grace
+     * window while its successor is live: outside it, the copy is stale and
+     * the app signs in. Unlike consume(), a refused fork revokes nothing, so a
+     * stale copy does not sign the browser out.
+     *
+     * @return array{username: string, family_id: string, epoch: int}|null
+     */
+    public function forkable(string $token): ?array
+    {
+        $this->cleanupExpired();
+        $row = ApiRefreshToken::query()->where('token_hash', self::hashToken($token))->first();
+        // A share guest has no installed app to restore.
+        if ($row === null || (int) $row->expires_at <= time() || (string) $row->role === 'guest') {
+            return null;
+        }
+        $familyId = is_string($row->family_id) ? $row->family_id : '';
+        if ($familyId === '') {
+            return null;
+        }
+        if ((int) $row->revoked === 1 && ! ($this->withinGrace($row) && $this->liveSuccessor($row) !== null)) {
+            return null;
+        }
+
+        return [
+            'username' => (string) $row->username,
+            'family_id' => $familyId,
+            'epoch' => (int) $row->access_token_epoch,
+        ];
+    }
+
+    /**
+     * Start a new family for a fork. It keeps the parent's epoch, so a sign-out
+     * everywhere that landed since still refuses it.
+     *
+     * @param  'guest'|'user'|'admin'  $role
+     */
+    public function issueForked(string $username, string $role, string $parentFamilyId, int $epoch): string
+    {
+        return $this->store($username, $role, null, $epoch, $parentFamilyId);
+    }
+
+    /**
+     * users.access_token_epoch the refresh token was minted under, or null when unknown.
+     */
+    public function epochFor(string $token): ?int
+    {
+        $epoch = ApiRefreshToken::query()->where('token_hash', self::hashToken($token))->value('access_token_epoch');
+
+        return $epoch === null ? null : (int) $epoch;
     }
 
     /**
@@ -51,7 +112,7 @@ final class RefreshTokenRepository
      * holders can stay in step until the successor is rotated or revoked.
      * After that, a later presentation revokes the family.
      *
-     * @param  Closure(string, string): string  $issueSuccessor  (username, familyId): plaintext token
+     * @param  Closure(string, string, int): string  $issueSuccessor  (username, familyId, parent epoch): plaintext token
      * @return array{username: string, role: 'guest'|'user'|'admin', refresh_token: string}|null
      */
     public function consume(string $token, Closure $issueSuccessor): ?array
@@ -155,13 +216,13 @@ final class RefreshTokenRepository
     }
 
     /**
-     * @param  Closure(string, string): string  $issueSuccessor
+     * @param  Closure(string, string, int): string  $issueSuccessor
      * @return array{username: string, role: 'guest'|'user'|'admin', refresh_token: string}|null
      */
     private function rotate(ApiRefreshToken $row, Closure $issueSuccessor): ?array
     {
         $familyId = $this->familyIdOf($row);
-        $plain = $issueSuccessor((string) $row->username, $familyId);
+        $plain = $issueSuccessor((string) $row->username, $familyId, (int) $row->access_token_epoch);
         $successorHash = self::hashToken($plain);
         $claimed = ApiRefreshToken::query()
             ->where('token_hash', $row->token_hash)
@@ -176,6 +237,10 @@ final class RefreshTokenRepository
 
         if ($claimed !== 1) {
             return $this->loseRotationRace($row->token_hash, $successorHash);
+        }
+        $parentFamilyId = $row->parent_family_id;
+        if (is_string($parentFamilyId) && $parentFamilyId !== '') {
+            ApiRefreshToken::query()->where('token_hash', $successorHash)->update(['parent_family_id' => $parentFamilyId]);
         }
 
         $successor = ApiRefreshToken::query()->where('token_hash', $successorHash)->first();
@@ -221,11 +286,15 @@ final class RefreshTokenRepository
         return null;
     }
 
+    /**
+     * Reuse outside the grace window is theft: end the family and every session
+     * forked from it, so detected theft also ends sessions forked from the family.
+     */
     private function revokePresentedFamily(ApiRefreshToken $row): void
     {
         $familyId = is_string($row->family_id) ? $row->family_id : '';
         if ($familyId !== '') {
-            $this->markFamilyRevoked($familyId);
+            $this->markFamilyAndForksRevoked($familyId);
 
             return;
         }
@@ -286,6 +355,24 @@ final class RefreshTokenRepository
         ApiRefreshToken::query()->where('family_id', $familyId)->update(['revoked' => 1]);
     }
 
+    private function markFamilyAndForksRevoked(string $familyId): void
+    {
+        $seen = [];
+        $pending = [$familyId];
+        while ($pending !== []) {
+            $seen = [...$seen, ...$pending];
+            ApiRefreshToken::query()->whereIn('family_id', $pending)->update(['revoked' => 1]);
+            $pending = ApiRefreshToken::query()
+                ->whereIn('parent_family_id', $pending)
+                ->whereNotIn('family_id', $seen)
+                ->distinct()
+                ->pluck('family_id')
+                ->filter(fn (mixed $id): bool => is_string($id) && $id !== '')
+                ->values()
+                ->all();
+        }
+    }
+
     private function revokeChain(ApiRefreshToken $row): void
     {
         $familyId = is_string($row->family_id) ? $row->family_id : '';
@@ -302,7 +389,7 @@ final class RefreshTokenRepository
         ApiRefreshToken::query()->whereIn('token_hash', $hashes)->update(['revoked' => 1]);
     }
 
-    private function store(string $username, string $role, ?string $familyId): string
+    private function store(string $username, string $role, ?string $familyId, int $epoch, ?string $parentFamilyId = null): string
     {
         $token = bin2hex(random_bytes(32));
         $familyId = $familyId !== null && $familyId !== '' ? $familyId : (string) Str::ulid();
@@ -319,10 +406,17 @@ final class RefreshTokenRepository
                 'rotated_at' => null,
                 'successor_hash' => null,
                 'successor_token' => null,
+                'access_token_epoch' => $epoch,
+                'parent_family_id' => $parentFamilyId,
             ],
         );
 
         return $token;
+    }
+
+    private function userEpoch(string $username): int
+    {
+        return (int) User::query()->where('username', $username)->value('access_token_epoch');
     }
 
     private function cleanupExpired(): void

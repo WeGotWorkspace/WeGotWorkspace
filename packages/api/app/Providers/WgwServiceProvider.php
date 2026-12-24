@@ -7,12 +7,15 @@ namespace App\Providers;
 use App\Auth\SabreUserProvider;
 use App\Dav\Server\CalDavDeliveryRecipients;
 use App\Services\Auth\AdminRoleResolver;
+use App\Services\Auth\Policy\SecurityPolicy;
 use App\Services\Auth\SabreCredentialValidator;
 use App\Services\Calendars\Imip\Dkim\DnsTxtResolver;
 use App\Services\Calendars\Imip\Dkim\SystemDnsTxtResolver;
-use App\Services\Calendars\Imip\ImapSocketTransport;
-use App\Services\Calendars\Imip\ImapTransport;
 use App\Services\Drive\DriveShareOwnerReach;
+use App\Services\Federation\Host\HttpPartnerDiscovery;
+use App\Services\Federation\Host\PartnerDiscovery;
+use App\Services\Imap\ImapSocketTransport;
+use App\Services\Imap\ImapTransport;
 use App\Services\Installer\DnsInstallerIpv4Resolver;
 use App\Services\Installer\InstallerIpv4Resolver;
 use App\Services\Installer\WgwConfigMigrator;
@@ -27,10 +30,36 @@ use App\Services\Jmap\Guest\GuestJmapAccounts;
 use App\Services\Jmap\Guest\GuestJmapGateway;
 use App\Services\Jmap\JmapMethodDispatcher;
 use App\Services\Jmap\JmapRequestContext;
+use App\Services\Jmap\Push\PushSourceRegistry;
+use App\Services\Jmap\Push\PushStateSource;
+use App\Services\Jmap\Push\Sources\CalendarsPushSource;
+use App\Services\Jmap\Push\Sources\ChatPushSource;
+use App\Services\Jmap\Push\Sources\ContactsPushSource;
+use App\Services\Jmap\Push\Sources\DocThreadsPushSource;
+use App\Services\Jmap\Push\Sources\FilesPushSource;
+use App\Services\Jmap\Push\Sources\InboxPushSource;
+use App\Services\Jmap\Push\Sources\MeetCallsPushSource;
+use App\Services\Jmap\Push\Sources\NotesPushSource;
+use App\Services\Jmap\Push\Sources\ProjectsPushSource;
+use App\Services\Jmap\Push\Sources\RtcRoomsPushSource;
+use App\Services\Jmap\Push\Sources\TasksPushSource;
+use App\Services\Jmap\Push\Sources\TeamAvailabilityPushSource;
+use App\Services\Jmap\Push\Sources\ThreadEntriesPushSource;
+use App\Services\Projects\ProjectCollaboratorGrants;
+use App\Services\Projects\ProjectFolderRegistry;
+use App\Services\Projects\ProjectMarkers;
+use App\Services\Projects\ProjectRegistry;
+use App\Services\Tasks\Threads\TaskThreadSubject;
 use App\Services\Teams\TeamColleagues;
 use App\Services\Teams\TeamMembershipReader;
+use App\Services\Teams\TeamRoles;
+use App\Services\Threads\ThreadSubjectRegistry;
+use App\Services\Versions\VersionLocks;
+use App\Services\Versions\VersionMaintenance;
+use App\Services\Versions\VersionRecorder;
 use App\Storage\StoragePaths;
 use App\Storage\WgwStorage;
+use App\Support\Timing\RequestTimings;
 use App\Support\WgwDatabaseProbe;
 use App\Support\WgwInstallConfig;
 use App\Support\WgwRuntimeEnvBridge;
@@ -40,6 +69,23 @@ use Illuminate\Support\ServiceProvider;
 
 final class WgwServiceProvider extends ServiceProvider
 {
+    /** @var list<class-string<PushStateSource>> */
+    private const PUSH_SOURCES = [
+        NotesPushSource::class,
+        CalendarsPushSource::class,
+        ContactsPushSource::class,
+        ChatPushSource::class,
+        FilesPushSource::class,
+        TasksPushSource::class,
+        InboxPushSource::class,
+        DocThreadsPushSource::class,
+        ThreadEntriesPushSource::class,
+        RtcRoomsPushSource::class,
+        ProjectsPushSource::class,
+        MeetCallsPushSource::class,
+        TeamAvailabilityPushSource::class,
+    ];
+
     public function register(): void
     {
         $this->app->singleton(WgwInstallConfig::class);
@@ -48,13 +94,28 @@ final class WgwServiceProvider extends ServiceProvider
         $this->app->singleton(StoragePaths::class);
         $this->app->singleton(WgwStorage::class);
         $this->app->bind(ImapTransport::class, ImapSocketTransport::class);
+        $this->app->bind(PartnerDiscovery::class, HttpPartnerDiscovery::class);
         $this->app->bind(DnsTxtResolver::class, SystemDnsTxtResolver::class);
         $this->app->scoped(JmapRequestContext::class);
         $this->app->scoped(FileNodeContentHasher::class);
+        // One read of the security policy per request (#3049); the writer forgets it after a save.
+        $this->app->scoped(SecurityPolicy::class);
         $this->app->singleton(FreeSpaceSource::class, DiskFreeSpaceSource::class);
 
         // One marker batch per request: every index write in it shares the pending root set.
         $this->app->scoped(FileNodeRootMarkers::class);
+
+        // Version history (Epic #2399): the held lock set and replacements waiting for adoption
+        // belong to one request or job. The deferred step runs after the response, once per document.
+        $this->app->scoped(VersionLocks::class, static function ($app): VersionLocks {
+            $locks = new VersionLocks;
+            $locks->onScopeExit(static function (string $documentId) use ($app): void {
+                defer(static fn () => $app->make(VersionMaintenance::class)->run($documentId), 'file-versions:'.$documentId, always: true);
+            });
+
+            return $locks;
+        });
+        $this->app->scoped(VersionRecorder::class);
 
         // Group memberships and account status of share owners, cached for one request. Laravel only flushes scoped
         // instances in Octane and queue workers, and route-cached controllers keep the instance
@@ -69,6 +130,9 @@ final class WgwServiceProvider extends ServiceProvider
             if ($app->resolved(AdminRoleResolver::class)) {
                 $app->make(AdminRoleResolver::class)->forget();
             }
+            if ($app->resolved(VersionRecorder::class)) {
+                $app->make(VersionRecorder::class)->forgetHeldReplacements();
+            }
         });
 
         // Colleague sets (Epic #1915) and Team memberships, memoised for one request and cleared in place the same way.
@@ -78,12 +142,35 @@ final class WgwServiceProvider extends ServiceProvider
             $app->make(TeamMembershipReader::class),
             static fn (): AdminRoleResolver => $app->make(AdminRoleResolver::class),
         ));
+        // Project folder keys (#817): read once per request by the Drive guards.
+        $this->app->scoped(ProjectFolderRegistry::class);
+        // Which Project owns a collection (#817 B1): read once per request by the collection guards.
+        $this->app->scoped(ProjectRegistry::class);
+        // What a collaborator grant opens (#2841): read once per request by the access checks.
+        $this->app->scoped(ProjectCollaboratorGrants::class);
+        $this->app->scoped(TeamRoles::class, static fn ($app): TeamRoles => new TeamRoles(
+            $app->make(TeamColleagues::class),
+            static fn (): AdminRoleResolver => $app->make(AdminRoleResolver::class),
+            $app->make(ProjectMarkers::class),
+        ));
         $this->app->rebinding('request', static function ($app): void {
             if ($app->resolved(TeamColleagues::class)) {
                 $app->make(TeamColleagues::class)->forgetRequestState();
             }
             if ($app->resolved(TeamMembershipReader::class)) {
                 $app->make(TeamMembershipReader::class)->forget();
+            }
+            if ($app->resolved(TeamRoles::class)) {
+                $app->make(TeamRoles::class)->forget();
+            }
+            if ($app->resolved(ProjectFolderRegistry::class)) {
+                $app->make(ProjectFolderRegistry::class)->forget();
+            }
+            if ($app->resolved(ProjectRegistry::class)) {
+                $app->make(ProjectRegistry::class)->forget();
+            }
+            if ($app->resolved(ProjectCollaboratorGrants::class)) {
+                $app->make(ProjectCollaboratorGrants::class)->forget();
             }
             $app->forgetInstance(WgwSettings::class);
         });
@@ -102,8 +189,10 @@ final class WgwServiceProvider extends ServiceProvider
         $this->app->singleton(
             JmapMethodDispatcher::class,
             fn ($app): JmapMethodDispatcher => new JmapMethodDispatcher(
-                array_map($app->make(...), JmapMethodDispatcher::METHODS),
+                JmapMethodDispatcher::METHODS,
+                $app->make(...),
                 $app->make(JmapRequestContext::class),
+                $app->make(RequestTimings::class),
             ),
         );
         $this->app->singleton(
@@ -125,8 +214,10 @@ final class WgwServiceProvider extends ServiceProvider
             GuestJmapGateway::class,
             function ($app): GuestJmapGateway {
                 $dispatcher = new JmapMethodDispatcher(
-                    array_map($app->make(...), GuestJmapGateway::METHODS),
+                    GuestJmapGateway::METHODS,
+                    $app->make(...),
                     $app->make(JmapRequestContext::class),
+                    $app->make(RequestTimings::class),
                 );
 
                 return new GuestJmapGateway(
@@ -141,6 +232,19 @@ final class WgwServiceProvider extends ServiceProvider
                 array_map($app->make(...), JmapBlobGarbageCollector::CHECKERS),
             ),
         );
+        // Push sources (Epic #2525): the one list of what can wake a browser. The order is the order of the
+        // types in the event id. The resolver, the OpenAPI type list and the types table in the docs follow it.
+        $this->app->singleton(
+            PushSourceRegistry::class,
+            fn ($app): PushSourceRegistry => new PushSourceRegistry(array_map($app->make(...), self::PUSH_SOURCES)),
+        );
+        // Thread subject types (#2173). Another app with threads registers here.
+        $this->app->singleton(ThreadSubjectRegistry::class, function ($app): ThreadSubjectRegistry {
+            $registry = new ThreadSubjectRegistry;
+            $registry->register($app->make(TaskThreadSubject::class));
+
+            return $registry;
+        });
     }
 
     public function boot(): void

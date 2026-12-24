@@ -97,12 +97,47 @@ final class OwnershipRegistry
                 'why' => 'Admin endpoint that acts on other principals or the instance by design.',
             ];
         }
+        foreach ([
+            'GET /teams/{team}/members',
+            'GET /teams/{team}/member-candidates',
+            'PUT /teams/{team}/members/{username}',
+            'DELETE /teams/{team}/members/{username}',
+            'PUT /teams/{team}/admins/{username}',
+            'DELETE /teams/{team}/admins/{username}',
+        ] as $operation) {
+            $exempt[$operation] = [
+                'reason' => ExemptionReason::TeamRole,
+                'why' => 'Member management of the Team in the path (#2278): a team admin of it or an organization admin (the member list also for a member of the Team, names only); anyone else gets the 404 of an unknown Team.',
+            ];
+        }
+        foreach ([
+            'GET /projects',
+            'POST /projects',
+            'GET /projects/{project}',
+            'PATCH /projects/{project}',
+            'POST /projects/{project}/archive',
+            'POST /projects/{project}/unarchive',
+            'DELETE /projects/{project}',
+            'GET /projects/{project}/people',
+            'GET /projects/{project}/collaborators',
+            'POST /projects/{project}/collaborators',
+            'DELETE /projects/{project}/collaborators/{username}',
+        ] as $operation) {
+            $exempt[$operation] = [
+                'reason' => ExemptionReason::TeamRole,
+                'why' => 'Projects of the caller\'s Teams (#817): reads need membership of the owning Team (Project reads and its people list also a collaborator of that Project, #2841), writes (collaborators from outside included, #2841) the team-admin role for it; anyone else gets the 404 of an unknown Project or Team.',
+            ];
+        }
 
         $noObject = [
             'GET /health' => 'Liveness probe.',
             'GET /capabilities' => 'Static instance capabilities.',
+            'GET /native/discovery' => 'Static instance document, read before sign-in.',
+            'POST /native/tokens' => 'Tokens for whoever holds the code and its PKCE verifier, or the refresh token (NativeSignInTest).',
+            'POST /native/tokens/revocations' => 'Signs out the device whose refresh token is presented (NativeSignInTest).',
             'POST /csp-reports' => 'Browser CSP report sink.',
             'GET /.well-known/jwks.json' => 'Public signing keys.',
+            'GET /oidc/callback' => 'Pre-auth redirect URI; the flow is bound to the browser by its own cookie and holds no user data.',
             'GET /installer/bootstrap' => 'Pre-install wizard state, guarded by the installer session.',
             'POST /installer/action' => 'Pre-install wizard action, guarded by the installer session.',
             'GET /dav/capabilities' => 'Static DAV capabilities.',
@@ -111,10 +146,19 @@ final class OwnershipRegistry
             'GET /jmap/events/{types}/{closeafter}/{ping}' => 'Event-source stub; path params are ignored.',
             'POST /auth/token' => 'Proves identity, not object access (spec non-goal).',
             'POST /auth/refresh' => 'Proves identity, not object access (spec non-goal).',
+            'POST /auth/fork' => 'Proves identity, not object access: forks the caller\'s own refresh cookie into a new session.',
             'POST /auth/revoke' => 'Proves identity, not object access (spec non-goal).',
+            'POST /auth/guest-invitations/accept' => 'Proves identity by the invitation token; the grant is the invited one (GuestDocumentInviteTest).',
+            'POST /auth/guest-sessions' => 'Proves identity, not object access (spec non-goal).',
+            'POST /auth/guest-sign-in-links' => 'Proves identity, not object access (spec non-goal).',
             'POST /auth/password-resets' => 'Proves identity, not object access (spec non-goal).',
             'POST /auth/password-resets/{token}' => 'Proves identity, not object access (spec non-goal).',
+            'POST /auth/mfa-challenges/{challenge}/verification' => 'Second sign-in step: proves identity; the challenge id is a single-use secret bound to one user and client (MfaLoginTest::test_challenge_client_is_enforced).',
+            'POST /auth/mfa-challenges/{challenge}/replacement' => 'Second sign-in step after a recovery code: proves identity (MfaLoginTest::test_replacement_stores_the_new_secret_and_ends_every_session).',
+            'POST /auth/mfa-challenges/{challenge}/setup' => 'Second sign-in step the admin policy asks for: turns on two-factor for the challenge\'s own user (TwoFactorPolicySignInTest::test_confirming_a_code_turns_it_on_and_signs_in_with_recovery_codes).',
+            'POST /auth/mfa-challenges/{challenge}/skip' => 'Second sign-in step before the policy deadline: signs in the challenge\'s own user (TwoFactorPolicySignInTest::test_a_setup_challenge_only_works_for_its_own_client).',
             self::jmapKey('Core/echo') => 'Echoes its own arguments.',
+            'GET /link-previews/images/{imageId}' => 'Outside link preview images are public web content shared instance-wide by design (#2492): any signed-in user reads one by the SHA-256 of its bytes; the id is looked up in the table before any path is built (LinkPreviewsApiTest).',
         ];
         foreach ($noObject as $operation => $why) {
             $exempt[$operation] = ['reason' => ExemptionReason::NoObject, 'why' => $why];
@@ -125,20 +169,39 @@ final class OwnershipRegistry
             'GET /files/context' => 'Returns the caller drive context.',
             'GET /settings/state' => 'Returns the caller settings.',
             'PUT /settings/profile' => 'Updates the caller profile.',
+            'POST /settings/app-passwords' => 'Creates an app password for the caller only; the username comes from the token (AppPasswordTest).',
+            'POST /settings/totp' => 'Starts a setup for the caller only; the username comes from the token (MfaSettingsTest).',
+            'DELETE /settings/totp' => "Turns off the caller's own two-factor only, with their current code (MfaSettingsTest::test_disable_needs_a_current_code).",
+            'POST /settings/totp/confirmation' => "Confirms the caller's own setup only (MfaSettingsTest).",
+            'POST /settings/totp/recovery-codes' => "Replaces the caller's own recovery codes only (MfaSettingsTest::test_new_recovery_codes_replace_the_old_set).",
+            'POST /settings/app-passwords/revocations' => "Revokes only the caller's own app passwords (AppPasswordTest::test_revoking_another_users_app_password_is_not_found_and_leaves_it_working).",
             'GET /jmap/session' => 'Returns the caller JMAP session.',
+            'GET /chat/dm-people' => 'Lists only the people the caller may message: their own Team members, or for a Project collaborator the members of the Teams behind their Projects (ProjectCollaboratorDirectMessagesTest).',
             'GET /calendars/availability' => "Returns the caller's own Team availability settings.",
             'PUT /calendars/availability' => "Writes only the caller's own settings rows; a calendarId outside the caller's own personal or Team event calendars is 422 (CalendarAvailabilitySettingsTest).",
+            'GET /calendars/availability/public-link' => "Returns only the caller's own link row, keyed by their principal (AvailabilityPublicLinkTest::test_people_have_their_own_link).",
+            'POST /calendars/availability/public-link' => "Creates or returns only the caller's own link row; never rotates a live token (AvailabilityPublicLinkTest::test_turning_on_twice_returns_the_same_link).",
+            'PUT /calendars/availability/public-link' => "Replaces only the caller's own token; the old one is gone at once (AvailabilityPublicLinkTest::test_regenerate_ends_old_url).",
+            'PATCH /calendars/availability/public-link' => "Changes only the caller's own link row (AvailabilityPublicLinkTest::test_busy_only_can_be_turned_off_and_back_on).",
+            'DELETE /calendars/availability/public-link' => "Deletes only the caller's own link row (AvailabilityPublicLinkTest::test_turning_off_ends_the_url_and_is_idempotent).",
+            'GET /calendars/working-hours' => "Returns only the caller's own working-hours row, keyed by their principal (WorkingHoursTest::test_people_have_their_own_working_hours).",
+            'PUT /calendars/working-hours' => "Writes only the caller's own working-hours row (WorkingHoursTest::test_people_have_their_own_working_hours).",
             'GET /calendars/reply-mailbox' => "Returns the caller's own reply mailbox row (CalendarReplyMailboxApiTest).",
             'PUT /calendars/reply-mailbox' => "Writes only the caller's own reply mailbox row (CalendarReplyMailboxApiTest).",
             'DELETE /calendars/reply-mailbox' => "Deletes only the caller's own reply mailbox row (CalendarReplyMailboxApiTest).",
             'POST /calendars/reply-mailbox/test' => "Tests only the caller's own stored mailbox (CalendarReplyMailboxApiTest).",
             'JMAP Mailbox/get' => "Lists only the caller's own stored mailbox; another accountId is accountNotFound (CalendarReplyMailboxApiTest).",
+            'POST /contacts/imports/apple-archive' => "Unpacks only the caller's own uploaded blob (find() is scoped to the account) into a job folder keyed by a hash of their username (AppleArchiveImportApiTest::test_a_blob_of_another_user_is_unknown).",
+            'POST /contacts/imports/apple-archive/{archiveId}/steps' => "Reads only the caller's own job folder (another user's archiveId is the 404 of an unknown one) and writes through the vCard import, which checks write access to addressBookId on every step (AppleArchiveImportApiTest::test_another_users_archive_is_not_found, test_a_read_only_address_book_is_refused).",
+            'DELETE /contacts/imports/apple-archive/{archiveId}' => "Deletes only the caller's own job folder; another user's archiveId is the 404 of an unknown one (AppleArchiveImportApiTest::test_another_users_archive_is_not_found).",
+            'POST /link-previews' => 'Issues a preview to the caller only, under a cache key with their username; a message embeds only ids issued to its sender (LinkPreviewServiceTest, ChatMessagePreviewsTest).',
         ];
         foreach ($selfOnly as $operation => $why) {
             $exempt[$operation] = ['reason' => ExemptionReason::SelfOnly, 'why' => $why];
         }
 
         $publicToken = [
+            'GET /calendars/availability/feeds/{token}' => 'Public availability link token; AvailabilityPublicLinkTest::test_every_refusal_looks_the_same covers unknown, revoked, replaced and disabled-owner tokens.',
             'GET /calendars/feeds/{token}' => 'Calendar feed capability token; PublicAccessOwnershipTest covers scope calendar-feed.',
             'GET /calendar/rsvp/{token}' => 'RSVP capability token; PublicAccessOwnershipTest covers scope rsvp.',
             'POST /calendar/rsvp/{token}' => 'RSVP capability token; PublicAccessOwnershipTest covers scope rsvp.',

@@ -32,6 +32,8 @@ export type JmapCalendar = {
   isDefault?: boolean;
   includeInAvailability?: "all" | "attending" | "none";
   timeZone?: string | null;
+  /** Mode of the public ICS/webcal feed, or null while unpublished; writers only. */
+  publicFeed?: "full" | "busy" | null;
   shareWith?: Record<JmapId, JmapCalendarRights> | null;
   myRights?: JmapCalendarRights;
   [key: string]: unknown;

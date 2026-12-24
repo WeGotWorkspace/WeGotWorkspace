@@ -2,7 +2,8 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import { wgwLiveApiEnabled } from "@/lib/api/wgw/http";
 import { createNotesJmapClient } from "@/lib/api/wgw/notes-jmap";
 import { noteFromVjournal, type NotesVjournalNote } from "@/lib/api/wgw/notes-vjournal";
-import { useJmapPushConnected, useJmapStateChange } from "@/lib/api/wgw/use-jmap-state-change";
+import { LIVE_ADAPTER_SOURCES } from "@/lib/live/sources";
+import { useLiveSource } from "@/lib/live/use-live-source";
 import { JmapNotesAdapter, type JmapNote, type JmapNotebook } from "@/lib/jmap-client";
 import type { Note } from "@/lib/models/note";
 import {
@@ -19,13 +20,8 @@ import {
 import { noteBodyInRoom } from "@/notes-core/src/note-body-rooms";
 import type { NotesNotebookCollection } from "@/lib/models/notes-types";
 
-/** Inbound poll while push is down (REST `/changes` is the mock-tier fallback). */
-export const NOTES_CHANGES_POLL_MS = 10_000;
-/** While push is connected the poll only backs it up. */
-export const NOTES_CHANGES_PUSH_POLL_MS = 60_000;
-
-const PUSH_TYPES = ["Note", "Notebook"] as const;
-const NO_TYPES: readonly string[] = [];
+/** Backup poll while push is not healthy (REST `/changes` is the mock-tier fallback). */
+export const NOTES_CHANGES_POLL_MS = LIVE_ADAPTER_SOURCES.Notes.backup.intervalMs;
 
 function jmapNotebookToCollection(notebook: JmapNotebook): NotesNotebookCollection {
   return {
@@ -37,6 +33,7 @@ function jmapNotebookToCollection(notebook: JmapNotebook): NotesNotebookCollecti
     role: notebook.role,
     groupSlug: notebook.groupSlug,
     scope: notebook.scope,
+    projectId: notebook.projectId,
     myRights: notebook.myRights ?? null,
     shareWith: (notebook.shareWith ?? null) as NotesNotebookCollection["shareWith"],
   };
@@ -93,9 +90,10 @@ type UseNotesLiveInboundArgs = {
 
 /**
  * Live inbound Notes sync over JMAP (#1533): a push for `Note` or `Notebook`
- * runs one `/changes` round right away; the poll backs it up, slower while
- * push is connected. Returns false when JMAP is unavailable, so the caller
- * runs its REST `/changes` interval instead (#1351).
+ * runs one `/changes` round right away; the poll backs it up only while
+ * push is not healthy. One tab per browser does this; the others re-read the
+ * cache it writes (#2252). Returns false when JMAP is unavailable, so the
+ * caller runs its REST `/changes` interval instead (#1351).
  */
 export function useNotesLiveInbound({
   username,
@@ -116,12 +114,22 @@ export function useNotesLiveInbound({
     const patch = () => void latestPatch.current();
     const mapNote = (note: JmapNote) =>
       noteFromVjournal(jmapNoteToVjournal(note), notebooks.current ?? []);
-    const next = new JmapNotesAdapter({
+    const ingested = (work: Promise<unknown>) => {
+      next.ingesting(work);
+      void work.then(patch);
+    };
+    const next: JmapNotesAdapter = new JmapNotesAdapter({
       client: createNotesJmapClient(),
       bodyInRoom: noteBodyInRoom,
       onRemoteNote: (note) => {
-        void withBody(username, note, mapNote, async (id) => (await next.fetchNotes([id]))[0])
-          .then((mapped) => (mapped ? ingestRemoteNote(username, mapped) : null))
+        const ingest = withBody(
+          username,
+          note,
+          mapNote,
+          async (id) => (await next.fetchNotes([id]))[0],
+        ).then((mapped) => (mapped ? ingestRemoteNote(username, mapped) : null));
+        next.ingesting(ingest);
+        void ingest
           .then(patch)
           .catch((error: unknown) => console.warn("[notes] live inbound sync failed", error));
       },
@@ -132,19 +140,14 @@ export function useNotesLiveInbound({
           const blocking = await listNoteIdsBlockingSyncToken(username);
           if (blocking.has(noteId)) return "skipped-pending" as const;
         }),
-      onRemoteNotebook: (notebook) => {
-        void ingestRemoteNotebook(username, jmapNotebookToCollection(notebook)).then(patch);
-      },
-      onRemoteNotebookDestroyed: (notebookId) => {
-        void ingestRemoteNotebookDestroyed(username, notebookId).then(patch);
-      },
-      onRefetchAll: ({ notebooks: books, notes }) => {
-        void reconcileNotesSnapshot(
-          username,
-          notes.map(mapNote),
-          books.map(jmapNotebookToCollection),
-        ).then(patch);
-      },
+      onRemoteNotebook: (notebook) =>
+        ingested(ingestRemoteNotebook(username, jmapNotebookToCollection(notebook))),
+      onRemoteNotebookDestroyed: (notebookId) =>
+        ingested(ingestRemoteNotebookDestroyed(username, notebookId)),
+      onRefetchAll: ({ notebooks: books, notes }) =>
+        ingested(
+          reconcileNotesSnapshot(username, notes.map(mapNote), books.map(jmapNotebookToCollection)),
+        ),
       onSyncError: (error: unknown) => {
         console.warn("[notes] live inbound sync failed", error);
       },
@@ -169,16 +172,10 @@ export function useNotesLiveInbound({
     };
   }, [enabled, notebooks, username]);
 
-  const pushConnected = useJmapPushConnected();
-  useEffect(() => {
-    if (!adapter) return;
-    adapter.startPolling(pushConnected ? NOTES_CHANGES_PUSH_POLL_MS : NOTES_CHANGES_POLL_MS);
-    return () => adapter.stopPolling();
-  }, [adapter, pushConnected]);
-
-  useJmapStateChange(adapter ? PUSH_TYPES : NO_TYPES, (states, accountId) =>
-    adapter ? adapter.syncIfStale(states, accountId) : false,
-  );
+  useLiveSource("Notes", adapter, {
+    username,
+    onSharedRound: () => void latestPatch.current(),
+  });
 
   return adapter !== null;
 }

@@ -53,11 +53,11 @@
   "RtcRoomLimits": {
     "type": "object",
     "description": "Server-side ceilings for the room, advertised on the meeting join response.",
-    "required": ["maxPeers", "maxVideoProfile", "maxVideoProfileRelay"],
+    "required": ["maxPeers", "maxVideoProfile", "maxVideoProfileRelay", "relayTree"],
     "properties": {
       "maxPeers": {
         "type": "integer",
-        "description": "Peers allowed in the room (`MEET_MAX_PEERS`, default 6, clamped 2-15)."
+        "description": "Peers allowed in the room: 12, fixed, with or without `relayTree`."
       },
       "maxVideoProfile": {
         "type": "string",
@@ -68,6 +68,14 @@
         "type": "string",
         "enum": ["p720", "p360", "p270", "p180", "audio"],
         "description": "Highest camera profile a sender may use while its selected candidate pair is relayed. Clamped to maxVideoProfile."
+      },
+      "relayTree": {
+        "type": "boolean",
+        "description": "Whether the relay tree runs: the admin switch \"Pass video on in large calls\" (`meet_relay_tree`, default false), or `videoFrames`. True: clients may announce `relay-cap` and pass a much-viewed camera on through relays."
+      },
+      "videoFrames": {
+        "type": "boolean",
+        "description": "Whether video is passed on as encoded frames over the data channel (#2630). Decided by the build, not by an admin setting: true on an edge build (`X.Y.Z-edge.N`) or a development build, false on beta and stable releases until frames are released. When true, `relayTree` is true as well. Clients treat a missing value as false."
       }
     }
   },
@@ -133,11 +141,11 @@
             "required": ["kty", "crv", "x", "y", "kid"],
             "properties": {
               "kty": { "type": "string", "enum": ["EC"] },
-              "crv": { "type": "string", "enum": ["P-256"] },
-              "x": { "type": "string", "description": "base64url, 32 bytes." },
-              "y": { "type": "string", "description": "base64url, 32 bytes." },
+              "crv": { "type": "string", "enum": ["P-384"] },
+              "x": { "type": "string", "description": "base64url, 48 bytes." },
+              "y": { "type": "string", "description": "base64url, 48 bytes." },
               "kid": { "type": "string" },
-              "alg": { "type": "string", "enum": ["ES256"] },
+              "alg": { "type": "string", "enum": ["ES384"] },
               "use": { "type": "string", "enum": ["sig"] }
             }
           }

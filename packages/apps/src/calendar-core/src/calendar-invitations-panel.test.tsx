@@ -105,6 +105,44 @@ describe("CalendarInvitationsPanel", () => {
     mockReducedMotion();
   });
 
+  describe("opened by a notification link", () => {
+    const scrolled: string[] = [];
+    beforeEach(() => {
+      scrolled.length = 0;
+      Element.prototype.scrollIntoView = function scrollIntoView(this: Element) {
+        scrolled.push(this.getAttribute("data-invitation-id") ?? "");
+      };
+    });
+    afterEach(() => {
+      window.history.replaceState(null, "", "/");
+      delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+    });
+
+    it("scrolls the linked invitation into view", () => {
+      window.history.replaceState(null, "", "/calendar?invite=uid-1");
+      const many = Array.from({ length: 12 }, (_, i) => ({
+        ...request,
+        id: `n-${i}.ics`,
+        uid: `u-${i}`,
+      }));
+      renderPanel({ notifications: [...many, request] });
+      expect(scrolled[0]).toBe("invite-1.ics");
+    });
+
+    it("opens the Responded tab for an invitation that is already answered", async () => {
+      window.history.replaceState(null, "", "/calendar?invite=uid-3");
+      renderPanel({ notifications: [request, accepted] });
+      expect(
+        (
+          await screen.findByRole("button", { name: defaultCalendarLabels.invitationsTabResponded })
+        ).getAttribute("aria-pressed"),
+      ).toBe("true");
+      expect(document.querySelector('[data-invitation-id="invite-3.ics"]')).toBeTruthy();
+      expect(document.querySelector('[data-invitation-id="invite-1.ics"]')).toBeNull();
+      expect(scrolled[0]).toBe("invite-3.ics");
+    });
+  });
+
   it("renders invitation cards with organizer, event-card body, and RSVP actions", () => {
     renderPanel();
 

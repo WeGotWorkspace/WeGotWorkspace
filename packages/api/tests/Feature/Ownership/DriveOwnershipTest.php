@@ -7,13 +7,17 @@ namespace Tests\Feature\Ownership;
 use App\Models\DriveFolderDownloadTicket;
 use App\Models\DriveShare;
 use App\Models\DriveShareGrant;
+use App\Models\FileVersion;
 use App\Models\JmapBlob;
 use App\Models\JmapBlobAssembly;
 use App\Models\JmapDownloadTicket;
 use App\Models\User;
 use App\Services\Auth\JwtTokenService;
 use App\Services\Auth\RefreshTokenRepository;
+use App\Services\Jmap\FileNodes\FileNodeIndexService;
 use App\Services\Jmap\JmapCapabilities;
+use App\Services\Versions\WriteActor;
+use App\Services\Versions\WriteKind;
 use App\Storage\WgwStorage;
 use Illuminate\Support\Facades\File;
 use Illuminate\Testing\TestResponse;
@@ -82,7 +86,9 @@ final class DriveOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
         'GET /files/shares/{shareId}',
         'PATCH /files/shares/{shareId}',
         'DELETE /files/shares/{shareId}',
+        'GET /files/shares/{shareId}/invites',
         'POST /files/shares/{shareId}/invites',
+        'POST /files/shares/{shareId}/invites/{inviteId}/resend',
         'DELETE /files/shares/{shareId}/invites/{inviteId}',
     ];
 
@@ -135,7 +141,9 @@ final class DriveOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
         'GET /files/shares/{shareId}',
         'PATCH /files/shares/{shareId}',
         'DELETE /files/shares/{shareId}',
+        'GET /files/shares/{shareId}/invites',
         'POST /files/shares/{shareId}/invites',
+        'POST /files/shares/{shareId}/invites/{inviteId}/resend',
         'DELETE /files/shares/{shareId}/invites/{inviteId}',
         'POST /files/star',
         'DELETE /files/star',
@@ -146,6 +154,20 @@ final class DriveOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
         'POST /files/download-tickets',
         'POST /jmap/download-tickets/{accountId}',
         'POST /jmap/folder-download-tickets/{accountId}',
+        ...self::VERSION_OPS,
+    ];
+
+    /**
+     * Version history (Epic #2399): edit access and a signed-in principal.
+     * Viewers, commenters and everyone else get 404, never 403.
+     */
+    private const VERSION_OPS = [
+        'GET /files/versions',
+        'POST /files/versions',
+        'POST /files/versions/checkpoints',
+        'PATCH /files/versions/{versionId}',
+        'GET /files/versions/{versionId}/content',
+        'POST /files/versions/{versionId}/restore',
     ];
 
     private const TICKET_OPS = ['POST /files/download-tickets', 'POST /jmap/download-tickets/{accountId}'];
@@ -198,6 +220,9 @@ final class DriveOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
                     $cases[] = OwnershipCase::of($op, $actor, $scope, self::readOutcome($level));
                 }
                 $cases[] = OwnershipCase::of('PUT /files/collaboration', $actor, $scope, self::writeOutcome($level, 'edit'));
+                foreach (self::VERSION_OPS as $op) {
+                    $cases[] = OwnershipCase::of($op, $actor, $scope, self::historyOutcome($level));
+                }
                 foreach (self::SET_VARIANTS as $variant) {
                     // For an invisible node, update and destroy share one lookup; other-user keeps both.
                     if ($invisible && ($variant === 'content' || ($variant === 'rename' && $scope !== Scope::OtherUser))) {
@@ -254,6 +279,9 @@ final class DriveOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
             // queryChanges answers cannotCalculateChanges for every query of
             // the caller's own account; it returns no ids.
             $cases[] = OwnershipCase::of('JMAP FileNode/queryChanges', $actor, Scope::OwnUser, Outcome::Allowed);
+            // The tag list is scoped to the account and to the nodes the caller can see.
+            $cases[] = OwnershipCase::of('JMAP FileNode/tags', $actor, Scope::OtherUser, Outcome::AccountNotFound)->variant('foreign-account');
+            $cases[] = OwnershipCase::of('JMAP FileNode/tags', $actor, Scope::OwnUser, Outcome::Allowed);
             $cases[] = OwnershipCase::of('JMAP FileNode/copy', $actor, Scope::OtherUser, Outcome::AccountNotFound)
                 ->withCode('fromAccountNotFound')->variant('source');
             $cases[] = OwnershipCase::of('JMAP FileNode/copy', $actor, Scope::OtherUser, Outcome::AccountNotFound)->variant('destination');
@@ -296,6 +324,9 @@ final class DriveOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
                     ->variant($setVariant.' '.$variant);
             }
             $cases[] = OwnershipCase::of('POST /files/shares', $member, $scope, Outcome::Forbidden)->variant($variant);
+            foreach (['GET /files/versions', 'GET /files/versions/{versionId}/content'] as $op) {
+                $cases[] = OwnershipCase::of($op, $member, $scope, self::historyOutcome($level))->variant($variant);
+            }
         }
 
         // The drive roots list every home and group drive, like the share
@@ -491,6 +522,12 @@ final class DriveOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
         return self::RANK[$level] >= self::RANK[$required] ? Outcome::Allowed : Outcome::Forbidden;
     }
 
+    /** History needs edit rights: a level below edit is not found, not forbidden. */
+    private static function historyOutcome(?string $level): Outcome
+    {
+        return $level !== null && self::RANK[$level] >= self::RANK['edit'] ? Outcome::Allowed : Outcome::NotFound;
+    }
+
     private static function shareManagementOutcome(Scope $scope): Outcome
     {
         if (self::isOwn($scope)) {
@@ -532,6 +569,7 @@ final class DriveOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
             'JMAP FileNode/copy' => $this->runCopy($case),
             'JMAP FileNode/queryChanges' => $this->runQueryChanges($case),
             'JMAP FileNode/changes' => $this->runChanges($case),
+            'JMAP FileNode/tags' => $this->runTags($case),
             default => $this->runTargetCase($case),
         };
     }
@@ -566,10 +604,15 @@ final class DriveOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
             'DELETE /files/shares/{shareId}' => $this->runShareDelete($case, $target),
             'POST /files/shares/{shareId}/invites' => $this->runInviteCreate($case, $target),
             'DELETE /files/shares/{shareId}/invites/{inviteId}' => $this->runInviteDelete($case, $target),
+            'GET /files/shares/{shareId}/invites' => $this->runInviteIndex($case, $target),
+            'POST /files/shares/{shareId}/invites/{inviteId}/resend' => $this->runInviteResend($case, $target),
             'GET /jmap/download/{accountId}/{blobId}/{name}' => $this->runDownload($case, $target),
             'JMAP FileNode/get' => $this->runNodeGet($case, $target),
             'JMAP FileNode/query' => $this->runNodeQuery($case, $target),
             'JMAP FileNode/set' => $this->runNodeSet($case, $target),
+            'GET /files/versions', 'POST /files/versions', 'POST /files/versions/checkpoints',
+            'PATCH /files/versions/{versionId}', 'GET /files/versions/{versionId}/content',
+            'POST /files/versions/{versionId}/restore' => $this->runVersions($case, $target),
             default => throw new LogicException('No runner for '.$case->operation),
         };
     }
@@ -659,7 +702,13 @@ final class DriveOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
             $target['grantee'] = $grantee;
         }
 
-        if ($case->operation === 'DELETE /files/shares/{shareId}/invites/{inviteId}') {
+        // Epic #2840: inviting someone from outside to a Team item needs a team admin. This matrix
+        // checks who owns the share; GuestDocumentInviteTest checks the team admin rule itself.
+        if (self::needsShare($case) && str_contains($case->operation, '/invites') && str_starts_with($sharePath, '/groups/')) {
+            $this->appointTeamAdmin(explode('/', $sharePath)[2], (string) $target['shareCreator']);
+        }
+
+        if (in_array($case->operation, ['GET /files/shares/{shareId}/invites', 'DELETE /files/shares/{shareId}/invites/{inviteId}', 'POST /files/shares/{shareId}/invites/{inviteId}/resend'], true)) {
             $target['inviteId'] = (string) $this->requestAsUsername((string) $target['shareCreator'], 'POST', '/files/shares/'.$target['shareId'].'/invites', [
                 'email' => 'guest@example.com',
                 'access' => 'view',
@@ -819,7 +868,7 @@ final class DriveOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
         $grants = DriveShareGrant::query()
             ->where('share_id', $shareId)
             ->orderBy('id')
-            ->get(['grantee_type', 'grantee_user', 'grantee_group', 'grantee_email', 'access', 'status'])
+            ->get(['grantee_type', 'grantee_user', 'grantee_group', 'grantee_email', 'access', 'status', 'invite_token_hash', 'invite_expires_at'])
             ->toArray();
 
         return [
@@ -956,6 +1005,7 @@ final class DriveOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
             '{accountId}' => OwnershipPrincipals::MEMBER,
             '{blobId}' => 'jb-0000',
             '{name}' => 'file.txt',
+            '{versionId}' => str_repeat('0', 26),
         ]);
         $query = match ($route) {
             '/files' => '?search=doc',
@@ -1039,6 +1089,22 @@ final class DriveOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
             ['FileNode/queryChanges', ['accountId' => $accountId, 'sinceQueryState' => '0'], 'c0'],
         ]);
         $this->assertJmapMethodError($response, $case->outcome === Outcome::AccountNotFound ? 'accountNotFound' : 'cannotCalculateChanges', $case);
+    }
+
+    private function runTags(OwnershipCase $case): void
+    {
+        $foreign = $case->outcome === Outcome::AccountNotFound;
+        $accountId = $foreign ? OwnershipPrincipals::CAROL : $this->usernameFor($case->actor);
+        $response = $this->jmap($case->actor, [
+            ['FileNode/tags', ['accountId' => $accountId], 'c0'],
+        ]);
+        if ($foreign) {
+            $this->assertJmapMethodError($response, 'accountNotFound', $case);
+
+            return;
+        }
+        $response->assertOk();
+        $this->assertSame('FileNode/tags', $response->json('methodResponses.0.0'), $case->key());
     }
 
     private function runChanges(OwnershipCase $case): void
@@ -1224,6 +1290,74 @@ final class DriveOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
             $case->key(),
         );
         $this->assertTargetHidden($response, $target, $case);
+        $this->assertRestOutcome($response, $case);
+    }
+
+    /**
+     * Version history: the owner's document gets a sealed genesis (the seeded
+     * body) and an open head, recorded as the owner. A denied call leaves the
+     * history and the file as they were, and shows neither.
+     *
+     * @param  array<string, mixed>  $target
+     */
+    private function runVersions(OwnershipCase $case, array $target): void
+    {
+        $key = ltrim((string) $target['doc'], '/');
+        $next = "# next by the owner\n";
+        $index = app(FileNodeIndexService::class);
+        $node = $index->liveByKey($key) ?? $index->recordCreate($key, null, null, WriteKind::Discovered);
+        $this->assertNotNull($node, $case->key());
+        $owner = new WriteActor((string) $target['owner']);
+        $index->recordBeforeVersionedWrite($key, $owner, WriteKind::Outside);
+        app(WgwStorage::class)->files()->put($key, $next);
+        $index->recordContentWrite($key, hash('sha256', $next), $owner, WriteKind::Outside, $next);
+        $nodeId = (string) $node->node_id;
+        $sealed = FileVersion::query()->where('document_id', $nodeId)->whereNotNull('seq')->firstOrFail();
+        $head = FileVersion::query()->where('document_id', $nodeId)->where('kind', FileVersion::KIND_OPEN)->firstOrFail();
+        $sealedId = (string) $sealed->version_id;
+
+        [$method, $uri, $body] = match ($case->operation) {
+            'GET /files/versions' => ['GET', '/files/versions?nodeId='.$nodeId, []],
+            'POST /files/versions' => ['POST', '/files/versions', ['nodeId' => $nodeId, 'name' => 'Named by actor']],
+            'POST /files/versions/checkpoints' => ['POST', '/files/versions/checkpoints', [
+                'nodeId' => $nodeId,
+                'baseVersionId' => (string) $head->version_id,
+                'baseSha256' => hash('sha256', $next),
+                'checkpoints' => [[
+                    'checkpointId' => '01JDV0A0000000000000000077',
+                    'clientTime' => now()->toIso8601ZuluString(),
+                    'sha256' => hash('sha256', $next."offline\n"),
+                    'script' => ['v' => 1, 'ops' => [['k', 1], ['i', ["offline\n"]]]],
+                ]],
+            ]],
+            'PATCH /files/versions/{versionId}' => ['PATCH', '/files/versions/'.$sealedId, ['name' => 'Renamed by actor']],
+            'GET /files/versions/{versionId}/content' => ['GET', '/files/versions/'.$sealedId.'/content', []],
+            'POST /files/versions/{versionId}/restore' => ['POST', '/files/versions/'.$sealedId.'/restore', []],
+            default => throw new LogicException('No runner for '.$case->operation),
+        };
+        $send = fn (): TestResponse => $this->requestAs($case->actor, $method, $uri, $body);
+
+        if ($case->outcome === Outcome::Allowed) {
+            $response = $send();
+            $this->assertRestOutcome($response, $case);
+            match ($case->operation) {
+                'GET /files/versions' => $this->assertContains($sealedId, array_column((array) $response->json('data.versions'), 'versionId'), $case->key()),
+                'GET /files/versions/{versionId}/content' => $this->assertSame($target['body'], $this->bodyOf($response), $case->key()),
+                'POST /files/versions/{versionId}/restore' => $this->assertSame($target['body'], app(WgwStorage::class)->files()->get($key), $case->key()),
+                default => null,
+            };
+
+            return;
+        }
+        $history = fn (): array => FileVersion::query()->where('document_id', $nodeId)->orderBy('id')
+            ->get(['version_id', 'seq', 'kind', 'name', 'label', 'content_sha256'])->toArray();
+        $response = $this->assertUnchanged(
+            fn (): array => [$history(), app(WgwStorage::class)->files()->get($key)],
+            $send,
+            $case->key(),
+        );
+        $this->assertTargetHidden($response, $target, $case);
+        $this->assertStringNotContainsString('next by the owner', $this->bodyOf($response), $case->key());
         $this->assertRestOutcome($response, $case);
     }
 
@@ -1489,7 +1623,35 @@ final class DriveOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
         }
         $response = $this->assertUnchanged(fn () => $this->shareRecord((string) $target['shareId']), $send, $case->key());
         $this->assertRestOutcome($response, $case);
-        $this->assertNull($response->json('data.inviteToken'), $case->key());
+        $this->assertNull($response->json('data.inviteLink'), $case->key());
+    }
+
+    /**
+     * @param  array<string, mixed>  $target
+     */
+    private function runInviteIndex(OwnershipCase $case, array $target): void
+    {
+        $response = $this->requestAs($case->actor, 'GET', '/files/shares/'.$target['shareId'].'/invites');
+        $this->assertRestOutcome($response, $case);
+        if ($case->outcome !== Outcome::Allowed) {
+            $this->assertStringNotContainsString('guest@example.com', (string) $response->getContent(), $case->key());
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $target
+     */
+    private function runInviteResend(OwnershipCase $case, array $target): void
+    {
+        $send = fn (): TestResponse => $this->requestAs($case->actor, 'POST', '/files/shares/'.$target['shareId'].'/invites/'.$target['inviteId'].'/resend');
+        if ($case->outcome === Outcome::Allowed) {
+            $this->assertRestOutcome($send(), $case);
+
+            return;
+        }
+        $response = $this->assertUnchanged(fn () => $this->shareRecord((string) $target['shareId']), $send, $case->key());
+        $this->assertRestOutcome($response, $case);
+        $this->assertNull($response->json('data.inviteLink'), $case->key());
     }
 
     /**

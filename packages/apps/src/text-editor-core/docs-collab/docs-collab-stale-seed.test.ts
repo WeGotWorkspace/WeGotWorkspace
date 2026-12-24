@@ -26,7 +26,7 @@ function copyOf(source: Y.Doc): Y.Doc {
 function editInEditor(ydoc: Y.Doc, edit: (editor: Editor) => void): void {
   const editor = new Editor({
     extensions: [
-      StarterKit.configure({ undoRedo: false, link: false, underline: false }),
+      StarterKit.configure({ undoRedo: false, link: false, underline: false, hardBreak: false }),
       Collaboration.configure({ document: ydoc }),
       ...createTextEditorExtensions({ format: "markdown" }).filter(
         (ext) => ext.name !== "starterKit",
@@ -123,5 +123,13 @@ describe("adoptServerSnapshot with real editor content", () => {
     expect(text).not.toContain("Older text.");
     expect(occurrences(text, "# Plan")).toBe(1);
     expect(text).toContain("First paragraph.");
+  });
+});
+
+describe("soft newline through the Y.Doc save path", () => {
+  it("keeps a trailing break when a seeded doc is read back", () => {
+    const doc = new Y.Doc();
+    applyContentSeedToYDoc(doc, "a<br>\n\nb", "markdown");
+    expect(readContentFromYDoc(doc, "markdown")).toContain("a<br>");
   });
 });

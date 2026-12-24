@@ -24,6 +24,10 @@ import type { DriveAPIOperations, DriveAppBootstrap, DriveUIData } from "@/lib/f
 import { parentAndName, normalizeApiVirtualPath as normalizePath } from "@/lib/files/api-path";
 import { DRIVE_READ_BLOB_MAX_BYTES, readResponseBlobWithin } from "@/lib/files/read-blob-limit";
 import { isShareTargetFile } from "@/lib/files/drive-path-utils";
+import { isExternalAccount } from "@/lib/api/wgw/external-account";
+import { setFileNodesTags, setFileNodeTags } from "@/lib/api/wgw/drive-jmap-tags";
+import { wakeAfterWrite } from "@/lib/live/wake/wake-after-write";
+import { drivePathWakeTargets } from "@/lib/live/wake/wake-targets";
 import { fetchWgwUnifiedSearch } from "@/lib/api/wgw/search";
 import {
   createFileNodeFile,
@@ -231,6 +235,12 @@ export async function fetchDriveLiveBootstrap(): Promise<DriveAppBootstrap> {
     return { session, data: driveState };
   }
 
+  if (isExternalAccount()) {
+    // No personal root (the API refuses it): Drive opens on Shared with me (Epic #2840).
+    const user = await fetchDriveUser();
+    return { session, data: { user, cwd: "/", directory: { location: "/", files: [] } } };
+  }
+
   const driveState = await fetchSignedInDriveState("/");
   return { session, data: driveState };
 }
@@ -309,6 +319,12 @@ export const GUEST_STRUCTURE_UNAVAILABLE =
  * Offline sync never runs for a guest (`useDriveAPI` skips that session),
  * so this route leaves `nodeId` empty instead of growing a guest cache.
  */
+/** After a Drive write: wake the Team or Project rooms of every path it touched (#2983). */
+function wakeDrivePaths<T>(paths: readonly string[], result: T): T {
+  wakeAfterWrite(paths.flatMap((path) => drivePathWakeTargets(path)));
+  return result;
+}
+
 function createGuestWgwDriveOperations(initialCwd: string): DriveAPIOperations {
   let cwd = normalizePath(initialCwd);
   const shared = createSharedDriveOperations();
@@ -442,10 +458,12 @@ function createSignedInWgwDriveOperations(initialCwd: string): DriveAPIOperation
       });
     },
     async createFolder(input, opts) {
-      return createFileNodeFolder(normalizePath(input.cwd), input.name.trim(), opts, cwd);
+      const at = normalizePath(input.cwd);
+      return wakeDrivePaths([at], await createFileNodeFolder(at, input.name.trim(), opts, cwd));
     },
     async createFile(input, opts) {
-      return createFileNodeFile(normalizePath(input.cwd), input.name.trim(), opts, cwd);
+      const at = normalizePath(input.cwd);
+      return wakeDrivePaths([at], await createFileNodeFile(at, input.name.trim(), opts, cwd));
     },
     async renameItem(input, opts) {
       const fromPath = input.from.includes("/")
@@ -454,14 +472,28 @@ function createSignedInWgwDriveOperations(initialCwd: string): DriveAPIOperation
             const parent = normalizePath(input.destination);
             return parent === "/" ? `/${input.from}` : `${parent}/${input.from}`;
           })();
-      return renameFileNode(fromPath, normalizePath(input.destination), input.to, opts, cwd);
+      const destination = normalizePath(input.destination);
+      return wakeDrivePaths(
+        [fromPath, destination],
+        await renameFileNode(fromPath, destination, input.to, opts, cwd),
+      );
+    },
+    async setTags(input, opts) {
+      const { path, ...delta } = input;
+      const at = normalizePath(path);
+      return wakeDrivePaths([at], await setFileNodeTags(at, delta, opts));
+    },
+    async setTagsBulk(input, opts) {
+      const { items, ...delta } = input;
+      const normalized = items.map((item) => ({ ...item, path: normalizePath(item.path) }));
+      return wakeDrivePaths(
+        normalized.map((item) => item.path),
+        await setFileNodesTags(normalized, delta, opts),
+      );
     },
     async deleteItems(paths, opts) {
-      return destroyFileNodes(
-        paths.map((path) => normalizePath(path)),
-        opts,
-        cwd,
-      );
+      const normalized = paths.map((path) => normalizePath(path));
+      return wakeDrivePaths(normalized, await destroyFileNodes(normalized, opts, cwd));
     },
     async downloadFile(path, opts) {
       // A ticket, downloaded natively: the file streams to disk, never into a Blob.
@@ -504,9 +536,10 @@ function createSignedInWgwDriveOperations(initialCwd: string): DriveAPIOperation
       return listFileNodeEntriesByPaths(paths, opts);
     },
     async uploadFiles(input, opts) {
-      const state = await uploadFileNodes(normalizePath(input.cwd), input.files, opts);
+      const at = normalizePath(input.cwd);
+      const state = await uploadFileNodes(at, input.files, opts);
       cwd = normalizePath(state.cwd);
-      return state;
+      return wakeDrivePaths([at], state);
     },
   };
 }

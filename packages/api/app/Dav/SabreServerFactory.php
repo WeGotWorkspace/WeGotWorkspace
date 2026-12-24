@@ -4,14 +4,17 @@ declare(strict_types=1);
 
 namespace App\Dav;
 
+use App\Dav\Auth\RequestAppPasswordScope;
 use App\Dav\Auth\SabrePdoBasicAndCookieAuth;
 use App\Dav\Server\AppAddressBookRoot;
 use App\Dav\Server\AppCalDAVPrincipalCollection;
 use App\Dav\Server\AppCalendarRoot;
 use App\Dav\Server\AppFilesRootCollection;
+use App\Dav\Server\AppPasswordScopePlugin;
 use App\Dav\Server\AppUserFilesHomeCollection;
 use App\Dav\Server\CalDavDeliveryRecipients;
 use App\Dav\Server\CalendarImipDeliveryPlugin;
+use App\Dav\Server\CalendarInviteAcceptPlugin;
 use App\Dav\Server\CalendarMeetLinkPlugin;
 use App\Dav\Server\CalendarPropfindReadPlugin;
 use App\Dav\Server\CalendarScheduleDeliveryGuardPlugin;
@@ -21,11 +24,15 @@ use App\Dav\Server\DocYjsStateDavPlugin;
 use App\Dav\Server\EventDispatchPlugin;
 use App\Dav\Server\FileNodeIndexPlugin;
 use App\Dav\Server\GroupFilesPrincipalCollection;
+use App\Dav\Server\ProjectCollectionPropPatchPlugin;
 use App\Dav\Server\PropIdEnsuringPlugin;
 use App\Dav\Server\RecurrenceCapExceptionPlugin;
 use App\Dav\Server\RecurrenceGuardPlugin;
 use App\Dav\Server\SearchIndexPlugin;
+use App\Dav\Server\TaskChangeObserverPlugin;
+use App\Dav\Server\TaskOrganizerPinPlugin;
 use App\Dav\Server\TeamGatedSharingPlugin;
+use App\Dav\Server\VCardRepairPlugin;
 use App\Dav\Server\WebdavWriteGuardPlugin;
 use App\Dav\Server\WgwCalendarBackend;
 use App\Dav\Server\WgwCardBackend;
@@ -69,6 +76,8 @@ final class SabreServerFactory
             'digestColumn' => 'digest',
         ]);
         $authBackend->setRealm((string) ($cfg[WgwSettings::AUTH_REALM] ?? 'SabreDAV'));
+        $scopeHolder = new RequestAppPasswordScope;
+        $authBackend->setScopeHolder($scopeHolder);
 
         $authPlugin = new DAV\Auth\Plugin($authBackend);
 
@@ -87,11 +96,11 @@ final class SabreServerFactory
             // Collections whose kind is davHidden() are API-only: hidden from
             // home-set enumeration and from direct DAV access.
             $caldavBackend = new WgwCalendarBackend($pdo);
-            $nodes[] = new AppCalendarRoot($principalBackend, $caldavBackend, $authPlugin);
+            $nodes[] = new AppCalendarRoot($principalBackend, $caldavBackend, $authPlugin, scope: $scopeHolder);
         }
         if ($card) {
             $carddavBackend = new WgwCardBackend($pdo);
-            $nodes[] = new AppAddressBookRoot($principalBackend, $carddavBackend, $authPlugin);
+            $nodes[] = new AppAddressBookRoot($principalBackend, $carddavBackend, $authPlugin, scope: $scopeHolder);
         }
         if ($files) {
             $nodes[] = new AppFilesRootCollection([
@@ -111,11 +120,14 @@ final class SabreServerFactory
         $server->setLogger(new NullLogger);
 
         $server->addPlugin($authPlugin);
+        $server->addPlugin(new AppPasswordScopePlugin($authPlugin, $scopeHolder));
         $server->addPlugin(app(WebdavWriteGuardPlugin::class));
+        $server->addPlugin(app(ProjectCollectionPropPatchPlugin::class));
         $server->addPlugin(app(DocYjsStateDavPlugin::class));
         $server->addPlugin(new SearchIndexPlugin($this->searchIndexer));
         $server->addPlugin(app(FileNodeIndexPlugin::class));
         $server->addPlugin(new EventDispatchPlugin($this->eventDispatch));
+        $server->addPlugin(app(TaskChangeObserverPlugin::class));
         $server->addPlugin(new Locks\Plugin(new Locks\Backend\PDO($pdo)));
         if ((bool) ($cfg[WgwSettings::BROWSER_PLUGIN] ?? false)) {
             $server->addPlugin(new DAV\Browser\Plugin);
@@ -126,7 +138,14 @@ final class SabreServerFactory
             $server->addPlugin(app(TeamGatedSharingPlugin::class));
         }
         if ($cal || $card || $files) {
-            $server->addPlugin(new DAVACL\Plugin);
+            // Stock DAVACL allows unauthenticated access and switches off the auth plugin's
+            // automatic login requirement. The challenge then only comes from a privilege
+            // check on a node that exists, so /principals/<user>/ and /files/users/<user>/
+            // (hidden from anyone but the owner) answered 404 and native clients stopped
+            // asking for the password. No DAV path here is public: always challenge.
+            $acl = new DAVACL\Plugin;
+            $acl->allowUnauthenticatedAccess = false;
+            $server->addPlugin($acl);
             $server->addPlugin(new CollectionReportReadPlugin);
         }
 
@@ -134,6 +153,8 @@ final class SabreServerFactory
             $server->addPlugin(new CalendarPropfindReadPlugin);
             $server->addPlugin(new CalDAV\Plugin);
             $server->addPlugin(new RecurrenceCapExceptionPlugin);
+            $server->addPlugin(new TaskOrganizerPinPlugin);
+            $server->addPlugin(app(CalendarInviteAcceptPlugin::class));
             $server->addPlugin(app(WgwSchedulePlugin::class));
             $server->addPlugin(app(CalendarScheduleDeliveryGuardPlugin::class));
             $server->addPlugin(app(CalendarScheduleNotifyPlugin::class));
@@ -145,6 +166,7 @@ final class SabreServerFactory
         }
 
         if ($card) {
+            $server->addPlugin(new VCardRepairPlugin);
             $server->addPlugin(new CardDAV\Plugin);
             $server->addPlugin(new CardDAV\VCFExportPlugin);
             $server->addPlugin(new PropIdEnsuringPlugin(

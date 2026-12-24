@@ -128,13 +128,14 @@ export interface paths {
             requestBody: {
                 content: {
                     "application/json": {
+                        /** @description The account username or the account's email address. An identifier containing `@` is looked up as an email address, anything else as a username. The response names the username. An unknown address, an address shared by several accounts and a disabled account all fail like a wrong password (401). */
                         username: string;
                         password: string;
                     };
                 };
             };
             responses: {
-                /** @description Token issued. The JSON body has no refresh_token; the refresh token is Set-Cookie. */
+                /** @description `status: ok`: token issued; the JSON body has no refresh_token, the refresh token is Set-Cookie. `status: mfa_required` (two-factor on): a challenge for the code step, no tokens and no cookie. `status: mfa_setup_required` (the admin policy asks this user to turn two-factor on, #3049): a `setup` challenge with a new secret, no tokens and no cookie. */
                 200: {
                     headers: {
                         /** @description HttpOnly wgw_refresh cookie. Path is <webBase>/api/v1/auth, SameSite=Strict, Secure when the request is HTTPS, Max-Age is WGW_API_JWT_REFRESH_TTL. */
@@ -142,7 +143,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["AuthTokenResponse"];
+                        "application/json": components["schemas"]["AuthLoginResponse"];
                     };
                 };
                 /** @description Invalid request */
@@ -578,6 +579,13 @@ export interface paths {
                     content: {
                         "application/json": components["schemas"]["SettingsStateResponse"];
                     };
+                };
+                /** @description Invalid request, or the email address is already in use by another account (`bad_request`). */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
                 };
             };
         };
@@ -1876,12 +1884,17 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Group deleted */
+                /** @description Group deleted, with every Project of the Team (live or archived). */
                 200: {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": {
+                            ok: boolean;
+                            deletedProjects: number;
+                        };
+                    };
                 };
                 /** @description Forbidden */
                 403: {
@@ -2145,7 +2158,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Invalid request */
+                /** @description Invalid request, or the email address is already in use by another account (`bad_request`). */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -2233,7 +2246,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Invalid request */
+                /** @description Invalid request, or the email address is already in use by another account (`bad_request`). */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -2376,6 +2389,10 @@ export interface paths {
                         "X-Wgw-External-Write"?: string;
                         /** @description Present with value `markdown` on `?format=yjs&fallback=markdown` when there is no Yjs sidecar. The body is then the markdown (`text/markdown`) and the ETag is the markdown tag, not a sidecar tag. */
                         "X-Wgw-Collab-Fallback"?: string;
+                        /** @description Version history (Epic #2399): the document's current version, the open head or the newest sealed version when no head is open. The browser keeps it with `X-Wgw-Content-Sha256` as the base for offline checkpoints. Sent once version recording is on (chunk A1); absent for a file that is not versioned. */
+                        "X-Wgw-Version-Id"?: string;
+                        /** @description Version history (Epic #2399): sha256 of the stored text (the markdown) the version holds, also on `?format=yjs` reads. Sent with `X-Wgw-Version-Id`. */
+                        "X-Wgw-Content-Sha256"?: string;
                         [name: string]: unknown;
                     };
                     content?: never;
@@ -2390,6 +2407,10 @@ export interface paths {
                 /** @description Not modified — this representation still matches `If-None-Match`. A markdown tag does not match a yjs tag. */
                 304: {
                     headers: {
+                        /** @description Version history (Epic #2399): the document's current version, the open head or the newest sealed version when no head is open. The browser keeps it with `X-Wgw-Content-Sha256` as the base for offline checkpoints. Sent once version recording is on (chunk A1); absent for a file that is not versioned. */
+                        "X-Wgw-Version-Id"?: string;
+                        /** @description Version history (Epic #2399): sha256 of the stored text (the markdown) the version holds, also on `?format=yjs` reads. Sent with `X-Wgw-Version-Id`. */
+                        "X-Wgw-Content-Sha256"?: string;
                         [name: string]: unknown;
                     };
                     content?: never;
@@ -2429,6 +2450,12 @@ export interface paths {
                     "If-None-Match"?: string;
                     /** @description Entity tag of the text representation the client saw after the document changed outside the app: the markdown `ETag` from `GET /files/collaboration` (sha1 of the markdown bytes). Required to save while the stored text is not the text the sidecar was saved with; without it, with a tag for an older text, or with a wildcard `*`, the save is refused with 409 `external_write`. */
                     "X-Wgw-External-Write"?: string;
+                    /** @description Version history (Epic #2399): this save carries a restore made in the browser, of this `versionId`. The server seals the head before and after the save, so the version recorded with label `restored_from` holds exactly the restore result plus anything merged into this same save. A version of another document is refused with 422 `version_not_in_file`. */
+                    "X-Wgw-Restored-From"?: string;
+                    /** @description Version history (Epic #2399): comma-separated principal ids of the people whose Yjs updates this browser applied since its last save, mapped through awareness. The server keeps only ids with edit access and stores them as `editedBy`, a display hint. The saving principal is always recorded as `savedBy`. */
+                    "X-Wgw-Editors"?: string;
+                    /** @description Version history (Epic #2399): the last version id returned by `POST /files/versions/checkpoints`, sent on the first save after that upload. The server seals the open head first, then records this save as its own sealed version whose merge parent is that checkpoint. When the save is byte-identical to the head it just sealed, the merge link goes on that head; it is never dropped. A version of another document is refused with 422 `version_not_in_file`. */
+                    "X-Wgw-Merges-Checkpoint"?: string;
                 };
                 path?: never;
                 cookie?: never;
@@ -2442,7 +2469,9 @@ export interface paths {
                         ETag?: string;
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["FileVersionCollabSaveResponse"];
+                    };
                 };
                 /** @description Malformed body or `node` */
                 400: {
@@ -2471,7 +2500,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description `external_write` — the stored text changed outside the app since the sidecar was saved, and the request did not name that text in `X-Wgw-External-Write`. Nothing is written. Load the text, let the person choose, then save with its entity tag. Not a sidecar divergence: reloading the sidecar does not resolve it. */
+                /** @description `external_write` — the stored text changed outside the app since the sidecar was saved, and the request did not name that text in `X-Wgw-External-Write`. Nothing is written. Load the text, let the person choose, then save with its entity tag. Not a sidecar divergence: reloading the sidecar does not resolve it. `epoch_changed` (with incremental saves and epoch compaction, #2446) — the client is not on the current epoch. Nothing is written. Re-read the document, then recompute: a version restore always runs on the current epoch. */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -2491,6 +2520,15 @@ export interface paths {
                 };
                 /** @description `payload_too_large` */
                 413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description `version_not_in_file` — `X-Wgw-Restored-From` or `X-Wgw-Merges-Checkpoint` names a version that does not belong to this document. Nothing is written. */
+                422: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -2865,7 +2903,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description ownerPrincipal is not the authenticated user or a group calendar they can write, the room code is reserved by someone else, or the caller is a guest */
+                /** @description ownerPrincipal is not the authenticated user or a group calendar they can write, the room code is reserved by someone else, or the caller is a guest. An invited external user (origin guest) never reserves for their own principal. */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -2969,7 +3007,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Not createdBy or an ownerPrincipal member, or the caller is a guest */
+                /** @description Not createdBy or an ownerPrincipal member, or the caller is a guest. An invited external user (origin guest) is refused when the stored ownerPrincipal is their own. */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -3382,7 +3420,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Guest or non-member refused */
+                /** @description Guest or non-member refused. An invited external user (origin guest) enters a meet room outside a chat channel only on a reservation for a Team or Project principal they may claim. */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -3449,7 +3487,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Left */
+                /** @description Left, or the peer was already gone (a second leave, or after a timeout) */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -3469,15 +3507,6 @@ export interface paths {
                 };
                 /** @description Peer not owned by the calling actor */
                 403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Unknown peer */
-                404: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -3900,12 +3929,18 @@ export interface paths {
         };
         /**
          * List tasks in a task list
-         * @description Returns { list } only (no total). A stored task over the per-object iCalendar caps (512 KiB serialized, or 64 combined nested VEVENT+VTODO+VALARM excluding VTIMEZONE) is omitted from list; the response stays HTTP 200. Query endpoints that report total still include the id.
+         * @description Returns { list } only (no total). A stored task over the per-object iCalendar caps (512 KiB serialized, or 64 combined nested VEVENT+VTODO+VALARM excluding VTIMEZONE) is omitted from list; the response stays HTTP 200. Query endpoints that report total still include the id. With `limit`, the answer also carries `nextCursor`; a page counts stored objects, so a stored task with recurrence overrides can add more than one entry.
          */
         get: {
             parameters: {
                 query: {
                     taskListId: string;
+                    /** @description Serve at most this many stored tasks, in URI order, plus a `nextCursor` to continue. Without `limit` the whole list is returned. */
+                    limit?: number;
+                    /** @description The `nextCursor` of the previous page. */
+                    cursor?: string;
+                    /** @description `list` returns only what a list row needs (id, uid, title, start, due, completed, status, progress, priority, sort order, categories, privacy, timestamps, etag, recurrence rules). Description, participants, alerts, recurrence overrides and unmapped properties are left out and must be read as unknown, not empty; fetch them without `fields`. */
+                    fields?: "list";
                 };
                 header?: never;
                 path?: never;
@@ -3967,6 +4002,15 @@ export interface paths {
                 403: components["responses"]["JmapForbidden"];
                 409: components["responses"]["JmapConflict"];
                 413: components["responses"]["JmapPayloadTooLarge"];
+                /** @description `invalid_participant`: the write adds an assignee who cannot edit the target list, whom the caller may not assign (only themselves, the list owner or a Team colleague), or an organizer (one fixed sentence that names nobody; classify on status and `code` only). `stale_participant_id` (PATCH only): a positional `attN` participant id. */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
             };
         };
         delete?: never;
@@ -4046,6 +4090,15 @@ export interface paths {
                 409: components["responses"]["JmapConflict"];
                 412: components["responses"]["JmapPreconditionFailed"];
                 413: components["responses"]["JmapPayloadTooLarge"];
+                /** @description `invalid_participant`: the write adds an assignee who cannot edit the target list, whom the caller may not assign (only themselves, the list owner or a Team colleague), or an organizer (one fixed sentence that names nobody; classify on status and `code` only). `stale_participant_id` (PATCH only): a positional `attN` participant id. */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
             };
         };
         post?: never;
@@ -4112,6 +4165,15 @@ export interface paths {
                 404: components["responses"]["JmapNotFound"];
                 412: components["responses"]["JmapPreconditionFailed"];
                 413: components["responses"]["JmapPayloadTooLarge"];
+                /** @description `invalid_participant`: the write adds an assignee who cannot edit the target list, whom the caller may not assign (only themselves, the list owner or a Team colleague), or an organizer (one fixed sentence that names nobody; classify on status and `code` only). `stale_participant_id` (PATCH only): a positional `attN` participant id. */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
             };
         };
         trace?: never;
@@ -4127,7 +4189,7 @@ export interface paths {
         put?: never;
         /**
          * Import contact cards from a vCard file
-         * @description Import vCard text. Whole-request body limit defaults to 8 MiB (8388608), configurable; effective limit is min(8 MiB, PHP post_max_size). Over the effective limit → 413 with code payload_too_large (application guard) or post_too_large (PHP/Laravel ValidatePostSize); clients treat both as the same limit. Cards are parsed one at a time. Per-card caps: 512 KiB serialized and 512 properties; over-cap cards appear in errors[] with code, siblings still import. Per-object contact writes via JMAP ContactCard/set use SetError type tooLarge (HTTP 200).
+         * @description Import vCard text. Whole-request body limit defaults to 8 MiB (8388608), configurable; effective limit is min(8 MiB, PHP post_max_size). Over the effective limit → 413 with code payload_too_large (application guard) or post_too_large (PHP/Laravel ValidatePostSize); clients treat both as the same limit. Cards are parsed one at a time. Per-card caps: 2 MiB serialized and 512 properties (a group card, X-ADDRESSBOOKSERVER-KIND:group or KIND:group, may be 4 MiB and its member lines do not count as properties); over-cap cards appear in errors[] with code, siblings still import. Per-object contact writes via JMAP ContactCard/set use SetError type tooLarge (HTTP 200).
          */
         post: {
             parameters: {
@@ -4554,9 +4616,55 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * List pending invitations of a share
+         * @description Pending email invitations to people from outside (Epic #2840), expired ones included so they can be resent. Owner only.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    shareId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Pending invitations */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DriveSharePendingInviteListResponse"];
+                    };
+                };
+                /** @description The caller holds a grant on this share but does not own it. Only the owner manages a share. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Unknown share, or one the caller neither owns nor holds a grant on. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
         put?: never;
-        /** Create guest invite for a share */
+        /**
+         * Invite a person from outside to a share by email
+         * @description Invites by email with view, comment or edit access (Epic #2840); `full` is refused. A Team item needs a team admin of that Team; a personal item its owner. The invitation is mailed; when this instance cannot send mail, `inviteLink` carries the link to pass on, unless the address already has a guest account here: then the item is shared with it and `existingAccount` is true. Inviting the same address again rotates the token and the expiry.
+         */
         post: {
             parameters: {
                 query?: never;
@@ -4582,7 +4690,16 @@ export interface paths {
                         "application/json": components["schemas"]["DriveShareInviteDataResponse"];
                     };
                 };
-                /** @description The caller holds a grant on this share but does not own it. Only the owner manages a share. */
+                /** @description Invalid email or access, `full` access, or a note path. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description The caller holds a grant on this share but does not own it, or (`team_admin_only`) the item belongs to a Team the caller is not a team admin of. */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -5091,7 +5208,7 @@ export interface paths {
         };
         /**
          * JMAP event source (short-burst push)
-         * @description RFC 8620 §7.3 event source, short-burst only (#1660). The response always ends at once: when a state differs from `Last-Event-ID` it holds one `state` event (a StateChange with only the differing types), its `id` and `retry`; otherwise only `retry: <WGW_JMAP_PUSH_RETRY_MS>` (default 3000). The `id` is `v1;Type=<128-bit hex hash>;…`, one independent hash per type, so a client can rebuild it from the per-type hashes it confirmed. A missing, unknown or malformed `Last-Event-ID` sends every requested type. States are the ones `Foo/get` returns (`Task` and `TaskList` use the REST task list state; `Notification` is the per-principal inbox marker). For `FileNode` the value is the global sequence `FileNode/changes` expects, sent only when the hash over the user's Drive root markers changed. Types of a disabled app are left out. Own rate limit: about 60 requests a minute per user and `X-WGW-Browser-Id`, with a ceiling of about 300 a minute per account; this route does not spend the shared API budget.
+         * @description RFC 8620 §7.3 event source, short-burst only (#1660). The response always ends at once: when a state differs from `Last-Event-ID` it holds one `state` event (a StateChange with only the differing types), its `id` and `retry`; otherwise only `retry: <WGW_JMAP_PUSH_RETRY_MS>` (default 3000). The `id` is `v1;Type=<128-bit hex hash>;…`, one independent hash per type, so a client can rebuild it from the per-type hashes it confirmed. A missing, unknown or malformed `Last-Event-ID` sends every requested type. States are the ones `Foo/get` returns (`Task` and `TaskList` use the REST task list state; `Notification` is the per-principal inbox marker; `DocThread` composes the Docs thread pools behind the user's Drive roots, a share root covering only the threads under it, and the client then calls `files/threads/changes`; `ThreadEntry` hashes the newest change and entry count of every thread scope the user can read (a task list for task comments), and an open thread then pulls its changes; `RtcRoom` hashes the roster, without `seen_at`, and the newest message to the user's peers of every signaling room where the user has a live peer, and the rooms then poll their own route once; `MeetCall` hashes the set of the user's channel and DM rooms that have a joinable peer, and Meet chat then asks room-status). For `FileNode` the value is the global sequence `FileNode/changes` expects, sent only when the hash over the user's Drive root markers changed. Types of a disabled app are left out. Own rate limit: about 60 requests a minute per user and `X-WGW-Browser-Id`, with a ceiling of about 300 a minute per account; this route does not spend the shared API budget.
          */
         get: {
             parameters: {
@@ -5101,9 +5218,13 @@ export interface paths {
                     "Last-Event-ID"?: string;
                     /** @description The browser id the client sends for presence (32 lower-case hex). Keys the per-browser rate limit; a missing or malformed id shares one bucket. */
                     "X-WGW-Browser-Id"?: string;
+                    /** @description Id of a native client's device (32 lower-case hex, made once per device). Sent on every request, it keys the device's own rate limit here and adds `native-active`, `native-idle`, `native-background`, `native-jitter` (seconds) and `native-work` (requests a minute per device) to the `X-WGW-Traffic-Budget` response header. `retry` is then never shorter than `native-active`. See docs/realtime-capacity.md. */
+                    "X-WGW-Native-Device"?: string;
+                    /** @description This browser's live signaling peers as `channel:peerId`, comma-separated (channels `collab`, `principal`, `meet`; at most 32; at most 4096 characters). The read is their room heartbeat (#2287): a named peer the caller owns gets `seen_at` refreshed at most every 20 s, and for collab and presence rooms only after the same access check a room poll runs. Without access the caller's peers leave that room; a changed right is written to the roster. Unknown, foreign or malformed entries are ignored and never fail the read. */
+                    "X-WGW-Rtc-Peers"?: string;
                 };
                 path: {
-                    /** @description `*` or a comma-separated list of type names: Note, Notebook, CalendarEvent, Calendar, ContactCard, AddressBook, ChatMessage, ChatChannel, FileNode, Task, TaskList, Notification. Unknown names are ignored. */
+                    /** @description `*` or a comma-separated list of type names: Note, Notebook, CalendarEvent, Calendar, ContactCard, AddressBook, ChatMessage, ChatChannel, FileNode, Task, TaskList, Notification, DocThread, ThreadEntry, RtcRoom, Project, MeetCall, TeamAvailability. Unknown names are ignored. */
                     types: string;
                     /** @description Accepted for RFC compatibility; every response closes after one block. */
                     closeafter: "state" | "no";
@@ -5180,7 +5301,7 @@ export interface paths {
         put?: never;
         /**
          * JMAP batch API endpoint
-         * @description RFC 8620 §3 batched method calls with ResultReference resolution (§3.7). Always returns HTTP 200 for structurally valid batches; individual method failures travel as ["error", {...}, callId] invocations inside methodResponses. Non-2xx (problem details, §3.6.1) is reserved for malformed JSON, non-Request bodies, unsupported `using` capabilities, and size limits, plus 507 when a write the batch needed (a blob assembly step, a Blob/upload join) was refused because the disk or hosting quota is full (#1500; FileNode/set reports that as the overQuota SetError instead). ICS/vCard payload bounds: per-object 512 KiB; 64 combined nested VEVENT+VTODO+VALARM (excluding VTIMEZONE); 512 vCard properties. CalendarEvent/set and ContactCard/set map payload_too_large and payload_too_complex to SetError type tooLarge (description keeps the guard message). CalendarEvent/get and ContactCard/get place an over-cap id in notFound and still return other ids; query methods omit the over-cap id.
+         * @description RFC 8620 §3 batched method calls with ResultReference resolution (§3.7). Always returns HTTP 200 for structurally valid batches; individual method failures travel as ["error", {...}, callId] invocations inside methodResponses. Non-2xx (problem details, §3.6.1) is reserved for malformed JSON, non-Request bodies, unsupported `using` capabilities, and size limits, plus 507 when a write the batch needed (a blob assembly step, a Blob/upload join) was refused because the disk or hosting quota is full (#1500; FileNode/set reports that as the overQuota SetError instead). ICS/vCard payload bounds: per-object 512 KiB for iCalendar, 2 MiB for a vCard (4 MiB for a group card, whose member lines do not count toward the property cap); 64 combined nested VEVENT+VTODO+VALARM (excluding VTIMEZONE); 512 vCard properties. CalendarEvent/set and ContactCard/set map payload_too_large and payload_too_complex to SetError type tooLarge (description keeps the guard message). CalendarEvent/get and ContactCard/get place an over-cap id in notFound and still return other ids; query methods omit the over-cap id. A create whose `uid` is already taken (in the address book for ContactCard/set, in the calendar for CalendarEvent/set) answers the SetError `invalidProperties` with `properties: ["uid"]` and a description naming the duplicate; clients match on `properties` containing `uid`, not on the text. Note/set ignores a client `uid`, so it has no duplicate-UID answer; a clash of Notebook, Calendar or AddressBook ids answers `invalidProperties` with `properties: ["id"]`.
          */
         post: {
             parameters: {
@@ -5686,6 +5807,16 @@ export interface paths {
                 };
                 400: components["responses"]["JmapBadRequest"];
                 403: components["responses"]["JmapForbidden"];
+                409: components["responses"]["JmapConflict"];
+                /** @description The subscription could not be saved or its calendar could not be loaded */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
             };
         };
         delete?: never;
@@ -6230,6 +6361,8 @@ export interface paths {
                     headers: {
                         /** @description VJOURNAL entity tag on the JSON representation. format=yjs returns the sha1 of the state bytes, and only when a state row exists. Those tags are not interchangeable. */
                         ETag?: string;
+                        /** @description On format=yjs: the content tag (as contentEtag on the JSON GET) of the text the stored Yjs state was written from. A client checks the state against the text only when this equals the contentEtag it read, so a save landing between the two reads is not mistaken for an outside write. Absent when there is no state row. */
+                        "X-Wgw-Content-Tag"?: string;
                         /** @description Present with value 1 on format=yjs when the journal ETag moved on and SUMMARY or DESCRIPTION is no longer the text the stored Yjs state was written from. Absent when there is no state row, when the journal ETag still matches, and when only tags, a move, or archive changed the journal. The body is still the stored Yjs bytes. The read does not rewrite them. */
                         "X-Wgw-External-Write"?: string;
                         [name: string]: unknown;
@@ -6938,6 +7071,13 @@ export interface paths {
                 400: components["responses"]["JmapBadRequest"];
                 403: components["responses"]["JmapForbidden"];
                 404: components["responses"]["JmapNotFound"];
+                /** @description A new reaction is not an emoji (invalid_emoji), or the entry already holds 20 different emoji (too_many_reactions) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
             };
         };
         delete?: never;
@@ -6957,7 +7097,7 @@ export interface paths {
         put?: never;
         /**
          * Open (find-or-create) a direct message channel
-         * @description Idempotent: the DM collection uri is a deterministic, order-independent hash of both usernames, so either side opening the DM returns the same channel. A user who shares no Team with the caller is refused exactly like an unknown user (400 invalidProperties), admins included.
+         * @description Idempotent: the DM collection uri is a deterministic, order-independent hash of both usernames, so either side opening the DM returns the same channel. A user who shares no Team with the caller is refused exactly like an unknown user (400 invalidProperties), admins included. The exception is a Project collaborator from outside (#2841): they may open a DM with a member of a Team that owns one of their Projects, and a member with such a collaborator. Any other invited guest gets 403.
          */
         post: {
             parameters: {
@@ -7279,6 +7419,13 @@ export interface paths {
                 400: components["responses"]["JmapBadRequest"];
                 403: components["responses"]["JmapForbidden"];
                 404: components["responses"]["JmapNotFound"];
+                /** @description A new reaction is not an emoji (invalid_emoji), or the entry already holds 20 different emoji (too_many_reactions) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
             };
         };
         delete?: never;
@@ -8873,6 +9020,5396 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/tasks/tasklists/{taskListId}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * People who can be assigned to tasks in a task list
+         * @description The list audience (owner, owning Team members, visible sharees with Team grants expanded), narrowed to people the caller shares a Team with plus the caller and the list owner. Only a caller who can edit the list may ask. `read` people cannot be assigned. Not cached; Team changes show on the next call.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    taskListId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description People who can see the list */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TaskListMembersResponse"];
+                    };
+                };
+                403: components["responses"]["JmapForbidden"];
+                404: components["responses"]["JmapNotFound"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tasks/items/{taskId}/text": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a task's live text
+         * @description Without `format`: the title and description the live-text room seeds from (#2208), the server-built room key `task:<calendarid>:<vtodo-uid>`, and the calendar object's ETag. The response `ETag` is the content tag of the current text (sha1 of DESCRIPTION and SUMMARY); a first save names it in `X-Wgw-External-Write`. With `format=yjs`: the stored Yjs state, `204` when there is none, with `X-Wgw-External-Write: 1` when the text changed outside the room since the state was written (a status, due date or other metadata change does not count).
+         */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Pass yjs for the raw Yjs state. Omit it for the text JSON. */
+                    format?: "yjs";
+                };
+                header?: {
+                    /** @description With format=yjs: the state tag from an earlier read. Answers 304 while it still matches and the state is still an ancestor of the text. */
+                    "If-None-Match"?: string;
+                };
+                path: {
+                    /** @description REST task id: the object URI, or `{objectUri}#{vtodoUid}` for a VTODO in a multi-VTODO file. */
+                    taskId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The text JSON, or the Yjs bytes with format=yjs. */
+                200: {
+                    headers: {
+                        /** @description Content tag of the text (JSON), or state tag (format=yjs). */
+                        ETag?: string;
+                        /** @description On format=yjs: the content tag of the text the stored state was written from (as this resource's ETag on the plain read). A client checks the state against the text only when this equals the tag it read, so a save landing between the two reads is not mistaken for an outside write. Absent when there is no state row. */
+                        "X-Wgw-Content-Tag"?: string;
+                        /** @description `1` (format=yjs) when the stored state is not an ancestor of the text. */
+                        "X-Wgw-External-Write"?: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            title: string;
+                            description: string;
+                            /** @description Collab room key `task:<calendarid>:<vtodo-uid>`. Clients never build it. */
+                            room: string;
+                            /** @description The calendar object's ETag. Every write changes it, also one that writes back an earlier text. */
+                            objectEtag: string;
+                        };
+                        "application/octet-stream": string;
+                    };
+                };
+                /** @description format=yjs and the task has no stored state. */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description format=yjs and the state tag in If-None-Match still matches. */
+                304: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                403: components["responses"]["JmapForbidden"];
+                404: components["responses"]["JmapNotFound"];
+            };
+        };
+        /**
+         * Save a task's live text
+         * @description Writes SUMMARY and DESCRIPTION (an empty document removes DESCRIPTION) and the Yjs state in one transaction, through the same write path as a task PATCH. The body is the shared collaboration frame (application/octet-stream): a uint16 big-endian header length, a JSON header `{documentLen, yjsLen, title}`, the description bytes, then the Yjs bytes. Guarded by the state tag, not the task ETag.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description State tag from GET ?format=yjs. Refused with 412 when the stored state moved on. */
+                    "If-Match"?: string;
+                    /** @description Send * to write the state only when none exists. Refused with 412 when a state is already stored. */
+                    "If-None-Match"?: string;
+                    /** @description A content tag from GET /tasks/items/{taskId}/text. Required on a save with no stored state (the tag the room seeded from; 428 without it), and on a save while the text changed outside the room since the state was written. A tag for older text, or `*`, is refused with 409 `external_write`. */
+                    "X-Wgw-External-Write"?: string;
+                };
+                path: {
+                    /** @description REST task id: the object URI, or `{objectUri}#{vtodoUid}` for a VTODO in a multi-VTODO file. */
+                    taskId: string;
+                };
+                cookie?: never;
+            };
+            /** @description Framed collaboration body; the document part is the description (at most 8 192 characters), the header `title` the title (1 to 4 096 characters, not blank). */
+            requestBody: {
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            responses: {
+                /** @description Saved. */
+                200: {
+                    headers: {
+                        /** @description State tag (sha1 of the Yjs bytes) for the next If-Match. */
+                        ETag?: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            ok?: boolean;
+                        };
+                    };
+                };
+                400: components["responses"]["JmapBadRequest"];
+                403: components["responses"]["JmapForbidden"];
+                404: components["responses"]["JmapNotFound"];
+                /** @description `external_write`: the text changed outside the room and the request did not name it in `X-Wgw-External-Write`, or a first save names text that is no longer the task's. Nothing is written. */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                412: components["responses"]["JmapPreconditionFailed"];
+                /** @description `state_too_large`: the Yjs state is over 256 KiB (`payload_too_large` over the 5 MiB request limit). */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description `title_required`: the title is blank. */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description A save over an existing state with neither If-Match nor If-None-Match, or a save with no stored state that does not name its content tag in X-Wgw-External-Write. */
+                428: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/updates/progress": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Update progress only (lock, phase, progress): no checks, no backup listing */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Update progress */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/threads/{subjectType}/{subjectId}/entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List a thread's entries
+         * @description Entries under the subject's current key, in arrival order (created_at, uid). 404 when the caller cannot see the subject.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description `nextCursor` of the previous page. */
+                    cursor?: string;
+                };
+                header?: never;
+                path: {
+                    /** @description A registered subject type, such as `task`. */
+                    subjectType: string;
+                    /** @description The subject's id in its own app (for a task, its task id). */
+                    subjectId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Entries, thread state and canPost */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ThreadEntryList"];
+                    };
+                };
+                400: components["responses"]["JmapBadRequest"];
+                403: components["responses"]["JmapForbidden"];
+                404: components["responses"]["JmapNotFound"];
+            };
+        };
+        put?: never;
+        /**
+         * Post a comment or reply
+         * @description Resolved in order: the caller's own id under the current key replays (200); under an earlier key is 409 already_stored; 403 without canPost; 409 subject_moved for a stale scopeId; then 201. Also 409 thread_full past 5 000 entries, 422 for a parentId that is not a root comment here.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description A registered subject type, such as `task`. */
+                    subjectType: string;
+                    /** @description The subject's id in its own app (for a task, its task id). */
+                    subjectId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ThreadEntryCreate"];
+                };
+            };
+            responses: {
+                /** @description Idempotent retry of the caller's own entry */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ThreadEntry"];
+                    };
+                };
+                /** @description Stored entry */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ThreadEntry"];
+                    };
+                };
+                400: components["responses"]["JmapBadRequest"];
+                403: components["responses"]["JmapForbidden"];
+                404: components["responses"]["JmapNotFound"];
+                409: components["responses"]["JmapConflict"];
+                413: components["responses"]["JmapPayloadTooLarge"];
+                /** @description parentId is not a root comment under the current key */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/threads/{subjectType}/{subjectId}/entries/{entryId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete your own comment
+         * @description Leaves a tombstone; replies stay. Author only, needs canPost, 409 for activity entries. Idempotent.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description A registered subject type, such as `task`. */
+                    subjectType: string;
+                    /** @description The subject's id in its own app (for a task, its task id). */
+                    subjectId: string;
+                    /** @description Entry ULID under the subject's current key. */
+                    entryId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Tombstoned entry */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ThreadEntry"];
+                    };
+                };
+                400: components["responses"]["JmapBadRequest"];
+                403: components["responses"]["JmapForbidden"];
+                404: components["responses"]["JmapNotFound"];
+                409: components["responses"]["JmapConflict"];
+            };
+        };
+        options?: never;
+        head?: never;
+        /**
+         * Edit your own comment
+         * @description Author only (403), comments and replies only (409 for activity and deleted entries), needs canPost.
+         */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description A registered subject type, such as `task`. */
+                    subjectType: string;
+                    /** @description The subject's id in its own app (for a task, its task id). */
+                    subjectId: string;
+                    /** @description Entry ULID under the subject's current key. */
+                    entryId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ThreadEntryPatch"];
+                };
+            };
+            responses: {
+                /** @description Updated entry */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ThreadEntry"];
+                    };
+                };
+                400: components["responses"]["JmapBadRequest"];
+                403: components["responses"]["JmapForbidden"];
+                404: components["responses"]["JmapNotFound"];
+                409: components["responses"]["JmapConflict"];
+                413: components["responses"]["JmapPayloadTooLarge"];
+            };
+        };
+        trace?: never;
+    };
+    "/threads/{subjectType}/{subjectId}/entries/{entryId}/reactions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Toggle a reaction
+         * @description Adds or removes the caller's emoji. Needs canPost; 409 on activity entries.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description A registered subject type, such as `task`. */
+                    subjectType: string;
+                    /** @description The subject's id in its own app (for a task, its task id). */
+                    subjectId: string;
+                    /** @description Entry ULID under the subject's current key. */
+                    entryId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ThreadReactionToggle"];
+                };
+            };
+            responses: {
+                /** @description Updated entry */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ThreadEntry"];
+                    };
+                };
+                400: components["responses"]["JmapBadRequest"];
+                403: components["responses"]["JmapForbidden"];
+                404: components["responses"]["JmapNotFound"];
+                409: components["responses"]["JmapConflict"];
+                /** @description A new reaction is not an emoji (invalid_emoji), or the entry already holds 20 different emoji (too_many_reactions) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/threads/{subjectType}/{subjectId}/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Thread changes since a state
+         * @description Entry ids changed under the subject's current key since `since`.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description A `state` or `newState` from earlier. */
+                    since?: string;
+                };
+                header?: never;
+                path: {
+                    /** @description A registered subject type, such as `task`. */
+                    subjectType: string;
+                    /** @description The subject's id in its own app (for a task, its task id). */
+                    subjectId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Changed entry ids */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ThreadChangesResponse"];
+                    };
+                };
+                400: components["responses"]["JmapBadRequest"];
+                403: components["responses"]["JmapForbidden"];
+                404: components["responses"]["JmapNotFound"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/settings/app-passwords": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the caller's app passwords */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Active app passwords, newest first */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SettingsAppPasswordList"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Create a named app password for DAV and Meet Basic sign-in, optionally limited by a scope
+         * @description Requires a current authenticator code when the caller has two-factor on, otherwise the account password; either path shares the matching rate limit. The plaintext is in this response only.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SettingsAppPasswordCreateRequest"];
+                };
+            };
+            responses: {
+                /** @description App password created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SettingsAppPasswordCreated"];
+                    };
+                };
+                /** @description Name missing, blank or longer than 60 characters, a malformed scope (an empty or unknown app list), or `currentPassword` missing when two-factor is off */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Current password is incorrect (`current_password_invalid`), or wrong or already used code (`mfa_code_invalid`) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description The caller already has 50 active app passwords (`app_password_limit`); or two-factor is on and `code` is missing (`mfa_code_required`; the account password is not accepted then); or the scope names an unknown app, or an owner the caller does not reach (`personal`, or a Team the caller is in) (`app_password_scope_invalid`) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Too many attempts (`throttled`): the sign-in limits, or 10 failed codes for the user in one hour. Carries `Retry-After`. */
+                429: {
+                    headers: {
+                        /** @description Seconds until the sign-in limiter allows another attempt. */
+                        "Retry-After"?: number;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/settings/app-passwords/revocations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Revoke every app password of the caller */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description All app passwords revoked */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["OkResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/settings/app-passwords/{appPasswordId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Revoke one app password of the caller */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    appPasswordId: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description App password revoked */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["OkResponse"];
+                    };
+                };
+                /** @description No active app password with this id for the caller */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{team}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List a Team's members
+         * @description Members ordered by username. A team admin of this Team or an organization admin gets each member's email and team-admin flag; a plain member of the Team gets username and display name only. Anyone else gets the same 404 as for an unknown Team.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    team: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TeamMemberListResponse"];
+                    };
+                };
+                404: components["responses"]["JmapNotFound"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{team}/member-candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search users to add to a Team
+         * @description Users whose username, display name or email contains `q`, at most 20, ordered by username. The only place where the team-admin role shows a user outside the caller's Teams. For a team admin of this Team, or an organization admin. Anyone else gets the same 404 as for an unknown Team.
+         */
+        get: {
+            parameters: {
+                query: {
+                    q: string;
+                };
+                header?: never;
+                path: {
+                    team: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TeamMemberCandidateListResponse"];
+                    };
+                };
+                /** @description `q` is shorter than two characters (`invalidProperties`). */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                404: components["responses"]["JmapNotFound"];
+                /** @description More than 60 searches a minute by this caller; carries `Retry-After`. */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{team}/members/{username}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Add a member to a Team
+         * @description Idempotent. 404 for an unknown user. For a team admin of this Team, or an organization admin. Anyone else gets the same 404 as for an unknown Team.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    team: string;
+                    username: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TeamWriteResponse"];
+                    };
+                };
+                404: components["responses"]["JmapNotFound"];
+            };
+        };
+        post?: never;
+        /**
+         * Remove a member from a Team
+         * @description Idempotent. Also removes the member's team-admin role for this Team. For a team admin of this Team, or an organization admin. Anyone else gets the same 404 as for an unknown Team. The last team admin of the Team cannot be removed: 409 `last_team_admin`.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    team: string;
+                    username: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TeamWriteResponse"];
+                    };
+                };
+                404: components["responses"]["JmapNotFound"];
+                /** @description The last team admin of the Team cannot be removed (`last_team_admin`). */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{team}/admins/{username}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Appoint a team admin
+         * @description Idempotent. The user must be a member of the Team (409 `not_a_member`). For a team admin of this Team, or an organization admin. Anyone else gets the same 404 as for an unknown Team.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    team: string;
+                    username: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TeamWriteResponse"];
+                    };
+                };
+                404: components["responses"]["JmapNotFound"];
+                /** @description The user is not a member of this Team (`not_a_member`). */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        post?: never;
+        /**
+         * Dismiss a team admin
+         * @description Idempotent. A team admin may dismiss themself, unless they are the last one: 409 `last_team_admin`. A Team may start without a team admin. For a team admin of this Team, or an organization admin. Anyone else gets the same 404 as for an unknown Team.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    team: string;
+                    username: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TeamWriteResponse"];
+                    };
+                };
+                404: components["responses"]["JmapNotFound"];
+                /** @description The last team admin of the Team cannot be dismissed (`last_team_admin`). */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the Projects of the caller's Teams
+         * @description Per Team, the default Project first, then by name. Archived Projects only with `archived=1`. Reading repairs a live Project whose calendar, task list, notebook, channel or Drive folder is gone. Every Project, the default one included, has its own folder directly under the Team Drive root.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description `1` includes archived Projects. */
+                    archived?: "0" | "1";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ProjectListResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Create a Project
+         * @description Creates the Project with a new calendar, task list, notebook and channel owned by the Team, in one transaction. A slug clash in the Team gets a `-2`, `-3` suffix. 404 when the caller is not a member of the Team; 403 `team_admin_only` for a member who is not a team admin.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ProjectCreateRequest"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Project"];
+                    };
+                };
+                400: components["responses"]["JmapBadRequest"];
+                403: components["responses"]["JmapForbidden"];
+                404: components["responses"]["JmapNotFound"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{project}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a Project
+         * @description 404 for a Project of a Team the caller is not a member of, the same as for an unknown id.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    project: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Project"];
+                    };
+                };
+                404: components["responses"]["JmapNotFound"];
+            };
+        };
+        put?: never;
+        post?: never;
+        /**
+         * Purge an archived Project
+         * @description Team admins of the Project's Team. Deletes the four collections, moves the Project folder to the caller's Drive trash and deletes the Project; its slug is free again. Only an archived Project: 409 `not_archived` for a live one, 409 `default_project` for the default Project. 403 for a member who is not a team admin; 404 for a caller outside the Team, an organization admin included. A purge that stopped half-way completes on retry.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    project: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Purged */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            ok: boolean;
+                        };
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Project not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not archived, or the default Project */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        /**
+         * Rename or recolor a Project
+         * @description Writes the name and color through to the Project's collections. 403 `team_admin_only` for a member who is not a team admin; 409 `archived` for an archived Project.
+         */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    project: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ProjectPatchRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Project"];
+                    };
+                };
+                400: components["responses"]["JmapBadRequest"];
+                403: components["responses"]["JmapForbidden"];
+                404: components["responses"]["JmapNotFound"];
+                409: components["responses"]["JmapConflict"];
+            };
+        };
+        trace?: never;
+    };
+    "/projects/{project}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Archive a Project
+         * @description The four collections disappear for everyone, sharees included, and the Project folder moves to a server-owned tree with its node ids. The slug stays reserved. Archiving an archived Project changes nothing. 409 `default_project` for the default Project; 403 `team_admin_only` for a member who is not a team admin.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    project: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Project"];
+                    };
+                };
+                403: components["responses"]["JmapForbidden"];
+                404: components["responses"]["JmapNotFound"];
+                409: components["responses"]["JmapConflict"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{project}/unarchive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Unarchive a Project
+         * @description The collections come back with the same ids, and the folder moves back with the same node ids and grants (a suffix when its name was taken meanwhile). 409 `default_project` for the default Project; 403 `team_admin_only` for a member who is not a team admin.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    project: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Project"];
+                    };
+                };
+                403: components["responses"]["JmapForbidden"];
+                404: components["responses"]["JmapNotFound"];
+                409: components["responses"]["JmapConflict"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/projects/{project}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Purge an archived Project
+         * @description Organization admins only. Deletes the four collections, moves the Project folder to the caller's Drive trash and deletes the Project; its slug is free again. Only an archived Project: 409 `not_archived` for a live one, 409 `default_project` for the default Project. A purge that stopped half-way completes on retry. A team admin archives; this is the only way to delete for good.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    project: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Purged */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            ok: boolean;
+                        };
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Project not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not archived, or the default Project */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/projects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the archived Projects of every Team
+         * @description Organization admins only. Every archived Project that is not a default Project, by Team then name. Deleting one for good is `DELETE /admin/projects/{project}`.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            list: {
+                                id: string;
+                                teamSlug: string;
+                                teamName: string;
+                                name: string;
+                                color: string | null;
+                                /** Format: date-time */
+                                archivedAt: string | null;
+                            }[];
+                        };
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/users/{username}/mfa-resets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reset a user's two-factor sign-in
+         * @description Deletes the user's authenticator, recovery codes and open challenges without reading the secret, then ends every session of the user. The password alone signs in again. Same as `php artisan wgw:mfa:reset {username}`.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    username: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Reset */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["OkResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description User not found (`not_found`) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/mfa-challenges/{challenge}/verification": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Complete a two-factor sign-in with an authenticator code or a recovery code
+         * @description Pre-auth. Accepts only a `spa` challenge. A code answers `status: ok` with tokens and the refresh cookie and consumes the challenge. A recovery code is spent, consumes the challenge and answers `mfa_replace_required` with a new `replace` challenge and secret; no tokens.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    challenge: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["MfaChallengeVerifyRequest"];
+                };
+            };
+            responses: {
+                /** @description Signed in, or a new authenticator is needed */
+                200: {
+                    headers: {
+                        /** @description HttpOnly wgw_refresh cookie, as on `POST /auth/token`. */
+                        "Set-Cookie"?: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MfaVerificationResponse"];
+                    };
+                };
+                /** @description Neither or both of `code` and `recovery_code` (`bad_request`) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Wrong or already used code (`mfa_code_invalid`), or the user was disabled or deleted (`unauthorized`) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Unknown, expired, used or `oauth` challenge (`not_found`) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Too many attempts (`throttled`): the sign-in limits, the 5 failed codes of one challenge, or 10 failed codes for the user in one hour. Carries `Retry-After`. */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description The stored secret cannot be read (`mfa_unavailable`); an admin reset fixes it */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/mfa-challenges/{challenge}/replacement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm a new authenticator after a recovery code and sign in
+         * @description Pre-auth. Accepts only a `spa` challenge of kind `replace`. In one transaction: stores the new secret, replaces the recovery codes, ends every session of the user, then issues a new token pair.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    challenge: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["MfaCodeRequest"];
+                };
+            };
+            responses: {
+                /** @description New authenticator saved and signed in */
+                200: {
+                    headers: {
+                        /** @description HttpOnly wgw_refresh cookie, as on `POST /auth/token`. */
+                        "Set-Cookie"?: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MfaReplacementResponse"];
+                    };
+                };
+                /** @description Code missing (`bad_request`) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Wrong code (`mfa_code_invalid`), or the user was disabled or deleted (`unauthorized`) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Unknown, expired, used, `oauth` or non-`replace` challenge (`not_found`) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Too many attempts (`throttled`): the sign-in limits, the 5 failed codes of one challenge, or 10 failed codes for the user in one hour. Carries `Retry-After`. */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/settings/totp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start two-factor setup
+         * @description Account password → a new secret and `otpauth://` URI. Two-factor is not on until confirmed. 409 while it is on; the live secret is never returned.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["TotpSetupStartRequest"];
+                };
+            };
+            responses: {
+                /** @description Setup started */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TotpSetupStartResponse"];
+                    };
+                };
+                /** @description currentPassword missing */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Current password is incorrect (`current_password_invalid`) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Two-factor is already on (`mfa_already_enabled`) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Too many sign-in attempts (`throttled`) */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        /**
+         * Turn two-factor off
+         * @description Needs a current code. Revokes no session; app passwords stay valid and the account password works on DAV and Meet Basic again.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["MfaCodeRequest"];
+                };
+            };
+            responses: {
+                /** @description Two-factor is off */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["OkResponse"];
+                    };
+                };
+                /** @description Code missing */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Wrong or already used code (`mfa_code_invalid`) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Two-factor is not on (`mfa_not_enabled`) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Too many attempts (`throttled`): the sign-in limits, the 5 failed codes of one challenge, or 10 failed codes for the user in one hour. Carries `Retry-After`. */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/settings/totp/confirmation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm two-factor setup with a code
+         * @description Account password and a code from the new secret → ten recovery codes. Ends every session of the user, this one included.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["TotpSetupConfirmRequest"];
+                };
+            };
+            responses: {
+                /** @description Two-factor is on */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MfaRecoveryCodesResponse"];
+                    };
+                };
+                /** @description Field missing, or no setup was started (`mfa_setup_missing`) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Current password is incorrect (`current_password_invalid`) or wrong code (`mfa_code_invalid`) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Two-factor is already on (`mfa_already_enabled`) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Too many attempts (`throttled`): the sign-in limits, the 5 failed codes of one challenge, or 10 failed codes for the user in one hour. Carries `Retry-After`. */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/settings/totp/recovery-codes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Replace the recovery codes */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["MfaCodeRequest"];
+                };
+            };
+            responses: {
+                /** @description New recovery codes */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MfaRecoveryCodesResponse"];
+                    };
+                };
+                /** @description Code missing */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Wrong or already used code (`mfa_code_invalid`) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Two-factor is not on (`mfa_not_enabled`) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Too many attempts (`throttled`): the sign-in limits, the 5 failed codes of one challenge, or 10 failed codes for the user in one hour. Carries `Retry-After`. */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/calendars/availability/public-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read my public availability link
+         * @description Whether the caller's public availability link is on and, when it is, its URLs. Off until turned on.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The link state */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CalendarAvailabilityPublicLink"];
+                    };
+                };
+                400: components["responses"]["JmapBadRequest"];
+                403: components["responses"]["JmapForbidden"];
+            };
+        };
+        /**
+         * Make a new public availability link
+         * @description Replaces the token in one update; the old URL answers 404 at once. 409 while the link is off.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The new link */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CalendarAvailabilityPublicLink"];
+                    };
+                };
+                400: components["responses"]["JmapBadRequest"];
+                403: components["responses"]["JmapForbidden"];
+                409: components["responses"]["JmapConflict"];
+            };
+        };
+        /**
+         * Turn on my public availability link
+         * @description Creates the link, or returns the existing one unchanged (200). Never replaces a live token; use PUT for that. 409 while the caller does not share their availability (the Team switch is off); turning that switch off removes the link.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The link was already on */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CalendarAvailabilityPublicLink"];
+                    };
+                };
+                /** @description The link was created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CalendarAvailabilityPublicLink"];
+                    };
+                };
+                400: components["responses"]["JmapBadRequest"];
+                403: components["responses"]["JmapForbidden"];
+                409: components["responses"]["JmapConflict"];
+            };
+        };
+        /**
+         * Turn off my public availability link
+         * @description Removes the link; its URL answers 404 at once. Idempotent.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The link is off */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["JmapBadRequest"];
+                403: components["responses"]["JmapForbidden"];
+            };
+        };
+        options?: never;
+        head?: never;
+        /**
+         * Choose Busy only or follow my detail choices
+         * @description Sets followDetails. False (the default) shows only busy start and end; true follows the owner's per-calendar detail choices, as Teammates see them. Keeps the token. 409 while the link is off; 422 when followDetails is not a boolean.
+         */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        followDetails: boolean;
+                    };
+                };
+            };
+            responses: {
+                /** @description The link */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CalendarAvailabilityPublicLink"];
+                    };
+                };
+                400: components["responses"]["JmapBadRequest"];
+                403: components["responses"]["JmapForbidden"];
+                409: components["responses"]["JmapConflict"];
+                /** @description followDetails is not a boolean */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/calendars/availability/feeds/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download a public availability feed
+         * @description Unauthenticated VCALENDAR of the link owner's busy time: VEVENTs with SUMMARY Busy, UTC start and end, last week to 26 weeks ahead, overlapping blocks merged. No title, place, person, note or event UID. An optional .ics suffix on the token is accepted. Supports ETag and If-None-Match. Rate-limited per address and per link. Unknown, revoked, replaced and disabled-owner tokens all answer the same 404; 503 when some busy time could not be worked out.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description Opaque link token. An optional .ics suffix is accepted. */
+                    token: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description VCALENDAR of busy blocks */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/calendar": string;
+                    };
+                };
+                /** @description Not modified (If-None-Match) */
+                304: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                403: components["responses"]["JmapForbidden"];
+                404: components["responses"]["JmapNotFound"];
+                /** @description Rate limited */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Busy time could not be worked out completely */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/fork": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start a separate session for an installed web app from a copied refresh cookie
+         * @description iOS and macOS copy the browser's cookies once when a page is added to the Home Screen or Dock. The installed app calls this on its first start instead of /auth/refresh: it gets a new session (refresh token family) and the presented token is not rotated, so the browser keeps its own session. A live token may fork; a rotated token only within the 60 s rotation grace. A refused fork revokes nothing. Reuse of a stolen token in the parent session also ends sessions forked from it.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Token pair of the new session. The JSON body has no refresh_token; the new session's token is Set-Cookie. */
+                200: {
+                    headers: {
+                        /** @description HttpOnly wgw_refresh cookie of the new session. Same attributes as /auth/refresh. */
+                        "Set-Cookie"?: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AuthTokenResponse"];
+                    };
+                };
+                /** @description No usable refresh cookie. The response expires wgw_refresh. */
+                401: {
+                    headers: {
+                        /** @description Clears the wgw_refresh cookie (expired, empty value, same path and SameSite=Strict). */
+                        "Set-Cookie"?: string;
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Too many forks from this client (10 per minute). */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/files/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List versions of a text file
+         * @description Newest `effectiveTime` first; the open head (`sealedAt: null`) is listed first as "Current". Runs only while the history panel is open; nothing polls. Requires edit access to the document and a signed-in principal (`assertMaySeeHistory`). Viewers and all guest sessions get 404, never 403, so a caller without history access cannot tell whether a file or version exists.
+         */
+        get: {
+            parameters: {
+                query: {
+                    /** @description FileNode id of the document. History follows this identity across moves, renames, save swaps and replace on exists. */
+                    nodeId: string;
+                    /** @description Opaque cursor from `nextBefore` of the previous page, on (`effectiveTime`, `versionId`). ULID order is not `effectiveTime` order. */
+                    before?: string;
+                    /** @description Page size. The server caps it. */
+                    limit?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description One page of versions */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FileVersionListResponse"];
+                    };
+                };
+                /** @description Malformed `nodeId`, `before` or `limit` */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Unknown node or version, or a caller who may not see history. History needs edit access and a signed-in user: viewers and every share-link guest session, edit guests included, get 404 (Epic #2399). */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Save a named version
+         * @description Seals the head under the given name and returns that version. A named version is never thinned. Requires edit access to the document and a signed-in principal (`assertMaySeeHistory`). Viewers and all guest sessions get 404, never 403, so a caller without history access cannot tell whether a file or version exists.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["FileVersionCreateRequest"];
+                };
+            };
+            responses: {
+                /** @description The named version */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FileVersionDataResponse"];
+                    };
+                };
+                /** @description Malformed body, or a name that is empty or longer than 200 characters */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Unknown node or version, or a caller who may not see history. History needs edit access and a signed-in user: viewers and every share-link guest session, edit guests included, get 404 (Epic #2399). */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description `rate_limited`: over the `wgw-versions-write` limit, per principal: 30 per minute across saving, renaming and restoring versions. Honour `Retry-After`. */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/files/versions/checkpoints": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload offline checkpoints
+         * @description Stores the checkpoints in order as `offline` versions on a branch from `baseVersionId`, after sealing the open head. All or nothing per request. A `checkpointId` already stored for the node returns that version unchanged, so a retry after a lost response is safe. The tip of each batch is kept until the merge save (`X-Wgw-Merges-Checkpoint` on `PUT /files/collaboration`) arrives. A collab save never waits on this upload: when the offline edits were saved first, a later upload names that save in `mergedInto`. Sent once per sync. Requires edit access to the document and a signed-in principal (`assertMaySeeHistory`). Viewers and all guest sessions get 404, never 403, so a caller without history access cannot tell whether a file or version exists.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["FileVersionCheckpointUploadRequest"];
+                };
+            };
+            responses: {
+                /** @description The stored version ids, in request order */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FileVersionCheckpointUploadResponse"];
+                    };
+                };
+                /** @description Malformed body, script or `blobId`, or a script that does not consume every base line */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Unknown node or version, or a caller who may not see history. History needs edit access and a signed-in user: viewers and every share-link guest session, edit guests included, get 404 (Epic #2399). */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description `base_missing`: `baseVersionId` no longer exists (thinned or adopted away). `base_changed`: its content is not `baseSha256`. Nothing is stored. The body names the current sealed head. */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FileVersionRebaseError"];
+                    };
+                };
+                /** @description `payload_too_large`: the body is over 2 MiB (`CHECKPOINT_MAX_BODY_BYTES`). Refused before the JSON is parsed. Clients send batches of at most 1 MiB and a large checkpoint as `blobId`. */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nothing is stored. `checkpoint_mismatch`: a checkpoint's rebuilt content does not match its `sha256`. `too_many_checkpoints`: more than 200 checkpoints (`CHECKPOINT_MAX_PER_REQUEST`). `checkpoint_blob_invalid`: a `blobId` that is not the caller's, is over `MAX_DIFF_BYTES`, or is not UTF-8 text without NUL bytes. `checkpoint_too_large`: applying a script passes `MAX_DIFF_BYTES`. */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description `rate_limited`: over the `wgw-versions-write` limit, per principal: 30 checkpoint uploads per minute. Honour `Retry-After`. */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/files/versions/{versionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Rename a version
+         * @description Sets or clears the version's name. Requires edit access to the document and a signed-in principal (`assertMaySeeHistory`). Viewers and all guest sessions get 404, never 403, so a caller without history access cannot tell whether a file or version exists.
+         */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    versionId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["FileVersionUpdateRequest"];
+                };
+            };
+            responses: {
+                /** @description The renamed version */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FileVersionDataResponse"];
+                    };
+                };
+                /** @description Malformed body, or a name that is empty or longer than 200 characters */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Unknown node or version, or a caller who may not see history. History needs edit access and a signed-in user: viewers and every share-link guest session, edit guests included, get 404 (Epic #2399). */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description `rate_limited`: over the `wgw-versions-write` limit, per principal: 30 per minute across saving, renaming and restoring versions. Honour `Retry-After`. */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/files/versions/{versionId}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a version's full text
+         * @description The full text of the version. For the open head this is the current file. A rebuilt version is checked against its stored sha256 and never returns wrong text. Requires edit access to the document and a signed-in principal (`assertMaySeeHistory`). Viewers and all guest sessions get 404, never 403, so a caller without history access cannot tell whether a file or version exists.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description An `ETag` from an earlier read. A sealed version never changes, so a match answers 304. */
+                    "If-None-Match"?: string;
+                };
+                path: {
+                    versionId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The text */
+                200: {
+                    headers: {
+                        /** @description The sha256 of the content (64 lowercase hex characters), quoted. */
+                        ETag?: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain; charset=utf-8": string;
+                    };
+                };
+                /** @description Not modified: `If-None-Match` matches the content. */
+                304: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Unknown node or version, or a caller who may not see history. History needs edit access and a signed-in user: viewers and every share-link guest session, edit guests included, get 404 (Epic #2399). */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description `version_corrupt`: the stored version does not rebuild to its sha256. No text is returned. */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/files/versions/{versionId}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore a version on the server
+         * @description For every text file, when no editor is open (the Drive panel, MCP tools, the API). Seals the head as `before_restore`, then writes the version's text through the normal outside-write path and records the result as `restored_from`. For a collab file the next client applies that write as minimal edits (`replaceDocumentWithExternalText`), so offline peers keep their edits. There is no undo step; the `before_restore` version is one click away. An open editor restores in the browser instead and saves with `X-Wgw-Restored-From`. Requires edit access to the document and a signed-in principal (`assertMaySeeHistory`). Viewers and all guest sessions get 404, never 403, so a caller without history access cannot tell whether a file or version exists.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    versionId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Restored */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FileVersionRestoreResponse"];
+                    };
+                };
+                /** @description Malformed `versionId` */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Unknown node or version, or a caller who may not see history. History needs edit access and a signed-in user: viewers and every share-link guest session, edit guests included, get 404 (Epic #2399). */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description `version_corrupt`: the version does not rebuild to its sha256. Nothing is written. */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description `rate_limited`: over the `wgw-versions-write` limit, per principal: 30 per minute across saving, renaming and restoring versions. Honour `Retry-After`. */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chat/channels/{channelId}/images": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Store an uploaded image for a message in this channel
+         * @description Copies the caller's own uploaded blob (POST /jmap/upload/{accountId}) into the channel's hidden attachment folder. The bytes must sniff as PNG, JPEG, GIF or WebP; SVG is refused. Requires write access to the channel; a channel the caller cannot see is 404. Attach the returned nodeId with POST /chat/channels/{channelId}/messages.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    channelId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ChatImageCreate"];
+                };
+            };
+            responses: {
+                /** @description Stored image */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ChatAttachment"];
+                    };
+                };
+                400: components["responses"]["JmapBadRequest"];
+                403: components["responses"]["JmapForbidden"];
+                404: components["responses"]["JmapNotFound"];
+                /** @description The server has no space left for this image. Nothing is stored. */
+                507: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/link-previews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview an outside link pasted into Meet chat
+         * @description The server fetches the page once through the SSRF-safe fetcher (http and https on ports 80 and 443, public addresses only, no URL user info, at most 3 redirects with every hop checked again, never this instance's own hosts, connect 3 s and total 6 s, the first 512 KB of HTML). It keeps plain text and downloads og:image and the site icon to this server, so readers never contact the outside site. A URL with a token-like query key (token, sig, key, auth, password, secret or session in the key; or a key equal to code, otp, state, reset, invite or magic) is never fetched. Results are cached per normalized URL: 6 hours for a preview or a permanent miss, 5 minutes after a timeout, connection error, 429 or 5xx. Every request counts against a budget of 10 a minute per user, cached URLs included. Embed the returned id in a message with previewIds within one hour.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["LinkPreviewCreate"];
+                };
+            };
+            responses: {
+                /** @description The issued preview */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["LinkPreview"];
+                    };
+                };
+                /** @description url is missing, not a string, or longer than 2048 characters. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description The admin turned outside link previews off (setting link_previews_external_enabled). Send without a preview. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description `no_preview`: the page is unsafe, unreachable, not HTML, token-like, this instance, or has no title. Send without a preview. */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description `rate_limited`: more than 10 preview requests in a minute. Carries `Retry-After`. */
+                429: {
+                    headers: {
+                        /** @description Seconds until the link preview budget allows another request. */
+                        "Retry-After"?: number;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/link-previews/images/{imageId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a stored link preview image or site icon
+         * @description Any signed-in user may read any stored image by id. The id is looked up in the image table before any storage path is built. Images stay readable while outside previews are switched off, so previews already on messages keep showing.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description Hex SHA-256 of the bytes (LinkPreviewImage.id or LinkPreviewIcon.id). Any other spelling is 404. */
+                    imageId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The image bytes. The type comes from checking the bytes, never from the outside server. */
+                200: {
+                    headers: {
+                        "X-Content-Type-Options"?: "nosniff";
+                        "Content-Security-Policy"?: "default-src 'none'; sandbox";
+                        "Cache-Control"?: "private, max-age=31536000, immutable";
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "image/png": string;
+                        "image/jpeg": string;
+                        "image/gif": string;
+                        "image/webp": string;
+                        "image/x-icon": string;
+                    };
+                };
+                /** @description No stored image with this id: never stored, or pruned. Show the card without it. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/storage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Drive storage by file kind, from the FileNode index */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Used bytes and file count per kind (images, video, documents, spreadsheets, other) */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chat/channels/{channelId}/file-access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check who can open Drive files in this channel
+         * @description Read-only. Requires a writable channel (a channel the caller cannot see is 404). One hidden id never fails the whole request: a file the caller cannot view, a deleted file, a folder and an unknown id all land in `notFound`. A file in `nodes` carries `everyoneCanOpen` (same for every caller), `team` in Team-owned channels, and, only when the caller may share the file, `missing` in DMs and personal channels. No writes.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    channelId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ChatFileAccessRequest"];
+                };
+            };
+            responses: {
+                /** @description Access per file */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ChatFileAccessResponse"];
+                    };
+                };
+                400: components["responses"]["JmapBadRequest"];
+                403: components["responses"]["JmapForbidden"];
+                404: components["responses"]["JmapNotFound"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/federation/provider": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Workspace sign-in (federation) switch and allowed host origins
+         * @description Home workspace as identity provider (Epic #2569). Off by default.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Current settings */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FederationProviderSettings"];
+                    };
+                };
+            };
+        };
+        /**
+         * Set the workspace sign-in switch and/or the allowed host origins
+         * @description Send `enabled`, `allowed_origins` or both. An empty `allowed_origins` allows no client metadata fetch: only manual clients can sign in. Protocol endpoints answer 404 `not_enabled` while the switch is off.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["FederationProviderUpdate"];
+                };
+            };
+            responses: {
+                /** @description Saved settings */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FederationProviderSettings"];
+                    };
+                };
+                /** @description Invalid body or origin */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/federation/clients": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List manual clients of the identity provider
+         * @description Clients registered by hand for relying parties that are not workspaces. Secrets are never listed.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Clients */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            clients: components["schemas"]["FederationClient"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Register a manual client
+         * @description Generates a `client_id` (and, for a confidential client, a secret that is returned once and stored hashed). Every redirect URI and the optional back-channel logout URI must be on one origin.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["FederationClientCreate"];
+                };
+            };
+            responses: {
+                /** @description Created client; `client_secret` only for a confidential client */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FederationClient"];
+                    };
+                };
+                /** @description Invalid client */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/federation/clients/{clientId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a manual client
+         * @description Also revokes every grant of the client.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    clientId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Deleted */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description No such client */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/oidc/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Redirect URI of the OIDC relying-party layer
+         * @description Pre-auth. The one callback of this workspace for every sign-in through another OpenID provider. The browser arrives from the provider with `code` and `state` (or `error`), and with `iss` (RFC 9207) when the provider sends it. The flow is found through the HttpOnly `wgw_oidc_flow` cookie that the start of the sign-in set (scoped to this path, `SameSite=Lax`); a missing or foreign cookie finds no flow. A flow is used once and lives 10 minutes. After the state, `iss`, PKCE, token exchange and id-token checks, the purpose handler named in the flow answers, for example with a redirect. Every failure answers alike and never says which check failed. The response always clears the cookie and carries `Cache-Control: no-store` and `Referrer-Policy: no-referrer`. Limited per client address (30 per minute). A workspace with no purpose handler registered answers 400 to every call.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    code?: string;
+                    state?: string;
+                    iss?: string;
+                    error?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The purpose handler's answer (success or its own failure page) */
+                302: {
+                    headers: {
+                        /** @description Clears the `wgw_oidc_flow` cookie. */
+                        "Set-Cookie"?: string;
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description No usable flow, or no purpose handler (`oidc_failed`) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Too many callbacks from this address (`rate_limited`). Carries `Retry-After`. */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/federation/partners": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List trusted workspaces
+         * @description The home workspaces this workspace trusts or was asked to trust, newest last. Removed ones are not listed.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Workspaces */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            partners?: components["schemas"]["FederationPartner"][];
+                        };
+                    };
+                };
+                /** @description Missing or invalid token */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Add a workspace by address
+         * @description Fetches the workspace's OpenID Connect discovery document once and stores it as pending. Nothing is trusted until it is approved. The address must be a public https origin.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["FederationPartnerCreate"];
+                };
+            };
+            responses: {
+                /** @description Workspace added as pending */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FederationPartner"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Missing or invalid token */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Conflict with the current state */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description The workspace could not be used */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Too many requests */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/federation/partners/{partner}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve a workspace
+         * @description Pending or suspended to approved. The body repeats the issuer the admin was shown; a different value is refused. Approving a suspended workspace brings back the people suspended with it.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    partner: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        issuer: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Workspace approved */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FederationPartner"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Missing or invalid token */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Conflict with the current state */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/federation/partners/{partner}/suspend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Suspend a workspace
+         * @description Approved to suspended. Its people are suspended and signed out everywhere. Reversible by approving again.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    partner: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Workspace suspended */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FederationPartner"];
+                    };
+                };
+                /** @description Missing or invalid token */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Conflict with the current state */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/federation/partners/{partner}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove a workspace
+         * @description Final. Its people lose access and are signed out everywhere, open invitations are revoked, and the same address can be added again as a new workspace.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    partner: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Done */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            ok?: boolean;
+                        };
+                    };
+                };
+                /** @description Missing or invalid token */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/federation/partners/{partner}/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the people of a workspace
+         * @description People who came in from this workspace, with their state, plus open invitations (state invited).
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    partner: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description People */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            people?: components["schemas"]["FederationPerson"][];
+                        };
+                    };
+                };
+                /** @description Missing or invalid token */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/federation/partners/{partner}/invitations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Invite a person
+         * @description Creates an invitation for a username at an approved workspace and the Teams they join. The response carries the link once; only its hash is stored. The host sends no mail: the admin passes the link on. The person is matched by username plus link, never by email.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    partner: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["FederationInvitationCreate"];
+                };
+            };
+            responses: {
+                /** @description Invitation created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FederationInvitationIssued"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Missing or invalid token */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Conflict with the current state */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/federation/invitations/{invitation}/teams": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Choose the Teams of an open invitation
+         * @description Replaces the Teams the person joins when they accept. The link does not change.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    invitation: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        teams: string[];
+                    };
+                };
+            };
+            responses: {
+                /** @description Invitation */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FederationPerson"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Missing or invalid token */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Conflict with the current state */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/federation/invitations/{invitation}/reissue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a new link for an invitation
+         * @description Rotates the link and the expiry; the old link stops working. Not possible once the invitation is accepted or revoked.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    invitation: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description New link */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FederationInvitationIssued"];
+                    };
+                };
+                /** @description Missing or invalid token */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Conflict with the current state */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/federation/invitations/{invitation}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Revoke an invitation
+         * @description The link stops working.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    invitation: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Done */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            ok?: boolean;
+                        };
+                    };
+                };
+                /** @description Missing or invalid token */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Conflict with the current state */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/federation/identities/{identity}/block": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Block a person
+         * @description The person is refused on every later sign-in and invitation until unblocked, and is signed out everywhere.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    identity: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description State */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FederationIdentityState"];
+                    };
+                };
+                /** @description Missing or invalid token */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/federation/identities/{identity}/unblock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Unblock a person
+         * @description The person can sign in again from their workspace; they are not active until they do.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    identity: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description State */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FederationIdentityState"];
+                    };
+                };
+                /** @description Missing or invalid token */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/contacts/imports/apple-archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Unpack an uploaded Apple Contacts archive and list its sources
+         * @description Takes the caller's own uploaded .abbu zip (POST /jmap/upload/{accountId}), unpacks only the address book databases and photo files into a private job folder (zip-slip, size and file-count limits), and lists the non-empty sources with contact counts. 422 codes: not_apple_archive, unsafe_archive, archive_too_large, unsupported_schema, empty_archive, and sqlite_unavailable when the server has no pdo_sqlite (export a vCard file from the Contacts app instead).
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ContactArchivePrepareRequest"];
+                };
+            };
+            responses: {
+                /** @description Archive unpacked */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ContactArchivePrepareResponse"];
+                    };
+                };
+                400: components["responses"]["JmapBadRequest"];
+                403: components["responses"]["JmapForbidden"];
+                /** @description The archive cannot be imported; `code` says why. */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/contacts/imports/apple-archive/{archiveId}/steps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Convert and import the next part of one archive source
+         * @description Converts contacts, then groups as group cards, of one source into vCards and writes them through the vCard import into addressBookId, for at most the JMAP step budget. The server keeps the cursor and the cumulative report; a repeated cursor returns the previous answer; a cursor that matches neither is 409 cursor_mismatch. Cards keep Apple's UID, so a repeat counts as already there.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    archiveId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ContactArchiveStepRequest"];
+                };
+            };
+            responses: {
+                /** @description Step done */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ContactArchiveStepResponse"];
+                    };
+                };
+                400: components["responses"]["JmapBadRequest"];
+                403: components["responses"]["JmapForbidden"];
+                404: components["responses"]["JmapNotFound"];
+                409: components["responses"]["JmapConflict"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/contacts/imports/apple-archive/{archiveId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Discard an unpacked archive
+         * @description Removes the job folder. Jobs nobody touches for the blob TTL are removed anyway.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    archiveId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Discarded */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["JmapBadRequest"];
+                403: components["responses"]["JmapForbidden"];
+                404: components["responses"]["JmapNotFound"];
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/guest-sign-in-links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Request a sign-in link as an invited guest
+         * @description Invited external guests (Epic #2840) have no password. Always returns the same body when not throttled, whether or not the address belongs to a guest; only `guest_identities` is looked up, never local accounts. An active guest gets an email with a link that signs in once, within 15 minutes. Limited per client address and per email address (the address a guest last signed in from is exempt from the per-email limit).
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @description The address the invitation was sent to */
+                        email: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Generic acknowledgement (no enumeration) */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["OkResponse"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Too many sign-in link requests */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/guest-sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sign in as an invited guest with a sign-in link
+         * @description Redeems a guest sign-in link (Epic #2840). The link works once and for 15 minutes, and only for an active guest. Returns the normal access token with `role: user`; the refresh token is the HttpOnly cookie. No DAV cookie is issued for a guest.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @description The token from the link fragment */
+                        token: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Signed in. The refresh token is Set-Cookie. */
+                200: {
+                    headers: {
+                        /** @description HttpOnly wgw_refresh cookie, as for `POST /auth/token`. */
+                        "Set-Cookie"?: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AuthTokenResponse"];
+                    };
+                };
+                /** @description The link is invalid, used or expired, or the guest is blocked */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Too many requests */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description JWT not configured */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{project}/collaborators": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the Project's collaborators from outside
+         * @description People from outside the organization (invited guests and federated users) who work on this Project only (#2841). Any member of the Project's Team may list them. 404 when the caller is not a member of the Team, an organization admin included.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    project: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ProjectCollaboratorList"];
+                    };
+                };
+                404: components["responses"]["JmapNotFound"];
+            };
+        };
+        put?: never;
+        /**
+         * Add a collaborator from outside
+         * @description A team admin of the Project's Team adds one outsider to this Project (#2841). Send `email` to invite a guest: the guest identity is found or created (#2840) and, when this instance can send mail, a sign-in link is mailed after the response (`invitationMailed`); the link is never returned. Or send `username` of an existing guest (`gst-`) or federated user (`fed-`). 409 `local_user` when the person has an account in this organization (add them to the Team instead), `already_member` for a member of the Team, `already_collaborator`, `blocked`, `archived`, or `default_project` (the default Project is the whole Team and takes no collaborators). 403 `team_admin_only` for a member who is not a team admin; 404 outside the Team or for an unknown username. 429 `throttled` after 30 invitation mails by one team admin in an hour.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    project: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ProjectCollaboratorAddRequest"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ProjectCollaboratorAdded"];
+                    };
+                };
+                400: components["responses"]["JmapBadRequest"];
+                403: components["responses"]["JmapForbidden"];
+                404: components["responses"]["JmapNotFound"];
+                409: components["responses"]["JmapConflict"];
+                /** @description Too many invitation mails (`throttled`). */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{project}/collaborators/{username}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove a collaborator from outside
+         * @description A team admin of the Project's Team removes the outsider's grant (#2841). Live surfaces drop the person's peers at once or at their next round. 404 for someone who is no collaborator of this Project, or outside the Team; 403 `team_admin_only` for a member who is not a team admin.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    project: string;
+                    username: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["OkResponse"];
+                    };
+                };
+                403: components["responses"]["JmapForbidden"];
+                404: components["responses"]["JmapNotFound"];
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{project}/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the people inside a Project
+         * @description Who pickers inside the Project's items offer (#2841): the members of the Project's Team plus the Project's collaborators from outside. The same list for a member and for a collaborator. `origin` is `guest` or `federated` for people from outside. A guest has no calendar address, so `email` is null for them. 404 when the caller is neither a member of the Team nor a collaborator of the Project.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    project: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ProjectPeopleList"];
+                    };
+                };
+                404: components["responses"]["JmapNotFound"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/guest-invitations/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accept an invitation to a document as a guest
+         * @description Public (Epic #2840): whoever holds the token is the invited address. Finds or creates the guest for that address, turns the pending invitation into a grant, and signs the guest in with `role: user`; the refresh token is the HttpOnly cookie. A bearer token on the request is ignored: the grant never goes to a signed-in member.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["GuestInvitationAcceptRequest"];
+                };
+            };
+            responses: {
+                /** @description Accepted and signed in. The refresh token is Set-Cookie. */
+                200: {
+                    headers: {
+                        /** @description HttpOnly wgw_refresh cookie, as for `POST /auth/token`. */
+                        "Set-Cookie"?: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["GuestInvitationAcceptResponse"];
+                    };
+                };
+                /** @description Malformed token, or (`display_name_required`) no guest exists yet for this address and no name was given. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Unknown, used or revoked invitation, or a blocked guest. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description (`invite_dormant`) The share is dormant: its owner can no longer reach the item (for example after leaving the Team). The invitation is kept and works again once the owner can reach the item. (`existing_account`) The address already has a guest account: the grant is now active for that guest and no session is issued; they sign in the usual way. */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description (`invite_expired`) The invitation expired; the inviter can resend it. */
+                410: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Too many requests from this client. */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/files/shares/{shareId}/invites/{inviteId}/resend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resend a pending invitation
+         * @description Rotates the token and the expiry of a pending invitation (also an expired one) and mails it again, or returns `inviteLink` when this instance cannot send mail (an address that already has a guest account here is given the share instead and `existingAccount` is true). The old link stops working. Owner only, with the same team admin rule as inviting.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    shareId: string;
+                    inviteId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Invitation sent again */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DriveShareInviteDataResponse"];
+                    };
+                };
+                /** @description The caller holds a grant on this share but does not own it. Only the owner manages a share. Or (`team_admin_only`) the caller is not a team admin of the Team that owns the item. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Unknown share or pending invitation. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chat/dm-people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * People the caller may start a Project DM with
+         * @description For a Project collaborator: the members of the Teams that own their Projects. For a member: the collaborators of their Teams' live Projects. People who share a Team with the caller are in the directory instead.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The people */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            list: components["schemas"]["ChatDmPerson"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/calendars/working-hours": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read my working hours
+         * @description The caller's working hours (#2933): a switch, an IANA time zone and at most one range per weekday. Someone who never saved gets off, no timeZone, Monday to Friday 09:00–17:00. No push or /changes: clients read it when the settings pane opens.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The caller's working hours */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CalendarWorkingHours"];
+                    };
+                };
+                403: components["responses"]["JmapForbidden"];
+            };
+        };
+        /**
+         * Change my working hours
+         * @description Partial update; `days` replaces the whole list. Returns the full working hours. Teammates see the change on TeamMember/get (a new `version`) and CalDAV free/busy marks time outside the hours BUSY-UNAVAILABLE.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CalendarWorkingHoursUpdate"];
+                };
+            };
+            responses: {
+                /** @description The caller's working hours */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CalendarWorkingHours"];
+                    };
+                };
+                400: components["responses"]["JmapBadRequest"];
+                403: components["responses"]["JmapForbidden"];
+                /** @description An unknown timeZone, a day that does not end after it starts, a weekday listed twice, or enabled without a timeZone */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/native/discovery": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What a native client reads before sign-in */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Discovery document */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NativeDiscoveryResponse"];
+                    };
+                };
+                /** @description Too many requests */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/native/tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Tokens of a native client
+         * @description `authorization_code`: trades the code from the sign-in page (see `signIn` in GET /native/discovery) for the tokens of one device. The code lives 60 seconds and works once; a second use signs the device out. `refresh_token`: rotates the device's refresh token; the old one gives the same answer for 60 seconds and after that signs the device out. The refresh token of a browser is refused here, and that of a device is refused as a cookie. The access token never has the admin role and stops working as soon as the device is signed out.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["NativeTokenRequest"];
+                };
+            };
+            responses: {
+                /** @description Tokens of the device */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NativeTokenResponse"];
+                    };
+                };
+                /** @description `invalid_grant`: the code or refresh token is wrong, expired, used or signed out; the person signs in again. `invalid_request`: a field is missing. `unsupported_grant_type`. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Too many attempts from this address */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Token signing is not configured */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/native/tokens/revocations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sign out the native device that holds this refresh token */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        refresh_token: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Signed out; the answer is the same for an unknown token */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["OkResponse"];
+                    };
+                };
+                /** @description `refresh_token` is missing */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Too many attempts from this address */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/settings/devices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the caller's devices with a native client */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Signed-in devices, last used first */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SettingsDeviceList"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/settings/devices/{deviceId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Sign one of the caller's devices out at once */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    deviceId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Device signed out */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["OkResponse"];
+                    };
+                };
+                /** @description No such device of the caller */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/security-policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the security policy, who it affects and its recent changes
+         * @description #3049. Install-wide (one install is one tenant on SaaS).
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The policy */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AdminSecurityPolicy"];
+                    };
+                };
+            };
+        };
+        /**
+         * Change the security policy
+         * @description #3049. Each changed value is stored with the admin and the time. A two-factor value other than `off` needs two-factor on for the saving admin. Making `protocolSignIn` `app_passwords_only` leaves an inbox notice for everyone without two-factor who used their account password over DAV or Meet in the last 30 days.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["AdminSecurityPolicySaveRequest"];
+                };
+            };
+            responses: {
+                /** @description Saved; the new state */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AdminSecurityPolicy"];
+                    };
+                };
+                /** @description The saving admin has two-factor off (`mfa_required_for_policy`) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Unknown value (`invalid_request`) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/security-policy/impact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Who a proposed security policy affects
+         * @description #3049. For the confirm that names the people before a stricter value is saved.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    twoFactor?: "off" | "admins" | "everyone";
+                    protocolSignIn?: "account_password_allowed" | "app_passwords_only" | "off";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The affected people */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AdminSecurityPolicyImpact"];
+                    };
+                };
+                /** @description Unknown value (`invalid_request`) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/mfa-challenges/{challenge}/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Turn two-factor on at sign-in, as the admin policy asks, and sign in
+         * @description Pre-auth (#3049). Accepts only a `spa` challenge of kind `setup`, from an `mfa_setup_required` answer. A code from the new secret turns two-factor on, replaces the recovery codes, ends every older session, then issues a new token pair.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    challenge: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["MfaCodeRequest"];
+                };
+            };
+            responses: {
+                /** @description Two-factor on and signed in */
+                200: {
+                    headers: {
+                        /** @description HttpOnly wgw_refresh cookie, as on `POST /auth/token`. */
+                        "Set-Cookie"?: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MfaReplacementResponse"];
+                    };
+                };
+                /** @description Code missing (`bad_request`) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Wrong code (`mfa_code_invalid`), or the user was disabled or deleted (`unauthorized`) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Unknown, expired, used, `oauth` or non-`setup` challenge (`not_found`) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Two-factor was turned on in the meantime (`mfa_already_enabled`) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Too many attempts (`throttled`) */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/mfa-challenges/{challenge}/skip": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Skip the two-factor setup the admin policy asks for, before its deadline
+         * @description Pre-auth (#3049). Accepts only a `spa` challenge of kind `setup`. Before the policy's deadline it signs in like a password sign-in and counts the skip on the user; after it, 403.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    challenge: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Signed in without two-factor */
+                200: {
+                    headers: {
+                        /** @description HttpOnly wgw_refresh cookie, as on `POST /auth/token`. */
+                        "Set-Cookie"?: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AuthTokenResponse"];
+                    };
+                };
+                /** @description The user was disabled or deleted (`unauthorized`) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description The time to skip has ended (`mfa_setup_required`) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Unknown, expired, used, `oauth` or non-`setup` challenge (`not_found`) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Too many attempts (`throttled`) */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -8882,6 +14419,11 @@ export interface components {
             code?: string;
         };
         AuthTokenResponse: {
+            /**
+             * @description Always `ok` on a token response; the sign-in answer is a `oneOf` on this field. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            status: "ok";
             access_token: string;
             token_type: string;
             expires_in: number;
@@ -8894,6 +14436,14 @@ export interface components {
             username: string;
             /** @enum {string} */
             role: "guest" | "user" | "admin";
+            /**
+             * @description How the account came to be: `local`, `federated` (another workspace), or `guest` (invited from outside by email, Epic #2840). `null` for a share-link session, which has no account. The client keeps no offline copy for `guest` unless `projectCollaborator` and marks the name as external; the server never grants access on it.
+             * @enum {string|null}
+             */
+            origin: "local" | "federated" | "guest" | null;
+            /** @description A guest who works on at least one Project (#2841). The client keeps an offline copy for them, unlike a guest with only file shares. */
+            projectCollaborator: boolean;
+            mfa: components["schemas"]["MfaStatus"];
         };
         GenericObject: Record<string, never>;
         /** Format: binary */
@@ -9127,11 +14677,17 @@ export interface components {
             enabled: boolean;
             /** @description Whether the user has the admin role. */
             isAdmin: boolean;
+            /** @description Whether the user signs in with an authenticator code. */
+            mfaEnabled: boolean;
         };
         AdminGroupSummary: {
             id: string;
             name: string;
             displayName: string;
+            /** @description Usernames of the Team's team admins, sorted. */
+            teamAdmins: string[];
+            /** @description Projects of the Team, live or archived. Deleting the Team deletes them. */
+            projectCount: number;
         };
         AdminMailSettings: {
             smtpHost: string;
@@ -9159,6 +14715,10 @@ export interface components {
             debugLogging: boolean;
             /** @description Stored switch. Served to clients only while a TURN relay is configured. */
             forceRelay: boolean;
+            /** @description Pass video on in large calls (setting meet_relay_tree, default false). On: a camera that more than four people show is passed on by up to two desktops in the call. */
+            relayTree: boolean;
+            /** @description Meet chat fetches previews of pasted outside links (setting link_previews_external_enabled, default true). Off: POST /link-previews answers 404; previews already on messages keep showing. Older servers omit it; treat a missing value as true. */
+            linkPreviewsExternalEnabled?: boolean;
         };
         AdminAppsSettings: {
             calendars: boolean;
@@ -9299,16 +14859,19 @@ export interface components {
             displayName: string;
             /** @description How many members the Team has, the caller included. */
             memberCount: number;
+            /** @description Whether the caller is a team admin of this Team: may manage its members, its Projects and its Team collections. */
+            isTeamAdmin: boolean;
         };
         SettingsUserGroupList: components["schemas"]["SettingsUserGroup"][];
         SettingsStateResponse: {
             user: components["schemas"]["SettingsUserProfile"];
             groups: components["schemas"]["SettingsUserGroupList"];
-            /** @description Whether the caller has the admin role. Admin is a role per user, not membership of a Team. */
+            /** @description Whether the caller is an organization admin. Admin is a role per user, not membership of a Team. */
             isAdmin: boolean;
             logoutUrl: string;
-            /** @description Whether AI assistants (MCP) is enabled for this instance. Readable by any signed-in user so Settings can hide the pane without calling Admin APIs. */
+            /** @description Whether Connected assistants (MCP) is enabled for this instance. Readable by any signed-in user so Settings can hide the pane without calling Admin APIs. */
             mcpEnabled: boolean;
+            mfa: components["schemas"]["MfaStatus"];
         };
         /**
          * @example {
@@ -10773,6 +16336,8 @@ export interface components {
             inAddressBook: components["schemas"]["JsContactId"];
             /** @description Exact JSContact uid match (RFC 9610 ContactCard/query). */
             uid?: string;
+            /** @description Vendor condition: cards whose uid is any of these (same matching as uid: case and urn:uuid: prefix are ignored). Up to maxObjectsInGet entries, else requestTooLarge; an empty or non-string list is invalidArguments. Ask which UIDs of a file already exist with this query plus ContactCard/get properties [uid] by back-reference to /ids; a UID with no card is absent from the result. */
+            uidIn?: string[];
         };
         ContactCardQueryRequest: {
             filter: components["schemas"]["ContactCardQueryFilter"];
@@ -11044,6 +16609,8 @@ export interface components {
             mayShare: boolean;
             /** @description On a sharee instance, true means dismiss/hide the collection (calendar_share_dismissals), not delete the owner's calendar. Owner shareWith grants stay false. */
             mayDelete: boolean;
+            /** @description Whether the caller may rename or recolor this collection itself. False for a Project collection; a sharee's own copy stays renamable. Absent on shareWith grants. */
+            mayRename?: boolean;
         };
         /**
          * @description JMAP Calendar resource.
@@ -11057,8 +16624,10 @@ export interface components {
          *       "isDefault": true,
          *       "isSubscribed": true,
          *       "subscriptionId": null,
+         *       "publicFeed": null,
          *       "scope": "personal",
          *       "groupSlug": null,
+         *       "projectId": null,
          *       "shareWith": null,
          *       "myRights": {
          *         "mayRead": true,
@@ -11081,10 +16650,17 @@ export interface components {
             /** @description Owner-visible id of the live ICS/webcal subscription backing this collection; null for ordinary calendars. Distinct from isSubscribed. */
             subscriptionId?: string | null;
             /**
+             * @description Mode of the calendar's public ICS/webcal feed (Calendar feeds), or null while it is not published. Sent only to members who may write the calendar; others always see null.
+             * @enum {string|null}
+             */
+            publicFeed?: "full" | "busy" | null;
+            /**
              * @description Storage scope: personal (principals/{username}) or group (principals/groups/{slug}).
              * @enum {string}
              */
             scope: "personal" | "group";
+            /** @description The Project this collection belongs to, or null. Always sent by the server; optional so locally built objects need not carry it. A Project collection cannot be deleted, given another owner, renamed or recolored on its own (403 `project_item`): change the Project instead. */
+            projectId?: string | null;
             /** @description Group slug when scope is group; null for personal calendars. */
             groupSlug: string | null;
             /** @description Owner map of JMAP id (username or groups/{slug}) to CalendarRights. Null when the calendar is not shared or the caller is not the owner. Recipients always see null. Epic #1915: a grant to a user who no longer shares a Team with the owner, or to a Team the owner left, is left out here and the share is hidden for the sharee too (admins included). Nothing is deleted: the share comes back when they share a Team again. On the sharee's side the collection drops out of lists and lookups and /changes reports it destroyed, then created when it returns; native CalDAV/CardDAV clients drop their local copy and sync it again. An open app or offline cache on the owner's side keeps a hidden sharee until its next fetch of this collection, because the owner's own collection did not change. */
@@ -11123,6 +16699,8 @@ export interface components {
             mayRSVP: boolean;
             mayAdmin: boolean;
             mayDelete: boolean;
+            /** @description Whether the caller may rename or recolor this collection itself. False for a Project collection; a sharee's own copy stays renamable. Absent on shareWith grants. */
+            mayRename?: boolean;
             /** @description May modify shareWith. True for personal list owners and group-collection members. */
             mayShare: boolean;
         };
@@ -11140,6 +16718,8 @@ export interface components {
              * @enum {string}
              */
             scope: "personal" | "group";
+            /** @description The Project this collection belongs to, or null. Always sent by the server; optional so locally built objects need not carry it. A Project collection cannot be deleted, given another owner, renamed or recolored on its own (403 `project_item`): change the Project instead. */
+            projectId?: string | null;
             /** @description Group slug when scope is group; null for personal task lists. */
             groupSlug: string | null;
             /** @description Owner map of JMAP id (username or groups/{slug}) to CalendarRights (same collection-ACL grants as calendars). Null when the list is not shared or the caller is not the owner. Recipients always see null. Epic #1915: a grant to a user who no longer shares a Team with the owner, or to a Team the owner left, is left out here and the share is hidden for the sharee too (admins included). Nothing is deleted: the share comes back when they share a Team again. On the sharee's side the collection drops out of lists and lookups and /changes reports it destroyed, then created when it returns; native CalDAV/CardDAV clients drop their local copy and sync it again. An open app or offline cache on the owner's side keeps a hidden sharee until its next fetch of this collection, because the owner's own collection did not change. */
@@ -11201,6 +16781,8 @@ export interface components {
             participationStatus?: string;
             kind?: string;
             language?: string;
+            /** @description Set by the server; ignored on writes. The account of a `u:<username>` participant (#2172); null for an `e:<email>` participant or the organizer. Participant ids are `u:<username>`, `e:<lowercased email>` or `org`. An assignee is any participant with role `attendee`. */
+            username?: string | null;
         };
         Task: {
             /** @enum {string} */
@@ -11248,6 +16830,8 @@ export interface components {
         };
         TaskListResponse: {
             list: components["schemas"]["Task"][];
+            /** @description Present with `limit`: pass it as `cursor` for the next page; null when this was the last page. */
+            nextCursor?: string | null;
         };
         TaskCreate: {
             taskListIds: {
@@ -11291,6 +16875,8 @@ export interface components {
             timeZone?: string | null;
             workflowStatus?: string | null;
             progress?: number | null;
+            /** @description The task's place among its siblings: a whole number, lower first, 0 = none. Stored as X-APPLE-SORT-ORDER. */
+            sortOrder?: number;
             priority?: number | null;
             categories?: string[];
             privacy?: string | null;
@@ -11303,8 +16889,9 @@ export interface components {
             alerts?: {
                 [key: string]: components["schemas"]["TaskAlert"] | null;
             } | null;
+            /** @description JSON merge patch of the participants map, keyed by participant id (`u:<username>`, `e:<email>`, `org`). An entry sets that person, a null entry removes them (#2172). */
             participants?: {
-                [key: string]: components["schemas"]["TaskParticipant"];
+                [key: string]: components["schemas"]["TaskParticipant"] | null;
             };
             icsProps?: {
                 [key: string]: string;
@@ -11330,7 +16917,7 @@ export interface components {
             color?: string | null;
             /** @description false dismisses an inbound share, like DELETE does; true restores a dismissed one. A dismissed share answers like a missing collection until it is restored. No effect on collections the user owns. */
             isSubscribed?: boolean;
-            /** @description Move the collection between personal (null) and a group principal (slug). Omit to leave owner unchanged. Same membership rules as Calendar/set create. Moving a group collection out of its group (to personal or to another group) needs the same right as deleting it: only an instance admin; anyone else gets 403 `group_delete_admin_only` (Calendar/set: `forbidden`). */
+            /** @description Move the collection between personal (null) and a group principal (slug). Omit to leave owner unchanged. Same membership rules as Calendar/set create. Moving a group collection out of its group (to personal or to another group) needs the same right as deleting it: only a team admin of that Team; anyone else gets 403 `team_admin_only` (Calendar/set: `forbidden`). */
             groupSlug?: string | null;
             /** @description Patch share grants. Keys are JMAP ids (username or groups/{slug}); a null grant revokes that principal. Allowed for personal owners and group-collection managers. A user who shares no Team with the caller, or a Team the caller is not in, is refused exactly like an unknown principal (400 invalidProperties), admins included. A patch leaves hidden grants (sharees who no longer share a Team with the owner) untouched; shareWith: null revokes every grant, hidden ones included. */
             shareWith?: {
@@ -11364,7 +16951,7 @@ export interface components {
             color?: string | null;
             /** @description false dismisses an inbound share, like DELETE does; true restores a dismissed one. A dismissed share answers like a missing collection until it is restored. No effect on collections the user owns. */
             isSubscribed?: boolean;
-            /** @description Move the collection between personal (null) and a group principal (slug). Omit to leave owner unchanged. Same membership rules as TaskList create. Moving a group collection out of its group (to personal or to another group) needs the same right as deleting it: only an instance admin; anyone else gets 403 `group_delete_admin_only`. */
+            /** @description Move the collection between personal (null) and a group principal (slug). Omit to leave owner unchanged. Same membership rules as TaskList create. Moving a group collection out of its group (to personal or to another group) needs the same right as deleting it: only a team admin of that Team; anyone else gets 403 `team_admin_only`. */
             groupSlug?: string | null;
             /** @description Patch share grants. Keys are JMAP ids (username or groups/{slug}); a null grant revokes that principal. Allowed for personal owners and group-collection managers. A user who shares no Team with the caller, or a Team the caller is not in, is refused exactly like an unknown principal (400 invalidProperties), admins included. A patch leaves hidden grants (sharees who no longer share a Team with the owner) untouched; shareWith: null revokes every grant, hidden ones included. */
             shareWith?: {
@@ -11578,13 +17165,21 @@ export interface components {
             /** @constant */
             data: "Deleted";
         };
+        /** @description An invitation to a person from outside (Epic #2840). The token goes out once: in the mail, or as `inviteLink` when this instance cannot send mail. It is never returned again; resend rotates it. */
         DriveShareInvite: {
             /** Format: uuid */
             id: string;
             /** Format: email */
             email: string;
             access: components["schemas"]["DriveShareAccess"];
-            inviteToken: string;
+            /** Format: date-time */
+            expiresAt: string | null;
+            /** @description The invitation mail was handed to the mail transport. */
+            mailed: boolean;
+            /** @description The accept link for the inviter to pass on; only when `mailed` is false and the address has no account here. */
+            inviteLink: string | null;
+            /** @description No mail could be sent and the address already has a guest account here: the item is shared with that account and no link is returned. The person signs in the way they always do. */
+            existingAccount: boolean;
         };
         DriveShareInviteDataResponse: {
             data: components["schemas"]["DriveShareInvite"];
@@ -12038,6 +17633,8 @@ export interface components {
             url?: string | null;
             /** @description True when the VEVENT has RRULE or RECURRENCE-ID. */
             recurring?: boolean;
+            /** @description True when DTSTART is a date without a time; start and end are then UTC midnight instants of that date. */
+            allDay?: boolean;
             /** @enum {string} */
             participationStatus: "needs-action" | "accepted" | "tentative" | "declined" | "delegated";
             /** @description Attendee calendar event id when a local VEVENT copy exists. */
@@ -12214,6 +17811,8 @@ export interface components {
             isDefault: boolean;
             /** @enum {string} */
             scope: "personal" | "group";
+            /** @description The Project this collection belongs to, or null. Always sent by the server; optional so locally built objects need not carry it. A Project collection cannot be deleted, given another owner, renamed or recolored on its own (403 `project_item`): change the Project instead. */
+            projectId?: string | null;
             groupSlug: string | null;
             /** @description Owner map of JMAP id (username or groups/{slug}) to rights. Null when not shared or caller is not the owner. Epic #1915: a grant to a user who no longer shares a Team with the owner, or to a Team the owner left, is left out here and the share is hidden for the sharee too (admins included). Nothing is deleted: the share comes back when they share a Team again. On the sharee's side the collection drops out of lists and lookups and /changes reports it destroyed, then created when it returns; native CalDAV/CardDAV clients drop their local copy and sync it again. An open app or offline cache on the owner's side keeps a hidden sharee until its next fetch of this collection, because the owner's own collection did not change. */
             shareWith?: {
@@ -12238,7 +17837,7 @@ export interface components {
             color?: string | null;
             /** @description false dismisses an inbound share, like DELETE does; true restores a dismissed one. A dismissed share answers like a missing collection until it is restored. No effect on collections the user owns. */
             isSubscribed?: boolean;
-            /** @description Move the notebook between personal (null) and a group principal (slug). Omit to leave owner unchanged. Moving a group collection out of its group (to personal or to another group) needs the same right as deleting it: only an instance admin; anyone else gets 403 `group_delete_admin_only`. */
+            /** @description Move the notebook between personal (null) and a group principal (slug). Omit to leave owner unchanged. Moving a group collection out of its group (to personal or to another group) needs the same right as deleting it: only a team admin of that Team; anyone else gets 403 `team_admin_only`. */
             groupSlug?: string | null;
             /** @description Patch share grants. Keys are JMAP ids; a null grant revokes that principal. A user who shares no Team with the caller, or a Team the caller is not in, is refused exactly like an unknown principal (400 invalidProperties), admins included. A patch leaves hidden grants (sharees who no longer share a Team with the owner) untouched; shareWith: null revokes every grant, hidden ones included. */
             shareWith?: {
@@ -12259,6 +17858,8 @@ export interface components {
             kind: "channel" | "meeting" | "dm";
             /** @enum {string} */
             scope: "personal" | "group";
+            /** @description The Project this collection belongs to, or null. Always sent by the server; optional so locally built objects need not carry it. A Project collection cannot be deleted, given another owner, renamed or recolored on its own (403 `project_item`): change the Project instead. */
+            projectId?: string | null;
             groupSlug: string | null;
             /** @description Owner map of JMAP id (username or groups/{slug}) to rights. Null when not shared or caller is not the owner. Epic #1915: a grant to a user who no longer shares a Team with the owner, or to a Team the owner left, is left out here and the share is hidden for the sharee too (admins included). Nothing is deleted: the share comes back when they share a Team again. On the sharee's side the collection drops out of lists and lookups and /changes reports it destroyed, then created when it returns; native CalDAV/CardDAV clients drop their local copy and sync it again. An open app or offline cache on the owner's side keeps a hidden sharee until its next fetch of this collection, because the owner's own collection did not change. */
             shareWith?: {
@@ -12303,7 +17904,7 @@ export interface components {
             name?: string;
             color?: string | null;
             topic?: string | null;
-            /** @description Transfer ownership to principals/groups/{slug} (or back to personal with null). Moving a group collection out of its group (to personal or to another group) needs the same right as deleting it: only an instance admin; anyone else gets 403 `group_delete_admin_only`. */
+            /** @description Transfer ownership to principals/groups/{slug} (or back to personal with null). Moving a group collection out of its group (to personal or to another group) needs the same right as deleting it: only a team admin of that Team; anyone else gets 403 `team_admin_only`. */
             groupSlug?: string | null;
             /** @description Patch share grants. Keys are JMAP ids; a null grant revokes that principal. A user who shares no Team with the caller, or a Team the caller is not in, is refused exactly like an unknown principal (400 invalidProperties), admins included. A patch leaves hidden grants (sharees who no longer share a Team with the owner) untouched; shareWith: null revokes every grant, hidden ones included. */
             shareWith?: {
@@ -12349,6 +17950,12 @@ export interface components {
             replyCount?: number;
             reactions: components["schemas"]["ChatReaction"][];
             mentions: components["schemas"]["ChatMention"][];
+            /** @description Images on this message; the body is their caption. Empty on tombstones. */
+            attachments: components["schemas"]["ChatAttachment"][];
+            /** @description Drive files referenced by this message, computed for the reader. Always present; empty on tombstones. */
+            files: components["schemas"]["ChatFileRef"][];
+            /** @description Outside link previews embedded when the message was sent (X-WGW-PREVIEWS, #2492). Always present; empty when there are none and on tombstones. An edit keeps only the previews whose url is still in the body. Older servers omit the key: treat it as empty. */
+            previews: components["schemas"]["LinkPreview"][];
         };
         ChatMessageListResponse: {
             list: components["schemas"]["ChatMessage"][];
@@ -12358,11 +17965,18 @@ export interface components {
         ChatMessageCreate: {
             /** @description Client-generated ULID — message id and idempotency key; retries with the same id into the same channel return the existing message. An id of a message the caller can see elsewhere is a 409; an id only objects out of the caller's reach use is replaced by a server-minted ULID: the response id is authoritative. */
             id: string;
+            /** @description Message text; the caption when attachments or files are present. May be empty only when attachments or files has at least one item. */
             body: string;
             /** @description Thread parent message id. */
             parentId?: string | null;
             /** @description Validated @principals to persist and notify ( ∩ channel roster; unknown tokens ignored). */
             mentions?: components["schemas"]["ChatMention"][];
+            /** @description Images created with POST /chat/channels/{channelId}/images in this same channel. Together with `files` at most 10. */
+            attachments?: components["schemas"]["ChatAttachmentRef"][];
+            /** @description Drive files the sender may read, by FileNode id. A reference, never a copy. Duplicate ids collapse. Grants are applied with the message in one transaction; a resent message id applies nothing again. */
+            files?: components["schemas"]["ChatFileRefCreate"][];
+            /** @description Ids from POST /link-previews issued to the sender within the last hour (#2492). Unknown, expired, foreign or malformed ids are dropped silently, and so is a preview whose url is not in the body (normalized exact match); the message is still created. Only the first 3 ids are read. */
+            previewIds?: string[];
         };
         ChatMessagePatch: {
             /** @description Author-only body edit — bumps SEQUENCE server-side. */
@@ -12377,6 +17991,8 @@ export interface components {
             lastReadTs: components["schemas"]["JmapUTCDateTime"];
             /** @description ULID of the last read message — tiebreak for equal timestamps; unread = (createdAt, uid) > (lastReadTs, lastReadUid). */
             lastReadUid: string;
+            /** @description The caller's inbox rows this marker covers (#2986). They are marked read (and local-acked) in the same request, so no separate POST /notifications/ack or /notifications/local-ack is needed. Ids that are not the caller's are ignored. */
+            notificationIds?: string[];
         };
         /** @description JMAP-shaped incremental sync response for messages in one channel. */
         ChatMessageChangesResponse: {
@@ -12523,6 +18139,10 @@ export interface components {
             /** @description In-app path (allowlisted SPA prefix). */
             navigate: string;
             tag?: string | null;
+            /** @description Id of the Project the notification's subject belongs to; null for a subject in no Project (a direct message, a personal item) and for rows from before Projects. */
+            projectId?: string | null;
+            /** @description Slug of the Team the notification's subject belongs to; null for a subject in no Team (a direct message, a personal item) and for rows from before Teams were recorded. */
+            groupSlug?: string | null;
             /** Format: date-time */
             readAt?: string | null;
             /** Format: date-time */
@@ -12586,7 +18206,7 @@ export interface components {
         };
         /** @description Server-side ceilings for the room, advertised on the meeting join response. */
         RtcRoomLimits: {
-            /** @description Peers allowed in the room (`MEET_MAX_PEERS`, default 6, clamped 2-15). */
+            /** @description Peers allowed in the room: 12, fixed, with or without `relayTree`. */
             maxPeers: number;
             /**
              * @description Highest camera profile Meet may select. Clients still pick the profile automatically.
@@ -12598,6 +18218,10 @@ export interface components {
              * @enum {string}
              */
             maxVideoProfileRelay: "p720" | "p360" | "p270" | "p180" | "audio";
+            /** @description Whether the relay tree runs: the admin switch "Pass video on in large calls" (`meet_relay_tree`, default false), or `videoFrames`. True: clients may announce `relay-cap` and pass a much-viewed camera on through relays. */
+            relayTree: boolean;
+            /** @description Whether video is passed on as encoded frames over the data channel (#2630). Decided by the build, not by an admin setting: true on an edge build (`X.Y.Z-edge.N`) or a development build, false on beta and stable releases until frames are released. When true, `relayTree` is true as well. Clients treat a missing value as false. */
+            videoFrames?: boolean;
         };
         /** @description Short-lived relay credentials in the TURN REST convention (coturn `use-auth-secret`). Issued only by the relay request, never at join and never by the room configuration endpoint. */
         RtcTurnCredentials: {
@@ -12628,14 +18252,14 @@ export interface components {
                     /** @enum {string} */
                     kty: "EC";
                     /** @enum {string} */
-                    crv: "P-256";
-                    /** @description base64url, 32 bytes. */
+                    crv: "P-384";
+                    /** @description base64url, 48 bytes. */
                     x: string;
-                    /** @description base64url, 32 bytes. */
+                    /** @description base64url, 48 bytes. */
                     y: string;
                     kid: string;
                     /** @enum {string} */
-                    alg?: "ES256";
+                    alg?: "ES384";
                     /** @enum {string} */
                     use?: "sig";
                 };
@@ -12770,7 +18394,7 @@ export interface components {
          * @description Web manifest id of a WeGotWorkspace app. A notification maps to the app whose scope holds its navigate path; one that opens / maps by domain: docs to /docs, calendar to /calendar, tasks to /tasks, notes to /notes, chat and meet to /meet.
          * @enum {string}
          */
-        PushScope: "/" | "/admin" | "/calendar" | "/contacts" | "/docs" | "/drive" | "/meet" | "/notes" | "/settings" | "/tasks";
+        PushScope: "/" | "/admin" | "/calendar" | "/contacts" | "/docs" | "/drive" | "/meet" | "/notes" | "/settings" | "/sheets" | "/tasks";
         DriveFileNodeLocation: {
             /** @description FileNode id (`fn-` + 32 hex). Stable across rename and move. */
             id: string;
@@ -12829,6 +18453,11 @@ export interface components {
              * @constant
              */
             maxPersonWeeksPerCall: 540;
+            /**
+             * @description The push type this server rings when a colleague's availability may have changed (#2520). Absent on an older server: the client keeps its backup timer.
+             * @constant
+             */
+            pushType?: "TeamAvailability";
         };
         /** @description TeamMember (urn:wgw:jmap:availability): someone whose availability the caller may read. Listed only while their switch is on, they are not disabled, and they share at least one Team with the caller (the admin role gives no extra access); the caller is listed as themselves (`isSelf`) while their own switch is on. */
         CalendarAvailabilityTeamMember: {
@@ -12836,8 +18465,12 @@ export interface components {
             id: string;
             name: string;
             isSelf: boolean;
-            /** @description Changes when the person renames or changes their switch, which calendars count, or how much detail they share. A client drops every cached week of this person when it changes. */
+            /** @description The Teams (slugs) this person is in that the caller is in too; absent from servers and caches that predate it. Lets a client narrow the list to one Team, for example the Team of the selected Project. Never names a Team the caller is not in. */
+            teamSlugs?: string[];
+            /** @description Changes when the person renames or changes their switch, which calendars count, how much detail they share, or their working hours. A client drops every cached week of this person when it changes. */
             version: string;
+            /** @description The person's working hours, or null while they are off (#2933); absent from servers and caches that predate it. */
+            workingHours?: components["schemas"]["CalendarAvailabilityTeamMemberWorkingHours"] | null;
         };
         /** @description TeamMember/get arguments. `ids: null` returns everyone the caller may see. */
         CalendarAvailabilityTeamMemberGetRequest: {
@@ -12990,6 +18623,1009 @@ export interface components {
             maxSizeMailboxName: number;
             mayCreateTopLevelMailbox: boolean;
         };
+        TaskListMember: {
+            username: string;
+            displayName: string;
+            email: string | null;
+            /**
+             * @description `read` people are shown but cannot be assigned
+             * @enum {string}
+             */
+            access: "read" | "write";
+        };
+        TaskListMembersResponse: {
+            list: components["schemas"]["TaskListMember"][];
+        };
+        ThreadEntryAuthor: {
+            /** @description Author principal username. */
+            username: string;
+            /** @description Current display name; the username when the account is gone. */
+            displayName: string;
+        };
+        ThreadEntryMention: {
+            /** @description Mentioned principal username. */
+            id: string;
+            displayName: string;
+        };
+        ThreadEntryReaction: {
+            emoji: string;
+            /** @description Usernames that added this emoji. */
+            authors: string[];
+        };
+        /** @description One entry of a shared thread (#2173): a comment, a reply or a server-written activity entry. */
+        ThreadEntry: {
+            /** @description ULID (VJOURNAL UID). The client's id, or a fresh one when that id was taken. */
+            id: string;
+            /** @enum {string} */
+            kind: "comment" | "reply" | "activity";
+            /** @description The root comment of a reply. */
+            parentId: string | null;
+            author: components["schemas"]["ThreadEntryAuthor"];
+            /** @description Null for activity entries and deleted entries. */
+            body: string | null;
+            mentions: components["schemas"]["ThreadEntryMention"][];
+            reactions: components["schemas"]["ThreadEntryReaction"][];
+            /** @description Server arrival time, UTC. */
+            createdAt: string;
+            editedAt: string | null;
+            deletedAt: string | null;
+            /** @description For activity entries: {field, from, to} or {field, added, removed}. Rendered by the client. */
+            activity: {
+                [key: string]: unknown;
+            } | null;
+        };
+        ThreadEntryList: {
+            /** @description In arrival order, at most 200 per page. */
+            list: components["schemas"]["ThreadEntry"][];
+            /** @description Pass as `cursor` for the next page; null on the last page. */
+            nextCursor: string | null;
+            /** @description Thread state for `/changes`. */
+            state: string;
+            /** @description Whether the caller may comment, reply, react, edit and delete their own entries. */
+            canPost: boolean;
+        };
+        ThreadEntryCreate: {
+            /** @description Client ULID. Retrying the same id is idempotent. */
+            id: string;
+            /** @description At most 65 536 bytes. */
+            body: string;
+            /** @description A root comment under the subject's current key. */
+            parentId?: string | null;
+            /** @description The scope the writer saw the subject in (for a task, its list id). A stale one answers 409 subject_moved. */
+            scopeId?: string | null;
+            /** @description Mentions outside the subject's audience are not stored. */
+            mentions?: {
+                id: string;
+                displayName?: string | null;
+            }[];
+        };
+        ThreadEntryPatch: {
+            body: string;
+        };
+        ThreadReactionToggle: {
+            emoji: string;
+        };
+        ThreadChangesResponse: {
+            oldState: string;
+            newState: string;
+            /** @description Entry ids created or changed since oldState. */
+            changed: string[];
+            removed: string[];
+            hasMoreChanges: boolean;
+        };
+        /** @description A named password for one calendar, contacts, files or meeting app. The secret itself is never listed. */
+        SettingsAppPassword: {
+            id: number;
+            name: string;
+            /** Format: date-time */
+            createdAt: string;
+            /**
+             * Format: date-time
+             * @description Last DAV or Meet Basic sign-in with this password, written at most once per five minutes.
+             */
+            lastUsedAt: string | null;
+            /** @description User-Agent of that sign-in, cut to 120 characters. */
+            lastUsedClient: string | null;
+            scope: components["schemas"]["SettingsAppPasswordScope"];
+            /** @description False when the password is limited to an owner the person no longer reaches (they left the Team). It then signs in but sees an empty home. Always true when `owner` is null. */
+            available: boolean;
+        };
+        SettingsAppPasswordList: {
+            /** @description Active app passwords of the caller, newest first. Revoked ones are not listed. */
+            appPasswords: components["schemas"]["SettingsAppPassword"][];
+        };
+        /**
+         * @description Send `code` when the caller has two-factor on (the account password is not accepted then), otherwise `currentPassword`. `GET /me` → `mfa.enabled` says which.
+         * @example {
+         *       "name": "Phone calendar",
+         *       "currentPassword": "correct horse battery staple"
+         *     }
+         */
+        SettingsAppPasswordCreateRequest: {
+            name: string;
+            /** @description The account password, when two-factor is off. An app password is not accepted here. Failures count on the sign-in rate limit. */
+            currentPassword?: string;
+            /** @description Left out: the password reaches everything. `apps` limits the apps (null for all) and `owner` limits whose things (null for everyone's, `personal`, or `group-{slug}` of a Team the caller is in). */
+            scope?: components["schemas"]["SettingsAppPasswordScopeRequest"];
+            /** @description A current authenticator code, when two-factor is on. Recovery codes are not accepted. Same checks as `POST /settings/totp/recovery-codes`: replay guard, sign-in rate limit and per-user code lock. */
+            code?: string;
+        };
+        SettingsAppPasswordCreated: {
+            appPassword: components["schemas"]["SettingsAppPassword"];
+            /** @description The new password: 16 lowercase letters. Returned once and never again. Clients show it in groups of four; spaces are ignored when it is used. */
+            password: string;
+        };
+        /** @description A member of a Team. Team admins and organization admins get every field; a plain member of the Team gets username and displayName only (no email, no isTeamAdmin). */
+        TeamMember: {
+            username: string;
+            displayName: string;
+            /** @description Empty when the account has no address. Only for who may manage the Team's members. */
+            email?: string;
+            /** @description Only for who may manage the Team's members. */
+            isTeamAdmin?: boolean;
+        };
+        TeamMemberListResponse: {
+            list: components["schemas"]["TeamMember"][];
+        };
+        /** @description A user a team admin may add to the Team. This search is the only place where the team-admin role shows a user outside the caller's Teams. */
+        TeamMemberCandidate: {
+            username: string;
+            displayName: string;
+            /** @description Empty when the account has no address. */
+            email: string;
+            /** @description Already a member of this Team. */
+            isMember: boolean;
+        };
+        TeamMemberCandidateListResponse: {
+            list: components["schemas"]["TeamMemberCandidate"][];
+        };
+        TeamWriteResponse: {
+            ok: boolean;
+        };
+        /** @description The API ids of what the Project bundles. `null` while an item is missing (ensure repairs it on the next read) and, for `driveFolderId`, until the Project folder exists. The default Project has no Drive folder: its Drive view is the whole Team Drive. */
+        ProjectResources: {
+            calendarId: string | null;
+            taskListId: string | null;
+            notebookId: string | null;
+            channelId: string | null;
+            driveFolderId: string | null;
+            /** @description Path of the Project folder in the Drive, e.g. `/groups/{team}/{name}`. Follows the Project's name. */
+            driveFolderPath: string | null;
+        };
+        /** @description A Project of one of the caller's Teams: a calendar, task list, notebook, chat channel and Drive folder. Access is Team membership. */
+        Project: {
+            id: string;
+            teamSlug: string;
+            /** @description Unique per Team, archived Projects included. Does not change on rename. */
+            slug: string;
+            name: string;
+            /** @description Hex color like `#3b82f6`. */
+            color: string | null;
+            /** @description The Team's default Project: its provisioned calendar, task list and notebook plus one channel. */
+            isDefault: boolean;
+            archived: boolean;
+            /** Format: date-time */
+            archivedAt: string | null;
+            /** @description Whether the caller may rename, recolor, archive and purge it (team admin of the Team). */
+            mayManage: boolean;
+            /** @description Whether the Project has Project collaborators from outside (#2841). Only then does it have its own presence room `projects.{id}`. */
+            hasCollaborators: boolean;
+            resources: components["schemas"]["ProjectResources"];
+        };
+        ProjectListResponse: {
+            /** @description The Project push state this list was read for; absent for the archived list. */
+            state?: string;
+            list: components["schemas"]["Project"][];
+        };
+        ProjectCreateRequest: {
+            teamSlug: string;
+            name: string;
+            /** @description Hex color like `#3b82f6`. Defaults to a palette color. */
+            color?: string;
+        };
+        /** @description Name and color are written through to the Project's calendar, task list, notebook and channel. Slugs, uris and ids stay. */
+        ProjectPatchRequest: {
+            name?: string;
+            color?: string;
+        };
+        /** @description Answer to a correct username and password. `ok` carries tokens and sets the refresh cookie; `mfa_required` carries a challenge for the code step and sets no cookie. `mfa_setup_required` (#3049) carries a `setup` challenge and a new secret and sets no cookie. */
+        AuthLoginResponse: components["schemas"]["AuthTokenResponse"] | components["schemas"]["MfaRequiredResponse"] | components["schemas"]["MfaSetupRequiredResponse"];
+        MfaRequiredResponse: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            status: "mfa_required";
+            /** @description Single-use challenge id, valid for 10 minutes. Only its sha256 is stored. */
+            challenge: string;
+            /**
+             * @description `spa` challenges complete on `auth/mfa-challenges/…`; `oauth` challenges only on `POST /oauth/session`.
+             * @enum {string}
+             */
+            client: "spa" | "oauth";
+        };
+        /** @description A recovery code was accepted and spent. No tokens yet: scan the new secret and send a code from it to the replacement route. */
+        MfaReplaceRequiredResponse: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            status: "mfa_replace_required";
+            challenge: string;
+            /** @enum {string} */
+            client: "spa" | "oauth";
+            /** @description New base32 TOTP secret, for typing in by hand. */
+            secret: string;
+            /** @description `otpauth://totp/…` URI; the client draws the QR code from it. */
+            otpauth_uri: string;
+        };
+        /**
+         * @description Exactly one of `code` (6 digits; spaces ignored) or `recovery_code` (16 hex characters; spaces and dashes ignored).
+         * @example {
+         *       "code": "123 456"
+         *     }
+         */
+        MfaChallengeVerifyRequest: {
+            code?: string;
+            recovery_code?: string;
+        };
+        MfaVerificationResponse: components["schemas"]["AuthTokenResponse"] | components["schemas"]["MfaReplaceRequiredResponse"];
+        /**
+         * @example {
+         *       "code": "123456"
+         *     }
+         */
+        MfaCodeRequest: {
+            /** @description Current 6-digit authenticator code; spaces ignored. */
+            code: string;
+        };
+        MfaReplacementResponse: components["schemas"]["AuthTokenResponse"] & components["schemas"]["MfaRecoveryCodesResponse"];
+        MfaRecoveryCodesResponse: {
+            /** @description Ten new recovery codes, 16 lowercase hex characters in groups of four. Shown once; the previous set no longer works. */
+            recovery_codes: string[];
+        };
+        MfaStatus: {
+            /** @description Whether a code is asked at sign-in. A setup that was started but not confirmed is not on. */
+            enabled: boolean;
+            recoveryCodesRemaining: number;
+        };
+        TotpSetupStartRequest: {
+            currentPassword: string;
+        };
+        TotpSetupStartResponse: {
+            /** @description New base32 secret for this setup. A new start replaces an unconfirmed one. */
+            secret: string;
+            otpauth_uri: string;
+            /**
+             * Format: date-time
+             * @description Last time a calendar, contacts, files or meeting app signed in with the account password. Those apps stop working once two-factor is on; create app passwords for them first.
+             */
+            davPasswordUsedAt: string | null;
+        };
+        TotpSetupConfirmRequest: {
+            currentPassword: string;
+            code: string;
+        };
+        /** @description The caller's public availability link (#2405). `enabled: false` carries no URLs. With `followDetails: false` (Busy only, the default) the link shows only busy start and end; with `true` it follows the owner's per-calendar detail choices, as Teammates see them. The link exists only while the owner shares their availability. */
+        CalendarAvailabilityPublicLink: {
+            enabled: boolean;
+            /** @description False: Busy only. True: calendars set to Title and location show title and location. Present when enabled. */
+            followDetails?: boolean;
+            /** @description Public feed URL, secret token included. Anyone holding it can read the person's busy times. */
+            httpsUrl?: string;
+            /** @description The same URL with the webcal scheme, for Apple, Google and Outlook subscribe flows. */
+            webcalUrl?: string;
+        };
+        /**
+         * @description Why a version exists, when that is not an ordinary save (Epic #2399). `genesis`: the content before the first recorded write. `before_overwrite`: sealed before an outside write (WebDAV PUT, JMAP FileNode/set, MCP, replace on exists, save swap). `before_restore`: sealed before a restore. `restored_from`: the result of a restore (see `restoredFrom`). `offline`: an offline checkpoint. `after_gap`: the first version after content that was not recorded.
+         * @enum {string}
+         */
+        FileVersionLabel: "genesis" | "before_overwrite" | "before_restore" | "restored_from" | "offline" | "after_gap";
+        /** @description One recorded state of a file's text. The open head (the newest version, still updated by writes) has `sealedAt: null`; its content is the current file, and the UI lists it as "Current". */
+        FileVersion: {
+            /** @description Public version id (ULID, 26 characters). */
+            versionId: string;
+            /** @description The version this one was made from, then the offline branch tip it merged, when there is one. Empty for `genesis`. */
+            parentVersionIds: string[];
+            /**
+             * Format: date-time
+             * @description The time the list is ordered by (newest first): `clientTime` clamped between the base version's time and the upload time when present, otherwise `sealedAt`, and the last write time for the open head.
+             */
+            effectiveTime: string;
+            /**
+             * Format: date-time
+             * @description When the version was sealed. Null for the open head.
+             */
+            sealedAt: string | null;
+            /**
+             * Format: date-time
+             * @description Offline checkpoint time as the device reported it. Null for versions made on the server.
+             */
+            clientTime: string | null;
+            /** @description Display names of the principals whose writes are in this version. Trusted. Empty when unknown (genesis, writes without a principal): the UI shows "Unknown". */
+            savedBy: string[];
+            /** @description Display names of the people whose edits a collab save carried (`X-Wgw-Editors`, filtered to editors). A display hint supplied by a client, not an audit value. Empty when not sent: the UI then shows `savedBy`. */
+            editedBy: string[];
+            /** @description User-given name. A named version is never thinned. */
+            name: string | null;
+            label: components["schemas"]["FileVersionLabel"] | null;
+            /** @description With label `restored_from`: the version that was restored. Null otherwise. */
+            restoredFrom: string | null;
+            /** @description Size of the full content in bytes. */
+            sizeBytes: number;
+            /** @description Changes after this version were not recorded (a recording failure). The UI shows "Some changes between <time> and <time> were not recorded". */
+            gapAfter: boolean;
+        };
+        FileVersionList: {
+            /** @description Newest `effectiveTime` first. The open head, when there is one, is first on the first page. */
+            versions: components["schemas"]["FileVersion"][];
+            /** @description Opaque cursor for the next (older) page, to pass as `before`. Null on the last page. */
+            nextBefore: string | null;
+        };
+        FileVersionListResponse: {
+            data: components["schemas"]["FileVersionList"];
+        };
+        FileVersionDataResponse: {
+            data: components["schemas"]["FileVersion"];
+        };
+        /** @description Save a named version: seals the head under this name. */
+        FileVersionCreateRequest: {
+            /** @description FileNode id of the document. */
+            nodeId: string;
+            name: string;
+        };
+        FileVersionUpdateRequest: {
+            /** @description The new name, or null to clear it. */
+            name: string | null;
+        };
+        FileVersionRestoreResult: {
+            /** @description The new version with label `restored_from`. */
+            restored: components["schemas"]["FileVersion"];
+            /** @description The `before_restore` version sealed just before the restore, so the person can go back in one click. Null when the content already matched a sealed version and nothing new was sealed. */
+            beforeRestoreVersionId: string | null;
+        };
+        FileVersionRestoreResponse: {
+            data: components["schemas"]["FileVersionRestoreResult"];
+        };
+        /** @description One op of an edit script: `["k", n]` keeps n base lines, `["d", n]` deletes n base lines, `["i", [line, …]]` inserts lines with their terminators. Lines split after every LF and keep it; CR is part of the line; only the last line of a file may lack LF. */
+        FileVersionEditOp: [
+            "k",
+            number
+        ] | [
+            "d",
+            number
+        ] | [
+            "i",
+            string[]
+        ];
+        /** @description Line edit script (spec § Edit script format), shared by the PHP and TS `LineDiff`. Applying the ops in order must consume every base line; adjacent ops never have the same type. Conformance vectors: `packages/api/tests/fixtures/versions/line-diff-vectors.json`. */
+        FileVersionEditScript: {
+            /** @constant */
+            v: 1;
+            ops: components["schemas"]["FileVersionEditOp"][];
+        };
+        /** @description One offline checkpoint. Its content is the previous checkpoint's content (the base version's for the first) with `script` applied, or the uploaded blob `blobId` when the script alone would not fit in a batch. Send exactly one of `script` and `blobId`. */
+        FileVersionCheckpoint: components["schemas"]["FileVersionScriptCheckpoint"] | components["schemas"]["FileVersionBlobCheckpoint"];
+        /** @description Offline checkpoints, in order. The server refuses a body over 2 MiB (`CHECKPOINT_MAX_BODY_BYTES`) before parsing it and more than 200 checkpoints (`CHECKPOINT_MAX_PER_REQUEST`); the client sends batches of at most 1 MiB of JSON (`CHECKPOINT_BATCH_BYTES`). The first batch's base is the stored offline base (the `versionId` and `contentSha256` of the last collab GET or PUT); each later batch's base is the last version the batch before it returned, with that checkpoint's `sha256`. */
+        FileVersionCheckpointUploadRequest: {
+            nodeId: string;
+            /** @description The version the first checkpoint's script applies to. */
+            baseVersionId: string;
+            /** @description sha256 of the browser's own stored base text, the text the first checkpoint's script applies to: for the first batch the bytes of the last collab GET or PUT response (`X-Wgw-Content-Sha256` / `contentSha256`), for a later batch the previous batch's last checkpoint `sha256`. When the base version's content on the server differs (for example an open head other peers changed, which the upload seals), the request fails with 409 `base_changed` and the browser rebases. */
+            baseSha256: string;
+            /** @description The version of a collab save that already merged these offline edits without `X-Wgw-Merges-Checkpoint` (the save never waits on the upload). The server sets the merge link on it when it belongs to this document and has no merge link yet; otherwise the link is skipped and logged. */
+            mergedInto?: string | null;
+            checkpoints: components["schemas"]["FileVersionCheckpoint"][];
+        };
+        FileVersionCheckpointUploadResult: {
+            /** @description The stored version id of each checkpoint, in request order. Send the last one in `X-Wgw-Merges-Checkpoint` on the next collab save. */
+            versionIds: string[];
+        };
+        FileVersionCheckpointUploadResponse: {
+            data: components["schemas"]["FileVersionCheckpointUploadResult"];
+        };
+        /** @description 409 `base_missing`: the base version was thinned or adopted away. Replay the checkpoints from the stored base, diff the first one against `headVersionId`'s content, and retry once. */
+        FileVersionBaseMissingError: {
+            error: string;
+            /** @constant */
+            code: "base_missing";
+            /** @description The current sealed head of the document. */
+            headVersionId: string;
+        };
+        /** @description A checkpoint sent as a script from the previous checkpoint (the base version for the first). */
+        FileVersionScriptCheckpoint: {
+            /** @description ULID made by the device. A checkpoint id already stored for this node returns that version unchanged, so retries are safe. */
+            checkpointId: string;
+            /** Format: date-time */
+            clientTime: string;
+            name?: string | null;
+            /** @description Set on an offline restore: the version that was restored. The checkpoint is stored with label `restored_from`. */
+            restoredFrom?: string | null;
+            /** @description sha256 of the checkpoint's full content. */
+            sha256: string;
+            script: components["schemas"]["FileVersionEditScript"];
+        };
+        /** @description A checkpoint whose script alone is over the batch limit: its full text goes through the chunked upload (`jmap/upload`) and the server reads the blob. */
+        FileVersionBlobCheckpoint: {
+            /** @description ULID made by the device. A checkpoint id already stored for this node returns that version unchanged, so retries are safe. */
+            checkpointId: string;
+            /** Format: date-time */
+            clientTime: string;
+            name?: string | null;
+            /** @description Set on an offline restore: the version that was restored. The checkpoint is stored with label `restored_from`. */
+            restoredFrom?: string | null;
+            /** @description sha256 of the checkpoint's full content. */
+            sha256: string;
+            /** @description Blob from the chunked upload (`jmap/upload`) holding the full text. */
+            blobId: string;
+        };
+        /** @description 409 on checkpoint upload. `base_missing`: the base version was thinned or adopted away. `base_changed`: the base version's content is not `baseSha256`. Nothing is stored. Fetch `headVersionId`'s content, replay the checkpoints from the stored base, diff the first one against that content, and retry once. */
+        FileVersionRebaseError: {
+            error: string;
+            /** @enum {string} */
+            code: "base_missing" | "base_changed";
+            /** @description The current sealed head of the document. */
+            headVersionId: string;
+        };
+        /** @description Body of a successful `PUT /files/collaboration`. */
+        FileVersionCollabSaveResponse: {
+            ok: boolean;
+            /** @description The document's current version after this save: the open head, or the newest sealed version when no head is open. The browser keeps it with `contentSha256` as the base for offline checkpoints. Sent once version recording is on (Epic #2399 chunk A1); null for a file that is not versioned. */
+            versionId?: string | null;
+            /** @description sha256 of the stored text (the markdown) this save wrote or kept. Sent with `versionId`. */
+            contentSha256?: string | null;
+        };
+        /** @description An image stored in the channel's hidden attachment folder (ATTACH on the VJOURNAL). Every reader of the channel can read it through GET /files/content?id={nodeId}. */
+        ChatAttachment: {
+            /** @description FileNode id (fn-…) of the stored image. */
+            nodeId: components["schemas"]["JmapId"];
+            name: string;
+            /**
+             * @description Media type sniffed by the server.
+             * @enum {string}
+             */
+            type: "image/png" | "image/jpeg" | "image/gif" | "image/webp";
+            size: number;
+        };
+        ChatAttachmentRef: {
+            nodeId: components["schemas"]["JmapId"];
+            /** @description Display file name, usually the name returned by POST /chat/channels/{channelId}/images; sanitized server-side. Defaults to image.{ext}. */
+            name?: string;
+        };
+        /** @description Store a blob the caller uploaded to their own account (POST /jmap/upload/{accountId}) as an image of this channel. */
+        ChatImageCreate: {
+            blobId: components["schemas"]["JmapId"];
+            /** @description Original file name; sanitized server-side. */
+            name?: string;
+        };
+        LinkPreviewCreate: {
+            /** @description An outside http or https URL, as pasted. */
+            url: string;
+        };
+        /** @description A copy of the page's og:image on this server. Read it with GET /link-previews/images/{id}; a 404 there means it was pruned: show the card without it. */
+        LinkPreviewImage: {
+            /** @description Hex SHA-256 of the image bytes. */
+            id: string;
+            width: number;
+            height: number;
+        };
+        /** @description A copy of the site icon on this server, served like LinkPreviewImage. Missing: show a neutral link glyph. */
+        LinkPreviewIcon: {
+            /** @description Hex SHA-256 of the icon bytes. */
+            id: string;
+        };
+        /** @description A server-issued snapshot of an outside page (#2492). Plain text only; the outside site chooses title, description and siteName, so show the real domain of url next to them. */
+        LinkPreview: {
+            /** @description Opaque ULID. Valid for one hour, for the user it was issued to only. */
+            id: string;
+            /** @description The URL as pasted, never the final URL after redirects. */
+            url: string;
+            title: string;
+            description?: string;
+            /** @description og:site_name, else the host of the page. */
+            siteName?: string;
+            image?: components["schemas"]["LinkPreviewImage"];
+            icon?: components["schemas"]["LinkPreviewIcon"];
+        };
+        /** @description What an app password may reach: some apps, and whose things. No limit on either is the default and the same as before scopes existed. */
+        SettingsAppPasswordScope: {
+            /** @description The apps the password may reach, in suite order. Null means every app, including ones added later. Only a password with null apps and a null owner signs in to Meet Basic. Calendar, Tasks and Notes are CalDAV collections told apart by their kind; Drive is the files tree. */
+            apps: components["schemas"]["SettingsAppPasswordApp"][] | null;
+            /** @description Whose things the apps reach: null for everyone's, `personal` for the person's own, or `group-{slug}` for one Team's (the Team collections in the person's home, and the Team's Drive folder). */
+            owner: string | null;
+            /** @description The owner as the person reads it: Personal, or the Team's name. Null when there is no owner. */
+            ownerName: string | null;
+        };
+        /** @enum {string} */
+        SettingsAppPasswordApp: "contacts" | "calendar" | "tasks" | "notes" | "drive";
+        /** @description What the new app password may reach. The response gives it back as `SettingsAppPasswordScope`, with the owner's name. */
+        SettingsAppPasswordScopeRequest: {
+            /** @description The apps the password may reach. Null or left out: every app. */
+            apps?: components["schemas"]["SettingsAppPasswordApp"][] | null;
+            /** @description Whose things: `personal`, or `group-{slug}` for a Team the caller is in. Null or left out: everyone's. */
+            owner?: string | null;
+        };
+        /** @description A Drive file referenced by a message (ATTACH;X-WGW-KIND=ref). A reference, never a copy. `state` is computed for the reader on every read. `name`, `type` and `size` are present only when `state` is `open` and are read live from the file. `unavailable` carries none of them and looks the same for a deleted or trashed file and for a reader without access. */
+        ChatFileRef: {
+            /** @description FileNode id (fn-…) of the referenced file. */
+            nodeId: components["schemas"]["JmapId"];
+            /** @enum {string} */
+            state: "open" | "unavailable";
+            /** @description Only when `state` is `open`. */
+            name?: string;
+            /** @description Media type. Only when `state` is `open`. */
+            type?: string;
+            /** @description Bytes. Only when `state` is `open`. */
+            size?: number;
+        };
+        /** @description Access to give while sending. Names exactly one of `username` or `groupSlug`. A `groupSlug` grant names the channel's own Team and only that Team; `username` grants are refused in a Team-owned channel. A `username` that names a roster member Drive would refuse (no shared Team) is skipped, not an error. */
+        ChatFileGrant: {
+            username?: string;
+            groupSlug?: string;
+            /** @enum {string} */
+            access: "view" | "edit";
+        };
+        ChatFileRefCreate: {
+            nodeId: components["schemas"]["JmapId"];
+            /** @description Applied together with the message in one transaction. The caller must be allowed to share the file (`403 forbidden` otherwise). An existing higher grant is never lowered. A Team grant sends no Drive notice. */
+            grants?: components["schemas"]["ChatFileGrant"][];
+        };
+        ChatFileAccessRequest: {
+            nodeIds: components["schemas"]["JmapId"][];
+        };
+        ChatFileAccessPerson: {
+            username: string;
+            displayName: string;
+        };
+        ChatFileAccessTeam: {
+            groupSlug: string;
+            name: string;
+            /** @description False when the file lies under this Team's drive, or when an active Team grant for this Team already covers it. A cheap path and grant check, not a check per member. */
+            missing: boolean;
+        };
+        ChatFileAccessNode: {
+            nodeId: components["schemas"]["JmapId"];
+            name: string;
+            type: string;
+            size: number;
+            /** @description True when the caller reaches the path as owner or Team member and may share it. */
+            canGrant: boolean;
+            /** @description True when every current roster member (without the caller) can open the file today. Names nobody and is the same for every caller. */
+            everyoneCanOpen: boolean;
+            /** @description Team-owned channels only. Present also when `canGrant` is false. */
+            team?: components["schemas"]["ChatFileAccessTeam"];
+            /** @description DMs and personal channels only, and only when `canGrant` is true: roster members who cannot open the file and whom Drive can grant. Members Drive would refuse are left out. */
+            missing?: components["schemas"]["ChatFileAccessPerson"][];
+        };
+        ChatFileAccessResponse: {
+            nodes: components["schemas"]["ChatFileAccessNode"][];
+            /** @description A file the caller cannot view, a deleted file, a folder and an unknown id all land here, indistinguishable. */
+            notFound: components["schemas"]["JmapId"][];
+        };
+        FederationProviderSettings: {
+            enabled: boolean;
+            allowed_origins: string[];
+            /** @description The workspace origin: `iss` of every id-token. */
+            issuer: string;
+        };
+        FederationProviderUpdate: {
+            enabled?: boolean;
+            allowed_origins?: string[];
+        };
+        FederationClientCreate: {
+            name: string;
+            redirect_uris: string[];
+            post_logout_redirect_uris?: string[];
+            backchannel_logout_uri?: string | null;
+            /** @description True for a client that authenticates with a secret. */
+            confidential?: boolean;
+        };
+        FederationClient: {
+            client_id: string;
+            name: string;
+            confidential: boolean;
+            /** @description Returned once, on creation of a confidential client. */
+            client_secret?: string;
+            redirect_uris: string[];
+            post_logout_redirect_uris?: string[];
+            backchannel_logout_uri?: string | null;
+            origin: string;
+            created_at?: string;
+        };
+        FederationPartner: {
+            id: number;
+            /** @description Origin of the workspace, https://host[:port] */
+            address: string;
+            /** @description The issuer found at the address; repeat it to approve */
+            issuer: string;
+            /** @enum {string} */
+            status: "pending" | "approved" | "suspended" | "removed";
+            /** @enum {string} */
+            registration: "metadata_document" | "manual";
+            clientId?: string | null;
+            /** @description The secret itself is never returned */
+            hasClientSecret?: boolean;
+            createdBy?: string;
+            /** Format: date-time */
+            createdAt?: string | null;
+            /** Format: date-time */
+            approvedAt?: string | null;
+            /** Format: date-time */
+            suspendedAt?: string | null;
+        };
+        FederationPartnerCreate: {
+            /** @description A public https workspace address; a bare host name means https */
+            address: string;
+            /**
+             * @default metadata_document
+             * @enum {string}
+             */
+            registration: "metadata_document" | "manual";
+            /** @description Manual registration only: the client id the other provider issued */
+            clientId?: string;
+            /** @description Manual registration only; stored encrypted */
+            clientSecret?: string;
+        };
+        FederationPerson: {
+            /** @enum {string} */
+            kind: "identity" | "invitation";
+            id: number;
+            /** @description The generated local username of a person who came in; null for an invitation */
+            username?: string | null;
+            displayName?: string;
+            /** @description username@workspace as at their workspace; display only */
+            homeAddress: string;
+            /** @enum {string} */
+            state: "invited" | "active" | "suspended" | "ended" | "blocked";
+            /** @description Invitations only */
+            teams?: string[];
+            /**
+             * Format: date-time
+             * @description Invitations only
+             */
+            expiresAt?: string;
+            /** Format: date-time */
+            lastSignInAt?: string | null;
+            /** Format: date-time */
+            createdAt?: string | null;
+        };
+        FederationInvitationCreate: {
+            /** @description Their username at their workspace */
+            username: string;
+            /** @description Team slugs they join on accepting */
+            teams?: string[];
+        };
+        FederationInvitationIssued: components["schemas"]["FederationPerson"] & {
+            /** @description Shown once */
+            token: string;
+            /** @description The link to pass on; shown once */
+            link: string;
+        };
+        FederationIdentityState: {
+            id?: number;
+            /** @enum {string} */
+            state?: "active" | "suspended" | "ended" | "blocked";
+        };
+        /** @description An Apple Contacts archive (.abbu, zipped) the caller uploaded to their own account (POST /jmap/upload/{accountId}). */
+        ContactArchivePrepareRequest: {
+            blobId: components["schemas"]["JmapId"];
+        };
+        ContactArchiveSource: {
+            /** @description Source id inside the archive ('root' for the archive's own address book, else the folder id of an account). */
+            id: string;
+            /** @description Display name. The archive does not store account names, so this is derived from the folder id. */
+            name: string;
+            contacts: number;
+            groups: number;
+        };
+        ContactArchivePrepareResponse: {
+            /** @description Opaque id of the unpacked archive; valid for the blob TTL. */
+            archiveId: string;
+            /** @description Non-empty sources only. */
+            sources: components["schemas"]["ContactArchiveSource"][];
+            /** @description Sources that could not be read; the others are unaffected. */
+            failedSources: {
+                id: string;
+                code: string;
+            }[];
+        };
+        ContactArchiveStepRequest: {
+            sourceId: string;
+            /** @description Target address book; must be writable by the caller. */
+            addressBookId: string;
+            /** @description The cursor of the previous response (omit or null for the first step). Repeating the cursor of the last answered step returns that answer again. */
+            cursor?: string | null;
+        };
+        /** @description Cumulative numbers for one source. `balanced` is true only when the source is finished and every contact is converted, skipped as empty or failed with a typed reason, and every card sent is imported, already there or failed with a code. */
+        ContactArchiveReport: {
+            contactsInFile: number;
+            contactsConverted: number;
+            contactsSkippedEmpty: number;
+            /** @description Conversion failures by reason (too_large, photo_unreadable, photo_too_large, photo_needs_gd). */
+            cardsFailed: {
+                [key: string]: number;
+            };
+            groupsInFile: number;
+            groupsConverted: number;
+            groupsSkippedCatchAll: number;
+            groupsEmpty: number;
+            groupMembers: number;
+            groupCardsSplit: number;
+            photosEmbedded: number;
+            photosFromThumbnail: number;
+            photosReduced: number;
+            photosMissing: number;
+            /** @description Archive data with no vCard mapping yet, by kind. */
+            unconvertedFields: {
+                [key: string]: number;
+            };
+            cardsSent: number;
+            imported: number;
+            alreadyThere: number;
+            importFailed: {
+                [key: string]: number;
+            };
+            cardsConverted: number;
+            balanced: boolean;
+        };
+        ContactArchiveStepResponse: {
+            archiveId: string;
+            sourceId: string;
+            /** @description Send this with the next step; null when the source is finished. */
+            cursor: string | null;
+            done: boolean;
+            /** @description Counters this step moved. */
+            step: {
+                [key: string]: number;
+            };
+            report: components["schemas"]["ContactArchiveReport"];
+        };
+        /** @description A person from outside the organization who works on one Project (#2841). The app shows the external marker on this name. */
+        ProjectCollaborator: {
+            /** @description The `gst-` or `fed-` username. */
+            username: string;
+            displayName: string;
+            /** @enum {string} */
+            origin: "guest" | "federated";
+            /** @description The team admin who added them. */
+            addedBy: string;
+            /** Format: date-time */
+            addedAt: string | null;
+            /**
+             * @description An invited guest is `invited` until their first sign-in. Someone from another workspace signs in there, so they are `accepted` once added.
+             * @enum {string}
+             */
+            status: "invited" | "accepted";
+            /** @description The address a guest was invited at, for a team admin of the Project's Team; null for everyone else and for someone from another workspace. */
+            email: string | null;
+        };
+        ProjectCollaboratorList: {
+            list: components["schemas"]["ProjectCollaborator"][];
+        };
+        /** @description Exactly one of `email` and `username`. */
+        ProjectCollaboratorAddRequest: {
+            /**
+             * Format: email
+             * @description Invite a guest by address. A local account's address is refused (`local_user`).
+             */
+            email?: string;
+            /** @description Name for a guest created by this call. An existing guest keeps theirs. */
+            displayName?: string;
+            /** @description An existing guest (`gst-`) or federated user (`fed-`). */
+            username?: string;
+        };
+        ProjectCollaboratorAdded: {
+            collaborator: components["schemas"]["ProjectCollaborator"];
+            /** @description True when a sign-in link mail will go out after the response. False for a username add and when this instance cannot send mail. */
+            invitationMailed: boolean;
+        };
+        ProjectPerson: {
+            username: string;
+            displayName: string;
+            email: string | null;
+            /** @enum {string} */
+            origin: "local" | "guest" | "federated";
+        };
+        ProjectPeopleList: {
+            list: components["schemas"]["ProjectPerson"][];
+        };
+        GuestInvitationAcceptRequest: {
+            /** @description The token from the invitation link fragment */
+            token: string;
+            /** @description The name others will see. Required when no guest exists yet for the invited address; ignored otherwise. */
+            displayName?: string | null;
+        };
+        GuestInvitationAcceptResponse: components["schemas"]["AuthTokenResponse"] & {
+            share: {
+                /** Format: uuid */
+                id: string;
+                path: string;
+            };
+        };
+        DriveSharePendingInvite: {
+            /** Format: uuid */
+            id: string;
+            /** Format: email */
+            email: string;
+            access: components["schemas"]["DriveShareAccess"];
+            /** Format: date-time */
+            expiresAt: string | null;
+            expired: boolean;
+        };
+        DriveSharePendingInviteListResponse: {
+            data: components["schemas"]["DriveSharePendingInvite"][];
+        };
+        ChatDmPerson: {
+            username: string;
+            displayName: string;
+            /** @enum {string} */
+            origin: "local" | "federated" | "guest";
+        };
+        /** @description One working day: an ISO weekday and a local wall-time range in the schedule's timeZone. `start` is before `end`; `end` may be `24:00`. */
+        CalendarWorkingHoursDay: {
+            /** @description ISO weekday, 1 = Monday, 7 = Sunday. */
+            day: number;
+            /** @example 09:00 */
+            start: string;
+            /** @example 17:00 */
+            end: string;
+        };
+        /** @description The caller's working hours (#2933). Default for someone who never saved: off, no timeZone, Monday to Friday 09:00–17:00. Teammates see them on TeamMember/get while on; CalDAV free/busy marks time outside them BUSY-UNAVAILABLE. Kept while off and independent of the availability switch. */
+        CalendarWorkingHours: {
+            enabled: boolean;
+            /** @description IANA time zone id the times are read in. Required while enabled. */
+            timeZone: string | null;
+            /** @description At most one range per weekday, sorted by day. A weekday not listed is not a working day. */
+            days: components["schemas"]["CalendarWorkingHoursDay"][];
+        };
+        /** @description Partial update. Omitted fields keep their value; `days` replaces the whole list. 422 for an unknown timeZone, a day that does not end after it starts, a weekday listed twice, or enabled without a timeZone; nothing is written then. */
+        CalendarWorkingHoursUpdate: {
+            enabled?: boolean;
+            timeZone?: string | null;
+            days?: components["schemas"]["CalendarWorkingHoursDay"][];
+        };
+        /** @description A teammate's working hours as they set them (#2933). */
+        CalendarAvailabilityTeamMemberWorkingHours: {
+            timeZone: string;
+            days: components["schemas"]["CalendarWorkingHoursDay"][];
+        };
+        NativeDiscoveryResponse: {
+            /** @enum {string} */
+            product: "wegotworkspace";
+            /** @description Name to show for this workspace: its host. */
+            name: string;
+            /** @description Version of the calls a native client may make. Raised by a change that breaks one. */
+            contractVersion: number;
+            /** @description Oldest contract version this server still answers. */
+            oldestContractVersion: number;
+            /** @description An older app has to update before it signs in. */
+            minimumClientVersion: string;
+            jmapSessionEndpoint: string;
+            /** @description Native sign-in. The app opens authorizationEndpoint in a browser with response_type=code, client_id, redirect_uri, code_challenge, code_challenge_method=S256, state and device_label, and gets code, state and iss (or error=access_denied) at its redirect URI. It must compare state with its own and iss with issuer. Null on a server without it. */
+            signIn: {
+                issuer: string;
+                authorizationEndpoint: string;
+                tokenEndpoint: string;
+                revocationEndpoint: string;
+                clientId: string;
+                redirectUri: string;
+                codeChallengeMethod: string;
+            } | null;
+        };
+        NativeTokenRequest: {
+            /** @enum {string} */
+            grant_type: "authorization_code";
+            client_id: string;
+            redirect_uri: string;
+            code: string;
+            code_verifier: string;
+        } | {
+            /** @enum {string} */
+            grant_type: "refresh_token";
+            refresh_token: string;
+        };
+        NativeTokenResponse: {
+            access_token: string;
+            /** @enum {string} */
+            token_type: "Bearer";
+            expires_in: number;
+            refresh_token: string;
+            refresh_expires_in: number;
+            username: string;
+            device: {
+                id: string;
+                label: string;
+            };
+        };
+        SettingsDeviceList: {
+            devices: {
+                id: string;
+                label: string;
+                clientId: string;
+                /** Format: date-time */
+                createdAt: string;
+                /** Format: date-time */
+                lastUsedAt: string;
+                /** @description The device that asks. */
+                current: boolean;
+            }[];
+        };
+        AdminSecurityPolicyPerson: {
+            username: string;
+            displayName: string;
+            /** @description Times they skipped the required two-factor setup. */
+            skips: number;
+            /** Format: date-time */
+            lastSkippedAt: string | null;
+        };
+        AdminSecurityPolicyImpact: {
+            /** @description Enabled local people the two-factor value covers who have it off. */
+            twoFactorPending: components["schemas"]["AdminSecurityPolicyPerson"][];
+            /** @description People without two-factor whose apps signed in over DAV or Meet with the account password in the last 30 days. */
+            davAccountPassword: components["schemas"]["AdminSecurityPolicyPerson"][];
+            /** @description Only for `protocolSignIn=off`: everyone whose apps signed in over DAV or Meet Basic in the last 30 days, with either password. */
+            davClients: components["schemas"]["AdminSecurityPolicyPerson"][];
+        };
+        /** @description Any subset; values left out stay as they are. */
+        AdminSecurityPolicySaveRequest: {
+            /** @enum {string} */
+            twoFactor?: "off" | "admins" | "everyone";
+            /** @enum {string} */
+            protocolSignIn?: "account_password_allowed" | "app_passwords_only" | "off";
+            graceDays?: number;
+        };
+        AdminSecurityPolicyChange: {
+            /** @description The admin's username, or `cli`. */
+            actor: string;
+            /** @enum {string} */
+            setting: "two_factor_policy" | "protocol_sign_in_policy" | "security_policy_grace_days";
+            oldValue: string | null;
+            newValue: string;
+            /** Format: date-time */
+            at: string;
+        };
+        AdminSecurityPolicy: {
+            /** @enum {string} */
+            twoFactor: "off" | "admins" | "everyone";
+            /** @enum {string} */
+            protocolSignIn: "account_password_allowed" | "app_passwords_only" | "off";
+            graceDays: number;
+            /**
+             * Format: date-time
+             * @description When skipping the setup step ends. Null when two-factor is not required.
+             */
+            twoFactorDeadline: string | null;
+            /**
+             * Format: date-time
+             * @description When DAV and Meet Basic stop taking the account password. Only for `app_passwords_only`.
+             */
+            protocolDeadline: string | null;
+            affected: components["schemas"]["AdminSecurityPolicyImpact"];
+            /** @description Newest first. */
+            changes: components["schemas"]["AdminSecurityPolicyChange"][];
+        };
+        /** @description The admin policy asks this user to turn two-factor on (#3049). No tokens yet: scan the secret and confirm a code on the setup route, or skip while `skippable`. */
+        MfaSetupRequiredResponse: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            status: "mfa_setup_required";
+            challenge: string;
+            /** @enum {string} */
+            client: "spa" | "oauth";
+            /** @description New base32 TOTP secret, for typing in by hand. */
+            secret: string;
+            /** @description `otpauth://totp/…` URI; the client draws the QR code from it. */
+            otpauth_uri: string;
+            /** @description Whether the step can still be skipped: true until the policy's deadline. */
+            skippable: boolean;
+            /**
+             * Format: date-time
+             * @description When skipping ends, for every user the policy covers.
+             */
+            deadline: string | null;
+        };
     };
     responses: {
         /** @description Invalid request */
@@ -13050,7 +19686,7 @@ export interface components {
     parameters: never;
     requestBodies: never;
     headers: {
-        /** @description Comma-separated usernames whose notification inbox this request's own writes changed (an inbox row created, updated or cleared). Only present when there are any; never names the caller. The writer's browser sends those users a content-free mesh check-now, so their open apps ask the server at once (#1662). */
+        /** @description Comma-separated usernames whose notification inbox this request's own writes changed (an inbox row created, updated or cleared), limited to names the caller may already see: Team mates by real membership and collaborators of a live Project whose audience includes the caller. A guest or federated caller gets no names. A local caller may be told a guest or federated collaborator it already sees on the Project people list, but never a guest who is only on a file share. So the header can be absent even when someone was notified. Never names the caller. The writer's browser sends those users a content-free mesh check-now, so their open apps ask the server at once (#1662). */
         "X-Wgw-Notified": string;
     };
     pathItems: never;

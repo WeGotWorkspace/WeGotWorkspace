@@ -249,6 +249,34 @@ describe("useMeetMeshSync", () => {
     expect(result.current.meshCallActive).toEqual({});
   });
 
+  it("drops a call-active from a sender who is not on the channel roster", async () => {
+    const { session, store } = await onlineStore();
+    session.peers = [
+      { id: "bob-aaa111", name: "Bob", user: "bob" },
+      { id: "mallory-ccc333", name: "Mallory", user: "mallory" },
+    ];
+    const { result } = renderHook(
+      () => useMeetMeshSync({ username: "alice", selfUsername: "alice", channels }),
+      { wrapper: wrapperFor(store) },
+    );
+
+    act(() => {
+      session.emit({
+        type: "envelope",
+        peerId: "mallory-ccc333",
+        envelope: { v: 1, kind: "call-active", channel: "chat-grp-eng", active: true },
+      });
+      // A DM state must come from the peer it is addressed through.
+      session.emit({
+        type: "envelope",
+        peerId: "mallory-ccc333",
+        envelope: { v: 1, kind: "call-active", channel: "dm:alice", active: true },
+      });
+    });
+
+    expect(result.current.meshCallParticipants).toEqual({ "dm:mallory": ["mallory"] });
+  });
+
   it("records inbound audioOnly and clears it on a later video start", async () => {
     const { session, store } = await onlineStore();
     session.peers = [

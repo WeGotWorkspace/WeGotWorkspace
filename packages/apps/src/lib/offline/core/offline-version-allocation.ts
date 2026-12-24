@@ -21,6 +21,7 @@ export const OFFLINE_DOMAIN_VERSION_RANGES: Record<string, OfflineDomainVersionR
   tasks: { min: 40, max: 49 },
   calendars: { min: 50, max: 59 },
   "meet-chat": { min: 60, max: 69 },
+  versions: { min: 70, max: 79 },
 };
 
 /** Contacts version steps within the contacts block (2–9). */
@@ -40,6 +41,8 @@ export const DOCS_OFFLINE_VERSION = {
   listingTables: 20,
   availabilityTables: 21,
   availabilityNodeId: 22,
+  /** #2063 C4: Docs home lists the Drive tree; the per-filter listing cache goes. */
+  dropListingTables: 23,
 } as const;
 
 /** Drive version steps within the drive block (30–39). */
@@ -49,6 +52,10 @@ export const DRIVE_OFFLINE_VERSION = {
   availabilityTables: 32,
   entryNodeId: 33,
   uploadQueue: 34,
+  /** #2063 C1: indexed `ext` and `area`, plus the tree walk staging and pre-pass tables. */
+  treeSync: 35,
+  /** #2402: a multi-entry `tags` index on the rows, for the tag view and the sidebar list. */
+  entryTags: 36,
 } as const;
 
 /** Tasks version steps within the tasks block (40–49). */
@@ -68,6 +75,12 @@ export const CALENDARS_OFFLINE_VERSION = {
 /** Meet chat version steps within the meet-chat block (60–69). */
 export const MEET_CHAT_OFFLINE_VERSION = {
   tables: 60,
+} as const;
+
+/** Version history steps within the versions block (70–79), Epic #2399. */
+export const VERSIONS_OFFLINE_VERSION = {
+  /** Offline checkpoints, their bases and the history cache (chunk C). */
+  tables: 70,
 } as const;
 
 const versionOwners = new Map<number, string>();

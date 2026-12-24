@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { openChatFileRefs } from "@/lib/files/chat-file-refs";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ChatMentionPrincipal, ChatSendPayload } from "@/lib/models/chat-types";
 import {
   meetRoomChatEchoId,
@@ -10,6 +11,7 @@ import {
   meetThreadReplies,
   upsertMeetChatMessage,
 } from "@/meet-core/src/meet-chat-thread";
+import { useMeetMessageDelete } from "@/meet-core/src/use-meet-message-delete";
 import type { ChatMessage, MeetChatOperations } from "@/lib/models/meet-types";
 
 export type MeetActiveThread = {
@@ -27,6 +29,26 @@ export type UseMeetChatSessionArgs = {
   initialThreadId?: string | null;
 };
 
+function localReplyRow(
+  parent: ChatMessage,
+  author: { id: string; displayName: string },
+  payload: ChatSendPayload,
+): ChatMessage {
+  return {
+    id: `local-reply-${Date.now()}`,
+    channelId: parent.channelId,
+    authorId: author.id,
+    authorName: author.displayName,
+    body: payload.body,
+    createdAt: Date.now(),
+    reactions: [],
+    mentions: payload.mentions,
+    previews: [],
+    parentId: parent.id,
+    threadId: parent.threadId ?? parent.id,
+  };
+}
+
 export function useMeetChatSession({
   initialMessages,
   operations,
@@ -36,6 +58,13 @@ export function useMeetChatSession({
   initialThreadId = null,
 }: UseMeetChatSessionArgs) {
   const [messages, setMessages] = useState<ChatMessage[]>(initialMessages);
+  const messagesRef = useRef(messages);
+  messagesRef.current = messages;
+  const { pendingDeletes, deleteMessage } = useMeetMessageDelete({
+    messagesRef,
+    setMessages,
+    operations,
+  });
   const [threadId, setThreadId] = useState<string | null>(initialThreadId);
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
 
@@ -47,14 +76,31 @@ export function useMeetChatSession({
     setMessages(initialMessages);
   }, [initialMessages]);
 
-  const channelMessages = useMemo(
-    () => meetChannelMessages(messages, selectedChannelId),
-    [messages, selectedChannelId],
+  // Pending deletes show as deleted at once, also when a live sync hands back the
+  // stored row while the Undo window is open.
+  const shownMessages = useMemo(
+    () =>
+      pendingDeletes.size === 0
+        ? messages
+        : messages.map((row) => {
+            const deletedAt = pendingDeletes.get(row.id);
+            return deletedAt === undefined
+              ? row
+              : { ...row, deletedAt, body: "", previews: [], mentions: [] };
+          }),
+    [messages, pendingDeletes],
   );
-  const parent = useMemo(() => meetThreadParent(messages, threadId), [messages, threadId]);
+  const channelMessages = useMemo(
+    () => meetChannelMessages(shownMessages, selectedChannelId),
+    [shownMessages, selectedChannelId],
+  );
+  const parent = useMemo(
+    () => meetThreadParent(shownMessages, threadId),
+    [shownMessages, threadId],
+  );
   const replies = useMemo(
-    () => meetThreadReplies(messages, parent?.id ?? null),
-    [messages, parent?.id],
+    () => meetThreadReplies(shownMessages, parent?.id ?? null),
+    [shownMessages, parent?.id],
   );
   const activeThread = useMemo<MeetActiveThread | null>(
     () => (parent ? { parent, replies, directory } : null),
@@ -75,7 +121,13 @@ export function useMeetChatSession({
       const messageId = operations?.newMessageId?.() ?? `local-${Date.now()}`;
       const saved = (async (): Promise<ChatMessage> => {
         const row = operations?.sendMessage
-          ? await operations.sendMessage(selectedChannelId, payload.body, { messageId })
+          ? await operations.sendMessage(selectedChannelId, payload.body, {
+              messageId,
+              mentions: payload.mentions,
+              ...(payload.attachments?.length ? { attachments: payload.attachments } : {}),
+              ...(payload.previews?.length ? { previews: payload.previews } : {}),
+              ...(payload.files?.length ? { files: payload.files } : {}),
+            })
           : {
               id: messageId,
               channelId: selectedChannelId,
@@ -86,6 +138,12 @@ export function useMeetChatSession({
               reactions: [],
               mentions: payload.mentions,
               previews: [],
+              ...(payload.attachments?.length ? { attachments: payload.attachments } : {}),
+              ...(payload.files?.length
+                ? {
+                    files: openChatFileRefs(payload.files),
+                  }
+                : {}),
             };
         applyMessage(row);
         return row;
@@ -98,29 +156,23 @@ export function useMeetChatSession({
   const sendThreadReply = useCallback(
     async (payload: ChatSendPayload) => {
       if (!parent) return;
-      if (operations?.reply) {
-        const next = await operations.reply(parent.id, payload.body);
-        setMessages((current) => {
-          const withReply = upsertMeetChatMessage(current, next);
-          return withReply.map((row) =>
+      // An external account has no cached parent for `reply`: send to the thread root's channel.
+      const saved = operations?.reply
+        ? operations.reply(parent.id, payload.body, { mentions: payload.mentions })
+        : operations?.sendMessage?.(parent.channelId, payload.body, {
+            parentId: parent.id,
+            mentions: payload.mentions,
+          });
+      if (saved) {
+        const next = await saved;
+        setMessages((current) =>
+          upsertMeetChatMessage(current, next).map((row) =>
             row.id === parent.id ? { ...row, replyCount: (row.replyCount ?? 0) + 1 } : row,
-          );
-        });
+          ),
+        );
         return;
       }
-      applyMessage({
-        id: `local-reply-${Date.now()}`,
-        channelId: parent.channelId,
-        authorId: author.id,
-        authorName: author.displayName,
-        body: payload.body,
-        createdAt: Date.now(),
-        reactions: [],
-        mentions: payload.mentions,
-        previews: [],
-        parentId: parent.id,
-        threadId: parent.threadId ?? parent.id,
-      });
+      applyMessage(localReplyRow(parent, author, payload));
     },
     [applyMessage, author, operations, parent],
   );
@@ -141,20 +193,6 @@ export function useMeetChatSession({
       setEditingMessageId(null);
     },
     [applyMessage, operations],
-  );
-
-  const deleteMessage = useCallback(
-    async (messageId: string) => {
-      await operations?.deleteMessage?.(messageId);
-      setMessages((current) =>
-        current.map((row) =>
-          row.id === messageId
-            ? { ...row, deletedAt: Date.now(), body: "", previews: [], mentions: [] }
-            : row,
-        ),
-      );
-    },
-    [operations],
   );
 
   const react = useCallback(
@@ -193,7 +231,7 @@ export function useMeetChatSession({
   }, []);
 
   return {
-    messages,
+    messages: shownMessages,
     channelMessages,
     threadOpen: Boolean(activeThread),
     activeThread,

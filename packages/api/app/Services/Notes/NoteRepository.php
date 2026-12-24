@@ -17,11 +17,8 @@ use App\Services\Collab\DocCollabDocumentService;
 use App\Services\Collab\YjsBytes;
 use App\Services\Collab\YjsPayloadException;
 use App\Services\Notes\Conversion\NoteJournalConverter;
-use App\Services\Search\BestEffortSearchIndexSync;
-use App\Services\Search\SearchIndexerService;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use PDOException;
 
@@ -33,11 +30,9 @@ final class NoteRepository
         private readonly NoteJournalConverter $converter,
         private readonly NoteMoveHelper $moveHelper,
         private readonly CalendarCollectionAccess $collectionAccess,
-        private readonly SearchIndexerService $searchIndexer,
         private readonly NoteYjsProjection $yjsProjection,
         private readonly NoteCreateUid $createUid,
         private readonly JmapNoteStateService $noteStates = new JmapNoteStateService,
-        private readonly BestEffortSearchIndexSync $searchIndexSync = new BestEffortSearchIndexSync,
         private readonly EventDispatch $eventDispatch = new EventDispatch([]),
     ) {}
 
@@ -71,7 +66,7 @@ final class NoteRepository
                 $objectIds[] = $id;
             }
         }
-        $starredIds = $this->starredObjectIds($username, $objectIds);
+        $starredIds = NoteStarLookup::objectIds($username, $objectIds);
         $apiId = $this->notebooks->apiIdForInstance($instance);
         $notes = [];
         foreach ($objects as $object) {
@@ -113,6 +108,19 @@ final class NoteRepository
         $note['contentEtag'] = $this->yjsProjection->contentEtag($located['object']);
 
         return $note;
+    }
+
+    /**
+     * @param  list<string>  $noteIds
+     * @return \Generator<string, array<string, mixed>|null>
+     */
+    public function showEach(string $username, array $noteIds): \Generator
+    {
+        return (new NoteBatchReader($this->notebooks, $this->converter, $this->yjsProjection, $this->noteStates))->each(
+            $username,
+            $noteIds,
+            fn (string $id): ?CalendarObject => $this->findAccessibleNote($username, $id)['object'] ?? null,
+        );
     }
 
     /**
@@ -161,7 +169,7 @@ final class NoteRepository
         if ($object === null) {
             throw new ApiHttpException(500, 'Could not load created note.', 'server_error');
         }
-        $this->indexObject($username, $instance, $object);
+        $this->announceWritten($username, $instance, $object);
 
         return $this->rememberedNote($username, $object, $this->notebooks->apiIdForInstance($instance));
     }
@@ -270,7 +278,7 @@ final class NoteRepository
             return ['instance' => $instance, 'object' => $object];
         });
 
-        $this->indexObject($username, $updated['instance'], $updated['object']);
+        $this->announceWritten($username, $updated['instance'], $updated['object']);
         $starred = NoteStar::query()
             ->where('username', $username)
             ->where('calendar_object_id', (int) $updated['object']->id)
@@ -310,14 +318,6 @@ final class NoteRepository
         $this->backends->calBackend()->deleteCalendarObject(
             [(int) $located['instance']->calendarid, (int) $located['instance']->id],
             (string) $located['object']->uri,
-        );
-        $this->searchIndexSync->sync(
-            'notes',
-            fn () => $this->searchIndexer->deleteDavPath(
-                $this->davPath($username, $located['instance'], (string) $located['object']->uri),
-            ),
-            $this->davPath($username, $located['instance'], (string) $located['object']->uri),
-            $username,
         );
 
         return ['ok' => true];
@@ -425,7 +425,7 @@ final class NoteRepository
      * Raw Yjs bytes for one note, or null when the note exists and has no row.
      * List and ordinary detail reads do not call this.
      *
-     * @return array{bytes: string, etag: string, externalWrite: bool}|null
+     * @return array{bytes: string, etag: string, externalWrite: bool, contentTag: string|null}|null
      */
     public function yjsSnapshot(string $username, string $noteId): ?array
     {
@@ -448,6 +448,7 @@ final class NoteRepository
             // The state tag moves only when the bytes move. The journal ETag stays on the JSON GET.
             'etag' => DocCollabDocumentService::sidecarEtag($bytes),
             'externalWrite' => $this->yjsProjection->isExternalContentWrite($row, $located['object']),
+            'contentTag' => $this->yjsProjection->stateContentTag($row),
         ];
     }
 
@@ -504,34 +505,6 @@ final class NoteRepository
     }
 
     /**
-     * @param  list<int|string>  $objectIds
-     * @return array<int, true>
-     */
-    private function starredObjectIds(string $username, array $objectIds): array
-    {
-        if ($objectIds === []) {
-            return [];
-        }
-
-        try {
-            $map = [];
-            NoteStar::query()
-                ->where('username', $username)
-                ->whereIn('calendar_object_id', $objectIds)
-                ->pluck('calendar_object_id')
-                ->each(function (mixed $id) use (&$map): void {
-                    $map[(int) $id] = true;
-                });
-
-            return $map;
-        } catch (QueryException $exception) {
-            $this->logAuxiliaryTableFailure('note_stars', $username, $exception);
-
-            return [];
-        }
-    }
-
-    /**
      * @return list<array<string, mixed>>
      */
     private function starredNotes(string $username, ?string $status): array
@@ -543,7 +516,7 @@ final class NoteRepository
                 ->orderBy('id')
                 ->get();
         } catch (QueryException $exception) {
-            $this->logAuxiliaryTableFailure('note_stars', $username, $exception);
+            NoteStarLookup::logFailure($username, $exception);
 
             return [];
         }
@@ -714,15 +687,9 @@ final class NoteRepository
         return (int) $since;
     }
 
-    public function indexObject(string $username, CalendarInstance $instance, CalendarObject $object): void
+    public function announceWritten(string $username, CalendarInstance $instance, CalendarObject $object): void
     {
         $path = $this->davPath($username, $instance, (string) $object->uri);
-        $this->searchIndexSync->sync(
-            'notes',
-            fn () => $this->searchIndexer->indexCalendarObjectFromPath($path),
-            $path,
-            $username,
-        );
         $this->eventDispatch->fireMutation($username, 'notes', 'written', $path);
     }
 
@@ -732,19 +699,6 @@ final class NoteRepository
         $home = str_starts_with($principal, 'principals/') ? substr($principal, strlen('principals/')) : $username;
 
         return 'calendars/'.$home.'/'.$instance->uri.'/'.$objectUri;
-    }
-
-    private function logAuxiliaryTableFailure(string $table, string $username, QueryException $exception): void
-    {
-        try {
-            Log::error('notes_auxiliary_table_failed', [
-                'table' => $table,
-                'username' => $username,
-                'message' => $exception->getMessage(),
-            ]);
-        } catch (\Throwable) {
-            // Logging is optional outside the Laravel container (e.g. unit tests).
-        }
     }
 
     /**

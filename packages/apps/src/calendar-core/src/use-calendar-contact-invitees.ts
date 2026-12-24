@@ -1,64 +1,159 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { listCards } from "@/lib/api/wgw/contacts";
-import { readContactsBootstrapFromCache } from "@/lib/offline/contacts/contacts-offline-store";
-import type { ContactCard } from "@/lib/models/contacts-types";
+import { wgwLiveApiEnabled } from "@/lib/api/wgw/http";
+import { useConnectivity } from "@/hooks/use-connectivity";
+import { useContactsLiveInbound } from "@/lib/offline/contacts/use-contacts-live-inbound";
+import {
+  readContactsBootstrapFromCache,
+  readContactsColdDownload,
+} from "@/lib/offline/contacts/contacts-offline-store";
+import {
+  ensureContactsDownloaded,
+  refreshCachedContacts,
+} from "@/lib/offline/contacts/contacts-hybrid-operations";
+import { subscribeContactsCacheChanged } from "@/lib/offline/contacts/contacts-cache-changed";
+import type { AddressBook, ContactCard } from "@/lib/models/contacts-types";
 
 export type CalendarContactInviteesState = {
   cards: ContactCard[];
+  /** The cached address books: Birthdays names a card's book and follows the Project filter. */
+  addressBooks: AddressBook[];
   refreshCards: () => void;
+  /** The Contacts first download in this browser is finished. */
+  cacheComplete: boolean;
+  /**
+   * Starts or joins the shared, paced Contacts first download (Birthdays, #2934). Unlike
+   * `refreshCards` it is not tied to a load generation: the cache-changed topic re-reads.
+   */
+  startDownload: () => void;
 };
 
-export async function loadCalendarContactCards(username: string): Promise<ContactCard[]> {
+/**
+ * Invitee suggestions come from the Contacts app's offline cache, which its
+ * paced first download and live sync keep current. Calendar never downloads
+ * the whole address book itself: that doubled the Contacts download as an
+ * unpaced burst (shared hosting traffic budget). Without a cache the list
+ * starts empty; teammates and a typed email still work.
+ *
+ * Typing in the invitee search re-reads the cache, which the Contacts live
+ * inbound sync keeps current (mounted below, one syncing tab per browser).
+ * When this browser has no complete contacts cache, a search starts (or
+ * joins) the shared Contacts first download: paced, in large photo-less
+ * pages, once for every app. A search during that download shows what is
+ * cached so far; this resolves with the cards once the download is done.
+ */
+export async function refreshCalendarContactCards(username: string): Promise<ContactCard[] | null> {
   const account = username.trim();
-  if (!account) return [];
-
+  if (!account) return null;
   const cached = await readContactsBootstrapFromCache(account);
-  if (cached) return cached.data.cards;
-
+  if (cached && !(await readContactsColdDownload(account))) return cached.data.cards;
   try {
-    return await listCards();
+    await ensureContactsDownloaded();
   } catch {
-    // Offline / JMAP / expired session: empty list; teammates and typed email still work.
-    return [];
-  }
-}
-
-export async function refreshCalendarContactCards(): Promise<ContactCard[] | null> {
-  try {
-    return await listCards();
-  } catch {
-    // Keep the last good cache/list; callers treat null as "do not replace".
+    // Keep what is cached; the next search tries again. Null means "do not replace".
     return null;
   }
+  return (await readContactsBootstrapFromCache(account))?.data.cards ?? null;
 }
 
 export function useCalendarContactInvitees(username?: string): CalendarContactInviteesState {
   const [cards, setCards] = useState<ContactCard[]>([]);
+  const [addressBooks, setAddressBooks] = useState<AddressBook[]>([]);
+  // A cache exists and its first download is finished, so sync tokens are stored.
+  const [cacheComplete, setCacheComplete] = useState(false);
   const loadGen = useRef(0);
+  const { online } = useConnectivity();
+  const account = username?.trim() ?? "";
+
+  const rereadCache = useCallback(async () => {
+    if (!account) return;
+    const cached = await readContactsBootstrapFromCache(account);
+    if (cached) {
+      setCards(cached.data.cards);
+      setAddressBooks(cached.data.addressBooks);
+    }
+  }, [account]);
+
+  const readCacheState = useCallback(
+    async (gen: number) => {
+      const cached = await readContactsBootstrapFromCache(account);
+      const coldDownload = cached ? await readContactsColdDownload(account) : null;
+      if (loadGen.current !== gen) return;
+      setCacheComplete(Boolean(cached) && !coldDownload);
+      if (cached) {
+        setCards(cached.data.cards);
+        setAddressBooks(cached.data.addressBooks);
+      }
+    },
+    [account],
+  );
+
+  // The live adapter starts from the server's current state, not the stored
+  // tokens: catch the cache up once, as the Contacts app does, then re-read it.
+  useEffect(() => {
+    if (!account || !cacheComplete || !online || !wgwLiveApiEnabled()) return;
+    let cancelled = false;
+    void refreshCachedContacts(account)
+      .then(() => {
+        if (!cancelled) return rereadCache();
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [account, cacheComplete, online, rereadCache]);
+
+  // Keeps the cache current without a full download: a push or a /changes
+  // round, run by one tab per browser. Needs a finished first download first.
+  useContactsLiveInbound({
+    username: account || null,
+    enabled: cacheComplete && online && wgwLiveApiEnabled(),
+    patchFromCache: rereadCache,
+  });
 
   useEffect(() => {
-    const account = username?.trim() ?? "";
     if (!account) {
       setCards([]);
+      setAddressBooks([]);
+      setCacheComplete(false);
       return;
     }
-
     const gen = ++loadGen.current;
-    void loadCalendarContactCards(account).then((next) => {
-      if (loadGen.current === gen) setCards(next);
-    });
-  }, [username]);
+    setCards([]);
+    setAddressBooks([]);
+    setCacheComplete(false);
+    void readCacheState(gen);
+  }, [account, readCacheState]);
+
+  // A first-download page, the detail pass (birthdays) or another tab wrote the cache.
+  useEffect(() => {
+    if (!account) return;
+    return subscribeContactsCacheChanged(account, () => void readCacheState(loadGen.current));
+  }, [account, readCacheState]);
 
   const refreshCards = useCallback(() => {
-    const account = username?.trim() ?? "";
     if (!account) return;
-
     const gen = ++loadGen.current;
-    void refreshCalendarContactCards().then((next) => {
+    // Contacts (maybe in another tab) may have written the cache since: pick it
+    // up, and start the live sync once its first download is finished.
+    void readCacheState(gen).then(async () => {
+      if (loadGen.current !== gen) return;
+      const next = await refreshCalendarContactCards(account);
       if (next == null || loadGen.current !== gen) return;
       setCards(next);
+      // A first download may have just finished: start the live sync.
+      await readCacheState(gen);
     });
-  }, [username]);
+  }, [account, readCacheState]);
 
-  return { cards, refreshCards };
+  return {
+    cards,
+    addressBooks,
+    refreshCards,
+    cacheComplete,
+    startDownload: startSharedContactsDownload,
+  };
+}
+
+function startSharedContactsDownload(): void {
+  void ensureContactsDownloaded().catch(() => undefined);
 }

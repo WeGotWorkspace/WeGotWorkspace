@@ -1,26 +1,35 @@
 import {
   Activity,
   ArrowUpCircle,
+  CalendarDays,
   DatabaseBackup,
-  FolderSync,
+  HardDrive,
   MessagesSquare,
   Search,
+  ShieldCheck,
   Send,
   Sparkles,
+  SlidersHorizontal,
   Users,
 } from "lucide-react";
 import type { AdminSection } from "@/lib/models/admin-types";
 
 /** Sidebar groups; the group title is also the header path (Admin › Services). */
-export type AdminSectionGroup = "people" | "services" | "system";
+export type AdminSectionGroup = "people" | "services" | "apps" | "system";
 
 export const ADMIN_GROUP_LABELS: Record<AdminSectionGroup, string> = {
   people: "People",
   services: "Services",
+  apps: "Apps",
   system: "System",
 };
 
-export const ADMIN_GROUP_ORDER: readonly AdminSectionGroup[] = ["people", "services", "system"];
+export const ADMIN_GROUP_ORDER: readonly AdminSectionGroup[] = [
+  "people",
+  "services",
+  "apps",
+  "system",
+];
 
 export type AdminSectionDescriptor = {
   id: AdminSection;
@@ -40,10 +49,17 @@ const ADMIN_SECTIONS_MODEL: readonly AdminSectionDescriptor[] = [
     icon: <Users className="size-3.5" />,
   },
   {
+    id: "security",
+    group: "people",
+    label: "Security",
+    description: "Two-factor sign-in and how calendar, contacts and files apps sign in.",
+    icon: <ShieldCheck className="size-3.5" />,
+  },
+  {
     id: "email-delivery",
     group: "services",
-    label: "Email delivery",
-    description: "How this server sends password resets and invitations.",
+    label: "System email",
+    description: "How this server sends its own email: password resets and invitations.",
     icon: <Send className="size-3.5" />,
   },
   {
@@ -54,18 +70,25 @@ const ADMIN_SECTIONS_MODEL: readonly AdminSectionDescriptor[] = [
     icon: <MessagesSquare className="size-3.5" />,
   },
   {
-    id: "webdav",
-    group: "services",
-    label: "WebDAV",
-    description: "Defaults for calendar, contacts and file sync apps.",
-    icon: <FolderSync className="size-3.5" />,
-  },
-  {
     id: "mcp",
     group: "services",
-    label: "AI assistants",
+    label: "Connected assistants",
     description: "Let people connect Claude, ChatGPT or Mistral to their workspace.",
     icon: <Sparkles className="size-3.5" />,
+  },
+  {
+    id: "calendar",
+    group: "apps",
+    label: "Calendar",
+    description: "Defaults for calendars on this server.",
+    icon: <CalendarDays className="size-3.5" />,
+  },
+  {
+    id: "general",
+    group: "system",
+    label: "General",
+    description: "Where this server lives on its domain.",
+    icon: <SlidersHorizontal className="size-3.5" />,
   },
   {
     id: "health",
@@ -80,6 +103,13 @@ const ADMIN_SECTIONS_MODEL: readonly AdminSectionDescriptor[] = [
     label: "Updates",
     description: "The installed version, new releases and the update log.",
     icon: <ArrowUpCircle className="size-3.5" />,
+  },
+  {
+    id: "storage",
+    group: "system",
+    label: "Storage",
+    description: "Drive file usage by kind.",
+    icon: <HardDrive className="size-3.5" />,
   },
   {
     id: "backups",

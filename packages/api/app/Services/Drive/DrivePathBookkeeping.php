@@ -7,11 +7,14 @@ namespace App\Services\Drive;
 use App\Models\JmapFileNode;
 use App\Services\Docs\DocsThreadPathSync;
 use App\Services\Jmap\FileNodes\FileNodeIndexService;
+use App\Services\Versions\VersionMoves;
+use App\Services\Versions\VersionRecorder;
+use App\Services\Versions\WriteActor;
 use Illuminate\Support\Facades\Log;
 
 /**
  * Every side effect of a Drive move or delete: node index and Yjs sidecars,
- * doc attachments, stars, share paths and docs threads.
+ * version history, doc attachments, stars, share paths and docs threads.
  *
  * Every Drive write surface must call this once the change has landed on
  * disk: REST (DriveService), JMAP FileNode/set (FileNodeRelocator) and
@@ -31,6 +34,8 @@ final class DrivePathBookkeeping
         private readonly DriveStarService $stars,
         private readonly DriveShareService $shares,
         private readonly DocsThreadPathSync $threads,
+        private readonly VersionMoves $versionMoves,
+        private readonly VersionRecorder $versions,
     ) {}
 
     /**
@@ -40,16 +45,26 @@ final class DrivePathBookkeeping
      * temporary name. Share paths and threads then stay on the document's
      * path, or the next step of the save (deleting the temporary file) would
      * drop them.
+     *
+     * A move over an existing file (WebDAV only) or a save swap carries the
+     * document's version history to the node now at `$toKey` ({@see VersionMoves}).
      */
-    public function afterMove(string $fromKey, string $toKey, bool $saveSwap = false): ?JmapFileNode
+    public function afterMove(string $fromKey, string $toKey, bool $saveSwap = false, ?WriteActor $actor = null): ?JmapFileNode
     {
         $fromKey = trim($fromKey, '/');
         $toKey = trim($toKey, '/');
 
+        $afterIndex = $this->attempt(
+            'file_version_record_failed',
+            fn (): \Closure => $this->versionMoves->afterMove($fromKey, $toKey, $saveSwap, $actor),
+        );
         $node = $this->attempt(
             'file_node_index_sync_failed',
             fn (): ?JmapFileNode => $this->index->recordMoveWithSidecar($fromKey, $toKey),
         );
+        if ($afterIndex !== null) {
+            $this->attempt('file_version_record_failed', fn () => $afterIndex($node));
+        }
         $this->attachments->relocateAfterMoveBestEffort($fromKey, $toKey);
         $this->stars->rewritePathPrefix('/'.$fromKey, '/'.$toKey);
         if ($saveSwap) {
@@ -79,10 +94,16 @@ final class DrivePathBookkeeping
             'doc_attachments_sidecar_failed',
             fn (): array => $this->attachments->docNodeIdsForDestroyKey($key),
         ) ?? [];
+        $nodeIds = $this->attempt(
+            'file_node_index_sync_failed',
+            fn (): array => array_map(static fn (JmapFileNode $node): string => (string) $node->node_id, $this->index->liveSelfAndDescendants($key)),
+        ) ?? [];
         $this->attempt(
             'file_node_index_sync_failed',
             fn () => $this->index->recordDeleteWithSidecar($key),
         );
+        // A hard delete: the history goes too, unless a replace adopts it.
+        $this->versions->forgetDocuments($nodeIds);
         $this->attempt(
             'docs_thread_path_sync_failed',
             fn () => $this->threads->dropPath('/'.$key),

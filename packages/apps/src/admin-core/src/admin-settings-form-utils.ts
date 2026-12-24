@@ -1,4 +1,4 @@
-import type { AdminUpdateState } from "@/lib/models/admin-types";
+import type { AdminUpdateProgress, AdminUpdateState } from "@/lib/models/admin-types";
 import type { AdminWorkspaceProps } from "@/admin-core/src/admin-workspace-props";
 
 /** Matches CalendarImipService::HOURLY_LIMIT_DEFAULT. The server applies the same fallback. */
@@ -39,6 +39,7 @@ export type AdminSettingsFormState = {
   turnStaticCredentialsPresent: boolean;
   maxVideoProfile: string;
   maxVideoProfileRelay: string;
+  relayTree: boolean;
   rtcDebugLogging: boolean;
   rtcForceRelay: boolean;
   calendars: boolean;
@@ -65,7 +66,7 @@ export type AdminSettingsFormState = {
 /** Keep the progress card visible during POST /apply while merging poll snapshots. */
 export function mergePendingApplyPoll(
   prev: AdminUpdateState,
-  next: AdminUpdateState,
+  next: AdminUpdateProgress,
 ): AdminUpdateState {
   return {
     ...prev,
@@ -97,6 +98,7 @@ export function buildAdminSettingsFormState(
     turnStaticCredentialsPresent: data.rtc.turnStaticCredentialsPresent,
     maxVideoProfile: data.rtc.maxVideoProfile,
     maxVideoProfileRelay: data.rtc.maxVideoProfileRelay,
+    relayTree: data.rtc.relayTree,
     rtcDebugLogging: data.rtc.debugLogging,
     rtcForceRelay: data.rtc.forceRelay,
     calendars: data.apps.calendars,
@@ -133,6 +135,7 @@ export function adminSettingsFormToMap(
     rtc_turn_url: state.turnUrls,
     meet_max_video_profile: state.maxVideoProfile,
     meet_max_video_profile_relay: state.maxVideoProfileRelay,
+    meet_relay_tree: state.relayTree,
     rtc_debug_logging: state.rtcDebugLogging,
     rtc_force_relay: state.rtcForceRelay,
     calendar_enabled: state.calendars,

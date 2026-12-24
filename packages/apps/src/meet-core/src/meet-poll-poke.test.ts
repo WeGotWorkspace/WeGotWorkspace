@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import { meetDcChatFrame, meetDcPokeFrame } from "@/lib/rtc/session/meet-data-channel";
+import {
+  meetDcChatFrame,
+  meetDcPokeFrame,
+  meetDcViewFrame,
+} from "@/lib/rtc/session/meet-data-channel";
 import { createMeetPokeGate, handleMeetDataFrame } from "@/meet-core/src/meet-poll-poke";
 
 const CLIENT_ID = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
@@ -64,5 +68,31 @@ describe("handleMeetDataFrame", () => {
     expect(onKick).not.toHaveBeenCalled();
     expect(onChat).toHaveBeenCalledTimes(1);
     expect(onChat).toHaveBeenCalledWith(raw);
+  });
+
+  it("routes a view frame to onView and never to onChat", () => {
+    const onKick = vi.fn();
+    const onChat = vi.fn();
+    const onView = vi.fn();
+    const view = { on: true as const, w: 306, h: 191, dpr: 2, feat: false };
+    handleMeetDataFrame({
+      raw: JSON.stringify(meetDcViewFrame(view)),
+      gate: createMeetPokeGate(() => 1_000),
+      onKick,
+      onChat,
+      onView,
+    });
+    expect(onView).toHaveBeenCalledWith(view);
+    expect(onChat).not.toHaveBeenCalled();
+    expect(onKick).not.toHaveBeenCalled();
+
+    // Without a view handler (an older caller) a view frame is still never chat.
+    handleMeetDataFrame({
+      raw: JSON.stringify(meetDcViewFrame({ on: false })),
+      gate: createMeetPokeGate(() => 1_000),
+      onKick,
+      onChat,
+    });
+    expect(onChat).not.toHaveBeenCalled();
   });
 });

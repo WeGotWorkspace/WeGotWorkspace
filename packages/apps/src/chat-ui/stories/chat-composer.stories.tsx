@@ -2,9 +2,13 @@ import { useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { ChatComposer } from "@/chat-ui/src/chat-composer";
 import { ChatMentionMenu } from "@/chat-ui/src/chat-mention-menu";
-import type { ChatSendPayload } from "@/lib/models/chat-types";
+import type { ChatLinkPreview, ChatSendPayload } from "@/lib/models/chat-types";
 import { ChatStoryScope } from "@/chat-ui/stories/chat-story-scope";
-import { CHAT_STORY_PRINCIPALS } from "@/chat-ui/stories/chat-stories.fixtures";
+import {
+  CHAT_STORY_PREVIEW_METHOD,
+  CHAT_STORY_PREVIEW_NO_IMAGE,
+  CHAT_STORY_PRINCIPALS,
+} from "@/chat-ui/stories/chat-stories.fixtures";
 
 const meta = {
   title: "UI/Patterns/Chat/Chat Composer",
@@ -59,6 +63,51 @@ export const MentionsOpen: Story = {
           onSelect={() => undefined}
         />
         <ComposerLog last={last} />
+      </ChatStoryScope>
+    );
+  },
+};
+
+/** #2492: a pasted outside link shows its card above the text until sent; × drops it. */
+export const LinkPreview: Story = {
+  name: "Pasted link preview",
+  render: function LinkPreviewHarness() {
+    const [last, setLast] = useState<ChatSendPayload | null>(null);
+    const [previews, setPreviews] = useState<ChatLinkPreview[]>([CHAT_STORY_PREVIEW_METHOD]);
+    return (
+      <ChatStoryScope className="flex max-w-xl flex-col gap-3">
+        <ChatComposer
+          principals={CHAT_STORY_PRINCIPALS}
+          initialContent="Lees eerst https://studio.example.org/method"
+          linkPreviews={previews}
+          onRemoveLinkPreview={(url) =>
+            setPreviews((current) => current.filter((preview) => preview.url !== url))
+          }
+          onSend={setLast}
+        />
+        <ComposerLog last={last} />
+      </ChatStoryScope>
+    );
+  },
+};
+
+export const LinkPreviewsTwo: Story = {
+  name: "Pasted link previews: two",
+  render: function LinkPreviewsTwoHarness() {
+    const [previews, setPreviews] = useState<ChatLinkPreview[]>([
+      CHAT_STORY_PREVIEW_METHOD,
+      CHAT_STORY_PREVIEW_NO_IMAGE,
+    ]);
+    return (
+      <ChatStoryScope className="flex max-w-xl flex-col gap-3">
+        <ChatComposer
+          principals={CHAT_STORY_PRINCIPALS}
+          linkPreviews={previews}
+          onRemoveLinkPreview={(url) =>
+            setPreviews((current) => current.filter((preview) => preview.url !== url))
+          }
+          onSend={() => {}}
+        />
       </ChatStoryScope>
     );
   },

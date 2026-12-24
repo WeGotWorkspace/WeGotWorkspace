@@ -98,7 +98,7 @@ export function CalendarApp({ apiSource }: CalendarAppProps = {}) {
     loadEventsInRange,
     refreshBootstrap,
     reloadFromCache,
-  } = useCalendarAPI(apiSource, { onSyncConflict: handleSyncConflict });
+  } = useCalendarAPI(apiSource, { onSyncConflict: handleSyncConflict, liveInbound: true });
   const { online } = useConnectivity();
   const teamAvailability = useMemo(
     () => (jmapClient ? jmapTeamAvailabilitySource(jmapClient) : null),
@@ -223,7 +223,11 @@ export function CalendarApp({ apiSource }: CalendarAppProps = {}) {
                 onOpenTaskInTasks={(href) => {
                   window.location.assign(href);
                 }}
+                onOpenContact={(href) => {
+                  window.location.assign(href);
+                }}
                 availabilitySource={availabilitySource}
+                calendarsLoading={phase !== "ready"}
               />
             </CalendarSyncNoticeContext.Provider>
           </TeamAvailabilityProvider>

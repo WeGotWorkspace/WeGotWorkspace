@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, type ReactNode } from "react";
 import { useEditor, type Editor, type UseEditorOptions } from "@tiptap/react";
 import { isChangeOrigin } from "@tiptap/extension-collaboration";
+import { ySyncPluginKey } from "@tiptap/y-tiptap";
+import type { Transaction } from "@tiptap/pm/state";
 import type { Awareness } from "y-protocols/awareness";
 import type * as Y from "yjs";
 import { type TextEditorContentFormat } from "@/text-editor-core/src/text-editor-content";
@@ -27,12 +29,17 @@ import {
 } from "@/text-editor-core/src/use-text-editor-page-setup";
 import { DocsCollabCommentControl } from "./docs-collab-comment-control";
 
+import { TextEditorSelectionBar } from "@/text-editor-core/src/text-editor-selection-bar";
+import {
+  useCanHover,
+  type TextEditorFloatingBarPosition,
+} from "@/text-editor-core/src/use-selection-bar-position";
 import "@/text-editor-core/src/text-editor.css";
 
 export type DocsCollabEditorProps = {
   ydoc: Y.Doc;
   awareness: Awareness;
-  user: { name: string; color: string };
+  user: { name: string; color: string; username?: string };
   /** Principal plus document, so the suggestion author id survives a remount. */
   trackChangesUserKey: string;
   format?: TextEditorContentFormat;
@@ -71,6 +78,8 @@ export type DocsCollabEditorProps = {
   suggestionsOverlay?: ReactNode;
   /** Opens the Docs Drive image picker from slash + toolbar. */
   onInsertImage?: () => void;
+  /** Opens the picker to swap the picture at this position (image bar > Replace). */
+  onReplaceImage?: (pos: number) => void;
   fetchImageContent?: DocsImageContentFetcher;
   /** Docs only: the person's page setup. Turns on pages and the Page break slash item. */
   pageSetup?: TextEditorPageSetup;
@@ -109,6 +118,7 @@ export function DocsCollabEditor({
   commentsOverlay,
   suggestionsOverlay,
   onInsertImage,
+  onReplaceImage,
   fetchImageContent,
   pageSetup,
 }: DocsCollabEditorProps) {
@@ -124,7 +134,8 @@ export function DocsCollabEditor({
     () => ({
       // Recomputed on `editable` changes: TipTap's useEditor pushes the new editorProps via
       // setOptions, which replaces the root attributes (role/name) on the live view.
-      attributes: textEditorRootAttributes({ editable, ariaLabel }),
+      // No spell checker in Docs until there is a setting for it.
+      attributes: textEditorRootAttributes({ editable, ariaLabel, spellcheck: false }),
       handleClick: (_view: unknown, pos: number, event: MouseEvent) => {
         const commentId = getCommentMarkIdFromTarget(event.target);
         if (commentId) {
@@ -173,7 +184,8 @@ export function DocsCollabEditor({
       }),
       editorProps,
       onUpdate: ({ transaction, editor: ed }) => {
-        if (isChangeOrigin(transaction)) return;
+        // A peer's change is theirs to save; my own undo/redo also arrives via Yjs, and saves.
+        if (isChangeOrigin(transaction) && !isUndoRedoStep(transaction)) return;
         onContentChangeRef.current?.(() => getAcceptedTextEditorContent(ed, format));
       },
       onSelectionUpdate: ({ editor: ed }) => {
@@ -235,29 +247,35 @@ export function DocsCollabEditor({
     return resolveTextEditorFormatBarConfig(config);
   })();
 
-  const formatBarElement = formatBarConfig ? (
-    <TextEditorFormatBar
-      editor={editor}
-      groups={[...formatBarConfig.groups]}
-      showPrint={formatBarConfig.showPrint}
-      size={formatBarConfig.size}
-      formattingDisabled={formattingDisabled}
-      className={formatBarConfig.className}
-      onInsertImage={onInsertImage}
-      commentControl={
-        !viewSource && commentControlLabels && onAddCommentFromSelection ? (
-          <DocsCollabCommentControl
-            size={formatBarConfig.size}
-            labels={commentControlLabels}
-            canAddFromSelection={canAddCommentFromSelection}
-            commentsDisabled={commentsDisabled}
-            commentsDisabledTitle={commentsDisabledTitle}
-            onAddCommentFromSelection={onAddCommentFromSelection}
-          />
-        ) : undefined
-      }
-    />
-  ) : null;
+  const canHover = useCanHover();
+  const floatOnSelection = formatBarConfig?.placement === "selection" && canHover;
+  const renderFormatBar = (floating?: TextEditorFloatingBarPosition) =>
+    formatBarConfig ? (
+      <TextEditorFormatBar
+        editor={editor}
+        floating={floating}
+        groups={[...formatBarConfig.groups]}
+        showPrint={formatBarConfig.showPrint}
+        size={floating ? "md" : formatBarConfig.size}
+        formattingDisabled={formattingDisabled}
+        className={formatBarConfig.className}
+        onInsertImage={onInsertImage}
+        fontsDialog={formatBarConfig.fontsDialog}
+        commentControl={
+          !viewSource && commentControlLabels && onAddCommentFromSelection ? (
+            <DocsCollabCommentControl
+              size={floating ? "md" : formatBarConfig.size}
+              labels={commentControlLabels}
+              canAddFromSelection={canAddCommentFromSelection}
+              commentsDisabled={commentsDisabled}
+              commentsDisabledTitle={commentsDisabledTitle}
+              onAddCommentFromSelection={onAddCommentFromSelection}
+            />
+          ) : undefined
+        }
+      />
+    ) : null;
+  const formatBarElement = floatOnSelection ? null : renderFormatBar();
 
   const sheetElement = (
     <TextEditorSheet
@@ -266,6 +284,12 @@ export function DocsCollabEditor({
       fill={sheetFill}
       slashMenu={format !== "text" && editable}
       onInsertImage={onInsertImage}
+      onReplaceImage={onReplaceImage}
+      selectionBar={
+        floatOnSelection ? (
+          <TextEditorSelectionBar editor={editor} render={renderFormatBar} />
+        ) : undefined
+      }
       pageBreak={hasPages}
       paginated={paginated}
       fitToScreen={pageSetup?.fitToScreen === true}
@@ -299,4 +323,10 @@ export function DocsCollabEditor({
       className={className}
     />
   );
+}
+
+/** y-tiptap marks a step of this person's UndoManager (an undo or redo) on its sync meta. */
+function isUndoRedoStep(transaction: Transaction): boolean {
+  const meta = transaction.getMeta(ySyncPluginKey) as { isUndoRedoOperation?: boolean } | undefined;
+  return meta?.isUndoRedoOperation === true;
 }

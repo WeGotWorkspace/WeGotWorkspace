@@ -98,6 +98,11 @@ async function sendQueuedMessage(
         id: payload.messageId,
         body: payload.body,
         ...(payload.parentId ? { parentId: payload.parentId } : {}),
+        ...(payload.mentions?.length ? { mentions: payload.mentions } : {}),
+        ...(payload.attachments?.length
+          ? { attachments: payload.attachments.map(({ nodeId, name }) => ({ nodeId, name })) }
+          : {}),
+        ...(payload.previewIds?.length ? { previewIds: payload.previewIds } : {}),
       });
       // The server keeps the client ULID unless an object out of this
       // person's reach already has it; then the answer carries a fresh id.

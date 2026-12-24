@@ -15,7 +15,9 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: nightly-live-e2e
+  # Per ref: branch dispatches of the fix sessions must not cancel each other's
+  # queued run (one pending run per group), while main's nightly stays serial.
+  group: nightly-live-e2e-${{ github.ref }}
   cancel-in-progress: false
 
 permissions:
@@ -23,32 +25,52 @@ permissions:
 
 jobs:
   live-specs:
-    name: Live Playwright specs
+    # The live tier has about 250 cases. On one runner it needs close to three
+    # hours, so it hit the 60-minute timeout every night and never reported.
+    # It runs in 6 shards (whole spec files per shard), and the chaos and relay
+    # tiers run as their own jobs. Each job boots its own PHP, Vite, and
+    # SQLite, so the jobs share nothing.
+    name: ${{ matrix.name }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Live Playwright specs (1/6), suite: live, shard: 1, shards: 6 }
+          - { name: Live Playwright specs (2/6), suite: live, shard: 2, shards: 6 }
+          - { name: Live Playwright specs (3/6), suite: live, shard: 3, shards: 6 }
+          - { name: Live Playwright specs (4/6), suite: live, shard: 4, shards: 6 }
+          - { name: Live Playwright specs (5/6), suite: live, shard: 5, shards: 6 }
+          - { name: Live Playwright specs (6/6), suite: live, shard: 6, shards: 6 }
+          - { name: Real-time chaos specs, suite: chaos, shard: 1, shards: 1 }
+          - { name: Relay e2e specs, suite: relay, shard: 1, shards: 1 }
+          - { name: Change-to-visible latency, suite: latency, shard: 1, shards: 1 }
     env:
       WGW_DISABLE_LOGIN_THROTTLE: "1"
       WGW_PROXY_TARGET: http://127.0.0.1:9080
       VITE_WGW_USE_LIVE_API: "1"
       VITE_WGW_API_BASE_URL: /api/v1
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: shivammathur/setup-php@v2
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
           php-version: "8.3"
-          extensions: ctype, dom, iconv, json, mbstring, pdo, pdo_sqlite, simplexml, zip
+          # `none` first: setup-php otherwise loads ~30 extra extensions (ffi, ast, amqp, gd,
+          # enchant, ...) and the built-in server then segfaulted mid-run on most nights.
+          extensions: none, ctype, curl, dom, fileinfo, filter, iconv, intl, json, mbstring, openssl, phar, pdo, pdo_sqlite, session, simplexml, sodium, sqlite3, tokenizer, xml, xmlreader, xmlwriter, zip, gmp, bcmath
           coverage: none
 
-      - uses: pnpm/action-setup@v6.1.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
           cache: "pnpm"
 
       - name: Cache Composer vendor
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: packages/api/vendor
           key: ${{ runner.os }}-composer-${{ hashFiles('packages/api/composer.lock') }}
@@ -69,8 +91,13 @@ jobs:
       - name: Install JS workspace
         run: pnpm install --frozen-lockfile
 
+      # The print specs (Docs, Sheets) read the printed PDF back with `pdftotext`.
+      - name: Install poppler-utils (pdftotext)
+        if: matrix.suite == 'live'
+        run: command -v pdftotext >/dev/null || (sudo apt-get update && sudo apt-get install -y poppler-utils)
+
       - name: Cache Playwright browsers
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: playwright-cache
         with:
           path: ~/.cache/ms-playwright
@@ -90,33 +117,44 @@ jobs:
         run: php packages/api/artisan wgw:dev-install
 
       - name: Run live e2e specs
+        if: matrix.suite == 'live'
         working-directory: packages/apps
-        run: pnpm exec playwright test --config playwright.live.config.mjs
+        run: pnpm exec playwright test --config playwright.live.config.mjs --shard=${{ matrix.shard }}/${{ matrix.shards }}
+
+      # Change-to-visible latency per tier and tab state (#2590); loose bounds,
+      # its own job so a slow live shard cannot eat its time (and the reverse).
+      - name: Run change-to-visible latency scenarios
+        if: matrix.suite == 'latency'
+        working-directory: packages/apps
+        run: pnpm exec playwright test --config playwright.traffic.config.mjs -g "change to visible"
 
       - name: Run real-time chaos specs
+        if: matrix.suite == 'chaos'
         working-directory: packages/apps
         run: pnpm exec playwright test --config playwright.chaos.config.mjs
 
       - name: Run relay e2e specs
+        if: matrix.suite == 'relay'
         run: bash tools/coturn/run-relay-e2e.sh
 
+      # Also on a timeout (a cancel), so a slow run still leaves its traces.
       - name: Upload Playwright artifacts
-        if: failure()
-        uses: actions/upload-artifact@v7
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: live-e2e-artifacts
+          name: ${{ matrix.suite }}-e2e-artifacts-${{ matrix.shard }}
           path: |
             packages/apps/playwright-report/
             packages/apps/test-results/
           if-no-files-found: ignore
 
       - name: Upload coturn logs
-        if: failure()
+        if: matrix.suite == 'relay' && failure()
         run: docker logs wgw-coturn > coturn.log 2>&1 || true
 
       - name: Upload coturn log artifact
-        if: failure()
-        uses: actions/upload-artifact@v7
+        if: matrix.suite == 'relay' && failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coturn-logs
           path: coturn.log
@@ -157,23 +195,25 @@ jobs:
       VITE_WGW_USE_LIVE_API: "1"
       VITE_WGW_API_BASE_URL: /api/v1
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: shivammathur/setup-php@v2
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
           php-version: "8.3"
-          extensions: ctype, dom, iconv, json, mbstring, pdo, pdo_sqlite, simplexml, zip
+          # `none` first: setup-php otherwise loads ~30 extra extensions (ffi, ast, amqp, gd,
+          # enchant, ...) and the built-in server then segfaulted mid-run on most nights.
+          extensions: none, ctype, curl, dom, fileinfo, filter, iconv, intl, json, mbstring, openssl, phar, pdo, pdo_sqlite, session, simplexml, sodium, sqlite3, tokenizer, xml, xmlreader, xmlwriter, zip, gmp, bcmath
           coverage: none
 
-      - uses: pnpm/action-setup@v6.1.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
           cache: "pnpm"
 
       - name: Cache Composer vendor
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: packages/api/vendor
           key: ${{ runner.os }}-composer-${{ hashFiles('packages/api/composer.lock') }}
@@ -195,7 +235,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Cache Playwright browsers
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: playwright-cache
         with:
           path: ~/.cache/ms-playwright
@@ -224,7 +264,7 @@ jobs:
       # Also on a timeout (a cancel), so a slow run still leaves its traces.
       - name: Upload Playwright artifacts
         if: failure() || cancelled()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ matrix.spec }}-artifacts-${{ matrix.shard }}
           path: |
@@ -243,7 +283,7 @@ jobs:
       issues: write
     steps:
       - name: Open or comment on the failure issue
-        uses: actions/github-script@v9
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
             const title = "Nightly live e2e failed";
@@ -255,7 +295,7 @@ jobs:
               "",
               `Run: ${runUrl}`,
               "",
-              "Download the `live-e2e-artifacts`, `notes-sync-matrix-artifacts-<shard>`, `tasks-sync-matrix-artifacts-<shard>`, `docs-sync-matrix-artifacts-<shard>`, `contacts-sync-matrix-artifacts-<shard>`, `calendar-sync-matrix-artifacts-<shard>` or `meet-chat-sync-matrix-artifacts-<shard>` artifact from that run for the HTML report and traces.",
+              "Download the `live-e2e-artifacts-<shard>`, `chaos-e2e-artifacts-1`, `relay-e2e-artifacts-1`, `notes-sync-matrix-artifacts-<shard>`, `tasks-sync-matrix-artifacts-<shard>`, `docs-sync-matrix-artifacts-<shard>`, `contacts-sync-matrix-artifacts-<shard>`, `calendar-sync-matrix-artifacts-<shard>` or `meet-chat-sync-matrix-artifacts-<shard>` artifact from that run for the HTML report and traces.",
             ].join("\n");
 
             const issues = await github.paginate(github.rest.issues.listForRepo, {
@@ -291,7 +331,7 @@ jobs:
       issues: write
     steps:
       - name: Comment and close the open failure issue
-        uses: actions/github-script@v9
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
             const title = "Nightly live e2e failed";

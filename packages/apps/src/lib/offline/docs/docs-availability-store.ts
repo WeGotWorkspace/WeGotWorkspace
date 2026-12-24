@@ -13,7 +13,7 @@ export function normalizeDocsAvailabilityPath(apiPath: string): string {
 export async function listDocsAvailability(
   username: string,
 ): Promise<OfflineDocsAvailabilityRow[]> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "docs");
   return docsAvailabilityTable(db).orderBy("pinnedAt").reverse().toArray();
 }
 
@@ -21,7 +21,7 @@ export async function readDocsAvailability(
   username: string,
   apiPath: string,
 ): Promise<OfflineDocsAvailabilityRow | undefined> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "docs");
   return docsAvailabilityTable(db).get(normalizeDocsAvailabilityPath(apiPath));
 }
 
@@ -34,7 +34,7 @@ export async function writeDocsAvailability(
   row: Pick<OfflineDocsAvailabilityRow, "id" | "location"> &
     Partial<Pick<OfflineDocsAvailabilityRow, "pinnedAt" | "lastSyncedAt" | "nodeId">>,
 ): Promise<void> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "docs");
   const table = docsAvailabilityTable(db);
   const id = normalizeDocsAvailabilityPath(row.id);
   const nodeId = row.nodeId?.trim() || (await table.get(id))?.nodeId;
@@ -49,12 +49,12 @@ export async function writeDocsAvailability(
 }
 
 export async function removeDocsAvailability(username: string, apiPath: string): Promise<void> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "docs");
   await docsAvailabilityTable(db).delete(normalizeDocsAvailabilityPath(apiPath));
 }
 
 export async function markDocsAvailabilitySynced(username: string, apiPath: string): Promise<void> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "docs");
   const id = normalizeDocsAvailabilityPath(apiPath);
   const existing = await docsAvailabilityTable(db).get(id);
   if (!existing) return;
@@ -69,7 +69,7 @@ export async function stampDocsAvailabilityNodeIds(
   username: string,
   entries: readonly { path: string; nodeId?: string }[],
 ): Promise<void> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "docs");
   const table = docsAvailabilityTable(db);
   const pins = new Map((await table.toArray()).map((row) => [row.id, row]));
   for (const entry of entries) {
@@ -96,7 +96,7 @@ export async function moveDocsAvailabilityForNode(
 ): Promise<void> {
   const id = nodeId.trim();
   if (!id) return;
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "docs");
   const table = docsAvailabilityTable(db);
   const newId = normalizeDocsAvailabilityPath(newPath);
   const pins = await table.where("nodeId").equals(id).toArray();
@@ -107,13 +107,28 @@ export async function moveDocsAvailabilityForNode(
   for (const pin of stale) await table.delete(pin.id);
 }
 
+/** The pin at `apiPath` stops naming `nodeId`: that FileNode is another file (keep both, #1563). */
+export async function forgetDocsAvailabilityNodeId(
+  username: string,
+  apiPath: string,
+  nodeId: string,
+): Promise<void> {
+  const table = docsAvailabilityTable(
+    offlineDbForAccount(offlineAccountKeyFromUsername(username), "docs"),
+  );
+  const pin = await table.get(normalizeDocsAvailabilityPath(apiPath));
+  if (pin?.nodeId !== nodeId) return;
+  const { nodeId: _dropped, ...rest } = pin;
+  await table.put(rest);
+}
+
 export async function migrateDocsAvailabilityPath(
   username: string,
   oldPath: string,
   newPath: string,
   location?: string,
 ): Promise<void> {
-  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username), "docs");
   const table = docsAvailabilityTable(db);
   const oldId = normalizeDocsAvailabilityPath(oldPath);
   const newId = normalizeDocsAvailabilityPath(newPath);

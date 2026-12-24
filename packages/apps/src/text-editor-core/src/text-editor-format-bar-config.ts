@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 export const TEXT_EDITOR_FORMAT_BAR_GROUPS = [
   "history",
   "heading",
@@ -6,6 +7,8 @@ export const TEXT_EDITOR_FORMAT_BAR_GROUPS = [
   "blocksBasic",
   "blocksExtra",
   "link",
+  /** Paragraph alignment (Docs); not in the full set. */
+  "align",
 ] as const;
 
 export type TextEditorFormatBarGroup = (typeof TEXT_EDITOR_FORMAT_BAR_GROUPS)[number];
@@ -20,6 +23,16 @@ export type TextEditorFormatBarConfig = {
   showPrint?: boolean;
   size?: TextEditorFormatBarSize;
   className?: string;
+  /**
+   * `top` (default): the bar above the page. `selection`: it floats over selected text,
+   * on devices with a hovering pointer; touch keeps the bar on top.
+   */
+  placement?: "top" | "selection";
+  /**
+   * The document's fonts (Docs): a dialog the bar opens from an entry at the bottom of its
+   * Text menu. The bar owns whether it is open.
+   */
+  fontsDialog?: (props: { open: boolean; onOpenChange: (open: boolean) => void }) => ReactNode;
 };
 
 /** Full toolbar. */
@@ -38,6 +51,8 @@ export function resolveTextEditorFormatBarConfig(formatBar?: boolean | TextEdito
   showPrint: boolean;
   size: TextEditorFormatBarSize;
   className?: string;
+  placement: "top" | "selection";
+  fontsDialog?: TextEditorFormatBarConfig["fontsDialog"];
 } | null {
   if (formatBar === false) return null;
   const config = typeof formatBar === "object" ? formatBar : {};
@@ -46,5 +61,7 @@ export function resolveTextEditorFormatBarConfig(formatBar?: boolean | TextEdito
     showPrint: config.showPrint ?? true,
     size: config.size ?? "md",
     className: config.className,
+    placement: config.placement ?? "top",
+    fontsDialog: config.fontsDialog,
   };
 }

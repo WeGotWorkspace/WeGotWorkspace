@@ -1,10 +1,19 @@
 import * as Y from "yjs";
-import { wgwErrorMessageFromBody } from "@/lib/api/wgw/http";
+import { collabShapeOf } from "./collab-document-shape";
+import { gunzipSidecar, gzipSidecar } from "./collab-sidecar-gzip";
+import { parseApiErrorJson, wgwErrorMessageFromBody } from "@/lib/api/wgw/http";
 import { parseRetryAfterMs } from "@/lib/offline/core/background-sync-pacer";
 import { encodeFramedPayload } from "@/lib/wire/framed-payload";
 import type { CollabSidecarPrecondition } from "./docs-collab-etag";
 import { noteTitleForSave } from "./docs-collab-document-title";
 import { CollabHttpError, SERVER_ORIGIN } from "./docs-collab-utils";
+import {
+  collabSaveVersionHeaders,
+  dropCollabMergeCheckpoint,
+  noteCollabSaved,
+  noteCollabVersionRead,
+} from "@/lib/versions/offline-collab-base";
+import { VERSION_HEADERS, VERSION_RESPONSE_HEADERS } from "@/lib/versions/types";
 
 const textEncoder = new TextEncoder();
 
@@ -29,6 +38,8 @@ export type CollabText = {
   title: string | null;
   /** Entity tag of this text representation. A save names it after an outside write. */
   etag?: string | null;
+  /** The object version, from a text-fields resource; a replacement seed is salted with it. */
+  objectEtag?: string;
 };
 
 export async function loadCollabText(documentUrl: string, authToken?: string): Promise<CollabText> {
@@ -49,16 +60,49 @@ export async function loadCollabText(documentUrl: string, authToken?: string): P
       body?: unknown;
       markdown?: unknown;
       title?: unknown;
+      description?: unknown;
       contentEtag?: unknown;
+      objectEtag?: unknown;
     };
     const title = typeof data.title === "string" ? data.title : null;
+    // A text-fields resource (a task's text) also names the object version a
+    // replacement seed is salted with (#2208).
+    const objectEtag = typeof data.objectEtag === "string" ? data.objectEtag : undefined;
     // A JSON representation whose own tag also moves with metadata names its text separately.
     if (typeof data.contentEtag === "string") etag = data.contentEtag;
-    if (typeof data.markdown === "string") return { markdown: data.markdown, title, etag };
-    if (typeof data.body === "string") return { markdown: data.body, title, etag };
+    if (typeof data.markdown === "string")
+      return { markdown: data.markdown, title, etag, objectEtag };
+    if (typeof data.body === "string") return { markdown: data.body, title, etag, objectEtag };
+    if (typeof data.description === "string") {
+      return { markdown: data.description, title, etag, objectEtag };
+    }
     throw new CollabHttpError("Could not load document (unexpected JSON)", res.status);
   }
-  return { markdown: await res.text(), title: null, etag };
+  const markdown = await readCollabText(res, documentUrl);
+  // Epic #2399: the version and text of this read are the base of offline checkpoints.
+  noteCollabVersionRead(documentUrl, res.headers, markdown);
+  return { markdown, title: null, etag };
+}
+
+/**
+ * `Response.text()` drops a UTF-8 byte order mark. A spreadsheet file keeps it: Excel
+ * writes it to mark a CSV as UTF-8 and needs it back (YCSV spec §2.4, the dialect is kept).
+ * Every other document reads as before.
+ */
+const BOM_KEEPING_EXTENSIONS = /\.(csv|ycsv)$/i;
+
+export function collabUrlKeepsBom(url: string): boolean {
+  try {
+    const path = new URL(url, "http://local").searchParams.get("path") ?? "";
+    return BOM_KEEPING_EXTENSIONS.test(path);
+  } catch {
+    return false;
+  }
+}
+
+async function readCollabText(res: Response, url: string): Promise<string> {
+  if (!collabUrlKeepsBom(url)) return res.text();
+  return new TextDecoder("utf-8", { ignoreBOM: true }).decode(await res.arrayBuffer());
 }
 
 export async function loadMarkdown(documentUrl: string, authToken?: string): Promise<string> {
@@ -75,6 +119,14 @@ export type YjsSnapshot = {
   etag: string | null;
   externalWrite?: boolean;
   /**
+   * The content tag of the text the stored state was written from
+   * (`X-Wgw-Content-Tag`, Notes and Tasks). The client checks the state
+   * against the text only when the text it read has this tag (#2208).
+   */
+  contentTag?: string | null;
+  /** The document version this sidecar belongs to (`X-Wgw-Version-Id`, Epic #2399). */
+  versionId?: string | null;
+  /**
    * Set only for a `&fallback=markdown` request when there is no sidecar: the
    * server sent the markdown in the same response.
    */
@@ -83,6 +135,8 @@ export type YjsSnapshot = {
 
 /** Response header that marks a `&fallback=markdown` body as markdown, not sidecar bytes. */
 export const COLLAB_FALLBACK_HEADER = "X-Wgw-Collab-Fallback";
+/** Content tag of the text a stored state was written from (#2208). */
+export const COLLAB_CONTENT_TAG_HEADER = "X-Wgw-Content-Tag";
 
 export type YjsSnapshotLoad = {
   applied: boolean;
@@ -94,7 +148,12 @@ export type YjsSnapshotLoad = {
  * must never be reported as "no snapshot" — a caller that seeds on a token race
  * or a 5xx writes a second copy of the document.
  */
-export async function fetchYjsSnapshot(yjsUrl: string, authToken?: string): Promise<YjsSnapshot> {
+export async function fetchYjsSnapshot(
+  yjsUrl: string,
+  authToken?: string,
+  /** The FileNode of the room, for a URL without `&node=` (offline version base). */
+  nodeId?: string | null,
+): Promise<YjsSnapshot> {
   const res = await fetch(yjsUrl, {
     headers: withBearerAuth({}, authToken),
   });
@@ -108,15 +167,20 @@ export async function fetchYjsSnapshot(yjsUrl: string, authToken?: string): Prom
   }
 
   if (res.headers.get(COLLAB_FALLBACK_HEADER) === "markdown") {
-    return { update: null, etag: null, externalWrite: false, markdown: await res.text() };
+    const markdown = await readCollabText(res, yjsUrl);
+    noteCollabVersionRead(yjsUrl, res.headers, markdown, nodeId);
+    return { update: null, etag: null, externalWrite: false, markdown };
   }
+  noteCollabVersionRead(yjsUrl, res.headers, null, nodeId);
 
-  const update = new Uint8Array(await res.arrayBuffer());
+  const update = await gunzipSidecar(new Uint8Array(await res.arrayBuffer()));
   if (update.length === 0) return { update: null, etag: null, externalWrite: false };
   return {
     update,
     etag: res.headers.get("ETag"),
     externalWrite: externalWriteFromHeader(res.headers),
+    contentTag: res.headers.get(COLLAB_CONTENT_TAG_HEADER),
+    versionId: res.headers.get(VERSION_RESPONSE_HEADERS.versionId),
   };
 }
 
@@ -136,6 +200,8 @@ export async function loadYjsSnapshot(
  * Returns the ETag the server assigned to the save, when it reported one.
  * `externalWriteSeen` is the entity tag of the outside text this client
  * showed; without it a save over an outside edit is refused with 409.
+ * `extraHeaders` carries the version headers (Epic #2399: `X-Wgw-Restored-From`,
+ * `X-Wgw-Editors`, `X-Wgw-Merges-Checkpoint`).
  */
 export async function saveDocument(
   documentUrl: string,
@@ -144,9 +210,12 @@ export async function saveDocument(
   authToken?: string,
   precondition: CollabSidecarPrecondition = null,
   externalWriteSeen: string | null = null,
+  extraHeaders: Readonly<Record<string, string>> = {},
 ): Promise<string | null> {
   const documentBytes = textEncoder.encode(markdown);
-  const yjsBytes = Y.encodeStateAsUpdate(ydoc);
+  const state = Y.encodeStateAsUpdate(ydoc);
+  // A shape that opts in (Sheets) stores its sidecar gzipped; Docs and Notes do not.
+  const yjsBytes = collabShapeOf(ydoc)?.compressSidecar ? await gzipSidecar(state) : state;
   // A document that adopted a title shared type sends it. Docs never creates that type.
   const title = noteTitleForSave(ydoc);
   const body = encodeFramedPayload(
@@ -159,24 +228,51 @@ export async function saveDocument(
   );
 
   const headers = withBearerAuth(
-    { "Content-Type": "application/octet-stream", Accept: "application/json" },
+    { ...extraHeaders, "Content-Type": "application/octet-stream", Accept: "application/json" },
     authToken,
   );
   if (precondition) headers[precondition.name] = precondition.value;
   if (externalWriteSeen) headers[EXTERNAL_WRITE_HEADER] = externalWriteSeen;
+  // Epic #2399: the first save after a checkpoint upload names the upload's last version.
+  const versionHeaders = await collabSaveVersionHeaders(documentUrl);
+  const mergeCheckpoint: string | null = versionHeaders[VERSION_HEADERS.mergesCheckpoint] ?? null;
 
-  const res = await fetch(documentUrl, {
-    method: "PUT",
-    headers,
-    body,
-  });
-  const text = await res.text();
+  const put = (extra: Record<string, string>) =>
+    fetch(documentUrl, { method: "PUT", headers: { ...headers, ...extra }, body });
+  let res = await put(versionHeaders);
+  let text = await res.text();
+  let sentMergeCheckpoint: string | null = mergeCheckpoint;
+  if (mergeCheckpoint && isVersionNotInFile(res.status, text)) {
+    // A merge link must never hold back the save: drop it and save without.
+    await dropCollabMergeCheckpoint(documentUrl, mergeCheckpoint);
+    sentMergeCheckpoint = null;
+    res = await put({});
+    text = await res.text();
+  }
   if (!res.ok) {
+    const code = parseApiErrorJson(text.trim())?.code;
     throw new CollabHttpError(
       wgwErrorMessageFromBody(text, res.status, res.statusText),
       res.status,
+      null,
+      typeof code === "string" ? code : undefined,
     );
   }
+  noteCollabSaved({ url: documentUrl, markdown, body: parseJsonOrNull(text), sentMergeCheckpoint });
 
   return res.headers.get("ETag");
+}
+
+function isVersionNotInFile(status: number, text: string): boolean {
+  if (status !== 422) return false;
+  const body = parseJsonOrNull(text);
+  return (body as { code?: unknown } | null)?.code === "version_not_in_file";
+}
+
+function parseJsonOrNull(text: string): unknown {
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return null;
+  }
 }

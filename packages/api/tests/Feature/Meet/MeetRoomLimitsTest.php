@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Meet;
 
+use App\Services\Rtc\RtcSettingsService;
+use App\Services\Settings\SettingKeys;
 use Tests\Support\MeetTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
 
@@ -19,18 +21,149 @@ final class MeetRoomLimitsTest extends WgwDatabaseTestCase
         $this->setUpMeetFixtures();
     }
 
-    public function test_seventh_peer_join_returns_room_full(): void
+    public function test_without_the_relay_tree_a_call_lets_twelve_in_and_turns_the_thirteenth_away(): void
     {
-        $this->guestJoin('peer-one', 'One');
-        $this->guestJoin('peer-two', 'Two');
-        $this->guestJoin('peer-three', 'Three');
-        $this->guestJoin('peer-four', 'Four');
-        $this->guestJoin('peer-five', 'Five');
-        $this->guestJoin('peer-six', 'Six');
+        $this->setAppSettings([SettingKeys::MEET_RELAY_TREE => false]);
+        $this->assertSame(12, RtcSettingsService::MEET_MAX_PEERS);
+        $this->joinPeers(12);
 
+        $this->assertRoomFull('peer-13');
+    }
+
+    public function test_with_the_relay_tree_a_call_lets_twelve_in_and_turns_the_thirteenth_away(): void
+    {
+        $this->setAppSettings([SettingKeys::MEET_RELAY_TREE => true]);
+        $this->joinPeers(12);
+
+        $this->assertRoomFull('peer-13');
+    }
+
+    public function test_a_choice_stored_by_an_older_release_is_ignored(): void
+    {
+        $this->setAppSettings(['meet_max_peers' => '8', SettingKeys::MEET_RELAY_TREE => false]);
+        $this->joinPeers(12);
+
+        $this->assertRoomFull('peer-13');
+    }
+
+    public function test_a_guest_who_reloads_gets_back_into_a_full_call(): void
+    {
+        $this->setAppSettings([SettingKeys::MEET_RELAY_TREE => false]);
+        $sessionKeys = $this->joinPeers(12);
+        $this->assertRoomFull('peer-13');
+
+        // A reload: the leave beacon carries the old session key, then the new page joins
+        // with a new peer id and no session key (the client keeps it in memory only).
+        $this->deleteJson($this->meetRoomPath('/participants/peer-3'), ['sessionKey' => $sessionKeys[3]])
+            ->assertOk();
         $this->postJson($this->meetRoomPath('/participants'), [
-            'peerId' => 'peer-seven',
-            'name' => 'Seven',
+            'peerId' => 'peer-3-reloaded',
+            'name' => 'Peer 3',
+            'browserId' => $this->browserId(3),
+        ])
+            ->assertOk()
+            ->assertJsonPath('rtc.limits.maxPeers', 12)
+            ->assertJsonCount(11, 'peers');
+
+        // Another browser never left, so it is a newcomer.
+        $this->postJson($this->meetRoomPath('/participants'), [
+            'peerId' => 'peer-other-browser',
+            'name' => 'Other',
+            'browserId' => $this->browserId(200),
+        ])->assertStatus(409)->assertJsonPath('error', 'room_full');
+        $this->assertRoomFull('peer-14');
+
+        // Joining again from that browser replaces its own row, so the room stays full.
+        $this->postJson($this->meetRoomPath('/participants'), [
+            'peerId' => 'peer-3-again',
+            'name' => 'Peer 3',
+            'browserId' => $this->browserId(3),
+        ])
+            ->assertOk()
+            ->assertJsonCount(11, 'peers');
+    }
+
+    public function test_a_team_member_who_reloads_gets_back_in_but_not_from_another_device(): void
+    {
+        $this->setAppSettings([SettingKeys::MEET_RELAY_TREE => false]);
+        $token = $this->userBearerToken();
+        $this->withBearer($token)->postJson($this->meetRoomPath('/participants'), [
+            'peerId' => 'member-peer',
+            'name' => 'Member',
+            'browserId' => $this->browserId(100),
+        ])->assertOk();
+        $this->withoutBearer();
+        $this->joinPeers(11);
+        $this->assertRoomFull('peer-12');
+
+        // The browser that left comes back into the full call.
+        $this->withBearer($token)->deleteJson($this->meetRoomPath('/participants/member-peer'))->assertOk();
+        $this->withBearer($token)->postJson($this->meetRoomPath('/participants'), [
+            'peerId' => 'member-peer-reloaded',
+            'name' => 'Member',
+            'browserId' => $this->browserId(100),
+        ])
+            ->assertOk()
+            ->assertJsonPath('rtc.limits.maxPeers', 12);
+        // The same account on another device is a newcomer.
+        $this->withBearer($token)->postJson($this->meetRoomPath('/participants'), [
+            'peerId' => 'member-phone',
+            'name' => 'Member',
+            'browserId' => $this->browserId(101),
+        ])->assertStatus(409)->assertJsonPath('error', 'room_full');
+        $this->withoutBearer();
+
+        $this->assertRoomFull('peer-13');
+    }
+
+    public function test_a_rejoin_that_beats_its_own_leave_keeps_its_place(): void
+    {
+        $this->setAppSettings([SettingKeys::MEET_RELAY_TREE => false]);
+        $sessionKeys = $this->joinPeers(12);
+
+        // The new page joins before the old page's leave lands: its browser's old row is replaced.
+        $this->postJson($this->meetRoomPath('/participants'), [
+            'peerId' => 'peer-5-reloaded',
+            'name' => 'Peer 5',
+            'sessionKey' => $sessionKeys[5],
+            'browserId' => $this->browserId(5),
+        ])->assertOk()->assertJsonCount(11, 'peers');
+        $this->deleteJson($this->meetRoomPath('/participants/peer-5'), ['sessionKey' => $sessionKeys[5]])
+            ->assertOk();
+
+        $this->assertRoomFull('peer-13');
+    }
+
+    /**
+     * Peers peer-1 … peer-N join; each join must succeed.
+     *
+     * @return array<int, string> each guest's session key, by peer number
+     */
+    private function joinPeers(int $count): array
+    {
+        $sessionKeys = [];
+        for ($i = 1; $i <= $count; $i++) {
+            $sessionKeys[$i] = (string) $this->postJson($this->meetRoomPath('/participants'), [
+                'peerId' => "peer-{$i}",
+                'name' => "Peer {$i}",
+                'browserId' => $this->browserId($i),
+            ])->assertOk()->json('sessionKey');
+        }
+
+        return $sessionKeys;
+    }
+
+    /** A stable browser id per peer number, as the client keeps it in localStorage. */
+    private function browserId(int $i): string
+    {
+        return md5("browser-{$i}");
+    }
+
+    private function assertRoomFull(string $peerId): void
+    {
+        $this->postJson($this->meetRoomPath('/participants'), [
+            'peerId' => $peerId,
+            'name' => 'One too many',
         ])
             ->assertStatus(409)
             ->assertExactJson(['error' => 'room_full', 'code' => 'room_full']);

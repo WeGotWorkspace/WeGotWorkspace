@@ -6,9 +6,10 @@ import { splitFileNameForRename } from "@/lib/files/filename-rename";
 export function resolveCreateMarkdownDialogDefaults(
   view: ViewKey,
   files: readonly DriveFile[],
+  extension: string = "md",
 ): { defaultName: string; initialBrowsePath: string } {
   return {
-    defaultName: suggestNewMarkdownFileName(files),
+    defaultName: suggestNewMarkdownFileName(files, extension),
     initialBrowsePath: resolveDriveFolderPickerStartPath(view),
   };
 }

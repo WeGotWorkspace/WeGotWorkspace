@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\Jmap;
 
 use App\Services\Jmap\JmapCapabilities;
+use App\Services\VObject\VObjectPayloadGuard;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\ContactsTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
@@ -141,7 +142,7 @@ final class JmapContactCardKindFilterTest extends WgwDatabaseTestCase
         ]));
         // CardDAV stores both without the size guard; the parser rejects them.
         $tooLargeId = $this->seedCardViaPdo('bob', 'huge.vcf', $this->vcard([
-            'UID:urn:uuid:huge', 'FN:Huge', 'KIND:group', 'NOTE:'.str_repeat('x', 600_000),
+            'UID:urn:uuid:huge', 'FN:Huge', 'KIND:group', 'NOTE:'.str_repeat('x', VObjectPayloadGuard::MAX_GROUP_VCARD_BYTES),
         ]));
         $brokenId = $this->seedCardViaPdo('bob', 'broken.vcf', "KIND:group but not a vCard\r\n");
 

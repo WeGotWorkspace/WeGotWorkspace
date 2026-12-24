@@ -1,13 +1,21 @@
+import { TeamMembersStack } from "@/share-ui/team-members-stack";
+import { teamSlugFromPath } from "@/lib/teams/use-team-members";
+import { FileTypeFilter } from "@/file-type-filter/src/file-type-filter";
+import { FileTypeGroupIcon, driveFileTypeLabel } from "@/drive-core/src/drive-file-type-filter";
+import { FILE_TYPE_GROUPS } from "@/lib/files/file-type-groups";
+import { useProjects } from "@/lib/projects/projects-store";
+import { useSelectedProjectIds } from "@/lib/projects/use-project-filter";
+import { useDriveProjectScope } from "@/drive-core/src/use-drive-project-scope";
 import { TooltipProvider } from "@/ui/tooltip";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { ChevronRight, Download, PanelRight } from "lucide-react";
+import { useCallback, useMemo, useState } from "react";
+import { ChevronRight, Download, Files, PanelRight } from "lucide-react";
 import { IconButton } from "@/button/src/button";
 import { useAppToast } from "@/hooks/use-app-toast";
 import { NoticeBar } from "@/notice-bar/src/notice-bar";
 import { useSyncRetryNotice } from "@/notice-bar/src/use-sync-retry-notice";
-import { useConnectivity } from "@/hooks/use-connectivity";
 import { AppSidebar } from "@/app-sidebar/src/app-sidebar";
 import { SidebarSection } from "@/sidebar-section/src/sidebar-section";
+import { DriveSidebarTags } from "@/drive-core/src/drive-sidebar-tags";
 import { WorkspaceAppLayout } from "@/workspace-shell/src/workspace-app-layout";
 import {
   workspaceUserFooterDetailLine,
@@ -20,9 +28,7 @@ import { withDriveRootIcons } from "@/drive-core/src/drive-view-icons";
 import { WorkspaceSidebarAccountFooter } from "@/workspace-shell/src/workspace-app-layout";
 import { ViewModeToggle } from "@/view-mode-toggle/src/view-mode-toggle";
 import { cn } from "@/lib/utils";
-import { SideDrawer } from "@/ui/side-drawer";
-import { DOCS_COLLAB_SIDEBAR_PANEL_DRAWER_CLASS } from "@/text-editor-core/docs-collab/docs-collab-card";
-import { useDocsCommentsLayout } from "@/text-editor-core/docs-collab/use-docs-comments-layout";
+import { SidePanel } from "@/sidebar-panel/src/side-panel";
 import { DriveDetailPanel } from "@/drive-core/src/drive-detail-panel";
 import { driveItemLocationLabel } from "@/drive-core/src/drive-breadcrumbs";
 import {
@@ -31,6 +37,7 @@ import {
 } from "@/drive-core/src/drive-item-download";
 import { DriveMainPane } from "@/drive-core/src/drive-main-pane";
 import { DriveNewMenu } from "@/drive-core/src/drive-new-menu";
+import type { SidebarSegmentedNewMenuVariant } from "@/sidebar-segmented-new-menu/src/sidebar-segmented-new-menu";
 import { useDriveController } from "@/drive-core/src/use-drive-controller";
 import { useDriveUploadPlaceholderActions } from "@/drive-core/src/use-drive-upload-placeholder-actions";
 import {
@@ -53,6 +60,7 @@ import {
 } from "@/drive-core/src/use-drive-offline-availability";
 import { useDriveOfflineFileActions } from "@/drive-core/src/use-drive-offline-file-actions";
 import { driveLabels } from "@/drive-core/src/drive-labels";
+import { useMarkItemOpened } from "@/lib/offline/core/use-mark-item-opened";
 import { DRIVE_DOMAIN } from "@/lib/offline/drive/drive-schema";
 import { getDriveSyncRunner } from "@/lib/offline/drive/drive-hybrid-operations";
 import { setDriveSyncConflictListener } from "@/lib/offline/drive/drive-sync-conflicts";
@@ -61,7 +69,8 @@ import { useDriveFileNodeInbound } from "./use-drive-file-node-inbound";
 import { useOfflineReconnectFlush } from "@/hooks/use-offline-reconnect-flush";
 import { useOfflineSyncToast } from "@/hooks/use-offline-sync-toast";
 import type { DriveFile } from "@/lib/files/drive-models";
-import { isTopLevelDriveApiPath } from "@/lib/files/drive-path-utils";
+import { isTopLevelDriveApiPath, SHARED_WITH_ME_UI_ROOT } from "@/lib/files/drive-path-utils";
+import { isProjectFolderUiPath, useProjectFolders } from "@/drive-core/src/drive-project-folder";
 import { resolveDriveFileCanManageStructure } from "@/drive-core/src/drive-file-structure-rights";
 import { resolveDetailFilePreview } from "@/lib/file-preview/file-preview-utils";
 import "@/drive-core/src/drive-workspace.css";
@@ -82,9 +91,7 @@ export function DriveWorkspace({
   className,
 }: DriveWorkspaceProps) {
   const { show, showError } = useAppToast();
-  const { online } = useConnectivity();
   const offlineEnabled = Boolean(offlineUsername);
-  const searchEnabled = !offlineEnabled || online;
 
   const controller = useDriveController({
     data,
@@ -92,6 +99,7 @@ export function DriveWorkspace({
     operations,
     shareOperations,
     listLoading,
+    offlineUsername,
     view,
     onViewChange,
     onOpenDocsFile,
@@ -102,6 +110,7 @@ export function DriveWorkspace({
     username: controller.currentUsername,
   });
 
+  const projectFolders = useProjectFolders();
   const activeFile = controller.active;
   const needsActiveRightsFetch = Boolean(
     shareOperations &&
@@ -134,6 +143,7 @@ export function DriveWorkspace({
   const {
     offlineAvailableIds: rowOfflineAvailableIds,
     offlinePendingSyncIds: rowOfflinePendingSyncIds,
+    offlineFailedIds: rowOfflineFailedIds,
     refresh,
   } = useDriveOfflineAvailability(controller.visibleItems, offlineEnabled, offlineUsername);
 
@@ -150,7 +160,14 @@ export function DriveWorkspace({
   });
 
   const uploadQueue = useDriveUploadQueue(operations);
-  const chooseUploadFolder = useDriveUploadChooseFolder(controller, uploadQueue, show, showError);
+  const chooseUploadFolder = useDriveUploadChooseFolder(
+    controller,
+    uploadQueue,
+    show,
+    showError,
+    undefined,
+    shareOperations,
+  );
   const uploadModel = useDriveUploadQueueModel(
     uploadQueue,
     operations,
@@ -162,16 +179,7 @@ export function DriveWorkspace({
   // Same gate as New Doc: the new `.md` lands next to the Word file (#1983).
   const saveAsMarkdownActionsFor =
     controller.structureEnabled && controller.uploadEnabled ? saveAsMarkdown?.actionsFor : null;
-  const fileExtraActions = useCallback(
-    (file: DriveFile) =>
-      file.upload
-        ? uploadPlaceholderActions(file)
-        : [
-            ...(offlineEnabled ? extraFileActions(file) : []),
-            ...(saveAsMarkdownActionsFor?.(file) ?? []),
-          ],
-    [extraFileActions, offlineEnabled, saveAsMarkdownActionsFor, uploadPlaceholderActions],
-  );
+  const tagActionsFor = controller.tags.actionsFor;
 
   const handleMakeOfflineAvailable = useCallback(
     (file: DriveFile) => {
@@ -195,6 +203,23 @@ export function DriveWorkspace({
       controller.openFile(file);
     },
     [canOpenOffline, controller, show, showError],
+  );
+  const fileExtraActions = useCallback(
+    (file: DriveFile) =>
+      file.upload
+        ? uploadPlaceholderActions(file)
+        : [
+            ...(offlineEnabled ? extraFileActions(file) : []),
+            ...(saveAsMarkdownActionsFor?.(file) ?? []),
+            ...tagActionsFor(file),
+          ],
+    [
+      extraFileActions,
+      offlineEnabled,
+      saveAsMarkdownActionsFor,
+      tagActionsFor,
+      uploadPlaceholderActions,
+    ],
   );
 
   const [outboxNoticeKey, setOutboxNoticeKey] = useState(0);
@@ -243,29 +268,40 @@ export function DriveWorkspace({
         : null,
     [uploadModel],
   );
-  const { primarySidebarItems, groupSidebarItems } = useDriveSidebarModel({
+  const projectScope = useDriveProjectScope({
+    view: controller.view,
+    groupRoots: controller.sidebarGroupRoots,
+    selectView: controller.selectView,
+  });
+  const { projects } = useProjects();
+  const teamDriveRoots = useMemo(
+    () => projectScope.groupRoots.filter((root) => !isProjectFolderUiPath(root.path, projects)),
+    [projectScope.groupRoots, projects],
+  );
+  const selectedProjectIds = useSelectedProjectIds();
+  const { primarySidebarItems, groupSidebarItems, projectSidebarItems } = useDriveSidebarModel({
+    projects: controller.sharedOnly && !controller.projectCollaborator ? [] : projects,
+    sharedOnly: controller.sharedOnly,
+    selectedProjectIds,
     labels: controller.labels,
     view: controller.view,
     uploads: uploadCounts,
-    sidebarGroupRoots: controller.sidebarGroupRoots,
+    // Project folders are listed under Projects only, never as Team Drives rows.
+    sidebarGroupRoots: teamDriveRoots,
+    hidePersonalDrive: projectScope.hidePersonalDrive,
     selectView: controller.selectView,
     sidebarDropZoneProps: controller.sidebarDropZoneProps,
     commitMoveToFolder: controller.commitMoveToFolder,
   });
 
-  const { searchQuery, setSearchQuery } = controller;
-
-  useEffect(() => {
-    if (!searchEnabled && searchQuery) setSearchQuery("");
-  }, [searchEnabled, searchQuery, setSearchQuery]);
-
-  const browserTitleContext =
-    searchEnabled && searchQuery.trim() ? controller.labels.searchViewTitle : controller.viewLabel;
+  // Search stays on offline: it filters names in the local file tree (#2063 C3).
+  const browserTitleContext = controller.searchQuery.trim()
+    ? controller.labels.searchViewTitle
+    : controller.viewLabel;
   useDocumentTitle(browserTitleContext);
 
-  const detailLayout = useDocsCommentsLayout();
-  const useDetailDrawer = detailLayout === "drawer";
   const {
+    tags,
     labels,
     active,
     detailOpen,
@@ -284,6 +320,12 @@ export function DriveWorkspace({
     selectionBarButtons,
     folderPickerRootLabels,
   } = controller;
+
+  useMarkItemOpened(
+    "drive",
+    offlineUsername,
+    active?.apiPath ? active.apiPath.replace(/^\/+/, "") : null,
+  );
 
   const handleDetailClose = useCallback(() => {
     setDetailOpen(false);
@@ -339,11 +381,23 @@ export function DriveWorkspace({
         }
         canManageStructure={
           structureEnabled &&
+          !projectFolders.isProjectFolder(active) &&
           resolveDriveFileCanManageStructure(active.mayManageStructure, {
             isActive: true,
             activeMayManageStructure,
           })
         }
+        onAddTag={
+          tags.canEditTags(active, fetchedActiveMayManageStructure)
+            ? (label) => tags.changeTags([active.id], { tagsAdd: [label] })
+            : undefined
+        }
+        onRemoveTag={
+          tags.canEditTags(active, fetchedActiveMayManageStructure)
+            ? (label) => tags.changeTags([active.id], { tagsRemove: [label] })
+            : undefined
+        }
+        tagSuggestions={tags.tagSuggestions}
         onShare={
           shareEnabled && active.apiPath
             ? () => handleOpenShareForFile(active.apiPath!, active.title)
@@ -353,6 +407,7 @@ export function DriveWorkspace({
     );
   }, [
     active,
+    projectFolders,
     folderPickerRootLabels,
     selectedIds.length,
     selectionBarButtons,
@@ -373,6 +428,7 @@ export function DriveWorkspace({
     showError,
     starred,
     structureEnabled,
+    tags,
     toggleStar,
   ]);
 
@@ -394,9 +450,10 @@ export function DriveWorkspace({
                 onOpenDocsFile={onOpenDocsFile}
                 primarySidebarItems={primarySidebarItems}
                 groupSidebarItems={groupSidebarItems}
+                projectSidebarItems={projectSidebarItems}
               />
             }
-            mainHeader={<DriveMainHeader controller={controller} searchEnabled={searchEnabled} />}
+            mainHeader={<DriveMainHeader controller={controller} />}
             mainNotice={<NoticeBar label={driveLabels.noticeBarLabel} notices={[syncNotice]} />}
             main={
               <DriveMainPane
@@ -406,38 +463,36 @@ export function DriveWorkspace({
                 offlineEnabled={offlineEnabled}
                 offlineAvailableIds={rowOfflineAvailableIds}
                 offlinePendingSyncIds={rowOfflinePendingSyncIds}
+                offlineFailedIds={rowOfflineFailedIds}
                 onMakeOfflineAvailable={handleMakeOfflineAvailable}
                 pinLoadingId={pinLoadingId}
                 extraFileActions={fileExtraActions}
+                rowTagEditor={controller.tags.rowEditor}
                 shareEnabled={shareEnabled}
                 onOpenShare={handleOpenShareForFile}
                 activeMayShare={activeMayShare}
                 activeMayManageStructure={activeMayManageStructure}
+                emptyFolderAction={
+                  <DriveControllerNewMenu
+                    controller={controller}
+                    onOpenDocsFile={onOpenDocsFile}
+                    variant="stroke"
+                  />
+                }
               />
             }
             panel={
-              useDetailDrawer ? undefined : (
-                <div
-                  className="workspace-app-layout__panel drive-workspace__detail-panel"
-                  data-open={detailPanelOpen ? "true" : "false"}
-                  aria-hidden={!detailPanelOpen}
-                  inert={!detailPanelOpen || undefined}
-                >
-                  {detailPanel}
-                </div>
-              )
+              <SidePanel
+                open={detailPanelOpen}
+                onClose={handleDetailClose}
+                title={labels.detailSidebarTitle}
+                className="drive-workspace__detail-panel"
+                drawerClassName="drive-detail-panel-drawer"
+              >
+                {detailPanel}
+              </SidePanel>
             }
           />
-          {useDetailDrawer ? (
-            <SideDrawer
-              open={detailPanelOpen}
-              onClose={handleDetailClose}
-              title={labels.detailSidebarTitle}
-              className={`${DOCS_COLLAB_SIDEBAR_PANEL_DRAWER_CLASS} drive-detail-panel-drawer`}
-            >
-              {detailPanel}
-            </SideDrawer>
-          ) : null}
           <DriveWorkspaceModals
             controller={controller}
             shareOperations={shareOperations}
@@ -481,6 +536,46 @@ export function DriveWorkspace({
 
 type DriveController = ReturnType<typeof useDriveController>;
 
+/**
+ * New folder, uploads, New document and New spreadsheet for the current folder: the
+ * sidebar's primary button and an empty folder's action. Guests cannot create folders
+ * or files (#1712); a guest on a link that allows uploads gets Upload (#1715).
+ */
+function DriveControllerNewMenu({
+  controller,
+  onOpenDocsFile,
+  variant,
+}: {
+  controller: DriveController;
+  onOpenDocsFile?: (apiPath: string) => void;
+  variant?: SidebarSegmentedNewMenuVariant;
+}) {
+  const {
+    labels,
+    createFolder,
+    createMarkdown,
+    createSpreadsheet,
+    fileInputRef,
+    folderInputRef,
+    canUploadFolders,
+    uploadEnabled,
+    structureEnabled,
+  } = controller;
+  if (!structureEnabled && !uploadEnabled) return null;
+  const canCreateFiles = structureEnabled && uploadEnabled && Boolean(onOpenDocsFile);
+  return (
+    <DriveNewMenu
+      variant={variant}
+      labels={labels}
+      onCreateFolder={structureEnabled ? createFolder : undefined}
+      onUploadFiles={uploadEnabled ? () => fileInputRef.current?.click() : undefined}
+      onUploadFolder={canUploadFolders ? () => folderInputRef.current?.click() : undefined}
+      onCreateMarkdown={canCreateFiles ? createMarkdown : undefined}
+      onCreateSpreadsheet={canCreateFiles ? createSpreadsheet : undefined}
+    />
+  );
+}
+
 function DriveSidebar({
   controller,
   session,
@@ -488,6 +583,7 @@ function DriveSidebar({
   onOpenDocsFile,
   primarySidebarItems,
   groupSidebarItems,
+  projectSidebarItems,
 }: {
   controller: DriveController;
   session: WorkspaceSession;
@@ -495,19 +591,9 @@ function DriveSidebar({
   onOpenDocsFile?: (apiPath: string) => void;
   primarySidebarItems: ReturnType<typeof useDriveSidebarModel>["primarySidebarItems"];
   groupSidebarItems: ReturnType<typeof useDriveSidebarModel>["groupSidebarItems"];
+  projectSidebarItems: ReturnType<typeof useDriveSidebarModel>["projectSidebarItems"];
 }) {
-  const {
-    labels,
-    sidebarOpen,
-    setSidebarOpen,
-    createFolder,
-    createMarkdown,
-    fileInputRef,
-    folderInputRef,
-    canUploadFolders,
-    uploadEnabled,
-    structureEnabled,
-  } = controller;
+  const { labels, sidebarOpen, setSidebarOpen, uploadEnabled } = controller;
 
   return (
     <AppSidebar
@@ -523,36 +609,30 @@ function DriveSidebar({
         />
       }
       primaryButton={
-        // New folder is the menu's main action. Guests cannot create folders or
-        // files (#1712); a guest on a link that allows uploads gets Upload (#1715).
-        structureEnabled || uploadEnabled ? (
-          <DriveNewMenu
-            labels={labels}
-            onCreateFolder={structureEnabled ? createFolder : undefined}
-            onUploadFiles={uploadEnabled ? () => fileInputRef.current?.click() : undefined}
-            onUploadFolder={canUploadFolders ? () => folderInputRef.current?.click() : undefined}
-            onCreateMarkdown={
-              structureEnabled && uploadEnabled && onOpenDocsFile ? createMarkdown : undefined
-            }
-          />
-        ) : null
+        <DriveControllerNewMenu controller={controller} onOpenDocsFile={onOpenDocsFile} />
       }
     >
       <SidebarSection items={primarySidebarItems} />
       {groupSidebarItems.length > 0 ? (
         <SidebarSection title={labels.sidebarSharedDrives} items={groupSidebarItems} />
       ) : null}
+      {projectSidebarItems.length > 0 ? (
+        <SidebarSection title={labels.sidebarProjects} items={projectSidebarItems} />
+      ) : null}
+      {wgwIsGuestSession() || controller.sharedOnly ? null : (
+        <DriveSidebarTags
+          username={controller.currentUsername}
+          labels={labels}
+          view={controller.view}
+          selectView={controller.selectView}
+        />
+      )}
     </AppSidebar>
   );
 }
 
-function DriveMainHeader({
-  controller,
-  searchEnabled,
-}: {
-  controller: DriveController;
-  searchEnabled: boolean;
-}) {
+function DriveMainHeader({ controller }: { controller: DriveController }) {
+  const projectFolders = useProjectFolders();
   const {
     labels,
     sidebarOpen,
@@ -568,10 +648,16 @@ function DriveMainHeader({
     breadcrumbs,
     selectView,
     view,
+    typeFilter,
+    toggleTypeFilter,
+    clearTypeFilter,
+    currentUsername,
   } = controller;
+  // A Team drive or Project folder shows who has access through its Team.
+  const teamSlug = view.type === "folder" ? teamSlugFromPath(view.path) : null;
 
   // The folder path lives in the header: parent folders lead, the open folder is the title.
-  const searching = searchEnabled && searchQuery.trim() !== "";
+  const searching = searchQuery.trim() !== "";
   const trail = !searching && breadcrumbs.length > 1 ? breadcrumbs.slice(0, -1) : [];
   const title = searching
     ? labels.searchViewTitle
@@ -588,20 +674,43 @@ function DriveMainHeader({
         trail.length > 0 ? (
           <span className="drive-main-header__trail">
             <PathBreadcrumb
-              items={withDriveRootIcons(trail)}
+              items={withDriveRootIcons(trail, projectFolders.isProjectFolderUiPath)}
               currentPath={view.type === "folder" ? view.path : undefined}
-              onNavigate={(path) => selectView({ type: "folder", path })}
+              onNavigate={(path) =>
+                selectView(
+                  path === SHARED_WITH_ME_UI_ROOT ? { type: "shared" } : { type: "folder", path },
+                )
+              }
             />
             <ChevronRight className="drive-main-header__trail-separator" aria-hidden />
           </span>
         ) : undefined
       }
-      searchPlaceholder={searchEnabled ? labels.searchPlaceholder : undefined}
-      searchValue={searchEnabled ? searchQuery : undefined}
-      onSearchInput={searchEnabled ? setSearchQuery : undefined}
+      titleSuffix={<TeamMembersStack teamSlug={teamSlug} selfUsername={currentUsername} />}
+      searchPlaceholder={labels.searchPlaceholder}
+      searchValue={searchQuery}
+      onSearchInput={setSearchQuery}
       searchInputRef={searchInputRef}
       actions={
         <div className="drive-main-header__actions">
+          <FileTypeFilter
+            label={labels.fileTypeFilter}
+            heading={labels.fileTypeFilterHeading}
+            filtered={typeFilter.size > 0}
+            allOption={{
+              label: labels.fileTypeAll,
+              icon: <Files aria-hidden />,
+              checked: typeFilter.size === 0,
+              onSelect: clearTypeFilter,
+            }}
+            options={FILE_TYPE_GROUPS.map((group) => ({
+              id: group,
+              label: driveFileTypeLabel(group, labels),
+              icon: <FileTypeGroupIcon group={group} />,
+              checked: typeFilter.has(group),
+              onSelect: () => toggleTypeFilter(group),
+            }))}
+          />
           <ViewModeToggle
             value={viewMode}
             onChange={setViewMode}

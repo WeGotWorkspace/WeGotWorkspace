@@ -34,6 +34,7 @@ final class PushScopes
         '/meet',
         '/notes',
         '/settings',
+        '/sheets',
         '/tasks',
     ];
 

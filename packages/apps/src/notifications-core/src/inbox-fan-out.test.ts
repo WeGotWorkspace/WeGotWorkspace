@@ -127,4 +127,8 @@ describe("isInboxMessage", () => {
     expect(isInboxMessage({ v: 2, kind: "inbox", state: "7", ...payload })).toBe(false);
     expect(isInboxMessage(null)).toBe(false);
   });
+
+  it("drops the poll rows an older build shared (#2252, polls gone since #2287)", () => {
+    expect(isInboxMessage({ v: 1, kind: "inbox-poll", ...payload })).toBe(false);
+  });
 });

@@ -47,10 +47,10 @@
 
 /* The gap between two author runs on the same day. */
 .chat-message-list__row--group-start {
-  @apply pt-2;
+  @apply pt-4;
 }
 
 /* One author's run reads as one block: tight above a follow-up message. */
 .chat-message-list__row > .chat-message--before-continuation {
-  @apply pb-1;
+  @apply pb-2;
 }

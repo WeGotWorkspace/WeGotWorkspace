@@ -53,6 +53,8 @@ export class TeamPrincipalLinks {
       receive: (username, principalPeerId, payload) =>
         this.registry.receive(username, principalPeerId, payload),
       markSendFailed: (principalPeerId) => this.registry.markSendFailed(principalPeerId),
+      receiveSignal: (username, principalPeerId, envelope) =>
+        this.registry.receiveSignal(username, principalPeerId, envelope),
     };
   }
 

@@ -1,3 +1,4 @@
+import { publicFeedLabels } from "@/calendar-core/src/calendar-public-feed-labels";
 import { defaultAlarmsCardLabels } from "@/alarms-card/src/alarms-card";
 import { noPeopleOrTeamsFoundCopy, sharePrincipalCopy } from "@/share-ui/share-labels";
 import { CALENDAR_LIST_EMPTY_LABEL } from "@/lib/calendar-elements/CalendarListView/calendar-list-empty-label";
@@ -53,6 +54,13 @@ export type CalendarUILabels = {
   untitledTask: string;
   taskDueOpenInTasks: string;
   taskDueListLabel: string;
+  /** Sidebar section for generated calendars (Birthdays). */
+  otherCalendarsSection: string;
+  birthdaysCalendar: string;
+  birthdayOpenInContacts: string;
+  birthdayAddressBookLabel: string;
+  /** "Turns 36" in the birthday popover; `{age}` is replaced. */
+  birthdayTurnsAge: string;
   subscribedCalendarsSection: string;
   teamCalendarBadge: string;
   viewOnlyCalendarBadge: string;
@@ -88,6 +96,8 @@ export type CalendarUILabels = {
   removeSharedCalendarConfirmDescription: string;
   /** Tooltip / accessible name for the subscribed-calendar sidebar mark. */
   subscribedCalendarBadge: string;
+  /** Sidebar mark on a calendar with a public feed. */
+  publishedCalendarBadge: string;
   publishCalendarTitle: string;
   publishCalendarEnabledHint: string;
   publishCalendarDisabledHint: string;
@@ -269,6 +279,8 @@ export type CalendarUILabels = {
   eventAttendeesRemove: string;
   eventAttendeesSearchEmpty: string;
   eventAttendeesTeammate: string;
+  /** Search-row meta for a person inside the Project who shares no Team (#2841). */
+  eventAttendeesProjectCollaborator: string;
   eventAttendeesContactWork: string;
   eventAttendeesContactHome: string;
   eventAttendeesContactSchool: string;
@@ -284,6 +296,10 @@ export type CalendarUILabels = {
   eventAttendeesAvailabilityBusyUntitled: string;
   /** Busy tooltip time for an all-day period. */
   eventAttendeesAvailabilityAllDay: string;
+  /** #2933: free, but outside the teammate's working hours. */
+  eventAttendeesAvailabilityOutsideHours: string;
+  eventAttendeesAvailabilityWorks: (hours: string, timeZone: string) => string;
+  eventAttendeesAvailabilityDayOff: (weekday: string) => string;
   rsvpAccept: string;
   rsvpMaybe: string;
   rsvpDecline: string;
@@ -311,7 +327,7 @@ export type CalendarUILabels = {
   conflictUseServer: string;
   /** Team availability sidebar and its offline notice (#1910). */
   teamAvailabilitySection: string;
-  teamAvailabilitySelf: string;
+  teamAvailabilitySelf: (displayName: string) => string;
   teamAvailabilityShow: (name: string) => string;
   teamAvailabilityHide: (name: string) => string;
   teamAvailabilityShowSelf: string;
@@ -373,7 +389,7 @@ export const defaultCalendarLabels: CalendarUILabels = {
       ? "1 task was skipped. Import it in Tasks."
       : `${count} tasks were skipped. Import them in Tasks.`,
   importFileHasOnlyTasks: "This file has tasks, not events. Import it in Tasks.",
-  myCalendarsSection: "My calendars",
+  myCalendarsSection: "Calendars",
   myCalendarsShowAll: "Show all my calendars",
   myCalendarsHideAll: "Hide all my calendars",
   sharedWithMeSection: workspaceLabels.sharing.sharedWithMe,
@@ -384,6 +400,11 @@ export const defaultCalendarLabels: CalendarUILabels = {
   untitledTask: "Untitled task",
   taskDueOpenInTasks: "Open in Tasks",
   taskDueListLabel: "List",
+  otherCalendarsSection: "Other",
+  birthdaysCalendar: "Birthdays",
+  birthdayOpenInContacts: "Open in Contacts",
+  birthdayAddressBookLabel: "Address book",
+  birthdayTurnsAge: "Turns {age}",
   subscribedCalendarsSection: "Subscriptions",
   teamCalendarBadge: "Team calendar",
   viewOnlyCalendarBadge: workspaceLabels.sharing.viewOnly,
@@ -406,7 +427,7 @@ export const defaultCalendarLabels: CalendarUILabels = {
   changeCalendarOwnerConfirmToGroup: (groupName) =>
     `This calendar will move to ${groupName}. Events and existing shares stay. People who are not in that team lose access unless they have a share.`,
   changeCalendarOwnerConfirmToPersonal:
-    "This calendar will move to your personal calendars. Events and existing shares stay. Other team members lose access unless they have a share.",
+    "This calendar will move to your personal calendars. Events and existing shares stay. Other Team members lose access unless they have a share.",
   changeCalendarOwnerConfirm: workspaceLabels.sharing.changeOwner,
   subscribeCalendar: "Subscribe to a calendar",
   subscribeCalendarTitle: "Subscribe to calendar",
@@ -422,11 +443,12 @@ export const defaultCalendarLabels: CalendarUILabels = {
   removeSharedCalendarConfirmDescription:
     "It disappears from your list. The owner’s share is unchanged, so it can be added again later.",
   subscribedCalendarBadge: "Subscribed calendar",
-  publishCalendarTitle: "Public feed",
+  publishedCalendarBadge: "Public link",
+  publishCalendarTitle: publicFeedLabels.title,
   publishCalendarEnabledHint: "Anyone with the link can subscribe. Access is view only",
   publishCalendarDisabledHint: "Turn on to publish this calendar as an ICS / webcal feed.",
-  publishCalendarHttpsLabel: "Web address",
-  publishCalendarBusyLabel: "Busy only",
+  publishCalendarHttpsLabel: publicFeedLabels.address,
+  publishCalendarBusyLabel: publicFeedLabels.busyOnly,
   publishCalendarBusyHint: "Publish times only. Titles, people, and notes stay off the feed.",
   publishCalendarTurnOn: "Publish this calendar",
   publishCalendarTurnOff: "Stop publishing this calendar",
@@ -434,10 +456,9 @@ export const defaultCalendarLabels: CalendarUILabels = {
   publishCalendarBusyTurnOff: "Publish full event details",
   copyHttpsUrl: workspaceLabels.sharing.copyLink,
   openInCalendar: "Open in Calendar",
-  unpublishCalendarTitle: "Stop publishing?",
-  unpublishCalendarDescription:
-    "The feed URL will stop working. You can publish again later with a new URL.",
-  unpublishCalendarConfirm: "Stop publishing",
+  unpublishCalendarTitle: publicFeedLabels.stopTitle,
+  unpublishCalendarDescription: publicFeedLabels.stopDescription,
+  unpublishCalendarConfirm: publicFeedLabels.stopConfirm,
   toastCalendarCreated: "Calendar created",
   toastCalendarUpdated: "Calendar updated",
   toastCalendarDeleted: "Calendar deleted",
@@ -584,10 +605,11 @@ export const defaultCalendarLabels: CalendarUILabels = {
   eventAttendeesEmailPlaceholder: "Add participants…",
   eventAttendeesEmailAdd: "Add email",
   eventAttendeesEmailUnavailable:
-    "Email delivery is unavailable. External invitees are saved on the event but will not receive an invitation.",
+    "System email is unavailable. External invitees are saved on the event but will not receive an invitation.",
   eventAttendeesRemove: "Remove participant",
   eventAttendeesSearchEmpty: noPeopleOrTeamsFoundCopy,
   eventAttendeesTeammate: "Teammate",
+  eventAttendeesProjectCollaborator: "Project collaborator",
   eventAttendeesContactWork: "Work",
   eventAttendeesContactHome: "Home",
   eventAttendeesContactSchool: "School",
@@ -600,6 +622,9 @@ export const defaultCalendarLabels: CalendarUILabels = {
   eventAttendeesAvailabilityBusyWith: "Busy at this time",
   eventAttendeesAvailabilityBusyUntitled: "Busy",
   eventAttendeesAvailabilityAllDay: "All day",
+  eventAttendeesAvailabilityOutsideHours: "Outside working hours",
+  eventAttendeesAvailabilityWorks: (hours, timeZone) => `Works ${hours} (${timeZone})`,
+  eventAttendeesAvailabilityDayOff: (weekday) => `Not working on ${weekday}`,
   rsvpAccept: "Accept",
   rsvpMaybe: "Maybe",
   rsvpDecline: "Decline",
@@ -628,7 +653,7 @@ export const defaultCalendarLabels: CalendarUILabels = {
   conflictKeepMine: workspaceLabels.sync.keepMine,
   conflictUseServer: "Use server",
   teamAvailabilitySection: "Team availability",
-  teamAvailabilitySelf: "You (as teammates see you)",
+  teamAvailabilitySelf: (displayName) => `${displayName} (you)`,
   teamAvailabilityShow: (name) => `Show ${name}'s availability`,
   teamAvailabilityHide: (name) => `Hide ${name}'s availability`,
   teamAvailabilityShowSelf: "Show your own availability",
@@ -682,4 +707,14 @@ export function calendarPeriodNavLabels(
     case "year":
       return { previous: labels.previousYear, next: labels.nextYear };
   }
+}
+
+/** The generic toast for a calendar dialog that the server refused or could not save. */
+export function calendarDialogFailedToast(
+  labels: Pick<CalendarUILabels, "toastCalendarSubscribeFailed" | "toastCalendarSaveFailed">,
+  mode: "create" | "edit" | "subscribe",
+): string {
+  return mode === "subscribe"
+    ? labels.toastCalendarSubscribeFailed
+    : labels.toastCalendarSaveFailed;
 }

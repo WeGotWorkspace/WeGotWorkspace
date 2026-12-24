@@ -154,10 +154,15 @@ final class ContactCardSetService
             $type = 'stateMismatch';
         }
 
-        return [
+        $shape = [
             'type' => $type,
             'description' => $e->getMessage(),
         ];
+        if ($e->invalidProperties() !== []) {
+            $shape['properties'] = $e->invalidProperties();
+        }
+
+        return $shape;
     }
 
     /**

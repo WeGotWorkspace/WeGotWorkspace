@@ -10,7 +10,10 @@ import {
 } from "@/lib/workspace/workspace-session";
 import { wgwIsGuestSession, wgwRedirectGuestShareReauth } from "@/lib/api/wgw/http";
 import { ViewHeader } from "@/view-header/src/view-header";
-import { printTextEditorSheet } from "@/text-editor-core/src/text-editor-print";
+import {
+  printMenuOpenChange,
+  printTextEditorSheet,
+} from "@/text-editor-core/src/text-editor-print";
 import { cn } from "@/lib/utils";
 import { WorkspaceSidebarAccountFooter } from "@/workspace-shell/src/workspace-app-layout";
 import { useDriveShareDialog } from "@/drive-core/src/use-drive-share-dialog";
@@ -24,10 +27,14 @@ import { DocsMainPane } from "@/docs-core/src/docs-main-pane";
 import { useDocsPageSetup } from "@/lib/use-docs-page-setup";
 import type { TextEditorPageSetup } from "@/lib/page-format";
 import { DocsOutlineSidebar } from "@/docs-core/src/docs-outline-sidebar";
+import { useDocsOutlineActive } from "@/docs-core/src/use-docs-outline-active";
+import { useDocsScrollMemory } from "@/docs-core/src/use-docs-scroll-memory";
 import { DocsWorkspaceModals } from "@/docs-core/src/docs-workspace-modals";
 import { focusOutlineHeading, parseMarkdownOutline } from "@/docs-core/src/docs-outline";
 import { useDocsController } from "@/docs-core/src/use-docs-controller";
 import { fileNameToBrowserTitle, useDocumentTitle } from "@/lib/document-title";
+import { resolveDocsOfflineUsername } from "@/lib/offline/core/offline-session";
+import { useMarkItemOpened } from "@/lib/offline/core/use-mark-item-opened";
 import type { DocsWorkspaceProps } from "@/docs-core/src/docs-workspace-props";
 import "@/docs-core/src/docs-workspace.css";
 
@@ -48,6 +55,11 @@ export function DocsWorkspace({
 }: DocsWorkspaceProps) {
   const isGuestSession = guestSession ?? wgwIsGuestSession();
   const apiPath = filePath ?? data.document?.apiPath ?? "";
+  useMarkItemOpened(
+    "docs",
+    resolveDocsOfflineUsername(session.user.username),
+    apiPath.trim().replace(/^\/+/, ""),
+  );
   const shareFetchEnabled = Boolean(shareOperations && apiPath.trim() && !isGuestSession);
   const {
     myRights,
@@ -138,7 +150,6 @@ function DocsWorkspaceShell({
 }) {
   const [editor, setEditor] = useState<Editor | null>(null);
   const [viewSource, setViewSource] = useState(false);
-  const [activeOutlineIndex, setActiveOutlineIndex] = useState<number | null>(null);
   // Page setup is per document; the "mock" key is a preview without a file.
   const pageSetup = useDocsPageSetup(fileKey === "mock" ? null : fileKey);
 
@@ -148,12 +159,18 @@ function DocsWorkspaceShell({
 
   const outline = useMemo(() => parseMarkdownOutline(controller.content), [controller.content]);
 
+  const { activeIndex: activeOutlineIndex, pinIndex: pinOutlineIndex } = useDocsOutlineActive(
+    editor,
+    outline.length,
+  );
+  useDocsScrollMemory(editor, fileKey === "mock" ? null : fileKey);
+
   const handleOutlineSelect = useCallback(
     (index: number) => {
-      setActiveOutlineIndex(index);
+      pinOutlineIndex(index);
       if (editor) focusOutlineHeading(editor, index);
     },
-    [editor],
+    [editor, pinOutlineIndex],
   );
 
   return (
@@ -319,6 +336,7 @@ function DocsMainHeader({
                   : undefined,
                 download,
                 onPrint: () => printTextEditorSheet(editor),
+                onMenuOpenChange: printMenuOpenChange(editor),
                 contentUnavailable: !editor || viewSource,
               }),
             ]}

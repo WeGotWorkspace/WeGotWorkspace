@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Ownership;
 
-use App\Models\DriveShareGrant;
 use App\Models\JmapBlob;
 use App\Services\Jmap\FileNodes\FileNodeIndexService;
 use App\Services\Jmap\JmapCapabilities;
@@ -14,6 +13,7 @@ use App\Services\MailDelivery\MailDeliveryConfig;
 use App\Services\MailDelivery\MailDeliveryTransportResolver;
 use App\Services\MailDelivery\OutboundMessageMail;
 use App\Services\Settings\SettingKeys;
+use App\Services\Versions\WriteKind;
 use App\Storage\WgwStorage;
 use App\Support\WgwSettings;
 use Illuminate\Support\Facades\File;
@@ -42,7 +42,7 @@ use Tests\Support\WgwTestDisks;
 /**
  * Ownership matrix for capability-token access (plan chunk-p-public).
  *
- * Covers the public scopes (calendar feed, drive public links, email invites,
+ * Covers the public scopes (calendar feed, drive public links,
  * RSVP tokens), the guest actor on the `wgw.auth`-only drive routes, and the
  * guest actor on every user-role operation (variant `role-gate`). Guest tokens
  * always come from a real share-session exchange. Drive targets live in
@@ -184,23 +184,6 @@ final class PublicAccessOwnershipTest extends WgwDatabaseTestCase implements Own
         $cases[] = OwnershipCase::of($exchange, $anonymous, Scope::LinkExpired, Outcome::Gone)->withCode('share_unavailable');
         // A revoked link answers like an expired one: the link existed and is no longer usable.
         $cases[] = OwnershipCase::of($exchange, $anonymous, Scope::LinkRevoked, Outcome::Gone)->withCode('share_unavailable');
-
-        // Email invites, accepted by a signed-in user.
-        $accept = 'POST /files/share-sessions/accept';
-        foreach (Actor::signedIn() as $actor) {
-            foreach ([
-                'accept' => Outcome::Allowed,
-                'other-invite' => Outcome::Allowed,
-                'reuse' => Outcome::NotFound,
-                'revoked' => Outcome::NotFound,
-                'rotated' => Outcome::NotFound,
-                'share-revoked' => Outcome::NotFound,
-            ] as $variant => $outcome) {
-                $cases[] = OwnershipCase::of($accept, $actor, Scope::EmailInvite, $outcome)->variant($variant);
-            }
-            $cases[] = OwnershipCase::of($accept, $actor, Scope::EmailInvite, Outcome::Gone)->withCode('invite_expired')->variant('expired');
-        }
-        $cases[] = OwnershipCase::of($accept, $anonymous, Scope::EmailInvite, Outcome::Unauthenticated);
 
         // Guest JWT on the routes that admit guests.
         $guest = Actor::Guest;
@@ -364,7 +347,6 @@ final class PublicAccessOwnershipTest extends WgwDatabaseTestCase implements Own
             'GET /calendars/feeds/{token}' => $this->runFeed($case),
             'GET /calendar/rsvp/{token}', 'POST /calendar/rsvp/{token}' => $this->runRsvp($case),
             'POST /files/share-sessions' => $this->runExchange($case),
-            'POST /files/share-sessions/accept' => $this->runAccept($case),
             'GET /files/children', 'GET /files/content' => $this->runGuestRead($case),
             'GET /files/collaboration', 'PUT /files/collaboration' => $this->runGuestCollaboration($case),
             'GET /meetings/rooms/{roomId}' => $this->runGuestMeetingView($case),
@@ -575,7 +557,7 @@ final class PublicAccessOwnershipTest extends WgwDatabaseTestCase implements Own
     {
         $index = app(FileNodeIndexService::class);
         $key = ltrim($virtualPath, '/');
-        $node = $index->liveByKey($key) ?? $index->recordCreate($key);
+        $node = $index->liveByKey($key) ?? $index->recordCreate($key, null, null, WriteKind::Discovered);
         $this->assertNotNull($node);
 
         return (string) $node->node_id;
@@ -891,103 +873,6 @@ final class PublicAccessOwnershipTest extends WgwDatabaseTestCase implements Own
         }
         $this->assertJmapSetOutcome($response, 'update', $docId, $case);
         $this->assertJmapSetOutcome($response, 'destroy', $docId, $case);
-    }
-
-    // ---- Runners: email invites -------------------------------------------
-
-    /**
-     * @return array{shareId: string, inviteId: string, inviteToken: string}
-     */
-    private function createInvite(string $path, string $email): array
-    {
-        $shareId = (string) $this->requestAsUsername(OwnershipPrincipals::CAROL, 'POST', '/files/shares', [
-            'path' => $path,
-            'kind' => 'member',
-            'defaultAccess' => 'view',
-        ])->assertOk()->json('data.id');
-
-        return ['shareId' => $shareId] + $this->sendInvite($shareId, $email);
-    }
-
-    /**
-     * @return array{inviteId: string, inviteToken: string}
-     */
-    private function sendInvite(string $shareId, string $email): array
-    {
-        $invite = $this->requestAsUsername(OwnershipPrincipals::CAROL, 'POST', '/files/shares/'.$shareId.'/invites', [
-            'email' => $email,
-            'access' => 'view',
-        ]);
-        $invite->assertSuccessful();
-
-        return ['inviteId' => (string) $invite->json('data.id'), 'inviteToken' => (string) $invite->json('data.inviteToken')];
-    }
-
-    private function runAccept(OwnershipCase $case): void
-    {
-        $invite = $this->createInvite(self::ROOT, 'invitee@elsewhere.test');
-        $send = fn (string $token): TestResponse => $this->requestAs($case->actor, 'POST', '/files/share-sessions/accept', ['inviteToken' => $token]);
-
-        if ($case->outcome === Outcome::Unauthenticated) {
-            $this->assertRestOutcome($send($invite['inviteToken']), $case);
-
-            return;
-        }
-
-        $token = $invite['inviteToken'];
-        switch ($case->variant) {
-            case 'other-invite':
-                $token = $this->createInvite(self::OTHER, 'second@elsewhere.test')['inviteToken'];
-                break;
-            case 'reuse':
-                $this->requestAsUsername(OwnershipPrincipals::DAVE, 'POST', '/files/share-sessions/accept', ['inviteToken' => $token])->assertOk();
-                break;
-            case 'revoked':
-                $this->requestAsUsername(OwnershipPrincipals::CAROL, 'DELETE', '/files/shares/'.$invite['shareId'].'/invites/'.$invite['inviteId'])->assertSuccessful();
-                break;
-            case 'rotated':
-                $this->sendInvite($invite['shareId'], 'invitee@elsewhere.test');
-                break;
-            case 'expired':
-                // The API cannot set an invite expiry, so the row is aged directly.
-                DriveShareGrant::query()->whereKey($invite['inviteId'])->update(['invite_expires_at' => now()->subMinute()]);
-                break;
-            case 'share-revoked':
-                $this->revokeLink($invite['shareId']);
-                break;
-        }
-
-        if ($case->outcome === Outcome::Allowed) {
-            $this->assertRestOutcome($send($token), $case);
-            $granted = $case->variant === 'other-invite' ? self::OTHER : self::ROOT;
-            $notGranted = $case->variant === 'other-invite' ? self::ROOT : self::OTHER;
-            $this->assertActorReaches($case, $granted, true);
-            $this->assertActorReaches($case, $notGranted, false);
-            $this->assertActorReaches($case, self::SIBLING, false);
-            // The invite grants view only.
-            $write = $this->putCollaboration('/api/v1/files/collaboration?path='.rawurlencode($granted.'/'.basename($granted === self::ROOT ? self::DOC : self::OTHER_DOC)), "# Written\n", headers: $this->headersFor($case->actor));
-            $this->assertSame(403, $write->getStatusCode(), $case->key().': a view invite allowed a write.');
-
-            return;
-        }
-
-        $response = $this->assertUnchanged(
-            fn (): mixed => $this->requestAsUsername(OwnershipPrincipals::CAROL, 'GET', '/files/shares/'.$invite['shareId'])->json(),
-            fn (): TestResponse => $send($token),
-            $case->key(),
-        );
-        $this->assertRestOutcome($response, $case);
-        $this->assertActorReaches($case, self::ROOT, false);
-        if ($case->variant === 'reuse') {
-            $dave = $this->requestAsUsername(OwnershipPrincipals::DAVE, 'GET', '/files/children?path='.rawurlencode(self::ROOT));
-            $this->assertSame(200, $dave->getStatusCode(), $case->key().': the first acceptor lost access.');
-        }
-    }
-
-    private function assertActorReaches(OwnershipCase $case, string $path, bool $expected): void
-    {
-        $status = $this->requestAs($case->actor, 'GET', '/files/children?path='.rawurlencode($path))->getStatusCode();
-        $this->assertSame($expected, $status === 200, $case->key().': '.$path.' returned '.$status.'.');
     }
 
     // ---- Runners: calendar feed -------------------------------------------

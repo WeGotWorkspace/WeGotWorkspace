@@ -32,6 +32,7 @@ export const PWA_MANIFEST_IDS = [
   "/meet",
   "/notes",
   "/settings",
+  "/sheets",
   "/tasks",
 ] as const;
 
@@ -261,4 +262,32 @@ export async function rememberPushScope(scope: string, idb: IDBFactory = indexed
   if (!isPushScope(scope)) return;
   const next = mergePushScopes(await readPushScopes(idb), scope);
   await inStore(idb, "readwrite", (store) => store.put(next, KEY));
+}
+
+const SHARED_DEVICE_KEY = "shared-device";
+
+/**
+ * Whether this browser profile is a shared device (#2642). The worker cannot read localStorage,
+ * where the device profile lives, so the page mirrors it here: `pushsubscriptionchange` must not
+ * make a new subscription on a shared device. Unlike the scopes, logout keeps it: it describes
+ * the device, not the account.
+ */
+export async function writeSharedDeviceFlag(
+  shared: boolean,
+  idb: IDBFactory = indexedDB,
+): Promise<void> {
+  await inStore<unknown>(
+    idb,
+    "readwrite",
+    (store) =>
+      (shared
+        ? store.put(true, SHARED_DEVICE_KEY)
+        : store.delete(SHARED_DEVICE_KEY)) as IDBRequest<unknown>,
+  );
+}
+
+export async function readSharedDeviceFlag(idb: IDBFactory = indexedDB): Promise<boolean> {
+  return (
+    (await inStore<unknown>(idb, "readonly", (store) => store.get(SHARED_DEVICE_KEY))) === true
+  );
 }

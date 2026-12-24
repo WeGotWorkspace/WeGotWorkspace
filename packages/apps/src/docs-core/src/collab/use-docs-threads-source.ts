@@ -1,4 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo } from "react";
+import { defaultJmapPushHub } from "@/lib/api/wgw/jmap-push";
+import type { JmapPushHubLike } from "@/lib/api/wgw/use-jmap-state-change";
+import { PUSH_PULLED_MAX_CHANGE_PAGES, usePushPulledList } from "@/lib/live/use-push-pulled-list";
 import { splitDocsFileThreads } from "./docs-threads-assemble";
 import type { DocsCommentThread } from "@/text-editor-core/docs-collab/docs-comments-types";
 import type {
@@ -9,11 +12,13 @@ import { isDocsThreadsCannotCalculateChanges } from "./docs-threads-errors";
 import {
   isDocsThreadsSnapshotClient,
   type DocsFileThread,
-  type DocsFileThreadChanges,
   type DocsThreadsClient,
 } from "./docs-threads-types";
 
+/** Backup poll while the push stream is down (#2286). */
 export const DOCS_THREADS_POLL_MS = 4_000;
+
+const DOC_THREAD_PUSH_TYPE = "DocThread";
 
 export type DocsThreadsSource = {
   fileThreads: DocsFileThread[];
@@ -55,127 +60,62 @@ function upsertThread(list: DocsFileThread[], thread: DocsFileThread): DocsFileT
   return sortThreads(next);
 }
 
-function hasChanges(changes: DocsFileThreadChanges): boolean {
-  return changes.created.length > 0 || changes.updated.length > 0 || changes.destroyed.length > 0;
-}
-
 /**
- * One poll round on `since`; resolves with the state to poll on next. When the
- * server no longer knows `since` (`cannotCalculateChanges`: expired, or from
- * before a reset), it starts over with a fresh state and a full reload, like
- * the other offline caches. The fresh state is taken before the reload, so a
- * change in between shows up again on the next poll. A failed reload rejects,
- * so the caller keeps the old state and the next round tries again.
+ * Most `files/threads/changes` pages one pull walks; the walk itself is the
+ * shared doorbell pull in `@/lib/live/use-push-pulled-list`.
  */
-async function pollDocsThreadChanges(
-  client: DocsThreadsClient,
-  path: string,
-  since: string | null,
-  reload: () => Promise<void>,
-): Promise<string> {
-  let changes: DocsFileThreadChanges;
-  try {
-    changes = await client.changes(path, since);
-  } catch (error) {
-    if (!isDocsThreadsCannotCalculateChanges(error)) throw error;
-    try {
-      const fresh = await client.changes(path, null);
-      await reload();
-      return fresh.newState;
-    } catch (resyncError) {
-      // The second failure in a row: report it rather than retry in silence.
-      console.warn("[docs-threads] full reload after an expired sync state failed", resyncError);
-      throw resyncError;
-    }
-  }
-  if (hasChanges(changes)) await reload();
-  return changes.newState;
-}
-
-function immediateSnapshot(client: DocsThreadsClient | null): DocsFileThread[] {
-  if (!client || !isDocsThreadsSnapshotClient(client)) return [];
-  return client.snapshot();
-}
+export const DOCS_THREADS_MAX_CHANGE_PAGES = PUSH_PULLED_MAX_CHANGE_PAGES;
 
 export function useDocsThreadsSource({
   client,
   path,
   poll = false,
+  pushHub = defaultJmapPushHub(),
 }: {
   client: DocsThreadsClient | null;
   path: string | null;
+  /** Follow other people's thread changes: on a `DocThread` push, or by polling while push is down. */
   poll?: boolean;
+  /** The browser's push hub; null (mock data) leaves only the poll. */
+  pushHub?: JmapPushHubLike | null;
 }): DocsThreadsSource {
-  const [fileThreads, setFileThreads] = useState<DocsFileThread[]>(() => immediateSnapshot(client));
-  const [loadedFor, setLoadedFor] = useState<{
-    client: DocsThreadsClient | null;
-    path: string | null;
-  } | null>(() => (client && isDocsThreadsSnapshotClient(client) ? { client, path } : null));
-  const sinceRef = useRef<string | null>(null);
-  const latestRequest = useRef(0);
+  // Docs declares only its feed: the `DocThread` push type, the 4 s backup
+  // poll, and a mock client's local snapshot. Fetching, paging, resync and
+  // the doorbell are the shared pull (#2298).
+  const snapshot = useMemo(
+    () => (client && isDocsThreadsSnapshotClient(client) ? () => client.snapshot() : null),
+    [client],
+  );
+  const {
+    items: fileThreads,
+    setItems: setFileThreads,
+    loaded,
+    reload,
+  } = usePushPulledList<DocsFileThread>({
+    client,
+    scope: path,
+    live: poll,
+    pushType: DOC_THREAD_PUSH_TYPE,
+    pollMs: DOCS_THREADS_POLL_MS,
+    snapshot,
+    pushHub,
+    isCannotCalculate: isDocsThreadsCannotCalculateChanges,
+    label: "docs-threads",
+  });
 
-  const reload = useCallback(async () => {
-    if (!client || !path) {
-      setFileThreads([]);
-      setLoadedFor(null);
-      return;
-    }
-    if (isDocsThreadsSnapshotClient(client)) {
-      setFileThreads(client.snapshot());
-      setLoadedFor({ client, path });
-      return;
-    }
-    const request = ++latestRequest.current;
-    const list = await client.list(path);
-    // A slower list for the path before a move must not overwrite this one.
-    if (request !== latestRequest.current) return;
-    setFileThreads(list);
-    setLoadedFor({ client, path });
-  }, [client, path]);
+  const upsert = useCallback(
+    (thread: DocsFileThread) => {
+      setFileThreads((prev) => upsertThread(prev, thread));
+    },
+    [setFileThreads],
+  );
 
-  const loaded = Boolean(client && path) && loadedFor?.client === client && loadedFor.path === path;
-  const loadedRef = useRef(loaded);
-  useEffect(() => {
-    loadedRef.current = loaded;
-  }, [loaded]);
-
-  useEffect(() => {
-    // A failed list leaves `loaded` false; the poll retries it.
-    reload().catch(() => undefined);
-  }, [reload]);
-
-  useEffect(() => {
-    if (!poll || !client || !path || isDocsThreadsSnapshotClient(client)) return;
-    let cancelled = false;
-    const tick = async () => {
-      try {
-        // Until a list for this path has arrived, retry it: an empty changes
-        // feed (a document without threads) would never trigger a reload.
-        if (!loadedRef.current) {
-          await reload();
-          return;
-        }
-        sinceRef.current = await pollDocsThreadChanges(client, path, sinceRef.current, () =>
-          cancelled ? Promise.resolve() : reload(),
-        );
-      } catch {
-        // Poll errors are retried on the next interval.
-      }
-    };
-    const id = window.setInterval(() => void tick(), DOCS_THREADS_POLL_MS);
-    return () => {
-      cancelled = true;
-      window.clearInterval(id);
-    };
-  }, [client, path, poll, reload]);
-
-  const upsert = useCallback((thread: DocsFileThread) => {
-    setFileThreads((prev) => upsertThread(prev, thread));
-  }, []);
-
-  const remove = useCallback((threadId: string) => {
-    setFileThreads((prev) => prev.filter((item) => item.id !== threadId));
-  }, []);
+  const remove = useCallback(
+    (threadId: string) => {
+      setFileThreads((prev) => prev.filter((item) => item.id !== threadId));
+    },
+    [setFileThreads],
+  );
 
   const split = useMemo(() => splitDocsFileThreads(fileThreads), [fileThreads]);
 

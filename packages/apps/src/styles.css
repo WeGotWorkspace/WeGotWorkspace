@@ -3,6 +3,7 @@
 @import "tw-animate-css";
 @import "../public/fonts/fonts.css";
 @import "./workspace-shell/src/workspace-derive.css";
+@import "./foundations/scheme-colors.generated.css";
 
 @theme inline {
   /* Brand / system face primitives (no role).
@@ -84,8 +85,6 @@
  */
 @utility frost-chrome {
   background: var(--frost-background);
-  -webkit-backdrop-filter: var(--frost-blur);
-  backdrop-filter: var(--frost-blur);
   border: 0;
   border-radius: var(--floating-toolbar-radius);
   box-shadow: var(--frost-shadow);
@@ -101,6 +100,29 @@
   gap: var(--floating-toolbar-gap);
   padding: var(--floating-toolbar-padding-block) var(--floating-toolbar-padding-inline);
   color: var(--workspace-foreground);
+}
+
+/*
+ * The format bar as a band (Docs and Sheets below md): full width on the outline wash, no
+ * line under it (the wash is the edge). From md the same bar is a `floating-toolbar` pill.
+ */
+@utility format-bar-band {
+  @apply flex items-center gap-2;
+  background: var(--button-outline-hover-background);
+  padding: 0.375rem 0.5rem;
+}
+
+/*
+ * The format bar on top of the page, as Docs and Sheets both show it: the floating pill's
+ * size and rhythm, but bare (no frost, wash, shadow or line), centred, one gap under the header.
+ */
+@utility format-bar-top {
+  @apply floating-toolbar;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  width: max-content;
+  max-width: calc(100% - 2rem);
 }
 
 /* Hairline between toolbar groups. */
@@ -179,7 +201,13 @@
   --color-workspace-home-bg: var(--workspace-home-bg);
 }
 
-:root {
+/*
+ * Also on a dark part of the page (`data-theme="dark"`, the call screen): these
+ * tokens read the scheme where they are declared, so that part re-declares them
+ * from its dark scheme instead of inheriting the page's light values.
+ */
+:root,
+[data-theme="dark"] {
   --radius: 0.625rem;
   /* Every menu and dropdown option (DropdownMenu, Select, sidebar rows, slash menu):
      one type size, set here only. Do not set font-size on an option elsewhere. */
@@ -214,13 +242,16 @@
    */
   --workspace-list-pane-width: 26rem;
   /*
+   * Right-hand side panel (`SidePanel`): Calendar invitations, Docs review, Drive details,
+   * version history, Sheets settings. 23rem fits Accept | Maybe | Decline on one line.
+   */
+  --side-panel-width: 23rem;
+  /*
    * Media surface: one dark paper and ink in both themes, for video tiles. A host
    * that uses it is a derive scope (workspace-derive.css), so its buttons, frost
    * and tags turn dark with it.
    */
-  --media-surface: oklch(from #16181d l c h);
-  --media-ink: oklch(from #eef1f5 l c h);
-  /* Text inset of a detail sheet (Notes note, Contacts card), phones included. */
+  /* Text inset of a detail sheet (Notes note, Contacts card); phones line it up with the back button (below). */
   --workspace-detail-sheet-padding-x: 1.5rem;
   /* Detail page title (note, task, event, selection summary): 28px on phones, 36px from md. */
   --workspace-detail-title-size: 1.75rem;
@@ -242,8 +273,6 @@
   );
   /* Room a scroller leaves at its end so the last row clears the dock. */
   --floating-dock-clearance: calc(var(--floating-dock-height) + var(--floating-dock-bottom) + 1rem);
-  /* Frosted chrome blur (format pill, account card). Fill and shadow are Tier 3. */
-  --frost-blur: blur(16px) saturate(1.4);
   color-scheme: light;
   /*
    * Tier 2 — four surface/foreground pairs. Components and product sheets mix
@@ -363,35 +392,31 @@
 :where(:root, :root *) {
   /*
    * Neutral paper: white surface, cool light-grey rail, near-black ink. Brand
-   * Soft / Dark stay in the logo and app icons only. The plain-hex line first
-   * is the value the PWA colour guard reads; the oklch line is what paints.
+   * Soft / Dark stay in the logo and app icons only. The `--scheme-*` colours come from
+   * `foundations/scheme-colors.json` via the generated CSS imported at the top.
    */
-  --scheme-surface: oklch(from #ffffff l c h);
-  --scheme-sidebar-surface: #f6f7f9;
-  --scheme-sidebar-surface: oklch(from #f6f7f9 l c h);
-  --scheme-ink: oklch(from #16181d l c h);
-  --scheme-on-ink: oklch(from #ffffff l c h);
   /* Text on the error red, both themes (dark on-ink #111 is only 3.4:1 there). */
   --scheme-on-danger: #ffffff;
-  /* Docs letter sheet. */
-  --scheme-letter: oklch(1 0 0);
   /*
    * Theme-dependent shape parameters. Tier 3 (`workspace-derive.css`) keeps one
    * recipe per token and reads these, so only this tier swaps for dark.
    * Selection: a flat wash of `--scheme-selection` at `--scheme-selection-strength`,
    * with an inset hairline at `--scheme-selection-edge` (opt-in pressed buttons).
-   * The same sky as dark, a lighter wash on white paper.
+   * Brand blue (`--color-we-got-blue`) in both themes, a lighter wash on white paper.
    */
-  --scheme-selection: oklch(0.68 0.13 240);
+  --scheme-selection: var(--color-we-got-blue);
   --scheme-selection-strength: 12%;
-  /* Hovered list rows: the same sky, about half the selected wash. */
+  /* Hovered list rows: the same blue, about half the selected wash. */
   --scheme-selection-hover-strength: 6%;
   --scheme-selection-edge: 30%;
   /* Selection marks (task checks, multi-select bars): the same colour, stronger. */
   --scheme-selection-mark-edge: 80%;
-  /* Frosted chrome: ink tint over a translucent paper fill. */
+  /*
+   * Floating chrome: ink tint over a nearly solid paper fill. No backdrop blur: on phones
+   * it cost a render pass per surface per frame over video (#2640).
+   */
   --scheme-frost-ink: 0%;
-  --scheme-frost-paper: 86%;
+  --scheme-frost-paper: 95%;
   --scheme-frost-shadow:
     0 0 0 1px color-mix(in oklch, var(--scheme-ink) 5%, transparent),
     0 1px 2px rgb(16 24 40 / 0.04), 0 8px 24px -12px rgb(16 24 40 / 0.14);
@@ -416,47 +441,40 @@
   --color-sync-pending: oklch(from #2b65d0 l c h);
 }
 
-:root[data-theme="dark"] {
+:root[data-theme="dark"],
+[data-theme="dark"] {
   --color-sync-pending: #6d9cf2;
   --color-sync-pending: oklch(from #6d9cf2 l c h);
 }
 
 /*
  * Dark theme (beta). `theme-preference.ts` resolves Auto / Light / Dark to
- * `data-theme` on <html> before first paint, so only one selector is needed.
- * Paper is neutral near-black; ink is Soft. Everything downstream derives.
+ * `data-theme` on <html> before first paint. Any element can set
+ * `data-theme="dark"` too: that part of the page is dark in both themes (the
+ * call screen). Paper is neutral near-black; ink is Soft. Everything downstream
+ * derives, in every derive scope (workspace-derive.css) inside it.
  */
-:root[data-theme="dark"] {
+[data-theme="dark"] {
   color-scheme: dark;
 }
 
-:where(:root[data-theme="dark"], :root[data-theme="dark"] *) {
-  /*
-   * Cool blue-black. Written as `oklch(from #hex ...)`: Chrome mixes bare hex
-   * in oklch to `hue: none` with chroma left over, which paints every derived
-   * wash red-brown.
-   */
-  --scheme-surface: oklch(from #0e1216 l c h);
-  --scheme-sidebar-surface: #10161b;
-  --scheme-sidebar-surface: oklch(from #10161b l c h);
-  --scheme-ink: oklch(from #eef1f5 l c h);
-  --scheme-on-ink: oklch(from #0e1216 l c h);
-  --scheme-letter: oklch(from #13181e l c h);
+:where([data-theme="dark"], [data-theme="dark"] *) {
+  /* Dark paper: `--scheme-*` come from `foundations/scheme-colors.json` (generated CSS). */
   /* Track-change chips (editor marks + review-card previews). */
-  --track-ins-fg: oklch(0.9 0.09 155);
-  --track-ins-bg: oklch(0.72 0.19 150 / 0.16);
-  --track-ins-edge: oklch(0.72 0.19 150 / 0.55);
-  --track-del-fg: oklch(0.8 0.1 15);
-  --track-del-bg: oklch(0.65 0.2 20 / 0.14);
-  /* Sky selection: flat wash plus a hairline that follows the radius. */
-  --scheme-selection: oklch(0.68 0.13 240);
+  --track-ins-fg: oklch(0.88 0.18 152);
+  --track-ins-bg: oklch(0.74 0.22 150 / 0.12);
+  --track-ins-edge: oklch(0.78 0.22 150 / 0.7);
+  --track-del-fg: oklch(0.77 0.19 20);
+  --track-del-bg: oklch(0.66 0.24 22 / 0.1);
+  /* Brand-blue selection: flat wash plus a hairline that follows the radius. */
+  --scheme-selection: var(--color-we-got-blue);
   --scheme-selection-strength: 18%;
   --scheme-selection-hover-strength: 9%;
   --scheme-selection-edge: 30%;
   --scheme-selection-mark-edge: 80%;
   --scheme-frost-ink: 7%;
-  /* Enough paper that menus stay readable over video and photos, not only on dark paper. */
-  --scheme-frost-paper: 72%;
+  /* Enough paper that menus stay readable over video and photos without a blur. */
+  --scheme-frost-paper: 92%;
   --scheme-frost-shadow:
     inset 0 1px 0 color-mix(in oklch, white 7%, transparent),
     inset 0 0 0 1px color-mix(in oklch, white 2%, transparent), 0 1px 2px rgb(0 0 0 / 0.25),
@@ -573,20 +591,37 @@
  * - `.input` / `.input__field` / `.textarea` — size-class tokens
  * - `.note-detail-view__title` — title-scale (`--text-4xl`)
  * - `.tag-group__input` — chip scale
- * - `.text-editor-source__input` — shares `--text-editor-source-font-size` with the
+ * - `.source-view__input` — shares `--source-view-font-size` with the
  *   line-number gutter
  * - `.calendar-event-dialog__notes` — the event popover's plain notes, field size tokens
+ * - `.sx-input` / `.sx-bar-input` / `.sx-namebox` — the Sheets grid editor, formula bar
+ *   and name box match the cell text; the grid sets 16px itself under a coarse pointer
  */
 input:not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="checkbox"]):not(
     [type="radio"]
   ):not([type="file"]):not([type="hidden"]):not([type="range"]):not([type="color"]):not(
     [type="image"]
-  ):not(.note-detail-view__title):not(.tag-group__input):not(.input):not(.input__field),
-textarea:not(.note-detail-view__title):not(.textarea):not(.text-editor-source__input):not(
+  ):not(.note-detail-view__title):not(.tag-group__input):not(.input):not(.input__field):not(
+    .sx-input
+  ):not(.sx-bar-input):not(.sx-namebox),
+textarea:not(.note-detail-view__title):not(.textarea):not(.source-view__input):not(
     .calendar-event-dialog__notes
   ),
 select {
   font-size: max(1rem, 100%) !important;
+}
+
+/*
+ * Phones: a detail sheet's text lines up with the glyph of the back button above it
+ * (the action bar's 1rem inset, plus the button's own inset around its 14px glyph),
+ * not with the button's outer edge.
+ */
+@media (max-width: 47.999rem) {
+  :root {
+    --workspace-detail-sheet-padding-x: calc(
+      1rem + (var(--workspace-header-control-height) - 0.875rem) / 2
+    );
+  }
 }
 
 /* Phones: a slightly smaller editor body (15px). */

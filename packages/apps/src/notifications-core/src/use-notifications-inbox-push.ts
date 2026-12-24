@@ -1,11 +1,9 @@
 import { useEffect, useRef } from "react";
 import { defaultJmapPushHub } from "@/lib/api/wgw/jmap-push";
-import { useJmapPushConnected, useJmapStateChange } from "@/lib/api/wgw/use-jmap-state-change";
+import { useJmapPushConnected } from "@/lib/api/wgw/use-jmap-state-change";
 import { defaultInboxFanOut, isOlderInboxState } from "@/notifications-core/src/inbox-fan-out";
 import type { NotificationInboxList } from "@/lib/models/notifications-types";
-
-const PUSH_TYPES = ["Notification"] as const;
-const NO_TYPES: readonly string[] = [];
+import { useLivePull } from "@/lib/live/use-live-pull";
 
 /**
  * How long a tab that does not hold the push stream waits for the rows the
@@ -57,30 +55,34 @@ export function useNotificationsInboxPush(options: {
     });
   }, [signedIn]);
 
-  useJmapStateChange(signedIn ? PUSH_TYPES : NO_TYPES, async (states) => {
-    const state = states.Notification;
-    if (!state) return true;
-    const fanOut = defaultInboxFanOut();
-    const fetchAndShare = async () => {
-      // Claim this state before the GET, so a late share for an older one is
-      // ignored while it runs. Rows for a newer state already cover this one.
-      if (!noteState(state)) return true;
-      const payload = await latest.current.fetchForPush();
-      const stillNewest = newestState.current === state;
-      if (!payload) {
-        if (!stillNewest) return true;
-        fanOut.shareFailed(state);
-        return false;
-      }
-      if (stillNewest) fanOut.share(payload, state);
-      return true;
-    };
-    if (defaultJmapPushHub()?.leading) return fetchAndShare();
-    // The rows arrive through `onShared` above; confirm once they are here.
-    if ((await fanOut.waitFor(state, INBOX_SHARE_WAIT_MS)) !== null) return true;
-    // The stream may have moved to this tab while it waited.
-    return defaultJmapPushHub()?.leading ? fetchAndShare() : false;
-  });
+  useLivePull(
+    "NotificationsInbox",
+    async ({ states }) => {
+      const state = states.Notification;
+      if (!state) return true;
+      const fanOut = defaultInboxFanOut();
+      const fetchAndShare = async () => {
+        // Claim this state before the GET, so a late share for an older one is
+        // ignored while it runs. Rows for a newer state already cover this one.
+        if (!noteState(state)) return true;
+        const payload = await latest.current.fetchForPush();
+        const stillNewest = newestState.current === state;
+        if (!payload) {
+          if (!stillNewest) return true;
+          fanOut.shareFailed(state);
+          return false;
+        }
+        if (stillNewest) fanOut.share(payload, state);
+        return true;
+      };
+      if (defaultJmapPushHub()?.leading) return fetchAndShare();
+      // The rows arrive through `onShared` above; confirm once they are here.
+      if ((await fanOut.waitFor(state, INBOX_SHARE_WAIT_MS)) !== null) return true;
+      // The stream may have moved to this tab while it waited.
+      return defaultJmapPushHub()?.leading ? fetchAndShare() : false;
+    },
+    { enabled: signedIn },
+  );
 
   return useJmapPushConnected();
 }

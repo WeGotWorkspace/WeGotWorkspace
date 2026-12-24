@@ -3,16 +3,17 @@
 .chat-message {
   /* items-start: UserAvatar is a flex column with align-items:center; without
      start alignment it stretches and vertically centers the mark beside tall
-     reply/reaction stacks. pt-0.5 on the avatar optically matches the name line. */
+     reply/reaction stacks. */
   @apply relative flex min-w-0 items-start gap-3;
   /* The list row norm (Notes, Tasks, Contacts): inset from the pane edge, the same
      padding, a rounded hover pill. */
   --chat-message-padding-x: var(--list-item-padding-x, 1.25rem);
   box-sizing: border-box;
   width: calc(100% - 2 * var(--list-item-inset, 0.5rem));
-  /* Hosts may cap the conversation (`--chat-max-width`); it stays on the start edge. */
+  /* Hosts may cap the conversation (`--chat-max-width`); the capped block is centred
+     in the pane (uncapped, the auto margins equal the list inset). */
   max-width: var(--chat-max-width, none);
-  margin-inline: var(--list-item-inset, 0.5rem);
+  margin-inline: auto;
   padding-inline: var(--chat-message-padding-x);
   padding-block: var(--list-item-padding-y, 1rem);
   border-radius: var(--list-row-radius, 0.625rem);
@@ -27,7 +28,7 @@
 /* No z-index on the row itself: a hovered row stays under the sticky day
    headers (z-[5]); only its floating actions rise above them (see below). */
 .chat-message:hover,
-.chat-message:focus-within {
+.chat-message:has(:focus-visible) {
   background-color: var(
     --collection-sidebar-row-hover-bg,
     var(
@@ -38,11 +39,13 @@
 }
 
 .chat-message--continuation {
-  @apply pt-1;
+  @apply pt-2;
 }
 
+/* Name and first line sit centred beside the avatar (Wouter, 2026-12-01): the text has
+   a little air under the name, and the pair starts a touch above the avatar's top. */
 .chat-message__avatar {
-  @apply shrink-0 pt-0.5;
+  @apply shrink-0;
 }
 
 .chat-message__avatar-spacer {
@@ -53,8 +56,12 @@
   @apply min-w-0 flex-1;
 }
 
+.chat-message:not(.chat-message--continuation) .chat-message__main {
+  @apply -mt-1;
+}
+
 .chat-message__header {
-  @apply flex flex-wrap items-baseline gap-1.5;
+  @apply flex flex-wrap items-baseline gap-1.5 leading-[1.125rem];
 }
 
 .chat-message__author {
@@ -89,15 +96,15 @@
 }
 
 .chat-message--continuation .chat-message__time {
-  /* On the first text line: the row's top padding, one body line tall, so the
-     small time sits on the same line box as the text beside it. */
-  @apply invisible absolute top-1 w-9 text-center whitespace-nowrap;
+  /* On the first text line: the row's top padding (pt-2 on a continuation), one body
+     line tall, so the small time sits on the same line box as the text beside it. */
+  @apply invisible absolute top-2 w-9 text-center whitespace-nowrap;
   left: var(--chat-message-padding-x);
   line-height: calc(var(--text-editor-prose-font-size, 15px) * 1.55);
 }
 
 .chat-message--continuation:hover .chat-message__time,
-.chat-message--continuation:focus-within .chat-message__time {
+.chat-message--continuation:has(:focus-visible) .chat-message__time {
   @apply visible;
 }
 
@@ -110,6 +117,11 @@
 
 .chat-message__body .text-editor-prose {
   color: inherit;
+}
+
+/* The in-place editor is a card, not a line of text: it gets room under the author. */
+.chat-message[data-editing="true"] .chat-composer {
+  margin-top: 0.5rem;
 }
 
 .chat-message__body mark {
@@ -129,6 +141,8 @@
   overflow-wrap: anywhere;
   /* The suite body size (as Docs and Notes); a chat line sits a little tighter. */
   --text-editor-prose-line-height: 1.55;
+  --text-editor-prose-block-gap: 0.6rem;
+  --text-editor-prose-body-ink: var(--foreground);
 }
 
 /* A chat message is short: its paragraphs and lists sit close, tighter than the
@@ -174,7 +188,7 @@
 }
 
 .chat-message:hover .chat-message__actions,
-.chat-message:focus-within .chat-message__actions {
+.chat-message:has(:focus-visible) .chat-message__actions {
   @apply flex;
 }
 
@@ -193,4 +207,91 @@
 
 .chat-message:has([data-state="open"]) .chat-message__actions {
   display: flex;
+}
+
+/* --- previewed links in the body (#2492) ----------------------------------------------------- */
+
+/* Site icon, then the page title as the link; the URL is in the tooltip and the card. */
+.chat-message__body .chat-inline-link__icon {
+  /* A light tile like the card fill, no ring: a light or dark favicon still reads on either theme. */
+  background-color: color-mix(in oklab, var(--workspace-foreground) 8%, transparent);
+  @apply inline-block size-[1.25em] align-[-0.25em] object-contain;
+  padding: 0.15em;
+  margin-inline-end: 0.3em;
+  border-radius: 0.3em;
+}
+
+.chat-message__body .chat-inline-link__icon--glyph {
+  @apply size-[1em] align-[-0.125em];
+  padding: 0;
+  background-color: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 17H7A5 5 0 0 1 7 7h2'/%3E%3Cpath d='M15 7h2a5 5 0 1 1 0 10h-2'/%3E%3Cline x1='8' x2='16' y1='12' y2='12'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}
+
+/* The editor drew the file name as a widget, which wraps like normal text: so does the view. */
+.chat-message__body .markdown-view .chat-inline-file {
+  white-space: normal;
+}
+
+/* A file link: the file's Drive icon (the small avatar scaled to the line), then the name. */
+.chat-message__body .chat-inline-file__avatar {
+  --file-avatar-size: 1.25em;
+  --file-avatar-radius: 0.3em;
+  @apply align-[-0.25em];
+  margin-inline-end: 0.3em;
+  width: var(--file-avatar-size);
+  height: var(--file-avatar-size);
+}
+
+/* The avatar's own label sizes would shrink its em: keep the square sized from the line. */
+.chat-message__body .chat-inline-file__avatar.drive-file-avatar {
+  font-size: 1em;
+}
+
+/* The label is sized from the line, not from the avatar, so the square can follow the line too. */
+.chat-message__body .chat-inline-file__label {
+  @apply whitespace-nowrap;
+  font-size: 0.5em;
+}
+
+.chat-message__body .drive-file-avatar--long .chat-inline-file__label {
+  font-size: 0.4em;
+}
+
+.chat-message__body .chat-inline-file__avatar svg {
+  @apply size-[0.9em];
+}
+
+.chat-message__body .chat-inline-file__address {
+  @apply hidden;
+}
+
+/* Every link reads quiet: text colour, a thin faint underline that firms up on hover/focus. */
+.chat-message__body .text-editor-prose a {
+  color: inherit;
+  text-decoration-thickness: 1px;
+  text-decoration-color: color-mix(in oklab, var(--primary) 30%, transparent);
+  transition: text-decoration-color 120ms;
+}
+
+.chat-message__body .text-editor-prose a:hover,
+.chat-message__body .text-editor-prose a:focus-visible {
+  text-decoration-color: color-mix(in oklab, var(--primary) 70%, transparent);
+}
+
+.chat-inline-link-scope {
+  @apply relative min-w-0;
+}
+
+.chat-inline-link-anchor {
+  @apply pointer-events-none absolute;
+}
+
+.chat-inline-link-tooltip {
+  @apply inline-flex items-center gap-1;
+}
+
+.chat-inline-link-tooltip svg {
+  @apply size-3.5 shrink-0;
 }

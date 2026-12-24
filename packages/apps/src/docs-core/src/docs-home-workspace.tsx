@@ -1,8 +1,17 @@
+import { TeamMembersStack } from "@/share-ui/team-members-stack";
+import { teamSlugFromPath } from "@/lib/teams/use-team-members";
+import { FileTypeFilter } from "@/file-type-filter/src/file-type-filter";
+import { extensionFromFileName } from "@/lib/files/file-name-utils";
+import { ChevronRight, FileSpreadsheet, FileText, Files } from "lucide-react";
+import { PathBreadcrumb } from "@/path-breadcrumb/src/path-breadcrumb";
+import { docsHomeFolderTrail } from "@/docs-core/src/docs-home-folder-trail";
+import { useDocsHomeNewFolder } from "@/docs-core/src/use-docs-home-new-folder";
+import { SidebarSegmentedNewMenu } from "@/sidebar-segmented-new-menu/src/sidebar-segmented-new-menu";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { getConnectivitySnapshot } from "@/lib/offline/core/browser-online";
 import { TooltipProvider } from "@/ui/tooltip";
 import { WorkspaceAppLayout } from "@/workspace-shell/src/workspace-app-layout";
 import { cn } from "@/lib/utils";
-import { DOCS_VIEW_MODE_STORAGE_KEY } from "@/hooks/persisted-view-mode";
 import { usePersistedViewMode } from "@/hooks/use-persisted-view-mode";
 import { useAppToast } from "@/hooks/use-app-toast";
 import { useConnectivity } from "@/hooks/use-connectivity";
@@ -10,76 +19,82 @@ import { dismissSidebarOverlay } from "@/workspace-shell/src/sidebar-breakpoint"
 import type { WorkspaceSession } from "@/lib/workspace/workspace-session";
 import { mergeDocsLabels, type DocsUILabels } from "@/docs-core/src/docs-labels";
 import { useDocumentTitle } from "@/lib/document-title";
-import { useDocsHomeList } from "@/docs-core/src/use-docs-home-list";
 import { type DocsHomeFetcher } from "@/lib/files/docs-home-listing";
-import { useDocsHomeSharedList } from "@/docs-core/src/use-docs-home-shared-list";
-import { useDocsHomeStarredList } from "@/docs-core/src/use-docs-home-starred-list";
-import { useDocsHomeTrashList } from "@/docs-core/src/use-docs-home-trash-list";
+import { useDocsHomeRows } from "@/docs-core/src/use-docs-home-rows";
+import { docsHomeWorkspaceConfig } from "@/docs-core/src/docs-home-config";
 import {
   useDocsHomeOfflineAvailability,
   useDocsHomeOpenGuard,
 } from "@/docs-core/src/use-docs-home-offline-availability";
-import {
-  docsHomeBrowsePathPrefix,
-  docsHomeCreateJumpsToPersonal,
-  type DocsHomeView,
-} from "@/docs-core/src/docs-home-shared";
-import { docsPersonalDrivePathPrefix } from "@/docs-core/src/docs-home-drives";
+import { docsHomeBrowsePathPrefix, type DocsHomeView } from "@/docs-core/src/docs-home-shared";
+import { useDocsProjectScope } from "@/docs-core/src/use-docs-project-scope";
+import { useProjects } from "@/lib/projects/projects-store";
+import { useSelectedProjectIds } from "@/lib/projects/use-project-filter";
 import { useDocsHomeSidebarModel } from "@/docs-core/src/use-docs-home-sidebar-model";
 import { useDocsHomeActions } from "@/docs-core/src/use-docs-home-actions";
 import { useDocsHomeGroupRoots } from "@/docs-core/src/use-docs-home-group-roots";
 import { useDocsHomeCreateDialog } from "@/docs-core/src/use-docs-home-create-dialog";
+import { useDocsHomeReconnectSync } from "@/docs-core/src/use-docs-home-reconnect-sync";
 import {
   docsHomeEmptyIconKind,
-  docsHomeEmptyMessage,
-  docsHomeHeaderTitle,
   docsHomePaneOfflineLabels,
   docsHomeOfflineBadgePendingIds,
   docsHomeOfflineSyncingIds,
-  docsHomeViewFlags,
   filterDocsHomeVisibleFiles,
-  resolveDocsHomeFiles,
-  resolveDocsHomeListingStatus,
 } from "@/docs-core/src/docs-home-workspace-model";
 import { DocsHomePane } from "@/docs-core/src/docs-home-pane";
 import { DocsHomeModals } from "@/docs-core/src/docs-home-modals";
+import { TagEditDialog } from "@/tag/src/tag-edit-dialog";
+import { useTagOverrides } from "@/docs-core/src/use-tag-overrides";
+import { useDocsTagEditor } from "@/docs-core/src/use-docs-tag-editor";
+import { DocsSidebarTags } from "@/docs-core/src/docs-sidebar-tags";
+import { driveBulkTagDialogLabels } from "@/drive-core/src/drive-tag-labels";
 import { DocsHomeSidebar } from "@/docs-core/src/docs-home-sidebar";
 import { docsHomeEmptyIcon } from "@/docs-core/src/docs-home-empty-icon";
 import type { DriveAPIOperations, DriveShareOperations } from "@/lib/files/drive-types";
 import type { DriveFile } from "@/lib/files/drive-models";
-import {
-  createHybridDocsDriveOperations,
-  getDocsSyncRunner,
-} from "@/lib/offline/docs/docs-hybrid-operations";
+import { DOCS_HOME_KIND, type FileHomeKind } from "@/lib/files/file-home-kind";
+import { createDocsFileOperations } from "@/lib/offline/docs/docs-file-operations";
+import { getDocsSyncRunner } from "@/lib/offline/docs/docs-sync-runner";
+import { getDriveSyncRunner } from "@/lib/offline/drive/drive-hybrid-operations";
+import { DRIVE_DOMAIN } from "@/lib/offline/drive/drive-schema";
+import { setDriveSyncConflictListener } from "@/lib/offline/drive/drive-sync-conflicts";
 import { readDocsBodySyncProgress } from "@/lib/offline/docs/docs-body-sync";
 import { useOfflineBodySyncRunning } from "@/lib/offline/core/use-offline-body-sync-running";
 import { DOCS_DOMAIN } from "@/lib/offline/docs/docs-schema";
 import { setDocsSyncConflictListener } from "@/lib/offline/docs/docs-sync-conflicts";
 import { useDomainOutboxNotice } from "@/lib/offline/core/use-domain-outbox-notice";
 import { useDriveFileNodeInbound } from "@/drive-core/src/use-drive-file-node-inbound";
-import { useOfflineReconnectFlush } from "@/hooks/use-offline-reconnect-flush";
 import { subscribeDocsCachesChanged } from "@/lib/offline/docs/docs-inbound-sync";
-import { subscribeDriveRemoteChanges } from "@/lib/offline/drive/drive-file-node-push";
 import { useOfflineSyncToast } from "@/hooks/use-offline-sync-toast";
 import { NoticeBar } from "@/notice-bar/src/notice-bar";
 import { useSyncRetryNotice } from "@/notice-bar/src/use-sync-retry-notice";
 import { useImportWordFile } from "@/docs-core/src/docx-import/use-import-word-file";
 import { WordFilePickerInput } from "@/docs-core/src/docx-import/word-file-picker-input";
 import { useSaveAsMarkdownAction } from "@/docs-core/src/docx-import/use-save-as-markdown-action";
-import {
-  isSaveAsMarkdownOnlyFile,
-  saveAsMarkdownSourceKindFromName,
-} from "@/docs-core/src/docx-import/save-as-markdown-source";
-import { docxImportLabels } from "@/docs-core/src/docx-import/docx-import-labels";
 import { wgwIsGuestSession } from "@/lib/api/wgw/http";
+import { useProjectCollaborator } from "@/lib/projects/use-project-collaborator";
+import { isExternalAccount } from "@/lib/api/wgw/external-account";
+import type { DocxImportEntry } from "@/docs-core/src/docx-import/docx-import-entry";
+import type { DropdownMenuEntry, DropdownMenuItemProps } from "@/menu-dropdown/src/dropdown-menu";
+import type { ReactNode } from "react";
 import "@/docs-core/src/docs-workspace.css";
 import "@/docs-core/src/docs-home-workspace.css";
 
+/** Someone from outside starts on, and keeps to, what was shared with them (Epic #2840). */
+const SHARED_ONLY_VIEW: DocsHomeView = { type: "shared" };
+
 export type DocsHomeWorkspaceProps = {
   session: WorkspaceSession;
-  /** Injectable browse fetcher (mock in Storybook/Vitest). */
+  /**
+   * Content search (`/search/results`); without `offlineUsername` (Storybook,
+   * Vitest) it also lists All Docs, Recent and the drives.
+   */
   fetcher?: DocsHomeFetcher;
-  /** When set, enables Dexie cache read/write for offline home browse (live app only). */
+  /**
+   * The account whose local file tree Docs home lists (live app only, #2063 C4).
+   * Its writes then go through Drive's hybrid operations.
+   */
   offlineUsername?: string | null;
   /** Live drive operations powering row actions (star/download/rename/move/trash). */
   operations?: DriveAPIOperations;
@@ -98,7 +113,38 @@ export type DocsHomeWorkspaceProps = {
   onLogout?: () => void;
   labels?: Partial<DocsUILabels>;
   className?: string;
+  /**
+   * What this home lists and creates (Docs: Markdown and text; Sheets: YCSV and CSV).
+   * The same home serves both apps; only the kind and the labels differ.
+   */
+  kind?: FileHomeKind;
+  /**
+   * An app's own file import (Sheets: Excel, ODS, Numbers), through the same name-and-folder
+   * dialog as Docs' Word import. The app owns the picker, the conversion and its dialogs.
+   */
+  fileImport?: FileHomeImport;
+  /** The sidebar view, when the app keeps it in the URL; otherwise the home keeps its own. */
+  view?: DocsHomeView;
+  onViewChange?: (view: DocsHomeView) => void;
 };
+
+export type FileHomeImport = {
+  menuItems: DropdownMenuItemProps[];
+  /** The hidden file input; `onPick` opens the name-and-folder dialog. */
+  picker: (onPick: (files: File[]) => void) => ReactNode;
+  onImportFiles: (entries: DocxImportEntry[]) => void;
+  dialogLabels: { title: string; description: (name: string) => string; confirm: string };
+  dialogs?: ReactNode;
+};
+
+/** New folder and the imports as two groups of the New menu, a separator between. */
+function menuGroups(...groups: readonly (readonly DropdownMenuItemProps[])[]): DropdownMenuEntry[] {
+  return groups
+    .filter((group) => group.length > 0)
+    .flatMap((group, index): DropdownMenuEntry[] =>
+      index === 0 ? [...group] : [{ type: "separator", id: `new-menu-group-${index}` }, ...group],
+    );
+}
 
 export function DocsHomeWorkspace({
   session,
@@ -111,16 +157,28 @@ export function DocsHomeWorkspace({
   onLogout,
   labels: labelOverrides,
   className,
+  kind = DOCS_HOME_KIND,
+  fileImport,
+  view: routeView,
+  onViewChange,
 }: DocsHomeWorkspaceProps) {
   const labels = mergeDocsLabels(labelOverrides);
   const username = session.user.username ?? "";
   const { show, showError } = useAppToast();
-  const offlineUsername = offlineUsernameProp;
+  // Someone from outside sees only what was shared with them, and keeps nothing on the device.
+  const sharedOnly = isExternalAccount();
+  // A Project collaborator also opens the Project folders they work in (#2841 chunk G).
+  const { collaborator: projectCollaborator } = useProjectCollaborator();
+  // A share guest's username is the owner's: it must not read or write the owner's offline data.
+  // Someone from outside keeps no device copy, except a Project collaborator (#2841).
+  const offlineUsername =
+    wgwIsGuestSession() || (sharedOnly && !projectCollaborator) ? null : offlineUsernameProp;
 
-  const driveOperations = useMemo(() => {
-    if (!offlineUsername) return operations;
-    return createHybridDocsDriveOperations(offlineUsername);
-  }, [offlineUsername, operations]);
+  // One operations layer (#2063 C4): Drive's hybrid operations, with the Docs hooks.
+  const driveOperations = useMemo(
+    () => (offlineUsername ? createDocsFileOperations(offlineUsername) : operations),
+    [offlineUsername, operations],
+  );
   const listingOperations = driveOperations ?? operations;
   // The selection bar zips on the server, so it needs the hybrid's offline error;
   // single-item downloads stay as the pane received them.
@@ -133,112 +191,72 @@ export function DocsHomeWorkspace({
   );
 
   const { online } = useConnectivity();
-  const searchEnabled = !offlineUsername || online;
 
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [viewMode, setViewMode] = usePersistedViewMode({
-    storageKey: DOCS_VIEW_MODE_STORAGE_KEY,
+    storageKey: kind.viewModeStorageKey,
     defaultMode: "list",
   });
   const [query, setQuery] = useState("");
-  const [view, setView] = useState<DocsHomeView>({ type: "all" });
+  const [ownView, setOwnView] = useState<DocsHomeView>({ type: "all" });
+  const requestedView = routeView ?? ownView;
+  // Shared with me, Starred and the shared folders (drive views); the rest is not theirs.
+  const view =
+    sharedOnly && !["shared", "starred", "drive"].includes(requestedView.type)
+      ? SHARED_ONLY_VIEW
+      : requestedView;
+  const setView = onViewChange ?? setOwnView;
 
   const { labeledGroupRoots, drives, groupRootSlugs, discoverFromFiles } = useDocsHomeGroupRoots({
     username,
     personalDriveLabel: labels.homeMyDrive,
-    operations,
+    operations: sharedOnly ? undefined : operations,
     online,
   });
 
-  const {
-    isSharedView,
-    isAllView,
-    isStarredView,
-    isTrashView,
-    includeSharedInListing,
-    usesBrowseList,
-  } = docsHomeViewFlags(view);
+  const isTrashView = view.type === "trash";
+  const isStarredView = view.type === "starred";
   const browsePathPrefix = docsHomeBrowsePathPrefix(view);
 
-  const browseList = useDocsHomeList({
-    username,
-    query,
-    pathPrefix: browsePathPrefix,
-    fetcher,
-    offlineUsername,
-    enabled: usesBrowseList,
-    groupRoots: labeledGroupRoots,
-  });
-
-  const sharedList = useDocsHomeSharedList({
-    username,
-    shareOperations,
-    // Prefetch whenever shares are available so All docs can merge them in.
-    enabled: Boolean(shareOperations),
-    query: includeSharedInListing ? query : "",
-  });
-
-  const starredList = useDocsHomeStarredList({
-    username,
-    operations: listingOperations,
-    enabled: isStarredView && Boolean(listingOperations),
-    query: isStarredView ? query : "",
-  });
-
-  const trashList = useDocsHomeTrashList({
-    username,
-    operations: listingOperations,
-    enabled: isTrashView && Boolean(listingOperations),
-    query: isTrashView ? query : "",
-  });
-
-  const files = useMemo(
-    () =>
-      resolveDocsHomeFiles({
-        isSharedView,
-        isStarredView,
-        isTrashView,
-        isAllView,
-        browseFiles: browseList.files,
-        sharedFiles: sharedList.files,
-        starredFiles: starredList.files,
-        trashFiles: trashList.files,
-      }),
-    [
-      browseList.files,
-      isAllView,
-      isSharedView,
-      isStarredView,
-      isTrashView,
-      sharedList.files,
-      starredList.files,
-      trashList.files,
-    ],
+  const selectView = useCallback(
+    (next: DocsHomeView) => {
+      setView(next);
+      dismissSidebarOverlay(() => setSidebarOpen(false));
+    },
+    [setView],
+  );
+  const projectDrives = useDocsProjectScope({ drives, view, selectView });
+  const config = useMemo(
+    () => docsHomeWorkspaceConfig({ labels, username, drives: projectDrives, kind }),
+    // `labels` is rebuilt every render from the same overrides.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [labelOverrides, username, projectDrives, kind],
   );
 
-  const listing = resolveDocsHomeListingStatus({
-    isSharedView,
-    isStarredView,
-    isTrashView,
-    isAllView,
-    usesBrowseList,
-    shareOperationsEnabled: Boolean(shareOperations),
-    browse: browseList,
-    shared: sharedList,
-    starred: starredList,
-    trash: trashList,
+  const kindIcon =
+    kind.id === "sheets" ? <FileSpreadsheet aria-hidden /> : <FileText aria-hidden />;
+  // The type filter: this app's files only, or every file of the open folder (greyed).
+  const [allFilesChosen, setAllFilesChosen] = useState(false);
+  const typeFilterApplies = view.type === "drive";
+  const allFiles = allFilesChosen && typeFilterApplies;
+  const listing = useDocsHomeRows({
+    allFiles,
+    config,
+    treeUsername: offlineUsername,
+    username,
+    view,
+    query,
+    online,
+    personalDriveLabel: labels.homeMyDrive,
+    groupRoots: labeledGroupRoots,
+    fetcher,
+    operations: listingOperations,
+    shareOperations,
+    kind,
   });
-
-  const reloadBrowse = browseList.reload;
-  const reloadShared = sharedList.reload;
-  const reloadStarred = starredList.reload;
-  const reloadTrash = trashList.reload;
-  const reload = useCallback(() => {
-    reloadBrowse();
-    reloadShared();
-    reloadStarred();
-    reloadTrash();
-  }, [reloadBrowse, reloadShared, reloadStarred, reloadTrash]);
+  const tagOverrides = useTagOverrides(listing.files);
+  const files = tagOverrides.files;
+  const reload = listing.reload;
 
   const { offlineAvailableIds, offlinePendingSyncIds, refresh } = useDocsHomeOfflineAvailability(
     files,
@@ -248,35 +266,39 @@ export function DocsHomeWorkspace({
 
   const [outboxNoticeKey, setOutboxNoticeKey] = useState(0);
   // "Changes synced" only when this reconnect's queued changes all reached the server.
-  const flushLandedRef = useRef(false);
-  const syncing = useOfflineReconnectFlush({
-    enabled: Boolean(offlineUsername),
-    flush: async () => {
-      flushLandedRef.current = false;
-      if (!offlineUsername) return;
-      const result = await getDocsSyncRunner(offlineUsername).flush();
-      flushLandedRef.current = Boolean(result && result.flushed > 0 && result.failed === 0);
-    },
-    afterFlush: async () => {
-      await refresh();
-      // The lists and stars may have been read before the queued writes landed.
-      reload();
-      setOutboxNoticeKey((key) => key + 1);
-    },
+  const reconnectSync = useDocsHomeReconnectSync(offlineUsername, async () => {
+    await refresh();
+    // The lists and stars may have been read before the queued writes landed.
+    reload();
+    setOutboxNoticeKey((key) => key + 1);
   });
-  const { active: outboxNoticeActive, clearConflicts } = useDomainOutboxNotice({
+  const docsOutboxNotice = useDomainOutboxNotice({
     username: offlineUsername,
     domain: DOCS_DOMAIN,
     setConflictListener: setDocsSyncConflictListener,
     refreshKey: outboxNoticeKey,
   });
+  const driveOutboxNotice = useDomainOutboxNotice({
+    username: offlineUsername,
+    domain: DRIVE_DOMAIN,
+    setConflictListener: setDriveSyncConflictListener,
+    refreshKey: outboxNoticeKey,
+  });
+  const outboxNoticeActive = docsOutboxNotice.active || driveOutboxNotice.active;
+  const clearDocsConflicts = docsOutboxNotice.clearConflicts;
+  const clearDriveConflicts = driveOutboxNotice.clearConflicts;
   const retryFailedOutbox = useCallback(async () => {
-    clearConflicts();
+    clearDocsConflicts();
+    clearDriveConflicts();
     if (!offlineUsername) return;
-    await getDocsSyncRunner(offlineUsername)
-      .flush()
-      .finally(() => setOutboxNoticeKey((key) => key + 1));
-  }, [clearConflicts, offlineUsername]);
+    // Docs first: a kept-both create retargets the Drive rows that follow it.
+    try {
+      await getDocsSyncRunner(offlineUsername).flush();
+      await getDriveSyncRunner(offlineUsername).flush();
+    } finally {
+      setOutboxNoticeKey((key) => key + 1);
+    }
+  }, [clearDocsConflicts, clearDriveConflicts, offlineUsername]);
   const syncNotice = useSyncRetryNotice({
     id: "sync:docs",
     active: Boolean(offlineUsername) && outboxNoticeActive,
@@ -284,26 +306,23 @@ export function DocsHomeWorkspace({
     retryLabel: labels.retrySync,
     onRetry: retryFailedOutbox,
   });
-  useDriveFileNodeInbound(offlineUsername, outboxNoticeKey);
-  // Another user's change: the lists load again and keep their rows meanwhile (#1663).
-  useEffect(
-    () => (offlineUsername ? subscribeDriveRemoteChanges(offlineUsername, reload) : undefined),
-    [offlineUsername, reload],
-  );
-  // A Docs cache change from any tab (a star, a landed queued write): read the stars and the
-  // Starred list again. Not the other lists: a browse load itself sends this notice (#1563).
+  // FileNode/changes keeps the tree current; the tree views re-read on their own (#1663).
+  // Until this page's first pull settled a row's id may be stale (deleted and
+  // made again elsewhere): such a row opens by path, as a cached listing row did.
+  const [treePulled, setTreePulled] = useState(false);
+  const markTreePulled = useCallback(() => setTreePulled(true), []);
+  useDriveFileNodeInbound(offlineUsername, outboxNoticeKey, markTreePulled);
+  // A Docs cache change from any tab (a star, a landed queued write): read the stars again.
   const [docsCacheNoticeKey, setDocsCacheNoticeKey] = useState(0);
   useEffect(
     () =>
       offlineUsername
-        ? subscribeDocsCachesChanged(offlineUsername, () => {
-            reloadStarred();
-            setDocsCacheNoticeKey((key) => key + 1);
-          })
+        ? subscribeDocsCachesChanged(offlineUsername, () => setDocsCacheNoticeKey((key) => key + 1))
         : undefined,
-    [offlineUsername, reloadStarred],
+    [offlineUsername],
   );
 
+  const bodySyncDoneRef = useRef(-1);
   const readBodySyncProgress = useCallback(() => {
     if (!offlineUsername) {
       return Promise.resolve({
@@ -314,23 +333,28 @@ export function DocsHomeWorkspace({
         updatedAt: 0,
       });
     }
-    return readDocsBodySyncProgress(offlineUsername);
-  }, [offlineUsername]);
+    return readDocsBodySyncProgress(offlineUsername).then((progress) => {
+      // A run over many Docs takes a while: each body it stores drops that
+      // row's "Syncing offline" badge now, not when the whole run ends.
+      const done = progress.synced + progress.failed;
+      if (done !== bodySyncDoneRef.current) {
+        bodySyncDoneRef.current = done;
+        refresh();
+      }
+      return progress;
+    });
+  }, [offlineUsername, refresh]);
 
   const docsBodySyncRunning = useOfflineBodySyncRunning({
     enabled: Boolean(offlineUsername),
     readProgress: readBodySyncProgress,
   });
 
-  useOfflineSyncToast(syncing, labels.toastSynced, () => flushLandedRef.current);
+  useOfflineSyncToast(reconnectSync.syncing, labels.toastSynced, reconnectSync.landed);
 
   useEffect(() => {
     if (online && offlineUsername) refresh();
   }, [online, offlineUsername, refresh]);
-
-  useEffect(() => {
-    if (!searchEnabled && query) setQuery("");
-  }, [searchEnabled, query]);
 
   /** Row badge dots: only pending body sync or unsaved/outbox/collab — never green "available offline". */
   const offlineSyncingIds = useMemo(
@@ -345,6 +369,7 @@ export function DocsHomeWorkspace({
   const canOpenOffline = useDocsHomeOpenGuard({
     isOfflineListing: listing.isOfflineListing,
     offlineAvailableIds,
+    username: offlineUsername,
     onUnavailable: () => showError(labels.homeNotAvailableOffline),
   });
 
@@ -352,9 +377,6 @@ export function DocsHomeWorkspace({
   useEffect(() => {
     discoverFromFiles(files);
   }, [discoverFromFiles, files]);
-
-  const headerTitle = docsHomeHeaderTitle(view, labels, drives);
-  useDocumentTitle(headerTitle);
 
   const actions = useDocsHomeActions({
     operations: listingOperations,
@@ -379,47 +401,96 @@ export function DocsHomeWorkspace({
     [actions.hiddenFileIds, actions.starredPaths, actions.starsReady, files, isStarredView],
   );
 
-  const emptyMessage = docsHomeEmptyMessage(view, labels);
+  const emptyMessage = config.emptyMessage(view);
   const emptyIconKind = docsHomeEmptyIconKind(view);
 
-  const selectView = useCallback((next: DocsHomeView) => {
-    setView(next);
-    dismissSidebarOverlay(() => setSidebarOpen(false));
-  }, []);
+  const { projects } = useProjects();
+  const selectedProjectIds = useSelectedProjectIds();
 
-  const { primaryItems, driveItems } = useDocsHomeSidebarModel({
+  // A folder inside a drive: the drive and parent folders lead, the folder is the title.
+  const folderTrail = useMemo(
+    () => docsHomeFolderTrail(view, projectDrives, projects),
+    [projectDrives, projects, view],
+  );
+  const headerTitle = folderTrail?.title ?? config.title(view);
+  useDocumentTitle(headerTitle);
+  const { primaryItems, driveItems, projectItems } = useDocsHomeSidebarModel({
     labels,
-    drives,
+    drives: projectDrives,
     view,
     selectView,
+    projects: sharedOnly && !projectCollaborator ? [] : projects,
+    selectedProjectIds,
+    sharedOnly,
   });
+
+  const ownExtensions = config.entryFilter?.extensions;
+  const isOtherFile = useCallback(
+    (file: DriveFile) =>
+      allFiles &&
+      file.kind !== "folder" &&
+      !(ownExtensions ?? []).includes(extensionFromFileName(file.title)),
+    [allFiles, ownExtensions],
+  );
 
   const handleOpenFile = useCallback(
     (file: DriveFile) => {
-      // Word files and Google links are listed for Save as Markdown, not opened (#1983).
-      if (isSaveAsMarkdownOnlyFile(file)) {
-        show(
-          saveAsMarkdownSourceKindFromName(file.title) === "gdoc"
-            ? docxImportLabels.googleLinkDescription(file.title)
-            : docxImportLabels.openDocxInDocs,
-        );
+      if (isOtherFile(file)) return;
+      // A folder opens in the home, as in Drive.
+      if (file.kind === "folder") {
+        const pathPrefix = file.apiPath?.replace(/^\/+|\/+$/g, "");
+        if (pathPrefix) selectView({ type: "drive", pathPrefix });
         return;
       }
-      if (!canOpenOffline(file)) return;
-      if (file.apiPath) onOpenFile?.(file.apiPath, file.nodeId);
+      const action = config.openFile(file);
+      if (action.kind === "notice") {
+        show(action.message);
+        return;
+      }
+      if (!file.apiPath) return;
+      const apiPath = file.apiPath;
+      // Offline the tree is all there is, so its id is the best answer. The
+      // snapshot counts too: right after the connection drops, `online` may
+      // still say true, and an open by path then needs the server.
+      const offlineNow = !online || !getConnectivitySnapshot();
+      const trustId = treePulled || offlineNow || !offlineUsername;
+      void canOpenOffline(file).then((open) => {
+        if (open) onOpenFile?.(apiPath, trustId ? file.nodeId : undefined);
+      });
     },
-    [canOpenOffline, onOpenFile, show],
+    [
+      canOpenOffline,
+      config,
+      isOtherFile,
+      offlineUsername,
+      online,
+      onOpenFile,
+      selectView,
+      show,
+      treePulled,
+    ],
   );
 
   const saveAsMarkdown = useSaveAsMarkdownAction({
-    enabled: Boolean(onCreateDocument) && !isTrashView && !wgwIsGuestSession(),
+    enabled: kind.wordImport && Boolean(onCreateDocument) && !isTrashView && !wgwIsGuestSession(),
     onOpenDocsFile: onOpenFile,
     username,
     dialogSurfaceClassName: "docs-dialog-surface",
   });
 
+  const tagEditor = useDocsTagEditor({
+    // Someone from outside tags nothing: no editor, row action or selection Tag.
+    operations: sharedOnly ? undefined : listingOperations,
+    files,
+    inTrash: isTrashView,
+    queueMutation: actions.queueMutation,
+    username: wgwIsGuestSession() ? "" : username,
+    entryFilter: config.entryFilter,
+    overrides: tagOverrides,
+  });
+
   const importWordFile = useImportWordFile({
-    enabled: Boolean(onCreateDocument) && !wgwIsGuestSession(),
+    enabled: kind.wordImport && Boolean(onCreateDocument) && !wgwIsGuestSession(),
     onOpenDocsFile: onOpenFile,
     dialogSurfaceClassName: "docs-dialog-surface",
   });
@@ -427,21 +498,38 @@ export function DocsHomeWorkspace({
   const createDialog = useDocsHomeCreateDialog({
     username,
     onCreateDocument,
-    onImportWordFiles: importWordFile.importFiles,
+    onImportWordFiles: fileImport?.onImportFiles ?? importWordFile.importFiles,
     browsePathPrefix,
     listingOperations,
     files,
     groupRootSlugs,
+    newFileExtension: kind.newFileExtension,
   });
+
+  const openFolderParent = useCallback(
+    (pathPrefix: string) => {
+      if (pathPrefix) selectView({ type: "drive", pathPrefix });
+    },
+    [selectView],
+  );
+  const newFolder = useDocsHomeNewFolder({
+    browsePathPrefix: onCreateDocument ? browsePathPrefix : undefined,
+    username,
+    groupRootSlugs,
+    operations: onCreateDocument ? listingOperations : undefined,
+    onCreated: openFolderParent,
+  });
+  const importMenuItems = [...importWordFile.menuItems, ...(fileImport?.menuItems ?? [])];
+  // Under an empty folder the folder is known; the sidebar asks where.
+  const newMenuItems = menuGroups(newFolder.menuItems, importMenuItems);
+  const sidebarNewMenuItems = menuGroups(newFolder.sidebarMenuItems, importMenuItems);
 
   const { handleCreateDocument } = createDialog;
   const handleNewDocument = useCallback(() => {
-    const personal = docsPersonalDrivePathPrefix(username);
-    if (personal && docsHomeCreateJumpsToPersonal(view)) {
-      selectView({ type: "drive", pathPrefix: personal });
-    }
+    const jumpTo = config.createJumpsTo(view);
+    if (jumpTo) selectView(jumpTo);
     handleCreateDocument();
-  }, [handleCreateDocument, selectView, username, view]);
+  }, [config, handleCreateDocument, selectView, view]);
 
   return (
     <TooltipProvider delayDuration={200}>
@@ -449,29 +537,97 @@ export function DocsHomeWorkspace({
         className={cn("docs-workspace docs-home-workspace", className)}
         sidebar={
           <DocsHomeSidebar
+            appId={kind.id}
+            appName={kind.appName}
             open={sidebarOpen}
             onCloseMobile={() => setSidebarOpen(false)}
-            showNewDocument={Boolean(onCreateDocument)}
+            showNewDocument={Boolean(onCreateDocument) && (!sharedOnly || projectCollaborator)}
             onNewDocument={handleNewDocument}
             newDocumentLabel={labels.homeNewDocument}
             newDocumentMenuLabel={labels.homeNewDocumentMenu}
-            newDocumentMenuItems={importWordFile.menuItems}
+            newDocumentMenuItems={sidebarNewMenuItems}
             session={session}
             onLogout={onLogout}
             primaryItems={primaryItems}
             driveItems={driveItems}
             drivesSectionLabel={labels.homeDrivesSection}
+            projectItems={projectItems}
+            projectsSectionLabel={labels.homeProjectsSection}
+            tagsSection={
+              wgwIsGuestSession() || sharedOnly ? null : (
+                <DocsSidebarTags
+                  username={username}
+                  title={labels.homeTagsSection}
+                  entryFilter={config.entryFilter}
+                  view={view}
+                  selectView={selectView}
+                />
+              )
+            }
           />
         }
         main={
           <DocsHomePane
             labels={labels}
             title={headerTitle}
+            isItemDisabled={allFiles ? isOtherFile : undefined}
+            headerPeople={
+              <TeamMembersStack
+                teamSlug={view.type === "drive" ? teamSlugFromPath(view.pathPrefix) : null}
+                selfUsername={session.user.username}
+              />
+            }
+            headerFilter={
+              <FileTypeFilter
+                label={labels.homeTypeFilter}
+                heading={labels.homeTypeFilterHeading}
+                disabled={!typeFilterApplies}
+                filtered={allFiles}
+                allOption={{
+                  label: labels.homeTypeFilterAll,
+                  icon: <Files aria-hidden />,
+                  checked: allFilesChosen,
+                  onSelect: () => setAllFilesChosen(true),
+                }}
+                options={[
+                  {
+                    id: "own",
+                    label: labels.homeTypeFilterOwn,
+                    icon: kindIcon,
+                    checked: !allFilesChosen,
+                    onSelect: () => setAllFilesChosen(false),
+                  },
+                ]}
+              />
+            }
+            titlePrefix={
+              folderTrail && folderTrail.crumbs.length > 0 ? (
+                <span className="docs-home-pane__trail">
+                  <PathBreadcrumb
+                    items={folderTrail.crumbs}
+                    currentPath={view.type === "drive" ? view.pathPrefix : undefined}
+                    onNavigate={(pathPrefix) => selectView({ type: "drive", pathPrefix })}
+                  />
+                  <ChevronRight className="docs-home-pane__trail-separator" aria-hidden />
+                </span>
+              ) : undefined
+            }
             emptyMessage={emptyMessage}
             emptyIcon={docsHomeEmptyIcon(emptyIconKind)}
+            emptyAction={
+              onCreateDocument && (view.type === "all" || view.type === "drive") ? (
+                <SidebarSegmentedNewMenu
+                  variant="stroke"
+                  mainLabel={labels.homeNewDocument}
+                  menuLabel={labels.homeNewDocumentMenu}
+                  onMainAction={handleNewDocument}
+                  items={newMenuItems}
+                />
+              ) : null
+            }
             files={visibleFiles}
             loading={listing.loading}
-            refreshing={listing.refreshing}
+            viewState={listing.viewState}
             loadingMore={listing.loadingMore}
             hasMore={listing.hasMore}
             error={listing.error}
@@ -480,7 +636,7 @@ export function DocsHomeWorkspace({
             offlineLabels={docsHomePaneOfflineLabels(labels, docsBodySyncRunning)}
             query={query}
             onQueryChange={setQuery}
-            searchEnabled={searchEnabled}
+            searchEnabled
             viewMode={viewMode}
             onViewModeChange={setViewMode}
             onLoadMore={listing.loadMore}
@@ -497,11 +653,19 @@ export function DocsHomeWorkspace({
             operations={paneOperations}
             batchStar={actions.batchStar}
             requestMoveSelected={actions.requestMoveSelected}
+            requestTagSelected={
+              tagEditor.bulkEnabled ? (ids) => tagEditor.openBulk(ids) : undefined
+            }
             requestDeleteSelected={actions.requestDeleteSelected}
             onUndoQueuedAction={actions.undoLatest}
             shareOperations={shareOperations}
             username={username}
-            extraFileActions={saveAsMarkdown.actionsFor}
+            rowTagEditor={tagEditor.rowEditor}
+            showTagsColumn={!sharedOnly}
+            extraFileActions={(file) => [
+              ...saveAsMarkdown.actionsFor(file),
+              ...tagEditor.actionsFor(file),
+            ]}
           />
         }
       />
@@ -512,10 +676,20 @@ export function DocsHomeWorkspace({
         username={username}
         groupRoots={labeledGroupRoots}
         operations={listingOperations}
+        shareOperations={shareOperations}
         createDialog={createDialog}
+        newFolder={newFolder.state}
+        importLabels={fileImport?.dialogLabels}
       />
       {saveAsMarkdown.dialogs}
+      <TagEditDialog
+        {...tagEditor.dialog}
+        labels={driveBulkTagDialogLabels(tagEditor.dialog.count, tagEditor.dialog.skipped)}
+        surfaceClassName="docs-dialog-surface"
+      />
       {importWordFile.dialogs}
+      {fileImport?.picker(createDialog.handleImportWordFiles)}
+      {fileImport?.dialogs}
       <WordFilePickerInput
         inputRef={importWordFile.inputRef}
         onPick={createDialog.handleImportWordFiles}

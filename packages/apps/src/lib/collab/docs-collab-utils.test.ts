@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import * as Y from "yjs";
+import { markCollabShapeDoc, type CollabDocumentShape } from "./collab-document-shape";
 import {
   colorForName,
   collabDocumentFormat,
@@ -77,6 +78,21 @@ describe("docs-collab-utils", () => {
     const paragraph = new Y.XmlElement("paragraph");
     xml.insert(0, [paragraph]);
     expect(isYDocEmpty(empty)).toBe(false);
+  });
+
+  it("a room holding only the editor fragment is not empty when opened with a shape", () => {
+    const shape: CollabDocumentShape = {
+      id: "stub",
+      recognises: (doc) => doc.share.has("sheets"),
+      isEmpty: () => true,
+      read: () => "",
+      seed: () => undefined,
+    };
+    const doc = new Y.Doc();
+    markCollabShapeDoc(doc, shape);
+    expect(isYDocEmpty(doc)).toBe(true);
+    doc.getXmlFragment("default").insert(0, [new Y.XmlElement("paragraph")]);
+    expect(isYDocEmpty(doc)).toBe(false);
   });
 
   it("collabDocumentFormat derives format from room path", () => {

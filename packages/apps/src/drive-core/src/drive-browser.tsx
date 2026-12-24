@@ -64,12 +64,14 @@ export function DriveGridView({
   fileCanManageStructure,
   offlineAvailableIds,
   offlinePendingSyncIds,
+  offlineFailedIds,
   offlineEnabled = false,
   onMakeOfflineAvailable,
   canPinOffline = false,
   extraFileActions,
   pinLoadingId,
   itemChrome = "manage",
+  isItemDisabled,
 }: {
   items: DriveFile[];
   /** The current item (keyboard focus lands here). */
@@ -83,6 +85,8 @@ export function DriveGridView({
   showLocationColumn?: boolean;
   offlineAvailableIds?: ReadonlySet<string>;
   offlinePendingSyncIds?: ReadonlySet<string>;
+  /** Files whose automatic offline copy failed. */
+  offlineFailedIds?: ReadonlySet<string>;
   /** When true, show cloud/download affordances for files without a local copy. */
   offlineEnabled?: boolean;
   onMakeOfflineAvailable?: (file: DriveFile) => void;
@@ -113,6 +117,8 @@ export function DriveGridView({
    * Used by Drive folder-picker file-select mode.
    */
   itemChrome?: "manage" | "picker";
+  /** Greyed, not openable (Docs: other files with All files on). */
+  isItemDisabled?: (file: DriveFile) => boolean;
 }) {
   const { folders, files } = useMemo(
     () => ({
@@ -152,7 +158,15 @@ export function DriveGridView({
       itemChrome={itemChrome}
     />
   );
-  const renderFileTile = (f: DriveFile) => (
+  const renderFileTile = (f: DriveFile) =>
+    isItemDisabled?.(f) ? (
+      <div key={f.id} className="drive-grid-item--disabled" aria-disabled="true">
+        {renderEnabledFileTile(f)}
+      </div>
+    ) : (
+      renderEnabledFileTile(f)
+    );
+  const renderEnabledFileTile = (f: DriveFile) => (
     <FileTile
       key={f.id}
       file={f}
@@ -165,6 +179,7 @@ export function DriveGridView({
       isTouch={isTouch}
       isOfflineAvailable={offlineAvailableIds?.has(f.id) ?? false}
       isOfflinePendingSync={offlinePendingSyncIds?.has(f.id) ?? false}
+      isOfflineFailed={offlineFailedIds?.has(f.id) ?? false}
       offlineEnabled={offlineEnabled}
       canPinOffline={canPinOffline}
       onMakeOfflineAvailable={onMakeOfflineAvailable}
@@ -287,6 +302,7 @@ function FileTile({
   isTouch,
   isOfflineAvailable = false,
   isOfflinePendingSync = false,
+  isOfflineFailed = false,
   offlineEnabled = false,
   canPinOffline = false,
   onMakeOfflineAvailable,
@@ -319,6 +335,7 @@ function FileTile({
   isTouch: boolean;
   isOfflineAvailable?: boolean;
   isOfflinePendingSync?: boolean;
+  isOfflineFailed?: boolean;
   offlineEnabled?: boolean;
   canPinOffline?: boolean;
   onMakeOfflineAvailable?: (file: DriveFile) => void;
@@ -386,6 +403,7 @@ function FileTile({
             offlineEnabled={offlineEnabled}
             isOfflineAvailable={isOfflineAvailable}
             isOfflinePendingSync={isOfflinePendingSync}
+            isOfflineFailed={isOfflineFailed}
             isPinning={actionsDisabled}
             canPinOffline={canPinOffline}
             onMakeOfflineAvailable={onMakeOfflineAvailable}

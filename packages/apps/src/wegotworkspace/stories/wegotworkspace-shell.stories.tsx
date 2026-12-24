@@ -74,8 +74,6 @@ export const WegotworkspaceMockRoutes: Story = {
   name: "WegotworkspaceMockRoutes",
   render: () => <WeGotWorkspace initialPath="/tasks" />,
   parameters: {
-    // Same mock shell as the stories above; only the demo-route module is new (#1628).
-    chromatic: { disableSnapshot: true },
     docs: {
       description: {
         story:

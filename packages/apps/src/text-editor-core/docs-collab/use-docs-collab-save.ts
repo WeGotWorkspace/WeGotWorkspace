@@ -1,12 +1,14 @@
 import { useCallback, useRef } from "react";
 import type * as Y from "yjs";
+import { readLoggedOutMarker } from "@/lib/api/wgw/logged-out-marker";
+import { isWipedCollabPersistence } from "@/lib/collab/collab-room-persistence";
 import { getConnectivitySnapshot } from "@/lib/offline/core/browser-online";
-import { readContentFromYDoc } from "./docs-collab-editor-surface";
 import { setDocsCollabSyncState } from "./docs-collab-sync-registry";
 import { setCollabRoomPendingServerSave } from "@/lib/collab/docs-collab-pending-registry";
 import { clearDocsCollabPendingServerSave } from "@/lib/collab/docs-collab-persistence";
 import { markRoomServerFailure, markRoomServerSuccess } from "./docs-collab-room-backoff";
 import { persistCollabSave } from "./docs-collab-save-attempt";
+import { collabSaveBody, pendingSignatureBody } from "./docs-collab-save-body";
 import { armSaveTimer, cancelSaveTimer } from "./docs-collab-save-timer";
 import {
   computeShouldPersist,
@@ -36,6 +38,7 @@ import {
 } from "@/lib/collab/docs-collab-utils";
 import { askAboutRefusedSave } from "./docs-collab-external-write-refusal";
 import { PENDING_SERVER_SAVE_KEY } from "@/lib/collab/pending-server-save-key";
+import { markOfflineCollabEdit, noteCollabEditorTextReady } from "./docs-collab-offline-versions";
 
 type UseDocsCollabSaveOptions = {
   refs: DocsCollabSessionRefs;
@@ -46,6 +49,19 @@ type UseDocsCollabSaveOptions = {
   setPendingSync: (pending: boolean) => void;
   setFailedSync: (failed: boolean) => void;
 };
+
+/**
+ * Checked first, before the offline pending mark (persistCollabSave checks the
+ * retry gate too). Signed out, or the room wiped by a sign-out in another tab:
+ * the doc is discarded text.
+ */
+function isSaveBlocked(refs: DocsCollabSessionRefs): boolean {
+  return (
+    readLoggedOutMarker() ||
+    isWipedCollabPersistence(refs.persistenceRef.current) ||
+    refs.nextSaveAttemptAtRef.current === Number.POSITIVE_INFINITY
+  );
+}
 
 export function useDocsCollabSave({
   refs,
@@ -81,26 +97,13 @@ export function useDocsCollabSave({
   );
 
   const markPendingWhenUnsaved = useCallback(async (): Promise<void> => {
-    const ydoc = refs.ydocRef.current;
-    const getMd = refs.getMarkdownRef.current;
-    if (!ydoc || !getMd || !refs.localDirtySinceLastSaveRef.current) return;
-    const signature = docSignature(getMd(), ydoc);
-    if (
-      !shouldMarkPendingWhenUnsaved(
-        refs.localDirtySinceLastSaveRef.current,
-        signature,
-        refs.lastSuccessfulSaveSignatureRef.current,
-      )
-    ) {
-      return;
-    }
+    if (unsavedSignature(refs) === null) return;
     await updatePendingState(true, false);
   }, [refs, updatePendingState]);
 
   /** True when it should run again: a save was busy, or the text changed while it saved. */
   const persistToServer = useCallback(async (): Promise<boolean> => {
-    // First, before the offline pending mark. persistCollabSave checks it too.
-    if (refs.nextSaveAttemptAtRef.current === Number.POSITIVE_INFINITY) return false;
+    if (isSaveBlocked(refs)) return false;
     // Not on the server yet: keep the edit marked unsaved so it uploads once the
     // room is persistent (the note's create landed).
     if (urls.roomNotPersistent) {
@@ -114,10 +117,9 @@ export function useDocsCollabSave({
       return false;
     }
     const ydoc = refs.ydocRef.current;
-    const getMd = refs.getMarkdownRef.current;
-    const override = refs.markdownOverrideRef.current;
-    if (!ydoc || (!getMd && override === null)) return false;
-    const markdown = override ?? markdownForSave(ydoc, getMd ? getMd() : "");
+    const body = collabSaveBody(ydoc, refs, urls.holdSave);
+    if (!ydoc || !body) return false;
+    const { markdown } = body;
     const signature = docSignature(markdown, ydoc);
     const decision = computeShouldPersist(markdown, signature, {
       localDirtySinceLastSave: refs.localDirtySinceLastSaveRef.current,
@@ -135,7 +137,7 @@ export function useDocsCollabSave({
       return false;
     }
     refs.saveInFlightRef.current = true;
-    let savedMarkdown = markdown;
+    const baseCandidate = body.startSave();
     try {
       const persisted = await persistCollabSave({
         urls,
@@ -144,25 +146,27 @@ export function useDocsCollabSave({
         markdown,
         authToken: refs.authTokenRef.current,
         remergeAttempted: conflictRemergeAttemptedRef,
-        markdownAfterMerge: () => (getMd ? markdownForSave(ydoc, getMd()) : markdown),
+        markdownAfterMerge: body.afterMerge,
         markdownOverrideRef: refs.markdownOverrideRef,
-        externalWriteSeen: refs.externalWriteSeenRef.current,
+        externalWriteSeen: refs.externalWriteSeenRef.current ?? body.seenFallback(),
       });
       if (persisted.status === "skipped") return false;
-      savedMarkdown = persisted.markdown;
+      const savedMarkdown = persisted.markdown;
       refs.externalWriteSeenRef.current = null;
       markRoomServerSuccess(room);
       refs.saveFailedRef.current = false;
-      const success = saveSuccessState(docSignature(savedMarkdown, ydoc));
+      const success = saveSuccessState(
+        landedSignature(body.textFields, { markdown, signature }, savedMarkdown, ydoc),
+      );
       // Typed while this save was on its way: still dirty, saved by the next round.
-      const latest = refs.getMarkdownRef.current;
-      const editedSince = latest ? markdownForSave(ydoc, latest()) !== savedMarkdown : false;
-      refs.localDirtySinceLastSaveRef.current = editedSince;
+      if (baseCandidate) await baseCandidate.landed(savedMarkdown);
+      const editedSince = body.editedSince(savedMarkdown, refs.getMarkdownRef.current);
+      noteSaveLanded(refs, editedSince, markdown);
       refs.lastSuccessfulSaveSignatureRef.current = success.lastSuccessfulSaveSignature ?? null;
       refs.saveTerminalKindRef.current = null;
       refs.saveRetryMsRef.current = success.saveRetryMs ?? 0;
       refs.nextSaveAttemptAtRef.current = success.nextSaveAttemptAt ?? 0;
-      await updatePendingState(false, false);
+      await updatePendingState(editedSince && body.textFields, false);
       setLastSavedAt(new Date().toISOString());
       setDocStatus("");
       urls.onPersistSuccess?.(savedMarkdown);
@@ -232,11 +236,12 @@ export function useDocsCollabSave({
   const registerMarkdownGetter = useCallback(
     (getMarkdown: () => string) => {
       refs.getMarkdownRef.current = getMarkdown;
+      noteCollabEditorTextReady(room, urls, refs);
       flushPendingSaveIfReady();
       // A title edit can land before the editor binds its markdown getter.
       if (refs.localDirtySinceLastSaveRef.current) scheduleSave();
     },
-    [flushPendingSaveIfReady, refs, scheduleSave],
+    [flushPendingSaveIfReady, refs, room, scheduleSave, urls],
   );
 
   const saveNow = useCallback(async () => {
@@ -254,12 +259,11 @@ export function useDocsCollabSave({
       if (!changed && !refs.localDirtySinceLastSaveRef.current) return;
       refs.lastKnownMarkdownRef.current = nextMarkdown;
       refs.localDirtySinceLastSaveRef.current = true;
-      if (!getConnectivitySnapshot()) {
-        void markPendingWhenUnsaved();
-      }
+      if (!getConnectivitySnapshot())
+        markOfflineCollabEdit(room, urls, refs, markPendingWhenUnsaved);
       scheduleSave();
     },
-    [markPendingWhenUnsaved, refs, scheduleSave],
+    [markPendingWhenUnsaved, refs, room, scheduleSave, urls],
   );
 
   return {
@@ -284,22 +288,44 @@ function terminalSaveFailure(error: unknown): DocsCollabSaveTerminalKind | null 
   return null;
 }
 
+/** A text-fields save keeps the vector from the send: typing since is not in it. */
+function landedSignature(
+  textFields: boolean,
+  sent: { markdown: string; signature: string },
+  savedMarkdown: string,
+  ydoc: Y.Doc,
+): string {
+  return textFields && savedMarkdown === sent.markdown
+    ? sent.signature
+    : docSignature(savedMarkdown, ydoc);
+}
+
+/** The document's signature when it holds edits the last save did not carry, else null. */
+function unsavedSignature(refs: DocsCollabSessionRefs): string | null {
+  const ydoc = refs.ydocRef.current;
+  if (!ydoc || !refs.localDirtySinceLastSaveRef.current) return null;
+  const body = pendingSignatureBody(ydoc, refs.getMarkdownRef.current);
+  if (body === null) return null;
+  const signature = docSignature(body, ydoc);
+  const unsaved = shouldMarkPendingWhenUnsaved(
+    refs.localDirtySinceLastSaveRef.current,
+    signature,
+    refs.lastSuccessfulSaveSignatureRef.current,
+  );
+  return unsaved ? signature : null;
+}
+
 /**
- * A reconnect can apply the server Y.Doc before the editor view catches up.
- * Saving the shorter view would replace the other person's edit.
+ * After a save lands: still dirty when the person typed since. Otherwise the editor shows what
+ * was saved, so the known text moves too, also for a save the editor never reported as a
+ * change (a version restore); else an undo back to the earlier text looked unchanged and was
+ * not saved.
  */
-function markdownForSave(ydoc: Y.Doc, editorMarkdown: string): string {
-  try {
-    const fromDoc = readContentFromYDoc(ydoc);
-    if (
-      editorMarkdown !== "" &&
-      fromDoc.includes(editorMarkdown) &&
-      fromDoc.length > editorMarkdown.length
-    ) {
-      return fromDoc;
-    }
-  } catch {
-    // The editor string is still a valid save body.
-  }
-  return editorMarkdown;
+function noteSaveLanded(
+  refs: Pick<DocsCollabSessionRefs, "localDirtySinceLastSaveRef" | "lastKnownMarkdownRef">,
+  editedSince: boolean,
+  markdown: string,
+): void {
+  refs.localDirtySinceLastSaveRef.current = editedSince;
+  if (!editedSince) refs.lastKnownMarkdownRef.current = markdown;
 }

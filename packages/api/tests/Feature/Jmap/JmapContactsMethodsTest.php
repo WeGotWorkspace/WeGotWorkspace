@@ -314,6 +314,34 @@ final class JmapContactsMethodsTest extends WgwDatabaseTestCase
         $this->assertSame(1, $windowed->json('methodResponses.0.1.position'));
     }
 
+    public function test_contact_card_query_uid_in_tells_which_uids_exist_with_one_get(): void
+    {
+        $have = 'urn:uuid:11111111-2222-3333-4444-555555555555';
+        $janeId = $this->seedCardViaPdo('bob', 'jane.vcf', $this->sampleVcard('Jane Doe', $have));
+        $this->seedCardViaPdo('bob', 'john.vcf', $this->sampleVcard('John Doe', 'urn:uuid:99999999-2222-3333-4444-555555555555'));
+
+        $response = $this->jmap([
+            ['ContactCard/query', ['accountId' => 'bob', 'filter' => [
+                'inAddressBook' => 'default',
+                // Different case and no urn:uuid: prefix still match; an unknown UID is simply absent.
+                'uidIn' => [strtoupper($have), '11111111-2222-3333-4444-555555555555', 'urn:uuid:aaaaaaaa-0000-0000-0000-000000000000'],
+            ]], 'q'],
+            ['ContactCard/get', ['accountId' => 'bob', 'properties' => ['uid'], '#ids' => ['resultOf' => 'q', 'name' => 'ContactCard/query', 'path' => '/ids']], 'g'],
+        ])->assertOk();
+
+        $this->assertSame([$janeId], $response->json('methodResponses.0.1.ids'));
+        $this->assertSame([$have], array_column($response->json('methodResponses.1.1.list'), 'uid'));
+    }
+
+    public function test_contact_card_query_uid_in_is_validated_and_bounded(): void
+    {
+        foreach ([[], 'urn:uuid:x', [''], [1], array_map(static fn (int $i): string => 'u'.$i, range(1, 501))] as $i => $bad) {
+            $this->jmap([
+                ['ContactCard/query', ['accountId' => 'bob', 'filter' => ['uidIn' => $bad]], 'c'.$i],
+            ])->assertOk()->assertJsonPath('methodResponses.0.1.type', $i === 4 ? 'requestTooLarge' : 'invalidArguments');
+        }
+    }
+
     public function test_contact_card_query_rejects_unsupported_filters_and_sorts(): void
     {
         $unsupportedFilter = $this->jmap([

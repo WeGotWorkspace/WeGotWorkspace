@@ -22,6 +22,8 @@ use Illuminate\Support\Carbon;
  * @property string|null $body
  * @property string $navigate
  * @property string|null $tag
+ * @property string|null $project_id
+ * @property string|null $group_slug
  * @property string $dedupe_key
  * @property Carbon|null $read_at
  * @property Carbon $created_at
@@ -51,6 +53,8 @@ final class Notification extends Model
         'body',
         'navigate',
         'tag',
+        'project_id',
+        'group_slug',
         'dedupe_key',
         'read_at',
         'created_at',
@@ -67,8 +71,9 @@ final class Notification extends Model
      * Create, supersede, read and clear all move the principal's inbox marker
      * (the `Notification` push state, #1660). Mass `query()->update()` and
      * `query()->delete()` skip model events, so inbox writers save per row.
-     * The one exception is `NotificationInboxService::ackMany()` (#2154): it
-     * marks up to 100 rows read in one update and bumps the marker itself.
+     * The exceptions bump the marker themselves: `NotificationInboxService::ackMany()`
+     * (#2154) marks up to 100 rows read in one update, and `NotificationAccessSweep`
+     * deletes the rows of readers who lost access.
      */
     protected static function booted(): void
     {

@@ -16,7 +16,7 @@ const brandingMeta = createBrandingStoryMeta({
           "Designer branding for the cream auth shell: `--color-we-got-soft` / `--color-we-got-dark` via cssprops, " +
           "and BrandLockup suite-mark SVG slot (`iconPreset` / `svgMarkup`). " +
           "No per-app accent — production login uses the same paper as home, not `--workspace-home-bg`. " +
-          "State matrix: sign-in (recovery on/off), connect-assistant return path, forgot success, reset form / invalid token.",
+          "State matrix: sign-in (recovery on/off), connect-assistant and native-app return paths, forgot success, reset form / invalid token.",
       },
     },
   },
@@ -61,6 +61,26 @@ export const ConnectAssistant: Story = {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("heading", { name: "Connect Assistant" })).toBeTruthy();
     await expect(canvas.queryByText("Welcome back.")).toBeNull();
+    await expect(canvas.getByRole("button", { name: "Sign in" })).toBeTruthy();
+  },
+};
+
+export const AuthorizeApp: Story = {
+  name: "Authorize app",
+  parameters: {
+    routerPath: "/login?return=%2Foauth%2Fnative%2Fauthorize",
+    docs: {
+      description: {
+        story:
+          "Same login screen as Login, with `return=/oauth/native/authorize` (the native app). The device page follows after sign-in.",
+      },
+    },
+  },
+  render: () => <LoginScreen returnPath="/oauth/native/authorize" passwordRecoveryEnabled />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("heading", { name: "Authorize WeGotDrive" })).toBeTruthy();
+    await expect(canvas.queryByText(/assistant/i)).toBeNull();
     await expect(canvas.getByRole("button", { name: "Sign in" })).toBeTruthy();
   },
 };

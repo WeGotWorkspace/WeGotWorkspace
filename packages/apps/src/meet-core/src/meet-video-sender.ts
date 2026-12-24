@@ -1,3 +1,6 @@
+import { relaySlotOf } from "@/lib/rtc/session/media-send-slots";
+import type { MeetDcView } from "@/lib/rtc/session/meet-data-channel";
+import { CAMERA_MAX_FRAMERATE, hintEncodingForView } from "@/meet-core/src/meet-video-hints";
 import {
   clampVideoProfile,
   normalizeVideoProfile,
@@ -8,18 +11,30 @@ import {
 /** Capture height the camera constraint asks for. Scale is relative to this. */
 const CAMERA_CAPTURE_HEIGHT = 720;
 
-export const CAMERA_MAX_FRAMERATE = 24;
+/**
+ * Height a screen share is sent at: text is unreadable at 360p, soft at 540p
+ * and clean at 720p. Motion mode keeps the same target.
+ */
+const SCREEN_SHARE_TARGET_HEIGHT = 720;
+
+export { CAMERA_MAX_FRAMERATE };
 
 export type ScreenOptimize = "text" | "video";
 
 export type VideoLimits = {
   maxVideoProfile: VideoProfile;
   maxVideoProfileRelay: VideoProfile;
+  /** Admin switch "Pass video on in large calls" (#2562 relay tree). Missing means off. */
+  relayTree?: boolean;
+  /** Video as encoded frames in the relay tree (#2634). Missing means off. */
+  videoFrames?: boolean;
 };
 
 export const DEFAULT_VIDEO_LIMITS: VideoLimits = {
   maxVideoProfile: "p720",
   maxVideoProfileRelay: "p360",
+  relayTree: false,
+  videoFrames: false,
 };
 
 /** Instance ceiling `audio` means this client must not send a camera. */
@@ -30,11 +45,20 @@ export function cameraMaxProfileIsAudio(limits: VideoLimits): boolean {
 export function videoLimitsFromJoin(value: unknown): VideoLimits {
   if (!value || typeof value !== "object") return DEFAULT_VIDEO_LIMITS;
   const limits = (
-    value as { limits?: { maxVideoProfile?: unknown; maxVideoProfileRelay?: unknown } }
+    value as {
+      limits?: {
+        maxVideoProfile?: unknown;
+        maxVideoProfileRelay?: unknown;
+        relayTree?: unknown;
+        videoFrames?: unknown;
+      };
+    }
   ).limits;
   return {
     maxVideoProfile: normalizeVideoProfile(limits?.maxVideoProfile, "p720"),
     maxVideoProfileRelay: normalizeVideoProfile(limits?.maxVideoProfileRelay, "p360"),
+    relayTree: limits?.relayTree === true,
+    videoFrames: limits?.videoFrames === true,
   };
 }
 
@@ -60,6 +84,34 @@ export function effectiveSendProfile(input: {
   return profile;
 }
 
+/**
+ * The ceiling for a screen share: every cap of `effectiveSendProfile` except the
+ * peer count, which sizes the camera, not a share people need to read.
+ */
+export function effectiveShareProfile(input: {
+  limits: VideoLimits;
+  relayed: boolean;
+  lowData: boolean;
+}): VideoProfile {
+  return effectiveSendProfile({ ...input, remotePeers: 1 });
+}
+
+/**
+ * The capture's short edge (its height for a landscape screen or camera), or
+ * the camera reference when the browser does not report a size.
+ */
+export function screenCaptureHeight(track: MediaStreamTrack): number {
+  const { width, height } = track.getSettings?.() ?? {};
+  if (!height) return CAMERA_CAPTURE_HEIGHT;
+  return width ? Math.min(width, height) : height;
+}
+
+/** Down-scale for a share: 720p or the ceiling, whichever is lower. Never up. */
+function screenShareScale(captureHeight: number, ceilingHeight: number | null): number {
+  const target = Math.min(SCREEN_SHARE_TARGET_HEIGHT, ceilingHeight ?? SCREEN_SHARE_TARGET_HEIGHT);
+  return captureHeight > target ? captureHeight / target : 1;
+}
+
 export function screenMaxFramerate(mode: ScreenOptimize, lowData: boolean): number {
   if (lowData) return 4;
   return mode === "video" ? 24 : 8;
@@ -74,65 +126,148 @@ export function screenDegradation(mode: ScreenOptimize): RTCDegradationPreferenc
 }
 
 export type SenderApply = {
+  /** Camera profile; a share takes its bitrate cap from this too. */
   profile: VideoProfile;
+  /** Size ceiling for a share, from `effectiveShareProfile`. */
+  shareProfile: VideoProfile;
   screen: boolean;
   screenMode: ScreenOptimize;
   lowData: boolean;
   /** The user's camera toggle. Absent means unknown: never switch the camera on. */
   cameraOn?: boolean;
+  /**
+   * The instance ceiling is `audio`: the shared camera track stays off. A
+   * per-link `audio` ceiling (relay) only pauses this link's encoding.
+   */
+  cameraBlocked?: boolean;
+  /** This link's last valid view hint (#2463). Absent or null: today's parameters. */
+  view?: MeetDcView | null;
+  /** Relay link (#2562): the camera's `maxBitrate`; the rung still follows the ceiling. */
+  upliftBps?: number;
+  /** Direct send budget (#2839): a share on this link never sends above this many bps. */
+  shareCapBps?: number;
 };
 
 export { selectedPairIsRelay } from "@/lib/rtc/stats";
 
-/**
- * Encoding parameters only. No new offer: `setParameters` does not renegotiate.
- * `audio` stops the camera track instead of sending a black frame.
- */
-export async function applyVideoSender(sender: RTCRtpSender, apply: SenderApply): Promise<void> {
-  const track = sender.track;
-  if (!track || track.kind !== "video") return;
+function downscale(captureHeight: number, height: number): number {
+  return height < captureHeight ? captureHeight / height : 1;
+}
 
-  if (!apply.screen && apply.profile === "audio") {
-    track.enabled = false;
-    return;
+/** Today's share parameters. A hint only pauses or resumes a share; it never resizes it. */
+function applyScreenEncoding(
+  params: RTCRtpSendParameters,
+  encoding: RTCRtpEncodingParameters,
+  track: MediaStreamTrack,
+  apply: SenderApply,
+): void {
+  const spec = VIDEO_PROFILE_SPECS[apply.profile];
+  track.contentHint = screenContentHint(apply.screenMode);
+  encoding.maxFramerate = screenMaxFramerate(apply.screenMode, apply.lowData);
+  params.degradationPreference = screenDegradation(apply.screenMode);
+  encoding.scaleResolutionDownBy = screenShareScale(
+    screenCaptureHeight(track),
+    VIDEO_PROFILE_SPECS[apply.shareProfile].height,
+  );
+  if (spec.maxBitrate) {
+    encoding.maxBitrate =
+      apply.shareCapBps === undefined
+        ? spec.maxBitrate
+        : Math.min(spec.maxBitrate, apply.shareCapBps);
   }
-  // This runs on every connect and ICE change. Only resume a camera the user
-  // still wants (an audio-only relay pair that turned direct); never switch on
-  // a camera the user switched off.
-  if (!apply.screen && apply.cameraOn === true) track.enabled = true;
+}
 
-  const spec = VIDEO_PROFILE_SPECS[apply.screen ? apply.profile : apply.profile];
+/**
+ * Camera parameters for one link. Returns false when the link sends no video:
+ * a per-link `audio` ceiling or a view that is not shown.
+ */
+function applyCameraEncoding(
+  encoding: RTCRtpEncodingParameters,
+  track: MediaStreamTrack,
+  apply: SenderApply,
+): boolean {
+  if (apply.view) {
+    const hinted = hintEncodingForView(apply.view, apply.profile);
+    if (hinted === "paused") return false;
+    encoding.maxBitrate = apply.upliftBps ?? hinted.maxBitrate;
+    encoding.maxFramerate = hinted.maxFramerate;
+    encoding.scaleResolutionDownBy = downscale(screenCaptureHeight(track), hinted.height);
+    return true;
+  }
+  const spec = VIDEO_PROFILE_SPECS[apply.profile];
+  if (!spec.height || !spec.maxBitrate) return false;
+  encoding.maxBitrate = spec.maxBitrate;
+  encoding.maxFramerate = CAMERA_MAX_FRAMERATE;
+  encoding.scaleResolutionDownBy = downscale(CAMERA_CAPTURE_HEIGHT, spec.height);
+  return true;
+}
+
+function senderParameters(
+  sender: RTCRtpSender,
+  track: MediaStreamTrack,
+  apply: SenderApply,
+  withFramerate: boolean,
+): RTCRtpSendParameters {
   const params = sender.getParameters();
   if (!params.encodings || params.encodings.length === 0) params.encodings = [{}];
   const encoding = params.encodings[0] ?? {};
   params.encodings[0] = encoding;
 
+  let sending: boolean;
   if (apply.screen) {
-    track.contentHint = screenContentHint(apply.screenMode);
-    encoding.maxFramerate = screenMaxFramerate(apply.screenMode, apply.lowData);
-    params.degradationPreference = screenDegradation(apply.screenMode);
-    const height = apply.screenMode === "video" ? 720 : spec.height;
-    encoding.scaleResolutionDownBy =
-      height && height < CAMERA_CAPTURE_HEIGHT ? CAMERA_CAPTURE_HEIGHT / height : 1;
-    if (spec.maxBitrate) encoding.maxBitrate = spec.maxBitrate;
-  } else if (spec.height && spec.maxBitrate) {
-    encoding.maxBitrate = spec.maxBitrate;
-    encoding.maxFramerate = CAMERA_MAX_FRAMERATE;
-    encoding.scaleResolutionDownBy =
-      spec.height < CAMERA_CAPTURE_HEIGHT ? CAMERA_CAPTURE_HEIGHT / spec.height : 1;
+    applyScreenEncoding(params, encoding, track, apply);
+    sending = apply.view?.on !== false;
+  } else {
+    sending = applyCameraEncoding(encoding, track, apply);
   }
+  // `active` pauses this connection only. The camera track feeds every
+  // connection, so `track.enabled` is never used for a pause.
+  if (!sending) encoding.active = false;
+  else if (encoding.active === false) encoding.active = true;
+  if (!withFramerate) delete encoding.maxFramerate;
+  return params;
+}
 
-  await sender.setParameters(params);
+/**
+ * Encoding parameters only. No new offer: `setParameters` does not renegotiate.
+ * The instance `audio` ceiling stops the camera track instead of sending a
+ * black frame. A browser that rejects the call is asked once more without
+ * `maxFramerate` (some WebKit builds); if that fails too, the link keeps its
+ * previous parameters.
+ */
+export async function applyVideoSender(sender: RTCRtpSender, apply: SenderApply): Promise<void> {
+  const track = sender.track;
+  if (!track || track.kind !== "video") return;
+
+  if (!apply.screen && apply.profile === "audio" && apply.cameraBlocked) {
+    track.enabled = false;
+    return;
+  }
+  // This runs on every connect and ICE change. Only resume a camera the user
+  // still wants; never switch on a camera the user switched off.
+  if (!apply.screen && apply.cameraOn === true) track.enabled = true;
+
+  try {
+    await sender.setParameters(senderParameters(sender, track, apply, true));
+  } catch {
+    try {
+      await sender.setParameters(senderParameters(sender, track, apply, false));
+    } catch {
+      // A sender that is not ready yet is applied again on the next refresh.
+    }
+  }
 }
 
 export async function applyPeerVideoSenders(
   pc: RTCPeerConnection,
   input: Omit<SenderApply, "screen"> & { screenTrackId?: string | null },
 ): Promise<void> {
+  // The relay slot carries a forwarded camera with per-child parameters (#2562).
+  const relay = relaySlotOf(pc)?.sender;
   await Promise.all(
     pc
       .getSenders()
-      .filter((sender) => sender.track?.kind === "video")
+      .filter((sender) => sender.track?.kind === "video" && sender !== relay)
       .map((sender) =>
         applyVideoSender(sender, {
           ...input,

@@ -145,6 +145,11 @@ export type ScopedInboundApplier<Row> = {
    * changed.
    */
   ingestListedAway?(id: string, scope: string): Promise<boolean>;
+  /**
+   * False for a row this device does not keep (`lean` storage, #2642): it is not
+   * ingested, and an id already cached is left as it is. Absent means every row.
+   */
+  accepts?(row: Row): boolean;
   /** Ids whose skipped change holds their scope's token (see `PendingWrite.blocksToken`). */
   blocksToken: ReadonlySet<string>;
 };
@@ -158,6 +163,14 @@ export type ScopedInboundBinding<Row, Cached extends { id: string; scope?: strin
   list(scope: string): Promise<Row[]>;
   /** The state to resume from after a full list. */
   currentState(scope: string): Promise<string>;
+  /**
+   * Read `currentState` before the full list instead of after it. Set this when
+   * `currentState` asks the server: a write that lands between the list and a
+   * later state read is in neither, and the token would skip it for good. Read
+   * first, such a write comes back on the next `/changes`, at worst read twice.
+   * Leave it unset when `currentState` reads what `list` itself recorded.
+   */
+  readStateBeforeList?: boolean;
   rowId(row: Row): string;
   /**
    * One changed row, for ids a full list did not already return. Null when
@@ -202,6 +215,7 @@ export async function runScopedInbound<
 
   const fullList = async (scope: string) => {
     usedFullResync = true;
+    const stateBefore = binding.readStateBeforeList ? await binding.currentState(scope) : null;
     const rows = await binding.list(scope);
     for (const row of rows) listedRows.set(binding.rowId(row), row);
     const listed = new Set(rows.map((row) => binding.rowId(row)));
@@ -212,7 +226,7 @@ export async function runScopedInbound<
       created: [...listed],
       updated: [],
       destroyed: [],
-      newState: await binding.currentState(scope),
+      newState: stateBefore ?? (await binding.currentState(scope)),
     });
   };
 
@@ -261,6 +275,7 @@ export async function runScopedInbound<
       await destroy(id);
       continue;
     }
+    if (applier.accepts && !applier.accepts(row)) continue;
     const result = await applier.ingest(row);
     if (result === "upserted" || result === "merged-pending") changed = true;
     if (result === "skipped-pending" && applier.blocksToken.has(id)) skipped.add(id);

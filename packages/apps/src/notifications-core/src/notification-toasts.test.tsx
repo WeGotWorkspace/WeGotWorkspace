@@ -15,6 +15,8 @@ const hub = vi.hoisted(() => ({
   },
 }));
 
+// The Project filter is not under test here: All Projects.
+vi.mock("@/lib/projects/use-project-filter", () => ({ useSelectedProjectIds: () => null }));
 vi.mock("@/lib/api/wgw/http", () => ({
   wgwHasAuthenticatedSession: () => true,
   wgwIsGuestSession: () => false,
@@ -109,7 +111,7 @@ describe("in-app toasts", () => {
     const status = toast();
     expect(status).not.toBeNull();
     expect(status!.textContent).toContain("Admin");
-    expect(status!.textContent).toContain("sent you a direct message");
+    expect(status!.textContent).toContain("messaged you");
     expect(status!.textContent).toContain("Lunch at one?");
     expect(status!.textContent).toContain("Meet");
     // A status region that never takes focus.

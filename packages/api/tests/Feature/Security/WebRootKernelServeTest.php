@@ -71,7 +71,9 @@ final class WebRootKernelServeTest extends TestCase
         $plugin->assertDontSee('pluginUiAsset', false);
 
         $direct = $this->get('/wgw-plugins/demo-plugin/assets/plugin-ui.js');
+        // Not a DAV root, so the DAV front answers 404 without a Basic challenge.
         $direct->assertNotFound();
+        $direct->assertHeaderMissing('WWW-Authenticate');
         $direct->assertDontSee('pluginUiAsset', false);
     }
 

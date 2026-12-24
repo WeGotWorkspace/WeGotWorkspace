@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { extractChatUrls, mapChatPreviews, normalizeChatUrl } from "@/lib/meetings/meet-chat-urls";
 import type { MeetUnfurlMap } from "@/lib/models/meet-types";
+import sharedUrlFixture from "../../../../api/tests/fixtures/chat-url-extraction.json";
 
 const UNFURL: MeetUnfurlMap = {
   "https://docs.example.com/notes/sprint": {
@@ -51,4 +52,19 @@ describe("chat URL / preview mapping", () => {
       UNFURL["https://example.com/blog"],
     ]);
   });
+});
+
+// The server's body match (#2492) reads the same cases: one rule set on both sides.
+
+type SharedExtractionCase = { name: string; body: string; urls: string[] };
+
+const SHARED_URL_FIXTURE = sharedUrlFixture as { extraction: SharedExtractionCase[] };
+
+describe("extractChatUrls (shared with the server)", () => {
+  it.each(SHARED_URL_FIXTURE.extraction.map((row) => [row.name, row] as const))(
+    "%s",
+    (_name, row) => {
+      expect(extractChatUrls(row.body)).toEqual(row.urls);
+    },
+  );
 });

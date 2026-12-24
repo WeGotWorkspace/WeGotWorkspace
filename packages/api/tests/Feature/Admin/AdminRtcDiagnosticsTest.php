@@ -52,4 +52,29 @@ final class AdminRtcDiagnosticsTest extends WgwDatabaseTestCase
             ->assertJsonPath('rtc.debugLogging', false)
             ->assertJsonPath('rtc.forceRelay', false);
     }
+
+    public function test_the_relay_tree_switch_is_off_by_default_and_round_trips(): void
+    {
+        $token = $this->adminBearerToken();
+
+        $this->withBearer($token)->getJson('/api/v1/admin/state')
+            ->assertOk()
+            ->assertJsonPath('rtc.relayTree', false);
+
+        $this->withBearer($token)->putJson('/api/v1/admin/settings', [
+            'values' => [SettingKeys::MEET_RELAY_TREE => true],
+        ])->assertOk();
+
+        $this->withBearer($token)->getJson('/api/v1/admin/state')
+            ->assertOk()
+            ->assertJsonPath('rtc.relayTree', true);
+
+        $this->withBearer($token)->putJson('/api/v1/admin/settings', [
+            'values' => [SettingKeys::MEET_RELAY_TREE => 'false'],
+        ])->assertOk();
+
+        $this->withBearer($token)->getJson('/api/v1/admin/state')
+            ->assertOk()
+            ->assertJsonPath('rtc.relayTree', false);
+    }
 }

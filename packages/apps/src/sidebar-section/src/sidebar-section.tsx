@@ -1,8 +1,7 @@
 import { useId, type ReactNode } from "react";
-import { ChevronDown, Plus } from "lucide-react";
+import { ChevronDown, Eye, EyeOff, Plus } from "lucide-react";
 import { IconButton } from "@/button/src/button";
 import { MenuItem, type MenuItemProps } from "@/menu-item/src/menu-item";
-import { CollectionSidebarRow } from "@/collection-sidebar/src/collection-sidebar-row";
 import type { SidebarSectionToggleAll } from "@/sidebar-section/src/section-toggle-all";
 import { cn } from "@/lib/utils";
 import "@/ui/field-label-row.css";
@@ -21,7 +20,7 @@ type SidebarSectionProps = {
   onToggleCollapsed?: () => void;
   /** Under the heading, above the list (e.g. a filter input). Hidden while collapsed. */
   beforeList?: ReactNode;
-  /** An "All" row first in the list: a neutral dot that shows or hides every row. */
+  /** An eye in the heading that shows or hides every row (needs {@link title}). */
   toggleAll?: SidebarSectionToggleAll;
 };
 
@@ -70,6 +69,25 @@ export function SidebarSection({
               title
             )}
           </h4>
+          {toggleAll ? (
+            <IconButton
+              label={toggleAll.label}
+              icon={
+                toggleAll.checked === false ? (
+                  <EyeOff className="size-3.5" aria-hidden />
+                ) : (
+                  <Eye className="size-3.5" aria-hidden />
+                )
+              }
+              size="xs"
+              variant="outline"
+              onClick={toggleAll.onToggle}
+              className="sidebar-section__toggle-all"
+              data-state={
+                toggleAll.checked === "mixed" ? "mixed" : toggleAll.checked ? "on" : "off"
+              }
+            />
+          ) : null}
           {onAdd ? (
             <IconButton
               label={addLabel}
@@ -84,17 +102,6 @@ export function SidebarSection({
       ) : null}
       {folded ? null : beforeList}
       <ul className="sidebar-section__list" id={listId} hidden={folded}>
-        {folded || !toggleAll ? null : (
-          <CollectionSidebarRow
-            className="sidebar-section__all"
-            name={toggleAll.name ?? "All"}
-            color="var(--workspace-foreground)"
-            visible={toggleAll.checked}
-            visibilityLabel={toggleAll.label}
-            onToggleVisibility={toggleAll.onToggle}
-            onSelect={toggleAll.onToggle}
-          />
-        )}
         {folded
           ? null
           : items

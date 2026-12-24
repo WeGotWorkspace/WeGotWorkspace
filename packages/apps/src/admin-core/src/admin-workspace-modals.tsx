@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { EditTeamDialog } from "@/admin-core/src/admin-edit-team-dialog";
 import { Loader2 } from "lucide-react";
 import {
   AlertDialog,
@@ -62,14 +64,30 @@ export function AdminWorkspaceModals(props: AdminWorkspaceModalsProps) {
     deletingGroup,
   } = props;
 
+  const [newUserError, setNewUserError] = useState<string | null>(null);
+  const [newUserEmailError, setNewUserEmailError] = useState<string | null>(null);
+  const [editUserEmailError, setEditUserEmailError] = useState<string | null>(null);
+
   return (
     <>
       <UserDialog
         open={newUserOpen}
         title="New user"
-        onOpenChange={setNewUserOpen}
+        usernameError={newUserError}
+        onUsernameEdit={() => setNewUserError(null)}
+        emailError={newUserEmailError}
+        onEmailEdit={() => setNewUserEmailError(null)}
+        onOpenChange={(next) => {
+          if (!next) {
+            setNewUserError(null);
+            setNewUserEmailError(null);
+          }
+          setNewUserOpen(next);
+        }}
         onSubmit={async (payload) => {
-          if (await controller.actions.createUser(payload)) {
+          setNewUserError(null);
+          setNewUserEmailError(null);
+          if (await controller.actions.createUser(payload, setNewUserError, setNewUserEmailError)) {
             setNewUserOpen(false);
           }
         }}
@@ -79,12 +97,18 @@ export function AdminWorkspaceModals(props: AdminWorkspaceModalsProps) {
         title="Edit user"
         initial={editingUser ?? undefined}
         isSelf={editingUser?.username === controller.currentUser}
+        emailError={editUserEmailError}
+        onEmailEdit={() => setEditUserEmailError(null)}
         onOpenChange={(next) => {
-          if (!next) setEditUserId(null);
+          if (!next) {
+            setEditUserId(null);
+            setEditUserEmailError(null);
+          }
         }}
         onSubmit={async (payload) => {
           if (!editingUser) return;
-          if (await controller.actions.updateUser(editingUser.id, payload)) {
+          setEditUserEmailError(null);
+          if (await controller.actions.updateUser(editingUser.id, payload, setEditUserEmailError)) {
             setEditUserId(null);
           }
         }}
@@ -116,8 +140,6 @@ export function AdminWorkspaceModals(props: AdminWorkspaceModalsProps) {
       />
       <GroupDialog
         open={newGroupOpen}
-        title="New team"
-        users={controller.users}
         onOpenChange={setNewGroupOpen}
         onSubmit={async (payload) => {
           if (await controller.actions.createGroup(payload.name)) {
@@ -125,19 +147,18 @@ export function AdminWorkspaceModals(props: AdminWorkspaceModalsProps) {
           }
         }}
       />
-      <GroupDialog
+      <EditTeamDialog
         open={Boolean(editingGroup)}
-        title="Edit team"
-        initial={editingGroup ?? undefined}
+        team={editingGroup}
         users={controller.users}
         onOpenChange={(next) => {
           if (!next) setEditGroupId(null);
         }}
-        onSubmit={async (payload) => {
-          if (!editingGroup) return;
-          const ok = await controller.actions.updateGroup(editingGroup.id, payload);
-          if (ok) setEditGroupId(null);
-        }}
+        onSave={(draft) =>
+          editingGroup
+            ? controller.actions.updateGroup(editingGroup.id, draft)
+            : Promise.resolve(false)
+        }
       />
 
       <AlertDialog

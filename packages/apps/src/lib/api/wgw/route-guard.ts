@@ -8,7 +8,8 @@ type RouteLocationLike = {
   hash?: string;
 };
 
-const AUTH_ROUTE_PREFIXES = ["/login", "/logout"] as const;
+// The guest invitation and sign-in pages (Epic #2840) are sign-in pages too.
+const AUTH_ROUTE_PREFIXES = ["/login", "/logout", "/guest"] as const;
 
 const PUBLIC_ROUTE_PREFIXES = [
   "/share",
@@ -31,6 +32,7 @@ const ALLOWED_RETURN_PREFIXES = [
   "/meet",
   "/notes",
   "/settings",
+  "/sheets",
   "/tasks",
 ];
 
@@ -63,6 +65,20 @@ export function isWgwPublicRoutePathname(pathname: string): boolean {
   );
 }
 
+/**
+ * Routes where a signed-out visitor is expected and must not be sent to /login:
+ * guest doors (share links, Meet lobby, join, invite landings) and /install.
+ * Bare `/meet` is public only so leftover `?room=` links can redirect; the
+ * workspace that mounts there needs a member, so it is not a guest route.
+ */
+export function isWgwSignedOutRoutePathname(pathname: string): boolean {
+  const normalized = normalizePathname(pathname);
+  if (normalized === "/meet") return false;
+  if (normalized === "/install" || normalized.startsWith("/install/")) return true;
+  if (normalized === "/guest" || normalized.startsWith("/guest/")) return true;
+  return isWgwPublicRoutePathname(normalized);
+}
+
 function parseRelativePath(raw: string): URL | null {
   const input = raw.trim();
   if (!input.startsWith("/") || input.startsWith("//")) return null;
@@ -92,15 +108,25 @@ function unwrapAuthReturnChain(raw: string, depth = 0): string {
   return "/";
 }
 
-/** Passport consent only — not `/oauth/session` (would loop the login redirect). */
+/** Consent pages behind the web sign-in: assistants (Passport) and a native client. */
+const NATIVE_AUTHORIZE_PATH = "/oauth/native/authorize";
+const OAUTH_AUTHORIZE_PATHS = ["/oauth/authorize", NATIVE_AUTHORIZE_PATH];
+
+/** Consent only — not `/oauth/session` (would loop the login redirect). */
 export function isWgwOAuthAuthorizeReturnPath(returnPath: string): boolean {
   const url = parseRelativePath(returnPath);
   if (!url) return false;
-  return normalizePathname(url.pathname || "/") === "/oauth/authorize";
+  return OAUTH_AUTHORIZE_PATHS.includes(normalizePathname(url.pathname || "/"));
+}
+
+/** The native app asks for this sign-in, not an assistant. */
+export function isWgwNativeAuthorizeReturnPath(returnPath: string): boolean {
+  const url = parseRelativePath(returnPath);
+  return url !== null && normalizePathname(url.pathname || "/") === NATIVE_AUTHORIZE_PATH;
 }
 
 function isAllowedReturnPath(pathname: string): boolean {
-  if (pathname === "/oauth/authorize") return true;
+  if (OAUTH_AUTHORIZE_PATHS.includes(pathname)) return true;
   return ALLOWED_RETURN_PREFIXES.some(
     (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
   );

@@ -23,6 +23,7 @@ export const WORKSPACE_APP_ICON_INLINE: Record<WorkspaceAppId, string> = {
   meet: meetIcon,
   notes: notesIcon,
   settings: settingsIcon,
+  sheets: sheetsIcon,
   tasks: tasksIcon,
 };
 
@@ -37,5 +38,4 @@ export const WORKSPACE_HOME_ICON_INLINE = homeIcon;
 export const WORKSPACE_FUTURE_APP_ICON_INLINE = {
   ai: aiIcon,
   reminders: remindersIcon,
-  sheets: sheetsIcon,
 } as const;

@@ -3,11 +3,13 @@ import { clientsClaim } from "workbox-core";
 import { precacheAndRoute, createHandlerBoundToURL } from "workbox-precaching";
 import { NavigationRoute, registerRoute } from "workbox-routing";
 import { PWA_NAVIGATE_FALLBACK_DENYLIST } from "./lib/offline/core/pwa-navigate-fallback-denylist";
+import { installSkipWaitingHandler } from "./lib/offline/core/sw-skip-waiting-message";
 import {
   notificationClickTarget,
   pickNotificationClient,
   WGW_NOTIFICATION_NAVIGATE_MESSAGE,
 } from "./lib/notifications/notification-click-navigate";
+import { formatNotificationCopy } from "./notifications-core/src/format-notification-copy";
 import { parseNotificationPushPayload } from "./notifications-core/src/parse-notification-push-payload";
 import {
   pushDeliveryPlan,
@@ -17,7 +19,16 @@ import {
   handlePushSubscriptionChange,
   serviceWorkerApiBaseUrl,
 } from "./notifications-core/src/push-subscription-change";
-import { readPushScopes } from "./lib/notifications/push-scope";
+import { readPushScopes, readSharedDeviceFlag } from "./lib/notifications/push-scope";
+import {
+  classifyRequest,
+  DEFAULT_GOVERNOR_OPTIONS,
+  isGovernedClass,
+  isLaneSignal,
+  RequestGovernor,
+  TRAFFIC_CLASS_HEADER,
+  WGW_SIGNALING_LANE_MESSAGE,
+} from "./lib/traffic/request-governor";
 
 declare let self: ServiceWorkerGlobalScope & {
   __WB_MANIFEST: Array<{ url: string; revision: string | null }>;
@@ -29,8 +40,17 @@ type PushSubscriptionChangeEvent = ExtendableEvent & {
   readonly newSubscription?: PushSubscription | null;
 };
 
-// skipWaiting stays false in production: a new worker waits until existing tabs close.
-precacheAndRoute(self.__WB_MANIFEST);
+// No automatic skipWaiting in production: a new worker waits until the page asks for it
+// (the SKIP_WAITING message handled below), which main.tsx sends once per session
+// (not on localhost / 127.0.0.1, where it returns early).
+// Icons and manifests carry `?v=` (cache bust); without ignoring it every app
+// switch fetched them from the host instead of the precache (shared hosting budget).
+// Shell only (#2642): this worker precaches the build and answers navigations from it. It
+// registers no runtime cache for API responses, so a shared device profile has no synced data
+// in Cache Storage either, and the policy needs no second strategy for it.
+precacheAndRoute(self.__WB_MANIFEST, {
+  ignoreURLParametersMatching: [/^utm_/, /^fbclid$/, /^v$/],
+});
 if (import.meta.env.PROD) {
   registerRoute(
     new NavigationRoute(createHandlerBoundToURL("index.html"), {
@@ -42,6 +62,47 @@ if (import.meta.env.PROD) {
   void self.skipWaiting();
 }
 clientsClaim();
+
+// `updateSW(true)` posts SKIP_WAITING to the waiting worker. With injectManifest the
+// worker must answer it, or the update never activates while a tab is open (#2756).
+installSkipWaitingHandler(self);
+
+// Shared hosting traffic budget (#2291): every tab's API requests pass one
+// governor. Polls wait their turn, session reads are shared, everything else
+// goes on natively (no respondWith); a write drops the shared answers.
+const governorApiPrefix = new URL(
+  serviceWorkerApiBaseUrl(import.meta.env.VITE_WGW_API_BASE_URL as string | undefined),
+  self.location.origin,
+).pathname.replace(/\/$/, "");
+const governor = new RequestGovernor({
+  ...DEFAULT_GOVERNOR_OPTIONS,
+  now: () => Date.now(),
+  sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  fetch: (request) => self.fetch(request),
+});
+// Meet call setup (#2419): the page tells the worker when a call joins,
+// negotiates or ends; the governor opens and closes the signaling lane.
+self.addEventListener("message", (event) => {
+  const data = event.data as { type?: unknown; signal?: unknown } | null;
+  if (data?.type !== WGW_SIGNALING_LANE_MESSAGE || !isLaneSignal(data.signal)) return;
+  governor.signalLane(data.signal);
+});
+self.addEventListener("fetch", (event) => {
+  const url = new URL(event.request.url);
+  if (url.origin !== self.location.origin) return;
+  const kind = classifyRequest(
+    event.request.method,
+    url,
+    governorApiPrefix,
+    event.request.headers.get(TRAFFIC_CLASS_HEADER),
+  );
+  if (!kind) return;
+  if (!isGovernedClass(kind)) {
+    governor.observe(kind as "foreground" | "write");
+    return;
+  }
+  event.respondWith(governor.handle(event.request, kind));
+});
 
 self.addEventListener("push", (event) => {
   event.waitUntil(
@@ -65,8 +126,13 @@ self.addEventListener("push", (event) => {
         client.postMessage({ type: WGW_NOTIFICATION_PUSHED_MESSAGE, item: parsed.item });
       }
       if (!plan.showNotification) return;
-      await self.registration.showNotification(parsed.title, {
-        body: parsed.body,
+      // Worded on the device from the facts, so times read in its time zone like the bell row;
+      // a payload without facts keeps the server's title and body.
+      const copy = parsed.item
+        ? formatNotificationCopy(parsed.item)
+        : { title: parsed.title, body: parsed.body };
+      await self.registration.showNotification(copy.title, {
+        body: copy.body ?? "",
         tag: parsed.tag,
         data: { navigate: parsed.navigate, scope: parsed.scope },
         // Worker NotificationOptions include `renotify`; DOM lib in the app tsconfig does not.
@@ -94,6 +160,7 @@ self.addEventListener("pushsubscriptionchange", (event) => {
         pushManager: self.registration.pushManager,
         locks: self.navigator.locks ?? null,
         readScopes: () => readPushScopes(self.indexedDB),
+        isSharedDevice: () => readSharedDeviceFlag(self.indexedDB),
       },
     ),
   );

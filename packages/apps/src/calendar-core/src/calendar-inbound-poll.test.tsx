@@ -1,5 +1,11 @@
+import "fake-indexeddb/auto";
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+// The fake timers here do not drive IndexedDB; this test has no wipe mark to read.
+vi.mock("@/lib/offline/core/offline-wipe-resync", () => ({
+  wipeResyncGate: () => ({ pending: async () => null, clear: async () => undefined }),
+}));
 import { CALENDAR_BACKGROUND_POLL_MS } from "@/calendar-core/src/calendar-refresh";
 import type { CalendarApiSource } from "@/calendar-core/src/calendar-api-source";
 import type { CalendarAPIOperations, CalendarUIData } from "@/lib/models/calendar-types";
@@ -135,10 +141,16 @@ describe("calendar inbound poll call-count", () => {
     const changesAfterInit = countMethod(methods, "CalendarEvent/changes");
     const bootstrapAfterInit = loadBootstrap.mock.calls.length;
 
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(CALENDAR_BACKGROUND_POLL_MS);
-      await vi.advanceTimersByTimeAsync(CALENDAR_BACKGROUND_POLL_MS);
-    });
+    // Each round reads the wipe mark from IndexedDB first, which settles outside fake timers:
+    // wait for each tick's round so the next tick is not skipped as in flight.
+    for (const tick of [1, 2]) {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(CALENDAR_BACKGROUND_POLL_MS);
+        await vi.waitFor(() => {
+          expect(countMethod(methods, "CalendarEvent/changes") - changesAfterInit).toBe(tick);
+        });
+      });
+    }
 
     // One inbound poller: two interval ticks → two /changes. Hybrid has no second series.
     expect(countMethod(methods, "CalendarEvent/changes") - changesAfterInit).toBe(2);

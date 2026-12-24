@@ -1,3 +1,4 @@
+import type { TeamOwnerOption } from "@/lib/sharing/team-owner-options";
 import type { Note } from "@/lib/models/note";
 import type { CollectionShareWith } from "@/lib/sharing/collection-share";
 
@@ -22,19 +23,20 @@ export type NotesNotebookCollection = {
   role?: string | null;
   scope?: "personal" | "group";
   groupSlug?: string | null;
+  /** The Project this notebook belongs to, or null (#818). */
+  projectId?: string | null;
   shareWith?: CollectionShareWith | null;
   myRights?: {
     mayWriteAll?: boolean;
     mayShare?: boolean;
     mayReadItems?: boolean;
     mayDelete?: boolean;
+    /** False on a Project notebook's owner side. */
+    mayRename?: boolean;
   } | null;
 };
 
-export type NotesDirectoryGroup = {
-  slug: string;
-  displayName: string;
-};
+export type NotesDirectoryGroup = TeamOwnerOption;
 
 export type NotesUIData = {
   notes: Note[];

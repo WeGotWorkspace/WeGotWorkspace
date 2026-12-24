@@ -6,14 +6,16 @@ namespace App\Services\Docs;
 
 use App\Dav\Server\WgwCalendarBackendFactory;
 use App\Exceptions\ApiHttpException;
+use App\Models\CalendarChange;
 use App\Models\CalendarInstance;
 use App\Models\CalendarObject;
 use App\Models\DocsThreadIndex;
-use App\Models\Principal;
 use App\Services\Calendars\CalDavCollections;
 use App\Services\Docs\Conversion\DocsThreadJournalConverter;
 use App\Services\Drive\DriveShareAuthorizer;
 use App\Services\Notify\DocsThreadActivityNotify;
+use App\Services\Threads\ThreadAuthorNames;
+use App\Services\Threads\ThreadReactions;
 use App\Services\VObject\VJournalUidGuard;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -118,8 +120,9 @@ final class DocsThreadRepository
                     $principal['username'],
                     false,
                     [$principal['username']],
-                    $mentions,
+                    [],
                     $body,
+                    $mentions,
                 );
             }
         }
@@ -163,10 +166,6 @@ final class DocsThreadRepository
         if ($created) {
             $kind = (string) ($root['kind'] ?? DocsThreadJournalConverter::KIND_COMMENT);
             $participants = $this->threadParticipantUsernames($instance, $path, $rootUid);
-            $mentions = array_values(array_unique([
-                ...$this->threadMentionUsernames($instance, $path, $rootUid),
-                ...DocsThreadActivityNotify::mentionUsernamesFromBody($body),
-            ]));
             $this->events->posted(
                 $kind,
                 $path,
@@ -175,8 +174,9 @@ final class DocsThreadRepository
                 $principal['username'],
                 true,
                 $participants,
-                $mentions,
+                $this->threadMentionUsernames($instance, $path, $rootUid),
                 $body,
+                DocsThreadActivityNotify::mentionUsernamesFromBody($body),
             );
         }
 
@@ -205,7 +205,7 @@ final class DocsThreadRepository
         DB::connection('wgw')->transaction(function () use ($object, $instance, $principal, $emoji): void {
             $locked = CalendarObject::query()->whereKey((int) $object->id)->lockForUpdate()->firstOrFail();
             $message = $this->converter->fromObject($locked);
-            $reactions = $this->toggleReactionSet($message['reactions'] ?? [], $emoji, $principal['username']);
+            $reactions = ThreadReactions::toggle($message['reactions'] ?? [], $emoji, $principal['username']);
             $ics = $this->converter->applyReactions($this->rawIcs($locked), $reactions);
             $this->backends->calBackend()->updateCalendarObject(
                 $this->collections->backendId($instance),
@@ -323,14 +323,19 @@ final class DocsThreadRepository
         }
 
         $syncToken = $this->normalizeSyncToken($since);
-        $changes = $this->backends->calBackend()->getChangesForCalendar(
-            $this->collections->backendId($instance),
-            $syncToken === null ? '0' : (string) $syncToken, // falsy token = Sabre initial sync
-            1,
-            self::CHANGES_PAGE_SIZE,
-        );
-        if ($changes === null) {
-            throw new ApiHttpException(400, 'Sync state is invalid or expired.', 'cannotCalculateChanges');
+        if ($syncToken === null) {
+            // Falsy token = Sabre initial sync: the current token, no rows.
+            $changes = $this->backends->calBackend()->getChangesForCalendar(
+                $this->collections->backendId($instance),
+                '0',
+                1,
+                self::CHANGES_PAGE_SIZE,
+            );
+            if ($changes === null) {
+                throw new ApiHttpException(400, 'Sync state is invalid or expired.', 'cannotCalculateChanges');
+            }
+        } else {
+            $changes = $this->changePage((int) $instance->calendarid, $syncToken);
         }
 
         $onPath = $this->uidsOnPath((int) $instance->calendarid, $path);
@@ -346,6 +351,48 @@ final class DocsThreadRepository
             )),
             'hasMoreChanges' => ($changes['result_truncated'] ?? false) === true,
         ];
+    }
+
+    /**
+     * One page of the pool's calendarchanges rows from $syncToken. Pages by raw row, not by distinct uri
+     * as Sabre does: a uri repeated within the page would otherwise hide that rows remain, and the
+     * resume token would skip them. The token is the last returned row + 1; the last operation per uri wins.
+     *
+     * @return array{syncToken: int, added: list<string>, modified: list<string>, deleted: list<string>, result_truncated: bool}
+     */
+    private function changePage(int $calendarId, int $syncToken): array
+    {
+        $rows = CalendarChange::query()
+            ->where('calendarid', $calendarId)
+            ->where('synctoken', '>=', $syncToken)
+            ->orderBy('synctoken')
+            ->orderBy('id')
+            ->limit(self::CHANGES_PAGE_SIZE + 1)
+            ->get(['uri', 'operation', 'synctoken']);
+
+        $truncated = $rows->count() > self::CHANGES_PAGE_SIZE;
+        $page = $truncated ? $rows->take(self::CHANGES_PAGE_SIZE) : $rows;
+
+        $last = [];
+        $token = $syncToken;
+        foreach ($page as $row) {
+            $uri = (string) $row->uri;
+            unset($last[$uri]);
+            $last[$uri] = (int) $row->operation;
+            $token = max($token, (int) $row->synctoken + 1);
+        }
+
+        $result = ['syncToken' => $token, 'added' => [], 'modified' => [], 'deleted' => [], 'result_truncated' => $truncated];
+        foreach ($last as $uri => $operation) {
+            match ($operation) {
+                1 => $result['added'][] = (string) $uri,
+                2 => $result['modified'][] = (string) $uri,
+                3 => $result['deleted'][] = (string) $uri,
+                default => null,
+            };
+        }
+
+        return $result;
     }
 
     private function requirePoolForPath(string $path): CalendarInstance
@@ -427,7 +474,7 @@ final class DocsThreadRepository
             $roots[] = $message;
         }
 
-        $names = $this->displayNames(array_values(array_unique(array_filter(array_map(
+        $names = ThreadAuthorNames::lookup(array_values(array_unique(array_filter(array_map(
             static fn (array $message): string => (string) ($message['authorId'] ?? ''),
             $messages,
         )))));
@@ -577,60 +624,6 @@ final class DocsThreadRepository
                 'name' => $names[$authorId] ?? $authorId,
             ],
         ];
-    }
-
-    /**
-     * @param  list<string>  $usernames
-     * @return array<string, string>
-     */
-    private function displayNames(array $usernames): array
-    {
-        $usernames = array_values(array_filter($usernames, static fn (string $name): bool => $name !== ''));
-        if ($usernames === []) {
-            return [];
-        }
-
-        $names = [];
-        $principals = Principal::query()
-            ->whereIn('uri', array_map(static fn (string $name): string => 'principals/'.$name, $usernames))
-            ->get(['uri', 'displayname']);
-        foreach ($principals as $principal) {
-            $username = substr((string) $principal->uri, strlen('principals/'));
-            $display = trim((string) ($principal->displayname ?? ''));
-            $names[$username] = $display !== '' ? $display : $username;
-        }
-
-        return $names;
-    }
-
-    /**
-     * @param  list<array{emoji: string, authors: list<string>}>  $reactions
-     * @return list<array{emoji: string, authors: list<string>}>
-     */
-    private function toggleReactionSet(array $reactions, string $emoji, string $username): array
-    {
-        $result = [];
-        $found = false;
-        foreach ($reactions as $reaction) {
-            if ($reaction['emoji'] !== $emoji) {
-                $result[] = $reaction;
-
-                continue;
-            }
-            $found = true;
-            $authors = array_map('strval', $reaction['authors']);
-            $authors = in_array($username, $authors, true)
-                ? array_values(array_diff($authors, [$username]))
-                : [...$authors, $username];
-            if ($authors !== []) {
-                $result[] = ['emoji' => $emoji, 'authors' => $authors];
-            }
-        }
-        if (! $found) {
-            $result[] = ['emoji' => $emoji, 'authors' => [$username]];
-        }
-
-        return $result;
     }
 
     /**

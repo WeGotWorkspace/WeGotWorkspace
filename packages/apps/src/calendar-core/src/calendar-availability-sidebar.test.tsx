@@ -5,6 +5,9 @@ import { defaultCalendarLabels } from "@/calendar-core/src/calendar-labels";
 import { CalendarAvailabilitySidebar } from "@/calendar-core/src/calendar-availability-sidebar";
 import { createTeamAvailabilityFixture } from "@/calendar-core/src/calendar-availability-fixture";
 import { orderTeamMembers } from "@/calendar-core/src/use-team-availability";
+import { publicFeedLabels } from "@/calendar-core/src/calendar-public-feed-labels";
+import { calendarAvailabilityLinkLabels } from "@/calendar-core/src/calendar-availability-link-labels";
+import { createMockCalendarAvailabilityPublicLinkOperations } from "@/lib/api/mock/calendar-availability-public-link";
 
 function renderSidebar({
   count,
@@ -34,17 +37,16 @@ function renderSidebar({
           setShown,
           toggleCollapsed,
         }}
+        publicLinkOperations={createMockCalendarAvailabilityPublicLinkOperations()}
       />
     </TooltipProvider>,
   );
   return { toggleShown, setShown, toggleCollapsed };
 }
 
-/** The per-person checkboxes, without the list's first "All" row. */
+/** The per-person checkboxes. */
 function rowBoxes(): HTMLElement[] {
-  return within(screen.getByRole("list"))
-    .queryAllByRole("checkbox")
-    .filter((box) => !box.closest(".sidebar-section__all"));
+  return within(screen.getByRole("list")).queryAllByRole("checkbox");
 }
 
 describe("CalendarAvailabilitySidebar", () => {
@@ -59,8 +61,22 @@ describe("CalendarAvailabilitySidebar", () => {
       "Show Grace Hopper's availability",
     ]);
     expect(boxes.every((box) => box.getAttribute("aria-checked") === "false")).toBe(true);
-    expect(within(section).getByText("You (as teammates see you)")).toBeTruthy();
+    expect(within(section).getByText("Morgan Reed (you)")).toBeTruthy();
     expect(within(section).queryByRole("searchbox")).toBeNull();
+  });
+
+  it("puts a pencil on the own row only, which opens Edit availability with the public link", async () => {
+    renderSidebar({ count: 3 });
+    const pencils = screen.getAllByRole("button", {
+      name: calendarAvailabilityLinkLabels.editSelf,
+    });
+    expect(pencils).toHaveLength(1);
+
+    fireEvent.click(pencils[0]);
+    expect(
+      await screen.findByRole("heading", { name: calendarAvailabilityLinkLabels.dialogTitle }),
+    ).toBeTruthy();
+    expect(await screen.findByRole("switch", { name: publicFeedLabels.title })).toBeTruthy();
   });
 
   it("toggles a teammate and names the action", () => {
@@ -98,17 +114,16 @@ describe("CalendarAvailabilitySidebar", () => {
 
   it("shows everyone from the heading while none are on", () => {
     const { setShown } = renderSidebar({ count: 3 });
-    const all = screen.getByRole("checkbox", { name: "Show all teammates' availability" });
-    expect(all.getAttribute("aria-checked")).toBe("false");
+    const all = screen.getByRole("button", { name: "Show all teammates' availability" });
+    expect(all.getAttribute("data-state")).toBe("off");
     fireEvent.click(all);
     expect(setShown).toHaveBeenCalledWith(["me", "ada", "grace"], true);
   });
 
   it("shows everyone while only some are on, and says it is mixed", () => {
     const { setShown } = renderSidebar({ count: 3, shown: ["ada"] });
-    const all = screen.getByRole("checkbox", { name: "Show all teammates' availability" });
-    expect(all.getAttribute("aria-checked")).toBe("mixed");
-    expect(all.getAttribute("data-state")).toBe("indeterminate");
+    const all = screen.getByRole("button", { name: "Show all teammates' availability" });
+    expect(all.getAttribute("data-state")).toBe("mixed");
     fireEvent.click(all);
     expect(setShown).toHaveBeenCalledWith(["me", "ada", "grace"], true);
   });
@@ -118,8 +133,8 @@ describe("CalendarAvailabilitySidebar", () => {
     const ids = orderTeamMembers(members).map((member) => member.id);
     const { setShown } = renderSidebar({ count: 12, shown: ids });
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "torv" } });
-    const all = screen.getByRole("checkbox", { name: "Hide all teammates' availability" });
-    expect(all.getAttribute("aria-checked")).toBe("true");
+    const all = screen.getByRole("button", { name: "Hide all teammates' availability" });
+    expect(all.getAttribute("data-state")).toBe("on");
     fireEvent.click(all);
     expect(setShown).toHaveBeenCalledWith(ids, false);
   });

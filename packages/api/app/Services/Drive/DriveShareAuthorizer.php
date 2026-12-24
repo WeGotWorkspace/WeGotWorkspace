@@ -4,13 +4,19 @@ declare(strict_types=1);
 
 namespace App\Services\Drive;
 
+use App\Exceptions\ApiHttpException;
 use App\Models\DriveShare;
 use App\Models\DriveShareSession;
+use App\Services\Chat\ChatAttachmentFolders;
+use App\Services\Chat\ChatChannelRepository;
+use App\Services\Guest\GuestUsername;
 use App\Services\Jmap\FileNodes\FileNodeIndexService;
+use App\Services\Projects\ProjectCollaboratorGrants;
+use App\Services\Projects\ProjectFolderRegistry;
 use App\Storage\StoragePaths;
 use Illuminate\Support\Carbon;
 
-final class DriveShareAuthorizer
+class DriveShareAuthorizer
 {
     public function __construct(
         private StoragePaths $paths,
@@ -20,6 +26,10 @@ final class DriveShareAuthorizer
         private CollabDocFormats $collabDocFormats,
         private FileNodeIndexService $fileNodes,
         private DriveShareOwnerReach $ownerReach,
+        private ProjectFolderRegistry $projectFolders,
+        private ChatAttachmentFolders $chatFolders,
+        private ChatChannelRepository $chatChannels,
+        private ProjectCollaboratorGrants $collaborators,
     ) {}
 
     /**
@@ -81,6 +91,8 @@ final class DriveShareAuthorizer
      */
     public function assertMoveWithinScope(string $fromPath, string $toPath, array $principal): void
     {
+        $this->assertNotDriveRoot($fromPath);
+        $this->assertNotProjectFolder($fromPath);
         $from = $this->resolvePathContext($fromPath, $principal);
         $to = $this->resolvePathContext($toPath, $principal);
 
@@ -135,12 +147,32 @@ final class DriveShareAuthorizer
     }
 
     /**
+     * Refuses deleting a grant scope root or a Project folder on its own.
+     *
      * @param  array{username: string, role: string}  $principal
      */
     public function assertNotGrantScopeRoot(string $virtualPath, array $principal): void
     {
         if ($this->isGrantScopeRoot($virtualPath, $principal)) {
             $this->deny();
+        }
+        $this->assertNotDriveRoot($virtualPath);
+        $this->assertNotProjectFolder($virtualPath);
+    }
+
+    /** A Drive root (`/users/{name}`, `/groups/{team}`) goes with its user or Team and is never renamed, moved or deleted (#819). */
+    private function assertNotDriveRoot(string $virtualPath): void
+    {
+        if (preg_match('#^/(users|groups)/[^/]+$#', $this->scope->normalize($virtualPath)) === 1) {
+            throw new ApiHttpException(403, 'A Drive root goes with its user or Team.', 'drive_root');
+        }
+    }
+
+    /** A Project folder follows its Project (#817): it is renamed, moved or deleted only through the Project. */
+    private function assertNotProjectFolder(string $virtualPath): void
+    {
+        if ($this->projectFolders->isProjectFolderKey($this->paths->virtualToStorageKey($virtualPath))) {
+            throw new ApiHttpException(403, 'A Project folder follows its Project. Rename or delete the Project instead.', 'project_folder');
         }
     }
 
@@ -228,8 +260,9 @@ final class DriveShareAuthorizer
 
         if ($role !== 'guest') {
             $groupSlugs = $this->groups->allowedGroupSlugs($username);
-            if (in_array($path, ['/', '/users', '/groups'], true)) {
+            if (in_array($path, ['/', '/users', '/groups'], true) && ! GuestUsername::isGuest($username)) {
                 // The drive roots are a directory to browse: nobody writes or shares there.
+                // An invited guest (Epic #2840) browses no directory of members.
                 return [
                     'scopeRoot' => null,
                     'access' => DriveShareAccess::VIEW,
@@ -247,12 +280,16 @@ final class DriveShareAuthorizer
                 ];
             }
 
-            $inherited = $this->inheritAttachmentContext($path, $principal);
+            $inherited = $this->inheritAttachmentContext($path, $principal)
+                ?? $this->inheritChatAttachmentContext($path, $username);
             if ($inherited !== null) {
                 return $inherited;
             }
 
-            $grant = $this->grantResolver->resolveMemberGrant($username, $path, $groupSlugs);
+            // A collaborator's Project folder grant (#2841) is full, so it goes before any share the
+            // same person holds inside it: an earlier view share must not cap them.
+            $grant = $this->collaboratorFolderGrant($username, $path)
+                ?? $this->grantResolver->resolveMemberGrant($username, $path, $groupSlugs);
             if ($grant !== null) {
                 $isCollabDoc = $this->collabDocFormats->isCollabDocPath($path);
                 $isNotePath = $this->paths->isNotePath($path);
@@ -283,7 +320,7 @@ final class DriveShareAuthorizer
             }
 
             $rootPath = $this->scope->normalize((string) $share->path);
-            if ($this->scope->isInProductTrash($rootPath)) {
+            if ($this->scope->isInert($rootPath)) {
                 $this->deny();
             }
             if (! $this->scope->isWithin($rootPath, $path)) {
@@ -302,6 +339,20 @@ final class DriveShareAuthorizer
         }
 
         $this->deny();
+    }
+
+    /**
+     * A Project folder the user collaborates on (#2841), as a member grant would: the folder is the
+     * scope root, everything in it is the Team's own content (full, never shareable). The folder
+     * itself stays guarded against delete, rename and move by the Project folder guards.
+     *
+     * @return array{rootPath: string, access: string}|null
+     */
+    private function collaboratorFolderGrant(string $username, string $path): ?array
+    {
+        $folderKey = $this->collaborators->folderKeyContaining($username, ltrim($path, '/'));
+
+        return $folderKey === null ? null : ['rootPath' => '/'.$folderKey, 'access' => DriveShareAccess::FULL];
     }
 
     /**
@@ -400,6 +451,43 @@ final class DriveShareAuthorizer
             'scopeRoot' => $context['scopeRoot'],
             'access' => $context['access'],
             'rights' => $rights,
+        ];
+    }
+
+    /**
+     * Chat images (#2495): `/{users|groups}/{owner}/.attachments/{chat-…|dm-…}/…`
+     * is view-only for every reader of that channel, checked live, when the
+     * prefix is the channel collection owner's. Members only (no guests).
+     *
+     * @return array{
+     *   scopeRoot: string|null,
+     *   access: string,
+     *   rights: array{
+     *     mayView: bool,
+     *     mayComment: bool,
+     *     mayReview: bool,
+     *     mayEditContent: bool,
+     *     mayManageStructure: bool,
+     *     mayShare: bool
+     *   }
+     * }|null
+     */
+    private function inheritChatAttachmentContext(string $path, string $username): ?array
+    {
+        $parsed = ChatAttachmentPaths::parseStorageKey($this->paths->virtualToStorageKey($path));
+        if ($parsed === null || $username === '') {
+            return null;
+        }
+        $channel = $this->chatChannels->findAccessibleChannel($username, $parsed['channelId']);
+        if ($channel === null
+            || ChatAttachmentPaths::prefixForPrincipalUri($this->chatFolders->ownerPrincipalUri($channel)) !== $parsed['prefix']) {
+            return null;
+        }
+
+        return [
+            'scopeRoot' => '/'.ChatAttachmentPaths::folderKey($parsed['prefix'], $parsed['channelId']),
+            'access' => DriveShareAccess::VIEW,
+            'rights' => DriveShareAccess::rightsFor(DriveShareAccess::VIEW, false),
         ];
     }
 

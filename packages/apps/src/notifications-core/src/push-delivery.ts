@@ -66,7 +66,10 @@ export function pushedItemFromMessage(data: unknown): NotificationInboxItem | nu
     id: item.id,
     domain: typeof item.domain === "string" ? item.domain : "",
     action: typeof item.action === "string" ? item.action : "",
-    data: null,
+    data:
+      typeof item.data === "object" && item.data !== null && !Array.isArray(item.data)
+        ? item.data
+        : null,
     title: item.title,
     body: typeof item.body === "string" ? item.body : null,
     navigate: typeof item.navigate === "string" ? item.navigate : "/",

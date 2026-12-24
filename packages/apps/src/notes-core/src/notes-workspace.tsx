@@ -1,3 +1,4 @@
+import { isExternalAccount } from "@/lib/api/wgw/external-account";
 import { Eye, StickyNote } from "lucide-react";
 import type { NotesWorkspaceProps } from "@/notes-core/src/notes-workspace-props";
 import {
@@ -18,17 +19,15 @@ import {
 import { TooltipProvider } from "@/ui/tooltip";
 import { CollectionState } from "@/collection-state/src/collection-state";
 import { SidebarSection } from "@/sidebar-section/src/sidebar-section";
-import { Tag } from "@/tag/src/tag";
+import { TagSidebarSection } from "@/tag/src/tag-sidebar-section";
 import { ChangeNotebookDialog } from "@/project-dialog/src/change-notebook-dialog";
 import { NotesRenameTagDialog } from "@/notes-core/src/notes-rename-tag-dialog";
+import { useNotesFonts } from "@/lib/notes-fonts";
 import { NoteDetailView } from "@/note-detail-view/src/note-detail-view";
 import { NoteCollabChrome, NoteCollabSession } from "@/note-detail-view/src/note-text-editor-body";
 import { MultiSelectionView } from "@/multi-selection-view/src/multi-selection-view";
 import { WorkspaceApp } from "@/workspace-app/src/workspace-app";
-import {
-  dismissSidebarOverlay,
-  sidebarSelectMarker,
-} from "@/workspace-shell/src/sidebar-breakpoint";
+import { dismissSidebarOverlay } from "@/workspace-shell/src/sidebar-breakpoint";
 import { WorkspaceSidebarAccountFooter } from "@/workspace-shell/src/workspace-app-layout";
 import { noteBodyToMarkdown } from "@/lib/models/note-body-markdown";
 import { cn } from "@/lib/utils";
@@ -63,11 +62,13 @@ import type { ListDropZoneProps } from "@/hooks/use-sidebar-list-drag";
 import type { NotesNotebookCollection } from "@/lib/models/notes-types";
 import type { Note } from "@/lib/models/note";
 import { getNotesSyncRunner } from "@/lib/offline/notes/notes-hybrid-operations";
+import { useMarkItemOpened } from "@/lib/offline/core/use-mark-item-opened";
 import { resolveNotesOfflineUsername } from "@/lib/offline/core/offline-session";
 import { searchCollectionSharePrincipals } from "@/lib/api/wgw/calendar";
 import { useNoteBodyCollab } from "@/notes-core/src/use-note-body-collab";
 import { notesNotebookDialogLabelsFrom } from "@/notes-core/src/notes-labels";
 import { NotesNewMenu } from "@/notes-core/src/notes-new-menu";
+import { isProjectOwnedNotebook } from "@/notes-core/src/notes-notebook-write";
 import {
   NotesMarkdownImportHost,
   type NotesMarkdownImportHostHandle,
@@ -86,6 +87,7 @@ import { ProjectDialog } from "@/project-dialog/src/project-dialog";
 import { personalOwnerLabel } from "@/lib/workspace/workspace-session";
 import { Callout } from "@/callout/src/callout";
 import { getConnectivitySnapshot, subscribeBrowserOnline } from "@/lib/offline/core/browser-online";
+import { noteDetailMode } from "@/notes-core/src/note-detail-mode";
 import "@/notes-core/src/notes-workspace.css";
 
 function NotesSidebarRows({
@@ -128,7 +130,7 @@ function NotesSidebarRows({
             visible={!hiddenNotebookIds.has(notebook.id)}
             onToggleVisibility={() => onToggleVisibility(notebook.id)}
             onSelect={() => onSelect(notebook.id)}
-            onEdit={() => onEdit(notebook)}
+            onEdit={isProjectOwnedNotebook(notebook) ? undefined : () => onEdit(notebook)}
             editLabel={editLabel}
             badges={
               viewOnly ? (
@@ -174,6 +176,7 @@ export function NotesWorkspace({
     notebookCollections,
     tags,
     active,
+    activeAccessLost,
     activeId,
     view,
     viewLabel,
@@ -186,6 +189,8 @@ export function NotesWorkspace({
     searchInputRef,
     moveDialog,
     visibleNotes,
+    listSort,
+    setListSort,
     workspaceLayoutRef,
     isTouch,
     confirmDialog,
@@ -201,6 +206,7 @@ export function NotesWorkspace({
     setSearchQuery,
     setMoveDialog,
     moveToNotebook,
+    requestMoveToNotebook,
     moveActiveNoteToNotebook,
     assignTagToNotes,
     renameTag,
@@ -280,7 +286,7 @@ export function NotesWorkspace({
     tags,
     selectView: selectViewClearingTitleFocus,
     sidebarDropZoneProps,
-    moveToNotebook,
+    moveToNotebook: requestMoveToNotebook,
     assignTagToNotes,
   });
 
@@ -324,9 +330,10 @@ export function NotesWorkspace({
   );
 
   const offlineUsername = resolveNotesOfflineUsername(session.user.username);
+  useMarkItemOpened("notes", offlineUsername, active?.id);
   // Archived: read-only until restored (#1535). Restore and delete stay.
   const noteArchived = !!active && !!archived[active.id];
-  const { noteBodyCollab, accessLost } = useNoteBodyCollab({
+  const { noteBodyCollab, accessLost: roomAccessLost } = useNoteBodyCollab({
     active,
     archived: noteArchived,
     username: session.user.username,
@@ -340,7 +347,11 @@ export function NotesWorkspace({
         : null),
     false,
   );
-  const shareReadOnly = !noteEditable || accessLost;
+  // The open note left the list with its notebook: an open live room reports
+  // the loss itself (its next poll is refused), and leaves the session; without
+  // a room there is nothing to wait for.
+  const accessLost = roomAccessLost || (activeAccessLost && !noteBodyCollab);
+  const shareReadOnly = !noteEditable || accessLost || activeAccessLost;
   const noteReadOnly = shareReadOnly || noteArchived;
   const noteCanArchive = active ? noteAllowsStructureManage(active) : true;
   const activeShowsTags = active ? noteShowsTags(active) : true;
@@ -353,10 +364,12 @@ export function NotesWorkspace({
     syncConflictNoteIds,
   );
 
-  // Empty detail = no multi-select and no selected note. Do not use `!!active`
-  // alone: cmd/ctrl-deselect and view selection-reset clear selectedIds while
-  // leaving a stale activeId — list looks unselected but the action bar stayed.
-  const showSingleNoteDetail = selectedIds.length === 1 && !!active && selectedIds[0] === active.id;
+  // See `noteDetailMode`: the open note stays up while a clicked one opens (no
+  // flash of the empty state), but read-only, so typing cannot land in it.
+  const detailMode = noteDetailMode(selectedIds, active?.id);
+  const showSingleNoteDetail = detailMode !== "empty";
+  const noteInputLocked = noteReadOnly || detailMode === "opening";
+  const notesFonts = useNotesFonts();
   const notesDetailTint =
     showSingleNoteDetail && active ? notebookDisplayColor(active, notebookCollections) : undefined;
   const collabSessionActive = showSingleNoteDetail && noteBodyCollab != null;
@@ -374,6 +387,7 @@ export function NotesWorkspace({
           key={noteBodyCollab.urls.room ?? active.id}
           initialMarkdown={noteBodyToMarkdown(active.body)}
           userName={noteBodyCollab.userName}
+          username={noteBodyCollab.username}
           urls={noteBodyCollab.urls}
           wire={noteBodyCollab.wire}
           localDisplayName={noteBodyCollab.userName}
@@ -441,7 +455,7 @@ export function NotesWorkspace({
                 }}
                 onCreateNotebook={canManageNotebooks ? () => openCreateNotebook() : undefined}
                 onImportMarkdown={
-                  operations?.markdownImport
+                  operations?.markdownImport && !isExternalAccount()
                     ? () => {
                         importHostRef.current?.openPicker();
                         dismissSidebarOverlay(c.closeSidebar);
@@ -467,7 +481,7 @@ export function NotesWorkspace({
                   }
                   onEdit={openEditNotebookDialog}
                   sidebarDropZoneProps={sidebarDropZoneProps}
-                  moveToNotebook={moveToNotebook}
+                  moveToNotebook={requestMoveToNotebook}
                 />
               </SidebarSection>
             ) : null}
@@ -485,33 +499,18 @@ export function NotesWorkspace({
                   }
                   onEdit={openEditNotebookDialog}
                   sidebarDropZoneProps={sidebarDropZoneProps}
-                  moveToNotebook={moveToNotebook}
+                  moveToNotebook={requestMoveToNotebook}
                 />
               </SidebarSection>
             ) : null}
             {showTagsSection ? (
-              <SidebarSection title={L.sectionTags} className="notes-sidebar-tags">
-                {tagSidebarTags.map(
-                  ({ tag, selected, onSelect, isDropTarget, ...dropHandlers }) => (
-                    <li key={tag} className="notes-sidebar-tags__row">
-                      <button
-                        type="button"
-                        {...sidebarSelectMarker}
-                        className={cn(
-                          "notes-sidebar-tags__item",
-                          selected && "notes-sidebar-tags__item--selected",
-                          isDropTarget && "notes-sidebar-tags__item--drop-target",
-                        )}
-                        onClick={onSelect}
-                        aria-pressed={selected}
-                        {...dropHandlers}
-                      >
-                        <Tag label={tag} size="lg" />
-                      </button>
-                    </li>
-                  ),
-                )}
-              </SidebarSection>
+              <TagSidebarSection
+                title={L.sectionTags}
+                tags={tagSidebarTags}
+                className="notes-sidebar-tags"
+                rowClassName="notes-sidebar-tags__row"
+                itemClassName="notes-sidebar-tags__item"
+              />
             ) : null}
           </AppSidebar>
         )}
@@ -546,6 +545,8 @@ export function NotesWorkspace({
             onEditTag: selectedTag ? () => openRenameTagDialog(selectedTag) : undefined,
             pendingNoteIds,
             notebookCollections,
+            listSort,
+            onListSortChange: setListSort,
           }),
           listTop: <NoticeBar label={L.noticeBarLabel} notices={[syncNotice]} />,
         })}
@@ -563,6 +564,7 @@ export function NotesWorkspace({
               toggleArchive={toggleArchive}
               canArchive={noteCanArchive}
               presence={collabSessionActive ? <NoteCollabChrome variant="header" /> : undefined}
+              withExportMenu={collabSessionActive}
             />
           ) : c.detailOpenMobile ? (
             <ActionBar onBack={closeMobileDetail} backLabel={viewLabel} />
@@ -600,18 +602,21 @@ export function NotesWorkspace({
               ) : null}
               <NoteDetailView
                 noteId={active.id}
+                typography={notesFonts}
                 contentRevision={formatNoteDateForList(active.date)}
                 title={active.title ?? ""}
                 storedTitle={active.title ?? null}
                 titlePlaceholder={L.titlePlaceholder}
-                autoFocusTitle={focusTitleAfterCreate && !noteReadOnly}
+                autoFocusTitle={focusTitleAfterCreate && !noteInputLocked}
                 onAutoFocusTitleConsumed={() => setFocusTitleAfterCreate(false)}
                 onTitleChange={
-                  noteReadOnly ? undefined : (title) => projectNoteTitle(setNotes, active.id, title)
+                  noteInputLocked
+                    ? undefined
+                    : (title) => projectNoteTitle(setNotes, active.id, title)
                 }
                 onTitleEdit={
                   // Saved like a collab title: no "Saved" toast.
-                  noteReadOnly
+                  noteInputLocked
                     ? undefined
                     : (title) => updateNote(active.id, { title }, { autoSaveToast: false })
                 }
@@ -629,7 +634,7 @@ export function NotesWorkspace({
                 pullQuote={active.pullQuote}
                 body={active.body}
                 collab={accessLost ? undefined : noteBodyCollab}
-                readOnly={noteReadOnly}
+                readOnly={noteInputLocked}
                 eyebrow={
                   <>
                     <NotesDetailNotebookSelect

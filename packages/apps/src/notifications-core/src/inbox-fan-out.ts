@@ -2,13 +2,20 @@ import { crossTabTopic, type CrossTabTopic } from "@/lib/offline/core/cross-tab-
 import type { NotificationInboxList } from "@/lib/models/notifications-types";
 
 /**
- * Sent by the tab that fetched the inbox for a pushed `Notification` state:
- * the rows it got, or that the fetch failed. `state` is the pushed state the
- * fetch answered, so a waiting tab knows the rows are new enough.
+ * What the tabs tell each other about the inbox. A push message comes from
+ * the tab that fetched the inbox for a pushed `Notification` state: the rows
+ * it got, or that the fetch failed. `state` is the pushed state the fetch
+ * answered, so a waiting tab knows the rows are new enough.
  */
-export type InboxMessage =
+export type InboxMessage = InboxPushMessage;
+
+type InboxPushMessage =
   | ({ v: 1; kind: "inbox"; state: string } & NotificationInboxList)
   | { v: 1; kind: "inbox-failed"; state: string };
+
+function hasRows(message: Partial<NotificationInboxList>): boolean {
+  return Array.isArray(message.list) && typeof message.unreadCount === "number";
+}
 
 export function isInboxMessage(value: unknown): value is InboxMessage {
   if (!value || typeof value !== "object") return false;
@@ -17,13 +24,11 @@ export function isInboxMessage(value: unknown): value is InboxMessage {
     kind?: unknown;
     state?: unknown;
   } & Partial<NotificationInboxList>;
-  if (message.v !== 1 || typeof message.state !== "string") return false;
+  // An `inbox-poll` from a tab on an older build (#2252) has no state and is dropped here.
+  if (message.v !== 1) return false;
+  if (typeof message.state !== "string") return false;
   if (message.kind === "inbox-failed") return true;
-  return (
-    message.kind === "inbox" &&
-    Array.isArray(message.list) &&
-    typeof message.unreadCount === "number"
-  );
+  return message.kind === "inbox" && hasRows(message);
 }
 
 const CHANNEL = "wgw-notifications-inbox";
@@ -56,8 +61,8 @@ function covers(have: string, want: string): boolean {
 export class InboxFanOut {
   readonly #topic: CrossTabTopic<InboxMessage>;
   /** Recent rows from other tabs, for a tab that starts waiting after they arrived. */
-  #recent: Array<InboxMessage & { kind: "inbox" }> = [];
-  #waiters = new Set<(message: InboxMessage) => void>();
+  #recent: Array<InboxPushMessage & { kind: "inbox" }> = [];
+  #waiters = new Set<(message: InboxPushMessage) => void>();
 
   constructor(options: { topic: CrossTabTopic<InboxMessage> }) {
     this.#topic = options.topic;
@@ -99,7 +104,7 @@ export class InboxFanOut {
    * the wait was an earlier attempt and does not count.
    */
   waitFor(state: string, timeoutMs: number): Promise<NotificationInboxList | null> {
-    const answer = (message: InboxMessage) =>
+    const answer = (message: InboxPushMessage) =>
       message.kind === "inbox" ? { list: message.list, unreadCount: message.unreadCount } : null;
     const cached = [...this.#recent].reverse().find((message) => covers(message.state, state));
     if (cached) return Promise.resolve(answer(cached));
@@ -109,7 +114,7 @@ export class InboxFanOut {
         this.#waiters.delete(waiter);
         resolve(value);
       };
-      const waiter = (message: InboxMessage) => {
+      const waiter = (message: InboxPushMessage) => {
         if (message.kind === "inbox" ? covers(message.state, state) : message.state === state) {
           done(answer(message));
         }

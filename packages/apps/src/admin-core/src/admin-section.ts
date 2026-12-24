@@ -4,13 +4,16 @@ export const ADMIN_DEFAULT_SECTION: AdminSection = "users";
 
 export const ADMIN_SECTIONS = [
   "users",
+  "security",
   "email-delivery",
   "collaboration",
-  "webdav",
+  "calendar",
+  "general",
   "health",
   "backups",
   "updates",
   "search",
+  "storage",
   "mcp",
 ] as const satisfies readonly AdminSection[];
 

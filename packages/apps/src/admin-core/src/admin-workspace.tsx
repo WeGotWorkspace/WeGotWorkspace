@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { AppSidebar } from "@/app-sidebar/src/app-sidebar";
 import { SidebarSection } from "@/sidebar-section/src/sidebar-section";
 import { workspaceUserInitials } from "@/lib/workspace/workspace-session";
@@ -23,8 +23,10 @@ import { AdminUpdatesPane } from "@/admin-core/src/admin-updates-pane";
 import { AdminUsersPane } from "@/admin-core/src/admin-users-pane";
 import { AdminRealtimeCollaborationPane } from "@/admin-core/src/admin-realtime-collaboration-pane";
 import { AdminSearchPane } from "@/admin-core/src/admin-search-pane";
+import { AdminStoragePane } from "@/admin-core/src/admin-storage-pane";
 import { AdminMcpPane } from "@/admin-core/src/admin-mcp-pane";
-import { AdminWebdavPane } from "@/admin-core/src/admin-webdav-pane";
+import { AdminCalendarPane } from "@/admin-core/src/admin-calendar-pane";
+import { AdminGeneralPane } from "@/admin-core/src/admin-general-pane";
 import { useWebRootProbe } from "@/admin-core/src/admin-web-root-probe";
 import { AdminPageStatus } from "@/admin-core/src/admin-page-status";
 import { AdminWorkspaceModals } from "@/admin-core/src/admin-workspace-modals";
@@ -34,6 +36,11 @@ import { cn } from "@/lib/utils";
 import { AutosaveStatusProvider, AutosaveStatusTag } from "@/ui/autosave-status";
 import { AdminSettingsAutosave } from "@/admin-core/src/use-admin-settings-autosave";
 import "@/admin-core/src/admin-workspace.css";
+
+/** Its own chunk: only admins who open Security load it (bundle-size ratchet, #3049). */
+const AdminSecurityPane = lazy(() =>
+  import("@/admin-core/src/admin-security-pane").then((m) => ({ default: m.AdminSecurityPane })),
+);
 
 export function AdminWorkspace(props: AdminWorkspaceProps) {
   const { data, session, className, onLogout, section, initialSection, onSectionChange } = props;
@@ -172,13 +179,21 @@ export function AdminWorkspace(props: AdminWorkspaceProps) {
                 onDeleteGroup={setDeleteGroupId}
               />
             ) : null}
+            {controller.section === "security" ? (
+              <Suspense fallback={null}>
+                <AdminSecurityPane operations={props.operations} />
+              </Suspense>
+            ) : null}
             {controller.section === "email-delivery" ? (
               <AdminEmailDeliveryPane controller={controller} />
             ) : null}
             {controller.section === "collaboration" ? (
               <AdminRealtimeCollaborationPane controller={controller} />
             ) : null}
-            {controller.section === "webdav" ? <AdminWebdavPane controller={controller} /> : null}
+            {controller.section === "calendar" ? (
+              <AdminCalendarPane controller={controller} />
+            ) : null}
+            {controller.section === "general" ? <AdminGeneralPane controller={controller} /> : null}
             {controller.section === "backups" ? <AdminBackupsPane controller={controller} /> : null}
             {controller.section === "updates" ? (
               <AdminUpdatesPane
@@ -189,6 +204,12 @@ export function AdminWorkspace(props: AdminWorkspaceProps) {
               />
             ) : null}
             {controller.section === "search" ? <AdminSearchPane controller={controller} /> : null}
+            {controller.section === "storage" ? (
+              <AdminStoragePane
+                operations={props.operations}
+                showCapacity={data.updates.installChannel === "docker"}
+              />
+            ) : null}
             {controller.section === "mcp" ? (
               <AdminMcpPane
                 controller={controller}

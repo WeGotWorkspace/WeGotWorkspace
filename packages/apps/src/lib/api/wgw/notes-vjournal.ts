@@ -2,13 +2,13 @@ import { ApiError } from "@/lib/api/api-error";
 import type { NotesAppBootstrap } from "@/lib/api/mock/notes-bootstrap";
 import type { Note } from "@/lib/models/note";
 import { markdownToPlainText } from "@/lib/models/note-body-markdown";
-import { wgwFetch, wgwFetchPrincipal, wgwReadJson } from "@/lib/api/wgw/http";
+import { wgwFetch, wgwFetchPrincipal, wgwReadJson, wgwSettingsStateRead } from "@/lib/api/wgw/http";
 import { mapTaskProjectGroups } from "@/lib/api/wgw/tasks";
 import type { NotesNotebookCollection } from "@/lib/models/notes-types";
 import {
   cachedCollectionAudience,
   cachedItemAudience,
-  checkNowAfterWrite,
+  wakeAfterCollectionWrite,
 } from "@/lib/offline/core/collection-check-now";
 
 export class NotesVjournalRequestError extends ApiError {}
@@ -91,9 +91,11 @@ async function requestNotesJson(
   const res = await wgwFetch(path, init);
   if (!res.ok) {
     let code: string | undefined;
+    let detail: string | undefined;
     try {
-      const body = (await res.json()) as { code?: string };
+      const body = (await res.json()) as { code?: unknown; error?: unknown };
       if (typeof body.code === "string") code = body.code;
+      if (typeof body.error === "string") detail = body.error;
     } catch {
       // Status alone is enough when the body is not JSON.
     }
@@ -101,6 +103,7 @@ async function requestNotesJson(
       `${method} ${path} failed (${res.status})`,
       res.status,
       code,
+      detail,
     );
   }
   if (res.status === 204) return undefined;
@@ -238,7 +241,7 @@ export async function createNote(
   opts?: NotesRequestOpts,
 ): Promise<NotesVjournalNote> {
   const json = (await requestNotesJson("/notes/items", "POST", body, opts)) as NotesVjournalNote;
-  checkNowAfterWrite([cachedCollectionAudience("notes", [json.notebookId])]);
+  wakeAfterCollectionWrite([cachedCollectionAudience("notes", [json.notebookId])]);
   return json;
 }
 
@@ -262,14 +265,14 @@ export async function patchNote(
     patch,
     opts,
   )) as NotesVjournalNote;
-  checkNowAfterWrite([before, cachedCollectionAudience("notes", [json.notebookId])]);
+  wakeAfterCollectionWrite([before, cachedCollectionAudience("notes", [json.notebookId])]);
   return json;
 }
 
 export async function deleteNote(noteId: string, opts?: NotesRequestOpts): Promise<void> {
   const before = cachedItemAudience("notes", noteId);
   await requestNotesJson(`/notes/items/${encodeURIComponent(noteId)}`, "DELETE", undefined, opts);
-  checkNowAfterWrite([before]);
+  wakeAfterCollectionWrite([before]);
 }
 
 export async function starNote(noteId: string, opts?: NotesRequestOpts): Promise<void> {
@@ -294,8 +297,14 @@ export async function createNotebook(
   body: { name: string; color?: string | null; groupSlug?: string | null },
   opts?: NotesRequestOpts,
 ): Promise<NotesVjournalNotebook> {
-  const json = await requestNotesJson("/notes/notebooks", "POST", body, opts);
-  return json as NotesVjournalNotebook;
+  const json = (await requestNotesJson(
+    "/notes/notebooks",
+    "POST",
+    body,
+    opts,
+  )) as NotesVjournalNotebook;
+  wakeAfterCollectionWrite([], json);
+  return json;
 }
 
 export async function patchNotebook(
@@ -315,7 +324,7 @@ export async function patchNotebook(
     patch,
     opts,
   )) as NotesVjournalNotebook;
-  checkNowAfterWrite([before], json.shareWith);
+  wakeAfterCollectionWrite([before], json);
   return json;
 }
 
@@ -334,7 +343,7 @@ export async function deleteNotebook(
     undefined,
     opts,
   );
-  checkNowAfterWrite([before]);
+  wakeAfterCollectionWrite([before]);
 }
 
 function wordCountFromText(text: string): number {
@@ -398,10 +407,10 @@ export async function fetchNotesVjournalBootstrap(): Promise<NotesAppBootstrap> 
   const session = await wgwFetchPrincipal();
   // Stays undefined when the Teams could not be loaded: not the same as "no Team".
   let groups: NotesAppBootstrap["data"]["groups"];
-  const settingsRes = await wgwFetch("/settings/state");
-  if (settingsRes.ok) {
-    const settings = (await wgwReadJson(settingsRes)) as {
-      groups?: { id: string; displayName: string }[];
+  const settingsRead = await wgwSettingsStateRead.read();
+  if (settingsRead.ok) {
+    const settings = settingsRead.json as {
+      groups?: { id: string; displayName: string; isTeamAdmin?: boolean }[];
     };
     if (Array.isArray(settings.groups)) {
       groups = mapTaskProjectGroups(settings.groups);

@@ -82,6 +82,7 @@ export function useNoteBodyCollab({
     if (!wgwLiveApiEnabled() || !active || !noteCollabUrls || !username) return undefined;
     return {
       userName: displayName || username,
+      username,
       urls: noteCollabUrls,
       wire: notesCollabWire,
     };

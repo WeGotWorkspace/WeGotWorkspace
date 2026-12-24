@@ -8,12 +8,15 @@ use App\Dav\Server\WgwCalendarBackendFactory;
 use App\Events\EventDispatch;
 use App\Exceptions\ApiHttpException;
 use App\Models\Calendar;
+use App\Models\CalendarFeedToken;
 use App\Models\CalendarInstance;
 use App\Models\CalendarSubscription;
 use App\Models\Principal;
 use App\Services\Admin\AdminConstants;
 use App\Services\Drive\DriveGroupResolver;
+use App\Services\Guest\ExternalUserGate;
 use App\Services\Notify\CollectionSharedNotify;
+use App\Services\Notify\NotificationProjects;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
@@ -29,11 +32,11 @@ final class CalendarRepository
     /** Sabre CalDAV PDO maps this Apple property onto `calendarinstances.calendarcolor`. */
     private const CALENDAR_COLOR_PROPERTY = '{http://apple.com/ns/ical/}calendar-color';
 
-    /** @var array<string, array<string, string>> */
-    private array $subscriptionIdsByUser = [];
+    /** @var array<string, array<string, string>> Subscription ids by owner principal, then calendar uri. */
+    private array $subscriptionIdsByPrincipal = [];
 
-    /** @var array<string, list<array{id: string, username: string}>>|null */
-    private ?array $subscriptionRowsByUri = null;
+    /** @var array<string, array<int, string>> Published feed modes by principal, then Sabre calendar id. */
+    private array $feedModesByPrincipal = [];
 
     public function __construct(
         private readonly UserCalendarCollectionsProvisioner $calendarCollectionsProvisioner,
@@ -42,13 +45,17 @@ final class CalendarRepository
         private readonly CalendarCollectionAccess $collectionAccess,
         private readonly WgwCalendarBackendFactory $backends,
         private readonly CalDavCollections $collections,
+        private readonly ExternalUserGate $external,
         private readonly EventDispatch $eventDispatch = new EventDispatch([]),
     ) {}
 
     /** @return array<string, mixed> */
     public function list(string $username): array
     {
-        $calendars = $this->accessibleVeventInstances($username)
+        // Feeds change outside this service (CalendarFeedService): read them fresh per call.
+        $this->feedModesByPrincipal = [];
+        $instances = $this->accessibleVeventInstances($username);
+        $calendars = $instances
             ->map(function (CalendarInstance $instance) use ($username): array {
                 $groupSlug = $this->collections->groupSlugFromPrincipalUri((string) $instance->principaluri);
 
@@ -63,6 +70,7 @@ final class CalendarRepository
     /** @return array<string, mixed> */
     public function show(string $username, string $calendarId): array
     {
+        $this->feedModesByPrincipal = [];
         $instance = $this->findAccessibleCalendar($username, $calendarId);
         if ($instance === null) {
             throw new ApiHttpException(404, 'Calendar not found.', 'not_found');
@@ -89,11 +97,14 @@ final class CalendarRepository
         if ($groupSlug === '') {
             $groupSlug = null;
         }
+        // An invited guest has no collections of their own (Epic #2840).
+        $this->external->assertMayCreatePersonal($username, $groupSlug);
 
         if ($groupSlug !== null) {
             if (! in_array($groupSlug, $this->groups->allowedGroupSlugs($username), true)) {
                 throw new ApiHttpException(403, 'Not a member of this team.', 'forbidden');
             }
+            $this->collectionAccess->assertMayAddToTeam($username, $groupSlug);
             $principalUri = AdminConstants::GROUP_PREFIX.$groupSlug;
             $group = Principal::query()->where('uri', $principalUri)->first(['uri', 'displayname']);
             if ($group === null) {
@@ -153,6 +164,8 @@ final class CalendarRepository
      * @return array<string, mixed> */
     public function update(string $username, string $calendarId, array $payload): array
     {
+        $this->feedModesByPrincipal = [];
+
         return DB::connection('wgw')->transaction(function () use ($username, $calendarId, $payload): array {
             $this->collectionAccess->restoreWhenSubscribing($username, CollectionKind::EventCalendar, $calendarId, $payload);
             $resolved = $this->resolveWritableCalendar($username, $calendarId);
@@ -161,7 +174,7 @@ final class CalendarRepository
             }
             [$instance, $groupSlug] = $resolved;
 
-            $this->collectionAccess->assertShareePatchAllowed(
+            $this->collectionAccess->assertPatchAllowed(
                 $instance,
                 $payload,
                 ['description', 'timeZone', 'shareWith', 'groupSlug'],
@@ -206,6 +219,13 @@ final class CalendarRepository
         }
         [$instance, $groupSlug] = $resolved;
 
+        return $this->deleteResolved($username, $instance, $groupSlug, $options);
+    }
+
+    /** @param array<string, mixed> $options
+     * @return array<string, mixed> */
+    private function deleteResolved(string $username, CalendarInstance $instance, ?string $groupSlug, array $options): array
+    {
         if ($this->collectionAccess->dismissIfSharee($username, $instance)) {
             return ['ok' => true];
         }
@@ -215,7 +235,7 @@ final class CalendarRepository
         if ($this->isProvisionedGroupCalendar($instance, $groupSlug)) {
             throw new ApiHttpException(403, 'The team calendar cannot be deleted.', 'forbidden');
         }
-        $isSubscription = $this->subscriptionIdForInstance($instance, $groupSlug) !== null;
+        $isSubscription = $this->subscriptionIdForInstance($instance) !== null;
         if (($options['subscriptionDelete'] ?? false) !== true || ! $isSubscription) {
             $this->collectionAccess->assertGroupOwnedDeleteAllowed($username, $instance);
         }
@@ -224,33 +244,63 @@ final class CalendarRepository
             throw new ApiHttpException(409, 'Calendar contains events.', 'calendarHasContents');
         }
         $this->backends->calBackend()->deleteCalendar($this->collections->backendId($instance));
-        $this->forgetCalendarSideTables($username, (string) $instance->uri);
+        $this->forgetCalendarSideTables((string) $instance->principaluri, (string) $instance->uri);
 
         return ['ok' => true];
     }
 
     public function deleteIncludingContents(string $username, string $calendarId): void
     {
-        // create() maps the calendar before the subscription row exists.
-        $this->subscriptionRowsByUri = null;
+        $this->subscriptionIdsByPrincipal = [];
         $this->delete($username, $calendarId, ['onDestroyRemoveContents' => true, 'subscriptionDelete' => true]);
     }
 
-    public function isSubscriptionCalendar(string $username, string $calendarId): bool
+    /** Removes the subscription calendar of exactly this owner principal, with its contents. */
+    public function deleteSubscriptionCalendar(string $username, string $principalUri, string $calendarUri): void
     {
-        if (isset($this->subscriptionIdMap($username)[$calendarId])) {
-            return true;
-        }
-
-        $instance = $this->findAccessibleCalendar($username, $calendarId);
+        $instance = $this->findSubscriptionCalendar($username, $principalUri, $calendarUri);
         if ($instance === null) {
-            return false;
+            throw new ApiHttpException(404, 'Calendar not found.', 'not_found');
         }
+        $this->subscriptionIdsByPrincipal = [];
+        $this->deleteResolved(
+            $username,
+            $instance,
+            $this->collections->groupSlugFromPrincipalUri($principalUri),
+            ['onDestroyRemoveContents' => true, 'subscriptionDelete' => true],
+        );
+    }
 
-        $groupSlug = CalendarCollectionUris::parseGroupCalendarApiId($calendarId)
-            ?? $this->collections->groupSlugFromPrincipalUri((string) $instance->principaluri);
+    /**
+     * The calendar a subscription row points at, by its owner principal and uri, when the
+     * user may reach that principal (their own, or one of their Teams).
+     */
+    public function findSubscriptionCalendar(string $username, string $principalUri, string $calendarUri): ?CalendarInstance
+    {
+        $groupSlug = $this->collections->groupSlugFromPrincipalUri($principalUri);
+        $reachable = $groupSlug === null
+            ? $principalUri === $this->collections->principalUri($username)
+            : in_array($groupSlug, $this->groups->allowedGroupSlugs($username), true);
 
-        return $this->subscriptionIdForInstance($instance, $groupSlug) !== null;
+        return $reachable ? $this->findCalendarInstance($principalUri, $calendarUri) : null;
+    }
+
+    /**
+     * Removes one calendar a request just created, with its objects, without resolving it by
+     * uri again. The subscription row goes too, unless it was not inserted by this request.
+     */
+    public function deleteCreatedInstance(CalendarInstance $instance, bool $withSubscriptionRow = true): void
+    {
+        $this->backends->calBackend()->deleteCalendar($this->collections->backendId($instance));
+        if (! $withSubscriptionRow) {
+            return;
+        }
+        $this->forgetCalendarSideTables((string) $instance->principaluri, (string) $instance->uri);
+    }
+
+    public function isSubscriptionInstance(CalendarInstance $instance): bool
+    {
+        return $this->subscriptionIdForInstance($instance) !== null;
     }
 
     public function findPublishableCalendar(string $username, string $calendarId): CalendarInstance
@@ -260,7 +310,7 @@ final class CalendarRepository
             throw new ApiHttpException(404, 'Calendar not found.', 'not_found');
         }
         [$instance, $groupSlug] = $resolved;
-        if (! $this->shareInvites->canShare($instance, $groupSlug)) {
+        if (! $this->shareInvites->canShareAs($username, $instance, $groupSlug)) {
             throw new ApiHttpException(403, 'Only calendar administrators can publish a feed.', 'forbidden');
         }
 
@@ -287,7 +337,7 @@ final class CalendarRepository
         if ($ownedCalendarIds === []) {
             return $isGroupMember;
         }
-        if ($isGroupMember) {
+        if ($isGroupMember || $this->collectionAccess->collaboratorWritesAny($username, $ownedCalendarIds)) {
             return true;
         }
 
@@ -347,6 +397,22 @@ final class CalendarRepository
     }
 
     /**
+     * Calendar api id => synctoken of the given accessible calendar instances.
+     *
+     * @param  iterable<CalendarInstance>  $instances
+     * @return array<string, string>
+     */
+    public function syncTokensFor(iterable $instances): array
+    {
+        $tokens = [];
+        foreach ($instances as $instance) {
+            $tokens[$this->apiIdForInstance($instance)] = (string) (int) ($instance->calendar->synctoken ?? 1);
+        }
+
+        return $tokens;
+    }
+
+    /**
      * @return Collection<int, CalendarInstance>
      */
     public function accessibleVeventInstances(string $username)
@@ -382,7 +448,7 @@ final class CalendarRepository
         ?string $currentGroupSlug,
         mixed $requested,
     ): void {
-        $this->assertOwnerTransferAllowed($instance, $currentGroupSlug);
+        $this->assertOwnerTransferAllowed($username, $instance, $currentGroupSlug);
         $newGroupSlug = $this->collections->normalizePatchGroupSlug($requested);
         if ($newGroupSlug === $currentGroupSlug) {
             return;
@@ -398,17 +464,16 @@ final class CalendarRepository
         $instance->save();
     }
 
-    private function assertOwnerTransferAllowed(CalendarInstance $instance, ?string $currentGroupSlug): void
+    private function assertOwnerTransferAllowed(string $username, CalendarInstance $instance, ?string $currentGroupSlug): void
     {
         if ($this->shareInvites->isSharee($instance)) {
             throw new ApiHttpException(403, 'Sharees cannot change calendar owner.', 'forbidden');
         }
-        if (! $this->shareInvites->canShare($instance, $currentGroupSlug)) {
+        if (! $this->shareInvites->canShareAs($username, $instance, $currentGroupSlug)) {
             throw new ApiHttpException(403, 'Only calendar administrators can change owner.', 'forbidden');
         }
-        $this->subscriptionIdsByUser = [];
-        $this->subscriptionRowsByUri = null;
-        if ($this->subscriptionIdForInstance($instance, $currentGroupSlug) !== null) {
+        $this->subscriptionIdsByPrincipal = [];
+        if ($this->subscriptionIdForInstance($instance) !== null) {
             throw new ApiHttpException(403, 'Subscribed calendars cannot change owner.', 'forbidden');
         }
         if ((string) $instance->uri === CalendarCollectionUris::EVENT_DEFAULT) {
@@ -490,14 +555,17 @@ final class CalendarRepository
                 'calendar',
                 CollectionSharedNotify::CALENDAR_ACTION,
                 'calendars/'.$id,
-                CollectionSharedNotify::eventData(
-                    'calendar',
-                    CollectionSharedNotify::actorLabel($username),
-                    $name,
-                    $id,
-                    $access,
-                    [$sharee],
-                ),
+                [
+                    ...CollectionSharedNotify::eventData(
+                        'calendar',
+                        CollectionSharedNotify::actorLabel($username),
+                        $name,
+                        $id,
+                        $access,
+                        [$sharee],
+                    ),
+                    ...app(NotificationProjects::class)->scopeForCollection((int) $instance->calendarid),
+                ],
             );
         }
     }
@@ -513,8 +581,8 @@ final class CalendarRepository
 
         $isGroup = $groupSlug !== null;
         $isProvisionedGroup = $this->isProvisionedGroupCalendar($instance, $groupSlug);
-        $subscriptionId = $this->subscriptionIdForInstance($instance, $groupSlug);
-        $mayShare = $this->shareInvites->canShare($instance, $groupSlug);
+        $subscriptionId = $this->subscriptionIdForInstance($instance);
+        $mayShare = $this->shareInvites->canShareAs($username, $instance, $groupSlug);
         $groupMayDelete = $this->collectionAccess->mayDeleteGroupOwned($username, $instance);
         $rights = match ((int) ($instance->access ?? SharingPlugin::ACCESS_SHAREDOWNER)) {
             SharingPlugin::ACCESS_READ => ['mayRead' => true, 'mayWrite' => false, 'mayShare' => false, 'mayDelete' => true],
@@ -545,93 +613,65 @@ final class CalendarRepository
             'isDefault' => ! $isGroup && $uri === CalendarCollectionUris::EVENT_DEFAULT,
             'isSubscribed' => true,
             'subscriptionId' => $subscriptionId,
+            // Who may edit the calendar sees whether it has a public link (the sidebar marks it).
+            'publicFeed' => $rights['mayWrite'] ? $this->feedModeForInstance($instance) : null,
             'scope' => $isGroup ? 'group' : 'personal',
             'groupSlug' => $isGroup ? $groupSlug : null,
-            'shareWith' => $this->shareInvites->shareWithForOwner($instance, $groupSlug),
-            'myRights' => $rights,
+            'shareWith' => $this->shareInvites->shareWithFor($username, $instance, $groupSlug),
+            ...$this->collectionAccess->projectFields($instance, $rights),
         ];
     }
 
-    private function subscriptionIdForInstance(CalendarInstance $instance, ?string $groupSlug = null): ?string
+    private function subscriptionIdForInstance(CalendarInstance $instance): ?string
     {
-        $uri = (string) $instance->uri;
-        $owner = $this->usernameFromPrincipalUri((string) $instance->principaluri);
-        if ($owner !== null) {
-            return $this->subscriptionIdMap($owner)[$uri] ?? null;
-        }
+        return $this->subscriptionIdMap((string) $instance->principaluri)[(string) $instance->uri] ?? null;
+    }
 
-        $groupSlug ??= $this->collections->groupSlugFromPrincipalUri((string) $instance->principaluri);
-        if ($groupSlug === null) {
+    /** The public ICS/webcal feed's mode (full or busy), or null while it is not published. */
+    private function feedModeForInstance(CalendarInstance $instance): ?string
+    {
+        $principalUri = (string) $instance->principaluri;
+        if (! array_key_exists($principalUri, $this->feedModesByPrincipal)) {
+            $this->feedModesByPrincipal[$principalUri] = CalendarFeedToken::query()
+                ->whereIn(
+                    'calendarid',
+                    CalendarInstance::query()->where('principaluri', $principalUri)->select('calendarid'),
+                )
+                ->pluck('mode', 'calendarid')
+                ->all();
+        }
+        $mode = $this->feedModesByPrincipal[$principalUri][(int) $instance->calendarid] ?? null;
+        if ($mode === null) {
             return null;
         }
 
-        return $this->sharedGroupSubscriptionId($uri);
-    }
-
-    private function sharedGroupSubscriptionId(string $calendarUri): ?string
-    {
-        foreach ($this->subscriptionRowsForUri($calendarUri) as $row) {
-            if ($this->findCalendarInstance($this->collections->principalUri($row['username']), $calendarUri) === null) {
-                return $row['id'];
-            }
-        }
-
-        return null;
-    }
-
-    /** @return list<array{id: string, username: string}> */
-    private function subscriptionRowsForUri(string $calendarUri): array
-    {
-        if ($this->subscriptionRowsByUri === null) {
-            $this->subscriptionRowsByUri = [];
-            foreach (CalendarSubscription::query()->get(['id', 'username', 'calendar_uri']) as $row) {
-                $this->subscriptionRowsByUri[(string) $row->calendar_uri][] = [
-                    'id' => (string) $row->id,
-                    'username' => (string) $row->username,
-                ];
-            }
-        }
-
-        return $this->subscriptionRowsByUri[$calendarUri] ?? [];
+        // A stored value other than full is published as busy (CalendarFeedToken).
+        return $mode === 'full' ? 'full' : 'busy';
     }
 
     /**
-     * @return array<string, string>
+     * @return array<string, string> Subscription ids of calendars owned by this principal, by uri.
      */
-    private function subscriptionIdMap(string $username): array
+    private function subscriptionIdMap(string $principalUri): array
     {
-        if (! array_key_exists($username, $this->subscriptionIdsByUser)) {
-            $this->subscriptionIdsByUser[$username] = CalendarSubscription::query()
-                ->where('username', $username)
+        if (! array_key_exists($principalUri, $this->subscriptionIdsByPrincipal)) {
+            $this->subscriptionIdsByPrincipal[$principalUri] = CalendarSubscription::query()
+                ->where('principal_uri', $principalUri)
                 ->pluck('id', 'calendar_uri')
                 ->all();
         }
 
-        return $this->subscriptionIdsByUser[$username];
+        return $this->subscriptionIdsByPrincipal[$principalUri];
     }
 
     /** Feed tokens need no cleanup here: they cascade with the `calendars` row. */
-    private function forgetCalendarSideTables(string $username, string $calendarUri): void
+    private function forgetCalendarSideTables(string $principalUri, string $calendarUri): void
     {
         CalendarSubscription::query()
-            ->where('username', $username)
+            ->where('principal_uri', $principalUri)
             ->where('calendar_uri', $calendarUri)
             ->delete();
-        unset($this->subscriptionIdsByUser[$username]);
-        $this->subscriptionRowsByUri = null;
-    }
-
-    private function usernameFromPrincipalUri(string $principalUri): ?string
-    {
-        if (! str_starts_with($principalUri, 'principals/')) {
-            return null;
-        }
-        $username = substr($principalUri, strlen('principals/'));
-        if ($username === '' || str_starts_with($username, 'groups/')) {
-            return null;
-        }
-
-        return $username;
+        unset($this->subscriptionIdsByPrincipal[$principalUri]);
     }
 
     /**
@@ -644,7 +684,11 @@ final class CalendarRepository
         $query->supportsVevent();
     }
 
-    private function findCalendarInstance(string $principalUri, string $calendarUri): ?CalendarInstance
+    /**
+     * The calendar of exactly this principal and uri. Calendar uris are only unique per
+     * principal, so a bare uri can name a different calendar of the same user.
+     */
+    public function findCalendarInstance(string $principalUri, string $calendarUri): ?CalendarInstance
     {
         return $this->collections->findInstance($principalUri, $calendarUri, self::eventCalendars(...));
     }

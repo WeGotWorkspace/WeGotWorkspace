@@ -6,15 +6,17 @@ namespace App\Services\Jmap\Methods;
 
 use App\Services\Jmap\FileNodes\FileNodeSetService;
 use App\Services\Jmap\FileNodes\FileNodeSyncState;
+use App\Services\Jmap\FileNodes\FileNodeVersionCheck;
 use App\Services\Jmap\JmapCapabilities;
 use App\Services\Jmap\JmapMethodException;
 use App\Services\Jmap\Methods\Concerns\ValidatesSetArguments;
 
 /**
  * FileNode/set (draft-ietf-jmap-filenode-14 §3.2.3, #450) with genuine
- * top-level ifInState against the `<seq>.<grantHash>` state, plus the draft's
+ * top-level ifInState against the `<token>.<scopeHash>` state, plus the draft's
  * extra arguments: onExists (null/replace/rename/newest),
- * onDestroyRemoveChildren, and compareCaseInsensitively.
+ * onDestroyRemoveChildren, and compareCaseInsensitively. With the version
+ * check in `using`, destroyExpectedBlobIds names the version a destroy saw.
  */
 final class FileNodeSetMethod implements JmapMethodInterface
 {
@@ -23,14 +25,15 @@ final class FileNodeSetMethod implements JmapMethodInterface
     public function __construct(
         private readonly FileNodeSetService $set,
         private readonly FileNodeSyncState $syncState,
+        private readonly FileNodeVersionCheck $versionCheck,
     ) {}
 
-    public function name(): string
+    public static function name(): string
     {
         return 'FileNode/set';
     }
 
-    public function capability(): string
+    public static function capability(): string
     {
         return JmapCapabilities::FILENODE;
     }
@@ -53,6 +56,8 @@ final class FileNodeSetMethod implements JmapMethodInterface
         $onDestroyRemoveChildren = ($args['onDestroyRemoveChildren'] ?? false) === true;
         $compareCaseInsensitively = ($args['compareCaseInsensitively'] ?? false) === true;
 
+        $destroyVersions = $this->versionCheck->destroyVersions($args, $destroy);
+
         $result = $this->set->apply(
             $username,
             $create,
@@ -61,6 +66,7 @@ final class FileNodeSetMethod implements JmapMethodInterface
             is_string($onExists) ? $onExists : null,
             $onDestroyRemoveChildren,
             $compareCaseInsensitively,
+            $destroyVersions,
         );
 
         return [

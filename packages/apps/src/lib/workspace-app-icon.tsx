@@ -67,6 +67,7 @@ const WORKSPACE_APP_SWITCH_TRIGGER_HTML: Record<WorkspaceAppId, { __html: string
   meet: { __html: WORKSPACE_APP_ICON_INLINE.meet },
   notes: { __html: WORKSPACE_APP_ICON_INLINE.notes },
   settings: { __html: WORKSPACE_APP_ICON_INLINE.settings },
+  sheets: { __html: WORKSPACE_APP_ICON_INLINE.sheets },
   tasks: { __html: WORKSPACE_APP_ICON_INLINE.tasks },
 };
 

@@ -22,7 +22,7 @@ final class AdminUserCreateRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'username' => ['required', 'string', 'max:63', 'regex:/^[a-z0-9][a-z0-9_-]{1,62}$/'],
+            'username' => ['required', 'string', 'max:63', 'regex:/^(?!fed-)[a-z0-9][a-z0-9_-]{1,62}$/'],
             'password' => ['required', 'string', 'min:10', 'max:4096'],
             'displayName' => ['sometimes', 'nullable', 'string', 'max:255'],
             'email' => ['sometimes', 'nullable', 'string', 'max:255'],

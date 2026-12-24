@@ -7,6 +7,7 @@ import {
   type TextEditorPaperChoice,
 } from "@/lib/page-format";
 import { normalizeApiVirtualPath } from "@/lib/files/api-path";
+import { parseDocsFontsOverride, type DocsFontsOverride } from "@/lib/docs-fonts";
 
 /**
  * A person's Docs page setup on this device (#1810): paper size (or `none` for no pages)
@@ -15,7 +16,7 @@ import { normalizeApiVirtualPath } from "@/lib/files/api-path";
  *
  * Two records: the default (Docs settings), which new documents start with, and an
  * override per document (Page setup in the document's header), keyed by its path.
- * Fit to screen is about this screen, not the document, so it lives in the default only.
+ * Fit to width is about this screen, not the document, so it lives in the default only.
  */
 export const DOCS_PAGE_SETUP_STORAGE_KEY = "wgw.ui.docs.pageSetup";
 export const DOCS_PAGE_SETUP_OVERRIDES_KEY = "wgw.ui.docs.pageSetup.byDoc";
@@ -32,10 +33,14 @@ export type DocsPageSetupPrefs = {
   fitToScreen?: boolean;
 };
 
-/** One document's own page setup: both choices, so a later default change leaves it alone. */
+/**
+ * One document's own choices: the page setup (both halves, so a later default change leaves
+ * it alone) and/or its fonts (both too). A document can have either without the other.
+ */
 export type DocsPageSetupOverride = {
-  format: TextEditorPaperChoice;
-  orientation: TextEditorPageOrientation;
+  format?: TextEditorPaperChoice;
+  orientation?: TextEditorPageOrientation;
+  fonts?: DocsFontsOverride;
   /** Last change (ms), to drop the oldest first. */
   at: number;
 };
@@ -81,11 +86,21 @@ export function parseDocsPageSetupOverrides(raw: string | null): DocsPageSetupOv
   for (const [path, value] of Object.entries(record)) {
     const entry = asRecord(value);
     if (!entry) continue;
-    if (!isTextEditorPaperChoice(entry.format) || !isTextEditorPageOrientation(entry.orientation)) {
-      continue;
-    }
+    const hasPage =
+      isTextEditorPaperChoice(entry.format) && isTextEditorPageOrientation(entry.orientation);
+    const fonts = parseDocsFontsOverride(entry.fonts);
+    if (!hasPage && !fonts) continue;
     const at = typeof entry.at === "number" && Number.isFinite(entry.at) ? entry.at : 0;
-    overrides[path] = { format: entry.format, orientation: entry.orientation, at };
+    overrides[path] = {
+      ...(hasPage
+        ? {
+            format: entry.format as TextEditorPaperChoice,
+            orientation: entry.orientation as TextEditorPageOrientation,
+          }
+        : {}),
+      ...(fonts ? { fonts } : {}),
+      at,
+    };
   }
   return overrides;
 }
@@ -174,10 +189,40 @@ export function writeDocsPageSetupOverride(
   setup: Pick<DocsPageSetupOverride, "format" | "orientation">,
   now: number = Date.now(),
 ): boolean {
+  const key = docsPageSetupDocKey(path);
+  const current = readDocsPageSetupOverrides();
   return writeOverrides({
-    ...readDocsPageSetupOverrides(),
-    [docsPageSetupDocKey(path)]: { format: setup.format, orientation: setup.orientation, at: now },
+    ...current,
+    [key]: {
+      ...(current[key]?.fonts ? { fonts: current[key].fonts } : {}),
+      format: setup.format,
+      orientation: setup.orientation,
+      at: now,
+    },
   });
+}
+
+/** Gives one document its own fonts, or (`null`) lets it follow the default again. */
+export function writeDocsFontsOverride(
+  path: string,
+  fonts: DocsFontsOverride | null,
+  now: number = Date.now(),
+): boolean {
+  const key = docsPageSetupDocKey(path);
+  const current = readDocsPageSetupOverrides();
+  const { fonts: _gone, ...rest } = current[key] ?? { at: now };
+  const next: DocsPageSetupOverride = { ...rest, ...(fonts ? { fonts } : {}), at: now };
+  const { [key]: _old, ...others } = current;
+  const hasAny = next.fonts || (next.format && next.orientation);
+  return writeOverrides(hasAny ? { ...others, [key]: next } : others);
+}
+
+/** A document's own fonts, if it has them. */
+export function resolveDocFontsOverride(
+  path: string | null | undefined,
+  docOverrides: DocsPageSetupOverrides,
+): DocsFontsOverride | undefined {
+  return path ? docOverrides[docsPageSetupDocKey(path)]?.fonts : undefined;
 }
 
 /**
@@ -202,6 +247,51 @@ export function moveDocsPageSetupOverride(from: string, to: string): boolean {
     }
   }
   return moved && writeOverrides(next);
+}
+
+/**
+ * Drop the page setups of documents that left these paths (another file now
+ * sits there). Idempotent.
+ */
+export function removeDocsPageSetupOverrides(paths: readonly string[]): boolean {
+  const keys = new Set(paths.map(docsPageSetupDocKey));
+  if (keys.size === 0) return false;
+  const current = readDocsPageSetupOverrides();
+  if (!Object.keys(current).some((key) => keys.has(key))) return false;
+  return writeOverrides(
+    Object.fromEntries(Object.entries(current).filter(([key]) => !keys.has(key))),
+  );
+}
+
+/**
+ * Several moves of one sync at once: every stored key gets the single longest
+ * matching `from` (itself or a folder above it) applied once, on the paths as
+ * they were before the sync. A rename onto a name another move vacates then
+ * keeps both setups.
+ */
+export function moveDocsPageSetupOverrides(
+  moves: readonly { from: string; to: string }[],
+): boolean {
+  const pairs = moves
+    .map((move) => ({ from: docsPageSetupDocKey(move.from), to: docsPageSetupDocKey(move.to) }))
+    .filter((move) => move.from !== move.to)
+    .sort((a, b) => b.from.length - a.from.length);
+  if (pairs.length === 0) return false;
+  const current = readDocsPageSetupOverrides();
+  const next: DocsPageSetupOverrides = {};
+  let moved = false;
+  for (const [key, entry] of Object.entries(current)) {
+    const move = pairs.find((pair) => key === pair.from || key.startsWith(`${pair.from}/`));
+    if (!move) continue;
+    next[`${move.to}${key.slice(move.from.length)}`] = entry;
+    moved = true;
+  }
+  if (!moved) return false;
+  for (const [key, entry] of Object.entries(current)) {
+    const left = pairs.some((pair) => key === pair.from || key.startsWith(`${pair.from}/`));
+    if (!left && !(key in next)) next[key] = entry;
+  }
+  return writeOverrides(next);
 }
 
 function browserLocales(): readonly string[] {
@@ -235,9 +325,10 @@ export function resolveDocPageSetup(
   docOverrides: DocsPageSetupOverrides,
   locales: readonly string[] = browserLocales(),
 ): TextEditorPageSetup {
-  const own = path ? docOverrides[docsPageSetupDocKey(path)] : undefined;
+  const found = path ? docOverrides[docsPageSetupDocKey(path)] : undefined;
+  const own = found?.format && found.orientation ? found : undefined;
   return resolveDocsPageSetup(
-    own
+    own?.format && own.orientation
       ? { format: own.format, orientation: own.orientation, fitToScreen: prefs.fitToScreen }
       : prefs,
     locales,

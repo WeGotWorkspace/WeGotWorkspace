@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Installer;
 
+use App\Services\Identity\ReservedUsername;
 use App\Support\AppPaths;
 
 /**
@@ -28,6 +29,17 @@ final class WgwInstallEnv
     public function hasDatabaseFromEnv(): bool
     {
         return $this->configString('db_driver') !== null;
+    }
+
+    /**
+     * The database `WGW_INSTALL_DB_*` describes, in installer form. Null when
+     * the driver is unset or a MySQL value is missing.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function databaseFromEnv(): ?array
+    {
+        return $this->hasDatabaseFromEnv() ? $this->dbConfig($this->normalizedDriver()) : null;
     }
 
     /**
@@ -94,7 +106,7 @@ final class WgwInstallEnv
             return null;
         }
 
-        if (! preg_match('/^[a-z0-9][a-z0-9_-]{1,62}$/', $username)) {
+        if (! preg_match('/^[a-z0-9][a-z0-9_-]{1,62}$/', $username) || ReservedUsername::isReserved($username)) {
             return null;
         }
 

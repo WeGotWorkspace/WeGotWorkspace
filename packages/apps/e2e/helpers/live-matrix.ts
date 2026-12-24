@@ -1,5 +1,6 @@
 // Shared by the live sync matrices (Notes, Tasks): users, API calls as a
 // user, a signed-in browser context per user, and per-tab offline.
+import { randomInt } from "node:crypto";
 import type { Browser, BrowserContext, CDPSession, Page } from "@playwright/test";
 
 const API = process.env.WGW_E2E_API_URL ?? "http://127.0.0.1:9080";
@@ -22,10 +23,11 @@ export const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve
 
 // --- API ----------------------------------------------------------------------------------------
 
-type Login = { accessToken: string; refreshCookie: string | null; at: number };
+export type Login = { accessToken: string; refreshCookie: string | null; at: number };
 const logins = new Map<string, Login>();
 
-async function login(user: string): Promise<Login> {
+/** A fresh sign-in: an access token and the refresh cookie's value (for a browser of its own). */
+export async function login(user: string): Promise<Login> {
   for (let attempt = 0; attempt < 6; attempt += 1) {
     const res = await fetch(`${API}/api/v1/auth/token`, {
       method: "POST",
@@ -49,7 +51,7 @@ async function login(user: string): Promise<Login> {
 }
 
 /** A cached token for API calls from the test (not for a browser, which needs its own login). */
-async function token(user: string): Promise<string> {
+export async function apiToken(user: string): Promise<string> {
   const hit = logins.get(user);
   if (hit && Date.now() - hit.at < 300_000) return hit.accessToken;
   const fresh = await login(user);
@@ -70,7 +72,7 @@ export async function api(
       headers: {
         "Content-Type": "application/json",
         Accept: "application/json",
-        Authorization: `Bearer ${await token(user)}`,
+        Authorization: `Bearer ${await apiToken(user)}`,
         ...headers,
       },
       body: body === undefined ? undefined : JSON.stringify(body),
@@ -95,16 +97,31 @@ export async function api(
 
 export type Tab = Page & { tag: string; user: string; cdp?: CDPSession };
 
-/** One isolated browser context (own IndexedDB) signed in as `user`. */
-export async function openUser(browser: Browser, user: string): Promise<BrowserContext> {
+/**
+ * One isolated browser context (own IndexedDB) signed in as `user`. `baseURL`
+ * points it at another app build on the same API (a mixed-version call).
+ */
+export async function openUser(
+  browser: Browser,
+  user: string,
+  options: {
+    baseURL?: string;
+    viewport?: { width: number; height: number };
+    deviceScaleFactor?: number;
+    timezoneId?: string;
+  } = {},
+): Promise<BrowserContext> {
   const { accessToken, refreshCookie } = await login(user);
+  const baseURL = options.baseURL ?? APP;
   const context = await browser.newContext({
-    baseURL: APP,
+    baseURL,
     storageState: { cookies: [], origins: [] },
-    viewport: { width: 1400, height: 900 },
+    viewport: options.viewport ?? { width: 1400, height: 900 },
+    deviceScaleFactor: options.deviceScaleFactor,
+    timezoneId: options.timezoneId,
   });
   if (refreshCookie) {
-    const app = new URL(APP);
+    const app = new URL(baseURL);
     await context.addCookies([
       {
         name: "wgw_refresh",
@@ -153,6 +170,6 @@ export function chatMessageId(): string {
     time = Math.floor(time / 32);
   }
   let tail = "";
-  for (let i = 0; i < 16; i += 1) tail += alphabet[Math.floor(Math.random() * 32)];
+  for (let i = 0; i < 16; i += 1) tail += alphabet[randomInt(32)];
   return head + tail;
 }

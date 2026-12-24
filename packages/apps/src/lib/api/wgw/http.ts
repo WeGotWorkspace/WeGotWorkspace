@@ -6,14 +6,17 @@ import { mocksInBuild } from "@/lib/api/create-workspace-source";
 import { withAuthRefreshLock } from "@/lib/api/wgw/auth-refresh-lock";
 import { decodeJwtExp, decodeJwtPayload } from "@/lib/api/wgw/jwt-exp";
 import { readLoggedOutMarker, setLoggedOutMarker } from "@/lib/api/wgw/logged-out-marker";
-import { appendRefreshFailure, appendSessionCleared } from "@/lib/api/wgw/session-debug";
+import { appendRefreshFailure } from "@/lib/api/wgw/session-debug";
 import { isFetchNetworkError, readBrowserOnline } from "@/lib/offline/core/browser-online";
+import { markDeviceAnswerPending } from "@/lib/offline/core/storage-policy";
 import * as offlineWipe from "@/lib/offline/core/offline-wipe";
 import { tunnelMutatingHttpMethod } from "@/lib/api/wgw/http-method-tunnel";
 import { sendWgwRequest, type WgwRequestInit } from "@/lib/api/wgw/send-with-upload-progress";
 import { WgwSessionRenewalError } from "@/lib/api/wgw/session-renewal-error";
 import { WgwSignInRequiredError } from "@/lib/api/wgw/sign-in-required-error";
 import { WgwRequestError } from "@/lib/api/wgw/request-error";
+import { workspaceSessionFromAccountReads } from "@/lib/api/wgw/principal-from-account";
+import { createAccountReads } from "@/lib/api/wgw/shared-account-read";
 
 export { WgwSessionRenewalError, WgwSignInRequiredError };
 
@@ -203,7 +206,7 @@ function noteRefreshFailure(): void {
 }
 
 export function clearWgwSession(reason: WgwSessionClearReason): void {
-  appendSessionCleared(reason, readBrowserOnline(), refreshExpiresAt !== null);
+  offlineWipe.onSessionCleared(reason, refreshExpiresAt !== null, wgwSignedInUsername());
   accessToken = null;
   sessionKind = null;
   accessExpiresAt = null;
@@ -211,6 +214,7 @@ export function clearWgwSession(reason: WgwSessionClearReason): void {
   resetRefreshFailures();
   refreshRejectedByAuth = false;
   persistTokens();
+  wgwInvalidateAccountReads();
 }
 
 async function postJson(path: string, body: unknown, auth?: string): Promise<Response> {
@@ -239,7 +243,11 @@ async function readTokenResponse(res: Response): Promise<TokenResponse> {
       j && typeof j === "object" && "error" in j ? String((j as { error: unknown }).error) : text;
     throw new AuthHttpError(res.status, err || `HTTP ${res.status}`);
   }
-  const o = j as Record<string, unknown>;
+  return tokenResponseFromBody(j);
+}
+
+function tokenResponseFromBody(j: unknown): TokenResponse {
+  const o = (j && typeof j === "object" ? j : {}) as Record<string, unknown>;
   const at = o.access_token;
   if (typeof at !== "string") {
     throw new UnexpectedApiResponseError("Auth response missing access_token");
@@ -254,6 +262,7 @@ async function readTokenResponse(res: Response): Promise<TokenResponse> {
 }
 
 function applyTokens(tokens: TokenResponse, kind: WgwSessionKind): void {
+  if (!accessToken && kind === "member") markDeviceAnswerPending();
   accessToken = tokens.access_token;
   sessionKind = kind;
   accessExpiresAt = resolveAccessExpiresAt(tokens);
@@ -454,6 +463,7 @@ export function wgwEstablishMockSession(): void {
   applyTokens({ access_token: "mock" }, "member");
 }
 
+/** Installer and dev auto-login: a user who has no second step (`auth-sign-in.ts` for the login screen). */
 export async function wgwLoginWithCredentials(username: string, password: string): Promise<void> {
   const normalized = username.trim();
   if (!normalized || !password) {
@@ -468,6 +478,11 @@ export async function wgwLoginWithCredentials(username: string, password: string
   applyTokens(tokens, "member");
 }
 
+/** A member session from a token body the server sent (`auth/token`, a code verification). */
+export function wgwApplyMemberTokens(body: unknown): void {
+  applyTokens(tokenResponseFromBody(body), "member");
+}
+
 /** Origin-root Passport login. Relative `/api/v1` stays same-origin (Vite proxy). */
 export function wgwOAuthSessionUrl(): string {
   const base = wgwApiBaseUrl();
@@ -479,52 +494,6 @@ export function wgwOAuthSessionUrl(): string {
     }
   }
   return "/oauth/session";
-}
-
-/** Laravel web session for Passport `/oauth/authorize`. The SPA JWT is not that session. */
-export async function wgwEstablishMcpWebSession(
-  username: string,
-  password: string,
-  intent?: string | null,
-): Promise<string | null> {
-  const normalized = username.trim();
-  if (!normalized || !password) {
-    throw new Error("Username and password are required.");
-  }
-  if (!wgwLiveApiEnabled()) {
-    return null;
-  }
-  const body: Record<string, string> = { username: normalized, password };
-  const token = intent?.trim();
-  if (token) body.intent = token;
-  const res = await fetch(wgwOAuthSessionUrl(), {
-    method: "POST",
-    credentials: "same-origin",
-    headers: {
-      Accept: "application/json",
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(body),
-  });
-  const text = await res.text();
-  let payload: unknown;
-  try {
-    payload = text ? JSON.parse(text) : {};
-  } catch {
-    throw new AuthHttpError(res.status, `Auth response was not JSON (${res.status})`);
-  }
-  if (!res.ok) {
-    const err =
-      payload && typeof payload === "object" && "error" in payload
-        ? String((payload as { error: unknown }).error)
-        : text;
-    throw new AuthHttpError(res.status, err || `HTTP ${res.status}`);
-  }
-  if (payload && typeof payload === "object" && "redirect" in payload) {
-    const redirect = (payload as { redirect: unknown }).redirect;
-    return typeof redirect === "string" && redirect.startsWith("/") ? redirect : null;
-  }
-  return null;
 }
 
 export async function wgwFetchPasswordRecoveryEnabled(): Promise<boolean> {
@@ -588,6 +557,7 @@ export async function wgwLogout(): Promise<void> {
   const guest = wgwIsGuestSession();
   setLoggedOutMarker(true);
   if (!guest) {
+    await offlineWipe.wipeOtherTabsBeforeSignOut(() => setLoggedOutMarker(false));
     await offlineWipe.runLogoutStep(() => offlineWipe.releasePushOnLogout(wgwFetch), "push");
   }
   await offlineWipe.runLogoutStep(async () => {
@@ -596,9 +566,7 @@ export async function wgwLogout(): Promise<void> {
     }
   }, "revoke");
   setLoggedOutMarker(true);
-  if (!guest) {
-    await offlineWipe.runLogoutStep(offlineWipe.wipeOfflineAccountData, "wipe");
-  }
+  if (!guest) await offlineWipe.runSignOutWipe();
   clearWgwSession("user_initiated");
 }
 
@@ -608,7 +576,6 @@ export async function wgwEnsureSession(): Promise<void> {
   if (accessToken && !isAccessTokenExpired()) return;
 
   if (wgwIsGuestSession()) {
-    if (accessToken && !isAccessTokenExpired()) return;
     clearWgwSession("refresh_expired");
     throw new WgwGuestSessionMissingError("Share session expired. Open the link again.");
   }
@@ -858,6 +825,23 @@ function wgwGuestPrincipalFromAccessToken(token: string): WorkspaceSession {
   };
 }
 
+/** Username of the signed-in member, from the access token; `null` for guests or no session. */
+export function wgwSignedInUsername(): string | null {
+  readTokensFromStorage();
+  const sub = accessToken && sessionKind !== "guest" ? decodeJwtPayload(accessToken)?.sub : null;
+  return typeof sub === "string" && sub.trim() ? sub : null;
+}
+
+/** `GET /settings/state`, `GET /me`, `GET /projects` and the scheduling invitees, once per browser; see `shared-account-read.ts`. */
+const accountReads = createAccountReads({
+  fetch: wgwFetch,
+  readJson: wgwReadJson,
+  identity: wgwSignedInUsername,
+});
+export const wgwSettingsStateRead = accountReads.settings;
+export const { me: wgwMeRead, projects: wgwProjectsRead, invitees: wgwInviteesRead } = accountReads;
+export const wgwInvalidateAccountReads = accountReads.invalidateAll;
+
 export async function wgwFetchPrincipal(): Promise<WorkspaceSession> {
   readTokensFromStorage();
   if (wgwIsGuestSession()) {
@@ -867,70 +851,20 @@ export async function wgwFetchPrincipal(): Promise<WorkspaceSession> {
     return wgwGuestPrincipalFromAccessToken(accessToken);
   }
 
-  const res = await wgwFetch("/me");
-  if (!res.ok) throw new WgwRequestError(`GET /me failed (${res.status})`, res.status);
-  const j = (await wgwReadJson(res)) as Record<string, unknown>;
-  const meUsername = typeof j.username === "string" ? j.username : "User";
-
-  // Keep identity consistent with Settings when available.
-  let settingsUser:
-    | {
-        username?: string;
-        displayName?: string;
-        email?: string;
-      }
-    | undefined;
-  try {
-    const settingsRes = await wgwFetch("/settings/state");
-    if (settingsRes.ok) {
-      const settingsJson = (await wgwReadJson(settingsRes)) as Record<string, unknown>;
-      const user = settingsJson.user;
-      if (user && typeof user === "object") {
-        const candidate = user as Record<string, unknown>;
-        settingsUser = {
-          username: typeof candidate.username === "string" ? candidate.username : undefined,
-          displayName:
-            typeof candidate.displayName === "string" ? candidate.displayName : undefined,
-          email: typeof candidate.email === "string" ? candidate.email : undefined,
-        };
-      }
-    }
-  } catch {
-    // Optional enrichment only; /me remains the fallback source.
-  }
-
-  const username = settingsUser?.username?.trim() || meUsername;
-  const explicitDisplayName =
-    typeof settingsUser?.displayName === "string"
-      ? settingsUser.displayName
-      : typeof j.displayName === "string"
-        ? j.displayName
-        : typeof j.displayname === "string"
-          ? j.displayname
-          : typeof j.name === "string"
-            ? j.name
-            : null;
-  const normalizedDisplayName =
-    explicitDisplayName?.trim() ||
-    username
-      .trim()
-      .split(/[._-]+/)
-      .filter(Boolean)
-      .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-      .join(" ") ||
-    "User";
-  const user = {
-    displayName: normalizedDisplayName,
-    initials: workspaceUserInitials({ displayName: normalizedDisplayName }),
-    username,
-    email: settingsUser?.email ?? (typeof j.email === "string" ? j.email : undefined),
-  };
-  return { user, viewerInboxLabel: "me" };
+  const meRead = await wgwMeRead.read();
+  if (!meRead.ok) throw new WgwRequestError(`GET /me failed (${meRead.status})`, meRead.status);
+  // Keep identity consistent with Settings when available; /me is the fallback.
+  const settingsRead = await wgwSettingsStateRead.read().catch(() => undefined);
+  return workspaceSessionFromAccountReads(
+    meRead.json,
+    settingsRead?.ok ? settingsRead.json : undefined,
+  );
 }
 
 export function resetWgwSessionStateForTests(keepTokens = false): void {
   refreshPromise = null;
   legacySwept = false;
+  accountReads.resetForTests();
   if (keepTokens) return;
   accessToken = null;
   sessionKind = null;

@@ -61,6 +61,7 @@ final class MeetChannelJoinPolicyTest extends WgwDatabaseTestCase
     public function test_group_member_joins_group_channel_room_directly(): void
     {
         $group = $this->seedWgwGroup('principals/groups/devs', 'Devs');
+        $this->appointTeamAdmin('devs', 'alice');
         $alice = Principal::query()->where('uri', 'principals/alice')->firstOrFail();
         $dave = Principal::query()->where('uri', 'principals/dave')->firstOrFail();
         $this->addPrincipalToGroup($group, $alice);
@@ -375,6 +376,41 @@ final class MeetChannelJoinPolicyTest extends WgwDatabaseTestCase
             ->assertOk();
 
         $this->join('carol', $this->channelId, 'peer-carol', 'Carol')->assertOk();
+    }
+
+    public function test_removed_member_is_refused_on_the_next_poll_send_and_chat(): void
+    {
+        $this->join('alice', $this->channelId, 'peer-alice', 'Alice')->assertOk();
+        $this->join('bob', $this->channelId, 'peer-bob', 'Bob')->assertOk();
+        $this->asUser('bob')->getJson('/api/v1/rooms/'.$this->channelId.'/events?peerId=peer-bob')->assertOk();
+
+        $this->asUser('alice')->patchJson('/api/v1/chat/channels/'.$this->channelId, [
+            'shareWith' => ['bob' => null],
+        ])->assertOk();
+
+        $forbidden = ['error' => 'forbidden', 'code' => 'forbidden', 'message' => 'You are no longer a member of this conversation.'];
+        $this->asUser('bob')->getJson('/api/v1/rooms/'.$this->channelId.'/events?peerId=peer-bob')
+            ->assertForbidden()->assertExactJson($forbidden);
+        $this->asUser('bob')->postJson('/api/v1/rooms/'.$this->channelId.'/events', [
+            'from' => 'peer-bob', 'to' => 'peer-alice', 'type' => 'offer', 'payload' => ['sdp' => 'v=0'],
+        ])->assertForbidden()->assertExactJson($forbidden);
+        $this->sendChat('bob', $this->channelId, 'peer-bob', 'still here?')
+            ->assertForbidden()->assertExactJson($forbidden);
+
+        // The owner is unaffected.
+        $this->asUser('alice')->getJson('/api/v1/rooms/'.$this->channelId.'/events?peerId=peer-alice')->assertOk();
+    }
+
+    public function test_knocking_and_admitted_non_members_still_poll(): void
+    {
+        $this->join('alice', $this->channelId, 'peer-alice', 'Alice')->assertOk();
+        $this->join('carol', $this->channelId, 'peer-carol', self::KNOCK_PREFIX.'Carol')->assertOk();
+        $this->asUser('carol')->getJson('/api/v1/rooms/'.$this->channelId.'/events?peerId=peer-carol')->assertOk();
+
+        $this->sendControl('alice', $this->channelId, 'peer-alice', ['kind' => 'admit', 'peerId' => 'peer-carol'])
+            ->assertOk();
+        $this->join('carol', $this->channelId, 'peer-carol', 'Carol')->assertOk();
+        $this->asUser('carol')->getJson('/api/v1/rooms/'.$this->channelId.'/events?peerId=peer-carol')->assertOk();
     }
 
     private function join(string $username, string $room, string $peerId, string $name): TestResponse

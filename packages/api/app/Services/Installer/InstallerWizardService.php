@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Installer;
 
+use App\Services\Identity\ReservedUsername;
 use App\Services\Rtc\RtcSettingsService;
 use App\Services\Settings\SettingKeys;
 use App\Support\AppPaths;
@@ -114,7 +115,7 @@ final class InstallerWizardService
     private function actionRequirementsNext(string $webBase, array $payload): array
     {
         $driver = $this->normalizeDriver($payload['db_driver'] ?? 'sqlite');
-        $checks = $this->env->checkAll($driver);
+        $checks = $this->env->checkAll($this->env->driverToCheck('requirements', $driver, $this->installEnv->hasDatabaseFromEnv()));
         if (! $this->env->allPassed($checks)) {
             $state = $this->wizardState();
             $state['step'] = 'requirements';
@@ -292,7 +293,7 @@ final class InstallerWizardService
                 'redirect' => $redirect,
                 'state' => $this->runtimeState($webBase),
             ];
-        } catch (\RuntimeException $e) {
+        } catch (\RuntimeException|\InvalidArgumentException $e) {
             return [
                 'ok' => false,
                 'error' => $e->getMessage(),
@@ -315,6 +316,9 @@ final class InstallerWizardService
 
         if (! preg_match('/^[a-z0-9][a-z0-9_-]{1,62}$/', $username)) {
             throw new \RuntimeException('Username must be 2–63 characters: lowercase letters, digits, underscore, or hyphen.');
+        }
+        if (ReservedUsername::isReserved($username)) {
+            throw new \RuntimeException(ReservedUsername::refusal());
         }
         if (! InstallerAdminEmail::isValid($email)) {
             throw new \RuntimeException('Enter a valid email address.');
@@ -475,7 +479,7 @@ final class InstallerWizardService
             'enable_calendars' => (bool) ($state['enable_calendars'] ?? true),
             'enable_contacts' => (bool) ($state['enable_contacts'] ?? true),
             'show_browser_ui' => (bool) ($state['show_browser_ui'] ?? false),
-            'checks' => $this->env->checkAll($driver),
+            'checks' => $this->env->checkAll($this->env->driverToCheck($step, $driver, $this->installEnv->hasDatabaseFromEnv())),
             'db_from_env' => $this->installEnv->hasDatabaseFromEnv(),
             'data_dir' => $this->dataDirs->describe($state),
         ];
@@ -566,7 +570,11 @@ final class InstallerWizardService
      */
     private function blockedDatabaseHost(string $webBase, array $db): ?array
     {
-        $message = $this->hosts->blockMessage($db);
+        $message = $this->env->missingDriverMessage((string) $db['driver']);
+        if ($message !== null) {
+            $this->persistDatabaseDraft($db);
+        }
+        $message ??= $this->hosts->blockMessage($db);
         if ($message === null) {
             return null;
         }
@@ -667,14 +675,7 @@ final class InstallerWizardService
             ];
         }
 
-        $host = (string) ($db['mysql_host'] ?? '127.0.0.1');
-        $port = (int) ($db['mysql_port'] ?? 3306);
-        $name = (string) ($db['mysql_db'] ?? '');
-        $user = (string) ($db['mysql_user'] ?? '');
-        $pass = (string) ($db['mysql_password'] ?? '');
-        $dsn = sprintf('mysql:host=%s;port=%d;dbname=%s;charset=utf8mb4', $host, $port, $name);
-
-        return ['dsn' => $dsn, 'user' => $user, 'password' => $pass];
+        return InstallerEnvWriter::mysqlPdo($db);
     }
 
     private function normalizeDriver(mixed $driver): string

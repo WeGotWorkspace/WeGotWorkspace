@@ -1,5 +1,5 @@
-import { Trash2 } from "lucide-react";
-import { Button, IconButton } from "@/button/src/button";
+import { DialogDangerButton } from "@/ui/dialog-danger-button";
+import { Button } from "@/button/src/button";
 import { CalendarRsvpActions, CalendarRsvpSelect } from "@/calendar-core/src/calendar-rsvp-actions";
 import type { CalendarUILabels } from "@/calendar-core/src/calendar-labels";
 import type { CalendarSchedulingRespondStatus } from "@/lib/api/wgw/calendar-scheduling";
@@ -61,12 +61,8 @@ export function CalendarEventFormFooter({
   ) : null;
   const deleteButton =
     mode === "edit" && onDelete && !readOnly ? (
-      <IconButton
-        type="button"
-        variant="outline"
-        severity="danger"
+      <DialogDangerButton
         size={controlSize}
-        icon={<Trash2 className="size-3.5" aria-hidden />}
         label={labels.delete}
         onClick={onDelete}
         disabled={busy}

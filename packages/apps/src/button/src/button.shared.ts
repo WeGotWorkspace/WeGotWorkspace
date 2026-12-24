@@ -9,6 +9,7 @@ export const BUTTON_VARIANT_OPTIONS = [
   "destructive",
   "destructive-outline",
   "outline",
+  "stroke",
   "ghost",
   "link",
 ] as const;
@@ -34,6 +35,7 @@ export const BUTTON_BASE_CLASSNAME = "button";
 export const BUTTON_PILL_CLASSNAME = "button--pill";
 export const BUTTON_ICON_SLOT_CLASSNAME = "button__icon";
 export const BUTTON_SIZE_ICON_CLASSNAME = "button--size-icon";
+export const ICON_BUTTON_BASE_CLASSNAME = "icon-button";
 export const ICON_BUTTON_ACTIVE_CLASSNAME = "icon-button--active";
 
 /**
@@ -64,6 +66,7 @@ export const BUTTON_VARIANT_CLASSNAMES: Record<ButtonVariant, string> = {
   destructive: "button--variant-destructive",
   "destructive-outline": "button--variant-destructive-outline",
   outline: "button--variant-outline",
+  stroke: "button--variant-stroke",
   ghost: "button--variant-ghost",
   link: "button--variant-link",
 };

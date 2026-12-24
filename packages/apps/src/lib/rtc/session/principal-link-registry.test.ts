@@ -5,10 +5,69 @@ import {
   resetPrincipalLinkRegistryForTests,
 } from "@/lib/rtc/session/principal-link-registry";
 import type { CollabReuseEnvelope } from "@/lib/rtc/session/collab-reuse-envelope";
+import type { RtcSignalEnvelope } from "@/lib/rtc/session/peer-link-signal-envelope";
 
 function openEnvelope(room = "doc-a"): CollabReuseEnvelope {
   return { v: 1, kind: "collab-reuse", room, op: "open", collabPeerId: "aa" };
 }
+
+function signal(
+  room = "chat-1",
+  channel: RtcSignalEnvelope["channel"] = "meet",
+): RtcSignalEnvelope {
+  return {
+    v: 1,
+    kind: "rtc-signal",
+    channel,
+    room,
+    from: "a",
+    to: "b",
+    type: "ice",
+    payload: { candidates: [] },
+  };
+}
+
+describe("PrincipalLinkRegistry rtc-signal routing", () => {
+  it("hands a frame only to the mesh of its channel and room", () => {
+    const registry = new PrincipalLinkRegistry();
+    const meet = vi.fn();
+    const otherRoom = vi.fn();
+    const collab = vi.fn();
+    registry.subscribeSignal("meet", "chat-1", meet);
+    registry.subscribeSignal("meet", "chat-2", otherRoom);
+    registry.subscribeSignal("collab", "chat-1", collab);
+
+    registry.receiveSignal("wouter", "p1", signal());
+
+    expect(meet).toHaveBeenCalledWith("wouter", "p1", signal());
+    expect(otherRoom).not.toHaveBeenCalled();
+    expect(collab).not.toHaveBeenCalled();
+  });
+
+  it("stops delivering after unsubscribe", () => {
+    const registry = new PrincipalLinkRegistry();
+    const meet = vi.fn();
+    const off = registry.subscribeSignal("meet", "chat-1", meet);
+    off();
+    registry.receiveSignal("wouter", "p1", signal());
+    expect(meet).not.toHaveBeenCalled();
+  });
+
+  it("applies at most 100 frames per second per link and drops the rest", () => {
+    const registry = new PrincipalLinkRegistry();
+    const meet = vi.fn();
+    registry.subscribeSignal("meet", "chat-1", meet);
+
+    for (let i = 0; i < 130; i += 1) registry.receiveSignal("wouter", "p1", signal(), 1_000);
+    // Another link has its own budget.
+    registry.receiveSignal("wouter", "p2", signal(), 1_000);
+    expect(meet).toHaveBeenCalledTimes(101);
+
+    // The next second opens a new window.
+    registry.receiveSignal("wouter", "p1", signal(), 2_000);
+    expect(meet).toHaveBeenCalledTimes(102);
+  });
+});
 
 describe("PrincipalLinkRegistry", () => {
   it("indexes open links by username and supports multi-tab fan-out", () => {

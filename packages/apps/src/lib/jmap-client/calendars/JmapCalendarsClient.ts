@@ -41,8 +41,9 @@ function assertSetSucceeded<T>(response: SetResponse<T>): void {
 
 /**
  * Typed Calendar/CalendarEvent methods from the JMAP calendars draft, layered over a
- * {@link JmapClient}. Every method records the returned datatype state on the client so
- * `/changes` can resume from the latest known state.
+ * {@link JmapClient}. A list, `/changes` and `/set` record the returned datatype state on
+ * the client so `/changes` can resume from it. A `/get` for explicit ids keeps a stored
+ * state (see {@link JmapClient.recordGetState}).
  */
 export class JmapCalendarsClient {
   readonly client: JmapClient;
@@ -58,7 +59,7 @@ export class JmapCalendarsClient {
       accountId,
       ids: ids ?? null,
     });
-    this.client.setState(accountId, CALENDAR_TYPE, response.state);
+    this.client.recordGetState(accountId, CALENDAR_TYPE, response.state, ids);
     return response;
   }
 
@@ -102,7 +103,7 @@ export class JmapCalendarsClient {
     const response = ids
       ? await getInChunks(ids, maxObjectsInGet(this.client.session), getPage)
       : await getPage(null);
-    this.client.setState(accountId, CALENDAR_EVENT_TYPE, response.state);
+    this.client.recordGetState(accountId, CALENDAR_EVENT_TYPE, response.state, ids);
     return response;
   }
 
@@ -181,8 +182,31 @@ export class JmapCalendarsClient {
       ([name, , id]) => id === getCallId && name === "CalendarEvent/get",
     );
     if (!getInvocation) {
-      const errorInvocation = response.methodResponses.find(([name]) => name === "error");
-      const detail = errorInvocation ? JSON.stringify(errorInvocation[1]) : "no response";
+      const errorInvocation = response.methodResponses.find(
+        ([name, , id]) => name === "error" && id === getCallId,
+      );
+      const queryInvocation = response.methodResponses.find(
+        ([name, , id]) => id === queryCallId && name === "CalendarEvent/query",
+      );
+      const queryIds = (queryInvocation?.[1] as QueryResponse | undefined)?.ids;
+      if (
+        errorInvocation &&
+        (errorInvocation[1] as { type?: string }).type === "requestTooLarge" &&
+        queryIds
+      ) {
+        // More events than the announced `maxObjectsInGet` (#2360): fetch the ids the
+        // query already returned in chunks of that limit. Windows within the limit
+        // keep the single round trip above.
+        // The cursor is overwritten like the batched path: `getCalendarEvents` keeps an
+        // existing one, which would leave a rejected `/changes` cursor in place. The state
+        // comes from the first chunk, so an event created between the query and that chunk
+        // is missing from the list yet included in the cursor (narrow window).
+        const chunked = await this.getCalendarEvents(accountId, queryIds);
+        this.client.setState(accountId, CALENDAR_EVENT_TYPE, chunked.state);
+        return chunked;
+      }
+      const anyError = response.methodResponses.find(([name]) => name === "error");
+      const detail = anyError ? JSON.stringify(anyError[1]) : "no response";
       throw new Error(`Windowed CalendarEvent fetch failed: ${detail}`);
     }
     const getResponse = getInvocation[1] as unknown as GetResponse<JmapCalendarEvent>;

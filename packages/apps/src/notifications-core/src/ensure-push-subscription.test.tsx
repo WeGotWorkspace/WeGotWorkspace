@@ -11,6 +11,7 @@ vi.mock("@/lib/notifications/push-scope", async (importOriginal) => ({
   currentPushScope: vi.fn(() => "/"),
   readPushScopes: vi.fn(async () => []),
   rememberPushScope: vi.fn(async () => undefined),
+  writeSharedDeviceFlag: vi.fn(async () => undefined),
 }));
 
 vi.mock("@/lib/api/wgw/http", () => ({
@@ -23,7 +24,9 @@ import {
   currentPushScope,
   readPushScopes,
   rememberPushScope,
+  writeSharedDeviceFlag,
 } from "@/lib/notifications/push-scope";
+import { setDeviceProfile } from "@/lib/offline/core/storage-policy";
 import {
   ensurePushPermissionAndSubscribe,
   resetEnsurePushSubscriptionForTests,
@@ -106,6 +109,86 @@ describe("ensurePushPermissionAndSubscribe", () => {
 
   afterEach(() => {
     resetEnsurePushSubscriptionForTests();
+  });
+
+  it("creates no subscription and asks no permission on a shared device profile", async () => {
+    setDeviceProfile("shared");
+    const requestPermission = stubNotification("granted");
+    try {
+      expect(await ensurePushPermissionAndSubscribe()).toBe(false);
+      expect(requestPermission).not.toHaveBeenCalled();
+      expect(subscribe).not.toHaveBeenCalled();
+      expect(subscribePush).not.toHaveBeenCalled();
+    } finally {
+      window.localStorage.removeItem("wgw.device.storagePolicy");
+    }
+  });
+
+  it("removes a subscription made before the device was marked shared", async () => {
+    setDeviceProfile("shared");
+    stubNotification("granted");
+    const unsubscribe = vi.fn(async () => true);
+    getSubscription.mockResolvedValue({ endpoint: "https://push.example/old", unsubscribe });
+    Object.defineProperty(navigator, "serviceWorker", {
+      configurable: true,
+      writable: true,
+      value: {
+        getRegistration: async () => ({ pushManager: { subscribe, getSubscription } }),
+        ready: Promise.resolve({ pushManager: { subscribe, getSubscription } }),
+      },
+    });
+    try {
+      expect(await ensurePushPermissionAndSubscribe()).toBe(false);
+      expect(unsubscribePush).toHaveBeenCalledWith("https://push.example/old");
+      expect(unsubscribe).toHaveBeenCalledOnce();
+      expect(subscribe).not.toHaveBeenCalled();
+    } finally {
+      window.localStorage.removeItem("wgw.device.storagePolicy");
+    }
+  });
+
+  it("keeps the subscription an own-device run made while an earlier pending run was still dropping", async () => {
+    window.localStorage.setItem("wgw.device.answerPending", "1");
+    stubNotification("granted");
+    const created = {
+      endpoint: "https://push.example/1",
+      options: { applicationServerKey: null },
+      unsubscribe: vi.fn(async () => true),
+      toJSON: () => ({ endpoint: "https://push.example/1", keys: { p256dh: "a", auth: "b" } }),
+    };
+    subscribe.mockResolvedValue(created);
+    let present: typeof created | null = null;
+    subscribe.mockImplementation(async () => {
+      present = created;
+      return created;
+    });
+    let releaseFirst: () => void = () => undefined;
+    getSubscription.mockImplementationOnce(
+      () => new Promise((resolve) => (releaseFirst = () => resolve(present))),
+    );
+    getSubscription.mockImplementation(async () => present);
+    const registration = { pushManager: { subscribe, getSubscription } };
+    Object.defineProperty(navigator, "serviceWorker", {
+      configurable: true,
+      writable: true,
+      value: { getRegistration: async () => registration, ready: Promise.resolve(registration) },
+    });
+    try {
+      const first = ensurePushPermissionAndSubscribe();
+      await vi.waitFor(() => expect(getSubscription).toHaveBeenCalledOnce());
+      setDeviceProfile("own");
+      window.localStorage.removeItem("wgw.device.answerPending");
+      const second = ensurePushPermissionAndSubscribe();
+      releaseFirst();
+      expect(await first).toBe(false);
+      expect(await second).toBe(true);
+      expect(created.unsubscribe).not.toHaveBeenCalled();
+      expect(unsubscribePush).not.toHaveBeenCalled();
+      expect(vi.mocked(writeSharedDeviceFlag).mock.calls.at(-1)?.[0]).toBe(false);
+    } finally {
+      window.localStorage.removeItem("wgw.device.storagePolicy");
+      window.localStorage.removeItem("wgw.device.answerPending");
+    }
   });
 
   it("only auto-prompts while permission is still default", () => {

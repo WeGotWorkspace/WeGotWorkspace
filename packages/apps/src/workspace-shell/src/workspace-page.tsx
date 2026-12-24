@@ -58,16 +58,15 @@ export function WorkspacePageHeader({
 /** A section on the page: no card chrome, only its title (and icon or end action). */
 export function WorkspacePageSection({
   title,
-  icon,
-  titleAccessory,
+  titleTag,
   action,
   className,
   children,
 }: {
   title?: string;
-  /** Right after the title, such as a source tag. */
-  titleAccessory?: ReactNode;
-  /** Marks the section, like the section rows in dialogs (Team access, Public link). */
+  /** Right after the title, such as a role tag. */
+  titleTag?: ReactNode;
+  /** Accepted, not shown: section headings carry no icon. */
   icon?: ReactNode;
   /** End of the title row, such as a status tag or an add button. */
   action?: ReactNode;
@@ -78,8 +77,7 @@ export function WorkspacePageSection({
     <Card
       className={className ? `workspace-page-section ${className}` : "workspace-page-section"}
       title={title}
-      titleIcon={icon}
-      titleAccessory={titleAccessory}
+      titleTag={titleTag}
       action={action}
     >
       {children}

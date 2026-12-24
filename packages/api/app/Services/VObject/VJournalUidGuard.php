@@ -36,7 +36,7 @@ final class VJournalUidGuard
             $query->where('calendarid', '!=', $exceptCalendarId);
         }
         if ($query->exists()) {
-            throw new ApiHttpException(409, $conflictMessage, 'alreadyExists');
+            throw new ApiHttpException(409, $conflictMessage, 'alreadyExists', ['uid']);
         }
     }
 
@@ -52,7 +52,7 @@ final class VJournalUidGuard
             || str_contains($message, 'UNIQUE constraint failed')
             || str_contains($message, 'Duplicate entry')
         ) {
-            throw new ApiHttpException(409, $conflictMessage, 'alreadyExists');
+            throw new ApiHttpException(409, $conflictMessage, 'alreadyExists', ['uid']);
         }
     }
 }

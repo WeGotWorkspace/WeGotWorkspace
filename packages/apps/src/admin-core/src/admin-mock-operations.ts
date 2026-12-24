@@ -1,6 +1,8 @@
 import { isAppUrlWarning } from "@/admin-core/src/admin-workspace-utils";
+import { createMockAdminSecurityPolicyOperations } from "@/lib/api/mock/admin-security-policy";
 import type {
   AdminAPIOperations,
+  AdminStorage,
   AdminUIData,
   AdminUpdateCheck,
   AdminUpdateState,
@@ -145,6 +147,23 @@ function applySettingsMap(
   };
 }
 
+const GB = 1024 ** 3;
+const MB = 1024 ** 2;
+
+/** A 4.2 GB install with some free space left on the disk. */
+export const MOCK_ADMIN_STORAGE: AdminStorage = {
+  usedBytes: 2.1 * GB + 1.4 * GB + 420 * MB + 96 * MB + 184 * MB,
+  fileCount: 1204 + 18 + 342 + 41 + 210,
+  diskFreeBytes: 10.8 * GB,
+  kinds: [
+    { kind: "images", fileCount: 1204, bytes: 2.1 * GB },
+    { kind: "video", fileCount: 18, bytes: 1.4 * GB },
+    { kind: "documents", fileCount: 342, bytes: 420 * MB },
+    { kind: "spreadsheets", fileCount: 41, bytes: 96 * MB },
+    { kind: "other", fileCount: 210, bytes: 184 * MB },
+  ],
+};
+
 /**
  * In-memory admin API for Storybook and local mock mode (`wgwLiveApiEnabled()` false).
  * Mutates a private clone so repeated actions behave predictably.
@@ -156,6 +175,7 @@ export function createMockAdminOperations(seed: AdminUIData): AdminAPIOperations
   const snapshot = () => cloneData(current);
 
   return {
+    ...createMockAdminSecurityPolicyOperations(),
     refreshState: async (opts) => {
       await sleep(120, opts?.signal);
       return snapshot();
@@ -224,6 +244,27 @@ export function createMockAdminOperations(seed: AdminUIData): AdminAPIOperations
     refreshUpdateState: async (opts) => {
       await sleep(80, opts?.signal);
       return cloneData(current).updates;
+    },
+    refreshUpdateProgress: async (opts) => {
+      await sleep(80, opts?.signal);
+      const {
+        inProgress,
+        phase,
+        current: run,
+        download,
+        phaseProgress,
+        cancelRequested,
+        cancelAllowed,
+      } = cloneData(current).updates;
+      return {
+        inProgress,
+        phase,
+        current: run,
+        download,
+        phaseProgress,
+        cancelRequested,
+        cancelAllowed,
+      };
     },
     applyUpdate: async (_version, opts) => {
       await sleep(120, opts?.signal);
@@ -316,6 +357,10 @@ export function createMockAdminOperations(seed: AdminUIData): AdminAPIOperations
       mockSearchRunning = false;
       return cloneData(current).searchReindex;
     },
+    fetchStorage: async (opts) => {
+      await sleep(120, opts?.signal);
+      return MOCK_ADMIN_STORAGE;
+    },
     refreshUpdateLog: async (opts) => {
       await sleep(80, opts?.signal);
       return [...current.updateLogLines];
@@ -393,6 +438,13 @@ export function createMockAdminOperations(seed: AdminUIData): AdminAPIOperations
       current.users = current.users.filter((u) => u.username !== username);
       return snapshot();
     },
+    resetUserMfa: async (username, opts) => {
+      await sleep(120, opts?.signal);
+      current.users = current.users.map((u) =>
+        u.username === username ? { ...u, mfaEnabled: false } : u,
+      );
+      return snapshot();
+    },
     createGroup: async (input, opts) => {
       await sleep(120, opts?.signal);
       const slug = input.name
@@ -406,6 +458,7 @@ export function createMockAdminOperations(seed: AdminUIData): AdminAPIOperations
           id,
           name: input.name,
           displayName: input.displayName ?? input.name,
+          teamAdmins: [],
         },
       ];
       return snapshot();
@@ -424,6 +477,20 @@ export function createMockAdminOperations(seed: AdminUIData): AdminAPIOperations
             }
           : g,
       );
+      if (input.members || input.teamAdmins) {
+        // Only a member can be team admin; a removed member loses the role.
+        const members =
+          input.members ??
+          current.users.filter((u) => u.groups.includes(id)).map((u) => u.username);
+        current.groups = current.groups.map((g) =>
+          g.id === id
+            ? {
+                ...g,
+                teamAdmins: (input.teamAdmins ?? g.teamAdmins).filter((u) => members.includes(u)),
+              }
+            : g,
+        );
+      }
       if (input.members) {
         current.users = current.users.map((u) => {
           const has = u.groups.includes(id);

@@ -1,3 +1,4 @@
+import { lazy, Suspense, type ComponentType } from "react";
 import {
   Bot,
   Bug,
@@ -7,6 +8,7 @@ import {
   FileText,
   HardDrive,
   Info,
+  KeyRound,
   Mail,
   Palette,
   StickyNote,
@@ -17,7 +19,6 @@ import {
 import { SettingsAboutPane } from "@/settings-core/src/settings-about-pane";
 import { SettingsAppearancePane } from "@/settings-core/src/settings-appearance-pane";
 import { SettingsAssistantsPane } from "@/settings-core/src/settings-assistants-pane";
-import { SettingsCalendarAvailabilitySection } from "@/settings-core/src/settings-calendar-availability-section";
 import { SettingsCalendarReplyFolderSection } from "@/settings-core/src/settings-calendar-reply-folder-section";
 import { SettingsCalendarPane } from "@/settings-core/src/settings-calendar-pane";
 import {
@@ -29,20 +30,57 @@ import { docsPageSetupLabels } from "@/lib/docs-page-setup-labels";
 import {
   SettingsContactsPane,
   SettingsNotesPane,
+  SettingsNotesTypographyPane,
   SettingsTasksPane,
 } from "@/settings-core/src/settings-default-collection-pane";
+import { SettingsTasksNewTaskPane } from "@/settings-core/src/settings-tasks-new-task-pane";
 import { SettingsIncomingEmailPane } from "@/settings-core/src/settings-incoming-email-pane";
 import { incomingEmailLabels } from "@/settings-core/src/settings-incoming-email-labels";
 import { SettingsMeetPane } from "@/settings-core/src/settings-meet-pane";
 import { SettingsMembershipsPane } from "@/settings-core/src/settings-memberships-pane";
 import { SettingsOfflinePane } from "@/settings-core/src/settings-offline-pane";
+import { projectsLabels } from "@/projects-ui/src/projects-labels";
 import { SettingsProfilePane } from "@/settings-core/src/settings-profile-pane";
+import { SettingsSecurityPane } from "@/settings-core/src/settings-security-pane";
+import { appPasswordLabels } from "@/settings-core/src/settings-app-passwords-labels";
 import { DEFAULT_COLLECTION_APP_META } from "@/lib/default-collection-prefs";
 import {
   markBuiltinSettingsRegistered,
   registerPanel,
   registerSlice,
 } from "@/settings-core/src/settings-registry";
+
+/**
+ * Server-backed Calendar cards load with Settings → Calendar, not with the app shell
+ * (bundle-size budget). A chunk that fails to load leaves the card out instead of
+ * replacing the page.
+ */
+function lazyCard(load: () => Promise<ComponentType>): ComponentType {
+  const Card = lazy(() =>
+    load()
+      .then((component) => ({ default: component }))
+      .catch(() => ({ default: (() => null) as ComponentType })),
+  );
+  return function LazyCard() {
+    return (
+      <Suspense fallback={null}>
+        <Card />
+      </Suspense>
+    );
+  };
+}
+
+const SettingsCalendarWorkingHoursSection = lazyCard(() =>
+  import("@/settings-core/src/settings-calendar-working-hours-section").then(
+    (module) => module.SettingsCalendarWorkingHoursSection as ComponentType,
+  ),
+);
+
+const SettingsCalendarAvailabilitySection = lazyCard(() =>
+  import("@/settings-core/src/settings-calendar-availability-section").then(
+    (module) => module.SettingsCalendarAvailabilitySection as ComponentType,
+  ),
+);
 
 /** Idempotent. Call from the SPA shell and from story-scope — not a side-effect import. */
 export function registerBuiltinSettings(): void {
@@ -58,17 +96,24 @@ export function registerBuiltinSettings(): void {
   });
   registerPanel({
     id: "memberships",
-    label: "Teams",
-    description: "Teams you belong to",
+    label: "Teams & Projects",
+    description: projectsLabels.panelDescription,
     icon: <Users className="size-3.5" />,
     group: "account",
     needsSettingsApi: true,
   });
   registerPanel({
+    id: "security",
+    label: appPasswordLabels.panel,
+    description: appPasswordLabels.panelDescription,
+    icon: <KeyRound className="size-3.5" />,
+    group: "account",
+  });
+  registerPanel({
     id: "offline",
     label: "Offline",
     description:
-      "Offline content sync on this device. Calendar, Contacts, Notes and Tasks are always available offline.",
+      "Whether this device is yours or shared, and how large a Drive file may be to be saved here.",
     icon: <HardDrive className="size-3.5" />,
     group: "device",
   });
@@ -81,7 +126,7 @@ export function registerBuiltinSettings(): void {
   });
   registerPanel({
     id: "assistants",
-    label: "AI assistants",
+    label: "Connected assistants",
     description: "Assistants that can act as you",
     icon: <Bot className="size-3.5" />,
     group: "connections",
@@ -98,7 +143,7 @@ export function registerBuiltinSettings(): void {
   registerPanel({
     id: "calendar",
     label: "Calendar",
-    description: "Default calendar, timezone, first day of week, and availability",
+    description: "Default calendar, timezone, first day of week, working hours, and availability",
     icon: <CalendarDays className="size-3.5" />,
     group: "apps",
     appId: "calendar",
@@ -160,13 +205,25 @@ export function registerBuiltinSettings(): void {
 
   registerSlice({
     id: "profile",
+    forCollaborators: true,
     panelIds: ["profile"],
     render: (props) => <SettingsProfilePane profile={props.profile} />,
   });
   registerSlice({
     id: "memberships",
+    forCollaborators: true,
     panelIds: ["memberships"],
-    render: (props) => <SettingsMembershipsPane groups={props.memberships} />,
+    render: (props) => (
+      <SettingsMembershipsPane
+        groups={props.memberships}
+        currentUsername={props.profile.username}
+      />
+    ),
+  });
+  registerSlice({
+    id: "security-app-passwords",
+    panelIds: ["security"],
+    render: () => <SettingsSecurityPane />,
   });
   registerSlice({
     id: "offline",
@@ -180,6 +237,7 @@ export function registerBuiltinSettings(): void {
   });
   registerSlice({
     id: "appearance",
+    forCollaborators: true,
     panelIds: ["appearance"],
     render: () => <SettingsAppearancePane />,
   });
@@ -190,8 +248,14 @@ export function registerBuiltinSettings(): void {
   });
   registerSlice({
     id: "calendar-display",
+    forCollaborators: true,
     panelIds: ["calendar"],
     render: () => <SettingsCalendarPane />,
+  });
+  registerSlice({
+    id: "calendar-working-hours",
+    panelIds: ["calendar"],
+    render: () => <SettingsCalendarWorkingHoursSection />,
   });
   registerSlice({
     id: "calendar-reply-folder",
@@ -205,8 +269,15 @@ export function registerBuiltinSettings(): void {
   });
   registerSlice({
     id: "tasks-default-collection",
+    forCollaborators: true,
     panelIds: ["tasks"],
     render: () => <SettingsTasksPane />,
+  });
+  registerSlice({
+    id: "tasks-new-task-defaults",
+    forCollaborators: true,
+    panelIds: ["tasks"],
+    render: () => <SettingsTasksNewTaskPane />,
   });
   registerSlice({
     id: "contacts-default-collection",
@@ -215,16 +286,25 @@ export function registerBuiltinSettings(): void {
   });
   registerSlice({
     id: "notes-default-collection",
+    forCollaborators: true,
     panelIds: ["notes"],
     render: () => <SettingsNotesPane />,
   });
   registerSlice({
+    id: "notes-typography",
+    forCollaborators: true,
+    panelIds: ["notes"],
+    render: () => <SettingsNotesTypographyPane />,
+  });
+  registerSlice({
     id: "docs-page-setup",
+    forCollaborators: true,
     panelIds: ["docs"],
     render: () => <SettingsDocsPane />,
   });
   registerSlice({
     id: "meet-device",
+    forCollaborators: true,
     panelIds: ["meet"],
     render: () => <SettingsMeetPane />,
   });

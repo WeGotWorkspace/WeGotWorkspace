@@ -1,3 +1,4 @@
+import { sharedDeviceSignedOut } from "@/lib/offline/core/shared-device-local-storage";
 import { mergeAttributes, type Attribute } from "@tiptap/core";
 import {
   DeletionMark,
@@ -172,7 +173,8 @@ export function createTrackChangesSessionAuthor(userKey?: string): ChangeAuthor 
   try {
     const stored = globalThis.localStorage?.getItem(storageKey);
     if (stored && /^tc_[0-9a-f]{16}$/.test(stored)) return { id: stored, name: "", color: "" };
-    globalThis.localStorage?.setItem(storageKey, fresh);
+    // A signed-out shared device keeps no key named after the user and document.
+    if (!sharedDeviceSignedOut()) globalThis.localStorage?.setItem(storageKey, fresh);
   } catch {
     // Storage unavailable: fall back to a per-session id.
   }

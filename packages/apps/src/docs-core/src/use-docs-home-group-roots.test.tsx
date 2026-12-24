@@ -10,12 +10,24 @@ vi.mock("@/lib/api/wgw/http", async (importOriginal) => {
   return {
     ...actual,
     wgwLiveApiEnabled: vi.fn(() => false),
-    wgwFetch: vi.fn(),
-    wgwReadJson: vi.fn(),
+    wgwSettingsStateRead: { read: vi.fn() },
   };
 });
 
-import { wgwFetch, wgwLiveApiEnabled, wgwReadJson } from "@/lib/api/wgw/http";
+vi.mock("@/lib/files/team-labels/team-label-store", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/files/team-labels/team-label-store")>();
+  return {
+    ...actual,
+    readCachedTeamDisplayNames: vi.fn(async () => []),
+    writeCachedTeamDisplayNames: vi.fn(async () => {}),
+  };
+});
+
+import { wgwLiveApiEnabled, wgwSettingsStateRead } from "@/lib/api/wgw/http";
+import {
+  readCachedTeamDisplayNames,
+  writeCachedTeamDisplayNames,
+} from "@/lib/files/team-labels/team-label-store";
 
 function doc(id: string, apiPath: string): DriveFile {
   return {
@@ -59,8 +71,9 @@ describe("useDocsHomeGroupRoots", () => {
   beforeEach(() => {
     cleanup();
     vi.mocked(wgwLiveApiEnabled).mockReturnValue(false);
-    vi.mocked(wgwFetch).mockReset();
-    vi.mocked(wgwReadJson).mockReset();
+    vi.mocked(wgwSettingsStateRead.read).mockReset();
+    vi.mocked(readCachedTeamDisplayNames).mockResolvedValue([]);
+    vi.mocked(writeCachedTeamDisplayNames).mockClear();
   });
 
   afterEach(() => {
@@ -94,7 +107,7 @@ describe("useDocsHomeGroupRoots", () => {
       }),
     );
     expect(listDirectory).not.toHaveBeenCalled();
-    expect(wgwFetch).not.toHaveBeenCalled();
+    expect(wgwSettingsStateRead.read).not.toHaveBeenCalled();
   });
 
   it("discovers group drives from the live /groups listing", async () => {
@@ -124,9 +137,10 @@ describe("useDocsHomeGroupRoots", () => {
 
   it("overlays settings display names onto path-discovered roots", async () => {
     vi.mocked(wgwLiveApiEnabled).mockReturnValue(true);
-    vi.mocked(wgwFetch).mockResolvedValue({ ok: true } as Response);
-    vi.mocked(wgwReadJson).mockResolvedValue({
-      groups: [{ id: "principals/groups/eng", displayName: "Engineering" }],
+    vi.mocked(wgwSettingsStateRead.read).mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: { groups: [{ id: "principals/groups/eng", displayName: "Engineering" }] },
     });
 
     const { result } = renderHook(() =>
@@ -138,26 +152,73 @@ describe("useDocsHomeGroupRoots", () => {
         "Engineering",
       );
     });
-    expect(wgwFetch).toHaveBeenCalledWith(
-      "/settings/state",
-      expect.objectContaining({ signal: expect.any(AbortSignal) }),
-    );
+    expect(wgwSettingsStateRead.read).toHaveBeenCalled();
   });
 
   it("keeps the slug label when settings state is not ok", async () => {
     vi.mocked(wgwLiveApiEnabled).mockReturnValue(true);
-    vi.mocked(wgwFetch).mockResolvedValue({ ok: false } as Response);
+    vi.mocked(wgwSettingsStateRead.read).mockResolvedValue({ ok: false, status: 500 });
 
     const { result } = renderHook(() =>
       useHarness({ files: [doc("1", "/groups/eng/a.md")], online: true }),
     );
 
     await waitFor(() => {
-      expect(wgwFetch).toHaveBeenCalled();
+      expect(wgwSettingsStateRead.read).toHaveBeenCalled();
     });
     expect(result.current.drives.find((drive) => drive.pathPrefix === "groups/eng")?.label).toBe(
       "eng",
     );
-    expect(wgwReadJson).not.toHaveBeenCalled();
+  });
+
+  it("caches the settings display names for this account", async () => {
+    vi.mocked(wgwLiveApiEnabled).mockReturnValue(true);
+    const groups = [{ id: "principals/groups/eng", displayName: "Engineering" }];
+    vi.mocked(wgwSettingsStateRead.read).mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: { groups },
+    });
+
+    renderHook(() => useHarness({ files: [], online: true }));
+
+    await waitFor(() => {
+      expect(writeCachedTeamDisplayNames).toHaveBeenCalledWith("alice", groups);
+    });
+  });
+
+  it("offline, lists every cached team drive with its display name (#2063)", async () => {
+    vi.mocked(readCachedTeamDisplayNames).mockResolvedValue([
+      { id: "principals/groups/e2e-notes-team", displayName: "E2E Notes Team" },
+      { id: "principals/groups/eng", displayName: "Engineering" },
+    ]);
+
+    const { result } = renderHook(() =>
+      useHarness({ files: [doc("1", "/groups/eng/a.md")], online: false }),
+    );
+
+    await waitFor(() => {
+      expect(result.current.drives.map((drive) => [drive.pathPrefix, drive.label])).toEqual([
+        ["users/alice", "Personal"],
+        ["groups/e2e-notes-team", "E2E Notes Team"],
+        ["groups/eng", "Engineering"],
+      ]);
+    });
+    expect(wgwSettingsStateRead.read).not.toHaveBeenCalled();
+  });
+
+  it("drops the cached-only team drives again once online", async () => {
+    vi.mocked(readCachedTeamDisplayNames).mockResolvedValue([
+      { id: "principals/groups/left-team", displayName: "Left Team" },
+    ]);
+    const { result, rerender } = renderHook(
+      ({ online }: { online: boolean }) => useHarness({ files: [], online }),
+      { initialProps: { online: false } },
+    );
+    await waitFor(() => {
+      expect(result.current.groupRootSlugs).toEqual(["left-team"]);
+    });
+    rerender({ online: true });
+    expect(result.current.groupRootSlugs).toEqual([]);
   });
 });

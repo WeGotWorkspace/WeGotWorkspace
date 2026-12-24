@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   buildMeetChannelChatEcho,
+  meetRoomChatBodyForMessage,
   meetRoomChatEchoText,
 } from "@/meet-core/src/meet-channel-chat-echo";
 import {
@@ -232,5 +233,37 @@ describe("mergeMeetRoomChatIntoChannel echo matching", () => {
     const line = roomLine(buildMeetChannelChatEcho(row.id, "ok"));
 
     expect(mergeMeetRoomChatIntoChannel([row], [line], "chat-test")).toEqual([row]);
+  });
+
+  it("hides the echo of a message that only has files, once the row is in the channel", () => {
+    const row: ChatMessage = {
+      ...saved,
+      body: "",
+      files: [{ nodeId: "fn-1", state: "open", name: "Plan.docx", size: 1 }],
+    };
+    const echo = meetRoomChatBodyForMessage(row);
+    expect(echo).toBe("📎 File");
+    const line = roomLine(buildMeetChannelChatEcho(row.id, echo));
+
+    expect(mergeMeetRoomChatIntoChannel([row], [line], "chat-test")).toEqual([row]);
+  });
+
+  it("hides the echo of a body that is only a pasted Docs link of this instance", () => {
+    vi.stubGlobal("location", { origin: "https://suite.test" });
+    const id = `fn-${"a".repeat(32)}`;
+    const row: ChatMessage = {
+      ...saved,
+      body: `https://suite.test/docs?id=${id}`,
+      files: [{ nodeId: id, state: "open", name: "Plan.md", size: 1 }],
+    };
+    try {
+      const echo = meetRoomChatBodyForMessage(row);
+      expect(echo).toBe("📎 File");
+      const line = roomLine(buildMeetChannelChatEcho(row.id, echo));
+
+      expect(mergeMeetRoomChatIntoChannel([row], [line], "chat-test")).toEqual([row]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

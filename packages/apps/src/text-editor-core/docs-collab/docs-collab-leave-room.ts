@@ -1,10 +1,20 @@
 import type { IndexeddbPersistence } from "y-indexeddb";
 import { getConnectivitySnapshot } from "@/lib/offline/core/browser-online";
 import { setCollabRoomPendingServerSave } from "@/lib/collab/docs-collab-pending-registry";
-import { uploadPendingCollabRooms } from "./docs-collab-pending-upload";
+import { uploadMemoryCollabRoom, uploadPendingCollabRooms } from "./docs-collab-pending-upload";
 import type { DocsCollabUrls } from "./docs-collab-types";
 import { collabFormatForUrls } from "@/lib/collab/docs-collab-utils";
 import { PENDING_SERVER_SAVE_KEY } from "@/lib/collab/pending-server-save-key";
+import {
+  isMemoryCollabPersistence,
+  isWipedCollabPersistence,
+} from "@/lib/collab/collab-room-persistence";
+import { readLoggedOutMarker } from "@/lib/api/wgw/logged-out-marker";
+
+/** IndexedDB refuses a transaction on a connection it closed (the database was deleted). */
+function isClosedStoreError(error: unknown): boolean {
+  return error instanceof DOMException && error.name === "InvalidStateError";
+}
 
 /** A room left while its save was still waiting on the save delay. */
 export type CollabRoomLeftUnsaved = { room: string; urls: DocsCollabUrls };
@@ -29,9 +39,40 @@ export async function closeCollabRoomStore(
     afterClose?: () => void;
   } = {},
 ): Promise<void> {
+  // A room kept in memory (an external account, #2840 chunk F) has no store a background save
+  // could read back by name, so text left within the save delay is saved from the doc itself.
+  // Offline it is dropped: such an account keeps no copy on the device.
+  if (isMemoryCollabPersistence(persistence)) {
+    const doc = persistence.doc;
+    // Sign-out discarded this room: its text must not reach whoever signs in next.
+    const discarded = isWipedCollabPersistence(persistence) || readLoggedOutMarker();
+    const save =
+      unsaved && upload && !discarded && getConnectivitySnapshot()
+        ? uploadMemoryCollabRoom(
+            doc,
+            unsaved.room,
+            { ...unsaved.urls, authToken: undefined },
+            collabFormatForUrls({
+              room: unsaved.room,
+              documentFormat: unsaved.urls.documentFormat,
+            }),
+          )
+        : null;
+    await persistence.destroy().finally(afterClose);
+    await save;
+    return;
+  }
   try {
     if (unsaved) {
-      await persistence.set(PENDING_SERVER_SAVE_KEY, 1);
+      try {
+        await persistence.set(PENDING_SERVER_SAVE_KEY, 1);
+      } catch (error) {
+        // A path move (#1563) cleared this copy while the room was open, which
+        // closes its connection. The move took the text and its unsaved mark
+        // to the new path, whose room saves it: nothing is left here to save.
+        if (isClosedStoreError(error)) return;
+        throw error;
+      }
       setCollabRoomPendingServerSave(unsaved.room, true);
     }
   } finally {

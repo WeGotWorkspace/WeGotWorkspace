@@ -2,16 +2,29 @@ import {
   DropdownMenu as RadixDropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/ui/dropdown-menu";
 import { useEffect, useRef, useState } from "react";
+import { Input } from "@/ui/input";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { MenuItem, type MenuItemProps } from "@/menu-item/src/menu-item";
 import { cn } from "@/lib/utils";
 import "@/menu-dropdown/src/dropdown-menu.css";
 
-export type DropdownMenuItemProps = MenuItemProps & { id?: string };
+export type DropdownMenuItemProps = MenuItemProps & {
+  id?: string;
+  /** Choosing the row does not close the menu (a checkable filter row). */
+  keepOpen?: boolean;
+};
+
+/** A quiet title over the rows below it (a segment of a filter menu). */
+export type DropdownMenuHeadingProps = {
+  type: "heading";
+  id?: string;
+  label: React.ReactNode;
+};
 
 export type DropdownMenuSeparatorProps = {
   type: "separator";
@@ -34,11 +47,25 @@ export type DropdownMenuSubmenuProps = {
   contentClassName?: string;
 };
 
-export type DropdownMenuSubmenuEntry = DropdownMenuItemProps | DropdownMenuSeparatorProps;
+export type DropdownMenuSubmenuEntry =
+  DropdownMenuItemProps | DropdownMenuSeparatorProps | DropdownMenuHeadingProps;
 
 export type DropdownMenuEntry = DropdownMenuSubmenuEntry | DropdownMenuSubmenuProps;
 
+/**
+ * A search field on top of the rows (a long checkable list). Typing anywhere in the menu goes
+ * to it, ArrowDown moves from it to the first row, Escape closes the menu. Filtering the rows
+ * is the host's: it passes only the entries that match.
+ */
+export type DropdownMenuSearch = {
+  value: string;
+  onChange: (value: string) => void;
+  label: string;
+  placeholder?: string;
+};
+
 export type DropdownMenuProps = {
+  search?: DropdownMenuSearch;
   trigger: React.ReactNode;
   items: DropdownMenuEntry[];
   disabled?: boolean;
@@ -53,10 +80,21 @@ export type DropdownMenuProps = {
   onCloseAutoFocus?: (event: Event) => void;
   /** The menu opened or closed (e.g. to keep clicks off what lies under it). */
   onOpenChange?: (open: boolean) => void;
+  /**
+   * Controlled open state: a menu the host opens itself (a context menu at the pointer,
+   * Shift+F10). Leave unset for the usual trigger-driven menu.
+   */
+  open?: boolean;
+  /** Radix `modal` (default true). A context menu over a grid keeps it. */
+  modal?: boolean;
 };
 
 function isSeparator(item: DropdownMenuEntry): item is DropdownMenuSeparatorProps {
   return "type" in item && item.type === "separator";
+}
+
+function isHeading(item: DropdownMenuEntry): item is DropdownMenuHeadingProps {
+  return "type" in item && item.type === "heading";
 }
 
 function isSubmenu(item: DropdownMenuEntry): item is DropdownMenuSubmenuProps {
@@ -64,7 +102,11 @@ function isSubmenu(item: DropdownMenuEntry): item is DropdownMenuSubmenuProps {
 }
 
 /** `id` keys the entry; it must not land on the DOM row MenuItem renders. */
-function menuItemProps({ id: _id, ...props }: DropdownMenuItemProps): MenuItemProps {
+function menuItemProps({
+  id: _id,
+  keepOpen: _keepOpen,
+  ...props
+}: DropdownMenuItemProps): MenuItemProps {
   return props;
 }
 
@@ -78,7 +120,11 @@ export function DropdownMenu({
   contentStyle,
   onCloseAutoFocus,
   onOpenChange,
+  open,
+  modal,
+  search,
 }: DropdownMenuProps) {
+  const searchRef = useRef<HTMLInputElement | null>(null);
   // A submenu opens in place of the list (drill-down): a side flyout does not fit on phones.
   const [openSubmenuId, setOpenSubmenuId] = useState<string | null>(null);
   // After "back", focus returns to the row that opened the submenu.
@@ -100,10 +146,15 @@ export function DropdownMenu({
   );
   return (
     <RadixDropdownMenu
-      onOpenChange={(open) => {
-        openRef.current = open;
-        onOpenChange?.(open);
-        if (open) return;
+      open={open}
+      modal={modal}
+      onOpenChange={(next) => {
+        openRef.current = next;
+        // Radix focuses the first row as the menu opens; the search field takes it after.
+        if (next && search)
+          requestAnimationFrame(() => requestAnimationFrame(() => searchRef.current?.focus()));
+        onOpenChange?.(next);
+        if (next) return;
         setOpenSubmenuId(null);
         setReturnFocusId(null);
       }}
@@ -115,7 +166,51 @@ export function DropdownMenu({
         className={cn("dropdown-menu__content", contentClassName)}
         style={contentStyle}
         onCloseAutoFocus={onCloseAutoFocus}
+        onKeyDown={
+          search
+            ? (event) => {
+                const typing =
+                  event.key.length === 1 &&
+                  event.key !== " " &&
+                  !event.ctrlKey &&
+                  !event.metaKey &&
+                  !event.altKey;
+                if (!typing || event.target === searchRef.current) return;
+                event.preventDefault();
+                search.onChange(search.value + event.key);
+                searchRef.current?.focus();
+              }
+            : undefined
+        }
       >
+        {search ? (
+          <>
+            <div className="dropdown-menu__search">
+              <Input
+                ref={searchRef}
+                variant="search"
+                size="sm"
+                value={search.value}
+                placeholder={search.placeholder}
+                aria-label={search.label}
+                onChange={(event) => search.onChange(event.target.value)}
+                onKeyDown={(event) => {
+                  // Keep Radix's typeahead off the field; the arrow moves into the rows.
+                  if (event.key === "Escape") return;
+                  event.stopPropagation();
+                  if (event.key === "ArrowDown") {
+                    event.preventDefault();
+                    event.currentTarget
+                      .closest("[role=menu]")
+                      ?.querySelector<HTMLElement>("[role=menuitem]")
+                      ?.focus();
+                  }
+                }}
+              />
+            </div>
+            <DropdownMenuSeparator />
+          </>
+        ) : null}
         {openSubmenu ? (
           <DropdownMenuSubmenuList
             submenu={openSubmenu}
@@ -149,6 +244,13 @@ function DropdownMenuEntries({
     if (isSeparator(item)) {
       return <DropdownMenuSeparator key={item.id ?? `separator-${index}`} />;
     }
+    if (isHeading(item)) {
+      return (
+        <DropdownMenuLabel key={item.id ?? `heading-${index}`} className="dropdown-menu__heading">
+          {item.label}
+        </DropdownMenuLabel>
+      );
+    }
     if (isSubmenu(item)) {
       const id = item.id;
       return (
@@ -175,6 +277,7 @@ function DropdownMenuEntries({
         asChild
         disabled={item.disabled}
         className="dropdown-menu__item"
+        onSelect={item.keepOpen ? (event) => event.preventDefault() : undefined}
       >
         <MenuItem
           {...menuItemProps(item)}

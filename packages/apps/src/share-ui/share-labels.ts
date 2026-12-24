@@ -6,8 +6,8 @@ import { workspaceLabels } from "@/lib/workspace/workspace-labels";
  * Tasks, Notes, Meet, Contacts). App label modules reference these instead of copying them.
  */
 export const sharePrincipalCopy = {
-  addPlaceholder: "Add people or teams…",
-  sectionHint: "Grant read or read-and-write access to people or teams.",
+  addPlaceholder: "Add people or Teams…",
+  sectionHint: "Grant read or read-and-write access to people or Teams.",
   removeConfirm: (item: string) =>
     `This person or team will lose access to this ${item}. Continue?`,
 } as const;
@@ -16,24 +16,38 @@ export const sharePrincipalCopy = {
 export const noTeamYetCopy = "You're not in a Team yet. Ask your admin to add you.";
 
 /** A people-and-Teams picker whose search matched nothing. */
-export const noPeopleOrTeamsFoundCopy = "No people or teams found";
+export const noPeopleOrTeamsFoundCopy = "No people or Teams found";
 
 export const shareLabels = {
   publicSectionTitle: "Public link",
   turnOnPublicLink: "Turn on the public link",
   turnOffPublicLink: "Turn off the public link",
-  publicEnabledHint: "No sign-in required — anyone with the URL can view this doc.",
-  publicEnabledAddFilesHint:
-    "No sign-in required — anyone with the URL can view this folder and add files to it.",
+  publicEnabledHint: "Anyone with the URL can view this doc.",
+  publicEnabledAddFilesHint: "Anyone with the URL can view this folder and add files to it.",
   linkLabel: "Link",
   publicLevelLabel: "People with the link",
   publicLevelView: "Can view",
   publicLevelAddFiles: "Can add files",
   publicDisabledHint: "Public access is off. Turn it on to share a link.",
   teamSectionTitle: workspaceLabels.sharing.teamAccess,
-  teamSectionHint: "Grant access to a whole team, or pick individual teammates.",
-  guestSectionTitle: "Invite guests by email",
-  guestSectionHint: "Each guest gets their own permission — invite once, control per person.",
+  teamSectionHint: "Grant access to a whole Team, or pick individual teammates.",
+  guestSectionTitle: "People from outside",
+  guestSectionHint: "Invite someone by email. They see only what you share with them.",
+  acceptedTag: "Accepted",
+  invitedTag: "Invited",
+  resendInvite: "Send again",
+  inviteSent: (email: string) => `Invitation sent to ${email}.`,
+  inviteResent: (email: string) => `Invitation sent again to ${email}.`,
+  inviteNotMailed: (email: string) =>
+    `${email} is added. This workspace cannot send email, so no invitation went out.`,
+  inviteLinkTitle: "Share this link with them",
+  inviteLinkHint: (email: string) =>
+    `Email could not be sent from this workspace. Send this link to ${email} yourself; it works once.`,
+  inviteExistingAccount: (email: string) =>
+    `${email} already has an account here and can now open this item. Ask them to sign in.`,
+  copyInviteLink: "Copy invitation link",
+  copiedInviteLink: "Invitation link copied",
+  dismissInviteLink: "Hide",
   copyLink: workspaceLabels.sharing.copyLink,
   regenerateLink: "Generate new link",
   regenerateLinkHint: "Generate a new link (invalidates the current one)",
@@ -62,9 +76,11 @@ export const shareLabels = {
   regeneratePasswordConfirm:
     "The current password will stop working immediately. Anyone with the old password will need the new one. Continue?",
   invitePlaceholder: "name@company.com",
+  invitePermissionLabel: "Access for the person you invite",
   inviteAction: "Invite",
   inviteGuest: "Invite guest",
   removeGuest: "Remove guest",
+  moreOptions: (name: string) => `More options: ${name}`,
   removeGrant: "Remove access",
   removeGrantTitle: workspaceLabels.sharing.removeAccessTitle,
   removeGrantConfirm: sharePrincipalCopy.removeConfirm("item"),
@@ -76,6 +92,11 @@ export const shareLabels = {
   viaGroup: (groupLabel: string) => `via ${groupLabel}`,
   loadError: "Could not load sharing settings.",
   mutationError: "Could not update sharing settings.",
+  accessGranted: (name: string) => `${name} now has access.`,
+  accessChanged: (name: string) => `Access updated for ${name}.`,
+  accessRemoved: (name: string) => `${name} no longer has access.`,
+  /** Toast detail when access saved at once but the name, colour or owner is still unsaved. */
+  accessSavedRecordPending: "Access is saved. Your other changes still need Save.",
   guestAlreadyHasAccess: "This guest already has access.",
   copiedLink: "Link copied.",
   publicLinkOpeningTitle: "Opening shared link…",

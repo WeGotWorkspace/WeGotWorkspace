@@ -1,0 +1,12 @@
+@import "../../styles.css" reference;
+
+.file-type-filter__icon {
+  @apply relative inline-flex;
+}
+
+/* The filter differs from the default. */
+.file-type-filter__dot {
+  @apply absolute -right-1 -top-1 size-2 rounded-full;
+  background-color: var(--workspace-accent);
+  box-shadow: 0 0 0 2px var(--workspace-surface);
+}

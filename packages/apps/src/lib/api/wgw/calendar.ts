@@ -1,5 +1,11 @@
 import { ApiError, UnexpectedApiResponseError } from "@/lib/api/api-error";
-import { wgwApiBaseUrl, wgwFetch, wgwFetchPrincipal, wgwReadJson } from "@/lib/api/wgw/http";
+import {
+  wgwApiBaseUrl,
+  wgwFetch,
+  wgwFetchPrincipal,
+  wgwReadJson,
+  wgwSettingsStateRead,
+} from "@/lib/api/wgw/http";
 import {
   JmapCalendarsClient,
   JmapClient,
@@ -28,7 +34,7 @@ import { calendarBootstrapWindow, type CalendarUtcRange } from "@/lib/calendar-l
 import {
   cachedCollectionAudience,
   cachedItemAudience,
-  checkNowAfterWrite,
+  wakeAfterCollectionWrite,
 } from "@/lib/offline/core/collection-check-now";
 
 /**
@@ -138,10 +144,10 @@ export async function fetchCalendarBootstrapForClient(
 /** `undefined` when the Teams could not be loaded: not the same as "no Team". */
 export async function loadCalendarDirectoryGroups(): Promise<CalendarDirectoryGroup[] | undefined> {
   try {
-    const settingsRes = await wgwFetch("/settings/state");
-    if (!settingsRes.ok) return undefined;
-    const settings = (await wgwReadJson(settingsRes)) as {
-      groups?: { id: string; displayName: string }[];
+    const settingsRead = await wgwSettingsStateRead.read();
+    if (!settingsRead.ok) return undefined;
+    const settings = settingsRead.json as {
+      groups?: { id: string; displayName: string; isTeamAdmin?: boolean }[];
     };
     return Array.isArray(settings.groups) ? mapCalendarDirectoryGroups(settings.groups) : undefined;
   } catch {
@@ -171,7 +177,9 @@ export async function createCalendarEventLive(
   const get = await calendars.getCalendarEvents(accountId, [created.id]);
   const event = get.list[0];
   if (!event) throw new UnexpectedApiResponseError("Created event could not be fetched");
-  checkNowAfterWrite([cachedCollectionAudience("calendars", Object.keys(event.calendarIds ?? {}))]);
+  wakeAfterCollectionWrite([
+    cachedCollectionAudience("calendars", Object.keys(event.calendarIds ?? {})),
+  ]);
   return event;
 }
 
@@ -189,7 +197,7 @@ export async function patchCalendarEventLive(
   const get = await calendars.getCalendarEvents(accountId, [eventId]);
   const event = get.list[0];
   if (!event) throw new UnexpectedApiResponseError("Updated event could not be fetched");
-  checkNowAfterWrite([
+  wakeAfterCollectionWrite([
     before,
     cachedCollectionAudience("calendars", Object.keys(event.calendarIds ?? {})),
   ]);
@@ -200,7 +208,7 @@ export async function deleteCalendarEventLive(eventId: string, client?: JmapClie
   const before = cachedItemAudience("calendars", eventId);
   const { calendars, accountId } = await connectedCalendars(client);
   await calendars.setCalendarEvents({ accountId, destroy: [eventId] });
-  checkNowAfterWrite([before]);
+  wakeAfterCollectionWrite([before]);
 }
 
 export async function createCalendarLive(
@@ -223,7 +231,9 @@ export async function createCalendarLive(
   const get = await calendars.getCalendars(accountId, [created.id]);
   const calendar = get.list[0];
   if (!calendar) throw new UnexpectedApiResponseError("Created calendar could not be fetched");
-  return toCalendarInfo(calendar);
+  const info = toCalendarInfo(calendar);
+  wakeAfterCollectionWrite([], info);
+  return info;
 }
 
 export async function patchCalendarLive(
@@ -241,7 +251,7 @@ export async function patchCalendarLive(
   const calendar = get.list[0];
   if (!calendar) throw new UnexpectedApiResponseError("Updated calendar could not be fetched");
   const info = toCalendarInfo(calendar);
-  checkNowAfterWrite([before], info.shareWith);
+  wakeAfterCollectionWrite([before], info);
   return info;
 }
 
@@ -253,7 +263,7 @@ export async function deleteCalendarLive(calendarId: string, client?: JmapClient
     destroy: [calendarId],
     onDestroyRemoveEvents: true,
   });
-  checkNowAfterWrite([before]);
+  wakeAfterCollectionWrite([before]);
 }
 
 export class CalendarImportError extends ApiError {
@@ -296,7 +306,9 @@ export async function importEventsLive(
     }
     throw new CalendarImportError(message, res.status);
   }
-  return (await wgwReadJson(res)) as CalendarEventImportResult;
+  const result = (await wgwReadJson(res)) as CalendarEventImportResult;
+  wakeAfterCollectionWrite([cachedCollectionAudience("calendars", [opts.calendarId])]);
+  return result;
 }
 
 export async function searchCalendarSharePrincipalsLive(
@@ -304,7 +316,7 @@ export async function searchCalendarSharePrincipalsLive(
   excludeUsername?: string | null,
 ): Promise<CalendarSharePrincipal[]> {
   const [invitees, groups] = await Promise.all([
-    fetchCalendarSchedulingInvitees(),
+    fetchCalendarSchedulingInvitees({ fresh: true }),
     loadCalendarDirectoryGroups(),
   ]);
   return filterCalendarSharePrincipals(

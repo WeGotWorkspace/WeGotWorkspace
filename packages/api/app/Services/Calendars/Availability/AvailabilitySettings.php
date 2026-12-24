@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Services\Calendars\Availability;
 
+use App\Models\CalendarAvailabilityLink;
 use App\Models\CalendarAvailabilityOwner;
 use App\Models\CalendarAvailabilityPref;
 use App\Models\CalendarInstance;
+use App\Models\CalendarWorkingHours;
 use App\Services\Calendars\CalendarCollectionAccess;
 use Illuminate\Support\Carbon;
 
@@ -34,12 +36,19 @@ final class AvailabilitySettings
             ->exists();
     }
 
+    /**
+     * Turning the switch off also removes the public availability link: the link
+     * exists only while the person shares (revision 2026-12-12 of #2404).
+     */
     public function setEnabled(string $username, bool $enabled): void
     {
         CalendarAvailabilityOwner::query()->updateOrInsert(
             ['principal_uri' => self::principalUri($username)],
             ['enabled' => $enabled, 'updated_at' => self::now()],
         );
+        if (! $enabled) {
+            CalendarAvailabilityLink::query()->where('principal_uri', self::principalUri($username))->delete();
+        }
     }
 
     /**
@@ -96,8 +105,8 @@ final class AvailabilitySettings
     }
 
     /**
-     * The latest switch, include or detail change for this person, or null
-     * when they never set anything. Any such change moves it.
+     * The latest switch, include, detail or working-hours change for this
+     * person, or null when they never set anything. Any such change moves it.
      */
     public function settingsStamp(string $username): ?string
     {
@@ -105,6 +114,7 @@ final class AvailabilitySettings
         $stamps = array_filter([
             CalendarAvailabilityOwner::query()->where('principal_uri', $principalUri)->max('updated_at'),
             CalendarAvailabilityPref::query()->where('principal_uri', $principalUri)->max('updated_at'),
+            CalendarWorkingHours::query()->where('principal_uri', $principalUri)->max('updated_at'),
         ], static fn (mixed $stamp): bool => is_string($stamp) && $stamp !== '');
 
         return $stamps === [] ? null : (string) max($stamps);

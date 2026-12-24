@@ -14,8 +14,12 @@ export const driveLabels = {
   sidebarRecent: filesBrowserSidebarLabels.recent,
   sidebarStarred: filesBrowserSidebarLabels.starred,
   sidebarTrash: filesBrowserSidebarLabels.trash,
-  /** My Drives section title (SST with Docs; was "Team drives"). */
-  sidebarSharedDrives: filesBrowserSidebarLabels.drivesSection,
+  /** The drives section title (Docs shares it). */
+  sidebarSharedDrives: "Drives",
+  /** Section of the Project folders (#818). */
+  sidebarProjects: "Project Folders",
+  /** Sidebar section listing the tags in use (#2402). */
+  sidebarTags: "Tags",
   /** Root label for Team drives; the UI path segment stays `Groups`. */
   teamsRoot: filesBrowserSidebarLabels.teamsRoot,
   searchPlaceholder: "Search in Drive...",
@@ -24,19 +28,36 @@ export const driveLabels = {
   listColumnLocation: "Location",
   /** Caption of the folder path row in the New, Move and image pickers. */
   pickerLocationLabel: "Location",
+  /** *New folder* in the footer of every folder picker (Move, Save, Choose folder). */
+  pickerNewFolder: "New folder",
+  /** Name field of the folder being created in the list. */
+  pickerNewFolderNameLabel: "New folder name",
+  /** Why *New folder* is off where the viewer cannot add folders. */
+  pickerNewFolderReadOnly: "You can't add folders here",
+  /** Why *New folder* is off above a drive (no folder is open yet). */
+  pickerNewFolderOpenFolder: "Open a drive or folder first",
+  pickerNewFolderExists: (name: string) => `A folder named “${name}” already exists here`,
+  pickerNewFolderInvalid: "A folder name can't contain a slash",
+  pickerNewFolderFailed: "The folder could not be created. Check your connection and try again.",
   gridSectionFolders: "Folders",
   gridSectionFiles: "Files",
   listColumnLastModified: "Last modified",
   listColumnKind: "Kind",
   listColumnSize: "Size",
   listColumnActions: "Actions",
+  uploadsColumnStatus: "Status",
   listColumnOffline: "Offline",
   emptyFolder: "This folder is empty",
   allFilesEmpty: "No files yet",
   allFilesLoading: filesBrowserSidebarLabels.listLoading,
-  listLoadingMore: filesBrowserSidebarLabels.loadingMore,
   folderListingLoading: "Loading folder…",
-  /** Folder view when the live listing failed and no rows are shown — never "empty". */
+  /** Offline before this view synced to the device (#2063): never "empty". */
+  notAvailableOffline: "Not available offline yet",
+  notAvailableOfflineHint: "Open Drive once while you're online. After that it works offline too.",
+  /** Online after the first sync: the tree does not hold this folder (moved, deleted, or a stale link). */
+  folderMissing: "This folder isn't here any more",
+  folderMissingHint: "It may have been moved or deleted.",
+  /** A share-link guest's folder listing failed: never shown as empty. */
   folderListingFailed: "This folder could not be loaded",
   folderListingRetry: "Try again",
   dropUploadHint: "Drop files to upload to",
@@ -113,13 +134,22 @@ export const driveLabels = {
   /** Accessible text of the Uploads sidebar badge. */
   uploadsBadge: (count: number, failed: number) =>
     failed > 0 ? `${fileCount(count)}, ${failed} failed` : fileCount(count),
-  uploadsSummary: (count: number, failed: number) =>
-    failed > 0 ? `${fileCount(count)} · ${failed} failed` : fileCount(count),
+  uploadsCount: (count: number) => fileCount(count),
+  uploadsFailedCount: (failed: number) => `${failed} failed`,
   uploadsAllDone: "All uploads are done",
   uploadsTargetFolder: (folder: string) => `Uploading to ${folder}`,
   uploadsNoMatch: "No uploads match your search",
   newMarkdown: "New document",
+  newSpreadsheet: "New spreadsheet",
   gridView: "Grid view",
+  fileTypeFilter: "Filter by file type",
+  fileTypeFilterHeading: "Show",
+  fileTypeAll: "All files",
+  fileTypeDocuments: "Documents",
+  fileTypeSpreadsheets: "Spreadsheets",
+  fileTypePdfs: "PDFs",
+  fileTypeImages: "Images",
+  fileTypeOther: "Other files",
   listView: "List view",
   detailPanelToggle: "Details panel",
   /** DocsCollabSidebarPanel title for the file detail side panel. */
@@ -131,6 +161,15 @@ export const driveLabels = {
   detailMultipleSelection: "Multiple selection",
   selectionDone: workspaceLabels.dialog.done,
   selectionStar: "Star",
+  /** Selection bar action: tag every selected item at once (#2402). */
+  selectionTag: "Tag",
+  tagsBulkTitle: (count: number) => (count === 1 ? "Tag 1 item" : `Tag ${count} items`),
+  /** Selection bar Tag, when every selected item is read-only. */
+  tagsNoneWritable: "You can't change the tags of the selected items.",
+  tagsBulkDescription: (skipped: number) =>
+    skipped > 0
+      ? `Changes apply to every selected item you may tag. ${skipped} ${skipped === 1 ? "item is" : "items are"} read-only and left out.`
+      : "Changes apply to every selected item and are saved as you make them.",
   selectionMove: workspaceLabels.dialog.move,
   selectionDownload: "Download",
   selectionMoveToTrash: "Move to trash",
@@ -147,6 +186,22 @@ export const driveLabels = {
   cancel: workspaceLabels.dialog.cancel,
   detailMove: workspaceLabels.dialog.move,
   detailShare: "Share",
+  /** Details panel: the tags on the file or folder (#2402). */
+  detailTags: "Tags",
+  /** Row "+n" button: opens the list of every tag on the item. */
+  tagsShowAll: (count: number) => `Show all ${count} tags`,
+  /** The Tags cell as a button: names its tags, so a screen reader hears them too. */
+  tagsEditRow: (tags: readonly string[]) =>
+    tags.length > 0 ? `Edit tags: ${tags.join(", ")}` : "Edit tags",
+  /** Details panel metadata row: where the item lives (drive or folder). */
+  detailLocation: "Location",
+  /** Tags dialog (Docs, from the row menu): what it is for, and its close button. */
+  tagsDialogDescription: "Add or remove tags. Changes are saved as you make them.",
+  tagsDialogDone: "Done",
+  tagAdd: "New tag",
+  tagAddAria: "Add a tag",
+  tagRemoveAria: (label: string) => `Remove tag ${label}`,
+  tagRejectHint: "Tags use the letters a to z and hyphens.",
   detailDelete: workspaceLabels.dialog.delete,
   folderPickerDrivesRoot: "Drives",
   moveDialogTitle: "Move to folder",
@@ -158,10 +213,11 @@ export const driveLabels = {
   moveDialogConfirm: "Move here",
   fileSelectDialogTitle: "Insert image",
   fileSelectDialogDescription:
-    "Browse folders like in Drive. Click an image to select it, or open a folder to keep browsing.",
+    "Browse folders like in Drive. Click an image to select it, double-click a folder to open it.",
   fileSelectDialogInsert: "Insert",
   fileSelectEmpty: "No images in this folder",
   createMarkdownDialogTitle: "New document",
+  createSpreadsheetDialogTitle: "New spreadsheet",
   /** Empty: the fields say it. Docs imports fill it with the file being imported. */
   createMarkdownDialogDescription: "",
   createMarkdownDialogNamePlaceholder: workspaceLabels.dialog.nameField,
@@ -174,6 +230,7 @@ export const driveLabels = {
   offlineMakeAvailable: "Make available offline",
   offlineRemoveCopy: "Remove offline copy",
   offlineDownloading: "Downloading for offline use",
+  offlineDownloadFailed: "Couldn't save for offline use. Try again",
   offlineAvailable: "Available offline",
   offlinePendingSync: workspaceLabels.sync.pending,
   toastSynced: workspaceLabels.sync.changesSynced,
@@ -185,7 +242,7 @@ export const driveLabels = {
   accessScopesTitle: "Scopes",
   accessRevokeAllPublic: "Revoke all public links",
   accessManageShare: "Manage share",
-  accessSearchPlaceholder: "Search people and teams…",
+  accessSearchPlaceholder: "Search people and Teams…",
   accessFilterAll: "All",
   accessFilterExternal: "External",
   accessFilterPublic: "Public links",
@@ -202,7 +259,7 @@ export const driveLabels = {
   accessRevokeSuccess: "Public links revoked",
   sharedIndicator: "Shared",
   publicShareIndicator: "Public link",
-  teamShareIndicator: "Shared with team",
+  teamShareIndicator: "Shared with Team",
   /** Location column for items received via Shared with me. */
   sharedBy: (username: string) => `Shared by ${username}`,
 } as const;

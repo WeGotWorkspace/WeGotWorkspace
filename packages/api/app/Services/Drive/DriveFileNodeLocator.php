@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Drive;
 
 use App\Services\Jmap\FileNodes\FileNodeIndexService;
+use App\Services\Versions\WriteKind;
 use App\Storage\StoragePaths;
 use App\Storage\WgwStorage;
 
@@ -72,7 +73,7 @@ final class DriveFileNodeLocator
         }
         // A file written outside the index (out-of-band, before a reindex)
         // gets its id here, the same lazy self-heal FileNode reads use.
-        $node = $this->fileNodes->liveByKey($key) ?? $this->fileNodes->recordCreate($key);
+        $node = $this->fileNodes->liveByKey($key) ?? $this->fileNodes->recordCreate($key, null, null, WriteKind::Discovered);
         if ($node === null || $node->is_dir) {
             throw new \RuntimeException('File not found.');
         }

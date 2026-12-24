@@ -2,6 +2,7 @@ import { useCallback, useRef } from "react";
 import type { Task, TaskPatch } from "@/lib/models/tasks-types";
 import type { TasksTaskFormValue } from "@/tasks-core/src/tasks-task-form";
 import { taskAlertsPatch } from "@/tasks-core/src/tasks-alert-mapping";
+import { taskParticipantsPatch } from "@/tasks-core/src/tasks-assignees";
 import { normalizeTaskPriority, TASK_PRIORITY_NONE } from "@/tasks-core/src/tasks-priority";
 import { dueEditSendsShowWithoutTime, taskAlertsEqual } from "@/tasks-core/src/tasks-task-utils";
 import { canWriteTaskList } from "@/lib/models/task-lists";
@@ -18,14 +19,22 @@ function taskEditValues(input: TasksTaskFormValue) {
     showWithoutTime: due ? (input.showWithoutTime ?? true) : undefined,
     timeZone: due && input.showWithoutTime === false ? (input.timeZone ?? null) : null,
     alerts: input.alerts,
+    participants: input.participants,
   };
 }
 
-function taskEditPatch(task: Task, next: ReturnType<typeof taskEditValues>): TaskPatch {
+/** `skipText`: a room holds the title and description, so the patch names neither. */
+export function taskEditPatch(
+  task: Task,
+  next: ReturnType<typeof taskEditValues>,
+  opts?: { skipText?: boolean },
+): TaskPatch {
   const patch: TaskPatch = {};
-  if (next.title !== (task.title ?? "")) patch.title = next.title;
-  if (next.description !== (task.description?.trim() || null)) {
-    patch.description = next.description;
+  if (!opts?.skipText) {
+    if (next.title !== (task.title ?? "")) patch.title = next.title;
+    if (next.description !== (task.description?.trim() || null)) {
+      patch.description = next.description;
+    }
   }
   if (next.due !== (task.due ?? null)) patch.due = next.due;
   if (dueEditSendsShowWithoutTime(task, next.due, next.showWithoutTime)) {
@@ -44,6 +53,8 @@ function taskEditPatch(task: Task, next: ReturnType<typeof taskEditValues>): Tas
   if (!taskAlertsEqual(next.alerts, task.alerts)) {
     patch.alerts = taskAlertsPatch(task.alerts, next.alerts);
   }
+  const participants = taskParticipantsPatch(task.participants, next.participants);
+  if (participants) patch.participants = participants;
   return patch;
 }
 
@@ -201,7 +212,7 @@ export function useTaskDetailAutosave({
   );
 
   const saveTaskNow = useCallback(
-    async (taskId: string, input: TasksTaskFormValue) => {
+    async (taskId: string, input: TasksTaskFormValue, opts?: { skipText?: boolean }) => {
       if (!operations) return;
       const task = tasksRef.current.find((item) => item.id === taskId);
       if (!task) return;
@@ -213,7 +224,7 @@ export function useTaskDetailAutosave({
 
       const next = taskEditValues({ ...input, title });
       const listChanged = input.listId !== task.taskListId;
-      const patch = taskEditPatch(task, next);
+      const patch = taskEditPatch(task, next, opts);
       const hasPatch = Object.keys(patch).length > 0;
       if (!hasPatch && !listChanged) return;
 
@@ -255,10 +266,10 @@ export function useTaskDetailAutosave({
   );
 
   const autosaveTask = useCallback(
-    (taskId: string, input: TasksTaskFormValue): Promise<void> =>
-      enqueue(taskId, () => saveTaskNow(taskId, input)),
+    (taskId: string, input: TasksTaskFormValue, opts?: { skipText?: boolean }): Promise<void> =>
+      enqueue(taskId, () => saveTaskNow(taskId, input, opts)),
     [enqueue, saveTaskNow],
   );
 
-  return { autosaveTask, setStatusInOrder };
+  return { autosaveTask, setStatusInOrder, patchTaskInOrder };
 }

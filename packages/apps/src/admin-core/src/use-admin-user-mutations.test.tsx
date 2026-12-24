@@ -55,6 +55,48 @@ describe("useAdminUserMutations", () => {
     expect(showError).toHaveBeenCalledWith("Username already exists");
   });
 
+  it("reports a server-rejected username to the field and the toast", async () => {
+    const { ApiError } = await import("@/lib/api/api-error");
+    const createUser = vi
+      .fn()
+      .mockRejectedValue(new ApiError("That username is already taken.", 400, "bad_request"));
+    const { result, showError } = renderUsers({ createUser });
+    const onUsernameError = vi.fn();
+    await act(async () => {
+      expect(
+        await result.current.createUser(
+          { username: "newbie", displayName: "N", email: "n@example.test", isAdmin: false },
+          onUsernameError,
+        ),
+      ).toBe(false);
+    });
+    expect(onUsernameError).toHaveBeenCalledWith("That username is already taken.");
+    expect(showError).toHaveBeenCalledWith("That username is already taken.");
+  });
+
+  it("routes only the email-in-use 400 of an update to the email field", async () => {
+    const { ApiError } = await import("@/lib/api/api-error");
+    const inUse = "That email address is already in use.";
+    const lastAdmin = "The last administrator cannot be removed.";
+    const updateUser = vi
+      .fn()
+      .mockRejectedValueOnce(new ApiError(inUse, 400, "bad_request"))
+      .mockRejectedValueOnce(new ApiError(lastAdmin, 400, "bad_request"));
+    const { result, showError } = renderUsers({ updateUser });
+    const onEmailError = vi.fn();
+    const input = { displayName: "C", email: "c@example.test" };
+    await act(async () => {
+      expect(await result.current.updateUser("carol", input, onEmailError)).toBe(false);
+    });
+    expect(onEmailError).toHaveBeenCalledWith(inUse);
+    onEmailError.mockClear();
+    await act(async () => {
+      expect(await result.current.updateUser("carol", input, onEmailError)).toBe(false);
+    });
+    expect(onEmailError).not.toHaveBeenCalled();
+    expect(showError).toHaveBeenLastCalledWith(lastAdmin);
+  });
+
   it("sends a temporary password through the API", async () => {
     vi.spyOn(crypto, "randomUUID").mockReturnValue("11111111-1111-4111-8111-111111111111");
     const data = createAdminAppBootstrap().data;
@@ -168,5 +210,24 @@ describe("useAdminUserMutations", () => {
       ).toBe(true);
     });
     expect(showSuccess).toHaveBeenCalledWith("Password updated");
+  });
+
+  it("resets two-factor sign-in through the API by username", async () => {
+    const data = createAdminAppBootstrap().data;
+    const resetUserMfa = vi.fn().mockResolvedValue(data);
+    const { result, showSuccess, showError, applyAdminData } = renderUsers({ resetUserMfa });
+    const user = data.users[0];
+    await act(async () => {
+      expect(await result.current.resetUserMfa(user.id)).toBe(true);
+    });
+    expect(resetUserMfa).toHaveBeenCalledWith(user.username);
+    expect(applyAdminData).toHaveBeenCalledWith(data);
+    expect(showSuccess).toHaveBeenCalledWith("Two-factor sign-in reset");
+
+    resetUserMfa.mockRejectedValueOnce(new Error("boom"));
+    await act(async () => {
+      expect(await result.current.resetUserMfa(user.id)).toBe(false);
+    });
+    expect(showError).toHaveBeenCalled();
   });
 });

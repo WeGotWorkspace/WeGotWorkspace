@@ -110,6 +110,20 @@ class FakeSession implements PresenceMeshSession {
     this.sentTo.push({ peerId, envelope });
   }
 
+  /** Room wakes sent (#2982). */
+  roomSends: Array<{ room: string; envelope: PresenceEnvelope; self: string }> = [];
+
+  sendToRoom(room: string, envelope: PresenceEnvelope, self: string): void {
+    this.roomSends.push({ room, envelope, self });
+  }
+
+  /** Users with a peer per room, for the collaborator relay. */
+  roomUsers = new Map<string, string[]>();
+
+  hasPeerInRoom(room: string, username: string): boolean {
+    return this.roomUsers.get(room)?.includes(username) ?? false;
+  }
+
   getRoomPeers(): RtcPeerDescriptor[] {
     return this.peers;
   }
@@ -276,6 +290,42 @@ class HandResolvedSession extends FakeSession {
 function privateJoined(store: object): boolean {
   return (store as unknown as { joined: boolean }).joined;
 }
+
+describe("PresenceStore role transitions", () => {
+  it("keeps the newer become when a stale resign's leave settles late", async () => {
+    let releaseLeave: () => void = () => {};
+    const sessions: FakeSession[] = [];
+    const createSession = () => {
+      const session = new FakeSession();
+      if (sessions.length === 0) {
+        session.leave = () =>
+          new Promise<void>((resolve) => {
+            releaseLeave = resolve;
+          });
+      }
+      sessions.push(session);
+      return session;
+    };
+    const store = createPresenceStore({ createSession, joinMode: "eager", visibility: null });
+    store.start(SELF);
+    const internals = store as unknown as {
+      onResignLeader(): Promise<void>;
+      onBecomeLeader(): Promise<void>;
+      session: unknown;
+      followerSession: unknown;
+    };
+
+    const resign = internals.onResignLeader();
+    const become = internals.onBecomeLeader();
+    await flushMicrotasks();
+    releaseLeave();
+    await Promise.all([resign, become]);
+
+    expect(sessions).toHaveLength(2);
+    expect(internals.session).toBe(sessions[1]);
+    expect(internals.followerSession).toBeNull();
+  });
+});
 
 describe("PresenceStore superseded join", () => {
   it("ignores a join that resolves after onResignLeader replaces the session", async () => {
@@ -940,7 +990,7 @@ describe("PresenceStore cross-window leadership", () => {
     await Promise.resolve();
   }
 
-  function setupLeaderPair() {
+  function setupLeaderPair(wakeRelayTeamRoomOf?: (room: string) => string | null) {
     const sessions: FakeSession[] = [];
     const createSession = () => {
       const session = new FakeSession();
@@ -953,6 +1003,7 @@ describe("PresenceStore cross-window leadership", () => {
       visibility: null,
       crossWindowLeader: true,
       createTabCoordinator: (handlers) => new PrincipalTabCoordinator(handlers, "tab-a"),
+      wakeRelayTeamRoomOf,
     });
     const storeB = createPresenceStore({
       createSession,
@@ -960,6 +1011,7 @@ describe("PresenceStore cross-window leadership", () => {
       visibility: null,
       crossWindowLeader: true,
       createTabCoordinator: (handlers) => new PrincipalTabCoordinator(handlers, "tab-b"),
+      wakeRelayTeamRoomOf,
     });
     return { storeA, storeB, sessions };
   }
@@ -977,6 +1029,28 @@ describe("PresenceStore cross-window leadership", () => {
     expect(storeA.getSnapshot().status).toBe("online");
     // Leader join relays an (empty) roster snapshot → follower goes online without dialing.
     expect(storeB.getSnapshot().status).toBe("online");
+  });
+
+  it("hands a tab that opens later the leader's roster at once", async () => {
+    const { storeA, storeB, sessions } = setupLeaderPair();
+    storeA.start(SELF);
+    await settle();
+    const leaderSession = sessions[0]!;
+    leaderSession.peers = [{ id: "bob-aaa111", name: "Bob", user: "bob" }];
+    leaderSession.emit({ type: "roster" });
+    await drain();
+
+    // No roster change after B opens: before, B waited for the next one, and
+    // Docs/Sheets in B waited 8 s for it before joining their own mesh.
+    storeB.start(SELF);
+    await settle();
+
+    expect(storeB.meshLeader).toBe(false);
+    expect(sessions).toHaveLength(1);
+    expect(storeB.getSnapshot().status).toBe("online");
+    expect(storeB.getSnapshot().roster).toEqual([
+      { username: "bob", name: "Bob", status: "online" },
+    ]);
   });
 
   it("proxies follower chat through the leader mesh session", async () => {
@@ -1025,6 +1099,60 @@ describe("PresenceStore cross-window leadership", () => {
     expect(leaderSession.sentTo).toEqual([
       { peerId: "bob-aaa111", envelope: { v: 1, kind: "check-now" } },
     ]);
+  });
+
+  it("sends a follower's room wake through the leader mesh session (#2982)", async () => {
+    const { storeA, storeB, sessions } = setupLeaderPair();
+    storeA.start(SELF);
+    storeB.start(SELF);
+    await settle();
+
+    storeB.sendRoomWake("groups.studio");
+    storeB.sendRoomWake("f_not-a-presence-room");
+    await drain();
+
+    expect(sessions).toHaveLength(1);
+    expect(sessions[0]!.roomSends).toEqual([
+      { room: "groups.studio", envelope: { v: 1, kind: "check-now" }, self: SELF.username },
+    ]);
+  });
+
+  it("hands an inbound wake's room and sender to every window; only the leader relays (#2982)", async () => {
+    const { storeA, storeB, sessions } = setupLeaderPair((room) =>
+      room === "projects.p1" ? "groups.studio" : null,
+    );
+    storeA.start(SELF);
+    storeB.start(SELF);
+    await settle();
+    const leaderWakes = vi.fn();
+    const followerWakes = vi.fn();
+    storeA.subscribeCheckNow(leaderWakes);
+    storeB.subscribeCheckNow(followerWakes);
+
+    const leaderSession = sessions[0]!;
+    leaderSession.peers = [{ id: "carol-1", name: "Carol", user: "carol" }];
+    leaderSession.emit({ type: "roster" });
+    await drain();
+    leaderSession.emit({
+      type: "envelope",
+      peerId: "carol-1",
+      envelope: { v: 1, kind: "check-now" },
+      room: "projects.p1",
+    });
+    await drain();
+
+    expect(leaderWakes).toHaveBeenCalledWith({
+      room: "projects.p1",
+      sender: "carol",
+      heardOnOwnMesh: true,
+    });
+    expect(followerWakes).toHaveBeenCalledWith({
+      room: "projects.p1",
+      sender: "carol",
+      heardOnOwnMesh: false,
+    });
+    // One relay for the browser, from the window that dials the mesh.
+    expect(leaderSession.roomSends.map((send) => send.room)).toEqual(["groups.studio"]);
   });
 
   it("a follower window knows whether the leader's mesh is linked (#1943)", async () => {

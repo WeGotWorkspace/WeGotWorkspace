@@ -22,7 +22,7 @@ use Illuminate\View\Middleware\ShareErrorsFromSession;
 /** @var list<string> */
 $wgwFrontMethods = [
     'GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS',
-    'PROPFIND', 'PROPPATCH', 'MKCOL', 'COPY', 'MOVE', 'LOCK', 'UNLOCK', 'REPORT', 'SEARCH',
+    'PROPFIND', 'PROPPATCH', 'MKCOL', 'MKCALENDAR', 'COPY', 'MOVE', 'LOCK', 'UNLOCK', 'REPORT', 'SEARCH',
 ];
 
 // RFC 6764 — CalDAV/CardDAV service discovery.
@@ -53,5 +53,5 @@ foreach (['caldav', 'carddav'] as $davDiscoveryService) {
 // Deployments that mount Laravel only under a path must rewrite those two paths to Laravel
 // (see docs/mcp-connect.md). /mcp and /oauth/* must not fall through to SabreDAV.
 Route::match($wgwFrontMethods, '/{path?}', WgwFrontController::class)
-    ->where('path', '(?!api(?:/|$)|v\d+(?:/|$)|mcp(?:/|$)|oauth(?:/|$)|\.well-known/oauth-(?:authorization-server|protected-resource)(?:/|$)).*')
+    ->where('path', '(?!api(?:/|$)|v\d+(?:/|$)|mcp(?:/|$)|oauth(?:/|$)|oidc(?:/|$)|\.well-known/(?:oauth-(?:authorization-server|protected-resource)(?:/|$)|openid-configuration$)).*')
     ->name('wgw.front');

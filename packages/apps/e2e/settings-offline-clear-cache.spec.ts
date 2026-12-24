@@ -3,7 +3,7 @@
 // Clear cache drops the file contents background sync saved by itself. Files
 // the user made available offline, and files with a change not sent yet, keep
 // their copy: offline Drive must still open them. The listing keeps every
-// name. "Turn off and clear cache" does the same and leaves content sync off.
+// name. Picking a Maximum file size turns the automatic sync on (the older setting could be off).
 import { expect, test, type BrowserContext, type Page } from "./helpers/live-test";
 import { E2E_PASSWORD, E2E_USERNAME } from "./helpers/notes-live";
 import {
@@ -149,10 +149,10 @@ async function pin(page: Page, files: Files): Promise<void> {
  */
 async function openOfflineSettings(page: Page): Promise<void> {
   await page.goto("/settings/offline");
-  const toggle = page.getByRole("switch", { name: "Offline file contents" });
-  await expect(toggle).toBeVisible({ timeout: 30_000 });
+  const sizeControl = page.getByRole("combobox", { name: "Maximum file size" });
+  await expect(sizeControl).toBeVisible({ timeout: 30_000 });
   await page.evaluate(async () => {
-    const find = () => document.querySelector('[role="switch"]');
+    const find = () => document.querySelector('[role="combobox"][aria-label="Maximum file size"]');
     let last = find();
     let stableSince = Date.now();
     const started = Date.now();
@@ -170,10 +170,11 @@ async function openOfflineSettings(page: Page): Promise<void> {
 /** Turns content sync on in Settings and waits until the sync has saved the other two files. */
 async function syncAutomatically(page: Page, files: Files): Promise<void> {
   await openOfflineSettings(page);
-  const toggle = page.getByRole("switch", { name: "Offline file contents" });
-  await expect(toggle).not.toBeChecked();
-  await toggle.click();
-  await expect(toggle).toBeChecked();
+  // The setting starts off from an older release; picking a size turns the sync on.
+  const size = page.getByRole("combobox", { name: "Maximum file size" });
+  await size.click();
+  await page.getByRole("option", { name: "16 MB" }).click();
+  await expect(size).toHaveText("16 MB");
   await page.goto(folderUrl(files));
   await expect(page.getByText(files.auto, { exact: true }).first()).toBeVisible({
     timeout: 30_000,
@@ -244,16 +245,13 @@ async function renameOffline(page: Page, from: string, to: string): Promise<void
 
 test.describe("Settings › Offline › Clear cache (live app)", () => {
   const clear = filesFor("clear");
-  const turnOff = filesFor("off");
 
   test.beforeAll(async () => {
     await seed(clear);
-    await seed(turnOff);
   });
 
   test.afterAll(async () => {
     await dav("DELETE", `${encodeURIComponent(clear.folder)}/`);
-    await dav("DELETE", `${encodeURIComponent(turnOff.folder)}/`);
   });
 
   test("Clear cache drops only the automatic copy; pinned and unsent files still open offline", async ({
@@ -326,41 +324,5 @@ test.describe("Settings › Offline › Clear cache (live app)", () => {
       .poll(() => namesIn(page, clear.folder), { timeout: 60_000, intervals: [1_000] })
       .toEqual(expect.arrayContaining([clear.renamedTo]));
     expect(await namesIn(page, clear.folder)).not.toContain(clear.renamed);
-  });
-
-  test("Turn off and clear cache keeps sync off and the pinned copy", async ({ page, context }) => {
-    test.setTimeout(150_000);
-    await prepare(context);
-
-    await page.goto(folderUrl(turnOff));
-    await expect(page.getByText(turnOff.pinned, { exact: true }).first()).toBeVisible({
-      timeout: 30_000,
-    });
-    await pin(page, turnOff);
-    await syncAutomatically(page, turnOff);
-
-    await openOfflineSettings(page);
-    const toggle = page.getByRole("switch", { name: "Offline file contents" });
-    await toggle.click();
-    const ask = page.getByRole("alertdialog", { name: "Turn off offline file contents?" });
-    await ask.getByRole("button", { name: "Turn off and clear cache" }).click();
-    await expect(page.locator("[data-sonner-toast]").first()).toHaveText(
-      /Cleared \d+ offline files?/,
-      {
-        timeout: 15_000,
-      },
-    );
-
-    await page.reload();
-    await expect(page.getByRole("switch", { name: "Offline file contents" })).not.toBeChecked({
-      timeout: 15_000,
-    });
-    const left = await copies(page, turnOff.folder);
-    expect(left.find((copy) => copy.name === turnOff.auto)).toBeUndefined();
-    expect(left.find((copy) => copy.name === turnOff.renamed)).toBeUndefined();
-    expect(left.find((copy) => copy.name === turnOff.pinned)).toMatchObject({
-      source: "manual",
-      content: true,
-    });
   });
 });

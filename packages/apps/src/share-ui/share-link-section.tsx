@@ -1,6 +1,5 @@
 import { useEffect, useId, useState } from "react";
-import { Copy, Globe2, RefreshCw } from "lucide-react";
-import { IconButton } from "@/button/src/icon-button";
+
 import { buttonVariants } from "@/button/src/button";
 import { FieldLabelRow } from "@/ui/field-label-row";
 import { Switch } from "@/ui/switch";
@@ -16,6 +15,7 @@ import {
 } from "@/ui/alert-dialog";
 import type { DriveShareAtPath } from "@wgw/openapi-types/drive-types";
 import { ShareDialogInput } from "@/share-ui/share-dialog-input";
+import { ShareRowMenu } from "@/share-ui/share-row-menu";
 import { ShareLinkLevelRow, shareLinkLevel } from "@/share-ui/share-link-level-row";
 import { shareLabels } from "@/share-ui/share-labels";
 import {
@@ -167,7 +167,6 @@ export function ShareLinkSection({
       <FieldLabelRow
         layout="inline"
         section
-        icon={<Globe2 aria-hidden />}
         label={shareLabels.publicSectionTitle}
         htmlFor={publicSwitchId}
         description={
@@ -186,20 +185,20 @@ export function ShareLinkSection({
                 readOnly
                 aria-label={shareLabels.linkLabel}
               />
-              <IconButton
-                label={shareLabels.copyLink}
-                icon={<Copy aria-hidden />}
-                variant="outline"
-                disabled={!token}
-                onClick={() => void handleCopyLink()}
-              />
-              <IconButton
-                label={shareLabels.regenerateLink}
-                icon={<RefreshCw aria-hidden />}
-                variant="outline"
-                title={shareLabels.regenerateLinkHint}
-                disabled={disabled}
-                onClick={() => setConfirmAction("regenerate-link")}
+              <ShareRowMenu
+                label={shareLabels.moreOptions(shareLabels.linkLabel)}
+                actions={[
+                  {
+                    label: shareLabels.copyLink,
+                    disabled: !token,
+                    onSelect: () => void handleCopyLink(),
+                  },
+                  {
+                    label: shareLabels.regenerateLink,
+                    disabled,
+                    onSelect: () => setConfirmAction("regenerate-link"),
+                  },
+                ]}
               />
             </div>
           ) : null
@@ -283,26 +282,21 @@ export function ShareLinkSection({
                   disabled={disabled || passwordBusy}
                   aria-description={passwordRevealed ? undefined : shareLabels.passwordHiddenLabel}
                 />
-                {passwordRevealed ? (
-                  <IconButton
-                    label={shareLabels.copyPassword}
-                    icon={<Copy aria-hidden />}
-                    variant="outline"
-                    disabled={disabled || passwordBusy}
-                    onClick={() => void handleCopyPassword()}
-                  />
-                ) : null}
-                <IconButton
-                  label={shareLabels.regeneratePassword}
-                  icon={<RefreshCw aria-hidden />}
-                  variant="outline"
-                  title={
-                    passwordRevealed
-                      ? shareLabels.regeneratePasswordHint
-                      : shareLabels.regeneratePasswordToViewHint
-                  }
-                  disabled={disabled || passwordBusy}
-                  onClick={() => setConfirmAction("regenerate-password")}
+                <ShareRowMenu
+                  label={shareLabels.moreOptions(shareLabels.passwordLabel)}
+                  actions={[
+                    {
+                      // An old password cannot be shown again; only a new one can be copied.
+                      label: shareLabels.copyPassword,
+                      disabled: !passwordRevealed || disabled || passwordBusy,
+                      onSelect: () => void handleCopyPassword(),
+                    },
+                    {
+                      label: shareLabels.regeneratePassword,
+                      disabled: disabled || passwordBusy,
+                      onSelect: () => setConfirmAction("regenerate-password"),
+                    },
+                  ]}
                 />
               </div>
             </FieldLabelRow>

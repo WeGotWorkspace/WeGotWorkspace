@@ -5,6 +5,7 @@ import {
   isMeetDirectMessageChannelId,
   meetDirectMessageChannelId,
   meetDirectMessagePeople,
+  meetDirectMessagePeopleInTeam,
   meetDirectMessagePrincipalId,
 } from "@/lib/meetings/meet-direct-messages";
 
@@ -70,5 +71,22 @@ describe("findMeetDirectMessagePerson", () => {
       "Grace Hopper",
     );
     expect(findMeetDirectMessagePerson(people, "channel-general")).toBeNull();
+  });
+});
+
+describe("meetDirectMessagePeopleInTeam", () => {
+  const people = [
+    { id: "ada", displayName: "Ada", channelId: "dm:ada" },
+    { id: "carol", displayName: "Carol", channelId: "dm:carol" },
+  ];
+
+  it("keeps only the Team's people under a Team or Project filter", () => {
+    expect(meetDirectMessagePeopleInTeam(people, [{ username: "carol" }]).map((p) => p.id)).toEqual(
+      ["carol"],
+    );
+  });
+
+  it("keeps every DM while the members are unknown (no Team, loading, failed read)", () => {
+    expect(meetDirectMessagePeopleInTeam(people, null)).toEqual(people);
   });
 });

@@ -1,3 +1,4 @@
+import { useDocsHomeRouteView } from "@/docs-core/src/docs-home-route";
 import { moveDocsPageSetupOverride, startDocWithDefaultPageSetup } from "@/lib/docs-page-setup";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useOnReconnect } from "@/hooks/use-connectivity";
@@ -20,6 +21,7 @@ import {
 import { buildDocsEditorUrls } from "@/docs-core/src/docs-collab-urls";
 import type { DocsAppProps } from "@/docs-core/src/docs-app-props";
 import { isDocsCollabEditablePath } from "@/lib/files/docs-collab-text-files";
+import { isSheetsFilePath } from "@/lib/files/file-home-kind";
 import { docsLabels } from "@/docs-core/src/docs-labels";
 import { fileNameToBrowserTitle, useDocumentTitle } from "@/lib/document-title";
 import { DocsWorkspace } from "@/docs-core/src/docs-workspace";
@@ -54,6 +56,7 @@ export function DocsApp({ apiSource }: DocsAppProps = {}) {
   const navigate = useNavigate();
   const { showError } = useAppToast();
   const search = useSearch({ strict: false });
+  const homeRoute = useDocsHomeRouteView("/docs");
 
   const { phase, error, retry, successVersion, session, data, networkOperations } =
     useDocsAPI(apiSource);
@@ -151,7 +154,14 @@ export function DocsApp({ apiSource }: DocsAppProps = {}) {
     username: session.user.username ?? "",
   });
 
-  const showCollab = isDocsCollabEditablePath(filePath) && !isGuestSession;
+  // A spreadsheet (`.ycsv`/`.csv`) is Sheets' room: Docs must not join it as editor text.
+  // A guest has no collab access, which Sheets needs: it stays in Docs.
+  const sheetsFile = Boolean(filePath && isSheetsFilePath(filePath)) && !isGuestSession;
+  useEffect(() => {
+    if (filePath && sheetsFile)
+      void navigate({ to: "/sheets", search: docsSearchFromApiPath(filePath), replace: true });
+  }, [filePath, navigate, sheetsFile]);
+  const showCollab = isDocsCollabEditablePath(filePath) && !sheetsFile && !isGuestSession;
   const {
     myRights: collabMyRights,
     mayShare: collabMayShare,
@@ -282,6 +292,8 @@ export function DocsApp({ apiSource }: DocsAppProps = {}) {
             <DocsRouteStatus document={routeDocument} onRetry={retryRouteDocument} />
           ) : filePath === null ? (
             <DocsHomeWorkspace
+              view={homeRoute.view}
+              onViewChange={homeRoute.onViewChange}
               session={session}
               offlineUsername={resolveDocsOfflineUsername(session.user.username)}
               operations={driveOperations}

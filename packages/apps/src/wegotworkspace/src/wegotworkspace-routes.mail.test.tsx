@@ -26,14 +26,15 @@ describe("unshipped mail routes", () => {
   });
 
   it.each(["/mail", "/mail/inbox"])(
-    "redirects %s to home when the shell is served from cache",
+    "redirects %s to home (the dashboard) when the shell is served from cache",
     async (path) => {
       const history = createMemoryHistory({ initialEntries: [path] });
       const router = createMockWeGotWorkspaceRouter(history);
       render(<RouterProvider router={router} />);
 
       await waitFor(() => {
-        expect(history.location.pathname).toBe("/");
+        // Home is the dashboard: `/` itself redirects to its default view.
+        expect(history.location.pathname).toBe("/overview");
       });
     },
   );

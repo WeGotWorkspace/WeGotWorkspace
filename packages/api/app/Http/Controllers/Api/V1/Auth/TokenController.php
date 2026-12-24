@@ -23,8 +23,14 @@ final class TokenController
         $payload = $this->authTokens->issueFromCredentials(
             (string) $validated['username'],
             (string) $validated['password'],
-            (string) $request->ip()
+            (string) $request->ip(),
+            $request->getHost(),
         );
+
+        if (isset($payload['status'])) {
+            // Two-factor is on, or the policy asks to set it up: a challenge, no tokens and no cookie.
+            return response()->json($payload);
+        }
 
         return (new AuthTokenResource($payload))->response()
             ->withCookie($this->refreshCookie->issue($payload['refresh_token']));

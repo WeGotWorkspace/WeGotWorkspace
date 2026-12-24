@@ -3,6 +3,8 @@ import { docsEditorFormatFromFileName } from "@/lib/files/docs-editor-format";
 import type { IndexeddbPersistence } from "y-indexeddb";
 import * as Y from "yjs";
 import type { TextEditorContentFormat } from "@/lib/files/text-content-format";
+import { isTextFieldsDoc, isTextFieldsEmpty } from "./docs-collab-text-fields-shape";
+import { collabShapeOf, shapeHolding } from "./collab-document-shape";
 
 /** Origin of an update another tab of this browser sent over the BroadcastChannel. */
 export const BC_TAB_ORIGIN = "bc-tab";
@@ -66,8 +68,8 @@ export class CollabHttpError extends ApiError {
   /** From `Retry-After` on a 429, so background sync can wait that long. */
   readonly retryAfterMs: number | null;
 
-  constructor(message: string, status: number, retryAfterMs: number | null = null) {
-    super(message, status);
+  constructor(message: string, status: number, retryAfterMs: number | null = null, code?: string) {
+    super(message, status, code);
     this.name = "CollabHttpError";
     this.retryAfterMs = retryAfterMs;
   }
@@ -136,9 +138,21 @@ export function isArchivedRefusal(error: unknown): boolean {
   return /note_archived/.test(message);
 }
 
+/**
+ * 409 `epoch_changed` — the save names an old epoch. Merging the server snapshot into the
+ * document would keep what the epoch change dropped; the restore re-reads and applies again.
+ */
+export function isEpochChangedRefusal(error: unknown): boolean {
+  if (collabErrorStatus(error) !== 409) return false;
+  if ((error as { code?: unknown }).code === "epoch_changed") return true;
+  const message = error instanceof Error ? error.message : String(error);
+  return /epoch_changed/.test(message);
+}
+
 /** 409 / 412 / 428 — the stored document moved on; reload, merge, and save again. */
 export function isServerDivergenceError(error: unknown): boolean {
-  if (isExternalWriteRefusal(error) || isArchivedRefusal(error)) return false;
+  if (isExternalWriteRefusal(error) || isArchivedRefusal(error) || isEpochChangedRefusal(error))
+    return false;
   const status = collabErrorStatus(error);
   if (status === 409 || status === 412 || status === 428) return true;
   const message = error instanceof Error ? error.message : String(error);
@@ -153,6 +167,13 @@ export function isCollabPayloadTooLarge(error: unknown): boolean {
 }
 
 export function isYDocEmpty(doc: Y.Doc): boolean {
+  // A text-fields document has no `default` fragment, and asking must not create one.
+  if (isTextFieldsDoc(doc)) return isTextFieldsEmpty(doc);
+  // A registered shape (Sheets: YCSV) has no `default` fragment either.
+  // A `.csv` room Docs edited before Sheets took it over holds only the editor fragment: it is
+  // read the way the editor wrote it, never as an empty spreadsheet.
+  const shape = shapeHolding(collabShapeOf(doc), doc);
+  if (shape) return shape.isEmpty(doc);
   return doc.getXmlFragment("default").length === 0;
 }
 

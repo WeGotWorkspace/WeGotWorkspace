@@ -40,7 +40,6 @@ test("only your own camera is mirrored, before, during and after a screen share"
 
     // The owner shares a screen with the camera still on.
     await owner.getByRole("button", { name: "Share screen" }).click();
-    await owner.getByRole("menuitem", { name: "Optimize for text" }).click();
     await expect(owner.getByRole("button", { name: "Stop sharing" })).toBeVisible();
     await expect.poll(() => shareMirrored(owner)).toBe(false);
     await expect
@@ -59,7 +58,6 @@ test("only your own camera is mirrored, before, during and after a screen share"
 
     // Back to the camera: nothing sticks from the share.
     await owner.getByRole("button", { name: "Stop sharing" }).click();
-    await owner.getByRole("menuitem", { name: "Stop sharing" }).click();
     await expect(owner.getByRole("button", { name: "Share screen" })).toBeVisible();
     for (const page of [owner, teammate]) {
       await expect
@@ -80,6 +78,8 @@ async function setUp(group: string): Promise<string> {
     ["POST", "/admin/groups", { slug: group, displayName: group }],
     ["PUT", `/admin/groups/${group}/members/${OWNER}`, undefined],
     ["PUT", `/admin/groups/${group}/members/${TEAMMATE}`, undefined],
+    // A named Team channel is added by a team admin of that Team.
+    ["PUT", `/teams/${group}/admins/${OWNER}`, undefined],
   ] as const;
   for (const [method, path, body] of steps) {
     const res = await api(OWNER, method, path, body);

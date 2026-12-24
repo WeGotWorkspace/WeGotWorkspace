@@ -83,6 +83,14 @@ docker compose -f compose.dev.yml --profile mail up -d
 
 SMTP `localhost:1025`, UI http://127.0.0.1:8025.
 
+## Optional IMAP test server
+
+```bash
+docker compose -f compose.dev.yml --profile imap up -d --build --wait dovecot
+```
+
+A seeded Dovecot server for Mail contract tests (TLS `localhost:1993`, STARTTLS `localhost:1143`). See [packages/api/docs/mail/imap-test-server.md](../packages/api/docs/mail/imap-test-server.md).
+
 ## CI / Playwright
 
 ```bash

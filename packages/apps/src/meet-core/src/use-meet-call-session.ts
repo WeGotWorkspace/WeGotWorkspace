@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import { useAppToast } from "@/hooks/use-app-toast";
+import { useMeetRelayAdminRef } from "@/meet-core/src/use-meet-relay-admin";
 import { usePresenceStoreContext } from "@/presence-core/src/presence-provider";
 import { presentMeetRelayOutcome } from "@/meet-core/src/meet-relay-present";
 import { parseUrlList } from "@/lib/rtc/config";
@@ -19,6 +20,7 @@ import { useMeetLocalMedia } from "@/meet-core/src/use-meet-local-media";
 import { useMeetPollHandler } from "@/meet-core/src/use-meet-poll-handler";
 import { useMeetRtc } from "@/meet-core/src/use-meet-rtc";
 import { useMeetSendEncoding } from "@/meet-core/src/use-meet-send-encoding";
+import { keepMeetPeersIfSame, meetStreamSignature } from "@/meet-core/src/meet-remote-peers-equal";
 import type { MeetRoomState } from "@/meet-core/src/use-meet-room-state";
 
 export type UseMeetCallSessionArgs = {
@@ -31,6 +33,25 @@ export type UseMeetCallSessionArgs = {
   callStore?: MeetCallStore;
 };
 
+function localMediaState(room: MeetRoomState) {
+  return room.statusRef.current === "in-call"
+    ? {
+        mic: room.micOnRef.current,
+        camera: room.videoOnRef.current,
+        screen: room.screenOnRef.current,
+      }
+    : null;
+}
+
+function recordDisclosedMedia(
+  room: MeetRoomState,
+  peerId: string,
+  state: Parameters<MeetRoomState["peerDisclosedMediaRef"]["current"]["set"]>[1],
+) {
+  room.peerDisclosedMediaRef.current.set(peerId, state);
+  room.refreshPeersRef.current();
+}
+
 export function useMeetCallSession({
   room,
   rtc,
@@ -40,6 +61,7 @@ export function useMeetCallSession({
   callStore,
 }: UseMeetCallSessionArgs) {
   const toast = useAppToast();
+  const adminRef = useMeetRelayAdminRef(isGuestSession);
   const presence = usePresenceStoreContext();
   const cameraBlockedRef = useRef(false);
   const [cameraSendingDisabled, setCameraSendingDisabled] = useState(false);
@@ -51,9 +73,6 @@ export function useMeetCallSession({
   const pokeGateRef = useRef(createMeetPokeGate());
   const muteMicRef = useRef<null | (() => boolean)>(null);
   const getLocalStreamRef = useRef<() => MediaStream | null>(() => null);
-  const announceMediaPresenceRef = useRef<
-    (mic: boolean, camera: boolean, screen?: boolean) => Promise<void>
-  >(async () => {});
 
   const debugRtc = useCallback(
     (event: string, payload: Record<string, unknown> = {}) => {
@@ -144,9 +163,9 @@ export function useMeetCallSession({
       debugRtc("poll-failed", { message });
       room.setError(message);
     },
-    onPeerConnected: () => {
-      void announceMediaPresenceRef.current(room.micOnRef.current, room.videoOnRef.current);
-    },
+    // A newcomer learns our mic and camera on the call data channel, not from
+    // one HTTP post per connection (#2542). Join and toggles still post once.
+    mediaState: () => localMediaState(room),
     onMeetData: (remoteId, raw) => {
       handleMeetDataFrame({
         raw,
@@ -159,6 +178,7 @@ export function useMeetCallSession({
             selfPeerId: room.selfIdRef.current,
             peerNames: room.peerNamesRef.current,
             setChatMessages: room.setChatMessages,
+            onMediaState: (peerId, state) => recordDisclosedMedia(room, peerId, state),
           }),
       });
     },
@@ -170,12 +190,11 @@ export function useMeetCallSession({
         remoteId,
         name: displayName,
         outcome: outcome.outcome,
+        admin: adminRef.current,
       });
       if (presented.toast) toast.show(presented.toast, { severity: "warning" });
-      const tile = presented.tile;
-      if (tile) {
-        setRelayTiles((current) => ({ ...current, [tile.peerId]: tile.message }));
-      }
+      const { tile } = presented;
+      if (tile) setRelayTiles((current) => ({ ...current, [tile.peerId]: tile.message }));
     },
     cameraWanted: () => room.videoOnRef.current && !cameraBlockedRef.current,
     onVideoLimits: (limits) => {
@@ -212,20 +231,20 @@ export function useMeetCallSession({
     for (const id of meetRtc.getPeerIds()) {
       if (selfId && id === selfId) continue;
       const pc = meetRtc.getPeerConnection(id);
-      const name = room.peerNamesRef.current.get(id) ?? "Peer";
       const stream = meetRtc.getRemoteStream(id);
       const connectionState = pc?.connectionState ?? "new";
       const connected = connectionState === "connected";
       next.push({
         id,
-        name,
+        name: room.peerNamesRef.current.get(id) ?? "Peer",
         stream,
+        streamSignature: meetStreamSignature(stream),
         connectionState,
         remoteMedia: connected ? (room.peerMediaHintRef.current.get(id) ?? null) : null,
         disclosedMedia: room.peerDisclosedMediaRef.current.get(id) ?? null,
       });
     }
-    room.setPeers(next);
+    room.setPeers(keepMeetPeersIfSame(next));
     // Room setters/refs are stable; omit the room object to avoid recreating refreshPeers every render.
   }, [meetRtc]);
   room.refreshPeersRef.current = refreshPeers;
@@ -254,7 +273,6 @@ export function useMeetCallSession({
     // Room fields are read via refs; omit the room object to keep this callback stable.
     [meetRtc],
   );
-  announceMediaPresenceRef.current = announceMediaPresence;
 
   const {
     localVideoRef,
@@ -270,9 +288,7 @@ export function useMeetCallSession({
     muteMic,
     toggleVideo,
     toggleScreenShare,
-    screenMode,
     startScreenShare,
-    setScreenOptimize,
     stopScreenShare,
     switchMic,
     switchCamera,
@@ -316,8 +332,7 @@ export function useMeetCallSession({
   useMeetInboundMediaHints({
     enabled: room.status === "in-call",
     meetRtc,
-    peerInboundSampleRef: room.peerInboundSampleRef,
-    peerMediaHintRef: room.peerMediaHintRef,
+    refs: room,
     refreshPeers,
     onEnterInCall: announceMediaPresenceEnterInCall,
   });
@@ -352,9 +367,7 @@ export function useMeetCallSession({
     toggleMic,
     toggleVideo,
     toggleScreenShare,
-    screenMode,
     startScreenShare,
-    setScreenOptimize,
     stopScreenShare,
     cameraSendingDisabled,
     lowData,

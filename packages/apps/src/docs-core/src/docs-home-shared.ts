@@ -4,10 +4,9 @@
  * Folders are omitted (Docs opens files, not folder browse).
  */
 import { extensionFromFileName } from "@/lib/files/file-name-utils";
-import { mapDriveSharedWithMeEntries } from "@/drive-core/src/drive-shared-listing";
 import type { DriveFile } from "@/lib/files/drive-models";
-import type { DriveSharedWithMeEntry } from "@wgw/openapi-types/drive-types";
 import { DOCS_HOME_LIST_EXTENSIONS } from "@/lib/files/docs-home-listing";
+import { DOCS_HOME_KIND, fileHomeListsName, type FileHomeKind } from "@/lib/files/file-home-kind";
 
 const DOCS_HOME_EXTENSION_SET = new Set<string>(DOCS_HOME_LIST_EXTENSIONS);
 
@@ -18,6 +17,8 @@ export type DocsHomeView =
   | { type: "recent" }
   | { type: "starred" }
   | { type: "trash" }
+  /** Every doc with one tag, across drives (#2402). */
+  | { type: "tag"; tag: string }
   | { type: "drive"; pathPrefix: string };
 
 /** True when a file title/path has a Docs-home list extension (md / markdown / txt, plus docx / gdoc for Save as Markdown). */
@@ -32,17 +33,17 @@ export function isDocsHomeCompatibleExtension(fileName: string): boolean {
 export function isDocsHomeCompatibleSharedFile(
   file: Pick<DriveFile, "kind" | "title" | "apiPath">,
 ): boolean {
-  if (file.kind === "folder") return false;
-  const name = file.title.trim() || file.apiPath?.split("/").pop()?.trim() || "";
-  return isDocsHomeCompatibleExtension(name);
+  return isFileHomeListedFile(file, DOCS_HOME_KIND);
 }
 
-/** Map + filter `shared-with-me` API entries to Docs-compatible files only. */
-export function mapDocsHomeSharedEntries(
-  entries: readonly DriveSharedWithMeEntry[],
-  username: string,
-): DriveFile[] {
-  return mapDriveSharedWithMeEntries(entries, username).filter(isDocsHomeCompatibleSharedFile);
+/** Whether a file-app home of `kind` lists `file` (no folders, its extensions only). */
+export function isFileHomeListedFile(
+  file: Pick<DriveFile, "kind" | "title" | "apiPath">,
+  kind: FileHomeKind,
+): boolean {
+  if (file.kind === "folder") return false;
+  const name = file.title.trim() || file.apiPath?.split("/").pop()?.trim() || "";
+  return fileHomeListsName(kind, name);
 }
 
 /** Client-side title filter for the Shared with me listing (no server search). */
@@ -55,7 +56,6 @@ export function filterDocsHomeSharedByQuery(
   return files.filter((file) => file.title.toLowerCase().includes(q));
 }
 
-/** Browse `pathPrefix` for unified search when the view is a single drive; otherwise undefined. */
 /**
  * Creating from Shared with me, Recent, Starred or Trash first opens Personal,
  * so the new document lands in a drive the person is looking at.
@@ -64,49 +64,7 @@ export function docsHomeCreateJumpsToPersonal(view: DocsHomeView): boolean {
   return view.type !== "all" && view.type !== "drive";
 }
 
+/** Search `pathPrefix` when the view is a single drive; otherwise undefined. */
 export function docsHomeBrowsePathPrefix(view: DocsHomeView): string | undefined {
   return view.type === "drive" ? view.pathPrefix : undefined;
-}
-
-/**
- * Merge All-docs browse results with Shared with me docs.
- * Dedupes by `apiPath` (browse wins for listing order). Shared location / `isShared`
- * overlay browse rows so foreign `/users/{owner}/…` paths are not labeled as My Drive.
- */
-export function mergeDocsHomeBrowseWithShared(
-  browseFiles: readonly DriveFile[],
-  sharedFiles: readonly DriveFile[],
-): DriveFile[] {
-  const sharedByPath = new Map<string, DriveFile>();
-  for (const file of sharedFiles) {
-    const key = file.apiPath?.trim() || file.id;
-    sharedByPath.set(key, file);
-  }
-
-  const seen = new Set<string>();
-  const merged: DriveFile[] = [];
-  for (const file of browseFiles) {
-    const key = file.apiPath?.trim() || file.id;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    const shared = sharedByPath.get(key);
-    if (!shared) {
-      merged.push(file);
-      continue;
-    }
-    merged.push({
-      ...file,
-      parent: shared.parent,
-      location: shared.location ?? file.location,
-      isShared: shared.isShared ?? file.isShared,
-      hasPublicShare: file.hasPublicShare ?? shared.hasPublicShare,
-    });
-  }
-  for (const file of sharedFiles) {
-    const key = file.apiPath?.trim() || file.id;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    merged.push(file);
-  }
-  return merged;
 }

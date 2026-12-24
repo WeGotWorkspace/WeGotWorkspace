@@ -16,6 +16,7 @@ use Tests\Support\Ownership\OwnershipPrincipals;
 use Tests\Support\Ownership\OwnershipSuite;
 use Tests\Support\Ownership\OwnershipWorld;
 use Tests\Support\Ownership\Scope;
+use Tests\Support\Ownership\SeedsTaskListOwnershipTargets;
 use Tests\Support\WgwDatabaseTestCase;
 
 /**
@@ -30,6 +31,7 @@ final class TasksOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
 {
     use OwnershipAssertions;
     use OwnershipWorld;
+    use SeedsTaskListOwnershipTargets;
 
     private const READ_OPS = [
         'GET /tasks/tasklists',
@@ -38,6 +40,7 @@ final class TasksOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
         'GET /tasks/items',
         'POST /tasks/items/query',
         'GET /tasks/items/{taskId}',
+        'GET /tasks/items/{taskId}/text',
     ];
 
     private const ITEM_WRITE_OPS = [
@@ -46,6 +49,7 @@ final class TasksOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
         'PUT /tasks/items/{taskId}',
         'PATCH /tasks/items/{taskId}',
         'DELETE /tasks/items/{taskId}',
+        'PUT /tasks/items/{taskId}/text',
     ];
 
     private const VISIBLE = [
@@ -100,11 +104,19 @@ final class TasksOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
                 )->variant('reshare');
 
                 $cases[] = self::listDeleteCase($actor, $scope, $visible, $sharee);
+
+                // Only people who can edit the list may see who can be assigned (#2172).
+                $cases[] = OwnershipCase::of(
+                    'GET /tasks/tasklists/{taskListId}/members',
+                    $actor,
+                    $scope,
+                    ! $visible ? Outcome::NotFound : ($readOnly ? Outcome::Forbidden : Outcome::Allowed),
+                );
             }
 
-            foreach ([Scope::OwnUser, Scope::OwnGroup] as $scope) {
-                $cases[] = OwnershipCase::of('POST /tasks/tasklists', $actor, $scope, Outcome::Allowed);
-            }
+            $cases[] = OwnershipCase::of('POST /tasks/tasklists', $actor, Scope::OwnUser, Outcome::Allowed);
+            // Adding a list to a Team is for its team admins (#2278); neither actor is one in crew.
+            $cases[] = OwnershipCase::of('POST /tasks/tasklists', $actor, Scope::OwnGroup, Outcome::Forbidden)->withCode('team_admin_only');
             // The membership check answers 403 for every slug the caller is not
             // in, existing or not, so it reveals nothing (see unknown-group).
             foreach ([Scope::OtherGroup, Scope::FormerGroup] as $scope) {
@@ -125,6 +137,7 @@ final class TasksOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
             'PATCH /tasks/tasklists/{taskListId}',
             'DELETE /tasks/tasklists/{taskListId}',
             'POST /tasks/tasklists',
+            'GET /tasks/tasklists/{taskListId}/members',
         ]) as $op) {
             $cases[] = OwnershipCase::of($op, Actor::Anonymous, Scope::OtherUser, Outcome::Unauthenticated);
         }
@@ -169,8 +182,9 @@ final class TasksOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
         if ($sharee) {
             return OwnershipCase::of($op, $actor, $scope, Outcome::Dismissed);
         }
-        if ($scope === Scope::OwnGroup && $actor === Actor::Member) {
-            return OwnershipCase::of($op, $actor, $scope, Outcome::Forbidden)->withCode('group_delete_admin_only');
+        // Deleting a Team list is for its team admins (#2278): not a plain member, not an organization admin.
+        if ($scope === Scope::OwnGroup) {
+            return OwnershipCase::of($op, $actor, $scope, Outcome::Forbidden)->withCode('team_admin_only');
         }
 
         return OwnershipCase::of($op, $actor, $scope, Outcome::Allowed);
@@ -195,6 +209,7 @@ final class TasksOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
             'GET /tasks/tasklists' => $this->runListIndex($case, $target),
             'GET /tasks/tasklists/changes' => $this->runListChanges($case, $target),
             'GET /tasks/tasklists/{taskListId}' => $this->runListShow($case, $target),
+            'GET /tasks/tasklists/{taskListId}/members' => $this->runListMembers($case, $target),
             'PATCH /tasks/tasklists/{taskListId}' => $this->runListPatch($case, $target),
             'DELETE /tasks/tasklists/{taskListId}' => $this->runListDelete($case, $target),
             'GET /tasks/items' => $this->runItemIndex($case, $target),
@@ -203,6 +218,8 @@ final class TasksOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
             'POST /tasks/items' => $this->runItemCreate($case, $target),
             'POST /tasks/items/import' => $this->runItemImport($case, $target),
             'PUT /tasks/items/{taskId}', 'PATCH /tasks/items/{taskId}', 'DELETE /tasks/items/{taskId}' => $this->runItemWrite($case, $target),
+            'GET /tasks/items/{taskId}/text' => $this->runTextShow($case, $target),
+            'PUT /tasks/items/{taskId}/text' => $this->runTextPut($case, $target),
             default => throw new LogicException('No runner for '.$case->operation),
         };
     }
@@ -226,122 +243,12 @@ final class TasksOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
 
     // ---- Target seeding -------------------------------------------------
 
-    /**
-     * @return array{owner: string, name: string, ownerListId: string, actorListId: string, taskId: string}
-     */
-    private function seedTarget(Scope $scope, Actor $actor): array
-    {
-        $carol = OwnershipPrincipals::CAROL;
-        $self = $actor === Actor::Anonymous ? null : $this->usernameFor($actor);
-        $name = 'list '.$scope->value;
-
-        [$owner, $groupSlug] = match ($scope) {
-            Scope::OwnUser => [$self, null],
-            Scope::OwnGroup => [OwnershipPrincipals::DAVE, OwnershipPrincipals::CREW],
-            Scope::OtherGroup, Scope::GroupToNonmemberRead, Scope::GroupToNonmemberWrite => [$carol, OwnershipPrincipals::OUTSIDERS],
-            // The other actor creates it and stays in alumni, so the owner's
-            // view still works after this actor leaves.
-            Scope::FormerGroup => [$this->usernameFor($actor === Actor::Admin ? Actor::Member : Actor::Admin), OwnershipPrincipals::ALUMNI],
-            // Epic #1915: a Team share needs an owner in that Team; dave is in crew.
-            Scope::UserToActorGroup => [OwnershipPrincipals::DAVE, null],
-            default => [$carol, null],
-        };
-        if ($owner === null) {
-            throw new LogicException($scope->value.' needs a signed-in actor.');
-        }
-
-        $ownerListId = $this->createList($owner, $name, $groupSlug);
-        $taskId = $this->createTask($owner, $ownerListId, 'task '.$scope->value);
-        $actorListId = $ownerListId;
-
-        $grantee = $self ?? OwnershipPrincipals::MEMBER;
-        switch ($scope) {
-            case Scope::UserToActorRead:
-            case Scope::GroupToNonmemberRead:
-                $this->share($owner, $ownerListId, $grantee, write: false);
-                $actorListId = $this->copyIdFor($grantee, $name);
-                break;
-            case Scope::UserToActorWrite:
-            case Scope::GroupToNonmemberWrite:
-                $this->share($owner, $ownerListId, $grantee, write: true);
-                $actorListId = $this->copyIdFor($grantee, $name);
-                break;
-            case Scope::UserToActorGroup:
-                $this->share($owner, $ownerListId, 'groups/'.OwnershipPrincipals::CREW, write: true);
-                $actorListId = $this->copyIdFor($grantee, $name);
-                break;
-            case Scope::GrantRevoked:
-                $this->share($owner, $ownerListId, $grantee, write: true);
-                $actorListId = $this->copyIdFor($grantee, $name);
-                $this->requestAsUsername($owner, 'PATCH', '/tasks/tasklists/'.$ownerListId, ['shareWith' => [$grantee => null]])->assertOk();
-                break;
-            case Scope::GrantDismissed:
-                $this->share($owner, $ownerListId, $grantee, write: true);
-                $actorListId = $this->copyIdFor($grantee, $name);
-                $this->requestAsUsername($grantee, 'DELETE', '/tasks/tasklists/'.$actorListId)->assertOk();
-                break;
-            case Scope::FormerGroup:
-                $this->leaveFormerGroup($actor);
-                break;
-            default:
-                break;
-        }
-
-        return ['owner' => $owner, 'name' => $name, 'ownerListId' => $ownerListId, 'actorListId' => $actorListId, 'taskId' => $taskId];
-    }
-
-    private function createList(string $owner, string $name, ?string $groupSlug): string
-    {
-        $payload = ['name' => $name];
-        if ($groupSlug !== null) {
-            $payload['groupSlug'] = $groupSlug;
-        }
-
-        return (string) $this->requestAsUsername($owner, 'POST', '/tasks/tasklists', $payload)->assertCreated()->json('id');
-    }
-
-    private function createTask(string $owner, string $listId, string $title): string
-    {
-        return (string) $this->requestAsUsername($owner, 'POST', '/tasks/items', [
-            'taskListIds' => [$listId => true],
-            'title' => $title,
-        ])->assertCreated()->json('id');
-    }
-
-    private function share(string $owner, string $listId, string $grantee, bool $write): void
-    {
-        $rights = $write ? ['mayWriteAll' => true] : ['mayReadItems' => true];
-        $this->requestAsUsername($owner, 'PATCH', '/tasks/tasklists/'.$listId, ['shareWith' => [$grantee => $rights]])->assertOk();
-    }
-
     private function etagOf(string $owner, string $taskId): string
     {
         $etag = $this->requestAsUsername($owner, 'GET', '/tasks/items/'.$taskId)->assertOk()->headers->get('ETag');
         $this->assertIsString($etag);
 
         return $etag;
-    }
-
-    private function copyIdFor(string $username, string $name): string
-    {
-        foreach ($this->listRows($this->requestAsUsername($username, 'GET', '/tasks/tasklists')) as $row) {
-            if (($row['name'] ?? null) === $name) {
-                return (string) $row['id'];
-            }
-        }
-
-        $this->fail($username.' does not see shared list '.$name);
-    }
-
-    /**
-     * @return list<array<string, mixed>>
-     */
-    private function listRows(TestResponse $response): array
-    {
-        $response->assertOk();
-        $rows = $response->json('list');
-
-        return is_array($rows) ? array_values($rows) : [];
     }
 
     /**
@@ -439,6 +346,18 @@ final class TasksOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
         $this->assertRestOutcome($response, $case);
         if ($case->outcome === Outcome::Allowed) {
             $this->assertSame($target['name'], $response->json('name'), $case->key());
+        }
+    }
+
+    /**
+     * @param  array{owner: string, name: string, ownerListId: string, actorListId: string, taskId: string}  $target
+     */
+    private function runListMembers(OwnershipCase $case, array $target): void
+    {
+        $response = $this->requestAs($case->actor, 'GET', '/tasks/tasklists/'.$target['actorListId'].'/members');
+        $this->assertRestOutcome($response, $case);
+        if ($case->outcome === Outcome::Allowed) {
+            $this->assertIsArray($response->json('list'), $case->key());
         }
     }
 
@@ -615,6 +534,48 @@ final class TasksOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
         // The owner's current ETag: the strongest precondition another client could send.
         $headers = ['If-Match' => $this->etagOf($target['owner'], $target['taskId'])];
         $send = fn (): TestResponse => $this->requestAs($case->actor, $method, '/tasks/items/'.$target['taskId'], $body, $headers);
+
+        if ($case->outcome === Outcome::Allowed || $case->outcome === Outcome::Unauthenticated) {
+            $this->assertRestOutcome($send(), $case);
+
+            return;
+        }
+
+        $response = $this->assertUnchanged(fn () => $this->ownerSnapshot($target), $send, $case->key());
+        $this->assertRestOutcome($response, $case);
+    }
+
+    /**
+     * The live text of the target task (#2208).
+     *
+     * @param  array{owner: string, name: string, ownerListId: string, actorListId: string, taskId: string}  $target
+     */
+    private function runTextShow(OwnershipCase $case, array $target): void
+    {
+        $response = $this->requestAs($case->actor, 'GET', '/tasks/items/'.$target['taskId'].'/text');
+        $this->assertRestOutcome($response, $case);
+        if ($case->outcome === Outcome::Allowed) {
+            $this->assertSame('task '.$case->scope->value, $response->json('title'), $case->key());
+        }
+    }
+
+    /**
+     * A first live-text save naming the owner's current text, the strongest
+     * acknowledgement another client could send.
+     *
+     * @param  array{owner: string, name: string, ownerListId: string, actorListId: string, taskId: string}  $target
+     */
+    private function runTextPut(OwnershipCase $case, array $target): void
+    {
+        $seen = (string) $this->requestAsUsername($target['owner'], 'GET', '/tasks/items/'.$target['taskId'].'/text')
+            ->assertOk()->headers->get('ETag');
+        $header = (string) json_encode(['documentLen' => 6, 'yjsLen' => 1, 'title' => 'typed by actor']);
+        $server = ['CONTENT_TYPE' => 'application/octet-stream', 'HTTP_ACCEPT' => 'application/json', 'HTTP_IF_NONE_MATCH' => '*', 'HTTP_X_WGW_EXTERNAL_WRITE' => $seen];
+        $token = $this->tokenFor($case->actor);
+        if ($token !== null) {
+            $server['HTTP_AUTHORIZATION'] = 'Bearer '.$token;
+        }
+        $send = fn (): TestResponse => $this->call('PUT', '/api/v1/tasks/items/'.$target['taskId'].'/text', [], [], [], $server, pack('n', strlen($header)).$header."actor!\x01");
 
         if ($case->outcome === Outcome::Allowed || $case->outcome === Outcome::Unauthenticated) {
             $this->assertRestOutcome($send(), $case);

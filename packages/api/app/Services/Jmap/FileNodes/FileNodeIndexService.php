@@ -4,11 +4,16 @@ declare(strict_types=1);
 
 namespace App\Services\Jmap\FileNodes;
 
+use App\Models\FileVersion;
 use App\Models\JmapFileNode;
 use App\Services\Collab\CollabSidecarMover;
 use App\Services\Collab\DocYjsStateStore;
 use App\Services\Search\BestEffortSearchIndexSync;
 use App\Services\Search\SearchIndexerService;
+use App\Services\Versions\VersionRecorder;
+use App\Services\Versions\WriteActor;
+use App\Services\Versions\WriteKind;
+use App\Storage\ProjectArchivePaths;
 use App\Storage\StorageKeyClass;
 use App\Storage\WgwStorage;
 use Illuminate\Support\Str;
@@ -41,6 +46,8 @@ final class FileNodeIndexService
         private readonly FileNodeRootMarkers $markers,
         private readonly FileNodeSequence $seq,
         private readonly FileNodeDepartures $departures,
+        private readonly VersionRecorder $versions,
+        private readonly FileNodeTags $tags = new FileNodeTags,
     ) {}
 
     // ---------------------------------------------------------------
@@ -58,39 +65,6 @@ final class FileNodeIndexService
 
     // ---------------------------------------------------------------
     // Visibility
-
-    /**
-     * Storage-key prefixes of the account's own tree: the personal home plus
-     * member group trees. Live member-grant share roots are visible to the
-     * grantee (#990) but are not minted here — FileNodeAccountSupport indexes
-     * them with their real parent.
-     *
-     * @param  list<string>  $groupSlugs
-     * @return list<string>
-     */
-    public function visibleRoots(string $username, array $groupSlugs): array
-    {
-        $roots = ['users/'.$username];
-        foreach ($groupSlugs as $slug) {
-            $roots[] = 'groups/'.$slug;
-        }
-
-        return $roots;
-    }
-
-    /**
-     * @param  list<string>  $roots
-     */
-    public function isVisibleKey(string $key, array $roots): bool
-    {
-        foreach ($roots as $root) {
-            if ($key === $root || str_starts_with($key, $root.'/')) {
-                return true;
-            }
-        }
-
-        return false;
-    }
 
     private function isHiddenKey(string $key): bool
     {
@@ -183,19 +157,21 @@ final class FileNodeIndexService
      * All live rows under the visible roots, ordered by key.
      *
      * @param  list<string>  $roots
+     * @param  list<string>  $columns  `storage_key` is always loaded
      * @return list<JmapFileNode>
      */
-    public function liveVisible(array $roots): array
+    public function liveVisible(array $roots, array $columns = ['*']): array
     {
+        if ($columns !== ['*'] && ! in_array('storage_key', $columns, true)) {
+            $columns[] = 'storage_key';
+        }
         $query = JmapFileNode::query()->whereNull('deleted_at');
-        $query->where(function ($outer) use ($roots): void {
-            foreach ($roots as $root) {
-                $outer->orWhere('storage_key', $root)
-                    ->orWhereRaw("storage_key LIKE ? ESCAPE '!'", [$this->escapeLike($root).'/%']);
-            }
-        });
+        FileNodeTreeScope::underRoots($query, $roots);
 
-        return array_values($query->orderBy('storage_key')->get()->all());
+        // The archived Project tree keeps its nodes but no client lists it (#819).
+        return array_values($query->orderBy('storage_key')->get($columns)
+            ->reject(static fn (JmapFileNode $node): bool => ProjectArchivePaths::isUnder((string) $node->storage_key))
+            ->all());
     }
 
     /**
@@ -230,21 +206,22 @@ final class FileNodeIndexService
      * Indexes a new key. `$sha256` is the hash a WGW write path computed
      * while streaming the bytes; without one the file was discovered on
      * disk and is hashed now (small files) or marked hash-pending.
-     * Directories keep a null hash.
+     * Directories keep a null hash. `$kind` is `discovered` when nothing
+     * was written (version history starts at the first write).
      */
-    public function recordCreate(string $key, ?string $sha256 = null): ?JmapFileNode
+    public function recordCreate(string $key, ?string $sha256, ?WriteActor $actor, WriteKind $kind): ?JmapFileNode
     {
-        return $this->markers->batch(fn (): ?JmapFileNode => $this->createNode($key, $sha256));
+        return $this->markers->batch(fn (): ?JmapFileNode => $this->createNode($key, $sha256, $actor, $kind));
     }
 
-    private function createNode(string $key, ?string $sha256): ?JmapFileNode
+    private function createNode(string $key, ?string $sha256, ?WriteActor $actor, WriteKind $kind): ?JmapFileNode
     {
         if ($this->isHiddenKey($key)) {
             return null;
         }
         $existing = $this->liveByKey($key);
         if ($existing !== null) {
-            return $this->recordContentWrite($key, $sha256) ?? $existing;
+            return $this->recordContentWrite($key, $sha256, $actor, $kind) ?? $existing;
         }
 
         $parent = $this->ensureParentIndexed($key);
@@ -275,6 +252,7 @@ final class FileNodeIndexService
         }
         $this->markers->touch($key);
         $this->syncSearch($key);
+        $this->versions->afterWrite($node, $sha256, $actor, $kind);
 
         return $node;
     }
@@ -285,20 +263,24 @@ final class FileNodeIndexService
      * hash it computed while streaming the write; a missing hash never
      * nulls the stored value — the file is hashed now (small) or marked
      * hash-pending, as a discovered file would be.
+     *
+     * Version history records here too (Epic #2399), after the bytes and
+     * the row changed; the caller ran {@see recordBeforeVersionedWrite} first.
+     * `$content` spares the recorder a read when the caller holds the bytes.
      */
-    public function recordContentWrite(string $key, ?string $sha256 = null): ?JmapFileNode
+    public function recordContentWrite(string $key, ?string $sha256, ?WriteActor $actor, WriteKind $kind, ?string $content = null): ?JmapFileNode
     {
-        return $this->markers->batch(fn (): ?JmapFileNode => $this->writeContent($key, $sha256));
+        return $this->markers->batch(fn (): ?JmapFileNode => $this->writeContent($key, $sha256, $actor, $kind, $content));
     }
 
-    private function writeContent(string $key, ?string $sha256): ?JmapFileNode
+    private function writeContent(string $key, ?string $sha256, ?WriteActor $actor, WriteKind $kind, ?string $content): ?JmapFileNode
     {
         if ($this->isHiddenKey($key)) {
             return null;
         }
         $row = $this->liveByKey($key);
         if ($row === null) {
-            return $this->recordCreate($key, $sha256);
+            return $this->recordCreate($key, $sha256, $actor, $kind);
         }
 
         $disk = $this->storage->files();
@@ -316,8 +298,24 @@ final class FileNodeIndexService
         $row->save();
         $this->markers->touch($key);
         $this->syncSearch($key);
+        $this->versions->afterWrite($row, $sha256, $actor, $kind, $content);
 
         return $row;
+    }
+
+    /**
+     * A change that is not content or location (a tag edit): bumps the node's
+     * change_seq so FileNode/changes and live updates report it.
+     */
+    public function recordMetadataChange(JmapFileNode $node): JmapFileNode
+    {
+        return $this->markers->batch(function () use ($node): JmapFileNode {
+            $node->change_seq = $this->seq->next();
+            $node->save();
+            $this->markers->touch((string) $node->storage_key);
+
+            return $node;
+        });
     }
 
     /**
@@ -342,7 +340,7 @@ final class FileNodeIndexService
             $source = array_values(array_filter($source, static fn (JmapFileNode $row): bool => (string) $row->storage_key === $fromKey));
         }
         if ($source === [] || (string) $source[0]->storage_key !== $fromKey) {
-            return $this->recordCreate($toKey);
+            return $this->recordCreate($toKey, null, null, WriteKind::Discovered);
         }
         // An overwritten destination was deleted by the COPY first.
         if ($this->liveByKey($toKey) !== null) {
@@ -383,6 +381,7 @@ final class FileNodeIndexService
         foreach (array_chunk($rows, 500) as $chunk) {
             JmapFileNode::query()->insert($chunk);
         }
+        $this->tags->copyWithinSpace($fromKey, $toKey, $idMap);
         foreach ($pending as $destKey) {
             $node = $this->liveByKey($destKey);
             if ($node !== null) {
@@ -413,7 +412,7 @@ final class FileNodeIndexService
         if ($this->isHiddenKey($fromKey)) {
             $this->syncSearch($fromKey, deleted: true);
 
-            return $this->isHiddenKey($toKey) ? null : $this->recordCreate($toKey);
+            return $this->isHiddenKey($toKey) ? null : $this->recordCreate($toKey, null, null, WriteKind::Discovered);
         }
         if ($this->isHiddenKey($toKey)) {
             $this->recordDelete($fromKey);
@@ -424,7 +423,13 @@ final class FileNodeIndexService
         if ($row === null) {
             $this->syncSearch($fromKey, deleted: true);
 
-            return $this->recordCreate($toKey);
+            return $this->recordCreate($toKey, null, null, WriteKind::Discovered);
+        }
+        // A DAV MOVE over an existing file: the overwritten node is gone. Its
+        // history was adopted first ({@see VersionMoves}); it is tombstoned here.
+        $overwritten = $this->liveByKey($toKey);
+        if ($overwritten !== null && (string) $overwritten->node_id !== (string) $row->node_id) {
+            $this->deleteNode($toKey);
         }
 
         $newParent = $this->ensureParentIndexed($toKey);
@@ -444,11 +449,13 @@ final class FileNodeIndexService
             $descendant->save();
         }
 
+        $seq = $this->seq->next();
+        $this->tags->dropOnSpaceChange($fromKey, $toKey, array_column($moved, 'node_id'), (string) $row->node_id, $seq);
+
         $isDir = (bool) $row->is_dir;
         $row->storage_key = $toKey;
         $row->name = basename($toKey);
         $row->parent_node_id = $newParent?->node_id;
-        $seq = $this->seq->next();
         $row->change_seq = $seq;
         $row->save();
         if ($fromKey !== $toKey) {
@@ -500,6 +507,7 @@ final class FileNodeIndexService
             $node->deleted_at = now();
             $node->change_seq = $this->seq->next();
             $node->save();
+            $this->tags->dropFor([(string) $node->node_id]);
         }
         $this->markers->touch($key, withDescendantShares: true);
         $this->syncSearch($key, deleted: true);
@@ -520,19 +528,39 @@ final class FileNodeIndexService
 
     /**
      * #1517: before a FileNode/set content write. Like a WebDAV PUT, it is an
-     * outside write to a Docs document, detected on the next yjs read.
+     * outside write to a Docs document, detected on the next yjs read. It is
+     * also the version pre-write hook for an outside overwrite.
      */
-    public function recordBeforeContentWrite(string $key): void
+    public function recordBeforeContentWrite(string $key, ?WriteActor $actor, ?string $label = null): ?FileVersion
     {
         $this->sidecarLinks->recordBeforeExternalWrite($key);
+
+        return $this->recordBeforeVersionedWrite($key, $actor, WriteKind::Outside, $label);
+    }
+
+    /**
+     * The version pre-write hook alone (Epic #2399): seals and the drift check
+     * before the bytes change. It never sets the Docs outside-write marker,
+     * so the collab PUT and MCP writes call this one.
+     */
+    public function recordBeforeVersionedWrite(string $key, ?WriteActor $actor, WriteKind $kind, ?string $label = null): ?FileVersion
+    {
+        $node = $this->isHiddenKey($key) ? null : $this->liveByKey($key);
+
+        return $node === null ? null : $this->versions->beforeWrite($node, $actor, $kind, $label);
     }
 
     /**
      * #1517: a file replacing a document at the same path keeps the Docs
-     * state there. Runs the destroy, then puts the sidecar and row back.
+     * state there. Runs the destroy, then puts the sidecar and row back. The
+     * version history waits for the new node at that path, which adopts it.
      */
-    public function replaceKeepingDocsState(string $key, callable $destroy): void
+    public function replaceKeepingDocsState(string $key, callable $destroy, ?WriteActor $actor, bool $sealFirst): void
     {
+        $existing = $this->liveByKey($key);
+        if ($existing !== null) {
+            $this->versions->holdForReplace($existing, $actor, $sealFirst);
+        }
         $held = $this->sidecarLinks->holdForReplace($key);
         $destroy();
         if ($held !== null) {
@@ -572,7 +600,7 @@ final class FileNodeIndexService
      */
     private function indexMissingRoots(string $username, array $groupSlugs): void
     {
-        foreach ($this->visibleRoots($username, $groupSlugs) as $root) {
+        foreach (FileNodeVisibility::roots($username, $groupSlugs) as $root) {
             if ($this->liveByKey($root) !== null) {
                 continue;
             }
@@ -630,7 +658,7 @@ final class FileNodeIndexService
         foreach ($missing as $childKey) {
             // The default MySQL collation matches keys case- and accent-insensitively, so it decides.
             if ($this->liveByKey($childKey) === null) {
-                $this->recordCreate($childKey);
+                $this->recordCreate($childKey, null, null, WriteKind::Discovered);
             }
         }
 
@@ -657,61 +685,10 @@ final class FileNodeIndexService
         $maxSeq = (int) $stale->max('change_seq');
         $this->seq->raisePruned($maxSeq);
         JmapFileNode::query()->whereIn('id', $stale->pluck('id'))->delete();
+        // A tombstone keeps its version history until it is pruned (trash emptied or expired).
+        $this->versions->forgetDocuments(array_values(array_map('strval', $stale->pluck('node_id')->all())));
 
         return $stale->count();
-    }
-
-    // ---------------------------------------------------------------
-    // Changes
-
-    /**
-     * @param  list<string>  $roots
-     * @return array{created: list<string>, updated: list<string>, destroyed: list<string>}|null
-     *                                                                                           null when the sinceState predates the pruning horizon or the
-     *                                                                                           counter (cannotCalculateChanges).
-     */
-    public function changesSince(int $since, array $roots): ?array
-    {
-        if ($since < $this->prunedSeq() || $since > $this->currentSeq()) {
-            return null;
-        }
-
-        $rows = JmapFileNode::query()
-            ->where('change_seq', '>', $since)
-            ->orderBy('change_seq')
-            ->get();
-
-        $created = [];
-        $updated = [];
-        $destroyed = [];
-        foreach ($rows as $row) {
-            if (! $this->isVisibleKey((string) $row->storage_key, $roots)) {
-                continue;
-            }
-            $nodeId = (string) $row->node_id;
-            if ($row->deleted_at !== null) {
-                // Created and destroyed within the window → omit (RFC 8620 §5.2).
-                if ((int) $row->created_seq > $since) {
-                    continue;
-                }
-                $destroyed[] = $nodeId;
-            } elseif ((int) $row->created_seq > $since) {
-                $created[] = $nodeId;
-            } else {
-                $updated[] = $nodeId;
-            }
-        }
-        // Nodes that moved out of sight are destroyed for this caller (#2036).
-        array_push($destroyed, ...$this->departures->destroyedSince(
-            $since,
-            fn (string $key): bool => $this->isVisibleKey($key, $roots),
-        ));
-
-        return [
-            'created' => array_values(array_unique($created)),
-            'updated' => array_values(array_unique($updated)),
-            'destroyed' => array_values(array_unique($destroyed)),
-        ];
     }
 
     // ---------------------------------------------------------------

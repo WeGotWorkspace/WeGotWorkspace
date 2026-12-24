@@ -76,6 +76,7 @@ export function MeetCallStage({
           onToggleChat={onToggleChat}
           onLeave={onLayoutChange ? () => onLayoutChange("collapsed") : undefined}
           monitorSpeech={showStage}
+          reportViews={showStage}
           {...room}
         />
       </div>

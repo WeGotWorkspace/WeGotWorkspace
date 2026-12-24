@@ -4,7 +4,7 @@ import type { CommandProps } from "@tiptap/core";
 import type { MarkType } from "@tiptap/pm/model";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
-import type { EditorView } from "@tiptap/pm/view";
+import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { trackChangesPluginKey } from "tiptap-track-changes";
 
 const COMMENT_MARK_CLASS = "comment-mark";
@@ -17,17 +17,31 @@ function bypassTrackChangesForCommentTransaction(tr: Editor["state"]["tr"]): typ
 
 export const commentActiveIdPluginKey = new PluginKey<string | null>("commentActiveId");
 
-function syncCommentActiveClasses(view: EditorView, activeId: string | null): void {
-  view.dom.querySelectorAll("[data-comment-id]").forEach((node) => {
-    const el = node as HTMLElement;
-    if (!el.classList.contains(COMMENT_MARK_CLASS)) {
-      el.classList.add(COMMENT_MARK_CLASS);
-    }
-    el.classList.toggle(
-      COMMENT_MARK_ACTIVE_CLASS,
-      activeId != null && el.getAttribute("data-comment-id") === activeId,
+/**
+ * The active comment's passage gets its class from a decoration, not from toggling
+ * classes on the rendered spans. A class written onto a span ProseMirror owns is a DOM
+ * mutation it answers by redrawing the span, which drops the class, which the next
+ * update writes again: a comment on more than one place never left that loop.
+ */
+function activeCommentDecorations(doc: ProseMirrorNode, activeId: string | null): DecorationSet {
+  if (activeId == null) return DecorationSet.empty;
+  const decorations: Decoration[] = [];
+  doc.descendants((node, pos) => {
+    if (!node.isText) return;
+    const marked = node.marks.some(
+      (mark) => mark.type.name === "comment" && mark.attrs.id === activeId,
     );
+    if (marked) {
+      decorations.push(
+        Decoration.inline(pos, pos + node.nodeSize, {
+          class: COMMENT_MARK_ACTIVE_CLASS,
+          // Readers find the active passage by comment id, as they do the mark itself.
+          "data-comment-id": activeId,
+        }),
+      );
+    }
   });
+  return DecorationSet.create(doc, decorations);
 }
 
 function createCommentActiveIdPlugin(): Plugin<string | null> {
@@ -41,15 +55,13 @@ function createCommentActiveIdPlugin(): Plugin<string | null> {
         return activeId;
       },
     },
-    view(_view) {
-      return {
-        update(updatedView) {
-          syncCommentActiveClasses(
-            updatedView,
-            commentActiveIdPluginKey.getState(updatedView.state) ?? null,
-          );
-        },
-      };
+    props: {
+      decorations(state) {
+        return activeCommentDecorations(
+          state.doc,
+          commentActiveIdPluginKey.getState(state) ?? null,
+        );
+      },
     },
   });
 }
@@ -207,10 +219,7 @@ export function setCommentActiveId(editor: Editor | null, activeId: string | nul
   if (!editor || editor.isDestroyed) return;
 
   const current = commentActiveIdPluginKey.getState(editor.state) ?? null;
-  if (current === activeId) {
-    syncCommentActiveClasses(editor.view, activeId);
-    return;
-  }
+  if (current === activeId) return;
 
   const tr = editor.state.tr.setMeta(commentActiveIdPluginKey, activeId);
   tr.setMeta("addToHistory", false);
@@ -470,6 +479,57 @@ function removeCommentMarkId(
   return modified;
 }
 
+type CommentMarkGroup = { from: number; to: number };
+
+/** The separate stretches of text one comment is marked on, adjacent text nodes joined. */
+function collectCommentMarkGroups(
+  doc: ProseMirrorNode,
+  markType: MarkType,
+  id: string,
+): CommentMarkGroup[] {
+  const groups: CommentMarkGroup[] = [];
+  doc.descendants((node, pos) => {
+    if (!node.isText) return;
+    if (!node.marks.some((mark) => mark.type === markType && mark.attrs.id === id)) return;
+    const last = groups[groups.length - 1];
+    if (last && last.to === pos) last.to = pos + node.nodeSize;
+    else groups.push({ from: pos, to: pos + node.nodeSize });
+  });
+  return groups;
+}
+
+/**
+ * One comment on the same words in two places is a repeat, not a comment on two
+ * passages: two sessions that both re-anchored a missing mark, one by position and one
+ * by text, each wrote one and the merge kept both. Keep the place the thread's anchor
+ * points at (else the first) and drop the rest. A comment across paragraphs is several
+ * groups too, but those groups are never each the whole anchor text, so it is left alone.
+ */
+function removeRepeatedCommentMarks(
+  tr: Editor["state"]["tr"],
+  doc: ProseMirrorNode,
+  markType: MarkType,
+  thread: Parameters<typeof resolveThreadAnchorRange>[1] & { id: string },
+): boolean {
+  const anchorText = thread.anchorText.trim();
+  if (!anchorText) return false;
+  const groups = collectCommentMarkGroups(doc, markType, thread.id);
+  if (groups.length < 2) return false;
+  if (!groups.every((group) => doc.textBetween(group.from, group.to, " ").trim() === anchorText)) {
+    return false;
+  }
+
+  const anchor = resolveThreadAnchorRange(doc, thread);
+  const keep =
+    groups.find((group) => anchor != null && group.from < anchor.to && group.to > anchor.from) ??
+    groups[0]!;
+  for (const group of groups) {
+    if (group === keep) continue;
+    tr.removeMark(group.from, group.to, markType.create({ id: thread.id }));
+  }
+  return true;
+}
+
 /** Keep comment marks aligned with open threads and remove orphaned highlights. */
 export function syncPersistedCommentMarks(
   editor: Editor,
@@ -503,7 +563,10 @@ export function syncPersistedCommentMarks(
 
   for (const thread of threads) {
     if (thread.resolved || thread.messages.length === 0) continue;
-    if (documentHasCommentMark(doc, thread.id)) continue;
+    if (documentHasCommentMark(doc, thread.id)) {
+      if (removeRepeatedCommentMarks(tr, doc, markType, thread)) modified = true;
+      continue;
+    }
 
     const range = resolveThreadAnchorRange(doc, thread);
     if (!range) continue;

@@ -6,25 +6,49 @@ import {
   subscribeMeetLowData,
   writeMeetLowData,
 } from "@/lib/meet-low-data";
+import {
+  readMeetThreadDisplay,
+  subscribeMeetThreadDisplay,
+  writeMeetThreadDisplay,
+} from "@/lib/meet-thread-display";
 import { useSettingsPrefsForm } from "@/settings-core/src/use-settings-prefs-form";
 
-export const settingsMeetFormSchema = z.object({ lowData: z.boolean() });
+export const settingsMeetFormSchema = z.object({
+  lowData: z.boolean(),
+  threadDisplay: z.enum(["panel", "inline"]),
+});
 
 export type SettingsMeetFormValues = z.infer<typeof settingsMeetFormSchema>;
 
 const resolver = zodResolver(settingsMeetFormSchema);
 
-const readMeetForm = (): SettingsMeetFormValues => ({ lowData: readMeetLowData() });
+const readMeetForm = (): SettingsMeetFormValues => ({
+  lowData: readMeetLowData(),
+  threadDisplay: readMeetThreadDisplay(),
+});
 
-const writeMeetForm = (values: SettingsMeetFormValues) => writeMeetLowData(values.lowData);
+const writeMeetForm = (values: SettingsMeetFormValues) => {
+  const lowDataStored = writeMeetLowData(values.lowData);
+  const threadStored = writeMeetThreadDisplay(values.threadDisplay);
+  return lowDataStored && threadStored;
+};
 
-/** Meet device setting: low data mode on this browser. */
+const subscribeMeetForm = (listener: () => void) => {
+  const offLowData = subscribeMeetLowData(listener);
+  const offThreads = subscribeMeetThreadDisplay(listener);
+  return () => {
+    offLowData();
+    offThreads();
+  };
+};
+
+/** Meet device settings: low data mode and where threads open, on this browser. */
 export function useSettingsMeetForm() {
   return useSettingsPrefsForm<SettingsMeetFormValues>({
     resolver,
     read: readMeetForm,
     write: writeMeetForm,
-    subscribe: subscribeMeetLowData,
+    subscribe: subscribeMeetForm,
     saved: { panelId: "meet", sliceId: "meet-device" },
     saveError: meetLowDataLabels.settingsSaveError,
   });

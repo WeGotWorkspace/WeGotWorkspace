@@ -1,11 +1,8 @@
-import { Bug, Network, Video } from "lucide-react";
-import { Button } from "@/button/src/button";
+import { Bug, Users, Video } from "lucide-react";
+import { AdminConnectionServers } from "@/admin-core/src/admin-connection-servers";
 import { Callout } from "@/callout/src/callout";
-import { AdminIceUrlList } from "@/admin-core/src/admin-ice-url-list";
 import { splitIceUrlRows } from "@/admin-core/src/admin-settings-form-utils";
-import { AdminStunUrlsField } from "@/admin-core/src/admin-stun-urls-field";
 import { FieldLabelRow } from "@/ui/field-label-row";
-import { Input } from "@/ui/input";
 import { Select, SelectContent, SelectItem, SelectValue } from "@/ui/select";
 import { CollectionGhostSelectTrigger } from "@/ui/collection-ghost-select";
 import { Tag } from "@/tag/src/tag";
@@ -46,7 +43,7 @@ export function AdminRealtimeCollaborationPane({
   controller,
 }: AdminRealtimeCollaborationPaneProps) {
   const form = controller.settingsForm;
-  const { choose, type, clear } = useAdminSettingsEditor();
+  const { choose } = useAdminSettingsEditor();
   const relayReady = form.turnSecretSet && splitIceUrlRows(form.turnUrls).some((url) => url !== "");
 
   return (
@@ -56,76 +53,29 @@ export function AdminRealtimeCollaborationPane({
           className="admin-pane-callout"
           severity="warning"
           title="The relay is off"
-          message="This server still has a TURN username and password from an older release. Enter a shared secret below to turn the relay back on; that also removes the old ones."
+          message="This server still has a TURN username and password from an older release. Enter a shared secret to turn the relay back on and remove them."
         />
       ) : null}
 
-      <WorkspacePageSection title="Connection servers" icon={<Network aria-hidden />}>
-        <p className="workspace-page-section__lead">
-          Calls and live editing connect people directly. STUN helps them find each other; TURN
-          relays the connection when a firewall blocks the direct route. Up to three of each.
-        </p>
-        <AdminStunUrlsField
-          value={form.stunUrls}
-          onChange={(stunUrls) => type({ stunUrls })}
-          onRemove={(stunUrls) => choose({ stunUrls })}
-          onRestore={(stunUrls) => choose({ stunUrls })}
+      <AdminConnectionServers controller={controller} />
+
+      <WorkspacePageSection title="Calls" icon={<Users aria-hidden />}>
+        <FeatureRow
+          label="Pass video on in large calls"
+          desc="With more than four people, fast computers pass video on, so the person everyone watches uploads less."
+          value={form.relayTree}
+          onChange={(next) => choose({ relayTree: next })}
         />
-        <FieldLabelRow
-          layout="inline"
-          fill
-          label="TURN servers"
-          description="Optional relay for people behind strict firewalls."
-          htmlFor="admin-realtime-turn-urls-1"
-        >
-          <AdminIceUrlList
-            id="admin-realtime-turn-urls"
-            label="TURN servers"
-            itemLabel="TURN URL"
-            value={form.turnUrls}
-            onChange={(turnUrls) => type({ turnUrls })}
-            onRemove={(turnUrls) => choose({ turnUrls })}
-          />
-        </FieldLabelRow>
-        <FieldLabelRow
-          layout="inline"
-          fill
-          label="TURN shared secret"
-          description={
-            form.turnSecretSet
-              ? "Saved. It is never shown again; leave empty to keep it."
-              : "The use-auth-secret value of your TURN server."
-          }
-          htmlFor="admin-realtime-turn-secret"
-        >
-          <span className="admin-value-control">
-            <Input
-              id="admin-realtime-turn-secret"
-              variant="password"
-              autoComplete="new-password"
-              value={form.turnSecret}
-              onChange={(event) => type({ turnSecret: event.target.value })}
-            />
-            {form.turnSecretSet ? (
-              <Button
-                label="Clear"
-                variant="ghost"
-                onClick={() => clear("turnSecret", controller.actions.clearTurnSecret)}
-              />
-            ) : null}
-          </span>
-        </FieldLabelRow>
       </WorkspacePageSection>
 
       <WorkspacePageSection title="Video quality" icon={<Video aria-hidden />}>
         <p className="workspace-page-section__lead">
-          Caps for video only, never audio. Each call still picks a quality for its size, up to
-          these limits.
+          Caps for video only. Each call picks its own quality, up to these.
         </p>
         <FieldLabelRow
           layout="inline"
           label="Highest quality"
-          description="Audio only turns cameras off on this server."
+          description="Audio only turns cameras off."
           htmlFor="admin-realtime-max-video-profile"
         >
           <VideoProfileSelect
@@ -134,31 +84,33 @@ export function AdminRealtimeCollaborationPane({
             onChange={(value) => choose({ maxVideoProfile: value })}
           />
         </FieldLabelRow>
-        <FieldLabelRow
-          layout="inline"
-          label="Highest quality over the relay"
-          description="Relayed video uses your server's bandwidth. Never above the limit above."
-          htmlFor="admin-realtime-max-video-profile-relay"
-        >
-          <VideoProfileSelect
-            id="admin-realtime-max-video-profile-relay"
-            value={form.maxVideoProfileRelay}
-            onChange={(value) => choose({ maxVideoProfileRelay: value })}
-          />
-        </FieldLabelRow>
+        {relayReady ? (
+          <FieldLabelRow
+            layout="inline"
+            label="Highest quality over the relay"
+            description="Relayed video uses your bandwidth."
+            htmlFor="admin-realtime-max-video-profile-relay"
+          >
+            <VideoProfileSelect
+              id="admin-realtime-max-video-profile-relay"
+              value={form.maxVideoProfileRelay}
+              onChange={(value) => choose({ maxVideoProfileRelay: value })}
+            />
+          </FieldLabelRow>
+        ) : null}
       </WorkspacePageSection>
 
       <WorkspacePageSection title="Troubleshooting" icon={<Bug aria-hidden />}>
-        <p className="workspace-page-section__lead">Changes apply when people reload the page.</p>
+        <p className="workspace-page-section__lead">Applies when people reload.</p>
         <FeatureRow
           label="Detailed connection logs"
-          desc="Writes connection details to each browser's developer console. Turn it off when you are done."
+          desc="Writes connection details to the browser console. Turn off when done."
           value={form.rtcDebugLogging}
           onChange={(next) => choose({ rtcDebugLogging: next })}
         />
         <FeatureRow
           label="Always use the relay"
-          desc="Sends all traffic through your TURN server, even when a direct route works. Uses more bandwidth."
+          desc="Sends all traffic through TURN. Uses more bandwidth."
           value={relayReady ? form.rtcForceRelay : false}
           disabled={!relayReady}
           labelAccessory={

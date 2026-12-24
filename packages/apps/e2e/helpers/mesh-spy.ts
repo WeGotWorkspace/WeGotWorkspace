@@ -11,10 +11,14 @@ import type { Tab } from "./live-matrix";
  */
 export function spyOnMesh() {
   const connections: RTCPeerConnection[] = [];
+  const channels: RTCDataChannel[] = [];
   const state = {
+    channels,
     open: 0,
     checkNow: 0,
     previews: 0,
+    created: 0,
+    closed: () => connections.filter((c) => c.connectionState === "closed").length,
     drop: () => {
       for (const connection of connections) connection.close();
       return connections.length;
@@ -29,6 +33,7 @@ export function spyOnMesh() {
     if (text.includes("channel-message")) state.previews += 1;
   };
   const track = (channel: RTCDataChannel) => {
+    channels.push(channel);
     channel.addEventListener("open", () => (state.open += 1));
     // Frames are bytes; decode leniently, a frame may hold a binary header.
     channel.addEventListener("message", (event: MessageEvent) => {
@@ -42,6 +47,7 @@ export function spyOnMesh() {
     constructor(...args: ConstructorParameters<typeof RTCPeerConnection>) {
       super(...args);
       connections.push(this);
+      state.created += 1;
       this.addEventListener("datachannel", (event) => track(event.channel));
     }
     createDataChannel(...args: Parameters<RTCPeerConnection["createDataChannel"]>) {
@@ -53,7 +59,15 @@ export function spyOnMesh() {
   window.RTCPeerConnection = SpiedPeerConnection;
 }
 
-type SpyState = { open: number; checkNow: number; previews: number; drop: () => number };
+type SpyState = {
+  channels: RTCDataChannel[];
+  open: number;
+  checkNow: number;
+  previews: number;
+  created: number;
+  closed: () => number;
+  drop: () => number;
+};
 type SpyWindow = Window & { __meshSpy?: SpyState };
 
 export function meshOpen(tab: Tab): Promise<number> {
@@ -62,6 +76,14 @@ export function meshOpen(tab: Tab): Promise<number> {
 
 export function spyCount(tab: Tab, key: "checkNow" | "previews"): Promise<number> {
   return tab.evaluate((name) => (window as SpyWindow).__meshSpy?.[name] ?? 0, key);
+}
+
+/** Peer connections the tab created, and how many of them are closed now. */
+export function meshConnections(tab: Tab): Promise<{ created: number; closed: number }> {
+  return tab.evaluate(() => {
+    const spy = (window as SpyWindow).__meshSpy;
+    return { created: spy?.created ?? 0, closed: spy?.closed() ?? 0 };
+  });
 }
 
 /** Closes every peer connection of the tab; returns how many. */
@@ -104,7 +126,35 @@ export function pushConnected(context: BrowserContext): Promise<unknown> {
 export function recordPushRequests(context: BrowserContext): number[] {
   const starts: number[] = [];
   context.on("request", (request) => {
+    // The service worker's own fetch of the same request is a second event; count the page's.
+    if (request.serviceWorker()) return;
     if (/\/jmap\/events\//.test(request.url())) starts.push(Date.now());
   });
   return starts;
+}
+
+/**
+ * Sends one presence envelope the app never produced, as raw frames on every
+ * open data channel of the tab. The frame encoding comes from the app's own
+ * module, so the peer parses it like any hint.
+ */
+export function forgeMeshEnvelope(tab: Tab, envelope: unknown): Promise<number> {
+  return tab.evaluate(async (payload) => {
+    const path = "/src/lib/rtc/session/data-channel-frames.ts";
+    const module = (await import(/* @vite-ignore */ path)) as {
+      encodeDataChannelMessage(json: string): Uint8Array;
+      encodeBinaryFrames(payload: Uint8Array, messageId: number): Uint8Array[];
+    };
+    const bytes = module.encodeDataChannelMessage(JSON.stringify(payload));
+    const messageId = Math.floor(Math.random() * 0xffffffff);
+    let sent = 0;
+    for (const channel of (window as SpyWindow).__meshSpy?.channels ?? []) {
+      if (channel.readyState !== "open") continue;
+      for (const frame of module.encodeBinaryFrames(bytes, messageId)) {
+        channel.send(frame as unknown as ArrayBuffer);
+      }
+      sent += 1;
+    }
+    return sent;
+  }, envelope);
 }

@@ -56,6 +56,10 @@ final class SabreWebdavFront
         $server->httpRequest = $httpRequest;
         $server->httpResponse = $httpResponse;
 
+        if ($this->outsideDavTree($server, $httpRequest)) {
+            return response('Not found', 404, ['Content-Type' => 'text/plain; charset=utf-8']);
+        }
+
         try {
             $server->invokeMethod($httpRequest, $httpResponse, false);
         } catch (NotAuthenticated) {
@@ -65,6 +69,30 @@ final class SabreWebdavFront
         }
 
         return $this->converter->toIlluminate($httpResponse);
+    }
+
+    /**
+     * Every path the UI does not serve lands here, and since #2331 the auth plugin
+     * challenges each one with Basic. Browsers fetch /favicon.ico, /apple-touch-icon.png
+     * and stale links on their own, and a Basic challenge on those pops the native
+     * sign-in dialog over the web UI. A path whose first segment is not a DAV root
+     * (principals, calendars, addressbooks, files) can never exist: answer 404 before
+     * auth runs. The DAV roots themselves still challenge.
+     */
+    private function outsideDavTree(Server $server, HTTP\Request $request): bool
+    {
+        try {
+            $path = trim($request->getPath(), '/');
+        } catch (DAV\Exception) {
+            return false; // Outside the base URI: let Sabre answer as before.
+        }
+        if ($path === '') {
+            return false;
+        }
+        $first = explode('/', $path, 2)[0];
+
+        // The root is a plain collection of the configured roots: no ACL, no auth.
+        return ! $server->tree->nodeExists($first);
     }
 
     private function uninstalledResponse(Request $request): Response

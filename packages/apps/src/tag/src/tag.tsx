@@ -147,6 +147,16 @@ export type TagGroupProps = {
   /** Density for chips + add control. Default `md` keeps compact call sites unchanged. */
   size?: TagSize;
   tagColors?: TagProps["colors"];
+  /**
+   * Keep the chips in the order given instead of A–Z (default A–Z, the suite norm). For an
+   * editor that should show a tag just added at the end.
+   */
+  keepChipOrder?: boolean;
+  /**
+   * The add field is always there and focused, never collapsing back to "Add tag" (an editor
+   * opened to add, such as a list row's popover, which closes as a whole instead).
+   */
+  keepAdding?: boolean;
   className?: string;
   style?: CSSProperties;
 };
@@ -168,9 +178,11 @@ function buildTagSuggestions(
 ): TagSuggestion[] {
   const trimmed = query.trim();
   const q = trimmed.toLowerCase();
+  // Nothing typed yet: no list. Suggestions start at the first character.
+  if (!q) return [];
   const filtered = suggestions
     .filter((item) => !appliedIds.has(item.id))
-    .filter((item) => !q || item.label.toLowerCase().includes(q))
+    .filter((item) => item.label.toLowerCase().includes(q))
     .map((item) => ({
       id: `existing:${item.id}`,
       itemId: item.id,
@@ -299,6 +311,14 @@ function TagAddField({
       setHighlight((index) => (index - 1 + options.length) % options.length);
       return;
     }
+    // Tab confirms what is typed, like Enter, and keeps the caret for the next tag; with an
+    // empty field it moves on as usual. The suggestions are never tab stops.
+    if (event.key === "Tab" && !event.shiftKey && query.trim()) {
+      event.preventDefault();
+      if (activeOption) commit(activeOption.itemId);
+      else if (allowCreate) commit(query.trim());
+      return;
+    }
     if (event.key === "Enter") {
       event.preventDefault();
       if (activeOption) {
@@ -361,6 +381,7 @@ function TagAddField({
                       type="button"
                       id={`${listId}-${option.id}`}
                       role="option"
+                      tabIndex={-1}
                       aria-selected={active}
                       className={cn(
                         "tag-group__suggestion",
@@ -401,14 +422,16 @@ export function TagGroup({
   tagIcon,
   size = "md",
   tagColors,
+  keepChipOrder = false,
+  keepAdding = false,
   className,
   style,
 }: TagGroupProps) {
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState(keepAdding);
   const [openedByKeyboard, setOpenedByKeyboard] = useState(false);
   const canAdd = !readonly && !!onAddTag;
   // Suite norm: chips and suggestions read A–Z, whatever order the caller keeps.
-  const items = sortTagItems(normalizeTagItems(tags));
+  const items = keepChipOrder ? normalizeTagItems(tags) : sortTagItems(normalizeTagItems(tags));
   const suggestionItems = sortTagItems(normalizeTagItems(suggestions));
   // Suite norm: plain text chips, no tag glyph unless a caller asks for one.
   const defaultIcon = tagIcon;
@@ -448,7 +471,7 @@ export function TagGroup({
           onConfirm={(idOrLabel) => {
             onAddTag(idOrLabel);
           }}
-          onCancel={closeAdd}
+          onCancel={keepAdding ? () => undefined : closeAdd}
           openedByKeyboard={openedByKeyboard}
         />
       ) : null}

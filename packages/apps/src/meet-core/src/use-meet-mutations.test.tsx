@@ -31,7 +31,6 @@ function createRoomStub(): MeetRoomState {
     setRoomCode: vi.fn(),
     setSelfId: vi.fn(),
     setStartedAt: vi.fn(),
-    setElapsedSeconds: vi.fn(),
     resetIdleMediaDefaults: vi.fn(),
     setPeers: vi.fn(),
     setChatMessages: vi.fn(),
@@ -189,6 +188,105 @@ describe("useMeetMutations joinRoom", () => {
       expect(room.setStatus).toHaveBeenLastCalledWith("failed");
     },
   );
+});
+
+describe("useMeetMutations join right after leave", () => {
+  it("joins again when Join is tapped while the leave request is still running", async () => {
+    const session = createSessionStub();
+    const room = createRoomStub();
+    room.statusRef.current = "in-call";
+    room.roomCodeRef.current = "chat-general";
+    room.setStatus = vi.fn((status) => {
+      room.statusRef.current =
+        typeof status === "function"
+          ? status(room.statusRef.current)
+          : (status as typeof room.statusRef.current);
+    });
+    let finishLeave: (() => void) | undefined;
+    session.meetRtc.leave = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          finishLeave = resolve;
+        }),
+    );
+    const leaveRef = { current: null as null | (() => Promise<void>) };
+    const { result } = renderHook(() =>
+      useMeetMutations({ room, session, canModerateKnocks: false, leaveRef, persistentCall: true }),
+    );
+
+    const leaving = result.current.leave();
+    // The call still reads as joined, yet the join must wait for the leave, not be dropped.
+    const joining = result.current.joinRoom("chat-general");
+    await Promise.resolve();
+    expect(session.meetRtc.join).not.toHaveBeenCalled();
+
+    finishLeave?.();
+    await leaving;
+    await joining;
+
+    expect(session.meetRtc.join).toHaveBeenCalledTimes(1);
+    expect(room.statusRef.current).toBe("in-call");
+    expect(room.joinInFlightRef?.current).toBeNull();
+  });
+
+  it("holds a join until every overlapping leave has reset the call", async () => {
+    const session = createSessionStub();
+    const room = createRoomStub();
+    room.statusRef.current = "in-call";
+    room.roomCodeRef.current = "chat-general";
+    room.setStatus = vi.fn((status) => {
+      room.statusRef.current =
+        typeof status === "function"
+          ? status(room.statusRef.current)
+          : (status as typeof room.statusRef.current);
+    });
+    const finishLeave: Array<() => void> = [];
+    session.meetRtc.leave = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          finishLeave.push(resolve);
+        }),
+    );
+    const leaveRef = { current: null as null | (() => Promise<void>) };
+    const { result } = renderHook(() =>
+      useMeetMutations({ room, session, canModerateKnocks: false, leaveRef, persistentCall: true }),
+    );
+
+    const firstLeave = result.current.leave();
+    const secondLeave = result.current.leave();
+    const joining = result.current.joinRoom("chat-general");
+    await Promise.resolve();
+    await Promise.resolve();
+    // The second leave queues behind the first, so it cannot free the slot ahead of it.
+    expect(session.meetRtc.leave).toHaveBeenCalledTimes(1);
+    expect(session.meetRtc.join).not.toHaveBeenCalled();
+
+    finishLeave[0]?.();
+    await firstLeave;
+    await vi.waitFor(() => expect(finishLeave).toHaveLength(2));
+    expect(session.meetRtc.join).not.toHaveBeenCalled();
+    finishLeave[1]?.();
+    await secondLeave;
+    await joining;
+
+    expect(session.meetRtc.join).toHaveBeenCalledTimes(1);
+    expect(room.statusRef.current).toBe("in-call");
+    expect(room.joinInFlightRef?.current).toBeNull();
+  });
+
+  it("frees the join slot when the leave request fails", async () => {
+    const session = createSessionStub();
+    const room = createRoomStub();
+    session.meetRtc.leave = vi.fn().mockRejectedValue(new Error("offline"));
+    const leaveRef = { current: null as null | (() => Promise<void>) };
+    const { result } = renderHook(() =>
+      useMeetMutations({ room, session, canModerateKnocks: false, leaveRef, persistentCall: true }),
+    );
+
+    await expect(result.current.leave()).rejects.toThrow("offline");
+
+    expect(room.joinInFlightRef?.current).toBeNull();
+  });
 });
 
 describe("useMeetMutations requestJoin", () => {

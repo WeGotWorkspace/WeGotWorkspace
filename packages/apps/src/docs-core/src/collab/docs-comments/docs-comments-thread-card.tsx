@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Check } from "lucide-react";
 import { IconButton } from "@/button/src/button";
+import { DocsCommentBody } from "@/docs-core/src/collab/docs-comments/docs-comment-body";
+import { ComposerSendButton } from "@/button/src/composer-send-button";
 import type { DocsUILabels } from "@/docs-core/src/docs-labels";
 import type {
   DocsCommentAuthor,
@@ -9,8 +11,7 @@ import type {
 import {
   DocsCollabCardHeader,
   DocsCollabCardShell,
-  DocsCollabHighlightText,
-  DocsCollabMessageReply,
+  DocsCollabReplyList,
   DocsCollabReactions,
   useDocsCollabCardExit,
 } from "../docs-collab-card";
@@ -73,6 +74,7 @@ export function DocsCommentsThreadCard({
   if (!isDraft && !firstMessage) return null;
 
   const authorName = firstMessage?.author.name ?? thread.createdBy.name;
+  const authorId = firstMessage?.author.id ?? thread.createdBy.id;
   const authorCreatedAt = firstMessage?.createdAt ?? thread.createdAt;
   const reactionAuthors: DocsCommentAuthor[] = [
     thread.createdBy,
@@ -92,6 +94,7 @@ export function DocsCommentsThreadCard({
     >
       <DocsCollabCardHeader
         authorName={authorName}
+        authorId={authorId}
         createdAt={authorCreatedAt}
         actions={
           isDraft || !canMutate ? null : (
@@ -99,8 +102,7 @@ export function DocsCommentsThreadCard({
               label={labels.commentsResolve}
               icon={<Check />}
               size="md"
-              variant="outline"
-              severity="success"
+              variant="ghost"
               onClick={(event) => {
                 event.stopPropagation();
                 runExitAnimation(onResolve);
@@ -115,13 +117,15 @@ export function DocsCommentsThreadCard({
           className="docs-comments-thread-card__quote"
           title={active ? undefined : thread.anchorText}
         >
-          <span className="docs-collab-card__clamp">
-            <DocsCollabHighlightText variant="comment">{thread.anchorText}</DocsCollabHighlightText>
-          </span>
+          <span className="docs-collab-card__clamp">{thread.anchorText}</span>
         </blockquote>
       ) : null}
 
-      {firstMessage ? <p className="docs-comments-thread-card__body">{firstMessage.body}</p> : null}
+      {firstMessage ? (
+        <div className="docs-comments-thread-card__body">
+          <DocsCommentBody content={firstMessage.body} />
+        </div>
+      ) : null}
 
       {!isDraft && (canMutate || (thread.reactions?.length ?? 0) > 0) ? (
         <DocsCollabReactions
@@ -134,25 +138,21 @@ export function DocsCommentsThreadCard({
         />
       ) : null}
 
-      {replies.length > 0 ? (
-        <ul className="docs-comments-thread-card__replies" aria-live="polite">
-          {replies.map((message) => (
-            <li key={message.id}>
-              <DocsCollabMessageReply message={message} />
-            </li>
-          ))}
-        </ul>
-      ) : null}
+      <DocsCollabReplyList
+        messages={replies}
+        className="docs-comments-thread-card__replies"
+        showEarlierLabel={labels.commentsShowEarlierReplies}
+      />
 
       {active && canMutate ? (
         <div
-          className="docs-comments-thread-card__composer"
+          className="docs-collab-card__footer docs-collab-card__footer--reply"
           onClick={(event) => event.stopPropagation()}
         >
           <input
             ref={composerRef}
             type="text"
-            className="docs-comments-thread-card__composer-input"
+            className="docs-collab-card__reply-input"
             value={composerText}
             placeholder={
               isDraft ? labels.commentsComposePlaceholder : labels.commentsReplyPlaceholder
@@ -172,14 +172,11 @@ export function DocsCommentsThreadCard({
               }
             }}
           />
-          <button
-            type="button"
-            className="docs-comments-thread-card__composer-post"
+          <ComposerSendButton
+            label={isDraft ? labels.commentsAdd : labels.commentsReplyAction}
             disabled={!canPost}
             onClick={submitComposer}
-          >
-            {isDraft ? labels.commentsAdd : labels.commentsReplyAction}
-          </button>
+          />
         </div>
       ) : null}
     </DocsCollabCardShell>

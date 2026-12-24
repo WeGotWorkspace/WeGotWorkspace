@@ -42,6 +42,28 @@ export const STORY_MEET_PEERS = [
   },
 ];
 
+/** Eleven remote people: with the viewer that makes a 12-person call (default room cap, #2545). */
+export const STORY_MEET_ROOM_PEERS = [
+  "Alex Morgan",
+  "Jamie Lee",
+  "Bram Peters",
+  "Eva Jansen",
+  "Noor de Vries",
+  "Sam Okafor",
+  "Lena Fischer",
+  "Tom Bakker",
+  "Priya Shah",
+  "Mila Novak",
+  "Jonas Berg",
+].map((name, index) => ({
+  id: `peer-${index + 1}`,
+  name,
+  stream: null,
+  connectionState: "connected" as const,
+  remoteMedia: null,
+  disclosedMedia: null,
+}));
+
 export const STORY_MEET_CHAT_MESSAGES: MeetChatLine[] = [
   {
     id: "1",
@@ -90,7 +112,6 @@ export function createMeetStoryController(
     screenOn: false,
     screenPreviewStream: null,
     startedAt: Date.now() - 134_000,
-    elapsedLabel: "02:14",
     peers: [],
     knockers: [],
     waitingForAdmission: false,
@@ -117,9 +138,7 @@ export function createMeetStoryController(
     toggleVideo: noop,
     setVideoOn: noop,
     toggleScreenShare: noopAsync,
-    screenMode: "text",
     startScreenShare: noopAsync,
-    setScreenOptimize: noopAsync,
     stopScreenShare: noopAsync,
     cameraSendingDisabled: false,
     lowData: false,

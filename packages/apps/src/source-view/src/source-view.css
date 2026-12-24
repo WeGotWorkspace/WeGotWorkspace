@@ -1,0 +1,109 @@
+@import "../../styles.css" reference;
+
+/* Plain-text source with a line-number gutter (Docs source view, the Sheets YCSV). */
+.source-view {
+  --source-view-font-size: 0.875rem; /* text-sm */
+  --source-view-line-height: 1.55;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+  background: var(--paper-sheet-bg, oklch(1 0 0));
+}
+
+.source-view__layout {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.source-view__gutter {
+  flex: 0 0 auto;
+  overflow: hidden;
+  border-right: 1px solid var(--border);
+  padding: 0.75rem 0.625rem 0.75rem 0.75rem;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: var(--source-view-font-size, 0.875rem);
+  line-height: var(--source-view-line-height, 1.55);
+  color: var(--muted-foreground);
+  text-align: left;
+  user-select: none;
+}
+
+.source-view__gutter-line {
+  display: block;
+  box-sizing: border-box;
+  overflow: hidden;
+  line-height: var(--source-view-line-height, 1.55);
+}
+
+.source-view__input-wrap {
+  position: relative;
+  flex: 1 1 0;
+  width: 0;
+  min-width: 0;
+  min-height: 0;
+  align-self: stretch;
+}
+
+.source-view__input {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  resize: none;
+  border: 0;
+  background: transparent;
+  padding: 0.75rem 1rem;
+  margin: 0;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: var(--source-view-font-size, 0.875rem);
+  line-height: var(--source-view-line-height, 1.55);
+  color: var(--foreground);
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  word-break: break-word;
+  overflow-x: hidden;
+  overflow-y: auto;
+  tab-size: 2;
+  appearance: none;
+}
+
+.source-view__mirror {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  visibility: hidden;
+  pointer-events: none;
+  box-sizing: border-box;
+  padding: 0.75rem 1rem;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: var(--source-view-font-size, 0.875rem);
+  line-height: var(--source-view-line-height, 1.55);
+}
+
+.source-view__mirror-line {
+  display: block;
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  word-break: break-word;
+  tab-size: 2;
+}
+
+.source-view__input:focus {
+  outline: none;
+}
+
+.source-view__input:read-only {
+  cursor: default;
+  opacity: 0.85;
+}

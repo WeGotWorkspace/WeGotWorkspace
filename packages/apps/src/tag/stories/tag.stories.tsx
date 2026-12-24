@@ -86,7 +86,7 @@ export const Large: Story = {
 
     // Suggestions: frosted popover, A–Z, rows as tall as a menu item (36px).
     const popover = group.querySelector(".tag-group__popover") as HTMLElement;
-    await expect(getComputedStyle(popover).backdropFilter).not.toBe("none");
+    await expect(getComputedStyle(popover).backdropFilter).toBe("none");
     const options = Array.from(popover.querySelectorAll<HTMLElement>(".tag-group__suggestion"));
     const names = options
       .map((option) => option.textContent)

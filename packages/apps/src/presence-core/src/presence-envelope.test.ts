@@ -212,4 +212,53 @@ describe("presence envelope", () => {
       expect(parsed.body).toHaveLength(4000);
     }
   });
+  it("carries chat images on a channel message, which may then have no text", () => {
+    const attachments = [
+      { nodeId: "fn-0000000000000000000000000000000a", name: "a.png", type: "image/png", size: 3 },
+    ];
+    const envelope = {
+      v: 1,
+      kind: "channel-message",
+      message: {
+        id: "m1",
+        channelId: "chat-general",
+        authorId: "ada",
+        authorName: "Ada",
+        body: "",
+        createdAt: 1,
+        parentId: null,
+        attachments,
+      },
+    } as const;
+    expect(parsePresenceEnvelope(serializePresenceEnvelope(envelope))).toEqual(envelope);
+  });
+
+  it("drops a channel message with neither text nor images, or with a bad image", () => {
+    const base = {
+      id: "m1",
+      channelId: "chat-general",
+      authorId: "ada",
+      authorName: "Ada",
+      createdAt: 1,
+    };
+    const parse = (message: object) =>
+      parsePresenceEnvelope(JSON.stringify({ v: 1, kind: "channel-message", message }));
+    expect(parse({ ...base, body: " " })).toBeNull();
+    expect(
+      parse({
+        ...base,
+        body: "x",
+        attachments: [{ nodeId: "../etc", name: "a", type: "image/png", size: 1 }],
+      }),
+    ).toBeNull();
+    expect(
+      parse({
+        ...base,
+        body: "x",
+        attachments: [
+          { nodeId: "fn-0000000000000000000000000000000a", name: "a", type: "text/html", size: 1 },
+        ],
+      }),
+    ).toBeNull();
+  });
 });

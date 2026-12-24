@@ -17,11 +17,21 @@ return [
     'update_channel' => env('WGW_UPDATE_CHANNEL', UpdateFeedDefaults::CHANNEL_STABLE),
 
     /**
+     * Version history of text files (Epic #2399). `record` off stops new
+     * versions (a kill switch for an incident, and the benchmark baseline);
+     * history already stored stays readable.
+     */
+    'versions' => [
+        'record' => filter_var(env('WGW_VERSIONS_RECORD', true), FILTER_VALIDATE_BOOL),
+    ],
+
+    /**
      * JMAP envelope blob store (RFC 8620 §6). maxSizeUpload is advertised on
      * the Session resource and enforced on POST /jmap/upload; PHP-level
      * limits (post_max_size) still apply upstream.
      */
     'jmap' => [
+        'max_size_request' => (int) env('WGW_JMAP_MAX_SIZE_REQUEST', 5_000_000),
         'max_size_upload' => (int) env('WGW_JMAP_MAX_SIZE_UPLOAD', 25_000_000),
         'blob_ttl_hours' => (int) env('WGW_JMAP_BLOB_TTL_HOURS', 24),
         // RFC 9404 maxSizeBlobSet in octets. Unset, empty or "null" means no
@@ -31,6 +41,9 @@ return [
         'step_time_share' => (float) env('WGW_JMAP_STEP_TIME_SHARE', 0.5),
         'step_throughput_bytes' => (int) env('WGW_JMAP_STEP_THROUGHPUT_BYTES', 8 * 1024 * 1024),
         'step_unlimited_seconds' => (int) env('WGW_JMAP_STEP_UNLIMITED_SECONDS', 60),
+        // Wall time one assembly step may take before it stops taking more
+        // work; capped at the time share of max_execution_time (#2249).
+        'step_max_seconds' => (float) env('WGW_JMAP_STEP_MAX_SECONDS', 5),
         'assembly_ttl_hours' => (int) env('WGW_JMAP_ASSEMBLY_TTL_HOURS', 24),
         // Files discovered on disk up to this size are hashed during the walk.
         'discovery_hash_max_bytes' => (int) env('WGW_JMAP_DISCOVERY_HASH_MAX_BYTES', 4 * 1024 * 1024),
@@ -43,6 +56,28 @@ return [
         'guest_upload_bytes_per_day' => (int) env('WGW_GUEST_UPLOAD_BYTES_PER_DAY', 10 * 1024 * 1024 * 1024),
     ],
     /**
+     * Browser traffic budget (shared hosting, #2291): the service worker of every
+     * browser paces the suite's background requests to these numbers, which it
+     * reads from the `X-WGW-Traffic-Budget` header on API answers. A shared
+     * host's firewall counts all tabs and devices behind one IP, so a ZIP
+     * install defaults to the strict `shared` profile. `standard` is the default
+     * on the Docker channel (also Kubernetes, which uses the image) and `off`
+     * turns pacing off. Each number overrides its profile; all are clamped to
+     * 0-10000; 0 turns pacing off for the per-minute numbers, and a burst of 0
+     * is applied as 1.
+     *
+     * @see docs/realtime-capacity.md
+     */
+    'traffic' => [
+        'profile' => env('WGW_TRAFFIC_PROFILE', env('WGW_INSTALL_CHANNEL') === 'docker' ? 'standard' : 'shared'),
+        'background_per_minute' => env('WGW_TRAFFIC_BACKGROUND_PER_MINUTE'),
+        'bulk_per_minute' => env('WGW_TRAFFIC_BULK_PER_MINUTE'),
+        'burst' => env('WGW_TRAFFIC_BURST'),
+        // All native clients behind one address together, for the doorbell and for what follows it.
+        'native_doorbell_per_minute' => env('WGW_TRAFFIC_NATIVE_DOORBELL_PER_MINUTE'),
+        'native_work_per_minute' => env('WGW_TRAFFIC_NATIVE_WORK_PER_MINUTE'),
+    ],
+    /**
      * JMAP event source (RFC 8620 §7.3, #1660), short-burst only: every
      * response ends at once. `retry_ms` is the reconnect interval sent to the
      * client; raise it on a slow host. `server_timing` adds a `Server-Timing`
@@ -52,6 +87,12 @@ return [
         'retry_ms' => (int) env('WGW_JMAP_PUSH_RETRY_MS', 3000),
         'server_timing' => (bool) env('WGW_JMAP_PUSH_SERVER_TIMING', false),
     ],
+    /**
+     * A JMAP call or upload slower than this many milliseconds logs
+     * `jmap.slow_request` with its method names and its database and storage
+     * time (#2244). 0 turns the log off.
+     */
+    'slow_request_log_ms' => (int) env('WGW_SLOW_REQUEST_LOG_MS', 2000),
     /** Install channel: `docker` (image pull + setup.sh) or `zip` / unset (Admin web updater). */
     'install_channel' => env('WGW_INSTALL_CHANNEL'),
     /** Extra Host names, comma-separated, trusted in addition to the APP_URL host. */

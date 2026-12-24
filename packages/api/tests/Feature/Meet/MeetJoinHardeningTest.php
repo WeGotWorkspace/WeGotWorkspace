@@ -106,14 +106,12 @@ final class MeetJoinHardeningTest extends WgwDatabaseTestCase
         $this->assertArrayNotHasKey('net', collect($bobRoster)->firstWhere('id', 'alice-peer'));
     }
 
-    public function test_join_advertises_the_configured_peer_ceiling(): void
+    public function test_join_advertises_the_peer_ceiling(): void
     {
-        $this->setAppSettings([SettingKeys::MEET_MAX_PEERS => '8']);
-
         $this->postJson($this->meetRoomPath('/participants'), [
             'peerId' => 'alice-peer',
             'name' => 'Alice',
-        ])->assertOk()->assertJsonPath('rtc.limits.maxPeers', 8);
+        ])->assertOk()->assertJsonPath('rtc.limits.maxPeers', 12);
     }
 
     public function test_join_advertises_the_video_ceilings(): void
@@ -124,6 +122,24 @@ final class MeetJoinHardeningTest extends WgwDatabaseTestCase
         ])->assertOk()
             ->assertJsonPath('rtc.limits.maxVideoProfile', 'p720')
             ->assertJsonPath('rtc.limits.maxVideoProfileRelay', 'p360');
+    }
+
+    public function test_join_serves_the_relay_tree_switch_off_by_default(): void
+    {
+        $this->postJson($this->meetRoomPath('/participants'), [
+            'peerId' => 'alice-peer',
+            'name' => 'Alice',
+        ])->assertOk()->assertJsonPath('rtc.limits.relayTree', false);
+    }
+
+    public function test_join_serves_the_relay_tree_switch_when_the_admin_turned_it_on(): void
+    {
+        $this->setAppSettings([SettingKeys::MEET_RELAY_TREE => true]);
+
+        $this->postJson($this->meetRoomPath('/participants'), [
+            'peerId' => 'alice-peer',
+            'name' => 'Alice',
+        ])->assertOk()->assertJsonPath('rtc.limits.relayTree', true);
     }
 
     public function test_join_clamps_the_relay_ceiling_to_the_instance_ceiling(): void
@@ -139,20 +155,6 @@ final class MeetJoinHardeningTest extends WgwDatabaseTestCase
         ])->assertOk()
             ->assertJsonPath('rtc.limits.maxVideoProfile', 'p270')
             ->assertJsonPath('rtc.limits.maxVideoProfileRelay', 'p270');
-    }
-
-    public function test_the_peer_ceiling_is_clamped_and_enforced(): void
-    {
-        $this->setAppSettings([SettingKeys::MEET_MAX_PEERS => '2']);
-        $this->guestJoin('alice-peer', 'Alice');
-        $this->withoutBearer()->guestJoin('bob-peer', 'Bob');
-
-        $this->withoutBearer()->postJson($this->meetRoomPath('/participants'), [
-            'peerId' => 'carol-peer',
-            'name' => 'Carol',
-        ])
-            ->assertStatus(409)
-            ->assertExactJson(['error' => 'room_full', 'code' => 'room_full']);
     }
 
     public function test_a_guest_roster_never_leaks_usernames(): void

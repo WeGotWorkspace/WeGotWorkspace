@@ -1,3 +1,5 @@
+import type { WorkspaceSession } from "@/lib/workspace/workspace-session";
+import { mapSettingsGroupsToTeamOptions } from "@/lib/sharing/team-owner-options";
 import { WgwAppDisabledError } from "@/lib/api/wgw/app-disabled-error";
 import { ApiError } from "@/lib/api/api-error";
 import type {
@@ -6,6 +8,8 @@ import type {
   TaskImportResponse,
   TaskList,
   TaskListCreate,
+  TaskListMember,
+  TaskListMembersResponse,
   TaskListPatch,
   TaskPatch,
   TaskTaskListListResponse,
@@ -13,11 +17,11 @@ import type {
 import type { components } from "@wgw/openapi-types/openapi-types";
 import type { TasksAppBootstrap } from "@/lib/api/mock/tasks-bootstrap";
 import type { TaskProjectGroupOption } from "@/lib/models/tasks-types";
-import { wgwFetch, wgwFetchPrincipal, wgwReadJson } from "@/lib/api/wgw/http";
+import { wgwFetch, wgwFetchPrincipal, wgwReadJson, wgwSettingsStateRead } from "@/lib/api/wgw/http";
 import {
   cachedCollectionAudience,
   cachedItemAudience,
-  checkNowAfterWrite,
+  wakeAfterCollectionWrite,
 } from "@/lib/offline/core/collection-check-now";
 
 /** `code` is the API error code from the JSON body (`{ error, code }`), when there is one. */
@@ -54,13 +58,20 @@ async function requestTasksJson(
   const res = await wgwFetch(path, init);
   if (!res.ok) {
     let code: string | undefined;
+    let detail: string | undefined;
     try {
-      const errorBody = (await res.json()) as { code?: unknown };
+      const errorBody = (await res.json()) as { code?: unknown; error?: unknown };
       if (typeof errorBody.code === "string") code = errorBody.code;
+      if (typeof errorBody.error === "string") detail = errorBody.error;
     } catch {
       // Status alone is enough when the body is not JSON.
     }
-    throw new TasksRequestError(`${method} ${path} failed (${res.status})`, res.status, code);
+    throw new TasksRequestError(
+      `${method} ${path} failed (${res.status})`,
+      res.status,
+      code,
+      detail,
+    );
   }
   if (res.status === 204) return undefined;
   return wgwReadJson(res);
@@ -115,13 +126,67 @@ export async function listTaskListChanges(
   };
 }
 
+/** Stored tasks asked for per request: what the server serves at most per page. */
+export const TASKS_LIST_PAGE_SIZE = 500;
+/** Pages followed before giving up (a server that never ends the list). */
+const TASKS_LIST_MAX_PAGES = 200;
+
+type TasksPage = { list?: Task[]; nextCursor?: string | null };
+
+/**
+ * One page of a task list (#2361): at most `TASKS_LIST_PAGE_SIZE` stored tasks
+ * after `cursor`, in the server's order, and where the next page starts
+ * (`null` on the last one).
+ */
+export async function listTasksPage(opts: {
+  taskListId: string;
+  cursor?: string | null;
+  signal?: AbortSignal;
+}): Promise<{ tasks: Task[]; nextCursor: string | null }> {
+  const params = new URLSearchParams({
+    taskListId: opts.taskListId,
+    limit: String(TASKS_LIST_PAGE_SIZE),
+  });
+  if (opts.cursor) params.set("cursor", opts.cursor);
+  const json = (await requestTasksJson(
+    `/tasks/items?${params.toString()}`,
+    "GET",
+    undefined,
+    opts,
+  )) as TasksPage | undefined;
+  return {
+    tasks: parseTasks(json),
+    nextCursor: typeof json?.nextCursor === "string" && json.nextCursor ? json.nextCursor : null,
+  };
+}
+
+/**
+ * Every task of a list, read page by page so no single request or answer is
+ * unbounded. A server that does not page answers with the whole list and no
+ * cursor, which ends the loop after one request.
+ */
 export async function listTasks(opts: {
   taskListId: string;
   signal?: AbortSignal;
 }): Promise<Task[]> {
-  const query = `?taskListId=${encodeURIComponent(opts.taskListId)}`;
-  const json = await requestTasksJson(`/tasks/items${query}`, "GET", undefined, opts);
-  return parseTasks(json);
+  const tasks: Task[] = [];
+  const seen = new Set<string>();
+  let cursor: string | null = null;
+  for (let page = 0; page < TASKS_LIST_MAX_PAGES; page += 1) {
+    const result: { tasks: Task[]; nextCursor: string | null } = await listTasksPage({
+      taskListId: opts.taskListId,
+      cursor,
+      signal: opts.signal,
+    });
+    tasks.push(...result.tasks);
+    cursor = result.nextCursor;
+    if (cursor === null) return tasks;
+    // A cursor that comes back would loop for ever; a partial list must not
+    // reach a reconcile, which drops every cached task it does not see.
+    if (seen.has(cursor)) break;
+    seen.add(cursor);
+  }
+  throw new TasksRequestError("GET /tasks/items did not reach the end of the list", 502);
 }
 
 export async function getTask(taskId: string, opts?: { signal?: AbortSignal }): Promise<Task> {
@@ -136,7 +201,7 @@ export async function getTask(taskId: string, opts?: { signal?: AbortSignal }): 
 
 export async function createTask(body: TaskCreate, opts?: TasksRequestOpts): Promise<Task> {
   const task = (await requestTasksJson("/tasks/items", "POST", body, opts)) as Task;
-  checkNowAfterWrite([cachedCollectionAudience("tasks", [task.taskListId])]);
+  wakeAfterCollectionWrite([cachedCollectionAudience("tasks", [task.taskListId])]);
   return task;
 }
 
@@ -152,7 +217,7 @@ export async function patchTask(
     patch,
     opts,
   )) as Task;
-  checkNowAfterWrite([before, cachedCollectionAudience("tasks", [task.taskListId])]);
+  wakeAfterCollectionWrite([before, cachedCollectionAudience("tasks", [task.taskListId])]);
   return task;
 }
 
@@ -168,14 +233,14 @@ export async function putTask(
     body,
     opts,
   )) as Task;
-  checkNowAfterWrite([before, cachedCollectionAudience("tasks", [task.taskListId])]);
+  wakeAfterCollectionWrite([before, cachedCollectionAudience("tasks", [task.taskListId])]);
   return task;
 }
 
 export async function deleteTask(taskId: string, opts?: TasksRequestOpts): Promise<void> {
   const before = cachedItemAudience("tasks", taskId);
   await requestTasksJson(`/tasks/items/${encodeURIComponent(taskId)}`, "DELETE", undefined, opts);
-  checkNowAfterWrite([before]);
+  wakeAfterCollectionWrite([before]);
 }
 
 /**
@@ -203,7 +268,7 @@ export async function importTasksLive(
   const result = parseTaskImportResponse(body);
   if (result && (res.ok || res.status === 400)) {
     if (result.list.length > 0) {
-      checkNowAfterWrite([cachedCollectionAudience("tasks", [opts.taskListId])]);
+      wakeAfterCollectionWrite([cachedCollectionAudience("tasks", [opts.taskListId])]);
     }
     return result;
   }
@@ -234,8 +299,9 @@ export async function createTaskList(
   body: TaskListCreate,
   opts?: TasksRequestOpts,
 ): Promise<TaskList> {
-  const json = await requestTasksJson("/tasks/tasklists", "POST", body, opts);
-  return json as TaskList;
+  const list = (await requestTasksJson("/tasks/tasklists", "POST", body, opts)) as TaskList;
+  wakeAfterCollectionWrite([], list);
+  return list;
 }
 
 export async function patchTaskList(
@@ -250,7 +316,7 @@ export async function patchTaskList(
     patch,
     opts,
   )) as TaskList;
-  checkNowAfterWrite([before], list.shareWith);
+  wakeAfterCollectionWrite([before], list);
   return list;
 }
 
@@ -267,32 +333,33 @@ export async function deleteTaskList(
     body,
     opts,
   );
-  checkNowAfterWrite([before]);
+  wakeAfterCollectionWrite([before]);
 }
 
 export function mapTaskProjectGroups(
-  groups: { id: string; displayName: string }[],
+  groups: { id: string; displayName: string; isTeamAdmin?: boolean }[],
 ): TaskProjectGroupOption[] {
-  return groups.map((group) => {
-    const prefix = "principals/groups/";
-    const slug = group.id.startsWith(prefix) ? group.id.slice(prefix.length) : group.id;
-    return {
-      slug,
-      displayName: group.displayName?.trim() || slug,
-    };
-  });
+  return mapSettingsGroupsToTeamOptions(groups);
 }
 
-export async function fetchTasksLiveBootstrap(): Promise<TasksAppBootstrap> {
+/**
+ * The account part of the Tasks bootstrap: who is signed in and the Teams, from the
+ * once-per-browser account reads, so it costs no request of its own. Throws when
+ * an admin turned Tasks off for this account.
+ */
+export async function fetchTasksAccountPart(): Promise<{
+  session: WorkspaceSession;
+  groups: TaskProjectGroupOption[] | undefined;
+}> {
   const session = await wgwFetchPrincipal();
 
-  const settingsRes = await wgwFetch("/settings/state");
+  const settingsRead = await wgwSettingsStateRead.read();
   // Stays undefined when the Teams could not be loaded: not the same as "no Team".
   let groups: TaskProjectGroupOption[] | undefined;
-  if (settingsRes.ok) {
-    const settings = (await wgwReadJson(settingsRes)) as {
+  if (settingsRead.ok) {
+    const settings = settingsRead.json as {
       apps?: { tasks?: boolean };
-      groups?: { id: string; displayName: string }[];
+      groups?: { id: string; displayName: string; isTeamAdmin?: boolean }[];
     };
     if (settings.apps?.tasks === false) {
       throw new WgwAppDisabledError("TASKS_SETTINGS_MISSING");
@@ -301,6 +368,11 @@ export async function fetchTasksLiveBootstrap(): Promise<TasksAppBootstrap> {
       groups = mapTaskProjectGroups(settings.groups);
     }
   }
+  return { session, groups };
+}
+
+export async function fetchTasksLiveBootstrap(): Promise<TasksAppBootstrap> {
+  const { session, groups } = await fetchTasksAccountPart();
 
   const taskLists = await listTaskLists();
   const taskListsResults = await Promise.all(
@@ -312,4 +384,22 @@ export async function fetchTasksLiveBootstrap(): Promise<TasksAppBootstrap> {
     data: { taskLists, tasks, groups },
     session,
   };
+}
+
+/**
+ * Who can see a list and how (#2172 audience): for the assignee picker and for
+ * mentions and names in a task thread. Only someone who can edit the list may
+ * ask; others get 403.
+ */
+export async function listTaskListMembers(
+  taskListId: string,
+  opts?: { signal?: AbortSignal },
+): Promise<TaskListMember[]> {
+  const json = (await requestTasksJson(
+    `/tasks/tasklists/${encodeURIComponent(taskListId)}/members`,
+    "GET",
+    undefined,
+    opts,
+  )) as Partial<TaskListMembersResponse> | undefined;
+  return Array.isArray(json?.list) ? json.list : [];
 }

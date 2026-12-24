@@ -1,0 +1,62 @@
+/*
+ * The faces a text reads in (a Docs document's own choice, else the app setting). An app sets
+ * `data-typography` with `data-heading-font`, `data-body-font` and `data-body-leading` on an
+ * ancestor of the editor. The serif ships one weight, so serif headings stay at 400 rather
+ * than being drawn heavier.
+ */
+[data-typography] {
+  --text-editor-prose-body-font: var(--font-we-got-sans);
+  --text-editor-prose-heading-font: var(--font-we-got-sans);
+}
+
+[data-typography][data-body-font="we-got-sans"] {
+  --text-editor-prose-body-font: var(--font-we-got-headline);
+}
+
+[data-typography][data-heading-font="we-got-sans"] {
+  --text-editor-prose-heading-font: var(--font-we-got-headline);
+}
+
+/*
+ * The faces differ in x-height, so one size looks bigger in one face than in another.
+ * `font-size-adjust` evens that out: the brand sans (x-height 0.505) and the serif (0.51) are
+ * scaled up to the x-height of the UI sans (0.536), which stays as it is. That is 6% and 5%.
+ * Code keeps its own size.
+ */
+[data-typography]:is([data-body-font="we-got-sans"], [data-body-font="we-got-serif"]) {
+  --text-editor-prose-body-adjust: 0.536;
+}
+
+[data-typography]:is([data-heading-font="we-got-sans"], [data-heading-font="we-got-serif"]) {
+  --text-editor-prose-heading-adjust: 0.536;
+}
+
+[data-typography] .text-editor-prose :is(code, pre) {
+  font-size-adjust: none;
+}
+
+[data-typography][data-body-font="we-got-serif"] {
+  --text-editor-prose-body-font: var(--font-serif);
+}
+
+[data-typography][data-heading-font="we-got-serif"] {
+  --text-editor-prose-heading-font: var(--font-serif);
+}
+
+[data-typography][data-heading-font="we-got-serif"]
+  :is(.text-editor-prose :is(h1, h2, h3, h4, h5, h6), .text-editor-print-title) {
+  font-weight: 400;
+}
+
+/* Body line height: compact, comfortable, relaxed. */
+[data-typography][data-body-leading="compact"] {
+  --text-editor-prose-line-height: 1.45;
+}
+
+[data-typography][data-body-leading="comfortable"] {
+  --text-editor-prose-line-height: 1.6;
+}
+
+[data-typography][data-body-leading="relaxed"] {
+  --text-editor-prose-line-height: 1.8;
+}

@@ -74,6 +74,19 @@ export const Selection: Story = {
   },
 };
 
+/**
+ * `variant="stroke"`: outline with a visible border. Suite buttons are borderless,
+ * so this is for the one action that must stand out without a fill.
+ */
+export const Stroke: Story = {
+  tags: ["vitest-ci"],
+  args: { ...Primary.args, variant: "stroke" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("button").className).toContain("button--variant-stroke");
+  },
+};
+
 export const Ghost: Story = {
   args: { ...Primary.args, variant: "ghost" },
 };

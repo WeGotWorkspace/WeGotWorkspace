@@ -23,6 +23,10 @@ services:
       # Shipped packages/api/.env.example is production-safe. This stack is local dev.
       APP_ENV: local
       APP_DEBUG: "true"
+      # The data dir is a bind mount. On Docker Desktop for macOS that mount
+      # breaks SQLite's WAL index: PHP workers die with SIGBUS and the database
+      # ends up corrupt. Keep the rollback journal here (INSTALL.md, SQLite database files).
+      WGW_DB_SQLITE_JOURNAL_MODE: ${WGW_DB_SQLITE_JOURNAL_MODE:-delete}
     volumes:
       - ./apps/wegotworkspace:/var/www/install
       - ./packages/api:/var/www/packages/api
@@ -49,6 +53,7 @@ services:
       WGW_DEV_DOMAIN: ${WGW_DEV_DOMAIN:-wegotworkspace.localhost}
       APP_ENV: local
       APP_DEBUG: "true"
+      WGW_DB_SQLITE_JOURNAL_MODE: ${WGW_DB_SQLITE_JOURNAL_MODE:-delete}
     volumes:
       - ./apps/wegotworkspace:/var/www/install
       - ./packages/api:/var/www/packages/api
@@ -65,5 +70,17 @@ services:
     ports:
       - "1025:1025"
       - "8025:8025"
+
+  # IMAP test server for Mail contract tests (Epic #401): two seeded users,
+  # TLS on 993 and STARTTLS on 143, reseeded on every start. Its own `imap`
+  # profile, not `mail`: team-sim starts `mail` on checkouts of any age and
+  # must not bind these host ports. packages/api/docs/mail/imap-test-server.md
+  dovecot:
+    profiles: ["imap"]
+    build:
+      context: docker/dovecot
+    ports:
+      - "${WGW_TEST_IMAP_PORT:-1993}:993"
+      - "${WGW_TEST_IMAP_STARTTLS_PORT:-1143}:143"
 
 volumes: {}

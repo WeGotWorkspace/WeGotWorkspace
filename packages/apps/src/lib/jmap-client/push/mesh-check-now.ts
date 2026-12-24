@@ -1,16 +1,22 @@
-import type { PushSink, PushTransport } from "./push-transport";
+import type { InboundWake } from "@/lib/live/wake/wake-relay";
+
+export type { InboundWake } from "@/lib/live/wake/wake-relay";
 
 /**
- * What the presence mesh offers push (#1662, #1943): a throttled, targeted
- * `check-now` send, the nudges peers sent this tab, and whether the mesh is
- * linked. The presence store implements it; `src/lib` holds only the port, so
- * lib code never imports a `*-core` package.
+ * What a mesh offers push (#1662, #1943, room wakes #2982): a throttled, targeted `check-now`
+ * send, the wakes peers sent this tab (with the room and sender), and whether the mesh is
+ * linked. The presence store implements it today; collab and Meet meshes plug in the same way
+ * (#2983). `src/lib` holds only the port, so lib code never imports a `*-core` package.
  */
 export type MeshCheckNowPort = {
   /** Nudge these users' browsers. Unknown or offline users just miss it. */
   sendCheckNow(usernames: readonly string[]): void;
   /** A peer sent this tab a `check-now`; returns the unsubscribe function. */
-  subscribeCheckNow(listener: () => void): () => void;
+  subscribeCheckNow(listener: (wake: InboundWake) => void): () => void;
+  /** Whether this mesh carries `room` (presence: Team and Project rooms). */
+  holdsRoom?(room: string): boolean;
+  /** Wake every linked peer in `room` except this user's own peers (throttled per room). */
+  sendRoomWake?(room: string): void;
   /**
    * True while this browser's mesh has an open data channel to a peer of
    * another user. Every tab knows it, also one that does not dial the mesh.
@@ -20,17 +26,20 @@ export type MeshCheckNowPort = {
   subscribeMeshLinked(listener: () => void): () => void;
 };
 
-let port: MeshCheckNowPort | null = null;
+const ports = new Set<MeshCheckNowPort>();
 const portListeners = new Set<() => void>();
 
-/** The presence provider registers its store here; returns the unregister function. */
+function portsChanged(): void {
+  for (const listener of [...portListeners]) listener();
+}
+
+/** A mesh (the presence provider, later collab and Meet) registers here; returns the unregister function. */
 export function registerMeshCheckNowPort(next: MeshCheckNowPort): () => void {
-  port = next;
-  for (const listener of portListeners) listener();
+  ports.add(next);
+  portsChanged();
   return () => {
-    if (port !== next) return;
-    port = null;
-    for (const listener of portListeners) listener();
+    if (!ports.delete(next)) return;
+    portsChanged();
   };
 }
 
@@ -41,54 +50,73 @@ export function registerMeshCheckNowPort(next: MeshCheckNowPort): () => void {
  */
 export function sendMeshCheckNow(usernames: readonly string[]): void {
   if (usernames.length === 0) return;
-  port?.sendCheckNow(usernames);
+  for (const port of ports) port.sendCheckNow(usernames);
+}
+
+/**
+ * Wake these rooms (#2982): each room goes to the meshes that carry it. A room no mesh of this
+ * tab carries is skipped, so a collaborator's Project write sends no Team-room wake.
+ */
+export function sendMeshRoomWake(rooms: readonly string[]): void {
+  for (const room of rooms) {
+    for (const port of ports) {
+      if (port.holdsRoom?.(room) && port.sendRoomWake) port.sendRoomWake(room);
+    }
+  }
 }
 
 /** Calls `listener` for every `check-now` this tab receives, across store swaps. */
-export function subscribeMeshCheckNow(listener: () => void): () => void {
-  let detach: (() => void) | null = null;
+export function subscribeMeshCheckNow(listener: (wake: InboundWake) => void): () => void {
+  const detach = new Map<MeshCheckNowPort, () => void>();
   const attach = () => {
-    detach?.();
-    detach = port?.subscribeCheckNow(listener) ?? null;
+    for (const [port, stop] of detach) {
+      if (ports.has(port)) continue;
+      stop();
+      detach.delete(port);
+    }
+    for (const port of ports) {
+      if (!detach.has(port)) detach.set(port, port.subscribeCheckNow(listener));
+    }
   };
   attach();
   portListeners.add(attach);
   return () => {
     portListeners.delete(attach);
-    detach?.();
-    detach = null;
+    for (const stop of detach.values()) stop();
+    detach.clear();
   };
 }
 
-/** Whether this browser's presence mesh is linked; false while no presence store runs. */
+/** Whether this browser's mesh is linked; false while no mesh runs. */
 export function meshLinked(): boolean {
-  return port?.meshLinked() ?? false;
+  for (const port of ports) if (port.meshLinked()) return true;
+  return false;
 }
 
 /** Calls `listener` when `meshLinked()` may have changed, across store swaps. */
 export function subscribeMeshLinked(listener: () => void): () => void {
-  let detach: (() => void) | null = null;
-  const attach = () => {
-    detach?.();
-    detach = port?.subscribeMeshLinked(listener) ?? null;
-    listener();
+  const detach = new Map<MeshCheckNowPort, () => void>();
+  const sync = (notify: boolean) => {
+    let changed = false;
+    for (const [port, stop] of detach) {
+      if (ports.has(port)) continue;
+      stop();
+      detach.delete(port);
+      changed = true;
+    }
+    for (const port of ports) {
+      if (detach.has(port)) continue;
+      detach.set(port, port.subscribeMeshLinked(listener));
+      changed = true;
+    }
+    if (notify && changed) listener();
   };
-  detach = port?.subscribeMeshLinked(listener) ?? null;
-  portListeners.add(attach);
+  sync(false);
+  const onPorts = () => sync(true);
+  portListeners.add(onPorts);
   return () => {
-    portListeners.delete(attach);
-    detach?.();
-    detach = null;
+    portListeners.delete(onPorts);
+    for (const stop of detach.values()) stop();
+    detach.clear();
   };
-}
-
-/**
- * Wake-only push transport: a peer's `check-now` makes the leader's event
- * source reconnect now. Two early reconnects start at least 2 s apart
- * (`wakeGapMs`), so a storm of nudges costs at most one extra request per 2 s.
- */
-export class MeshCheckNowTransport implements PushTransport {
-  start(sink: PushSink): () => void {
-    return subscribeMeshCheckNow(() => sink.wake("check-now"));
-  }
 }

@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import "fake-indexeddb/auto";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { JmapChatAdapter } from "@/lib/jmap-client";
@@ -7,11 +8,7 @@ import {
   type PushedState,
   type StateChangeListener,
 } from "@/lib/jmap-client/push/state-change-subscription";
-import {
-  CHAT_CHANGES_POLL_MS,
-  CHAT_CHANGES_PUSH_POLL_MS,
-  useMeetChatLiveInbound,
-} from "./use-meet-chat-live-inbound";
+import { CHAT_CHANGES_POLL_MS, useMeetChatLiveInbound } from "./use-meet-chat-live-inbound";
 
 /**
  * Only the network is faked: the real adapter, `useJmapStateChange` and the
@@ -33,21 +30,66 @@ const mocks = vi.hoisted(() => ({
   },
 }));
 
+// The Project DM rail refresh has its own push subscription; these tests count only the chat ones.
+vi.mock("@/meet-core/src/use-meet-chat-directory-refresh", () => ({
+  useMeetChatDirectoryRefresh: () => async () => undefined,
+}));
+
 vi.mock("@/lib/api/wgw/http", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/api/wgw/http")>();
   return { ...actual, wgwLiveApiEnabled: () => true };
 });
 
-vi.mock("@/lib/api/wgw/meet-chat-jmap", () => ({
-  createMeetChatJmapClient: () => ({
-    isConnected: true,
-    connect: vi.fn(),
-    primaryAccountId: () => "bob",
-    getState: (_account: string, type: string) => mocks.states.get(type),
-  }),
-}));
+/**
+ * The adapter sends a round as one JMAP request (#2986). This client answers
+ * each call from the per-method mocks, so the tests still count changes and
+ * gets per type.
+ */
+vi.mock("@/lib/api/wgw/meet-chat-jmap", () => {
+  type Call = [string, Record<string, unknown>, string];
+  const byMethod = (name: string) =>
+    ({
+      "ChatChannel/get": mocks.getChannels,
+      "ChatMessage/get": mocks.getMessages,
+      "ChatChannel/changes": mocks.channelChanges,
+      "ChatMessage/changes": mocks.messageChanges,
+    })[name]!;
+  let callId = 0;
+  return {
+    createMeetChatJmapClient: () => ({
+      isConnected: true,
+      connect: vi.fn(),
+      session: { capabilities: {} },
+      primaryAccountId: () => "bob",
+      nextCallId: () => `c${++callId}`,
+      getState: (_account: string, type: string) => mocks.states.get(type),
+      setState: (_account: string, type: string, state: string) => mocks.states.set(type, state),
+      recordGetState: (_account: string, type: string, state: string) => {
+        if (!mocks.states.has(type)) mocks.states.set(type, state);
+      },
+      request: async (calls: Call[]) => {
+        const methodResponses: Call[] = [];
+        for (const [name, args, id] of calls) {
+          const ref = args["#ids"] as { resultOf: string; path: string } | undefined;
+          if (ref) {
+            const source = methodResponses.find(([, , sourceId]) => sourceId === ref.resultOf);
+            const ids = (source?.[1] as Record<string, string[]>)[ref.path.slice(1)] ?? [];
+            const result = ids.length ? await byMethod(name)("bob", ids) : { list: [], state: "" };
+            methodResponses.push([name, result, id]);
+          } else if (name.endsWith("/changes")) {
+            methodResponses.push([name, await byMethod(name)("bob", args.sinceState), id]);
+          } else {
+            methodResponses.push([name, await byMethod(name)("bob", args.ids), id]);
+          }
+        }
+        return { methodResponses, sessionState: "s" };
+      },
+    }),
+  };
+});
 
 vi.mock("@/lib/jmap-client/chat/JmapChatClient", () => ({
+  CHAT_USING: ["urn:ietf:params:jmap:core", "urn:wgw:jmap:chat"],
   JmapChatClient: class {
     getChannels = mocks.getChannels;
     getMessages = mocks.getMessages;
@@ -226,22 +268,26 @@ describe("useMeetChatLiveInbound", () => {
     expect(mocks.messageChanges).toHaveBeenCalledTimes(2);
   });
 
-  it("polls every 4 s without push and slower while push is connected", async () => {
+  it("polls every 4 s only while push is not healthy", async () => {
     const startPolling = vi.spyOn(JmapChatAdapter.prototype, "startPolling");
+    const stopPolling = vi.spyOn(JmapChatAdapter.prototype, "stopPolling");
     renderLiveInbound();
     await waitFor(() => expect(startPolling).toHaveBeenCalledWith(CHAT_CHANGES_POLL_MS));
     expect(CHAT_CHANGES_POLL_MS).toBe(4_000);
-    expect(CHAT_CHANGES_PUSH_POLL_MS).toBeGreaterThan(CHAT_CHANGES_POLL_MS);
+    const started = startPolling.mock.calls.length;
 
     mocks.hub!.connected = true;
     act(() => mocks.hub!.status.forEach((listener) => listener()));
-    expect(startPolling).toHaveBeenLastCalledWith(CHAT_CHANGES_PUSH_POLL_MS);
+    expect(stopPolling).toHaveBeenCalled();
+    expect(startPolling).toHaveBeenCalledTimes(started);
 
     // Push drops (rate limit, offline): back to the chat cadence.
     mocks.hub!.connected = false;
     act(() => mocks.hub!.status.forEach((listener) => listener()));
+    expect(startPolling).toHaveBeenCalledTimes(started + 1);
     expect(startPolling).toHaveBeenLastCalledWith(CHAT_CHANGES_POLL_MS);
     startPolling.mockRestore();
+    stopPolling.mockRestore();
   });
 
   it("does not subscribe without the chat capability", async () => {

@@ -16,6 +16,7 @@ import {
   expectOfflineIndicator,
   gotoDocsHome,
   seedDocAtPath,
+  waitForDocsBodySynced,
 } from "./helpers/docs-live";
 import { E2E_PASSWORD, E2E_USERNAME } from "./helpers/notes-live";
 
@@ -130,6 +131,24 @@ async function openEditor(page: Page, apiPath: string): Promise<void> {
   await page.waitForTimeout(3000);
 }
 
+/**
+ * New document in Personal, from Docs home. The location picker opens inside
+ * Personal (the home's own drive); on Drives, pick Personal first.
+ */
+async function createDocInPersonal(page: Page, base: string): Promise<void> {
+  await page.getByRole("button", { name: "New document" }).first().click();
+  const dialog = page.getByRole("dialog", { name: "New document" });
+  await expect(dialog.getByText("Personal").first()).toBeVisible();
+  const personalRow = dialog.getByRole("row", { name: "Personal" });
+  if (await personalRow.count()) await personalRow.click();
+  await dialog.getByRole("textbox").first().fill(base);
+  await dialog
+    .getByRole("button", { name: /create/i })
+    .last()
+    .click();
+  await expect(page.locator(".ProseMirror")).toBeVisible({ timeout: 30_000 });
+}
+
 test("gap 1: an offline create whose name was taken on the server keeps both", async ({
   page,
   context,
@@ -142,15 +161,7 @@ test("gap 1: an offline create whose name was taken on the server keeps both", a
   await page.waitForTimeout(2000);
   await goOffline(context, page);
 
-  await page.getByRole("button", { name: "New document" }).first().click();
-  const dialog = page.getByRole("dialog");
-  await dialog.getByRole("row", { name: "Personal" }).click();
-  await dialog.getByRole("textbox").first().fill(base);
-  await dialog
-    .getByRole("button", { name: /create/i })
-    .last()
-    .click();
-  await expect(page.locator(".ProseMirror")).toBeVisible({ timeout: 30_000 });
+  await createDocInPersonal(page, base);
   await appendToActiveDocBody(page, token);
   await page.waitForTimeout(2000);
 
@@ -179,15 +190,7 @@ test("gap 1: a reload while the offline create is still queued keeps both", asyn
   await page.waitForTimeout(2000);
   await goOffline(context, page);
 
-  await page.getByRole("button", { name: "New document" }).first().click();
-  const dialog = page.getByRole("dialog");
-  await dialog.getByRole("row", { name: "Personal" }).click();
-  await dialog.getByRole("textbox").first().fill(base);
-  await dialog
-    .getByRole("button", { name: /create/i })
-    .last()
-    .click();
-  await expect(page.locator(".ProseMirror")).toBeVisible({ timeout: 30_000 });
+  await createDocInPersonal(page, base);
   await appendToActiveDocBody(page, token);
   await page.waitForTimeout(2000);
 
@@ -360,10 +363,12 @@ test("gap 3: Starred and Trash work offline, and what needs a connection says so
   await expect(page.getByText("Deleting permanently needs a connection.")).toBeVisible();
   await expect(docsHomeRow(page, keep)).toBeVisible();
 
+  // Shared with me lists the file tree offline too (#2063 C4): no "not available" notice.
   await sidebarView(page, "Shared with me").click();
-  await expect(page.getByText("Shared documents are not available offline.")).toBeVisible({
+  await expect(page.locator(".docs-home-pane h2").first()).toHaveText("Shared with me", {
     timeout: 15_000,
   });
+  await expect(page.getByText("Not available offline")).toHaveCount(0);
   await sidebarView(page, "All Docs").click();
   await expect(docsHomeRow(page, trash)).toBeVisible({ timeout: 15_000 });
 
@@ -440,7 +445,9 @@ test("gap 5: Docs home offline shows no Failed to fetch and throws nothing", asy
   await seedDocAtPath(`${HOME}/${name}`, `# ${name}\n`);
   await gotoDocsHome(page);
   await expect(docsHomeRow(page, name)).toBeVisible({ timeout: 30_000 });
-  await page.waitForTimeout(2000);
+  // A Doc opens offline once its body is on the device (#2063 C4); the
+  // background body sync is paced, so wait for it instead of a fixed time.
+  await waitForDocsBodySynced(page, name, `${HOME}/${name}`);
   await goOffline(context, page);
 
   const failedToFetch = page.getByText("Failed to fetch");
@@ -492,18 +499,7 @@ test("gap 6: text typed while reconnect moves an offline-created Doc onto its id
   await page.waitForTimeout(2000);
   await goOffline(context, page);
 
-  await page.getByRole("button", { name: "New document" }).first().click();
-  const dialog = page.getByRole("dialog");
-  // The picker opens on Drives, or already inside Personal on a fresh account.
-  await expect(dialog.getByText("Personal").first()).toBeVisible();
-  const personalRow = dialog.getByRole("row", { name: "Personal" });
-  if (await personalRow.count()) await personalRow.click();
-  await dialog.getByRole("textbox").first().fill(base);
-  await dialog
-    .getByRole("button", { name: /create/i })
-    .last()
-    .click();
-  await expect(page.locator(".ProseMirror")).toBeVisible({ timeout: 30_000 });
+  await createDocInPersonal(page, base);
   await appendToActiveDocBody(page, typedOffline);
   await page.waitForTimeout(2000);
   const pathDb = `${apiPath.replace(/^\/+/, "")}:v2`;

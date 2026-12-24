@@ -1,3 +1,4 @@
+import "fake-indexeddb/auto";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createNotesAppBootstrap } from "@/lib/api/mock/notes-bootstrap";
@@ -66,6 +67,10 @@ vi.mock("@/lib/jmap-client", () => ({
   JmapNotesAdapter: class {
     initialize() {
       return mockInitialize();
+    }
+    setWipeResyncGate() {}
+    resyncAfterCacheWipe() {
+      return Promise.resolve(false);
     }
     startPolling(intervalMs: number) {
       mockStartPolling(intervalMs);
@@ -189,6 +194,29 @@ describe("useNotesAPI", () => {
       createOperations: () => undefined,
     };
     const { result } = renderHook(() => useNotesAPI(source));
+
+    act(() => fromOtherTab());
+
+    await waitFor(() => expect(result.current.bootstrapRevision).toBe(1));
+    expect(mockInbound).not.toHaveBeenCalled();
+  });
+
+  it("a message from another tab while the live inbound sync runs re-reads the cache without a network call (#2252)", async () => {
+    const { subscribeNotesBootstrapUpdated } =
+      await import("@/lib/offline/notes/notes-bootstrap-sync");
+    let fromOtherTab: () => void = () => undefined;
+    vi.mocked(subscribeNotesBootstrapUpdated).mockImplementation((_user, onUpdate) => {
+      fromOtherTab = onUpdate;
+      return () => undefined;
+    });
+    mockLiveApiEnabled = true;
+    const source: NotesApiSource = {
+      loadBootstrap: mockLoadBootstrap,
+      createOperations: () => undefined,
+    };
+    const { result } = renderHook(() => useNotesAPI(source));
+    // One tab pulls for the browser once the live adapter runs.
+    await waitFor(() => expect(mockStartPolling).toHaveBeenCalled());
 
     act(() => fromOtherTab());
 

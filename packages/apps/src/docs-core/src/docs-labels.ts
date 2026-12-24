@@ -14,7 +14,7 @@ export const docsLabels = {
   editor: "Document",
   homeTitle: "Documents",
   homeSearchPlaceholder: "Search documents...",
-  homeEmpty: "No documents yet. Create one, or import a Word file.",
+  homeEmpty: "No documents yet",
   homeSharedEmpty: "No shared documents yet.",
   homeRecentEmpty: "No recent documents yet.",
   homeStarredEmpty: "No starred documents yet.",
@@ -23,8 +23,9 @@ export const docsLabels = {
   homeLoadingMore: filesBrowserSidebarLabels.loadingMore,
   homeLoadError: "Could not load documents.",
   homeNotAvailableOffline: "This document is not available offline.",
-  /** Shared with me is read from the server only (#1563). */
-  homeSharedOffline: "Shared documents are not available offline.",
+  /** A view offline before this device ever synced the file tree (#2063 C4). */
+  homeNotSyncedOffline: driveLabels.notAvailableOffline,
+  homeNotSyncedOfflineHint: "Open Docs once while you're online. After that it works offline too.",
   /** Drive SST — single source (`driveLabels`). */
   offlineAvailable: driveLabels.offlineAvailable,
   syncingOffline: "Syncing offline",
@@ -75,7 +76,17 @@ export const docsLabels = {
   homeTrash: driveLabels.sidebarTrash,
   /** Location column for docs shared with the current user. */
   homeSharedBy: driveLabels.sharedBy,
-  homeDrivesSection: filesBrowserSidebarLabels.drivesSection,
+  /** Same two sidebar sections as Drive: Team Drives and Project Folders. */
+  homeDrivesSection: driveLabels.sidebarSharedDrives,
+  homeTypeFilter: driveLabels.fileTypeFilter,
+  homeTypeFilterHeading: driveLabels.fileTypeFilterHeading,
+  /** Only what this app opens. */
+  homeTypeFilterOwn: "Documents",
+  /** Other files too, greyed, for the shape of the folder. */
+  homeTypeFilterAll: "All files",
+  homeProjectsSection: driveLabels.sidebarProjects,
+  /** Sidebar section listing the tags in use (#2402). */
+  homeTagsSection: driveLabels.sidebarTags,
   /** Personal-drive display label (SST). Drive UI path key remains `"My Drive"`. */
   homeMyDrive: filesBrowserSidebarLabels.personalDrive,
   /** Docs home confirm copy (Drive hardcodes a slightly different permanent-delete body). */
@@ -104,9 +115,8 @@ export const docsLabels = {
   insertImageError: "Could not insert the image.",
   insertImageTitle: "Insert image",
   insertImageChooserDescription:
-    "Upload a file from your computer, or choose an image already in Drive.",
+    "Upload an image from your computer, or pick one already in Drive.",
   insertImageUpload: "Upload",
-  insertImageChooseFromDrive: "Choose from Drive",
   deleteImage: "Delete image",
   viewSource: "Edit source",
   /** Source toggle when the document cannot be edited (guest view). */
@@ -124,10 +134,12 @@ export const docsLabels = {
   pendingSync: "Unsaved changes",
   pendingSyncFailed: "Save failed — changes not on server",
   sidebarOutline: "Outline",
-  sidebarBackToHome: "Back to docs home",
-  outlineEmpty: "No headings in this document yet.",
+  sidebarBackToHome: "All Docs",
+  outlineEmpty: "None",
   statsWords: (count: number) => `${count.toLocaleString()} words`,
   statsCharacters: (count: number) => `${count.toLocaleString()} characters`,
+  statsPages: (count: number) => (count === 1 ? "1 page" : `${count.toLocaleString()} pages`),
+  statsMenu: (current: string) => `${current}, choose what to count`,
   /** Clarification for the detail-footer last-edited chip (tooltip + aria-label; chip shows time only). */
   editedLabel: "Last edited",
   reviewSidebarTitle: "Review",
@@ -140,12 +152,16 @@ export const docsLabels = {
   suggestionsUnknownAuthor: "Unknown author",
   reviewCountOne: "1 item",
   reviewCountMany: (count: number) => `${count} items`,
+  reviewMarkerComment: "Open comment",
+  reviewMarkerSuggestion: "Open suggestion",
   reviewToggleShow: "Show review",
+  versionHistory: "Version history",
   reviewToggleHide: "Hide review",
-  /** Suggest-mode header toggle (Tasks “Show completed” state-button pattern). */
-  editMode: "Edit",
-  suggestMode: "Suggest",
-  suggestModeActive: "Suggesting",
+  /** The editing-mode menu: what the person is doing, and what each choice means. */
+  editingModeChoice: "Editing",
+  editingModeChoiceDescription: "Changes go straight into the document",
+  suggestingModeChoice: "Suggesting",
+  suggestingModeChoiceDescription: "Changes are proposed for review",
   sourceSwitch: "Source",
   editingModeAria: "Editing mode",
   toastSwitchedToEditMode: "Switched to Edit mode",
@@ -167,6 +183,8 @@ export const docsLabels = {
   commentsToggleHide: "Hide comments",
   commentsReplyPlaceholder: "Reply…",
   commentsReplyAction: "Post",
+  commentsShowEarlierReplies: (count: number) =>
+    count === 1 ? "Show 1 earlier reply" : `Show ${count} earlier replies`,
   commentsResolve: "Resolve thread",
   commentsDelete: "Delete thread",
   suggestionsSidebarTitle: "Suggestions",
@@ -187,7 +205,9 @@ export const docsLabels = {
    * last-edited tag, so neither becomes a sentence.
    */
   statusSaving: "Saving…",
-  statusOffline: "Offline – changes are kept on this device",
+  statusOffline: "Offline",
+  /** Tooltip on `statusOffline`: the device promise lives here, not in the label. */
+  statusOfflineHint: "Changes are kept on this device",
   /** Stands in for `statusSyncingViaServer` until an HTTP fallback exists. */
   statusChangesSyncWhenSaved: "Changes sync when saved",
   /** Transient phases, only ever shown after a 1.5 s hold (`statusConnecting` is in `docsCollabLabels`). */

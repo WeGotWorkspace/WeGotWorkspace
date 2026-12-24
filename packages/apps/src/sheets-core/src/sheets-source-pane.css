@@ -1,0 +1,21 @@
+@import "../../styles.css" reference;
+
+.sheets-source-pane__view {
+  @apply min-h-0 flex-1;
+}
+
+/* One quiet line under the source: why it is read only, or why an edit did not apply. */
+.sheets-source-pane__status {
+  @apply flex shrink-0 items-center gap-3 text-sm;
+  padding: 0.5rem 0.75rem;
+  border-top: 1px solid var(--workspace-divider-color);
+  color: color-mix(in oklch, var(--workspace-foreground) 72%, transparent);
+}
+
+.sheets-source-pane__status.is-problem {
+  color: var(--destructive);
+}
+
+.sheets-source-pane__message {
+  @apply min-w-0 flex-1;
+}

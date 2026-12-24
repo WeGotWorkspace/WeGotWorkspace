@@ -1,0 +1,53 @@
+@import "../../../../styles.css" reference;
+
+/*
+ * The popover is the card's frame: the card keeps its own padding and loses
+ * its border, so there is one edge, not two. Portaled under body, so the
+ * accent is restated (the old floating layer did the same).
+ *
+ * A long thread must not push the reply field off screen: the popover is capped
+ * to the room it has and the card scrolls inside it, while the author header and
+ * the reply field stay pinned at the top and bottom.
+ */
+.docs-collab-review-popover {
+  @apply w-80 overflow-hidden p-0;
+  --workspace-accent: var(--scheme-ink);
+  max-height: min(28rem, var(--radix-popover-content-available-height));
+  border-radius: var(--control-radius-button-pill);
+}
+
+.docs-collab-review-popover .docs-collab-card {
+  @apply max-h-[inherit] overflow-y-auto overscroll-contain border-0 opacity-100;
+  background-color: transparent;
+  max-height: min(28rem, var(--radix-popover-content-available-height));
+}
+
+/* Sticky offsets count from the card's content edge, hence the -1rem that reaches the real edge. */
+.docs-collab-review-popover .docs-collab-card {
+  --review-popover-header-height: 3.75rem;
+}
+
+.docs-collab-review-popover .docs-collab-card__header {
+  @apply sticky top-[-1rem] z-20 -mx-4 -mt-4 px-4 pt-4 pb-2;
+  min-height: var(--review-popover-header-height);
+  background-color: var(--workspace-surface);
+}
+
+/* What the thread is about stays under the author while the replies scroll. */
+.docs-collab-review-popover .docs-comments-thread-card__quote,
+.docs-collab-review-popover .docs-suggestion-card__diff {
+  @apply sticky z-10 mt-0 max-h-24 overflow-y-auto pt-3 pb-2;
+  top: calc(var(--review-popover-header-height) - 1rem);
+  background-color: var(--workspace-surface);
+}
+
+.docs-collab-review-popover .docs-collab-card__footer--reply {
+  @apply sticky bottom-[-1rem] z-10;
+  background-color: var(--workspace-surface);
+}
+
+@media print {
+  .docs-collab-review-popover {
+    display: none;
+  }
+}

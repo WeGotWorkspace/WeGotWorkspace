@@ -53,6 +53,8 @@ import { mergeMeetCallLive } from "@/meet-core/src/meet-call-stage-layout";
 import { useMeetChannelCallActivity } from "@/meet-core/src/use-meet-channel-call-activity";
 import { useMeetMeshSync } from "@/meet-core/src/use-meet-mesh-sync";
 import { useMeetChatSyncNotice } from "@/meet-core/src/use-meet-chat-sync-notice";
+import { resolveMeetChatOfflineUsername } from "@/lib/offline/core/offline-session";
+import { useMarkItemOpened } from "@/lib/offline/core/use-mark-item-opened";
 import { meetLabels } from "@/meet-core/src/meet-labels";
 import { NoticeBar } from "@/notice-bar/src/notice-bar";
 
@@ -71,6 +73,7 @@ function MeetChatLiveWorkspace({
   listLoading,
   onLogout,
   patchFromCache,
+  onChannelOpened,
 }: {
   data: MeetUIData;
   session: WorkspaceSession;
@@ -79,9 +82,19 @@ function MeetChatLiveWorkspace({
   listLoading: boolean;
   onLogout: () => void;
   patchFromCache: () => Promise<void>;
+  /** A channel opened: history this device still lacks is pulled now. */
+  onChannelOpened?: (channelId: string) => void;
 }) {
   const channels = useMemo(() => data.channels ?? [], [data.channels]);
   const [selectedChannelId, setSelectedChannelId] = useState<string | null>(null);
+  useEffect(() => {
+    if (selectedChannelId) onChannelOpened?.(selectedChannelId);
+  }, [onChannelOpened, selectedChannelId]);
+  useMarkItemOpened(
+    "chat",
+    resolveMeetChatOfflineUsername(session.user.username),
+    selectedChannelId,
+  );
   const [caughtUp, setCaughtUp] = useState(true);
   const syncNotice = useMeetChatSyncNotice({
     username: session.user.username ?? null,
@@ -374,9 +387,20 @@ function MeetChatLiveWorkspace({
     return meetNavigatePathFromSelection(selectedChannelId, row);
   }, [channels, selectedChannelId]);
 
+  // Inbox rows for the open channel go with its read-marker post (#2986).
+  const clearChannelNotifications = operationsWithMesh?.clearChannelNotifications;
+  const carryWithReadMarker = useMemo(() => {
+    if (!clearChannelNotifications || !selectedChannelId) return undefined;
+    return (ids: string[]) => clearChannelNotifications(selectedChannelId, ids);
+  }, [clearChannelNotifications, selectedChannelId]);
+
   useNotificationsMarkReadOnConsume({
-    navigate: selectedSuiteNavigate,
+    // A cold load selects the channel from the route before the operations exist (they wait
+    // for the bootstrap). Match only once they do, so the rows ride the read-marker post
+    // instead of a separate ack; operations without a carrier (mock, external) still ack.
+    navigate: operationsWithMesh ? selectedSuiteNavigate : null,
     caughtUp,
+    carry: carryWithReadMarker,
   });
 
   const resolveDmRoom = useCallback(
@@ -519,6 +543,7 @@ export function MeetChatApp({ source, createMeetOperations }: MeetChatAppProps =
     session,
     operations,
     patchFromCache,
+    channelOpened,
   } = useMeetChatAPI(source);
   const meetOperations = useMemo(
     () => (createMeetOperations ?? createWgwMeetOperations)(),
@@ -546,6 +571,7 @@ export function MeetChatApp({ source, createMeetOperations }: MeetChatAppProps =
           listLoading={listLoading}
           onLogout={handleLogout}
           patchFromCache={patchFromCache}
+          onChannelOpened={channelOpened}
         />
       )}
     />

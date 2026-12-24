@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Services\Calendars\CalendarCollectionUris;
 use App\Services\Calendars\CalendarColorPalette;
 use App\Services\Calendars\CollectionKind;
+use App\Services\Guest\GuestUsername;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Sabre\CalDAV\Backend\PDO as CalPDO;
@@ -72,9 +73,9 @@ final class InboxTaskListProvisioner
         ];
     }
 
-    public function ensureForPrincipal(string $principalUri): bool
+    public function ensureForPrincipal(string $principalUri, string $displayName = self::DISPLAY_NAME): bool
     {
-        if (! Schema::connection('wgw')->hasTable('calendars')) {
+        if (GuestUsername::isGuestPrincipal($principalUri) || ! Schema::connection('wgw')->hasTable('calendars')) {
             return false;
         }
 
@@ -85,7 +86,7 @@ final class InboxTaskListProvisioner
         }
 
         $this->backends->make()->createCollection(CollectionKind::TaskList, $principalUri, self::URI, [
-            '{DAV:}displayname' => self::DISPLAY_NAME,
+            '{DAV:}displayname' => $displayName,
             '{urn:ietf:params:xml:ns:caldav}supported-calendar-component-set' => new SupportedCalendarComponentSet(['VTODO']),
             CalendarColorPalette::PROPERTY => CalendarColorPalette::forUri(self::URI),
         ]);

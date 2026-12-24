@@ -2,8 +2,10 @@ import { describe, expect, it, vi } from "vitest";
 import {
   buildWgwLoginHref,
   isWgwAuthRoutePathname,
+  isWgwNativeAuthorizeReturnPath,
   isWgwOAuthAuthorizeReturnPath,
   isWgwPublicRoutePathname,
+  isWgwSignedOutRoutePathname,
   requireWgwAuth,
   resolveWgwSameOriginHref,
   sanitizeWgwReturnPath,
@@ -27,6 +29,21 @@ describe("isWgwAuthRoutePathname", () => {
 
   it("normalizes duplicate slashes and trailing slashes", () => {
     expect(isWgwAuthRoutePathname("//login//")).toBe(true);
+  });
+});
+
+describe("isWgwSignedOutRoutePathname", () => {
+  it("keeps guest doors and /install, but not the bare Meet workspace", () => {
+    expect(isWgwSignedOutRoutePathname("/share/demo-token")).toBe(true);
+    expect(isWgwSignedOutRoutePathname("/meet/guest")).toBe(true);
+    expect(isWgwSignedOutRoutePathname("/meet/join")).toBe(true);
+    expect(isWgwSignedOutRoutePathname("/meet/channels/general")).toBe(true);
+    expect(isWgwSignedOutRoutePathname("/meet/meetings/h8y8-ewp6-al8n")).toBe(true);
+    expect(isWgwSignedOutRoutePathname("/install")).toBe(true);
+    expect(isWgwSignedOutRoutePathname("/meet")).toBe(false);
+    expect(isWgwSignedOutRoutePathname("/meet/")).toBe(false);
+    expect(isWgwSignedOutRoutePathname("/meet/dms/alice")).toBe(false);
+    expect(isWgwSignedOutRoutePathname("/calendar")).toBe(false);
   });
 });
 
@@ -69,6 +86,14 @@ describe("sanitizeWgwReturnPath", () => {
     expect(sanitizeWgwReturnPath("/oauth/session")).toBe("/");
     expect(isWgwOAuthAuthorizeReturnPath("/oauth/authorize?client_id=abc")).toBe(true);
     expect(isWgwOAuthAuthorizeReturnPath("/oauth/session")).toBe(false);
+    expect(isWgwOAuthAuthorizeReturnPath("/oauth/native/authorize?client_id=wegotdrive")).toBe(
+      true,
+    );
+    expect(isWgwOAuthAuthorizeReturnPath("/oauth/native/other")).toBe(false);
+    expect(isWgwNativeAuthorizeReturnPath("/oauth/native/authorize")).toBe(true);
+    expect(isWgwNativeAuthorizeReturnPath("/oauth/authorize?app=/oauth/native/authorize")).toBe(
+      false,
+    );
     expect(isWgwOAuthAuthorizeReturnPath("/docs")).toBe(false);
   });
 

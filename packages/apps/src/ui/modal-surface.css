@@ -138,6 +138,16 @@
 .ui-modal-body {
   @apply min-h-0 overflow-y-auto;
   flex: 1 1 auto;
+  /*
+   * Room for controls that reach past the content edge. A quiet control at the end of an
+   * inline row pulls its padding outward by up to 0.75rem (field-label-row.css), so its
+   * text lines up with the rows above. `overflow-y: auto` makes overflow-x auto too, so
+   * that reach became a sideways scroll. The body widens its scroll box by the bleed and
+   * pads it back: the content box stays where it was. Kept within `--modal-inset`.
+   */
+  --modal-body-bleed: 0.75rem;
+  margin-inline: calc(-1 * var(--modal-body-bleed));
+  padding-inline: var(--modal-body-bleed);
 }
 
 .ui-modal-form {

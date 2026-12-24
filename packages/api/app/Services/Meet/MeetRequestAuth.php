@@ -7,7 +7,10 @@ namespace App\Services\Meet;
 use App\Dav\Auth\SabreUiAuthGate;
 use App\Exceptions\ApiHttpException;
 use App\Services\Auth\BearerAuthenticationService;
+use App\Services\Auth\LoginIdentifierResolver;
 use App\Services\Auth\LoginRateLimiter;
+use App\Services\Auth\Policy\SecurityPolicy;
+use App\Services\Auth\ProtocolCredentials;
 use App\Services\Auth\SabreCredentialValidator;
 use Illuminate\Http\Request;
 
@@ -25,6 +28,8 @@ final class MeetRequestAuth
         private BearerAuthenticationService $bearer,
         private SabreCredentialValidator $credentials,
         private LoginRateLimiter $limiter,
+        private ProtocolCredentials $protocolCredentials,
+        private LoginIdentifierResolver $identifiers,
     ) {}
 
     /**
@@ -60,21 +65,43 @@ final class MeetRequestAuth
         }
 
         [$user, $password] = explode(':', $decoded, 2);
-        $username = strtolower(trim($user));
-        if ($username === '') {
+        $typed = strtolower(trim($user));
+        // Protocol sign-in off (#3049): refused without counting, so no client is throttled for it.
+        if ($typed === '' || app(SecurityPolicy::class)->protocolOff()) {
             return null;
         }
 
         $ip = $request->ip();
         $clientIp = is_string($ip) ? $ip : '';
-        if (! $this->limiter->allowProtocol($username, $clientIp)) {
-            throw new ApiHttpException(429, 'Too many login attempts. Please try again later.', 'throttled');
+        // Username or email (#2508): resolved before the limiter, which keys on the username.
+        $username = $this->identifiers->resolveUsername($typed);
+        $limitName = $this->limiter->keyName($username, $typed);
+        if (! $this->limiter->allowProtocol($limitName, $clientIp)) {
+            // Throttled: only a valid app password still gets in (#2273).
+            if ($username !== null && $this->protocolCredentials->verifyAppPasswordOnly($username, $password, $request->userAgent(), ProtocolCredentials::MEET)) {
+                return $username;
+            }
+
+            throw new ApiHttpException(
+                429,
+                'Too many login attempts. Please try again later.',
+                'throttled',
+                headers: ['Retry-After' => $this->limiter->protocolRetryAfter($limitName, $clientIp)],
+            );
         }
-        if (! $this->credentials->validate($username, $password, $realm)) {
-            $this->limiter->hitProtocol($username, $clientIp);
+        $valid = $username !== null && $this->protocolCredentials->verify(
+            $username,
+            $password,
+            $request->userAgent(),
+            fn (): bool => $this->credentials->validate($username, $password, $realm),
+            ProtocolCredentials::MEET,
+        );
+        if (! $valid) {
+            $this->limiter->hitProtocol($limitName, $clientIp);
 
             return null;
         }
+        $this->limiter->rememberAddress($username, $clientIp);
 
         return $username;
     }

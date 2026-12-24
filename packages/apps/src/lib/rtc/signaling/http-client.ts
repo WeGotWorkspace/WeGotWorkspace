@@ -3,6 +3,7 @@ import { rtcLog } from "@/lib/rtc/log";
 import type { NetClass } from "@/lib/rtc/net-probe";
 import { resolveRoomId } from "@/lib/rtc/room-id";
 import type { RelayReason } from "@/lib/rtc/session/relay-request";
+import { TRAFFIC_CLASS_HEADER, TRAFFIC_PRIORITY } from "@/lib/traffic/request-governor";
 import type {
   RtcPeerCap,
   RtcPeerDescriptor,
@@ -41,6 +42,13 @@ export type HttpSignalingVideoLimits = {
   maxPeers?: number;
   maxVideoProfile?: string;
   maxVideoProfileRelay?: string;
+  /** Admin switch "Pass video on in large calls" (#2562 relay tree). Older servers omit it. */
+  relayTree?: boolean;
+  /**
+   * Video as encoded frames over the data channel (#2630): on for edge and
+   * development builds until the release gate (#2640). Older servers omit it.
+   */
+  videoFrames?: boolean;
 };
 
 export type HttpSignalingJoinResult = {
@@ -59,6 +67,12 @@ export type HttpSignalingPollInput = {
   /** Roster signature from a previous poll; lets the server answer 204 when nothing changed. */
   sig?: string;
   sessionKey?: string;
+  /**
+   * A poll a dial is waiting for (a doorbell ring, a link frame from a peer not on
+   * the roster yet): it skips the service worker's background queue but still pays
+   * from its budget (#2804).
+   */
+  priority?: boolean;
 };
 
 export type HttpSignalingPollMessage = {
@@ -122,10 +136,12 @@ export type HttpSignalingClientOptions = {
 
 /**
  * One hung request used to wedge the poll loop forever: `pollInFlight` stayed
- * true and nothing rescheduled. Ten seconds is well above the slowest healthy
- * poll and well below the peer timeout, so an aborted poll costs one cycle.
+ * true and nothing rescheduled. 45 s is above the 30 s the service worker's
+ * traffic governor may hold a poll before it goes out (the clock runs from
+ * the call), leaves time for the server, and stays below the peer timeout,
+ * so an aborted poll costs one cycle.
  */
-const POLL_TIMEOUT_MS = 10_000;
+const POLL_TIMEOUT_MS = 45_000;
 
 /** jsdom and older runtimes may not implement it; a missing timeout is not worth a crash. */
 function pollTimeoutSignal(): AbortSignal | undefined {
@@ -256,10 +272,16 @@ export class HttpSignalingClient {
     if (sessionKey) params.set("sessionKey", sessionKey);
 
     const url = `${this.roomUrl(input.room, "/events")}?${params.toString()}`;
-    rtcLog({ channel: this.channel }, "signal-request", { action: "poll", requestUrl: url });
+    rtcLog({ channel: this.channel }, "signal-request", {
+      action: "poll",
+      requestUrl: url,
+      ...(input.priority ? { priority: true } : {}),
+    });
     const res = await this.fetchImpl(url, {
       method: "GET",
-      headers: this.headers(),
+      headers: input.priority
+        ? { ...this.headers(), [TRAFFIC_CLASS_HEADER]: TRAFFIC_PRIORITY }
+        : this.headers(),
       signal: pollTimeoutSignal(),
     });
     if (res.status === 204) {

@@ -53,6 +53,50 @@ final class TaskInPlaceUpdateTest extends WgwDatabaseTestCase
         $this->assertSame(1, substr_count($stored, 'BEGIN:VTIMEZONE'));
     }
 
+    public function test_sort_order_patch_writes_apple_sort_order_and_other_edits_keep_it(): void
+    {
+        $url = '/api/v1/tasks/items/'.rawurlencode($this->taskId);
+        $etag = (string) $this->withBearer($this->userBearerToken())->getJson($url)->assertOk()->json('etag');
+        $this->withBearer($this->userBearerToken())
+            ->withHeader('If-Match', $etag)
+            ->patchJson($url, ['sortOrder' => 4096])
+            ->assertOk()
+            ->assertJsonPath('sortOrder', 4096);
+
+        $stored = (string) CalendarObject::query()->where('uri', self::OBJECT_URI)->firstOrFail()->calendardata;
+        $this->assertSame(1, substr_count($stored, "X-APPLE-SORT-ORDER:4096\r\n"));
+
+        // A later edit that does not name the place keeps it.
+        $etag = (string) $this->withBearer($this->userBearerToken())->getJson($url)->assertOk()->json('etag');
+        $this->withBearer($this->userBearerToken())
+            ->withHeader('If-Match', $etag)
+            ->patchJson($url, ['title' => 'Renamed again'])
+            ->assertOk()
+            ->assertJsonPath('sortOrder', 4096);
+
+        // Moving it again replaces the line instead of adding a second one.
+        $etag = (string) $this->withBearer($this->userBearerToken())->getJson($url)->assertOk()->json('etag');
+        $this->withBearer($this->userBearerToken())
+            ->withHeader('If-Match', $etag)
+            ->patchJson($url, ['sortOrder' => 1024])
+            ->assertOk();
+        $stored = (string) CalendarObject::query()->where('uri', self::OBJECT_URI)->firstOrFail()->calendardata;
+        $this->assertSame(1, substr_count($stored, 'X-APPLE-SORT-ORDER'));
+        $this->assertStringContainsString("X-APPLE-SORT-ORDER:1024\r\n", $stored);
+    }
+
+    public function test_sort_order_patch_rejects_a_negative_or_fractional_place(): void
+    {
+        $url = '/api/v1/tasks/items/'.rawurlencode($this->taskId);
+        $etag = (string) $this->withBearer($this->userBearerToken())->getJson($url)->assertOk()->json('etag');
+        foreach ([-1, 1.5, 'first'] as $bad) {
+            $this->withBearer($this->userBearerToken())
+                ->withHeader('If-Match', $etag)
+                ->patchJson($url, ['sortOrder' => $bad])
+                ->assertBadRequest();
+        }
+    }
+
     public function test_sequence_is_kept_on_title_edit_and_bumped_on_due_change(): void
     {
         $ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//jtx//EN\r\nBEGIN:VTODO\r\nUID:seq-1\r\nDTSTAMP:20260101T000000Z\r\n"

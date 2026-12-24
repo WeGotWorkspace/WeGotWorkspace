@@ -6,6 +6,7 @@ import {
   DocsCollabCardShell,
   DocsCollabHighlightText,
   DocsCollabMessageReply,
+  DocsCollabReplyList,
   DocsCollabReactions,
   DocsCollabSidebarPanel,
   DocsCommentsReply,
@@ -142,6 +143,24 @@ export const SidebarPanel: Story = {
       >
         <p className="p-4 text-sm">Panel body content</p>
       </DocsCollabSidebarPanel>
+    </div>
+  ),
+};
+
+export const ReplyList: Story = {
+  name: "DocsCollabReplyList",
+  render: () => (
+    <div className="max-w-sm">
+      <DocsCollabReplyList
+        className="docs-comments-thread-card__replies"
+        showEarlierLabel={docsLabels.commentsShowEarlierReplies}
+        messages={Array.from({ length: 6 }, (_, i) => ({
+          id: `reply-${i}`,
+          body: `Reply ${i + 1}: noted, updating the checklist.`,
+          createdAt: "2026-06-01T10:15:00.000Z",
+          author: { id: i % 2 ? "u-2" : "u-3", name: i % 2 ? "Sam Lee" : "Jo Park" },
+        }))}
+      />
     </div>
   ),
 };

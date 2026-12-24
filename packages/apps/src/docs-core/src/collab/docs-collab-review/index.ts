@@ -1,4 +1,6 @@
 export { DocsCollabReviewPanel } from "./docs-collab-review-panel";
+export { DocsCollabReviewPopover } from "./docs-collab-review-popover";
+export type { DocsCollabReviewPopoverProps } from "./docs-collab-review-popover";
 export type { DocsCollabReviewPanelProps } from "./docs-collab-review-panel";
 export {
   countOpenReviewItems,

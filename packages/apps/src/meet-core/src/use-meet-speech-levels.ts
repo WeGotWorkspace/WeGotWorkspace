@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type MutableRefObject } from "react";
 import { meetMicRms, smoothMeetMicLevel } from "@/meet-core/src/meet-mic-level";
 
 /** How often the mini-player samples local and remote speech. */
@@ -27,21 +27,60 @@ function liveAudioTracks(source: MeetSpeechSource): MediaStreamTrack[] {
   return source.stream.getAudioTracks().filter((track) => track.readyState === "live");
 }
 
+/** A level as published: rounded to 0.01, or 0/1 around `threshold` when one is given. */
+export function meetPublishedSpeechLevel(smoothed: number, threshold?: number): number {
+  if (threshold !== undefined) return smoothed >= threshold ? 1 : 0;
+  return Math.round(smoothed * 100) / 100;
+}
+
 /**
  * Smoothed 0–1 speech levels for the mini-player and the expanded stage.
  * Samples only while `active`, so a parked stage does not keep an audio graph.
+ *
+ * With `threshold`, a level is published as 1 (speaking) or 0, so state only
+ * changes when someone starts or stops speaking. The stage only needs that;
+ * publishing every 0.01 step re-rendered the whole stage ten times a second.
+ * `samplesRef` still receives the latest published levels on every sample,
+ * also when none changed, for a consumer that keeps its own clock.
+ *
+ * `onChange` hears every change of the published levels. With `publish`
+ * false the hook keeps React state as it is and only calls `onChange`, so a
+ * consumer can write the change into the DOM without a render (#2640); once
+ * `publish` turns true again the state catches up.
  */
 export function useMeetSpeechLevels(
   sources: readonly MeetSpeechSource[],
   active: boolean,
+  options: {
+    threshold?: number;
+    samplesRef?: MutableRefObject<Readonly<Record<string, number>>>;
+    onChange?: (levels: Readonly<Record<string, number>>) => void;
+    publish?: boolean;
+  } = {},
 ): Readonly<Record<string, number>> {
-  const [levels, setLevels] = useState<Readonly<Record<string, number>>>({});
+  const { threshold, samplesRef, publish = true } = options;
+  const [levels, setStateLevels] = useState<Readonly<Record<string, number>>>({});
+  const latestRef = useRef<Readonly<Record<string, number>>>({});
+  const onChangeRef = useRef(options.onChange);
+  onChangeRef.current = options.onChange;
+  const publishRef = useRef(publish);
+  publishRef.current = publish;
+  const setLevels = useCallback((next: Readonly<Record<string, number>>) => {
+    latestRef.current = next;
+    onChangeRef.current?.(next);
+    if (publishRef.current) setStateLevels(next);
+  }, []);
+  // Publishing again: catch the state up with what was only written to the DOM.
+  useEffect(() => {
+    if (publish) setStateLevels(latestRef.current);
+  }, [publish]);
   // Latest streams for the effect without restarting it when only the array identity changes.
   const sourcesRef = useRef(sources);
   sourcesRef.current = sources;
   const signature = meetSpeechSourceSignature(sources);
 
   useEffect(() => {
+    if (samplesRef) samplesRef.current = {};
     if (!active || typeof AudioContext === "undefined") {
       setLevels({});
       return;
@@ -104,11 +143,12 @@ export function useMeetSpeechLevels(
         node.analyser.getByteTimeDomainData(node.samples);
         const smoothed = smoothMeetMicLevel(displayed.get(node.id) ?? 0, meetMicRms(node.samples));
         displayed.set(node.id, smoothed);
-        const quantized = Math.round(smoothed * 100) / 100;
+        const quantized = meetPublishedSpeechLevel(smoothed, threshold);
         next[node.id] = quantized;
         if (published.get(node.id) !== quantized) changed = true;
         published.set(node.id, quantized);
       }
+      if (samplesRef) samplesRef.current = next;
       if (changed) setLevels(next);
     };
 
@@ -128,7 +168,7 @@ export function useMeetSpeechLevels(
       for (const node of nodes) node.media.disconnect();
       void context.close();
     };
-  }, [active, signature]);
+  }, [active, signature, threshold, samplesRef, setLevels]);
 
   return levels;
 }

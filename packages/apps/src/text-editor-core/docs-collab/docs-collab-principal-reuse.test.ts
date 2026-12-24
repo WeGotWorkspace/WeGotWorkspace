@@ -33,18 +33,18 @@ const ROOM = "/groups/administrators/team-notes.md";
 const TICKET_KID = "envelopekid01";
 
 async function ticketKit() {
-  const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
+  const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-384" }, true, [
     "sign",
     "verify",
   ]);
   const exported = await crypto.subtle.exportKey("jwk", pair.publicKey);
   const jwk: DocsCollabTicketJwk = {
     kty: "EC",
-    crv: "P-256",
+    crv: "P-384",
     x: exported.x ?? "",
     y: exported.y ?? "",
     kid: TICKET_KID,
-    alg: "ES256",
+    alg: "ES384",
     use: "sig",
   };
   const resolveTicketKey = createCollabTicketKeyCache(async (kid) =>
@@ -75,7 +75,7 @@ async function ticketKit() {
       .replace(/\//g, "_")
       .replace(/=+$/, "");
     const signature = await crypto.subtle.sign(
-      { name: "ECDSA", hash: "SHA-256" },
+      { name: "ECDSA", hash: "SHA-384" },
       pair.privateKey,
       new TextEncoder().encode(encoded),
     );

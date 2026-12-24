@@ -17,6 +17,13 @@ export type TeamPresenceSessionOptions = {
   createRoomSession: (room: string) => TeamRoomSession;
   /** Called when a room is given up for good (Team left, session stopped), before its leave resolves. */
   onRoomRemoved?: (room: string) => void;
+  /**
+   * The rooms a broadcast goes to, out of the rooms held (#2841: Project rooms get only status
+   * and their own channel's events). Default: every room.
+   */
+  route?: (envelope: PresenceEnvelope, rooms: readonly string[]) => string[];
+  /** Drops the second copy of an envelope that reached this tab over two rooms. */
+  acceptEnvelope?: (sender: string, room: string, envelope: PresenceEnvelope) => boolean;
 };
 
 type RoomEntry = {
@@ -45,7 +52,7 @@ export class TeamPresenceSession implements PresenceMeshSession {
 
   constructor(private readonly options: TeamPresenceSessionOptions) {}
 
-  /** Room tokens (`groups.{slug}`) currently held, sorted. */
+  /** Room tokens (`groups.{slug}`, `projects.{id}`) currently held, sorted. */
   roomNames(): string[] {
     return [...this.rooms.keys()].sort();
   }
@@ -98,7 +105,9 @@ export class TeamPresenceSession implements PresenceMeshSession {
   }
 
   broadcast(envelope: PresenceEnvelope): void {
-    for (const { session } of this.rooms.values()) session.broadcast(envelope);
+    const rooms = this.roomNames();
+    const targets = this.options.route ? this.options.route(envelope, rooms) : rooms;
+    for (const room of targets) this.rooms.get(room)?.session.broadcast(envelope);
   }
 
   sendTo(peerId: string, envelope: PresenceEnvelope): void {
@@ -128,6 +137,26 @@ export class TeamPresenceSession implements PresenceMeshSession {
     return fallback;
   }
 
+  sendToRoom(room: string, envelope: PresenceEnvelope, selfUsername: string): void {
+    const session = this.rooms.get(room)?.session;
+    if (!session) return;
+    const self = selfUsername.trim().toLowerCase();
+    for (const peer of session.getRoomPeers()) {
+      const username = (peer.user ?? "").trim().toLowerCase();
+      if (username === "" || username === self || !session.isLinked(peer.id)) continue;
+      session.sendTo(peer.id, envelope);
+    }
+  }
+
+  hasPeerInRoom(room: string, username: string): boolean {
+    const key = username.trim().toLowerCase();
+    const session = this.rooms.get(room)?.session;
+    return (
+      session?.getRoomPeers().some((peer) => (peer.user ?? "").trim().toLowerCase() === key) ??
+      false
+    );
+  }
+
   isLinked(peerId: string): boolean {
     return this.roomOfPeer(peerId)?.isLinked(peerId) ?? false;
   }
@@ -143,7 +172,14 @@ export class TeamPresenceSession implements PresenceMeshSession {
 
   private addRoom(room: string): void {
     const session = this.options.createRoomSession(room);
-    const unsubscribe = session.onEvent((event) => this.emit(event));
+    const unsubscribe = session.onEvent((event) => {
+      if (event.type === "envelope" && this.options.acceptEnvelope) {
+        const sender =
+          session.getRoomPeers().find((peer) => peer.id === event.peerId)?.user ?? event.peerId;
+        if (!this.options.acceptEnvelope(sender, room, event.envelope)) return;
+      }
+      this.emit(event.type === "envelope" ? { ...event, room } : event);
+    });
     this.rooms.set(room, { session, unsubscribe });
     if (this.joinName !== null) {
       void session.join(this.joinName).catch(() => this.dropIfCurrent(session));

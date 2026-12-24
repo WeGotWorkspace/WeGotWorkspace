@@ -1,9 +1,12 @@
+import { serverRefusalReason, withRefusalReason } from "@/lib/api/refusal-reason";
+import { holdOpenChannel } from "@/lib/presence/project-room-views";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAppToast } from "@/hooks/use-app-toast";
 import { TooltipProvider } from "@/ui/tooltip";
 import { WorkspaceAppLayout } from "@/workspace-shell/src/workspace-app-layout";
 import { cn } from "@/lib/utils";
 import { useDocumentTitle } from "@/lib/document-title";
+import { isExternalAccount } from "@/lib/api/wgw/external-account";
 import {
   filterSharePrincipals,
   sharePrincipalsFromDirectory,
@@ -16,7 +19,17 @@ import {
   meetChannelComposerPlaceholder,
   meetChannelTitle,
 } from "@/meet-core/src/meet-channel-label";
-import { partitionMeetChannels } from "@/meet-core/src/meet-channel-partition";
+import {
+  meetSelectionUnderProject,
+  partitionMeetChannels,
+} from "@/meet-core/src/meet-channel-partition";
+import { isPersonalScope } from "@/lib/projects/project-filter";
+import { mentionPrincipalsFor } from "@/lib/projects/project-people";
+import { useProjectPeople } from "@/lib/projects/use-project-people";
+import {
+  useSelectedProjectIds,
+  useSelectedProjectTeamSlug,
+} from "@/lib/projects/use-project-filter";
 import {
   calendarEventsForMeetingChannel,
   clockLabelForMeetingChannel,
@@ -33,7 +46,10 @@ import {
   meetResumeCallLayout,
   meetShouldSelectLiveCallOnBareMeet,
 } from "@/meet-core/src/meet-call-resume";
-import { defaultMeetWorkspacePanelOpen } from "@/meet-core/src/meet-call-chat-panel";
+import {
+  defaultMeetWorkspacePanelOpen,
+  meetWorkspaceInitialPanelOpen,
+} from "@/meet-core/src/meet-call-chat-panel";
 import { MeetCallStage, type MeetCallStageRoomProps } from "@/meet-core/src/meet-call-stage";
 import {
   meetCallBarVisible,
@@ -51,11 +67,15 @@ import {
 } from "@/meet-core/src/meet-call-stage-layout";
 import { meetThreadRailShowsBack } from "@/meet-core/src/meet-thread-placement";
 import { MeetChatColumn } from "@/meet-core/src/meet-chat-column";
+import { MeetInlineThread } from "@/meet-core/src/meet-inline-thread";
+import { useMeetThreadDisplay } from "@/lib/meet-thread-display";
 import { meetLabels } from "@/meet-core/src/meet-labels";
 import {
   findMeetDirectMessagePerson,
   meetDirectMessagePeople,
+  meetDirectMessagePeopleInTeam,
 } from "@/lib/meetings/meet-direct-messages";
+import { useTeamMembers } from "@/lib/teams/use-team-members";
 import type { ChatMessage, MeetChannel } from "@/lib/models/meet-types";
 import {
   meetInitialCallLayoutForChannel,
@@ -138,12 +158,18 @@ export function MeetWorkspace({
   // surface those instead of leaking unhandled rejections.
   const notifyChatError = useCallback(
     (error: unknown) => {
-      const message =
-        error instanceof Error && error.message.trim()
+      const refused = serverRefusalReason(error);
+      const message = refused
+        ? withRefusalReason(meetLabels.chatActionFailed, error)
+        : error instanceof Error && error.message.trim()
           ? error.message
           : meetLabels.chatActionFailed;
       toast.showError(message);
     },
+    [toast],
+  );
+  const notifyChatNotice = useCallback(
+    (message: string) => toast.show(message, { severity: "info" }),
     [toast],
   );
   const mountedCallLayout = meetInitialCallLayoutForChannel(
@@ -170,10 +196,9 @@ export function MeetWorkspace({
   });
   const [channelCaughtUp, setChannelCaughtUp] = useState(true);
   const [threadCaughtUp, setThreadCaughtUp] = useState(true);
-  const [callChatOpen, setCallChatOpen] = useState(() => {
-    const startsExpanded = meetCallStageShowsStage(mountedCallLayout);
-    return startsExpanded || Boolean(initialThreadId) || defaultMeetWorkspacePanelOpen();
-  });
+  const [callChatOpen, setCallChatOpen] = useState(() =>
+    meetWorkspaceInitialPanelOpen({ threadOpen: Boolean(initialThreadId) }),
+  );
   /**
    * Unmatched ad-hoc visit has no channel id, so `useMeetCallLayout` cannot
    * key expand/leave. Local chrome only — hosts with a meeting channel keep
@@ -191,6 +216,8 @@ export function MeetWorkspace({
   useEffect(() => {
     onSelectedChannelChange?.(selectedId);
   }, [onSelectedChannelChange, selectedId]);
+  // #2841: an open Project channel keeps its Project presence room joined.
+  useEffect(() => (selectedId ? holdOpenChannel(selectedId) : undefined), [selectedId]);
 
   // Follow route changes (deep link, back/forward). Selection → URL runs the
   // other way via onSelectedChannelChange, so equal values settle immediately.
@@ -206,16 +233,33 @@ export function MeetWorkspace({
     setSelectedId((current) => (current === next ? current : next));
   }, [liveCallChannelId, routeChannelId, unmatchedAdHocRoom]);
 
-  const sections = useMemo(() => partitionMeetChannels(channels), [channels]);
+  const projectIds = useSelectedProjectIds();
+  const projectTeamSlug = useSelectedProjectTeamSlug();
+  const teamNames = useMemo(
+    () => Object.fromEntries((data.groups ?? []).map((group) => [group.slug, group.displayName])),
+    [data.groups],
+  );
+  const sections = useMemo(
+    () => partitionMeetChannels(channels, projectIds, projectTeamSlug),
+    [channels, projectIds, projectTeamSlug],
+  );
+  // A Project selected: a hidden open channel falls back to the Project's channel.
+  useEffect(() => {
+    setSelectedId((current) =>
+      meetSelectionUnderProject(current, channels, projectIds, projectTeamSlug),
+    );
+  }, [channels, projectIds, projectTeamSlug]);
   const leftoverUpcoming = useMemo(
     () =>
-      leftoverUpcomingMeetings(
-        upcomingMeetings,
-        channels,
-        sections.meetings,
-        calendar?.workspaceOrigin ?? "",
-      ).filter((row) => leftoverBelongsInTodaySidebar(row, nowTick)),
-    [calendar?.workspaceOrigin, channels, nowTick, sections.meetings, upcomingMeetings],
+      projectIds !== null
+        ? []
+        : leftoverUpcomingMeetings(
+            upcomingMeetings,
+            channels,
+            sections.meetings,
+            calendar?.workspaceOrigin ?? "",
+          ).filter((row) => leftoverBelongsInTodaySidebar(row, nowTick)),
+    [calendar?.workspaceOrigin, channels, nowTick, projectIds, sections.meetings, upcomingMeetings],
   );
   const todayMeetings = useMemo(
     () =>
@@ -261,6 +305,13 @@ export function MeetWorkspace({
       }),
     [data.directory, data.dmUnread, session.user.username],
   );
+  // A Team or Project filter keeps the DMs with that Team's people; an open DM stays open.
+  // Until the members are known (loading, offline, a failed read) every DM stays.
+  const filterTeamMembers = useTeamMembers(projectTeamSlug);
+  const sidebarDmPeople = useMemo(
+    () => meetDirectMessagePeopleInTeam(dmPeople, filterTeamMembers),
+    [dmPeople, filterTeamMembers],
+  );
   const selectedDm = findMeetDirectMessagePerson(dmPeople, selectedId);
   const conversationOpen = Boolean(selected || selectedDm);
   const visitMeeting = unmatchedAdHocRoom
@@ -272,7 +323,8 @@ export function MeetWorkspace({
       ? selectedDm.displayName
       : (visitMeeting?.title ?? meetLabels.productName);
   const groups = useMemo(() => data.groups ?? [], [data.groups]);
-  const noTeam = viewerHasNoTeam(data.groups);
+  // A Project collaborator is in no Team by design: their DM people come from their Projects.
+  const noTeam = viewerHasNoTeam(data.groups) && !isExternalAccount();
   const ownerLabel = personalOwnerLabel(session);
   const knownSharePrincipals = useMemo(
     () =>
@@ -297,13 +349,10 @@ export function MeetWorkspace({
   useDocumentTitle(headerTitle);
 
   const currentUserId = session.user.username ?? "demo.user";
+  const projectPeople = useProjectPeople(selected?.projectId);
   const mentionPrincipals = useMemo(
-    () =>
-      (data.directory ?? []).map((principal) => ({
-        id: principal.id,
-        displayName: principal.displayName,
-      })),
-    [data.directory],
+    () => mentionPrincipalsFor(data.directory ?? [], selected?.projectId, projectPeople),
+    [data.directory, selected?.projectId, projectPeople],
   );
   const bootstrapMessages = useMemo(() => data.messages ?? [], [data.messages]);
   const chat = useMeetChatSession({
@@ -436,6 +485,12 @@ export function MeetWorkspace({
     onOpenThread: toggleResolvedThread,
     onExpandChatPanel: expandCallChatPanel,
     onSendThreadReply,
+    uploadImage: operations?.uploadImage,
+    requestLinkPreview: operations?.requestLinkPreview,
+    imageDrive: operations?.imageDrive,
+    checkFileAccess: operations?.checkFileAccess,
+    channelGroupSlug: selected?.groupSlug ?? null,
+    onNotice: notifyChatNotice,
     onError: notifyChatError,
   });
   const builtStage =
@@ -468,12 +523,34 @@ export function MeetWorkspace({
     onCancelEdit: chatWiring.onCancelEdit,
     onCaughtUpChange: setThreadCaughtUp,
   });
-  const threadVisible = Boolean(resolvedOpen && threadContent);
+  const threadOpenInRail = Boolean(resolvedOpen && threadContent);
+  const threadDisplay = useMeetThreadDisplay();
   const callToggle = onToggleCall ?? call.toggleCall;
   const visitCallToggle = visitOwnsLayout ? leaveVisitCall : callToggle;
   const showExpandedStage = Boolean(
     resolvedStage && resolvedCallActive && meetCallStageShowsStage(resolvedStageLayout),
   );
+  // Inline threads are for the main chat window only: in an expanded call the chat
+  // lives in the rail, and the thread stays there.
+  const threadInline = threadDisplay === "inline" && !showExpandedStage && !threadPanel;
+  const threadVisible = threadOpenInRail && !threadInline;
+  const inlineThread =
+    threadInline && resolvedOpen && resolvedParent
+      ? {
+          messageId: resolvedParent.id,
+          node: (
+            <MeetInlineThread
+              parentId={resolvedParent.id}
+              replies={resolvedReplies}
+              currentUserId={currentUserId}
+              mentionPrincipals={mentionPrincipals}
+              authorPresence={data.authorPresence}
+              onSendReply={chatWiring.sendThreadReply}
+              onToggleReaction={chatWiring.onToggleThreadReaction}
+            />
+          ),
+        }
+      : null;
   const channelCallActive = meetSelectedConversationLive(selected, selectedId, callActiveByChannel);
   const meetingLive = meetChannelMeetingLive({
     channelCallActive: channelCallActive || scheduledWindowLive,
@@ -512,6 +589,7 @@ export function MeetWorkspace({
     <MeetChatColumn
       key={selectedId}
       {...chatWiring.chatColumnProps}
+      inlineThread={inlineThread}
       onCaughtUpChange={showExpandedStage ? undefined : setChannelCaughtUp}
     />
   );
@@ -610,9 +688,10 @@ export function MeetWorkspace({
             session={session}
             onLogout={onLogout}
             sections={sections}
+            teamNames={teamNames}
             todayMeetings={todayMeetings}
             leftoverUpcoming={leftoverUpcoming}
-            directMessagePeople={dmPeople}
+            directMessagePeople={sidebarDmPeople}
             noTeam={noTeam}
             selectedId={selectedId}
             onSelect={setSelectedId}
@@ -622,6 +701,7 @@ export function MeetWorkspace({
             channelCallAudioOnly={channelCallAudioOnly}
             meetingStartLabel={meetingStartLabel}
             onCreateChannel={() => dialogs.openCreate("channel")}
+            canCreateChannel={projectIds === null || isPersonalScope(projectIds)}
             onCreateMeeting={() => dialogs.setCreateMeetingOpen(true)}
             onJoinUpcomingMeeting={onJoinUpcomingMeeting}
             onEditUpcomingMeeting={calendar ? dialogs.openEditLeftover : undefined}
@@ -633,6 +713,16 @@ export function MeetWorkspace({
             onToggleSidebar={() => setSidebarOpen((open) => !open)}
             title={headerTitle}
             selected={selected}
+            selfUsername={session.user.username}
+            directMessage={
+              selectedDm
+                ? {
+                    displayName: selectedDm.displayName,
+                    username: selectedDm.id,
+                    presence: data.authorPresence?.[selectedDm.id] ?? "offline",
+                  }
+                : null
+            }
             conversationOpen={conversationOpen}
             showStart={showHeaderStart}
             onStartCall={onCallInvite}

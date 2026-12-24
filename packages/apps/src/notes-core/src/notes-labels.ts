@@ -20,6 +20,15 @@ import {
 export type NotesUILabels = WorkspaceDestructiveDialogLabels & {
   listLoading: string;
   refreshList: string;
+  sortMenu: string;
+  sortBy: string;
+  sortOrder: string;
+  sortModified: string;
+  sortTitle: string;
+  sortNewestFirst: string;
+  sortOldestFirst: string;
+  sortAToZ: string;
+  sortZToA: string;
   searchPlaceholder: string;
   sidebarAllItems: string;
   sidebarStarred: string;
@@ -81,6 +90,8 @@ export type NotesUILabels = WorkspaceDestructiveDialogLabels & {
   selectionStar: string;
   selectionArchive: string;
   selectionMoveToNotebook: string;
+  /** Multi-select bar: one .md per note, a ZIP for several. */
+  selectionDownloadMarkdown: string;
   selectionDeletePermanently: string;
   selectionDone: string;
   swipeStar: string;
@@ -91,10 +102,16 @@ export type NotesUILabels = WorkspaceDestructiveDialogLabels & {
   /** Confirm notebook assignment in the change-notebook dialog (draft until clicked). */
   changeNotebookConfirm: string;
   /** Detail action-bar confirm before moving the open note (Contacts address-book pattern). */
-  moveNoteTitle: string;
-  moveNoteDescription: (notebookName: string) => string;
   moveNoteConfirm: string;
+  moveNotesTitle: (count: number) => string;
+  moveNotesDescription: (count: number, notebookName: string) => string;
   toolbarStar: string;
+  /** Detail action bar: the menu with Print and the Markdown download. */
+  toolbarExport: string;
+  /** Export menu: print the open note. */
+  toolbarPrint: string;
+  /** Export menu: toast when the Markdown download fails. */
+  toolbarDownloadFailed: string;
   toolbarArchive: string;
   toolbarUnarchive: string;
   dialogEmptyArchiveTitle: string;
@@ -162,6 +179,15 @@ export const defaultNotesLabels: NotesUILabels = {
   ...workspaceDestructiveDialogLabels,
   listLoading: "Loading notes…",
   refreshList: "Refresh notes",
+  sortMenu: "Sort notes",
+  sortBy: "Sort by",
+  sortOrder: "Order",
+  sortModified: "Date modified",
+  sortTitle: "Title",
+  sortNewestFirst: "Newest first",
+  sortOldestFirst: "Oldest first",
+  sortAToZ: "A to Z",
+  sortZToA: "Z to A",
   searchPlaceholder: "Search notes...",
   sidebarAllItems: "All Items",
   sidebarStarred: "Starred",
@@ -170,7 +196,7 @@ export const defaultNotesLabels: NotesUILabels = {
   sharedBy: (username) => username,
   viewOnly: workspaceLabels.sharing.viewOnly,
   shared: "Shared",
-  sectionNotebooks: "My notebooks",
+  sectionNotebooks: "Notebooks",
   sectionSharedNotebooks: workspaceLabels.sharing.sharedWithMe,
   sectionTags: "Tags",
   share: "Share",
@@ -212,6 +238,7 @@ export const defaultNotesLabels: NotesUILabels = {
   selectionStar: "Star",
   selectionArchive: "Archive",
   selectionMoveToNotebook: "Change notebook",
+  selectionDownloadMarkdown: "Download Markdown (.md)",
   selectionDeletePermanently: "Delete permanently",
   selectionDone: workspaceLabels.dialog.done,
   swipeStar: "Star",
@@ -220,10 +247,16 @@ export const defaultNotesLabels: NotesUILabels = {
   swipeUnarchive: "Unarchive",
   toolbarMoveToNotebook: "Change notebook",
   changeNotebookConfirm: "Change",
-  moveNoteTitle: "Move note?",
-  moveNoteDescription: (notebookName) => `Move this note to “${notebookName}”?`,
   moveNoteConfirm: workspaceLabels.dialog.move,
+  moveNotesTitle: (count) => (count === 1 ? "Move note?" : `Move ${count} notes?`),
+  moveNotesDescription: (count, notebookName) =>
+    count === 1
+      ? `Move this note to “${notebookName}”?`
+      : `Move these ${count} notes to “${notebookName}”?`,
   toolbarStar: "Star",
+  toolbarExport: "Export",
+  toolbarPrint: "Print",
+  toolbarDownloadFailed: "Could not download this note.",
   toolbarArchive: "Archive",
   toolbarUnarchive: "Unarchive",
   dialogEmptyArchiveTitle: "Empty archive?",

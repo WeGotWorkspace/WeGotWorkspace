@@ -19,6 +19,7 @@ import {
   type MeetChatSendOutboxPayload,
 } from "@/lib/offline/meet-chat/meet-chat-offline-store";
 import { MEET_CHAT_CAUGHT_UP_READ_UID } from "@/lib/offline/meet-chat/meet-chat-read-marker";
+import { READ_MARKER_COALESCE_MS } from "@/lib/offline/meet-chat/meet-chat-read-marker-coalescer";
 import {
   createHybridMeetChatOperations,
   getMeetChatSyncRunner,
@@ -55,6 +56,12 @@ vi.mock("@/lib/api/wgw/meet-chat", async (importOriginal) => {
   };
 });
 
+vi.mock("@/lib/page-exit", () => ({ pageIsExiting: vi.fn(() => false) }));
+vi.mock("@/lib/offline/meet-chat/meet-chat-exit-deletes", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/offline/meet-chat/meet-chat-exit-deletes")>()),
+  rememberExitChatDelete: vi.fn(),
+}));
+
 vi.mock("@/lib/api/wgw/calendar", () => ({
   searchCollectionSharePrincipals: vi.fn(async () => [
     { id: "bob", displayName: "Bob", principalType: "user" },
@@ -76,6 +83,8 @@ import {
 } from "@/lib/api/wgw/meet-chat";
 import { searchCollectionSharePrincipals } from "@/lib/api/wgw/calendar";
 import { readBrowserOnline } from "@/lib/offline/core/browser-online";
+import { rememberExitChatDelete } from "@/lib/offline/meet-chat/meet-chat-exit-deletes";
+import { pageIsExiting } from "@/lib/page-exit";
 
 function wireMessage(
   overrides: Partial<WgwChatMessage> & Pick<WgwChatMessage, "id">,
@@ -88,6 +97,9 @@ function wireMessage(
     createdAt: new Date().toISOString(),
     reactions: [],
     mentions: [],
+    attachments: [],
+    files: [],
+    previews: [],
     ...overrides,
   };
 }
@@ -166,6 +178,101 @@ describe("createHybridMeetChatOperations", () => {
     );
   });
 
+  describe("mentions (#2247)", () => {
+    const mentions = [{ id: "sam", displayName: "Sam de Vries" }];
+
+    beforeEach(() => {
+      vi.mocked(sendChatMessage).mockImplementation(async (_channelId, body) =>
+        wireMessage({ id: body.id, body: body.body }),
+      );
+    });
+
+    it("sends the mention list with a channel message", async () => {
+      const operations = createHybridMeetChatOperations(username, author);
+
+      await operations.sendMessage!("chat-general", "hi @Sam", { mentions });
+
+      expect(sendChatMessage).toHaveBeenCalledWith(
+        "chat-general",
+        expect.objectContaining({ body: "hi @Sam", mentions }),
+      );
+    });
+
+    it("sends the mention list with a thread reply", async () => {
+      const operations = createHybridMeetChatOperations(username, author);
+      const parent = await operations.sendMessage!("chat-general", "question");
+
+      await operations.reply!(parent.id, "@Sam see above", { mentions });
+
+      expect(sendChatMessage).toHaveBeenLastCalledWith(
+        "chat-general",
+        expect.objectContaining({ parentId: parent.id, mentions }),
+      );
+    });
+
+    it("leaves the mention list out when nobody is mentioned", async () => {
+      const operations = createHybridMeetChatOperations(username, author);
+
+      await operations.sendMessage!("chat-general", "plain", { mentions: [] });
+
+      expect(vi.mocked(sendChatMessage).mock.calls[0]?.[1]).not.toHaveProperty("mentions");
+    });
+
+    it("keeps the mention list on a send queued offline", async () => {
+      vi.mocked(readBrowserOnline).mockReturnValue(false);
+      const operations = createHybridMeetChatOperations(username, author);
+
+      const optimistic = await operations.sendMessage!("chat-general", "hi @Sam", { mentions });
+
+      expect(optimistic.mentions).toEqual(mentions);
+      const [row] = await listMeetChatOutbox(username);
+      expect((JSON.parse(row!.payload) as MeetChatSendOutboxPayload).mentions).toEqual(mentions);
+    });
+  });
+
+  describe("images", () => {
+    const image = {
+      nodeId: "fn-0000000000000000000000000000000a",
+      name: "a.png",
+      type: "image/png" as const,
+      size: 3,
+    };
+
+    beforeEach(() => {
+      vi.mocked(sendChatMessage).mockImplementation(async (_channelId, body) =>
+        wireMessage({ id: body.id, body: body.body, attachments: [image] }),
+      );
+    });
+
+    it("sends only node ids and keeps the saved attachments", async () => {
+      const operations = createHybridMeetChatOperations(username, author);
+
+      const saved = await operations.sendMessage!("chat-general", "", { attachments: [image] });
+
+      expect(sendChatMessage).toHaveBeenCalledWith(
+        "chat-general",
+        expect.objectContaining({
+          body: "",
+          attachments: [{ nodeId: image.nodeId, name: image.name }],
+        }),
+      );
+      expect(saved.attachments).toEqual([image]);
+    });
+
+    it("keeps the attachments on a send queued offline", async () => {
+      vi.mocked(readBrowserOnline).mockReturnValue(false);
+      const operations = createHybridMeetChatOperations(username, author);
+
+      const optimistic = await operations.sendMessage!("chat-general", "caption", {
+        attachments: [image],
+      });
+
+      expect(optimistic.attachments).toEqual([image]);
+      const [row] = await listMeetChatOutbox(username);
+      expect((JSON.parse(row!.payload) as MeetChatSendOutboxPayload).attachments).toEqual([image]);
+    });
+  });
+
   it("queues sends offline as pending Dexie rows plus a send outbox op", async () => {
     vi.mocked(readBrowserOnline).mockReturnValue(false);
 
@@ -197,6 +304,33 @@ describe("createHybridMeetChatOperations", () => {
     expect(sendChatMessage).toHaveBeenCalledOnce();
     expect(await listPendingChatMessageIds(username)).toEqual([optimistic.id]);
     expect((await listMeetChatOutbox(username)).map((row) => row.op)).toEqual(["send"]);
+  });
+
+  it("rethrows a network error for a send with files and writes no outbox row", async () => {
+    vi.mocked(sendChatMessage).mockRejectedValue(new TypeError("network request failed"));
+    const operations = createHybridMeetChatOperations(username, author);
+
+    await expect(
+      operations.sendMessage!("chat-general", "see this", {
+        files: [{ nodeId: "fn-0000000000000000000000000000000b", name: "Plan.docx", size: 1 }],
+      }),
+    ).rejects.toThrow();
+
+    expect(await listMeetChatOutbox(username)).toHaveLength(0);
+    expect(await listPendingChatMessageIds(username)).toEqual([]);
+  });
+
+  it("refuses a send with files while offline and writes no outbox row", async () => {
+    vi.mocked(readBrowserOnline).mockReturnValue(false);
+    const operations = createHybridMeetChatOperations(username, author);
+
+    await expect(
+      operations.sendMessage!("chat-general", "", {
+        files: [{ nodeId: "fn-0000000000000000000000000000000b", name: "Plan.docx", size: 1 }],
+      }),
+    ).rejects.toThrow();
+
+    expect(await listMeetChatOutbox(username)).toHaveLength(0);
   });
 
   it("throws instead of queueing on auth errors", async () => {
@@ -330,7 +464,7 @@ describe("createHybridMeetChatOperations", () => {
         finishSend();
         await flush;
         await removal;
-        expect(deleteChatMessage).toHaveBeenCalledWith(id);
+        expect(deleteChatMessage).toHaveBeenCalledWith(id, undefined);
         expect(await listMeetChatOutbox(username)).toHaveLength(0);
       });
     });
@@ -348,6 +482,41 @@ describe("createHybridMeetChatOperations", () => {
     expect(row?.deletedAt).toBeTruthy();
     expect(row?.body).toBe("");
     expect((await listMeetChatOutbox(username)).map((r) => r.op)).toEqual(["delete"]);
+  });
+
+  it("on page exit sends the delete before any cache read and remembers it for the next page", async () => {
+    const synced = cachedMessage("01ARZ3NDEKTSV4RRFFQ69G5FB0");
+    await upsertChatMessageInCache(username, synced, false);
+    vi.mocked(pageIsExiting).mockReturnValue(true);
+    vi.mocked(deleteChatMessage).mockResolvedValue(undefined);
+
+    const operations = createHybridMeetChatOperations(username, author);
+    const removal = operations.deleteMessage!(synced.id);
+    // In the same task: a page that is replaced now still sends it.
+    expect(deleteChatMessage).toHaveBeenCalledWith(synced.id, undefined);
+    expect(rememberExitChatDelete).toHaveBeenCalledWith(username, synced.id);
+    await removal;
+    vi.mocked(pageIsExiting).mockReturnValue(false);
+
+    expect(deleteChatMessage).toHaveBeenCalledTimes(1);
+    expect((await getCachedChatMessage(username, synced.id))?.deletedAt).toBeTruthy();
+  });
+
+  it("rethrows a delete that was undone and queues nothing", async () => {
+    vi.mocked(readBrowserOnline).mockReturnValue(false);
+    const synced = cachedMessage("01ARZ3NDEKTSV4RRFFQ69G5FAX");
+    await upsertChatMessageInCache(username, synced, false);
+    const controller = new AbortController();
+    controller.abort();
+
+    const operations = createHybridMeetChatOperations(username, author);
+    await expect(
+      operations.deleteMessage!(synced.id, { signal: controller.signal }),
+    ).rejects.toMatchObject({ name: "AbortError" });
+
+    expect(await listMeetChatOutbox(username)).toHaveLength(0);
+    expect((await getCachedChatMessage(username, synced.id))?.deletedAt).toBeUndefined();
+    expect(deleteChatMessage).not.toHaveBeenCalled();
   });
 
   it("toggles reactions offline with pair-cancel coalescing", async () => {
@@ -565,6 +734,12 @@ describe("createHybridMeetChatOperations", () => {
       } as WgwChatChannel;
     }
 
+    /** The post waits {@link READ_MARKER_COALESCE_MS} for more to carry (#2986). */
+    const putsSettle = (times: number) =>
+      vi.waitFor(() => expect(putChatReadMarker).toHaveBeenCalledTimes(times), {
+        timeout: READ_MARKER_COALESCE_MS * 4,
+      });
+
     it("PUTs the latest message marker online and zeros unread", async () => {
       const createdAt = Date.UTC(2026, 0, 15, 12, 0, 0);
       await upsertChatChannelInCache(username, channelRow({ id: "chat-general", unreadCount: 3 }));
@@ -577,6 +752,9 @@ describe("createHybridMeetChatOperations", () => {
 
       const operations = createHybridMeetChatOperations(username, author);
       await operations.markChannelRead!("chat-general");
+      // The local count is zero at once; the post follows.
+      expect((await listCachedChatChannels(username))[0]?.unreadCount).toBe(0);
+      await putsSettle(1);
 
       expect(putChatReadMarker).toHaveBeenCalledWith("chat-general", {
         lastReadTs: "2026-01-15T12:00:00.000Z",
@@ -605,6 +783,7 @@ describe("createHybridMeetChatOperations", () => {
 
       const operations = createHybridMeetChatOperations(username, author);
       await operations.markChannelRead!("dm:bob");
+      await putsSettle(1);
 
       expect(putChatReadMarker).toHaveBeenCalledWith(dmChannel.id, {
         lastReadTs: "2026-03-01T08:00:00.000Z",
@@ -621,9 +800,16 @@ describe("createHybridMeetChatOperations", () => {
       const operations = createHybridMeetChatOperations(username, author);
       await operations.markChannelRead!("chat-general");
 
-      expect(putChatReadMarker).not.toHaveBeenCalled();
       expect((await listCachedChatChannels(username))[0]?.unreadCount).toBe(0);
-      const outbox = await listMeetChatOutbox(username);
+      const outbox = await vi.waitFor(
+        async () => {
+          const rows = await listMeetChatOutbox(username);
+          expect(rows).toHaveLength(1);
+          return rows;
+        },
+        { timeout: READ_MARKER_COALESCE_MS * 4 },
+      );
+      expect(putChatReadMarker).not.toHaveBeenCalled();
       expect(outbox).toHaveLength(1);
       expect(outbox[0]?.op).toBe("readMarker");
       const payload = JSON.parse(outbox[0]!.payload) as MeetChatReadMarkerOutboxPayload;
@@ -639,8 +825,61 @@ describe("createHybridMeetChatOperations", () => {
       const operations = createHybridMeetChatOperations(username, author);
       await operations.markChannelRead!("chat-general");
       await operations.markChannelRead!("chat-general");
+      await putsSettle(1);
+      // A later window with the same last message and nothing unread sends nothing.
+      await operations.markChannelRead!("chat-general");
+      await new Promise((resolve) => setTimeout(resolve, READ_MARKER_COALESCE_MS * 2));
 
       expect(putChatReadMarker).toHaveBeenCalledOnce();
+    });
+
+    it("sends the marker and the open channel's inbox rows in one post (#2986)", async () => {
+      await upsertChatChannelInCache(username, channelRow({ id: "chat-general", unreadCount: 1 }));
+      await upsertChatMessageInCache(username, cachedMessage("01ARZ3NDEKTSV4RRFFQ69G5FD4"), false);
+      vi.mocked(putChatReadMarker).mockResolvedValue(undefined);
+
+      const operations = createHybridMeetChatOperations(username, author);
+      // The JMAP round and the inbox read land within the same moment.
+      await operations.markChannelRead!("chat-general");
+      const carried = operations.clearChannelNotifications!("chat-general", ["n-1", "n-2"]);
+      await expect(carried).resolves.toBe(true);
+
+      expect(putChatReadMarker).toHaveBeenCalledOnce();
+      expect(putChatReadMarker).toHaveBeenCalledWith("chat-general", {
+        lastReadTs: expect.any(String),
+        lastReadUid: "01ARZ3NDEKTSV4RRFFQ69G5FD4",
+        notificationIds: ["n-1", "n-2"],
+      });
+    });
+
+    it("posts inbox rows even when the marker did not move", async () => {
+      await upsertChatChannelInCache(username, channelRow({ id: "chat-general", unreadCount: 0 }));
+      await upsertChatMessageInCache(username, cachedMessage("01ARZ3NDEKTSV4RRFFQ69G5FD5"), false);
+      vi.mocked(putChatReadMarker).mockResolvedValue(undefined);
+      const operations = createHybridMeetChatOperations(username, author);
+      await operations.markChannelRead!("chat-general");
+      await putsSettle(1);
+
+      await expect(operations.clearChannelNotifications!("chat-general", ["n-3"])).resolves.toBe(
+        true,
+      );
+
+      expect(putChatReadMarker).toHaveBeenLastCalledWith("chat-general", {
+        lastReadTs: expect.any(String),
+        lastReadUid: "01ARZ3NDEKTSV4RRFFQ69G5FD5",
+        notificationIds: ["n-3"],
+      });
+    });
+
+    it("hands inbox rows back when the post fails, so the inbox acks them itself", async () => {
+      await upsertChatChannelInCache(username, channelRow({ id: "chat-general", unreadCount: 1 }));
+      await upsertChatMessageInCache(username, cachedMessage("01ARZ3NDEKTSV4RRFFQ69G5FD6"), false);
+      vi.mocked(putChatReadMarker).mockRejectedValue(new Error("server down"));
+      const operations = createHybridMeetChatOperations(username, author);
+
+      await expect(operations.clearChannelNotifications!("chat-general", ["n-4"])).resolves.toBe(
+        false,
+      );
     });
 
     it("PUTs a caught-up sentinel when unread is set but no messages are cached", async () => {
@@ -649,6 +888,7 @@ describe("createHybridMeetChatOperations", () => {
 
       const operations = createHybridMeetChatOperations(username, author);
       await operations.markChannelRead!("chat-general");
+      await putsSettle(1);
 
       expect(putChatReadMarker).toHaveBeenCalledWith("chat-general", {
         lastReadTs: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/),

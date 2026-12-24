@@ -8,6 +8,8 @@ use App\Exceptions\ApiHttpException;
 use App\Http\Middleware\AuthenticateWgwApi;
 use App\Services\Jmap\Push\JmapPushEventId;
 use App\Services\Jmap\Push\JmapPushStateResolver;
+use App\Services\Native\NativeDevices;
+use App\Services\Rtc\Signaling\RtcPushHeartbeat;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 
@@ -20,12 +22,19 @@ use Illuminate\Http\Response;
  * nothing differs. No setting holds the connection open, so a shared host's
  * few PHP-FPM workers stay free for signaling. `closeafter` and `ping` are
  * validated and otherwise moot: the stream always closes before a ping is due.
+ *
+ * A read that names this browser's signaling peers (`X-WGW-Rtc-Peers`) also
+ * keeps them alive, so a quiet room behind the doorbell needs no poll (#2287).
  */
 final class JmapEventSourceController
 {
     private const MAX_TYPES_LENGTH = 512;
 
-    public function __construct(private readonly JmapPushStateResolver $states) {}
+    public function __construct(
+        private readonly JmapPushStateResolver $states,
+        private readonly RtcPushHeartbeat $heartbeat,
+        private readonly NativeDevices $nativeDevices,
+    ) {}
 
     public function __invoke(Request $request, string $types, string $closeafter, string $ping): Response
     {
@@ -40,7 +49,13 @@ final class JmapEventSourceController
         $principal = $request->attributes->get(AuthenticateWgwApi::PRINCIPAL_ATTRIBUTE);
         $username = (string) $principal['username'];
 
-        $served = $this->states->enabledTypes($requested);
+        // The push read is the heartbeat of this browser's rooms (#2287).
+        $this->heartbeat->refresh(
+            ['username' => $username, 'role' => (string) ($principal['role'] ?? '')],
+            $request->headers->get(RtcPushHeartbeat::HEADER),
+        );
+
+        $served = $this->states->enabledTypes($requested, $username);
         $resolved = $this->states->resolve($username, $served);
         $previous = JmapPushEventId::parse($this->lastEventId($request));
 
@@ -53,7 +68,7 @@ final class JmapEventSourceController
             }
         }
 
-        $retry = 'retry: '.$this->retryMs()."\n";
+        $retry = 'retry: '.$this->retryMs($request)."\n";
         $body = $changed === []
             ? $retry."\n"
             : "event: state\n"
@@ -101,9 +116,11 @@ final class JmapEventSourceController
         return is_string($id) ? trim($id) : null;
     }
 
-    private function retryMs(): int
+    /** A native client is never told to come back sooner than its budget allows. */
+    private function retryMs(Request $request): int
     {
-        $retry = (int) config('wgw.jmap_push.retry_ms', 3000);
+        $native = $this->nativeDevices->budgetFor($request);
+        $retry = max((int) config('wgw.jmap_push.retry_ms', 3000), ($native->active ?? 0) * 1000);
 
         return max(500, min($retry, 600_000));
     }

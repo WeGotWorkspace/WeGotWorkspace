@@ -91,6 +91,23 @@ final class PrincipalRoomTest extends WgwDatabaseTestCase
         $this->assertMatchesRegularExpression('/^alice-[a-f0-9]{6}$/', $peerId);
     }
 
+    public function test_leaving_a_peer_that_is_already_gone_answers_ok(): void
+    {
+        $token = $this->issueBearerTokenFor('alice');
+        $join = $this->withBearer($token)
+            ->postJson('/api/v1/rooms/'.self::TEAM_ROOM_ID.'/participants', ['name' => 'Alice']);
+        $join->assertOk();
+        $peerId = (string) $join->json('peerId');
+
+        // The peer id carries the user name ("admin-811747" for an admin), so a 404 here
+        // reads as admin-interface probing to a WAF. A second leave, or one after a
+        // timeout, has nothing left to do and answers ok.
+        $leave = '/api/v1/rooms/'.self::TEAM_ROOM_ID.'/participants/';
+        $this->withBearer($token)->deleteJson($leave.$peerId)->assertOk();
+        $this->withBearer($token)->deleteJson($leave.$peerId)->assertOk()->assertJson(['ok' => true]);
+        $this->withBearer($token)->deleteJson($leave.'alice-a1b2c3')->assertOk()->assertJson(['ok' => true]);
+    }
+
     public function test_join_defaults_display_name_to_username(): void
     {
         $aliceToken = $this->issueBearerTokenFor('alice');

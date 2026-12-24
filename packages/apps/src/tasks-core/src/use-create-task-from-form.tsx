@@ -39,6 +39,8 @@ export function useCreateTaskFromForm({
       showWithoutTime,
       timeZone,
       alerts,
+      participants,
+      categories = [],
     }: TasksTaskFormValue) => {
       if (!operations || !title.trim()) return;
       const targetList = taskLists.find((list) => list.id === listId);
@@ -67,8 +69,9 @@ export function useCreateTaskFromForm({
         priority: taskPriority,
         isDraft: false,
         sortOrder: Number.MAX_SAFE_INTEGER,
-        categories: [],
+        categories,
         alerts: taskAlerts,
+        ...(participants ? { participants } : {}),
       };
 
       setTasks((prev) => [...prev, optimistic]);
@@ -88,6 +91,8 @@ export function useCreateTaskFromForm({
               }
             : {}),
           alerts: taskAlerts,
+          ...(participants ? { participants } : {}),
+          ...(categories.length > 0 ? { categories } : {}),
         });
         setTasks((prev) =>
           prev.map((task) => (task.id === tempId ? mergeCreatedTask(optimistic, created) : task)),

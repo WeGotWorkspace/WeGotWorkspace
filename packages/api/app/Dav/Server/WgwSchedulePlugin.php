@@ -6,7 +6,9 @@ namespace App\Dav\Server;
 
 use App\Services\Calendars\Availability\AvailabilityAudience;
 use App\Services\Calendars\Availability\AvailabilityCalculator;
+use App\Services\Calendars\CalendarInviteShowAs;
 use App\Services\Calendars\CalendarPrincipalAddresses;
+use App\Services\Calendars\WorkingHours\WorkingHoursStore;
 use App\Services\Teams\TeamColleagues;
 use DateTimeImmutable;
 use DateTimeInterface;
@@ -15,6 +17,7 @@ use Sabre\CalDAV\Schedule\Plugin as SchedulePlugin;
 use Sabre\DAV\Auth\Plugin as AuthPlugin;
 use Sabre\VObject\Component;
 use Sabre\VObject\Component\VCalendar;
+use Sabre\VObject\ITip\Broker;
 use Sabre\VObject\Property;
 
 /**
@@ -26,7 +29,8 @@ use Sabre\VObject\Property;
  * over the whole UTC weeks covering the window, clipped back to it, without
  * titles. Anything else, a window over 54 covering weeks, or an incomplete
  * result answers as for an unknown address, so a client never reads a gap
- * as free time.
+ * as free time. Time outside the target's working hours (#2933) is added as
+ * `FBTYPE=BUSY-UNAVAILABLE`.
  */
 final class WgwSchedulePlugin extends SchedulePlugin
 {
@@ -39,7 +43,15 @@ final class WgwSchedulePlugin extends SchedulePlugin
         private readonly CalendarPrincipalAddresses $addresses,
         private readonly AvailabilityAudience $audience,
         private readonly AvailabilityCalculator $calculator,
+        private readonly CalendarInviteShowAs $inviteShowAs,
+        private readonly WorkingHoursStore $workingHours,
     ) {}
+
+    /** Local delivery keeps "Show as" on a copy the invitee accepted (#1907). */
+    protected function createITipBroker(): Broker
+    {
+        return $this->inviteShowAs->broker();
+    }
 
     /**
      * @param  string  $email
@@ -84,7 +96,11 @@ final class WgwSchedulePlugin extends SchedulePlugin
             'DTSTAMP' => new DateTimeImmutable('now', new DateTimeZone('UTC')),
         ]);
         foreach (self::merged($busy) as [$busyStart, $busyEnd]) {
-            $freeBusy->add('FREEBUSY', self::utc($busyStart)->format('Ymd\\THis\\Z').'/'.self::utc($busyEnd)->format('Ymd\\THis\\Z'));
+            $freeBusy->add('FREEBUSY', self::period($busyStart, $busyEnd));
+        }
+        // Outside the target's working hours (#2933); nothing while they are off.
+        foreach ($this->workingHours->forUser($target)->unavailableIntervals($from, $until) as [$offStart, $offEnd]) {
+            $freeBusy->add('FREEBUSY', self::period($offStart, $offEnd), ['FBTYPE' => 'BUSY-UNAVAILABLE']);
         }
         $freeBusy->add('ATTENDEE', $mailto);
         $asked = $request->select('VFREEBUSY')[0] ?? null;
@@ -157,6 +173,11 @@ final class WgwSchedulePlugin extends SchedulePlugin
         }
 
         return $matches[1];
+    }
+
+    private static function period(int $start, int $end): string
+    {
+        return self::utc($start)->format('Ymd\\THis\\Z').'/'.self::utc($end)->format('Ymd\\THis\\Z');
     }
 
     private static function utc(int $timestamp): DateTimeImmutable

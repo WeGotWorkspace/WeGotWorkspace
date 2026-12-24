@@ -1,6 +1,10 @@
-import { ingestRemoteChatMessage } from "@/lib/offline/meet-chat/meet-chat-jmap-inbound";
 import { findCachedChannelForUiId } from "@/lib/offline/meet-chat/meet-chat-read-marker";
-import { upsertChatChannelInCache } from "@/lib/offline/meet-chat/meet-chat-offline-store";
+import {
+  createChatMessageIfAbsent,
+  uiChatMessageForCache,
+  upsertChatChannelInCache,
+} from "@/lib/offline/meet-chat/meet-chat-offline-store";
+import { unconfirmedStampNow } from "@/lib/offline/meet-chat/meet-chat-unconfirmed";
 import { meetMeshSenderMayHint } from "@/meet-core/src/meet-mesh-fanout-targets";
 import {
   meetMeshChatMessageToApp,
@@ -40,6 +44,17 @@ export function acceptMeetMeshSender(
   });
 }
 
+function sameUser(a: string, b: string): boolean {
+  return a.trim().toLowerCase() === b.trim().toLowerCase();
+}
+
+/**
+ * A preview is a hint (spec 5.3.1): it only ever CREATES a row, marked
+ * unconfirmed until a pull from the server judges it. An id that already has a
+ * row (confirmed, or an earlier preview) is left exactly as it is, so a late
+ * preview cannot overwrite a message a pull already confirmed. The author must
+ * be the signaling sender: a reader cannot post as someone else.
+ */
 export async function applyMeetMeshChatMessage(args: {
   username: string;
   senderUsername: string;
@@ -51,9 +66,13 @@ export async function applyMeetMeshChatMessage(args: {
   if (!acceptMeetMeshSender(channelId, args.senderUsername, args.knownChannelIds, args.acl)) {
     return "dropped";
   }
-  const app = meetMeshChatMessageToApp({ ...args.message, channelId });
-  const result = await ingestRemoteChatMessage(args.username, app);
-  if (result === "skipped-pending") return "dropped";
+  if (!args.message.id || !sameUser(args.message.authorId, args.senderUsername)) return "dropped";
+  const app = await uiChatMessageForCache(
+    args.username,
+    meetMeshChatMessageToApp({ ...args.message, channelId }),
+  );
+  const created = await createChatMessageIfAbsent(args.username, app, unconfirmedStampNow());
+  if (created === "exists") return "dropped";
   if (app.authorId !== args.username) {
     const wire = await findCachedChannelForUiId(args.username, channelId);
     if (wire) {

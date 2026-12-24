@@ -1,17 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { IndexeddbPersistence } from "y-indexeddb";
 import * as awarenessProtocol from "y-protocols/awareness";
 import * as Y from "yjs";
 import { docsCollabLabels } from "@/text-editor-core/docs-collab/docs-collab-labels";
+import type { StorageApp } from "@/lib/offline/core/storage-policy";
 import { getConnectivitySnapshot, isFetchNetworkError } from "@/lib/offline/core/browser-online";
-import { applyContentSeedToYDoc } from "./docs-collab-editor-surface";
 import { expectsServerContent, useDocsCollabContentGate } from "./use-docs-collab-content-gate";
 import { clearDocsCollabSyncState } from "./docs-collab-sync-registry";
 import {
-  migrateDocsCollabPathDatabaseToIdentity,
-  migrateDocsCollabPendingSaveFromLegacy,
-  resolveDocsCollabEditorDatabase,
-} from "@/lib/collab/docs-collab-persistence";
+  migrateCollabRoomCopy,
+  openCollabRoomPersistence,
+  resolveCollabRoomDatabase,
+} from "@/lib/collab/collab-room-persistence";
 import { isJoinGenerationCurrent, resetSessionRefsForTeardown } from "./docs-collab-join-lifecycle";
 import { leaveCollabRoom, rememberCollabRoomJoin } from "./docs-collab-joined-room";
 import { lingerDocsCollabMeshSession } from "./docs-collab-mesh-linger";
@@ -23,7 +22,12 @@ import {
   roomServerAllowed,
 } from "./docs-collab-room-backoff";
 import { fetchYjsSnapshot, loadCollabText } from "@/lib/collab/docs-collab-server-io";
-import { decideExternalWrite, replaceDocumentWithExternalText } from "./docs-collab-external-write";
+import { replaceDocumentWithExternalText } from "./docs-collab-external-write";
+import { decideBootstrapAction, decideMergeAction } from "./docs-collab-snapshot-check";
+import { settleMergeAction } from "./docs-collab-merge-settle";
+import { EXTERNAL_REPLACE_ORIGIN } from "./docs-collab-text-fields";
+import { hasPendingLocalWork } from "./use-docs-collab-session-refs";
+import { useDocsCollabTextFields } from "./use-docs-collab-text-fields";
 import {
   adoptServerSnapshot,
   decideServerStateAdoption,
@@ -74,11 +78,19 @@ type SaveApi = Pick<
   "updatePendingState" | "flushPendingSaveIfReady"
 >;
 
+function awarenessUser(name: string, username?: string) {
+  const login = username?.trim();
+  return { name, color: colorForName(name), ...(login ? { username: login } : {}) };
+}
+
 type UseDocsCollabJoinOptions = {
+  app?: StorageApp;
   refs: DocsCollabSessionRefs;
   room: string;
   urls: DocsCollabUrls;
   userName: string;
+  /** Rides along in awareness so peers colour your avatar as everywhere else. */
+  username?: string;
   mesh: MeshApi;
   save: SaveApi;
   setDocStatus: (status: string | ((prev: string) => string)) => void;
@@ -87,11 +99,36 @@ type UseDocsCollabJoinOptions = {
   setFailedSync: (failed: boolean) => void;
 };
 
+/** Wraps the seed: a throw (too-large file) leaves the doc empty and exposes `seedError`. */
+function useGuardedSeed(
+  shapeSeedDocument: (ydoc: Y.Doc, markdown: string) => void,
+  setAwaitingContent: (awaiting: boolean) => void,
+) {
+  const [seedError, setSeedError] = useState<Error | null>(null);
+  /** Seeds the doc; returns false (and exposes `seedError`) when the seed throws. */
+  const seedDocument = useCallback(
+    (ydoc: Y.Doc, markdown: string): boolean => {
+      try {
+        shapeSeedDocument(ydoc, markdown);
+        return true;
+      } catch (error) {
+        setSeedError(error instanceof Error ? error : new Error(String(error)));
+        setAwaitingContent(false);
+        return false;
+      }
+    },
+    [shapeSeedDocument, setAwaitingContent],
+  );
+  return { seedError, seedDocument };
+}
+
 export function useDocsCollabJoin({
+  app = "docs",
   refs,
   room,
   urls,
   userName,
+  username,
   mesh,
   save,
   setDocStatus,
@@ -115,14 +152,14 @@ export function useDocsCollabJoin({
   const [snapshotPreview, setSnapshotPreview] = useState<string | null>(null);
   /** Read-only while the opened document is empty and its first content is on its way (#2056). */
   const [awaitingContent, setAwaitingContent] = useState(false);
+  const [serverTextEmpty, setServerTextEmpty] = useState(false); // read answered, file empty
   const releaseContent = useCallback(() => setAwaitingContent(false), []);
   const meshJoinInFlightRef = useRef<object | null>(null);
-  /**
-   * What the local copy held once IndexedDB finished loading. Only that can be
-   * a stale seed; the server bootstrap keeps everything this session added.
-   */
+  /** The local copy once IndexedDB loaded: only that can be a stale seed (not this session's). */
   const loadedStateRef = useRef<{ ydoc: Y.Doc; stateVector: Map<number, number> } | null>(null);
   const serverJoinStartedRef = useRef(false);
+  const shape = useDocsCollabTextFields({ refs, room, urls, documentFormat, loadedStateRef });
+  const { seedError, seedDocument } = useGuardedSeed(shape.seedDocument, setAwaitingContent);
   const markDocReady = useCallback(() => {
     // A peer can fill the doc after a failed sidecar already showed the preview.
     setSnapshotPreview(null);
@@ -145,20 +182,16 @@ export function useDocsCollabJoin({
       return;
     }
 
-    if (!meshSession) {
-      applyContentSeedToYDoc(ydoc, markdown, documentFormat);
-      markDocReady();
-      setDocStatus(DOC_STATUS_LOADED_SHARED_DOCUMENT);
+    if (
+      meshSession &&
+      !canSeedFromFile(meshSession, meshSession.getMyId(), meshSession.getPeerIds())
+    )
       return;
-    }
 
-    const peerIds = meshSession.getPeerIds();
-    if (!canSeedFromFile(meshSession, meshSession.getMyId(), peerIds)) return;
-
-    applyContentSeedToYDoc(ydoc, markdown, documentFormat);
+    if (!seedDocument(ydoc, markdown)) return;
     markDocReady();
     setDocStatus(DOC_STATUS_LOADED_SHARED_DOCUMENT);
-  }, [documentFormat, markDocReady, refs, setDocStatus]);
+  }, [markDocReady, refs, seedDocument, setDocStatus]);
 
   const teardown = useCallback(() => {
     const awareness = refs.awarenessRef.current;
@@ -195,9 +228,8 @@ export function useDocsCollabJoin({
   }, [refs, room, urls, setDocStatus, setFailedSync, setLastSavedAt, setPendingSync, resetMeshUi]);
 
   useEffect(() => {
-    // pagehide also runs when the page enters the back/forward cache. Keep the
-    // cursor we clear so a persisted pageshow can put it back. A real teardown
-    // nulls the awareness ref and drops this listener, so that path stays gone.
+    // pagehide also runs when the page enters the back/forward cache: keep the cleared cursor
+    // so a persisted pageshow can put it back. A real teardown nulls the awareness ref.
     let parked: {
       awareness: awarenessProtocol.Awareness;
       state: NonNullable<ReturnType<awarenessProtocol.Awareness["getLocalState"]>>;
@@ -229,48 +261,31 @@ export function useDocsCollabJoin({
     async (authToken: string | undefined): Promise<boolean> => {
       const ydoc = refs.ydocRef.current;
       if (!ydoc) return false;
+      const textFieldsMerged = await shape.mergeTextFields(ydoc, authToken);
+      if (textFieldsMerged !== null) return textFieldsMerged;
       const snapshot = await fetchYjsSnapshot(urls.yjsUrl, authToken);
       rememberSidecarEtag(room, snapshot.etag);
       if (!snapshot.update) return false;
-
-      const pendingLocalWork =
-        refs.pendingServerSaveRef.current || refs.localDirtySinceLastSaveRef.current;
-      const action = decideExternalWrite(snapshot.externalWrite === true, pendingLocalWork);
-      if (action === "prompt") {
-        const text = await loadCollabText(urls.documentUrl, authToken);
-        refs.externalWriteSeenRef.current = text.etag ?? null;
-        refs.externalWriteHoldRef.current = true;
-        urls.onExternalWrite?.({
-          markdown: text.markdown,
-          title: text.title,
-          serverState: snapshot.update,
-        });
-        return false;
-      }
-      if (action === "rebuild") {
-        const text = await loadCollabText(urls.documentUrl, authToken);
-        refs.externalWriteSeenRef.current = text.etag ?? null;
-        replaceDocumentWithExternalText(
-          ydoc,
-          text.markdown,
-          text.title,
-          documentFormat,
-          snapshot.update,
-        );
-        refs.markdownOverrideRef.current = text.markdown;
-        refs.externalWriteHoldRef.current = false;
-        refs.localDirtySinceLastSaveRef.current = true;
-        refs.lastSuccessfulSaveSignatureRef.current = null;
-        await updatePendingState(true, false);
-        setSnapshotPreview(null);
-        return true;
-      }
-
-      Y.applyUpdate(ydoc, snapshot.update, SERVER_ORIGIN);
-      setSnapshotPreview(null);
-      return true;
+      const { action, readText } = await decideMergeAction(snapshot, snapshot.update, {
+        documentUrl: urls.documentUrl,
+        authToken,
+        format: documentFormat,
+        pendingLocalWork: hasPendingLocalWork(refs),
+      });
+      const merged = await settleMergeAction({
+        action,
+        readText,
+        ydoc,
+        update: snapshot.update,
+        refs,
+        urls,
+        format: documentFormat,
+        updatePendingState,
+      });
+      if (merged) setSnapshotPreview(null);
+      return merged;
     },
-    [documentFormat, refs, room, updatePendingState, urls],
+    [documentFormat, refs, room, shape, updatePendingState, urls],
   );
 
   const applyServerBootstrap = useCallback(
@@ -285,6 +300,7 @@ export function useDocsCollabJoin({
           const text = await loadCollabText(urls.documentUrl, authToken);
           loadedTitle = text.title;
           loadedEtag = text.etag ?? null;
+          shape.noteServed(text);
           return text.markdown;
         },
         fetchSnapshot: () => fetchYjsSnapshot(urls.yjsUrl, authToken),
@@ -296,6 +312,7 @@ export function useDocsCollabJoin({
       });
       if (!isJoinGenerationCurrent(generation, refs.joinGenerationRef)) return;
 
+      setServerTextEmpty(!load.markdownError && load.markdown.length === 0);
       if (load.markdownError) {
         // A stale text read is not a choice screen. The snapshot still merges.
         console.warn("[docs-collab] markdown load failed", load.markdownError);
@@ -322,16 +339,16 @@ export function useDocsCollabJoin({
         return;
       }
 
-      let settlement: "adopted" | "rebuilt" | "prompted" | "other" = "other";
+      let settlement: "adopted" | "rebuilt" | "replaced" | "prompted" | "other" = "other";
       let restoredLocalState = false;
       let keptLocalEdits = false;
-      if (snapshot.kind === "snapshot") {
-        const pendingLocalWork =
-          refs.pendingServerSaveRef.current || refs.localDirtySinceLastSaveRef.current;
-        // Without the text there is nothing to rebuild from or to ask about.
-        const action = load.markdownError
-          ? "adopt"
-          : decideExternalWrite(snapshot.externalWrite, pendingLocalWork);
+      const textFieldsSettled = shape.settleBootstrap(ydoc, load);
+      if (textFieldsSettled) ({ settlement, keptLocalEdits } = textFieldsSettled);
+      else if (snapshot.kind === "snapshot") {
+        const action = decideBootstrapAction(snapshot, load, loadedTitle, loadedEtag, {
+          format: documentFormat,
+          pendingLocalWork: hasPendingLocalWork(refs),
+        });
         rememberSidecarEtag(room, snapshot.etag);
         if (action !== "adopt") refs.externalWriteSeenRef.current = loadedEtag;
         if (action === "prompt") {
@@ -418,16 +435,17 @@ export function useDocsCollabJoin({
       ) {
         const meshSession = refs.meshRef.current;
         if (shouldApplyImmediateSeed(meshSession, ydoc, refs.seedDoneRef.current, seed)) {
-          applyContentSeedToYDoc(ydoc, seed, documentFormat);
-          markDocReady();
-          setDocStatus(DOC_STATUS_LOADED_SHARED_DOCUMENT);
+          if (seedDocument(ydoc, seed)) {
+            markDocReady();
+            setDocStatus(DOC_STATUS_LOADED_SHARED_DOCUMENT);
+          }
         } else if (meshSession && meshSession.getPeerIds().length > 0) {
           // A peer's copy or a later seed fills it; the gate waits for that.
           const tick = () => trySeedFromFile();
           refs.seedTimerRef.current = setTimeout(tick, 1000);
           setTimeout(tick, 3000);
         }
-      } else if (settlement === "rebuilt") {
+      } else if (settlement === "rebuilt" || settlement === "replaced") {
         setDocStatus(DOC_STATUS_LOADED_SHARED_DOCUMENT);
       } else if (hadSnapshot && settlement === "adopted" && restoredLocalState) {
         setDocStatus(DOC_STATUS_RESTORED_WORKING_VERSION);
@@ -442,10 +460,11 @@ export function useDocsCollabJoin({
       flushMeshSyncIfHydrated();
     },
     [
-      documentFormat,
       flushMeshSyncIfHydrated,
       markDocReady,
       refs,
+      seedDocument,
+      shape,
       updatePendingState,
       room,
       setDocStatus,
@@ -521,17 +540,17 @@ export function useDocsCollabJoin({
     const allowServerRequests = online && roomServerAllowed(room) && !urls.roomNotPersistent;
     refs.seedDoneRef.current = false;
     setDocStatus("");
-
     const ydoc = new Y.Doc();
     refs.ydocRef.current = ydoc;
-    const database = await resolveDocsCollabEditorDatabase(room, urls.nodeId);
+    shape.prepareDoc(ydoc);
+    const database = await resolveCollabRoomDatabase(room, urls.nodeId);
     if (!isJoinGenerationCurrent(generation, refs.joinGenerationRef)) {
       database.release();
       if (refs.ydocRef.current === ydoc) refs.ydocRef.current = null;
       ydoc.destroy();
       return;
     }
-    const persistence = new IndexeddbPersistence(database.name, ydoc);
+    const persistence = openCollabRoomPersistence(database.name, ydoc, app);
     refs.persistenceRef.current = persistence;
     rememberCollabRoomJoin(persistence, { room, urls }, database.release);
 
@@ -554,9 +573,7 @@ export function useDocsCollabJoin({
     await persistence.whenSynced;
     if (!isJoinGenerationCurrent(generation, refs.joinGenerationRef)) return;
 
-    // By id, the path-keyed copy moves over unless another tab still has it open.
-    if (database.nodeId) await migrateDocsCollabPathDatabaseToIdentity(room, persistence);
-    else await migrateDocsCollabPendingSaveFromLegacy(room, persistence);
+    await migrateCollabRoomCopy(room, database, persistence);
 
     loadedStateRef.current = {
       ydoc,
@@ -564,22 +581,20 @@ export function useDocsCollabJoin({
     };
 
     const pendingSave = await persistence.get(PENDING_SERVER_SAVE_KEY);
-    if (pendingSave) {
-      await updatePendingState(true, false);
-    }
+    if (pendingSave) await updatePendingState(true, false);
 
     const awareness = new awarenessProtocol.Awareness(ydoc);
     refs.awarenessRef.current = awareness;
-    const user = { name, color: colorForName(name) };
+    const user = awarenessUser(name, username);
     awareness.setLocalStateField("user", user);
-
     // Typing into an empty document before its content lands loses keys (#2056).
     setAwaitingContent(online && expectsServerContent(urls) && isYDocEmpty(ydoc));
     setSession({ ydoc, awareness, user });
 
     ydoc.on("update", (update, origin) => {
       if (isRemoteUpdateOrigin(origin, refs.persistenceRef.current)) return;
-      refs.localDirtySinceLastSaveRef.current = true;
+      // A text-fields replacement is published but is not this person's work (#2208).
+      if (origin !== EXTERNAL_REPLACE_ORIGIN) refs.localDirtySinceLastSaveRef.current = true;
       const encoded = encodeUpdateBroadcast(update);
       const tabSync = refs.tabSyncRef.current;
       const mayMeshPublish = mayPublishDocumentBearingMeshSync(ydoc, refs.seedDoneRef.current);
@@ -618,8 +633,7 @@ export function useDocsCollabJoin({
 
     if (!online || !allowServerRequests) {
       if (!refs.seedDoneRef.current && isYDocEmpty(ydoc) && refs.seedContentRef.current) {
-        applyContentSeedToYDoc(ydoc, refs.seedContentRef.current, documentFormat);
-        markDocReady();
+        if (seedDocument(ydoc, refs.seedContentRef.current)) markDocReady();
       }
       setStatus("Editing offline");
       if (urls.roomNotPersistent && online) setDocStatus("");
@@ -651,15 +665,17 @@ export function useDocsCollabJoin({
       await finishAuthenticatedJoin(generation, name, authToken);
     })();
   }, [
-    documentFormat,
     finishAuthenticatedJoin,
     markDocReady,
     refs,
     room,
+    seedDocument,
+    shape,
     setDocStatus,
     setStatus,
     teardown,
     updatePendingState,
+    app,
     urls.authPassword,
     urls.authToken,
     urls.authTokenUrl,
@@ -667,6 +683,7 @@ export function useDocsCollabJoin({
     urls.nodeId,
     urls.roomNotPersistent,
     userName,
+    username,
   ]);
 
   useEffect(() => {
@@ -700,6 +717,8 @@ export function useDocsCollabJoin({
     joined,
     snapshotPreview,
     awaitingContent,
+    serverTextEmpty,
+    seedError,
     join,
     teardown,
     markDocReady,

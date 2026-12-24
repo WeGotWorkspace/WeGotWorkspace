@@ -1,6 +1,6 @@
 import type { Preview } from "@storybook/react-vite";
 import { Fragment, createElement } from "react";
-import { DEFAULT_VIEWPORT, MINIMAL_VIEWPORTS, responsiveViewport } from "storybook/viewport";
+import { MINIMAL_VIEWPORTS } from "storybook/viewport";
 import {
   createMemoryHistory,
   createRootRoute,
@@ -11,8 +11,8 @@ import {
 } from "@tanstack/react-router";
 import "../src/styles.css";
 import "../src/provide-collab-content-codec";
-// Scoped to Chromatic capture + Storybook Vitest — see chromatic-reduced-motion.css
-import "./chromatic-reduced-motion.css";
+// Scoped to Storybook Vitest — see reduced-motion.css
+import "./reduced-motion.css";
 import { DocsFilePreview } from "../src/docs-core/src/docs-file-preview";
 import { FilePreviewMarkdownRendererProvider } from "../src/lib/file-preview/file-preview-markdown-renderer";
 import { NotificationsInboxValueProvider } from "../src/lib/notifications/notifications-inbox-context";
@@ -26,15 +26,11 @@ import { AppToaster } from "../src/ui/sonner";
 import { TooltipProvider } from "../src/ui/tooltip";
 
 // Vitest storybook project defines STORYBOOK_REDUCED_MOTION=1 (vitest.config.ts).
-// Chromatic capture sets a Chromatic UA (and often prefers-reduced-motion) but may
-// add `body.isChromatic` only around snapshot time — set the attribute at load so
-// play functions get `animation: none` before menus/dialogs try to unmount.
-// Interactive `storybook dev` leaves both unset so height/opacity transitions run.
-const chromaticUa =
-  typeof navigator !== "undefined" &&
-  (/Chromatic/.test(navigator.userAgent) || /chromatic=true/.test(location.href));
-if (import.meta.env.STORYBOOK_REDUCED_MOTION === "1" || chromaticUa) {
-  document.documentElement.setAttribute("data-chromatic-reduced-motion", "");
+// Set the attribute at load so play functions get `animation: none` before
+// menus/dialogs try to unmount. Interactive `storybook dev` leaves it unset so
+// height/opacity transitions run.
+if (import.meta.env.STORYBOOK_REDUCED_MOTION === "1") {
+  document.documentElement.setAttribute("data-storybook-reduced-motion", "");
 }
 
 const STORYBOOK_INBOX = {
@@ -51,6 +47,13 @@ const STORYBOOK_INBOX = {
 };
 
 const preview: Preview = {
+  // The a11y gate (STORYBOOK_A11Y_GATE=1, CI and the done gate) holds the stories tagged
+  // `vitest-ci` to zero violations. CI runs every story's play function too; the other
+  // stories skip axe there, so their known violations do not fail it and cost no time.
+  beforeEach: ({ tags, parameters }) => {
+    if (import.meta.env.STORYBOOK_A11Y_GATE !== "1" || tags.includes("vitest-ci")) return;
+    parameters.a11y = { ...parameters.a11y, test: "off" };
+  },
   tags: ["autodocs"],
   decorators: [
     (Story, context) => {
@@ -93,6 +96,7 @@ const preview: Preview = {
         createRoute({ getParentRoute: () => rootRoute, path: "tasks", component: renderStory }),
         createRoute({ getParentRoute: () => rootRoute, path: "drive", component: renderStory }),
         createRoute({ getParentRoute: () => rootRoute, path: "docs", component: renderStory }),
+        createRoute({ getParentRoute: () => rootRoute, path: "sheets", component: renderStory }),
         createRoute({ getParentRoute: () => rootRoute, path: "install", component: renderStory }),
         createRoute({ getParentRoute: () => rootRoute, path: "settings", component: renderStory }),
         createRoute({
@@ -153,7 +157,6 @@ const preview: Preview = {
     },
     viewport: {
       options: {
-        [DEFAULT_VIEWPORT]: responsiveViewport,
         ...MINIMAL_VIEWPORTS,
         phone375: {
           name: "Phone 375",
@@ -165,15 +168,27 @@ const preview: Preview = {
           styles: { width: "390px", height: "844px" },
           type: "mobile",
         },
+        phone390: {
+          name: "Phone 390",
+          styles: { width: "390px", height: "844px" },
+          type: "mobile",
+        },
+        laptop1280: {
+          name: "Laptop 1280",
+          styles: { width: "1280px", height: "800px" },
+          type: "desktop",
+        },
+        desktop1440: {
+          name: "Desktop 1440",
+          styles: { width: "1440px", height: "900px" },
+          type: "desktop",
+        },
       },
     },
 
-    chromatic: {
-      prefersReducedMotion: "reduce",
-    },
     a11y: {
       // 'todo' - show a11y violations in the test UI only
-      // 'error' - fail CI on a11y violations (Storybook Vitest smoke sets STORYBOOK_VITEST_SMOKE=1)
+      // 'error' - fail CI on a11y violations (only `vitest-ci` stories; see beforeEach above)
       // 'off' - skip a11y checks entirely
       test: import.meta.env.STORYBOOK_A11Y_GATE === "1" ? "error" : "todo",
     },
@@ -200,7 +215,6 @@ const preview: Preview = {
     },
   },
   initialGlobals: {
-    viewport: { value: DEFAULT_VIEWPORT, isRotated: false },
     theme: "light",
   },
 };

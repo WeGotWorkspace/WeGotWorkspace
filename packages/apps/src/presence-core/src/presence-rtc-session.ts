@@ -6,6 +6,7 @@ import {
   parseCollabReuseEnvelope,
 } from "@/lib/rtc/session/collab-reuse-envelope";
 import { createRtcSession } from "@/lib/rtc/session/create-rtc-session";
+import { parseRtcSignalEnvelope } from "@/lib/rtc/session/peer-link-signal-envelope";
 import type { RtcPeerMesh } from "@/lib/rtc/session/peer-mesh";
 import { RosterPeerClock } from "@/lib/rtc/session/roster-peer-clock";
 import {
@@ -52,6 +53,7 @@ export type PrincipalLinkSink = Pick<
   | "setPrincipalPoller"
   | "receive"
   | "markSendFailed"
+  | "receiveSignal"
 >;
 
 export type PresenceRtcSessionOptions = {
@@ -108,9 +110,16 @@ export class PresenceRtcSession implements PresenceMeshSession {
       onMessage: (remoteId, json, payload) => {
         const reuse = parseCollabReuseEnvelope(json);
         if (reuse) {
-          const username = this.mesh.getRoomPeers().find((peer) => peer.id === remoteId)?.user;
+          const username = this.linkUser(remoteId);
           if (username)
             this.registry.receive(username, remoteId, attachReusePayload(reuse, payload));
+          return;
+        }
+        const signal = parseRtcSignalEnvelope(json);
+        if (signal) {
+          // The link's account comes from the presence roster (server), never from the frame.
+          const username = this.linkUser(remoteId);
+          if (username) this.registry.receiveSignal(username, remoteId, signal);
           return;
         }
         const envelope = parsePresenceEnvelope(json);
@@ -148,6 +157,11 @@ export class PresenceRtcSession implements PresenceMeshSession {
       },
     });
     this.installDebugHook();
+  }
+
+  /** The server presence roster's `user` for a link. */
+  private linkUser(remoteId: string): string | undefined {
+    return this.mesh.getRoomPeers().find((peer) => peer.id === remoteId)?.user;
   }
 
   private emit(event: PresenceMeshEvent): void {

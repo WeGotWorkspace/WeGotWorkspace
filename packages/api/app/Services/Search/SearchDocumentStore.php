@@ -4,14 +4,11 @@ declare(strict_types=1);
 
 namespace App\Services\Search;
 
-use App\Models\CalendarObject;
-use App\Models\CalendarShareDismissal;
 use App\Models\Card;
 use App\Models\SearchDocument;
 use App\Models\SearchTerm;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Log;
-use Sabre\DAV\Sharing\Plugin as SharingPlugin;
 
 final class SearchDocumentStore
 {
@@ -90,6 +87,11 @@ final class SearchDocumentStore
             ->where('source_type', $sourceType)
             ->where('source_key', $sourceKey)
             ->delete();
+    }
+
+    public function deleteSourceType(string $sourceType): void
+    {
+        SearchDocument::query()->where('source_type', $sourceType)->delete();
     }
 
     public function deletePrefix(string $sourceType, string $sourceKeyPrefix): void
@@ -275,42 +277,12 @@ final class SearchDocumentStore
                 });
             }
 
-            $auth->orWhere(function ($q) use ($username, $davOwners, $principalUris): void {
-                $q->where('d.source_type', 'caldav')
-                    ->whereIn('d.owner_username', $davOwners)
-                    ->whereExists($this->liveCalendarObject($username, $principalUris));
-            });
-
             $auth->orWhere(function ($q) use ($davOwners, $principalUris): void {
                 $q->where('d.source_type', 'carddav')
                     ->whereIn('d.owner_username', $davOwners)
                     ->whereExists($this->liveCard($principalUris));
             });
         });
-    }
-
-    /**
-     * @param  list<string>  $principalUris
-     * @return Builder<CalendarObject>
-     */
-    private function liveCalendarObject(string $username, array $principalUris): Builder
-    {
-        return CalendarObject::query()
-            ->from('calendarobjects as o')
-            ->join('calendarinstances as i', 'i.calendarid', '=', 'o.calendarid')
-            ->selectRaw('1')
-            ->whereColumn('o.id', 'd.object_id')
-            ->whereColumn('i.id', 'd.collection_id')
-            ->whereIn('i.principaluri', $principalUris)
-            ->where(function ($visible) use ($username): void {
-                // Same rule as CalendarShareVisibility: a dismissal hides sharee copies only.
-                $visible->whereNull('i.access')
-                    ->orWhereNotIn('i.access', [SharingPlugin::ACCESS_READ, SharingPlugin::ACCESS_READWRITE])
-                    ->orWhereNotIn(
-                        'i.calendarid',
-                        CalendarShareDismissal::query()->select('calendarid')->where('username', $username),
-                    );
-            });
     }
 
     /**

@@ -20,15 +20,19 @@ final class RtcSettingsService
 
     private const LEGACY_TURN_CREDENTIAL_KEY = 'rtc_turn_credential';
 
-    public const DEFAULT_MEET_MAX_PEERS = 6;
-
-    public const MIN_MEET_MAX_PEERS = 2;
-
-    public const MAX_MEET_MAX_PEERS = 15;
+    /**
+     * People per call, fixed: no admin setting, with or without the relay tree.
+     * Measured on a release build (plain mesh, a Galaxy A06 as one of the
+     * people): 12 holds with room to spare, 13 and 14 passed too, and from 13
+     * the phone is slow to show the call screen (docs/realtime-capacity.md).
+     */
+    public const MEET_MAX_PEERS = 12;
 
     public const DEFAULT_MAX_VIDEO_PROFILE = MeetVideoProfile::P720;
 
     public const DEFAULT_MAX_VIDEO_PROFILE_RELAY = MeetVideoProfile::P360;
+
+    public function __construct(private MeetVideoFramesGate $videoFrames) {}
 
     /**
      * Everything a client may know about the relay. Credentials are minted per
@@ -52,6 +56,27 @@ final class RtcSettingsService
         return $this->storedFlag(SettingKeys::RTC_FORCE_RELAY) && $this->turnAvailable();
     }
 
+    /** Admin switch "Pass video on in large calls" (#2562 relay tree), off by default. */
+    public function relayTree(): bool
+    {
+        return $this->storedFlag(SettingKeys::MEET_RELAY_TREE);
+    }
+
+    /**
+     * Whether the relay tree runs: the admin switch, or a build that serves video
+     * frames (#2630), which tests the tree without the switch until #2640.
+     */
+    public function effectiveRelayTree(): bool
+    {
+        return $this->relayTree() || $this->videoFrames();
+    }
+
+    /** Video passed on as encoded frames: decided by the build, see {@see MeetVideoFramesGate}. */
+    public function videoFrames(): bool
+    {
+        return $this->videoFrames->enabled();
+    }
+
     /** The stored admin value of a boolean RTC switch. */
     public function storedFlag(string $key): bool
     {
@@ -71,19 +96,10 @@ final class RtcSettingsService
         return array_map('trim', explode(',', $normalized));
     }
 
-    /**
-     * Peers allowed in one meeting room. Clamped: below the floor a call is
-     * pointless, above the ceiling a full mesh stops being viable.
-     */
+    /** Peers allowed in one meeting room: the one place that resolves the cap. */
     public function meetMaxPeers(): int
     {
-        $raw = AppSetting::getValue(SettingKeys::MEET_MAX_PEERS, '');
-        $value = is_numeric($raw) ? (int) $raw : self::DEFAULT_MEET_MAX_PEERS;
-        if ($value <= 0) {
-            $value = self::DEFAULT_MEET_MAX_PEERS;
-        }
-
-        return max(self::MIN_MEET_MAX_PEERS, min(self::MAX_MEET_MAX_PEERS, $value));
+        return self::MEET_MAX_PEERS;
     }
 
     /**
@@ -115,13 +131,15 @@ final class RtcSettingsService
     /**
      * The `rtc.limits` block of the Meet join response.
      *
-     * @return array{maxVideoProfile: string, maxVideoProfileRelay: string}
+     * @return array{maxVideoProfile: string, maxVideoProfileRelay: string, relayTree: bool, videoFrames: bool}
      */
     public function videoLimits(): array
     {
         return [
             'maxVideoProfile' => $this->maxVideoProfile(),
             'maxVideoProfileRelay' => $this->maxVideoProfileRelay(),
+            'relayTree' => $this->effectiveRelayTree(),
+            'videoFrames' => $this->videoFrames(),
         ];
     }
 

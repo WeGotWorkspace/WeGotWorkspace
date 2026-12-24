@@ -1,4 +1,4 @@
-import { MoreHorizontal } from "lucide-react";
+import { EllipsisVertical } from "lucide-react";
 import type { ActionBarAction } from "@/action-bar/src/action-bar";
 import { DropdownMenu, type DropdownMenuEntry } from "@/menu-dropdown/src/dropdown-menu";
 import { DriveItemIconButton } from "@/drive-core/src/drive-item-icon-button";
@@ -63,7 +63,7 @@ export function DriveFileItemActionsMenu({
       trigger={
         <DriveItemIconButton
           label="More actions"
-          icon={<MoreHorizontal />}
+          icon={<EllipsisVertical />}
           showTooltip={false}
           disabled={disabled}
         />

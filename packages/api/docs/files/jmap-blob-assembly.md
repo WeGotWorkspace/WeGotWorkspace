@@ -10,10 +10,20 @@ Drive uploads must work on small shared hosts: a low `post_max_size`, a `max_exe
 |-------|-------|------------|
 | `maxSizeUpload` | core capability | the smaller of `WGW_JMAP_MAX_SIZE_UPLOAD` and `post_max_size` (0 or unparseable ignored). `upload_max_filesize` is not used: it applies to multipart file uploads, and `/jmap/upload` takes a raw body. Limits PHP cannot see (nginx `client_max_body_size`, Apache `LimitRequestBody`, a proxy) are handled by the client adapting its part size (#1519). |
 | `stepBudgetBytes` | blob-assembly capability | `max_execution_time` (0 → `WGW_JMAP_STEP_UNLIMITED_SECONDS`, 60) × `WGW_JMAP_STEP_TIME_SHARE` (0.5) × `WGW_JMAP_STEP_THROUGHPUT_BYTES` (8 MiB/s); at least 1 MiB. 120 MiB at 30 s. Bounds every `Blob/upload`, assembly append and finish, hash rebuild, staged copy, and discovered-file hashing. |
+| step time budget | not advertised | `WGW_JMAP_STEP_MAX_SECONDS` (5), never more than `max_execution_time` × `WGW_JMAP_STEP_TIME_SHARE` (15 s at 30 s). Wall time one `BlobAssembly/append` or `BlobAssembly/finish` call may spend before it stops taking more work (below). |
 | `maxSizeBlobSet` | blob capability | `WGW_JMAP_MAX_SIZE_BLOB_SET` in octets; unset, empty, `"null"` or `0` for no limit (the default is unset) |
 | `maxDataSources` | blob capability | `min(1024, max(64, max(1, floor(stepBudgetBytes / maxSizeUpload))))` |
 
 `maxDataSources` deviation: RFC 9404 requires at least 64. Where the step budget cannot cover 64 parts, the server still advertises 64 and refuses up front what one call cannot do (below). The 1024 ceiling bounds per-call bookkeeping and does not depend on `maxSizeBlobSet`.
+
+**Byte budget and time budget.** `stepBudgetBytes` assumes storage that moves `WGW_JMAP_STEP_THROUGHPUT_BYTES` per second. Storage can be much slower (a network filesystem in front of object storage: 4–8 MiB/s in each direction, #2244), and `max_execution_time` counts CPU time on Linux, so PHP never stops a call that waits on I/O. An assembly step therefore also watches the clock (#2249):
+
+- `BlobAssembly/append` checks the time before each part. Once the call has moved the assembly on (a part appended, or the hash rebuild advanced), it takes no part that would end past the time budget at the pace of the parts before it. It then stops and answers with the indexes it took, exactly as when the byte budget runs out. The client sends the rest in its next call.
+- The hash rebuild, in `append` and in `finish`, checks the time after each 1 MiB it reads.
+- Every call makes progress: an append takes at least one part, a rebuild reads at least 1 MiB. A step is therefore as long as its slowest single part: 25 MB at 5 MiB/s is about 5 s. The time budget does not split a part.
+- `stepBudgetBytes` stays the upper bound of what one call takes, and what a client may send in one call.
+
+The time budget covers the assembly steps only. `Blob/upload`, a staged attach copy, and discovered-file hashing are bounded by `stepBudgetBytes` alone.
 
 ## `POST /jmap/upload/{accountId}`
 
@@ -64,15 +74,15 @@ Account value: `{maxSizeAssembly, stepBudgetBytes, assemblyTtlSeconds}`.
 | `BlobAssembly/finish` | `{id}` → `{id, blobId, size, type, hashRebuildPending}` |
 | `BlobAssembly/get` | standard `/get` → `id, size, type, received, nextIndex, acceptedParts, hashRebuildPending, status, blobId, expires` |
 
-**Appending.** Parts go in order with consecutive indexes. `accepted` lists every index of the call that is part of the assembly, including ones accepted before: appending an already accepted index is a no-op reported as accepted, so a retried call never glues a part twice (an index already accepted with another `blobId` is `invalidArguments`). The cost of a call is the size of the parts it appends, not the size of the file so far; parts over `stepBudgetBytes` in total → `requestTooLarge` before anything is read. Missing parts → method error `blobNotFound` with `notFound`, nothing appended. A concurrent call on the same assembly → `serverUnavailable` (a lease taken by one conditional `UPDATE`, never a transaction held during I/O). A step interrupted after writing bytes is detected on the next call (file longer than `received`) and truncated back.
+**Appending.** Parts go in order with consecutive indexes. `accepted` lists every index of the call that is part of the assembly, including ones accepted before: appending an already accepted index is a no-op reported as accepted, so a retried call never glues a part twice (an index already accepted with another `blobId` is `invalidArguments`). The cost of a call is the size of the parts it appends, not the size of the file so far; parts over `stepBudgetBytes` in total → `requestTooLarge` before anything is read. Missing parts → method error `blobNotFound` with `notFound`, nothing appended. A concurrent call on the same assembly → `serverUnavailable` (a lease taken by one conditional `UPDATE`, never a transaction held during I/O). A step interrupted after writing bytes is detected on the next call (file longer than `received`) and truncated back. On slow storage a call may accept fewer parts than it was sent (see Byte budget and time budget); `accepted` and `nextIndex` say where the next call starts.
 
 **Running hash.** The assembly keeps a running SHA-256, updated while each part is appended. Between calls it is stored as a serialized `HashContext` (documented `__serialize()` / `__unserialize()`; about 300 bytes) together with the build that wrote it (`PHP_VERSION|php_uname('m')|PHP_INT_SIZE`):
 
 - read back only with `unserialize($state, ['allowed_classes' => [HashContext::class]])`, never a bare `unserialize()`, and checked with `instanceof HashContext` — a corrupt value returns `false` with a warning, and `false` never flows onward;
 - a state written by another build is not read at all (the format is undocumented internal state, and `wgw upgrade` can run between two steps);
-- in every one of those cases the assembly is kept: the server rebuilds the hash by streaming the bytes assembled so far, one step budget per call, storing a fresh state after each step, and then continues. A call that only advanced the rebuild answers `accepted` without new indexes and `rebuiltOnly: true`. The TTL bounds how long a stale state can exist. No request ever reads the whole file.
+- in every one of those cases the assembly is kept: the server rebuilds the hash by streaming the bytes assembled so far, one step budget per call (less when the time budget ends the step, never less than 1 MiB), storing a fresh state after each step, and then continues. A call that only advanced the rebuild answers `accepted` without new indexes and `rebuiltOnly: true`. The TTL bounds how long a stale state can exist. No request ever reads the whole file.
 
-**Finishing** is terminal and safe to repeat. It checks the total length, finalizes the hash, stores it (`final_sha256`) before committing — a finalized `HashContext` cannot be updated or finalized again (`TypeError`), so a finish retried after a time-out reuses the stored hash — and turns the assembly into one ordinary `jb-` blob whose id is the true sha256. A file uploaded in parts gets the same `fnb-` id as the same file uploaded in one piece. `blobId: null` with `hashRebuildPending: true` means the call spent its budget rebuilding the hash; repeat it.
+**Finishing** is terminal and safe to repeat. It checks the total length, finalizes the hash, stores it (`final_sha256`) before committing — a finalized `HashContext` cannot be updated or finalized again (`TypeError`), so a finish retried after a time-out reuses the stored hash — and turns the assembly into one ordinary `jb-` blob whose id is the true sha256. A file uploaded in parts gets the same `fnb-` id as the same file uploaded in one piece. `blobId: null` with `hashRebuildPending: true` means the call spent its budget rebuilding the hash; repeat it. A rebuild reads at least 1 MiB per call, so a client may give up after `ceil(size / 1 MiB)` calls plus a few spare, not sooner.
 
 **TTL.** An assembly has its own TTL (`WGW_JMAP_ASSEMBLY_TTL_HOURS`, 24, renewed by every append and by every part uploaded with its `Wgw-Assembly-Id`). An abandoned assembly expires and releases its parts; it never pins them forever.
 
@@ -127,8 +137,20 @@ A WGW extension to draft-ietf-jmap-filenode-14, advertised in the Session (`{}`)
 - The update object may carry **`expectedBlobId`**. If the node no longer has that blobId, that one update fails with SetError **`versionMismatch`** (`existingId`, `existingBlobId`) before anything about the node changes; the rest of the request still applies. Without the property, behaviour is unchanged.
 - `expectedBlobId` is allowed per request: the set of update keys is computed for each request and includes it only when the capability is in `using`. Without it the key is unknown and the update fails with `invalidProperties` naming it — never accepted and ignored, which would be a plain overwrite.
 - On a hash-pending node `expectedBlobId` is always `versionMismatch`: those files were written outside WGW, where size and mtime are a weak version. FileNodes carry `contentHashPending: Boolean` for clients that use the capability, so they do not offer *Replace* for such a file.
+- A destroy has no object to carry the property, so `FileNode/set` takes the argument **`destroyExpectedBlobIds`**: `{nodeId: blobId}` for ids that are in `destroy`. A file that changed since is kept and reported in `notDestroyed` as `versionMismatch`; the other ids are still destroyed. A folder in the same call that holds such a file is kept too (`nodeHasChildren`), also with `onDestroyRemoveChildren`. Files inside a destroyed folder that the call does not name are not checked. Folders have no version, so naming one is `invalidProperties`. Without the capability, or with an id that is not in `destroy`, the whole call is `invalidArguments`: ignoring the argument would be a plain delete.
 
 Why not the standard tools: `ifInState` is account-wide, and `onExists: "newest"` compares timestamps only (and defaults a missing `modified` to the current time, so without it `newest` behaves like `replace`). The version is the content hash in the `fnb-` id, so A → B → A counts as unchanged; accepted.
+
+## Client modification time (`https://wegotworkspace.org/jmap/filenode-client-modified`)
+
+A WGW extension to draft-ietf-jmap-filenode-14 for sync clients, advertised in the Session (`{}`). Without it a synced file shows the time of the upload.
+
+- With the capability in `using`, `modified` on a `FileNode/set` create or update becomes the file's mtime on disk, so WebDAV, downloads and `FileNode/get` show it too. An update may carry only `modified`; that needs `mayModifyContent` and shows up in `FileNode/changes`.
+- Without the capability nothing changes: an update with `modified` fails with `invalidProperties`, and a create uses it only to decide `onExists: "newest"`.
+- The value is a date and time with a time zone, stored in whole seconds. More than a day ahead is a wrong clock and becomes the server's time. Anything else is `invalidProperties` and the entry is not applied.
+- The `updated` entry returns the stored `modified`. It can differ from the one sent: new bytes with the same size and time as the version they replace get one second more, because WebDAV ETags are built from size and mtime.
+- The mtime is set before the index records the write, so version history does not see it as a change made outside the workspace.
+- Search results show the new time after the next content write.
 
 ## Running out of space
 

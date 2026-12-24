@@ -48,6 +48,12 @@ export type AdminSettingsEditor = {
    * so a save started by leaving the field cannot land after the clear.
    */
   clear: (key: FormKey, action: (form: AdminSettingsFormState) => Promise<unknown>) => void;
+  /**
+   * Runs a save made in a dialog (or a clear of its secret) after every save already on its
+   * way or waiting on its timer, so an older request cannot land last and put the old
+   * values back. Resolves with the action's result, and rejects when it throws.
+   */
+  run: <T>(action: () => Promise<T>) => Promise<T>;
 };
 
 const AdminSettingsEditorContext = createContext<AdminSettingsEditor | null>(null);
@@ -83,7 +89,10 @@ function useAdminSettingsAutosave(controller: AdminControllerState): AdminSettin
     [],
   );
 
+  // A save that finishes after Admin closed has no tag left to update.
+  const mountedRef = useRef(true);
   const settle = useCallback(() => {
+    if (!mountedRef.current) return;
     if (runningRef.current === 0 && timerRef.current === undefined && leaveRef.current.size === 0) {
       setBusy(false);
     }
@@ -97,7 +106,9 @@ function useAdminSettingsAutosave(controller: AdminControllerState): AdminSettin
           await work();
         })
         // One failed step must not stop the ones after it (each reports its own error).
-        .catch(() => setFailed(true))
+        .catch(() => {
+          if (mountedRef.current) setFailed(true);
+        })
         .finally(() => {
           runningRef.current -= 1;
           settle();
@@ -111,7 +122,11 @@ function useAdminSettingsAutosave(controller: AdminControllerState): AdminSettin
     clearTimeout(timerRef.current);
     timerRef.current = undefined;
     // Read the form when the save starts: it holds every edit made until then.
-    enqueue(() => saveRef.current(payload()).then((ok) => setFailed(!ok)));
+    enqueue(() =>
+      saveRef.current(payload()).then((ok) => {
+        if (mountedRef.current) setFailed(!ok);
+      }),
+    );
   }, [enqueue, payload]);
 
   const schedule = useCallback(
@@ -169,13 +184,37 @@ function useAdminSettingsAutosave(controller: AdminControllerState): AdminSettin
     [enqueue, flush, payload],
   );
 
+  const run = useCallback(
+    <T,>(action: () => Promise<T>): Promise<T> => {
+      setBusy(true);
+      flush();
+      return new Promise<T>((resolve, reject) => {
+        enqueue(async () => {
+          try {
+            resolve(await action());
+          } catch (error) {
+            reject(error);
+            throw error;
+          }
+        });
+      });
+    },
+    [enqueue, flush],
+  );
+
   // A pending save still runs when Admin closes.
-  useEffect(() => flush, [flush]);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      flush();
+    };
+  }, [flush]);
 
   const status: AutosaveStatus = busy ? "saving" : failed ? "unsaved" : "saved";
   useReportAutosaveStatus(status);
 
-  return useMemo(() => ({ choose, type, commit, clear }), [choose, type, commit, clear]);
+  return useMemo(() => ({ choose, type, commit, clear, run }), [choose, type, commit, clear, run]);
 }
 
 /**

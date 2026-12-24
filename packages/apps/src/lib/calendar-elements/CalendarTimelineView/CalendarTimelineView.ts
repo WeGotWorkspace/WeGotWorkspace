@@ -26,6 +26,7 @@ import {
 } from "../types/calendarEventSemantics.js";
 import type { DayOverflowPopoverEvent } from "../types/DayOverflowPopover.js";
 import type {
+  CalendarBackdrop,
   TimeLineLayout,
   TimelineEvent,
   TimelineEventCreateDetail,
@@ -67,6 +68,7 @@ import {
 } from "./CalendarTimelineScale.js";
 import {
   dayOverflowPopoverEvents,
+  mapTimelineBackdrops,
   mapTimelineOccurrenceEvents,
   timelineRsvp,
   type CalendarTimelineEvent,
@@ -190,17 +192,14 @@ export class CalendarTimelineView extends CalendarViewBase {
   /** First visible hour when `visibleHours` is active: the initial scroll offset (default 0). */
   visibleHoursStart?: number;
   rtl = false;
-  /**
-   * Create-dialog range from React (`formToCreateIntent`). Present while the create
-   * editor is open or save is in flight; Lit keeps the drag-create card after pointer-up
-   * until cancel, or until a persisted event occupies the same slot.
-   */
+  /** Create-dialog range from React (`formToCreateIntent`) while the editor is open or saving;
+   * the drag-create card stays until cancel or until a saved event fills the same slot. */
   pendingCreateIntent: PendingCreateGeometry | null = null;
-  /**
-   * Event open in the details popover (React) or just short-pressed. Coarse resize
-   * grabbers render only for this key. Empty = initial state, no handles.
-   */
+  /** Event open in the details popover or just short-pressed; only it gets coarse resize
+   * grabbers. Empty = initial state, no handles. */
   selectedEventKey = "";
+  /** Teammates' off-hours (Team availability): shaded behind the timed events, day/week only. */
+  backdrops: CalendarBackdrop[] = [];
 
   /** Events passed to the timed `<time-line>` in the latest render; commit indexes point here. */
   #renderedTimedEvents: CalendarTimelineEvent[] = [];
@@ -282,6 +281,7 @@ export class CalendarTimelineView extends CalendarViewBase {
       rtl: { type: Boolean, reflect: true },
       pendingCreateIntent: { attribute: false },
       selectedEventKey: { type: String, attribute: "selected-event-key" },
+      backdrops: { attribute: false },
     } as const;
   }
 
@@ -655,9 +655,7 @@ export class CalendarTimelineView extends CalendarViewBase {
     if (!this.#pendingCreateGeometry) this.requestUpdate();
   }
 
-  /**
-   * Follow the open create dialog, drop on cancel, or drop once a real event fills the slot.
-   */
+  /** Follow the open create dialog, drop on cancel, or drop once a real event fills the slot. */
   #syncPendingCreateGeometry() {
     const surfaceIntent = this.pendingCreateIntent;
     if (surfaceIntent && this.#pendingCreateGeometry) {
@@ -1082,8 +1080,6 @@ export class CalendarTimelineView extends CalendarViewBase {
     const timelineEvent = event as CalendarTimelineEvent;
     const selected = this.selectedEventKey === timelineEvent.key;
     const timeLabel = this.#timelineEventTimeLabel(variant, timelineEvent, preview);
-    // The card renders inside <time-line>'s shadow root. Selection has no persistent ring
-    // (grid parity); it is exposed via aria-pressed and the event-card-selected part.
     return html`
       <event-card
         layout="flow"
@@ -1097,6 +1093,7 @@ export class CalendarTimelineView extends CalendarViewBase {
         ?past=${timelineEvent.past}
         ?recurring=${timelineEvent.recurring}
         ?exception=${timelineEvent.exception}
+        ?video=${timelineEvent.hasMeeting}
         .rsvp=${timelineEvent.rsvp}
         .overlay=${timelineEvent.overlayKind ?? ""}
         .summary=${timelineEvent.summary}
@@ -1888,6 +1885,7 @@ export class CalendarTimelineView extends CalendarViewBase {
           <time-line
             class="timeline-timed"
             .events=${timedEvents}
+            .backdrops=${mapTimelineBackdrops(this.backdrops, this.#scale, this.timezone)}
             .selectedEventKey=${this.selectedEventKey ?? ""}
             .cells=${numDays}
             .columns=${numDays}
@@ -2127,6 +2125,7 @@ export class CalendarTimelineView extends CalendarViewBase {
         allDay: event.data.allDay === true,
         rsvp: timelineRsvp(event),
         overlayKind: event.overlayKind,
+        hasMeeting: event.data.hasMeeting === true,
       };
       for (const dayKey of occurrenceDayKeys(displayStart, displayEnd)) {
         const bucket = byDay.get(dayKey);

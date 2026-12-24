@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useDocsCollabRoomWake } from "./use-docs-collab-room-wake";
 import { resetDocsCollabBackoffForTests } from "./docs-collab-room-backoff";
 import { isTransientDocStatus, TRANSIENT_DOC_STATUS_DISMISS_MS } from "./docs-collab-status";
 import {
@@ -13,6 +14,7 @@ import { useDocsCollabReconnect } from "./use-docs-collab-reconnect";
 import { useDocsCollabSave } from "./use-docs-collab-save";
 import { useDocsCollabSessionRefs } from "./use-docs-collab-session-refs";
 import { useDocsCollabTabSync } from "./use-docs-collab-tab-sync";
+import { useDocsCollabVersions } from "./use-docs-collab-versions";
 import { docsCollabRoomKey } from "@/lib/collab/docs-collab-persistence";
 import { holdCrossTabLock } from "@/lib/offline/core/cross-tab-lock";
 import { collabUploadLockName } from "@/lib/collab/docs-collab-pending-registry";
@@ -33,7 +35,9 @@ export {
 export { resetDocsCollabBackoffForTests };
 
 export function useDocsCollab({
+  app = "docs",
   userName,
+  username,
   autoJoin = true,
   urls: inputUrls = DEFAULT_DOCS_COLLAB_URLS,
   wire = DEFAULT_DOCS_COLLAB_WIRE,
@@ -83,10 +87,12 @@ export function useDocsCollab({
   });
 
   const joinHook = useDocsCollabJoin({
+    app,
     refs,
     room,
     urls,
     userName,
+    username,
     mesh,
     save,
     setDocStatus,
@@ -96,6 +102,7 @@ export function useDocsCollab({
   });
 
   markDocReadyRef.current = joinHook.markDocReady;
+  refs.rereadServerRef.current = joinHook.mergeServerState;
   trySeedFromFileRef.current = joinHook.trySeedFromFile;
 
   useDocsCollabTabSync({
@@ -107,6 +114,8 @@ export function useDocsCollab({
     join: joinHook,
     tabSyncRef: refs.tabSyncRef,
   });
+
+  useDocsCollabRoomWake({ refs, room, username, joined: joinHook.joined });
 
   const { join, teardown, session, joined, snapshotPreview } = joinHook;
   const { saveNow, registerMarkdownGetter, onMarkdownChange, scheduleSave, persistToServer } = save;
@@ -178,6 +187,22 @@ export function useDocsCollab({
     };
   }, [autoJoin, room, userName, refs]);
 
+  /** The re-read (spec #2208, The re-read): an app calls it when a push names other text. */
+  const rereadServer = useCallback(
+    () => joinHook.mergeServerState(refs.authTokenRef.current),
+    [joinHook.mergeServerState, refs],
+  );
+
+  const versions = useDocsCollabVersions({
+    refs,
+    room,
+    urls,
+    session,
+    username,
+    saveNow,
+    rereadServer,
+  });
+
   return {
     session,
     joined,
@@ -192,12 +217,17 @@ export function useDocsCollab({
     failedSync,
     snapshotPreview,
     awaitingContent: joinHook.awaitingContent,
+    serverTextEmpty: joinHook.serverTextEmpty,
+    seedError: joinHook.seedError,
     join,
     connectMeshInBackground: joinHook.connectMeshInBackground,
     saveNow,
     resolveExternalWrite,
+    rereadServer,
     scheduleSave,
     registerMarkdownGetter,
     onMarkdownChange,
+    /** Version history (Epic #2399): restore and restore notices, as functions and data. */
+    versions,
   };
 }

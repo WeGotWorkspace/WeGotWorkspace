@@ -10,7 +10,8 @@ import type {
 import { driveParentFolderPath } from "@/drive-core/src/drive-breadcrumbs";
 import { useDriveList } from "@/drive-core/src/use-drive-list";
 import { useDriveMutations } from "@/drive-core/src/use-drive-mutations";
-import { useDriveShell } from "@/drive-core/src/use-drive-shell";
+import { useDriveTags } from "@/drive-core/src/use-drive-tags";
+import { useDriveShell, type DriveShellState } from "@/drive-core/src/use-drive-shell";
 import type { WorkspaceSession } from "@/lib/workspace/workspace-session";
 
 export type UseDriveControllerArgs = {
@@ -19,6 +20,8 @@ export type UseDriveControllerArgs = {
   operations?: DriveAPIOperations;
   shareOperations?: DriveShareOperations;
   listLoading?: boolean;
+  /** The device's remembered account: the tree's username until the bootstrap answers. */
+  offlineUsername?: string | null;
   view?: ViewKey;
   onViewChange?: (view: ViewKey) => void;
   onOpenDocsFile?: (apiPath: string) => void;
@@ -34,6 +37,7 @@ export function useDriveController({
   operations,
   shareOperations,
   listLoading = false,
+  offlineUsername = null,
   view,
   onViewChange,
   onOpenDocsFile,
@@ -44,11 +48,21 @@ export function useDriveController({
     operations,
     shareOperations,
     listLoading,
+    offlineUsername,
     view,
     onViewChange,
   });
   const list = useDriveList({ shell, onOpenDocsFile });
-  const mutations = useDriveMutations({ shell, list, onOpenDocsFile });
+  const tags = useDriveTags({ shell, list });
+  const mutations = useDriveMutations({
+    shell,
+    list,
+    onOpenDocsFile,
+    requestTagSelected:
+      shell.operations?.setTags && !shell.inTrashView && !shell.sharedOnly
+        ? tags.openBulk
+        : undefined,
+  });
   const resetRenameRef = useRef(mutations.resetRenameDialog);
   resetRenameRef.current = mutations.resetRenameDialog;
 
@@ -111,14 +125,17 @@ export function useDriveController({
       }
     },
     onNavigateUp: () => {
-      const parent = driveParentFolderPath(shell.view);
-      if (parent) shell.selectView({ type: "folder", path: parent });
+      const up = driveUpView(shell);
+      if (up) shell.selectView(up);
     },
   });
 
   return {
+    tags,
     labels: shell.labels,
     currentUsername: shell.currentUsername,
+    sharedOnly: shell.sharedOnly,
+    projectCollaborator: shell.projectCollaborator,
     files: shell.files,
     setFiles: shell.setFiles,
     view: shell.view,
@@ -137,6 +154,9 @@ export function useDriveController({
     setSelectionMode: list.setSelectionMode,
     viewMode: list.viewMode,
     setViewMode: list.setViewMode,
+    typeFilter: list.typeFilter,
+    toggleTypeFilter: list.toggleTypeFilter,
+    clearTypeFilter: list.clearTypeFilter,
     newFolderDialogOpen: mutations.newFolderDialogOpen,
     setNewFolderDialogOpen: mutations.setNewFolderDialogOpen,
     renameDialog: mutations.renameDialog,
@@ -149,6 +169,7 @@ export function useDriveController({
     setMoveDialog: mutations.setMoveDialog,
     markdownDialogOpen: mutations.markdownDialogOpen,
     markdownDialogDefaults: mutations.markdownDialogDefaults,
+    newFileKind: mutations.newFileKind,
     markdownDialogSubmitting: mutations.markdownDialogSubmitting,
     markdownDialogError: mutations.markdownDialogError,
     closeMarkdownDialog: mutations.closeMarkdownDialog,
@@ -156,7 +177,6 @@ export function useDriveController({
     searchQuery: shell.searchQuery,
     setSearchQuery: shell.setSearchQuery,
     liveSearchResults: shell.liveSearchResults,
-    starredItems: shell.starredItems,
     knownGroupRoots: shell.knownGroupRoots,
     filePreviews: list.filePreviews,
     richPreviews: list.richPreviews,
@@ -173,13 +193,8 @@ export function useDriveController({
     visibleItems: list.visibleItems,
     listSort: list.listSort,
     toggleListSort: list.toggleListSort,
-    folderListingPending: shell.folderListingPending,
-    folderListingError: shell.folderListingError,
-    retryFolderListing: shell.retryFolderListing,
-    allLoading: shell.allLoading,
-    allHasMore: shell.allHasMore,
-    allLoadingMore: shell.allLoadingMore,
-    loadMoreAll: shell.loadMoreAll,
+    viewState: shell.viewState,
+    retryFolder: shell.retryFolder,
     breadcrumbs: shell.breadcrumbs,
     viewLabel: shell.viewLabel,
     viewResetKey: shell.viewResetKey,
@@ -217,6 +232,7 @@ export function useDriveController({
     createFolder: mutations.createFolder,
     submitCreateFolder: mutations.submitCreateFolder,
     createMarkdown: mutations.createMarkdown,
+    createSpreadsheet: mutations.createSpreadsheet,
     selectView: shell.selectView,
     listLoading: shell.listLoading,
     operations: shell.operations,
@@ -224,3 +240,20 @@ export function useDriveController({
 }
 
 export type DriveControllerState = ReturnType<typeof useDriveController>;
+
+/**
+ * The view one level up (Alt+↑), or null at the top. Above a shared folder lies the owner's
+ * drive: someone from outside goes back to Shared with me (Epic #2840).
+ */
+function driveUpView(shell: DriveShellState): ViewKey | null {
+  const { view } = shell;
+  if (shell.sharedOnly && view.type === "folder" && shell.sharedRoots.includes(view.path)) {
+    return { type: "shared" };
+  }
+  // The Project folder is the top for a collaborator: the Team Drive above it is not theirs.
+  if (view.type === "folder" && shell.projectFolders.some(({ path }) => path === view.path)) {
+    return null;
+  }
+  const parent = driveParentFolderPath(view);
+  return parent ? { type: "folder", path: parent } : null;
+}

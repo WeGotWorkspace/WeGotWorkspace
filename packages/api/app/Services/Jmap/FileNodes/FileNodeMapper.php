@@ -5,10 +5,14 @@ declare(strict_types=1);
 namespace App\Services\Jmap\FileNodes;
 
 use App\Models\JmapFileNode;
+use App\Services\Drive\ChatAttachmentPaths;
 use App\Services\Drive\DriveGroupResolver;
 use App\Services\Drive\DriveShareAuthorizer;
+use App\Services\Drive\DriveShareIndicators;
+use App\Services\Jmap\GetProjection;
 use App\Services\Jmap\JmapCapabilities;
 use App\Services\Jmap\JmapRequestContext;
+use App\Services\Projects\ProjectFolderRegistry;
 use App\Storage\StoragePaths;
 use App\Storage\WgwStorage;
 
@@ -30,6 +34,9 @@ final class FileNodeMapper
         private readonly DriveGroupResolver $groups,
         private readonly FileNodeContentHasher $hasher,
         private readonly JmapRequestContext $context,
+        private readonly ProjectFolderRegistry $projectFolders,
+        private readonly DriveShareIndicators $shareIndicators,
+        private readonly FileNodeTags $tags = new FileNodeTags,
     ) {}
 
     /**
@@ -37,34 +44,89 @@ final class FileNodeMapper
      * @param  array{username: string, role: string}  $principal
      * @return list<array<string, mixed>>
      */
-    public function toFileNodes(array $nodes, array $principal): array
+    public function toFileNodes(array $nodes, array $principal, ?GetProjection $projection = null): array
     {
+        $projection ??= GetProjection::all();
+        // External (guest) callers never see tags; internal share recipients do (#2402).
+        $showTags = strtolower($principal['role']) !== 'guest';
+        $tagMap = $showTags && $projection->wants('tags')
+            ? $this->tags->forNodes(array_map(static fn (JmapFileNode $node): string => (string) $node->node_id, $nodes))
+            : [];
+        $shareFlags = $this->context->uses(JmapCapabilities::FILENODE_SHARE_FLAGS) && $projection->wants('shareFlags')
+            ? $this->shareFlagsFor($nodes, $principal)
+            : null;
+
         return array_map(
-            fn (JmapFileNode $node): array => $this->toFileNode($node, $principal),
+            function (JmapFileNode $node) use ($principal, $projection, $tagMap, $shareFlags, $showTags): array {
+                $shape = [
+                    ...$this->toFileNode($node, $principal, $projection->wants('type')),
+                    // WGW extension (#2402): who sees a node sees its tags.
+                    ...($showTags ? ['tags' => $tagMap[(string) $node->node_id] ?? []] : []),
+                ];
+                if ($shareFlags !== null) {
+                    $shape['shareFlags'] = $shareFlags[(string) $node->node_id] ?? null;
+                }
+
+                return $projection->apply($shape);
+            },
             $nodes,
         );
     }
 
     /**
+     * WGW share-flags extension (#2063), only with its URN in `using`: the caller's own outgoing shares on each node, from
+     * one batch lookup for the whole page, so a tree row can show its badge.
+     * Every node of a member gets an object (all false without a share); a
+     * guest gets null, as it owns nothing.
+     *
+     * @param  list<JmapFileNode>  $nodes
+     * @param  array{username: string, role: string}  $principal
+     * @return array<string, array{hasShares: bool, hasPublicShare: bool, hasTeamShare: bool}|null> node id → flags
+     */
+    private function shareFlagsFor(array $nodes, array $principal): array
+    {
+        if (strtolower($principal['role']) === 'guest' || $nodes === []) {
+            return [];
+        }
+
+        $pathById = [];
+        foreach ($nodes as $node) {
+            $pathById[(string) $node->node_id] = $this->paths->normalizeVirtualPath('/'.$node->storage_key);
+        }
+        $indicators = $this->shareIndicators->forPaths($principal['username'], array_values(array_unique($pathById)));
+
+        $flags = [];
+        foreach ($pathById as $id => $path) {
+            $public = $indicators[$path]['hasPublicShare'] ?? false;
+            $team = $indicators[$path]['hasTeamShare'] ?? false;
+            $flags[$id] = ['hasShares' => $public || $team, 'hasPublicShare' => $public, 'hasTeamShare' => $team];
+        }
+
+        return $flags;
+    }
+
+    /** The file's mtime; a node that vanished out of band falls back to the index timestamps. */
+    public function modified(JmapFileNode $node): string
+    {
+        try {
+            return gmdate('Y-m-d\TH:i:s\Z', (int) $this->storage->files()->lastModified((string) $node->storage_key));
+        } catch (\Throwable) {
+            return $node->updated_at?->toIso8601ZuluString() ?? gmdate('Y-m-d\TH:i:s\Z');
+        }
+    }
+
+    /**
+     * `$withType` false skips the on-disk MIME sniff (the dominant cost of a list read);
+     * `type` is then null, so only a caller that drops `type` may pass it.
+     *
      * @param  array{username: string, role: string}  $principal
      * @return array<string, mixed>
      */
-    public function toFileNode(JmapFileNode $node, array $principal): array
+    public function toFileNode(JmapFileNode $node, array $principal, bool $withType = true): array
     {
         $key = (string) $node->storage_key;
-        $disk = $this->storage->files();
         $isDir = (bool) $node->is_dir;
-
-        $mtime = null;
-        try {
-            $mtime = $disk->lastModified($key);
-        } catch (\Throwable) {
-            // Node vanished out-of-band; fall back to index timestamps.
-        }
-        $modified = $mtime !== null
-            ? gmdate('Y-m-d\TH:i:s\Z', (int) $mtime)
-            : $node->updated_at?->toIso8601ZuluString() ?? gmdate('Y-m-d\TH:i:s\Z');
-
+        $modified = $this->modified($node);
         $rights = $this->rightsFor($key, $principal);
 
         $shape = [
@@ -75,7 +137,7 @@ final class FileNodeMapper
             'target' => null,
             'size' => $isDir ? null : (int) ($node->size_bytes ?? 0),
             'name' => (string) $node->name,
-            'type' => $isDir ? null : $this->mediaType($key),
+            'type' => $isDir || ! $withType ? null : $this->mediaType($key),
             'created' => $node->created_at?->toIso8601ZuluString() ?? $modified,
             'modified' => $modified,
             'accessed' => $modified,
@@ -90,6 +152,12 @@ final class FileNodeMapper
             // WGW version-check extension: the client does not offer
             // *Replace* for a file whose true hash is still pending.
             $shape['contentHashPending'] = (bool) $node->hash_pending;
+        }
+        if ($this->context->uses(JmapCapabilities::FILENODE_TREE)) {
+            // WGW tree extension (#2063): the virtual path, the inverse of
+            // StoragePaths::virtualToStorageKey. A share root keeps its owner's path,
+            // so two share roots with the same name stay apart.
+            $shape['path'] = '/'.$key;
         }
 
         return $shape;
@@ -219,11 +287,22 @@ final class FileNodeMapper
         $mayAddChildren = $mayStructure
             || (strtolower($principal['role']) === 'guest' && $mayEdit);
 
+        // A Drive root goes with its user or Team, and FileNode/set refuses it (#819). A
+        // Project folder follows its Project (#817). Neither is renamed, moved or deleted on its own.
+        $sealed = $isGrantRoot
+            || preg_match('#^(users|groups)/[^/]+$#', trim($key, '/')) === 1
+            || ($mayStructure && $this->projectFolders->isProjectFolderKey($key));
+
+        // Chat image folders are server-written and follow their messages (#2495).
+        if (ChatAttachmentPaths::parseStorageKey($key) !== null) {
+            $mayAddChildren = $mayStructure = $mayEdit = $mayShare = false;
+        }
+
         return [
             'mayRead' => $mayView,
             'mayAddChildren' => $mayAddChildren,
-            'mayRename' => $mayStructure && ! $isGrantRoot,
-            'mayDelete' => $mayStructure && ! $isGrantRoot,
+            'mayRename' => $mayStructure && ! $sealed,
+            'mayDelete' => $mayStructure && ! $sealed,
             'mayModifyContent' => $mayEdit,
             // shareWith writes stay off the envelope; mayShare still
             // reflects DriveShareAuthorizer so the REST share dialog shows.

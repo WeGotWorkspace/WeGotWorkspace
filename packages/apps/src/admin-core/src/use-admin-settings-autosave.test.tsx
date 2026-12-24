@@ -28,11 +28,13 @@ type Save = (sent: AdminSettingsFormState) => Promise<boolean>;
 function Fields({
   form,
   onClear,
+  onRun,
 }: {
   form: AdminSettingsFormState;
   onClear?: () => void | Promise<void>;
+  onRun?: () => Promise<unknown>;
 }) {
-  const { type, choose, clear } = useAdminSettingsEditor();
+  const { type, choose, clear, run } = useAdminSettingsEditor();
   return (
     <>
       <input
@@ -42,6 +44,9 @@ function Fields({
       />
       <button type="button" onClick={() => clear("turnSecret", async () => onClear?.())}>
         Clear
+      </button>
+      <button type="button" onClick={() => void run(async () => onRun?.())}>
+        Run
       </button>
       <input
         aria-label="STUN"
@@ -66,7 +71,15 @@ function Fields({
 }
 
 /** The server: stores what it gets, never echoes the secret (like the API). */
-function Harness({ save, onClear }: { save: Save; onClear?: () => void | Promise<void> }) {
+function Harness({
+  save,
+  onClear,
+  onRun,
+}: {
+  save: Save;
+  onClear?: () => void | Promise<void>;
+  onRun?: () => Promise<unknown>;
+}) {
   const [form, setForm] = useState(INITIAL);
   const controller = {
     settingsForm: form,
@@ -81,7 +94,7 @@ function Harness({ save, onClear }: { save: Save; onClear?: () => void | Promise
   } as unknown as AdminControllerState;
   return (
     <AdminSettingsAutosave controller={controller}>
-      <Fields form={form} onClear={onClear} />
+      <Fields form={form} onClear={onClear} onRun={onRun} />
     </AdminSettingsAutosave>
   );
 }
@@ -166,6 +179,39 @@ describe("AdminSettingsAutosave", () => {
 
     expect(order).toEqual(["save:typed", "clear"]);
     expect(save).toHaveBeenCalledTimes(1);
+  });
+
+  it("runs a dialog save only after the save already in flight", async () => {
+    const order: string[] = [];
+    let release: () => void = () => {};
+    const save = vi.fn<Save>(async () => {
+      order.push("save:start");
+      await new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      order.push("save:end");
+      return true;
+    });
+    render(
+      <Harness
+        save={save}
+        onRun={async () => {
+          order.push("run");
+        }}
+      />,
+    );
+
+    fireEvent.change(screen.getByLabelText("Realm"), { target: { value: "Office" } });
+    await pause();
+    expect(order).toEqual(["save:start"]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Run" }));
+    await pause(10);
+    expect(order).toEqual(["save:start"]);
+
+    release();
+    await pause(10);
+    expect(order).toEqual(["save:start", "save:end", "run"]);
   });
 
   it("saves the list without a removed URL, and keeps it out of later saves", async () => {

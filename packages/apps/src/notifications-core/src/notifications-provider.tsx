@@ -1,4 +1,8 @@
 import {
+  isInviteWithoutInboxRow,
+  notificationDestination,
+} from "@/lib/notifications/notification-destination";
+import {
   useCallback,
   useEffect,
   useMemo,
@@ -8,7 +12,10 @@ import {
   type ReactNode,
 } from "react";
 import { listNotifications } from "@/lib/api/wgw/notifications";
+import { useIntervalPollTarget, usePushBackupPoll } from "@/lib/live/use-push-backup-poll";
+import { getConnectivitySnapshot } from "@/lib/offline/core/browser-online";
 import { wgwHasAuthenticatedSession, wgwIsGuestSession } from "@/lib/api/wgw/http";
+import { subscribeStoragePolicy } from "@/lib/offline/core/storage-policy";
 import { ensurePushPermissionAndSubscribe } from "@/notifications-core/src/ensure-push-subscription";
 import {
   assignNotificationNavigate,
@@ -19,11 +26,17 @@ import {
   type NotificationsInboxValue,
 } from "@/lib/notifications/notifications-inbox-context";
 import {
+  NOTIFICATION_INBOX_SOUND_MUTED_KEY,
   playInboxNotificationSound,
   readNotificationSoundMuted,
   shouldPlayInboxNotificationSound,
   writeNotificationSoundMuted,
 } from "@/notifications-core/src/notification-inbox-sound";
+import {
+  notificationInProjectScope,
+  notificationInScope,
+} from "@/notifications-core/src/notification-scope";
+import { useSelectedProjectIds } from "@/lib/projects/use-project-filter";
 import type {
   NotificationInboxItem,
   NotificationInboxList,
@@ -38,6 +51,11 @@ import {
 import { useNotificationsInboxPush } from "@/notifications-core/src/use-notifications-inbox-push";
 import { useNotificationsLocalAck } from "@/notifications-core/src/use-notifications-local-ack";
 import { useNotificationsReadAck } from "@/notifications-core/src/use-notifications-read-ack";
+import {
+  consumeRows,
+  type NotificationCarrier,
+  type NotificationConsumer,
+} from "@/lib/notifications/notification-consumers";
 import { useNotificationToasts } from "@/notifications-core/src/use-notification-toasts";
 import { usePresenceStoreContext } from "@/presence-core/src/presence-provider";
 
@@ -52,12 +70,6 @@ export {
  * install; keep below the 20s local-ack grace.
  */
 export const NOTIFICATIONS_INBOX_POLL_MS = 15_000;
-
-/**
- * Fallback poll while the JMAP push stream is connected: a `Notification`
- * push fetches the inbox at once, so the poll only catches a lost push.
- */
-export const NOTIFICATIONS_INBOX_PUSH_POLL_MS = 60_000;
 
 /**
  * After a mesh `check-now` while push is down, re-GET again shortly in case the
@@ -89,6 +101,17 @@ function useNotificationsInboxController(): NotificationsInboxValue | null {
   const seededRef = useRef(false);
   const soundMutedRef = useRef(soundMuted);
   soundMutedRef.current = soundMuted;
+  // Mute is one setting per browser: a tab that was open when another tab muted
+  // must go quiet too, and show the muted bell.
+  useEffect(() => {
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === null || event.key === NOTIFICATION_INBOX_SOUND_MUTED_KEY) {
+        setSoundMuted(readNotificationSoundMuted());
+      }
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
   /** Abort in-flight refreshes; a newer one replaces them. */
   const refreshAbortRef = useRef<AbortController | null>(null);
   /**
@@ -104,21 +127,42 @@ function useNotificationsInboxController(): NotificationsInboxValue | null {
   const signedIn = signedInMember();
   const trackUnreadForLocalAck = useNotificationsLocalAck();
   const readAck = useNotificationsReadAck();
+  /** Surfaces the user is looking at; their rows are read on arrival (#2986). */
+  const consumersRef = useRef(new Set<NotificationConsumer>());
+  const registerConsumer = useCallback((consumer: NotificationConsumer) => {
+    consumersRef.current.add(consumer);
+    return () => {
+      consumersRef.current.delete(consumer);
+    };
+  }, []);
+  const readTaken = useCallback(
+    (ids: string[], carry: NotificationCarrier | undefined) =>
+      carry ? readAck.markReadVia(ids, carry) : readAck.markRead(ids),
+    [readAck],
+  );
 
   /** A popover row or toast click: mark the row read, then open it. */
   const onOpenItem = useCallback(
     async (item: NotificationInboxItem) => {
       pushedRef.current = dropPushedItems(pushedRef.current, [item.id]);
-      setItems((prev) => prev.filter((row) => row.id !== item.id));
-      setUnreadCount((prev) => Math.max(0, prev - 1));
-      // Never rejects: a failed ack is retried, and the row stays out of the tray.
-      await readAck.markRead([item.id]);
-      goToNotificationNavigate(item.navigate);
+      // A dashboard invitation without an inbox row has nothing to mark read.
+      if (!isInviteWithoutInboxRow(item)) {
+        setItems((prev) => prev.filter((row) => row.id !== item.id));
+        setUnreadCount((prev) => Math.max(0, prev - 1));
+        // Never rejects: a failed ack is retried, and the row stays out of the tray.
+        await readAck.markRead([item.id]);
+      }
+      goToNotificationNavigate(notificationDestination(item));
     },
     [readAck],
   );
 
   const offerToasts = useNotificationToasts(onOpenItem);
+  const projectIds = useSelectedProjectIds();
+  const projectIdsRef = useRef(projectIds);
+  useEffect(() => {
+    projectIdsRef.current = projectIds;
+  }, [projectIds]);
 
   const applyPayload = useCallback(
     (fromServer: NotificationInboxList) => {
@@ -126,9 +170,17 @@ function useNotificationsInboxController(): NotificationsInboxValue | null {
       pushedRef.current = merged.pending;
       // Rows marked read here stay out until the server has them as read.
       const payload = readAck.hideMarkedRead(merged.payload);
-      setItems(payload.list);
-      setUnreadCount(payload.unreadCount);
-      trackUnreadForLocalAck(payload.list);
+      // Rows for what the user is looking at are read now: no tray, no local-ack.
+      const { kept, taken } = consumeRows(payload.list, consumersRef.current);
+      let takenCount = 0;
+      for (const [consumer, ids] of taken) {
+        takenCount += ids.length;
+        pushedRef.current = dropPushedItems(pushedRef.current, ids);
+        void readTaken(ids, consumer.carry);
+      }
+      setItems(kept);
+      setUnreadCount(Math.max(0, payload.unreadCount - takenCount));
+      trackUnreadForLocalAck(kept);
       const fresh: NotificationInboxItem[] = [];
       for (const item of payload.list) {
         if (seenRef.current.has(item.id)) continue;
@@ -138,22 +190,36 @@ function useNotificationsInboxController(): NotificationsInboxValue | null {
       seededRef.current = true;
       if (fresh.length > 0) {
         offerToasts(fresh);
-        setUnreadArrivalNonce((n) => n + 1);
-        const visibility = typeof document === "undefined" ? "visible" : document.visibilityState;
-        if (shouldPlayInboxNotificationSound(visibility, soundMutedRef.current)) {
-          playInboxNotificationSound();
+        // The chime and the badge pulse follow the tray's scope, like the toasts and
+        // the bell count: with "Current app" picked, another app's news stays quiet.
+        const route = typeof window === "undefined" ? "/" : window.location.pathname;
+        const projectIds = projectIdsRef.current;
+        if (
+          fresh.some(
+            (item) =>
+              notificationInScope(item, route) && notificationInProjectScope(item, projectIds),
+          )
+        ) {
+          setUnreadArrivalNonce((n) => n + 1);
+          const visibility = typeof document === "undefined" ? "visible" : document.visibilityState;
+          // Read the stored setting too: it is current even before the storage event lands.
+          const muted = soundMutedRef.current || readNotificationSoundMuted();
+          if (shouldPlayInboxNotificationSound(visibility, muted)) {
+            playInboxNotificationSound();
+          }
         }
       }
     },
-    [trackUnreadForLocalAck, offerToasts, readAck],
+    [trackUnreadForLocalAck, offerToasts, readAck, readTaken],
   );
 
   const show = useCallback(
-    (seq: number, payload: NotificationInboxList) => {
-      if (seq <= shownSeqRef.current) return;
+    (seq: number, payload: NotificationInboxList): boolean => {
+      if (seq <= shownSeqRef.current) return false;
       shownSeqRef.current = seq;
       shownRef.current = payload;
       applyPayload(payload);
+      return true;
     },
     [applyPayload],
   );
@@ -172,26 +238,37 @@ function useNotificationsInboxController(): NotificationsInboxValue | null {
     [applyPayload],
   );
 
-  /** Poll, hint and visibility refetch: fetch and show the unread inbox. */
-  const refresh = useCallback(async (): Promise<void> => {
-    if (!wgwHasAuthenticatedSession() || wgwIsGuestSession()) {
-      setItems([]);
-      setUnreadCount(0);
-      return;
-    }
-    readAck.retryUnconfirmed();
-    refreshAbortRef.current?.abort();
-    const abort = new AbortController();
-    refreshAbortRef.current = abort;
-    const seq = ++fetchSeqRef.current;
-    try {
-      // Bell tray is unread-only; mark-as-read removes rows from the next list.
-      const payload = await listNotifications({ unread: true, signal: abort.signal });
-      if (!abort.signal.aborted) show(seq, payload);
-    } catch {
-      // Stay silent — tray is best-effort.
-    }
-  }, [show, readAck]);
+  /**
+   * Poll, hint and visibility refetch: fetch and show the unread inbox.
+   * Resolves the rows when this fetch was the one shown, else null.
+   */
+  const refresh = useCallback(
+    async (foreground = true): Promise<NotificationInboxList | null> => {
+      if (!wgwHasAuthenticatedSession() || wgwIsGuestSession()) {
+        setItems([]);
+        setUnreadCount(0);
+        return null;
+      }
+      readAck.retryUnconfirmed();
+      refreshAbortRef.current?.abort();
+      const abort = new AbortController();
+      refreshAbortRef.current = abort;
+      const seq = ++fetchSeqRef.current;
+      try {
+        // Bell tray is unread-only; mark-as-read removes rows from the next list.
+        const payload = await listNotifications({
+          unread: true,
+          signal: abort.signal,
+          foreground,
+        });
+        if (!abort.signal.aborted && show(seq, payload)) return payload;
+      } catch {
+        // Stay silent — tray is best-effort.
+      }
+      return null;
+    },
+    [show, readAck],
+  );
 
   /**
    * The fetch for a pushed state. Not aborted by a refresh that starts
@@ -200,15 +277,16 @@ function useNotificationsInboxController(): NotificationsInboxValue | null {
    */
   const fetchForPush = useCallback(async (): Promise<NotificationInboxList | null> => {
     if (!wgwHasAuthenticatedSession() || wgwIsGuestSession()) return null;
+    readAck.retryUnconfirmed();
     const seq = ++fetchSeqRef.current;
     try {
-      const payload = await listNotifications({ unread: true });
+      const payload = await listNotifications({ unread: true, foreground: true });
       show(seq, payload);
       return shownRef.current ?? payload;
     } catch {
       return null;
     }
-  }, [show]);
+  }, [show, readAck]);
 
   /** Rows the stream tab fetched on push: newer than any GET still in flight here. */
   const applyShared = useCallback(
@@ -222,7 +300,6 @@ function useNotificationsInboxController(): NotificationsInboxValue | null {
   );
 
   const pushConnected = useNotificationsInboxPush({ signedIn, fetchForPush, apply: applyShared });
-  const pollMs = pushConnected ? NOTIFICATIONS_INBOX_PUSH_POLL_MS : NOTIFICATIONS_INBOX_POLL_MS;
 
   const refreshFromCheckNow = useCallback(() => {
     for (const timer of hintRetryTimersRef.current) {
@@ -237,12 +314,15 @@ function useNotificationsInboxController(): NotificationsInboxValue | null {
     );
   }, [refresh]);
 
-  useEffect(() => {
-    const timer = window.setInterval(() => {
-      void refresh();
-    }, pollMs);
-    return () => window.clearInterval(timer);
-  }, [refresh, pollMs]);
+  // The inbox poll is only the backup while push is down: one rule for every
+  // tab (hidden tabs spread their start, #2284/#2580). Offline the poll cannot
+  // arrive; the reachability probe brings the tab back.
+  const inboxPollTick = useCallback(() => {
+    if (!getConnectivitySnapshot()) return;
+    // The backup poll takes its turn in the budget; every other refresh is someone waiting.
+    void refresh(false);
+  }, [refresh]);
+  usePushBackupPoll(useIntervalPollTarget(inboxPollTick), NOTIFICATIONS_INBOX_POLL_MS);
 
   useEffect(() => {
     void refresh();
@@ -301,7 +381,14 @@ function useNotificationsInboxController(): NotificationsInboxValue | null {
       });
     };
     window.addEventListener("pointerdown", retrySubscribe, { once: true });
-    return () => window.removeEventListener("pointerdown", retrySubscribe);
+    // The sign-in question counts as shared until answered: once the device is own, subscribe.
+    const unsubscribePolicy = subscribeStoragePolicy((state) => {
+      if (state.profile === "own") retrySubscribe();
+    });
+    return () => {
+      window.removeEventListener("pointerdown", retrySubscribe);
+      unsubscribePolicy();
+    };
   }, [signedIn]);
 
   const onEnablePush = useCallback(() => {
@@ -328,16 +415,16 @@ function useNotificationsInboxController(): NotificationsInboxValue | null {
   }, [items, readAck]);
 
   const markReadWhere = useCallback(
-    async (match: (item: NotificationInboxItem) => boolean) => {
+    async (match: (item: NotificationInboxItem) => boolean, carry?: NotificationCarrier) => {
       const matched = items.filter(match);
       if (matched.length === 0) return;
       const ids = new Set(matched.map((item) => item.id));
       pushedRef.current = dropPushedItems(pushedRef.current, ids);
       setItems((prev) => prev.filter((row) => !ids.has(row.id)));
       setUnreadCount((prev) => Math.max(0, prev - matched.length));
-      await readAck.markRead(ids);
+      await readTaken([...ids], carry);
     },
-    [items, readAck],
+    [items, readTaken],
   );
 
   return useMemo((): NotificationsInboxValue | null => {
@@ -348,6 +435,7 @@ function useNotificationsInboxController(): NotificationsInboxValue | null {
       onOpenItem,
       onMarkAllRead,
       markReadWhere,
+      registerConsumer,
       onEnablePush,
       pushEnabled,
       soundMuted,
@@ -361,6 +449,7 @@ function useNotificationsInboxController(): NotificationsInboxValue | null {
     onOpenItem,
     onMarkAllRead,
     markReadWhere,
+    registerConsumer,
     onEnablePush,
     pushEnabled,
     soundMuted,

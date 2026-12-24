@@ -9,6 +9,7 @@ import {
   BUTTON_SEVERITY_CLASSNAMES,
   BUTTON_VARIANT_CLASSNAMES,
   ICON_BUTTON_ACTIVE_CLASSNAME,
+  ICON_BUTTON_BASE_CLASSNAME,
   ICON_BUTTON_SIZE_CLASSNAMES,
   type ButtonPressedStyle,
   type ButtonSeverity,
@@ -57,6 +58,7 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
       aria-label={label}
       className={cn(
         BUTTON_BASE_CLASSNAME,
+        ICON_BUTTON_BASE_CLASSNAME,
         ICON_BUTTON_SIZE_CLASSNAMES[size],
         active && ICON_BUTTON_ACTIVE_CLASSNAME,
         BUTTON_VARIANT_CLASSNAMES[variant],

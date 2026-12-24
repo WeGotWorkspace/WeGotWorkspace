@@ -32,6 +32,7 @@ final class CalendarSchedulingNotificationResource extends JsonResource
             'participationStatus' => $this->resource['participationStatus'],
             'eventId' => $this->resource['eventId'] ?? null,
             'etag' => $this->resource['etag'] ?? '',
+            ...(($this->resource['allDay'] ?? false) ? ['allDay' => true] : []),
         ];
     }
 }

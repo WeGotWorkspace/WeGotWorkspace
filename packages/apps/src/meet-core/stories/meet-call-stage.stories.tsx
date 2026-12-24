@@ -43,7 +43,7 @@ const meta = {
       options: ["side-by-side", "fullscreen", "collapsed"],
     },
     callActive: storyBooleanControl,
-    peerCount: storyNumberControl(0, 2),
+    peerCount: storyNumberControl(0, 11),
     screenShare: storyBooleanControl,
   },
 } satisfies Meta<MeetCallStageStoryArgs>;
@@ -249,4 +249,64 @@ export const Collapsed: Story = {
     await expect(canvas.getByRole("button", { name: "Stop preview call" })).toBeInTheDocument();
     await expect(canvas.getByRole("button", { name: meetLabels.devices })).toBeInTheDocument();
   },
+};
+
+const twelvePeopleDesktop = (Story: () => React.JSX.Element) => (
+  <div style={{ width: 1440, height: 900, maxWidth: "100%" }}>
+    <Story />
+  </div>
+);
+
+const twelvePeoplePhone = (Story: () => React.JSX.Element) => (
+  <div style={{ width: 390, height: 844, maxWidth: "100%" }}>
+    <Story />
+  </div>
+);
+
+/** A 12-person call (default room cap, #2545) on a desktop: everyone on video, in pages (#2815). */
+export const TwelvePeopleDesktop: Story = {
+  name: "Twelve people, desktop",
+  args: { layout: "fullscreen", callActive: true, peerCount: 11, defaultChatOpen: false },
+  decorators: [twelvePeopleDesktop],
+};
+
+/** Same call in the dark theme. */
+export const TwelvePeopleDesktopDark: Story = {
+  name: "Twelve people, desktop, dark",
+  args: TwelvePeopleDesktop.args,
+  decorators: [twelvePeopleDesktop],
+  globals: { theme: "dark" },
+};
+
+/** A 12-person call on a phone: everyone on video, a few per page, swipe for the rest. */
+export const TwelvePeoplePhone: Story = {
+  name: "Twelve people, phone",
+  args: { layout: "fullscreen", callActive: true, peerCount: 11, defaultChatOpen: false },
+  decorators: [twelvePeoplePhone],
+};
+
+/** Same call on a phone in the dark theme. */
+export const TwelvePeoplePhoneDark: Story = {
+  name: "Twelve people, phone, dark",
+  args: TwelvePeoplePhone.args,
+  decorators: [twelvePeoplePhone],
+  globals: { theme: "dark" },
+};
+
+/**
+ * In a call everything is dark, also with the page in the light theme: the
+ * call screen and the menus that open from its controls. The chat beside it
+ * keeps the page theme.
+ */
+export const DesktopCallLightPage: Story = {
+  name: "Desktop call, light page",
+  args: {
+    layout: "side-by-side",
+    callActive: true,
+    peerCount: 0,
+    defaultChatOpen: true,
+    peerMix: ["desktop", "phone", "off", "desktop", "phone"],
+    selfCamera: "desktop",
+  },
+  decorators: [twelvePeopleDesktop],
 };

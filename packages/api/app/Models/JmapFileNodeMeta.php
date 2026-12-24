@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property int $id
  * @property int $seq
  * @property int $pruned_seq
+ * @property int $plain_cursor_max
  */
 final class JmapFileNodeMeta extends Model
 {

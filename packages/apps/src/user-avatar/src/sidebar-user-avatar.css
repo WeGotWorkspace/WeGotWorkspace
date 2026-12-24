@@ -1,0 +1,24 @@
+/* A person in a sidebar row: the chip avatar, a little smaller, with the online dot. */
+.sidebar-user-avatar .user-avatar__mark {
+  width: 1.25rem;
+  height: 1.25rem;
+  --user-avatar-font-size: 8px;
+}
+
+/* The icon slot dims its icon (65-90%); an avatar keeps full strength, so its initials
+   stay at the contrast the avatar palette is made for. */
+.sidebar-section .menu-item .menu-item__icon-slot:has(.sidebar-user-avatar) {
+  opacity: 1 !important;
+}
+
+/* Room for the presence dot and its ring: a menu item clips (overflow) at the icon's box.
+   A collection row's leading column grows to fit, so both hosts place it the same. */
+:is(.menu-item__icon-slot, .collection-sidebar-row__leading) .sidebar-user-avatar {
+  margin: 0.25rem;
+}
+
+.collection-sidebar-row__leading:has(.sidebar-user-avatar) {
+  width: auto;
+  min-width: 0;
+  height: auto;
+}

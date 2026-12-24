@@ -1,8 +1,7 @@
-import { useId } from "react";
+import { useId, useState } from "react";
 import { useWatch, type Control } from "react-hook-form";
 import { CalendarClock } from "lucide-react";
-import { Button } from "@/button/src/button";
-import { LoadingSpinner } from "@/loading-spinner/src/loading-spinner";
+import { buttonVariants } from "@/button/src/button";
 import type { CalendarAvailabilitySettingsOperations } from "@/lib/api/wgw/calendar-availability";
 import type {
   CalendarAvailabilityDetail,
@@ -10,10 +9,21 @@ import type {
 } from "@/settings-core/src/settings-calendar-availability-form";
 import { calendarAvailabilityLabels as labels } from "@/settings-core/src/settings-calendar-availability-labels";
 import { SettingsPaneCard } from "@/settings-core/src/settings-pane-card";
+import { SettingsServerSectionBody } from "@/settings-core/src/settings-server-section";
 import {
   useSettingsCalendarAvailability,
   type SettingsCalendarAvailabilityController,
 } from "@/settings-core/src/use-settings-calendar-availability";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/ui/alert-dialog";
 import { Form, FormField } from "@/ui/form";
 import { CollectionColorDot } from "@/ui/collection-color-dot";
 import { CollectionGhostSelectTrigger } from "@/ui/collection-ghost-select";
@@ -29,7 +39,9 @@ const FALLBACK_CALENDAR_COLOR = "#4285f4";
 /**
  * Availability in Settings → Calendar (#1912): whether people in the owner's Teams see when
  * they are busy, and per calendar one choice: "Do not add", time only, or (personal calendars
- * only) title and location. Server-side; changes save themselves.
+ * only) title and location. Server-side; changes save themselves. The choices show only while
+ * sharing is on. The public link (#2404) needs sharing too and lives in the Calendar sidebar, on
+ * the pencil of the user's own Team availability row; turning sharing off turns it off.
  */
 export function SettingsCalendarAvailabilitySection({
   operations,
@@ -40,45 +52,24 @@ export function SettingsCalendarAvailabilitySection({
   const controller = useSettingsCalendarAvailability(operations);
   return (
     <SettingsPaneCard title={labels.title} icon={<CalendarClock aria-hidden />}>
-      <AvailabilityBody controller={controller} />
+      <SettingsServerSectionBody
+        phase={controller.phase}
+        ready={controller.settings !== null}
+        retry={controller.retry}
+        labels={{ ...labels, hint: labels.offHint }}
+      >
+        <AvailabilityForm controller={controller} />
+      </SettingsServerSectionBody>
     </SettingsPaneCard>
   );
-}
-
-function AvailabilityBody({ controller }: { controller: SettingsCalendarAvailabilityController }) {
-  const { phase, settings, retry } = controller;
-  if (phase === "loading") {
-    // The switch row as it will be, with a spinner where the switch goes: nothing shifts.
-    return (
-      <FieldLabelRow layout="inline" label={labels.switch} description={labels.offHint}>
-        <span className="settings-availability__pending" role="status" aria-label={labels.loading}>
-          <LoadingSpinner size="sm" />
-        </span>
-      </FieldLabelRow>
-    );
-  }
-  if (phase === "offline") {
-    return (
-      <p className="settings-availability__status" role="status">
-        {labels.offline}
-      </p>
-    );
-  }
-  if (phase === "error" || !settings) {
-    return (
-      <div className="settings-availability__error" role="alert">
-        <p className="settings-availability__status">{labels.loadError}</p>
-        <Button type="button" variant="outline" size="sm" label={labels.retry} onClick={retry} />
-      </div>
-    );
-  }
-  return <AvailabilityForm controller={controller} />;
 }
 
 function AvailabilityForm({ controller }: { controller: SettingsCalendarAvailabilityController }) {
   const { form, settings } = controller;
   const switchId = useId();
   const enabled = useWatch({ control: form.control, name: "enabled" });
+  // Turning sharing off hides you from your Teams at once: ask first, like the public link does.
+  const [confirmStop, setConfirmStop] = useState(false);
   return (
     <Form {...form}>
       <div className="settings-availability">
@@ -92,7 +83,14 @@ function AvailabilityForm({ controller }: { controller: SettingsCalendarAvailabi
               description={labels.offHint}
               htmlFor={switchId}
             >
-              <Switch id={switchId} checked={field.value} onCheckedChange={field.onChange} />
+              <Switch
+                id={switchId}
+                checked={field.value}
+                onCheckedChange={(next) => {
+                  if (!next && field.value) setConfirmStop(true);
+                  else field.onChange(next);
+                }}
+              />
             </FieldLabelRow>
           )}
         />
@@ -100,6 +98,23 @@ function AvailabilityForm({ controller }: { controller: SettingsCalendarAvailabi
           <AvailabilityCalendars calendars={settings?.calendars ?? []} control={form.control} />
         ) : null}
       </div>
+      <AlertDialog open={confirmStop} onOpenChange={setConfirmStop}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{labels.stopSharingTitle}</AlertDialogTitle>
+            <AlertDialogDescription>{labels.stopSharingDescription}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{labels.cancel}</AlertDialogCancel>
+            <AlertDialogAction
+              className={buttonVariants({ variant: "destructive" })}
+              onClick={() => form.setValue("enabled", false, { shouldDirty: true })}
+            >
+              {labels.stopSharingConfirm}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </Form>
   );
 }
@@ -117,6 +132,8 @@ function AvailabilityCalendars({
       <h3 id={headingId} className="settings-availability__heading">
         {labels.calendarsHeading}
       </h3>
+      <p className="settings-availability__hint">{labels.calendarsHint}</p>
+      <p className="settings-availability__hint">{labels.publicLinkWhere}</p>
       {calendars.length > 0 ? (
         calendars.map((calendar, index) => (
           <AvailabilityCalendarRow
@@ -155,7 +172,6 @@ function AvailabilityCalendarRow({
         <FieldLabelRow
           layout="inline"
           label={calendar.name}
-          description={isTeam ? labels.teamHint : undefined}
           htmlFor={triggerId}
           labelClassName={field.value.include ? undefined : "settings-availability__excluded"}
           icon={<CollectionColorDot color={calendar.color ?? FALLBACK_CALENDAR_COLOR} />}

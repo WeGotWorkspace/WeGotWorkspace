@@ -1,3 +1,4 @@
+import type { CollabExternalWriteDialogLabels } from "@/collab-ui/collab-external-write-dialog";
 import { noPeopleOrTeamsFoundCopy, sharePrincipalCopy } from "@/share-ui/share-labels";
 import type { TaskWriteRefusal } from "@/lib/offline/tasks/tasks-refused-write";
 import { defaultOwnerScopeLabels } from "@/ui/owner-scope-labels";
@@ -9,7 +10,36 @@ export type TasksUILabels = {
   sidebarPriority: string;
   sidebarInbox: string;
   sidebarProjects: string;
+  /** The sidebar section of people (Me first) whose tasks you can open. */
+  sidebarAssignedTo: string;
+  /** Marks you among other people (assignee field and picker, the sidebar row). */
+  assigneeMeTag: string;
+  /** Your own row in the sidebar: your display name, marked as you. */
+  assignedToMeRow: (displayName: string) => string;
   sidebarSharedWithMe: string;
+  /** The sidebar's Tags section: the tags in use, as chips (#2935). */
+  sidebarTags: string;
+  /** Shown when a newly typed tag is outside a-z and hyphen. */
+  tagCharsetHint: string;
+  toastTagAdded: (tag: string) => string;
+  toastTagRemoved: (tag: string) => string;
+  /** Tasks dropped on a tag in the sidebar. */
+  toastTasksTagged: (count: number, tag: string) => string;
+  toastTagUndone: string;
+  toastTagRemovalUndone: string;
+  /** Header pencil on a tag view: opens the rename tag dialog. */
+  editTag: string;
+  renameTagTitle: string;
+  renameTagDescription: string;
+  renameTagNameLabel: string;
+  renameTagConfirm: string;
+  /** Shown when the new name is already a tag: the two will merge. */
+  renameTagMergeHint: (tag: string) => string;
+  tagRenamed: (tag: string, count: number) => string;
+  tagRenamedSomeSkipped: (tag: string, count: number, skipped: number) => string;
+  tagRenameInvalidMessage: string;
+  tagRenameReadOnlyMessage: string;
+  tagRenameUndone: string;
   stateAll: string;
   newTaskMenu: string;
   addList: string;
@@ -54,6 +84,7 @@ export type TasksUILabels = {
   stateToday: string;
   stateUpcoming: string;
   stateOverdue: string;
+  stateAssignedToMe: string;
   stateNeedsAction: string;
   stateInProcess: string;
   stateCompleted: string;
@@ -64,6 +95,18 @@ export type TasksUILabels = {
   refreshList: string;
   emptyDetail: string;
   selectTask: string;
+  /** The List / Board switch above the tasks. */
+  viewSwitchLabel: string;
+  viewList: string;
+  viewBoard: string;
+  /** The board card quick view: open the full task. */
+  boardOpenTask: string;
+  boardExpand: string;
+  boardCloseTask: string;
+  boardMoreActions: string;
+  boardComments: (count: number) => string;
+  /** Dialog footer on phones. */
+  boardDone: string;
   fallbackViewTitle: string;
   statusNeedsAction: string;
   statusInProcess: string;
@@ -95,8 +138,12 @@ export type TasksUILabels = {
   remindAtTimeOfTask: string;
   kanbanToggle: string;
   listView: string;
-  showCompletedTasks: string;
-  hideCompletedTasks: string;
+  /** Names the list menu beside the quick add field (a colleague's view). */
+  quickAddListLabel: string;
+  /** Quick add placeholder when no list is shared with the person being viewed. */
+  quickAddNoSharedList: string;
+  /** The list header filter button (status and priority). */
+  filterTasks: string;
   addTaskName: string;
   addTaskNamePlaceholder: string;
   addTaskDescriptionPlaceholder: string;
@@ -133,8 +180,12 @@ export type TasksUILabels = {
   toastSaved: string;
   toastTaskAdded: string;
   toastTaskUpdated: string;
+  /** Includes that comments stay in the old list (#2173). */
   toastTaskMoved: (count: number, listName: string) => string;
   toastCompleteUndone: string;
+  toastTaskStatusChanged: (statusName: string) => string;
+  toastStatusUndone: string;
+  toastTaskReordered: string;
   toastDeleteUndone: string;
   toastMoveUndone: string;
   toastListUpdated: string;
@@ -154,6 +205,24 @@ export type TasksUILabels = {
   detailNotesPlaceholder: string;
   /** One alarm row, numbered from 1. */
   detailAlarm: (number: number) => string;
+  assigneeLabel: string;
+  assigneeUnassigned: string;
+  assigneePeople: (count: number) => string;
+  assigneeSearch: string;
+  assigneeLoading: string;
+  assigneeLoadFailed: string;
+  assigneeConnect: string;
+  assigneeNoMatches: string;
+  assigneeReadOnly: string;
+  assigneeNoAccess: string;
+  assigneeExternal: string;
+  assigneeMore: (count: number) => string;
+  /** Live text (#2208): why the save waits, access lost, and the outside-edit question. */
+  liveTextTitleRequired: string;
+  liveTextTooLong: string;
+  liveTextAccessLostTitle: string;
+  liveTextAccessLost: string;
+  liveTextExternalWrite: CollabExternalWriteDialogLabels;
   /** Multi-select: the selection bar, the detail pane and the move dialog. */
   selectionLabel: string;
   selectionTitle: (count: number) => string;
@@ -164,7 +233,8 @@ export type TasksUILabels = {
   moveConfirm: string;
   /** Moving the open task to another list (same confirm as Notes and Contacts). */
   moveTaskTitle: string;
-  moveTaskDescription: (listName: string) => string;
+  /** Names where the comments stay (#2173): `fromListName` is the task's list now. */
+  moveTaskDescription: (listName: string, fromListName?: string) => string;
   deleteSelectedTitle: (count: number) => string;
   deleteSelectedBody: (count: number) => string;
   toastTasksCompleted: (count: number) => string;
@@ -210,8 +280,30 @@ export const defaultTasksLabels: TasksUILabels = {
   sidebarStatus: "Status",
   sidebarPriority: "Priority",
   sidebarInbox: "Inbox",
-  sidebarProjects: "My lists",
+  sidebarProjects: "Lists",
+  sidebarAssignedTo: "Assigned to",
+  assigneeMeTag: "(Me)",
+  assignedToMeRow: (displayName) => `${displayName} (Me)`,
   sidebarSharedWithMe: workspaceLabels.sharing.sharedWithMe,
+  sidebarTags: "Tags",
+  tagCharsetHint: "Use letters a–z and -",
+  toastTagAdded: (tag) => `Added ${tag}`,
+  toastTagRemoved: (tag) => `Removed ${tag}`,
+  toastTasksTagged: (count, tag) => `Tagged ${count} task${count === 1 ? "" : "s"} with ${tag}`,
+  toastTagUndone: "Tag assignment undone.",
+  toastTagRemovalUndone: "Tag removal undone.",
+  editTag: "Edit tag",
+  renameTagTitle: "Rename tag",
+  renameTagDescription: "Every task with this tag gets the new name.",
+  renameTagNameLabel: "Tag name",
+  renameTagConfirm: "Rename",
+  renameTagMergeHint: (tag) => `“${tag}” already exists. The two tags will be merged.`,
+  tagRenamed: (tag, count) => `Renamed to “${tag}” on ${count} task${count === 1 ? "" : "s"}`,
+  tagRenamedSomeSkipped: (tag, count, skipped) =>
+    `Renamed to “${tag}” on ${count} task${count === 1 ? "" : "s"}. ${skipped} read-only task${skipped === 1 ? "" : "s"} kept the old tag.`,
+  tagRenameInvalidMessage: "A tag may only use letters a–z and -",
+  tagRenameReadOnlyMessage: "Every task with this tag is read-only, so nothing was renamed.",
+  tagRenameUndone: "Tag rename undone.",
   stateAll: "All Tasks",
   newTaskMenu: workspaceLabels.list.moreCreateOptions,
   addList: "Create list",
@@ -261,7 +353,8 @@ export const defaultTasksLabels: TasksUILabels = {
   stateToday: "Today",
   stateUpcoming: "Upcoming",
   stateOverdue: "Overdue",
-  stateNeedsAction: "Needs action",
+  stateAssignedToMe: "Assigned to me",
+  stateNeedsAction: "Not started",
   stateInProcess: "In progress",
   stateCompleted: "Completed",
   stateCancelled: "Cancelled",
@@ -271,8 +364,17 @@ export const defaultTasksLabels: TasksUILabels = {
   refreshList: "Refresh",
   emptyDetail: "Select a task or create a new one.",
   selectTask: "Select a task",
+  viewSwitchLabel: "View",
+  viewList: "List",
+  viewBoard: "Board",
+  boardOpenTask: "Open task",
+  boardExpand: "Open in side panel",
+  boardCloseTask: "Close",
+  boardMoreActions: "More actions",
+  boardComments: (count) => (count === 1 ? "1 comment" : `${count} comments`),
+  boardDone: "Done",
   fallbackViewTitle: "Tasks",
-  statusNeedsAction: "Needs action",
+  statusNeedsAction: "Not started",
   statusInProcess: "In progress",
   statusCompleted: "Completed",
   statusCancelled: "Cancelled",
@@ -300,8 +402,9 @@ export const defaultTasksLabels: TasksUILabels = {
   remindAtTimeOfTask: "At time of task",
   kanbanToggle: "Kanban",
   listView: "List",
-  showCompletedTasks: "Show completed",
-  hideCompletedTasks: "Hide completed",
+  filterTasks: "Filter",
+  quickAddListLabel: "List",
+  quickAddNoSharedList: "No list is shared with this person",
   addTaskName: "Task name",
   addTaskNamePlaceholder: "Task name",
   addTaskDescriptionPlaceholder: "Description",
@@ -317,7 +420,7 @@ export const defaultTasksLabels: TasksUILabels = {
   changeListOwnerConfirmToGroup: (groupName) =>
     `This list will move to ${groupName}. Tasks and existing shares stay. People who are not in that team lose access unless they have a share.`,
   changeListOwnerConfirmToPersonal:
-    "This list will move to your personal lists. Tasks and existing shares stay. Other team members lose access unless they have a share.",
+    "This list will move to your personal lists. Tasks and existing shares stay. Other Team members lose access unless they have a share.",
   changeListOwnerConfirm: workspaceLabels.sharing.changeOwner,
   createProjectButton: workspaceLabels.dialog.create,
   saveProjectButton: workspaceLabels.dialog.save,
@@ -341,8 +444,13 @@ export const defaultTasksLabels: TasksUILabels = {
   toastTaskAdded: "Task added",
   toastTaskUpdated: "Task updated",
   toastTaskMoved: (count, listName) =>
-    count === 1 ? `Moved to ${listName}` : `Moved ${count} tasks to ${listName}`,
+    count === 1
+      ? `Moved to ${listName}. Its comments stay in the old list.`
+      : `Moved ${count} tasks to ${listName}. Their comments stay in the old lists.`,
   toastCompleteUndone: "Completion undone.",
+  toastTaskStatusChanged: (statusName) => `Moved to ${statusName}.`,
+  toastStatusUndone: "Status change undone.",
+  toastTaskReordered: "Task moved.",
   toastDeleteUndone: "Deletion undone.",
   toastMoveUndone: "Move undone.",
   toastListUpdated: workspaceLabels.list.listUpdated,
@@ -353,21 +461,49 @@ export const defaultTasksLabels: TasksUILabels = {
   tasksDisabledTitle: "Tasks unavailable",
   tasksDisabledMessage: "Tasks are disabled for this workspace.",
   pendingSync: workspaceLabels.sync.pending,
-  quickAddPlaceholder: "Create a task… (Press Enter)",
+  quickAddPlaceholder: "Create a task…",
   quickAddLabel: "Quick add task",
   searchPlaceholder: "Search tasks...",
   emptyList: "No tasks",
   detailNotesPlaceholder: "Add notes…",
   detailAlarm: (number) => `Alarm ${number}`,
+  assigneeLabel: "Assignee",
+  assigneeUnassigned: "Unassigned",
+  assigneePeople: (count) => `${count} people`,
+  assigneeSearch: "Search people",
+  assigneeLoading: "Loading people…",
+  assigneeLoadFailed: "Couldn't load people",
+  assigneeConnect: "Connect to load people",
+  assigneeNoMatches: "No one found",
+  assigneeReadOnly: "Can only view this list",
+  assigneeNoAccess: "No longer has access",
+  assigneeExternal: "Not in this workspace",
+  assigneeMore: (count) => `+${count}`,
+  liveTextTitleRequired: "A task needs a title",
+  liveTextTooLong: "Too long to save. Shorten it to save again.",
+  liveTextAccessLostTitle: "Access lost",
+  liveTextAccessLost:
+    "You no longer have access to this task. Your last changes were not saved here.",
+  liveTextExternalWrite: {
+    title: "This task was changed elsewhere",
+    description: (name) =>
+      `"${name}" was changed elsewhere, and you also have unsaved changes. Nothing has been overwritten.`,
+    keepMine: "Keep mine",
+    useOutside: "Use the other version",
+  },
   selectionLabel: "Multiple selection",
   selectionTitle: (count) => (count === 1 ? "1 task selected" : `${count} tasks selected`),
   selectionComplete: "Mark complete",
   selectionMoveToList: "Move to list",
-  selectionMoveDescription: "Choose a list for the selected tasks.",
+  selectionMoveDescription:
+    "Choose a list for the selected tasks. Their comments stay in the lists they are in now; people in the new list start with empty threads.",
   selectionDone: workspaceLabels.dialog.done,
   moveConfirm: workspaceLabels.dialog.move,
   moveTaskTitle: "Move task?",
-  moveTaskDescription: (listName) => `Move this task to “${listName}”?`,
+  moveTaskDescription: (listName, fromListName) =>
+    fromListName
+      ? `Move this task to “${listName}”? Comments stay in “${fromListName}”. People in “${listName}” start with an empty thread.`
+      : `Move this task to “${listName}”? Its comments stay in the current list. People in “${listName}” start with an empty thread.`,
   deleteSelectedTitle: (count) => (count === 1 ? "Delete task?" : `Delete ${count} tasks?`),
   deleteSelectedBody: (count) =>
     count === 1

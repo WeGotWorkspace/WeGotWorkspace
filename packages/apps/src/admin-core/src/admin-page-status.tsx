@@ -7,10 +7,6 @@ type PageState = { label: string; tone: TagTone };
 /** The page's state in one word, beside its title (replaces the status callouts). */
 export function adminPageState(controller: AdminControllerState): PageState | null {
   switch (controller.section) {
-    case "email-delivery":
-      return controller.mailDelivery.capability.canSubmit
-        ? { label: "Can send", tone: "success" }
-        : { label: "Cannot send", tone: "warning" };
     case "updates": {
       const updates = controller.updates;
       if (updates.installChannel === "docker") return null;

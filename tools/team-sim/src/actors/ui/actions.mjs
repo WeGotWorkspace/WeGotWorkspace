@@ -135,6 +135,7 @@ export const uiActions = {
     // Starts the note as soon as New note is there, without waiting for the notebooks (#2055 fixed that loss; this keeps it fixed).
     await b.open("/notes", () => page.getByRole("button", { name: "New note" }).first().waitFor({ state: "attached", timeout: T }));
     await phoneSidebar(b, true);
+    const before = await listedNoteIds(ctx, a.persona, a.params.title);
     await page.getByRole("button", { name: "New note" }).click({ timeout: T });
     const title = page.getByRole("textbox", { name: "Title" });
     await title.waitFor({ timeout: T });
@@ -144,7 +145,7 @@ export const uiActions = {
       await page.keyboard.insertText(a.params.body.split("\n")[0]);
     });
     await settle(page, 4000);
-    const found = await findNote(ctx, a.persona, a.params.title, page.url());
+    const found = await findNote(ctx, a.persona, a.params.title, page, before);
     if (!found) throw new Error(`note "${a.params.title}" typed in the browser is not on the server`);
     return { ids: { noteId: found.id }, extra: { title: a.params.title }, note };
   },
@@ -177,12 +178,48 @@ export const uiActions = {
       await box.press("Enter");
       await b.wait("task shown", () => page.locator(".tasks-list-row .list-item__title", { hasText: a.params.title }).first().waitFor({ timeout: T }));
     });
-    if (a.params.assignee) ctx.friction?.({ what: "The Tasks screen has no way to assign a task to a colleague", workaround: "the task stays unassigned; the persona says it in chat", source: "actor-workaround" });
     await settle(page, 2000);
-    const { list: items } = await ctx.client(a.persona).get(`/api/v1/tasks/items?taskListId=${encodeURIComponent(list.ids.listId)}`);
+    const c = ctx.client(a.persona);
+    const { list: items } = await c.get(`/api/v1/tasks/items?taskListId=${encodeURIComponent(list.ids.listId)}`);
     const task = items.filter((t) => t.title === a.params.title).sort((x, y) => String(y.created ?? "").localeCompare(String(x.created ?? "")))[0];
     if (!task) throw new Error("task added in the browser is not on the server");
-    return { ids: { taskId: task.id, listId: list.ids.listId }, extra: { status: "open", title: a.params.title }, note: note ?? "no assignee: the Tasks UI has no assign control" };
+    const ids = { taskId: task.id, listId: list.ids.listId };
+    if (!a.params.assignee) return { ids, extra: { status: "open", title: a.params.title }, note };
+    await assignInBrowser(b, ctx, a, task.id);
+    return { ids, extra: { status: "open", title: a.params.title, assignee: a.params.assignee }, note: [note, `assigned ${a.params.assignee} in the task`].filter(Boolean).join("; ") };
+  },
+
+  async "doc.suggest"(b, a, ctx) {
+    const doc = need(ctx, a.params.doc);
+    const { page } = b;
+    const c = ctx.client(a.persona);
+    const suggestions = async () => {
+      const res = await c.request("GET", `/api/v1/files/threads?path=${encodeURIComponent(doc.ids.path)}`);
+      return res.ok ? (res.json.list ?? []).filter((t) => t.kind === "suggestion" && !t.resolved && !t.archived) : null;
+    };
+    const before = new Set(((await suggestions()) ?? []).map((t) => t.id));
+    const readFile = () => c.request("GET", `/api/v1/files/content?path=${encodeURIComponent(doc.ids.path)}`, { headers: { accept: "*/*" } });
+    const slice = a.params.text.slice(0, 30);
+    const countOf = (text) => text.split(slice).length - 1;
+    const fileBefore = await readFile();
+    if (!fileBefore.ok) throw new Error(`could not read the doc before suggesting (HTTP ${fileBefore.status})`);
+    const occurrencesBefore = countOf(fileBefore.text);
+    await openDoc(b, doc.ids.path);
+    const toggle = page.locator(".docs-collab-suggest-controls").first();
+    await toggle.waitFor({ timeout: T });
+    await toggle.click();
+    await b.wait("suggest mode on", () => page.locator('.docs-collab-suggest-controls[aria-pressed="true"]').first().waitFor({ timeout: T }));
+    await typeAtEnd(page, page.locator(".ProseMirror").first(), a.params.text);
+    await b.wait("suggestion card shown", () => page.locator(".docs-suggestion-card").first().waitFor({ timeout: T }));
+    await waitSaved(b, page);
+    const thread = await b.wait("suggestion on the server", () => pollFor(async () => ((await suggestions()) ?? []).find((t) => !before.has(t.id)), 30000));
+    if (!thread) throw new Error("a suggestion made in the browser has no suggestion thread on the server");
+    // A suggestion is not an edit: the stored file keeps the text without it until someone accepts.
+    // The paragraph pool is small, so the doc may already hold the text: only more occurrences than before count.
+    const res = await readFile();
+    if (!res.ok) throw new Error(`could not read the doc after suggesting (HTTP ${res.status})`);
+    if (countOf(res.text) > occurrencesBefore) throw new Error("suggested text landed in the file before anyone accepted it");
+    return { note: "suggested an edit in Suggest mode" };
   },
 
   async "doc.edit"(b, a, ctx) {
@@ -209,11 +246,11 @@ export const uiActions = {
         typeAtEnd(partner.page, partner.page.locator(".ProseMirror").first(), theirs),
       ]);
       await Promise.all([waitSaved(b, b.page), waitSaved(partner, partner.page)]);
-      await settle(b.page, 3000);
-      for (const p of [b.page, partner.page]) {
-        const text = await p.locator(".ProseMirror").first().innerText();
-        if (!text.includes(mine.slice(0, 25)) || !text.includes(theirs.slice(0, 25))) throw new Error("co-writers do not see each other's text in the editor");
-      }
+      // Playwright's WebKit reaches a peer only through the slower fallback (4-7 s); real Safari shows the
+      // other person's text within a second (checked with safaridriver, 2026-11-23). Wait up to 15 s.
+      const bothShown = (p) => p.locator(".ProseMirror").first().innerText().then((text) => text.includes(mine.slice(0, 25)) && text.includes(theirs.slice(0, 25)));
+      const shown = await b.wait("each sees the other's text", () => pollFor(async () => (await bothShown(b.page)) && (await bothShown(partner.page)), 15000));
+      if (!shown) throw new Error("co-writers do not see each other's text in the editor after 15 s");
       await expectDocContains(ctx, a.persona, doc.ids.path, mine);
       await expectDocContains(ctx, a.persona, doc.ids.path, theirs);
       return { note: `co-wrote with ${a.params.partner}` };
@@ -341,6 +378,37 @@ async function openDriveFolder(b, ctx, folder) {
   }
 }
 
+/** Opens the task, picks the colleague in the Assignee picker and waits for the server to have them. */
+async function assignInBrowser(b, ctx, a, taskId) {
+  const { page } = b;
+  const mate = ctx.world.persona(a.params.assignee);
+  // Titles repeat in a project list: open the row of the task just created, by its id.
+  await page.locator(`.tasks-list-row [data-list-item-id="${taskId}"]`).first().click({ timeout: T });
+  const detail = page.locator(".tasks-detail-view");
+  await detail.getByRole("textbox", { name: "Task name" }).waitFor({ timeout: T });
+  await detail.getByRole("button", { name: /^Assignee:/ }).click();
+  const picker = page.getByRole("listbox", { name: "Assignee" });
+  await picker.waitFor({ timeout: T });
+  const option = picker.getByRole("option", { name: new RegExp(mate.displayName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")) }).first();
+  // The listbox renders before the list members have loaded, so wait for the option.
+  if (!(await option.waitFor({ timeout: T }).then(() => true, () => false))) {
+    await page.keyboard.press("Escape");
+    throw new Error(`${mate.displayName} is not in the Assignee picker of a project task`);
+  }
+  await option.click();
+  await page.keyboard.press("Escape");
+  const c = ctx.client(a.persona);
+  const email = ctx.world.email(mate.id).toLowerCase();
+  const assigned = await b.wait("assignee on the server", () =>
+    pollFor(async () => {
+      const res = await c.request("GET", `/api/v1/tasks/items/${encodeURIComponent(taskId)}`);
+      const task = res.ok ? res.json : null;
+      return Object.entries(task?.participants ?? {}).some(([k, p]) => k !== "org" && (k === `u:${mate.id}` || String(p?.email ?? "").toLowerCase() === email));
+    }, 30000),
+  );
+  if (!assigned) throw new Error("the assignee picked in the browser is not on the server after 30 s");
+}
+
 async function openDoc(b, path) {
   await b.open(`/docs?file=${encodeURIComponent(path.replace(/^\//, ""))}`, async () => {
     await b.page.locator(".ProseMirror").first().waitFor({ timeout: T });
@@ -382,13 +450,33 @@ async function waitForServerFile(ctx, persona, path, bytes, timeoutMs = 180000) 
   throw new Error(`uploaded in the browser, but after ${timeoutMs / 1000} s the server has it ${last}`);
 }
 
-/** The open note's id is the last segment of the Notes route; poll until the server has the title. */
-async function findNote(ctx, persona, title, url) {
-  const id = decodeURIComponent(new URL(url).pathname.split("/").filter(Boolean).pop() ?? "");
-  if (!id || id === "notes" || id === "all") return null;
-  for (let i = 0; i < 8; i += 1) {
-    const res = await ctx.client(persona).request("GET", `/api/v1/notes/items/${encodeURIComponent(id)}`);
-    if (res.ok && (res.json.title ?? "") === title) return res.json;
+/** Ids of the notes already listed under this title in the notebook, or null when the list can't be read. */
+async function listedNoteIds(ctx, persona, title) {
+  const res = await ctx.client(persona).request("GET", "/api/v1/notes/items?notebookId=notes-general");
+  if (!res.ok) return null;
+  return new Set((res.json?.list ?? []).filter((n) => n.title === title).map((n) => n.id));
+}
+
+/**
+ * The note just created in the browser, on the server. The open note's id is the last segment of the Notes
+ * route; Safari can still show the list URL for a moment, so read the id from the page each try and, without
+ * one, look the title up in the notebook the note went to. A list hit counts only when its id was not listed
+ * before the click (`before`); without that snapshot only the route id is used.
+ */
+async function findNote(ctx, persona, title, page, before) {
+  const c = ctx.client(persona);
+  // Corpus titles repeat across nights: a title match counts only for a note saved during this action.
+  const since = new Date(Date.now() - 120000).toISOString().slice(0, 19);
+  for (let i = 0; i < 10; i += 1) {
+    const id = decodeURIComponent(new URL(page.url()).pathname.split("/").filter(Boolean).pop() ?? "");
+    if (id && id !== "notes" && id !== "all") {
+      const res = await c.request("GET", `/api/v1/notes/items/${encodeURIComponent(id)}`);
+      if (res.ok && (res.json.title ?? "") === title) return res.json;
+    } else if (before) {
+      const res = await c.request("GET", "/api/v1/notes/items?notebookId=notes-general");
+      const hit = (res.json?.list ?? []).filter((n) => n.title === title && !before.has(n.id) && String(n.updatedAt ?? "") >= since).sort((x, y) => String(y.updatedAt).localeCompare(String(x.updatedAt)))[0];
+      if (res.ok && hit) return hit;
+    }
     await new Promise((r) => setTimeout(r, 2000));
   }
   return null;

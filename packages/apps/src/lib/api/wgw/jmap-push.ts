@@ -5,18 +5,30 @@ import {
   wgwIsGuestSession,
   wgwLiveApiEnabled,
 } from "@/lib/api/wgw/http";
+import { installUserActivity, onUserResumed, userIsIdle } from "@/lib/activity/user-activity";
 import { JmapRequestError } from "@/lib/jmap-client/core/errors";
 import { EventSourceTransport } from "@/lib/jmap-client/push/event-source-transport";
 import { isPushMessage, JmapPushHub, type PushMessage } from "@/lib/jmap-client/push/jmap-push-hub";
 import {
-  MeshCheckNowTransport,
+  subscribeMeshCheckNow,
   meshLinked,
   subscribeMeshLinked,
 } from "@/lib/jmap-client/push/mesh-check-now";
 import { meetCallAwake } from "@/lib/jmap-client/push/meet-call-awake";
 import { browserWebLocks } from "@/lib/jmap-client/push/web-locks-leader";
-import { getConnectivitySnapshot, subscribeBrowserOnline } from "@/lib/offline/core/browser-online";
+import {
+  getConnectivitySnapshot,
+  isFetchNetworkError,
+  reportReachability,
+  setPushHealthy,
+  subscribeBrowserOnline,
+} from "@/lib/offline/core/browser-online";
 import { crossTabTopic } from "@/lib/offline/core/cross-tab-topic";
+import {
+  pushHeartbeatHeaderValue,
+  RTC_PUSH_PEERS_HEADER,
+} from "@/lib/rtc/session/push-heartbeat-peers";
+import { readTierHealth, type TierHealth } from "@/lib/live/tier-health";
 import { readRtcBrowserId } from "@/lib/rtc/signaling/browser-id";
 
 const CHANNEL = "wgw-jmap-push";
@@ -59,7 +71,7 @@ export async function resolveEventSourcePath(origin: string): Promise<string | n
     : null;
 }
 
-function documentVisibility() {
+export function documentVisibility() {
   return {
     visible: () => document.visibilityState === "visible",
     subscribe: (listener: () => void) => {
@@ -88,7 +100,7 @@ function windowFocus() {
   };
 }
 
-function randomTabId(): string {
+export function randomTabId(): string {
   const bytes = new Uint8Array(8);
   crypto.getRandomValues(bytes);
   return [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("");
@@ -120,7 +132,14 @@ function createHub(): JmapPushHub {
         fetch: (url, init) => wgwFetch(url, init),
         lastEventId: ctx.lastEventId,
         everyTabHidden: ctx.everyTabHidden,
+        // 6 s instead of 3 s while nobody used any tab for 2 min (#2294).
+        userIdle: () => userIsIdle(),
         onStatus: ctx.onStatus,
+        // A push response is the online check; a push that never reached the server feeds the probe backoff (#2296).
+        onResponse: () => reportReachability(true),
+        onRequestError: (error) => {
+          if (isFetchNetworkError(error)) reportReachability(false);
+        },
         connectivity: {
           online: getConnectivitySnapshot,
           subscribe: (listener) =>
@@ -130,12 +149,29 @@ function createHub(): JmapPushHub {
         // A linked presence mesh carries colleagues' check-now; wait 5 s, not 3 s (#1943).
         mesh: { linked: meshLinked, subscribe: subscribeMeshLinked },
         headers: (): Record<string, string> => {
+          const headers: Record<string, string> = {};
           const browserId = readRtcBrowserId();
-          return browserId ? { [BROWSER_ID_HEADER]: browserId } : {};
+          if (browserId) headers[BROWSER_ID_HEADER] = browserId;
+          // Each read keeps this browser's signaling peers alive, so quiet rooms need no poll (#2287).
+          const peers = pushHeartbeatHeaderValue();
+          if (peers) headers[RTC_PUSH_PEERS_HEADER] = peers;
+          return headers;
         },
       }),
-    // A peer's `check-now` reconnects the stream early (#1662).
-    wakeTransports: () => [new MeshCheckNowTransport()],
+    // A peer's room wake reconnects the stream early: one read per wake gap, 20 a minute (#2982).
+    roomWakes: (listener) => subscribeMeshCheckNow((wake) => listener(wake)),
+  });
+}
+
+/** The tier health of this tab for Copy diagnostics (#2590). Opens no stream and creates no hub. */
+export function readCurrentTierHealth(now: number = Date.now()): TierHealth | null {
+  if (typeof window === "undefined" || !wgwLiveApiEnabled()) return null;
+  return readTierHealth({
+    now,
+    meshLinked: meshLinked(),
+    pushConnected: hub?.connected ?? false,
+    leading: hub?.leading ?? false,
+    tabVisible: typeof document === "undefined" || document.visibilityState === "visible",
   });
 }
 
@@ -148,5 +184,13 @@ let hub: JmapPushHub | null | undefined;
 export function defaultJmapPushHub(): JmapPushHub | null {
   if (hub !== undefined) return hub;
   hub = typeof window !== "undefined" && wgwLiveApiEnabled() ? createHub() : null;
+  if (hub) {
+    installUserActivity();
+    const created = hub;
+    // While the stream is healthy it is the online check: the probe stays quiet (#2296).
+    created.subscribeStatus(setPushHealthy);
+    // Back from idle: the longer idle interval must not hold up the first news.
+    onUserResumed(() => created.wake("active"));
+  }
   return hub;
 }

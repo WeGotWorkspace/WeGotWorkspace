@@ -397,7 +397,7 @@
   transition: box-shadow 160ms ease;
 }
 
-:is(.meet-workspace, .meet-dialog-surface, .meet-popover-surface) .meet-peer-tile--speaking {
+:is(.meet-workspace, .meet-dialog-surface, .meet-popover-surface) .meet-peer-tile[data-speaking] {
   /* Inset — same radius as the tile. Outer 0 0 0 1px is clipped square by overflow-hidden. */
   box-shadow: inset 0 0 0 2px var(--meet-live);
 }
@@ -424,6 +424,13 @@
 /* Speaking is the suite Tag in the live colour (colours set on the Tag). */
 :is(.meet-workspace, .meet-dialog-surface, .meet-popover-surface) .meet-peer-tile__speaking {
   @apply absolute left-2.5 top-2.5 z-10;
+}
+
+/* The tag is always mounted; `data-speaking` on the tile shows it (#2640). */
+:is(.meet-workspace, .meet-dialog-surface, .meet-popover-surface)
+  .meet-peer-tile:not([data-speaking])
+  .meet-peer-tile__speaking {
+  display: none;
 }
 
 :is(.meet-workspace, .meet-dialog-surface, .meet-popover-surface) .meet-peer-tile__speaking-dot {
@@ -466,6 +473,20 @@
   border-radius: var(--control-radius);
 }
 
+/* A camera fills its tile; a screen share, and a pinned camera turned the
+   other way than its tile, show whole on the dark stage (meet-tile-fit). */
+:is(.meet-workspace, .meet-dialog-surface, .meet-popover-surface)
+  .meet-peer-tile[data-fit="cover"]
+  .meet-peer-tile__stream {
+  object-fit: cover;
+}
+
+:is(.meet-workspace, .meet-dialog-surface, .meet-popover-surface)
+  .meet-peer-tile[data-fit="contain"]
+  .meet-peer-tile__stream {
+  object-fit: contain;
+}
+
 :is(.meet-workspace, .meet-dialog-surface, .meet-popover-surface) .meet-peer-tile__stream--hidden {
   @apply pointer-events-none opacity-0;
 }
@@ -475,16 +496,12 @@
   @apply pointer-events-none absolute bottom-2.5 left-2.5 z-10 max-w-[calc(100%-4.5rem)];
   --tag-bg: var(--frost-background);
   --tag-fg: var(--workspace-foreground);
-  -webkit-backdrop-filter: var(--frost-blur);
-  backdrop-filter: var(--frost-blur);
 }
 
 /* Pin and mute: frosted floating chrome over the video, like the toolbars. */
 :is(.meet-workspace, .meet-dialog-surface, .meet-popover-surface) .meet-peer-tile__control {
   @apply absolute z-10;
   background: var(--frost-background);
-  -webkit-backdrop-filter: var(--frost-blur);
-  backdrop-filter: var(--frost-blur);
 }
 
 :is(.meet-workspace, .meet-dialog-surface, .meet-popover-surface) .meet-peer-tile__mute,
@@ -505,6 +522,25 @@
 
 :is(.meet-workspace, .meet-dialog-surface, .meet-popover-surface) .meet-peer-tile__pin {
   @apply right-2.5 top-2.5;
+}
+
+/*
+ * Small tiles (a phone grid of two columns): tighter chrome so the name has room.
+ */
+@container meet-peer-tile (max-width: 14rem) {
+  :is(.meet-workspace, .meet-dialog-surface, .meet-popover-surface) .meet-peer-tile__name {
+    @apply bottom-1.5 left-1.5;
+    max-width: calc(100% - 3rem);
+  }
+
+  :is(.meet-workspace, .meet-dialog-surface, .meet-popover-surface) .meet-peer-tile__mute,
+  :is(.meet-workspace, .meet-dialog-surface, .meet-popover-surface) .meet-peer-tile__mic-state {
+    @apply bottom-1.5 right-1.5;
+  }
+
+  :is(.meet-workspace, .meet-dialog-surface, .meet-popover-surface) .meet-peer-tile__pin {
+    @apply right-1.5 top-1.5;
+  }
 }
 
 /* Fine pointers: idle pin/mute appear on hover. Pinned or muted stays visible. */
@@ -599,11 +635,11 @@
 }
 
 :is(.meet-workspace, .meet-dialog-surface, .meet-popover-surface) .meet-pip__label {
-  @apply absolute bottom-1.5 left-1.5 flex items-center gap-1 rounded-sm bg-black/50 px-2 py-0.5 text-[10px] backdrop-blur;
+  @apply absolute bottom-1.5 left-1.5 flex items-center gap-1 rounded-sm bg-black/60 px-2 py-0.5 text-[10px];
 }
 
 :is(.meet-workspace, .meet-dialog-surface, .meet-popover-surface) .meet-pip__pip-button {
-  @apply absolute right-1.5 top-1.5 inline-flex size-6 items-center justify-center rounded-md bg-black/50 text-white/90 backdrop-blur hover:text-white;
+  @apply absolute right-1.5 top-1.5 inline-flex size-6 items-center justify-center rounded-md bg-black/60 text-white/90 hover:text-white;
 }
 
 :is(.meet-workspace, .meet-dialog-surface, .meet-popover-surface) .meet-share-inline {
@@ -731,9 +767,8 @@
   --app-switch-label-color: var(--workspace-foreground);
   --app-switch-lockup-bg: var(--app-sidebar-bg);
   --sidebar-logo-close-button-color: var(--workspace-foreground);
-  --sidebar-badge-fg: var(--workspace-accent-foreground);
-  --meet-unread-bg: var(--workspace-accent-strong);
-  --meet-unread-fg: var(--workspace-accent-foreground);
+  --meet-unread-bg: color-mix(in oklab, var(--workspace-foreground) 16%, transparent);
+  --meet-unread-fg: color-mix(in oklab, var(--workspace-foreground) 85%, transparent);
   --workspace-user-footer-text-color: color-mix(
     in oklch,
     var(--workspace-foreground) 70%,
@@ -1101,7 +1136,39 @@
 
 /* The capped conversation: the composer ends where the messages' text does. */
 .meet-workspace__chat-main .meet-workspace__chat-composer > .chat-composer {
-  max-width: calc(var(--chat-max-width) - 2 * var(--list-item-padding-x));
+  max-width: var(--chat-max-width);
+  margin-inline: auto;
+}
+
+/* A message's hover/selection fill is the row itself: full width on small panes,
+   and on wide ones a centred column with the content's side padding around the
+   text. The content (avatar edge to text end) is exactly `--chat-max-width` wide
+   and starts under the header's toggle icon, as the composer does. */
+.meet-workspace__chat-main .chat-message {
+  --chat-message-padding-x: var(--chat-content-start);
+  width: 100%;
+  max-width: calc(var(--chat-max-width) + 2 * var(--chat-content-start));
+  margin-inline: auto;
+  border-radius: 0;
+}
+
+@media (min-width: 768px) {
+  .meet-workspace__chat-main .chat-message {
+    border-radius: var(--list-row-radius, 0.625rem);
+  }
+}
+
+/* The typing line sits on the same centred column as the messages' text. */
+.meet-workspace__chat-main .meet-workspace__typing {
+  max-width: calc(var(--chat-max-width) + 2 * var(--chat-content-start));
+  width: 100%;
+  margin-inline: auto;
+}
+
+/* Day labels span the pane (the frost runs edge to edge); their text is centred. */
+.meet-workspace__chat-main .chat-message-list__day-section .list-sticky-header {
+  justify-content: center;
+  text-align: center;
 }
 
 /* Fixed-height row so a typing label never moves the composer. */
@@ -1114,8 +1181,6 @@
 .meet-workspace__typing-pill {
   @apply pointer-events-auto inline-flex max-w-full truncate rounded-full px-2.5 py-0.5 text-xs italic;
   background: var(--frost-background);
-  -webkit-backdrop-filter: var(--frost-blur);
-  backdrop-filter: var(--frost-blur);
   color: var(--workspace-label-color);
 }
 
@@ -1331,6 +1396,32 @@
     height: auto;
     align-self: center;
   }
+
+  /* Phone grid: tiles fill the height in two columns instead of wide, low strips.
+     Two people stack; an odd last tile spans the row. Many rows scroll. */
+  .meet-call-expanded .meet-call-stage__grid:not([data-count="1"]) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: minmax(8.5rem, 1fr);
+    align-content: stretch;
+  }
+
+  .meet-call-expanded .meet-call-stage__grid[data-count="2"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .meet-call-expanded .meet-call-stage__grid:not([data-count="1"]) > .meet-call-stage__grid-item {
+    width: auto;
+    height: auto;
+    aspect-ratio: auto;
+    align-self: stretch;
+  }
+
+  .meet-call-expanded
+    .meet-call-stage__grid:not([data-count="1"], [data-count="2"])
+    > .meet-call-stage__grid-item:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
 }
 
 @supports not (container-type: inline-size) {
@@ -1373,6 +1464,30 @@
     .meet-call-expanded .meet-call-stage__grid > .meet-call-stage__grid-item {
       height: auto;
       align-self: center;
+    }
+
+    .meet-call-expanded .meet-call-stage__grid:not([data-count="1"]) {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-auto-rows: minmax(8.5rem, 1fr);
+      align-content: stretch;
+    }
+
+    .meet-call-expanded .meet-call-stage__grid[data-count="2"] {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .meet-call-expanded .meet-call-stage__grid:not([data-count="1"]) > .meet-call-stage__grid-item {
+      width: auto;
+      height: auto;
+      aspect-ratio: auto;
+      align-self: stretch;
+    }
+
+    .meet-call-expanded
+      .meet-call-stage__grid:not([data-count="1"], [data-count="2"])
+      > .meet-call-stage__grid-item:last-child:nth-child(odd) {
+      grid-column: 1 / -1;
     }
   }
 }
@@ -1689,4 +1804,66 @@
   .meet-guest-lobby__mic-level-fill {
     @apply duration-150 ease-out transition-[width];
   }
+}
+
+/* Wide panes: reserve the scrollbar gutter on both edges so the messages centre on
+   the same axis as the floating composer and typing line (which ignore the
+   scrollbar). Small panes skip it: the rows run edge to edge there. */
+@media (min-width: 768px) {
+  .meet-workspace__chat-main .chat-message-list__scroll {
+    scrollbar-gutter: stable both-edges;
+  }
+}
+
+/* Messages fade out as they scroll toward the floating composer: a pane-coloured
+   gradient pinned to the foot of the scroller, inside it, so the scrollbar stays
+   clear of it. It ignores the pointer so rows stay clickable underneath. It takes
+   no room in the flow: it sits in the scroller's bottom padding (the dock's height)
+   and reaches up from there, so the last message is not dimmed at the end. */
+.meet-workspace__chat-main .chat-message-list__scroll {
+  --chat-fade-dock: calc(var(--chat-dock-height, 0px) + 0.75rem);
+  --chat-fade-height: calc(var(--chat-dock-height, 0px) + 2.5rem);
+}
+
+.meet-workspace__chat-main .chat-message-list__scroll::after {
+  content: "";
+  @apply pointer-events-none sticky z-[6] block;
+  height: var(--chat-fade-height);
+  margin-top: calc(var(--chat-fade-dock) - var(--chat-fade-height));
+  margin-bottom: calc(-1 * var(--chat-fade-dock));
+  bottom: calc(-1 * var(--chat-fade-dock));
+  background: linear-gradient(
+    to bottom,
+    transparent,
+    var(--workspace-surface) calc(100% - var(--chat-dock-height, 0px) / 2)
+  );
+}
+
+/* Dark mode keeps the high-contrast unread count. */
+:where(:root[data-theme="dark"]) .meet-workspace__unread {
+  background-color: var(--workspace-accent-strong);
+  color: var(--workspace-accent-foreground);
+}
+
+/* A thread under its message in the main chat, indented past the avatar column. */
+.meet-inline-thread {
+  @apply flex flex-col gap-1 pb-2;
+  padding-inline-start: 2.875rem;
+}
+
+.meet-inline-thread__count {
+  @apply flex items-center gap-3 pt-1 text-xs font-medium;
+  padding-inline-start: var(--list-item-padding-x, 1.25rem);
+  color: var(--chat-muted, var(--workspace-label-color));
+}
+
+.meet-inline-thread__count::after {
+  content: "";
+  @apply h-px flex-1;
+  background-color: color-mix(in oklab, var(--workspace-foreground) 12%, transparent);
+}
+
+.meet-inline-thread__composer {
+  @apply pt-1;
+  padding-inline: var(--list-item-padding-x, 1.25rem);
 }

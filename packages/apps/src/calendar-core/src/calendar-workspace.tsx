@@ -12,7 +12,8 @@ import {
 import { CalendarNoticeBar } from "@/calendar-core/src/calendar-notice-bar";
 import { useTeamAvailability } from "@/calendar-core/src/use-team-availability";
 import { useAppToast } from "@/hooks/use-app-toast";
-import { CalendarSchedulingGoneError } from "@/lib/api/wgw/calendar-scheduling";
+import { useCalendarInvitationToasts } from "@/calendar-core/src/use-calendar-invitation-toasts";
+import { useLinkedEventOpen } from "@/calendar-core/src/use-linked-event-open";
 import { TooltipProvider } from "@/ui/tooltip";
 import { WorkspaceAppLayout } from "@/workspace-shell/src/workspace-app-layout";
 import { WorkspaceApp } from "@/workspace-app/src/workspace-app";
@@ -39,7 +40,7 @@ import {
 } from "@/calendar-core/src/calendar-invitation-event";
 import { CalendarInvitationsPanel } from "@/calendar-core/src/calendar-invitations-panel";
 import { CalendarInvitationsTrigger } from "@/calendar-core/src/calendar-invitations-trigger";
-import { useCalendarInvitations } from "@/calendar-core/src/use-calendar-invitations";
+import { linkOpen, useCalendarInvitations } from "@/calendar-core/src/use-calendar-invitations";
 import { useCalendarContactInvitees } from "@/calendar-core/src/use-calendar-contact-invitees";
 import { CalendarCalendarDialog } from "@/calendar-core/src/calendar-calendar-dialog";
 import { CalendarImportDialog } from "@/calendar-core/src/calendar-import-dialog";
@@ -61,15 +62,13 @@ import {
   type CalendarEventTimesDraft,
 } from "@/calendar-core/src/calendar-event-preview";
 import { CalendarSurface } from "@/calendar-core/src/calendar-surface";
-import type { CalendarWorkspaceProps } from "@/calendar-core/src/calendar-workspace-props";
 import {
   CalendarOverlayPopover,
   resolveCalendarOverlayPreview,
   type CalendarOverlayPreview,
 } from "@/calendar-core/src/calendar-overlay-preview";
-import { partitionCalendarTaskDueSidebarLists } from "@/calendar-core/src/calendar-task-due-sidebar";
-import { useCalendarOverlayHiddenIds } from "@/calendar-core/src/use-calendar-overlay-hidden-ids";
-import { useCalendarTaskDueOverlay } from "@/calendar-core/src/use-calendar-task-due-overlay";
+import { useCalendarWorkspaceOverlays } from "@/calendar-core/src/use-calendar-workspace-overlays";
+import type { CalendarWorkspaceProps } from "@/calendar-core/src/calendar-workspace-props";
 import { personalOwnerLabel } from "@/calendar-core/src/calendar-workspace-props";
 import { useCalendarSharePrincipals } from "@/calendar-core/src/use-calendar-share-principals";
 import {
@@ -95,9 +94,9 @@ import {
 } from "@/calendar-core/src/calendar-collection-write";
 import type { CalendarShareWith } from "@/lib/calendar/calendar-share";
 import { getConnectivitySnapshot, subscribeBrowserOnline } from "@/lib/offline/core/browser-online";
+import { useMarkSessionItemOpened } from "@/lib/offline/core/use-mark-item-opened";
 import { useCalendarController } from "@/calendar-core/src/use-calendar-controller";
-import { SideDrawer } from "@/ui/side-drawer";
-import { DOCS_COLLAB_SIDEBAR_PANEL_DRAWER_CLASS } from "@/text-editor-core/docs-collab/docs-collab-card";
+import { SidePanel } from "@/sidebar-panel/src/side-panel";
 import { useDocsCommentsLayout } from "@/text-editor-core/docs-collab/use-docs-comments-layout";
 import "./calendar-workspace.css";
 
@@ -121,8 +120,11 @@ export function CalendarWorkspace({
   onJoinMeeting,
   taskDueBootstrap,
   onOpenTaskInTasks,
+  contactsBootstrap,
+  onOpenContact,
   availabilitySource,
   availabilityPreset,
+  calendarsLoading = false,
 }: CalendarWorkspaceProps) {
   const controller = useCalendarController({
     data,
@@ -142,16 +144,6 @@ export function CalendarWorkspace({
     sessionEmail: organizerAddress(session.user)?.email,
     sessionName: session.user.displayName,
   });
-  const { hiddenOverlayTaskListIds, setHiddenOverlayTaskListIds, toggleOverlayTaskListVisibility } =
-    useCalendarOverlayHiddenIds();
-  const taskDueOverlay = useCalendarTaskDueOverlay({
-    preset: taskDueBootstrap ?? null,
-    hiddenListIds: hiddenOverlayTaskListIds,
-  });
-  const { ownedLists: overlayOwnedLists, sharedLists: overlaySharedLists } = useMemo(
-    () => partitionCalendarTaskDueSidebarLists(taskDueOverlay.taskLists),
-    [taskDueOverlay.taskLists],
-  );
   const {
     L,
     locale,
@@ -227,29 +219,16 @@ export function CalendarWorkspace({
     moveCalendarEvents,
   } = controller;
   const { showError, showSuccess } = useAppToast();
-  const handleInvitationResponded = useCallback(() => {
-    surface?.syncNow();
-  }, [surface]);
-  const handleInvitationError = useCallback(
-    (error: unknown) => {
-      showError(
-        error instanceof CalendarSchedulingGoneError
-          ? L.toastInvitationCancelled
-          : L.toastRsvpFailed,
-      );
-    },
-    [L.toastInvitationCancelled, L.toastRsvpFailed, showError],
-  );
-  const handleSchedulingConflict = useCallback(() => {
-    showError(L.toastInvitationCancelled);
-  }, [L.toastInvitationCancelled, showError]);
+  const handleInvitationResponded = useCallback(() => void surface?.syncNow(), [surface]);
+  const invitationToasts = useCalendarInvitationToasts(L, showError);
   const invitations = useCalendarInvitations(operations, {
     username: session.user.username,
     onResponded: handleInvitationResponded,
-    onError: handleInvitationError,
-    onSchedulingConflict: handleSchedulingConflict,
+    onError: invitationToasts.handleInvitationError,
+    onSchedulingConflict: invitationToasts.handleSchedulingConflict,
   });
-  const { cards: contactCards, refreshCards } = useCalendarContactInvitees(session.user.username);
+  const contacts = useCalendarContactInvitees(session.user.username);
+  const { cards: contactCards, refreshCards } = contacts;
   const inviteeNotifications = useMemo(
     () =>
       filterInviteeNotifications(invitations.notifications, [
@@ -259,7 +238,6 @@ export function CalendarWorkspace({
     [invitations.notifications, session.user.email, session.user.username],
   );
   const invitationsLayout = useDocsCommentsLayout();
-  const useInvitationsDrawer = invitationsLayout === "drawer";
   const { directoryGroups, sharePrincipals, searchSharePrincipals, noTeam, attendeePickerNoTeam } =
     useCalendarSharePrincipals({
       data,
@@ -267,11 +245,21 @@ export function CalendarWorkspace({
       username: session.user.username,
       operations,
     });
-  const [invitationsOpen, setInvitationsOpen] = useState(false);
+  const [invitationsOpen, setInvitationsOpen] = useState(linkOpen);
   const { confirmDialog, requestConfirm } = useConfirmDialog({
     contentClassName: "calendar-dialog-surface",
   });
   const online = useSyncExternalStore(subscribeBrowserOnline, getConnectivitySnapshot, () => true);
+  const overlays = useCalendarWorkspaceOverlays({
+    taskDueBootstrap,
+    contactsBootstrap,
+    contacts,
+    dateRange,
+    online,
+    birthdaysName: L.birthdaysCalendar,
+    listBaseEvents: surfaceEventsForView ?? surface?.events,
+  });
+  const { taskDueOverlay, birthdays } = overlays;
   const availability = useTeamAvailability({
     source: availabilitySource,
     preset: availabilityPreset,
@@ -331,6 +319,7 @@ export function CalendarWorkspace({
       timesDraft: eventTimesDraft,
     });
   }, [data.events, eventPreview, eventTimesDraft, pendingDeletedEventIds, surface?.events]);
+  useMarkSessionItemOpened("calendar", session.user.username, eventPreview?.model.eventId);
   const toggleInvitationsOpen = () => {
     if (!invitationsOpen) {
       void invitations.refreshIfIdle().catch(() => undefined);
@@ -482,6 +471,7 @@ export function CalendarWorkspace({
     (key: string, origin?: CalendarEventSelectionOrigin) => {
       const overlay = resolveCalendarOverlayPreview(key, origin, {
         taskDueMarkers: taskDueOverlay.markers,
+        birthdayMarkers: birthdays.overlay.markers,
         availability,
       });
       if (overlay !== undefined) {
@@ -542,8 +532,11 @@ export function CalendarWorkspace({
       session.user,
       surface?.events,
       taskDueOverlay.markers,
+      birthdays.overlay.markers,
     ],
   );
+
+  useLinkedEventOpen(data.events, openEventPreview);
 
   const openInvitationPreview = useCallback(
     (key: string, origin?: CalendarEventSelectionOrigin) => {
@@ -568,12 +561,7 @@ export function CalendarWorkspace({
       if (!model) return;
       // Inbox fallback models only carry the organizer — seed the session invitee for RSVP chrome.
       if (notification && sessionEmail) {
-        const alreadyInvitee = isSessionEventInvitee(
-          model.form.attendees,
-          sessionEmail,
-          invitations.invitees,
-        );
-        if (!alreadyInvitee) {
+        if (!isSessionEventInvitee(model.form.attendees, sessionEmail, invitations.invitees)) {
           model = {
             ...model,
             form: {
@@ -594,9 +582,11 @@ export function CalendarWorkspace({
       }
       setEventTimesDraft(null);
       setEventPreview({ model, origin, invitation: true });
+      if (presentation === "list") setInvitationsOpen(false);
     },
     [
       L.untitledEvent,
+      presentation,
       closeEditor,
       data.events,
       defaultCalendarId,
@@ -668,9 +658,7 @@ export function CalendarWorkspace({
     defaultCalendarId,
     canDeleteCalendars: Boolean(operations?.deleteCalendar),
     canUnsubscribe: Boolean(operations?.unsubscribeCalendar),
-    editLabel: L.editCalendar,
-    subscribedLabel: L.subscribedCalendarBadge,
-    viewOnlyLabel: L.viewOnlyCalendarBadge,
+    labels: L,
     pendingCalendarIds,
     pendingSyncLabel: L.pendingSync,
     onToggleVisibility: toggleCalendarVisibility,
@@ -680,6 +668,8 @@ export function CalendarWorkspace({
 
   /** List mode is a list + detail workspace (as Tasks, Notes, Contacts); the grid keeps the popover. */
   const listLayout = presentation === "list";
+  /** List mode has no docked column to spare: its inbox is always the side drawer. */
+  const useInvitationsDrawer = invitationsLayout === "drawer" || listLayout;
   const closeEventDetail = eventPreview?.interactiveEdit
     ? closeInteractiveEditor
     : closeEventPreview;
@@ -713,10 +703,7 @@ export function CalendarWorkspace({
   });
   /** Wide list mode: the list header has room for the full range title. */
   const wideList = listLayout && !detailOverlay;
-  /** The invitations inbox is the grid's: list mode has no trigger and hides the panel
-   * (it is back on switching to the grid). */
-  const invitationsShown = invitationsOpen && !listLayout;
-  const listEvents = surfaceEventsForView ?? surface?.events;
+  const listEvents = overlays.listEvents;
   const periodDays = useMemo(
     () =>
       listLayout
@@ -754,6 +741,7 @@ export function CalendarWorkspace({
       rowProps={calendarRowProps}
       onSetVisible={setCalendarsVisible}
       canWrite={canWrite}
+      calendarsLoading={calendarsLoading}
       onCreateEvent={() => {
         closeEventPreview();
         openCreateEvent();
@@ -770,13 +758,8 @@ export function CalendarWorkspace({
       }
       onToday={goToday}
       availability={availability}
-      reminders={{
-        lists: overlayOwnedLists,
-        sharedLists: overlaySharedLists,
-        hiddenListIds: hiddenOverlayTaskListIds,
-        onSetHiddenListIds: setHiddenOverlayTaskListIds,
-        onToggleVisibility: toggleOverlayTaskListVisibility,
-      }}
+      reminders={overlays.reminders}
+      birthdays={birthdays}
     />
   );
   const noticeEl = <CalendarNoticeBar availability={availability} labels={L} locale={locale} />;
@@ -825,7 +808,8 @@ export function CalendarWorkspace({
           {...surfaceDisplay}
           events={surfaceEventsForView ?? surface?.events ?? new Map()}
           taskDueMarkers={taskDueOverlay.overlayEvents}
-          availabilityBlocks={availability.overlayEvents}
+          birthdayMarkers={birthdays.overlay.events}
+          {...availability.surface}
           visibleCalendarIds={[...visibleCalendarIds]}
           selectedCalendarId={defaultCalendarId}
           contextValue={surface?.contextValue}
@@ -879,15 +863,17 @@ export function CalendarWorkspace({
       untitledLabel={L.untitledEvent}
     />
   );
-  const panelEl = useInvitationsDrawer ? undefined : (
-    <div
-      className="workspace-app-layout__panel calendar-workspace__invitations-panel"
-      data-open={invitationsOpen ? "true" : "false"}
-      aria-hidden={!invitationsOpen}
-      inert={!invitationsOpen || undefined}
+  const panelEl = (
+    <SidePanel
+      open={invitationsOpen}
+      onClose={() => setInvitationsOpen(false)}
+      title={L.invitationsSection}
+      drawer={useInvitationsDrawer}
+      className="calendar-workspace__invitations-panel"
+      drawerClassName="calendar-invitations-panel-drawer"
     >
       {invitationsPanel}
-    </div>
+    </SidePanel>
   );
   /** The event open in the popover (grid) or the detail pane (list mode). */
   const detailPreview: CalendarEventPreviewModel | null = pointerCreatePreview
@@ -1046,7 +1032,7 @@ export function CalendarWorkspace({
 
   const workspaceClassName = cn(
     "calendar-workspace",
-    invitationsShown && "calendar-workspace--panel-open",
+    invitationsOpen && !listLayout && "calendar-workspace--panel-open",
     listLayout && "calendar-workspace--list note-detail-desk",
     className,
   );
@@ -1123,16 +1109,8 @@ export function CalendarWorkspace({
           panel={panelEl}
         />
       )}
-      {useInvitationsDrawer ? (
-        <SideDrawer
-          open={invitationsShown}
-          onClose={() => setInvitationsOpen(false)}
-          title={L.invitationsSection}
-          className={`${DOCS_COLLAB_SIDEBAR_PANEL_DRAWER_CLASS} calendar-invitations-panel-drawer`}
-        >
-          {invitationsPanel}
-        </SideDrawer>
-      ) : null}
+      {/* List mode has no panel slot: the invitations open as a drawer. */}
+      {listLayout ? panelEl : null}
       {listLayout ? null : eventPopoverEl}
       {confirmDialog}
       {listSelection.moveDialog}
@@ -1144,6 +1122,7 @@ export function CalendarWorkspace({
           timeZone={surfaceDisplay.timezone}
           onClose={closeEventPreview}
           onOpenInTasks={onOpenTaskInTasks}
+          onOpenContact={onOpenContact}
         />
       ) : null}
       {menuCreateOpen && editor?.mode === "create" ? (

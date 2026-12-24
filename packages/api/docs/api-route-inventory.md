@@ -8,11 +8,16 @@ Artifact-based REST surface. **Authoritative contract:** `openapi/openapi.json` 
 |-------|--------|-------|
 | `POST /api/v1/auth/token` | guest | Issue bearer token. Sets the HttpOnly `wgw_refresh` cookie. JSON has no `refresh_token`. |
 | `POST /api/v1/auth/refresh` | guest | Rotate the access token from the `wgw_refresh` cookie. No request body. A 401 clears the cookie. |
+| `POST /api/v1/auth/fork` | guest | Fork the `wgw_refresh` cookie into an own session for an installed web app. No request body. |
 | `POST /api/v1/auth/revoke` | guest | Revoke the bearer and the `wgw_refresh` cookie. No request body. |
 | `GET /api/v1/me` | user | Current principal. |
 | `GET /api/v1/health` | guest | Liveness. |
 | `GET /api/v1/capabilities` | guest | Feature discovery. |
+| `GET /api/v1/native/discovery` | guest | What a native client reads before sign-in: workspace name, contract version, oldest app version, sign-in endpoints. |
+| `POST /api/v1/native/tokens` | guest | Tokens of a native client: authorization code with PKCE, or its own refresh token, in the body. |
+| `POST /api/v1/native/tokens/revocations` | guest | Signs out the native device that holds the refresh token. |
 | `GET /api/v1/.well-known/jwks.json` | guest | JWT public keys. |
+| `GET /api/v1/oidc/callback` | guest | Redirect URI of the OIDC relying-party layer: one callback for every purpose, found through the HttpOnly flow cookie. |
 
 ## Files (replaces Drive)
 

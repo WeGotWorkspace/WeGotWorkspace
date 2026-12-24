@@ -1,7 +1,9 @@
 /** @vitest-environment jsdom */
-import { cleanup, render, waitFor } from "@testing-library/react";
+import { act, cleanup, render, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+// The Project filter is not under test here: All Projects.
+vi.mock("@/lib/projects/use-project-filter", () => ({ useSelectedProjectIds: () => null }));
 vi.mock("@/lib/api/wgw/http", () => ({
   wgwHasAuthenticatedSession: vi.fn(() => true),
   wgwIsGuestSession: vi.fn(() => false),
@@ -37,6 +39,7 @@ import {
   listNotifications,
 } from "@/lib/api/wgw/notifications";
 import { ensurePushPermissionAndSubscribe } from "@/notifications-core/src/ensure-push-subscription";
+import { markDeviceAnswerPending, setDeviceProfile } from "@/lib/offline/core/storage-policy";
 import {
   assignNotificationNavigate,
   WGW_NOTIFICATION_NAVIGATE_MESSAGE,
@@ -270,6 +273,20 @@ describe("NotificationsHost", () => {
     vi.mocked(wgwHasAuthenticatedSession).mockReturnValue(true);
     rerender(<NotificationsHost />);
     expect(ensurePushPermissionAndSubscribe).toHaveBeenCalled();
+  });
+
+  it("subscribes again once the pending device question is answered own", async () => {
+    markDeviceAnswerPending();
+    render(<NotificationsHost />);
+    const before = vi.mocked(ensurePushPermissionAndSubscribe).mock.calls.length;
+    expect(before).toBeGreaterThan(0);
+
+    act(() => {
+      setDeviceProfile("own");
+    });
+    await waitFor(() =>
+      expect(vi.mocked(ensurePushPermissionAndSubscribe).mock.calls.length).toBeGreaterThan(before),
+    );
   });
 
   it("local-acks unread items on a visible Meet route so VAPID skips them", async () => {

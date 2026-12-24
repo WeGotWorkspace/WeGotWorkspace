@@ -1,6 +1,6 @@
 import "fake-indexeddb/auto";
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   TEAM_AVAILABILITY_TICK_MS,
   useTeamAvailability,
@@ -19,6 +19,12 @@ import type {
   JmapTeamMember,
   JmapTeamMemberGetAvailabilityArgs,
 } from "@/lib/jmap-client/availability/types";
+
+vi.mock("@/lib/offline/calendars/availability-cache", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@/lib/offline/calendars/availability-cache")>();
+  return { ...actual, writeCachedTeamMembers: vi.fn(actual.writeCachedTeamMembers) };
+});
 
 const viewer = "viewer";
 // Wednesday 11 Nov 2026, 08:00 UTC.
@@ -96,6 +102,7 @@ function renderAvailability(
 describe("useTeamAvailability", () => {
   beforeEach(async () => {
     window.localStorage.clear();
+    vi.mocked(writeCachedTeamMembers).mockClear();
     await resetDb();
   });
 
@@ -242,6 +249,37 @@ describe("useTeamAvailability", () => {
     );
   });
 
+  it("paints no old-version week that answers while the new team list is being written", async () => {
+    shown(["alice"]);
+    await writeCachedTeamMembers(viewer, { state: "s1", list: [member("alice")] });
+    const fake = fakeSource([member("alice", "v2")]);
+    fake.setMembers([member("alice", "v2")], "s2");
+    const answer = fake.getAvailability.getMockImplementation()!;
+    let releaseOld!: () => void;
+    const oldGate = new Promise<void>((resolve) => (releaseOld = resolve));
+    // The first call is the visible-week fetch at v1; the follow-up at v2 never returns.
+    fake.getAvailability.mockImplementationOnce(async (args) => {
+      await oldGate;
+      return answer(args);
+    });
+    fake.getAvailability.mockImplementation(() => new Promise(() => undefined));
+    let releaseWrite!: () => void;
+    const writeGate = new Promise<void>((resolve) => (releaseWrite = resolve));
+    const realWrite = vi.mocked(writeCachedTeamMembers).getMockImplementation()!;
+    vi.mocked(writeCachedTeamMembers).mockImplementationOnce(async (...args) => {
+      await writeGate;
+      return realWrite(...args);
+    });
+    const { result } = renderAvailability({ source: fake.source });
+    await waitFor(() => expect(fake.getAvailability).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(writeCachedTeamMembers).toHaveBeenCalledTimes(2));
+    releaseOld();
+    await settle(50);
+    releaseWrite();
+    await settle(100);
+    expect(result.current.overlayEvents.size).toBe(0);
+  });
+
   it("a cross-week period stays busy offline, and the notice says what is missing", async () => {
     shown(["alice"]);
     await writeCachedTeamMembers(viewer, { state: "s1", list: [member("alice")] });
@@ -290,5 +328,162 @@ describe("useTeamAvailability", () => {
     const { result } = renderAvailability({ source });
     await waitFor(() => expect(source.getTeamMembers).toHaveBeenCalled());
     expect(result.current.members).toBeNull();
+  });
+});
+
+/** A push hub whose rings and health the test drives; records which types were subscribed. */
+function fakePushHub(connected: boolean) {
+  const status = new Set<(connected: boolean) => void>();
+  const listeners = new Map<string, () => Promise<boolean | void> | boolean | void>();
+  return {
+    connected,
+    subscribe: vi.fn(
+      (types: string[], listener: () => Promise<boolean | void> | boolean | void) => {
+        const key = types.join(",");
+        listeners.set(key, listener);
+        return () => listeners.delete(key);
+      },
+    ),
+    subscribeStatus(listener: (connected: boolean) => void) {
+      status.add(listener);
+      return () => {
+        status.delete(listener);
+      };
+    },
+    setConnected(next: boolean) {
+      this.connected = next;
+      for (const listener of status) listener(next);
+    },
+    subscribedTypes: () => [...listeners.keys()],
+    async ring() {
+      return listeners.get("TeamAvailability")?.();
+    },
+  };
+}
+
+function servingSource(initial: JmapTeamMember[], pushServed = true) {
+  const fake = fakeSource(initial);
+  return { ...fake, source: { ...fake.source, pushServed: () => pushServed } };
+}
+
+const settle = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+describe("useTeamAvailability push doorbell (#2520)", () => {
+  beforeEach(async () => {
+    window.localStorage.clear();
+    await resetDb();
+  });
+
+  it("subscribes to TeamAvailability only while someone is ticked", async () => {
+    const hub = fakePushHub(true);
+    const { source } = servingSource([member("alice")]);
+    const { result } = renderAvailability({ source, pushHub: hub });
+    await waitFor(() => expect(result.current.members).not.toBeNull());
+    expect(hub.subscribedTypes()).toEqual([]);
+
+    act(() => result.current.toggleShown("alice"));
+    await waitFor(() => expect(hub.subscribedTypes()).toEqual(["TeamAvailability"]));
+
+    act(() => result.current.toggleShown("alice"));
+    await waitFor(() => expect(hub.subscribedTypes()).toEqual([]));
+  });
+
+  it("runs no timer while push is healthy and pulls once per ring", async () => {
+    shown(["alice"]);
+    const hub = fakePushHub(true);
+    const { source, getAvailability } = servingSource([member("alice")]);
+    renderAvailability({ source, pushHub: hub, tickMs: 100 });
+    await waitFor(() => expect(getAvailability).toHaveBeenCalled());
+    await waitFor(() => expect(hub.subscribedTypes()).toEqual(["TeamAvailability"]));
+    const members = source.getTeamMembers.mock.calls.length;
+
+    await settle(350);
+    expect(source.getTeamMembers).toHaveBeenCalledTimes(members);
+
+    await hub.ring();
+    await waitFor(() => expect(source.getTeamMembers).toHaveBeenCalledTimes(members + 1));
+    await hub.ring();
+    await hub.ring();
+    await settle(50);
+    expect(source.getTeamMembers).toHaveBeenCalledTimes(members + 1);
+    await waitFor(() => expect(source.getTeamMembers).toHaveBeenCalledTimes(members + 2));
+    await settle(350);
+    expect(source.getTeamMembers).toHaveBeenCalledTimes(members + 2);
+  });
+
+  it("pulls at once and then on the timer when push turns unhealthy", async () => {
+    shown(["alice"]);
+    const hub = fakePushHub(true);
+    const { source } = servingSource([member("alice")]);
+    renderAvailability({ source, pushHub: hub, tickMs: 120 });
+    await waitFor(() => expect(source.getTeamMembers).toHaveBeenCalled());
+    await waitFor(() => expect(hub.subscribedTypes()).toEqual(["TeamAvailability"]));
+    await settle(30);
+    const before = source.getTeamMembers.mock.calls.length;
+
+    act(() => hub.setConnected(false));
+    await waitFor(() => expect(source.getTeamMembers).toHaveBeenCalledTimes(before + 1));
+    await waitFor(() =>
+      expect(source.getTeamMembers.mock.calls.length).toBeGreaterThanOrEqual(before + 2),
+    );
+
+    act(() => hub.setConnected(true));
+    await settle(30);
+    const after = source.getTeamMembers.mock.calls.length;
+    await settle(300);
+    expect(source.getTeamMembers).toHaveBeenCalledTimes(after);
+  });
+
+  it("keeps the timer on a server that does not ring the type", async () => {
+    shown(["alice"]);
+    const hub = fakePushHub(true);
+    const { source } = servingSource([member("alice")], false);
+    renderAvailability({ source, pushHub: hub, tickMs: 100 });
+    await waitFor(() => expect(source.getTeamMembers.mock.calls.length).toBeGreaterThanOrEqual(3));
+    expect(hub.subscribedTypes()).toEqual([]);
+  });
+
+  describe("hidden tab", () => {
+    const setVisibility = (hidden: boolean) => {
+      Object.defineProperty(document, "hidden", { configurable: true, value: hidden });
+      Object.defineProperty(document, "visibilityState", {
+        configurable: true,
+        value: hidden ? "hidden" : "visible",
+      });
+      document.dispatchEvent(new Event("visibilitychange"));
+    };
+    afterEach(() => setVisibility(false));
+
+    it("sends nothing while push is healthy and the type is served, then pulls once on show", async () => {
+      shown(["alice"]);
+      setVisibility(true);
+      const hub = fakePushHub(true);
+      const { source } = servingSource([member("alice")]);
+      renderAvailability({
+        source: { ...source, pushKnown: () => true },
+        pushHub: hub,
+        tickMs: 60,
+      });
+      await settle(400);
+      expect(source.getTeamMembers).not.toHaveBeenCalled();
+
+      setVisibility(false);
+      await waitFor(() => expect(source.getTeamMembers).toHaveBeenCalledTimes(1));
+      await settle(200);
+      expect(source.getTeamMembers).toHaveBeenCalledTimes(1);
+    });
+
+    it("keeps the timer on an old server, also while hidden", async () => {
+      shown(["alice"]);
+      setVisibility(true);
+      const hub = fakePushHub(true);
+      const { source } = servingSource([member("alice")], false);
+      renderAvailability({
+        source: { ...source, pushKnown: () => true },
+        pushHub: hub,
+        tickMs: 60,
+      });
+      await waitFor(() => expect(source.getTeamMembers).toHaveBeenCalled(), { timeout: 2000 });
+    });
   });
 });

@@ -41,6 +41,7 @@ use App\Services\Jmap\Methods\FileNodeGetMethod;
 use App\Services\Jmap\Methods\FileNodeQueryChangesMethod;
 use App\Services\Jmap\Methods\FileNodeQueryMethod;
 use App\Services\Jmap\Methods\FileNodeSetMethod;
+use App\Services\Jmap\Methods\FileNodeTagsMethod;
 use App\Services\Jmap\Methods\JmapMethodInterface;
 use App\Services\Jmap\Methods\MailboxGetMethod;
 use App\Services\Jmap\Methods\NotebookChangesMethod;
@@ -57,6 +58,8 @@ use App\Services\Jmap\Methods\QuotaQueryChangesMethod;
 use App\Services\Jmap\Methods\QuotaQueryMethod;
 use App\Services\Jmap\Methods\TeamMemberGetAvailabilityMethod;
 use App\Services\Jmap\Methods\TeamMemberGetMethod;
+use App\Support\Timing\RequestTimings;
+use Closure;
 
 /**
  * JMAP method dispatcher (RFC 8620 §3.2–3.7): processes methodCalls in
@@ -100,6 +103,7 @@ final class JmapMethodDispatcher
         FileNodeCopyMethod::class,
         FileNodeQueryMethod::class,
         FileNodeQueryChangesMethod::class,
+        FileNodeTagsMethod::class,
         // urn:ietf:params:jmap:blob (RFC 9404, #1500)
         BlobUploadMethod::class,
         BlobGetMethod::class,
@@ -137,25 +141,32 @@ final class JmapMethodDispatcher
         QuotaQueryChangesMethod::class,
     ];
 
-    /** @var array<string, JmapMethodInterface> */
+    /** @var array<string, class-string<JmapMethodInterface>> method name => handler class */
     private array $methods = [];
+
+    /** @var array<string, JmapMethodInterface> handlers built so far, by method name */
+    private array $built = [];
 
     /**
      * Resolved from self::METHODS by the container binding in
      * WgwServiceProvider — autowiring cannot construct a handler list.
      *
-     * @param  list<JmapMethodInterface>  $methods
+     * Handlers are built on their first call, not here: a request that only
+     * needs the capability list (the session, the JMAP push check) would
+     * otherwise build every handler and its services (#2243).
+     *
+     * @param  list<class-string<JmapMethodInterface>>  $methods
+     * @param  Closure(class-string<JmapMethodInterface>): JmapMethodInterface  $build
      */
-    public function __construct(array $methods, private readonly JmapRequestContext $context = new JmapRequestContext)
-    {
+    public function __construct(
+        array $methods,
+        private readonly Closure $build,
+        private readonly JmapRequestContext $context = new JmapRequestContext,
+        private readonly RequestTimings $timings = new RequestTimings,
+    ) {
         foreach ($methods as $method) {
-            $this->register($method);
+            $this->methods[$method::name()] = $method;
         }
-    }
-
-    private function register(JmapMethodInterface $method): void
-    {
-        $this->methods[$method->name()] = $method;
     }
 
     /**
@@ -169,7 +180,7 @@ final class JmapMethodDispatcher
     {
         $urns = [];
         foreach ($this->methods as $method) {
-            $urns[$method->capability()] = true;
+            $urns[$method::capability()] = true;
         }
 
         return array_keys($urns);
@@ -184,7 +195,22 @@ final class JmapMethodDispatcher
     {
         $responses = [];
         $this->context->setUsing($using);
+        try {
+            $this->dispatchCalls($username, $using, $methodCalls, $responses);
+        } finally {
+            $this->context->endBatch();
+        }
 
+        return $responses;
+    }
+
+    /**
+     * @param  list<string>  $using
+     * @param  list<array{0: string, 1: array<string, mixed>, 2: string}>  $methodCalls
+     * @param  list<array{0: string, 1: array<string, mixed>, 2: string}>  $responses
+     */
+    private function dispatchCalls(string $username, array $using, array $methodCalls, array &$responses): void
+    {
         foreach ($methodCalls as [$name, $args, $callId]) {
             try {
                 $args = $this->resolveResultReferences($args, $responses);
@@ -194,12 +220,13 @@ final class JmapMethodDispatcher
                 continue;
             }
 
-            $method = $this->methods[$name] ?? null;
-            if ($method === null || ! in_array($method->capability(), $using, true)) {
+            $class = $this->methods[$name] ?? null;
+            if ($class === null || ! in_array($class::capability(), $using, true)) {
                 $responses[] = ['error', ['type' => 'unknownMethod'], $callId];
 
                 continue;
             }
+            $method = $this->built[$name] ??= ($this->build)($class);
 
             if ($method->requiresAccountId()) {
                 $accountId = $args['accountId'] ?? null;
@@ -215,8 +242,14 @@ final class JmapMethodDispatcher
                 }
             }
 
+            $writes = ! self::isReadOnly($name);
+            if ($writes) {
+                // A write reads fresh state (ifInState, oldState): never a value a read cached (#2063).
+                $this->context->forget();
+            }
             try {
-                $responses[] = [$name, $method->handle($username, $args), $callId];
+                // Timed under the registered name only: never arguments (#2244).
+                $responses[] = [$name, $this->timings->method($name, fn (): array => $method->handle($username, $args)), $callId];
             } catch (JmapMethodException $e) {
                 $responses[] = ['error', $e->errorArgs(), $callId];
             } catch (ApiHttpException $e) {
@@ -229,9 +262,22 @@ final class JmapMethodDispatcher
             } catch (\Throwable $e) {
                 $responses[] = ['error', JmapSetErrors::serverFail($e), $callId];
             }
+            if ($writes) {
+                // A write, even a failed one, may move roots, grants or the sequence (#2063).
+                $this->context->forget();
+            }
+        }
+    }
+
+    private static function isReadOnly(string $name): bool
+    {
+        foreach (['/get', '/query', '/changes', '/queryChanges'] as $suffix) {
+            if (str_ends_with($name, $suffix)) {
+                return true;
+            }
         }
 
-        return $responses;
+        return false;
     }
 
     /**

@@ -14,15 +14,21 @@ const TEXT_EDITOR_ROOT_CLASS = "text-editor-prose focus:outline-none";
 export function textEditorRootAttributes({
   editable,
   ariaLabel,
+  spellcheck,
 }: {
   editable: boolean;
   ariaLabel?: string;
+  /** Left to the browser when unset; `false` turns its spell checker off for this editor. */
+  spellcheck?: boolean;
 }): Record<string, string> {
-  if (!editable) return { class: TEXT_EDITOR_ROOT_CLASS, role: "" };
+  const spell: Record<string, string> =
+    spellcheck === undefined ? {} : { spellcheck: String(spellcheck) };
+  if (!editable) return { class: TEXT_EDITOR_ROOT_CLASS, role: "", ...spell };
   return {
     class: TEXT_EDITOR_ROOT_CLASS,
     role: "textbox",
     "aria-multiline": "true",
     "aria-label": ariaLabel?.trim() || TEXT_EDITOR_DEFAULT_ARIA_LABEL,
+    ...spell,
   };
 }

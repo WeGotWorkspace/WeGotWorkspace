@@ -30,6 +30,244 @@
       }
     }
   },
+  "ChatAttachment": {
+    "type": "object",
+    "required": ["nodeId", "name", "type", "size"],
+    "additionalProperties": false,
+    "description": "An image stored in the channel's hidden attachment folder (ATTACH on the VJOURNAL). Every reader of the channel can read it through GET /files/content?id={nodeId}.",
+    "properties": {
+      "nodeId": {
+        "$ref": "#/components/schemas/JmapId",
+        "description": "FileNode id (fn-…) of the stored image."
+      },
+      "name": {
+        "type": "string",
+        "maxLength": 255
+      },
+      "type": {
+        "type": "string",
+        "enum": ["image/png", "image/jpeg", "image/gif", "image/webp"],
+        "description": "Media type sniffed by the server."
+      },
+      "size": {
+        "type": "integer",
+        "minimum": 0
+      }
+    }
+  },
+  "ChatAttachmentRef": {
+    "type": "object",
+    "required": ["nodeId"],
+    "additionalProperties": false,
+    "properties": {
+      "nodeId": {
+        "$ref": "#/components/schemas/JmapId"
+      },
+      "name": {
+        "type": "string",
+        "maxLength": 255,
+        "description": "Display file name, usually the name returned by POST /chat/channels/{channelId}/images; sanitized server-side. Defaults to image.{ext}."
+      }
+    }
+  },
+  "ChatFileRef": {
+    "type": "object",
+    "required": ["nodeId", "state"],
+    "additionalProperties": false,
+    "description": "A Drive file referenced by a message (ATTACH;X-WGW-KIND=ref). A reference, never a copy. `state` is computed for the reader on every read. `name`, `type` and `size` are present only when `state` is `open` and are read live from the file. `unavailable` carries none of them and looks the same for a deleted or trashed file and for a reader without access.",
+    "properties": {
+      "nodeId": {
+        "$ref": "#/components/schemas/JmapId",
+        "description": "FileNode id (fn-…) of the referenced file."
+      },
+      "state": {
+        "type": "string",
+        "enum": ["open", "unavailable"]
+      },
+      "name": {
+        "type": "string",
+        "description": "Only when `state` is `open`."
+      },
+      "type": {
+        "type": "string",
+        "description": "Media type. Only when `state` is `open`."
+      },
+      "size": {
+        "type": "integer",
+        "minimum": 0,
+        "description": "Bytes. Only when `state` is `open`."
+      }
+    }
+  },
+  "ChatFileGrant": {
+    "type": "object",
+    "required": ["access"],
+    "additionalProperties": false,
+    "description": "Access to give while sending. Names exactly one of `username` or `groupSlug`. A `groupSlug` grant names the channel's own Team and only that Team; `username` grants are refused in a Team-owned channel. A `username` that names a roster member Drive would refuse (no shared Team) is skipped, not an error.",
+    "properties": {
+      "username": {
+        "type": "string",
+        "maxLength": 64
+      },
+      "groupSlug": {
+        "type": "string",
+        "maxLength": 64
+      },
+      "access": {
+        "type": "string",
+        "enum": ["view", "edit"]
+      }
+    }
+  },
+  "ChatFileRefCreate": {
+    "type": "object",
+    "required": ["nodeId"],
+    "additionalProperties": false,
+    "properties": {
+      "nodeId": {
+        "$ref": "#/components/schemas/JmapId"
+      },
+      "grants": {
+        "type": "array",
+        "maxItems": 200,
+        "items": {
+          "$ref": "#/components/schemas/ChatFileGrant"
+        },
+        "description": "Applied together with the message in one transaction. The caller must be allowed to share the file (`403 forbidden` otherwise). An existing higher grant is never lowered. A Team grant sends no Drive notice."
+      }
+    }
+  },
+  "ChatFileAccessRequest": {
+    "type": "object",
+    "required": ["nodeIds"],
+    "additionalProperties": false,
+    "properties": {
+      "nodeIds": {
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 10,
+        "items": {
+          "$ref": "#/components/schemas/JmapId"
+        }
+      }
+    }
+  },
+  "ChatFileAccessPerson": {
+    "type": "object",
+    "required": ["username", "displayName"],
+    "additionalProperties": false,
+    "properties": {
+      "username": {
+        "type": "string"
+      },
+      "displayName": {
+        "type": "string"
+      }
+    }
+  },
+  "ChatFileAccessTeam": {
+    "type": "object",
+    "required": ["groupSlug", "name", "missing"],
+    "additionalProperties": false,
+    "properties": {
+      "groupSlug": {
+        "type": "string"
+      },
+      "name": {
+        "type": "string"
+      },
+      "missing": {
+        "type": "boolean",
+        "description": "False when the file lies under this Team's drive, or when an active Team grant for this Team already covers it. A cheap path and grant check, not a check per member."
+      }
+    }
+  },
+  "ChatFileAccessNode": {
+    "type": "object",
+    "required": [
+      "nodeId",
+      "name",
+      "type",
+      "size",
+      "canGrant",
+      "everyoneCanOpen"
+    ],
+    "additionalProperties": false,
+    "properties": {
+      "nodeId": {
+        "$ref": "#/components/schemas/JmapId"
+      },
+      "name": {
+        "type": "string"
+      },
+      "type": {
+        "type": "string"
+      },
+      "size": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "canGrant": {
+        "type": "boolean",
+        "description": "True when the caller reaches the path as owner or Team member and may share it."
+      },
+      "everyoneCanOpen": {
+        "type": "boolean",
+        "description": "True when every current roster member (without the caller) can open the file today. Names nobody and is the same for every caller."
+      },
+      "team": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ChatFileAccessTeam"
+          }
+        ],
+        "description": "Team-owned channels only. Present also when `canGrant` is false."
+      },
+      "missing": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/ChatFileAccessPerson"
+        },
+        "description": "DMs and personal channels only, and only when `canGrant` is true: roster members who cannot open the file and whom Drive can grant. Members Drive would refuse are left out."
+      }
+    }
+  },
+  "ChatFileAccessResponse": {
+    "type": "object",
+    "required": ["nodes", "notFound"],
+    "additionalProperties": false,
+    "properties": {
+      "nodes": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/ChatFileAccessNode"
+        }
+      },
+      "notFound": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/JmapId"
+        },
+        "description": "A file the caller cannot view, a deleted file, a folder and an unknown id all land here, indistinguishable."
+      }
+    }
+  },
+  "ChatImageCreate": {
+    "type": "object",
+    "required": ["blobId"],
+    "additionalProperties": false,
+    "description": "Store a blob the caller uploaded to their own account (POST /jmap/upload/{accountId}) as an image of this channel.",
+    "properties": {
+      "blobId": {
+        "$ref": "#/components/schemas/JmapId"
+      },
+      "name": {
+        "type": "string",
+        "maxLength": 255,
+        "description": "Original file name; sanitized server-side."
+      }
+    }
+  },
   "ChatMessage": {
     "type": "object",
     "required": [
@@ -40,7 +278,10 @@
       "body",
       "createdAt",
       "reactions",
-      "mentions"
+      "mentions",
+      "attachments",
+      "files",
+      "previews"
     ],
     "additionalProperties": false,
     "properties": {
@@ -106,6 +347,29 @@
         "items": {
           "$ref": "#/components/schemas/ChatMention"
         }
+      },
+      "attachments": {
+        "type": "array",
+        "description": "Images on this message; the body is their caption. Empty on tombstones.",
+        "items": {
+          "$ref": "#/components/schemas/ChatAttachment"
+        }
+      },
+      "files": {
+        "type": "array",
+        "maxItems": 10,
+        "description": "Drive files referenced by this message, computed for the reader. Always present; empty on tombstones.",
+        "items": {
+          "$ref": "#/components/schemas/ChatFileRef"
+        }
+      },
+      "previews": {
+        "type": "array",
+        "maxItems": 3,
+        "description": "Outside link previews embedded when the message was sent (X-WGW-PREVIEWS, #2492). Always present; empty when there are none and on tombstones. An edit keeps only the previews whose url is still in the body. Older servers omit the key: treat it as empty.",
+        "items": {
+          "$ref": "#/components/schemas/LinkPreview"
+        }
       }
     }
   },
@@ -137,7 +401,7 @@
       },
       "body": {
         "type": "string",
-        "minLength": 1
+        "description": "Message text; the caption when attachments or files are present. May be empty only when attachments or files has at least one item."
       },
       "parentId": {
         "type": ["string", "null"],
@@ -148,6 +412,31 @@
         "description": "Validated @principals to persist and notify ( ∩ channel roster; unknown tokens ignored).",
         "items": {
           "$ref": "#/components/schemas/ChatMention"
+        }
+      },
+      "attachments": {
+        "type": "array",
+        "maxItems": 10,
+        "description": "Images created with POST /chat/channels/{channelId}/images in this same channel. Together with `files` at most 10.",
+        "items": {
+          "$ref": "#/components/schemas/ChatAttachmentRef"
+        }
+      },
+      "files": {
+        "type": "array",
+        "maxItems": 10,
+        "description": "Drive files the sender may read, by FileNode id. A reference, never a copy. Duplicate ids collapse. Grants are applied with the message in one transaction; a resent message id applies nothing again.",
+        "items": {
+          "$ref": "#/components/schemas/ChatFileRefCreate"
+        }
+      },
+      "previewIds": {
+        "type": "array",
+        "maxItems": 3,
+        "description": "Ids from POST /link-previews issued to the sender within the last hour (#2492). Unknown, expired, foreign or malformed ids are dropped silently, and so is a preview whose url is not in the body (normalized exact match); the message is still created. Only the first 3 ids are read.",
+        "items": {
+          "type": "string",
+          "maxLength": 26
         }
       }
     }
@@ -187,12 +476,26 @@
       "lastReadUid": {
         "type": "string",
         "description": "ULID of the last read message — tiebreak for equal timestamps; unread = (createdAt, uid) > (lastReadTs, lastReadUid)."
+      },
+      "notificationIds": {
+        "type": "array",
+        "maxItems": 100,
+        "uniqueItems": true,
+        "items": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "description": "The caller's inbox rows this marker covers (#2986). They are marked read (and local-acked) in the same request, so no separate POST /notifications/ack or /notifications/local-ack is needed. Ids that are not the caller's are ignored."
       }
     }
   },
   "ChatMessageChangesResponse": {
     "type": "object",
-    "required": ["oldState", "newState", "created", "updated", "destroyed", "hasMoreChanges"],
+    "required": [
+      "oldState",
+      "newState",
+      "created",
+      "updated",
+      "destroyed",
+      "hasMoreChanges"
+    ],
     "additionalProperties": false,
     "properties": {
       "oldState": {

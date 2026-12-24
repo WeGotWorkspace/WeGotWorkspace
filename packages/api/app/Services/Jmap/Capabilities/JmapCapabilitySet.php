@@ -42,10 +42,17 @@ final class JmapCapabilitySet
         BlobAssemblyCapabilityProvider::class,
         QuotaCapabilityProvider::class,
         FileNodeVersionCheckCapabilityProvider::class,
+        FileNodeClientModifiedCapabilityProvider::class,
+        FileNodeShareFlagsCapabilityProvider::class,
+        FileNodeTreeCapabilityProvider::class,
+        NativeClientCapabilityProvider::class,
     ];
 
     /** @var list<JmapCapabilityProviderInterface> */
     private array $providers;
+
+    /** @var list<string> URNs this copy leaves out (an external user's set, Epic #2840) */
+    private array $excluded = [];
 
     /**
      * Resolved from self::PROVIDERS by the container binding in
@@ -58,6 +65,23 @@ final class JmapCapabilitySet
         array $providers,
     ) {
         $this->providers = $providers;
+    }
+
+    /**
+     * The same set without these capabilities: they leave the Session and `using` together, so a
+     * call that names one is `unknownCapability`.
+     *
+     * @param  list<string>  $urns
+     */
+    public function without(array $urns): self
+    {
+        if ($urns === []) {
+            return $this;
+        }
+        $copy = clone $this;
+        $copy->excluded = array_values(array_unique([...$this->excluded, ...$urns]));
+
+        return $copy;
     }
 
     /**
@@ -147,7 +171,8 @@ final class JmapCapabilitySet
 
         return array_values(array_filter(
             $this->providers,
-            static fn (JmapCapabilityProviderInterface $provider): bool => $provider->isEnabled()
+            fn (JmapCapabilityProviderInterface $provider): bool => $provider->isEnabled()
+                && ! in_array($provider->urn(), $this->excluded, true)
                 && ($provider instanceof JmapMethodlessCapabilityProviderInterface
                     || in_array($provider->urn(), $registered, true)),
         ));

@@ -40,7 +40,7 @@ export function meetDirectMessagePeople(
       (principal) =>
         principal.principalType === "user" &&
         principal.id !== excludeId &&
-        sharesTeamWithViewer(principal),
+        (sharesTeamWithViewer(principal) || principal.projectDm === true),
     )
     .map((principal) => {
       const unreadCount = unread[principal.id];
@@ -51,6 +51,19 @@ export function meetDirectMessagePeople(
         unreadCount: unreadCount && unreadCount > 0 ? unreadCount : undefined,
       };
     });
+}
+
+/**
+ * The DM rows a Team or Project filter keeps: the people of that Team. `members` is null
+ * when the filter names no Team (All, Personal): then every DM stays.
+ */
+export function meetDirectMessagePeopleInTeam(
+  people: readonly MeetDirectMessagePerson[],
+  members: readonly { username: string }[] | null,
+): MeetDirectMessagePerson[] {
+  if (members === null) return [...people];
+  const usernames = new Set(members.map((member) => member.username));
+  return people.filter((person) => usernames.has(person.id));
 }
 
 export function findMeetDirectMessagePerson(

@@ -1,7 +1,6 @@
 import { useMemo } from "react";
-import { Smile } from "lucide-react";
 import { REACTION_EMOJIS } from "@/reaction-picker/src/reaction-emojis";
-import { ReactionPicker } from "@/reaction-picker/src/reaction-picker";
+import { ReactionAddPicker, ReactionChip } from "@/reaction-picker/src/reaction-chip";
 import type { ChatReaction } from "@/lib/models/chat-types";
 import { chatUiLabels } from "@/chat-ui/src/chat-labels";
 import { cn } from "@/lib/utils";
@@ -14,12 +13,10 @@ export type ChatReactionBarProps = {
   reactions?: ChatReaction[];
   currentUserId: string;
   onToggleReaction: (emoji: string) => void;
+  /** Shows the counts only: no toggling and no picker (a reader without write access). */
+  readOnly?: boolean;
   className?: string;
 };
-
-function reactionCount(reactions: ChatReaction[] | undefined, emoji: string): number {
-  return reactions?.find((reaction) => reaction.emoji === emoji)?.authors.length ?? 0;
-}
 
 function userReacted(
   reactions: ChatReaction[] | undefined,
@@ -36,6 +33,7 @@ export function ChatReactionBar({
   reactions,
   currentUserId,
   onToggleReaction,
+  readOnly = false,
   className,
 }: ChatReactionBarProps) {
   const visibleReactions = useMemo(
@@ -48,42 +46,26 @@ export function ChatReactionBar({
 
   return (
     <div className={cn("chat-reaction-bar", className)} role="group" aria-label="Reactions">
-      {visibleReactions.map((emoji) => {
-        const count = reactionCount(reactions, emoji);
-        const reacted = userReacted(reactions, emoji, currentUserId);
-        return (
-          <button
-            key={emoji}
-            type="button"
-            className="chat-reaction-bar__reaction"
-            data-reacted={reacted ? "true" : "false"}
-            aria-pressed={reacted}
-            onClick={(event) => {
-              event.stopPropagation();
-              onToggleReaction(emoji);
-            }}
-          >
-            <span className="chat-reaction-bar__reaction-emoji" aria-hidden>
-              {emoji}
-            </span>
-            <span className="chat-reaction-bar__reaction-count">{count}</span>
-          </button>
-        );
-      })}
-      <ReactionPicker
-        trigger={
-          <button
-            type="button"
-            className="chat-reaction-bar__reaction chat-reaction-bar__reaction--add"
-            aria-label={chatUiLabels.react}
-            onClick={(event) => event.stopPropagation()}
-          >
-            <Smile className="chat-reaction-bar__reaction-add-icon" aria-hidden />
-          </button>
-        }
-        isPicked={(emoji) => userReacted(reactions, emoji, currentUserId)}
-        onPick={onToggleReaction}
-      />
+      {visibleReactions.map((emoji) => (
+        <ReactionChip
+          key={emoji}
+          emoji={emoji}
+          reactors={reactions?.find((reaction) => reaction.emoji === emoji)?.authors ?? []}
+          reacted={userReacted(reactions, emoji, currentUserId)}
+          disabled={readOnly}
+          onClick={(event) => {
+            event.stopPropagation();
+            onToggleReaction(emoji);
+          }}
+        />
+      ))}
+      {readOnly ? null : (
+        <ReactionAddPicker
+          label={chatUiLabels.react}
+          isPicked={(emoji) => userReacted(reactions, emoji, currentUserId)}
+          onPick={onToggleReaction}
+        />
+      )}
     </div>
   );
 }

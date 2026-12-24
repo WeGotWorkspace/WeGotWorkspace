@@ -1,3 +1,4 @@
+import { mapSettingsGroupsToTeamOptions } from "@/lib/sharing/team-owner-options";
 import type { CalendarInvitee } from "@/lib/models/calendar-attendees";
 import type {
   CalendarDirectoryGroup,
@@ -77,6 +78,12 @@ export function calendarInfoFromJmap(calendar: JmapCalendar): CalendarInfo {
       ? calendar.groupSlug.trim()
       : null;
   const shareWith = shareWithFromJmap(calendar.shareWith);
+  const projectId =
+    typeof calendar.projectId === "string" && calendar.projectId ? calendar.projectId : null;
+  const mayRename =
+    typeof calendar.myRights?.mayRename === "boolean" ? calendar.myRights.mayRename : undefined;
+  // A Project calendar goes with its Project: its owner side never deletes it alone.
+  const projectLocked = projectId !== null && mayRename === false;
   return {
     id: calendar.id,
     name: calendar.name,
@@ -85,7 +92,13 @@ export function calendarInfoFromJmap(calendar: JmapCalendar): CalendarInfo {
     ...(calendar.isVisible === false ? { isVisible: false } : {}),
     ...(calendar.isDefault ? { isDefault: true } : {}),
     mayWrite: calendar.myRights ? calendarRightsAllowWrite(calendar.myRights) : true,
-    mayDelete: calendar.myRights ? calendar.myRights.mayDelete === true : true,
+    mayDelete: projectLocked
+      ? false
+      : calendar.myRights
+        ? calendar.myRights.mayDelete === true
+        : true,
+    ...(mayRename !== undefined ? { mayRename } : {}),
+    ...(projectId !== null ? { projectId } : {}),
     ...(typeof calendar.myRights?.mayShare === "boolean"
       ? { mayShare: calendar.myRights.mayShare }
       : {}),
@@ -94,19 +107,15 @@ export function calendarInfoFromJmap(calendar: JmapCalendar): CalendarInfo {
     ...(typeof calendar.subscriptionId === "string" && calendar.subscriptionId
       ? { subscriptionId: calendar.subscriptionId }
       : {}),
+    ...(calendar.publicFeed === "full" || calendar.publicFeed === "busy"
+      ? { publicFeed: calendar.publicFeed }
+      : {}),
     ...(shareWith !== undefined ? { shareWith } : {}),
   };
 }
 
 export function mapCalendarDirectoryGroups(
-  groups: { id: string; displayName: string }[],
+  groups: { id: string; displayName: string; isTeamAdmin?: boolean }[],
 ): CalendarDirectoryGroup[] {
-  return groups.map((group) => {
-    const prefix = "principals/groups/";
-    const slug = group.id.startsWith(prefix) ? group.id.slice(prefix.length) : group.id;
-    return {
-      slug,
-      displayName: group.displayName?.trim() || slug,
-    };
-  });
+  return mapSettingsGroupsToTeamOptions(groups);
 }

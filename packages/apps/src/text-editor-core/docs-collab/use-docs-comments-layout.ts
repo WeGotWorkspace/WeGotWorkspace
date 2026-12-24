@@ -1,14 +1,17 @@
-import * as React from "react";
+import {
+  SIDE_PANEL_DOCK_MIN,
+  resolveSidePanelLayout,
+  sidePanelLayoutMediaQueries,
+  useSidePanelLayout,
+  type SidePanelLayout,
+} from "@/sidebar-panel/src/use-side-panel-layout";
 
 /** Viewports below this width use the review SideDrawer overlay; at/above use a pinned right panel. */
-export const DOCS_COMMENTS_COMPACT_MIN = 1160;
+export const DOCS_COMMENTS_COMPACT_MIN = SIDE_PANEL_DOCK_MIN;
 
-export type DocsCommentsLayoutMode = "drawer" | "sidebar";
+export type DocsCommentsLayoutMode = SidePanelLayout;
 
-export function resolveDocsCommentsLayoutMode(width: number): DocsCommentsLayoutMode {
-  if (width < DOCS_COMMENTS_COMPACT_MIN) return "drawer";
-  return "sidebar";
-}
+export const resolveDocsCommentsLayoutMode = resolveSidePanelLayout;
 
 /** Review panel starts closed on all tiers; auto-open when threads/suggestions exist is handled separately. */
 export function shouldDefaultCommentsOpen(_layoutMode: DocsCommentsLayoutMode): boolean {
@@ -27,33 +30,7 @@ export function shouldAutoOpenCommentsForDraft(
   return draftThread != null;
 }
 
-export function docsCommentsLayoutMediaQueries() {
-  return {
-    drawer: `(max-width: ${DOCS_COMMENTS_COMPACT_MIN - 1}px)`,
-    sidebar: `(min-width: ${DOCS_COMMENTS_COMPACT_MIN}px)`,
-  };
-}
+export const docsCommentsLayoutMediaQueries = sidePanelLayoutMediaQueries;
 
-export function useDocsCommentsLayout(): DocsCommentsLayoutMode {
-  const [layout, setLayout] = React.useState<DocsCommentsLayoutMode>(() =>
-    typeof window === "undefined" ? "sidebar" : resolveDocsCommentsLayoutMode(window.innerWidth),
-  );
-
-  React.useEffect(() => {
-    const queries = docsCommentsLayoutMediaQueries();
-    const mqlDrawer = window.matchMedia(queries.drawer);
-
-    const sync = () => {
-      setLayout(resolveDocsCommentsLayoutMode(window.innerWidth));
-    };
-
-    mqlDrawer.addEventListener("change", sync);
-    sync();
-
-    return () => {
-      mqlDrawer.removeEventListener("change", sync);
-    };
-  }, []);
-
-  return layout;
-}
+/** The shared right-panel layout (`sidebar-panel`), under the Docs name its callers use. */
+export const useDocsCommentsLayout = useSidePanelLayout;

@@ -180,6 +180,19 @@ export async function deleteDriveShareInvite(
   );
 }
 
+export async function resendDriveShareInvite(
+  shareId: string,
+  inviteId: string,
+  opts?: DriveShareMutationOpts,
+): Promise<DriveShareInvite> {
+  const payload = await postShareJson<DriveShareInviteDataResponse>(
+    `/files/shares/${encodeURIComponent(shareId)}/invites/${encodeURIComponent(inviteId)}/resend`,
+    {},
+    opts,
+  );
+  return payload.data;
+}
+
 export async function revokeAllDrivePublicShares(
   path: string,
   opts?: DriveShareMutationOpts,
@@ -203,6 +216,7 @@ export function createWgwDriveShareOperations(): DriveShareOperations {
     deleteShare: deleteDriveShare,
     createInvite: createDriveShareInvite,
     deleteInvite: deleteDriveShareInvite,
+    resendInvite: resendDriveShareInvite,
     revokeAllPublic: revokeAllDrivePublicShares,
   };
 }

@@ -1,7 +1,8 @@
+import type { RowTagEditor } from "@/drive-core/src/drive-row-tags";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { DriveListLoadMore } from "@/drive-core/src/drive-list-load-more";
 import type { Dispatch, MouseEvent as ReactMouseEvent, ReactNode, SetStateAction } from "react";
-import { FileText } from "lucide-react";
+import { CloudOff, FileText } from "lucide-react";
 import { CollectionState } from "@/collection-state/src/collection-state";
 import { ViewHeader } from "@/view-header/src/view-header";
 import { ViewModeToggle, type ViewMode } from "@/view-mode-toggle/src/view-mode-toggle";
@@ -13,6 +14,7 @@ import { DriveListView } from "@/drive-core/src/drive-list-view";
 import type { DriveFile } from "@/lib/files/drive-models";
 import type { DriveFileMenuAction } from "@/drive-core/src/drive-file-actions";
 import { driveLabels } from "@/drive-core/src/drive-labels";
+import type { DriveViewState } from "@/drive-core/src/use-drive-tree-rows";
 import { useDriveSelectionBar } from "@/drive-core/src/use-drive-selection-bar";
 import type { DriveAPIOperations, DriveShareOperations } from "@/lib/files/drive-types";
 import { useDriveGridPreviews } from "@/drive-core/src/use-drive-grid-previews";
@@ -43,13 +45,29 @@ export type DocsHomePaneProps = {
   labels: DocsUILabels;
   /** Header title; defaults to `labels.homeTitle`. */
   title?: string;
+  /** Before the title: the folder trail of a folder inside a drive. */
+  titlePrefix?: ReactNode;
+  /** Before the view switch: the file type filter. */
+  headerFilter?: ReactNode;
+  /** After the title (the Team's avatar stack in a Team drive). */
+  headerPeople?: ReactNode;
+  /** Rows shown greyed and not opened (other files with All files on). */
+  isItemDisabled?: (file: DriveFile) => boolean;
   /** Empty-state copy; defaults to `labels.homeEmpty`. */
   emptyMessage?: string;
   /** Empty-state icon; defaults to a document icon. Use Share for Shared with me. */
   emptyIcon?: ReactNode;
+  /** Under the empty-state copy, such as the New document button. */
+  emptyAction?: ReactNode;
   files: DriveFile[];
   /** Shows the loading state while `files` is still empty. */
   loading: boolean;
+  /**
+   * The local tree's state for this view (#2063 C4): `pending` until its first
+   * read answers (nothing shows, neither loading nor empty), `not-available`
+   * offline before the view ever synced (never the empty state).
+   */
+  viewState?: DriveViewState;
   /** Rows are visible while the list refreshes in the background. */
   refreshing?: boolean;
   loadingMore: boolean;
@@ -82,6 +100,8 @@ export type DocsHomePaneProps = {
   inTrashView?: boolean;
   operations?: DriveAPIOperations;
   batchStar?: (ids: string[]) => void;
+  /** Opens the bulk tag dialog for the selection (#2402). */
+  requestTagSelected?: (ids: string[]) => void;
   requestMoveSelected?: (ids: string[]) => void;
   requestDeleteSelected?: (ids: string[]) => void;
   /** Undo the latest queued trash mutation (toast or Cmd+Z). */
@@ -94,6 +114,10 @@ export type DocsHomePaneProps = {
   username?: string;
   /** Extra row menu items per file, e.g. Save as Markdown on Word files (#1983). */
   extraFileActions?: (file: DriveFile) => DriveFileMenuAction[];
+  /** Edit tags in a list row's Tags cell. */
+  rowTagEditor?: RowTagEditor;
+  /** Someone from outside sees no Tags column (Epic #2840). */
+  showTagsColumn?: boolean;
 };
 
 /** Docs home search rows omit `mayShare`; resolve Share visibility for row overflow menus. */
@@ -121,10 +145,16 @@ export function resolveDocsHomeFileCanShare({
 export function DocsHomePane({
   labels,
   title,
+  titlePrefix,
+  headerFilter,
+  headerPeople,
+  isItemDisabled,
   emptyMessage,
   emptyIcon,
+  emptyAction,
   files: unsortedFiles,
   loading,
+  viewState = null,
   refreshing = false,
   loadingMore,
   hasMore,
@@ -150,12 +180,15 @@ export function DocsHomePane({
   operations,
   batchStar,
   requestMoveSelected,
+  requestTagSelected,
   requestDeleteSelected,
   onUndoQueuedAction,
   searchEnabled = true,
   shareOperations,
   username = "",
   extraFileActions,
+  rowTagEditor,
+  showTagsColumn = true,
 }: DocsHomePaneProps) {
   const { sort, toggleSort } = useListSort({
     columns: DRIVE_LIST_SORT_COLUMNS,
@@ -262,6 +295,7 @@ export function DocsHomePane({
     batchStar: () => batchStar?.(selectedIds),
     requestDeleteSelected: () => requestDeleteSelected?.(selectedIds),
     requestMoveSelected: () => requestMoveSelected?.(selectedIds),
+    requestTagSelected: requestTagSelected ? () => requestTagSelected(selectedIds) : undefined,
   });
 
   useWorkspaceListKeyboardShortcuts({
@@ -346,6 +380,7 @@ export function DocsHomePane({
     folderDropZoneProps: () => ({}),
     onSelect: handleSelect,
     onOpen: openFile,
+    isItemDisabled,
     onLongPress: enterSelectionFor,
     onStar: onStar ?? noop,
     onDownload: onDownload ?? noop,
@@ -374,6 +409,8 @@ export function DocsHomePane({
       <div className="docs-home-pane__header">
         <ViewHeader
           title={title ?? labels.homeTitle}
+          titlePrefix={titlePrefix}
+          titleSuffix={headerPeople}
           sidebarOpen={sidebarOpen}
           onToggleSidebar={onToggleSidebar}
           searchPlaceholder={searchEnabled ? labels.homeSearchPlaceholder : undefined}
@@ -381,12 +418,15 @@ export function DocsHomePane({
           onSearchInput={searchEnabled ? onQueryChange : undefined}
           searchInputRef={searchInputRef}
           actions={
-            <ViewModeToggle
-              value={viewMode}
-              onChange={onViewModeChange}
-              gridLabel={driveLabels.gridView}
-              listLabel={driveLabels.listView}
-            />
+            <div className="docs-home-pane__actions">
+              {headerFilter}
+              <ViewModeToggle
+                value={viewMode}
+                onChange={onViewModeChange}
+                gridLabel={driveLabels.gridView}
+                listLabel={driveLabels.listView}
+              />
+            </div>
           }
         />
       </div>
@@ -397,15 +437,25 @@ export function DocsHomePane({
           className="docs-home-pane__scroll collection-state-host"
           aria-busy={refreshing || undefined}
         >
-          {loading && files.length === 0 ? (
+          {viewState === "pending" && files.length === 0 ? null : (loading ||
+              viewState === "first-sync") &&
+            files.length === 0 ? (
             <CollectionState variant="loading">{labels.homeLoading}</CollectionState>
+          ) : viewState === "not-available" && files.length === 0 ? (
+            <CollectionState icon={<CloudOff className="size-12" />}>
+              <p role="status">{labels.homeNotSyncedOffline}</p>
+              <p className="drive-main-pane__hint">{labels.homeNotSyncedOfflineHint}</p>
+            </CollectionState>
           ) : error ? (
             <CollectionState icon={emptyIcon ?? <FileText className="size-12" />}>
               {error}
             </CollectionState>
           ) : files.length === 0 ? (
-            <CollectionState icon={emptyIcon ?? <FileText className="size-12" />}>
-              {emptyMessage ?? labels.homeEmpty}
+            <CollectionState
+              icon={emptyIcon ?? <FileText className="size-12" />}
+              action={emptyAction}
+            >
+              <p>{emptyMessage ?? labels.homeEmpty}</p>
             </CollectionState>
           ) : (
             <>
@@ -416,6 +466,8 @@ export function DocsHomePane({
                   {...sharedBrowserProps}
                   activeId={activeId}
                   showKindColumn={false}
+                  rowTagEditor={rowTagEditor}
+                  showTagsColumn={showTagsColumn}
                   locationColumnLabel={labels.homeLocationColumn}
                 />
               )}

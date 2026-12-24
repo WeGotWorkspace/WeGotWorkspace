@@ -19,6 +19,12 @@ final class CalendarInviteNotify
 
     public const NAVIGATE = '/calendar';
 
+    /** Opens Calendar with the invitations panel on this invitation. */
+    public static function navigate(string $uid): string
+    {
+        return self::NAVIGATE.'?invite='.rawurlencode(trim($uid));
+    }
+
     /**
      * @return array{
      *     actor: string,
@@ -39,16 +45,17 @@ final class CalendarInviteNotify
         ?DateTimeImmutable $end,
         ?string $location,
         string $uid,
+        bool $allDay = false,
     ): array {
         $place = $location !== null ? trim($location) : '';
 
         return [
             'actor' => trim($organizerLabel),
             'summary' => trim($summary),
-            'start' => NotificationCopyFormatter::dateAtom($start),
-            'end' => NotificationCopyFormatter::dateAtom($end),
+            'start' => NotificationCopyFormatter::dateFact($start, $allDay),
+            'end' => NotificationCopyFormatter::dateFact($end, $allDay),
             'location' => $place !== '' ? $place : null,
-            'navigate' => self::NAVIGATE,
+            'navigate' => self::navigate($uid),
             'tag' => self::tag($uid),
             'dedupe_key' => self::dedupeKey($uid),
             'supersede' => true,
@@ -77,7 +84,7 @@ final class CalendarInviteNotify
 
         return [
             'title' => $label.' invited you to '.$titleSummary,
-            'body' => self::body($start, $end, $location),
+            'body' => self::body($start, $end, $location, NotificationCopyFormatter::isDateOnly($data['start'] ?? null)),
         ];
     }
 
@@ -148,14 +155,15 @@ final class CalendarInviteNotify
             self::dateProperty($vevent, 'DTEND'),
             $location,
             $uid,
+            $vevent !== null && isset($vevent->DTSTART) && ! $vevent->DTSTART->hasTime(),
         );
     }
 
-    public static function body(?DateTimeImmutable $start, ?DateTimeImmutable $end, ?string $location): ?string
+    public static function body(?DateTimeImmutable $start, ?DateTimeImmutable $end, ?string $location, bool $allDay = false): ?string
     {
         $parts = [];
         if ($start instanceof DateTimeImmutable) {
-            $parts[] = AlertDueNotify::whenLabel('calendar', $start, $end);
+            $parts[] = $allDay ? $start->format('D j M') : AlertDueNotify::whenLabel('calendar', $start, $end);
         }
         $place = $location !== null ? trim($location) : '';
         if ($place !== '') {

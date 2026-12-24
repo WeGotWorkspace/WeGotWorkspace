@@ -6,9 +6,13 @@ namespace App\Providers;
 
 use App\Database\WgwSqliteConnection;
 use App\Database\WgwSqliteConnector;
+use App\Dav\Server\SubscriptionCalendars;
 use App\Events\EventDispatch;
 use App\Events\NotifyListener;
+use App\Events\ProjectCollaboratorRemoved;
+use App\Http\Middleware\VersionCheckpointBodyLimit;
 use App\Http\RateLimiting\RtcRoomRateLimiters;
+use App\Http\RateLimiting\VersionRateLimiters;
 use App\Models\OauthClient;
 use App\Services\Mcp\ConsentIntent;
 use App\Services\Mcp\McpOAuthSubscriber;
@@ -18,10 +22,15 @@ use App\Services\Mcp\PassportKeyStore;
 use App\Services\Notify\MinishlinkWebPushSender;
 use App\Services\Notify\NotifiedRecipients;
 use App\Services\Notify\WebPushSender;
+use App\Services\Principal\PrincipalSignalingService;
+use App\Services\Rtc\MeetVideoFramesGate;
 use App\Support\AppPaths;
+use App\Support\AppVersion;
 use App\Support\CspFormActions;
 use App\Support\CspNonce;
 use App\Support\SqliteTextLobStatement;
+use App\Support\WindowedRateLimiter;
+use Illuminate\Cache\RateLimiter;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Events\ConnectionEstablished;
 use Illuminate\Foundation\Events\DiagnosingHealth;
@@ -42,6 +51,7 @@ class AppServiceProvider extends ServiceProvider
         Connection::resolverFor('sqlite', static fn ($pdo, $database, $prefix, $config) => new WgwSqliteConnection($pdo, $database, $prefix, $config));
         // WAL journal mode that never fails a request (see WgwSqliteConnector).
         $this->app->bind('db.connector.sqlite', WgwSqliteConnector::class);
+        $this->app->scoped(SubscriptionCalendars::class);
         $this->app->singleton(CspNonce::class);
         $this->app->singleton(CspFormActions::class);
         $this->app->singleton(EventDispatch::class, function ($app): EventDispatch {
@@ -49,8 +59,14 @@ class AppServiceProvider extends ServiceProvider
                 $app->make(NotifyListener::class),
             ]);
         });
+        // Every rate limit counts per window, so a counter that lost its expiry cannot stick (#2975).
+        $this->app->extend(RateLimiter::class, static fn (RateLimiter $limiter): WindowedRateLimiter => WindowedRateLimiter::replacing($limiter));
         $this->app->singleton(WebPushSender::class, MinishlinkWebPushSender::class);
         $this->app->singleton(NotifiedRecipients::class);
+        $this->app->bind(MeetVideoFramesGate::class, static fn ($app): MeetVideoFramesGate => new MeetVideoFramesGate(
+            $app->make(AppVersion::class)->current(),
+            $app->environment('local'),
+        ));
     }
 
     public function boot(): void
@@ -74,6 +90,8 @@ class AppServiceProvider extends ServiceProvider
         JsonResource::withoutWrapping();
 
         RtcRoomRateLimiters::register();
+        VersionRateLimiters::register();
+        VersionCheckpointBodyLimit::register();
 
         Passport::useClientModel(OauthClient::class);
         Passport::$deviceCodeGrantEnabled = false;
@@ -87,6 +105,10 @@ class AppServiceProvider extends ServiceProvider
         $subscriber = $this->app->make(McpOAuthSubscriber::class);
         Event::listen(RefreshTokenCreated::class, $subscriber->handleRefreshTokenCreated(...));
         Event::listen(AccessTokenCreated::class, $subscriber->handleAccessTokenCreated(...));
+
+        Event::listen(ProjectCollaboratorRemoved::class, function (ProjectCollaboratorRemoved $removed): void {
+            $this->app->make(PrincipalSignalingService::class)->dropFromProjectRoom($removed);
+        });
 
         View::composer('mcp.authorize', function ($view): void {
             $data = $view->getData();

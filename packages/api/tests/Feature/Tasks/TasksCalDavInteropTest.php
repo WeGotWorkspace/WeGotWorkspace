@@ -53,7 +53,7 @@ final class TasksCalDavInteropTest extends WgwDatabaseTestCase
         $this->assertStringContainsString('BEGIN:VTODO', $ics);
     }
 
-    public function test_rest_create_updates_caldav_search_index(): void
+    public function test_rest_create_keeps_the_task_out_of_search(): void
     {
         $payload = [
             'taskListIds' => [InboxTaskListProvisioner::URI => true],
@@ -68,29 +68,14 @@ final class TasksCalDavInteropTest extends WgwDatabaseTestCase
         $stored = $this->findBobTask($taskId);
         $this->assertNotNull($stored);
 
-        $sourceKey = $this->calendarDavSearchSourceKey('bob', InboxTaskListProvisioner::URI, (string) $stored->uri);
-        $row = DB::connection('wgw')->table('search_documents')
-            ->where('source_type', 'caldav')
-            ->where('source_key', $sourceKey)
-            ->first();
-
-        $this->assertNotNull($row, 'REST create should index the CalDAV task.');
-        $this->assertSame('bob', $row->owner_username);
-        $this->assertStringContainsString('Searchable Interop Task', (string) $row->title);
-
-        $search = $this->withBearer($this->userBearerToken())
-            ->getJson('/api/v1/search/results?'.http_build_query([
-                'q' => 'Searchable Interop',
-                'sources' => ['caldav'],
-                'limit' => 10,
-            ]));
-
-        $search->assertOk();
-        $sourceTypes = array_map(
-            static fn (array $hit): string => (string) ($hit['sourceType'] ?? ''),
-            $search->json('data.results') ?? [],
+        $this->assertSame(
+            0,
+            DB::connection('wgw')->table('search_documents')->where('source_type', 'caldav')->count(),
+            'A REST-created task is not copied into search (#3035).',
         );
-        $this->assertContains('caldav', $sourceTypes);
+        $this->withBearer($this->userBearerToken())
+            ->getJson('/api/v1/search/results?'.http_build_query(['q' => 'Searchable Interop', 'sources' => ['caldav']]))
+            ->assertStatus(400);
     }
 
     public function test_patch_completes_apple_reminders_uppercase_uuid_object(): void
@@ -322,7 +307,8 @@ final class TasksCalDavInteropTest extends WgwDatabaseTestCase
 
         $response->assertOk()
             ->assertJsonPath('participants.org.email', 'alice@example.com')
-            ->assertJsonPath('participants.att1.email', 'bob@example.com');
+            // Stable ids (#2172): no account has this address, so it reads as e:<email>.
+            ->assertJsonPath('participants', fn (array $participants): bool => ($participants['e:bob@example.com']['email'] ?? null) === 'bob@example.com');
     }
 
     public function test_rest_create_with_ics_props_persists_to_caldav(): void
@@ -368,10 +354,5 @@ final class TasksCalDavInteropTest extends WgwDatabaseTestCase
         }
 
         return CalendarObject::query()->find((int) $row->id);
-    }
-
-    private function calendarDavSearchSourceKey(string $username, string $calendarUri, string $objectUri): string
-    {
-        return $username.'|'.$calendarUri.'|'.$objectUri;
     }
 }

@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace App\Dav\Auth;
 
 use App\Models\User;
+use App\Services\Auth\AppPasswordScope;
+use App\Services\Auth\LoginIdentifierResolver;
 use App\Services\Auth\LoginRateLimiter;
-use App\Services\Auth\UserEnabledGuard;
+use App\Services\Auth\Policy\SecurityPolicy;
+use App\Services\Auth\ProtocolCredentials;
 use Sabre\DAV\Auth\Backend\PDOBasicAuth;
 use Sabre\HTTP\RequestInterface;
 use Sabre\HTTP\ResponseInterface;
@@ -15,32 +18,98 @@ final class SabrePdoBasicAndCookieAuth extends PDOBasicAuth
 {
     private const VERIFIED_SECONDS = 300;
 
+    private ?RequestAppPasswordScope $scopeHolder = null;
+
+    /** The username a typed username or email resolved to, for the principal URL (#2508). */
+    private ?string $resolvedUsername = null;
+
+    /**
+     * Where the scope of the sign-in goes once a password is matched (#2511).
+     */
+    public function setScopeHolder(RequestAppPasswordScope $holder): void
+    {
+        $this->scopeHolder = $holder;
+    }
+
     /** @return array<mixed> */
     public function check(RequestInterface $request, ResponseInterface $response)
     {
+        $this->scopeHolder?->reset();
+        $this->forgetResolvedUsername();
         $fromGate = SabreUiAuthGate::validatedUsername($this->realm);
         if ($fromGate !== null) {
+            // A browser session is the person themself: no limit.
+            $this->scopeHolder?->set(AppPasswordScope::all());
+
             return [true, $this->principalPrefix.$fromGate];
         }
 
-        return parent::check($request, $response);
+        $result = parent::check($request, $response);
+        if ($result[0] === true && $this->resolvedUsername !== null) {
+            // The principal is the username, never the typed email.
+            return [true, $this->principalPrefix.$this->resolvedUsername];
+        }
+
+        return $result;
+    }
+
+    private function forgetResolvedUsername(): void
+    {
+        $this->resolvedUsername = null;
     }
 
     public function validateUserPass($username, $password)
     {
+        // Protocol sign-in off (#3049): refused without counting, so no client is throttled for it.
+        if (app(SecurityPolicy::class)->protocolOff()) {
+            return false;
+        }
         $limiter = app(LoginRateLimiter::class);
         $ip = request()->ip();
         $clientIp = is_string($ip) ? $ip : '';
-        $user = (string) $username;
-        if (! $limiter->allowProtocol($user, $clientIp)) {
-            throw new TooManyAttempts($limiter->protocolRetryAfter($user, $clientIp));
-        }
+        $typed = strtolower(trim((string) $username));
+        $password = (string) $password;
+        $userAgent = request()->userAgent();
+        // Username or email (#2508): resolved before the limiter, which keys on the username.
+        $user = app(LoginIdentifierResolver::class)->resolveUsername($typed);
+        $limitName = $limiter->keyName($user, $typed);
+        if (! $limiter->allowProtocol($limitName, $clientIp)) {
+            // Throttled: only a valid app password still gets in; the account
+            // password is not checked. No hit and no reset on that success.
+            $credentials = app(ProtocolCredentials::class);
+            $scope = null;
+            if ($user !== null && $credentials->verifyAppPasswordOnly($user, $password, is_string($userAgent) ? $userAgent : null, ProtocolCredentials::DAV, $scope)) {
+                $this->resolvedUsername = $user;
+                $this->scopeHolder?->set($scope ?? AppPasswordScope::all());
 
-        if (! $this->passwordMatches($user, (string) $password) || ! app(UserEnabledGuard::class)->isEnabled($user)) {
-            $limiter->hitProtocol($user, $clientIp);
+                return true;
+            }
+
+            throw new TooManyAttempts($limiter->protocolRetryAfter($limitName, $clientIp));
+        }
+        if ($user === null) {
+            $limiter->hitProtocol($limitName, $clientIp);
 
             return false;
         }
+
+        $scope = null;
+        $valid = app(ProtocolCredentials::class)->verify(
+            $user,
+            $password,
+            is_string($userAgent) ? $userAgent : null,
+            fn (): bool => $this->passwordMatches($user, $password),
+            ProtocolCredentials::DAV,
+            $scope,
+        );
+        if (! $valid) {
+            $limiter->hitProtocol($limitName, $clientIp);
+
+            return false;
+        }
+        $this->resolvedUsername = $user;
+        $limiter->rememberAddress($user, $clientIp);
+        $this->scopeHolder?->set($scope ?? AppPasswordScope::all());
 
         return true;
     }

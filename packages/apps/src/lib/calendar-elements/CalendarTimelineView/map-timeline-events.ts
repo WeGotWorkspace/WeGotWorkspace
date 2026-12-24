@@ -6,7 +6,7 @@ import {
   isCalendarEventRecurring,
 } from "../types/calendarEventSemantics.js";
 import type { DayOverflowPopoverEvent } from "../types/DayOverflowPopover.js";
-import type { TimelineEvent } from "../types/TimeLine.js";
+import type { CalendarBackdrop, TimelineBackdrop, TimelineEvent } from "../types/TimeLine.js";
 import { resolvedDataEnd } from "../domain/events-api/eventMapBridge.js";
 import { eventOccurrenceInDisplayZone } from "../utils/event-display-time.js";
 import {
@@ -35,15 +35,24 @@ export type CalendarTimelineEvent = TimelineEvent & {
   past: boolean;
   recurring: boolean;
   exception: boolean;
+  hasMeeting: boolean;
   rsvp: "" | "needs-action" | "tentative";
   locked?: boolean;
-  overlayKind?: "task" | "availability";
+  overlayKind?: "task" | "birthday" | "availability";
 };
 
 /** A year-view day chip: what its day list needs. */
 export type YearDayChip = Pick<
   CalendarTimelineEvent,
-  "key" | "summary" | "color" | "displayStart" | "displayEnd" | "allDay" | "rsvp" | "overlayKind"
+  | "key"
+  | "summary"
+  | "color"
+  | "displayStart"
+  | "displayEnd"
+  | "allDay"
+  | "rsvp"
+  | "overlayKind"
+  | "hasMeeting"
 >;
 
 /** Popover payload for a day's events (shared by the overflow footer and compact header). */
@@ -57,6 +66,7 @@ export function dayOverflowPopoverEvents(events: YearDayChip[]): DayOverflowPopo
     hidden: false,
     rsvp: ev.rsvp,
     overlay: ev.overlayKind ?? "",
+    hasMeeting: ev.hasMeeting,
   }));
 }
 
@@ -111,9 +121,30 @@ export function mapTimelineOccurrenceEvents(
       past: Temporal.PlainDateTime.compare(displayEnd, args.now) <= 0,
       recurring: isCalendarEventRecurring(event),
       exception: isCalendarEventException(event),
+      hasMeeting: event.data.hasMeeting === true,
       rsvp: timelineRsvp(event),
       locked: isRenderOnlyOverlayEvent(event),
       overlayKind: event.overlayKind,
     };
   });
+}
+
+/** Backdrops on the timed axis: each instant read as a wall clock in the display zone. */
+export function mapTimelineBackdrops(
+  backdrops: readonly CalendarBackdrop[],
+  scale: CalendarTimelineScale,
+  displayTimeZone: string,
+): TimelineBackdrop[] {
+  if (backdrops.length === 0) return [];
+  const zone = displayTimeZone.trim() || Temporal.Now.timeZoneId();
+  const wall = (instant: Temporal.Instant) => instant.toZonedDateTimeISO(zone).toPlainDateTime();
+  try {
+    return backdrops.map((backdrop) => ({
+      ...toTimelineRange(wall(backdrop.start), wall(backdrop.end), scale),
+      color: backdrop.color,
+    }));
+  } catch {
+    // A legacy zone id Temporal does not know: skip the hatch instead of aborting the grid.
+    return [];
+  }
 }

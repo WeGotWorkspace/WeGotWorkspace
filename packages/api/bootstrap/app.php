@@ -6,20 +6,25 @@ use App\Exceptions\RendersApiError;
 use App\Http\Middleware\AuthenticateWgwApi;
 use App\Http\Middleware\BindMcpPublicOrigin;
 use App\Http\Middleware\CompletePendingSchemaMigrations;
+use App\Http\Middleware\ConvertEmptyStringsToNullForYjs;
 use App\Http\Middleware\EnsureCalendarsEnabled;
 use App\Http\Middleware\EnsureContactsEnabled;
 use App\Http\Middleware\EnsureMcpEnabled;
 use App\Http\Middleware\EnsureTasksEnabled;
 use App\Http\Middleware\ExposeNotifiedRecipients;
 use App\Http\Middleware\FilterMcpConsentScopes;
+use App\Http\Middleware\LogSlowRequest;
 use App\Http\Middleware\McpCors;
 use App\Http\Middleware\ProtectMcpConsent;
 use App\Http\Middleware\RecordMcpConsent;
 use App\Http\Middleware\RejectSpaJwtOnMcp;
 use App\Http\Middleware\ReplayMcpConsentDecision;
 use App\Http\Middleware\RequireGuestSession;
+use App\Http\Middleware\RequireNotExternal;
 use App\Http\Middleware\RequireWgwRole;
 use App\Http\Middleware\ResolveCimdClient;
+use App\Http\Middleware\SendTrafficBudget;
+use App\Http\Middleware\TrimStringsForYjs;
 use App\Http\Middleware\WgwSecurityHeaders;
 use App\Http\RateLimiting\GuestUploadRateLimiters;
 use App\Http\RateLimiting\JmapPushRateLimiters;
@@ -34,14 +39,21 @@ use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Foundation\Http\Middleware\ConvertEmptyStringsToNull;
+use Illuminate\Foundation\Http\Middleware\TrimStrings;
 use Illuminate\Http\Exceptions\PostTooLargeException;
 use Illuminate\Http\Middleware\ValidatePostSize;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Routing\Middleware\ThrottleRequestsWithRedis;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
+
+// Stack traces in the log leave out function arguments, which can be content
+// (a calendar object, a chat message). PHP's own default keeps them.
+ini_set('zend.exception_ignore_args', '1');
 
 $app = Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -53,6 +65,10 @@ $app = Application::configure(basePath: dirname(__DIR__))
         then: function (): void {
             require __DIR__.'/../routes/docs.php';
             require __DIR__.'/../routes/ai.php';
+            require __DIR__.'/../routes/federation-host.php';
+            require __DIR__.'/../routes/federation.php';
+            require __DIR__.'/../routes/guest.php';
+            Route::prefix('api/v1')->middleware('api')->group(__DIR__.'/../routes/oidc.php');
         },
     )
     ->withSchedule(function (Schedule $schedule): void {
@@ -61,6 +77,10 @@ $app = Application::configure(basePath: dirname(__DIR__))
         $schedule->command('wgw:calendar:imip-poll')->everyMinute()->withoutOverlapping();
         $schedule->command('wgw:rtc:prune')->hourly()->withoutOverlapping();
         $schedule->command('wgw:availability:prune-cache')->hourly()->withoutOverlapping();
+        $schedule->command('wgw:auth:prune-challenges')->hourly()->withoutOverlapping();
+        $schedule->command('wgw:link-previews:prune')->daily()->withoutOverlapping();
+        $schedule->command('wgw:notify:prune')->daily()->withoutOverlapping();
+        $schedule->command('wgw:dav-facts:prune')->daily()->withoutOverlapping();
     })
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->encryptCookies(except: [
@@ -69,8 +89,10 @@ $app = Application::configure(basePath: dirname(__DIR__))
         ]);
         $middleware->alias([
             'wgw.auth' => AuthenticateWgwApi::class,
+            'wgw.slow-log' => LogSlowRequest::class,
             'wgw.role' => RequireWgwRole::class,
             'wgw.guest' => RequireGuestSession::class,
+            'wgw.not-external' => RequireNotExternal::class,
             'wgw.contacts' => EnsureContactsEnabled::class,
             'wgw.calendars' => EnsureCalendarsEnabled::class,
             'wgw.tasks' => EnsureTasksEnabled::class,
@@ -91,7 +113,11 @@ $app = Application::configure(basePath: dirname(__DIR__))
             WgwSecurityHeaders::class,
             // Names the users the caller's write notified, for a mesh check-now (#1662).
             ExposeNotifiedRecipients::class,
+            // The browser's request governor paces background traffic to this budget (#2291).
+            SendTrafficBudget::class,
         ]);
+        $middleware->replace(TrimStrings::class, TrimStringsForYjs::class);
+        $middleware->replace(ConvertEmptyStringsToNull::class, ConvertEmptyStringsToNullForYjs::class);
         // SDP must keep its trailing CRLF. TrimStrings would strip it on the way in,
         // and Chrome then refuses the Firefox offer (`invalid sdp line`).
         $middleware->trimStrings(except: [

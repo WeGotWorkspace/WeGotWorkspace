@@ -355,6 +355,7 @@ final class CalendarSchedulingNotificationService
             'location' => $vevent instanceof VEvent ? $this->location($vevent) : null,
             'url' => $vevent instanceof VEvent ? LocationConversionSupport::conferenceHrefFromVEvent($vevent) : null,
             'recurring' => $vevent instanceof VEvent && $this->isRecurring($vevent),
+            'allDay' => $vevent instanceof VEvent && isset($vevent->DTSTART) && ! $vevent->DTSTART->hasTime(),
             'etag' => (string) $row->etag,
         ];
     }

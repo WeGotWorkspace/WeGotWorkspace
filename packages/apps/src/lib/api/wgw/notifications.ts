@@ -1,13 +1,22 @@
 import { WgwRequestError } from "@/lib/api/wgw/request-error";
 import type { NotificationInboxList } from "@/lib/models/notifications-types";
 import { wgwFetch, wgwReadJson } from "@/lib/api/wgw/http";
+import { TRAFFIC_CLASS_HEADER } from "@/lib/traffic/request-governor";
 
 export async function listNotifications(opts?: {
   unread?: boolean;
   signal?: AbortSignal;
+  /**
+   * The list is on screen waiting for this read (page load, tab shown, a pushed state): the
+   * traffic governor lets it through at once. The backup poll leaves it off and takes its turn.
+   */
+  foreground?: boolean;
 }): Promise<NotificationInboxList> {
   const query = opts?.unread ? "?unread=1" : "";
-  const res = await wgwFetch(`/notifications${query}`, { signal: opts?.signal });
+  const res = await wgwFetch(`/notifications${query}`, {
+    signal: opts?.signal,
+    ...(opts?.foreground ? { headers: { [TRAFFIC_CLASS_HEADER]: "foreground" } } : {}),
+  });
   if (!res.ok) throw new WgwRequestError(`GET /notifications failed (${res.status})`, res.status);
   return (await wgwReadJson(res)) as NotificationInboxList;
 }

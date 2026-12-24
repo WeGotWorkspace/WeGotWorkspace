@@ -1,24 +1,83 @@
+import { MeetMeshSendBudget } from "@/meet-core/src/meet-mesh-send-budget";
+import { MeetSendStateLog, MeetViewLog, meetViewSummary } from "@/meet-core/src/meet-view-log";
+import { isRtcDebugEnabled } from "@/lib/rtc/debug";
+import { startMeetViewHeartbeat } from "@/meet-core/src/meet-view-heartbeat";
+import { meetStatsBeaconTarget } from "@/meet-core/src/meet-stats-link";
+import { signalLane } from "@/lib/traffic/signaling-lane-client";
 import { createMediaBinding } from "@/lib/rtc/session/bindings";
 import { createRtcSession } from "@/lib/rtc/session/create-rtc-session";
-import { meetDcPokeFrame } from "@/lib/rtc/session/meet-data-channel";
+import {
+  meetDcPokeFrame,
+  parseMeetDcView,
+  type MeetDcView,
+} from "@/lib/rtc/session/meet-data-channel";
+import {
+  isMeetFramesCapType,
+  meetRelayFrameType,
+  parseMeetFramesCap,
+  parseMeetRelayFrame,
+  type MeetFramesCap,
+  type MeetRelayFrame,
+} from "@/lib/rtc/session/meet-relay-frames";
 import { createMeshMeetRoomChat, type MeetRoomChatMessage } from "@/lib/rtc/session/meet-room-chat";
 import type { RtcPeerMesh } from "@/lib/rtc/session/peer-mesh";
 import type { HttpSignalingFetch, HttpSignalingPollResult } from "@/lib/rtc/signaling/http-client";
 import type { RtcPeerDescriptor, RtcSettings } from "@/lib/rtc/types";
+import { meetMediaStateFrame, type MeetMediaState } from "@/meet-core/src/meet-data-chat";
 import { announceMeetJoin } from "@/meet-core/src/meet-join-hint";
+import { MeetSessionCamera, rebindVideoElements } from "@/meet-core/src/meet-session-camera";
 import { formatMeetInboundDescription } from "@/meet-core/src/meet-opus-fmtp";
 import {
   applyMeetSendEncodings,
   cameraSendingDisabled,
   DEFAULT_ENCODING_PREFS,
+  meetViewHintStale,
   type MeetEncodingPrefs,
+  type MeetSendLink,
+  type MeetViewHints,
 } from "@/meet-core/src/meet-send-encoding";
+import { VIEW_HINT_TUNING, hintPeerCount } from "@/meet-core/src/meet-video-hints";
+import { createBrowserFramesCodecs } from "@/meet-core/src/meet-frames-codecs";
+import { audioReceiverOf, browserAudioExtraMs } from "@/meet-core/src/meet-frames-lip-sync";
 import {
+  MeetFramesCarrier,
+  type MeetFramesShareSource,
+} from "@/meet-core/src/meet-relay-frames-carrier";
+import { MeetRelayTree } from "@/meet-core/src/meet-relay-tree";
+import {
+  browserMayRelay,
+  browserRelayStats,
+  browserWeakDevice,
+  MEET_RELAY_DEV_BUDGET_BPS,
+  meetRelayDevBudgetBps,
+  meetRelayDevKickIn,
+  meetRelayDevOverride,
+} from "@/meet-core/src/meet-relay-stats";
+import {
+  meetViewRegistry,
+  type MeetViewRegistry,
+  type MeetViewTransport,
+} from "@/meet-core/src/meet-view-registry";
+import { VIDEO_PROFILE_SPECS } from "@/lib/rtc/video-profile";
+import {
+  effectiveSendProfile,
+  effectiveShareProfile,
+  screenCaptureHeight,
   videoLimitsFromJoin,
   DEFAULT_VIDEO_LIMITS,
   type VideoLimits,
 } from "@/meet-core/src/meet-video-sender";
 import type { RelayRequestOutcome } from "@/lib/rtc/session/relay-request";
+
+/** How often a published share is checked for a capture size change. */
+const SCREEN_WATCH_MS = 1000;
+
+/** Where relay frames go (#2562). The sender is the connection the frame arrived on. */
+export type MeetRelayFrameSink = {
+  handleFrame: (remoteId: string, frame: MeetRelayFrame, pc: RTCPeerConnection) => void;
+  /** `frames-cap` (#2634); only a tree with a frames carrier acts on it. */
+  handleFramesCap?: (remoteId: string, cap: MeetFramesCap, pc: RTCPeerConnection) => void;
+};
 
 export type MeetRtcSessionOptions = {
   rtcSettings: RtcSettings;
@@ -42,9 +101,18 @@ export type MeetRtcSessionOptions = {
   cameraWanted?: () => boolean;
   /** Text from the negotiated Meet data channel. The sender is the remote peer id. */
   onMeetData?: (remoteId: string, data: string) => void;
+  /**
+   * This tab's media state, sent to each peer whose call data channel opens
+   * (#2542). Null sends nothing (not in the call yet).
+   */
+  mediaState?: () => MeetMediaState | null;
   /** Guest path: read room ICE settings once the join returns a session key. */
   refreshRtcSettings?: (input: { sessionKey: string }) => Promise<RtcSettings | null>;
   onRtcSettings?: (settings: RtcSettings) => void;
+  /** Where this page's tiles report what they show (#2463). Tests inject their own. */
+  viewRegistry?: MeetViewRegistry;
+  /** Relay tree frames (#2562). Without one, relay frames are dropped. Tests inject their own. */
+  relayTree?: MeetRelayFrameSink;
 };
 
 export class MeetRtcSession {
@@ -58,7 +126,78 @@ export class MeetRtcSession {
 
   private encodingDirty = false;
 
+  /** Relay tree (#2562): only while the admin switch or the development override is on. */
+  private tree: MeetRelayTree | null = null;
+  /** The plain mesh's send budget, while there is no relay tree. */
+  private meshBudget: MeetMeshSendBudget | null = null;
+
+  private screenWatch: { timer: ReturnType<typeof setInterval>; trackId: string } | null = null;
+
+  /** Last valid view hint per remote, with the connection it arrived on. */
+  private readonly viewHints: MeetViewHints = new Map();
+
+  /** Per remote: when a hint last triggered an apply, and a trailing apply. */
+  private readonly hintApplyAt = new Map<string, number>();
+
+  private readonly hintTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+  /** The relay tree's frames carrier, while the call has one (#2634). */
+  private framesCarrier: MeetFramesCarrier | null = null;
+  /** The camera the encoder reads, and its stall recovery (#2959). */
+  private readonly camera = new MeetSessionCamera({
+    stream: () => (this.mesh ? this.options.getLocalStream() : null),
+    localStream: () => this.options.getLocalStream(),
+    wanted: () => (this.options.cameraWanted?.() ?? false) && !this.isCameraSendingDisabled(),
+    screenTrackId: () => this.encoding.screenTrackId,
+    replaceVideoTrack: (track) => this.replaceVideoTrack(track),
+    peerConnections: () => this.peerConnections(),
+  });
+  /** The view hint this tab last sent each remote; a new carrier starts from them. */
+  private readonly sentViews = new Map<string, MeetDcView>();
+
+  /**
+   * View heartbeat, while in a call: this tab repeats its views to every open
+   * link, and as a sender re-applies a link whose "not shown" went stale.
+   */
+  private stopViewHeartbeat: (() => void) | null = null;
+
+  /** Real-device stats beacon (tuning builds, turned on per browser), while in a call. */
+  private stopStatsBeacon: (() => void) | null = null;
+  private statsBeaconGeneration = 0;
+
+  /** View frames sent and heard, and video on or off per link with the cause. */
+  private readonly viewLog = new MeetViewLog();
+  private readonly sendStates = new MeetSendStateLog(this.viewLog);
+
+  private readonly viewTransport: MeetViewTransport = {
+    send: (remoteId, frame) => {
+      const channel = this.mesh?.getDataChannel(remoteId);
+      // Dropped while the channel is not open: the registry sends it again on open.
+      if (!channel || channel.readyState !== "open") {
+        this.viewLog.add(remoteId, "sent", "dropped: channel not open");
+        return false;
+      }
+      this.mesh?.sendJsonTo(remoteId, frame);
+      // The same view picks the camera rung this tab asks a relay for (#2638).
+      const view = parseMeetDcView(JSON.stringify(frame));
+      this.viewLog.add(remoteId, "sent", meetViewSummary(view));
+      if (!view) return;
+      this.sentViews.set(remoteId, view);
+      this.framesCarrier?.setView(remoteId, view);
+      return true;
+    },
+    // The receiver keeps its own total within today's (#2464).
+    call: () => ({
+      remotePeers: this.remotePeerCount(),
+      maxVideoProfile: (this.limits ?? DEFAULT_VIDEO_LIMITS).maxVideoProfile,
+    }),
+  };
+
   constructor(private readonly options: MeetRtcSessionOptions) {}
+
+  private get viewRegistry(): MeetViewRegistry {
+    return this.options.viewRegistry ?? meetViewRegistry;
+  }
 
   private createMesh(room: string): RtcPeerMesh {
     const binding = createMediaBinding({
@@ -81,21 +220,49 @@ export class MeetRtcSession {
       shouldConnectToPeer: this.options.shouldConnectToPeer,
       shouldHandleRtcSignals: this.options.shouldHandleRtcSignals,
       shouldAcceptOffer: this.options.shouldAcceptOffer,
+      // Signaling over the Team presence links, behind the same lobby gate as an HTTP offer.
+      peerLinks: { admit: (from) => this.admitsSignalsFrom(from) },
       onPollData: this.options.onPollData,
-      onPeerRemoved: this.options.onPeerRemoved,
+      onPeerRemoved: (remoteId, name, reason) => {
+        this.forgetViewHint(remoteId);
+        this.viewRegistry.peerLeft(remoteId);
+        this.sentViews.delete(remoteId);
+        this.tree?.peerLeft(remoteId);
+        this.options.onPeerRemoved?.(remoteId, name, reason);
+      },
       onConnectionFailed: this.options.onConnectionFailed,
       onPollError: this.options.onPollError,
       onPeerConnected: (remoteId) => {
         this.scheduleEncodingRefresh();
+        this.viewRegistry.callChanged();
         this.options.onPeerConnected?.(remoteId);
       },
       onRelayOutcome: this.options.onRelayOutcome,
-      onMeetData: this.options.onMeetData,
+      onMeetData: (remoteId, data, pc) => this.handleMeetData(remoteId, data, pc),
+      onMeetDataOpen: (remoteId) => {
+        this.viewRegistry.channelOpened(remoteId);
+        this.sendMediaStateTo(remoteId);
+        this.tree?.channelOpened(remoteId);
+      },
       onLinkChange: () => {
         if (this.iceSettled()) this.scheduleEncodingRefresh();
+        this.tree?.replanSoon();
         this.options.onLinkChange?.();
       },
     });
+  }
+
+  /** The lobby gate: this tab is admitted and `from` is a roster peer that is not knocking. */
+  private admitsSignalsFrom(from: string): boolean {
+    if (this.options.shouldHandleRtcSignals?.() === false) return false;
+    return this.options.shouldAcceptOffer?.(from) ?? true;
+  }
+
+  /** Our media state to one peer, on its call data channel. No HTTP post per peer. */
+  private sendMediaStateTo(remoteId: string): void {
+    const state = this.options.mediaState?.();
+    if (!state) return;
+    this.mesh?.sendJsonTo(remoteId, meetMediaStateFrame(state));
   }
 
   /** True when a selected pair can be read. Re-checked after every ICE restart. */
@@ -107,12 +274,85 @@ export class MeetRtcSession {
   }
 
   private peerConnections(): RTCPeerConnection[] {
+    return this.sendLinks().map((link) => link.pc);
+  }
+
+  private sendLinks(): MeetSendLink[] {
     const mesh = this.mesh;
     if (!mesh) return [];
-    return mesh.getPeerIds().flatMap((id) => {
-      const pc = mesh.getPeerConnection(id);
-      return pc ? [pc] : [];
+    return mesh.getPeerIds().flatMap((remoteId) => {
+      const pc = mesh.getPeerConnection(remoteId);
+      return pc ? [{ remoteId, pc }] : [];
     });
+  }
+
+  /**
+   * View and relay frames are handled here, never routed to chat. Everything
+   * else goes to the caller's router (chat and poke).
+   */
+  private handleMeetData(remoteId: string, data: string, pc: RTCPeerConnection): void {
+    if (isMeetFramesCapType(data)) {
+      // Never chat, valid or not. Only a tree with a frames carrier acts on it (#2634).
+      const cap = parseMeetFramesCap(data);
+      if (cap) (this.options.relayTree ?? this.tree)?.handleFramesCap?.(remoteId, cap, pc);
+      return;
+    }
+    if (meetRelayFrameType(data)) {
+      // A relay-typed frame never reaches chat, valid or not.
+      const relay = parseMeetRelayFrame(data, { selfId: this.getMyId() ?? undefined });
+      if (relay) (this.options.relayTree ?? this.tree)?.handleFrame(remoteId, relay, pc);
+      return;
+    }
+    const view = parseMeetDcView(data);
+    if (!view) {
+      this.options.onMeetData?.(remoteId, data);
+      return;
+    }
+    this.acceptViewHint(remoteId, pc, view);
+  }
+
+  /**
+   * Keep the hint with the connection it arrived on and re-apply, at most
+   * four times a second per remote; a burst ends in one trailing apply with
+   * the last frame.
+   */
+  private acceptViewHint(remoteId: string, pc: RTCPeerConnection, view: MeetDcView): void {
+    const now = Date.now();
+    const before = this.viewHints.get(remoteId);
+    this.viewHints.set(remoteId, { pc, view, at: now });
+    this.viewLog.add(remoteId, "heard", meetViewSummary(view), now);
+    // A heartbeat repeating what is applied only refreshes the hint's age.
+    if (
+      before &&
+      before.pc === pc &&
+      !meetViewHintStale(before, now) &&
+      JSON.stringify(before.view) === JSON.stringify(view)
+    ) {
+      return;
+    }
+    this.tree?.replanSoon();
+    if (this.hintTimers.has(remoteId)) return;
+    const last = this.hintApplyAt.get(remoteId) ?? Number.NEGATIVE_INFINITY;
+    const wait = last + VIEW_HINT_TUNING.minIntervalMs - Date.now();
+    if (wait <= 0) {
+      this.hintApplyAt.set(remoteId, Date.now());
+      this.scheduleEncodingRefresh();
+      return;
+    }
+    const timer = setTimeout(() => {
+      this.hintTimers.delete(remoteId);
+      this.hintApplyAt.set(remoteId, Date.now());
+      this.scheduleEncodingRefresh();
+    }, wait);
+    this.hintTimers.set(remoteId, timer);
+  }
+
+  private forgetViewHint(remoteId: string): void {
+    this.viewHints.delete(remoteId);
+    this.hintApplyAt.delete(remoteId);
+    const timer = this.hintTimers.get(remoteId);
+    if (timer !== undefined) clearTimeout(timer);
+    this.hintTimers.delete(remoteId);
   }
 
   private remotePeerCount(): number {
@@ -146,15 +386,22 @@ export class MeetRtcSession {
     try {
       while (this.encodingDirty) {
         this.encodingDirty = false;
-        const connections = this.peerConnections();
-        if (connections.length === 0) continue;
+        const links = this.sendLinks();
+        if (links.length === 0) continue;
+        this.sendStates.note(links, {
+          cameraOn: (this.options.cameraWanted?.() ?? false) && !this.isCameraSendingDisabled(),
+          hints: this.viewHints,
+          tree: this.tree?.sendTree() ?? null,
+        });
         try {
           await applyMeetSendEncodings(
-            connections,
+            links,
             this.remotePeerCount(),
             this.limits ?? DEFAULT_VIDEO_LIMITS,
             this.encoding,
             this.options.cameraWanted?.() ?? false,
+            this.viewHints,
+            this.tree?.sendTree() ?? this.meshBudget?.sendTree() ?? null,
           );
         } catch {
           // A sender that is not ready yet is applied again on the next connect.
@@ -169,7 +416,50 @@ export class MeetRtcSession {
   setEncodingPrefs(partial: Partial<MeetEncodingPrefs>): void {
     this.encoding = { ...this.encoding, ...partial };
     this.disableLocalCameraIfRequired();
+    this.syncScreenWatch();
     this.scheduleEncodingRefresh();
+    this.tree?.replanSoon();
+  }
+
+  /**
+   * The published share, as the senders hold it. It is not in the camera
+   * stream `getLocalStream` returns, and it reaches the senders only after
+   * `publishScreen` set the id.
+   */
+  private screenTrack(): MediaStreamTrack | null {
+    const id = this.encoding.screenTrackId;
+    if (!id) return null;
+    for (const pc of this.peerConnections()) {
+      const track = pc.getSenders().find((sender) => sender.track?.id === id)?.track;
+      if (track) return track;
+    }
+    return null;
+  }
+
+  /**
+   * A text share has no size constraint, so the capture follows its window or
+   * tab. The scale depends on that size: apply again when the track first
+   * reaches a sender and whenever its size changes.
+   */
+  private syncScreenWatch(): void {
+    const id = this.encoding.screenTrackId;
+    if (this.screenWatch && this.screenWatch.trackId !== id) this.stopScreenWatch();
+    if (!id || this.screenWatch) return;
+    let applied: number | null = null;
+    const timer = setInterval(() => {
+      const track = this.screenTrack();
+      if (!track) return;
+      const height = screenCaptureHeight(track);
+      if (height === applied) return;
+      applied = height;
+      this.scheduleEncodingRefresh();
+    }, SCREEN_WATCH_MS);
+    this.screenWatch = { timer, trackId: id };
+  }
+
+  private stopScreenWatch(): void {
+    if (this.screenWatch) clearInterval(this.screenWatch.timer);
+    this.screenWatch = null;
   }
 
   isCameraSendingDisabled(): boolean {
@@ -232,12 +522,26 @@ export class MeetRtcSession {
   }> {
     if (this.mesh) await this.leave();
     this.mesh = this.createMesh(input.room);
+    this.viewRegistry.attach(this.viewTransport);
+    // Call setup (#2419): the join and the dialling after it skip the background queue.
+    signalLane("join");
     const joined = await this.mesh.join({ name: input.name, peerId: input.peerId });
     if (joined.superseded) return { peerId: "", peers: [] };
     this.limits = videoLimitsFromJoin(joined.limits);
     this.disableLocalCameraIfRequired();
     this.options.onVideoLimits?.(this.limits);
+    if (this.limits.relayTree) this.startRelayTree();
+    else this.startMeshBudget();
     this.scheduleEncodingRefresh();
+    this.viewRegistry.callChanged();
+    this.startStatsBeacon();
+    this.camera.startWatch();
+    this.startViewHeartbeat();
+    // With the Meet debug flag on (Admin → Real-time collaboration, or the
+    // test override) the stability runs read why a link paused.
+    if (isRtcDebugEnabled())
+      (globalThis as { __wgwMeetViewLog?: () => unknown }).__wgwMeetViewLog = () =>
+        this.viewLog.snapshot();
     announceMeetJoin(input.room, joined.peers);
     return joined;
   }
@@ -257,10 +561,207 @@ export class MeetRtcSession {
   async replaceVideoTrack(track: MediaStreamTrack): Promise<void> {
     await this.mesh?.replaceVideoTrack(track);
     this.scheduleEncodingRefresh();
+    this.tree?.replanSoon();
+  }
+
+  /**
+   * The frames carrier (#2634) where the join result says `videoFrames`. The
+   * codec worker is probed in the background; until then, and in a browser
+   * without WebCodecs, this tab announces nothing and stays on the RTP tree.
+   */
+  private createFramesCarrier(): MeetFramesCarrier | null {
+    if (this.limits?.videoFrames !== true) return null;
+    const carrier = new MeetFramesCarrier({
+      now: () => Date.now(),
+      myId: () => this.getMyId(),
+      pc: (id) => this.getPeerConnection(id),
+      sendMeet: (id, text) => this.mesh?.sendJsonTo(id, JSON.parse(text)),
+      camera: () => this.camera.track(),
+      share: () => this.frameShare(),
+      cameraStalled: (track) => void this.camera.reopen(track),
+      trustedRelay: (sender) => this.tree?.child.relayOf(sender) ?? null,
+      linksChanged: () => this.tree?.replanSoon(),
+      audioReceiver: (sender) => audioReceiverOf(this.getPeerConnection(sender)),
+      audioExtraMs: () => browserAudioExtraMs(),
+      lowData: () => this.encoding.lowData,
+    });
+    this.framesCarrier = carrier;
+    for (const [remoteId, view] of this.sentViews) carrier.setView(remoteId, view);
+    void createBrowserFramesCodecs().then(
+      (codecs) => {
+        if (codecs) carrier.setCodecs(codecs);
+      },
+      () => {},
+    );
+    return carrier;
+  }
+
+  /**
+   * The live share as the frames encoder reads it (#2639): the published
+   * share track, with today's share ceiling (every cap but the peer count).
+   */
+  private frameShare(): MeetFramesShareSource | null {
+    const track = this.screenTrack();
+    if (!track || track.readyState !== "live") return null;
+    const lowData = this.encoding.lowData;
+    const profile = effectiveShareProfile({
+      limits: this.limits ?? DEFAULT_VIDEO_LIMITS,
+      relayed: false,
+      lowData,
+    });
+    return { track, ceilingHeight: VIDEO_PROFILE_SPECS[profile].height, lowData };
+  }
+
+  private startViewHeartbeat(): void {
+    this.stopViewHeartbeat?.();
+    this.stopViewHeartbeat = startMeetViewHeartbeat({
+      tick: () => this.viewRegistry.tick(),
+      hints: this.viewHints,
+      onStale: () => this.scheduleEncodingRefresh(),
+    });
+  }
+
+  /** Without the relay tree, the plain mesh's send budget holds this tab's total upload. */
+  private startMeshBudget(): void {
+    this.meshBudget?.stop();
+    const devBudget = meetRelayDevBudgetBps();
+    this.meshBudget = new MeetMeshSendBudget({
+      clock: {
+        now: () => Date.now(),
+        setInterval: (fn, ms) => setInterval(fn, ms),
+        clearInterval: (id) => clearInterval(id as ReturnType<typeof setInterval>),
+      },
+      stats: browserRelayStats,
+      links: () => this.sendLinks().map((link) => ({ id: link.remoteId, pc: link.pc })),
+      hints: () => this.viewHints,
+      ceiling: (view) =>
+        effectiveSendProfile({
+          limits: this.limits ?? DEFAULT_VIDEO_LIMITS,
+          relayed: false,
+          lowData: this.encoding.lowData,
+          remotePeers: hintPeerCount(view, this.remotePeerCount()),
+        }),
+      cameraOn: () => (this.options.cameraWanted?.() ?? false) && !this.isCameraSendingDisabled(),
+      sharing: () => Boolean(this.encoding.screenTrackId),
+      micOn: () => this.micLive(),
+      fixedBudgetBps: () => devBudget,
+      refreshEncodings: () => this.scheduleEncodingRefresh(),
+    });
+    this.meshBudget.start();
+    // Development builds expose it for the e2e.
+    if (import.meta.env.DEV)
+      (globalThis as { __wgwMeshBudget?: unknown }).__wgwMeshBudget = this.meshBudget;
+  }
+
+  private micLive(): boolean {
+    return (
+      this.options
+        .getLocalStream()
+        ?.getAudioTracks()
+        .some((track) => track.enabled && track.readyState === "live") ?? false
+    );
+  }
+
+  private startRelayTree(): void {
+    this.tree?.stop();
+    const override = meetRelayDevOverride();
+    const devBudget = meetRelayDevBudgetBps();
+    this.tree = new MeetRelayTree(
+      {
+        clock: {
+          now: () => Date.now(),
+          setInterval: (fn, ms) => setInterval(fn, ms),
+          clearInterval: (id) => clearInterval(id as ReturnType<typeof setInterval>),
+        },
+        stats: browserRelayStats,
+        myId: () => this.getMyId(),
+        peerIds: () => this.getPeerIds().filter((id) => id !== this.getMyId()),
+        pc: (id) => this.getPeerConnection(id),
+        remoteStream: (id) => this.getRemoteStream(id),
+        send: (id, frame) => this.mesh?.sendJsonTo(id, frame),
+        hints: () => this.viewHints,
+        cameraOn: () => (this.options.cameraWanted?.() ?? false) && !this.isCameraSendingDisabled(),
+        sharing: () => Boolean(this.encoding.screenTrackId),
+        lowData: () => this.encoding.lowData,
+        limits: () => this.limits ?? DEFAULT_VIDEO_LIMITS,
+        refreshEncodings: () => this.scheduleEncodingRefresh(),
+        addRelaySlot: (id) => this.mesh?.addRelaySlot(id) ?? Promise.resolve(null),
+        offers: (id) => this.mesh?.isInitiator(id) ?? false,
+        rebind: rebindVideoElements,
+        mayRelay: browserMayRelay,
+        weakDevice: browserWeakDevice,
+        micOn: () => this.micLive(),
+        fixedBudgetBps: () => devBudget ?? (override ? MEET_RELAY_DEV_BUDGET_BPS : null),
+        kickInViewers: meetRelayDevKickIn,
+      },
+      this.createFramesCarrier(),
+    );
+    this.tree.start();
+    // Development builds expose the running tree for the e2e.
+    if (import.meta.env.DEV)
+      (globalThis as { __wgwRelayTree?: unknown }).__wgwRelayTree = this.tree;
+  }
+
+  private startStatsBeacon(): void {
+    this.stopStatsBeacon?.();
+    this.stopStatsBeacon = null;
+    // Static check, so a release build drops the beacon (and its import) from the bundle.
+    if (!import.meta.env.DEV && import.meta.env.VITE_WGW_MEET_TUNING !== "1") return;
+    const generation = ++this.statsBeaconGeneration;
+    // Load the beacon only when a link turned it on. Every join of every development
+    // build (and every test) used to load it; a test could end before that load
+    // finished, and loading after teardown fails the run.
+    const target = meetStatsBeaconTarget();
+    if (!target) return;
+    void import("@/meet-core/src/meet-stats-beacon").then(({ startMeetStatsBeacon }) => {
+      if (generation !== this.statsBeaconGeneration) return;
+      this.stopStatsBeacon = startMeetStatsBeacon(
+        {
+          connections: () => this.sendLinks(),
+          names: () =>
+            new Map((this.mesh?.getRoomPeers() ?? []).map((peer) => [peer.id, peer.name])),
+          myName: () => this.mesh?.getMyName() ?? "",
+          frames: () => this.tree?.state().frames ?? null,
+          plan: () => this.tree?.state().planInput ?? null,
+          // Also an ended track: the beacon tells what the camera did (#2959).
+          camera: () =>
+            this.options
+              .getLocalStream()
+              ?.getVideoTracks()
+              .find((track) => track.id !== this.encoding.screenTrackId) ?? null,
+        },
+        target,
+      );
+    });
   }
 
   async leave(opts?: { sendBye?: boolean }): Promise<void> {
+    this.stopViewHeartbeat?.();
+    this.stopViewHeartbeat = null;
+    this.viewLog.clear();
+    this.sendStates.clear();
+    this.statsBeaconGeneration++;
+    this.stopStatsBeacon?.();
+    this.stopStatsBeacon = null;
+    this.camera.stopWatching();
+    this.stopScreenWatch();
+    this.meshBudget?.stop();
+    if (import.meta.env.DEV && this.meshBudget) {
+      (globalThis as { __wgwMeshBudget?: unknown }).__wgwMeshBudget = null;
+    }
+    this.meshBudget = null;
+    this.tree?.stop();
+    if (import.meta.env.DEV && this.tree) {
+      (globalThis as { __wgwRelayTree?: unknown }).__wgwRelayTree = null;
+    }
+    this.tree = null;
+    this.framesCarrier = null;
+    this.sentViews.clear();
     if (!this.mesh) return;
+    this.viewRegistry.detach(this.viewTransport);
+    for (const remoteId of [...this.viewHints.keys(), ...this.hintTimers.keys()]) {
+      this.forgetViewHint(remoteId);
+    }
     if (opts?.sendBye !== false) {
       await this.mesh.sendByeToAll();
     }

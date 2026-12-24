@@ -36,7 +36,7 @@ import { DropdownMenu, type DropdownMenuItemProps } from "@/menu-dropdown/src/dr
 import { Input } from "@/ui/input";
 import { LocaleDatePicker } from "@/ui/locale-date-picker";
 import { Switch } from "@/ui/switch";
-import { TextareaAutosize } from "@/ui/textarea-autosize";
+import { LinkifiedTextarea } from "@/ui/linkified-textarea";
 import { cn } from "@/lib/utils";
 import { TagGroup, type TagItem } from "@/tag/src/tag";
 import { ContactsGroupIcon } from "@/contacts-core/src/contacts-group-icon";
@@ -56,6 +56,7 @@ import { contactDisplayName } from "@/lib/models/contacts-display";
 import type { ContactsUILabels } from "@/contacts-core/src/contacts-labels";
 import { NoteDetailEyebrow } from "@/note-detail-view/src/note-detail-eyebrow";
 import "@/note-detail-view/src/note-detail-view.css";
+import "@/note-detail-view/src/note-detail-desk.css";
 
 type ContactsDetailViewProps = {
   labels: ContactsUILabels;
@@ -63,6 +64,8 @@ type ContactsDetailViewProps = {
   createMode: boolean;
   /** No write rights on the card: the same sheet, display-only. */
   readOnly: boolean;
+  /** The card is partial (lean first download): why its sheet is short and read-only. */
+  detailsNotice?: string;
   /** The values being edited. Before it exists the sheet shows the card's own values. */
   editDraft: ContactEditDraft | null;
   displayName: string;
@@ -251,6 +254,7 @@ export function ContactsDetailView({
   onAddAddress,
   onAddUrl,
   groupTags,
+  detailsNotice,
   eyebrow,
   locale = "en-US",
   className,
@@ -617,7 +621,7 @@ export function ContactsDetailView({
       {locked && !draft.notes.trim() ? null : (
         <DetailFieldList className="contacts-detail-view__fields">
           <DetailFieldRow icon={<StickyNote />} title={labels.sectionNotes} stacked>
-            <TextareaAutosize
+            <LinkifiedTextarea
               id="contact-notes"
               className="textarea textarea--size-sm textarea--ghost contacts-detail-view__notes"
               value={draft.notes}
@@ -632,6 +636,12 @@ export function ContactsDetailView({
           </DetailFieldRow>
         </DetailFieldList>
       )}
+
+      {detailsNotice ? (
+        <p className="contacts-detail-view__details-notice" role="status">
+          {detailsNotice}
+        </p>
+      ) : null}
     </article>
   );
 }

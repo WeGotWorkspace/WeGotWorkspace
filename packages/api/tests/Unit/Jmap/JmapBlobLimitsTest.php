@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Unit\Jmap;
 
 use App\Services\Jmap\Blobs\JmapBlobLimits;
+use App\Services\Jmap\JmapCapabilities;
 use Tests\TestCase;
 
 /**
@@ -36,6 +37,17 @@ final class JmapBlobLimitsTest extends TestCase
         $this->assertSame(25_000_000, JmapBlobLimits::maxSizeUpload('64M'));
     }
 
+    public function test_max_size_request_is_5_mb_but_never_above_post_max_size(): void
+    {
+        config(['wgw.jmap.max_size_request' => 5_000_000]);
+
+        $this->assertSame(5_000_000, JmapBlobLimits::maxSizeRequest('32M'));
+        $this->assertSame(4 * 1024 * 1024, JmapBlobLimits::maxSizeRequest('4M'));
+        $this->assertSame(5_000_000, JmapBlobLimits::maxSizeRequest('0'));
+        $this->assertSame(4 * 1024 * 1024, JmapCapabilities::coreCapability('4M')['maxSizeRequest'], 'the session advertises the effective value');
+        $this->assertSame(5_000_000, JmapCapabilities::coreCapability('32M')['maxSizeRequest']);
+    }
+
     public function test_post_max_size_zero_or_unlimited_is_ignored(): void
     {
         config(['wgw.jmap.max_size_upload' => 25_000_000]);
@@ -54,6 +66,32 @@ final class JmapBlobLimitsTest extends TestCase
         ini_set('max_execution_time', '0');
         config(['wgw.jmap.step_unlimited_seconds' => 60]);
         $this->assertSame(240 * 1024 * 1024, JmapBlobLimits::stepBudgetBytes());
+    }
+
+    public function test_step_max_seconds_never_exceeds_the_time_share_of_the_time_limit(): void
+    {
+        config(['wgw.jmap.step_time_share' => 0.5, 'wgw.jmap.step_max_seconds' => 5]);
+
+        ini_set('max_execution_time', '30');
+        $this->assertSame(5.0, JmapBlobLimits::stepMaxSeconds());
+
+        ini_set('max_execution_time', '6');
+        $this->assertSame(3.0, JmapBlobLimits::stepMaxSeconds());
+
+        ini_set('max_execution_time', '30');
+        config(['wgw.jmap.step_max_seconds' => 60]);
+        $this->assertSame(15.0, JmapBlobLimits::stepMaxSeconds());
+    }
+
+    public function test_step_max_seconds_of_zero_or_less_means_the_default(): void
+    {
+        ini_set('max_execution_time', '30');
+        config(['wgw.jmap.step_time_share' => 0.5]);
+
+        config(['wgw.jmap.step_max_seconds' => 0]);
+        $this->assertSame(5.0, JmapBlobLimits::stepMaxSeconds());
+        config(['wgw.jmap.step_max_seconds' => -1]);
+        $this->assertSame(5.0, JmapBlobLimits::stepMaxSeconds());
     }
 
     public function test_max_data_sources_has_the_rfc_floor_and_a_ceiling(): void

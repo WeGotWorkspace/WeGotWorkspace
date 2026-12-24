@@ -1,17 +1,25 @@
 import { ApiError } from "@/lib/api/api-error";
+import { TRAFFIC_CLASS_HEADER } from "@/lib/traffic/request-governor";
 import type {
+  ChatAttachment as WgwChatAttachment,
   ChatChannel as WgwChatChannel,
   ChatChannelChangesResponse,
   ChatChannelCreate,
   ChatChannelListResponse,
   ChatChannelPatch,
+  ChatFileAccessResponse,
+  ChatFileRef as WgwChatFileRef,
+  ChatFileRefCreate as WgwChatFileCreate,
   ChatMessage as WgwChatMessage,
   ChatMessageChangesResponse,
   ChatMessageCreate,
   ChatMessageListResponse,
   ChatMessagePatch,
 } from "@wgw/openapi-types/chat-types";
+import { driveJmapSession, uploadJmapBlob } from "@/lib/api/wgw/drive-jmap";
+import type { ChatFileAccessResult, ChatFileRef, ChatSendFile } from "@/lib/models/chat-types";
 import type {
+  ChatAttachment,
   ChatMessage,
   MeetChannel,
   MeetChannelKind,
@@ -19,6 +27,14 @@ import type {
 } from "@/lib/models/meet-types";
 import type { CollectionShareWith } from "@/lib/sharing/collection-share";
 import { wgwFetch, wgwReadJson } from "@/lib/api/wgw/http";
+import { chatLinkPreviewFromWire } from "@/lib/api/wgw/link-previews";
+import { wakeAfterWrite } from "@/lib/live/wake/wake-after-write";
+import {
+  cachedChatChannelWakeTargets,
+  cachedChatMessageChannelId,
+  chatChannelWakeTargets,
+  wakeAfterChatWrite,
+} from "@/lib/offline/meet-chat/meet-chat-wake";
 
 export type { WgwChatChannel, WgwChatMessage };
 
@@ -41,6 +57,11 @@ export function isMeetChatCannotCalculateChanges(error: unknown): boolean {
 
 type MeetChatRequestOpts = {
   signal?: AbortSignal;
+  /**
+   * Someone is looking at what this read fills (the channel they opened): the traffic
+   * governor sends it at once instead of queueing it with the background reads (#2827).
+   */
+  foreground?: boolean;
 };
 
 async function requestChatJson(
@@ -50,6 +71,7 @@ async function requestChatJson(
   opts?: MeetChatRequestOpts,
 ): Promise<unknown> {
   const headers = new Headers();
+  if (opts?.foreground && method === "GET") headers.set(TRAFFIC_CLASS_HEADER, "foreground");
   if (body !== undefined) {
     headers.set("Content-Type", "application/json");
   }
@@ -60,13 +82,20 @@ async function requestChatJson(
   const res = await wgwFetch(path, init);
   if (!res.ok) {
     let code: string | undefined;
+    let detail: string | undefined;
     try {
-      const errorBody = (await res.json()) as { code?: string };
+      const errorBody = (await res.json()) as { code?: unknown; error?: unknown };
       if (typeof errorBody.code === "string") code = errorBody.code;
+      if (typeof errorBody.error === "string") detail = errorBody.error;
     } catch {
       // Status alone is enough when the body is not JSON.
     }
-    throw new MeetChatRequestError(`${method} ${path} failed (${res.status})`, res.status, code);
+    throw new MeetChatRequestError(
+      `${method} ${path} failed (${res.status})`,
+      res.status,
+      code,
+      detail,
+    );
   }
   if (res.status === 204) return undefined;
   return wgwReadJson(res);
@@ -86,6 +115,7 @@ function rightsFromWire(rights: WgwChatChannel["myRights"]): MeetChannelRights {
     mayWriteAll: rights.mayWriteAll,
     mayShare: rights.mayShare,
     mayDelete: rights.mayDelete,
+    ...(rights.mayRename !== undefined ? { mayRename: rights.mayRename } : {}),
   };
 }
 
@@ -104,9 +134,11 @@ export function meetChannelFromWire(row: WgwChatChannel): MeetChannel {
     groupSlug: row.groupSlug,
     shareWith: (row.shareWith ?? null) as CollectionShareWith | null,
     isSharee: row.isSharee,
+    ...(row.isDefault ? { isDefault: true } : {}),
     myRights: rightsFromWire(row.myRights),
     guestRoomCode: row.guestRoomCode ?? null,
     topic: row.topic ?? null,
+    ...(row.projectId ? { projectId: row.projectId } : {}),
     ...(row.unreadCount !== undefined ? { unreadCount: row.unreadCount } : {}),
     ...(row.memberCount !== undefined ? { memberCount: row.memberCount } : {}),
     ...(row.members !== undefined ? { members: row.members } : {}),
@@ -119,11 +151,13 @@ function epochMsFromUtc(value: string): number {
 }
 
 /**
- * Wire → app message. `previews` stay client-side (internal links resolve locally);
+ * Wire → app message. `previews` holds the outside-link snapshots the server
+ * embedded (#2492); an old server sends none. Internal links resolve locally.
  * `threadId` equals the thread-root `parentId` — the server model is single-level
  * (`RELATED-TO` always points at the thread root).
  */
 export function chatMessageFromWire(row: WgwChatMessage): ChatMessage {
+  const files = filesFromWire(row);
   return {
     id: row.id,
     channelId: row.channelId,
@@ -141,11 +175,47 @@ export function chatMessageFromWire(row: WgwChatMessage): ChatMessage {
       id: mention.id,
       displayName: mention.displayName,
     })),
-    previews: [],
+    // An old server sends no `previews`.
+    previews: (row.previews ?? []).map(chatLinkPreviewFromWire),
+    ...(row.attachments?.length
+      ? { attachments: row.attachments.map(chatAttachmentFromWire) }
+      : {}),
+    ...(files.length ? { files } : {}),
     parentId: row.parentId ?? null,
     threadId: row.parentId ?? null,
     ...(row.replyCount !== undefined ? { replyCount: row.replyCount } : {}),
   };
+}
+
+function filesFromWire(row: WgwChatMessage): ChatFileRef[] {
+  // An old server sends no `files`.
+  return (row.files ?? []).map(chatFileRefFromWire);
+}
+
+/** `unavailable` carries nothing else, so nothing else is read. */
+export function chatFileRefFromWire(row: WgwChatFileRef): ChatFileRef {
+  if (row.state !== "open" || row.name === undefined) {
+    return { nodeId: row.nodeId, state: "unavailable" };
+  }
+  return {
+    nodeId: row.nodeId,
+    state: "open",
+    name: row.name,
+    size: row.size ?? 0,
+    ...(row.type ? { type: row.type } : {}),
+  };
+}
+
+/** The send's `files`: ids and chosen grants only; the names stay on the client. */
+export function chatFilesToWire(files: readonly ChatSendFile[]): WgwChatFileCreate[] {
+  return files.map(({ nodeId, grants }) => ({
+    nodeId,
+    ...(grants?.length ? { grants } : {}),
+  }));
+}
+
+export function chatAttachmentFromWire(row: WgwChatAttachment): ChatAttachment {
+  return { nodeId: row.nodeId, name: row.name, type: row.type, size: row.size };
 }
 
 // --- channels ------------------------------------------------------------------------------------
@@ -176,7 +246,9 @@ export async function createChatChannel(
   body: ChatChannelCreate,
   opts?: MeetChatRequestOpts,
 ): Promise<WgwChatChannel> {
-  return (await requestChatJson("/chat/channels", "POST", body, opts)) as WgwChatChannel;
+  const channel = (await requestChatJson("/chat/channels", "POST", body, opts)) as WgwChatChannel;
+  wakeAfterWrite(chatChannelWakeTargets(channel));
+  return channel;
 }
 
 export async function patchChatChannel(
@@ -184,24 +256,28 @@ export async function patchChatChannel(
   patch: ChatChannelPatch,
   opts?: MeetChatRequestOpts,
 ): Promise<WgwChatChannel> {
-  return (await requestChatJson(
+  const channel = (await requestChatJson(
     `/chat/channels/${encodeURIComponent(channelId)}`,
     "PATCH",
     patch,
     opts,
   )) as WgwChatChannel;
+  wakeAfterWrite(chatChannelWakeTargets(channel));
+  return channel;
 }
 
 export async function deleteChatChannel(
   channelId: string,
   opts?: MeetChatRequestOpts,
 ): Promise<void> {
+  const targets = cachedChatChannelWakeTargets(channelId);
   await requestChatJson(
     `/chat/channels/${encodeURIComponent(channelId)}`,
     "DELETE",
     undefined,
     opts,
   );
+  void targets.then(wakeAfterWrite);
 }
 
 /**
@@ -214,6 +290,16 @@ export async function openChatDm(
   opts?: MeetChatRequestOpts,
 ): Promise<WgwChatChannel> {
   return (await requestChatJson("/chat/dms", "POST", { principal }, opts)) as WgwChatChannel;
+}
+
+/** `GET /chat/dm-people`: who the caller may message through a Project (#2841). */
+export async function fetchChatDmPeople(
+  opts?: MeetChatRequestOpts,
+): Promise<{ username: string; displayName: string; origin: string }[]> {
+  const body = (await requestChatJson("/chat/dm-people", "GET", undefined, opts)) as {
+    list?: { username: string; displayName: string; origin: string }[];
+  };
+  return Array.isArray(body.list) ? body.list : [];
 }
 
 export async function listChatChannelChanges(
@@ -265,12 +351,61 @@ export async function sendChatMessage(
   body: ChatMessageCreate,
   opts?: MeetChatRequestOpts,
 ): Promise<WgwChatMessage> {
-  return (await requestChatJson(
+  const message = (await requestChatJson(
     `/chat/channels/${encodeURIComponent(channelId)}/messages`,
     "POST",
     body,
     opts,
   )) as WgwChatMessage;
+  wakeAfterChatWrite(channelId);
+  return message;
+}
+
+/**
+ * What attaching these Drive files needs: who can open them, whether the sender may grant,
+ * which Team or people lack access. Writes nothing.
+ */
+export async function checkChatFileAccess(
+  channelId: string,
+  nodeIds: string[],
+  opts?: MeetChatRequestOpts,
+): Promise<ChatFileAccessResult> {
+  const json = (await requestChatJson(
+    `/chat/channels/${encodeURIComponent(channelId)}/file-access`,
+    "POST",
+    { nodeIds },
+    opts,
+  )) as Partial<ChatFileAccessResponse> | undefined;
+  return {
+    nodes: Array.isArray(json?.nodes) ? json.nodes : [],
+    notFound: Array.isArray(json?.notFound) ? json.notFound : [],
+  };
+}
+
+/**
+ * Store one image for a message in this channel: the bytes go up as a blob of
+ * the caller's own account, then the server copies them into the channel's
+ * hidden attachment folder, where every reader of the channel can read them.
+ */
+export async function uploadChatImage(
+  channelId: string,
+  file: File,
+  opts?: MeetChatRequestOpts,
+): Promise<ChatAttachment> {
+  const session = await driveJmapSession();
+  const blobId = await uploadJmapBlob(
+    session,
+    file,
+    file.type || "application/octet-stream",
+    opts?.signal,
+  );
+  const row = (await requestChatJson(
+    `/chat/channels/${encodeURIComponent(channelId)}/images`,
+    "POST",
+    { blobId, ...(file.name ? { name: file.name } : {}) },
+    opts,
+  )) as WgwChatAttachment;
+  return chatAttachmentFromWire(row);
 }
 
 export async function patchChatMessage(
@@ -278,24 +413,28 @@ export async function patchChatMessage(
   patch: ChatMessagePatch,
   opts?: MeetChatRequestOpts,
 ): Promise<WgwChatMessage> {
-  return (await requestChatJson(
+  const message = (await requestChatJson(
     `/chat/messages/${encodeURIComponent(messageId)}`,
     "PATCH",
     patch,
     opts,
   )) as WgwChatMessage;
+  wakeAfterChatWrite(message.channelId ?? cachedChatMessageChannelId(messageId));
+  return message;
 }
 
 export async function deleteChatMessage(
   messageId: string,
   opts?: MeetChatRequestOpts,
 ): Promise<void> {
+  const channelId = cachedChatMessageChannelId(messageId);
   await requestChatJson(
     `/chat/messages/${encodeURIComponent(messageId)}`,
     "DELETE",
     undefined,
     opts,
   );
+  wakeAfterChatWrite(channelId);
 }
 
 export async function toggleChatReaction(
@@ -303,17 +442,20 @@ export async function toggleChatReaction(
   emoji: string,
   opts?: MeetChatRequestOpts,
 ): Promise<WgwChatMessage> {
-  return (await requestChatJson(
+  const message = (await requestChatJson(
     `/chat/messages/${encodeURIComponent(messageId)}/reactions`,
     "POST",
     { emoji },
     opts,
   )) as WgwChatMessage;
+  wakeAfterChatWrite(message.channelId ?? cachedChatMessageChannelId(messageId));
+  return message;
 }
 
 export async function putChatReadMarker(
   channelId: string,
-  body: { lastReadTs: string; lastReadUid: string },
+  /** `notificationIds`: the caller's inbox rows to mark read in the same post (#2986). */
+  body: { lastReadTs: string; lastReadUid: string; notificationIds?: string[] },
   opts?: MeetChatRequestOpts,
 ): Promise<void> {
   await requestChatJson(

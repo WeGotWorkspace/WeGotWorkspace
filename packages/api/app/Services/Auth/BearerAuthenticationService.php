@@ -12,6 +12,7 @@ final class BearerAuthenticationService
         private RevokedTokenRepository $revokedTokens,
         private UserEnabledGuard $enabled,
         private AdminRoleResolver $adminRoles,
+        private RefreshTokenRepository $refreshTokens,
     ) {}
 
     /**
@@ -40,6 +41,10 @@ final class BearerAuthenticationService
         if ($this->revokedTokens->isRevoked($claims['jti'])) {
             return null;
         }
+        // A native device is signed out at once, not when its access token runs out.
+        if (isset($claims['dev']) && ! $this->refreshTokens->isFamilyLive($claims['sub'], $claims['sid'] ?? '')) {
+            return null;
+        }
         // Guest subjects (share links, Meet peers) have no users row. The guard
         // treats that as disabled; role checks still reject them on user routes.
         if ($claims['role'] !== 'guest') {
@@ -50,6 +55,13 @@ final class BearerAuthenticationService
             // Tokens minted before uid existed stay valid until they expire.
             // A present uid that does not match the current users.id is a reused name.
             if (array_key_exists('uid', $claims) && (int) $claims['uid'] !== $session['id']) {
+                return null;
+            }
+            // users.access_token_epoch is bumped only by UserSessionRevoker::revokeAll()
+            // (sign-out everywhere), not by signing out one device. A token minted
+            // before that is refused at once instead of at exp.
+            // Tokens minted before the ep claim existed stay valid until they expire.
+            if (array_key_exists('ep', $claims) && $claims['ep'] < $session['access_epoch']) {
                 return null;
             }
         }

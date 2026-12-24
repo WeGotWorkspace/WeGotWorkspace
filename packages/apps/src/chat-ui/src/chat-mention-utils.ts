@@ -1,3 +1,4 @@
+export { escapeMarkdownHtml } from "@/lib/markdown-escape-html";
 import type { ChatMention, ChatMentionPrincipal } from "@/lib/models/chat-types";
 
 export type ChatMentionQuery = {

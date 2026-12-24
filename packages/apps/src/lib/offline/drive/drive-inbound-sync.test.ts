@@ -12,7 +12,9 @@ import {
   JmapMethodError,
   NOTES_CAPABILITY,
 } from "@/lib/jmap-client";
+import { writeMeta } from "@/lib/offline/core/meta-store";
 import { offlineAccountKeyFromUsername, offlineDbForAccount } from "@/lib/offline/core/offline-db";
+import { DRIVE_TREE_FIRST_SYNC_DONE_KEY } from "@/lib/offline/drive/drive-tree-sync";
 import {
   readDocsAvailability,
   stampDocsAvailabilityNodeIds,
@@ -26,6 +28,7 @@ import {
   writeDriveBootstrapToCache,
 } from "@/lib/offline/drive/drive-directory-offline-store";
 import { subscribeDocsPathMoved } from "@/lib/offline/docs/docs-path-moves";
+import { readDocsStarredPaths, writeDocsStarredPaths } from "@/lib/offline/docs/docs-stars-store";
 import { driveEntriesTable } from "@/lib/offline/drive/drive-schema";
 import "@/lib/offline/drive/drive-schema";
 import { docsCollabIndexedDbKey, docsCollabRoomKey } from "@/lib/collab/docs-collab-persistence";
@@ -37,6 +40,8 @@ const fileNodeChanges = vi.hoisted(() => vi.fn());
 const getFileNodes = vi.hoisted(() => vi.fn());
 const syncDriveMetadataTree = vi.hoisted(() => vi.fn());
 
+// The crawl fallback reads the share roots; these tests have none.
+vi.mock("@/lib/api/wgw/drive-shares", () => ({ fetchDriveSharedWithMe: async () => [] }));
 vi.mock("@/lib/offline/core/browser-online", () => ({
   getConnectivitySnapshot: () => true,
 }));
@@ -62,6 +67,7 @@ import {
   DRIVE_INBOUND_MAX_CHANGE_PAGES,
   readDriveSyncToken,
   syncDriveInboundFromFileNodes,
+  writeDriveSyncToken,
 } from "@/lib/offline/drive/drive-inbound-sync";
 import { listKeptUnsavedDocumentPaths } from "@/lib/offline/drive/drive-fetched-set-prune";
 import {
@@ -69,11 +75,6 @@ import {
   writeDriveAvailability,
 } from "@/lib/offline/drive/drive-availability-store";
 import { writeDriveContentBlob } from "@/lib/offline/drive/drive-content-sync";
-import {
-  readDocsListingFromCache,
-  writeDocsListingToCache,
-} from "@/lib/offline/docs/docs-listing-offline-store";
-import type { WgwUnifiedSearchResult } from "@/lib/api/wgw/search";
 import { findUploadPlaceholder } from "@/lib/offline/drive/upload/drive-upload-placeholders";
 import { enqueueDriveUploadBatch } from "@/lib/offline/drive/upload/drive-upload-store";
 
@@ -240,6 +241,9 @@ describe("syncDriveInboundFromFileNodes", () => {
     await db.table("drive_upload_batches").clear();
     await db.table("docs_availability").clear();
     await db.meta.clear();
+    // A device that synced before: changes only. No token runs the full tree sync.
+    await writeDriveSyncToken(username, "0");
+    await writeMeta(username, DRIVE_TREE_FIRST_SYNC_DONE_KEY, "1");
     getFileNodes.mockImplementation(async (_accountId: string, ids: string[]) => ({
       accountId: "ada",
       state: "9",
@@ -303,6 +307,109 @@ describe("syncDriveInboundFromFileNodes", () => {
     ydoc.destroy();
     await expect(listKeptUnsavedDocumentPaths(username)).resolves.toEqual(["users/ada/unsaved.md"]);
     expect(await databaseNames()).toContain(docsCollabIndexedDbKey(room));
+  });
+
+  it("a server delete keeps a document with unsaved local work", async () => {
+    const path = "/users/ada/unsaved.md";
+    await upsertDriveEntry(username, entry("/users/ada", "fn-home", "dir"));
+    await upsertDriveEntry(username, entry(path, "fn-unsaved"));
+    await upsertDriveEntry(username, entry("/users/ada/other.md", "fn-other"));
+    await writeDriveContentBlob(username, path, new Blob(["local"], { type: "text/markdown" }), 1);
+    await writeDriveAvailability(username, { id: path, source: "manual" });
+    await seedPendingSave(path, true);
+    fileNodeChanges.mockResolvedValue(changes({ destroyed: ["fn-unsaved"], newState: "4" }));
+
+    const result = await syncDriveInboundFromFileNodes(username);
+
+    // Row, blob, pin and collab database stay; the token still moves on.
+    expect(result.keptUnsavedPaths).toEqual(["users/ada/unsaved.md"]);
+    expect(await readCachedDriveNodeId(username, path)).toBe("fn-unsaved");
+    await expect(readDriveAvailability(username, path)).resolves.toMatchObject({
+      source: "manual",
+    });
+    const blobs = offlineDbForAccount(offlineAccountKeyFromUsername(username)).table(
+      "drive_content_blobs",
+    );
+    expect(await blobs.get("users/ada/unsaved.md")).toBeDefined();
+    await expect(listKeptUnsavedDocumentPaths(username)).resolves.toEqual(["users/ada/unsaved.md"]);
+    expect(await readDriveSyncToken(username)).toBe("4");
+
+    // Another node moving onto that path still blocks.
+    installCatalog(new Map([["fn-other", node("fn-other", "fn-home", "unsaved.md")]]));
+    fileNodeChanges.mockResolvedValue(changes({ updated: ["fn-other"], newState: "5" }));
+    await syncDriveInboundFromFileNodes(username);
+    expect(await readDriveSyncToken(username)).toBe("4");
+    expect(await readCachedDriveNodeId(username, path)).toBe("fn-unsaved");
+    expect(await readCachedDriveNodeId(username, "/users/ada/other.md")).toBe("fn-other");
+  });
+
+  it("a file moved onto a destroyed unsaved document does not replace it", async () => {
+    const path = "/users/ada/a.md";
+    await upsertDriveEntry(username, entry("/users/ada", "fn-home", "dir"));
+    await upsertDriveEntry(username, entry(path, "fn-unsaved"));
+    await upsertDriveEntry(username, entry("/users/ada/b.md", "fn-moving"));
+    await seedPendingSave(path, true);
+    installCatalog(new Map([["fn-moving", node("fn-moving", "fn-home", "a.md")]]));
+    fileNodeChanges.mockResolvedValue(
+      changes({ updated: ["fn-moving"], destroyed: ["fn-unsaved"], newState: "5" }),
+    );
+
+    const result = await syncDriveInboundFromFileNodes(username);
+
+    expect(result.keptUnsavedPaths).toEqual(["users/ada/a.md"]);
+    expect(await readDriveSyncToken(username)).toBe("0");
+    expect(await readCachedDriveNodeId(username, path)).toBe("fn-unsaved");
+    expect(await readCachedDriveNodeId(username, "/users/ada/b.md")).toBe("fn-moving");
+  });
+
+  it("a file created on a destroyed unsaved document's path does not replace it", async () => {
+    const path = "/users/ada/a.md";
+    await upsertDriveEntry(username, entry("/users/ada", "fn-home", "dir"));
+    await upsertDriveEntry(username, entry(path, "fn-unsaved"));
+    await seedPendingSave(path, true);
+    installCatalog(new Map([["fn-new", node("fn-new", "fn-home", "a.md")]]));
+    fileNodeChanges.mockResolvedValue(
+      changes({ created: ["fn-new"], destroyed: ["fn-unsaved"], newState: "5" }),
+    );
+
+    const result = await syncDriveInboundFromFileNodes(username);
+
+    expect(result.keptUnsavedPaths).toEqual(["users/ada/a.md"]);
+    expect(await readDriveSyncToken(username)).toBe("0");
+    expect(await readCachedDriveNodeId(username, path)).toBe("fn-unsaved");
+  });
+
+  it("a file that lands on a path does not keep the previous file's offline blob", async () => {
+    await upsertDriveEntry(username, entry("/users/ada", "fn-home", "dir"));
+    await upsertDriveEntry(username, entry("/users/ada/a.md", "fn-x"));
+    await upsertDriveEntry(username, entry("/users/ada/z.md", "fn-z"));
+    await writeDriveContentBlob(username, "/users/ada/a.md", new Blob(["X"]));
+    await writeDriveContentBlob(username, "/users/ada/z.md", new Blob(["ZZ"]));
+    await writeDriveAvailability(username, { id: "/users/ada/z.md", source: "manual" });
+    // X is renamed away and a new Y takes `a.md`; Z is deleted and a new W takes `z.md`.
+    installCatalog(
+      new Map([
+        ["fn-x", node("fn-x", "fn-home", "c.md")],
+        ["fn-y", node("fn-y", "fn-home", "a.md")],
+        ["fn-w", node("fn-w", "fn-home", "z.md")],
+      ]),
+    );
+    fileNodeChanges.mockResolvedValue(
+      changes({ created: ["fn-y", "fn-w"], updated: ["fn-x"], destroyed: ["fn-z"], newState: "5" }),
+    );
+
+    await syncDriveInboundFromFileNodes(username);
+
+    const blobs = offlineDbForAccount(offlineAccountKeyFromUsername(username)).table(
+      "drive_content_blobs",
+    );
+    expect(await readCachedDriveNodeId(username, "/users/ada/a.md")).toBe("fn-y");
+    expect(await readCachedDriveNodeId(username, "/users/ada/z.md")).toBe("fn-w");
+    expect((await blobs.get("users/ada/c.md"))?.size).toBe(1);
+    expect(await blobs.get("users/ada/a.md")).toBeUndefined();
+    expect(await blobs.get("users/ada/z.md")).toBeUndefined();
+    await expect(readDriveAvailability(username, "/users/ada/z.md")).resolves.toBeUndefined();
+    expect(await readDriveSyncToken(username)).toBe("5");
   });
 
   it("follows a remote rename on the same nodeId without duplicating the row", async () => {
@@ -577,7 +684,7 @@ describe("syncDriveInboundFromFileNodes", () => {
     const result = await syncDriveInboundFromFileNodes(username);
 
     expect(result.keptUnsavedPaths).toEqual(["users/ada/taken.md"]);
-    expect(await readDriveSyncToken(username)).toBeNull();
+    expect(await readDriveSyncToken(username)).toBe("0");
     expect(await readCachedDriveNodeId(username, "/users/ada/old.md")).toBe("fn-moving");
     expect(await readCachedDriveNodeId(username, "/users/ada/taken.md")).toBe("fn-occupant");
   });
@@ -626,26 +733,289 @@ describe("syncDriveInboundFromFileNodes", () => {
   });
 });
 
+describe("syncDriveInboundFromFileNodes paths (#2063 C1)", () => {
+  const table = () =>
+    driveEntriesTable(offlineDbForAccount(offlineAccountKeyFromUsername(username)));
+  const withPath = (item: JmapFileNode, path: string): JmapFileNode => ({ ...item, path });
+
+  beforeEach(async () => {
+    fileNodeChanges.mockReset();
+    getFileNodes.mockReset();
+    const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+    await driveEntriesTable(db).clear();
+    await db.table("drive_content_blobs").clear();
+    await db.meta.clear();
+    await writeDriveSyncToken(username, "0");
+    await writeMeta(username, DRIVE_TREE_FIRST_SYNC_DONE_KEY, "1");
+  });
+
+  it("an inner folder renamed in one changes batch keeps its child at the inner path", async () => {
+    await upsertDriveEntry(username, entry("/users/ada/a", "fn-a", "dir"));
+    await upsertDriveEntry(username, entry("/users/ada/a/b", "fn-b", "dir"));
+    await upsertDriveEntry(username, entry("/users/ada/a/b/c.md", "fn-c"));
+    await writeDriveContentBlob(username, "/users/ada/a/b/c.md", new Blob(["body"]));
+    installCatalog(
+      new Map([
+        ["fn-b", withPath(node("fn-b", "fn-a", "b2", "directory"), "/users/ada/a2/b2")],
+        ["fn-a", withPath(node("fn-a", "fn-home", "a2", "directory"), "/users/ada/a2")],
+      ]),
+    );
+    fileNodeChanges.mockResolvedValue(changes({ updated: ["fn-b", "fn-a"], newState: "5" }));
+
+    await syncDriveInboundFromFileNodes(username);
+
+    expect((await table().toCollection().primaryKeys()).sort()).toEqual([
+      "users/ada/a2",
+      "users/ada/a2/b2",
+      "users/ada/a2/b2/c.md",
+    ]);
+    expect(await readCachedDriveNodeId(username, "/users/ada/a2/b2/c.md")).toBe("fn-c");
+    const blobs = offlineDbForAccount(offlineAccountKeyFromUsername(username)).table(
+      "drive_content_blobs",
+    );
+    expect(await blobs.get("users/ada/a2/b2/c.md")).toBeDefined();
+    expect(await blobs.get("users/ada/a/b/c.md")).toBeUndefined();
+  });
+
+  it("a renamed share root keeps its child under the new path", async () => {
+    await upsertDriveEntry(username, entry("/users/bob/Plans", "fn-share", "dir"), "share");
+    await upsertDriveEntry(username, entry("/users/bob/Plans/c.md", "fn-share-c"), "share");
+    // The owner's parent is out of sight: FileNode/get cannot return it.
+    installCatalog(
+      new Map([
+        [
+          "fn-share",
+          withPath(
+            node("fn-share", "fn-bob-home", "Plans 2026", "directory"),
+            "/users/bob/Plans 2026",
+          ),
+        ],
+      ]),
+    );
+    fileNodeChanges.mockResolvedValue(changes({ updated: ["fn-share"], newState: "6" }));
+
+    await syncDriveInboundFromFileNodes(username);
+
+    expect((await table().toCollection().primaryKeys()).sort()).toEqual([
+      "users/bob/Plans 2026",
+      "users/bob/Plans 2026/c.md",
+    ]);
+    expect(await readCachedDriveNodeId(username, "/users/bob/Plans 2026/c.md")).toBe("fn-share-c");
+    expect(await readDriveSyncToken(username)).toBe("6");
+  });
+
+  it("a folder renamed onto another folder's old path keeps both folders", async () => {
+    await upsertDriveEntry(username, entry("/users/ada/reports-2024", "fn-r24", "dir"));
+    await upsertDriveEntry(username, entry("/users/ada/reports-2024/old.md", "fn-old"));
+    await upsertDriveEntry(username, entry("/users/ada/reports", "fn-r", "dir"));
+    await upsertDriveEntry(username, entry("/users/ada/reports/new.md", "fn-new"));
+    await writeDriveContentBlob(username, "/users/ada/reports-2024/old.md", new Blob(["O"]));
+    await writeDriveContentBlob(username, "/users/ada/reports/new.md", new Blob(["NN"]));
+    // The new name first: it lands on a path the other folder is still leaving.
+    installCatalog(
+      new Map([
+        [
+          "fn-r",
+          withPath(node("fn-r", "fn-home", "reports-2024", "directory"), "/users/ada/reports-2024"),
+        ],
+        [
+          "fn-r24",
+          withPath(
+            node("fn-r24", "fn-home", "reports-2024-old", "directory"),
+            "/users/ada/reports-2024-old",
+          ),
+        ],
+      ]),
+    );
+    fileNodeChanges.mockResolvedValue(changes({ updated: ["fn-r", "fn-r24"], newState: "8" }));
+
+    await syncDriveInboundFromFileNodes(username);
+
+    expect((await table().toCollection().primaryKeys()).sort()).toEqual([
+      "users/ada/reports-2024",
+      "users/ada/reports-2024-old",
+      "users/ada/reports-2024-old/old.md",
+      "users/ada/reports-2024/new.md",
+    ]);
+    expect(await readCachedDriveNodeId(username, "/users/ada/reports-2024")).toBe("fn-r");
+    expect(await readCachedDriveNodeId(username, "/users/ada/reports-2024/new.md")).toBe("fn-new");
+    expect(await readCachedDriveNodeId(username, "/users/ada/reports-2024-old/old.md")).toBe(
+      "fn-old",
+    );
+    const blobs = offlineDbForAccount(offlineAccountKeyFromUsername(username)).table(
+      "drive_content_blobs",
+    );
+    expect((await blobs.get("users/ada/reports-2024/new.md"))?.size).toBe(2);
+    expect((await blobs.get("users/ada/reports-2024-old/old.md"))?.size).toBe(1);
+  });
+
+  it("a folder moved into a vacated name stays there", async () => {
+    await upsertDriveEntry(username, entry("/users/ada/a", "fn-a", "dir"));
+    await upsertDriveEntry(username, entry("/users/ada/a/b", "fn-old-b", "dir"));
+    await upsertDriveEntry(username, entry("/users/ada/a/b/z.md", "fn-z"));
+    await upsertDriveEntry(username, entry("/users/ada/x", "fn-x", "dir"));
+    await upsertDriveEntry(username, entry("/users/ada/x/inner.md", "fn-inner"));
+    // `/a` → `/a2`, a new folder takes the name `/a`, and `/x` moves into it as `b`.
+    installCatalog(
+      new Map([
+        ["fn-x", withPath(node("fn-x", "fn-a-new", "b", "directory"), "/users/ada/a/b")],
+        ["fn-a-new", withPath(node("fn-a-new", "fn-home", "a", "directory"), "/users/ada/a")],
+        ["fn-a", withPath(node("fn-a", "fn-home", "a2", "directory"), "/users/ada/a2")],
+      ]),
+    );
+    fileNodeChanges.mockResolvedValue(
+      changes({ created: ["fn-a-new"], updated: ["fn-x", "fn-a"], newState: "9" }),
+    );
+
+    await syncDriveInboundFromFileNodes(username);
+
+    expect((await table().toCollection().primaryKeys()).sort()).toEqual([
+      "users/ada/a",
+      "users/ada/a/b",
+      "users/ada/a/b/inner.md",
+      "users/ada/a2",
+      "users/ada/a2/b",
+      "users/ada/a2/b/z.md",
+    ]);
+    expect(await readCachedDriveNodeId(username, "/users/ada/a")).toBe("fn-a-new");
+    expect(await readCachedDriveNodeId(username, "/users/ada/a/b")).toBe("fn-x");
+    expect(await readCachedDriveNodeId(username, "/users/ada/a/b/inner.md")).toBe("fn-inner");
+    expect(await readCachedDriveNodeId(username, "/users/ada/a2/b")).toBe("fn-old-b");
+    expect(await readCachedDriveNodeId(username, "/users/ada/a2/b/z.md")).toBe("fn-z");
+  });
+
+  it("a folder moved out of .notes in one changes batch brings its child", async () => {
+    // Nothing under `.notes` is cached; the server reports the arrival with its child.
+    installCatalog(
+      new Map([
+        ["fn-out-c", withPath(node("fn-out-c", "fn-out", "c.md"), "/users/ada/Out/c.md")],
+        ["fn-out", withPath(node("fn-out", "fn-home", "Out", "directory"), "/users/ada/Out")],
+      ]),
+    );
+    fileNodeChanges.mockResolvedValue(changes({ updated: ["fn-out-c", "fn-out"], newState: "10" }));
+
+    await syncDriveInboundFromFileNodes(username);
+
+    expect((await table().toCollection().primaryKeys()).sort()).toEqual([
+      "users/ada/Out",
+      "users/ada/Out/c.md",
+    ]);
+    expect(await readCachedDriveNodeId(username, "/users/ada/Out/c.md")).toBe("fn-out-c");
+  });
+
+  it("a renamed file keeps its offline blob", async () => {
+    await upsertDriveEntry(username, entry("/users/ada/draft.md", "fn-draft"));
+    await writeDriveContentBlob(username, "/users/ada/draft.md", new Blob(["body"]));
+    installCatalog(
+      new Map([
+        ["fn-draft", withPath(node("fn-draft", "fn-home", "final.md"), "/users/ada/final.md")],
+      ]),
+    );
+    fileNodeChanges.mockResolvedValue(changes({ updated: ["fn-draft"], newState: "11" }));
+
+    await syncDriveInboundFromFileNodes(username);
+
+    const blobs = offlineDbForAccount(offlineAccountKeyFromUsername(username)).table(
+      "drive_content_blobs",
+    );
+    expect((await blobs.get("users/ada/final.md"))?.size).toBe(4);
+    expect(await blobs.get("users/ada/draft.md")).toBeUndefined();
+    expect((await table().toCollection().primaryKeys()).sort()).toEqual(["users/ada/final.md"]);
+  });
+
+  it("two files that swap paths keep their own blobs", async () => {
+    await upsertDriveEntry(username, entry("/users/ada/a.md", "fn-a"));
+    await upsertDriveEntry(username, entry("/users/ada/b.md", "fn-b"));
+    await writeDriveContentBlob(username, "/users/ada/a.md", new Blob(["A"]));
+    await writeDriveContentBlob(username, "/users/ada/b.md", new Blob(["BB"]));
+    installCatalog(
+      new Map([
+        ["fn-a", withPath(node("fn-a", "fn-home", "b.md"), "/users/ada/b.md")],
+        ["fn-b", withPath(node("fn-b", "fn-home", "a.md"), "/users/ada/a.md")],
+      ]),
+    );
+    fileNodeChanges.mockResolvedValue(changes({ updated: ["fn-a", "fn-b"], newState: "12" }));
+
+    await syncDriveInboundFromFileNodes(username);
+
+    expect(await readCachedDriveNodeId(username, "/users/ada/a.md")).toBe("fn-b");
+    expect(await readCachedDriveNodeId(username, "/users/ada/b.md")).toBe("fn-a");
+    const blobs = offlineDbForAccount(offlineAccountKeyFromUsername(username)).table(
+      "drive_content_blobs",
+    );
+    expect((await blobs.get("users/ada/a.md"))?.size).toBe(2);
+    expect((await blobs.get("users/ada/b.md"))?.size).toBe(1);
+  });
+
+  it("a file renamed onto a deleted path keeps its offline blob", async () => {
+    await upsertDriveEntry(username, entry("/users/ada/draft.md", "fn-draft"));
+    await upsertDriveEntry(username, entry("/users/ada/report.md", "fn-report"));
+    await writeDriveContentBlob(username, "/users/ada/draft.md", new Blob(["draft"]));
+    await writeDriveContentBlob(username, "/users/ada/report.md", new Blob(["RR"]));
+    installCatalog(
+      new Map([
+        ["fn-draft", withPath(node("fn-draft", "fn-home", "report.md"), "/users/ada/report.md")],
+      ]),
+    );
+    fileNodeChanges.mockResolvedValue(
+      changes({ updated: ["fn-draft"], destroyed: ["fn-report"], newState: "13" }),
+    );
+
+    await syncDriveInboundFromFileNodes(username);
+
+    expect(await readCachedDriveNodeId(username, "/users/ada/report.md")).toBe("fn-draft");
+    const blobs = offlineDbForAccount(offlineAccountKeyFromUsername(username)).table(
+      "drive_content_blobs",
+    );
+    expect((await blobs.get("users/ada/report.md"))?.size).toBe(5);
+    expect(await blobs.get("users/ada/draft.md")).toBeUndefined();
+  });
+
+  it("a file deleted in a folder renamed in the same batch is removed", async () => {
+    await upsertDriveEntry(username, entry("/users/ada/X", "fn-x", "dir"));
+    await upsertDriveEntry(username, entry("/users/ada/X/c.md", "fn-c"));
+    await upsertDriveEntry(username, entry("/users/ada/X/keep.md", "fn-keep"));
+    await writeDriveContentBlob(username, "/users/ada/X/c.md", new Blob(["body"]));
+    installCatalog(
+      new Map([["fn-x", withPath(node("fn-x", "fn-home", "Y", "directory"), "/users/ada/Y")]]),
+    );
+    fileNodeChanges.mockResolvedValue(
+      changes({ updated: ["fn-x"], destroyed: ["fn-c"], newState: "14" }),
+    );
+
+    await syncDriveInboundFromFileNodes(username);
+
+    expect(await readCachedDriveNodeId(username, "/users/ada/Y/keep.md")).toBe("fn-keep");
+    expect(await readCachedDriveNodeId(username, "/users/ada/Y/c.md")).toBeUndefined();
+    expect(await readCachedDriveNodeId(username, "/users/ada/X/c.md")).toBeUndefined();
+    const blobs = offlineDbForAccount(offlineAccountKeyFromUsername(username)).table(
+      "drive_content_blobs",
+    );
+    expect(await blobs.get("users/ada/Y/c.md")).toBeUndefined();
+    expect(await blobs.get("users/ada/X/c.md")).toBeUndefined();
+  });
+
+  it("updated ids are fetched in maxObjectsInGet batches", async () => {
+    const ids = Array.from({ length: 1200 }, (_, index) => `fn-${index}`);
+    installCatalog(new Map());
+    fileNodeChanges.mockResolvedValue(changes({ updated: ids, newState: "7" }));
+
+    await syncDriveInboundFromFileNodes(username);
+
+    const sizes = getFileNodes.mock.calls.map(([, batch]) => (batch as string[]).length);
+    expect(sizes).toEqual([500, 500, 200]);
+  });
+});
+
 describe("syncDriveInboundFromFileNodes and the Docs caches (#1563)", () => {
-  const all = {};
-  const mine = { pathPrefix: "users/ada" };
-
-  function doc(sourceKey: string, id: number): WgwUnifiedSearchResult {
-    return {
-      id,
-      sourceType: "file",
-      sourceKey,
-      title: sourceKey.split("/").pop() ?? sourceKey,
-      extension: "md",
-      category: "document",
-      size: 4,
-      modifiedAt: 1,
-    };
-  }
-
-  async function listed(filters: object): Promise<string[] | undefined> {
-    const cached = await readDocsListingFromCache(username, filters);
-    return cached?.results.map((row) => row.sourceKey).sort();
+  async function treePaths(): Promise<string[]> {
+    const rows = await driveEntriesTable(
+      offlineDbForAccount(offlineAccountKeyFromUsername(username)),
+    ).toArray();
+    return rows
+      .map((row) => String(row.id))
+      .filter((id) => id.endsWith(".md"))
+      .sort();
   }
 
   beforeEach(async () => {
@@ -654,25 +1024,22 @@ describe("syncDriveInboundFromFileNodes and the Docs caches (#1563)", () => {
     const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
     await driveEntriesTable(db).clear();
     await db.table("docs_availability").clear();
-    await db.table("docs_listing_rows").clear();
     await db.table("drive_availability").clear();
     await db.table("drive_content_blobs").clear();
     await db.outbox.clear();
     await db.meta.clear();
+    // A device that synced before: changes only. No token runs the full tree sync.
+    await writeDriveSyncToken(username, "0");
+    await writeMeta(username, DRIVE_TREE_FIRST_SYNC_DONE_KEY, "1");
   });
 
-  it("applies a FileNode delete, rename and move to every cached Docs view", async () => {
+  it("applies a FileNode delete, rename and move to the tree Docs home lists", async () => {
     await upsertDriveEntry(username, entry("/users/ada", "fn-home", "dir"));
     await upsertDriveEntry(username, entry("/groups/team", "fn-team", "dir"));
     await upsertDriveEntry(username, entry("/users/ada/deleted.md", "fn-del"));
     await upsertDriveEntry(username, entry("/users/ada/before.md", "fn-ren"));
     await upsertDriveEntry(username, entry("/users/ada/moving.md", "fn-mov"));
     await upsertDriveEntry(username, entry("/users/ada/kept.md", "fn-kept"));
-    const docs = ["deleted.md", "before.md", "moving.md", "kept.md"].map((name, at) =>
-      doc(`users/ada/${name}`, at + 1),
-    );
-    await writeDocsListingToCache(username, all, { results: docs, hasMore: false });
-    await writeDocsListingToCache(username, mine, { results: docs, hasMore: false });
     installCatalog(
       new Map<string, JmapFileNode>([
         ["fn-home", node("fn-home", null, "ada", "directory")],
@@ -687,21 +1054,241 @@ describe("syncDriveInboundFromFileNodes and the Docs caches (#1563)", () => {
 
     await syncDriveInboundFromFileNodes(username);
 
-    expect(await listed(all)).toEqual([
+    expect(await treePaths()).toEqual([
       "groups/team/moving.md",
       "users/ada/after.md",
       "users/ada/kept.md",
     ]);
-    expect(await listed(mine)).toEqual(["users/ada/after.md", "users/ada/kept.md"]);
     expect(await readDriveSyncToken(username)).toBe("6");
   });
 
-  it("moves a Doc renamed elsewhere in every view when the full crawl finds it", async () => {
+  it("a folder renamed onto another folder's old path keeps a doc under each", async () => {
+    await upsertDriveEntry(username, entry("/users/ada/reports-2024", "fn-r24", "dir"));
+    await upsertDriveEntry(username, entry("/users/ada/reports-2024/old.md", "fn-old"));
+    await upsertDriveEntry(username, entry("/users/ada/reports", "fn-r", "dir"));
+    await upsertDriveEntry(username, entry("/users/ada/reports/new.md", "fn-new"));
+    installCatalog(
+      new Map<string, JmapFileNode>([
+        [
+          "fn-r",
+          {
+            ...node("fn-r", "fn-home", "reports-2024", "directory"),
+            path: "/users/ada/reports-2024",
+          },
+        ],
+        [
+          "fn-r24",
+          {
+            ...node("fn-r24", "fn-home", "reports-2024-old", "directory"),
+            path: "/users/ada/reports-2024-old",
+          },
+        ],
+      ]),
+    );
+    fileNodeChanges.mockResolvedValue(changes({ updated: ["fn-r", "fn-r24"], newState: "7" }));
+
+    await syncDriveInboundFromFileNodes(username);
+
+    expect(await treePaths()).toEqual([
+      "users/ada/reports-2024-old/old.md",
+      "users/ada/reports-2024/new.md",
+    ]);
+    expect(
+      (await readDriveEntryFromCache(username, "/users/ada/reports-2024-old/old.md"))?.nodeId,
+    ).toBe("fn-old");
+    expect(
+      (await readDriveEntryFromCache(username, "/users/ada/reports-2024/new.md"))?.nodeId,
+    ).toBe("fn-new");
+  });
+
+  it("a move blocked by unsaved work writes nothing from its batch", async () => {
+    await upsertDriveEntry(username, entry("/users/ada", "fn-home", "dir"));
+    await upsertDriveEntry(username, entry("/users/ada/old.md", "fn-moving"));
+    await upsertDriveEntry(username, entry("/users/ada/taken.md", "fn-occupant"));
+    await upsertDriveEntry(username, entry("/users/ada/a.md", "fn-other"));
+    await upsertDriveEntry(username, entry("/users/ada/gone.md", "fn-gone"));
+    await writeDriveContentBlob(username, "/users/ada/a.md", new Blob(["A"]));
+    await seedPendingSave("/users/ada/taken.md", true);
+    installCatalog(
+      new Map([
+        ["fn-home", node("fn-home", null, "ada", "directory")],
+        ["fn-moving", node("fn-moving", "fn-home", "taken.md")],
+        ["fn-other", node("fn-other", "fn-home", "c.md")],
+      ]),
+    );
+    fileNodeChanges.mockResolvedValue(
+      changes({ updated: ["fn-moving", "fn-other"], destroyed: ["fn-gone"], newState: "8" }),
+    );
+
+    const result = await syncDriveInboundFromFileNodes(username);
+
+    expect(result.keptUnsavedPaths).toEqual(["users/ada/taken.md"]);
+    expect(await readDriveSyncToken(username)).toBe("0");
+    expect(await readCachedDriveNodeId(username, "/users/ada/a.md")).toBe("fn-other");
+    expect(await readCachedDriveNodeId(username, "/users/ada/c.md")).toBeUndefined();
+    expect(await readCachedDriveNodeId(username, "/users/ada/gone.md")).toBe("fn-gone");
+    const blobs = offlineDbForAccount(offlineAccountKeyFromUsername(username)).table(
+      "drive_content_blobs",
+    );
+    expect((await blobs.get("users/ada/a.md"))?.size).toBe(1);
+  });
+
+  it("two docs that swap paths keep their own rows in the tree Docs home lists", async () => {
+    await upsertDriveEntry(username, entry("/users/ada/a.md", "fn-a"));
+    await upsertDriveEntry(username, entry("/users/ada/b.md", "fn-b"));
+    installCatalog(
+      new Map<string, JmapFileNode>([
+        ["fn-a", { ...node("fn-a", "fn-home", "b.md"), path: "/users/ada/b.md" }],
+        ["fn-b", { ...node("fn-b", "fn-home", "a.md"), path: "/users/ada/a.md" }],
+      ]),
+    );
+    fileNodeChanges.mockResolvedValue(changes({ updated: ["fn-a", "fn-b"], newState: "8" }));
+
+    await syncDriveInboundFromFileNodes(username);
+
+    expect((await readDriveEntryFromCache(username, "/users/ada/b.md"))?.nodeId).toBe("fn-a");
+    expect((await readDriveEntryFromCache(username, "/users/ada/a.md"))?.nodeId).toBe("fn-b");
+  });
+
+  /** Two Docs at a.md and b.md whose FileNodes swap names in one changes batch. */
+  async function swapAAndB(): Promise<void> {
+    await upsertDriveEntry(username, entry("/users/ada/a.md", "fn-a"));
+    await upsertDriveEntry(username, entry("/users/ada/b.md", "fn-b"));
+    installCatalog(
+      new Map<string, JmapFileNode>([
+        ["fn-a", { ...node("fn-a", "fn-home", "b.md"), path: "/users/ada/b.md" }],
+        ["fn-b", { ...node("fn-b", "fn-home", "a.md"), path: "/users/ada/a.md" }],
+      ]),
+    );
+    fileNodeChanges.mockResolvedValue(changes({ updated: ["fn-a", "fn-b"], newState: "8" }));
+  }
+
+  async function writeLocalText(apiPath: string, text: string): Promise<void> {
+    const ydoc = new Y.Doc();
+    const persistence = new IndexeddbPersistence(
+      docsCollabIndexedDbKey(docsCollabRoomKey(apiPath)),
+      ydoc,
+    );
+    await persistence.whenSynced;
+    const paragraph = new Y.XmlText();
+    paragraph.insert(0, text);
+    ydoc.getXmlFragment("default").insert(0, [paragraph]);
+    await persistence.set(PENDING_SERVER_SAVE_KEY, 1);
+    await persistence.destroy();
+    ydoc.destroy();
+  }
+
+  async function readLocalText(apiPath: string): Promise<string> {
+    const ydoc = new Y.Doc();
+    const persistence = new IndexeddbPersistence(
+      docsCollabIndexedDbKey(docsCollabRoomKey(apiPath)),
+      ydoc,
+    );
+    await persistence.whenSynced;
+    const text = ydoc.getXmlFragment("default").toString();
+    await persistence.destroy();
+    ydoc.destroy();
+    return text;
+  }
+
+  it("two starred docs that swap paths keep their own stars", async () => {
+    // Only a.md is starred: after the swap the star is on a.md's Doc, now at b.md.
+    await writeDocsStarredPaths(username, ["/users/ada/a.md", "/users/ada/notes.md"]);
+    await swapAAndB();
+
+    await syncDriveInboundFromFileNodes(username);
+
+    expect(await readCachedDriveNodeId(username, "/users/ada/b.md")).toBe("fn-a");
+    expect((await readDocsStarredPaths(username)).sort()).toEqual([
+      "/users/ada/b.md",
+      "/users/ada/notes.md",
+    ]);
+  });
+
+  it("two open docs that swap paths keep their editor and their local text", async () => {
+    await writeLocalText("/users/ada/a.md", "text of a");
+    await writeLocalText("/users/ada/b.md", "text of b");
+    await swapAAndB();
+    const batches: Array<Array<[string, string]>> = [];
+    const stop = subscribeDocsPathMoved(username, (moves) =>
+      batches.push(moves.map(({ from, to }) => [from, to])),
+    );
+
+    await syncDriveInboundFromFileNodes(username);
+    stop();
+
+    // One batch: each open editor follows its own Doc once, never back again.
+    expect(batches).toHaveLength(1);
+    expect([...batches[0]!].sort()).toEqual([
+      ["users/ada/a.md", "users/ada/b.md"],
+      ["users/ada/b.md", "users/ada/a.md"],
+    ]);
+    // Each Doc's unsaved text moved alone: nothing merged with the other Doc's.
+    expect(await readLocalText("/users/ada/b.md")).toBe("text of a");
+    expect(await readLocalText("/users/ada/a.md")).toBe("text of b");
+  });
+
+  it("a new file on a path the batch vacated stays in the tree", async () => {
+    await upsertDriveEntry(username, entry("/users/ada/a.md", "fn-a"));
+    await upsertDriveEntry(username, entry("/users/ada/report.md", "fn-report"));
+    // `a.md` is renamed to `b.md` and a new `a.md` created; `report.md` is
+    // deleted and a new `report.md` created.
+    installCatalog(
+      new Map<string, JmapFileNode>([
+        ["fn-a", { ...node("fn-a", "fn-home", "b.md"), path: "/users/ada/b.md" }],
+        ["fn-a2", { ...node("fn-a2", "fn-home", "a.md"), path: "/users/ada/a.md" }],
+        [
+          "fn-report2",
+          { ...node("fn-report2", "fn-home", "report.md"), path: "/users/ada/report.md" },
+        ],
+      ]),
+    );
+    fileNodeChanges.mockResolvedValue(
+      changes({
+        created: ["fn-a2", "fn-report2"],
+        updated: ["fn-a"],
+        destroyed: ["fn-report"],
+        newState: "8",
+      }),
+    );
+
+    await syncDriveInboundFromFileNodes(username);
+
+    expect(await readCachedDriveNodeId(username, "/users/ada/b.md")).toBe("fn-a");
+    expect(await readCachedDriveNodeId(username, "/users/ada/a.md")).toBe("fn-a2");
+    expect(await readCachedDriveNodeId(username, "/users/ada/report.md")).toBe("fn-report2");
+  });
+
+  it("a file deleted inside a folder renamed in the same batch is gone", async () => {
+    await upsertDriveEntry(username, entry("/users/ada/Plans", "fn-plans", "dir"));
+    await upsertDriveEntry(username, entry("/users/ada/Plans/keep.md", "fn-keep"));
+    await upsertDriveEntry(username, entry("/users/ada/Plans/gone.md", "fn-gone"));
+    await writeDriveContentBlob(username, "/users/ada/Plans/gone.md", new Blob(["gone"]));
+    installCatalog(
+      new Map<string, JmapFileNode>([
+        [
+          "fn-plans",
+          { ...node("fn-plans", "fn-home", "Archive", "directory"), path: "/users/ada/Archive" },
+        ],
+      ]),
+    );
+    fileNodeChanges.mockResolvedValue(
+      changes({ updated: ["fn-plans"], destroyed: ["fn-gone"], newState: "9" }),
+    );
+
+    await syncDriveInboundFromFileNodes(username);
+
+    const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+    expect(await readCachedDriveNodeId(username, "/users/ada/Archive/keep.md")).toBe("fn-keep");
+    expect(await driveEntriesTable(db).get("users/ada/Archive/gone.md")).toBeUndefined();
+    expect(await driveEntriesTable(db).get("users/ada/Plans/gone.md")).toBeUndefined();
+    expect(await db.table("drive_content_blobs").get("users/ada/Archive/gone.md")).toBeUndefined();
+    expect(await db.table("drive_content_blobs").get("users/ada/Plans/gone.md")).toBeUndefined();
+    expect(await readDriveSyncToken(username)).toBe("9");
+  });
+
+  it("full resync tells Docs which Docs moved, so stars and editors follow (#1563)", async () => {
     await upsertDriveEntry(username, entry("/users/ada/before.md", "fn-ren"));
-    await upsertDriveEntry(username, entry("/users/ada/kept.md", "fn-kept"));
-    const docs = [doc("users/ada/before.md", 1), doc("users/ada/kept.md", 2)];
-    await writeDocsListingToCache(username, all, { results: docs, hasMore: false });
-    await writeDocsListingToCache(username, mine, { results: docs, hasMore: false });
     fileNodeChanges.mockRejectedValue(
       new JmapMethodError("FileNode/changes", "c0", { type: "cannotCalculateChanges" }),
     );
@@ -710,76 +1297,20 @@ describe("syncDriveInboundFromFileNodes and the Docs caches (#1563)", () => {
         "users/ada/before.md",
       );
       await upsertDriveEntry(username, entry("/users/ada/after.md", "fn-ren"));
-      return { running: false, total: 2, synced: 2, failed: 0, updatedAt: 1 };
+      return { running: false, total: 1, synced: 1, failed: 0, updatedAt: 1 };
     });
     getFileNodes.mockResolvedValue({ accountId: "ada", state: "8", list: [], notFound: [] });
 
-    const result = await syncDriveInboundFromFileNodes(username);
-
-    expect(result.usedFullResync).toBe(true);
-    expect(await listed(all)).toEqual(["users/ada/after.md", "users/ada/kept.md"]);
-    expect(await listed(mine)).toEqual(["users/ada/after.md", "users/ada/kept.md"]);
-  });
-
-  it("moves each file on its own when the full crawl finds a renamed folder", async () => {
-    await upsertDriveEntry(username, entry("/users/ada/Plans", "fn-plans", "dir"));
-    await upsertDriveEntry(username, entry("/users/ada/Plans/keep.md", "fn-keep"));
-    await upsertDriveEntry(username, entry("/users/ada/Plans/out.md", "fn-out"));
-    await upsertDriveEntry(username, entry("/users/ada/Plans/gone.md", "fn-gone"));
-    const docs = ["keep.md", "out.md", "gone.md"].map((name, at) =>
-      doc(`users/ada/Plans/${name}`, at + 1),
-    );
-    await writeDocsListingToCache(username, all, { results: docs, hasMore: false });
-    fileNodeChanges.mockRejectedValue(
-      new JmapMethodError("FileNode/changes", "c0", { type: "cannotCalculateChanges" }),
-    );
-    syncDriveMetadataTree.mockImplementation(async () => {
-      const table = driveEntriesTable(offlineDbForAccount(offlineAccountKeyFromUsername(username)));
-      for (const id of [
-        "users/ada/Plans",
-        // keep.md stays: a Doc with unsaved text keeps its old row during the crawl.
-        "users/ada/Plans/out.md",
-        "users/ada/Plans/gone.md",
-      ]) {
-        await table.delete(id);
-      }
-      await upsertDriveEntry(username, entry("/users/ada/Archive", "fn-plans", "dir"));
-      await upsertDriveEntry(username, entry("/users/ada/Archive/keep.md", "fn-keep"));
-      await upsertDriveEntry(username, entry("/users/ada/Loose.md", "fn-out"));
-      return { running: false, total: 3, synced: 3, failed: 0, updatedAt: 1 };
-    });
-    getFileNodes.mockResolvedValue({ accountId: "ada", state: "9", list: [], notFound: [] });
-
     const heard: Array<[string, string]> = [];
-    const stop = subscribeDocsPathMoved(username, (from, to) => heard.push([from, to]));
-    await syncDriveInboundFromFileNodes(username);
+    const stop = subscribeDocsPathMoved(username, (moves) =>
+      moves.forEach(({ from, to }) => heard.push([from, to])),
+    );
+    const result = await syncDriveInboundFromFileNodes(username);
     stop();
 
-    expect(heard.map(([from, to]) => [from.replace(/^\//, ""), to.replace(/^\//, "")])).toEqual([
-      ["users/ada/Plans/keep.md", "users/ada/Archive/keep.md"],
-      ["users/ada/Plans/out.md", "users/ada/Loose.md"],
-    ]);
-    const rows = (await listed(all)) ?? [];
-    expect(rows).toContain("users/ada/Archive/keep.md");
-    expect(rows).toContain("users/ada/Loose.md");
-    expect(rows).not.toContain("users/ada/Archive/gone.md");
-    expect(rows).not.toContain("users/ada/Archive/out.md");
-  });
-
-  it("keeps a Doc with unsaved text in every view when it is deleted elsewhere", async () => {
-    const path = "/users/ada/unsaved-view.md";
-    await upsertDriveEntry(username, entry(path, "fn-unsaved-view"));
-    await writeDocsListingToCache(username, all, {
-      results: [doc("users/ada/unsaved-view.md", 1)],
-      hasMore: false,
-    });
-    await seedPendingSave(path, true);
-    fileNodeChanges.mockResolvedValue(changes({ destroyed: ["fn-unsaved-view"], newState: "7" }));
-
-    await syncDriveInboundFromFileNodes(username);
-
-    expect(await listed(all)).toEqual(["users/ada/unsaved-view.md"]);
-    await seedPendingSave(path, false);
+    expect(result.usedFullResync).toBe(true);
+    expect(heard).toEqual([["users/ada/before.md", "users/ada/after.md"]]);
+    expect(await treePaths()).toEqual(["users/ada/after.md"]);
   });
 
   it("removes the Drive availability row and content blob of a destroyed node", async () => {

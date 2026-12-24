@@ -8,6 +8,7 @@ use App\Models\JmapFileNode;
 use App\Services\Drive\DrivePathBookkeeping;
 use App\Services\Drive\DriveShareAuthorizer;
 use App\Services\Drive\DriveTrashNames;
+use App\Services\Versions\WriteKind;
 use App\Storage\WgwStorage;
 
 /**
@@ -43,27 +44,30 @@ final class FileNodeRelocator
      *
      * @param  array{username: string, role: string}  $principal
      */
-    public function trashIfGrantee(JmapFileNode $node, array $principal): bool
+    public function trashIfGrantee(JmapFileNode $node, array $principal, ?\Closure $beforeMove = null): bool
     {
         $owner = $this->authorizer->memberGrantOwner('/'.$node->storage_key, $principal);
         if ($owner === null) {
             return false;
         }
-        $this->trashForOwner($node, $owner);
+        $this->trashForOwner($node, $owner, $beforeMove);
 
         return true;
     }
 
     /** D5: move a node into users/{owner}/.Trash under a unique name. */
-    public function trashForOwner(JmapFileNode $node, string $ownerUsername): JmapFileNode
+    public function trashForOwner(JmapFileNode $node, string $ownerUsername, ?\Closure $beforeMove = null): JmapFileNode
     {
         $trashKey = 'users/'.$ownerUsername.'/.Trash';
         $disk = $this->storage->files();
         if (! $disk->directoryExists($trashKey)) {
             $disk->makeDirectory($trashKey);
         }
-        $this->index->recordCreate($trashKey);
+        $this->index->recordCreate($trashKey, null, null, WriteKind::Create);
         $name = $this->trashNames->unique($disk, $trashKey, (string) $node->name);
+        if ($beforeMove !== null) {
+            $beforeMove();
+        }
 
         return $this->move($node, $trashKey.'/'.$name);
     }

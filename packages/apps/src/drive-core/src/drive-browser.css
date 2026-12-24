@@ -7,7 +7,7 @@
  * suite sky steps (`workspace-derive.css`). Selected+hover stays on the
  * selected step.
  */
-.drive-workspace {
+:is(.drive-workspace, .chat-ui) {
   --drive-item-hover-background: var(--workspace-hover-background);
   --drive-item-selected-hover-background: var(--drive-item-selected-background);
   /* oklab: white has no hue, and an oklch mix pulled in a stray pink one. */
@@ -116,7 +116,7 @@
  * Grid tiles are landscape cards (folders and files alike): avatar, then the
  * name over a details line, then the actions.
  */
-.drive-workspace :is(.drive-folder-tile, .drive-file-tile) {
+:is(.drive-workspace, .chat-ui) :is(.drive-folder-tile, .drive-file-tile) {
   @apply relative flex w-full min-w-0 items-center gap-3 text-left outline-none;
   min-height: calc(var(--file-avatar-size, 2.75rem) + 1.5rem);
   padding: 0.75rem 0.5rem 0.75rem 0.75rem;
@@ -192,11 +192,11 @@
 }
 
 /* Name and details on the left, actions on the right. */
-.drive-workspace .drive-file-tile__footer {
+:is(.drive-workspace, .chat-ui) .drive-file-tile__footer {
   @apply flex min-w-0 flex-1 items-center gap-2;
 }
 
-.drive-workspace .drive-file-tile__avatar {
+:is(.drive-workspace, .chat-ui) .drive-file-tile__avatar {
   @apply flex shrink-0;
 }
 
@@ -214,7 +214,7 @@
 }
 
 /* File tiles: the light tile fill, as folder tiles. */
-.drive-workspace .drive-file-tile {
+:is(.drive-workspace, .chat-ui) .drive-file-tile {
   @apply cursor-pointer;
   background-color: var(--drive-tile-background);
 }
@@ -223,7 +223,8 @@
   @apply opacity-40;
 }
 
-.drive-workspace .drive-file-tile:not(.drive-file-tile--selected):is(:hover, :focus-within) {
+:is(.drive-workspace, .chat-ui)
+  .drive-file-tile:not(.drive-file-tile--selected):is(:hover, :focus-within) {
   background-color: var(--drive-item-hover-background);
 }
 
@@ -266,15 +267,15 @@
   @apply flex shrink-0 items-center gap-0.5;
 }
 
-.drive-workspace .drive-file-tile__text {
+:is(.drive-workspace, .chat-ui) .drive-file-tile__text {
   @apply flex min-w-0 flex-1 flex-col gap-0.5;
 }
 
-.drive-workspace :is(.drive-file-tile__title-row, .drive-folder-tile__title-row) {
+:is(.drive-workspace, .chat-ui) :is(.drive-file-tile__title-row, .drive-folder-tile__title-row) {
   @apply flex min-w-0 items-center gap-1.5;
 }
 
-.drive-workspace :is(.drive-file-tile__title, .drive-folder-tile__title) {
+:is(.drive-workspace, .chat-ui) :is(.drive-file-tile__title, .drive-folder-tile__title) {
   /* Content-sized so share indicators sit next to the title (list-view adjacency). */
   @apply min-w-0 truncate text-sm font-medium;
   color: var(--workspace-item-color, var(--workspace-foreground));
@@ -283,16 +284,16 @@
 /*
  * Details line: size · last modified, side by side.
  */
-.drive-workspace .drive-tile-meta {
+:is(.drive-workspace, .chat-ui) .drive-tile-meta {
   @apply flex min-w-0 items-center text-xs;
   color: color-mix(in oklab, var(--workspace-foreground) 62%, transparent);
 }
 
-.drive-workspace .drive-tile-meta__segment {
+:is(.drive-workspace, .chat-ui) .drive-tile-meta__segment {
   @apply shrink-0 whitespace-nowrap;
 }
 
-.drive-workspace .drive-tile-meta__segment + .drive-tile-meta__segment::before {
+:is(.drive-workspace, .chat-ui) .drive-tile-meta__segment + .drive-tile-meta__segment::before {
   content: "·";
   margin-inline: 0.375rem;
 }
@@ -329,17 +330,21 @@
   min-width: 0;
 }
 
+.drive-workspace .drive-list-col-tags {
+  width: 13rem;
+}
+
 .drive-workspace .drive-list-col-offline {
   width: 2.75rem;
 }
 
 /* Fits the "Last modified" header and its sort arrow. */
 .drive-workspace .drive-list-col-modified {
-  width: 9.5rem;
+  width: 9rem;
 }
 
 .drive-workspace .drive-list-col-kind {
-  width: 7rem;
+  width: 6.5rem;
 }
 
 .drive-workspace .drive-list-col-size {
@@ -347,11 +352,61 @@
 }
 
 .drive-workspace .drive-list-col-location {
-  width: 12rem;
+  width: 9rem;
 }
 
 .drive-workspace .drive-list-col-actions {
-  width: 6.5rem;
+  width: 5.5rem;
+}
+
+/*
+ * Columns by the room the list has, not by the window: the sidebar and the details panel
+ * share the window. Name and Actions always stay; the rest drop out as the list narrows,
+ * least important first (Kind, Size, Location, Tags, Last modified).
+ */
+.drive-workspace .drive-list-view {
+  container: drive-list / inline-size;
+}
+
+.drive-workspace
+  :is(
+    .drive-list-col-modified,
+    .drive-list-col-tags,
+    .drive-list-col-location,
+    .drive-list-col-size,
+    .drive-list-col-kind
+  ) {
+  display: none;
+}
+
+@container drive-list (min-width: 30rem) {
+  .drive-workspace .drive-list-col-modified {
+    display: table-cell;
+  }
+}
+
+@container drive-list (min-width: 48rem) {
+  .drive-workspace .drive-list-col-tags {
+    display: table-cell;
+  }
+}
+
+@container drive-list (min-width: 58rem) {
+  .drive-workspace .drive-list-col-location {
+    display: table-cell;
+  }
+}
+
+@container drive-list (min-width: 66rem) {
+  .drive-workspace .drive-list-col-size {
+    display: table-cell;
+  }
+}
+
+@container drive-list (min-width: 76rem) {
+  .drive-workspace .drive-list-col-kind {
+    display: table-cell;
+  }
 }
 
 .drive-workspace
@@ -421,6 +476,11 @@
   background-color: var(--drive-offline-badge-pending);
 }
 
+/* The automatic offline copy failed; the button retries it. */
+.drive-workspace .drive-offline-failed-icon {
+  color: var(--color-destructive);
+}
+
 .drive-workspace .drive-shared-indicator {
   @apply inline-flex items-center gap-1 shrink-0;
   color: color-mix(in oklab, var(--workspace-foreground) 65%, transparent);
@@ -476,4 +536,145 @@
 
 .drive-workspace [data-multi-select="true"] .drive-list-row--selected > td:first-child::before {
   inset-block: var(--list-row-radius, 0.625rem);
+}
+
+/* The Tags column: chips that clip at the cell edge, then the "+n" button. */
+.drive-row-tags {
+  @apply relative flex min-w-0 items-center gap-1 overflow-hidden;
+}
+
+.drive-row-tags > * {
+  @apply shrink-0;
+}
+
+.drive-row-tags__more {
+  @apply cursor-pointer rounded-full border-0 bg-transparent px-1.5 text-xs;
+  color: var(--workspace-muted-foreground, inherit);
+}
+
+.drive-row-tags__more:hover,
+.drive-row-tags__more[data-state="open"] {
+  color: var(--workspace-foreground);
+}
+
+/*
+ * Where the person may tag the row, the whole cell is a plain button that edits in place: no
+ * fill, no field, the chips as they are; "Add a tag" on an empty cell only while hovered.
+ */
+.drive-row-tags--editable {
+  @apply w-full cursor-pointer border-0 bg-transparent p-0 text-left;
+  min-height: 1.75rem;
+  color: inherit;
+  font: inherit;
+}
+
+/* No ring on the cell itself: a click shows none at all. */
+.drive-row-tags--editable:focus,
+.drive-row-tags--editable:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+.drive-row-tags__focus {
+  @apply inline-flex min-w-0 max-w-full items-center gap-1 rounded-full;
+  /* Room for the ring around the chips, given back so they stay in line with the heading. */
+  margin-inline-start: -0.1875rem;
+  padding: 0.1875rem;
+}
+
+/*
+ * Keyboard focus only: a thin pill around the chips, as the tag field's own ring. Not after
+ * closing an editor opened with the mouse (`data-quiet-focus`).
+ */
+html:not([data-modality="pointer"])
+  .drive-row-tags--editable:focus-visible:not([data-quiet-focus])
+  .drive-row-tags__focus {
+  /* Inset: the cell clips at its edge, so an outer ring would be cut off. */
+  box-shadow: inset 0 0 0 1px var(--ring, var(--color-ring, currentColor));
+}
+
+/* Reads like the tag field's placeholder: the same dimmed colour. */
+.drive-row-tags__add {
+  @apply text-sm opacity-0;
+  color: var(
+    --tag-group-input-placeholder,
+    color-mix(in oklab, var(--color-muted-foreground) 42%, transparent)
+  );
+}
+
+.drive-list-row:hover .drive-row-tags__add,
+.drive-row-tags--editable:focus-visible .drive-row-tags__add,
+.drive-row-tags--editable[data-state="open"] .drive-row-tags__add {
+  @apply opacity-100;
+}
+
+/* The in-place editor: the dialog's chips and field, in a popover under the cell. */
+.drive-row-tags__editor {
+  @apply w-80 max-w-[calc(100vw-2rem)] p-3;
+}
+
+/* Every tag of an item, as chips (view only). */
+.drive-row-tags__all {
+  @apply flex w-auto max-w-80 flex-wrap gap-1.5 p-2.5;
+}
+
+/* The Tags cell clips its chips at its own edge, with a gap before the next column. */
+.drive-workspace td.drive-list-col-tags {
+  overflow: hidden;
+  padding-inline-end: 0.75rem;
+}
+
+/*
+ * A wide list shares its room instead of leaving it all to Name: Tags and Location grow,
+ * Name keeps what is left (about two fifths).
+ */
+@container drive-list (min-width: 80rem) {
+  /* Name takes what the other columns leave, not 100% of the table. */
+  .drive-workspace .drive-list-col-name {
+    width: auto;
+  }
+
+  .drive-workspace .drive-list-col-tags {
+    width: 26%;
+  }
+
+  .drive-workspace .drive-list-col-location {
+    width: 12%;
+  }
+
+  .drive-workspace .drive-list-col-modified {
+    width: 9rem;
+  }
+}
+
+@container drive-list (min-width: 100rem) {
+  .drive-workspace .drive-list-col-tags {
+    width: 28%;
+  }
+
+  .drive-workspace .drive-list-col-location {
+    width: 12%;
+  }
+}
+
+/* A chip that does not fit stays measurable but out of sight, behind the "+n" button. */
+.drive-row-tags__measure {
+  @apply pointer-events-none absolute invisible;
+}
+
+/* Size and Actions need air between them: Size is right-aligned, so pad it on the right. */
+.drive-workspace td.drive-list-col-size,
+.drive-workspace th.drive-list-col-size {
+  padding-inline-end: 1.25rem;
+}
+
+/* A column heading is never cut off: the widths above leave room for the label and its sort arrow. */
+.drive-workspace th.list-table__head-cell {
+  white-space: nowrap;
+}
+
+/* A tile shown for the picture only (Docs with All files on): greyed, not openable. */
+.drive-workspace .drive-grid-item--disabled {
+  @apply pointer-events-none;
+  opacity: 0.45;
 }

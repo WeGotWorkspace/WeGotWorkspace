@@ -5,14 +5,14 @@
  * live share *search* stays on `searchCollectionSharePrincipals`.
  */
 import { fetchCalendarSchedulingInvitees } from "@/lib/api/wgw/calendar-scheduling";
-import { wgwFetch, wgwReadJson } from "@/lib/api/wgw/http";
+import { fetchChatDmPeople } from "@/lib/api/wgw/meet-chat";
+import { wgwSettingsStateRead } from "@/lib/api/wgw/http";
 import {
   sharePrincipalsFromDirectory,
   type CollectionSharePrincipal,
 } from "@/lib/sharing/collection-share";
 import type { MeetDirectoryGroup } from "@/lib/models/meet-types";
-
-const GROUP_PRINCIPAL_PREFIX = "principals/groups/";
+import { mapSettingsGroupsToTeamOptions } from "@/lib/sharing/team-owner-options";
 
 export type MeetChatDirectory = {
   directory: CollectionSharePrincipal[];
@@ -21,22 +21,17 @@ export type MeetChatDirectory = {
 };
 
 function meetDirectoryGroupsFromSettings(
-  groups: { id: string; displayName: string }[],
+  groups: { id: string; displayName: string; isTeamAdmin?: boolean }[],
 ): MeetDirectoryGroup[] {
-  return groups.map((group) => {
-    const slug = group.id.startsWith(GROUP_PRINCIPAL_PREFIX)
-      ? group.id.slice(GROUP_PRINCIPAL_PREFIX.length)
-      : group.id;
-    return { slug, displayName: group.displayName?.trim() || slug };
-  });
+  return mapSettingsGroupsToTeamOptions(groups);
 }
 
 async function fetchMeetDirectoryGroups(): Promise<MeetDirectoryGroup[] | undefined> {
   try {
-    const res = await wgwFetch("/settings/state");
-    if (!res.ok) return undefined;
-    const settings = (await wgwReadJson(res)) as {
-      groups?: { id: string; displayName: string }[];
+    const read = await wgwSettingsStateRead.read();
+    if (!read.ok) return undefined;
+    const settings = read.json as {
+      groups?: { id: string; displayName: string; isTeamAdmin?: boolean }[];
     };
     return Array.isArray(settings.groups)
       ? meetDirectoryGroupsFromSettings(settings.groups)
@@ -48,11 +43,12 @@ async function fetchMeetDirectoryGroups(): Promise<MeetDirectoryGroup[] | undefi
 
 /** Best-effort — each source degrades to empty on failure, never throws. */
 export async function fetchMeetChatDirectory(): Promise<MeetChatDirectory> {
-  const [invitees, groups] = await Promise.all([
+  const [invitees, groups, projectPeople] = await Promise.all([
     fetchCalendarSchedulingInvitees()
       .then((response) => response.list)
       .catch(() => []),
     fetchMeetDirectoryGroups(),
+    fetchChatDmPeople().catch(() => []),
   ]);
   const users = invitees
     .filter((invitee) => invitee.username?.trim())
@@ -61,8 +57,19 @@ export async function fetchMeetChatDirectory(): Promise<MeetChatDirectory> {
       displayName: invitee.name?.trim() || invitee.username,
       sharesTeam: invitee.sharesTeam,
     }));
+  // People reached through a Project (#2841): DM rail only, never a share or mention target.
+  const listed = new Set(users.map((user) => user.id));
+  const projectDm: CollectionSharePrincipal[] = projectPeople
+    .filter((person) => !listed.has(person.username))
+    .map((person) => ({
+      id: person.username,
+      displayName: person.displayName,
+      principalType: "user" as const,
+      sharesTeam: false,
+      projectDm: true,
+    }));
   return {
-    directory: sharePrincipalsFromDirectory({ users, groups: groups ?? [] }),
+    directory: [...sharePrincipalsFromDirectory({ users, groups: groups ?? [] }), ...projectDm],
     ...(groups !== undefined ? { groups } : {}),
   };
 }

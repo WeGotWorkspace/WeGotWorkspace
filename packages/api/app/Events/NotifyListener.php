@@ -6,6 +6,7 @@ namespace App\Events;
 
 use App\Models\Notification;
 use App\Models\NotificationDelivery;
+use App\Services\Notify\ExternalNotifications;
 use App\Services\Notify\NotificationCopyFormatter;
 use App\Services\Notify\NotifiedRecipients;
 use App\Services\Notify\UrgentPushService;
@@ -30,6 +31,8 @@ final class NotifyListener implements WorkspaceEventListener
     private const ALLOW_LIST = [
         ['docs', 'shared'],
         ['docs', 'thread_activity'],
+        ['docs', 'mentioned'],
+        ['sheets', 'mentioned'],
         ['calendar', 'alert_due'],
         ['calendar', 'invite'],
         ['calendar', 'rsvp'],
@@ -38,9 +41,12 @@ final class NotifyListener implements WorkspaceEventListener
         ['tasks', 'alert_due'],
         ['tasks', 'list_shared'],
         ['tasks', 'status_changed'],
+        ['tasks', 'assigned'],
+        ['tasks', 'mentioned'],
         ['chat', 'message_posted'],
         ['chat', 'mentioned'],
         ['meet', 'started'],
+        ['security', 'app_password_needed'],
     ];
 
     public function handle(WorkspaceEvent $event): void
@@ -53,8 +59,12 @@ final class NotifyListener implements WorkspaceEventListener
         $created = [];
         $recipients = $this->recipients($event);
         $notified = app(NotifiedRecipients::class);
+        $external = app(ExternalNotifications::class);
         foreach ($recipients as $principal) {
             if ($principal === '' || strcasecmp($principal, $event->actor) === 0) {
+                continue;
+            }
+            if (! $external->allows($principal, $event->domain, $event->action)) {
                 continue;
             }
             $notified->record($event->actor, $principal);
@@ -132,9 +142,12 @@ final class NotifyListener implements WorkspaceEventListener
             ->where('dedupe_key', $dedupe)
             ->first();
         $facts = NotificationCopyFormatter::factsFromEventData($event->data);
-        $navigate = $this->stringData($event, 'navigate', '/');
+        $navigate = app(ExternalNotifications::class)
+            ->navigate($principal, $this->stringData($event, 'navigate', '/') ?? '/');
         $tag = $this->stringData($event, 'tag', $event->domain.'.'.$event->action);
         $copy = $this->copyForWrite($event, $facts);
+        $projectId = $this->stringData($event, 'projectId', null);
+        $groupSlug = $this->stringData($event, 'groupSlug', null);
 
         if ($existing !== null) {
             if (($event->data['supersede'] ?? false) !== true) {
@@ -147,8 +160,10 @@ final class NotifyListener implements WorkspaceEventListener
                 'data' => $facts,
                 'title' => $copy['title'],
                 'body' => $copy['body'],
-                'navigate' => $navigate ?? '/',
+                'navigate' => $navigate,
                 'tag' => $tag,
+                'project_id' => $projectId,
+                'group_slug' => $groupSlug,
                 'read_at' => null,
             ])->save();
 
@@ -166,8 +181,10 @@ final class NotifyListener implements WorkspaceEventListener
             'data' => $facts,
             'title' => $copy['title'],
             'body' => $copy['body'],
-            'navigate' => $navigate ?? '/',
+            'navigate' => $navigate,
             'tag' => $tag,
+            'project_id' => $projectId,
+            'group_slug' => $groupSlug,
             'dedupe_key' => $dedupe,
             'read_at' => null,
             'created_at' => $now,
@@ -238,6 +255,9 @@ final class NotifyListener implements WorkspaceEventListener
         return match ($event->domain.'.'.$event->action) {
             'docs.shared' => 'A document was shared with you',
             'docs.thread_activity' => 'New activity on a document',
+            'docs.mentioned' => 'You were mentioned in a document',
+            'sheets.mentioned' => 'You were mentioned in a spreadsheet',
+            'tasks.mentioned' => 'You were mentioned on a task',
             'calendar.alert_due' => 'Calendar reminder',
             'calendar.invite' => 'Calendar invitation',
             'calendar.rsvp' => 'Calendar RSVP update',
@@ -246,6 +266,7 @@ final class NotifyListener implements WorkspaceEventListener
             'tasks.alert_due' => 'Task reminder',
             'tasks.list_shared' => 'A task list was shared with you',
             'tasks.status_changed' => 'Task status changed',
+            'tasks.assigned' => 'You were assigned a task',
             'chat.message_posted' => 'New chat message',
             'chat.mentioned' => 'You were mentioned in chat',
             'meet.started' => 'A meeting started',

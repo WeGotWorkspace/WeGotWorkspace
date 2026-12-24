@@ -1,0 +1,168 @@
+@import "../../styles.css" reference;
+
+/*
+ * Definitions page (YCSV defs). Quiet: no boxes, hairlines between rows. A list is its name
+ * (with a ⋮ menu) over rows that read; the ⋮ menu edits in a dialog. A row shows a wash on
+ * hover (the add row also while it has focus), and its ⋮ menu is always there (as in Admin).
+ */
+.sheets-named-values {
+  @apply mx-auto flex w-full flex-col pb-10;
+  max-width: 56rem;
+  --sheets-defs-muted: color-mix(in oklab, var(--workspace-foreground) 55%, transparent);
+  --sheets-defs-wash: color-mix(in oklab, var(--workspace-foreground) 4%, transparent);
+}
+
+/* Values and Lists: the Settings section headings (serif, with the add at the end). */
+.sheets-defs__section .sheets-defs__muted:only-child {
+  @apply pt-2;
+}
+
+.sheets-defs__muted {
+  @apply m-0 text-xs;
+  color: var(--sheets-defs-muted);
+}
+
+.sheets-defs__muted.sheets-field-error {
+  color: var(--color-error-text);
+}
+
+.sheets-defs__group {
+  @apply flex flex-col;
+}
+
+/* Lists under one heading: a pause between them, the hairline under each head does the rest. */
+.sheets-defs__group + .sheets-defs__group {
+  @apply mt-8;
+}
+
+/* The first list sits as far under "Lists" as lists sit from each other (the margin collapses
+ * with the section header's own, so this is the whole gap). */
+.sheets-defs__list:first-of-type {
+  margin-top: 2rem;
+}
+
+/* Header: name, `=list.[key]`, "3 options" … add and menu at the end. */
+.sheets-defs__head {
+  @apply flex min-h-11 items-center gap-3 pb-1;
+  padding-inline: 0 0.25rem;
+}
+
+/*
+ * A list's name, the group's title: one step between the section heading (serif, 1.5rem)
+ * and the rows (14px), so the three read apart.
+ */
+.sheets-defs__list-name {
+  @apply m-0 truncate font-semibold;
+  font-size: 1.0625rem;
+}
+
+.sheets-defs__head-end {
+  @apply ml-auto flex items-center gap-1;
+}
+
+.sheets-defs__head + .sheets-defs__muted,
+.sheets-defs__item > .sheets-defs__muted {
+  padding-inline: 0;
+}
+
+/* Hairlines between rows, as in the settings panel (and one above the first row). */
+.sheets-defs__rows {
+  @apply m-0 flex list-none flex-col p-0;
+  border-top: 1px solid var(--workspace-divider-color);
+}
+
+.sheets-defs__rows > li + li {
+  border-top: 1px solid var(--workspace-divider-color);
+}
+
+/* label | key | usage | menu */
+.sheets-defs__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 14rem) 6.5rem 1.75rem;
+  align-items: center;
+  gap: 1rem;
+  min-height: 2.75rem;
+  /* No start padding: the text lines up with the headings (the ghost fields' negative margin
+   * takes their own padding back). */
+  padding-inline: 0 0.25rem;
+}
+
+/* The wash bleeds a little past both ends (shadows, so the text and hairlines stay put). */
+.sheets-defs__row:hover,
+.sheets-defs__row:focus-within {
+  background-color: var(--sheets-defs-wash);
+  box-shadow:
+    -0.5rem 0 0 0 var(--sheets-defs-wash),
+    0.5rem 0 0 0 var(--sheets-defs-wash);
+}
+
+/* The row carries the wash (as in the mockup): its fields stay clear, the caret shows where. */
+.sheets-defs__row .input.input--ghost:is(:hover, :focus):not(:disabled):not(:read-only) {
+  background-color: transparent;
+}
+
+.sheets-defs__text,
+.sheets-defs__code {
+  @apply truncate text-sm;
+}
+
+.sheets-defs__code {
+  font-family: var(--font-mono);
+  color: var(--sheets-defs-muted);
+}
+
+.sheets-defs__field.is-code {
+  font-family: var(--font-mono);
+  color: var(--sheets-defs-muted);
+}
+
+.sheets-defs__field.is-code:focus {
+  color: var(--workspace-foreground);
+}
+
+/* "38 cells" / "Unused" as a tag at the end of the row. */
+.sheets-defs__usage {
+  @apply flex justify-end whitespace-nowrap tabular-nums;
+}
+
+.sheets-defs__menu {
+  justify-self: end;
+}
+
+/* The add row: placeholder ink, the Enter hint at the end. */
+.sheets-defs__enter {
+  @apply size-3.5;
+  justify-self: end;
+  margin-inline-end: 0.5rem;
+  color: var(--sheets-defs-muted);
+  opacity: 0;
+}
+
+.sheets-defs__row.is-new:focus-within .sheets-defs__enter {
+  opacity: 1;
+}
+
+/* Sheet-level defs from a file: a heading and the move button, then the same groups. */
+.sheets-defs__scope {
+  @apply mt-12 flex flex-col gap-4;
+}
+
+.sheets-defs__scope-head {
+  @apply flex flex-col items-start gap-1;
+}
+
+.sheets-defs__scope-title {
+  @apply m-0 text-base font-medium;
+}
+
+/* Phone: label and key share the width, the count goes. */
+@media (max-width: 40rem) {
+  .sheets-defs__row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 40%) 0 1.75rem;
+    gap: 0.5rem;
+  }
+
+  .sheets-defs__usage {
+    visibility: hidden;
+  }
+}

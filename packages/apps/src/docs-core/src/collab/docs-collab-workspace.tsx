@@ -1,7 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Editor } from "@tiptap/react";
-import { Pencil } from "lucide-react";
-import { IconButton } from "@/button/src/button";
 import { AppSidebar } from "@/app-sidebar/src/app-sidebar";
 import { docsLabels } from "@/docs-core/src/docs-labels";
 import {
@@ -14,23 +12,22 @@ import { DocsFilePreview } from "@/docs-core/src/docs-file-preview";
 import { DocsHeaderActions } from "@/docs-core/src/docs-header-actions";
 import { DocsOpening } from "@/docs-core/src/docs-opening";
 import { useDocsPageSetup } from "@/lib/use-docs-page-setup";
+import { useDocsFonts } from "@/lib/use-docs-fonts";
 import { WorkspaceSidebarAccountFooter } from "@/workspace-shell/src/workspace-app-layout";
-import { formatDocLastEdited } from "@/docs-core/src/docs-last-edited";
 import { DocsOutlineSidebar } from "@/docs-core/src/docs-outline-sidebar";
+import { useDocsOutlineActive } from "@/docs-core/src/use-docs-outline-active";
+import { useDocsScrollMemory } from "@/docs-core/src/use-docs-scroll-memory";
 import { focusOutlineHeading, parseMarkdownOutline } from "@/docs-core/src/docs-outline";
-import { DocsStatsTags } from "@/docs-core/src/docs-stats-tags";
+import { DocsFooterTags } from "@/docs-core/src/docs-footer-tags";
+import { useDocsPageCount } from "@/docs-core/src/use-docs-page-count";
 import { mockWorkspaceSession } from "@/lib/api/mock/workspace-session-mock";
 import { cn } from "@/lib/utils";
-import { useAppToast } from "@/hooks/use-app-toast";
+import { useDocsStatusToasts } from "@/docs-core/src/collab/use-docs-status-toasts";
 import { useConnectivity } from "@/hooks/use-connectivity";
 import { NoticeBar } from "@/notice-bar/src/notice-bar";
 import { useSyncRetryNotice } from "@/notice-bar/src/use-sync-retry-notice";
 import type { DriveAPIOperations } from "@/lib/files/drive-types";
-import {
-  isSaveFailureDocStatus,
-  isToastDocStatus,
-  isTransientDocStatus,
-} from "@/text-editor-core/docs-collab/docs-collab-status";
+import { isToastDocStatus } from "@/text-editor-core/docs-collab/docs-collab-status";
 import {
   shouldAutoOpenCommentsForDraft,
   shouldAutoOpenCommentsForThreads,
@@ -51,22 +48,25 @@ import {
   getAcceptedTextEditorContent,
   getTrackChangesMode,
 } from "@/text-editor-core/src/text-editor-track-changes";
-import { TEXT_EDITOR_FORMAT_BAR_FULL } from "@/text-editor-core/src/text-editor-format-bar-config";
-import { detailFooterLastEditedTag } from "@/workspace-shell/src/detail-footer-last-edited-tag";
+import { useDocsFormatBarConfig } from "@/docs-core/src/collab/docs-format-bar-config";
 import { isSidebarOverlayViewport } from "@/workspace-shell/src/sidebar-breakpoint";
 import { WorkspaceDetailFooter } from "@/workspace-shell/src/workspace-detail-footer";
 import { DocsCollabEditor } from "@/text-editor-core/docs-collab/docs-collab-editor";
 import { notifyDocumentGone } from "@/lib/collab/docs-collab-utils";
 import { DocsImagePickerDialog } from "./docs-image-picker-dialog";
 import { useDocsImageInsert } from "./use-docs-image-insert";
-import { DocsCollabSuggestControls } from "./docs-collab-suggest-controls";
+import {
+  DocsCollabSuggestControls,
+  useDocsSuggestModeMenuItems,
+} from "./docs-collab-suggest-controls";
 import { docsCollabHeaderActions, docsCollabSourceToggle } from "./docs-collab-header-actions";
 import { DocsFooterTools } from "@/docs-core/src/docs-footer-tools";
 import { mergeCollabPresencePeers } from "@/text-editor-core/docs-collab/docs-collab-presence-peers";
-import { DocsCollabPresenceChrome } from "@/text-editor-core/docs-collab/docs-collab-presence-chrome";
+import { DocsCollabTitleSuffix } from "./docs-collab-title-suffix";
 import { DocsCollabStatusIndicator } from "./docs-collab-status-indicator";
 import { useDocsCollabStatusIndicator } from "./use-docs-collab-status-indicator";
 import { useDocsCollabReviewSurfaces } from "./use-docs-collab-review-surfaces";
+import { useDocsCollabReviewActivation } from "./use-docs-collab-review-activation";
 import type { DocsCollabWireOperations } from "@/text-editor-core/docs-collab/docs-collab-wire";
 import { useDocsCollabAwarenessPresence } from "@/text-editor-core/docs-collab/use-docs-collab-awareness-presence";
 import { useDocsComments } from "./use-docs-comments";
@@ -87,10 +87,18 @@ import {
 } from "@/text-editor-core/docs-collab/use-docs-external-write-prompt";
 import { WorkspaceAppLayout } from "@/workspace-shell/src/workspace-app-layout";
 import { useDocsDownload } from "@/docs-core/src/use-docs-download";
-import { countWords, defaultTitleFromRoom } from "./docs-collab-workspace-utils";
+import {
+  conflictDialogLabels,
+  countWords,
+  defaultTitleFromRoom,
+} from "./docs-collab-workspace-utils";
+import { useDocsVersionHistory } from "./use-docs-version-history";
 
 import "@/docs-core/src/docs-workspace.css";
 import "@/docs-core/src/collab/docs-collab-review/docs-collab-review-panel.css";
+
+/** Spike switch: popovers on the passage instead of the review panel. */
+const DOCS_REVIEW_POPOVERS = true;
 
 export type DocsCollabWorkspaceProps = {
   /** When set (e.g. tests), skips the on-load `window.prompt`. */
@@ -236,8 +244,10 @@ function DocsCollabWorkspaceInner({
     resolveExternalWrite,
     onMarkdownChange,
     registerMarkdownGetter,
+    versions,
   } = useDocsCollab({
     userName,
+    username: driveUsername,
     autoJoin: true,
     urls: externalWriteRequest.urls,
     wire,
@@ -278,18 +288,27 @@ function DocsCollabWorkspaceInner({
   );
 
   const [sidebarOpen, setSidebarOpen] = useState(() => !isSidebarOverlayViewport());
-  const [reviewPanelOpen, setReviewPanelOpen] = useState(false);
+  const [reviewPanelOpenState, setReviewPanelOpen] = useState(false);
   const [viewSource, setViewSource] = useState(false);
+  // Popovers keep the marks live without a panel toggle; false brings the old panel back.
+  const reviewPopovers = DOCS_REVIEW_POPOVERS;
+  const reviewPanelOpen = reviewPopovers ? !viewSource : reviewPanelOpenState;
   const [sourceClosedDialogOpen, setSourceClosedDialogOpen] = useState(false);
   const [editor, setEditor] = useState<Editor | null>(null);
   const [markdown, setMarkdown] = useState("");
-  const [activeOutlineIndex, setActiveOutlineIndex] = useState<number | null>(null);
   const resolvedDocumentTitle = documentTitle?.trim() || defaultTitleFromRoom(urls?.room);
   const editorFormat = docsEditorFormatFromFileName(resolvedDocumentTitle);
+  const resolvedDocApiPath = docApiPath ?? (urls?.room ? `/${urls.room}` : null);
+  const formatBarConfig = useDocsFormatBarConfig(
+    formatBarMode === "hidden",
+    editorFormat === "text",
+    resolvedDocApiPath,
+  );
+  const docFonts = useDocsFonts(resolvedDocApiPath);
   const showMarkdownOutline = resolvedDocumentTitle.toLowerCase().endsWith(".md");
   const imageInsertEnabled = permissions.editable && editorFormat !== "text";
-  const resolvedDocApiPath = docApiPath ?? (urls?.room ? `/${urls.room}` : null);
   const pageSetup = useDocsPageSetup(resolvedDocApiPath);
+  const pageCount = useDocsPageCount(editor, pageSetup.pageSetup.format !== "none");
   const download = useDocsDownload(
     editor,
     resolvedDocumentTitle,
@@ -301,12 +320,10 @@ function DocsCollabWorkspaceInner({
   const imageInsert = useDocsImageInsert({
     editor,
     docApiPath: resolvedDocApiPath,
-    operations: driveOperations,
     enabled: imageInsertEnabled,
     insertErrorMessage: labels.insertImageError,
   });
   const { online } = useConnectivity();
-  const { showSuccess, showError } = useAppToast();
   const commentsLayout = useDocsCommentsLayout();
   const useCommentsDrawer = commentsLayout === "drawer";
   const showPendingSyncIndicator = pendingSync && (!online || failedSync);
@@ -320,22 +337,7 @@ function DocsCollabWorkspaceInner({
     unreachableCount: warningPeers.length,
   });
 
-  const toastedDocStatusRef = useRef<string>("");
-  useEffect(() => {
-    if (!docStatus || !isToastDocStatus(docStatus)) {
-      toastedDocStatusRef.current = "";
-      return;
-    }
-    if (toastedDocStatusRef.current === docStatus) return;
-    toastedDocStatusRef.current = docStatus;
-    if (isTransientDocStatus(docStatus)) {
-      showSuccess(docStatus);
-      return;
-    }
-    if (isSaveFailureDocStatus(docStatus)) {
-      showError(docStatus);
-    }
-  }, [docStatus, showError, showSuccess]);
+  useDocsStatusToasts(docStatus);
 
   const comments = useDocsComments({
     ydoc: collabSession?.ydoc ?? null,
@@ -417,14 +419,17 @@ function DocsCollabWorkspaceInner({
     }
   }, [draftThread, handleReviewClose, reviewPanelOpen, viewSource]);
 
-  const handleCommentActivated = useCallback(
-    (commentId: string, clickPos: number) => {
-      if (viewSource) return;
-      setReviewPanelOpen(true);
-      activateThreadFromMark(commentId, clickPos);
-    },
-    [activateThreadFromMark, viewSource],
-  );
+  const {
+    onCommentActivated: handleCommentActivated,
+    onSuggestionActivated: handleSuggestionActivated,
+  } = useDocsCollabReviewActivation({
+    viewSource,
+    openReview: () => setReviewPanelOpen(true),
+    clearActiveThread,
+    clearActiveSuggestion,
+    activateThreadFromMark,
+    activateSuggestionFromMark,
+  });
 
   const handleAddCommentFromSelection = useCallback(() => {
     if (viewSource || !collabSession || !permissions.canComment) return;
@@ -455,19 +460,18 @@ function DocsCollabWorkspaceInner({
     setReviewPanelOpen(true);
   }, [handleReviewClose, reviewPanelOpen, viewSource]);
 
-  const handleSuggestionActivated = useCallback(
-    (changeId: string) => {
-      if (viewSource) return;
-      setReviewPanelOpen(true);
-      activateSuggestionFromMark(changeId);
-    },
-    [activateSuggestionFromMark, viewSource],
-  );
-
   const reviewItemCount = openThreads.length + suggestions.length;
 
-  const { sidebar: reviewSidebar, drawer: reviewDrawer } = useDocsCollabReviewSurfaces({
+  const {
+    panel: reviewPanel,
+    popover: reviewPopover,
+    markers: reviewMarkers,
+  } = useDocsCollabReviewSurfaces({
     active: Boolean(collabSession),
+    popovers: reviewPopovers,
+    viewSource,
+    onOpenComment: handleCommentActivated,
+    onOpenSuggestion: handleSuggestionActivated,
     open: reviewPanelOpen,
     useDrawer: useCommentsDrawer,
     onClose: handleReviewClose,
@@ -533,12 +537,18 @@ function DocsCollabWorkspaceInner({
     [editorFormat, registerMarkdownGetter],
   );
 
+  const { activeIndex: activeOutlineIndex, pinIndex: pinOutlineIndex } = useDocsOutlineActive(
+    editor,
+    outline.length,
+  );
+  useDocsScrollMemory(editor, resolvedDocApiPath);
+
   const handleOutlineSelect = useCallback(
     (index: number) => {
-      setActiveOutlineIndex(index);
+      pinOutlineIndex(index);
       if (editor) focusOutlineHeading(editor, index);
     },
-    [editor],
+    [editor, pinOutlineIndex],
   );
 
   const wordCount = useMemo(() => countWords(markdown), [markdown]);
@@ -568,15 +578,7 @@ function DocsCollabWorkspaceInner({
   useEffect(() => {
     reportDocumentGoneRef.current = conflict.reportDocumentGone;
   }, [conflict.reportDocumentGone]);
-  const dialogLabels =
-    conflict.mode === "gone"
-      ? {
-          conflictTitle: labels.documentGoneTitle,
-          conflictDescription: () => labels.documentGoneDescription,
-          conflictKeepMine: labels.documentGoneKeep,
-          conflictUseServer: labels.documentGoneClose,
-        }
-      : labels;
+  const dialogLabels = conflictDialogLabels(conflict.mode, labels);
 
   useEffect(() => {
     if (!sourceLockedByCollab || !viewSource) return;
@@ -590,7 +592,12 @@ function DocsCollabWorkspaceInner({
     editor.commands.setEditMode();
   }, [editor, viewSource]);
 
+  // Phones: Edit and Suggest sit in the ⋯ menu instead of the toggle button.
+  const suggestModeMenuItems = useDocsSuggestModeMenuItems(editor, viewSource);
+
+  const history = useDocsVersionHistory({ versions, editor, urls, permissions, docApiPath });
   const headerActionsInput = {
+    history: history.toggle,
     labels,
     editor,
     viewSource,
@@ -600,7 +607,9 @@ function DocsCollabWorkspaceInner({
     download: collabSession && !snapshotPreview ? download : undefined,
     share:
       showShare && onShare ? { label: shareLabel ?? labels.share, onClick: onShare } : undefined,
-    review: { itemCount: reviewItemCount, onToggle: handleToggleReview },
+    review: reviewPopovers
+      ? undefined
+      : { itemCount: reviewItemCount, onToggle: handleToggleReview },
   };
 
   return (
@@ -608,9 +617,10 @@ function DocsCollabWorkspaceInner({
       <>
         <WorkspaceAppLayout
           className={cn("docs-workspace", "min-h-screen")}
-          panel={reviewSidebar}
+          panel={history.panelWith(reviewPanel)}
           sidebar={
             <AppSidebar
+              settingsAppId="docs"
               open={sidebarOpen}
               onCloseMobile={() => setSidebarOpen(false)}
               appSwitchSubtitle="Docs"
@@ -637,85 +647,77 @@ function DocsCollabWorkspaceInner({
               title={resolvedDocumentTitle}
               sidebarOpen={sidebarOpen}
               onToggleSidebar={() => setSidebarOpen((open) => !open)}
-              // Rename sits on the name it changes (same pencil as the non-collab header).
               titleSuffix={
-                onRename && permissions.editable ? (
-                  <IconButton
-                    label={labels.rename}
-                    icon={<Pencil />}
-                    size="sm"
-                    variant="outline"
-                    className="docs-workspace__rename"
-                    onClick={onRename}
-                  />
-                ) : undefined
+                <DocsCollabTitleSuffix
+                  renameLabel={labels.rename}
+                  onRename={permissions.editable ? onRename : undefined}
+                  presence={
+                    collabSession ? { peers: presencePeers, connectingPeers, warningPeers } : null
+                  }
+                />
               }
               actions={
                 <DocsHeaderActions
-                  leading={
-                    collabSession ? (
-                      <DocsCollabPresenceChrome
-                        variant="header"
-                        className="docs-workspace__header-presence"
-                        localUser={{ displayName: collabSession.user.name }}
-                        peers={presencePeers}
-                        connectingPeers={connectingPeers}
-                        warningPeers={warningPeers}
-                      />
-                    ) : undefined
-                  }
                   trailing={
                     permissions.editable ? (
                       <DocsCollabSuggestControls editor={editor} disabled={viewSource} />
                     ) : undefined
                   }
+                  trailingMenuItems={permissions.editable ? suggestModeMenuItems : undefined}
                   actions={docsCollabHeaderActions(headerActionsInput)}
                 />
               }
             />
           }
           main={
-            <div className="docs-workspace__editor">
-              {collabSession && snapshotPreview ? (
-                <DocsFilePreview fileName={resolvedDocumentTitle} content={snapshotPreview} />
-              ) : collabSession && !awaitingContent ? (
-                <DocsCollabEditor
-                  ydoc={collabSession.ydoc}
-                  awareness={collabSession.awareness}
-                  user={collabSession.user}
-                  trackChangesUserKey={`${driveUsername?.trim() || session.user.username || ""}:${urls?.room ?? ""}`}
-                  format={editorFormat}
-                  sheetFill
-                  viewSource={viewSource}
-                  editable={permissions.editable}
-                  ariaLabel={labels.editor}
-                  formattingDisabled={formatBarMode === "commentOnly"}
-                  formatBar={
-                    editorFormat === "text" || formatBarMode === "hidden"
-                      ? false
-                      : { groups: TEXT_EDITOR_FORMAT_BAR_FULL, showPrint: false, size: "lg" }
-                  }
-                  onContentChange={handleMarkdownChange}
-                  onEditorReady={handleEditorReady}
-                  onCommentActivated={handleCommentActivated}
-                  onSuggestionActivated={handleSuggestionActivated}
-                  onAddCommentFromSelection={handleAddCommentFromSelection}
-                  canAddCommentFromSelection={
-                    permissions.canComment && selectionQualifiesForComment
-                  }
-                  commentsDisabled={viewSource || !permissions.canComment}
-                  commentsDisabledTitle={
-                    viewSource
-                      ? labels.commentsAddFromSelectionDisabledViewSource
-                      : labels.commentsAddFromSelectionDisabledReadOnly
-                  }
-                  commentControlLabels={labels}
-                  onInsertImage={imageInsertEnabled ? imageInsert.openPicker : undefined}
-                  pageSetup={pageSetup.pageSetup}
-                />
-              ) : (
-                <DocsOpening />
-              )}
+            <div
+              className="docs-workspace__editor"
+              data-typography
+              data-heading-font={docFonts.fonts.headings}
+              data-body-font={docFonts.fonts.body}
+              data-body-leading={docFonts.fonts.bodyLineHeight}
+            >
+              {history.view}
+              {/* The live editor stays laid out under a shown version (it is "now"), inert. */}
+              <div className="contents" inert={Boolean(history.view) || undefined}>
+                {collabSession && snapshotPreview ? (
+                  <DocsFilePreview fileName={resolvedDocumentTitle} content={snapshotPreview} />
+                ) : collabSession && !awaitingContent ? (
+                  <DocsCollabEditor
+                    ydoc={collabSession.ydoc}
+                    awareness={collabSession.awareness}
+                    user={collabSession.user}
+                    trackChangesUserKey={`${driveUsername?.trim() || session.user.username || ""}:${urls?.room ?? ""}`}
+                    format={editorFormat}
+                    sheetFill
+                    viewSource={viewSource}
+                    editable={permissions.editable}
+                    ariaLabel={labels.editor}
+                    formattingDisabled={formatBarMode === "commentOnly"}
+                    formatBar={formatBarConfig}
+                    onContentChange={handleMarkdownChange}
+                    onEditorReady={handleEditorReady}
+                    onCommentActivated={handleCommentActivated}
+                    onSuggestionActivated={handleSuggestionActivated}
+                    onAddCommentFromSelection={handleAddCommentFromSelection}
+                    canAddCommentFromSelection={
+                      permissions.canComment && selectionQualifiesForComment
+                    }
+                    commentsOverlay={reviewMarkers}
+                    commentsDisabled={viewSource || !permissions.canComment}
+                    commentsDisabledTitle={
+                      viewSource
+                        ? labels.commentsAddFromSelectionDisabledViewSource
+                        : labels.commentsAddFromSelectionDisabledReadOnly
+                    }
+                    commentControlLabels={labels}
+                    {...imageInsert.editorProps}
+                    pageSetup={pageSetup.pageSetup}
+                  />
+                ) : (
+                  <DocsOpening />
+                )}
+              </div>
               <WorkspaceDetailFooter
                 className="docs-workspace__stats-footer"
                 start={
@@ -729,33 +731,27 @@ function DocsCollabWorkspaceInner({
                   />
                 }
                 tags={
-                  <>
-                    <DocsStatsTags
-                      wordCount={wordCount}
-                      characterCount={characterCount}
-                      statsWordsLabel={labels.statsWords}
-                      statsCharactersLabel={labels.statsCharacters}
-                    />
-                    {detailFooterLastEditedTag({
-                      lastEdited: formatDocLastEdited(lastSavedAt),
-                      editedLabel: labels.editedLabel,
-                      busy: showPendingSyncIndicator,
-                      busyLabel: pendingSyncLabel,
-                      sync: pendingSync ? "pending" : lastSavedAt ? "saved" : undefined,
-                    })}
-                  </>
+                  <DocsFooterTags
+                    labels={labels}
+                    wordCount={wordCount}
+                    characterCount={characterCount}
+                    pageCount={pageCount}
+                    lastSavedAt={lastSavedAt}
+                    busy={showPendingSyncIndicator}
+                    busyLabel={pendingSyncLabel}
+                    pendingSync={pendingSync}
+                  />
                 }
                 end={<DocsCollabStatusIndicator indicator={statusIndicator} />}
               />
             </div>
           }
         />
-        {reviewDrawer}
+        {reviewPopover}
         <DocsImagePickerDialog
           open={imageInsert.pickerOpen}
           operations={driveOperations}
           currentUsername={pickerUsername}
-          groupRoots={imageInsert.groupRoots}
           onClose={imageInsert.closePicker}
           onSelectFile={imageInsert.onSelectFile}
           onUploadFiles={imageInsert.onUploadFiles}

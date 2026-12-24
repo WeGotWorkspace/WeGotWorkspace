@@ -5,9 +5,9 @@ import { useIsTouch } from "@/hooks/use-is-touch";
 import { useWorkspaceListController } from "@/hooks/use-workspace-list-controller";
 import type { Note } from "@/lib/models/note";
 import { afterViewTransition } from "@/lib/view-transition";
-import { filterNotesByHiddenNotebooks, filterVisibleNotes } from "./notes-note-utils";
-import { sharedNotebookFilterKeys } from "./use-notes-sidebar-model";
+import { useNotesVisibleList } from "./use-notes-visible-list";
 import type { NotesShellState } from "./use-notes-shell";
+import { useOpenNote } from "./use-open-note";
 
 const WRITE_QUEUE_DELAY_MS = 2500;
 
@@ -22,15 +22,11 @@ export function useNotesList({ shell, initialNoteId, onNoteChange }: UseNotesLis
     notes,
     setNotes,
     view,
-    searchQuery,
     workspaceLayoutRef,
-    starred,
-    archived,
-    hiddenNotebookIds,
-    notebookCollections,
     listLoading,
     data,
     showMutationError,
+    notebookCollections,
   } = shell;
 
   const [activeId, setActiveId] = useState<string>(() => initialNoteId ?? "");
@@ -87,36 +83,7 @@ export function useNotesList({ shell, initialNoteId, onNoteChange }: UseNotesLis
     notifyNoteChange(activeId);
   }, [activeId, notifyNoteChange]);
 
-  const sharedNotebookKeys = useMemo(
-    () => sharedNotebookFilterKeys(notebookCollections),
-    [notebookCollections],
-  );
-
-  const visibleNotes = useMemo(
-    () =>
-      filterNotesByHiddenNotebooks(
-        filterVisibleNotes(notes, {
-          view,
-          archived,
-          starred,
-          searchQuery,
-          sharedNotebookKeys,
-          notebookCollections,
-        }),
-        view,
-        hiddenNotebookIds,
-      ),
-    [
-      archived,
-      hiddenNotebookIds,
-      notebookCollections,
-      notes,
-      searchQuery,
-      sharedNotebookKeys,
-      starred,
-      view,
-    ],
-  );
+  const { visibleNotes, listSort, setListSort } = useNotesVisibleList(shell);
 
   const visibleIds = useMemo(() => visibleNotes.map((n) => n.id), [visibleNotes]);
 
@@ -200,34 +167,24 @@ export function useNotesList({ shell, initialNoteId, onNoteChange }: UseNotesLis
     }
   }, [selectSingle, setSelectedIds, setSelectionMode, view]);
 
-  useEffect(() => {
-    if (!activeId) return;
-    // Prefer in-memory rows, but also trust the latest bootstrap payload.
-    // Shell merges `data.notes` in an effect, so the first ready paint after
-    // `listLoading` flips can still have empty local `notes` for one frame.
-    if (
-      notes.some((note) => note.id === activeId) ||
-      data.notes.some((note) => note.id === activeId)
-    ) {
-      return;
-    }
-    // Deep link / refresh: WorkspaceLiveAppShell mounts with empty placeholder
-    // notes while hybrid IndexedDB + network bootstrap runs (`listLoading`).
-    // Clearing activeId here would replace `/notes/all/:noteId` → `/all` before
-    // local-first cache can hydrate the row.
-    if (listLoading) return;
-    // A note keeps its id for life (the app picks it), so a missing active
-    // note was deleted, not renamed.
-    setActiveId("");
-  }, [activeId, data.notes, listLoading, notes]);
-
-  const active = activeId ? notes.find((n) => n.id === activeId) : undefined;
+  const { active, activeAccessLost } = useOpenNote({
+    activeId,
+    setActiveId,
+    notes,
+    dataNotes: data.notes,
+    listLoading,
+    notebookCollections,
+  });
 
   return {
     activeId,
     setActiveId,
     active,
+    /** `active` left the list with its notebook: this account lost access to it. */
+    activeAccessLost,
     visibleNotes,
+    listSort,
+    setListSort,
     selectedIds,
     setSelectedIds,
     selectionMode,

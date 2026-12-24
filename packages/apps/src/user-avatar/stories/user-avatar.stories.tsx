@@ -7,6 +7,8 @@ import {
   USER_AVATAR_COLORS,
   avatarColorForUserId,
 } from "../src/user-avatar";
+import { PersonAvatar } from "../src/person-avatar";
+import { SidebarUserAvatar } from "../src/sidebar-user-avatar";
 import "@/workspace-shell/src/workspace-app-layout.css";
 
 const meta: Meta<typeof UserAvatar> = {
@@ -228,6 +230,45 @@ export const WithFallbackIcon: Story = {
     <div className="flex items-center gap-4 p-4">
       <UserAvatar displayName="Acme Corp" compact size="sm" fallback="Org" />
       <UserAvatar displayName="Public link" compact size="sm" fallback="Pub" />
+    </div>
+  ),
+};
+
+/**
+ * A person anywhere in the suite: compact chip in their own palette colour (from the
+ * username), the online dot, and on hover or focus "Name (status)".
+ */
+export const Person: Story = {
+  tags: ["vitest-ci"],
+  render: () => (
+    <div className="flex items-center gap-3 p-4">
+      <PersonAvatar displayName="Ada Lovelace" username="ada" presence="online" tooltip />
+      <PersonAvatar displayName="Grace Hopper" username="grace" presence="away" tooltip />
+      <PersonAvatar displayName="Alan Turing" username="alan" presence="offline" tooltip />
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const marks = canvasElement.querySelectorAll(".user-avatar__mark");
+    await expect(marks).toHaveLength(3);
+    // Same username, same colour as everywhere else.
+    const ada = canvasElement.querySelector(`.user-avatar--color-${avatarColorForUserId("u:ada")}`);
+    await expect(ada?.textContent).toContain("AL");
+  },
+};
+
+/** The smaller avatar on a sidebar row (Meet DMs, Tasks' Assigned to); the row carries the name. */
+export const SidebarRow: Story = {
+  render: () => (
+    <div className="flex flex-col gap-2 p-4">
+      {[
+        { displayName: "Ada Lovelace", username: "ada", presence: "online" as const },
+        { displayName: "Carol", username: "carol", presence: "offline" as const },
+      ].map((person) => (
+        <span key={person.username} className="inline-flex items-center gap-2">
+          <SidebarUserAvatar {...person} />
+          {person.displayName}
+        </span>
+      ))}
     </div>
   ),
 };

@@ -11,6 +11,7 @@ use App\Services\Rtc\Signaling\HttpSignalingStore;
 use App\Services\Rtc\Signaling\RtcBrowserId;
 use App\Services\Rtc\Signaling\RtcNetClass;
 use App\Services\Rtc\Signaling\RtcPeerCaps;
+use App\Services\Rtc\Signaling\RtcPushHeartbeat;
 use App\Services\Rtc\Signaling\RtcSignalingException;
 use App\Services\Rtc\Signaling\RtcSignalingPolicy;
 use Illuminate\Http\Request;
@@ -99,7 +100,7 @@ final class DocCollabSignalingService
             $this->store->pruneOldRowsSampled();
 
             [$principal, $ownerMarker, $room, $roomKey] = $this->peerRequest($request, $body);
-            $this->joinAuthorizer->assertMayJoin($room, $principal);
+            $access = $this->joinAuthorizer->authorize($room, $principal);
             $name = mb_substr(trim((string) ($body['name'] ?? '')), 0, 64);
             if ($name === '') {
                 $this->fail('name_required');
@@ -107,7 +108,6 @@ final class DocCollabSignalingService
 
             $peerId = bin2hex(random_bytes(8));
             $now = time();
-            $access = $this->joinAuthorizer->accessFor($room, $principal);
             $browserId = RtcBrowserId::read($body);
             // The access right is computed here and nowhere else: the column
             // defaults to read, so a row that never saw this write cannot edit.
@@ -117,6 +117,7 @@ final class DocCollabSignalingService
                 'caps' => RtcPeerCaps::encode($body['caps'] ?? null),
                 'net' => RtcNetClass::normalize($body['net'] ?? null),
                 'access' => $access,
+                'room_path' => $room,
             ]);
             // Evict this browser's leftover peer (reload), not the owner's other
             // device. A laptop and a tablet keep distinct browser ids.
@@ -152,10 +153,10 @@ final class DocCollabSignalingService
 
             [$principal, $ownerMarker, $room, $roomKey] = $this->peerRequest($request, $body);
             $peerId = $this->store->cleanPeer($body['peerId'] ?? null);
-            $this->assertStillMayJoin($room, $roomKey, $principal, $ownerMarker);
+            $access = $this->assertStillMayJoin($room, $roomKey, $principal, $ownerMarker);
             $this->store->assertPeerOwnedByActor($roomKey, $peerId, $ownerMarker);
 
-            $access = $this->refreshAccess($room, $roomKey, $peerId, $principal);
+            $this->store->rewriteAccess($roomKey, $peerId, $access);
             $knownRosterSig = is_string($body['sig'] ?? null) ? (string) $body['sig'] : null;
             // A 204 carries no ticket, so the handover window at the start of
             // every grid step answers in full instead.
@@ -184,9 +185,9 @@ final class DocCollabSignalingService
 
             [$principal, $ownerMarker, $room, $roomKey] = $this->peerRequest($request, $body);
             $from = $this->store->readSendFrom($body);
-            $this->assertStillMayJoin($room, $roomKey, $principal, $ownerMarker);
+            $access = $this->assertStillMayJoin($room, $roomKey, $principal, $ownerMarker);
             $this->store->assertPeerOwnedByActor($roomKey, $from, $ownerMarker);
-            $access = $this->refreshAccess($room, $roomKey, $from, $principal);
+            $this->store->rewriteAccess($roomKey, $from, $access);
 
             $type = (string) ($body['type'] ?? '');
             if ($type === 'yjs' || $type === 'yjs-sv') {
@@ -229,6 +230,11 @@ final class DocCollabSignalingService
 
                 return ['ok' => true];
             }
+            // A tab closing twice or after the peer timed out: nothing is left to leave, so
+            // answer ok instead of a 404 that WAFs read as probing (the peer id carries the user name).
+            if ($this->store->peerIsGone($roomKey, $peerId)) {
+                return ['ok' => true];
+            }
             $this->store->assertPeerOwnedByActor($roomKey, $peerId, $ownerMarker);
             $this->store->leave($roomKey, $peerId);
 
@@ -252,37 +258,52 @@ final class DocCollabSignalingService
     }
 
     /**
+     * The push read's access check (#2287): behind the push doorbell a quiet
+     * room does not poll, so the push heartbeat re-checks a peer here before it
+     * keeps the peer alive, at most every {@see RtcPushHeartbeat::RECHECK_SECONDS}.
+     * Same outcome as a poll: without read access the caller's peers leave the
+     * room (its `RtcRoom` state changes, so the tab polls and gets the 403), and
+     * a changed right is written back to the roster. `$roomPath` is the
+     * canonical room stored at join; it must still hash to the peer's room.
+     *
+     * @param  array{username: string, role: string}  $principal
+     * @return bool whether the peer may be kept alive
+     */
+    public function recheckForPushHeartbeat(array $principal, string $roomKey, string $roomPath, string $peerId): bool
+    {
+        if ($this->rooms->roomKey($roomPath) !== $roomKey) {
+            return false;
+        }
+        try {
+            $access = $this->assertStillMayJoin($roomPath, $roomKey, $principal, $this->actors->ownerMarker($principal['username']));
+        } catch (RealtimeApiException) {
+            return false;
+        }
+        $this->store->rewriteAccess($roomKey, $peerId, $access);
+
+        return true;
+    }
+
+    /**
      * Re-read document access on every request of a peer that is already in
      * the room (poll, send, relay). Losing read access ends the session
      * with a 403 the client acts on, and the caller's peers leave the room.
      * The check runs before the peer lookup, so without access every peer id
-     * gets the same answer.
-     *
-     * @param  array{username: string, role: string}  $principal
-     */
-    private function assertStillMayJoin(string $room, string $roomKey, array $principal, string $ownerMarker): void
-    {
-        try {
-            $this->joinAuthorizer->assertMayJoin($room, $principal);
-        } catch (RealtimeApiException $denied) {
-            $this->store->leaveOwnedPeers($roomKey, $ownerMarker);
-            throw $denied;
-        }
-    }
-
-    /**
-     * A narrowed right is written back to the peer row so the roster other
-     * peers read, and the ticket they verify, both follow the grant.
+     * gets the same answer. Returns the current right; the caller writes it
+     * back to the peer row, so the roster other peers read and the ticket
+     * they verify both follow the grant.
      *
      * @param  array{username: string, role: string}  $principal
      * @return 'read'|'comment'|'write'
      */
-    private function refreshAccess(string $room, string $roomKey, string $peerId, array $principal): string
+    private function assertStillMayJoin(string $room, string $roomKey, array $principal, string $ownerMarker): string
     {
-        $access = $this->joinAuthorizer->accessFor($room, $principal);
-        $this->store->rewriteAccess($roomKey, $peerId, $access);
-
-        return $access;
+        try {
+            return $this->joinAuthorizer->authorize($room, $principal);
+        } catch (RealtimeApiException $denied) {
+            $this->store->leaveOwnedPeers($roomKey, $ownerMarker);
+            throw $denied;
+        }
     }
 
     /**

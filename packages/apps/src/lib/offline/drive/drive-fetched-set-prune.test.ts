@@ -37,6 +37,7 @@ import {
   docsCollabRoomKey,
 } from "@/lib/collab/docs-collab-persistence";
 import { PENDING_SERVER_SAVE_KEY } from "@/lib/collab/pending-server-save-key";
+import { collabUploadLockName } from "@/lib/collab/docs-collab-pending-registry";
 
 const username = "alice";
 
@@ -197,6 +198,26 @@ describe("applyFetchedDirectorySnapshot", () => {
       (row) => row.path,
     );
     expect(paths).toEqual(["/users/alice/after.md"]);
+  });
+
+  it("drops a synced path-keyed copy at a pruned path whose node lives elsewhere", async () => {
+    await upsertDriveEntry(username, entry("/users/alice/F/x.md", "file", "fn-x"));
+    await upsertDriveEntry(username, entry("/users/alice/G/x.md", "file", "fn-x"));
+    await seedIdentityDatabase("fn-x", false);
+    const stale = docsCollabIndexedDbKey(docsCollabRoomKey("/users/alice/F/x.md"));
+    const ydoc = new Y.Doc();
+    ydoc.getText("body").insert(0, "synced copy");
+    const persistence = new IndexeddbPersistence(stale, ydoc);
+    await persistence.whenSynced;
+    await persistence.destroy();
+    ydoc.destroy();
+
+    const result = await applyFetchedDirectorySnapshot(username, "/users/alice/F", []);
+
+    // The next Doc opened at F/x.md by path must not load fn-x's old text.
+    expect(result.removedPaths).toEqual(["users/alice/F/x.md"]);
+    expect(await databaseNames()).not.toContain(stale);
+    expect(await databaseNames()).toContain(identityDatabaseName("fn-x"));
   });
 
   it("moves the offline pin to the new path when the crawl sees a remote rename", async () => {
@@ -397,6 +418,41 @@ describe("applyFetchedDirectorySnapshot", () => {
       expect(await databaseNames()).toContain(docsCollabIndexedDbKey(room));
     } finally {
       deleteDatabase.mockRestore();
+    }
+  });
+
+  it("keeps the database and the row of a document an editor still has open", async () => {
+    const path = "/users/alice/open-editor.md";
+    await upsertDriveEntry(username, entry(path));
+    await writeDocsAvailability(username, { id: path, location: "My Drive" });
+    await seedPendingSave(path);
+    const room = docsCollabRoomKey(path);
+    const ydoc = new Y.Doc();
+    const persistence = new IndexeddbPersistence(docsCollabIndexedDbKey(room), ydoc);
+    await persistence.whenSynced;
+    await persistence.del(PENDING_SERVER_SAVE_KEY);
+    await persistence.destroy();
+    ydoc.destroy();
+
+    // The editor holds the store's lock: the lock request finds it taken.
+    const heldBy = new Set<string>();
+    const request = vi.fn(
+      (name: string, _options: unknown, callback: (lock: unknown) => unknown) => {
+        heldBy.add(name);
+        return Promise.resolve(callback(null));
+      },
+    );
+    vi.stubGlobal("navigator", { ...globalThis.navigator, locks: { request } });
+    try {
+      const result = await applyFetchedDirectorySnapshot(username, "/users/alice", []);
+
+      expect(result.removedPaths).not.toContain("users/alice/open-editor.md");
+      expect(await readDirectoryEntriesFromCache(username, "/users/alice")).toHaveLength(1);
+      await expect(readDocsAvailability(username, path)).resolves.toBeDefined();
+      expect(await databaseNames()).toContain(docsCollabIndexedDbKey(room));
+      expect(heldBy.has(collabUploadLockName(docsCollabIndexedDbKey(room)))).toBe(true);
+    } finally {
+      vi.unstubAllGlobals();
     }
   });
 });

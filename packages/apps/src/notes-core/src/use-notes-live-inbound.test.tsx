@@ -1,13 +1,10 @@
+import "fake-indexeddb/auto";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { JmapNote, JmapNotesAdapterOptions } from "@/lib/jmap-client";
 import type { Note } from "@/lib/models/note";
 import { holdNoteBodyRoom } from "./note-body-rooms";
-import {
-  NOTES_CHANGES_POLL_MS,
-  NOTES_CHANGES_PUSH_POLL_MS,
-  useNotesLiveInbound,
-} from "./use-notes-live-inbound";
+import { NOTES_CHANGES_POLL_MS, useNotesLiveInbound } from "./use-notes-live-inbound";
 
 const mocks = vi.hoisted(() => ({
   initialize: vi.fn(),
@@ -38,6 +35,10 @@ vi.mock("@/lib/jmap-client", () => ({
     initialize() {
       return mocks.initialize();
     }
+    setWipeResyncGate() {}
+    resyncAfterCacheWipe() {
+      return Promise.resolve(false);
+    }
     startPolling(intervalMs: number) {
       mocks.startPolling(intervalMs);
     }
@@ -50,6 +51,7 @@ vi.mock("@/lib/jmap-client", () => ({
     fetchNotes(ids: string[]) {
       return mocks.fetchNotes(ids);
     }
+    ingesting() {}
   },
 }));
 
@@ -123,14 +125,20 @@ describe("useNotesLiveInbound", () => {
     expect(confirmed).toBe(false);
   });
 
-  it("polls every 10 s without push and every 60 s while push is connected", async () => {
+  it("polls every 10 s only while push is not healthy, and resumes when it stops", async () => {
     const { rerender } = renderLiveInbound();
     await waitFor(() => expect(mocks.startPolling).toHaveBeenCalledWith(NOTES_CHANGES_POLL_MS));
+    const started = mocks.startPolling.mock.calls.length;
 
     mocks.pushConnected = true;
     rerender();
+    expect(mocks.stopPolling).toHaveBeenCalled();
+    expect(mocks.startPolling).toHaveBeenCalledTimes(started);
 
-    expect(mocks.startPolling).toHaveBeenLastCalledWith(NOTES_CHANGES_PUSH_POLL_MS);
+    mocks.pushConnected = false;
+    rerender();
+    expect(mocks.startPolling).toHaveBeenCalledTimes(started + 1);
+    expect(mocks.startPolling).toHaveBeenLastCalledWith(NOTES_CHANGES_POLL_MS);
   });
 
   it("returns false when JMAP is unavailable, so the REST interval runs", async () => {

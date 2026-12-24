@@ -199,7 +199,7 @@ async function quickAdd(tab: Tab, title: string) {
 
 function sidebarList(tab: Tab, name: string) {
   return tab
-    .getByRole("region", { name: /My lists|Shared with me/ })
+    .getByRole("region", { name: /Lists|Shared with me/ })
     .getByRole("listitem")
     .filter({ has: tab.getByRole("button", { name, exact: true }) });
 }
@@ -245,7 +245,7 @@ type Edit = {
   list?: string;
   description?: string;
   priority?: "None" | "High" | "Medium" | "Low";
-  status?: "Needs action" | "In progress" | "Completed";
+  status?: "Not started" | "In progress" | "Completed";
   due?: Due;
   remind?: Remind;
 };
@@ -356,7 +356,7 @@ async function grantAccess(
     await pickOption(tab, access, "Can edit");
     await dialog.getByRole("combobox", { name: "Can edit" }).waitFor({ timeout: 10_000 });
   }
-  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await dialog.getByRole("button", { name: "Done" }).click();
   await dialog.waitFor({ state: "detached", timeout: 10_000 });
   await sleep(1_000);
 }
@@ -500,7 +500,7 @@ const ACTIONS = {
     async run(tab, f) {
       await setShowCompleted(tab, true);
       await editTask(tab, f.task, { status: "In progress" });
-      await editTask(tab, f.task, { status: "Needs action" });
+      await editTask(tab, f.task, { status: "Not started" });
       await setShowCompleted(tab, false);
     },
     landed: (s, f) => taskT(s, f)?.status === "needs-action",
@@ -657,12 +657,16 @@ const ACTIONS = {
     nets: SHARE,
     async run(tab, f) {
       const dialog = await openListDialog(tab, f.listA);
-      await dialog.getByRole("button", { name: "Remove access" }).first().click();
+      await dialog
+        .getByRole("button", { name: /^More options: / })
+        .first()
+        .click();
+      await tab.getByRole("menuitem", { name: "Remove access" }).click();
       await tab.getByRole("alertdialog").getByRole("button", { name: "Continue" }).click();
-      await expect(dialog.getByRole("button", { name: "Remove access" })).toHaveCount(0, {
+      await expect(dialog.getByRole("button", { name: /^More options: / })).toHaveCount(0, {
         timeout: 10_000,
       });
-      await dialog.getByRole("button", { name: "Cancel" }).click();
+      await dialog.getByRole("button", { name: "Done" }).click();
       await dialog.waitFor({ state: "detached", timeout: 10_000 });
       await sleep(1_000);
     },

@@ -6,6 +6,7 @@ namespace App\Http\RateLimiting;
 
 use App\Exceptions\ApiHttpException;
 use App\Http\Middleware\AuthenticateWgwApi;
+use App\Services\LinkPreviews\LinkPreviewService;
 use App\Services\Search\UnifiedSearchService;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Auth\Authenticatable;
@@ -28,6 +29,10 @@ use Illuminate\Support\Facades\RateLimiter;
  *
  * `X-RateLimit-*` on a search response comes from the `wgw-api` middleware and
  * describes the account bucket. A scan-budget 429 carries `Retry-After` only.
+ *
+ * `link-previews` follows the same pattern: {@see consumeLinkPreview()} runs
+ * inside {@see LinkPreviewService} before any outside fetch, cached URLs
+ * included, so the endpoint never turns into a cheap crawler (#2492).
  */
 final class WgwApiRateLimiters
 {
@@ -35,13 +40,18 @@ final class WgwApiRateLimiters
 
     public const SEARCH = 'wgw-search';
 
+    public const LINK_PREVIEWS = 'link-previews';
+
     public const API_REQUESTS_PER_MINUTE = 600;
 
     /** Type-ahead with debounce stays under this. Each call scans document text. */
     private const SEARCH_REQUESTS_PER_MINUTE = 60;
 
     /** Decay passed to {@see RateLimiter::hit()}. Separate from the attempt count. */
-    private const SEARCH_WINDOW_SECONDS = 60;
+    private const WINDOW_SECONDS = 60;
+
+    /** One paste asks once; a burst of pastes stays under this. */
+    private const LINK_PREVIEW_REQUESTS_PER_MINUTE = 10;
 
     public static function register(): void
     {
@@ -74,8 +84,23 @@ final class WgwApiRateLimiters
      */
     public static function consumeSearch(string $username): void
     {
-        $key = self::SEARCH.':user:'.$username;
-        if (RateLimiter::tooManyAttempts($key, self::SEARCH_REQUESTS_PER_MINUTE)) {
+        self::consume(self::SEARCH.':user:'.$username, self::SEARCH_REQUESTS_PER_MINUTE);
+    }
+
+    /**
+     * The outside link preview budget of one account, on top of `wgw-api`.
+     */
+    public static function consumeLinkPreview(string $username): void
+    {
+        self::consume(self::LINK_PREVIEWS.':user:'.$username, self::LINK_PREVIEW_REQUESTS_PER_MINUTE);
+    }
+
+    /**
+     * One hit in a one-minute window, or a 429 with `Retry-After`.
+     */
+    private static function consume(string $key, int $perMinute): void
+    {
+        if (RateLimiter::tooManyAttempts($key, $perMinute)) {
             throw new ApiHttpException(
                 429,
                 'Too many requests.',
@@ -85,7 +110,7 @@ final class WgwApiRateLimiters
             );
         }
 
-        RateLimiter::hit($key, self::SEARCH_WINDOW_SECONDS);
+        RateLimiter::hit($key, self::WINDOW_SECONDS);
     }
 
     private static function limit(Request $request, int $perMinute): Limit

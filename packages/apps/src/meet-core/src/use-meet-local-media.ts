@@ -5,20 +5,40 @@ import {
   isDisplayCaptureUserCancel,
 } from "@/meet-core/src/meet-display-capture";
 import { readMeetLowData, subscribeMeetLowData } from "@/lib/meet-low-data";
+import { sendLiveMeetCamera } from "@/meet-core/src/meet-camera-reopen";
 import { meetLabels } from "@/meet-core/src/meet-labels";
 import {
   applyScreenOptimize,
   screenCaptureConstraints,
 } from "@/meet-core/src/meet-screen-optimize";
 import { screenContentHint, type ScreenOptimize } from "@/meet-core/src/meet-video-sender";
-import { syncMeetLocalTrackEnabled } from "@/meet-core/src/meet-local-track-enabled";
+import {
+  releaseMeetCamera,
+  setMeetCameraOn,
+  syncMeetLocalTrackEnabled,
+} from "@/meet-core/src/meet-local-track-enabled";
 import {
   buildMeetAudioConstraints,
   buildMeetVideoConstraints,
-  meetLocalMediaGumConstraints,
 } from "@/meet-core/src/meet-media-constraints";
+import {
+  openMeetLocalStream,
+  openMissingMeetMic,
+  useMeetMicToggle,
+} from "@/meet-core/src/meet-local-mic";
 import type { useMeetRtc } from "@/meet-core/src/use-meet-rtc";
 import { useMeetMediaDevices } from "@/meet-core/src/use-meet-media-devices";
+import {
+  queueMeetCameraSwitch,
+  settleMeetCameraSwitch,
+  switchMeetCamera,
+} from "@/meet-core/src/meet-camera-switch";
+
+/** Screen share is always optimized for detail. There is no user choice. */
+const SCREEN_MODE: ScreenOptimize = "text";
+/** The camera is optimized for motion. */
+const CAMERA_CONTENT_HINT = "motion";
+const SCREEN_CONTENT_HINT = screenContentHint(SCREEN_MODE);
 
 type MeetRtc = ReturnType<typeof useMeetRtc>;
 
@@ -79,8 +99,7 @@ export function useMeetLocalMedia({
   const [screenPreviewStream, setScreenPreviewStream] = useState<MediaStream | null>(
     () => screenStreamRef.current,
   );
-  const [screenMode, setScreenModeState] = useState<ScreenOptimize>("text");
-  const screenModeRef = useRef<ScreenOptimize>("text");
+  const screenInFlightRef = useRef(false);
   const { audioInputs, audioOutputs, videoInputs, refreshDeviceList } = useMeetMediaDevices();
   const [selectedMicId, setSelectedMicIdState] = useState<string | null>(
     () => mediaHolders?.selectedMicId.current ?? null,
@@ -113,11 +132,17 @@ export function useMeetLocalMedia({
     [cameraAllowed, micOnRef, videoOnRef],
   );
 
+  const cameraSwitchRef = useRef<Promise<void> | null>(null);
+
   const ensureLocalMedia = useCallback(async () => {
+    if (cameraSwitchRef.current) await settleMeetCameraSwitch(cameraSwitchRef);
     const mic = micOnRef.current;
     const video = videoOnRef.current && cameraAllowed();
     const current = localStreamRef.current;
     if (current) {
+      if (mic && current.getAudioTracks().length === 0) {
+        await openMissingMeetMic(current, { localStreamRef, micOnRef, selectedMicId, meetRtc });
+      }
       if (video && current.getVideoTracks().length === 0) {
         const updated = await navigator.mediaDevices.getUserMedia({
           audio: false,
@@ -127,9 +152,10 @@ export function useMeetLocalMedia({
         // The toggle and the shell's mount effect can both open a camera, and the
         // call may have ended during the prompt: keep at most one camera track.
         const stale = localStreamRef.current !== current || current.getVideoTracks().length > 0;
-        if (track && stale) track.stop();
+        if (track && (stale || !currentMediaWanted().video)) track.stop();
         else if (track) {
           current.addTrack(track);
+          track.contentHint = CAMERA_CONTENT_HINT;
           cameraTrackRef.current = track;
           // A live screen share keeps the video slot; `stopScreenShare` restores the camera.
           if (!screenStreamRef.current) {
@@ -141,19 +167,14 @@ export function useMeetLocalMedia({
       syncMeetLocalTrackEnabled(current, currentMediaWanted());
       return current;
     }
-    const stream = await navigator.mediaDevices.getUserMedia(
-      meetLocalMediaGumConstraints({
-        micOn: mic,
-        videoOn: video,
-        micId: selectedMicId,
-        camId: selectedCamId,
-      }),
-    );
+    const stream = await openMeetLocalStream(mic, video, selectedMicId, selectedCamId);
+    if (!currentMediaWanted().video) releaseMeetCamera(stream);
     localStreamRef.current = stream;
     cameraTrackRef.current = stream.getVideoTracks()[0] ?? null;
+    if (cameraTrackRef.current) cameraTrackRef.current.contentHint = CAMERA_CONTENT_HINT;
     syncMeetLocalTrackEnabled(stream, currentMediaWanted());
     if (localVideoRef.current) localVideoRef.current.srcObject = stream;
-    await refreshDeviceList();
+    void refreshDeviceList(); // Never await: Firefox holds the list until the page has focus.
     return stream;
   }, [
     cameraAllowed,
@@ -179,16 +200,16 @@ export function useMeetLocalMedia({
     if (localVideoRef.current) localVideoRef.current.srcObject = null;
   }, [cameraTrackRef, localStreamRef, screenStreamRef]);
 
-  const toggleMic = useCallback(() => {
-    setMicOn((prev) => {
-      const next = !prev;
-      localStreamRef.current?.getAudioTracks().forEach((track) => {
-        track.enabled = next;
-      });
-      void announceMediaPresence(next, videoOnRef.current);
-      return next;
-    });
-  }, [announceMediaPresence, localStreamRef, setMicOn, videoOnRef]);
+  const toggleMic = useMeetMicToggle({
+    micOnRef,
+    videoOnRef,
+    localStreamRef,
+    setMicOn,
+    setError,
+    ensureLocalMedia,
+    currentMediaWanted,
+    announceMediaPresence,
+  });
 
   /** Host remote-mute: force the local mic off. No-op when already muted. */
   const muteMic = useCallback((): boolean => {
@@ -211,8 +232,7 @@ export function useMeetLocalMedia({
   const toggleVideo = useCallback(() => {
     const next = !videoOnRef.current;
     if (next && !cameraAllowed()) return;
-    // Write the toggle first: `ensureLocalMedia` reads `videoOnRef` to decide
-    // whether to open the camera (an audio-only join has no camera track yet).
+    // Write first: `ensureLocalMedia` reads `videoOnRef` to decide on opening the camera.
     setVideoOn(next);
     if (next && (localStreamRef.current?.getVideoTracks().length ?? 0) === 0) {
       void ensureLocalMedia().then(
@@ -228,13 +248,12 @@ export function useMeetLocalMedia({
       );
       return;
     }
-    localStreamRef.current?.getVideoTracks().forEach((track) => {
-      track.enabled = next;
-    });
+    setMeetCameraOn(localStreamRef.current, cameraTrackRef, next);
     void announceMediaPresence(micOnRef.current, next);
   }, [
     announceMediaPresence,
     cameraAllowed,
+    cameraTrackRef,
     currentMediaWanted,
     ensureLocalMedia,
     localStreamRef,
@@ -245,103 +264,98 @@ export function useMeetLocalMedia({
   ]);
 
   const publishScreen = useCallback(
-    (mode: ScreenOptimize, trackId: string | null) => {
-      screenModeRef.current = mode;
-      setScreenModeState(mode);
-      meetRtc.setEncodingPrefs({ screenMode: mode, screenTrackId: trackId });
+    (trackId: string | null) => {
+      meetRtc.setEncodingPrefs({ screenMode: SCREEN_MODE, screenTrackId: trackId });
     },
     [meetRtc],
   );
 
-  const stopScreenShare = useCallback(async () => {
+  const stopAllScreenTracks = useCallback(() => {
     screenStreamRef.current?.getTracks().forEach((track) => track.stop());
     screenStreamRef.current = null;
+  }, [screenStreamRef]);
+
+  const stopScreenShare = useCallback(async () => {
+    stopAllScreenTracks();
     setScreenPreviewStream(null);
-    const cameraTrack = cameraTrackRef.current;
-    if (cameraTrack) await meetRtc.replaceVideoTrack(cameraTrack);
+    await sendLiveMeetCamera(cameraTrackRef, localStreamRef.current, meetRtc.replaceVideoTrack);
     setScreenOn(false);
-    publishScreen("text", null);
+    publishScreen(null);
     void announceMediaPresence(micOnRef.current, videoOnRef.current, false);
   }, [
     announceMediaPresence,
     cameraTrackRef,
+    localStreamRef,
     micOnRef,
     publishScreen,
     meetRtc,
-    screenStreamRef,
+    stopAllScreenTracks,
     setScreenOn,
     videoOnRef,
   ]);
 
-  const setScreenOptimize = useCallback(
-    async (mode: ScreenOptimize) => {
-      const track = screenStreamRef.current?.getVideoTracks()[0];
-      if (!track) return;
-      await applyScreenOptimize(track, mode, readMeetLowData());
-      publishScreen(mode, track.id);
-    },
-    [publishScreen, screenStreamRef],
-  );
-
-  const startScreenShare = useCallback(
-    async (mode: ScreenOptimize) => {
-      if (screenStreamRef.current) {
-        await setScreenOptimize(mode);
+  const startScreenShare = useCallback(async () => {
+    // One request at a time: a second click while the picker is open, or while
+    // a share is live, must not open another picker.
+    if (screenInFlightRef.current || screenStreamRef.current) return;
+    if (!isDisplayCaptureSupported()) {
+      setError(meetLabels.shareScreenUnsupported);
+      return;
+    }
+    screenInFlightRef.current = true;
+    try {
+      const stream = await navigator.mediaDevices.getDisplayMedia({
+        video: screenCaptureConstraints(SCREEN_MODE, readMeetLowData()),
+      });
+      screenStreamRef.current = stream;
+      setScreenPreviewStream(stream);
+      const track = stream.getVideoTracks()[0];
+      if (!track) {
+        stopAllScreenTracks();
+        setScreenPreviewStream(null);
         return;
       }
-      if (!isDisplayCaptureSupported()) {
+      track.contentHint = SCREEN_CONTENT_HINT;
+      publishScreen(track.id);
+      await meetRtc.replaceVideoTrack(track);
+      track.onended = () => {
+        void stopScreenShare();
+      };
+      setScreenOn(true);
+      void announceMediaPresence(micOnRef.current, videoOnRef.current, true);
+    } catch (e) {
+      if (isDisplayCaptureUserCancel(e)) return;
+      if (isDisplayCaptureUnsupportedError(e)) {
         setError(meetLabels.shareScreenUnsupported);
         return;
       }
-      try {
-        const stream = await navigator.mediaDevices.getDisplayMedia({
-          video: screenCaptureConstraints(mode, readMeetLowData()),
-        });
-        screenStreamRef.current = stream;
-        setScreenPreviewStream(stream);
-        const track = stream.getVideoTracks()[0];
-        if (!track) return;
-        track.contentHint = screenContentHint(mode);
-        publishScreen(mode, track.id);
-        await meetRtc.replaceVideoTrack(track);
-        track.onended = () => {
-          void stopScreenShare();
-        };
-        setScreenOn(true);
-        void announceMediaPresence(micOnRef.current, videoOnRef.current, true);
-      } catch (e) {
-        if (isDisplayCaptureUserCancel(e)) return;
-        if (isDisplayCaptureUnsupportedError(e)) {
-          setError(meetLabels.shareScreenUnsupported);
-          return;
-        }
-        setError(e instanceof Error ? e.message : meetLabels.shareScreenFailed);
-      }
-    },
-    [
-      announceMediaPresence,
-      micOnRef,
-      publishScreen,
-      meetRtc,
-      screenStreamRef,
-      setError,
-      setScreenOn,
-      setScreenOptimize,
-      stopScreenShare,
-      videoOnRef,
-    ],
-  );
+      setError(e instanceof Error ? e.message : meetLabels.shareScreenFailed);
+    } finally {
+      screenInFlightRef.current = false;
+    }
+  }, [
+    announceMediaPresence,
+    micOnRef,
+    publishScreen,
+    meetRtc,
+    screenStreamRef,
+    setError,
+    setScreenOn,
+    stopAllScreenTracks,
+    stopScreenShare,
+    videoOnRef,
+  ]);
 
   const toggleScreenShare = useCallback(async () => {
     if (screenOn || screenStreamRef.current) await stopScreenShare();
-    else await startScreenShare("text");
+    else await startScreenShare();
   }, [screenOn, screenStreamRef, startScreenShare, stopScreenShare]);
 
   useEffect(() => {
     return subscribeMeetLowData(() => {
       const track = screenStreamRef.current?.getVideoTracks()[0];
       if (!track) return;
-      void applyScreenOptimize(track, screenModeRef.current, readMeetLowData());
+      void applyScreenOptimize(track, SCREEN_MODE, readMeetLowData());
     });
   }, [screenStreamRef]);
 
@@ -365,7 +379,7 @@ export function useMeetLocalMedia({
         }
         if (!stream.getAudioTracks().includes(track)) stream.addTrack(track);
         await meetRtc.replaceAudioTrack(track);
-        await refreshDeviceList();
+        void refreshDeviceList();
       } catch (e) {
         setError(e instanceof Error ? e.message : "Could not switch microphone.");
       }
@@ -373,44 +387,42 @@ export function useMeetLocalMedia({
     [localStreamRef, micOnRef, refreshDeviceList, meetRtc, setError, setSelectedMicId],
   );
 
+  // Old camera off first (#3018); quick taps run one after the other.
   const switchCamera = useCallback(
-    async (deviceId: string) => {
-      setSelectedCamId(deviceId);
-      const stream = localStreamRef.current;
-      if (!stream) return;
-      try {
-        const updated = await navigator.mediaDevices.getUserMedia({
-          audio: false,
-          video: buildMeetVideoConstraints(deviceId),
-        });
-        const track = updated.getVideoTracks()[0];
-        if (!track) return;
-        track.enabled = currentMediaWanted().video;
-        const previous = stream.getVideoTracks()[0];
-        if (previous && previous.id !== track.id) {
-          stream.removeTrack(previous);
-          previous.stop();
-        }
-        if (!stream.getVideoTracks().includes(track)) stream.addTrack(track);
-        cameraTrackRef.current = track;
-        if (!screenOn) {
-          await meetRtc.replaceVideoTrack(track);
-          if (localVideoRef.current) localVideoRef.current.srcObject = stream;
-        }
-        await refreshDeviceList();
-      } catch (e) {
-        setError(e instanceof Error ? e.message : "Could not switch camera.");
-      }
-    },
+    (deviceId: string) =>
+      queueMeetCameraSwitch(cameraSwitchRef, () =>
+        switchMeetCamera(deviceId, {
+          stream: () => localStreamRef.current,
+          selectedId: selectedCamId,
+          wanted: () => currentMediaWanted().video,
+          sharing: () => screenStreamRef.current !== null,
+          cameraTrack: cameraTrackRef,
+          replaceVideoTrack: meetRtc.replaceVideoTrack,
+          preview: (stream) => {
+            if (localVideoRef.current) localVideoRef.current.srcObject = stream;
+          },
+          select: setSelectedCamId,
+          error: setError,
+          cameraLost: () => {
+            setVideoOn(false);
+            void announceMediaPresence(micOnRef.current, false);
+          },
+          switched: () => void refreshDeviceList(),
+        }),
+      ),
     [
+      announceMediaPresence,
       cameraTrackRef,
       currentMediaWanted,
       localStreamRef,
-      refreshDeviceList,
       meetRtc,
-      screenOn,
+      micOnRef,
+      refreshDeviceList,
+      screenStreamRef,
+      selectedCamId,
       setError,
       setSelectedCamId,
+      setVideoOn,
     ],
   );
 
@@ -420,8 +432,8 @@ export function useMeetLocalMedia({
     const stream = localStreamRef.current;
     if (!stream) return;
     if (!micOn) for (const track of stream.getAudioTracks()) track.enabled = false;
-    if (!videoOn) for (const track of stream.getVideoTracks()) track.enabled = false;
-  }, [localStreamRef, micOn, videoOn]);
+    if (!videoOn) setMeetCameraOn(stream, cameraTrackRef, false);
+  }, [cameraTrackRef, localStreamRef, micOn, videoOn]);
 
   const getLocalStream = useCallback(() => localStreamRef.current, [localStreamRef]);
 
@@ -441,9 +453,7 @@ export function useMeetLocalMedia({
     unmuteMic,
     toggleVideo,
     toggleScreenShare,
-    screenMode,
     startScreenShare,
-    setScreenOptimize,
     stopScreenShare,
     switchMic,
     switchCamera,

@@ -1,3 +1,4 @@
+import { isExternalAccount } from "@/lib/api/wgw/external-account";
 import { useCallback, useState } from "react";
 import type { CollectionShareWith } from "@/lib/sharing/collection-share";
 import type {
@@ -49,6 +50,13 @@ type UseNotesNotebookMutationsArgs = {
   shell: NotesShellState;
 };
 
+/** Someone from outside has no personal notebooks, only the Project's. */
+function canManageOwnNotebooks(
+  operations: { createNotebook?: unknown; patchNotebook?: unknown } | undefined,
+): boolean {
+  return Boolean(operations?.createNotebook && operations?.patchNotebook) && !isExternalAccount();
+}
+
 export function useNotesNotebookMutations({ shell }: UseNotesNotebookMutationsArgs) {
   const {
     L,
@@ -71,7 +79,7 @@ export function useNotesNotebookMutations({ shell }: UseNotesNotebookMutationsAr
   });
   const { requestDeleteNotebook, acceptCreatedNotebook, notebookDeleteDialog } = notebookDelete;
 
-  const canManageNotebooks = Boolean(operations?.createNotebook && operations?.patchNotebook);
+  const canManageNotebooks = canManageOwnNotebooks(operations);
 
   const createNotebook = useCallback(
     async (
@@ -110,8 +118,8 @@ export function useNotesNotebookMutations({ shell }: UseNotesNotebookMutationsAr
         setNotebookDialog(null);
         acceptCreatedNotebook(collection);
         return collection;
-      } catch {
-        showMutationError();
+      } catch (error) {
+        showMutationError(undefined, error);
         return undefined;
       }
     },
@@ -171,8 +179,8 @@ export function useNotesNotebookMutations({ shell }: UseNotesNotebookMutationsAr
         }
         show(L.toastNotebookUpdated);
         setNotebookDialog(null);
-      } catch {
-        showMutationError();
+      } catch (error) {
+        showMutationError(undefined, error);
       }
     },
     [

@@ -81,6 +81,37 @@ final class AdminUsersTest extends WgwDatabaseTestCase
         $this->assertNotContains('dave', $usernames);
     }
 
+    public function test_deleting_a_user_ends_their_public_availability_link(): void
+    {
+        $admin = $this->adminBearerToken();
+        $create = fn () => $this->withBearer($admin)->postJson('/api/v1/admin/users', [
+            'username' => 'dave',
+            'password' => 'dave-secret',
+            'displayName' => 'Dave',
+            'email' => 'dave@example.test',
+            'groups' => [],
+        ])->assertOk();
+        $login = fn () => (string) $this->postJson('/api/v1/auth/token', [
+            'username' => 'dave',
+            'password' => 'dave-secret',
+        ])->assertOk()->json('access_token');
+
+        $create();
+        $link = '/api/v1/calendars/availability/public-link';
+        $dave = $login();
+        $this->withBearer($dave)->putJson('/api/v1/calendars/availability', ['enabled' => true])->assertOk();
+        $url = $this->withBearer($dave)->postJson($link)->assertCreated()->json('httpsUrl');
+        $feed = '/api/v1/calendars/availability/feeds/'.basename($url);
+        $this->get($feed)->assertOk();
+
+        $this->withBearer($admin)->deleteJson('/api/v1/admin/users/dave')->assertOk();
+        $this->get($feed)->assertNotFound();
+
+        $create();
+        $this->get($feed)->assertNotFound();
+        $this->assertSame(['enabled' => false], $this->withBearer($login())->getJson($link)->assertOk()->json());
+    }
+
     public function test_username_is_immutable_on_update(): void
     {
         $token = $this->adminBearerToken();
@@ -224,5 +255,29 @@ final class AdminUsersTest extends WgwDatabaseTestCase
         )->firstWhere('username', 'alice');
         $this->assertIsArray($alice);
         $this->assertTrue($alice['enabled']);
+    }
+
+    public function test_refused_self_disable_leaves_email_and_display_name_unchanged(): void
+    {
+        $before = collect(
+            $this->withBearer($this->adminBearerToken())->getJson('/api/v1/admin/state')->json('users'),
+        )->firstWhere('username', 'alice');
+        $this->assertIsArray($before);
+
+        $this->withBearer($this->adminBearerToken())
+            ->patchJson('/api/v1/admin/users/alice', [
+                'email' => 'alice-new@example.test',
+                'displayName' => 'Alice Renamed',
+                'enabled' => false,
+            ])
+            ->assertBadRequest()
+            ->assertJsonPath('error', 'You cannot disable your own account.');
+
+        $after = collect(
+            $this->withBearer($this->adminBearerToken())->getJson('/api/v1/admin/state')->json('users'),
+        )->firstWhere('username', 'alice');
+        $this->assertIsArray($after);
+        $this->assertSame($before['email'] ?? null, $after['email'] ?? null);
+        $this->assertSame($before['displayName'] ?? null, $after['displayName'] ?? null);
     }
 }

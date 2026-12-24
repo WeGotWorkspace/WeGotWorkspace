@@ -45,6 +45,15 @@ final class CardUid
         return $normalized;
     }
 
+    /**
+     * @param  list<string>  $uids
+     * @return list<string> the distinct normalized UIDs; a blank one becomes ''
+     */
+    public static function normalizeAll(array $uids): array
+    {
+        return array_values(array_unique(array_map(static fn (string $uid): string => self::normalize($uid) ?? '', $uids)));
+    }
+
     public static function generate(): string
     {
         return 'urn:uuid:'.Str::uuid()->toString();

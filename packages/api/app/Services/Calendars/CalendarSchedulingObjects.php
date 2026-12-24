@@ -6,6 +6,7 @@ namespace App\Services\Calendars;
 
 use App\Models\CalendarInstance;
 use App\Models\CalendarObject;
+use App\Services\Projects\ProjectCollaboratorGrants;
 use Illuminate\Support\Collection;
 use Sabre\DAV\Sharing\Plugin as SharingPlugin;
 use Sabre\VObject\Component\VCalendar;
@@ -26,6 +27,7 @@ final class CalendarSchedulingObjects
     public function __construct(
         private readonly CalendarRepository $calendars,
         private readonly CalendarSchedulingDeliveryPolicy $policy,
+        private readonly ProjectCollaboratorGrants $collaborators,
     ) {}
 
     /**
@@ -84,7 +86,8 @@ final class CalendarSchedulingObjects
      * organizer's personal calendars first, then the organizer's group
      * calendars (invites may be organized from a group calendar), then
      * calendars shared to the organizer or their groups with write access
-     * (an invite organized there). Read-only shares are never searched.
+     * (an invite organized there), then the Project calendars a collaborator
+     * grant opens (a collaborator has no Team). Read-only shares are never searched.
      *
      * @return array{object: CalendarObject, instance: CalendarInstance}|null
      */
@@ -102,6 +105,10 @@ final class CalendarSchedulingObjects
             fn (): Collection => $this->ownedByPrincipals([(string) $personal], $uid),
             fn (): Collection => $this->ownedByPrincipals($principalUris, $uid),
             fn (): Collection => $this->objectsInInstances($allPrincipals, $uid, [SharingPlugin::ACCESS_READWRITE], false),
+            // A collaborator has no Team principal: the Project calendars their grant opens.
+            fn (): Collection => $this->ownedByPrincipals($this->collaborators->ownerPrincipalUrisOf($username), $uid)
+                ->filter(fn (array $row): bool => $this->collaborators->opensCalendar($username, (int) $row['object']->calendarid))
+                ->values(),
         ];
         foreach ($tiers as $tier) {
             foreach ($tier() as $candidate) {

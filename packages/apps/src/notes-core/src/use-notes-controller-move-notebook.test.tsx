@@ -44,7 +44,9 @@ const localNote: Note = {
 
 const notebookCollections = [
   { id: "notes-drafts", name: "Drafts" },
-  { id: "notes-work", name: "Work" },
+  { id: "notes-work", name: "Work", scope: "group" as const, groupSlug: "team-a" },
+  { id: "notes-work-2", name: "Work 2", scope: "group" as const, groupSlug: "team-a" },
+  { id: "notes-other", name: "Other", scope: "group" as const, groupSlug: "team-b" },
 ];
 
 describe("notebook move confirm", () => {
@@ -94,6 +96,71 @@ describe("notebook move confirm", () => {
     );
     expect(result.current.view).toBe("nb:notes-work");
     expect(result.current.activeId).toBe("note-1");
+  });
+
+  it("moves a note between Projects of the same Team without a confirm", () => {
+    const data: NotesUIData = {
+      notes: [
+        {
+          ...localNote,
+          notebook: "Work",
+          notebookId: "notes-work",
+          scope: "group",
+          groupSlug: "team-a",
+        },
+      ],
+      notebooks: [],
+      notebookCollections,
+      tags: [],
+    };
+    const { result } = renderHook(() =>
+      useNotesController({
+        data,
+        listLoading: false,
+        initialView: "nb:notes-work",
+        initialNoteId: "note-1",
+      }),
+    );
+    act(() => {
+      result.current.moveActiveNoteToNotebook({ id: "notes-work-2", name: "Work 2" });
+    });
+    expect(mockRequestConfirm).not.toHaveBeenCalled();
+    expect(result.current.notes[0]?.notebookId).toBe("notes-work-2");
+  });
+
+  it("confirms a drag onto a notebook in another Team, not within the same Team", () => {
+    const data: NotesUIData = {
+      notes: [
+        {
+          ...localNote,
+          notebook: "Work",
+          notebookId: "notes-work",
+          scope: "group",
+          groupSlug: "team-a",
+        },
+      ],
+      notebooks: [],
+      notebookCollections,
+      tags: [],
+    };
+    const { result } = renderHook(() =>
+      useNotesController({
+        data,
+        listLoading: false,
+        initialView: "nb:notes-work",
+        initialNoteId: "note-1",
+      }),
+    );
+    act(() => {
+      result.current.requestMoveToNotebook(["note-1"], "Work 2");
+    });
+    expect(mockRequestConfirm).not.toHaveBeenCalled();
+    act(() => {
+      result.current.requestMoveToNotebook(["note-1"], "Other");
+    });
+    expect(mockRequestConfirm).toHaveBeenCalledWith(
+      expect.objectContaining({ description: "Move this note to “Other”?" }),
+    );
   });
 
   it("does not confirm when the destination is already the active notebook", () => {

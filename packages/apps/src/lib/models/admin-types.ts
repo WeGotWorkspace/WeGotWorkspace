@@ -1,15 +1,19 @@
 import type { WgwAdminSecurityWarning } from "@/lib/api/wgw";
+import type { AdminSecurityPolicyOperations } from "@/lib/models/admin-security-policy";
 
 export type AdminSection =
   | "users"
   | "email-delivery"
   | "collaboration"
-  | "webdav"
+  | "calendar"
+  | "general"
   | "health"
   | "backups"
   | "updates"
   | "search"
-  | "mcp";
+  | "storage"
+  | "mcp"
+  | "security";
 
 /** A configuration problem from the admin state. Act on `code`; `message` is for display. */
 export type AdminSecurityWarning = WgwAdminSecurityWarning;
@@ -67,12 +71,16 @@ export type AdminUser = {
   enabled: boolean;
   /** Admin is a role per user, not membership of a Team (#1925). */
   isAdmin: boolean;
+  /** Two-factor sign-in is on (#2275); an admin can reset it. */
+  mfaEnabled?: boolean;
 };
 
 export type AdminGroup = {
   id: string;
   name: string;
   displayName: string;
+  /** Usernames of the Team's team admins (#2278). */
+  teamAdmins: string[];
 };
 
 /** The pre-delivery SMTP endpoint. Email delivery prefills from it when its own host is empty. */
@@ -93,6 +101,8 @@ export type AdminRtcSettings = {
   maxVideoProfile: string;
   /** Highest video profile a sender may use while its pair is relayed. */
   maxVideoProfileRelay: string;
+  /** Strong browsers pass a camera on in large calls (#2562). Off by default. */
+  relayTree: boolean;
   /** Browsers write detailed RTC logs after a reload. */
   debugLogging: boolean;
   /** Stored switch; served only while a TURN relay is configured. */
@@ -200,6 +210,18 @@ export type AdminUpdateState = {
   lastResult: AdminUpdateResult | null;
 };
 
+/** The cheap progress part of the update state (GET /admin/updates/progress, #2242). */
+export type AdminUpdateProgress = Pick<
+  AdminUpdateState,
+  | "inProgress"
+  | "phase"
+  | "current"
+  | "download"
+  | "phaseProgress"
+  | "cancelRequested"
+  | "cancelAllowed"
+>;
+
 export type AdminSearchReindexPhaseProgress = {
   completed: number;
   total: number;
@@ -239,7 +261,19 @@ export type AdminUIData = {
   updateLogLines: string[];
 };
 
-export type AdminAPIOperations = {
+/** What Drive files take up, by kind: counted from the file index, not from the disk. */
+export type AdminStorageKind = "images" | "video" | "documents" | "spreadsheets" | "other";
+
+export type AdminStorage = {
+  usedBytes: number;
+  fileCount: number;
+  /** Free space on the disk that holds the files; `null` when the server cannot tell. */
+  diskFreeBytes: number | null;
+  /** Every kind, in display order. */
+  kinds: { kind: AdminStorageKind; fileCount: number; bytes: number }[];
+};
+
+export type AdminAPIOperations = AdminSecurityPolicyOperations & {
   refreshState: (opts?: { signal?: AbortSignal }) => Promise<AdminUIData>;
   saveSettings: (
     values: Record<string, string | number | boolean | null>,
@@ -253,11 +287,14 @@ export type AdminAPIOperations = {
     opts?: { signal?: AbortSignal },
   ) => Promise<AdminUpdateState>;
   refreshUpdateState: (opts?: { signal?: AbortSignal }) => Promise<AdminUpdateState>;
+  /** Lock, phase and progress only: no server checks, no backup listing. */
+  refreshUpdateProgress: (opts?: { signal?: AbortSignal }) => Promise<AdminUpdateProgress>;
   applyUpdate: (version?: string, opts?: { signal?: AbortSignal }) => Promise<AdminUpdateState>;
   cancelUpdate: (opts?: { signal?: AbortSignal }) => Promise<AdminUpdateState>;
   startSearchReindex: (opts?: { signal?: AbortSignal }) => Promise<AdminSearchReindexState>;
   refreshSearchReindexState: (opts?: { signal?: AbortSignal }) => Promise<AdminSearchReindexState>;
   cancelSearchReindex: (opts?: { signal?: AbortSignal }) => Promise<AdminSearchReindexState>;
+  fetchStorage: (opts?: { signal?: AbortSignal }) => Promise<AdminStorage>;
   refreshUpdateLog: (opts?: { signal?: AbortSignal }) => Promise<string[]>;
   clearUpdateLog: (opts?: { signal?: AbortSignal }) => Promise<string[]>;
   deleteBackup: (name: string, opts?: { signal?: AbortSignal }) => Promise<AdminUIData>;
@@ -287,13 +324,15 @@ export type AdminAPIOperations = {
     opts?: { signal?: AbortSignal },
   ) => Promise<AdminUIData>;
   deleteUser: (username: string, opts?: { signal?: AbortSignal }) => Promise<AdminUIData>;
+  /** Removes the user's authenticator and recovery codes and signs them out everywhere. */
+  resetUserMfa: (username: string, opts?: { signal?: AbortSignal }) => Promise<AdminUIData>;
   createGroup: (
     input: { name: string; displayName?: string },
     opts?: { signal?: AbortSignal },
   ) => Promise<AdminUIData>;
   updateGroup: (
     groupSlug: string,
-    input: { displayName?: string; members?: string[] },
+    input: { displayName?: string; members?: string[]; teamAdmins?: string[] },
     opts?: { signal?: AbortSignal },
   ) => Promise<AdminUIData>;
   deleteGroup: (groupSlug: string, opts?: { signal?: AbortSignal }) => Promise<AdminUIData>;

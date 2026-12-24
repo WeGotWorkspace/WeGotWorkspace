@@ -62,6 +62,32 @@ Suite presence (`presence-core`) dials the workspace principal room from **one s
 
 On `connectionState === "failed"`, initiator **recreates** the peer connection in relay-only mode and sends a fresh offer (not `setConfiguration` + `restartIce`).
 
+## Reconnect after a stall (#2937)
+
+Every `RTCPeerConnection` gets a tag (`session/link-tag.ts`): its birth time and a random part.
+Offers carry the sender's tag (`lid`) and the offer's number on that connection (`seq`); an answer
+names the offer it answers (`re`, `rn`); each ICE candidate carries its connection's tag. Older
+clients send no tags and are handled as before.
+
+- An answer to another offer than the connection's latest one is ignored.
+- Candidates of a connection the entry no longer talks to are ignored; those of a newer one wait.
+- An offer from a newer remote connection replaces the local one with a fresh connection; an offer
+  from an older one is ignored.
+- Meet only, offering side: a link still not `connected` 12 s after its offer, ICE restart or
+  relay apply is rebuilt (new connection, new offer), backing off to 60 s; a `failed` one after 3 s.
+  No rebuild while the link's last offer is still being sent. When a poll gets through after failed
+  ones, broken links (`failed`, or their offer could not be sent) are rebuilt at once and every other
+  link still down gets 6 s instead of its backed-off deadline.
+- Of several offers from one sender in one poll, only the newest (by tags) is answered.
+- A signal send that gets through after failed polls polls at once, and drops a poll that has hung
+  since the outage (its late result is ignored).
+- The service worker's brake after a network error ends with the first good answer and never holds
+  the signaling lane or a priority room poll back (`docs/realtime-capacity.md`).
+
+The ladder for one link: ICE restart after 2 s `disconnected`, a relay request (when TURN is
+configured), then a rebuild. e2e: `e2e/meet-reconnect-after-stall.spec.ts` (live tier with 3 people; cuts one
+person's network for about 70 s; modes `network`, `browser`).
+
 ## Meet invariants
 
 These rules are enforced in product code and covered by unit tests under `session/peer-mesh.test.ts` and `meet-core/src/meet-rtc-session.test.ts`:
@@ -77,7 +103,7 @@ These rules are enforced in product code and covered by unit tests under `sessio
 | Send slots     | Every media link has an audio and a video send slot (`media-send-slots.ts`); a later camera or mic fills it      |
 | Poll order     | `onPollData` runs before RTC signal handling (chat/control before offer/answer)                                  |
 | Poll cursor    | `MeshSignalInbox` acks **every** delivered row — chat, control, and while RTC signals are off                    |
-| Poll timeout   | `AbortSignal.timeout(10_000)`; an aborted poll reschedules like any other poll failure                           |
+| Poll timeout   | `AbortSignal.timeout(45_000)`; an aborted poll reschedules like any other poll failure                           |
 
 Run kernel tests:
 

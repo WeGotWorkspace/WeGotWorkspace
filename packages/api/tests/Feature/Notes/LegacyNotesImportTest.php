@@ -69,22 +69,16 @@ final class LegacyNotesImportTest extends WgwDatabaseTestCase
         $this->assertTrue($disk->fileExists('users/bob/.notes/Drafts/.welcome.md.yjs'), 'Unsaved collaborative edits stay on disk.');
     }
 
-    public function test_imported_notes_are_found_in_search_without_a_reindex(): void
+    public function test_imported_notes_are_not_copied_into_search(): void
     {
         $this->putLegacyNotes();
 
         $this->runMigration();
 
-        $titles = collect($this->withBearer($this->issueBearerTokenFor('bob'))
-            ->getJson('/api/v1/search/results?q=Welcome')
-            ->assertOk()
-            ->json('data.results'))->pluck('title');
-        $this->assertContains('Welcome', $titles);
+        $this->assertNotEmpty($this->notesIn('Drafts')->where('title', 'Welcome'));
         $this->assertSame(0, DB::connection('wgw')->table('search_documents')
             ->where('source_type', 'caldav')
-            ->where('title', 'Welcome')
-            ->whereNull('collection_id')
-            ->count(), 'Imported notes are linked to their notebook.');
+            ->count(), 'Notes are not copied into search (#3035).');
     }
 
     public function test_running_the_import_again_does_not_duplicate_notes(): void
@@ -145,7 +139,7 @@ final class LegacyNotesImportTest extends WgwDatabaseTestCase
     public function test_notes_the_earlier_command_imported_are_not_imported_again(): void
     {
         $this->putLegacyNotes();
-        $drafts = app(NotebookRepository::class)->findOrCreateNamed('bob', 'Drafts');
+        $drafts = app(NotebookRepository::class)->findOrCreateNamedForLegacyImport('bob', 'Drafts');
         app(NoteRepository::class)->create('bob', [
             'notebookId' => $drafts['id'],
             'title' => 'Welcome',
@@ -225,7 +219,7 @@ final class LegacyNotesImportTest extends WgwDatabaseTestCase
     public function test_an_interrupted_run_keeps_the_star(): void
     {
         $this->putLegacyNotes();
-        $drafts = app(NotebookRepository::class)->findOrCreateNamed('bob', 'Drafts');
+        $drafts = app(NotebookRepository::class)->findOrCreateNamedForLegacyImport('bob', 'Drafts');
         app(NoteRepository::class)->create('bob', [
             'uid' => app(LegacyNoteImportLedger::class)->uidFor('/users/bob/.notes/Drafts/welcome.md'),
             'notebookId' => $drafts['id'],

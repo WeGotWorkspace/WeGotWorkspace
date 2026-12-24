@@ -9,11 +9,14 @@ use App\Services\Calendars\CalendarShareVisibility;
 use App\Services\Calendars\CollectionKind;
 use App\Services\Chat\ChatCollectionUris;
 use App\Services\Docs\DocsThreadCollectionUris;
+use App\Services\Projects\ProjectRegistry;
 use App\Services\Teams\TeamColleagues;
+use App\Services\Threads\ThreadPoolUris;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Sabre\CalDAV\Backend\PDO as CalPDO;
 use Sabre\CalDAV\Plugin as CalDAVPlugin;
+use Sabre\DAV\Exception\BadRequest;
 use Sabre\DAV\Exception\Conflict;
 use Sabre\DAV\Exception\Forbidden;
 use Sabre\DAV\PropPatch;
@@ -338,6 +341,10 @@ final class WgwCalendarBackend extends CalPDO
             ...$this->dismissedShareCalendarIds($principalUri),
             ...app(CalendarShareVisibility::class)->hiddenShareeCalendarIds((string) $principalUri, $shareeIds),
         ]);
+        // An archived Project's collections are gone for everyone, owner side included, until unarchived (#819).
+        foreach ($this->archivedProjectCalendarIds($calendarIds) as $archivedId) {
+            $hidden[$archivedId] = true;
+        }
 
         return array_values(array_filter($calendars, static function (array $calendar) use ($hidden, $dismissed): bool {
             $id = $calendar['id'] ?? null;
@@ -348,6 +355,17 @@ final class WgwCalendarBackend extends CalPDO
             return ! array_key_exists($calendarId, $hidden)
                 && ! ($isSharee && array_key_exists($calendarId, $dismissed));
         }));
+    }
+
+    /**
+     * @param  list<int>  $calendarIds
+     * @return list<int>
+     */
+    private function archivedProjectCalendarIds(array $calendarIds): array
+    {
+        $projects = app(ProjectRegistry::class);
+
+        return array_values(array_filter($calendarIds, static fn (int $id): bool => $projects->isArchived($id)));
     }
 
     /**
@@ -365,6 +383,20 @@ final class WgwCalendarBackend extends CalPDO
     }
 
     /**
+     * MKCOL with `cs:subscribed` (what Apple Calendar sends for "Add Subscription"). The stock
+     * PDO backend would store a Sabre subscription row that nothing here reads and then fail
+     * on its `{cs}source` value; a feed subscription is made in the web app (#2370).
+     *
+     * @param  string  $principalUri
+     * @param  string  $uri
+     * @param  array<string, mixed>  $properties
+     */
+    public function createSubscription($principalUri, $uri, array $properties)
+    {
+        throw new Forbidden('Subscriptions cannot be created from a calendar app yet. Add the feed in the web app.');
+    }
+
+    /**
      * MKCALENDAR. Derives the kind, refuses reserved uri prefixes.
      *
      * @param  array<string, mixed>  $properties
@@ -374,6 +406,8 @@ final class WgwCalendarBackend extends CalPDO
         if ($this->isReservedUri((string) $calendarUri)) {
             throw new Forbidden('This calendar URI prefix is reserved for API-only collections.');
         }
+
+        $properties = $this->limitedCreateProperties($properties);
 
         $requested = $properties['{urn:ietf:params:xml:ns:caldav}supported-calendar-component-set'] ?? null;
         $components = is_object($requested) && method_exists($requested, 'getValue')
@@ -386,6 +420,35 @@ final class WgwCalendarBackend extends CalPDO
             (string) $calendarUri,
             $properties,
         );
+    }
+
+    /**
+     * Display name and color as the REST and JMAP create paths take them: trimmed, a blank
+     * name refused, a blank color dropped.
+     *
+     * @param  array<string, mixed>  $properties
+     * @return array<string, mixed>
+     */
+    private function limitedCreateProperties(array $properties): array
+    {
+        if (array_key_exists('{DAV:}displayname', $properties)) {
+            $name = is_string($properties['{DAV:}displayname']) ? trim($properties['{DAV:}displayname']) : '';
+            if ($name === '') {
+                throw new BadRequest('A calendar needs a display name.');
+            }
+            $properties['{DAV:}displayname'] = $name;
+        }
+        $colorKey = '{http://apple.com/ns/ical/}calendar-color';
+        if (array_key_exists($colorKey, $properties)) {
+            $color = is_string($properties[$colorKey]) ? trim($properties[$colorKey]) : '';
+            if ($color === '') {
+                unset($properties[$colorKey]);
+            } else {
+                $properties[$colorKey] = $color;
+            }
+        }
+
+        return $properties;
     }
 
     /**
@@ -405,12 +468,12 @@ final class WgwCalendarBackend extends CalPDO
             }
         }
 
-        return false;
+        return ThreadPoolUris::isPoolUri($uri);
     }
 
     /**
-     * chat-, dm-, and docs-threads belong to one kind. Any other kind claiming
-     * them would shadow Meet rooms or block the docs thread pool.
+     * chat-, dm-, docs-threads and the shared thread pool uris belong to one
+     * kind. Any other kind claiming them would shadow Meet rooms or block a pool.
      */
     private function assertUriAllowedForKind(CollectionKind $kind, string $uri): void
     {
@@ -418,6 +481,7 @@ final class WgwCalendarBackend extends CalPDO
             str_starts_with($uri, ChatCollectionUris::PREFIX_CHANNEL),
             str_starts_with($uri, ChatCollectionUris::PREFIX_DM) => CollectionKind::ChatChannel,
             str_starts_with($uri, DocsThreadCollectionUris::POOL_URI) => CollectionKind::DocsThreadPool,
+            ThreadPoolUris::isPoolUri($uri) => CollectionKind::ThreadPool,
             default => null,
         };
         if ($owner !== null && $owner !== $kind) {

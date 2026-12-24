@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, type FocusEvent, type ReactNode } from "react";
 import { TagGroup } from "@/tag/src/tag";
 import { cn } from "@/lib/utils";
+import type { DocsFonts } from "@/lib/docs-fonts";
 import { noteBodyToMarkdown } from "@/lib/models/note-body-markdown";
 import {
   NoteCollabEditorSurface,
@@ -72,15 +73,20 @@ export type NoteDetailViewProps = {
   collab?: NoteCollabConfig;
   /** When `true`, body and tags are display-only. Default `false` (editing on). */
   readOnly?: boolean;
+  /** Tags display-only on their own. Defaults to `readOnly`. */
+  tagsReadOnly?: boolean;
   /** Above the title, e.g. the notebook switcher. */
   eyebrow?: ReactNode;
   /** Left of the title, on its first line (a task's done box). */
   titleLeading?: ReactNode;
+  /** The faces and line height the body reads in. Omit for the editor's own defaults. */
+  typography?: DocsFonts;
   className?: string;
 };
 
 export function NoteDetailView({
   noteId,
+  typography,
   contentRevision = "",
   tags,
   availableTags,
@@ -101,6 +107,7 @@ export function NoteDetailView({
   children,
   collab,
   readOnly = false,
+  tagsReadOnly: tagsReadOnlyProp,
   eyebrow,
   titleLeading,
   className,
@@ -109,7 +116,7 @@ export function NoteDetailView({
   // Keep the shared Yjs surface for view-only (presence + live body); TipTap
   // `editable` enforces read-only. Solo editor is for Storybook / no collab.
   const useCollabSurface = collab != null;
-  const tagsReadOnly = readOnly || onTagAdd == null;
+  const tagsReadOnly = (tagsReadOnlyProp ?? readOnly) || onTagAdd == null;
   const titleField = useNoteTitleField({
     title,
     storedTitle,
@@ -139,7 +146,13 @@ export function NoteDetailView({
   }
 
   return (
-    <article className={cn("note-detail-view paper-sheet", className)}>
+    <article
+      className={cn("note-detail-view paper-sheet", className)}
+      data-typography={typography ? "" : undefined}
+      data-heading-font={typography?.headings}
+      data-body-font={typography?.body}
+      data-body-leading={typography?.bodyLineHeight}
+    >
       <NoteDetailTitle
         textareaRef={titleRef}
         value={titleField.value}

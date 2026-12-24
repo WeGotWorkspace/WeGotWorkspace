@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, userEvent, within } from "storybook/test";
+import { expect, userEvent, waitFor, within } from "storybook/test";
 import {
   createMockCalendarAvailabilitySettingsOperations,
   mockCalendarAvailabilitySettings,
@@ -100,21 +100,27 @@ export const OnWithThreeCalendars: Story = {
   },
 };
 
-/** Turning the switch on and saving keeps the pane on, with Save disabled again. */
+/** Turning the switch on saves by itself (the autosave norm): no Save button, the pane stays on. */
+let turnOnOperations = createMockCalendarAvailabilitySettingsOperations();
+
 export const TurnOnAndSave: Story = {
-  render: story(createMockCalendarAvailabilitySettingsOperations()),
+  // A fresh, switched-off mock on every run of the story.
+  beforeEach: () => {
+    turnOnOperations = createMockCalendarAvailabilitySettingsOperations();
+  },
+  render: () => (
+    <SettingsStoryScope>
+      <SettingsCalendarAvailabilitySection operations={turnOnOperations} />
+    </SettingsStoryScope>
+  ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const save = await canvas.findByRole("button", { name: "Save" });
-    await expect(save).toBeDisabled();
-    await userEvent.click(canvas.getByRole("switch", { name: labels.switch }));
-    await expect(canvas.getByText("Editorial", { selector: "span" })).toBeInTheDocument();
-    await userEvent.click(save);
-    await expect(await canvas.findByRole("button", { name: "Save" })).toBeDisabled();
-    await expect(canvas.getByRole("switch", { name: labels.switch })).toHaveAttribute(
-      "aria-checked",
-      "true",
-    );
+    const toggle = await canvas.findByRole("switch", { name: labels.switch });
+    await expect(canvas.queryByRole("button", { name: "Save" })).toBeNull();
+    await userEvent.click(toggle);
+    await expect(await canvas.findByRole("combobox", { name: "Editorial" })).toBeInTheDocument();
+    await waitFor(async () => expect((await turnOnOperations.load()).enabled).toBe(true));
+    await expect(toggle).toHaveAttribute("aria-checked", "true");
   },
 };
 
@@ -140,18 +146,5 @@ export const LoadError: Story = {
     const canvas = within(canvasElement);
     await expect(await canvas.findByText(labels.loadError)).toBeInTheDocument();
     await expect(canvas.getByRole("button", { name: labels.retry })).toBeInTheDocument();
-  },
-};
-
-/** The short whole-Team label opens as the suite tooltip on the "Team" tag (hover or keyboard focus). */
-export const TeamTagTooltip: Story = {
-  render: story(createMockCalendarAvailabilitySettingsOperations(threeCalendars)),
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    const tag = await canvas.findByText(labels.teamBadge);
-    await userEvent.hover(tag);
-    const body = within(canvasElement.ownerDocument.body);
-    await expect(await body.findByRole("tooltip")).toHaveTextContent("Counts for the whole Team");
-    await expect(tag).toHaveAccessibleDescription(labels.teamHint);
   },
 };

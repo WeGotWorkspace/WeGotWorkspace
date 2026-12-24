@@ -1,6 +1,8 @@
+import { TruncatedLabel } from "@/ui/truncated-label";
 import type { CSSProperties, HTMLAttributes, MouseEvent, ReactNode } from "react";
-import { ChevronDown, ChevronRight, Pencil } from "lucide-react";
+import { ChevronDown, ChevronRight, MoreHorizontal, Pencil } from "lucide-react";
 import { IconButton } from "@/button/src/button";
+import { DropdownMenu, type DropdownMenuEntry } from "@/menu-dropdown/src/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { sidebarSelectMarker } from "@/workspace-shell/src/sidebar-breakpoint";
@@ -35,6 +37,13 @@ export type CollectionSidebarRowProps = {
   onSelect?: () => void;
   onEdit?: () => void;
   editLabel?: string;
+  /**
+   * Row actions behind a "…" button beside the row (hover-revealed like edit): rename,
+   * move, delete. Descriptors, so every product gets the same menu chrome.
+   */
+  menuItems?: DropdownMenuEntry[];
+  /** Accessible name of the "…" button; default "Actions for {name}". */
+  menuLabel?: string;
   /** Leading mark in the shared leading column (e.g. a group icon). */
   leading?: ReactNode;
   badges?: ReactNode;
@@ -104,6 +113,8 @@ export function CollectionSidebarRow({
   onSelect,
   onEdit,
   editLabel = "Edit",
+  menuItems,
+  menuLabel,
   leading,
   badges,
   trailing,
@@ -171,7 +182,7 @@ export function CollectionSidebarRow({
         {...(onSelect ? sidebarSelectMarker : undefined)}
       >
         <span className={bem(blocks, "__title")}>
-          <span className={bem(blocks, "__name")}>{name}</span>
+          <TruncatedLabel className={bem(blocks, "__name")}>{name}</TruncatedLabel>
           {badges}
         </span>
         {trailing ? (
@@ -188,6 +199,21 @@ export function CollectionSidebarRow({
           variant="ghost"
           className={`${bem(blocks, "__action")} ${bem(blocks, "__edit")}`}
           onClick={() => onEdit()}
+        />
+      ) : null}
+      {menuItems && menuItems.length > 0 ? (
+        <DropdownMenu
+          align="end"
+          items={menuItems}
+          trigger={
+            <IconButton
+              label={menuLabel ?? `Actions for ${name}`}
+              icon={<MoreHorizontal className="size-3.5" aria-hidden />}
+              size="xs"
+              variant="ghost"
+              className={`${bem(blocks, "__action")} ${bem(blocks, "__menu")}`}
+            />
+          }
         />
       ) : null}
       {onToggleExpand ? (

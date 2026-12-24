@@ -6,12 +6,11 @@
   --destination-picker-body-height: calc(var(--list-row-height, 3rem) * 6 + 1.125rem);
 }
 
-/* The list reaches past the content edge by the rows' padding (below). The dialog's
- * scrolling body widens its scroll box by the same amount, so that reach is not a
- * sideways scroll. */
+/* The list reaches past the content edge by the rows' padding (below): the dialog's
+ * scrolling body bleeds by that much (modal-surface.css), so the reach is no sideways
+ * scroll. */
 .ui-modal-body:has(.destination-picker) {
-  margin-inline: calc(-1 * var(--list-row-padding-x, 1rem));
-  padding-inline: var(--list-row-padding-x, 1rem);
+  --modal-body-bleed: var(--list-row-padding-x, 1rem);
 }
 
 .destination-picker {
@@ -68,4 +67,25 @@
 
 .destination-picker__body .collection-state__icon {
   margin-bottom: 0.75rem;
+}
+
+/* The folder being named: a row above the list, with the list's own row padding. */
+.destination-picker__new-folder {
+  @apply flex shrink-0 items-start gap-3;
+  padding: 0.375rem var(--list-row-padding-x, 1rem);
+}
+
+.destination-picker__new-folder-icon {
+  @apply shrink-0;
+  margin-top: 0.5rem;
+  color: var(--muted-foreground);
+}
+
+.destination-picker__new-folder-field {
+  @apply flex min-w-0 flex-1 flex-col gap-1;
+}
+
+.destination-picker__new-folder-error {
+  @apply text-sm;
+  color: var(--destructive);
 }

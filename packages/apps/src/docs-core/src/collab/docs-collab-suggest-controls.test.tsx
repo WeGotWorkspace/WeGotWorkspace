@@ -4,7 +4,6 @@ import { Editor } from "@tiptap/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Awareness } from "y-protocols/awareness";
 import * as Y from "yjs";
-import { TooltipProvider } from "@/ui/tooltip";
 import { DocsCollabSuggestControls } from "@/docs-core/src/collab/docs-collab-suggest-controls";
 import { createCollaborativeTextEditorExtensions } from "@/text-editor-core/src/text-editor-extensions";
 import { getTrackChangesMode } from "@/text-editor-core/src/text-editor-track-changes";
@@ -38,6 +37,11 @@ function createCollabEditor() {
   });
 }
 
+/** The trigger opens on the keyboard (Radix dropdowns open on pointer-down in a browser). */
+function openMenu(trigger: HTMLElement) {
+  fireEvent.keyDown(trigger, { key: "Enter" });
+}
+
 describe("DocsCollabSuggestControls", () => {
   let editor: Editor;
 
@@ -49,70 +53,46 @@ describe("DocsCollabSuggestControls", () => {
     editor?.destroy();
   });
 
-  it("renders a Suggest state button with Pencil when edit (Suggest off)", async () => {
+  it("shows what you are doing now: Editing with a pencil", () => {
     editor = createCollabEditor();
-    render(
-      <TooltipProvider delayDuration={0}>
-        <DocsCollabSuggestControls editor={editor} />
-      </TooltipProvider>,
-    );
+    render(<DocsCollabSuggestControls editor={editor} />);
 
-    const toggle = screen.getByRole("button", { name: docsLabels.suggestMode });
-    expect(toggle.className).toContain("docs-collab-suggest-controls");
-    expect(toggle.className).not.toContain("icon-button--active");
-    expect(toggle.getAttribute("aria-pressed")).toBe("false");
-    expect(toggle.textContent).toContain(docsLabels.suggestMode);
-    expect(toggle.querySelector("svg.lucide-pencil")).not.toBeNull();
-    expect(toggle.querySelector("svg.lucide-message-square-diff")).toBeNull();
-    expect(screen.queryByRole("group")).toBeNull();
-
-    fireEvent.pointerMove(toggle);
-    expect((await screen.findByRole("tooltip")).textContent).toBe(docsLabels.suggestMode);
+    const trigger = screen.getByRole("button", { name: /Editing mode/ });
+    expect(trigger.className).toContain("docs-collab-suggest-controls");
+    expect(trigger.textContent).toContain(docsLabels.editingModeChoice);
+    expect(trigger.querySelector("svg.lucide-pencil")).not.toBeNull();
+    expect(trigger.querySelector("svg.lucide-chevron-down")).not.toBeNull();
   });
 
-  it("toggles Suggest on/off, shows Suggesting while on, and toasts both ways", () => {
+  it("switches to Suggesting and back from the menu, and toasts both ways", async () => {
     editor = createCollabEditor();
-    render(
-      <TooltipProvider>
-        <DocsCollabSuggestControls editor={editor} />
-      </TooltipProvider>,
-    );
+    render(<DocsCollabSuggestControls editor={editor} />);
 
-    fireEvent.click(screen.getByRole("button", { name: docsLabels.suggestMode }));
+    openMenu(screen.getByRole("button", { name: /Editing mode/ }));
+    fireEvent.click(await screen.findByText(docsLabels.suggestingModeChoice));
     expect(getTrackChangesMode(editor)).toBe("suggest");
     expect(showToast).toHaveBeenCalledWith(docsLabels.toastSwitchedToSuggestMode);
 
-    const pressed = screen.getByRole("button", { name: docsLabels.editMode });
-    expect(pressed.className).toContain("icon-button--active");
-    expect(pressed.className).toContain("button--pressed-selection");
-    expect(pressed.getAttribute("aria-pressed")).toBe("true");
-    expect(pressed.textContent).toContain(docsLabels.suggestModeActive);
-    expect(pressed.textContent).not.toContain(docsLabels.editMode);
-    expect(pressed.querySelector("svg.lucide-sparkles")).not.toBeNull();
-    expect(pressed.querySelector("svg.lucide-message-square-diff")).toBeNull();
+    const trigger = screen.getByRole("button", { name: /Editing mode/ });
+    expect(trigger.textContent).toContain(docsLabels.suggestingModeChoice);
+    expect(trigger.querySelector("svg.lucide-sparkles")).not.toBeNull();
 
-    fireEvent.click(pressed);
+    openMenu(trigger);
+    fireEvent.click(await screen.findByText(docsLabels.editingModeChoice));
     expect(getTrackChangesMode(editor)).toBe("edit");
     expect(showToast).toHaveBeenCalledWith(docsLabels.toastSwitchedToEditMode);
-    const off = screen.getByRole("button", { name: docsLabels.suggestMode });
-    expect(off.getAttribute("aria-pressed")).toBe("false");
-    expect(off.className).not.toContain("icon-button--active");
-    expect(off.querySelector("svg.lucide-pencil")).not.toBeNull();
   });
 
   it("keeps the control visible but non-interactive when disabled", () => {
     editor = createCollabEditor();
     editor.commands.setSuggestMode();
-    render(
-      <TooltipProvider>
-        <DocsCollabSuggestControls editor={editor} disabled />
-      </TooltipProvider>,
-    );
+    render(<DocsCollabSuggestControls editor={editor} disabled />);
 
-    const toggle = screen.getByRole("button", { name: docsLabels.editMode });
-    expect(toggle).toHaveProperty("disabled", true);
-    expect(toggle.className).toContain("icon-button--active");
-    fireEvent.click(toggle);
+    const trigger = screen.getByRole("button", { name: /Editing mode/ });
+    expect(trigger).toHaveProperty("disabled", true);
+    expect(trigger.textContent).toContain(docsLabels.suggestingModeChoice);
+    openMenu(trigger);
+    expect(screen.queryByText(docsLabels.editingModeChoiceDescription)).toBeNull();
     expect(getTrackChangesMode(editor)).toBe("suggest");
     expect(showToast).not.toHaveBeenCalled();
   });

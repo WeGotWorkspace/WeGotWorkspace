@@ -9,6 +9,7 @@ use App\Services\Collab\CollabExternalWrite;
 use App\Services\Jmap\FileNodes\FileNodeAccountSupport;
 use App\Services\Jmap\FileNodes\FileNodeIndexService;
 use App\Services\Jmap\JmapCapabilities;
+use App\Services\Versions\WriteKind;
 use App\Support\WgwSettings;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
@@ -220,7 +221,7 @@ final class DocsJmapExternalWriteTest extends WgwDatabaseTestCase
     {
         app(FileNodeAccountSupport::class)->ensureAccountIndexed('alice');
         $index = app(FileNodeIndexService::class);
-        $node = $index->liveByKey($key) ?? $index->recordCreate($key);
+        $node = $index->liveByKey($key) ?? $index->recordCreate($key, null, null, WriteKind::Discovered);
         $this->assertNotNull($node);
 
         return (string) $node->node_id;

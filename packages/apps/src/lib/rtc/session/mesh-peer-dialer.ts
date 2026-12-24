@@ -1,8 +1,10 @@
 import { toRtcConfig } from "@/lib/rtc/config";
 import { rtcSdpMeta } from "@/lib/rtc/log";
 import type { RtcSessionBinding } from "@/lib/rtc/session/bindings";
+import { linkTagClock, localOfferPayload, newLinkTag } from "@/lib/rtc/session/link-tag";
 import { openMeetDataChannel } from "@/lib/rtc/session/meet-data-channel";
 import type { MeshPeerEntry, MeshPeerRegistry } from "@/lib/rtc/session/mesh-peer-registry";
+import type { RtcPeerMeshOptions } from "@/lib/rtc/session/peer-mesh-options";
 import { logSelectedPairTelemetry } from "@/lib/rtc/telemetry/selected-pair";
 import type { IceMode, RtcSettings, SignalingChannel, TurnCredentials } from "@/lib/rtc/types";
 
@@ -32,9 +34,9 @@ export type MeshPeerDialerContext = {
   onRemoteSignalError: (remoteId: string, error: unknown) => void;
   removePeer: (remoteId: string) => void;
   wirePeerConnection: (remoteId: string, entry: MeshPeerEntry) => void;
-  /** Text from the negotiated Meet channel. Absent on collab and principal. */
-  onMeetData?: (remoteId: string, data: string) => void;
-  /** Test clock. Production uses `Date.now`. */
+  /** Meet channel text and open events. Unused on collab and principal. */
+  meetEvents?: Pick<RtcPeerMeshOptions, "onMeetData" | "onMeetDataOpen">;
+  /** Test clock. Production uses `Date.now` (and `linkTagClock` for link tags). */
   now?: () => number;
 };
 
@@ -90,6 +92,8 @@ export class MeshPeerDialer {
       pendingIce: [],
       signalSent: false,
       dataChannel: this.openMeetChannel(pc, remoteId),
+      localTag: newLinkTag(this.context.now?.() ?? linkTagClock()),
+      offerSeq: 0,
     };
     this.context.peers.add(remoteId, entry);
     this.context.wirePeerConnection(remoteId, entry);
@@ -128,11 +132,15 @@ export class MeshPeerDialer {
     const offer = await pc.createOffer();
     await pc.setLocalDescription(this.context.formatOutbound(offer));
     entry.offeredAtMs = this.now();
+    entry.offerSending = true;
     try {
-      await this.context.sendSignal(remoteId, "offer", pc.localDescription);
+      await this.context.sendSignal(remoteId, "offer", localOfferPayload(entry));
     } catch (error) {
+      entry.offerFailed = true;
       this.context.onRemoteSignalError(remoteId, error);
       throw error;
+    } finally {
+      entry.offerSending = false;
     }
     entry.signalSent = true;
     this.context.log("offer-sent", { remoteId, ...rtcSdpMeta(pc.localDescription) });
@@ -161,7 +169,7 @@ export class MeshPeerDialer {
       const offer = await next.pc.createOffer({ iceRestart: true });
       await next.pc.setLocalDescription(this.context.formatOutbound(offer));
       next.offeredAtMs = this.now();
-      await this.context.sendSignal(remoteId, "offer", next.pc.localDescription);
+      await this.context.sendSignal(remoteId, "offer", localOfferPayload(next));
       next.signalSent = true;
       this.context.log("relay-fallback-offer-sent", { remoteId });
       void logSelectedPairTelemetry(
@@ -229,9 +237,12 @@ export class MeshPeerDialer {
   /** Negotiated Meet chat channel, created with the peer connection. Collab keeps its own binding. */
   private openMeetChannel(pc: RTCPeerConnection, remoteId: string): RTCDataChannel | null {
     if (this.context.channel !== "meet") return null;
-    return openMeetDataChannel(pc, (data) => {
-      this.context.onMeetData?.(remoteId, data);
-    });
+    const events = this.context.meetEvents;
+    return openMeetDataChannel(
+      pc,
+      (data) => events?.onMeetData?.(remoteId, data, pc),
+      () => events?.onMeetDataOpen?.(remoteId),
+    );
   }
 
   private attachBinding(remoteId: string, pc: RTCPeerConnection, initiator: boolean): void {

@@ -13,11 +13,13 @@ use App\Models\Principal;
 use App\Services\Admin\AdminConstants;
 use App\Services\Calendars\CalDavCollections;
 use App\Services\Calendars\CalendarCollectionAccess;
-use App\Services\Calendars\CalendarMeetLinkHref;
 use App\Services\Calendars\CalendarShareInvites;
 use App\Services\Calendars\CollectionKind;
 use App\Services\Calendars\UserCalendarCollectionsProvisioner;
 use App\Services\Drive\DriveGroupResolver;
+use App\Services\Guest\ExternalUserGate;
+use App\Services\Projects\ProjectCollaboratorGrants;
+use App\Services\Projects\ProjectDirectMessages;
 use App\Services\Teams\TeamColleagues;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
@@ -53,6 +55,10 @@ final class ChatChannelRepository
         private readonly WgwCalendarBackendFactory $backends,
         private readonly CalDavCollections $collections,
         private readonly TeamColleagues $colleagues,
+        private readonly ChatAttachmentFolders $attachmentFolders,
+        private readonly ExternalUserGate $external,
+        private readonly ProjectDirectMessages $projectDms,
+        private readonly ProjectCollaboratorGrants $collaborations,
         private readonly ChatChannelIdAllocator $channelIds = new ChatChannelIdAllocator,
     ) {}
 
@@ -106,34 +112,19 @@ final class ChatChannelRepository
             throw new ApiHttpException(400, 'kind must be channel or meeting.', 'invalidProperties', ['kind']);
         }
 
-        $groupSlug = isset($payload['groupSlug']) && is_string($payload['groupSlug'])
-            ? (trim($payload['groupSlug']) ?: null)
-            : null;
-
-        if ($groupSlug !== null) {
-            if (! in_array($groupSlug, $this->groups->allowedGroupSlugs($username), true)) {
-                throw new ApiHttpException(403, 'Not a member of this team.', 'forbidden');
-            }
-            $principalUri = AdminConstants::GROUP_PREFIX.$groupSlug;
-            $group = Principal::query()->where('uri', $principalUri)->first(['uri', 'displayname']);
-            if ($group === null) {
-                throw new ApiHttpException(404, 'Team not found.', 'not_found');
-            }
-            $this->calendarCollectionsProvisioner->ensureForGroupPrincipal(
-                (string) $group->uri,
-                (string) ($group->displayname ?? $groupSlug),
-            );
-        } else {
-            $principalUri = $this->collections->principalUri($username);
-        }
+        $groupSlug = is_string($payload['groupSlug'] ?? null) ? (trim($payload['groupSlug']) ?: null) : null;
+        $this->external->assertMayCreatePersonal($username, $groupSlug);
+        $principalUri = $groupSlug !== null
+            ? $this->teamPrincipalUri($username, $groupSlug, $kind)
+            : $this->collections->principalUri($username);
 
         // Meetings are identified by the ad-hoc room code, never a name slug.
         // Channels keep the slug of the initial name (ChatChannelIdAllocator).
         $roomCode = $kind === ChatChannelMeta::KIND_MEETING
-            ? ($this->guestRoomCodeFromPayload($payload, $kind) ?? $this->mintMeetRoomCode())
-            : $this->guestRoomCodeFromPayload($payload, $kind);
+            ? (ChatMeetingRoomCodes::fromPayload($payload, $kind) ?? ChatMeetingRoomCodes::mint())
+            : ChatMeetingRoomCodes::fromPayload($payload, $kind);
         $uri = $kind === ChatChannelMeta::KIND_MEETING
-            ? $this->meetingChannelUri((string) $roomCode)
+            ? ChatMeetingRoomCodes::channelUri((string) $roomCode)
             : $this->channelIds->allocate(
                 isset($payload['id']) && is_string($payload['id']) ? $payload['id'] : null,
                 $name,
@@ -193,11 +184,22 @@ final class ChatChannelRepository
         if ($peer === $caller) {
             throw new ApiHttpException(400, 'Cannot open a direct message with yourself.', 'invalidProperties', ['principal']);
         }
-        // Internal workspace users only: guests have no principal row and
-        // groups/externals are excluded by the username shape above.
-        $peerPrincipal = Principal::forUsername($peer);
+        // A collaborator from outside and a member of their Project's Team (#2841): the member
+        // owns the collection and a grant opens it to the collaborator.
         $unknown = new ApiHttpException(400, 'Unknown or invalid DM principal.', 'invalidProperties', ['principal']);
-        if ($peerPrincipal === null) {
+        $pair = $this->projectDms->pairOf($caller, $peer);
+        if ($pair !== null) {
+            return $this->openProjectDm($caller, $peer, $pair);
+        }
+        // A guest without a Project has no DMs; a collaborator's other targets are unknown people.
+        if ($this->external->isExternal($caller)) {
+            if ($this->collaborations->grantsOf($caller) === []) {
+                $this->external->assertNotExternal($caller, 'direct messages');
+            }
+            throw $unknown;
+        }
+        $peerPrincipal = Principal::forUsername($peer);
+        if ($peerPrincipal === null || $this->external->isExternal($peer)) {
             throw $unknown;
         }
         // Someone outside the caller's Teams (admins included) answers like an unknown user.
@@ -250,6 +252,59 @@ final class ChatChannelRepository
     }
 
     /**
+     * The DM between a Team member and a Project collaborator. The collection is the member's own,
+     * named after the collaborator; the grant opens it to the collaborator, whose view is named
+     * after the member (see mapChannel).
+     *
+     * @param  array{member: string, collaborator: string}  $pair
+     * @return array<string, mixed>
+     */
+    private function openProjectDm(string $caller, string $peer, array $pair): array
+    {
+        $uri = ChatCollectionUris::dmUri($caller, $peer);
+        $member = $pair['member'];
+        $collaborator = $pair['collaborator'];
+        $memberPrincipalUri = $this->collections->principalUri($member);
+        $collaboratorPrincipalUri = $this->collections->principalUri($collaborator);
+
+        return DB::connection('wgw')->transaction(function () use ($caller, $uri, $member, $collaborator, $memberPrincipalUri, $collaboratorPrincipalUri): array {
+            Principal::query()->whereIn('uri', [$memberPrincipalUri, $collaboratorPrincipalUri])->orderBy('uri')->lockForUpdate()->get();
+
+            $instance = $this->findChannelInstance($memberPrincipalUri, $uri);
+            if ($instance === null) {
+                // A mutual pair may already own the thread on the other side: reuse it, with its owner.
+                $other = $this->findChannelInstance($collaboratorPrincipalUri, $uri);
+                if ($other !== null) {
+                    $instance = $other;
+                    [$member, $collaborator] = [$collaborator, $member];
+                }
+            }
+            if ($instance === null) {
+                $this->backends->make()->createCollection(CollectionKind::ChatChannel, $memberPrincipalUri, $uri, [
+                    '{DAV:}displayname' => trim((string) Principal::forUsername($collaborator)?->displayname) ?: $collaborator,
+                    '{urn:ietf:params:xml:ns:caldav}supported-calendar-component-set' => new SupportedCalendarComponentSet(['VJOURNAL']),
+                ]);
+                $instance = $this->findChannelInstance($memberPrincipalUri, $uri);
+                if ($instance === null) {
+                    throw new ApiHttpException(500, 'Could not load created DM channel.', 'server_error');
+                }
+                ChatChannelMeta::query()->create([
+                    'calendarid' => (int) $instance->calendarid,
+                    'kind' => ChatChannelMeta::KIND_DM,
+                ]);
+            }
+            $this->projectDms->open((int) $instance->calendarid, $member, $collaborator);
+
+            $visible = $this->findAccessibleChannel($caller, $uri);
+            if ($visible === null) {
+                throw new ApiHttpException(409, 'DM channel exists but is not accessible.', 'alreadyExists');
+            }
+
+            return $this->mapChannel($caller, $visible, $this->metaForCalendar((int) $visible->calendarid));
+        });
+    }
+
+    /**
      * @param  array<string, mixed>  $payload
      * @return array<string, mixed>
      */
@@ -265,7 +320,7 @@ final class ChatChannelRepository
 
         // Sharees may only rename/recolor their own instance; topic lives in the
         // shared meta row, so it stays owner-side like shareWith and groupSlug.
-        $this->collectionAccess->assertShareePatchAllowed(
+        $this->collectionAccess->assertPatchAllowed(
             $instance,
             $payload,
             ['topic', 'shareWith', 'groupSlug'],
@@ -326,9 +381,10 @@ final class ChatChannelRepository
         if ($this->collectionAccess->dismissIfSharee($username, $instance)) {
             return ['ok' => true];
         }
-        $this->collectionAccess->assertGroupOwnedDeleteAllowed($username, $instance);
+        $this->collectionAccess->assertGroupOwnedDeleteAllowed($username, $instance, $this->isMeeting($instance));
 
-        // Channel delete removes messages; chat_channel_meta cascades with it.
+        // Channel delete removes messages and images; chat_channel_meta cascades with it.
+        $this->attachmentFolders->destroyForChannelBestEffort($instance);
         $this->backends->calBackend()->deleteCalendar($this->collections->backendId($instance));
 
         return ['ok' => true];
@@ -372,7 +428,7 @@ final class ChatChannelRepository
             }
         }
 
-        return null;
+        return $this->collectionAccess->findThroughCollaboration($username, fn (string $uri): ?CalendarInstance => $this->findChannelInstance($uri, $channelId));
     }
 
     public function findAccessibleInstanceForCalendar(string $username, int $calendarId): ?CalendarInstance
@@ -389,7 +445,7 @@ final class ChatChannelRepository
         $uri = (string) $instance->uri;
         $groupSlug = $this->collections->groupSlugFromPrincipalUri((string) $instance->principaluri);
         $isSharee = $this->shareInvites->isSharee($instance);
-        $mayShare = $this->shareInvites->canShare($instance, $groupSlug);
+        $mayShare = $this->shareInvites->canShareAs($username, $instance, $groupSlug);
         $mayWrite = ! $this->shareInvites->isReadOnly($instance);
 
         $rights = match ((int) ($instance->access ?? SharingPlugin::ACCESS_SHAREDOWNER)) {
@@ -427,12 +483,12 @@ final class ChatChannelRepository
 
         $kind = $meta->kind ?? ChatChannelMeta::KIND_CHANNEL;
         $isDefault = $meta?->default_for_group !== null;
-        if ($isDefault) {
-            $rights['mayShare'] = false;
-            $rights['mayDelete'] = false;
-        } elseif (! $this->collectionAccess->mayDeleteGroupOwned($username, $instance)) {
+        $rights['mayShare'] = $rights['mayShare'] && ! $isDefault;
+        if ($isDefault || ! $this->collectionAccess->mayDeleteGroupOwned($username, $instance, $kind === ChatChannelMeta::KIND_MEETING)) {
             $rights['mayDelete'] = false;
         }
+        $projectFields = $this->collectionAccess->projectFields($instance, $rights);
+        $projectFields['myRights']['mayRename'] = $projectFields['myRights']['mayRename'] && ! $isDefault; // named for its Team
         $roster = $this->rosterUsernames($instance, $groupSlug);
         // The channel's readers: the presence mesh sends message previews to them only.
         $members = array_values(array_unique(array_map('strtolower', $roster)));
@@ -440,14 +496,14 @@ final class ChatChannelRepository
 
         return [
             'id' => $uri,
-            'name' => trim((string) ($instance->displayname ?? '')) ?: $uri,
+            'name' => $this->projectDms->channelName($username, $this->collections->principalUri($username), $instance, $kind, $isSharee) ?: $uri,
             'color' => is_string($instance->calendarcolor) && trim($instance->calendarcolor) !== '' ? trim($instance->calendarcolor) : null,
             'kind' => $kind,
             'scope' => $groupSlug !== null ? 'group' : 'personal',
             'groupSlug' => $groupSlug,
-            'shareWith' => $this->shareInvites->shareWithForOwner($instance, $groupSlug),
+            'shareWith' => $this->shareInvites->shareWithFor($username, $instance, $groupSlug),
             'isSharee' => $isSharee,
-            'myRights' => $rights,
+            ...$projectFields,
             'isDefault' => $isDefault,
             'topic' => $meta?->topic,
             'guestRoomCode' => $meta?->room_code,
@@ -484,7 +540,7 @@ final class ChatChannelRepository
         // get/changes/state fan-out (they all funnel through this method), and
         // retro-fits pre-existing groups with zero admin migration. Same
         // pattern as the group calendar/notebook provisioning inside
-        // CalendarCollectionAccess::groupInstances.
+        // CalendarCollectionAccess::provisionedGroupUris.
         $this->groupDefaults->ensureForGroupSlugs($this->groups->allowedGroupSlugs($username));
 
         return $this->collectionAccess
@@ -516,7 +572,7 @@ final class ChatChannelRepository
         if ($this->shareInvites->isSharee($instance)) {
             throw new ApiHttpException(403, 'Sharees cannot change channel owner.', 'forbidden');
         }
-        if (! $this->shareInvites->canShare($instance, $currentGroupSlug)) {
+        if (! $this->shareInvites->canShareAs($username, $instance, $currentGroupSlug)) {
             throw new ApiHttpException(403, 'Only channel administrators can change owner.', 'forbidden');
         }
         if ($requested !== null && ! is_string($requested)) {
@@ -526,104 +582,20 @@ final class ChatChannelRepository
         if ($newGroupSlug === $currentGroupSlug) {
             return;
         }
-        $this->collectionAccess->assertGroupOwnedTransferAllowed($username, $instance);
-        if ($newGroupSlug === null) {
-            $principalUri = $this->collections->principalUri($username);
-        } else {
-            if (! in_array($newGroupSlug, $this->groups->allowedGroupSlugs($username), true)) {
-                throw new ApiHttpException(403, 'Not a member of this team.', 'forbidden');
-            }
-            $principalUri = AdminConstants::GROUP_PREFIX.$newGroupSlug;
-            $group = Principal::query()->where('uri', $principalUri)->first(['uri', 'displayname']);
-            if ($group === null) {
-                throw new ApiHttpException(404, 'Team not found.', 'not_found');
-            }
-            $this->calendarCollectionsProvisioner->ensureForGroupPrincipal(
-                (string) $group->uri,
-                (string) ($group->displayname ?? $newGroupSlug),
-            );
-        }
+        $this->collectionAccess->assertGroupOwnedTransferAllowed($username, $instance, $this->isMeeting($instance));
+        $principalUri = $newGroupSlug === null
+            ? $this->collections->principalUri($username)
+            : $this->teamPrincipalUri($username, $newGroupSlug, $this->isMeeting($instance) ? ChatChannelMeta::KIND_MEETING : ChatChannelMeta::KIND_CHANNEL);
 
         $existing = $this->findChannelInstance($principalUri, (string) $instance->uri);
         if ($existing !== null && (int) $existing->id !== (int) $instance->id) {
             throw new ApiHttpException(409, 'Channel id already exists.', 'alreadyExists');
         }
 
+        $fromPrincipalUri = (string) $instance->principaluri;
         $instance->principaluri = $principalUri;
         $instance->save();
-    }
-
-    private function meetingChannelUri(string $roomCode): string
-    {
-        $uri = ChatCollectionUris::PREFIX_CHANNEL.$roomCode;
-        if (CalendarInstance::query()->where('uri', $uri)->exists()) {
-            throw new ApiHttpException(409, 'Channel id already exists.', 'alreadyExists');
-        }
-
-        return $uri;
-    }
-
-    /**
-     * Ad-hoc meeting id (`xxxx-xxxx-xxxx`). Same alphabet as the client
-     * `createMeetRoomCode`, without ambiguous characters.
-     */
-    private function mintMeetRoomCode(): string
-    {
-        $alphabet = CalendarMeetLinkHref::ROOM_CODE_ALPHABET;
-        $last = strlen($alphabet) - 1;
-        for ($attempt = 0; $attempt < 8; $attempt++) {
-            $raw = '';
-            for ($i = 0; $i < 12; $i++) {
-                $raw .= $alphabet[random_int(0, $last)];
-            }
-            $code = substr($raw, 0, 4).'-'.substr($raw, 4, 4).'-'.substr($raw, 8, 4);
-            $uri = ChatCollectionUris::PREFIX_CHANNEL.$code;
-            $codeTaken = ChatChannelMeta::query()->where('room_code', $code)->exists();
-            $uriTaken = CalendarInstance::query()->where('uri', $uri)->exists();
-            if (! $codeTaken && ! $uriTaken) {
-                return $code;
-            }
-        }
-
-        throw new ApiHttpException(500, 'Could not allocate a meeting id.', 'server_error');
-    }
-
-    /**
-     * Ad-hoc meeting invite id shown at create time (`xxxx-xxxx-xxxx`).
-     * Unique across meeting channels so guest knock stays on that room.
-     *
-     * @param  array<string, mixed>  $payload
-     */
-    private function guestRoomCodeFromPayload(array $payload, string $kind): ?string
-    {
-        if (! array_key_exists('guestRoomCode', $payload) || $payload['guestRoomCode'] === null) {
-            return null;
-        }
-        $code = strtolower(trim((string) $payload['guestRoomCode']));
-        if ($code === '') {
-            return null;
-        }
-        if ($kind !== ChatChannelMeta::KIND_MEETING) {
-            throw new ApiHttpException(
-                400,
-                'guestRoomCode is only valid for meeting channels.',
-                'invalidProperties',
-                ['guestRoomCode'],
-            );
-        }
-        if (preg_match(CalendarMeetLinkHref::ROOM_CODE_PATTERN, $code) !== 1) {
-            throw new ApiHttpException(
-                400,
-                'guestRoomCode must be an ad-hoc room code.',
-                'invalidProperties',
-                ['guestRoomCode'],
-            );
-        }
-        if (ChatChannelMeta::query()->where('room_code', $code)->exists()) {
-            throw new ApiHttpException(409, 'Meeting room code already exists.', 'alreadyExists');
-        }
-
-        return $code;
+        $this->attachmentFolders->relocateBestEffort((string) $instance->uri, $fromPrincipalUri, $principalUri);
     }
 
     private function findChannelInstance(string $principalUri, string $channelUri): ?CalendarInstance
@@ -675,19 +647,20 @@ final class ChatChannelRepository
 
     /**
      * Distinct channel roster: owner side (group members or the personal
-     * owner) plus sharees, group sharees expanded. The display roster keeps every grant;
+     * owner), a Project channel's collaborators (#2841), and sharees, group sharees expanded. The display roster keeps every grant;
      * `$visibleGrantsOnly` drops grants hidden by Epic #1915 (for notification recipients).
      *
      * @return list<string>
      */
     public function rosterUsernames(CalendarInstance $instance, ?string $_groupSlug = null, bool $visibleGrantsOnly = false): array
     {
-        $usernames = [];
-
         $ownerPrincipal = $this->ownerPrincipalUri($instance);
-        foreach ($this->usernamesForPrincipalUri($ownerPrincipal) as $username) {
-            $usernames[$username] = true;
-        }
+        $collaborators = $this->colleagues->projectAudienceForCalendar((int) $instance->calendarid)->collaborators();
+        $usernames = array_fill_keys([
+            ...$this->usernamesForPrincipalUri($ownerPrincipal),
+            ...$collaborators,
+            ...$this->collaborations->dmCollaboratorsOf((int) $instance->calendarid),
+        ], true);
 
         foreach ($this->backends->calBackend()->getInvites($this->collections->backendId($instance)) as $sharee) {
             if ((int) $sharee->access === SharingPlugin::ACCESS_SHAREDOWNER || ! is_string($sharee->principal)) {
@@ -789,6 +762,30 @@ final class ChatChannelRepository
         }
 
         return $map;
+    }
+
+    private function teamPrincipalUri(string $username, string $groupSlug, string $kind): string
+    {
+        if (! in_array($groupSlug, $this->groups->allowedGroupSlugs($username), true)) {
+            throw new ApiHttpException(403, 'Not a member of this team.', 'forbidden');
+        }
+        $this->collectionAccess->assertMayAddChannelToTeam($username, $groupSlug, $kind);
+        $principalUri = AdminConstants::GROUP_PREFIX.$groupSlug;
+        $group = Principal::query()->where('uri', $principalUri)->first(['uri', 'displayname']);
+        if ($group === null) {
+            throw new ApiHttpException(404, 'Team not found.', 'not_found');
+        }
+        $this->calendarCollectionsProvisioner->ensureForGroupPrincipal(
+            (string) $group->uri,
+            (string) ($group->displayname ?? $groupSlug),
+        );
+
+        return $principalUri;
+    }
+
+    private function isMeeting(CalendarInstance $instance): bool
+    {
+        return $this->metaForCalendar((int) $instance->calendarid)?->kind === ChatChannelMeta::KIND_MEETING;
     }
 
     private function metaForCalendar(int $calendarId): ?ChatChannelMeta

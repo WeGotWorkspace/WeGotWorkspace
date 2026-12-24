@@ -1,5 +1,6 @@
 import { useRef, type ReactNode } from "react";
 import { ChatComposer } from "@/chat-ui/src/chat-composer";
+import { CHAT_COMPOSER_RICH } from "@/chat-ui/src/chat-composer-allow";
 import type {
   ChatAuthorPresenceMap,
   ChatMentionPrincipal,
@@ -36,7 +37,7 @@ export function useMeetThreadSurface({
   authorPresence?: ChatAuthorPresenceMap;
   editingMessageId?: string | null;
   onClose?: () => void;
-  onSendReply?: (parentId: string, body: string) => void;
+  onSendReply?: (parentId: string, payload: ChatSendPayload) => void;
   onToggleReaction?: (messageId: string, emoji: string) => void;
   onSaveEdit: (messageId: string, payload: ChatSendPayload) => void;
   onCancelEdit: () => void;
@@ -64,6 +65,7 @@ export function useMeetThreadSurface({
         parentEditComposer={
           parentEditing ? (
             <ChatComposer
+              allow={CHAT_COMPOSER_RICH}
               principals={mentionPrincipals}
               initialContent={cachedThread.parent.body}
               onSend={(payload) => onSaveEdit(cachedThread.parent.id, payload)}

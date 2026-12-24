@@ -68,7 +68,8 @@ async function renderCalendarApp(initialPath: string) {
   const router = createMockWeGotWorkspaceRouter(history);
   await router.load();
   render(<RouterProvider router={router} />);
-  await screen.findByRole("button", { name: /^View mode:/ });
+  // Wide header: calendar/list is a switch (a group of two buttons).
+  await screen.findByRole("group", { name: "View mode" });
   return { history };
 }
 

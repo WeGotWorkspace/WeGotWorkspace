@@ -1,6 +1,11 @@
 import type { RtcSessionBinding } from "@/lib/rtc/session/bindings";
+import type { PeerLinksOptions, PeerLinkTransport } from "@/lib/rtc/session/peer-link-signal";
 import type { RelayRequestOutcome } from "@/lib/rtc/session/relay-request";
-import type { HttpSignalingClient, HttpSignalingPollResult } from "@/lib/rtc/signaling/http-client";
+import type {
+  HttpSignalingClient,
+  HttpSignalingJoinResult,
+  HttpSignalingPollResult,
+} from "@/lib/rtc/signaling/http-client";
 import type {
   RtcPeerDescriptor,
   RtcPollIntervals,
@@ -33,6 +38,15 @@ export function defaultVisibilityPort(): RtcMeshVisibilityPort | null {
     },
   };
 }
+
+export type RtcMeshJoinResult = {
+  peerId: string;
+  peers: RtcPeerDescriptor[];
+  sessionKey?: string | null;
+  limits?: HttpSignalingJoinResult["rtc"];
+  ticket?: string;
+  superseded?: true;
+};
 
 export type RtcPeerMeshOptions = {
   channel: SignalingChannel;
@@ -67,8 +81,13 @@ export type RtcPeerMeshOptions = {
   onRelayOutcome?: (remoteId: string, name: string, outcome: RelayRequestOutcome) => void;
   /** When false, inbound offers are dropped without creating a peer connection. */
   shouldAcceptOffer?: (from: string) => boolean;
-  /** Text from the negotiated Meet data channel. The sender is the remote peer id. */
-  onMeetData?: (remoteId: string, data: string) => void;
+  /**
+   * Text from the negotiated Meet data channel. The sender is the remote peer
+   * id; `pc` is the connection whose channel carried it.
+   */
+  onMeetData?: (remoteId: string, data: string, pc: RTCPeerConnection) => void;
+  /** The Meet data channel to this peer opened (first connect or a reconnect). */
+  onMeetDataOpen?: (remoteId: string) => void;
   /**
    * Called once a join has produced a session key, before relay prep and the
    * first dial. Guest Meet uses it to read the room configuration an anonymous
@@ -78,4 +97,9 @@ export type RtcPeerMeshOptions = {
   refreshRtcSettings?: (input: { sessionKey: string }) => Promise<RtcSettings | null>;
   /** The settings actually in force after a refresh changed them. */
   onRtcSettings?: (settings: RtcSettings) => void;
+  /**
+   * Offer, answer and ICE over the Team presence links where both people have
+   * one (`peer-link-signal.ts`); PHP for every other pair. Off when absent.
+   */
+  peerLinks?: PeerLinksOptions & { links: PeerLinkTransport };
 };

@@ -4,11 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services\Mcp;
 
-use GuzzleHttp\Exception\RequestException as GuzzleRequestException;
-use GuzzleHttp\Exception\TransferException;
-use Illuminate\Http\Client\ConnectionException;
-use Illuminate\Http\Client\RequestException;
-use Illuminate\Support\Facades\Http;
+use App\Support\Net\PinnedJsonFetcher;
+use App\Support\Net\SafeFetchException;
 use Illuminate\Support\Facades\RateLimiter;
 use Laravel\Passport\Client;
 use Laravel\Passport\ClientRepository;
@@ -31,6 +28,7 @@ final class CimdResolver
         private PublicHostResolver $dns,
         private McpClientGarbageCollector $gc,
         private McpEnabled $mcp,
+        private PinnedJsonFetcher $fetcher,
     ) {}
 
     public function looksLikeMetadataUrl(string $clientId): bool
@@ -115,44 +113,21 @@ final class CimdResolver
     private function fetchMetadata(string $url): array
     {
         $safe = $this->assertSafeCimdUrl($url);
-        $url = $safe['url'];
-        $host = $safe['host'];
-        $port = $safe['port'];
-        $pinned = $safe['pinnedIp'];
         $timeout = (int) config('mcp.cimd.timeout_seconds', 5);
         $maxBytes = (int) config('mcp.cimd.max_bytes', 65536);
 
         try {
-            $response = Http::withOptions(self::httpOptions($host, $port, $pinned, $maxBytes))
-                ->timeout($timeout)
-                ->connectTimeout($timeout)
-                ->withHeaders([
-                    'Accept' => 'application/json',
-                    'User-Agent' => 'WeGotWorkspace-CIMD/1.0',
-                ])
-                ->get($url);
-        } catch (Throwable $e) {
-            throw self::rethrowFetchFailure($e);
-        }
-
-        if ($response->status() !== 200) {
-            throw new CimdException('CIMD metadata fetch failed.', 400);
-        }
-        $contentType = strtolower((string) $response->header('Content-Type'));
-        if (! str_contains($contentType, 'application/json') && ! str_contains($contentType, '+json')) {
-            throw new CimdException('CIMD metadata must be application/json.', 400);
-        }
-        $declared = $response->header('Content-Length');
-        if (ctype_digit($declared) && (int) $declared > $maxBytes) {
-            throw new CimdException('CIMD metadata exceeds size limit.', 400);
-        }
-        $body = $response->body();
-        if (strlen($body) > $maxBytes) {
-            throw new CimdException('CIMD metadata exceeds size limit.', 400);
-        }
-        $decoded = json_decode($body, true);
-        if (! is_array($decoded)) {
-            throw new CimdException('CIMD metadata is not valid JSON.', 400);
+            $decoded = $this->fetcher->request(
+                $safe['url'],
+                $safe['host'],
+                $safe['port'],
+                $safe['pinnedIp'],
+                $maxBytes,
+                $timeout,
+                ['User-Agent' => 'WeGotWorkspace-CIMD/1.0'],
+            );
+        } catch (SafeFetchException $e) {
+            throw self::cimdFailure($e);
         }
 
         if (! in_array('none', $this->authMethods($decoded), true)) {
@@ -271,38 +246,24 @@ final class CimdResolver
     }
 
     /**
-     * `proxy` and CURLOPT_NOPROXY ignore HTTP_PROXY/HTTPS_PROXY so CURLOPT_RESOLVE is honored.
-     *
      * @return array<string, mixed>
      */
     public static function httpOptions(string $host, int $port, string $pinned, int $maxBytes): array
     {
-        return [
-            'allow_redirects' => false,
-            'protocols' => ['https'],
-            'progress' => static function (int $downloadTotal, int $downloaded, int $uploadTotal, int $uploaded) use ($maxBytes): void {
-                self::abortIfOversized($downloadTotal, $downloaded, $maxBytes);
-            },
-            'proxy' => '',
-            'curl' => [
-                CURLOPT_RESOLVE => [self::curlResolveEntry($host, $port, $pinned)],
-                CURLOPT_PROXY => '',
-                CURLOPT_NOPROXY => '*',
-            ],
-        ];
+        return PinnedJsonFetcher::httpOptions($host, $port, $pinned, $maxBytes);
     }
 
     public static function curlResolveEntry(string $host, int $port, string $pinned): string
     {
-        $address = str_contains($pinned, ':') ? '['.trim($pinned, '[]').']' : $pinned;
-
-        return $host.':'.$port.':'.$address;
+        return PinnedJsonFetcher::curlResolveEntry($host, $port, $pinned);
     }
 
     public static function abortIfOversized(int $downloadTotal, int $downloaded, int $maxBytes): void
     {
-        if ($downloadTotal > $maxBytes || $downloaded > $maxBytes) {
-            throw new CimdException('CIMD metadata exceeds size limit.', 400);
+        try {
+            PinnedJsonFetcher::abortIfOversized($downloadTotal, $downloaded, $maxBytes);
+        } catch (SafeFetchException $e) {
+            throw self::cimdFailure($e);
         }
     }
 
@@ -312,11 +273,19 @@ final class CimdResolver
         if ($nested instanceof CimdException) {
             return $nested;
         }
-        if (self::isCallbackAbort($error)) {
-            return new CimdException('CIMD metadata exceeds size limit.', 400, $error);
-        }
 
-        return new CimdException('CIMD metadata could not be fetched.', 400, $error);
+        return self::cimdFailure(PinnedJsonFetcher::failure($error));
+    }
+
+    private static function cimdFailure(SafeFetchException $error): CimdException
+    {
+        return match ($error->reason) {
+            SafeFetchException::TOO_LARGE => new CimdException('CIMD metadata exceeds size limit.', 400, $error),
+            SafeFetchException::STATUS => new CimdException('CIMD metadata fetch failed.', 400, $error),
+            SafeFetchException::CONTENT_TYPE => new CimdException('CIMD metadata must be application/json.', 400, $error),
+            SafeFetchException::INVALID_JSON => new CimdException('CIMD metadata is not valid JSON.', 400, $error),
+            default => new CimdException('CIMD metadata could not be fetched.', 400, $error),
+        };
     }
 
     public static function requesterThrottleKey(?string $ip): string
@@ -337,18 +306,6 @@ final class CimdResolver
         return 'mcp-cimd-ip:'.$prefix;
     }
 
-    private static function rethrowFetchFailure(Throwable $error): CimdException
-    {
-        if ($error instanceof CimdException
-            || $error instanceof ConnectionException
-            || $error instanceof RequestException
-            || $error instanceof TransferException) {
-            return self::fetchFailure($error);
-        }
-
-        throw $error;
-    }
-
     private static function nestedCimd(Throwable $error): ?CimdException
     {
         for ($current = $error; $current instanceof Throwable; $current = $current->getPrevious()) {
@@ -358,21 +315,6 @@ final class CimdResolver
         }
 
         return null;
-    }
-
-    private static function isCallbackAbort(Throwable $error): bool
-    {
-        $abort = defined('CURLE_ABORTED_BY_CALLBACK') ? CURLE_ABORTED_BY_CALLBACK : 42;
-        for ($current = $error; $current instanceof Throwable; $current = $current->getPrevious()) {
-            if (! $current instanceof GuzzleRequestException) {
-                continue;
-            }
-            $errno = $current->getHandlerContext()['errno'] ?? null;
-
-            return is_int($errno) && $errno === $abort;
-        }
-
-        return false;
     }
 
     private static function mappedIpv4(string $ip): ?string

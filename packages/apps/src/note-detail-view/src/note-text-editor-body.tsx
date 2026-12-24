@@ -1,15 +1,13 @@
-import { createContext, useCallback, useContext, useMemo, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
 import type { Editor, UseEditorOptions } from "@tiptap/react";
 import { cn } from "@/lib/utils";
 import { getAcceptedTextEditorContent } from "@/text-editor-core/src/text-editor-track-changes";
 import { TextEditorSheet } from "@/text-editor-core/src/text-editor-sheet";
 import { useTextEditor } from "@/text-editor-core/src/use-text-editor";
 import {
+  CollabSessionPresence,
   DocsCollabEditor,
-  DocsCollabPresenceChrome,
-  mergeCollabPresencePeers,
   useDocsCollab,
-  useDocsCollabAwarenessPresence,
 } from "@/text-editor-core/docs-collab";
 import type { DocsCollabPresenceChromeProps, DocsCollabUrls } from "@/text-editor-core/docs-collab";
 import type { DocsCollabWireOperations } from "@/text-editor-core/docs-collab/docs-collab-wire";
@@ -37,6 +35,8 @@ const NOTE_EDITOR_ARIA_LABEL = "Note";
  */
 export type NoteCollabConfig = {
   userName: string;
+  /** Sent to peers so their avatar of you has your usual colour. */
+  username?: string;
   urls: DocsCollabUrls;
   wire?: DocsCollabWireOperations;
 };
@@ -58,11 +58,21 @@ export type NoteTextEditorBodyProps = {
 };
 
 type NoteCollabContextValue = ReturnType<typeof useDocsCollab> & {
+  /** The note's live editor once it is bound (Print and Markdown export read it). */
+  editor: Editor | null;
+  setEditor: (editor: Editor | null) => void;
   localDisplayName: string;
   trackChangesUserKey: string;
+  /** The note's last known body: shown read-only until the collab session is up. */
+  initialMarkdown: string;
 };
 
 const NoteCollabContext = createContext<NoteCollabContextValue | null>(null);
+
+/** The note's bound editor, or null outside a session / before it is ready. */
+export function useNoteCollabEditor(): Editor | null {
+  return useContext(NoteCollabContext)?.editor ?? null;
+}
 
 function useNoteCollabContext(): NoteCollabContextValue {
   const value = useContext(NoteCollabContext);
@@ -74,6 +84,7 @@ function useNoteCollabContext(): NoteCollabContextValue {
 
 export type NoteCollabSessionProps = {
   userName: string;
+  username?: string;
   urls: DocsCollabUrls;
   wire?: DocsCollabWireOperations;
   initialMarkdown: string;
@@ -99,6 +110,7 @@ export type NoteCollabSessionProps = {
 /** Single Yjs collab session for a note body; wraps detail chrome + editor. */
 export function NoteCollabSession({
   userName,
+  username,
   urls,
   wire,
   initialMarkdown,
@@ -113,7 +125,9 @@ export function NoteCollabSession({
   // The same question chain Docs uses: tied to this room, held until an answer saves.
   const externalWriteRequest = useDocsExternalWriteRequest(noteUrls);
   const collab = useDocsCollab({
+    app: "notes",
     userName,
+    username,
     autoJoin: true,
     urls: externalWriteRequest.urls,
     wire,
@@ -125,7 +139,7 @@ export function NoteCollabSession({
     noteLocalEdit,
     notifyIfChanged,
     registerMarkdownGetter: registerPreviewGetter,
-  } = useNoteBodyPreviewSync(collab.session?.ydoc, onBodyMarkdownChange);
+  } = useNoteBodyPreviewSync(collab.session?.ydoc, onBodyMarkdownChange, collab.awaitingContent);
 
   const onMarkdownChange = useCallback(
     (getMarkdown: () => string) => {
@@ -146,6 +160,8 @@ export function NoteCollabSession({
     [registerSaveGetter, registerPreviewGetter],
   );
 
+  const [editor, setEditor] = useState<Editor | null>(null);
+
   const onOutsideApplied = useCallback(() => notifyIfChanged("hydrate"), [notifyIfChanged]);
   const externalWrite = useDocsExternalWritePrompt({
     request: externalWriteRequest,
@@ -157,12 +173,24 @@ export function NoteCollabSession({
   const value = useMemo(
     () => ({
       ...collab,
+      editor,
+      setEditor,
       localDisplayName,
       trackChangesUserKey: `${userName}:${urls.room ?? ""}`,
+      initialMarkdown,
       onMarkdownChange,
       registerMarkdownGetter,
     }),
-    [collab, localDisplayName, userName, urls.room, onMarkdownChange, registerMarkdownGetter],
+    [
+      collab,
+      editor,
+      localDisplayName,
+      userName,
+      urls.room,
+      initialMarkdown,
+      onMarkdownChange,
+      registerMarkdownGetter,
+    ],
   );
 
   return (
@@ -189,9 +217,9 @@ export function NoteCollabSession({
 }
 
 /**
- * Notes collab presence — thin wrapper around shared
- * {@link DocsCollabPresenceChrome} that reads peers from {@link NoteCollabSession}.
- * The detail action bar uses the `header` variant (same avatars as the Docs header).
+ * Notes collab presence: shared {@link CollabSessionPresence} reading
+ * {@link NoteCollabSession}. The detail action bar uses the `header` variant
+ * (same avatars as the Docs header).
  */
 export function NoteCollabChrome({
   className,
@@ -201,23 +229,12 @@ export function NoteCollabChrome({
   variant?: DocsCollabPresenceChromeProps["variant"];
 }) {
   const { session, peers, connectingPeers, warningPeers } = useNoteCollabContext();
-  const awarenessPresencePeers = useDocsCollabAwarenessPresence(session?.awareness);
-  const presencePeers = useMemo(
-    () =>
-      session ? mergeCollabPresencePeers(awarenessPresencePeers, peers, session.user.name) : [],
-    [awarenessPresencePeers, peers, session],
-  );
-
-  if (!session) {
-    return null;
-  }
-
   return (
-    <DocsCollabPresenceChrome
+    <CollabSessionPresence
       className={className}
       variant={variant}
-      localUser={{ displayName: session.user.name }}
-      peers={presencePeers}
+      session={session}
+      peers={peers}
       connectingPeers={connectingPeers}
       warningPeers={warningPeers}
     />
@@ -239,19 +256,31 @@ export function NoteCollabEditorSurface({
     session,
     awaitingContent,
     trackChangesUserKey,
+    initialMarkdown,
     onMarkdownChange,
     registerMarkdownGetter,
+    setEditor,
   } = useNoteCollabContext();
 
   const handleEditorReady = useCallback(
     (editor: Editor | null) => {
+      setEditor(editor);
       if (editor) registerMarkdownGetter(() => getAcceptedTextEditorContent(editor, "markdown"));
     },
-    [registerMarkdownGetter],
+    [registerMarkdownGetter, setEditor],
   );
 
   if (!session) {
-    return <div className={cn("note-text-editor-body text-editor", className)} aria-busy="true" />;
+    // The session joins a moment after the note opens. An empty body here read as
+    // the text vanishing and coming back, so the last known body stands in, read-only.
+    return (
+      <NoteSoloBody
+        initialMarkdown={initialMarkdown}
+        editable={false}
+        standIn
+        className={className}
+      />
+    );
   }
 
   return (
@@ -275,10 +304,17 @@ export function NoteCollabEditorSurface({
 function NoteSoloBody({
   initialMarkdown,
   editable,
+  standIn = false,
   className,
 }: {
   initialMarkdown: string;
   editable: boolean;
+  /**
+   * Shown while the collab session joins: not the note's editor yet. Marked busy
+   * (as the empty placeholder was) so nothing takes it for the live body; an
+   * "editor ready" wait targets `.ProseMirror[contenteditable="true"]`.
+   */
+  standIn?: boolean;
   className?: string;
 }) {
   const editor = useTextEditor({
@@ -294,6 +330,8 @@ function NoteSoloBody({
     <div
       className={cn("note-text-editor-body text-editor", className)}
       data-workspace-detail-editor
+      aria-busy={standIn ? "true" : undefined}
+      data-note-body-standin={standIn ? "" : undefined}
     >
       <TextEditorSheet editor={editor} variant="sheet" />
     </div>
@@ -319,6 +357,7 @@ export function NoteTextEditorBody({
         key={collab.urls.room ?? noteId}
         initialMarkdown={initialMarkdown}
         userName={collab.userName}
+        username={collab.username}
         urls={collab.urls}
         wire={collab.wire}
         localDisplayName={collab.userName}

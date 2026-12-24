@@ -1,5 +1,8 @@
 import { wgwFetch, wgwReadJson } from "@/lib/api/wgw/http";
-import { docsThreadsRequestError } from "./docs-threads-errors";
+import { wakeAfterWrite } from "@/lib/live/wake/wake-after-write";
+import { documentWakeTargets } from "@/lib/live/wake/wake-targets";
+import { readWgwChangesPage, readWgwListFeed } from "@/lib/live/wgw-feed-request";
+import { docsThreadsErrorFactory, docsThreadsRequestError } from "./docs-threads-errors";
 import type {
   DocsFileThread,
   DocsFileThreadChanges,
@@ -14,16 +17,25 @@ async function readThread(res: Response): Promise<DocsFileThread> {
   return (await wgwReadJson(res)) as DocsFileThread;
 }
 
+/** A thread write: wake the document's room and its folder's Team or Project room (#2983). */
+async function readThreadAndWake(path: string, res: Response): Promise<DocsFileThread> {
+  const thread = await readThread(res);
+  wakeAfterWrite(documentWakeTargets(path));
+  return thread;
+}
+
 export function createDocsThreadsLiveClient(): DocsThreadsClient {
   return {
-    async list(path) {
-      const res = await wgwFetch(`/files/threads?${threadsQuery(path)}`);
-      if (!res.ok) throw await docsThreadsRequestError(res, "GET /files/threads");
-      const payload = (await wgwReadJson(res)) as { list?: DocsFileThread[] };
-      return Array.isArray(payload.list) ? payload.list : [];
+    list(path) {
+      return readWgwListFeed<DocsFileThread>(
+        `/files/threads?${threadsQuery(path)}`,
+        "GET /files/threads",
+        docsThreadsErrorFactory,
+      );
     },
     async create(path, input: DocsFileThreadCreate) {
-      return readThread(
+      return readThreadAndWake(
+        path,
         await wgwFetch(`/files/threads?${threadsQuery(path)}`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -32,7 +44,8 @@ export function createDocsThreadsLiveClient(): DocsThreadsClient {
       );
     },
     async reply(path, threadId, input) {
-      return readThread(
+      return readThreadAndWake(
+        path,
         await wgwFetch(
           `/files/threads/${encodeURIComponent(threadId)}/replies?${threadsQuery(path)}`,
           {
@@ -44,7 +57,8 @@ export function createDocsThreadsLiveClient(): DocsThreadsClient {
       );
     },
     async react(path, threadId, emoji) {
-      return readThread(
+      return readThreadAndWake(
+        path,
         await wgwFetch(
           `/files/threads/${encodeURIComponent(threadId)}/reactions?${threadsQuery(path)}`,
           {
@@ -56,7 +70,8 @@ export function createDocsThreadsLiveClient(): DocsThreadsClient {
       );
     },
     async patch(path, threadId, patch: DocsFileThreadPatch) {
-      return readThread(
+      return readThreadAndWake(
+        path,
         await wgwFetch(`/files/threads/${encodeURIComponent(threadId)}?${threadsQuery(path)}`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
@@ -64,11 +79,13 @@ export function createDocsThreadsLiveClient(): DocsThreadsClient {
         }),
       );
     },
-    async changes(path, since) {
-      const extra = since ? `&since=${encodeURIComponent(since)}` : "";
-      const res = await wgwFetch(`/files/threads/changes?${threadsQuery(path)}${extra}`);
-      if (!res.ok) throw await docsThreadsRequestError(res, "GET /files/threads/changes");
-      return (await wgwReadJson(res)) as DocsFileThreadChanges;
+    changes(path, since) {
+      return readWgwChangesPage<DocsFileThreadChanges>(
+        `/files/threads/changes?${threadsQuery(path)}`,
+        since,
+        "GET /files/threads/changes",
+        docsThreadsErrorFactory,
+      );
     },
   };
 }

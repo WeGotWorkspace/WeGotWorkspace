@@ -28,7 +28,7 @@ function normalizeDriveEntryKey(path: string): string {
 }
 
 async function writeProgress(username: string, progress: DriveMetadataSyncProgress): Promise<void> {
-  await writeMeta(username, DRIVE_METADATA_SYNC_META_KEY, JSON.stringify(progress));
+  await writeMeta(username, DRIVE_METADATA_SYNC_META_KEY, JSON.stringify(progress), "drive");
 }
 
 /**
@@ -72,7 +72,7 @@ async function rememberRootFolderId(username: string, root: string): Promise<voi
 export async function readDriveMetadataSyncProgress(
   username: string,
 ): Promise<DriveMetadataSyncProgress> {
-  const raw = await readMeta(username, DRIVE_METADATA_SYNC_META_KEY);
+  const raw = await readMeta(username, DRIVE_METADATA_SYNC_META_KEY, "drive");
   if (!raw) return emptyProgress();
   try {
     return { ...emptyProgress(), ...(JSON.parse(raw) as Partial<DriveMetadataSyncProgress>) };
@@ -101,13 +101,18 @@ async function collectMetadataRoots(username: string): Promise<string[]> {
 export async function syncDriveMetadataTree(
   username: string,
   bootstrap: DriveAppBootstrap,
-  options?: { signal?: AbortSignal },
+  options?: {
+    signal?: AbortSignal;
+    /** The roots the crawl queues: home and each team drive `/groups` listed. */
+    onRoots?: (roots: readonly string[]) => void;
+  },
 ): Promise<DriveMetadataSyncProgress> {
   if (!username || !getConnectivitySnapshot()) return emptyProgress();
   const signal = options?.signal;
   await writeDriveBootstrapToCache(username, bootstrap);
 
   const roots = await collectMetadataRoots(username);
+  options?.onRoots?.(roots);
   const rootKeys = new Set(roots.map(normalizeDriveEntryKey));
   const visited = new Set<string>();
   const queue: string[] = [...roots];

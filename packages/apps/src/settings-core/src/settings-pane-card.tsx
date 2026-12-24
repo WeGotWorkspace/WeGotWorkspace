@@ -4,28 +4,29 @@ import { WorkspacePageSection } from "@/workspace-shell/src/workspace-page";
 /** Section wrapper for Settings panes, on the page and in the dialog. */
 export function SettingsPaneCard({
   title,
-  icon,
-  titleAccessory,
+  titleTag,
   action,
-  className,
+  continued = false,
   children,
 }: {
   title?: string;
-  /** Marks the section, like the section rows in dialogs (Team access, Public link). */
+  /** Right after the title, such as a role tag. */
+  titleTag?: ReactNode;
+  /** Accepted, not shown: section headings carry no icon (UI iteration). */
   icon?: ReactNode;
-  /** Right after the title, such as a source tag. */
-  titleAccessory?: ReactNode;
-  className?: string;
   /** End of the title row, such as a status tag. */
   action?: ReactNode;
+  /** An untitled card that carries on the one above: a hairline instead of a pause. */
+  continued?: boolean;
   children: ReactNode;
 }) {
   return (
     <WorkspacePageSection
-      className={className ? `settings-pane-card ${className}` : "settings-pane-card"}
+      className={
+        continued ? "settings-pane-card settings-pane-card--continued" : "settings-pane-card"
+      }
       title={title}
-      icon={icon}
-      titleAccessory={titleAccessory}
+      titleTag={titleTag}
       action={action}
     >
       {children}

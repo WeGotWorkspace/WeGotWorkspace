@@ -44,6 +44,8 @@ const tabs = vi.hoisted(() => ({
   other: null as InboxFanOut | null,
 }));
 
+// The Project filter is not under test here: All Projects.
+vi.mock("@/lib/projects/use-project-filter", () => ({ useSelectedProjectIds: () => null }));
 vi.mock("@/lib/api/wgw/http", () => ({
   wgwHasAuthenticatedSession: vi.fn(() => true),
   wgwIsGuestSession: vi.fn(() => false),
@@ -62,11 +64,14 @@ vi.mock("@/notifications-core/src/inbox-fan-out", async (importOriginal) => ({
   defaultInboxFanOut: () => tabs.here!,
 }));
 
-import { ackLocalNotifications, listNotifications } from "@/lib/api/wgw/notifications";
+import {
+  ackLocalNotifications,
+  ackNotifications,
+  listNotifications,
+} from "@/lib/api/wgw/notifications";
 import { INBOX_SHARE_WAIT_MS } from "@/notifications-core/src/use-notifications-inbox-push";
 import {
   NOTIFICATIONS_INBOX_POLL_MS,
-  NOTIFICATIONS_INBOX_PUSH_POLL_MS,
   NotificationsProvider,
   useNotificationsInbox,
 } from "@/notifications-core/src/notifications-provider";
@@ -421,7 +426,7 @@ describe("notification inbox on push", () => {
     expect(ackLocalNotifications).not.toHaveBeenCalled();
   });
 
-  it("polls every 15 s while push is down and slows down while it is connected", async () => {
+  it("polls every 15 s while push is down and not at all while it is connected (#2287)", async () => {
     vi.useFakeTimers();
     render(<NotificationsProvider />);
     await act(async () => {
@@ -436,23 +441,84 @@ describe("notification inbox on push", () => {
 
     setPushConnected(true);
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(NOTIFICATIONS_INBOX_PUSH_POLL_MS - 1);
+      await vi.advanceTimersByTimeAsync(NOTIFICATIONS_INBOX_POLL_MS * 20);
     });
     expect(listCalls()).toBe(2);
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(1);
-    });
-    expect(listCalls()).toBe(3);
 
     setPushConnected(false);
     await act(async () => {
       await vi.advanceTimersByTimeAsync(NOTIFICATIONS_INBOX_POLL_MS);
     });
-    expect(listCalls()).toBe(4);
+    expect(listCalls()).toBe(3);
+  });
+
+  /** Fake timers: mount, let the first fetch land, then connect push. */
+  async function mountConnected(): Promise<void> {
+    vi.useFakeTimers();
+    render(
+      <NotificationsProvider>
+        <Probe />
+      </NotificationsProvider>,
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    setPushConnected(true);
+  }
+
+  const advance = (ms: number) =>
+    act(async () => {
+      await vi.advanceTimersByTimeAsync(ms);
+    });
+
+  it("while push is connected neither the stream tab nor the others poll (#2287)", async () => {
+    await mountConnected();
+    await advance(NOTIFICATIONS_INBOX_POLL_MS * 20);
+    expect(listCalls()).toBe(1);
+
+    cleanup();
+    vi.mocked(listNotifications).mockClear();
+    hub.state.leading = false;
+    await mountConnected();
+    await advance(NOTIFICATIONS_INBOX_POLL_MS * 20);
+    expect(listCalls()).toBe(1);
+  });
+
+  it("a tab without the stream polls again as soon as push is down", async () => {
+    hub.state.leading = false;
+    await mountConnected();
+    await advance(NOTIFICATIONS_INBOX_POLL_MS);
+    expect(listCalls()).toBe(1);
+
+    setPushConnected(false);
+    await advance(NOTIFICATIONS_INBOX_POLL_MS);
+    expect(listCalls()).toBe(2);
+  });
+
+  it("a failed read ack is retried until the server confirms it while push is connected, with no inbox poll behind it (#2582)", async () => {
+    hub.state.leading = false;
+    vi.mocked(listNotifications).mockResolvedValue({ list: [row], unreadCount: 1 });
+    vi.mocked(ackNotifications).mockReset().mockRejectedValue(new TypeError("Failed to fetch"));
+    await mountConnected();
+
+    await act(async () => {
+      await probe.inbox?.onMarkAllRead();
+    });
+    await advance(2_000 + 10_000 + 30_000);
+    // First try plus the three backoff retries.
+    expect(vi.mocked(ackNotifications).mock.calls.length).toBe(4);
+
+    vi.mocked(ackNotifications).mockReset().mockResolvedValue(undefined);
+    await advance(30_000);
+    expect(vi.mocked(ackNotifications).mock.calls.length).toBe(1);
+    expect(vi.mocked(ackNotifications).mock.lastCall).toEqual([["n1"]]);
+
+    await advance(NOTIFICATIONS_INBOX_POLL_MS * 20);
+    expect(vi.mocked(ackNotifications).mock.calls.length).toBe(1);
+    expect(listCalls()).toBe(1);
   });
 
   it("keeps the fallback poll below the 20 s local-ack grace", () => {
     expect(NOTIFICATIONS_INBOX_POLL_MS).toBeLessThan(20_000);
-    expect(NOTIFICATIONS_INBOX_PUSH_POLL_MS).toBeGreaterThan(NOTIFICATIONS_INBOX_POLL_MS);
   });
 });

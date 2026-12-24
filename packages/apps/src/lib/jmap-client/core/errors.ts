@@ -42,12 +42,20 @@ export class JmapSetItemError extends Error {
   readonly phase: "create" | "update" | "destroy";
   readonly itemId: string;
   readonly setError: JmapSetError;
+  /** The whole `/set` response, when the client has it: the other items may have been applied. */
+  readonly response?: unknown;
 
-  constructor(phase: "create" | "update" | "destroy", itemId: string, setError: JmapSetError) {
+  constructor(
+    phase: "create" | "update" | "destroy",
+    itemId: string,
+    setError: JmapSetError,
+    response?: unknown,
+  ) {
     super(`JMAP set ${phase} failed for ${itemId}: ${setError.type}`);
     this.name = "JmapSetItemError";
     this.phase = phase;
     this.itemId = itemId;
     this.setError = setError;
+    this.response = response;
   }
 }

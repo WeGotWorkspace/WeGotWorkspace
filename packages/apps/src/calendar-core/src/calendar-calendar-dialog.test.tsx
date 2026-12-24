@@ -1,10 +1,12 @@
 import type { ReactNode } from "react";
+import { chooseRowMenuItem, rowMenuTrigger } from "@/share-ui/share-row-menu.testing";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CalendarCalendarDialog } from "@/calendar-core/src/calendar-calendar-dialog";
 import { DEFAULT_CALENDAR_COLOR } from "@/lib/calendar/calendar-colors";
 import { defaultCalendarLabels } from "@/calendar-core/src/calendar-labels";
 import { shareLabels } from "@/share-ui/share-labels";
+import { workspaceLabels } from "@/lib/workspace/workspace-labels";
 import { TooltipProvider } from "@/ui/tooltip";
 
 function renderDialog(ui: ReactNode) {
@@ -584,6 +586,47 @@ describe("CalendarCalendarDialog", () => {
     expect(screen.getByText(defaultCalendarLabels.shareCalendarSectionTitle)).toBeTruthy();
   });
 
+  it("shows Done alone while only access can change, Save and Cancel once the name is edited", () => {
+    const onClose = vi.fn();
+    renderDialog(
+      <CalendarCalendarDialog
+        dialog={{
+          mode: "edit",
+          calendarId: "default",
+          name: "Personal",
+          color: DEFAULT_CALENDAR_COLOR,
+          mayDelete: true,
+        }}
+        labels={defaultCalendarLabels}
+        share={{
+          calendar: {
+            id: "default",
+            name: "Personal",
+            color: DEFAULT_CALENDAR_COLOR,
+            mayShare: true,
+            shareWith: null,
+          },
+          onSearchPrincipals: vi.fn(async () => []),
+          onPatchShareWith: vi.fn(async () => {}),
+        }}
+        onClose={onClose}
+        onConfirm={vi.fn()}
+      />,
+    );
+
+    expect(screen.queryByRole("button", { name: defaultCalendarLabels.cancel })).toBeNull();
+    expect(screen.queryByRole("button", { name: defaultCalendarLabels.save })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: workspaceLabels.dialog.done }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+
+    fireEvent.change(screen.getByLabelText(defaultCalendarLabels.calendarNameLabel), {
+      target: { value: "Personal 2" },
+    });
+    expect(screen.queryByRole("button", { name: workspaceLabels.dialog.done })).toBeNull();
+    expect(screen.getByRole("button", { name: defaultCalendarLabels.cancel })).toBeTruthy();
+    expect(screen.getByRole("button", { name: defaultCalendarLabels.save })).toBeTruthy();
+  });
+
   it("adds, edits, and revokes team access from the edit calendar surface", async () => {
     const onPatchShareWith = vi.fn(async () => {});
     const onSearchPrincipals = vi.fn(async (query: string) =>
@@ -645,7 +688,7 @@ describe("CalendarCalendarDialog", () => {
       });
     });
 
-    fireEvent.click(screen.getByRole("button", { name: shareLabels.removeGrant }));
+    await chooseRowMenuItem("Alice", shareLabels.removeGrant);
     fireEvent.click(screen.getByRole("button", { name: shareLabels.confirmContinue }));
     await waitFor(() => {
       expect(onPatchShareWith).toHaveBeenCalledWith("default", { alice: null });
@@ -693,7 +736,7 @@ describe("CalendarCalendarDialog", () => {
         ) as HTMLInputElement
       ).disabled,
     ).toBe(true);
-    fireEvent.click(screen.getByRole("button", { name: shareLabels.removeGrant }));
+    expect(rowMenuTrigger("Alice").disabled).toBe(true);
     expect(screen.queryByRole("button", { name: shareLabels.confirmContinue })).toBeNull();
     expect(onPatchShareWith).not.toHaveBeenCalled();
   });

@@ -1,12 +1,22 @@
 <?php
 
+use App\Exceptions\ApiHttpException;
 use App\Http\RateLimiting\WgwApiRateLimiters;
+use App\Models\SecurityPolicyChange;
+use App\Models\User;
+use App\Services\Auth\Mfa\AuthChallengeService;
+use App\Services\Auth\Mfa\UserMfaService;
+use App\Services\Auth\Policy\SecurityPolicy;
+use App\Services\Auth\Policy\SecurityPolicyWriter;
 use App\Services\Calendars\Availability\AvailabilityCachePruner;
+use App\Services\Calendars\CalendarObjectFacts;
 use App\Services\Calendars\DefaultCalendarColorMigrator;
 use App\Services\Calendars\Imip\ImipMailboxPoller;
 use App\Services\Calendars\UserCalendarCollectionsProvisioner;
 use App\Services\Contacts\AddressBookProvisioner;
+use App\Services\Contacts\CardKindIndex;
 use App\Services\Contacts\GroupMemberUriBackfill;
+use App\Services\Identity\UniqueEmailEnforcer;
 use App\Services\Installer\DevCalendarEventCatalog;
 use App\Services\Installer\DevCalendarEventSeeder;
 use App\Services\Installer\DevContactCatalog;
@@ -23,10 +33,14 @@ use App\Services\Installer\WgwConfigMigrator;
 use App\Services\Installer\WgwSchemaMigrator;
 use App\Services\Jmap\Blobs\JmapBlobMaintenance;
 use App\Services\Jmap\FileNodes\FileNodeReindexer;
+use App\Services\Jmap\Push\PushTypesDocs;
+use App\Services\LinkPreviews\LinkPreviewImageStore;
+use App\Services\LinkPreviews\LinkPreviewService;
 use App\Services\Meet\MeetReservationService;
 use App\Services\Notes\EventCalendarJournalStripper;
 use App\Services\Notes\NotesFileMigrator;
 use App\Services\Notify\AlertDueScheduler;
+use App\Services\Notify\NotificationRetention;
 use App\Services\Notify\PushFailureTally;
 use App\Services\Notify\VapidPushService;
 use App\Services\Rtc\RtcHousekeepingService;
@@ -36,8 +50,10 @@ use App\Support\PublicAppUrl;
 use Illuminate\Console\Command;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
@@ -58,6 +74,24 @@ Artisan::command('wgw:schema-migrate', function (WgwSchemaMigrator $migrator): i
 
     return Command::SUCCESS;
 })->purpose('Apply pending database/migrations/wgw migrations on the wgw connection');
+
+Artisan::command('wgw:email:enforce-unique', function (UniqueEmailEnforcer $enforcer): int {
+    $result = $enforcer->enforce();
+
+    foreach ($result['cleared'] as $row) {
+        $this->warn("Cleared {$row['email']} of {$row['username']}.");
+    }
+    if ($result['cleared'] === []) {
+        $this->info('No addresses had to be cleared.');
+    }
+    if ($result['indexed']) {
+        $this->info('Emails are unique (uniq_principals_email is in place).');
+    } else {
+        $this->warn('The unique index could not be added; see the log. Run this command again.');
+    }
+
+    return Command::SUCCESS;
+})->purpose('Resolve duplicate emails by role and add the unique index on principals.email');
 
 Artisan::command('wgw:ensure-app-key', function (): int {
     // Docker entrypoints run this on every start. Generate APP_KEY only when
@@ -96,6 +130,50 @@ Artisan::command('wgw:ensure-app-key', function (): int {
     return Command::SUCCESS;
 })->purpose('Generate APP_KEY when it is empty; never replaces a key Laravel loads');
 
+Artisan::command('wgw:mfa:reset {username}', function (UserMfaService $mfa): int {
+    // Lost phone, or APP_KEY changed and the secret no longer decrypts
+    // (#2273). Never reads the secret; ends every session of the user.
+    $argument = $this->argument('username');
+    $username = strtolower(trim(is_string($argument) ? $argument : ''));
+    if (! User::query()->where('username', $username)->exists()) {
+        $this->error("No user {$username}.");
+
+        return Command::FAILURE;
+    }
+    $mfa->reset($username);
+    $this->info("Two-factor is off for {$username}. They sign in with their password and can set it up again.");
+
+    return Command::SUCCESS;
+})->purpose('Turn off two-factor sign-in for one user (lost phone or unreadable secret)');
+
+Artisan::command('wgw:security-policy {--two-factor= : off, admins or everyone} {--protocol= : account_password_allowed, app_passwords_only or off} {--grace-days= : 0 to 90}', function (SecurityPolicy $policy, SecurityPolicyWriter $writer): int {
+    // The admin security policy (#3049) from the server, for an admin who
+    // cannot reach the web app. Every change is logged with actor `cli`.
+    $values = [];
+    foreach (['two-factor' => 'twoFactor', 'protocol' => 'protocolSignIn', 'grace-days' => 'graceDays'] as $option => $key) {
+        $value = $this->option($option);
+        if (is_string($value) && $value !== '') {
+            $values[$key] = $value;
+        }
+    }
+    if ($values !== []) {
+        try {
+            $changed = $writer->save($values, SecurityPolicyChange::ACTOR_CLI);
+        } catch (ApiHttpException $e) {
+            $this->error($e->getMessage());
+
+            return Command::FAILURE;
+        }
+        $this->info($changed === [] ? 'Nothing changed.' : 'Changed: '.implode(', ', $changed).'.');
+        $policy = app(SecurityPolicy::class);
+    }
+    $this->line('Two-factor: '.$policy->twoFactor().($policy->twoFactorDeadline() !== null ? ' (no skipping from '.$policy->twoFactorDeadline()->toIso8601String().')' : ''));
+    $this->line('Protocol sign-in: '.$policy->protocol().($policy->protocolDeadline() !== null ? ' (account password refused from '.$policy->protocolDeadline()->toIso8601String().')' : ''));
+    $this->line('Grace days: '.$policy->graceDays());
+
+    return Command::SUCCESS;
+})->purpose('Show or change the admin security policy (required two-factor, DAV sign-in)');
+
 Artisan::command('wgw:jwt-keys', function (InstallerJwtKeyGenerator $jwtKeys): int {
     $jwtKeys->ensureKeys();
     $this->info('JWT signing keys are ready under the install data directory (wgw-content/keys/).');
@@ -113,7 +191,7 @@ Artisan::command('wgw:dev-install', function (DevInstallBootstrap $bootstrap): i
     }
 
     return Command::SUCCESS;
-})->purpose('Bootstrap packages/api/.env WGW_* keys, SQLite, and admin user for Docker-free dev/preview (idempotent)');
+})->purpose('Bootstrap packages/api/.env WGW_* keys, the database (SQLite unless WGW_INSTALL_DB_* names another), and the admin user for dev/preview (idempotent)');
 
 Artisan::command('wgw:config-migrate', function (WgwConfigMigrator $migrator): int {
     if (! $migrator->migrateIfNeeded()) {
@@ -146,7 +224,7 @@ Artisan::command('wgw:install', function (ProductionInstallBootstrap $bootstrap)
 Artisan::command('wgw:contacts:sanitize-group-member-uris', function (GroupMemberUriBackfill $backfill): int {
     $result = $backfill->run();
     $this->info(sprintf(
-        'Scanned %d group card(s); updated %d with normalized member URIs.',
+        'Scanned %d card(s); updated %d with normalized member URIs.',
         $result['scanned'],
         $result['updated'],
     ));
@@ -209,6 +287,35 @@ Artisan::command('wgw:calendars:provision-collections', function (UserCalendarCo
 
     return Command::SUCCESS;
 })->purpose('Provision home/work VEVENT calendars, VTODO lists, VJOURNAL notebooks, and group collections (idempotent)');
+
+Artisan::command('wgw:jmap-push:docs {--check : Only report drift, write nothing}', function (PushTypesDocs $docs): int {
+    $targets = [
+        base_path('openapi/openapi.json') => $docs->applyToOpenApi(...),
+        base_path('../../docs/architecture/jmap-push.md') => $docs->applyToMarkdown(...),
+    ];
+    $drift = false;
+    foreach ($targets as $path => $apply) {
+        if (! is_file($path)) {
+            $this->warn('Skipped, not found: '.$path);
+
+            continue;
+        }
+        $current = (string) file_get_contents($path);
+        $next = $apply($current);
+        if ($next === $current) {
+            continue;
+        }
+        $drift = true;
+        if ($this->option('check')) {
+            $this->error($path.' does not match the push source registry. Run: php artisan wgw:jmap-push:docs');
+        } else {
+            file_put_contents($path, $next);
+            $this->info('Wrote '.$path);
+        }
+    }
+
+    return $drift && $this->option('check') ? Command::FAILURE : Command::SUCCESS;
+})->purpose('Write the push type list of the OpenAPI document and the types table of jmap-push.md from the push source registry');
 
 Artisan::command('wgw:contacts:provision-address-books', function (AddressBookProvisioner $provisioner): int {
     $users = $provisioner->ensureForAllUsers();
@@ -403,6 +510,37 @@ Artisan::command('wgw:e2e-reset-api-budget {usernames*}', function (DevSeedGuard
     return Command::SUCCESS;
 })->purpose('Local e2e only: print and clear the wgw-api request budget of the named accounts (refused outside a local checkout)');
 
+Artisan::command('wgw:e2e-link-preview {username} {url}', function (DevSeedGuard $guard): int {
+    try {
+        $guard->assertAllowed('a link preview seed');
+    } catch (RuntimeException $e) {
+        $this->error($e->getMessage());
+
+        return Command::FAILURE;
+    }
+
+    $username = $this->argument('username');
+    $username = strtolower(trim(is_string($username) ? $username : ''));
+    $url = $this->argument('url');
+    $url = trim(is_string($url) ? $url : '');
+    $host = (string) parse_url($url, PHP_URL_HOST);
+    $preview = [
+        'id' => (string) Str::ulid(),
+        'url' => $url,
+        'title' => 'E2E preview title',
+        'description' => 'Seeded without an outside fetch.',
+        'siteName' => $host,
+    ];
+    Cache::put(
+        LinkPreviewService::issuedKey($username, $preview['id']),
+        $preview,
+        LinkPreviewService::ISSUED_TTL_SECONDS,
+    );
+    $this->line((string) json_encode($preview));
+
+    return Command::SUCCESS;
+})->purpose('Local e2e only: issue one link preview to the named account without an outside fetch (refused outside a local checkout)');
+
 Artisan::command('wgw:seed-dev {apps?*} {--force} {--username=} {--profile=}', function (DevSeedRunner $runner): int {
     $rawName = $this->option('username');
     if (! is_string($rawName) || $rawName === '') {
@@ -482,6 +620,37 @@ Artisan::command('wgw:rtc:prune', function (RtcHousekeepingService $housekeeping
 
     return Command::SUCCESS;
 })->purpose('Sweep timed-out signaling peers and enforce 30-day retention on relay events');
+
+Artisan::command('wgw:auth:prune-challenges', function (AuthChallengeService $challenges): int {
+    $deleted = $challenges->pruneExpired();
+    $this->info(sprintf('Deleted %d expired two-factor sign-in challenge(s).', $deleted));
+
+    return Command::SUCCESS;
+})->purpose('Delete two-factor sign-in challenges that expired more than an hour ago');
+
+Artisan::command('wgw:link-previews:prune', function (LinkPreviewImageStore $images): int {
+    $deleted = $images->prune(LinkPreviewImageStore::PRUNE_AFTER_DAYS);
+    $this->info(sprintf('Deleted %d link preview image(s) unused for %d days.', $deleted, LinkPreviewImageStore::PRUNE_AFTER_DAYS));
+
+    return Command::SUCCESS;
+})->purpose('Delete outside link preview images and icons that no message used for 180 days');
+
+Artisan::command('wgw:notify:prune', function (NotificationRetention $retention): int {
+    $deleted = $retention->prune();
+    $this->info(sprintf('Deleted %d notification(s) older than %d days.', $deleted, NotificationRetention::KEEP_DAYS));
+
+    return Command::SUCCESS;
+})->purpose('Delete notifications older than 90 days, with the copy of a title or message they keep');
+
+Artisan::command('wgw:dav-facts:prune', function (CalendarObjectFacts $facts, CardKindIndex $kinds): int {
+    $this->info(sprintf(
+        'Removed the lookup rows of %d deleted calendar object(s) and %d deleted card(s).',
+        $facts->prune(),
+        $kinds->prune(),
+    ));
+
+    return Command::SUCCESS;
+})->purpose('Delete the lookup rows of calendar objects and cards that no longer exist');
 
 Artisan::command('wgw:availability:prune-cache', function (AvailabilityCachePruner $pruner): int {
     $result = $pruner->prune();

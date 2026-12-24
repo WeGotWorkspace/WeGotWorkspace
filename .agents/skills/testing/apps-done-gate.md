@@ -14,7 +14,7 @@ From the repo root:
 pnpm test:apps-done-gate
 ```
 
-**Husky pre-push** runs the **local** profile automatically when `packages/apps/**` changed in the commits being pushed (vs the remote tip): typecheck, OpenAPI contract, Storybook smoke, story coverage. Vitest unit and jsdom are not in that profile.
+**Husky pre-push** runs the **local** profile automatically when `packages/apps/**` changed in the commits being pushed (vs the remote tip): typecheck, OpenAPI contract, Storybook Vitest, story coverage. Vitest unit and jsdom are not in that profile.
 
 **CI** `apps-quality` runs `pnpm run ci:quality:apps` on **PR HEAD** only, with `APPS_DONE_GATE_FULL=1`. That includes `pnpm run check:agent-docs` (agent-doc links + English-only prose) and the full UI gate (local steps plus Vitest unit and jsdom). Jsdom shards run in a pool sized for a GitHub-hosted runner (4 vCPU, 16 GB): up to 3 packed shards at once, then up to 2 solo heap-heavy processes. Outside CI the pool stays at 1 unless `JSDOM_CONCURRENCY` / `JSDOM_SOLO_CONCURRENCY` is set. Intermediate commits in the PR are not gated ([#250](https://github.com/WeGotWorkspace/wegotworkspace/issues/250)).
 
@@ -36,10 +36,10 @@ Local profile runs, in order:
 
 1. **`typecheck`** — `tsc -p tsconfig.typecheck.json`
 2. **`test:contract`** — UI ↔ OpenAPI adapter + type parity (`src/lib/api/contract/`)
-3. **Storybook Vitest smoke** — stories tagged `vitest-ci` (browser + `play` + a11y `error`)
+3. **Storybook Vitest** — every `test` story (browser + `play`); a11y `error` on stories tagged `vitest-ci`
 4. **Storybook coverage** — `check:storybook-coverage` (no new export gaps)
 
-Full profile (`APPS_DONE_GATE_FULL=1`, set by CI) inserts these after the contract step, before Storybook smoke:
+Full profile (`APPS_DONE_GATE_FULL=1`, set by CI) inserts these after the contract step, before Storybook Vitest:
 
 - **Vitest unit** — pure logic (`*.test.ts`, Node)
 - **Vitest jsdom** — hooks and RTL (`*.test.tsx`). `scripts/run-jsdom.mjs` rotates files per package (`JSDOM_SHARDS`, default 24) and gives each heap-heavy RTL file its own process (`use-calendar-controller*`, `use-contacts-*`, `contacts-detail-view`, `workspace-live-app-shell`). In CI, packed shards run with concurrency from `scripts/jsdom-concurrency.mjs` (3 on a 4-core / 16 GB runner); solo files then run at a lower cap (2 on that runner). Every shard runs; the runner prints ✓/✗ then exits non-zero if any failed.
@@ -64,7 +64,7 @@ pnpm run ci:quality
 | **Contract (`test:contract`)** | Settings + list-app mappers preserve required OpenAPI fields; `expectTypeOf` documents UI-only vs API-derived shapes. |
 | **Vitest unit** | Pure parsers, mappers, RTC/session helpers — co-located `*.test.ts`. Non-meet domains with unit coverage: `lib/api/wgw/*-utils`, `route-guard`, `drive-core/*-utils`, `notes-core/*-utils`, `admin-core/*-utils`, `hooks/collection-controller-utils`. Offline multi-domain registry/migration tests use the neutral app-#2 template at [`lib/offline/__tests__/fixtures/notes-offline-fixture.ts`](../../../packages/apps/src/lib/offline/__tests__/fixtures/notes-offline-fixture.ts) (see [`offline-db-multi-domain.test.ts`](../../../packages/apps/src/lib/offline/core/__tests__/offline-db-multi-domain.test.ts)). |
 | **Vitest jsdom** | Hook and pane RTL with **mock `operations`** — co-located `*.test.tsx`. CI only. Rotate-per-package shards recycle the Node process (`JSDOM_SHARDS` is the lever). Package `p` starts at shard `p % N` so one-file packages do not pile onto shard 1; heap-heavy RTL files (`use-calendar-controller*`, `use-contacts-*`, `contacts-detail-view`, `workspace-live-app-shell`) each get a solo process. CI runs packed shards in a small pool, then solo files in a smaller one — see `scripts/jsdom-concurrency.mjs`. The runner finishes every shard and prints a ✓/✗ summary. `isolate: true` does not reclaim jsdom/Lit/TipTap/Yjs heap — do not “fix” the next OOM with a bigger heap or a wider pool. A single huge RTL file can still OOM a shard — split that file or keep the heavy path in Storybook `vitest-ci`. |
-| **Storybook `vitest-ci`** | Offline mock-tier stories render; `play` asserts critical interactions; a11y `error` via `STORYBOOK_A11Y_GATE=1` (set by gate and CI). |
+| **Storybook Vitest** | Every offline mock-tier story renders and its `play` passes (`test:storybook:ci`: all story files share one iframe, see `isolate` in `vitest.config.ts`). a11y `error` via `STORYBOOK_A11Y_GATE=1` (set by gate and CI) on `vitest-ci` stories. |
 | **Storybook coverage** | Every exported pane/component has a mock-tier story ([storybook/offline-first.md](../storybook/offline-first.md)). |
 
 ## Interaction test targets (ongoing)
@@ -76,9 +76,9 @@ Baseline audit (expand over time — not a hard gate count yet):
 | Story files | ~101 | + mock-tier for every new export |
 | `vitest-ci` tagged story files | **18** (primitives + all 7 product verticals) | **25+** — deeper flows per app |
 | `play` functions | **14** | One `play` per touched pane in new work |
-| WCAG gate | **On** in CI smoke + done gate | Keep `vitest-ci` stories violation-free |
+| WCAG gate | **On** for `vitest-ci` stories in CI + done gate | Keep `vitest-ci` stories violation-free |
 
-Tag product-pane smoke stories at **meta** or **story** level with `vitest-ci`. Every major vertical (Drive, Mail, Settings, Install, Notes, Meet, Docs, Admin) has at least one `play` flow — keep it that way for new verticals.
+Every `play` function runs in CI. Tag product-pane stories at **meta** or **story** level with `vitest-ci` to hold them to the a11y gate too. Every major vertical (Drive, Mail, Settings, Install, Notes, Meet, Docs, Admin) has at least one `play` flow — keep it that way for new verticals.
 
 ## Type contracts (UI ↔ API)
 
@@ -117,26 +117,10 @@ Add contract coverage when introducing a new `*UIData` mapper or changing OpenAP
 3. **`vitest-ci` + `play`** for one critical interaction per touched product pane.
 4. Run **`pnpm run test:done-gate`** before handoff.
 
-## Chromatic (optional — out of done gate)
-
-Visual regression via [Chromatic](https://www.chromatic.com/) is wired as a dedicated CI job ([#85](https://github.com/WeGotWorkspace/wegotworkspace/issues/85)). It is not run by `pnpm test:apps-done-gate`.
-
-| Aspect | Policy |
-|--------|--------|
-| Required for merge | **No** — not a branch-protection required check until maintainers add it |
-| CI gating | **`exitZeroOnChanges: true`** — a successful publish stays green; unaccepted visual diffs are reviewed in Chromatic |
-| Baselines | **`autoAcceptChanges: "main"`** only — `main` updates baselines; PRs still need review |
-| Snapshot scope | Dedicated job uses **`onlyChanged: true`** (TurboSnap); Live stories excluded |
-| Enablement | Repo variable `CHROMATIC_ENABLED=true` + secret `CHROMATIC_PROJECT_TOKEN` |
-
-Setup, CI wiring, and maintainer checklist: [storybook/chromatic.md](../storybook/chromatic.md).
-
 ## Out of scope for this gate
 
-- **Live-tier stories** (`Live …`) — manual smoke only; also excluded from Chromatic snapshots.
+- **Live-tier stories** (`Live …`) — manual smoke only.
 - **Apps Playwright e2e** — mock-tier smoke runs in CI job `apps-e2e` (`pnpm test:apps-e2e`), outside this done gate. Phase 1 loads mock-tier Storybook stories (e.g. `Features/Workspace` login shell). Reuse a running Storybook with `WGW_APPS_E2E_NO_SERVER=1` when `pnpm dev:storybook` is already up. Live-tier specs use `playwright.live.config.mjs` and run nightly from `.github/workflows/nightly-live-e2e.yml`. They stay out of pull-request CI and out of this done gate.
-- **Chromatic** — optional CI job; enable with repo variable `CHROMATIC_ENABLED=true` and `CHROMATIC_PROJECT_TOKEN` secret (see `.github/workflows/ci.yml`).
-- **Full Storybook Vitest catalog** — run locally: `pnpm --filter @wgw/apps run test:storybook`.
 
 ## Definition of done (UI slice)
 

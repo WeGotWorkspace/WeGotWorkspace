@@ -292,7 +292,15 @@ export async function openTasksTab(
     const url = request.url().replace(/^https?:\/\/[^/]+/, "");
     // Presence long-polls are cut off on every reload and close: not a finding.
     if (url.includes("/rooms/")) return;
-    events.push(`${tag} request failed: ${request.method()} ${url.slice(0, 120)}`);
+    const reason = request.failure()?.errorText ?? "?";
+    // A read the page cancelled itself (an effect cleaned up, StrictMode's double
+    // mount in the dev build) never reached a server answer: not a finding.
+    if (
+      (request.method() === "GET" || request.method() === "HEAD") &&
+      reason === "net::ERR_ABORTED"
+    )
+      return;
+    events.push(`${tag} request failed (${reason}): ${request.method()} ${url.slice(0, 120)}`);
   });
   await page.goto("/tasks");
   await waitForTasks(page);
@@ -464,7 +472,7 @@ export async function revealTask(tab: Page, text: string, exact = true): Promise
 }
 
 /** The sidebar sections that hold lists: the user's own and those shared with them. */
-export const LIST_SECTIONS = ["My lists", "Shared with me"] as const;
+export const LIST_SECTIONS = ["Lists", "Shared with me"] as const;
 
 /** List names the tab's sidebar shows, in either section. */
 export async function shownLists(tab: Tab, caseId: string): Promise<string[]> {
@@ -614,7 +622,7 @@ export async function calendarSpot(
   // give "not there" the time to be wrong.
   if (expected === "none") await sleep(5_000);
   const until = Date.now() + 15_000;
-  let spot: CalendarSpot = "none";
+  let spot: CalendarSpot;
   do {
     const [all, inGrid] = [await cards.count(), await timed.count()];
     spot = all === 0 ? "none" : inGrid > 0 ? "timed" : "all-day";

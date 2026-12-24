@@ -7,7 +7,6 @@ namespace App\Services\Auth;
 use App\Exceptions\ApiHttpException;
 use App\Models\ApiPasswordResetToken;
 use App\Models\Principal;
-use App\Models\User;
 use App\Services\MailDelivery\DeliveryResult;
 use App\Services\MailDelivery\InvalidOutboundMessageException;
 use App\Services\MailDelivery\MailDeliveryService;
@@ -34,6 +33,7 @@ final class PasswordRecoveryService
         private PasswordRecoveryRateLimiter $rateLimiter,
         private UserProfileService $profiles,
         private UserSessionRevoker $sessions,
+        private LoginIdentifierResolver $identifiers,
     ) {}
 
     public function requestReset(string $identifier, string $ip): void
@@ -47,7 +47,7 @@ final class PasswordRecoveryService
 
     private function deliverReset(string $identifier): void
     {
-        $user = $this->resolveUser($identifier);
+        $user = $this->identifiers->resolveUser($identifier);
         if ($user === null) {
             $this->logSkipped('unknown_identifier');
 
@@ -111,38 +111,6 @@ final class PasswordRecoveryService
         $this->profiles->updatePassword($username, $password);
         $this->sessions->revokeAll($username);
         $row->delete();
-    }
-
-    private function resolveUser(string $identifier): ?User
-    {
-        $identifier = trim($identifier);
-        if ($identifier === '') {
-            return null;
-        }
-
-        $byUsername = User::query()->where('username', strtolower($identifier))->first();
-        if ($byUsername !== null) {
-            return $byUsername;
-        }
-
-        $principal = Principal::query()
-            ->whereRaw('LOWER(email) = ?', [strtolower($identifier)])
-            ->first();
-        if ($principal === null) {
-            return null;
-        }
-
-        $uri = (string) $principal->uri;
-        if (! str_starts_with($uri, 'principals/') || str_starts_with($uri, 'principals/groups/')) {
-            return null;
-        }
-
-        $username = substr($uri, strlen('principals/'));
-        if ($username === '' || str_contains($username, '/')) {
-            return null;
-        }
-
-        return User::query()->where('username', $username)->first();
     }
 
     private function principalEmail(string $username): ?string

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Jmap\Guest;
 
+use App\Services\Jmap\FileNodes\FileNodeVersionCheck;
 use App\Services\Jmap\JmapCapabilities;
 use App\Services\Jmap\JmapMethodException;
 use App\Services\Jmap\Methods\FileNodeSetMethod;
@@ -24,12 +25,12 @@ final class GuestFileNodeSetMethod implements JmapMethodInterface
 
     public function __construct(private readonly FileNodeSetMethod $set) {}
 
-    public function name(): string
+    public static function name(): string
     {
         return 'FileNode/set';
     }
 
-    public function capability(): string
+    public static function capability(): string
     {
         return JmapCapabilities::FILENODE;
     }
@@ -76,7 +77,7 @@ final class GuestFileNodeSetMethod implements JmapMethodInterface
         $args['create'] = $creates;
         $args['update'] = $updates;
         $args['destroy'] = [];
-        unset($args['onDestroyRemoveChildren']);
+        unset($args['onDestroyRemoveChildren'], $args[FileNodeVersionCheck::DESTROY_ARGUMENT]);
         $result = $this->set->handle($username, $args);
 
         $result['notCreated'] = $this->merge($result['notCreated'] ?? [], $refusedCreates);

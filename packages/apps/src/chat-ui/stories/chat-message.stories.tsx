@@ -15,7 +15,10 @@ import {
   CHAT_STORY_MESSAGE_EXTERNAL,
   CHAT_STORY_MESSAGE_FILE,
   CHAT_STORY_MESSAGE_MISSING,
+  CHAT_STORY_MESSAGE_OUTSIDE_LINK,
+  CHAT_STORY_MESSAGE_PHISHING_LINK,
   CHAT_STORY_MESSAGE_PLAIN,
+  CHAT_STORY_MESSAGE_TWO_LINKS,
   CHAT_STORY_PRINCIPALS,
 } from "@/chat-ui/stories/chat-stories.fixtures";
 
@@ -209,8 +212,56 @@ export const ExternalPreview: Story = {
   },
 };
 
-export const MissingPreview: Story = {
-  name: "Missing preview",
+/** #2492: the pasted URL reads as icon + page title + real domain; hover or focus shows the URL. */
+export const OutsideLink: Story = {
+  name: "Outside link: inline title and card",
+  args: {
+    message: CHAT_STORY_MESSAGE_OUTSIDE_LINK,
+    currentUserId: CHAT_STORY_CURRENT_USER_ID,
+    actions,
+    presence: CHAT_STORY_AUTHOR_PRESENCE["demo.user"],
+    onToggleReaction: fn(),
+  },
+};
+
+/** Comment threads (Tasks, Docs): the inline icon + title link, no card under the message. */
+export const OutsideLinkInlineOnly: Story = {
+  name: "Outside link: inline only (comments)",
+  args: {
+    message: CHAT_STORY_MESSAGE_OUTSIDE_LINK,
+    currentUserId: CHAT_STORY_CURRENT_USER_ID,
+    actions,
+    presence: CHAT_STORY_AUTHOR_PRESENCE["demo.user"],
+    onToggleReaction: fn(),
+    linkPreviewCards: false,
+  },
+};
+
+export const OutsideLinkPhishingTitle: Story = {
+  name: "Outside link: misleading title, real domain",
+  args: {
+    message: CHAT_STORY_MESSAGE_PHISHING_LINK,
+    currentUserId: CHAT_STORY_CURRENT_USER_ID,
+    actions,
+    presence: CHAT_STORY_AUTHOR_PRESENCE["grace.hopper"],
+    onToggleReaction: fn(),
+  },
+};
+
+export const OutsideLinksSeveral: Story = {
+  name: "Outside links: several, one in code",
+  args: {
+    message: CHAT_STORY_MESSAGE_TWO_LINKS,
+    currentUserId: CHAT_STORY_CURRENT_USER_ID,
+    actions,
+    presence: CHAT_STORY_AUTHOR_PRESENCE["ada.lovelace"],
+    onToggleReaction: fn(),
+  },
+};
+
+/** No preview for this link: no card, the link in the text stays a plain link. */
+export const LinkWithoutPreview: Story = {
+  name: "Link without preview",
   args: {
     message: CHAT_STORY_MESSAGE_MISSING,
     currentUserId: CHAT_STORY_CURRENT_USER_ID,

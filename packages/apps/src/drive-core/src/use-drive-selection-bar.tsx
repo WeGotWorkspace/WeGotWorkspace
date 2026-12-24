@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { Download, FolderInput, Star, Trash2 } from "lucide-react";
+import { Download, FolderInput, Star, Tag as TagIcon, Trash2 } from "lucide-react";
 import { useAppToast } from "@/hooks/use-app-toast";
 import { useWorkspaceSelectionPresentation } from "@/hooks/use-workspace-list-controller";
 import type { WorkspaceActionButton } from "@/hooks/workspace-list-controller-types";
@@ -30,6 +30,8 @@ type UseDriveSelectionBarArgs = {
   batchStar: () => void;
   requestDeleteSelected: () => void;
   requestMoveSelected: () => void;
+  /** Opens the bulk tag dialog (#2402); without it the bar has no Tag action. */
+  requestTagSelected?: () => void;
 };
 
 export function useDriveSelectionBar({
@@ -46,6 +48,7 @@ export function useDriveSelectionBar({
   batchStar,
   requestDeleteSelected,
   requestMoveSelected,
+  requestTagSelected,
 }: UseDriveSelectionBarArgs) {
   const { show, showError } = useAppToast();
 
@@ -87,6 +90,15 @@ export function useDriveSelectionBar({
         icon: <Star className="size-4" />,
         onClick: batchStar,
       },
+      ...(requestTagSelected
+        ? [
+            {
+              label: labels.selectionTag,
+              icon: <TagIcon className="size-4" />,
+              onClick: requestTagSelected,
+            },
+          ]
+        : []),
       ...(structureEnabled ? [moveButton] : []),
       ...(download
         ? [
@@ -108,9 +120,11 @@ export function useDriveSelectionBar({
     labels.selectionMove,
     labels.selectionMoveToTrash,
     labels.selectionStar,
+    labels.selectionTag,
     operations,
     requestDeleteSelected,
     requestMoveSelected,
+    requestTagSelected,
     selectedIds,
     show,
     showError,

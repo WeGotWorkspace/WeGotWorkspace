@@ -10,14 +10,20 @@ import {
   type MeetCallStageLayout,
 } from "@/meet-core/src/meet-call-stage-layout";
 import { mergeMeetRoomChatIntoChannel } from "@/meet-core/src/meet-chat-line";
+import { meetRoomChatBodyForMessage } from "@/meet-core/src/meet-channel-chat-echo";
 import type { MeetChatColumnProps } from "@/meet-core/src/meet-chat-column";
-import type { ChatMessage } from "@/lib/models/meet-types";
+import type { ChatMessage, MeetChatOperations } from "@/lib/models/meet-types";
+import type { ChatComposerImagesOptions } from "@/chat-ui/src/chat-composer";
+import type { ChatComposerFilesOptions } from "@/chat-ui/src/use-chat-composer-files";
+import { useConnectivity } from "@/hooks/use-connectivity";
+import { chatUiLabels } from "@/chat-ui/src/chat-labels";
+import { renderMeetChatFilePicker } from "@/meet-core/src/meet-chat-file-picker";
 import type { useMeetChatSession } from "@/meet-core/src/use-meet-chat-session";
 
 export type MeetChatColumnWiring = {
   /** Everything the chat column needs except the caught-up callback, which differs per surface. */
   chatColumnProps: Omit<MeetChatColumnProps, "onCaughtUpChange">;
-  sendThreadReply: (parentId: string, body: string) => void;
+  sendThreadReply: (parentId: string, payload: ChatSendPayload) => void;
   onToggleThreadReaction: (messageId: string, emoji: string) => void;
   onSaveEdit: (messageId: string, payload: ChatSendPayload) => void;
   onCancelEdit: () => void;
@@ -39,6 +45,12 @@ export function useMeetChatColumnProps({
   onOpenThread,
   onExpandChatPanel,
   onSendThreadReply,
+  uploadImage,
+  requestLinkPreview,
+  imageDrive,
+  checkFileAccess,
+  channelGroupSlug,
+  onNotice,
   onError,
 }: {
   chat: ReturnType<typeof useMeetChatSession>;
@@ -55,16 +67,56 @@ export function useMeetChatColumnProps({
   onOpenThread: (message: ChatMessage) => void;
   /** Expanded call: replying has to bring the chat rail back out. */
   onExpandChatPanel: () => void;
-  onSendThreadReply?: (parentId: string, body: string) => void;
+  onSendThreadReply?: (parentId: string, payload: ChatSendPayload) => void;
+  /** Stores a chat image for a channel; absent: the composer takes text only. */
+  uploadImage?: MeetChatOperations["uploadImage"];
+  /** Previews for pasted outside links; absent: pasting a link shows no card. */
+  requestLinkPreview?: MeetChatOperations["requestLinkPreview"];
+  /** The viewer's Drive: the Attach file button opens a picker for it. */
+  imageDrive?: MeetChatOperations["imageDrive"];
+  /** Asks what attaching Drive files needs; absent: no Attach file button. */
+  checkFileAccess?: MeetChatOperations["checkFileAccess"];
+  /** The selected channel's Team slug: the picker opens on that Team drive. */
+  channelGroupSlug?: string | null;
+  /** Short notices for the person (files that were not images). */
+  onNotice?: (message: string) => void;
   onError: (error: unknown) => void;
 }): MeetChatColumnWiring {
+  const { online } = useConnectivity();
+  const images = useMemo<ChatComposerImagesOptions | undefined>(() => {
+    if (!uploadImage || !selectedId) return undefined;
+    return {
+      upload: (file, opts) => uploadImage(selectedId, file, opts),
+      // Images go to the server straight away; offline there is nowhere to put them.
+      disabledReason: online ? null : chatUiLabels.addImageOffline,
+      onNotice,
+    };
+  }, [onNotice, online, selectedId, uploadImage]);
+  const files = useMemo<ChatComposerFilesOptions | undefined>(() => {
+    if (!checkFileAccess || !selectedId) return undefined;
+    return {
+      checkAccess: (nodeIds, signal) => checkFileAccess(selectedId, nodeIds, signal),
+      disabledReason: online ? null : chatUiLabels.attachFileOffline,
+      onNotice,
+      ...(imageDrive
+        ? {
+            renderPicker: renderMeetChatFilePicker({
+              drive: imageDrive,
+              currentUsername: currentUserId,
+              groupSlug: channelGroupSlug,
+              onNotice,
+            }),
+          }
+        : {}),
+    };
+  }, [channelGroupSlug, checkFileAccess, currentUserId, imageDrive, onNotice, online, selectedId]);
   const sendThreadReply = useCallback(
-    (parentId: string, body: string) => {
+    (parentId: string, payload: ChatSendPayload) => {
       if (onSendThreadReply) {
-        onSendThreadReply(parentId, body);
+        onSendThreadReply(parentId, payload);
         return;
       }
-      void chat.sendThreadReply({ body, mentions: [] }).catch(onError);
+      void chat.sendThreadReply(payload).catch(onError);
     },
     [chat.sendThreadReply, onError, onSendThreadReply],
   );
@@ -79,10 +131,17 @@ export function useMeetChatColumnProps({
       // The send hands back its echo id before the save settles, so the room
       // copy goes out beside the channel write instead of behind it.
       const send = chat.sendChannel(payload);
-      void send.saved.catch(onError);
       if (callRoom?.controller.inCall) {
-        void callRoom.controller.sendChat(payload.body, send);
+        void callRoom.controller.sendChat(meetRoomChatBodyForMessage(payload), send);
       }
+      // The composer keeps text and chips of a send with files until this resolves.
+      return send.saved.then(
+        () => undefined,
+        (error: unknown) => {
+          onError(error);
+          throw error;
+        },
+      );
     },
     [callRoom, chat.sendChannel, onError],
   );
@@ -101,9 +160,9 @@ export function useMeetChatColumnProps({
   );
   const onDeleteChannel = useCallback(
     (messageId: string) => {
-      void chat.deleteMessage(messageId).catch(onError);
+      chat.deleteMessage(messageId);
     },
-    [chat.deleteMessage, onError],
+    [chat.deleteMessage],
   );
   const onCancelEdit = useCallback(() => {
     chat.setEditingMessageId(null);
@@ -161,6 +220,9 @@ export function useMeetChatColumnProps({
       onSaveEdit,
       typingNames,
       onComposerTyping: onComposerTypingForSelected,
+      images,
+      files,
+      requestLinkPreview,
     },
     sendThreadReply,
     onToggleThreadReaction,

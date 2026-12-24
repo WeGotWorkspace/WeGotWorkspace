@@ -23,7 +23,7 @@ final class ContactCardUidGuard
         try {
             $write();
         } catch (CardUidConflict) {
-            throw new ApiHttpException(409, self::MESSAGE, 'alreadyExists');
+            throw new ApiHttpException(409, self::MESSAGE, 'alreadyExists', ['uid']);
         }
     }
 }

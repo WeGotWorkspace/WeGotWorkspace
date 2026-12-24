@@ -1,6 +1,12 @@
 import { useCallback, useMemo } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { docsSearchFromApiPath, docsSearchFromNodeId } from "@/lib/files/docs-route-search";
+import {
+  docsSearchFromApiPath,
+  docsSearchFromNodeId,
+  type FileAppRoute,
+} from "@/lib/files/docs-route-search";
+import { wgwIsGuestSession } from "@/lib/api/wgw/http";
+import { fileAppRouteForPath } from "@/lib/files/file-home-kind";
 import {
   createDocsLocatorDeps,
   rememberDocsLocation,
@@ -20,6 +26,8 @@ export type UseOpenDocsFileOptions = {
    */
   holdPathLookup?: boolean;
   deps?: Pick<DocsLocatorDeps, "ownedByQueuedWrite" | "recordLocation">;
+  /** The app that opens the file. Default: by extension (Sheets for `.ycsv`/`.csv`, else Docs). */
+  route?: FileAppRoute;
 };
 
 /**
@@ -37,13 +45,15 @@ export function useOpenDocsFile({
   username,
   holdPathLookup = false,
   deps,
+  route: fixedRoute,
 }: UseOpenDocsFileOptions = {}) {
   const navigate = useNavigate();
   const locator = useMemo(() => deps ?? createDocsLocatorDeps(username), [deps, username]);
   return useCallback(
     (apiPath: string, nodeId?: string) => {
-      const openByPath = () =>
-        void navigate({ to: "/docs", search: docsSearchFromApiPath(apiPath) });
+      // A public-link guest has no collab access, which Sheets needs: Docs shows the text.
+      const route = fixedRoute ?? (wgwIsGuestSession() ? "/docs" : fileAppRouteForPath(apiPath));
+      const openByPath = () => void navigate({ to: route, search: docsSearchFromApiPath(apiPath) });
       if (!canOpenById || holdPathLookup || !nodeId) {
         openByPath();
         return;
@@ -57,9 +67,9 @@ export function useOpenDocsFile({
         rememberDocsLocation(nodeId, apiPath);
         // Same record a path lookup writes, so this link also opens offline later.
         await locator.recordLocation(nodeId, apiPath).catch(() => {});
-        void navigate({ to: "/docs", search: docsSearchFromNodeId(nodeId) });
+        void navigate({ to: route, search: docsSearchFromNodeId(nodeId) });
       })();
     },
-    [canOpenById, holdPathLookup, locator, navigate],
+    [canOpenById, fixedRoute, holdPathLookup, locator, navigate],
   );
 }

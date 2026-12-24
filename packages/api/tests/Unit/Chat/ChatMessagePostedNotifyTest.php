@@ -36,6 +36,25 @@ final class ChatMessagePostedNotifyTest extends TestCase
         $this->assertSame('hello team', $copy['body']);
     }
 
+    public function test_a_message_with_photos_carries_the_real_counts(): void
+    {
+        $data = ChatMessagePostedNotify::eventData(
+            ChatCollectionUris::channelUri('01h455vb4pa9nnrjpznsav8hva'),
+            ChatChannelMeta::KIND_CHANNEL,
+            'General',
+            'alice',
+            'Alice',
+            '',
+            '01JMSG',
+            3,
+            1,
+        );
+
+        $this->assertSame(3, $data['attachmentCount']);
+        $this->assertSame(1, $data['fileCount']);
+        $this->assertSame('sent 3 photos and a file', $data['snippet']);
+    }
+
     public function test_dm_title_is_author_and_navigate_is_peer_path(): void
     {
         $uri = ChatCollectionUris::dmUri('alice', 'bob');
@@ -81,5 +100,18 @@ final class ChatMessagePostedNotifyTest extends TestCase
         $path = ChatMessagePostedNotify::navigate($uri, ChatChannelMeta::KIND_CHANNEL, 'alice');
         $this->assertSame('/meet/channels/'.ChatCollectionUris::publicUriSegment($uri), $path);
         $this->assertStringStartsNotWith('/meet/channels/chat-', $path);
+    }
+
+    public function test_empty_body_with_photos_counts_them(): void
+    {
+        $uri = ChatCollectionUris::channelUri('general');
+        $one = ChatMessagePostedNotify::eventData($uri, ChatChannelMeta::KIND_CHANNEL, 'General', 'alice', 'Alice', '  ', '01JA', 1);
+        $many = ChatMessagePostedNotify::eventData($uri, ChatChannelMeta::KIND_CHANNEL, 'General', 'alice', 'Alice', '', '01JB', 3);
+        $captioned = ChatMessagePostedNotify::eventData($uri, ChatChannelMeta::KIND_CHANNEL, 'General', 'alice', 'Alice', 'look', '01JC', 2);
+
+        $this->assertSame('sent a photo', $one['snippet']);
+        $this->assertSame('sent 3 photos', $many['snippet']);
+        $this->assertSame('look', $captioned['snippet']);
+        $this->assertSame('sent 3 photos', ChatMessagePostedNotify::formatCopy($many)['body']);
     }
 }

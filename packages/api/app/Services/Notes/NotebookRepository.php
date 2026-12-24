@@ -18,7 +18,9 @@ use App\Services\Calendars\CalendarShareInvites;
 use App\Services\Calendars\CollectionKind;
 use App\Services\Calendars\UserCalendarCollectionsProvisioner;
 use App\Services\Drive\DriveGroupResolver;
+use App\Services\Guest\ExternalUserGate;
 use App\Services\Notify\CollectionSharedNotify;
+use App\Services\Notify\NotificationProjects;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -41,6 +43,7 @@ final class NotebookRepository
         private readonly WgwCalendarBackendFactory $backends,
         private readonly CalDavCollections $collections,
         private readonly NotebookNotesRelocation $notesRelocation,
+        private readonly ExternalUserGate $external,
         private readonly EventDispatch $eventDispatch = new EventDispatch([]),
     ) {}
 
@@ -49,7 +52,8 @@ final class NotebookRepository
     {
         $this->calendarCollectionsProvisioner->ensureForPrincipal($this->collections->principalUri($username));
 
-        $lists = $this->accessibleNotebookInstances($username)
+        $instances = $this->accessibleNotebookInstances($username);
+        $lists = $instances
             ->map(function (CalendarInstance $instance) use ($username): array {
                 $groupSlug = $this->collections->groupSlugFromPrincipalUri((string) $instance->principaluri);
 
@@ -81,6 +85,17 @@ final class NotebookRepository
      */
     public function create(string $username, array $payload): array
     {
+        return $this->createNotebook($username, $payload, viaLegacyImport: false);
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @param  bool  $viaLegacyImport  the update's notes import, which runs as the system on
+     *                                 behalf of a Team member and so skips the team-admin rule
+     * @return array<string, mixed>
+     */
+    private function createNotebook(string $username, array $payload, bool $viaLegacyImport): array
+    {
         $name = trim((string) ($payload['name'] ?? ''));
         if ($name === '') {
             throw new ApiHttpException(400, 'name is required.', 'bad_request');
@@ -92,10 +107,15 @@ final class NotebookRepository
         if ($groupSlug === '') {
             $groupSlug = null;
         }
+        // An invited guest has no notebooks of their own (Epic #2840).
+        $this->external->assertMayCreatePersonal($username, $groupSlug);
 
         if ($groupSlug !== null) {
             if (! in_array($groupSlug, $this->groups->allowedGroupSlugs($username), true)) {
                 throw new ApiHttpException(403, 'Not a member of this team.', 'forbidden');
+            }
+            if (! $viaLegacyImport) {
+                $this->collectionAccess->assertMayAddToTeam($username, $groupSlug);
             }
             $principalUri = AdminConstants::GROUP_PREFIX.$groupSlug;
             $group = Principal::query()->where('uri', $principalUri)->first(['uri', 'displayname']);
@@ -154,7 +174,7 @@ final class NotebookRepository
             }
             [$instance, $groupSlug] = $resolved;
 
-            $this->collectionAccess->assertShareePatchAllowed(
+            $this->collectionAccess->assertPatchAllowed(
                 $instance,
                 $payload,
                 ['description', 'shareWith', 'groupSlug'],
@@ -226,8 +246,19 @@ final class NotebookRepository
         if ($provision) {
             $this->calendarCollectionsProvisioner->ensureForPrincipal($this->collections->principalUri($username));
         }
+
+        return $this->syncTokensFor($this->accessibleNotebookInstances($username));
+    }
+
+    /**
+     * Notebook api id => synctoken of the given accessible notebook instances.
+     *
+     * @param  iterable<CalendarInstance>  $instances
+     * @return array<string, string>
+     */
+    public function syncTokensFor(iterable $instances): array
+    {
         $tokens = [];
-        $instances = $this->accessibleNotebookInstances($username);
         foreach ($instances as $instance) {
             $tokens[$this->apiIdForInstance($instance)] = (string) (int) ($instance->calendar->synctoken ?? 1);
         }
@@ -250,7 +281,7 @@ final class NotebookRepository
     /**
      * @return array<string, mixed>
      */
-    public function findOrCreateNamed(string $username, string $name, ?string $groupSlug = null): array
+    public function findOrCreateNamedForLegacyImport(string $username, string $name, ?string $groupSlug = null): array
     {
         foreach ($this->list($username)['list'] as $notebook) {
             $sameName = ($notebook['name'] ?? '') === $name;
@@ -261,10 +292,10 @@ final class NotebookRepository
             }
         }
 
-        return $this->create($username, [
+        return $this->createNotebook($username, [
             'name' => $name,
             ...(is_string($groupSlug) && $groupSlug !== '' ? ['groupSlug' => $groupSlug] : []),
-        ]);
+        ], viaLegacyImport: true);
     }
 
     public function findAccessibleNotebook(string $username, string $notebookId): ?CalendarInstance
@@ -288,6 +319,22 @@ final class NotebookRepository
     {
         return $this->accessibleNotebookInstances($username)
             ->first(fn (CalendarInstance $instance): bool => (int) $instance->calendarid === $calendarId);
+    }
+
+    /**
+     * Every accessible notebook instance by calendar id, from one read (the
+     * first instance of a calendar wins, like findAccessibleInstanceForCalendar()).
+     *
+     * @return array<int, CalendarInstance>
+     */
+    public function accessibleInstancesByCalendarId(string $username): array
+    {
+        $byCalendar = [];
+        foreach ($this->accessibleNotebookInstances($username) as $instance) {
+            $byCalendar[(int) $instance->calendarid] ??= $instance;
+        }
+
+        return $byCalendar;
     }
 
     /**
@@ -349,7 +396,7 @@ final class NotebookRepository
         ?string $currentGroupSlug,
         mixed $requested,
     ): void {
-        $this->assertOwnerTransferAllowed($instance, $currentGroupSlug);
+        $this->assertOwnerTransferAllowed($username, $instance, $currentGroupSlug);
         $newGroupSlug = $this->collections->normalizePatchGroupSlug($requested);
         if ($newGroupSlug === $currentGroupSlug) {
             return;
@@ -365,12 +412,12 @@ final class NotebookRepository
         $instance->save();
     }
 
-    private function assertOwnerTransferAllowed(CalendarInstance $instance, ?string $currentGroupSlug): void
+    private function assertOwnerTransferAllowed(string $username, CalendarInstance $instance, ?string $currentGroupSlug): void
     {
         if ($this->shareInvites->isSharee($instance)) {
             throw new ApiHttpException(403, 'Sharees cannot change notebook owner.', 'forbidden');
         }
-        if (! $this->shareInvites->canShare($instance, $currentGroupSlug)) {
+        if (! $this->shareInvites->canShareAs($username, $instance, $currentGroupSlug)) {
             throw new ApiHttpException(403, 'Only notebook administrators can change owner.', 'forbidden');
         }
         $uri = (string) $instance->uri;
@@ -405,9 +452,11 @@ final class NotebookRepository
                     'alreadyExists',
                 );
             }
-            $this->collections->rejectReservedPrefix($requestedId, fn (CollectionKind $owner): string => $owner === CollectionKind::ChatChannel
-                ? 'This notebook id is reserved for chat channels.'
-                : 'This notebook id is reserved for docs threads.');
+            $this->collections->rejectReservedPrefix($requestedId, fn (CollectionKind $owner): string => match ($owner) {
+                CollectionKind::ChatChannel => 'This notebook id is reserved for chat channels.',
+                CollectionKind::DocsThreadPool => 'This notebook id is reserved for docs threads.',
+                default => 'This notebook id is reserved for threads.',
+            });
             if (
                 in_array($requestedId, CalendarCollectionUris::reservedNoteUriSlugs(), true)
                 || $this->collections->uriTaken($principalUri, $requestedId)
@@ -457,14 +506,17 @@ final class NotebookRepository
                 'notes',
                 CollectionSharedNotify::NOTES_ACTION,
                 'notes/'.$id,
-                CollectionSharedNotify::eventData(
-                    'notes',
-                    CollectionSharedNotify::actorLabel($username),
-                    $name,
-                    $id,
-                    $access,
-                    [$sharee],
-                ),
+                [
+                    ...CollectionSharedNotify::eventData(
+                        'notes',
+                        CollectionSharedNotify::actorLabel($username),
+                        $name,
+                        $id,
+                        $access,
+                        [$sharee],
+                    ),
+                    ...app(NotificationProjects::class)->scopeForCollection((int) $instance->calendarid),
+                ],
             );
         }
     }
@@ -478,7 +530,7 @@ final class NotebookRepository
         $isSharedGroupList = $this->isProvisionedGroupNotebook($instance, $groupSlug);
         $isSharee = $this->shareInvites->isSharee($instance);
         $isOwnedGeneral = ! $isSharee && ! $isGroup && $uri === CalendarCollectionUris::NOTE_GENERAL;
-        $mayShare = $this->shareInvites->canShare($instance, $groupSlug);
+        $mayShare = $this->shareInvites->canShareAs($username, $instance, $groupSlug);
         $mayWrite = ! $this->shareInvites->isReadOnly($instance);
         $groupMayDelete = $this->collectionAccess->mayDeleteGroupOwned($username, $instance);
         $rights = match ((int) ($instance->access ?? SharingPlugin::ACCESS_SHAREDOWNER)) {
@@ -528,11 +580,7 @@ final class NotebookRepository
             'sortOrder' => (int) ($instance->calendarorder ?? $instance->id ?? 0),
             'isDefault' => $isOwnedGeneral,
             'isSubscribed' => true,
-            'scope' => $isGroup ? 'group' : 'personal',
-            'groupSlug' => $isGroup ? $groupSlug : null,
-            'shareWith' => $this->shareInvites->shareWithForOwner($instance, $groupSlug),
-            'isSharee' => $isSharee,
-            'myRights' => $rights,
+            ...$this->collectionAccess->ownerFields($username, $instance, $groupSlug, $rights),
         ];
     }
 

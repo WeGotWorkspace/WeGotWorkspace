@@ -13,12 +13,17 @@ export const docsPageSetupLabels = {
   pagePaperNone: "None",
   pageOrientationPortrait: "Portrait",
   pageOrientationLandscape: "Landscape",
-  pageFitToScreen: "Fit to screen",
+  pageFitToScreen: "Fit to width",
   settingsDescription: "Default paper for new documents",
   settingsPaper: "Default paper size",
   settingsPaperDescription: "Sets the starting sheet format for new docs",
   settingsOrientation: "Default orientation",
   settingsOrientationDescription: "Portrait or landscape view",
+  settingsFormatBar: "Formatting bar",
+  settingsFormatBarDescription:
+    "On top of the page, or floating over selected text. Touch screens keep it on top",
+  settingsFormatBarTop: "On top",
+  settingsFormatBarSelection: "Over selection",
   settingsSaveError: "Could not save Docs settings",
 } as const;
 

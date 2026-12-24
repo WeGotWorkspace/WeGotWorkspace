@@ -1,4 +1,7 @@
 import type {
+  ChatAttachment,
+  ChatLinkPreview,
+  ChatMention,
   ChatMessage,
   MeetAppBootstrap,
   MeetChannel,
@@ -6,15 +9,22 @@ import type {
   MeetChannelWriteInput,
   MeetChatOperations,
 } from "@/lib/models/meet-types";
+import { openChatFileRefs } from "@/lib/files/chat-file-refs";
+import type { ChatSendFile } from "@/lib/models/chat-types";
 import type { ChatChannelPatch } from "@wgw/openapi-types/chat-types";
+import { requestLinkPreview } from "@/lib/api/wgw/link-previews";
 import type { CollectionShareWith } from "@/lib/sharing/collection-share";
 import { searchCollectionSharePrincipals } from "@/lib/api/wgw/calendar";
 import {
+  chatFilesToWire,
+  checkChatFileAccess,
   chatMessageFromWire,
   createChatChannel,
   deleteChatChannel,
   deleteChatMessage,
   isMeetChatGone,
+  listChatChannels,
+  listChatMessages,
   meetChannelFromWire,
   meetChatHttpStatus,
   openChatDm,
@@ -23,8 +33,11 @@ import {
   putChatReadMarker,
   sendChatMessage,
   toggleChatReaction,
+  uploadChatImage,
   type WgwChatMessage,
 } from "@/lib/api/wgw/meet-chat";
+import { createWgwDriveOperations } from "@/lib/api/wgw/drive";
+import { isExternalAccount } from "@/lib/api/wgw/external-account";
 import { fetchMeetLiveBootstrap } from "@/lib/api/wgw/meet";
 import { fetchMeetChatDirectory, type MeetChatDirectory } from "@/lib/api/wgw/meet-chat-directory";
 import { isFetchNetworkError, readBrowserOnline } from "@/lib/offline/core/browser-online";
@@ -45,6 +58,7 @@ import {
   zeroCachedChannelUnread,
   type MeetChatReadMarkerTarget,
 } from "@/lib/offline/meet-chat/meet-chat-read-marker";
+import { createReadMarkerCoalescer } from "@/lib/offline/meet-chat/meet-chat-read-marker-coalescer";
 import {
   enqueueChatDelete,
   enqueueChatEdit,
@@ -70,6 +84,8 @@ import {
   type MeetChatOutboxFlushResult,
 } from "@/lib/offline/meet-chat/meet-chat-outbox-flush";
 import { readOfflineMeetChatUsername } from "@/lib/offline/core/offline-session";
+import { rememberExitChatDelete } from "@/lib/offline/meet-chat/meet-chat-exit-deletes";
+import { pageIsExiting } from "@/lib/page-exit";
 import { OfflineNotCachedError } from "@/lib/offline/core/offline-not-cached-error";
 
 export type MeetChatAuthor = {
@@ -85,6 +101,10 @@ export function getMeetChatSyncRunner(
   username: string,
 ): ConnectivitySyncRunner<MeetChatOutboxFlushResult> {
   return syncRunnerRegistry.getOrCreate(username, () => flushMeetChatOutbox(username));
+}
+
+function throwIfAborted(signal?: AbortSignal): void {
+  if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
 }
 
 function rethrowUnlessOfflineQueue(error: unknown, signal?: AbortSignal): void {
@@ -114,6 +134,10 @@ function buildOptimisticMessage(
   body: string,
   parentId: string | null,
   id: string,
+  mentions: ChatMention[],
+  attachments: ChatAttachment[],
+  previews: ChatLinkPreview[],
+  files: ChatSendFile[],
 ): ChatMessage {
   return {
     id,
@@ -123,8 +147,10 @@ function buildOptimisticMessage(
     body: body.trim(),
     createdAt: Date.now(),
     reactions: [],
-    mentions: [],
-    previews: [],
+    mentions,
+    previews,
+    ...(attachments.length ? { attachments } : {}),
+    ...(files.length ? { files: openChatFileRefs(files) } : {}),
     parentId,
     threadId: parentId,
     replyCount: 0,
@@ -192,18 +218,81 @@ export function createHybridMeetChatOperations(
   const runner = getMeetChatSyncRunner(username);
   const lastReadByChannel = new Map<string, MeetChatReadMarkerTarget>();
 
+  /**
+   * One read-marker post for `channelId`. With `notificationIds` it also marks
+   * those inbox rows read on the server (#2986) and resolves true; it then
+   * posts even when the marker did not move. Offline the marker is queued and
+   * the rows are left to the inbox's own ack (false).
+   */
+  const sendReadMarker = async (channelId: string, notificationIds: string[]): Promise<boolean> => {
+    const latest = await latestCachedMessageForChannel(username, channelId);
+    const cached = await findCachedChannelForUiId(username, channelId);
+    const unreadCount = cached?.unreadCount ?? 0;
+    const target = meetChatReadMarkerTarget(latest);
+    if (
+      notificationIds.length === 0 &&
+      shouldSkipMeetChatReadMarker(unreadCount, target, lastReadByChannel.get(channelId))
+    ) {
+      return false;
+    }
+    await zeroCachedChannelUnread(username, channelId);
+    const rememberAndQueue = async () => {
+      lastReadByChannel.set(channelId, target);
+      await enqueueChatReadMarker(username, {
+        channelId,
+        lastReadTs: target.lastReadTs,
+        lastReadUid: target.lastReadUid,
+      });
+    };
+    if (!readBrowserOnline()) {
+      await rememberAndQueue();
+      return false;
+    }
+    try {
+      const restChannelId = await resolveRestChannelId(username, channelId);
+      await putChatReadMarker(restChannelId, {
+        ...target,
+        ...(notificationIds.length ? { notificationIds } : {}),
+      });
+      await zeroCachedChannelUnread(username, channelId);
+      lastReadByChannel.set(channelId, target);
+      await runner.flush();
+      return notificationIds.length > 0;
+    } catch (error) {
+      if (!shouldQueueChatWrite(error)) rethrowUnlessOfflineQueue(error);
+      await rememberAndQueue();
+      return false;
+    }
+  };
+  const readMarkers = createReadMarkerCoalescer(sendReadMarker);
+
   const sendMessageHybrid = async (
     channelId: string,
     body: string,
     parentId: string | null,
     messageId?: string,
+    mentions: ChatMention[] = [],
+    attachments: ChatAttachment[] = [],
+    previews: ChatLinkPreview[] = [],
+    files: ChatSendFile[] = [],
   ): Promise<ChatMessage> => {
     // A caller that already echoed its id keeps it; anything that is not a
     // ULID would be rejected by the create call, so mint a fresh one.
     const id = messageId && isChatMessageUlid(messageId) ? messageId : createChatMessageUlid();
     // The optimistic message keeps the UI channel id (virtual `dm:{peer}` for
     // DM sends) so the workspace applies it to the open conversation.
-    const optimistic = buildOptimisticMessage(author, channelId, body, parentId, id);
+    const optimistic = buildOptimisticMessage(
+      author,
+      channelId,
+      body,
+      parentId,
+      id,
+      mentions,
+      attachments,
+      previews,
+      files,
+    );
+    const previewIds = previews.flatMap((preview) => (preview.id ? [preview.id] : []));
     const queueSend = async (): Promise<ChatMessage> => {
       await upsertChatMessageInCache(username, optimistic, true);
       await bumpParentReplyCount(username, parentId);
@@ -212,10 +301,16 @@ export function createHybridMeetChatOperations(
         channelId,
         body: optimistic.body,
         parentId,
+        ...(mentions.length ? { mentions } : {}),
+        ...(attachments.length ? { attachments } : {}),
+        ...(previewIds.length ? { previewIds } : {}),
       });
       notifyMeetChatCacheChanged(username);
-      return { ...optimistic, syncState: "pending" };
+      return { ...optimistic, syncState: "pending", sendQueued: true };
     };
+    // Files go up with their grants in one request and never wait in the outbox, so a queued
+    // message cannot drop them. The composer refuses an offline send; this is the backstop.
+    if (files.length && !readBrowserOnline()) throw new Error("Files need a connection");
     if (!readBrowserOnline()) return queueSend();
     try {
       // DM sends find-or-create the real dm- collection first (idempotent).
@@ -227,6 +322,12 @@ export function createHybridMeetChatOperations(
             id,
             body: optimistic.body,
             ...(parentId ? { parentId } : {}),
+            ...(mentions.length ? { mentions } : {}),
+            ...(attachments.length
+              ? { attachments: attachments.map(({ nodeId, name }) => ({ nodeId, name })) }
+              : {}),
+            ...(files.length ? { files: chatFilesToWire(files) } : {}),
+            ...(previewIds.length ? { previewIds } : {}),
           }),
         ),
       );
@@ -237,6 +338,7 @@ export function createHybridMeetChatOperations(
       await runner.flush();
       return saved;
     } catch (error) {
+      if (files.length) throw error;
       if (!shouldQueueChatWrite(error)) rethrowUnlessOfflineQueue(error);
       return queueSend();
     }
@@ -297,13 +399,33 @@ export function createHybridMeetChatOperations(
   return {
     newMessageId: () => createChatMessageUlid(),
     sendMessage: async (channelId, body, opts) =>
-      sendMessageHybrid(channelId, body, opts?.parentId ?? null, opts?.messageId),
-    reply: async (parentId, body) => {
+      sendMessageHybrid(
+        channelId,
+        body,
+        opts?.parentId ?? null,
+        opts?.messageId,
+        opts?.mentions ?? [],
+        opts?.attachments ?? [],
+        opts?.previews ?? [],
+        opts?.files ?? [],
+      ),
+    checkFileAccess: async (channelId, nodeIds, signal) =>
+      checkChatFileAccess(await resolveRestChannelId(username, channelId), nodeIds, { signal }),
+    // Offline there is no card: the message goes without one (#2492).
+    requestLinkPreview: async (url, signal) =>
+      readBrowserOnline() ? requestLinkPreview(url, signal) : null,
+    uploadImage: async (channelId, file, opts) => {
+      // DM images go into the real dm- collection: find-or-create it first.
+      const restChannelId = await resolveRestChannelId(username, channelId);
+      return uploadChatImage(restChannelId, file, opts);
+    },
+    imageDrive: createWgwDriveOperations("/"),
+    reply: async (parentId, body, opts) => {
       const parent = await getCachedChatMessage(username, parentId);
       if (!parent) throw new Error(`Unknown message ${parentId}`);
       // RELATED-TO always points at the thread root (single-level threads).
       const rootId = parent.parentId ?? parent.id;
-      return sendMessageHybrid(parent.channelId, body, rootId);
+      return sendMessageHybrid(parent.channelId, body, rootId, undefined, opts?.mentions ?? []);
     },
     editMessage: async (messageId, body) => {
       const existing = await getCachedChatMessage(username, messageId);
@@ -315,16 +437,32 @@ export function createHybridMeetChatOperations(
         await upsertChatMessageInCache(username, optimistic, true);
         await enqueueChatEdit(username, { messageId, body: optimistic.body });
         notifyMeetChatCacheChanged(username);
-        return { ...optimistic, syncState: "pending" };
+        // The edit may have merged into a queued send: the message is still unsent.
+        const sendQueued = await hasQueuedChatSend(username, messageId);
+        return { ...optimistic, syncState: "pending", ...(sendQueued ? { sendQueued } : {}) };
       };
       return writeMessage(messageId, () => patchChatMessage(messageId, { body }), queueEdit);
     },
-    deleteMessage: async (messageId) => {
+    deleteMessage: async (messageId, opts) => {
+      // Leaving the page (#1794): the request goes out before any IndexedDB read
+      // or lock wait, and the delete is remembered synchronously for the next
+      // page (`meet-chat-exit-deletes.ts`). A reload served from the service
+      // worker replaces this page before those reads settle. A delete held in
+      // the Undo window is of a message the server has: the caller cancels a
+      // queued send at once instead.
+      let exitRequest: Promise<void> | null = null;
+      if (pageIsExiting() && readBrowserOnline() && !opts?.signal?.aborted) {
+        exitRequest = deleteChatMessage(messageId, opts);
+        exitRequest.catch(() => undefined);
+        rememberExitChatDelete(username, messageId);
+      }
       const existing = await getCachedChatMessage(username, messageId);
       const tombstone: ChatMessage | undefined = existing
         ? { ...existing, body: "", deletedAt: Date.now(), previews: [], mentions: [] }
         : undefined;
       const queueDelete = async (): Promise<void> => {
+        // Undo can land while this waits for the send lock: then nothing is queued.
+        throwIfAborted(opts?.signal);
         const { serverDeleteQueued } = await enqueueChatDelete(username, { messageId });
         if (!serverDeleteQueued) {
           // The message only ever existed locally (queued send) — drop it fully.
@@ -335,9 +473,10 @@ export function createHybridMeetChatOperations(
         if (tombstone) await upsertChatMessageInCache(username, tombstone, true);
         notifyMeetChatCacheChanged(username);
       };
-      if (await queueUnderLock(messageId, queueDelete)) return;
+      if (!exitRequest && (await queueUnderLock(messageId, queueDelete))) return;
       try {
-        await deleteChatMessage(messageId);
+        throwIfAborted(opts?.signal);
+        await (exitRequest ?? deleteChatMessage(messageId, opts));
         if (tombstone) await upsertChatMessageInCache(username, tombstone, false);
         notifyMeetChatCacheChanged(username);
         await runner.flush();
@@ -346,7 +485,9 @@ export function createHybridMeetChatOperations(
           await removeChatMessageFromCache(username, messageId);
           return;
         }
-        if (!shouldQueueChatWrite(error)) rethrowUnlessOfflineQueue(error);
+        if (!shouldQueueChatWrite(error, opts?.signal)) {
+          rethrowUnlessOfflineQueue(error, opts?.signal);
+        }
         await queueDelete();
       }
     },
@@ -422,37 +563,18 @@ export function createHybridMeetChatOperations(
     searchSharePrincipals: (query) => searchCollectionSharePrincipals(query, username),
     markChannelRead: async (channelId) => {
       if (!channelId) return;
-      const latest = await latestCachedMessageForChannel(username, channelId);
       const cached = await findCachedChannelForUiId(username, channelId);
-      const unreadCount = cached?.unreadCount ?? 0;
-      const target = meetChatReadMarkerTarget(latest);
-      if (shouldSkipMeetChatReadMarker(unreadCount, target, lastReadByChannel.get(channelId))) {
-        return;
-      }
-      await zeroCachedChannelUnread(username, channelId);
-      const rememberAndQueue = async () => {
-        lastReadByChannel.set(channelId, target);
-        await enqueueChatReadMarker(username, {
-          channelId,
-          lastReadTs: target.lastReadTs,
-          lastReadUid: target.lastReadUid,
-        });
-      };
-      if (!readBrowserOnline()) {
-        await rememberAndQueue();
-        return;
-      }
-      try {
-        const restChannelId = await resolveRestChannelId(username, channelId);
-        await putChatReadMarker(restChannelId, target);
+      if ((cached?.unreadCount ?? 0) > 0) {
+        // The server still counts unread here: post even if the marker looks sent.
+        lastReadByChannel.delete(channelId);
         await zeroCachedChannelUnread(username, channelId);
-        lastReadByChannel.set(channelId, target);
-        await runner.flush();
-      } catch (error) {
-        if (!shouldQueueChatWrite(error)) rethrowUnlessOfflineQueue(error);
-        await rememberAndQueue();
       }
+      // The post waits a moment so the notification rows of the same message
+      // go with it (#2986); the local count is zero already.
+      void readMarkers.request(channelId);
     },
+    clearChannelNotifications: (channelId, notificationIds) =>
+      readMarkers.request(channelId, notificationIds),
   };
 }
 
@@ -484,6 +606,67 @@ function cachedDirectorySnapshot(cached: MeetChatCachedBootstrap | null): MeetCh
 }
 
 /**
+ * An external account keeps no device copy (#2840 chunk F), so its channels and their
+ * messages come from the server on every load and nothing is written locally. A Project
+ * collaborator (#2841) reads and posts in the Project channel; a channel whose history
+ * fails to load opens empty rather than failing the whole page.
+ */
+async function fetchMeetChatServerBootstrap(base: MeetAppBootstrap): Promise<MeetAppBootstrap> {
+  const [channels, { directory, groups }] = await Promise.all([
+    listChatChannels(),
+    fetchMeetChatDirectory(),
+  ]);
+  const histories = await Promise.all(
+    channels.map((channel) =>
+      listChatMessages(channel.id)
+        .then((result) => result.list.map(chatMessageFromWire))
+        .catch(() => [] as ChatMessage[]),
+    ),
+  );
+  return {
+    ...base,
+    data: {
+      ...base.data,
+      channels: channels.map(meetChannelFromWire),
+      messages: histories.flat(),
+      directory,
+      groups,
+    },
+  };
+}
+
+/**
+ * Chat writes for an external account: straight to the server, never queued, nothing in
+ * IndexedDB. A send that fails throws, so the composer shows it instead of a row nobody got.
+ */
+export function createExternalMeetChatOperations(author: MeetChatAuthor): MeetChatOperations {
+  return {
+    newMessageId: () => createChatMessageUlid(),
+    sendMessage: async (channelId, body, opts) => {
+      const id =
+        opts?.messageId && isChatMessageUlid(opts.messageId)
+          ? opts.messageId
+          : createChatMessageUlid();
+      const mentions = opts?.mentions ?? [];
+      const saved = chatMessageFromWire(
+        await sendChatMessage(channelId, {
+          id,
+          body: body.trim(),
+          ...(opts?.parentId ? { parentId: opts.parentId } : {}),
+          ...(mentions.length ? { mentions } : {}),
+        }),
+      );
+      return { ...saved, authorName: saved.authorName || author.displayName };
+    },
+    editMessage: async (messageId, body) =>
+      chatMessageFromWire(await patchChatMessage(messageId, { body })),
+    deleteMessage: async (messageId, opts) => deleteChatMessage(messageId, opts),
+    react: async (messageId, emoji) =>
+      chatMessageFromWire(await toggleChatReaction(messageId, emoji)),
+  };
+}
+
+/**
  * Live bootstrap: session + RTC from Meet REST, chat rows from Dexie.
  * The DM rail is directory principals — return those as soon as cache or the
  * directory fetch has them. Do not wait on inbound history backfill; flush +
@@ -495,6 +678,7 @@ export async function fetchMeetChatHybridBootstrap(): Promise<MeetAppBootstrap> 
   if (!username) {
     throw new Error("Meet chat bootstrap missing username");
   }
+  if (isExternalAccount()) return fetchMeetChatServerBootstrap(base);
   const directoryPromise = fetchMeetChatDirectory().then(async (result) => {
     await writeMeetChatDirectoryToCache(username, result.directory, result.groups);
     return result;
@@ -517,6 +701,12 @@ export async function fetchMeetChatHybridBootstrap(): Promise<MeetAppBootstrap> 
     directory,
     groups,
   });
+}
+
+/** Re-reads who the caller may message and stores it, so a closed Project DM leaves the rail. */
+export async function refreshMeetChatDirectoryCache(username: string): Promise<void> {
+  const result = await fetchMeetChatDirectory();
+  await writeMeetChatDirectoryToCache(username, result.directory, result.groups);
 }
 
 export async function loadMeetChatBootstrapHybrid(): Promise<MeetAppBootstrap> {

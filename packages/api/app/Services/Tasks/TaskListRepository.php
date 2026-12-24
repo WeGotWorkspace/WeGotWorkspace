@@ -18,7 +18,10 @@ use App\Services\Calendars\CalendarShareInvites;
 use App\Services\Calendars\CollectionKind;
 use App\Services\Calendars\UserCalendarCollectionsProvisioner;
 use App\Services\Drive\DriveGroupResolver;
+use App\Services\Guest\ExternalUserGate;
 use App\Services\Notify\CollectionSharedNotify;
+use App\Services\Notify\NotificationProjects;
+use App\Services\Tasks\Threads\TaskThreadHooks;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -39,7 +42,9 @@ final class TaskListRepository
         private readonly CalendarShareInvites $shareInvites,
         private readonly WgwCalendarBackendFactory $backends,
         private readonly CalDavCollections $collections,
+        private readonly ExternalUserGate $external,
         private readonly EventDispatch $eventDispatch = new EventDispatch([]),
+        private readonly TaskThreadHooks $threadHooks = new TaskThreadHooks,
     ) {}
 
     /** @return array<mixed> */
@@ -47,8 +52,8 @@ final class TaskListRepository
     {
         $this->calendarCollectionsProvisioner->ensureForPrincipal($this->collections->principalUri($username));
 
-        $lists = $this->collectionAccess
-            ->accessibleInstances($username, CollectionKind::TaskList)
+        $instances = $this->collectionAccess->accessibleInstances($username, CollectionKind::TaskList);
+        $lists = $instances
             ->map(function (CalendarInstance $instance) use ($username): array {
                 $groupSlug = $this->collections->groupSlugFromPrincipalUri((string) $instance->principaluri);
 
@@ -91,11 +96,14 @@ final class TaskListRepository
         if ($groupSlug === '') {
             $groupSlug = null;
         }
+        // An invited guest has no collections of their own (Epic #2840).
+        $this->external->assertMayCreatePersonal($username, $groupSlug);
 
         if ($groupSlug !== null) {
             if (! in_array($groupSlug, $this->groups->allowedGroupSlugs($username), true)) {
                 throw new ApiHttpException(403, 'Not a member of this team.', 'forbidden');
             }
+            $this->collectionAccess->assertMayAddToTeam($username, $groupSlug);
             $principalUri = AdminConstants::GROUP_PREFIX.$groupSlug;
             $group = Principal::query()->where('uri', $principalUri)->first(['uri', 'displayname']);
             if ($group === null) {
@@ -153,7 +161,7 @@ final class TaskListRepository
             }
             [$instance, $groupSlug] = $resolved;
 
-            $this->collectionAccess->assertShareePatchAllowed(
+            $this->collectionAccess->assertPatchAllowed(
                 $instance,
                 $payload,
                 ['description', 'shareWith', 'groupSlug'],
@@ -209,7 +217,10 @@ final class TaskListRepository
             throw new ApiHttpException(409, 'Task list contains tasks.', 'taskListHasContents');
         }
 
+        $calendarId = (int) $instance->calendarid;
         $this->backends->calBackend()->deleteCalendar($this->collections->backendId($instance));
+        // Only the owner's delete reaches here; a sharee only dismissed above (#2173).
+        $this->threadHooks->listDeleted($calendarId);
 
         return ['ok' => true];
     }
@@ -221,8 +232,19 @@ final class TaskListRepository
             $this->calendarCollectionsProvisioner->ensureForPrincipal($this->collections->principalUri($username));
         }
 
+        return $this->changesOf($this->collectionAccess->accessibleInstances($username, CollectionKind::TaskList), $since);
+    }
+
+    /**
+     * {@see changes()} over the given accessible task list instances.
+     *
+     * @param  iterable<CalendarInstance>  $instances
+     * @return array{oldState: string, newState: string, created: list<string>, updated: list<string>, destroyed: list<string>}
+     */
+    public function changesOf(iterable $instances, ?string $since): array
+    {
         return $this->collections->changes(
-            $this->collectionAccess->accessibleInstances($username, CollectionKind::TaskList),
+            $instances,
             $since,
             fn (CalendarInstance $instance): string => $this->apiIdForInstance($instance),
         );
@@ -289,7 +311,7 @@ final class TaskListRepository
         ?string $currentGroupSlug,
         mixed $requested,
     ): void {
-        $this->assertOwnerTransferAllowed($instance, $currentGroupSlug);
+        $this->assertOwnerTransferAllowed($username, $instance, $currentGroupSlug);
         $newGroupSlug = $this->collections->normalizePatchGroupSlug($requested);
         if ($newGroupSlug === $currentGroupSlug) {
             return;
@@ -303,14 +325,16 @@ final class TaskListRepository
 
         $instance->principaluri = $principalUri;
         $instance->save();
+        // Task threads live in the list owner's pool (#2173): they follow the list.
+        $this->threadHooks->listOwnerChanged((int) $instance->calendarid, $principalUri);
     }
 
-    private function assertOwnerTransferAllowed(CalendarInstance $instance, ?string $currentGroupSlug): void
+    private function assertOwnerTransferAllowed(string $username, CalendarInstance $instance, ?string $currentGroupSlug): void
     {
         if ($this->shareInvites->isSharee($instance)) {
             throw new ApiHttpException(403, 'Sharees cannot change list owner.', 'forbidden');
         }
-        if (! $this->shareInvites->canShare($instance, $currentGroupSlug)) {
+        if (! $this->shareInvites->canShareAs($username, $instance, $currentGroupSlug)) {
             throw new ApiHttpException(403, 'Only list administrators can change owner.', 'forbidden');
         }
         $uri = (string) $instance->uri;
@@ -388,14 +412,17 @@ final class TaskListRepository
                 'tasks',
                 CollectionSharedNotify::TASKS_ACTION,
                 'tasks/'.$id,
-                CollectionSharedNotify::eventData(
-                    'tasks',
-                    CollectionSharedNotify::actorLabel($username),
-                    $name,
-                    $id,
-                    $access,
-                    [$sharee],
-                ),
+                [
+                    ...CollectionSharedNotify::eventData(
+                        'tasks',
+                        CollectionSharedNotify::actorLabel($username),
+                        $name,
+                        $id,
+                        $access,
+                        [$sharee],
+                    ),
+                    ...app(NotificationProjects::class)->scopeForCollection((int) $instance->calendarid),
+                ],
             );
         }
     }
@@ -409,7 +436,7 @@ final class TaskListRepository
         $isSharedGroupList = $this->isProvisionedGroupTaskList($instance, $groupSlug);
         $isSharee = $this->shareInvites->isSharee($instance);
         $isOwnedInbox = ! $isSharee && ! $isGroup && $uri === InboxTaskListProvisioner::URI;
-        $mayShare = $this->shareInvites->canShare($instance, $groupSlug);
+        $mayShare = $this->shareInvites->canShareAs($username, $instance, $groupSlug);
         $mayWrite = ! $this->shareInvites->isReadOnly($instance);
         $groupMayDelete = $this->collectionAccess->mayDeleteGroupOwned($username, $instance);
         $rights = match ((int) ($instance->access ?? SharingPlugin::ACCESS_SHAREDOWNER)) {
@@ -461,11 +488,7 @@ final class TaskListRepository
             'sortOrder' => (int) ($instance->calendarorder ?? $instance->id ?? 0),
             'isDefault' => $isOwnedInbox,
             'isSubscribed' => true,
-            'scope' => $isGroup ? 'group' : 'personal',
-            'groupSlug' => $isGroup ? $groupSlug : null,
-            'shareWith' => $this->shareInvites->shareWithForOwner($instance, $groupSlug),
-            'isSharee' => $isSharee,
-            'myRights' => $rights,
+            ...$this->collectionAccess->ownerFields($username, $instance, $groupSlug, $rights),
         ];
     }
 

@@ -1,20 +1,32 @@
 import { defaultMailDeliveryState } from "@/lib/models/admin-mail-delivery";
 import type { AdminAppBootstrap } from "@/lib/api/mock/admin-bootstrap";
-import { wgwFetch, wgwFetchPrincipal, wgwReadJson } from "@/lib/api/wgw/http";
+import {
+  wgwFetch,
+  wgwFetchPrincipal,
+  wgwInvalidateAccountReads,
+  wgwReadJson,
+  wgwSettingsStateRead,
+} from "@/lib/api/wgw/http";
+import { createWgwAdminSecurityPolicyOperations } from "@/lib/api/wgw/admin-security-policy";
 import { WgwRequestError } from "@/lib/api/wgw/request-error";
 import type {
   WgwAdminStateResponse,
   WgwAdminSettingsSaveRequest,
   WgwSearchReindexStateResponse,
+  WgwAdminStorageResponse,
   WgwUpdateLogResponse,
+  WgwUpdateProgressResponse,
   WgwUpdateStateResponse,
 } from "@/lib/api/wgw/types";
 import type {
   AdminAPIOperations,
   AdminSearchReindexState,
+  AdminStorage,
+  AdminStorageKind,
   AdminUIData,
   AdminUpdateBackupItem,
   AdminUpdateCheck,
+  AdminUpdateProgress,
   AdminUpdateState,
 } from "@/lib/models/admin-types";
 
@@ -39,24 +51,8 @@ function coerceUpdateCheck(input: AdminUpdateCheck): AdminUpdateCheck {
   };
 }
 
-export function mapWgwUpdateStateToUI(state: WgwUpdateStateResponse): AdminUpdateState {
+export function mapWgwUpdateProgressToUI(state: WgwUpdateProgressResponse): AdminUpdateProgress {
   return {
-    installChannel: state.installChannel ?? null,
-    updateChannel: state.updateChannel ?? "stable",
-    installedVersion: state.installedVersion,
-    schemaVersion: state.schemaVersion,
-    latest: state.latest
-      ? {
-          version: state.latest.version,
-          package_url: state.latest.package_url,
-          checksum_sha256: state.latest.checksum_sha256,
-          checksum_signature: state.latest.checksum_signature,
-        }
-      : null,
-    updateAvailable: state.updateAvailable,
-    compatible: state.compatible,
-    backups: state.backups.map((item) => coerceUpdateBackupItem(item)),
-    checks: state.checks.map((check) => coerceUpdateCheck(check)),
     inProgress: state.inProgress,
     phase: state.phase ?? null,
     current: state.current
@@ -80,6 +76,28 @@ export function mapWgwUpdateStateToUI(state: WgwUpdateStateResponse): AdminUpdat
       : null,
     cancelRequested: state.cancelRequested,
     cancelAllowed: state.cancelAllowed,
+  };
+}
+
+export function mapWgwUpdateStateToUI(state: WgwUpdateStateResponse): AdminUpdateState {
+  return {
+    installChannel: state.installChannel ?? null,
+    updateChannel: state.updateChannel ?? "stable",
+    installedVersion: state.installedVersion,
+    schemaVersion: state.schemaVersion,
+    latest: state.latest
+      ? {
+          version: state.latest.version,
+          package_url: state.latest.package_url,
+          checksum_sha256: state.latest.checksum_sha256,
+          checksum_signature: state.latest.checksum_signature,
+        }
+      : null,
+    updateAvailable: state.updateAvailable,
+    compatible: state.compatible,
+    backups: state.backups.map((item) => coerceUpdateBackupItem(item)),
+    checks: state.checks.map((check) => coerceUpdateCheck(check)),
+    ...mapWgwUpdateProgressToUI(state),
     lastCheckedAt: state.lastCheckedAt ?? null,
     lastCheckError: state.lastCheckError ?? null,
     lastResult: state.lastResult
@@ -134,11 +152,13 @@ export function mapWgwAdminStateToUI(
       createdAt: user.createdAt,
       enabled: user.enabled !== false,
       isAdmin: user.isAdmin === true,
+      mfaEnabled: (user as { mfaEnabled?: unknown }).mfaEnabled === true,
     })),
     groups: state.groups.map((group) => ({
       id: group.id,
       name: group.name,
       displayName: group.displayName,
+      teamAdmins: group.teamAdmins,
     })),
     mail: {
       smtpHost: state.mail.smtpHost,
@@ -153,6 +173,7 @@ export function mapWgwAdminStateToUI(
       turnStaticCredentialsPresent: state.rtc.turnStaticCredentialsPresent,
       maxVideoProfile: state.rtc.maxVideoProfile,
       maxVideoProfileRelay: state.rtc.maxVideoProfileRelay,
+      relayTree: state.rtc.relayTree === true,
       debugLogging: state.rtc.debugLogging,
       forceRelay: state.rtc.forceRelay,
     },
@@ -204,6 +225,15 @@ async function fetchAdminUpdateState(opts?: { signal?: AbortSignal }): Promise<A
   return mapWgwUpdateStateToUI((await wgwReadJson(res)) as WgwUpdateStateResponse);
 }
 
+async function fetchAdminUpdateProgress(opts?: {
+  signal?: AbortSignal;
+}): Promise<AdminUpdateProgress> {
+  const res = await wgwFetch("/admin/updates/progress", { signal: opts?.signal });
+  if (!res.ok)
+    throw new WgwRequestError(`GET /admin/updates/progress failed (${res.status})`, res.status);
+  return mapWgwUpdateProgressToUI((await wgwReadJson(res)) as WgwUpdateProgressResponse);
+}
+
 async function fetchAdminSearchReindexState(opts?: {
   signal?: AbortSignal;
 }): Promise<AdminSearchReindexState> {
@@ -211,6 +241,35 @@ async function fetchAdminSearchReindexState(opts?: {
   if (!res.ok)
     throw new WgwRequestError(`GET /admin/search/jobs/current failed (${res.status})`, res.status);
   return mapWgwSearchReindexStateToUI((await wgwReadJson(res)) as WgwSearchReindexStateResponse);
+}
+
+const STORAGE_KIND_ORDER: readonly AdminStorageKind[] = [
+  "images",
+  "video",
+  "documents",
+  "spreadsheets",
+  "other",
+];
+
+export function mapWgwStorageToUI(response: WgwAdminStorageResponse): AdminStorage {
+  const byKind = new Map(response.kinds.map((row) => [row.kind, row]));
+  return {
+    usedBytes: response.usedBytes,
+    fileCount: response.fileCount,
+    diskFreeBytes: response.diskFreeBytes,
+    // A fixed order, so a server that adds a kind later does not reshuffle the page.
+    kinds: STORAGE_KIND_ORDER.map((kind) => ({
+      kind,
+      fileCount: byKind.get(kind)?.fileCount ?? 0,
+      bytes: byKind.get(kind)?.bytes ?? 0,
+    })),
+  };
+}
+
+async function fetchAdminStorage(opts?: { signal?: AbortSignal }): Promise<AdminStorage> {
+  const res = await wgwFetch("/admin/storage", { signal: opts?.signal });
+  if (!res.ok) throw new WgwRequestError(`GET /admin/storage failed (${res.status})`, res.status);
+  return mapWgwStorageToUI((await wgwReadJson(res)) as WgwAdminStorageResponse);
 }
 
 async function fetchAdminUpdateStateWithWarmup(opts?: {
@@ -293,6 +352,27 @@ async function fetchAdminUiData(opts?: { signal?: AbortSignal }): Promise<AdminU
   return mapWgwAdminStateToUI(state, logLines, searchReindex);
 }
 
+/**
+ * A failed admin write as a typed error: the server's `{ error, code }` body when it sent one
+ * (so the toast says why), else the request line. Callers classify on `status` and `code`.
+ */
+async function adminRequestError(res: Response, fallback: string): Promise<WgwRequestError> {
+  let message = fallback;
+  let code: string | undefined;
+  try {
+    const payload = (await res.json()) as { error?: unknown; code?: unknown };
+    if (typeof payload.error === "string" && payload.error.trim() !== "") {
+      message = payload.error;
+    }
+    if (typeof payload.code === "string" && payload.code !== "") {
+      code = payload.code;
+    }
+  } catch {
+    // Not a JSON body: keep the request line.
+  }
+  return new WgwRequestError(message, res.status, code);
+}
+
 async function readApiError(res: Response, fallback: string): Promise<string> {
   try {
     const payload = (await wgwReadJson(res)) as { error?: string; message?: string };
@@ -320,6 +400,7 @@ export function createWgwAdminOperations(): AdminAPIOperations {
       : groupIdOrSlug;
 
   return {
+    ...createWgwAdminSecurityPolicyOperations(),
     refreshState: (opts) => fetchAdminUiData(opts),
     saveSettings: async (values, opts) => {
       const payload: WgwAdminSettingsSaveRequest = {
@@ -335,6 +416,7 @@ export function createWgwAdminOperations(): AdminAPIOperations {
       });
       if (!res.ok)
         throw new WgwRequestError(`PUT /admin/settings failed (${res.status})`, res.status);
+      wgwSettingsStateRead.invalidate();
       return fetchAdminUiData(opts);
     },
     setAppUrl: async (url, opts) => {
@@ -397,6 +479,7 @@ export function createWgwAdminOperations(): AdminAPIOperations {
       return fetchAdminUpdateState(opts);
     },
     refreshUpdateState: (opts) => fetchAdminUpdateState(opts),
+    refreshUpdateProgress: (opts) => fetchAdminUpdateProgress(opts),
     applyUpdate: async (version, opts) => {
       const res = await wgwFetch("/admin/update-jobs", {
         method: "POST",
@@ -444,6 +527,7 @@ export function createWgwAdminOperations(): AdminAPIOperations {
       return fetchAdminSearchReindexState(opts);
     },
     refreshSearchReindexState: (opts) => fetchAdminSearchReindexState(opts),
+    fetchStorage: (opts) => fetchAdminStorage(opts),
     cancelSearchReindex: async (opts) => {
       const res = await wgwFetch("/admin/search/jobs/current", {
         method: "DELETE",
@@ -530,9 +614,9 @@ export function createWgwAdminOperations(): AdminAPIOperations {
         }),
         signal: opts?.signal,
       });
-      if (!res.ok)
-        throw new WgwRequestError(`POST /admin/users failed (${res.status})`, res.status);
+      if (!res.ok) throw await adminRequestError(res, `POST /admin/users failed (${res.status})`);
       await wgwReadJson(res);
+      wgwInvalidateAccountReads();
       return fetchAdminUiData(opts);
     },
     updateUser: async (username, input, opts) => {
@@ -543,11 +627,9 @@ export function createWgwAdminOperations(): AdminAPIOperations {
         signal: opts?.signal,
       });
       if (!res.ok)
-        throw new WgwRequestError(
-          `PATCH /admin/users/${username} failed (${res.status})`,
-          res.status,
-        );
+        throw await adminRequestError(res, `PATCH /admin/users/${username} failed (${res.status})`);
       await wgwReadJson(res);
+      wgwInvalidateAccountReads();
       return fetchAdminUiData(opts);
     },
     deleteUser: async (username, opts) => {
@@ -556,11 +638,19 @@ export function createWgwAdminOperations(): AdminAPIOperations {
         signal: opts?.signal,
       });
       if (!res.ok)
-        throw new WgwRequestError(
+        throw await adminRequestError(
+          res,
           `DELETE /admin/users/${username} failed (${res.status})`,
-          res.status,
         );
       await wgwReadJson(res);
+      wgwInvalidateAccountReads();
+      return fetchAdminUiData(opts);
+    },
+    resetUserMfa: async (username, opts) => {
+      const path = `/admin/users/${encodeURIComponent(username)}/mfa-resets`;
+      const res = await wgwFetch(path, { method: "POST", signal: opts?.signal });
+      if (!res.ok) throw await adminRequestError(res, `POST ${path} failed (${res.status})`);
+      wgwInvalidateAccountReads();
       return fetchAdminUiData(opts);
     },
     createGroup: async (input, opts) => {
@@ -577,6 +667,7 @@ export function createWgwAdminOperations(): AdminAPIOperations {
       if (!res.ok)
         throw new WgwRequestError(`POST /admin/groups failed (${res.status})`, res.status);
       await wgwReadJson(res);
+      wgwInvalidateAccountReads();
       return fetchAdminUiData(opts);
     },
     updateGroup: async (groupSlug, input, opts) => {
@@ -584,12 +675,33 @@ export function createWgwAdminOperations(): AdminAPIOperations {
       const res = await wgwFetch(`/admin/groups/${encodeURIComponent(slug)}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(input),
+        body: JSON.stringify({ displayName: input.displayName, members: input.members }),
         signal: opts?.signal,
       });
       if (!res.ok)
         throw new WgwRequestError(`PATCH /admin/groups/${slug} failed (${res.status})`, res.status);
       await wgwReadJson(res);
+      if (input.teamAdmins) {
+        // After the member write: only a member can be team admin, and a removed member has
+        // already lost the role.
+        const before = (await fetchAdminState(opts)).groups.find((group) => group.name === slug);
+        const current = before?.teamAdmins ?? [];
+        const wanted = input.teamAdmins;
+        const changes = [
+          ...wanted.filter((u) => !current.includes(u)).map((u) => ["PUT", u] as const),
+          ...current.filter((u) => !wanted.includes(u)).map((u) => ["DELETE", u] as const),
+        ];
+        for (const [method, username] of changes) {
+          const path = `/teams/${encodeURIComponent(slug)}/admins/${encodeURIComponent(username)}`;
+          const roleRes = await wgwFetch(path, { method, signal: opts?.signal });
+          if (!roleRes.ok)
+            throw new WgwRequestError(
+              `${method} ${path} failed (${roleRes.status})`,
+              roleRes.status,
+            );
+        }
+      }
+      wgwInvalidateAccountReads();
       return fetchAdminUiData(opts);
     },
     deleteGroup: async (groupSlug, opts) => {
@@ -604,6 +716,7 @@ export function createWgwAdminOperations(): AdminAPIOperations {
           res.status,
         );
       await wgwReadJson(res);
+      wgwInvalidateAccountReads();
       return fetchAdminUiData(opts);
     },
   };

@@ -14,6 +14,7 @@ import {
   trashFolderOnServer,
   openFolder,
   openUploads,
+  chooseUploadRowAction,
   uploadRow,
 } from "./helpers/drive-upload-live";
 
@@ -107,11 +108,9 @@ test.describe("Drive upload errors (live app)", () => {
     expect(await namesIn(page, "")).not.toContain(second);
 
     await page.context().unroute("**/jmap/upload**");
-    await uploadRow(page, first)
-      .getByRole("button", { name: `Retry ${first}` })
-      .click();
+    await chooseUploadRowAction(page, uploadRow(page, first), "Retry");
 
-    await expect(page.locator(".drive-upload-status")).toHaveCount(0, { timeout: 90_000 });
+    await expect(page.locator(".drive-uploads__status")).toHaveCount(0, { timeout: 90_000 });
     await expect
       .poll(
         async () => {

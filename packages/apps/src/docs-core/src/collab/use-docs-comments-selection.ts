@@ -5,6 +5,7 @@ import {
   findCommentMarkIdInSelection,
   readSelectedAnchorText,
 } from "@/text-editor-core/src/text-editor-comment-commands";
+import { selectionExceedsComment } from "./docs-comments/docs-comments-editor-actions";
 import { shouldOfferCommentCompose } from "./docs-comments/docs-comments-selection-gate";
 import type { DocsCommentThread } from "@/text-editor-core/docs-collab/docs-comments-types";
 
@@ -100,7 +101,12 @@ export function useDocsCommentsSelection({
     // Collapsed caret traversal should not activate threads; only non-empty selection or explicit clicks.
     if (empty || !existingId) return;
     if (activeThreadIdRef.current === existingId) {
-      editor.commands.selectComment(existingId, { caretPos: editor.state.selection.$anchor.pos });
+      editor.commands.selectComment(
+        existingId,
+        selectionExceedsComment(editor, existingId)
+          ? { preserveSelection: true }
+          : { caretPos: editor.state.selection.$anchor.pos },
+      );
       return;
     }
 

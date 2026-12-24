@@ -61,6 +61,16 @@ describe("CalendarEventDialog", () => {
     });
   });
 
+  it("puts Join next to a call URL in the location, not in the footer", () => {
+    const form = { ...emptyCalendarEventForm("default", "2033-01-12"), title: "Call" };
+    renderDialog({ mode: "edit", form: { ...form, location: "https://meet.test/abc" } });
+    const joins = screen.getAllByRole("button", { name: defaultCalendarLabels.eventMeetJoin });
+    expect(joins).toHaveLength(1);
+    cleanup();
+    renderDialog({ mode: "edit", form: { ...form, location: "Room 4" } });
+    expect(screen.queryByRole("button", { name: defaultCalendarLabels.eventMeetJoin })).toBeNull();
+  });
+
   it("disables save until the form is valid", () => {
     renderDialog();
     const save = screen.getByRole("button", { name: defaultCalendarLabels.save });
@@ -1135,6 +1145,22 @@ describe("CalendarEventDialog", () => {
     expect(screen.getByDisplayValue("Standup")).toHaveProperty("disabled", false);
     expect(screen.getByRole("button", { name: defaultCalendarLabels.saveChanges })).toBeTruthy();
     expect(screen.getByRole("button", { name: defaultCalendarLabels.delete })).toBeTruthy();
+  });
+
+  it("tags a Project collaborator who shares no Team as one, not as a teammate (#2841)", () => {
+    expect(
+      inviteeSearchRowMeta(
+        {
+          id: "teammate:anna@home.example",
+          displayName: "Anna",
+          email: "anna@home.example",
+          rawEmail: "anna@home.example",
+          source: "teammate",
+          outsideTeam: true,
+        },
+        defaultCalendarLabels,
+      ),
+    ).toBe("Project collaborator");
   });
 
   it("pins default teammate and contact meta strings", () => {

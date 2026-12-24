@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Meet;
 
 use App\Exceptions\RealtimeApiException;
+use App\Services\Guest\GuestMeetRoomGate;
 use App\Services\Rtc\RtcRelayService;
 use App\Services\Rtc\RtcSettingsService;
 use App\Services\Rtc\Signaling\HttpSignalingStore;
@@ -35,14 +36,18 @@ final class MeetSignalingService
 
     private readonly HttpSignalingStore $store;
 
+    private readonly MeetRecentLeaves $recentLeaves;
+
     public function __construct(
         private MeetActorResolver $actors,
         private RtcSettingsService $rtcSettingsService,
         private MeetReservationService $reservations,
         private MeetChannelJoinPolicy $channelJoinPolicy,
         private RtcRelayService $relays,
+        private GuestMeetRoomGate $invitedGuests,
     ) {
         $this->store = new HttpSignalingStore(RtcSignalingPolicy::meet());
+        $this->recentLeaves = new MeetRecentLeaves($this->store->policy()->peerTimeoutSeconds);
     }
 
     /**
@@ -74,6 +79,12 @@ final class MeetSignalingService
             $this->assertGuestMayEnter($this->actors->tryAuthenticatedUsername($request), $room);
             $ownerMarker = $this->actors->requireActorMarker($request, $body);
             $peerId = $this->store->cleanPeer($body['peerId'] ?? null);
+            $this->assertStillMayStayInChannelRoom(
+                $this->actors->tryAuthenticatedUsername($request),
+                $room,
+                $peerId,
+                $ownerMarker,
+            );
 
             return $this->relays->issue(
                 $this->store,
@@ -137,7 +148,7 @@ final class MeetSignalingService
 
     /**
      * @param  array<string, mixed>  $body
-     * @return array{peers: list<array{id: string, name: string}>, sessionKey: string|null, rtc: array{limits: array{maxPeers: int, maxVideoProfile: string, maxVideoProfileRelay: string}}}
+     * @return array{peers: list<array{id: string, name: string}>, sessionKey: string|null, rtc: array{limits: array{maxPeers: int, maxVideoProfile: string, maxVideoProfileRelay: string, relayTree: bool, videoFrames: bool}}}
      */
     public function join(Request $request, array $body): array
     {
@@ -185,6 +196,7 @@ final class MeetSignalingService
 
             $browserId = RtcBrowserId::read($body);
             $this->store->assertPeerIdFree($room, $peerId, $ownerMarker);
+            $peersBefore = $this->store->countPeers($room);
             $this->store->upsertPeer($room, $peerId, $name, $ownerMarker, time(), $browserId, [
                 'caps' => RtcPeerCaps::encode($body['caps'] ?? null),
                 'net' => RtcNetClass::normalize($body['net'] ?? null),
@@ -201,8 +213,17 @@ final class MeetSignalingService
                 $this->reservations->markActivated($room, $username);
             }
 
+            // The cap can drop under a running call (the relay tree switch, a lower
+            // admin choice). Someone already in it stays: a rejoin that replaced its
+            // own row does not grow the room, and a reload whose leave beacon already
+            // removed the row is recognised by its browser (and account, for a Team member) (#2627).
             $maxPeers = $this->rtcSettingsService->meetMaxPeers();
-            if ($this->store->countPeers($room) > $maxPeers) {
+            $peers = $this->store->countPeers($room);
+            if (
+                $peers > $maxPeers
+                && $peers > $peersBefore
+                && ! $this->recentLeaves->takeReturning($room, $browserId, $ownerMarker)
+            ) {
                 $this->store->deletePeer($room, $peerId);
                 $this->fail('room_full', 409);
             }
@@ -233,6 +254,7 @@ final class MeetSignalingService
             $ownerMarker = $this->actors->requireActorMarker($request, $body);
             $peerId = $this->store->cleanPeer($body['peerId'] ?? null);
             $this->store->assertPeerOwnedByActor($room, $peerId, $ownerMarker);
+            $this->assertStillMayStayInChannelRoom($username, $room, $peerId, $ownerMarker);
 
             $knownRosterSig = is_string($body['sig'] ?? null) ? (string) $body['sig'] : null;
 
@@ -262,6 +284,7 @@ final class MeetSignalingService
             $from = $this->store->readSendFrom($body);
             $to = $this->store->cleanPeer($body['to'] ?? null);
             $this->store->assertPeerOwnedByActor($room, $from, $ownerMarker);
+            $this->assertStillMayStayInChannelRoom($username, $room, $from, $ownerMarker);
 
             $type = (string) ($body['type'] ?? '');
             $this->assertNotWaitingInLobby($room, $from, $type);
@@ -283,8 +306,14 @@ final class MeetSignalingService
             $ownerMarker = $this->actors->requireActorMarker($request, $body);
             $room = $this->cleanRoom($body['room'] ?? null);
             $peerId = $this->store->cleanPeer($body['peerId'] ?? null);
+            // Already gone (closed twice, timed out): nothing to leave, so no 404 for a WAF to count.
+            if ($this->store->peerIsGone($room, $peerId)) {
+                return ['ok' => true];
+            }
             $this->store->assertPeerOwnedByActor($room, $peerId, $ownerMarker);
+            $browserId = $this->store->browserIdOfPeer($room, $peerId) ?? '';
             $this->store->leave($room, $peerId);
+            $this->recentLeaves->remember($room, $browserId, $ownerMarker);
 
             return ['ok' => true];
         });
@@ -300,10 +329,12 @@ final class MeetSignalingService
             $this->store->pruneOldRowsSampled();
 
             $room = $this->cleanRoom($body['room'] ?? null);
-            $this->assertGuestMayEnter($this->actors->tryAuthenticatedUsername($request), $room);
+            $username = $this->actors->tryAuthenticatedUsername($request);
+            $this->assertGuestMayEnter($username, $room);
             $ownerMarker = $this->actors->requireActorMarker($request, $body);
             $from = $this->store->cleanPeer($body['from'] ?? null);
             $this->store->assertPeerOwnedByActor($room, $from, $ownerMarker);
+            $this->assertStillMayStayInChannelRoom($username, $room, $from, $ownerMarker);
 
             $text = trim((string) ($body['text'] ?? ''));
             $text = mb_substr($text, 0, 2000);
@@ -499,6 +530,34 @@ final class MeetSignalingService
         return $targets;
     }
 
+    /**
+     * Membership is checked on every poll, send, chat and relay request, not only on join
+     * (collab and principal already do): someone removed from a channel while
+     * their peer row is alive stops receiving, sending and getting relay credentials at the next call.
+     * Who stays: an ACL member; a peer that is still knocking (the lobby), or
+     * was admitted by a member. Rooms without a channel (ad-hoc codes, saved
+     * meetings) have no roster and are unchanged (#2589, spec 5.3.4).
+     */
+    private function assertStillMayStayInChannelRoom(
+        ?string $username,
+        string $room,
+        string $peerId,
+        string $ownerMarker,
+    ): void {
+        $channel = $this->channelJoinPolicy->resolveChannelForRoom($room);
+        if ($channel === null) {
+            return;
+        }
+        if ($username !== null && $username !== '' && $this->channelJoinPolicy->isChannelMember($username, $channel)) {
+            return;
+        }
+        if ($this->isKnockPeer($room, $peerId) || $this->store->isPeerAdmitted($room, $peerId, $ownerMarker)) {
+            return;
+        }
+
+        $this->fail('forbidden', 403, 'You are no longer a member of this conversation.');
+    }
+
     private function isKnockPeer(string $room, string $peerId): bool
     {
         $name = $this->store->peerName($room, $peerId);
@@ -515,6 +574,9 @@ final class MeetSignalingService
     private function assertGuestMayEnter(?string $username, string $room): void
     {
         if ($username !== null && $username !== '') {
+            // Epic #2840: a signed-in invited guest enters an ad-hoc room only on a reservation they may claim.
+            $this->invitedGuests->assertMayEnter($username, $room);
+
             return;
         }
         if (! $this->channelJoinPolicy->isGuestClosedRoom($room)) {
@@ -597,18 +659,26 @@ final class MeetSignalingService
 
     private function roomHasJoinablePeer(string $room): bool
     {
-        foreach ($this->store->peersInRoom($room) as $row) {
-            $owner = is_string($row->owner_user ?? null) ? $row->owner_user : '';
-            if (str_starts_with($owner, 'u:')) {
-                return true;
-            }
-            $name = is_string($row->name ?? null) ? trim($row->name) : '';
-            if ($name !== '' && ! str_starts_with($name, self::KNOCK_NAME_PREFIX)) {
+        // Peers past the timeout are ghosts until pruned; MeetCallPushState counts the same set.
+        $seenSince = time() - RtcSignalingPolicy::meet()->peerTimeoutSeconds;
+        foreach ($this->store->peersInRoom($room, 32, $seenSince) as $row) {
+            if (self::isJoinablePeer($row->owner_user ?? null, $row->name ?? null)) {
                 return true;
             }
         }
 
         return false;
+    }
+
+    /** A peer that makes a room joinable: an account, or a named guest who is not knocking. */
+    public static function isJoinablePeer(mixed $owner, mixed $name): bool
+    {
+        if (is_string($owner) && str_starts_with($owner, 'u:')) {
+            return true;
+        }
+        $name = is_string($name) ? trim($name) : '';
+
+        return $name !== '' && ! str_starts_with($name, self::KNOCK_NAME_PREFIX);
     }
 
     private function cleanRoom(mixed $room): string

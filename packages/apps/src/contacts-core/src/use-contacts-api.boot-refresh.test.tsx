@@ -50,6 +50,7 @@ vi.mock("@/lib/api/wgw/contacts", async (importOriginal) => {
     fetchContactsLiveBootstrap,
     fetchContactCardPages,
     getCard: vi.fn(),
+    getCards: vi.fn(),
     getAddressBook: vi.fn(),
   };
 });
@@ -61,6 +62,10 @@ vi.mock("@/lib/jmap-client", async (importOriginal) => {
     JmapContactsAdapter: class {
       initialize() {
         return Promise.resolve();
+      }
+      setWipeResyncGate() {}
+      resyncAfterCacheWipe() {
+        return Promise.resolve(false);
       }
       startPolling() {}
       stopPolling() {}
@@ -82,7 +87,7 @@ vi.mock("@/hooks/use-app-toast", () => ({
   }),
 }));
 
-import { getCard } from "@/lib/api/wgw/contacts";
+import { getCards } from "@/lib/api/wgw/contacts";
 import { useContactsAPI } from "./use-contacts-api";
 
 const book = {
@@ -272,7 +277,7 @@ describe("useContactsAPI first visit", () => {
       }
       return emptyChanges(since, "cards-ignored");
     });
-    vi.mocked(getCard).mockResolvedValue(updated);
+    vi.mocked(getCards).mockResolvedValue([updated]);
 
     const { result } = renderHook(() => useContactsAPI());
 
@@ -334,7 +339,9 @@ describe("useContactsAPI first visit", () => {
       expect(result.current.data.cards.map((row) => row.id)).toEqual(["page-1"]);
     });
     await waitFor(() => {
-      expect(fetchContactCardPages).toHaveBeenCalledWith(["page-2"], expect.any(Function));
+      expect(fetchContactCardPages).toHaveBeenCalledWith(["page-2"], expect.any(Function), {
+        lean: true,
+      });
     });
     expect(fetchContactsLiveBootstrap).not.toHaveBeenCalled();
     expect(result.current.mutationsLocked).toBe(true);

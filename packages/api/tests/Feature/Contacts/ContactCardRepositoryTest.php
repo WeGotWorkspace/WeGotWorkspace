@@ -11,6 +11,7 @@ use App\Services\Contacts\AddressBookCollectionUris;
 use App\Services\Contacts\AddressBookRepository;
 use App\Services\Contacts\CardUid;
 use App\Services\Contacts\ContactCardRepository;
+use App\Services\VObject\VObjectPayloadGuard;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\ContactsTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
@@ -132,6 +133,48 @@ final class ContactCardRepositoryTest extends WgwDatabaseTestCase
 
         $this->assertSame($id, $this->cards->show('bob', $id)['id']);
         $this->assertSame($id, $this->cards->show('bob', $id.'.vcf')['id']);
+    }
+
+    public function test_show_each_resolves_an_id_whose_case_differs_from_the_stored_uri(): void
+    {
+        $id = $this->createJane()['id'];
+        $upper = strtoupper($id);
+
+        // Case-insensitive on MariaDB (utf8mb4_unicode_ci), case-sensitive on SQLite:
+        // showEach must agree with show() on either driver.
+        try {
+            $expected = $this->cards->show('bob', $upper)['id'];
+        } catch (ApiHttpException $e) {
+            $this->assertSame(404, $e->getStatusCode());
+            $expected = null;
+        }
+
+        $got = iterator_to_array($this->cards->showEach('bob', [$upper]));
+
+        $this->assertArrayHasKey($upper, $got);
+        $this->assertSame($expected, $got[$upper]['id'] ?? null);
+    }
+
+    public function test_show_each_picks_the_lowest_row_when_two_books_share_a_uri(): void
+    {
+        $id = $this->createJane()['id'];
+        $first = Card::query()->where('uri', $id.'.vcf')->firstOrFail();
+        $this->shareCarolsBookWithBob(false);
+        Card::query()->create([
+            'addressbookid' => $this->bookId('carol'),
+            'carddata' => $first->carddata,
+            'uri' => $first->uri,
+            'etag' => $first->etag,
+            'lastmodified' => $first->lastmodified,
+            'size' => $first->size,
+            'uid' => 'other-uid-'.$id,
+        ]);
+
+        $shown = $this->cards->show('bob', $id);
+        $got = iterator_to_array($this->cards->showEach('bob', [$id]));
+
+        $this->assertSame($shown['addressBookIds'], $got[$id]['addressBookIds']);
+        $this->assertSame(['default' => true], $got[$id]['addressBookIds']);
     }
 
     public function test_show_hides_cards_in_books_the_user_cannot_see(): void
@@ -488,6 +531,30 @@ final class ContactCardRepositoryTest extends WgwDatabaseTestCase
         $this->assertSame(1, Card::query()->where('uid', CardUid::normalize('urn:uuid:taken'))->count(), 'the existing card is kept');
     }
 
+    public function test_import_reads_a_latin1_and_a_soft_wrapped_quoted_printable_card(): void
+    {
+        $text = "BEGIN:VCARD\nVERSION:2.1\nFN;ENCODING=QUOTED-PRINTABLE;CHARSET=ISO-8859-1:Ren=E9 Caf=E9\nEND:VCARD\n"
+            ."BEGIN:VCARD\nVERSION:2.1\nFN:Wrapped Note\nNOTE;ENCODING=QUOTED-PRINTABLE;CHARSET=UTF-8:caf=C3=A9 =\nmore text\nEND:VCARD\n";
+
+        $result = $this->cards->importVcards('bob', $text, 'default');
+
+        $this->assertSame([], $result['errors']);
+        $this->assertSame(['René Café', 'Wrapped Note'], array_map(static fn (array $card): string => $card['name']['full'], $result['list']));
+        $this->assertSame('café more text', array_values($result['list'][1]['notes'])[0]['note']);
+    }
+
+    public function test_import_of_cards_without_uid_is_idempotent_across_exports(): void
+    {
+        $first = "BEGIN:VCARD\r\nVERSION:3.0\r\nPRODID:-//App A//EN\r\nREV:2026-01-01T00:00:00Z\r\nFN:No Uid\r\nEND:VCARD\r\n";
+        $again = "BEGIN:VCARD\r\nVERSION:3.0\r\nPRODID:-//App B//EN\r\nREV:2026-06-01T00:00:00Z\r\nFN:No Uid\r\nEND:VCARD\r\n";
+
+        $this->assertSame([], $this->cards->importVcards('bob', $first, 'default')['errors']);
+        $second = $this->cards->importVcards('bob', $again, 'default');
+
+        $this->assertSame([], $second['list']);
+        $this->assertSame('alreadyExists', $second['errors'][0]['code']);
+    }
+
     public function test_import_rejects_an_empty_or_oversized_payload(): void
     {
         $this->assertApiError(400, 'bad_request', fn () => $this->cards->importVcards('bob', "not a vcard\r\n", 'default'));
@@ -559,7 +626,7 @@ final class ContactCardRepositoryTest extends WgwDatabaseTestCase
 
     private function oversizedVcard(): string
     {
-        $note = str_repeat('x', (int) config('wgw.vobject.max_bytes', 1_048_576) + 1);
+        $note = str_repeat('x', VObjectPayloadGuard::MAX_VCARD_BYTES + 1);
 
         return "BEGIN:VCARD\r\nVERSION:4.0\r\nUID:urn:uuid:huge\r\nFN:Huge\r\nNOTE:{$note}\r\nEND:VCARD\r\n";
     }

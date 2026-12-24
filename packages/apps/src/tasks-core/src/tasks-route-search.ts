@@ -5,17 +5,29 @@
  *   /tasks/state/all
  *   /tasks/state/today
  *   /tasks/lists/:listId
+ *   /tasks/tags/:tagSlug
  *   /tasks/priority/:prioritySlug
+ *   /tasks/assigned/:username
  */
 
 import { INBOX_TASK_LIST_ID, isInboxTaskList } from "@/lib/models/task-lists";
+
+function safeDecode(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
 
 export const DEFAULT_TASKS_VIEW = "state:all";
 
 export type TasksRouteParams = {
   stateSlug?: string;
   listId?: string;
+  tagSlug?: string;
   prioritySlug?: string;
+  username?: string;
 };
 
 type TaskListRouteEntry = {
@@ -34,8 +46,8 @@ export function tasksViewFromLocation(pathname: string, params: TasksRouteParams
   const parts = pathname.split("/").filter(Boolean);
   if (parts[0] !== "tasks") return DEFAULT_TASKS_VIEW;
 
-  const segment = parts[1] ? decodeURIComponent(parts[1]) : "state";
-  const slugFromPath = parts[2] ? decodeURIComponent(parts[2]) : undefined;
+  const segment = parts[1] ? safeDecode(parts[1]) : "state";
+  const slugFromPath = parts[2] ? safeDecode(parts[2]) : undefined;
 
   if (segment === "state") {
     const stateSlug = slugFromPath ?? params.stateSlug;
@@ -45,7 +57,10 @@ export function tasksViewFromLocation(pathname: string, params: TasksRouteParams
     return DEFAULT_TASKS_VIEW;
   }
   if (segment === "tags") {
-    return DEFAULT_TASKS_VIEW;
+    const tagSlug = slugFromPath ?? params.tagSlug;
+    if (tagSlug) {
+      return `tag:${safeDecode(tagSlug)}`;
+    }
   }
   if (segment === "lists") {
     const listId = slugFromPath ?? params.listId;
@@ -59,12 +74,17 @@ export function tasksViewFromLocation(pathname: string, params: TasksRouteParams
       return `priority:${decodeURIComponent(prioritySlug)}`;
     }
   }
+  if (segment === "assigned") {
+    const username = slugFromPath ?? params.username;
+    if (username) {
+      return `assignee:${decodeURIComponent(username)}`;
+    }
+  }
   return DEFAULT_TASKS_VIEW;
 }
 
 /** Map inbox aliases (e.g. legacy `inbox` slug) to the canonical list id from bootstrap. */
 export function normalizeTasksView(view: string, taskLists: TaskListRouteEntry[]): string {
-  if (view.startsWith("tag:")) view = DEFAULT_TASKS_VIEW;
   if (!view.startsWith("list:")) return view;
 
   const listId = view.slice(5);
@@ -103,13 +123,16 @@ export type TasksNavigateTarget = {
     | "/tasks/state/all"
     | "/tasks/state/$stateSlug"
     | "/tasks/lists/$listId"
-    | "/tasks/priority/$prioritySlug";
+    | "/tasks/tags/$tagSlug"
+    | "/tasks/priority/$prioritySlug"
+    | "/tasks/assigned/$username";
   params: Record<string, string>;
 };
 
 export function tasksNavigateTarget(view: string): TasksNavigateTarget {
   if (view.startsWith("tag:")) {
-    return { to: "/tasks/state/all", params: {} };
+    const tagSlug = encodeURIComponent(view.slice(4));
+    return { to: "/tasks/tags/$tagSlug", params: { tagSlug } };
   }
   if (view.startsWith("state:")) {
     const stateSlug = encodeURIComponent(view.slice(6));
@@ -125,6 +148,10 @@ export function tasksNavigateTarget(view: string): TasksNavigateTarget {
   if (view.startsWith("priority:")) {
     const prioritySlug = encodeURIComponent(view.slice(9));
     return { to: "/tasks/priority/$prioritySlug", params: { prioritySlug } };
+  }
+  if (view.startsWith("assignee:")) {
+    const username = encodeURIComponent(view.slice(9));
+    return { to: "/tasks/assigned/$username", params: { username } };
   }
   return { to: "/tasks/state/all", params: {} };
 }

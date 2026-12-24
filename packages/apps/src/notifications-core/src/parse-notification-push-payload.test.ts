@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { formatNotificationCopy } from "./format-notification-copy";
 import { parseNotificationPushPayload } from "./parse-notification-push-payload";
 
 describe("parseNotificationPushPayload", () => {
@@ -52,6 +53,23 @@ describe("parseNotificationPushPayload", () => {
       readAt: null,
       createdAt: "2026-11-03T12:00:00Z",
     });
+  });
+
+  it("keeps the facts, so the device words a Zulu instant in its own zone", () => {
+    const parsed = parseNotificationPushPayload({
+      title: "Standup",
+      body: "Sat 12 Dec · 22:12",
+      navigate: "/calendar",
+      id: "01JCAL",
+      domain: "calendar",
+      action: "alert_due",
+      data: { summary: "Standup", start: "2026-12-12T22:12:00+00:00" },
+    });
+    expect(parsed?.item?.data).toEqual({ summary: "Standup", start: "2026-12-12T22:12:00+00:00" });
+    // The server body is UTC; the viewer in Amsterdam (UTC+1 in winter) reads 23:12.
+    expect(formatNotificationCopy(parsed!.item!, "Europe/Amsterdam").body).toBe(
+      "Sat 12 Dec · 23:12",
+    );
   });
 
   it("parses Safari declarative web_push + nested notification", () => {

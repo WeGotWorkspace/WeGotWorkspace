@@ -58,13 +58,16 @@ async function renderCalendarApp(initialPath: string) {
   const router = createMockWeGotWorkspaceRouter(history);
   await router.load();
   render(<RouterProvider router={router} />);
-  await screen.findByRole("button", { name: /^View mode:/ });
+  // Wide header: calendar/list is a switch (a group of two buttons).
+  await screen.findByRole("group", { name: "View mode" });
   return { history };
 }
 
-/** The range title's menu (period views, then Today). */
+/** The period menu in the header's second row (day, week, month, year). */
 function titleMenuTrigger(): HTMLElement {
-  return within(screen.getByRole("heading", { level: 2 })).getByRole("button");
+  const trigger = document.querySelector<HTMLElement>(".calendar-header-toolbar__period");
+  if (!trigger) throw new Error("period menu not found");
+  return trigger;
 }
 
 /** Opens a header dropdown and picks `name` from it. */

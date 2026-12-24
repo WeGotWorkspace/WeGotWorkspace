@@ -7,8 +7,10 @@ namespace App\Services\Admin;
 use App\Models\AppSetting;
 use App\Services\Calendars\CalendarImipService;
 use App\Services\Installer\DataDirCandidateResolver;
+use App\Services\LinkPreviews\LinkPreviewService;
 use App\Services\MailDelivery\MailDeliveryService;
 use App\Services\Mcp\McpPublicOrigin;
+use App\Services\Projects\ProjectTeamTeardown;
 use App\Services\Rtc\MeetVideoProfile;
 use App\Services\Rtc\RtcSettingsService;
 use App\Services\Settings\GroupDirectoryService;
@@ -28,6 +30,7 @@ final class AdminStateService
         private ApiUrlBuilder $urls,
         private RtcSettingsService $rtcSettings,
         private DataDirCandidateResolver $dataDirs,
+        private ProjectTeamTeardown $projects,
     ) {}
 
     /**
@@ -39,7 +42,7 @@ final class AdminStateService
 
         return [
             'users' => $this->users->listSummaries(),
-            'groups' => $this->groups->listGroupSummaries(),
+            'groups' => $this->groupsWithProjectCounts(),
             // Older installs stored one SMTP endpoint here; Email delivery prefills from it.
             'mail' => [
                 'smtpHost' => (string) ($cfg[SettingKeys::MAIL_SMTP_HOST] ?? ''),
@@ -135,7 +138,7 @@ final class AdminStateService
      * set. Leftover static credentials from an older install no longer relay
      * anything, so they are reported as a warning instead.
      *
-     * @return array{stunUrls: string, turnUrls: string, turnSecretSet: bool, turnStaticCredentialsPresent: bool, maxVideoProfile: string, maxVideoProfileRelay: string, debugLogging: bool, forceRelay: bool}
+     * @return array{stunUrls: string, turnUrls: string, turnSecretSet: bool, turnStaticCredentialsPresent: bool, maxVideoProfile: string, maxVideoProfileRelay: string, debugLogging: bool, forceRelay: bool, relayTree: bool, linkPreviewsExternalEnabled: bool}
      */
     private function rtcSettings(): array
     {
@@ -169,6 +172,26 @@ final class AdminStateService
             'debugLogging' => $this->rtcSettings->storedFlag(SettingKeys::RTC_DEBUG_LOGGING),
             // The stored switch, not the served one: admin edits what it set.
             'forceRelay' => $this->rtcSettings->storedFlag(SettingKeys::RTC_FORCE_RELAY),
+            'relayTree' => $this->rtcSettings->relayTree(),
+            // Meet chat, listed with the other Meet options (#2492).
+            'linkPreviewsExternalEnabled' => LinkPreviewService::enabled(),
         ];
+    }
+
+    /**
+     * The Teams with their team admins and the number of Projects that would go with
+     * each (#819: the delete confirmation names it).
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function groupsWithProjectCounts(): array
+    {
+        $groups = $this->groups->listGroupSummariesWithTeamAdmins();
+        $counts = $this->projects->countsByTeam(array_map(static fn (array $group): string => (string) $group['name'], $groups));
+
+        return array_map(
+            static fn (array $group): array => $group + ['projectCount' => $counts[(string) $group['name']] ?? 0],
+            $groups,
+        );
     }
 }

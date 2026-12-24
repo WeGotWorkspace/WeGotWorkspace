@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { MoreHorizontal } from "lucide-react";
+import { EllipsisVertical } from "lucide-react";
 import type { ActionBarAction } from "@/action-bar/src/action-bar";
 import { Button, IconButton } from "@/button/src/button";
 import { DropdownMenu, type DropdownMenuEntry } from "@/menu-dropdown/src/dropdown-menu";
@@ -29,6 +29,8 @@ export type DocsHeaderAction = ActionBarAction & {
   "data-count"?: number;
   /** A menu instead of a button: a dropdown in the wide row, a submenu in the phone menu. */
   items?: DocsHeaderMenuItem[];
+  /** Called when this action's menu opens or closes (also when the phone overflow menu does). */
+  onMenuOpenChange?: (open: boolean) => void;
   /** Wide screens: render after `trailing` (review toggle after Suggest). Phones keep it in the menu. */
   placement?: "end";
 };
@@ -53,8 +55,10 @@ export type DocsHeaderActionsProps = {
   actions: DocsHeaderAction[];
   menuLabel?: string;
   leading?: ReactNode;
-  /** Last in the row at every width (mode switch, e.g. Suggesting). */
+  /** Last in the row (mode switch, e.g. Suggesting). Phones: hidden when {@link trailingMenuItems} is set. */
   trailing?: ReactNode;
+  /** {@link trailing} as menu rows, last in the phone ⋯ menu (Edit and Suggest). */
+  trailingMenuItems?: DropdownMenuEntry[];
   /** Page setup: first button in the wide-screen row, a submenu in the phone overflow menu. */
   pageSetup?: DocsPageSetupMenuProps;
   className?: string;
@@ -108,6 +112,7 @@ function renderActionButton(action: DocsHeaderAction) {
         align="end"
         sideOffset={10}
         disabled={action.disabled}
+        onOpenChange={action.onMenuOpenChange}
         items={menuItemEntries(action.items)}
         contentClassName="min-w-[11rem] p-1.5"
         trigger={
@@ -170,9 +175,11 @@ export function DocsHeaderActions({
   menuLabel = "More actions",
   leading,
   trailing,
+  trailingMenuItems,
   pageSetup,
   className,
 }: DocsHeaderActionsProps) {
+  const trailingInMenu = Boolean(trailingMenuItems?.length);
   if (actions.length === 0 && !leading && !trailing) return null;
   const rowActions = actions.filter((action) => action.placement !== "end");
   const endActions = actions.filter((action) => action.placement === "end");
@@ -190,15 +197,21 @@ export function DocsHeaderActions({
             <DropdownMenu
               align="end"
               sideOffset={10}
+              onOpenChange={(open) => {
+                for (const action of actions) action.onMenuOpenChange?.(open);
+              }}
               items={[
                 ...(pageSetup ? pageSetupMenuEntries(pageSetup) : []),
                 ...actions.map(actionMenuEntry),
+                ...(trailingInMenu
+                  ? [{ type: "separator" as const, id: "before-trailing" }, ...trailingMenuItems!]
+                  : []),
               ]}
               contentClassName="min-w-[11rem] p-1.5"
               trigger={
                 <IconButton
                   label={menuLabel}
-                  icon={<MoreHorizontal />}
+                  icon={<EllipsisVertical />}
                   variant="outline"
                   size="md"
                   className="docs-workspace__header-actions-menu-trigger"
@@ -208,7 +221,16 @@ export function DocsHeaderActions({
           </div>
         </>
       ) : null}
-      {trailing ? <div className="docs-workspace__header-actions-trailing">{trailing}</div> : null}
+      {trailing ? (
+        <div
+          className={cn(
+            "docs-workspace__header-actions-trailing",
+            trailingInMenu && "docs-workspace__header-actions-trailing--in-menu",
+          )}
+        >
+          {trailing}
+        </div>
+      ) : null}
       {endActions.length > 0 ? (
         <div className="docs-workspace__header-actions-row docs-workspace__header-actions-row--end">
           {endActions.map(renderActionButton)}

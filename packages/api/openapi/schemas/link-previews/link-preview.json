@@ -1,0 +1,85 @@
+{
+  "LinkPreviewCreate": {
+    "type": "object",
+    "required": ["url"],
+    "additionalProperties": false,
+    "properties": {
+      "url": {
+        "type": "string",
+        "maxLength": 2048,
+        "description": "An outside http or https URL, as pasted."
+      }
+    }
+  },
+  "LinkPreviewImage": {
+    "type": "object",
+    "required": ["id", "width", "height"],
+    "additionalProperties": false,
+    "description": "A copy of the page's og:image on this server. Read it with GET /link-previews/images/{id}; a 404 there means it was pruned: show the card without it.",
+    "properties": {
+      "id": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$",
+        "description": "Hex SHA-256 of the image bytes."
+      },
+      "width": {
+        "type": "integer",
+        "minimum": 32,
+        "maximum": 4096
+      },
+      "height": {
+        "type": "integer",
+        "minimum": 32,
+        "maximum": 4096
+      }
+    }
+  },
+  "LinkPreviewIcon": {
+    "type": "object",
+    "required": ["id"],
+    "additionalProperties": false,
+    "description": "A copy of the site icon on this server, served like LinkPreviewImage. Missing: show a neutral link glyph.",
+    "properties": {
+      "id": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$",
+        "description": "Hex SHA-256 of the icon bytes."
+      }
+    }
+  },
+  "LinkPreview": {
+    "type": "object",
+    "required": ["id", "url", "title"],
+    "additionalProperties": false,
+    "description": "A server-issued snapshot of an outside page (#2492). Plain text only; the outside site chooses title, description and siteName, so show the real domain of url next to them.",
+    "properties": {
+      "id": {
+        "type": "string",
+        "description": "Opaque ULID. Valid for one hour, for the user it was issued to only."
+      },
+      "url": {
+        "type": "string",
+        "description": "The URL as pasted, never the final URL after redirects."
+      },
+      "title": {
+        "type": "string",
+        "maxLength": 200
+      },
+      "description": {
+        "type": "string",
+        "maxLength": 300
+      },
+      "siteName": {
+        "type": "string",
+        "maxLength": 80,
+        "description": "og:site_name, else the host of the page."
+      },
+      "image": {
+        "$ref": "#/components/schemas/LinkPreviewImage"
+      },
+      "icon": {
+        "$ref": "#/components/schemas/LinkPreviewIcon"
+      }
+    }
+  }
+}

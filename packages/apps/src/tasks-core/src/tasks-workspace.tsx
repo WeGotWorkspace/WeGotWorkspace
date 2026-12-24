@@ -1,4 +1,12 @@
-import { useCallback, useMemo, useRef, useSyncExternalStore, type ChangeEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ChangeEvent,
+} from "react";
 import { Eye, ListTodo } from "lucide-react";
 import { TooltipProvider } from "@/ui/tooltip";
 import { AppSidebar } from "@/app-sidebar/src/app-sidebar";
@@ -14,6 +22,8 @@ import { ChangeNotebookDialog } from "@/project-dialog/src/change-notebook-dialo
 import { WorkspaceApp } from "@/workspace-app/src/workspace-app";
 import { WorkspaceSidebarAccountFooter } from "@/workspace-shell/src/workspace-app-layout";
 import { getConnectivitySnapshot, subscribeBrowserOnline } from "@/lib/offline/core/browser-online";
+import { resolveTasksOfflineUsername } from "@/lib/offline/core/offline-session";
+import { useMarkItemOpened } from "@/lib/offline/core/use-mark-item-opened";
 import { cn } from "@/lib/utils";
 import { useDocumentTitle } from "@/lib/document-title";
 import { useIsTouch } from "@/hooks/use-is-touch";
@@ -29,16 +39,28 @@ import { taskProjectGroupsFromBootstrap } from "@/tasks-core/src/tasks-workspace
 import { personalOwnerLabel } from "@/lib/workspace/workspace-session";
 import { ProjectDialog } from "@/project-dialog/src/project-dialog";
 import { taskProjectDialogLabelsFrom } from "@/tasks-core/src/tasks-project-dialog-labels";
+import { useTaskDetailLiveText } from "@/tasks-core/src/use-task-detail-live-text";
 import { useTasksController } from "@/tasks-core/src/use-tasks-controller";
 import { isViewOnlyTaskList, useTasksSidebarModel } from "@/tasks-core/src/use-tasks-sidebar-model";
 import { TasksNewMenu } from "@/tasks-core/src/tasks-new-menu";
 import { TasksImportDialog } from "@/tasks-core/src/tasks-import-dialog";
 import { dismissSidebarOverlay } from "@/workspace-shell/src/sidebar-breakpoint";
 import { ICS_FILE_ACCEPT, icsFileFromList } from "@/lib/ics-import/ics-file";
-import { TasksListPanel } from "@/tasks-core/src/tasks-list-panel";
+import { TasksListPanel, TasksPaneHeader } from "@/tasks-core/src/tasks-list-panel";
+import { TasksBoardView } from "@/tasks-core/src/tasks-board-view";
+import type { TasksViewMode } from "@/tasks-core/src/tasks-view-toggle";
+import { tasksViewPrefs } from "@/tasks-core/src/tasks-view-prefs";
 import { TasksDetailActionBar, TasksDetailView } from "@/tasks-core/src/tasks-detail-view";
-import { emptyTaskForm } from "@/tasks-core/src/tasks-task-form";
-import { composerDefaultDueForView } from "@/tasks-core/src/tasks-task-utils";
+import { useQuickAddTarget } from "@/tasks-core/src/use-quick-add-target";
+import { TagSidebarSection } from "@/tag/src/tag-sidebar-section";
+import { useTasksTagRename, useTasksTagSidebar } from "@/tasks-core/src/tasks-tags-ui";
+import { TasksThreadSection } from "@/tasks-core/src/tasks-thread-section";
+import { CollabSessionPresence } from "@/text-editor-core/docs-collab";
+import {
+  DEFAULT_BOARD_STATUS_FILTER,
+  DEFAULT_TASK_STATUS_FILTER,
+  isProjectOwnedTaskList,
+} from "@/tasks-core/src/tasks-task-utils";
 import {
   canWriteTaskList,
   taskListDotColor,
@@ -91,7 +113,7 @@ function TasksSidebarRows({
             visible={!hiddenTaskListIds.has(list.id)}
             onToggleVisibility={() => onToggleVisibility(list.id)}
             onSelect={() => selectView(`list:${list.id}`)}
-            onEdit={() => onEdit(list.id)}
+            onEdit={isProjectOwnedTaskList(list) ? undefined : () => onEdit(list.id)}
             editLabel={editLabel}
             badges={
               viewOnly ? (
@@ -131,6 +153,10 @@ export function TasksWorkspace({
   const online = useSyncExternalStore(subscribeBrowserOnline, getConnectivitySnapshot, () => true);
   const isTouch = useIsTouch();
 
+  const viewer = useMemo(
+    () => ({ username: session.user.username, email: session.user.email }),
+    [session.user.username, session.user.email],
+  );
   const controller = useTasksController({
     data,
     labels,
@@ -139,6 +165,7 @@ export function TasksWorkspace({
     initialView,
     initialTaskId,
     onViewChange,
+    viewer,
   });
 
   const {
@@ -164,6 +191,8 @@ export function TasksWorkspace({
     searchQuery,
     setSearchQuery,
     listTasks,
+    boardTasks,
+    moveBoardTask,
     autosaveTask,
     taskLists,
     selectView,
@@ -174,9 +203,13 @@ export function TasksWorkspace({
     createListId,
     hiddenTaskListIds,
     toggleTaskListVisibility,
-    showCompletedTasks,
-    showCompletedToggle,
-    toggleShowCompletedTasks,
+    statusFilter,
+    setStatusFilter,
+    priorityFilter,
+    statusFilterApplies,
+    assigneePeople,
+    toggleStatusFilter,
+    togglePriorityFilter,
     exitingTaskIds,
     isItemDragging,
     itemDragHandlers,
@@ -193,28 +226,74 @@ export function TasksWorkspace({
     removeSharedList,
     deleteList,
     icsImport,
+    showLiveText,
+    tags,
   } = controller;
-
-  const quickAdd = useCallback(
-    (title: string) => {
-      void createTaskFromForm({
-        ...emptyTaskForm(createListId),
-        due: composerDefaultDueForView(view),
-        title,
-      });
-    },
-    [createListId, createTaskFromForm, view],
-  );
 
   const projectGroups = taskProjectGroupsFromBootstrap(data);
   const ownerLabel = personalOwnerLabel(session);
-  const { topSidebarItems, statusSidebarItems, prioritySidebarItems, ownedLists, sharedLists } =
-    useTasksSidebarModel({
-      labels: L,
-      view,
-      taskLists,
-      selectView,
-    });
+  const meRow = useMemo(
+    () => ({
+      username: session.user.username?.trim() || "me",
+      name: session.user.displayName?.trim() || session.user.username?.trim() || "Me",
+    }),
+    [session.user.displayName, session.user.username],
+  );
+
+  const [viewMode, setViewModeState] = useState<TasksViewMode>(
+    () => tasksViewPrefs.read()?.viewMode ?? "list",
+  );
+  // Opening straight into the board starts with the board's default filter.
+  useEffect(() => {
+    if (viewMode === "board") setStatusFilter(DEFAULT_BOARD_STATUS_FILTER);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- first render only
+  }, []);
+  const setViewMode = useCallback(
+    (mode: TasksViewMode) => {
+      // Each view has its own default (list: open work, board: all but cancelled). An
+      // untouched filter follows the switch; one the user changed stays as it is.
+      const defaultOf = (m: TasksViewMode) =>
+        m === "board" ? DEFAULT_BOARD_STATUS_FILTER : DEFAULT_TASK_STATUS_FILTER;
+      const same = (a: ReadonlySet<string>, b: ReadonlySet<string>) =>
+        a.size === b.size && [...a].every((x) => b.has(x));
+      if (same(statusFilter, defaultOf(viewMode))) setStatusFilter(defaultOf(mode));
+      setViewModeState(mode);
+      tasksViewPrefs.patch({ viewMode: mode });
+    },
+    [statusFilter, viewMode, setStatusFilter],
+  );
+
+  const quickAddTarget = useQuickAddTarget({
+    view,
+    taskLists,
+    defaultListId: createListId,
+    me: {
+      username: meRow.username,
+      displayName: meRow.name,
+      email: session.user.email ?? null,
+    },
+    loadMembers: operations?.listTaskListMembers,
+    createTask: createTaskFromForm,
+  });
+  const { topSidebarItems, assignedToItems, ownedLists, sharedLists } = useTasksSidebarModel({
+    labels: L,
+    view,
+    taskLists,
+    assigneePeople,
+    me: meRow,
+    selectView,
+  });
+
+  const tagSidebar = useTasksTagSidebar({ tags, view, selectView, sidebarDropZoneProps });
+  const tagRename = useTasksTagRename({ L, tags, view });
+  const tagEditor = useMemo(
+    () => ({
+      suggestions: tags.tagsInUse,
+      onAdd: tags.addTaskTag,
+      onRemove: tags.removeTaskTag,
+    }),
+    [tags.addTaskTag, tags.removeTaskTag, tags.tagsInUse],
+  );
 
   const writableTaskLists = useMemo(
     () => taskLists.filter((list) => canWriteTaskList(list)),
@@ -247,7 +326,15 @@ export function TasksWorkspace({
     ? canWriteTaskList(taskLists.find((list) => list.id === activeTask.taskListId))
     : true;
   const multiSelected = selectedIds.length > 1;
+  useMarkItemOpened("tasks", resolveTasksOfflineUsername(session.user.username), activeId);
   const editingTask = multiSelected ? null : activeTask;
+  const liveText = useTaskDetailLiveText({
+    task: editingTask,
+    taskLists,
+    username: session.user.username,
+    displayName: session.user.displayName,
+    showLiveText,
+  });
 
   const moveTargets = useMemo(
     () =>
@@ -306,6 +393,7 @@ export function TasksWorkspace({
             footer={<WorkspaceSidebarAccountFooter session={session} onLogout={onLogout} />}
           >
             <SidebarSection items={topSidebarItems} />
+            <SidebarSection title={L.sidebarAssignedTo} items={assignedToItems} />
             {ownedLists.length > 0 ? (
               <SidebarSection title={L.sidebarProjects}>
                 <TasksSidebarRows
@@ -338,8 +426,7 @@ export function TasksWorkspace({
                 />
               </SidebarSection>
             ) : null}
-            <SidebarSection title={L.sidebarStatus} items={statusSidebarItems} />
-            <SidebarSection title={L.sidebarPriority} items={prioritySidebarItems} />
+            <TagSidebarSection title={L.sidebarTags} tags={tagSidebar} />
           </AppSidebar>
         )}
         list={(c) =>
@@ -358,15 +445,21 @@ export function TasksWorkspace({
             searchQuery,
             setSearchQuery,
             searchInputRef,
-            showCompletedToggle,
-            showCompletedTasks,
-            onToggleShowCompleted: toggleShowCompletedTasks,
+            statusFilter,
+            priorityFilter,
+            statusFilterApplies,
+            onToggleStatusFilter: toggleStatusFilter,
+            onTogglePriorityFilter: togglePriorityFilter,
             listRefreshing,
             onRefreshList,
             notice,
-            canCreate: canCreateTask,
+            canCreate: canCreateTask && quickAddTarget.canAdd,
+            quickAddLists: quickAddTarget.lists,
+            quickAddListId: quickAddTarget.listId,
+            onQuickAddListChange: quickAddTarget.setListId,
+            quickAddPlaceholder: quickAddTarget.noSharedList ? L.quickAddNoSharedList : undefined,
             quickAddRef,
-            onQuickAdd: quickAdd,
+            onQuickAdd: quickAddTarget.add,
             handleSelect,
             enterSelectionFor,
             selectionBar,
@@ -375,7 +468,70 @@ export function TasksWorkspace({
             onTaskExitAnimationEnd: handleTaskExitAnimationEnd,
             itemDragHandlers,
             isItemDragging,
+            viewMode,
+            onViewModeChange: setViewMode,
+            onEditTag: tagRename.onEditTag,
           })
+        }
+        main={
+          viewMode === "board"
+            ? (c) => (
+                <TasksBoardView
+                  sortable={view.startsWith("list:")}
+                  L={L}
+                  session={session}
+                  header={
+                    <TasksPaneHeader
+                      L={L}
+                      sidebarOpen={c.sidebarOpen}
+                      onToggleSidebar={c.toggleSidebar}
+                      viewLabel={viewLabel}
+                      count={boardTasks.length}
+                      countLabel={L.listTasks(boardTasks.length)}
+                      statusFilter={statusFilter}
+                      priorityFilter={priorityFilter}
+                      statusFilterApplies={statusFilterApplies}
+                      onToggleStatusFilter={toggleStatusFilter}
+                      onTogglePriorityFilter={togglePriorityFilter}
+                      listRefreshing={listRefreshing}
+                      onRefreshList={onRefreshList}
+                      searchQuery={searchQuery}
+                      setSearchQuery={setSearchQuery}
+                      searchInputRef={searchInputRef}
+                      searchHidden={false}
+                      viewMode={viewMode}
+                      onViewModeChange={setViewMode}
+                      onEditTag={tagRename.onEditTag}
+                    />
+                  }
+                  notice={notice}
+                  tasks={boardTasks}
+                  statuses={statusFilterApplies ? statusFilter : null}
+                  taskLists={taskLists}
+                  writableTaskLists={writableTaskLists}
+                  isTouch={isTouch}
+                  quickAdd={{
+                    onAdd: (status, title) => quickAddTarget.add(title, status),
+                    lists: quickAddTarget.lists,
+                    listId: quickAddTarget.listId,
+                    onListChange: quickAddTarget.setListId,
+                  }}
+                  onMoveTask={moveBoardTask}
+                  onSave={(taskId, value, opts) => {
+                    void autosaveTask(taskId, value, opts);
+                  }}
+                  onToggleComplete={toggleTaskComplete}
+                  onDelete={requestDeleteTask}
+                  detailProps={{
+                    onCreateList: canManageProjects ? openCreateProjectDialog : undefined,
+                    onConfirmMove: requestMoveTask,
+                    loadListMembers: operations?.listTaskListMembers,
+                    viewerUsername: session.user.username ?? undefined,
+                    tagEditor,
+                  }}
+                />
+              )
+            : undefined
         }
         actionBar={(c) =>
           editingTask ? (
@@ -386,6 +542,11 @@ export function TasksWorkspace({
               backLabel={viewLabel}
               closeMobileDetail={closeTask}
               onDeleteTask={requestDeleteTask}
+              presence={
+                liveText.textPresence ? (
+                  <CollabSessionPresence variant="header" {...liveText.textPresence} />
+                ) : undefined
+              }
             />
           ) : c.detailOpenMobile ? (
             <ActionBar onBack={closeTask} backLabel={viewLabel} />
@@ -407,12 +568,28 @@ export function TasksWorkspace({
               taskLists={activeTaskWritable ? writableTaskLists : taskLists}
               allTaskLists={taskLists}
               readOnly={!activeTaskWritable}
-              onSave={(taskId, value) => {
-                void autosaveTask(taskId, value);
+              onSave={(taskId, value, opts) => {
+                void autosaveTask(taskId, value, opts);
               }}
               onToggleComplete={toggleTaskComplete}
               onCreateList={canManageProjects ? openCreateProjectDialog : undefined}
               onConfirmMove={requestMoveTask}
+              loadListMembers={operations?.listTaskListMembers}
+              viewerUsername={session.user.username ?? undefined}
+              textCollab={liveText.textCollab}
+              textAccessLost={liveText.textAccessLost}
+              textLookingUp={liveText.textLookingUp}
+              onLiveText={liveText.onLiveText}
+              footer={
+                <TasksThreadSection
+                  key={`${editingTask.id}:${editingTask.taskListId}`}
+                  task={editingTask}
+                  canPost={activeTaskWritable}
+                  session={session}
+                />
+              }
+              onPresence={liveText.onPresence}
+              tagEditor={tagEditor}
             />
           ) : (
             <CollectionState icon={<ListTodo className="size-12" />}>
@@ -422,6 +599,7 @@ export function TasksWorkspace({
         }
       />
       {confirmDialog}
+      {tagRename.dialog}
       <ChangeNotebookDialog
         open={!!moveDialog}
         notebooks={moveTargets}
