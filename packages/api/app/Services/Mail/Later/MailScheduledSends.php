@@ -71,6 +71,35 @@ final class MailScheduledSends
     }
 
     /**
+     * A message that went out but whose move or APPEND to Sent failed: the per-minute task files it
+     * ({@see MailDueWork}, the same step as after a scheduled send). Keyed by Message-ID, so
+     * it is filed once; a copy that already left Drafts is simply forgotten.
+     */
+    public function fileLater(MailAccount $account, string $username, MailMessage $row): bool
+    {
+        if ($row->message_id === null || $row->message_id === '') {
+            return false;
+        }
+        $now = time();
+        $this->freshness->indexWrite($account, static function (MailAccount $fresh) use ($username, $row, $now): void {
+            MailScheduledSend::query()->updateOrCreate(
+                ['account_id' => $fresh->id, 'message_id' => $row->message_id],
+                [
+                    'username' => $username,
+                    'send_at' => $now,
+                    'state' => MailScheduledSend::SUBMITTED,
+                    'next_attempt_at' => $now,
+                    'attempts' => 0,
+                    'claimed_at' => null,
+                    'last_error' => 'sent_copy',
+                ],
+            );
+        });
+
+        return true;
+    }
+
+    /**
      * @param  list<string>  $messageIds
      * @return array<string, int> Message-ID => send at, for sends still waiting
      */

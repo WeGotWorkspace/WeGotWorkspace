@@ -5,9 +5,14 @@ declare(strict_types=1);
 namespace Tests\Feature\Mail;
 
 use App\Models\MailAccount;
+use App\Models\MailMailbox;
+use App\Models\MailMessage;
+use App\Models\MailScheduledSend;
 use App\Services\Imap\ImapClient;
 use App\Services\Imap\ImapEndpoint;
 use App\Services\Imap\ImapSocketTransport;
+use App\Services\Mail\Later\MailDueWork;
+use App\Services\Mail\Later\MailScheduledSends;
 use Illuminate\Support\Facades\Cache;
 use Tests\Support\AdminTestFixtures;
 use Tests\Support\ImapTestSeed;
@@ -175,6 +180,151 @@ final class MailJmapSentAndCountsContractTest extends WgwDatabaseTestCase
         } finally {
             $this->removeFromSent($messageId);
         }
+    }
+
+    public function test_an_account_marked_as_filing_its_own_copy_keeps_ours_when_that_copy_is_missing(): void
+    {
+        $accountId = $this->connected();
+        $drafts = $this->mailboxId($accountId, 'drafts');
+        $sent = $this->mailboxId($accountId, 'sent');
+        // An earlier look said the provider files its own copy; this time it did not.
+        MailAccount::query()->where('jmap_id', $accountId)->update(['sent_copy' => MailAccount::SENT_COPY_SERVER]);
+        [$id, $messageId] = $this->draft($accountId, '[wgw-e2e] no provider copy');
+        try {
+            $calls = $this->mailJmap('bob', [
+                ['EmailSubmission/set', ['accountId' => $accountId, 'create' => ['s' => ['identityId' => 'i1', 'emailId' => $id]],
+                    'onSuccessUpdateEmail' => ['#s' => ['mailboxIds/'.$drafts => null, 'mailboxIds/'.$sent => true, 'keywords/$draft' => null]]], 'u'],
+            ])->assertOk()->json('methodResponses');
+            $this->assertArrayHasKey($id, $calls[1][1]['updated'] ?? [], json_encode($calls) ?: '');
+            $this->assertCount(1, $this->sentWith($messageId), 'Our copy is moved, never destroyed on a guess.');
+            $this->assertSame(0, $this->countIn('Drafts', $messageId));
+            $this->assertSame(MailAccount::SENT_COPY_UNKNOWN, MailAccount::query()->where('jmap_id', $accountId)->value('sent_copy'), 'The next send looks again.');
+        } finally {
+            $this->removeFromSent($messageId);
+        }
+    }
+
+    public function test_a_sent_message_whose_move_to_sent_fails_is_filed_by_the_per_minute_task(): void
+    {
+        $accountId = $this->connected();
+        $drafts = $this->mailboxId($accountId, 'drafts');
+        $sent = $this->mailboxId($accountId, 'sent');
+        [$id, $messageId] = $this->draft($accountId, '[wgw-e2e] move fails');
+        // Sent is gone at the server (the index still has it), so the move fails.
+        $client = $this->imapClient('bob');
+        $client->renameFolder('Sent', 'Sent-away');
+        $client->logout();
+        try {
+            $calls = $this->mailJmap('bob', [
+                ['EmailSubmission/set', ['accountId' => $accountId, 'create' => ['s' => ['identityId' => 'i1', 'emailId' => $id]],
+                    'onSuccessUpdateEmail' => ['#s' => ['mailboxIds/'.$drafts => null, 'mailboxIds/'.$sent => true, 'keywords/$draft' => null]]], 'u'],
+            ])->assertOk()->json('methodResponses');
+            $this->assertNotNull($calls[0][1]['created']['s'] ?? null, 'The message went out.');
+            $this->assertArrayHasKey($id, $calls[1][1]['notUpdated'] ?? [], 'The client hears that Sent has no copy.');
+            $this->assertSame(1, $this->countIn('Drafts', $messageId));
+            $this->assertSame(MailScheduledSend::SUBMITTED, MailScheduledSend::query()->where('message_id', $messageId)->value('state'));
+        } finally {
+            $client = $this->imapClient('bob');
+            $client->renameFolder('Sent-away', 'Sent');
+            $client->logout();
+        }
+        try {
+            app(MailDueWork::class)->run();
+            $this->assertCount(1, $this->sentWith($messageId), 'Filed once the folder is back.');
+            $this->assertSame(0, $this->countIn('Drafts', $messageId));
+            $this->assertNull(MailScheduledSend::query()->where('message_id', $messageId)->first());
+            app(MailDueWork::class)->run();
+            $this->assertCount(1, $this->sentWith($messageId), 'Never twice.');
+        } finally {
+            $this->removeFromSent($messageId);
+        }
+    }
+
+    public function test_a_sent_message_whose_append_to_sent_fails_is_kept_not_destroyed(): void
+    {
+        $accountId = $this->connected();
+        [$id, $messageId] = $this->draft($accountId, '[wgw-e2e] append fails');
+        $client = $this->imapClient('bob');
+        $client->renameFolder('Sent', 'Sent-away');
+        $client->logout();
+        try {
+            $this->mailJmap('bob', [
+                ['EmailSubmission/set', ['accountId' => $accountId, 'create' => ['s' => ['identityId' => 'i1', 'emailId' => $id]],
+                    'onSuccessDestroyEmail' => ['#s']], 'u'],
+            ])->assertOk();
+            $this->assertSame(1, $this->countIn('Drafts', $messageId), 'The only copy is kept.');
+            $this->assertNotContains('$draft', $this->keywordsOf($accountId, $id), 'It reads as sent, so it is not sent again.');
+        } finally {
+            $client = $this->imapClient('bob');
+            $client->renameFolder('Sent-away', 'Sent');
+            $client->logout();
+            $this->removeFrom('Drafts', $messageId);
+        }
+    }
+
+    public function test_a_scheduled_send_on_an_account_without_sent_keeps_its_copy_marked_sent(): void
+    {
+        $accountId = $this->connected();
+        [$id, $messageId] = $this->draft($accountId, '[wgw-e2e] no sent folder');
+        $account = MailAccount::query()->where('jmap_id', $accountId)->firstOrFail();
+        $sent = MailMailbox::query()->where('account_id', $account->id)->where('role', 'sent')->firstOrFail();
+        $sent->role = null;
+        $sent->save();
+        try {
+            $row = MailMessage::query()->where('account_id', $account->id)->where('message_id', $messageId)->firstOrFail();
+            $this->assertTrue(app(MailScheduledSends::class)->fileLater($account, 'bob', $row));
+            app(MailDueWork::class)->run();
+            $this->assertSame(1, $this->countIn('Drafts', $messageId));
+            $this->assertNotContains('$draft', $this->keywordsOf($accountId, $id));
+            $this->assertNull(MailScheduledSend::query()->where('message_id', $messageId)->first());
+        } finally {
+            $sent->role = 'sent';
+            $sent->save();
+            $this->removeFrom('Drafts', $messageId);
+        }
+    }
+
+    public function test_a_send_on_an_account_without_sent_keeps_the_draft_it_was_told_to_destroy(): void
+    {
+        $accountId = $this->connected();
+        [$id, $messageId] = $this->draft($accountId, '[wgw-e2e] no sent, destroy');
+        $account = MailAccount::query()->where('jmap_id', $accountId)->firstOrFail();
+        $sent = MailMailbox::query()->where('account_id', $account->id)->where('role', 'sent')->firstOrFail();
+        $sent->role = null;
+        $sent->save();
+        try {
+            $this->mailJmap('bob', [
+                ['EmailSubmission/set', ['accountId' => $accountId, 'create' => ['s' => ['identityId' => 'i1', 'emailId' => $id]],
+                    'onSuccessDestroyEmail' => ['#s']], 'u'],
+            ])->assertOk();
+            $this->assertSame(1, $this->countIn('Drafts', $messageId), 'The only copy is kept.');
+            $this->assertNotContains('$draft', $this->keywordsOf($accountId, $id));
+        } finally {
+            $sent->role = 'sent';
+            $sent->save();
+            $this->removeFrom('Drafts', $messageId);
+        }
+    }
+
+    /** @return list<string> */
+    private function keywordsOf(string $accountId, string $id): array
+    {
+        $got = $this->mailCall('bob', 'Email/get', ['accountId' => $accountId, 'ids' => [$id], 'properties' => ['keywords']]);
+
+        return array_keys(array_filter((array) ($got['list'][0]['keywords'] ?? [])));
+    }
+
+    private function removeFrom(string $folder, string $messageId): void
+    {
+        $client = $this->imapClient('bob');
+        $client->select($folder);
+        $uids = $client->searchHeaderUids('Message-ID', $messageId);
+        if ($uids !== []) {
+            $set = implode(',', $uids);
+            $client->store($set, ImapClient::FLAGS_ADD, ['\\Deleted']);
+            $client->expunge($set);
+        }
+        $client->logout();
     }
 
     public function test_an_upload_downloads_from_the_mail_account(): void
