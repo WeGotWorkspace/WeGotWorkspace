@@ -320,9 +320,8 @@ test.describe("Mail against Dovecot (#401)", () => {
       await expect(page.getByText(`Signed in as ${ALICE.email}`)).toBeVisible();
 
       await openMail(page);
-      // Mail's settings open from the create menu, in the suite's Settings dialog.
-      await page.getByRole("button", { name: "More ways to compose" }).click();
-      await page.getByRole("menuitem", { name: "Settings" }).click();
+      // With the app rail docked, Mail's Settings is the sidebar header button.
+      await page.getByRole("button", { name: "Settings", exact: true }).click();
       const settings = page.getByRole("dialog");
       await expect(settings.getByText("Your mailbox").first()).toBeVisible();
       await page.keyboard.press("Escape");

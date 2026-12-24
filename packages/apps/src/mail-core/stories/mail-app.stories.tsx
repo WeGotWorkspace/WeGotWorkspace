@@ -88,10 +88,10 @@ export const NewFolderFromTheCreateMenu: Story = {
     const dialog = await within(document.body).findByRole("dialog", { name: "New folder" });
     const create = within(dialog).getByRole("button", { name: "Create" });
     await expect(create).toBeDisabled();
-    await userEvent.type(within(dialog).getByRole("textbox", { name: "Name" }), "Receipts");
+    await userEvent.type(within(dialog).getByRole("textbox", { name: "Name" }), "Trip planning");
     await userEvent.click(create);
     await waitFor(() => expect(dialog).not.toBeInTheDocument());
-    await expect(await canvas.findByRole("heading", { name: "Receipts" })).toBeInTheDocument();
+    await expect(await canvas.findByRole("heading", { name: "Trip planning" })).toBeInTheDocument();
   },
 };
 

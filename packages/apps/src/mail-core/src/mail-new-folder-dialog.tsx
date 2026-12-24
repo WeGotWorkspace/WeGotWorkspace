@@ -47,8 +47,12 @@ export function MailNewFolderDialog({
       cancelLabel={L.newFolderCancel}
       onSave={async () => {
         setBusy(true);
-        const created = await onCreate(accountId, trimmed);
-        setBusy(false);
+        let created: MailMailbox | null = null;
+        try {
+          created = await onCreate(accountId, trimmed);
+        } finally {
+          setBusy(false);
+        }
         if (created) onOpenChange(false);
       }}
     >
