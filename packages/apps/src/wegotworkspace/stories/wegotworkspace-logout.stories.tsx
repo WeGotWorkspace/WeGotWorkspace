@@ -14,6 +14,8 @@ const meta = {
   parameters: { layout: "fullscreen" },
   args: {
     countUnsyncedChanges: async () => 0,
+    // Pinned: the default reads the device profile from storage, which other stories can leave "shared".
+    readProfile: (): "own" | "shared" | null => "own",
     isGuestSession: () => false,
     isOnline: () => true,
     completeLogout: fn(async () => "member_login" as const),
