@@ -14,6 +14,9 @@ const meta = {
   parameters: { layout: "fullscreen" },
   args: {
     countUnsyncedChanges: async () => 0,
+    // Set here, not read from storage: another story in the same browser may
+    // have marked the device as shared.
+    readProfile: (): "own" | "shared" | null => "own",
     isGuestSession: () => false,
     isOnline: () => true,
     completeLogout: fn(async () => "member_login" as const),
