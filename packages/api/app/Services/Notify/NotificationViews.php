@@ -104,7 +104,7 @@ final class NotificationViews
         foreach ($rows as $row) {
             $id = (string) $row->id;
             $facts = $resolved[$id] ?? null;
-            $out[$id] = is_array($facts) && $facts !== [] ? $facts : null;
+            $out[$id] = is_array($facts) ? $facts : null;
         }
 
         return $out;
