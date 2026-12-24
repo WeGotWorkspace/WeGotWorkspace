@@ -22,7 +22,7 @@ Paths without a folder are in `packages/api/app/Services/Notify/`. `vendor/bin/p
 
 ## Notes
 
-- Chunk ids match `plan.md`. Order: A, then B1 to B4 in parallel, then C, D, E, V.
+- Chunk ids match `plan.md`. Order: A, then B1 to B4 in parallel, with C in the same PR as B2, then D, E, V.
 - Each B chunk adds its kind's `NotificationSource` (in `packages/api/app/Services/Notify/Sources/`) together with the write path, so no kind ever stores references without a source to read them. Each B chunk adds its producers to the sentinel test; B1 creates the file. If B chunks run in parallel, the others add cases after B1 lands, or each adds its own test class with the same assertion.
 - Decisions Q1 to Q5 are made (spec.md, plan.md "Decisions"); no chunk is blocked.
 - On scope change: update #3034 first, then re-sync these files and the body-hash in `spec.md`.
