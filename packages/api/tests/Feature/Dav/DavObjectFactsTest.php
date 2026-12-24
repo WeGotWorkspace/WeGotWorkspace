@@ -13,6 +13,7 @@ use App\Services\Contacts\ContactCardKindFilter;
 use App\Services\Notify\AlertDueScheduler;
 use DateTimeImmutable;
 use DateTimeZone;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Sabre\CalDAV\Backend\PDO as CalPDO;
 use Tests\Support\CalendarsTestFixtures;
@@ -85,7 +86,7 @@ final class DavObjectFactsTest extends WgwDatabaseTestCase
         $this->assertStringNotContainsString('second-uid', $stored);
     }
 
-    public function test_a_room_on_another_origin_is_not_this_workspaces_room(): void
+    public function test_a_room_on_another_origin_is_indexed_and_left_to_the_reader(): void
     {
         $ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:elsewhere\r\nDTSTART:20300301T100000Z\r\nDTEND:20300301T103000Z\r\n"
             .'CONFERENCE;VALUE=URI:https://elsewhere.test/meet/meetings/'.self::ROOM."\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
@@ -125,6 +126,86 @@ final class DavObjectFactsTest extends WgwDatabaseTestCase
         $this->assertSame([], $filter->keep($bookId, ['friends'], 'individual'));
     }
 
+    public function test_alarm_meet_and_task_lookups_survive_an_unreadable_blob(): void
+    {
+        $now = new DateTimeImmutable('2026-09-12T12:00:00Z', new DateTimeZone('UTC'));
+        $start = $now->modify('+15 minutes')->format('Ymd\THis\Z');
+        $href = self::ORIGIN.'/meet/meetings/'.self::ROOM;
+        $ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\n"
+            ."BEGIN:VEVENT\r\nUID:sealed-event\r\nDTSTART:{$start}\r\nDURATION:PT1H\r\nSUMMARY:Call\r\nCONFERENCE;VALUE=URI:{$href}\r\n"
+            ."BEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:-PT15M\r\nDESCRIPTION:Reminder\r\nEND:VALARM\r\nEND:VEVENT\r\n"
+            ."BEGIN:VTODO\r\nUID:sealed-second-uid\r\nSUMMARY:Follow up\r\nEND:VTODO\r\n"
+            ."END:VCALENDAR\r\n";
+        $this->seedEventViaPdo('bob', 'sealed.ics', $ics);
+        $facts = app(CalendarObjectFacts::class);
+        $facts->refresh();
+        $id = (int) CalendarObject::query()->where('uri', 'sealed.ics')->value('id');
+
+        // As encryption at rest would: the blob is unreadable, the etag stays.
+        $this->makeUnreadable('calendarobjects', 'calendardata', $id);
+        $this->assertSame(0, $facts->refresh());
+
+        $this->assertSame([$id], $this->ids($facts, CalendarObjectFacts::ALARM));
+        $this->assertSame([$id], $this->ids($facts, CalendarObjectFacts::MEET_ROOM, self::ROOM));
+        $this->assertSame([$id], $this->ids($facts, CalendarObjectFacts::UID, 'sealed-second-uid'));
+    }
+
+    public function test_the_contact_kind_filter_survives_an_unreadable_blob(): void
+    {
+        $bookId = (int) Addressbook::query()->where('principaluri', 'principals/bob')->firstOrFail()->id;
+        $this->seedCardViaPdo('bob', 'team.vcf', "BEGIN:VCARD\r\nVERSION:4.0\r\nUID:urn:uuid:team\r\nKIND:group\r\nFN:Team\r\nEND:VCARD\r\n");
+        $filter = app(ContactCardKindFilter::class);
+        $this->assertSame(['team'], $filter->keep($bookId, ['team'], 'group'));
+
+        $this->makeUnreadable('cards', 'carddata', $this->cardId('team.vcf'));
+        $this->assertSame(['team'], $filter->keep($bookId, ['team'], 'group'));
+    }
+
+    public function test_the_group_member_backfill_skips_an_unreadable_card_and_repairs_the_rest(): void
+    {
+        $janeUid = 'c4cf6038-5da0-41be-9c2d-d8cb9b4af90f';
+        $this->seedCardViaPdo('bob', 'sealed.vcf', "BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Sealed\r\nUID:sealed\r\nEND:VCARD\r\n");
+        $this->seedCardViaPdo('bob', 'friends-group.vcf', "BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Friends\r\n"
+            ."X-ADDRESSBOOKSERVER-KIND:group\r\nX-ADDRESSBOOKSERVER-MEMBER:urn:uuid:\"urn:uuid:{$janeUid}\"\r\nUID:friends-group\r\nEND:VCARD\r\n");
+        $sealedId = $this->cardId('sealed.vcf');
+        $groupId = $this->cardId('friends-group.vcf');
+        $sealed = $this->makeUnreadable('cards', 'carddata', $sealedId);
+        $db = DB::connection('wgw');
+        $sealedEtag = (string) $db->table('cards')->where('id', $sealedId)->value('etag');
+
+        $this->assertSame(0, Artisan::call('wgw:contacts:sanitize-group-member-uris'));
+
+        $this->assertSame($sealed, $db->table('cards')->where('id', $sealedId)->value('carddata'));
+        $this->assertSame($sealedEtag, (string) $db->table('cards')->where('id', $sealedId)->value('etag'));
+        $group = (string) $db->table('cards')->where('id', $groupId)->value('carddata');
+        $this->assertStringContainsString('X-ADDRESSBOOKSERVER-MEMBER:urn:uuid:'.$janeUid, $group);
+        $this->assertStringNotContainsString('"urn:uuid:', $group);
+    }
+
+    public function test_a_refresh_reads_every_stale_object_however_many(): void
+    {
+        $calendarId = (int) $this->resolveCalendarBackendId('bob', 'default')[0];
+        $rows = [];
+        for ($n = 1; $n <= 2101; $n++) {
+            $data = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VTODO\r\nUID:bulk-{$n}\r\nSUMMARY:Bulk\r\nEND:VTODO\r\nEND:VCALENDAR\r\n";
+            $rows[] = [
+                'calendarid' => $calendarId, 'uri' => "bulk-{$n}.ics", 'uid' => "bulk-{$n}", 'componenttype' => 'VTODO',
+                'calendardata' => $data, 'etag' => md5($data), 'size' => strlen($data), 'lastmodified' => 1,
+            ];
+        }
+        $db = DB::connection('wgw');
+        $db->transaction(static function () use ($db, $rows): void {
+            foreach ($rows as $row) {
+                $db->table('calendarobjects')->insert($row);
+            }
+        });
+        $facts = app(CalendarObjectFacts::class);
+
+        $this->assertSame(2101, $facts->refresh($calendarId));
+        $last = (int) CalendarObject::query()->where('uri', 'bulk-2101.ics')->value('id');
+        $this->assertSame([$last], $this->ids($facts, CalendarObjectFacts::UID, 'bulk-2101'));
+    }
+
     public function test_the_migration_fills_the_index_for_existing_objects(): void
     {
         $now = new DateTimeImmutable('2026-09-12T12:00:00Z', new DateTimeZone('UTC'));
@@ -161,6 +242,19 @@ final class DavObjectFactsTest extends WgwDatabaseTestCase
             $eventUri,
             $ics,
         );
+    }
+
+    private function cardId(string $uri): int
+    {
+        return (int) DB::connection('wgw')->table('cards')->where('uri', $uri)->value('id');
+    }
+
+    private function makeUnreadable(string $table, string $column, int $id): string
+    {
+        $sealed = 'ENC:'.base64_encode(random_bytes(64));
+        DB::connection('wgw')->table($table)->where('id', $id)->update([$column => $sealed]);
+
+        return $sealed;
     }
 
     private function alertCount(): int
