@@ -56,7 +56,7 @@ final class CalendarObjectFacts
                 ->leftJoin('calendarobject_fact_state as s', 's.calendarobject_id', '=', 'o.id')
                 ->where(static function (Builder $query): void {
                     $query->whereNull('s.calendarobject_id')
-                        ->orWhereColumn('s.etag', '!=', 'o.etag');
+                        ->orWhereRaw("s.etag != COALESCE(o.etag, '')");
                 })
                 ->when($calendarId !== null, static fn (Builder $query) => $query->where('o.calendarid', $calendarId))
                 ->orderBy('o.id')
