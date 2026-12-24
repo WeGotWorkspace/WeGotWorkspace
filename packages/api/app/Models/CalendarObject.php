@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Dav\Storage\DavPayload;
 use App\Models\Concerns\UsesWgwConnection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -45,6 +46,18 @@ final class CalendarObject extends Model
         'lastoccurence',
         'uid',
     ];
+
+    /**
+     * Storage seam (#3037): the data column passes through DavPayloadCodec.
+     *
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'calendardata' => DavPayload::class,
+        ];
+    }
 
     /** @return BelongsTo<Calendar, $this> */
     public function calendar(): BelongsTo

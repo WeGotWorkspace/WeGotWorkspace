@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services\Calendars;
 
+use App\Dav\Storage\DavPayloadCodec;
+use App\Models\CalendarObject;
 use App\Services\Calendars\Conversion\LocationConversionSupport;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Query\Builder;
@@ -165,12 +167,15 @@ final class CalendarObjectFacts
     private function read(array $ids): void
     {
         $db = $this->db();
-        $rows = $db->table('calendarobjects')->whereIn('id', $ids)->get(['id', 'etag', 'calendardata']);
+        // Raw rows, decoded through the storage seam (#3037): index upkeep
+        // hydrates no models, so it fires no model events.
+        $codec = app(DavPayloadCodec::class);
+        $rows = CalendarObject::query()->toBase()->whereIn('id', $ids)->get(['id', 'etag', 'calendardata']);
         $facts = [];
         $states = [];
         foreach ($rows as $row) {
             $id = (int) $row->id;
-            $raw = is_string($row->calendardata) ? $row->calendardata : (string) $row->calendardata;
+            $raw = (string) $codec->load(is_string($row->calendardata) ? $row->calendardata : null);
             foreach ($this->extract($raw) as [$kind, $value]) {
                 $facts[] = ['calendarobject_id' => $id, 'kind' => $kind, 'value_hash' => self::hash($value)];
             }

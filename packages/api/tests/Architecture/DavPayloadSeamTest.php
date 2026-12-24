@@ -59,7 +59,7 @@ final class DavPayloadSeamTest extends TestCase
             if (in_array($relative, self::SEAM, true) || preg_match(self::COLUMN, $source) !== 1) {
                 continue;
             }
-            if (preg_match(self::TABLE, $source) === 1 || $this->hasSqlNamingAColumn($source)) {
+            if ($this->hasTableStatementNamingAColumn($source) || $this->hasSqlNamingAColumn($source)) {
                 $offenders[] = $relative;
             }
         }
@@ -74,6 +74,26 @@ final class DavPayloadSeamTest extends TestCase
         foreach (self::SEAM as $relative) {
             $this->assertFileExists($root.'/'.$relative);
         }
+    }
+
+    /**
+     * A query builder statement on one of the tables (up to its `;`) that
+     * names a data column: a select, pluck, insert or update of the data.
+     */
+    private function hasTableStatementNamingAColumn(string $source): bool
+    {
+        if (preg_match_all(self::TABLE, $source, $matches, PREG_OFFSET_CAPTURE) === 0) {
+            return false;
+        }
+        foreach ($matches[0] as [, $offset]) {
+            $end = strpos($source, ';', $offset);
+            $statement = substr($source, $offset, $end === false ? null : $end - $offset);
+            if (preg_match(self::COLUMN, $statement) === 1) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private function hasSqlNamingAColumn(string $source): bool

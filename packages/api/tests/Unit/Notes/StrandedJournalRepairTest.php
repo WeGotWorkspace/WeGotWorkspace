@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace Tests\Unit\Notes;
 
+use App\Dav\Server\WgwCalendarBackendFactory;
 use App\Services\Calendars\CalendarCollectionUris;
 use App\Services\Calendars\UserCalendarCollectionsProvisioner;
 use App\Services\Notes\EventCalendarJournalStripper;
 use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use Sabre\CalDAV\Backend\PDO as CalPDO;
 use Sabre\CalDAV\Xml\Property\SupportedCalendarComponentSet;
 use Tests\Support\SeedsWgwIdentity;
 use Tests\Support\WgwDatabaseTestCase;
@@ -28,7 +28,7 @@ final class StrandedJournalRepairTest extends WgwDatabaseTestCase
     {
         $this->seedWgwUser('stranded');
         $default = $this->eventOnlyCalendar('principals/stranded', 'default');
-        $caldav = new CalPDO(DB::connection('wgw')->getPdo());
+        $caldav = app(WgwCalendarBackendFactory::class)->calBackend();
         $caldav->createCalendarObject($default, 'note.ics', $this->ics('VJOURNAL', 'stranded-note'));
         $caldav->createCalendarObject($default, 'event.ics', $this->ics('VEVENT', 'stranded-event'));
 
@@ -47,7 +47,7 @@ final class StrandedJournalRepairTest extends WgwDatabaseTestCase
     {
         $this->seedWgwGroup('principals/groups/team', 'Team');
         $calendar = $this->eventOnlyCalendar('principals/groups/team', 'team-calendar');
-        (new CalPDO(DB::connection('wgw')->getPdo()))
+        (app(WgwCalendarBackendFactory::class)->calBackend())
             ->createCalendarObject($calendar, 'note.ics', $this->ics('VJOURNAL', 'group-note'));
 
         app(EventCalendarJournalStripper::class)->repairStranded();
@@ -60,7 +60,7 @@ final class StrandedJournalRepairTest extends WgwDatabaseTestCase
     {
         $this->seedWgwUser('collide');
         app(UserCalendarCollectionsProvisioner::class)->ensureForPrincipal('principals/collide');
-        $caldav = new CalPDO(DB::connection('wgw')->getPdo());
+        $caldav = app(WgwCalendarBackendFactory::class)->calBackend();
         $notebook = $this->idPair('principals/collide', CalendarCollectionUris::NOTE_GENERAL);
         $caldav->createCalendarObject($notebook, 'copy.ics', $this->ics('VJOURNAL', 'same-uid'));
         $default = $this->eventOnlyCalendar('principals/collide', 'old-default');
@@ -88,7 +88,7 @@ final class StrandedJournalRepairTest extends WgwDatabaseTestCase
         $this->seedWgwUser('clean');
         app(UserCalendarCollectionsProvisioner::class)->ensureForPrincipal('principals/clean');
         $notebook = $this->idPair('principals/clean', CalendarCollectionUris::NOTE_GENERAL);
-        (new CalPDO(DB::connection('wgw')->getPdo()))
+        (app(WgwCalendarBackendFactory::class)->calBackend())
             ->createCalendarObject($notebook, 'note.ics', $this->ics('VJOURNAL', 'kept-note'));
 
         $result = app(EventCalendarJournalStripper::class)->repairStranded();
@@ -102,7 +102,7 @@ final class StrandedJournalRepairTest extends WgwDatabaseTestCase
      */
     private function eventOnlyCalendar(string $principalUri, string $uri): array
     {
-        $id = (new CalPDO(DB::connection('wgw')->getPdo()))->createCalendar($principalUri, $uri, [
+        $id = (app(WgwCalendarBackendFactory::class)->calBackend())->createCalendar($principalUri, $uri, [
             '{DAV:}displayname' => 'Calendar',
             '{urn:ietf:params:xml:ns:caldav}supported-calendar-component-set' => new SupportedCalendarComponentSet(['VEVENT']),
         ]);

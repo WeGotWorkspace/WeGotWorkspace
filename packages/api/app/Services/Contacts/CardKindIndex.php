@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services\Contacts;
 
+use App\Dav\Storage\DavPayloadCodec;
+use App\Models\Card;
 use App\Services\Contacts\Conversion\VCardJsContactConverter;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Query\Builder;
@@ -99,11 +101,14 @@ final class CardKindIndex
     private function read(array $ids): void
     {
         $rows = [];
-        foreach ($this->db()->table('cards')->whereIn('id', $ids)->get(['id', 'etag', 'carddata']) as $card) {
+        // Raw rows, decoded through the storage seam (#3037): index upkeep
+        // hydrates no models, so it fires no model events.
+        $codec = app(DavPayloadCodec::class);
+        foreach (Card::query()->toBase()->whereIn('id', $ids)->get(['id', 'etag', 'carddata']) as $card) {
             $rows[] = [
                 'card_id' => (int) $card->id,
                 'etag' => is_string($card->etag) ? $card->etag : '',
-                'kind' => $this->kindOf(is_string($card->carddata) ? $card->carddata : (string) $card->carddata),
+                'kind' => $this->kindOf((string) $codec->load(is_string($card->carddata) ? $card->carddata : null)),
             ];
         }
         if ($rows !== []) {

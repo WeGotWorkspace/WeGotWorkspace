@@ -4,17 +4,16 @@ declare(strict_types=1);
 
 namespace App\Services\Notes;
 
+use App\Dav\Server\WgwCalendarBackendFactory;
 use App\Models\Calendar;
 use App\Models\CalendarInstance;
 use App\Models\CalendarObject;
 use App\Services\Admin\AdminConstants;
 use App\Services\Calendars\CalendarCollectionUris;
 use App\Services\Calendars\UserCalendarCollectionsProvisioner;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use RuntimeException;
-use Sabre\CalDAV\Backend\PDO as CalPDO;
 use Sabre\DAV\Sharing\Plugin as SharingPlugin;
 
 /**
@@ -168,7 +167,7 @@ final class EventCalendarJournalStripper
         CalendarInstance $notebook,
         bool $skipUidCollisions,
     ): array {
-        $caldav = new CalPDO(DB::connection('wgw')->getPdo());
+        $caldav = app(WgwCalendarBackendFactory::class)->calBackend();
         $sourceId = [(int) $source->calendarid, (int) $source->id];
         $targetId = [(int) $notebook->calendarid, (int) $notebook->id];
         $existingUris = [];

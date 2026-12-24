@@ -89,7 +89,11 @@ XML, ['Depth' => '1', 'Content-Type' => 'application/xml']);
     public function test_a_rest_task_create_and_update_go_through_the_seam(): void
     {
         $token = $this->issueBearerTokenFor('bob');
-        $created = $this->withBearer($token)->postJson('/api/v1/tasks/items', ['title' => 'Sealed task'])->assertCreated();
+        $listId = (string) $this->withBearer($token)->getJson('/api/v1/tasks/tasklists')->assertOk()->json('list.0.id');
+        $created = $this->withBearer($token)->postJson('/api/v1/tasks/items', [
+            'taskListIds' => [$listId => true],
+            'title' => 'Sealed task',
+        ])->assertCreated();
         $id = (string) $created->json('id');
         $uri = (string) CalendarObject::query()->where('componenttype', 'VTODO')->latest('id')->value('uri');
         $this->assertSealed('calendarobjects', 'calendardata', $uri);

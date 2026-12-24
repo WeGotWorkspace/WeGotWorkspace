@@ -4,10 +4,9 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Jmap;
 
+use App\Dav\Server\WgwCalendarBackendFactory;
 use App\Services\Jmap\JmapCapabilities;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
-use Sabre\CalDAV\Backend\PDO as CalPDO;
 use Sabre\CalDAV\Xml\Property\SupportedCalendarComponentSet;
 use Tests\Support\CalendarsTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
@@ -125,7 +124,7 @@ final class JmapCalendarAclTest extends WgwDatabaseTestCase
 
     private function seedPrivateCalendarFor(string $username, string $calendarUri): void
     {
-        $caldav = new CalPDO(DB::connection('wgw')->getPdo());
+        $caldav = app(WgwCalendarBackendFactory::class)->calBackend();
         $caldav->createCalendar('principals/'.$username, $calendarUri, [
             '{DAV:}displayname' => 'Private',
             '{urn:ietf:params:xml:ns:caldav}supported-calendar-component-set' => new SupportedCalendarComponentSet(['VEVENT']),

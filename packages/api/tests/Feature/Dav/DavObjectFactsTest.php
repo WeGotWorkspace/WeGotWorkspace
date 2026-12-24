@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Dav;
 
+use App\Dav\Server\WgwCalendarBackendFactory;
 use App\Models\Addressbook;
 use App\Models\CalendarObject;
 use App\Models\Notification;
@@ -14,7 +15,6 @@ use App\Services\Notify\AlertDueScheduler;
 use DateTimeImmutable;
 use DateTimeZone;
 use Illuminate\Support\Facades\DB;
-use Sabre\CalDAV\Backend\PDO as CalPDO;
 use Tests\Support\CalendarsTestFixtures;
 use Tests\Support\ContactsTestFixtures;
 use Tests\Support\TasksTestFixtures;
@@ -106,7 +106,7 @@ final class DavObjectFactsTest extends WgwDatabaseTestCase
         $facts->refresh();
         $object = CalendarObject::query()->where('uri', 'gone.ics')->firstOrFail();
 
-        (new CalPDO(DB::connection('wgw')->getPdo()))->deleteCalendarObject($this->resolveCalendarBackendId('bob', 'default'), 'gone.ics');
+        (app(WgwCalendarBackendFactory::class)->calBackend())->deleteCalendarObject($this->resolveCalendarBackendId('bob', 'default'), 'gone.ics');
         $facts->prune();
 
         $this->assertSame(0, DB::connection('wgw')->table('calendarobject_facts')->where('calendarobject_id', $object->id)->count());
@@ -156,7 +156,7 @@ final class DavObjectFactsTest extends WgwDatabaseTestCase
 
     private function updateEventViaPdo(string $username, string $eventUri, string $ics): void
     {
-        (new CalPDO(DB::connection('wgw')->getPdo()))->updateCalendarObject(
+        (app(WgwCalendarBackendFactory::class)->calBackend())->updateCalendarObject(
             $this->resolveCalendarBackendId($username, 'default'),
             $eventUri,
             $ics,
