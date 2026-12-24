@@ -12,6 +12,7 @@ use App\Services\Jmap\Methods\MailAttachmentCopyToDriveMethod;
 use App\Services\Mail\Jmap\MailBlobResolver;
 use App\Services\Teams\TeamRoles;
 use Illuminate\Testing\TestResponse;
+use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\DriveTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
 
@@ -135,11 +136,13 @@ final class MailAccountDriveFolderTest extends WgwDatabaseTestCase
         return $this->withHeader('Authorization', 'Bearer '.$this->issueBearerTokenFor($username));
     }
 
+    /** @return TestResponse<Response> */
     private function choose(string $username, string $path, ?string $folderId): TestResponse
     {
         return $this->signedIn($username)->putJson('/api/v1'.$path, ['folderId' => $folderId]);
     }
 
+    /** @return TestResponse<Response> */
     private function show(string $username, string $path): TestResponse
     {
         return $this->signedIn($username)->getJson('/api/v1'.$path)->assertOk();
