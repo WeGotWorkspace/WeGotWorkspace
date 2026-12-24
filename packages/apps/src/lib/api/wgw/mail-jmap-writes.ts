@@ -18,6 +18,7 @@ import type {
   MailSendInput,
   MailThreadPatch,
 } from "@/lib/models/mail-types";
+import type { JmapClient } from "@/lib/jmap-client/core/JmapClient";
 import { MailError } from "@/lib/offline/mail/mail-error";
 
 /**
@@ -260,13 +261,17 @@ type KnownPart = { accountId: string; blobId: string; name: string; type: string
  * revokes it). Both fetch the part with the session.
  */
 export function attachmentOperations(
-  template: () => string | Promise<string>,
+  client: Pick<JmapClient, "isConnected" | "connect" | "session">,
   find: (attachmentId: string) => KnownPart | undefined,
 ) {
   const fetchPart = async (attachmentId: string) => {
     const known = find(attachmentId);
     if (!known) throw new MailError("notFound");
-    const res = await wgwFetch(toApiRelativePath(attachmentDownloadUrl(await template(), known)));
+    // A reload that could not reach the session leaves the client unconnected.
+    if (!client.isConnected) await client.connect();
+    const res = await wgwFetch(
+      toApiRelativePath(attachmentDownloadUrl(client.session.downloadUrl, known)),
+    );
     if (!res.ok) throw new MailError("serverFail");
     return { blob: await res.blob(), name: known.name };
   };
