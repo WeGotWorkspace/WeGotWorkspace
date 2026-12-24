@@ -1,6 +1,5 @@
 import { useState } from "react";
-import { Trash2 } from "lucide-react";
-import { IconButton } from "@/button/src/button";
+import { Button, buttonVariants } from "@/button/src/button";
 import { SettingsPaneCard } from "@/settings-core/src/settings-pane-card";
 import {
   AlertDialog,
@@ -12,41 +11,64 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/ui/alert-dialog";
-import { buttonVariants } from "@/button/src/button";
+import { FieldLabelRow } from "@/ui/field-label-row";
 import { cn } from "@/lib/utils";
-import { displayOriginHost } from "@/settings-core/src/display-origin-host";
-import { McpConsentPermissionsCard } from "@/settings-core/src/mcp-consent-permissions-card";
 import { buildMcpEndpointUrl } from "@/lib/mcp-endpoint";
+import type { SettingsMcpGrant } from "@/lib/models/settings-types";
+import { McpConsentAccessList } from "@/settings-core/src/mcp-consent-access-list";
 import { McpEndpointUrlRow } from "@/settings-core/src/mcp-endpoint-url-row";
-import type { SettingsMcpGrant, SettingsMcpShareCall } from "@/lib/models/settings-types";
-import type { SettingsMcpGrantsState } from "@/settings-core/src/use-settings-mcp-grants";
 import {
+  connectionStatus,
+  groupMcpGrants,
+  groupMetaParts,
+  groupScopes,
+  userAgentLabel,
+  type McpAssistantGroup,
+} from "@/settings-core/src/mcp-grant-display";
+import {
+  filterMcpConsentGroupsToGranted,
+  mcpAccessLevelsFor,
   mcpConsentCatalogScopeIds,
   mcpConsentGroupsFor,
+  type McpAccessLevel,
+  type McpConsentGroup,
 } from "@/settings-core/src/mcp-scope-labels";
+import { MCP_SHARE_ACTIVITY_LIMIT, ShareActivity } from "@/settings-core/src/mcp-share-activity";
+import type { SettingsMcpGrantsState } from "@/settings-core/src/use-settings-mcp-grants";
 
 export const MCP_CONNECT_GUIDE_HREF =
   "https://github.com/WeGotWorkspace/WeGotWorkspace/blob/main/docs/mcp-connect.md";
-
-export const SETTINGS_GRANTED_PERMISSIONS_TITLE = "Granted Permissions";
-export const SETTINGS_GRANTED_PERMISSIONS_HINT =
-  "The assistant is allowed to do the following things";
 
 export type SettingsAssistantsPaneProps = {
   assistants: SettingsMcpGrantsState;
   /** Override for Storybook. Live defaults to current origin + `/mcp`. */
   mcpEndpointUrl?: string;
+  /** Override for tests and Storybook: "now" for the relative times. */
+  now?: Date;
 };
 
+/** What the user confirms: one connection, or every connection of an assistant. */
+type PendingRevoke = { group: McpAssistantGroup; connections: SettingsMcpGrant[] };
+
+/**
+ * Settings → Connected assistants: the connection URL, then a section per assistant
+ * product (DCR registers a new client per connection, so they are grouped): its name,
+ * source and dates, what it may reach per app, and its sessions, one per connection.
+ */
 export function SettingsAssistantsPane({
   assistants,
   mcpEndpointUrl,
+  now,
 }: SettingsAssistantsPaneProps) {
-  const { grants, loading, revokingId, error, revoke } = assistants;
-  const [pending, setPending] = useState<SettingsMcpGrant | null>(null);
+  const { grants, loading, revokingId, error, revokeAll } = assistants;
+  // Kept after closing, so the dialog's text stays put while it fades out.
+  const [pending, setPending] = useState<PendingRevoke | null>(null);
+  const [confirmOpen, setConfirmOpen] = useState(false);
   const endpointUrl = mcpEndpointUrl ?? buildMcpEndpointUrl();
+  const groups = groupMcpGrants(grants);
   const isEmpty = !loading && grants.length === 0;
   const isConnected = grants.length > 0;
+  const revokingAll = pending !== null && pending.connections.length > 1;
 
   return (
     <div
@@ -66,7 +88,7 @@ export function SettingsAssistantsPane({
       {loading && grants.length === 0 ? (
         <p className="settings-assistants-pane__empty">Loading connected assistants…</p>
       ) : null}
-      {!loading && grants.length === 0 ? (
+      {isEmpty ? (
         <SettingsPaneCard title="No assistants connected">
           <p className="settings-assistants-pane__empty">
             Connect Claude, ChatGPT, or Mistral using this instance as a custom MCP connector. You
@@ -78,25 +100,35 @@ export function SettingsAssistantsPane({
           </p>
         </SettingsPaneCard>
       ) : null}
-      {grants.length > 0 ? (
+      {isConnected ? (
         <div className="settings-assistants-pane__grants">
-          {grants.map((grant) => (
-            <GrantCard
-              key={grant.clientId}
-              grant={grant}
-              revoking={revokingId === grant.clientId}
-              onRevoke={() => setPending(grant)}
+          {groups.map((group) => (
+            <AssistantSection
+              key={group.key}
+              group={group}
+              now={now ?? new Date()}
+              revokingId={revokingId}
+              onRevoke={(connections) => {
+                setPending({ group, connections });
+                setConfirmOpen(true);
+              }}
             />
           ))}
         </div>
       ) : null}
 
-      <AlertDialog open={pending !== null} onOpenChange={(open) => !open && setPending(null)}>
+      <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Revoke {pending?.clientOrigin ?? "this assistant"}?</AlertDialogTitle>
+            <AlertDialogTitle>
+              {revokingAll
+                ? `Revoke all ${pending?.group.name} sessions?`
+                : `Revoke ${pending?.group.name ?? "this assistant"} on ${sessionDevice(pending?.connections[0])}?`}
+            </AlertDialogTitle>
             <AlertDialogDescription>
-              The assistant will lose access immediately. You can connect it again later.
+              {revokingAll
+                ? `All ${pending?.connections.length} sessions lose access immediately. You can connect again later.`
+                : "This session loses access immediately. You can connect again later."}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -105,9 +137,9 @@ export function SettingsAssistantsPane({
               className={buttonVariants({ variant: "destructive" })}
               onClick={() => {
                 if (pending) {
-                  void revoke(pending.clientId);
+                  void revokeAll(pending.connections.map((grant) => grant.clientId));
                 }
-                setPending(null);
+                setConfirmOpen(false);
               }}
             >
               Revoke access
@@ -119,135 +151,118 @@ export function SettingsAssistantsPane({
   );
 }
 
-function shareCallPath(target: string | null): string | null {
-  if (target == null || target === "") return null;
-  try {
-    const parsed: unknown = JSON.parse(target);
-    if (
-      parsed !== null &&
-      typeof parsed === "object" &&
-      "path" in parsed &&
-      typeof parsed.path === "string" &&
-      parsed.path !== ""
-    ) {
-      return parsed.path;
-    }
-  } catch {
-    // Target is not JSON; show the stored string.
-  }
-  return target;
+/** The legacy "docs" id also authorizes Notes (read and write). */
+function withLegacyNotes(scopes: string[]): string[] {
+  return scopes.includes("docs") ? [...scopes, "notes.read", "notes.write"] : scopes;
 }
 
-function shareCallTimeLabel(createdAt: string): string {
-  const date = new Date(createdAt);
-  if (Number.isNaN(date.getTime())) return createdAt;
-  const pad = (value: number) => String(value).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
-}
-
-function shareCallOutcomeLabel(outcome: string): string | null {
-  if (outcome === "ok") return null;
-  if (outcome === "denied") return "Denied — external share";
-  if (outcome === "error") return "Failed";
-  return outcome;
-}
-
-function ShareActivity({ calls }: { calls: SettingsMcpShareCall[] }) {
-  if (calls.length === 0) return null;
-  return (
-    <section className="settings-assistants-pane__share-calls">
-      <h3 className="settings-assistants-pane__share-calls-title">Share activity</h3>
-      <ul className="settings-assistants-pane__share-calls-list">
-        {calls.map((call, index) => {
-          const path = shareCallPath(call.target);
-          const outcome = shareCallOutcomeLabel(call.outcome);
-          return (
-            <li
-              key={`${call.tool}-${call.createdAt}-${index}`}
-              className="settings-assistants-pane__share-call"
-            >
-              <span className="settings-assistants-pane__share-call-tool">{call.tool}</span>
-              {path ? (
-                <span className="settings-assistants-pane__share-call-target">{path}</span>
-              ) : null}
-              <time className="settings-assistants-pane__share-call-time" dateTime={call.createdAt}>
-                {shareCallTimeLabel(call.createdAt)}
-              </time>
-              {outcome ? (
-                <span
-                  className={cn(
-                    "settings-assistants-pane__share-call-outcome",
-                    call.outcome === "denied" &&
-                      "settings-assistants-pane__share-call-outcome--denied",
-                  )}
-                >
-                  {outcome}
-                </span>
-              ) : null}
-            </li>
-          );
-        })}
-      </ul>
-    </section>
+/** Per app, the most the granted scopes reach, as the consent page's levels. */
+function grantedAccess(scopes: string[]): {
+  groups: McpConsentGroup[];
+  levels: Record<string, McpAccessLevel>;
+} {
+  const granted = withLegacyNotes(scopes);
+  const groups = filterMcpConsentGroupsToGranted(
+    mcpConsentGroupsFor([...mcpConsentCatalogScopeIds(), ...granted]),
+    granted,
   );
+  const levels: Record<string, McpAccessLevel> = {};
+  for (const group of groups) {
+    levels[group.label] = mcpAccessLevelsFor(group).at(-1) ?? "none";
+  }
+  return { groups, levels };
 }
 
-function grantDisplayName(grant: SettingsMcpGrant): string | null {
-  const name = grant.clientName?.trim() ?? "";
-  const origin = grant.clientOrigin?.trim() ?? "";
-  if (name && name !== origin) return name;
-  if (name && !origin) return name;
-  return null;
-}
-
-function grantRevokeLabel(grant: SettingsMcpGrant): string {
-  const name = grantDisplayName(grant);
-  return name ? `Revoke ${name}` : "Revoke assistant";
-}
-
-function GrantCard({
-  grant,
-  revoking,
+function AssistantSection({
+  group,
+  now,
+  revokingId,
   onRevoke,
 }: {
-  grant: SettingsMcpGrant;
-  revoking: boolean;
-  onRevoke: () => void;
+  group: McpAssistantGroup;
+  now: Date;
+  revokingId: string | null;
+  onRevoke: (connections: SettingsMcpGrant[]) => void;
 }) {
-  const displayName = grantDisplayName(grant);
-  const origin = grant.clientOrigin?.trim() || "";
-  const host = origin ? displayOriginHost(origin) : "";
-  const title = displayName ?? (host || null);
-  const showHost = Boolean(host) && host !== title;
-  const groups = mcpConsentGroupsFor([...mcpConsentCatalogScopeIds(), ...grant.scopes]);
+  const { connections } = group;
+  const access = grantedAccess(groupScopes(group));
+  const shareCalls = connections
+    .flatMap((grant) => grant.shareCalls)
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .slice(0, MCP_SHARE_ACTIVITY_LIMIT);
+  const busy = connections.some((grant) => grant.clientId === revokingId);
 
   return (
     <article className="settings-assistants-pane__grant">
       <header className="settings-assistants-pane__grant-header">
         <div className="settings-assistants-pane__grant-identity">
-          {title ? <h2 className="settings-assistants-pane__grant-name">{title}</h2> : null}
-          {showHost ? <p className="settings-assistants-pane__grant-origin">{host}</p> : null}
+          <h2 className="settings-assistants-pane__grant-name">{group.name}</h2>
+          <p className="settings-assistants-pane__grant-origin">
+            {groupMetaParts(group, now).join(" · ")}
+          </p>
         </div>
-        <IconButton
+        <Button
           className="settings-assistants-pane__grant-revoke"
-          variant="destructive-outline"
-          size="md"
-          icon={<Trash2 />}
-          label={grantRevokeLabel(grant)}
-          disabled={revoking}
-          onClick={onRevoke}
+          variant="ghost"
+          label="Revoke all"
+          aria-label={`Revoke all ${group.name} sessions`}
+          disabled={busy}
+          onClick={() => onRevoke(connections)}
         />
       </header>
-      <McpConsentPermissionsCard
-        readOnly
-        showWarning={false}
-        title={SETTINGS_GRANTED_PERMISSIONS_TITLE}
-        hint={SETTINGS_GRANTED_PERMISSIONS_HINT}
-        groups={groups}
-        grantedScopeIds={grant.scopes}
-        idPrefix={`mcp-grant-${grant.clientId}`}
-      />
-      <ShareActivity calls={grant.shareCalls} />
+      {access.groups.length > 0 ? (
+        <McpConsentAccessList readOnly groups={access.groups} levels={access.levels} />
+      ) : null}
+      <section className="settings-assistants-pane__sessions" aria-label="Sessions">
+        <span className="settings-assistants-pane__sessions-title" aria-hidden>
+          Sessions
+        </span>
+        {connections.map((grant) => (
+          <SessionRow
+            key={grant.clientId}
+            grant={grant}
+            name={group.name}
+            now={now}
+            disabled={grant.clientId === revokingId}
+            onRevoke={() => onRevoke([grant])}
+          />
+        ))}
+      </section>
+      <ShareActivity calls={shareCalls} />
     </article>
+  );
+}
+
+/** "Mac · Chrome": where the user approved this connection. */
+function sessionDevice(grant: SettingsMcpGrant | undefined): string {
+  return userAgentLabel(grant?.approvedUserAgent) ?? "an unknown device";
+}
+
+function SessionRow({
+  grant,
+  name,
+  now,
+  disabled,
+  onRevoke,
+}: {
+  grant: SettingsMcpGrant;
+  name: string;
+  now: Date;
+  disabled: boolean;
+  onRevoke: () => void;
+}) {
+  const device = userAgentLabel(grant.approvedUserAgent) ?? "Unknown device";
+  const status = connectionStatus(grant, now);
+  return (
+    <FieldLabelRow layout="inline" label={device} description={status}>
+      <Button
+        className="settings-assistants-pane__session-revoke"
+        variant="ghost"
+        label="Revoke"
+        aria-label={`Revoke ${name} on ${device}, ${status}`}
+        disabled={disabled}
+        onClick={onRevoke}
+      />
+    </FieldLabelRow>
   );
 }

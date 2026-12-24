@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { CollectionGhostSelectTrigger } from "@/ui/collection-ghost-select";
 import { FieldLabelRow } from "@/ui/field-label-row";
 import { Select, SelectContent, SelectItem } from "@/ui/select";
@@ -22,6 +22,8 @@ export type McpConsentAccessListProps = {
   onSetAll?: (level: McpAccessLevel) => void;
   /** Name of the hidden inputs that carry the granted scope ids to a plain form post. */
   fieldName?: string;
+  /** Show each level as text, with no dropdowns, no Set all and no form fields (Settings). */
+  readOnly?: boolean;
 };
 
 const SET_ALL_LEVELS: McpAccessLevel[] = ["none", "read", "write"];
@@ -53,25 +55,29 @@ export function McpConsentAccessList({
   onLevelChange,
   onSetAll,
   fieldName = "scope[]",
+  readOnly = false,
 }: McpConsentAccessListProps): ReactNode {
+  const titleId = `${useId()}-access-title`;
   return (
     <div className="mcp-consent-access">
       <div className="mcp-consent-access__head">
-        <span className="mcp-consent-access__title" id="mcp-consent-access-title">
+        <span className="mcp-consent-access__title" id={titleId}>
           Access
         </span>
-        <Select onValueChange={(value) => onSetAll?.(value as McpAccessLevel)}>
-          <CollectionGhostSelectTrigger
-            className="mcp-consent-access__trigger"
-            aria-label="Set all"
-            label="Set all"
-          />
-          <SelectContent align="end">
-            <LevelItems levels={SET_ALL_LEVELS} />
-          </SelectContent>
-        </Select>
+        {readOnly ? null : (
+          <Select onValueChange={(value) => onSetAll?.(value as McpAccessLevel)}>
+            <CollectionGhostSelectTrigger
+              className="mcp-consent-access__trigger"
+              aria-label="Set all"
+              label="Set all"
+            />
+            <SelectContent align="end">
+              <LevelItems levels={SET_ALL_LEVELS} />
+            </SelectContent>
+          </Select>
+        )}
       </div>
-      <div role="group" aria-labelledby="mcp-consent-access-title">
+      <div role="group" aria-labelledby={titleId}>
         {groups.map((group) => {
           const level = levels[group.label] ?? "none";
           const appId = MCP_CONSENT_GROUP_APP_ID[group.label];
@@ -90,22 +96,28 @@ export function McpConsentAccessList({
                 ) : undefined
               }
             >
-              <Select
-                value={level}
-                onValueChange={(value) => onLevelChange?.(group.label, value as McpAccessLevel)}
-              >
-                <CollectionGhostSelectTrigger
-                  className="mcp-consent-access__trigger"
-                  aria-label={`${group.label} access`}
-                  label={MCP_ACCESS_LEVEL_LABEL[level]}
-                />
-                <SelectContent align="end">
-                  <LevelItems levels={mcpAccessLevelsFor(group)} />
-                </SelectContent>
-              </Select>
-              {mcpScopeIdsForAccess(group, level).map((id) => (
-                <input key={id} type="hidden" name={fieldName} value={id} />
-              ))}
+              {readOnly ? (
+                <span className="mcp-consent-access__static">{MCP_ACCESS_LEVEL_LABEL[level]}</span>
+              ) : (
+                <>
+                  <Select
+                    value={level}
+                    onValueChange={(value) => onLevelChange?.(group.label, value as McpAccessLevel)}
+                  >
+                    <CollectionGhostSelectTrigger
+                      className="mcp-consent-access__trigger"
+                      aria-label={`${group.label} access`}
+                      label={MCP_ACCESS_LEVEL_LABEL[level]}
+                    />
+                    <SelectContent align="end">
+                      <LevelItems levels={mcpAccessLevelsFor(group)} />
+                    </SelectContent>
+                  </Select>
+                  {mcpScopeIdsForAccess(group, level).map((id) => (
+                    <input key={id} type="hidden" name={fieldName} value={id} />
+                  ))}
+                </>
+              )}
             </FieldLabelRow>
           );
         })}

@@ -2,23 +2,13 @@ const previousTimeZone = process.env.TZ;
 process.env.TZ = "Europe/Amsterdam";
 
 import type { ReactElement } from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
-import { afterAll, describe, expect, it } from "vitest";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/ui/tooltip";
-import {
-  SETTINGS_GRANTED_PERMISSIONS_HINT,
-  SETTINGS_GRANTED_PERMISSIONS_TITLE,
-  SettingsAssistantsPane,
-} from "@/settings-core/src/settings-assistants-pane";
-import {
-  MCP_ASSISTANT_DATA_WARNING_CONSENT_MESSAGE,
-  MCP_ASSISTANT_DATA_WARNING_TITLE,
-} from "@/settings-core/src/mcp-assistant-data-warning";
-import {
-  MCP_CONSENT_PERMISSIONS_HINT,
-  MCP_CONSENT_PERMISSIONS_TITLE,
-} from "@/settings-core/src/mcp-consent-permissions-card";
+import { SettingsAssistantsPane } from "@/settings-core/src/settings-assistants-pane";
+import { MCP_ASSISTANT_DATA_WARNING_TITLE } from "@/settings-core/src/mcp-assistant-data-warning";
 import { STORY_MCP_ENDPOINT_URL } from "@/lib/mcp-endpoint";
+import type { SettingsMcpGrant } from "@/lib/models/settings-types";
 import type { SettingsMcpGrantsState } from "@/settings-core/src/use-settings-mcp-grants";
 import { shareLabels } from "@/share-ui/share-labels";
 
@@ -30,8 +20,27 @@ afterAll(() => {
   }
 });
 
-function renderPane(ui: ReactElement) {
-  return render(<TooltipProvider>{ui}</TooltipProvider>);
+const NOW = new Date("2026-11-18T12:00:00+01:00");
+
+const MAC_CHROME =
+  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+const IPHONE_SAFARI =
+  "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1";
+
+function grant(overrides: Partial<SettingsMcpGrant> = {}): SettingsMcpGrant {
+  return {
+    clientId: "abc",
+    clientName: "Claude",
+    clientOrigin: "https://claude.ai",
+    clientRegistration: "cimd",
+    connectedAt: "2026-11-12T10:00:00Z",
+    approvedAt: "2026-11-12T10:00:00Z",
+    approvedUserAgent: MAC_CHROME,
+    scopes: ["drive.read"],
+    lastUsedAt: null,
+    shareCalls: [],
+    ...overrides,
+  };
 }
 
 function assistantsState(overrides: Partial<SettingsMcpGrantsState> = {}): SettingsMcpGrantsState {
@@ -42,8 +51,13 @@ function assistantsState(overrides: Partial<SettingsMcpGrantsState> = {}): Setti
     error: null,
     refresh: async () => {},
     revoke: async () => {},
+    revokeAll: async () => {},
     ...overrides,
   };
+}
+
+function renderPane(ui: ReactElement) {
+  return render(<TooltipProvider>{ui}</TooltipProvider>);
 }
 
 function renderAssistantsPane(overrides: Partial<SettingsMcpGrantsState> = {}) {
@@ -51,6 +65,7 @@ function renderAssistantsPane(overrides: Partial<SettingsMcpGrantsState> = {}) {
     <SettingsAssistantsPane
       assistants={assistantsState(overrides)}
       mcpEndpointUrl={STORY_MCP_ENDPOINT_URL}
+      now={NOW}
     />,
   );
 }
@@ -67,128 +82,134 @@ describe("SettingsAssistantsPane", () => {
   it("shows the MCP URL instead of a lead paragraph or warning callout", () => {
     renderAssistantsPane();
     expect(screen.queryByText(MCP_ASSISTANT_DATA_WARNING_TITLE)).toBeNull();
-    expect(screen.queryByText(MCP_ASSISTANT_DATA_WARNING_CONSENT_MESSAGE)).toBeNull();
-    expect(screen.queryByText(/Assistants you connect can act as you/)).toBeNull();
     const url = screen.getByRole("textbox", { name: "Connection URL" });
     expect((url as HTMLInputElement).value).toBe(STORY_MCP_ENDPOINT_URL);
     expect((url as HTMLInputElement).readOnly).toBe(true);
     expect(screen.getByRole("button", { name: shareLabels.copyLink })).toBeTruthy();
   });
 
-  it("lists a connected assistant with a read-only permissions card", () => {
+  it("shows an assistant's source, dates, access per app and sessions", () => {
     const { container } = renderAssistantsPane({
       grants: [
-        {
-          clientId: "abc",
-          clientName: "Claude",
-          clientOrigin: "https://claude.ai",
-          connectedAt: "2026-09-08T10:00:00Z",
+        grant({
+          clientId: "mac",
+          scopes: ["drive.read", "drive.write", "calendar.read", "settings", "offline_access"],
+          lastUsedAt: "2026-11-18T11:58:00+01:00",
+        }),
+        grant({
+          clientId: "phone",
+          approvedAt: "2026-11-14T10:00:00Z",
+          approvedUserAgent: IPHONE_SAFARI,
           scopes: ["drive.read"],
-          lastUsedAt: null,
-          shareCalls: [],
-        },
+          lastUsedAt: "2026-11-17T09:00:00+01:00",
+        }),
       ],
     });
-    expect(screen.getByText("Claude")).toBeTruthy();
-    expect(screen.getByText("claude.ai")).toBeTruthy();
-    expect(screen.queryByText("https://claude.ai")).toBeNull();
-    expect(screen.queryByText(/Connected /)).toBeNull();
-    expect(screen.queryByText("Last used")).toBeNull();
-    expect(screen.queryByText("Never used")).toBeNull();
-    expect(container.querySelector(".settings-assistants-pane__grant-meta")).toBeNull();
-    expect(screen.getByText(SETTINGS_GRANTED_PERMISSIONS_TITLE)).toBeTruthy();
-    expect(screen.getByText(SETTINGS_GRANTED_PERMISSIONS_HINT)).toBeTruthy();
-    expect(screen.queryByText(MCP_CONSENT_PERMISSIONS_TITLE)).toBeNull();
-    expect(screen.queryByText(MCP_CONSENT_PERMISSIONS_HINT)).toBeNull();
-    expect(screen.queryByText(MCP_ASSISTANT_DATA_WARNING_TITLE)).toBeNull();
-    expect(screen.queryByText(MCP_ASSISTANT_DATA_WARNING_CONSENT_MESSAGE)).toBeNull();
     expect(container.querySelector(".settings-connected-assistants-pane--connected")).toBeTruthy();
-    expect(container.querySelector(".settings-connected-assistants-pane--empty")).toBeNull();
-    expect(screen.getByText("Drive")).toBeTruthy();
-    expect(screen.getByText("Read and search Drive files and folders")).toBeTruthy();
-    expect(screen.queryByText("Calendar")).toBeNull();
-    expect(screen.queryByText("drive.read")).toBeNull();
-    const revoke = screen.getByRole("button", { name: "Revoke Claude" });
-    expect(revoke).toBeTruthy();
-    expect(revoke.classList.contains("button--variant-destructive-outline")).toBe(true);
-    expect(revoke.classList.contains("button--variant-destructive")).toBe(false);
-    expect(revoke.classList.contains("button--variant-subtle")).toBe(false);
-    expect(screen.queryByRole("button", { name: "Revoke access" })).toBeNull();
-    expect(container.querySelector(".card__title")).toBeNull();
-    expect(container.querySelectorAll(".tag").length).toBe(0);
-    expect(screen.getByRole("heading", { name: "Claude" }).closest(".card")).toBeNull();
-    expect(screen.getByRole("button", { name: "Revoke Claude" }).closest(".card")).toBeNull();
-    expect(container.querySelector(".card.mcp-consent-permissions-card")).toBeTruthy();
-    expect(container.querySelector(".mcp-consent-permissions-card--plain")).toBeNull();
-    expect(container.querySelectorAll(".card .card").length).toBe(0);
+    expect(screen.getByRole("heading", { name: "Claude" })).toBeTruthy();
+    expect(screen.getByText(/^claude\.ai · Connected (12 Nov|Nov 12) · Last used/)).toBeTruthy();
 
-    const toggle = screen.getByRole("switch", {
-      name: "Read and search Drive files and folders",
-    });
-    expect((toggle as HTMLButtonElement).disabled).toBe(true);
-    expect(toggle.getAttribute("aria-checked")).toBe("true");
-    fireEvent.click(toggle);
-    expect(toggle.getAttribute("aria-checked")).toBe("true");
+    const access = screen.getByRole("group", { name: "Access" });
+    expect(within(access).getByText("Drive")).toBeTruthy();
+    expect(within(access).getByText("Read & write")).toBeTruthy();
+    expect(within(access).getByText("Calendar")).toBeTruthy();
+    expect(within(access).getByText("Settings")).toBeTruthy();
+    expect(within(access).getAllByText("Read")).toHaveLength(2);
+    expect(within(access).queryByText("Tasks")).toBeNull();
+    expect(screen.queryByText("offline_access")).toBeNull();
+    expect(screen.queryByRole("combobox")).toBeNull();
+    expect(container.querySelector('input[type="hidden"]')).toBeNull();
+
+    const sessions = screen.getByRole("region", { name: "Sessions" });
+    expect(within(sessions).getByText("Mac · Chrome")).toBeTruthy();
+    expect(within(sessions).getByText("Active now")).toBeTruthy();
+    expect(within(sessions).getByText("iPhone · Safari")).toBeTruthy();
+    expect(within(sessions).getByText("Yesterday")).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Revoke Claude on iPhone · Safari, Yesterday" }),
+    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Revoke all Claude sessions" })).toBeTruthy();
   });
 
-  it("shows a grant holding only retired mail scopes so it can be revoked", () => {
+  it("groups each product apart and leaves out the source when it is the name", () => {
     renderAssistantsPane({
       grants: [
-        {
+        grant({ clientId: "c1" }),
+        grant({
+          clientId: "cc1",
+          clientName: "Claude Code",
+          clientOrigin: "http://localhost:33418",
+          approvedUserAgent: null,
+        }),
+        grant({ clientId: "x", clientName: "", clientOrigin: "https://example.org" }),
+      ],
+    });
+    expect(screen.getByRole("heading", { name: "Claude" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Claude Code" })).toBeTruthy();
+    expect(screen.getByText(/^Local app · Connected (12 Nov|Nov 12) · Not used yet$/)).toBeTruthy();
+    expect(screen.getByText("Unknown device")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "example.org" })).toBeTruthy();
+    expect(screen.getByText(/^Connected (12 Nov|Nov 12) · Not used yet$/)).toBeTruthy();
+  });
+
+  it("asks before revoking one session, then revokes only that one", async () => {
+    const revokeAll = vi.fn(async () => {});
+    renderAssistantsPane({
+      revokeAll,
+      grants: [
+        grant({ clientId: "mac" }),
+        grant({ clientId: "phone", approvedUserAgent: IPHONE_SAFARI }),
+      ],
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Revoke Claude on iPhone · Safari, Not used yet" }),
+    );
+    const dialog = await screen.findByRole("alertdialog");
+    expect(within(dialog).getByText("Revoke Claude on iPhone · Safari?")).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Revoke access" }));
+    expect(revokeAll).toHaveBeenCalledWith(["phone"]);
+  });
+
+  it("asks before revoking every session of an assistant", async () => {
+    const revokeAll = vi.fn(async () => {});
+    renderAssistantsPane({
+      revokeAll,
+      grants: [
+        grant({ clientId: "mac" }),
+        grant({ clientId: "phone", approvedUserAgent: IPHONE_SAFARI }),
+      ],
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Revoke all Claude sessions" }));
+    const dialog = await screen.findByRole("alertdialog");
+    expect(within(dialog).getByText("Revoke all Claude sessions?")).toBeTruthy();
+    expect(within(dialog).getByText(/All 2 sessions lose access/)).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(revokeAll).not.toHaveBeenCalled();
+  });
+
+  it("keeps a grant with only retired mail scopes revocable", () => {
+    renderAssistantsPane({
+      grants: [
+        grant({
           clientId: "mail-only",
           clientName: "Old mail assistant",
           clientOrigin: "https://mail-assistant.example",
-          connectedAt: "2026-09-08T10:00:00Z",
           scopes: ["mail.read", "mail.send"],
-          lastUsedAt: null,
-          shareCalls: [],
-        },
+        }),
       ],
     });
-    expect(screen.getByRole("heading", { name: "Other" })).toBeTruthy();
-    expect(screen.getByText("mail.read")).toBeTruthy();
-    expect(screen.getByText("mail.send")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Revoke Old mail assistant" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Old mail assistant" })).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Revoke all Old mail assistant sessions" }),
+    ).toBeTruthy();
   });
 
-  it("does not list offline_access on grant cards", () => {
+  it("lists share-creating tool calls under the assistant", () => {
     renderAssistantsPane({
       grants: [
-        {
-          clientId: "abc",
-          clientName: "Claude",
-          clientOrigin: "https://claude.ai",
-          connectedAt: "2026-09-08T10:00:00Z",
-          scopes: ["drive.read", "offline_access", "settings"],
-          lastUsedAt: null,
-          shareCalls: [],
-        },
-      ],
-    });
-    expect(screen.getByText("Drive")).toBeTruthy();
-    expect(screen.getByText("Settings")).toBeTruthy();
-    expect(screen.queryByText("offline_access")).toBeNull();
-    expect(screen.queryByText("Stay connected")).toBeNull();
-    expect(screen.queryByText("Connection")).toBeNull();
-  });
-
-  it("lists share-creating tool calls under the grant", () => {
-    renderAssistantsPane({
-      grants: [
-        {
-          clientId: "abc",
-          clientName: "Claude",
-          clientOrigin: "https://claude.ai",
-          connectedAt: "2026-09-08T10:00:00Z",
+        grant({
           scopes: ["drive.write"],
-          lastUsedAt: null,
           shareCalls: [
-            {
-              tool: "drive_share",
-              outcome: "denied",
-              createdAt: "2026-10-02T12:00:00+00:00",
-              target: '{"action":"set","path":"/users/bob/shared.txt"}',
-            },
             {
               tool: "drive_share",
               outcome: "denied",
@@ -208,40 +229,15 @@ describe("SettingsAssistantsPane", () => {
               target: "/users/bob/notes.md",
             },
           ],
-        },
+        }),
       ],
     });
     expect(screen.getByRole("heading", { name: "Share activity" })).toBeTruthy();
-    expect(screen.getAllByText("drive_share")).toHaveLength(2);
-    expect(screen.getAllByText("/users/bob/shared.txt")).toHaveLength(2);
-    expect(screen.queryByText('{"action":"set","path":"/users/bob/shared.txt"}')).toBeNull();
-    expect(screen.getAllByText("Denied — external share")).toHaveLength(2);
-    expect(screen.getAllByText("2026-10-02 14:00")).toHaveLength(2);
+    expect(screen.getByText("drive_share")).toBeTruthy();
+    expect(screen.getByText("/users/bob/shared.txt")).toBeTruthy();
+    expect(screen.getByText("Denied — external share")).toBeTruthy();
+    expect(screen.getByText("2026-10-02 14:00")).toBeTruthy();
     expect(screen.getByText("cal-19")).toBeTruthy();
-    expect(screen.queryByText("ok")).toBeNull();
-    expect(screen.getByText("2026-10-04 14:19")).toBeTruthy();
     expect(screen.getByText("Failed")).toBeTruthy();
-    const times = document.querySelectorAll("time");
-    expect(times[0]?.getAttribute("dateTime")).toBe("2026-10-02T12:00:00+00:00");
-    expect(times[0]?.textContent).toBe("2026-10-02 14:00");
-  });
-
-  it("uses a generic revoke label when the grant has no client name", () => {
-    renderAssistantsPane({
-      grants: [
-        {
-          clientId: "abc",
-          clientName: "",
-          clientOrigin: "https://claude.ai",
-          connectedAt: "2026-09-08T10:00:00Z",
-          scopes: ["drive.read"],
-          lastUsedAt: null,
-          shareCalls: [],
-        },
-      ],
-    });
-    expect(screen.getByRole("button", { name: "Revoke assistant" })).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "claude.ai" })).toBeTruthy();
-    expect(screen.queryByText("https://claude.ai")).toBeNull();
   });
 });
