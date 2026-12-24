@@ -6,7 +6,7 @@ import { compareThreadsDesc, threadUnread } from "@/mail-core/src/mail-thread-ut
 export const MAIL_VIEW_ALL_INBOXES = "all-inboxes";
 export const MAIL_VIEW_STARRED = "starred";
 export const MAIL_VIEW_SNOOZED = "snoozed";
-/** Unread mail of every mailbox, outside Trash and Spam. */
+/** Unread mail of every mailbox, outside Trash, Spam and snoozed mail. */
 export const MAIL_VIEW_UNREAD = "unread";
 
 /** The folders that get a view across every mailbox, next to All inboxes. */
@@ -54,12 +54,16 @@ function roleOf(mailboxes: readonly MailMailbox[], thread: MailThread) {
   return mailboxes.find((mailbox) => mailbox.id === thread.mailboxId)?.role;
 }
 
+const NO_KEPT: ReadonlySet<string> = new Set();
+
 /** Threads in the view, newest first. A thread is in exactly one mailbox, so no view lists it twice. */
 export function threadsForView(
   threads: readonly MailThread[],
   mailboxes: readonly MailMailbox[],
   view: string,
   now: Date,
+  /** Threads that stay in Unread after they are read, until the view is left. */
+  keepUnread: ReadonlySet<string> = NO_KEPT,
 ): MailThread[] {
   const mailboxId = viewMailboxId(view);
   const tag = viewTagId(view);
@@ -75,7 +79,9 @@ export function threadsForView(
     if (tag) return !hidden && thread.tags.includes(tag);
     if (unified) return role === unified;
     if (view === MAIL_VIEW_UNREAD)
-      return !hidden && threadUnread(thread) && !isSnoozed(thread, now);
+      return (
+        !hidden && !isSnoozed(thread, now) && (threadUnread(thread) || keepUnread.has(thread.id))
+      );
     if (view === MAIL_VIEW_STARRED) return !hidden && thread.starred;
     if (view === MAIL_VIEW_SNOOZED) return !hidden && isSnoozed(thread, now);
     // all-inboxes

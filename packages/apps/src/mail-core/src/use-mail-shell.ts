@@ -23,14 +23,19 @@ import {
   parseMailSearch,
   threadMatchesSearch,
 } from "@/mail-core/src/mail-search";
-import { compareThreadsDesc, mailTagsInUse } from "@/mail-core/src/mail-thread-utils";
+import { compareThreadsDesc, mailTagsInUse, threadUnread } from "@/mail-core/src/mail-thread-utils";
 import {
   applyMailFilters,
   messageRows,
   NO_MAIL_FILTERS,
   type MailListFilters,
 } from "@/mail-core/src/mail-list-model";
-import { MAIL_VIEW_ALL_INBOXES, threadsForView, viewTitle } from "@/mail-core/src/mail-views";
+import {
+  MAIL_VIEW_ALL_INBOXES,
+  MAIL_VIEW_UNREAD,
+  threadsForView,
+  viewTitle,
+} from "@/mail-core/src/mail-views";
 
 export type UseMailShellArgs = {
   data: MailUIData;
@@ -91,10 +96,25 @@ export function useMailShell({
   const query = useMemo(() => parseMailSearch(searchQuery), [searchQuery]);
   const searching = !mailSearchIsEmpty(query);
   const nowKey = nowDate.getTime();
+  // Unread keeps a thread that was read during this visit, so the open row stays put.
+  const [unreadSeen, setUnreadSeen] = useState<{ view: string; ids: ReadonlySet<string> }>({
+    view,
+    ids: new Set(),
+  });
+  const keepUnread = unreadSeen.view === view ? unreadSeen.ids : undefined;
   const viewThreads = useMemo(
-    () => threadsForView(threads, mailboxes, view, new Date(nowKey)),
-    [threads, mailboxes, view, nowKey],
+    () => threadsForView(threads, mailboxes, view, new Date(nowKey), keepUnread),
+    [threads, mailboxes, view, nowKey, keepUnread],
   );
+  useEffect(() => {
+    if (view !== MAIL_VIEW_UNREAD) return;
+    setUnreadSeen((prev) => {
+      const base = prev.view === view ? prev.ids : new Set<string>();
+      const unread = viewThreads.filter(threadUnread).filter((thread) => !base.has(thread.id));
+      if (prev.view === view && unread.length === 0) return prev;
+      return { view, ids: new Set([...base, ...unread.map((thread) => thread.id)]) };
+    });
+  }, [view, viewThreads]);
   const visibleThreads = useMemo(() => {
     let rows = viewThreads;
     if (searching) {
