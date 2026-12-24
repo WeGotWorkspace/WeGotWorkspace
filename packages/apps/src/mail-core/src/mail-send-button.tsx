@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ChevronDown, Clock, Send } from "lucide-react";
+import { ChevronDown, Clock, Save, Send } from "lucide-react";
 import { Button, IconButton } from "@/button/src/button";
 import { formatListDateTime } from "@/lib/datetime/format-list-date";
 import { DropdownMenu, type DropdownMenuEntry } from "@/menu-dropdown/src/dropdown-menu";
@@ -14,12 +14,33 @@ export type MailSendButtonProps = {
   disabled?: boolean;
   onSend: () => void;
   onSendLater: (at: Date) => void;
+  /** Save as draft: on top of the menu when set. */
+  onSaveDraft?: () => void;
 };
 
-/** Send, with a menu beside it for Send later. */
-export function MailSendButton({ L, now, disabled, onSend, onSendLater }: MailSendButtonProps) {
+/** Send, with a menu beside it for Save as draft and Send later. */
+export function MailSendButton({
+  L,
+  now,
+  disabled,
+  onSend,
+  onSendLater,
+  onSaveDraft,
+}: MailSendButtonProps) {
   const [picking, setPicking] = useState(false);
+  const saveEntries: DropdownMenuEntry[] = onSaveDraft
+    ? [
+        {
+          id: "save-draft",
+          label: L.composeSaveDraft,
+          icon: <Save aria-hidden />,
+          onClick: onSaveDraft,
+        },
+        { type: "separator", id: "save-sep" },
+      ]
+    : [];
   const entries: DropdownMenuEntry[] = [
+    ...saveEntries,
     { type: "heading", id: "later", label: L.composeSendLater },
     ...mailSnoozePresets(now).map((preset) => ({
       id: preset.id,
@@ -57,7 +78,7 @@ export function MailSendButton({ L, now, disabled, onSend, onSendLater }: MailSe
           items={entries}
           trigger={
             <IconButton
-              label={L.composeSendLater}
+              label={L.composeSendOptions}
               icon={<ChevronDown />}
               variant="primary"
               disabled={disabled}

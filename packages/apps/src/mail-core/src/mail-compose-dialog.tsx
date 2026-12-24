@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState, type KeyboardEvent } from "react";
 import { useConfirmDialog } from "@/hooks/use-confirm-dialog";
 import type { MailAccount, MailAddress } from "@/lib/models/mail-types";
 import { Tag } from "@/tag/src/tag";
@@ -30,6 +30,8 @@ export type MailComposeDialogProps = {
   onClose: () => void;
   onDiscard: () => void;
   onSend: (sendAt?: Date) => boolean;
+  /** Save as draft (menu or Cmd/Ctrl+S): stores it and closes; answers whether it closed. */
+  onSaveDraft?: () => Promise<boolean>;
 };
 
 function titleFor(draft: MailComposeDraft, L: MailUILabels): string {
@@ -38,7 +40,12 @@ function titleFor(draft: MailComposeDraft, L: MailUILabels): string {
   return L.composeTitle;
 }
 
-/** The compose window: new messages, forwards and replies popped out of a thread. */
+/** True for Cmd+S (Mac) or Ctrl+S, the save shortcut. */
+function isSaveShortcut(event: KeyboardEvent): boolean {
+  return (event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === "s";
+}
+
+/** The compose window: new messages, replies and forwards. */
 export function MailComposeDialog({
   draft,
   saveState = "idle",
@@ -50,9 +57,25 @@ export function MailComposeDialog({
   onClose,
   onDiscard,
   onSend,
+  onSaveDraft,
 }: MailComposeDialogProps) {
   const { confirmDialog, requestConfirm } = useConfirmDialog();
   const [error, setError] = useState<string | null>(null);
+  const saving = useRef(false);
+
+  const saveDraft = () => {
+    if (!onSaveDraft || saving.current) return;
+    saving.current = true;
+    void onSaveDraft().finally(() => {
+      saving.current = false;
+    });
+  };
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (!onSaveDraft || !isSaveShortcut(event)) return;
+    // Not the browser's Save page dialog.
+    event.preventDefault();
+    saveDraft();
+  };
 
   const attemptSend = (sendAt?: Date) => {
     if (!draft) return;
@@ -84,7 +107,7 @@ export function MailComposeDialog({
   return (
     <>
       <Dialog open={draft !== null} onOpenChange={(next) => !next && onClose()}>
-        <DialogContent className="mail-dialog-surface mail-compose-dialog">
+        <DialogContent className="mail-dialog-surface mail-compose-dialog" onKeyDown={onKeyDown}>
           {draft ? (
             <>
               <DialogHeader end={status}>
@@ -103,7 +126,10 @@ export function MailComposeDialog({
                 contacts={contacts}
                 L={L}
                 error={error}
-                autoFocusBody={draft.to.length > 0}
+                // A reply starts in the text, a new message or a forward at its recipients.
+                autoFocusBody={
+                  draft.mode === "reply" || draft.mode === "replyAll" || draft.to.length > 0
+                }
               />
               <DialogFooter
                 start={
@@ -127,6 +153,7 @@ export function MailComposeDialog({
                   now={now}
                   onSend={() => attemptSend()}
                   onSendLater={(at) => attemptSend(at)}
+                  onSaveDraft={onSaveDraft ? saveDraft : undefined}
                 />
               </DialogFooter>
             </>

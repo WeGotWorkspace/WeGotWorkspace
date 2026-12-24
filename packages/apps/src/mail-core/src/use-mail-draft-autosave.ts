@@ -22,7 +22,7 @@ const SAVED_FLASH_MS = 1500;
 
 /**
  * The open draft saves itself to Drafts a moment after the last change, and says "Saved"
- * briefly when it did.
+ * briefly when it did. Save as draft stores it at once and closes the composer.
  */
 export function useMailDraftAutosave({
   shell,
@@ -37,7 +37,7 @@ export function useMailDraftAutosave({
   setCompose: Dispatch<SetStateAction<MailComposeState | null>>;
   accountAddress: (accountId: string) => MailAddress;
 }) {
-  const { operations, setThreads, clock } = shell;
+  const { L, operations, setThreads, clock, show, showMutationError } = shell;
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const clearSaveTimer = useCallback(() => {
@@ -46,10 +46,13 @@ export function useMailDraftAutosave({
   }, []);
   useEffect(() => clearSaveTimer, [clearSaveTimer]);
 
-  /** Writes the open draft to its Drafts thread (creating it the first time). */
-  const persistDraft = useCallback(() => {
+  /**
+   * Writes the open draft to its Drafts thread (creating it the first time). Answers the
+   * backend's store, or null when there is nothing to keep.
+   */
+  const persistDraft = useCallback((): Promise<void> | null => {
     const state = composeRef.current;
-    if (!state || !draftHasContent(state.draft)) return;
+    if (!state || !draftHasContent(state.draft)) return null;
     const { draft } = state;
     const threadId = state.draftThreadId ?? nextMailLocalId();
     const stored: MailThread = {
@@ -75,16 +78,23 @@ export function useMailDraftAutosave({
         : [stored, ...prev],
     );
     setCompose((prev) => (prev ? { ...prev, draftThreadId: threadId, saveState: "saved" } : prev));
-    void operations?.saveDraft?.({ ...draftSendInput(draft), draftId: threadId });
+    return Promise.resolve(
+      operations?.saveDraft?.({ ...draftSendInput(draft), draftId: threadId }),
+    );
   }, [accountAddress, clock, composeRef, operations, setCompose, setThreads]);
+
+  /** An autosave or a close: a refusal is not shown, the next save tries again. */
+  const persistQuietly = useCallback(() => {
+    void persistDraft()?.catch(() => {});
+  }, [persistDraft]);
 
   const changeDraft = useCallback(
     (draft: MailComposeDraft) => {
       setCompose((prev) => (prev ? { ...prev, draft, saveState: "saving" } : prev));
       clearSaveTimer();
-      saveTimerRef.current = setTimeout(persistDraft, AUTOSAVE_DELAY_MS);
+      saveTimerRef.current = setTimeout(persistQuietly, AUTOSAVE_DELAY_MS);
     },
-    [clearSaveTimer, persistDraft, setCompose],
+    [clearSaveTimer, persistQuietly, setCompose],
   );
 
   // "Saved" is shown briefly, then the field goes quiet again.
@@ -102,5 +112,46 @@ export function useMailDraftAutosave({
     return () => clearTimeout(timer);
   }, [saveState, draftThreadId, setCompose]);
 
-  return { clearSaveTimer, persistDraft, changeDraft };
+  /**
+   * Save as draft: the pending autosave is stored now, then the composer closes. A refusal keeps
+   * it open with what was written. Answers whether it closed.
+   */
+  const saveDraftAndClose = useCallback(async (): Promise<boolean> => {
+    const state = composeRef.current;
+    if (!state) return false;
+    clearSaveTimer();
+    const stored = persistDraft();
+    if (stored) {
+      try {
+        await stored;
+      } catch {
+        // Not "Saved": the composer stays open with what was written.
+        setCompose((prev) =>
+          prev?.sessionKey === state.sessionKey ? { ...prev, saveState: "idle" } : prev,
+        );
+        showMutationError();
+        return false;
+      }
+    }
+    const current = composeRef.current;
+    // Closed or replaced while it was stored: nothing left to close.
+    if (current?.sessionKey !== state.sessionKey) return true;
+    // Typed while it was stored: that goes along, as when the composer is closed.
+    clearSaveTimer();
+    if (current.draft !== state.draft) persistQuietly();
+    setCompose(null);
+    if (stored) show(L.toastSavedToDrafts);
+    return true;
+  }, [
+    L.toastSavedToDrafts,
+    clearSaveTimer,
+    composeRef,
+    persistDraft,
+    persistQuietly,
+    setCompose,
+    show,
+    showMutationError,
+  ]);
+
+  return { clearSaveTimer, persistQuietly, changeDraft, saveDraftAndClose };
 }
