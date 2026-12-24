@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Trash2 } from "lucide-react";
 import { formatListDateTime } from "@/lib/datetime/format-list-date";
 import { signatureBlock } from "@/lib/mail-prefs";
-import type { MailAddress, MailMessage, MailThread } from "@/lib/models/mail-types";
+import type { MailAccount, MailAddress, MailMessage, MailThread } from "@/lib/models/mail-types";
 import {
   buildReplyDraft,
   draftFromSendInput,
@@ -34,6 +34,25 @@ export type MailComposeState = {
   sessionKey: string;
 };
 
+/** The From of a draft: a Team mailbox by its name, the personal one by the person's name. */
+function fromAddress(
+  accounts: readonly MailAccount[],
+  accountId: string,
+  displayName: string | undefined,
+): MailAddress {
+  const account = accounts.find((item) => item.id === accountId) ?? accounts[0];
+  if (!account) return { email: "" };
+  const name = account.kind === "team" ? account.name : displayName;
+  return { name: name || undefined, email: account.address };
+}
+
+/** The accounts, or the last ones seen while a Team/Project filter keeps no mailbox (a draft may still save). */
+function useKeptAccounts(accounts: readonly MailAccount[]): readonly MailAccount[] {
+  const last = useRef(accounts);
+  if (accounts.length > 0) last.current = accounts;
+  return accounts.length > 0 ? accounts : last.current;
+}
+
 /** Compose, reply and forward: the open draft, autosave to Drafts, send with Undo, schedule. */
 export function useMailCompose({ shell, list }: { shell: MailShellState; list: MailListState }) {
   const { L, prefs, data, mailboxes, session, setThreads, myEmails, show, view, operations } =
@@ -56,18 +75,10 @@ export function useMailCompose({ shell, list }: { shell: MailShellState; list: M
   );
   const endCompose = useCallback(() => setCompose(null), []);
 
-  // A filter that keeps no mailbox empties the accounts while a draft may still be saved.
-  const lastAccounts = useRef(data.accounts);
-  if (data.accounts.length > 0) lastAccounts.current = data.accounts;
+  const fromAccounts = useKeptAccounts(data.accounts);
   const accountAddress = useCallback(
-    (accountId: string): MailAddress => {
-      const accounts = data.accounts.length > 0 ? data.accounts : lastAccounts.current;
-      const account = accounts.find((item) => item.id === accountId) ?? accounts[0];
-      if (!account) return { email: "" };
-      const name = account.kind === "team" ? account.name : session.user.displayName;
-      return { name: name || undefined, email: account.address };
-    },
-    [data.accounts, session.user.displayName],
+    (accountId: string) => fromAddress(fromAccounts, accountId, session.user.displayName),
+    [fromAccounts, session.user.displayName],
   );
 
   const quoteLabels = {
