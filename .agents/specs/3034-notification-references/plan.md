@@ -50,7 +50,7 @@ Considered: the existing `NotificationCopyFormatter` and client `formatNotificat
 
 ## Dependencies
 
-1. Chunk A (resolver and read path) first. Rows written before chunk B still carry text facts; the resolver leaves a row that has no references as it is, so main keeps working.
+1. Chunk A (read-time framework, #3114) first. Rows written before chunk B still carry text facts, and some of them already carry ids (`channelUri`, `threadId`, `uid`, `taskId`). A source handles a row only when it has the kind's new references and none of its text keys; every other row is served from its stored facts, so main keeps working.
 2. Chunks B1 to B4 (write path per kind) after A, in parallel with each other.
 3. Chunk C (access sweep) after B2.
 4. Chunk D (migration of existing rows) after all B chunks and C.
@@ -76,19 +76,20 @@ Decided on 2026-12-24, each as recommended; see spec.md, "Decisions".
 - A Team leave still deletes that Team's rows. Proof: `path: packages/api/tests/Feature/Teams/Removal/MemberRemovalNotificationsTest.php` assertion `test_nothing_about_the_team_reaches_c_after_removal`.
 - A revoked file share still deletes the rows of readers who lost the file (chunk C). A sweep still matching on `data->path` deletes nothing. Proof: `path: packages/api/tests/Feature/Notify/GuestBellTest.php` assertion `test_revoking_the_share_clears_the_rows_about_it`.
 - No row holds source text after any producer runs (chunks B1 to B4). A producer that adds a text key stores it again. Proof: `path: packages/api/tests/Feature/Notify/NotificationRowsHoldNoSourceTextTest.php` assertion `test_no_row_contains_the_sentinel` (new: every producer gets a sentinel string in every text input; every column of every row is searched).
-- The inbox stays within its query budget. A per-row lookup multiplies queries by 100. Proof: `path: packages/api/tests/Feature/Notify/NotificationInboxQueryBudgetTest.php` assertion `test_a_mixed_inbox_of_100_rows_stays_within_20_queries` (new).
+- The inbox stays within its query budget. A per-row lookup or a per-subject access check multiplies queries by 100. Proof: `path: packages/api/tests/Feature/Notify/NotificationInboxQueryBudgetTest.php` assertion `test_a_mixed_inbox_of_100_rows_stays_within_20_queries` (added in chunk A; each B chunk tags its real source there and uses rows about distinct subjects).
 - Dedupe, supersede and clear behave as today. Proof: `path: packages/api/tests/Feature/Notify/CalendarInviteNotifyTest.php` assertions `test_reschedule_supersedes_same_dedupe_row`, `test_cancel_clears_tray_invite_row`.
 - After chunk A, main works without the B chunks: rows with text facts are served as today. Proof: `cmd: pnpm test:api-done-gate`.
+- A row that still holds its text facts is served from them, even when it also carries ids. A source that keys off an id alone sends old rows to the neutral line. Proof: `path: packages/api/tests/Feature/Notify/NotificationViewsTest.php` assertion `test_a_row_without_references_is_served_as_today` (chunk A); each B chunk adds a case with an old row of its kind.
 - After chunk D, no existing row holds text. Proof: `path: packages/api/tests/Feature/Notify/NotificationReferencesMigrationTest.php` assertion `test_migration_leaves_only_references_and_the_neutral_title` (new).
 
 ## Chunks
 
-### Chunk A: Resolver and read path
+### Chunk A: Read-time framework (#3114)
 
 - **id:** `a-resolver-read-path`
 - **Skill:** api, security, testing
 - **Inputs:** read paths format from `data` — `path: packages/api/app/Services/Notify/NotificationInboxService.php:157`, `packages/api/app/Services/Notify/VapidPushService.php:309`, `packages/api/app/Services/Notify/UrgentPushService.php:85`; access-aware reads per source — see What exists.
-- **Done when:** `NotificationSourceResolver` with one resolver per kind (spec.md section 2) returns, for one recipient and a batch of rows, the `data` keys the client reads today, or null for a gone or unseen source; inbox, VAPID and urgent push use it; null resolves to `data: null`, the neutral title and `body: null`; a throwing resolver yields the neutral line for that row only; a row without references is served as today; query budget test passes; OpenAPI `Notification.data` description updated.
+- **Done when:** a `NotificationSource` contract (kinds, `handles`, batched `resolve` as the reader) and `NotificationViews`, which every serialize path uses (inbox list and ack, VAPID, urgent push); null or a missing entry resolves to `data: null`, the neutral title and `body: null`; a throwing source yields the neutral line for that row only and logs `notification_source_failed` at error level; a row no source handles is served as today; query budget test passes; OpenAPI `Notification.data` description updated. The real sources per kind come with their B chunk.
 - **Verify with:** `pnpm test:api-done-gate`; `vendor/bin/phpunit tests/Feature/Notify`
 - **Parallel with:** none
 
@@ -97,7 +98,7 @@ Decided on 2026-12-24, each as recommended; see spec.md, "Decisions".
 - **id:** `b1-chat-meet`
 - **Skill:** api, testing
 - **Inputs:** chat facts and the id in `tag` — `path: packages/api/app/Services/Chat/ChatMessagePostedNotify.php:51`, `:62`; room name added by the caller — `path: packages/api/app/Services/Meet/MeetReservationService.php:228`.
-- **Done when:** per-kind allow-list stores only the references in spec.md section 2 for `chat.message_posted`, `chat.mentioned` and `meet.started`; `messageId` stored for both chat kinds; `title` is the neutral line and `body` null; sentinel test covers these producers.
+- **Done when:** per-kind allow-list stores only the references in spec.md section 2 for `chat.message_posted`, `chat.mentioned` and `meet.started`; `messageId` stored for both chat kinds; a `NotificationSource` for these kinds is tagged; `title` is the neutral line and `body` null; sentinel test covers these producers; feature tests with a real source show the same inbox and push text as before, and the neutral line after the message is deleted and after the reader leaves the channel, including a calendar attendee of `meet.started` who is not on the roster.
 - **Verify with:** `vendor/bin/phpunit tests/Feature/Notify/ChatMessagePostedNotifyTest.php tests/Feature/Notify/ChatMentionedNotifyTest.php tests/Feature/Notify/MeetStartedNotifyTest.php tests/Feature/Notify/NotificationRowsHoldNoSourceTextTest.php`
 - **Parallel with:** `b2-docs-sheets`, `b3-calendar`, `b4-tasks-collections`
 
@@ -106,7 +107,7 @@ Decided on 2026-12-24, each as recommended; see spec.md, "Decisions".
 - **id:** `b2-docs-sheets`
 - **Skill:** api, security, testing
 - **Inputs:** path and snippet stored — `path: packages/api/app/Services/Notify/DocsThreadActivityNotify.php:60`; mentions without a comment id — `path: packages/api/app/Services/Docs/DocsThreadEventEmitter.php:105`; share notice without a node id — `path: packages/api/app/Services/Drive/DriveShareNotifier.php:48`; path fallback in the link — `path: packages/api/app/Services/Notify/DocsThreadActivityNotify.php:118`.
-- **Done when:** `docs.shared`, `docs.thread_activity`, `docs.mentioned`, `sheets.mentioned` store `nodeId` and ids only; mentions carry `messageId`; `navigate` never holds a path; resolved `data.path` (current path) keeps mark-read-on-open working for colleagues; sentinel test covers these producers.
+- **Done when:** `docs.shared`, `docs.thread_activity`, `docs.mentioned`, `sheets.mentioned` store `nodeId` and ids only; the producers index a live file the index has not seen yet before notifying (`liveByKey ?? recordCreate(..., WriteKind::Discovered)`, spec.md section 3), so a live doc never gets a row without `nodeId`; mentions carry `messageId`; `navigate` never holds a path; resolved `data.path` (current path) keeps mark-read-on-open working for colleagues; a `NotificationSource` for these kinds is tagged, with a batched `mayView`; sentinel test covers these producers; feature tests show the same text as before for a live doc (including one not yet indexed), and the neutral line after the file is deleted or the share revoked.
 - **Verify with:** `vendor/bin/phpunit tests/Feature/Notify/DocShareNotifyTest.php tests/Feature/Notify/DocsThreadActivityNotifyTest.php tests/Feature/Notify/ThreadMentionedNotifyTest.php tests/Feature/Notify/GuestBellTest.php`
 - **Parallel with:** `b1-chat-meet`, `b3-calendar`, `b4-tasks-collections`
 
@@ -115,7 +116,7 @@ Decided on 2026-12-24, each as recommended; see spec.md, "Decisions".
 - **id:** `b3-calendar`
 - **Skill:** api, testing
 - **Inputs:** invite and RSVP facts — `path: packages/api/app/Services/Notify/CalendarInviteNotify.php:52`, `packages/api/app/Services/Notify/CalendarRsvpNotify.php:91`; external RSVP label — `path: packages/api/app/Services/Calendars/Imip/ImipReplyIngest.php:377`; alarm facts — `path: packages/api/app/Services/Notify/AlertDueScheduler.php:193`; calendar share — `path: packages/api/app/Services/Calendars/CalendarRepository.php:559`.
-- **Done when:** `calendar.invite`, `calendar.rsvp`, `calendar.alert_due`, `calendar.shared` store `uid`, usernames or the external email, internal `calendarId`, enums and dates only; resolver reads `SUMMARY`, `LOCATION` and `CN` from the recipient's reachable copy; sentinel test covers these producers.
+- **Done when:** `calendar.invite`, `calendar.rsvp`, `calendar.alert_due`, `calendar.shared` store `uid`, usernames or the external email, the api `calendarId` plus `internalCalendarId`, enums and dates only; a tagged `NotificationSource` reads `SUMMARY`, `LOCATION` and `CN` from the recipient's reachable copy and emits the api ids and `actorUsername` the client reads; sentinel test covers these producers; feature tests for a live, a deleted and an unshared source.
 - **Verify with:** `vendor/bin/phpunit tests/Feature/Notify/CalendarInviteNotifyTest.php tests/Feature/Notify/CalendarRsvpNotifyTest.php tests/Feature/Notify/AlertDueSchedulerTest.php tests/Feature/Notify/CalendarCalDavNotifyTest.php tests/Feature/Notify/CollectionSharedNotifyTest.php`
 - **Parallel with:** `b1-chat-meet`, `b2-docs-sheets`, `b4-tasks-collections`
 
@@ -124,7 +125,7 @@ Decided on 2026-12-24, each as recommended; see spec.md, "Decisions".
 - **id:** `b4-tasks-collections`
 - **Skill:** api, testing
 - **Inputs:** task notices — `path: packages/api/app/Services/Notify/TaskAssignedNotify.php:94`, `packages/api/app/Services/Notify/TaskStatusChangedNotify.php:43`; task mentions — `path: packages/api/app/Services/Threads/ThreadNotifier.php:53`; Notes and task list shares — `path: packages/api/app/Services/Notes/NotebookRepository.php:510`, `packages/api/app/Services/Tasks/TaskListRepository.php:416`; security notice — `path: packages/api/app/Services/Auth/Policy/SecurityPolicyAdmin.php:193`.
-- **Done when:** `tasks.assigned`, `tasks.status_changed`, `tasks.mentioned` (with `entryId`), `tasks.alert_due`, `notes.shared`, `tasks.list_shared` store references only; `security.app_password_needed` stores `deadline` and is worded by the formatter; sentinel test covers these producers.
+- **Done when:** `tasks.assigned`, `tasks.status_changed`, `tasks.mentioned` (with `entryId`), `tasks.alert_due`, `notes.shared`, `tasks.list_shared` store references only, with a tagged `NotificationSource` and a batched task access check; `security.app_password_needed` stores `deadline` and a new `NotificationCopyFormatter` case words it with today's text (its neutral line would otherwise be the generic "Notification"); sentinel test covers these producers; feature tests for a live, a deleted and an unshared source.
 - **Verify with:** `vendor/bin/phpunit tests/Feature/Notify/TaskAssignedNotifyTest.php tests/Feature/Notify/TaskStatusChangedNotifyTest.php tests/Feature/Notify/ThreadMentionedNotifyTest.php tests/Feature/Notify/CollectionSharedNotifyTest.php`
 - **Parallel with:** `b1-chat-meet`, `b2-docs-sheets`, `b3-calendar`
 
@@ -133,7 +134,7 @@ Decided on 2026-12-24, each as recommended; see spec.md, "Decisions".
 - **id:** `c-access-sweep`
 - **Skill:** api, security, testing
 - **Inputs:** sweep by stored path — `path: packages/api/app/Services/Notify/NotificationAccessSweep.php:40`; callers on revoke — `path: packages/api/app/Services/Drive/DriveShareRevoker.php:54`, `packages/api/app/Services/Drive/DriveShareService.php:252`.
-- **Done when:** the sweep finds live node ids under the revoked path in `jmap_file_nodes`, selects rows by `data->nodeId`, and deletes those whose reader fails `mayView`; no `LIKE … ESCAPE` that differs between SQLite and MySQL.
+- **Done when:** the sweep takes the node at the revoked path and its descendants (`liveSelfAndDescendants`), selects rows by `data->nodeId`, and deletes those whose reader fails `mayView`; revoking a share of the file itself still clears its rows; no `LIKE … ESCAPE` that differs between SQLite and MySQL.
 - **Verify with:** `vendor/bin/phpunit tests/Feature/Notify/GuestBellTest.php`
 - **Parallel with:** none
 
@@ -142,7 +143,7 @@ Decided on 2026-12-24, each as recommended; see spec.md, "Decisions".
 - **id:** `d-migrate-rows`
 - **Skill:** api, testing
 - **Inputs:** ids recoverable from `tag`, `dedupe_key` and `navigate` — spec.md section 6; bulk node lookup — `path: packages/api/app/Services/Jmap/FileNodes/FileNodeIndexService.php:116`; 90-day retention — `path: packages/api/app/Services/Notify/NotificationRetention.php:21`.
-- **Done when:** a `wgw` migration rewrites rows in batches to references, the neutral title and a null body; rows without a recoverable reference keep only the neutral line; `down()` is documented as one-way; the migration test passes on SQLite and MySQL.
+- **Done when:** a `wgw` migration rewrites rows in batches to references, the neutral title and a null body; node ids are found from `ltrim(data.path, '/')` for files and folders; rows without a recoverable reference keep only the neutral line; `down()` is documented as one-way; the migration test passes on SQLite and MySQL.
 - **Verify with:** `vendor/bin/phpunit tests/Feature/Notify/NotificationReferencesMigrationTest.php tests/Unit/Installer/WgwSchemaMigratorTest.php`
 - **Parallel with:** none
 
