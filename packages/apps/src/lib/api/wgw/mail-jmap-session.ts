@@ -179,17 +179,20 @@ export function layOver(emails: Map<string, JmapEmailMeta>, write: PendingMailWr
   } else if (payload.kind === "destroy") {
     for (const id of payload.ids) emails.delete(id);
   } else if (payload.kind === "send" || payload.kind === "draft") {
-    if (payload.kind === "draft" && payload.discard) return;
     // The stored draft a queued save replaces is not shown beside it.
-    if (payload.kind === "draft" && payload.replaces) emails.delete(payload.replaces);
-    // A create stored whose answer was lost: its Email, or an earlier copy, is not shown either.
+    if (payload.kind === "draft" && !payload.discard && payload.replaces) {
+      emails.delete(payload.replaces);
+    }
+    // A create stored whose answer was lost: its Email, or an earlier copy, is not shown either,
+    // also when the row was discarded or sent meanwhile and only its flush destroys the copy.
     if (payload.kind === "draft") {
       const hidden = new Set(payload.stale ?? []);
-      const own = createdMessageId(payload.create);
+      const own = payload.create ? createdMessageId(payload.create) : undefined;
       if (own) hidden.add(own);
       for (const [id, email] of emails) {
         if (email.messageId?.some((messageId) => hidden.has(messageId))) emails.delete(id);
       }
+      if (payload.discard) return;
     }
     const email = queuedEmail(write.id, write.createdAt, payload);
     if (email) emails.set(email.id, email);

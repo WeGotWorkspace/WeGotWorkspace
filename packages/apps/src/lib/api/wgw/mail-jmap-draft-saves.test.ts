@@ -194,6 +194,22 @@ describe("mail source: drafts without a connection", () => {
     expect(serverDrafts(server).map((email) => email.subject)).toEqual(["Saved offline"]);
   });
 
+  it("a discard after a lost answer stays gone after a reload without the server", async () => {
+    const { server, source, save } = await opened();
+    offline(server);
+    await save(input(server, "Saved offline"));
+    online(server);
+    server.dropAnswers = 1;
+    const lost = await source.load();
+    const draft = lost.threads.find((thread) => thread.mailboxId === `${server.accountId}:drafts`);
+    offline(server);
+    await source.operations.deleteThreads!([draft!.id]);
+    const data = await createMailJmapSource(clientFor(server)).load();
+    expect(
+      data.threads.filter((thread) => thread.mailboxId === `${server.accountId}:drafts`),
+    ).toHaveLength(0);
+  });
+
   it("a save after a lost answer replaces the copy that may be stored", async () => {
     const { server, source, save } = await opened();
     offline(server);
