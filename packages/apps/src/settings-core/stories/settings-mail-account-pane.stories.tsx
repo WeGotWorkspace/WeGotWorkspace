@@ -39,6 +39,24 @@ function storyOperations(connected: (owner: MailAccountOwner) => boolean) {
         account = { ...connectedAccount(owner), name: update.name, email: update.email };
         return { account };
       },
+      // Finds nothing from the address alone; connects with any two typed host names.
+      discover: async (request) => {
+        if (!request.imapHost) {
+          return {
+            outcome: "notFound",
+            account: null,
+            provider: null,
+            suggestion: { imap: null, smtp: null },
+          };
+        }
+        account = { ...connectedAccount(owner), name: request.name, email: request.email };
+        return {
+          outcome: "connected",
+          account,
+          provider: null,
+          suggestion: { imap: null, smtp: null },
+        };
+      },
       test: async () => ({ account }),
       disconnect: async () => {
         account = null;

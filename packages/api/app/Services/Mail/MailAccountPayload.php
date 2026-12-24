@@ -14,6 +14,9 @@ use App\Services\Imap\ImapException;
  * Passwords are write-only: responses only say whether one is stored. Saving
  * logs in to IMAP and SMTP first, so a wrong password or host is reported at
  * once and nothing is stored.
+ *
+ * @phpstan-type Fields array{display_name: string, email: string, imap_host: string, imap_port: int, imap_security: string, imap_login: string, smtp_host: string, smtp_port: int, smtp_security: string, smtp_login: ?string}
+ * @phpstan-type Prepared array{imap: MailServerSettings, smtp: MailServerSettings, fields: Fields, imapPassword: ?string, smtpPassword: ?string, smtpPasswordGiven: bool}
  */
 final class MailAccountPayload
 {
@@ -42,6 +45,40 @@ final class MailAccountPayload
 
     /** @return array{account: array<string, mixed>|null} */
     public function update(string $ownerType, string $ownerId, mixed $payload): array
+    {
+        $prepared = $this->prepare($ownerType, $ownerId, $payload);
+        $this->connectionTest($ownerType, $ownerId, $prepared['imap'], $prepared['smtp']);
+        $this->persist($ownerType, $ownerId, $prepared);
+
+        return $this->show($ownerType, $ownerId);
+    }
+
+    /**
+     * Store settings whose logins discovery just made with these exact servers and
+     * password ({@see MailAccountDiscoveryPayload}): validated like {@see update()},
+     * without logging in a second time.
+     *
+     * @return array{account: array<string, mixed>|null}
+     */
+    public function storeVerified(string $ownerType, string $ownerId, #[\SensitiveParameter] mixed $payload): array
+    {
+        $this->persist($ownerType, $ownerId, $this->prepare($ownerType, $ownerId, $payload));
+
+        return $this->show($ownerType, $ownerId);
+    }
+
+    /** @param  Prepared  $prepared */
+    private function persist(string $ownerType, string $ownerId, array $prepared): void
+    {
+        $this->store->save($ownerType, $ownerId, $prepared['fields'], $prepared['imapPassword'], $prepared['smtpPassword'], $prepared['smtpPasswordGiven']);
+    }
+
+    /**
+     * Validated fields, the passwords to store, and the logins to test with.
+     *
+     * @return Prepared
+     */
+    private function prepare(string $ownerType, string $ownerId, mixed $payload): array
     {
         if (! is_array($payload)) {
             throw new ApiHttpException(400, 'Request body must be a JSON object.', 'bad_request');
@@ -91,15 +128,14 @@ final class MailAccountPayload
             ));
         }
 
-        $this->connectionTest(
-            $ownerType,
-            $ownerId,
-            new MailServerSettings($fields['imap_host'], $fields['imap_port'], $fields['imap_security'], $fields['imap_login'], $imapLoginPassword),
-            new MailServerSettings($fields['smtp_host'], $fields['smtp_port'], $fields['smtp_security'], $fields['smtp_login'] ?? $fields['imap_login'], $smtpLoginPassword),
-        );
-        $this->store->save($ownerType, $ownerId, $fields, $imapPassword, $smtpPassword, $smtpPasswordGiven);
-
-        return $this->show($ownerType, $ownerId);
+        return [
+            'imap' => new MailServerSettings($fields['imap_host'], $fields['imap_port'], $fields['imap_security'], $fields['imap_login'], $imapLoginPassword),
+            'smtp' => new MailServerSettings($fields['smtp_host'], $fields['smtp_port'], $fields['smtp_security'], $fields['smtp_login'] ?? $fields['imap_login'], $smtpLoginPassword),
+            'fields' => $fields,
+            'imapPassword' => $imapPassword,
+            'smtpPassword' => $smtpPassword,
+            'smtpPasswordGiven' => $smtpPasswordGiven,
+        ];
     }
 
     /** @return array{account: array<string, mixed>|null} */

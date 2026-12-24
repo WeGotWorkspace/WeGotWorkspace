@@ -6,6 +6,9 @@ import type { components } from "@wgw/openapi-types/openapi-types";
 export type MailAccountRecord = components["schemas"]["MailAccount"];
 export type MailAccountUpdate = components["schemas"]["MailAccountUpdate"];
 export type MailAccountState = components["schemas"]["MailAccountState"];
+export type MailAccountDiscoverRequest = components["schemas"]["MailAccountDiscoverRequest"];
+export type MailAccountDiscovery = components["schemas"]["MailAccountDiscovery"];
+export type MailAccountDiscoveryServer = components["schemas"]["MailAccountDiscoveryServer"];
 
 /** Whose mailbox: the user's own, or a Team's (managed by its Team admins). */
 export type MailAccountOwner = { kind: "personal" } | { kind: "team"; teamSlug: string };
@@ -14,6 +17,11 @@ export type MailAccountOperations = {
   load: () => Promise<MailAccountState>;
   /** Logs in to IMAP and SMTP first; nothing is stored when either fails (422 with a code). */
   save: (update: MailAccountUpdate) => Promise<MailAccountState>;
+  /**
+   * Finds the servers from the address and password (or from two typed host names) and
+   * connects when both logins work; otherwise says why, with the best guess for the next step.
+   */
+  discover: (request: MailAccountDiscoverRequest) => Promise<MailAccountDiscovery>;
   test: () => Promise<MailAccountState>;
   disconnect: () => Promise<void>;
 };
@@ -42,6 +50,16 @@ export function createWgwMailAccountOperations(owner: MailAccountOwner): MailAcc
         }),
         "PUT",
       ),
+    discover: async (request) => {
+      const at = `${path}/discover`;
+      const res = await wgwFetch(at, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(request),
+      });
+      if (!res.ok) throw await mailboxRequestFailure(res, "POST", at);
+      return (await wgwReadJson(res)) as MailAccountDiscovery;
+    },
     test: async () =>
       read(await wgwFetch(`${path}/test`, { method: "POST" }), "POST", `${path}/test`),
     disconnect: async () => {
