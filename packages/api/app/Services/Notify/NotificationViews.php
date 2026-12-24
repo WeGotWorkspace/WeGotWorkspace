@@ -156,7 +156,7 @@ final class NotificationViews
 
     private function logFailure(Notification $row, \Throwable $e): void
     {
-        Log::warning('notification_source_failed', [
+        Log::error('notification_source_failed', [
             'notification' => (string) $row->id,
             'kind' => $row->domain.'.'.$row->action,
             'exception' => $e::class,
