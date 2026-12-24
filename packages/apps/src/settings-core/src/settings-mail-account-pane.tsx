@@ -16,6 +16,7 @@ import {
   type MailAccountFormValues,
   type MailServerFormValues,
 } from "@/settings-core/src/settings-mail-account-form";
+import { SettingsMailConnectDialog } from "@/settings-core/src/settings-mail-connect-dialog";
 import { SettingsPaneCard } from "@/settings-core/src/settings-pane-card";
 import {
   useSettingsMailAccount,
@@ -120,7 +121,12 @@ function MailAccountRow({
 }) {
   const controller = useSettingsMailAccount(owner, operations);
   const { phase, account, busy, failure } = controller;
-  const [dialogOpen, setDialogOpen] = useState(false);
+  // Kept from the click that opened it: connecting sets `account` before the dialog closes.
+  const [dialog, setDialog] = useState<{ mode: "edit" | "connect"; open: boolean }>({
+    mode: "connect",
+    open: false,
+  });
+  const setDialogOpen = (open: boolean) => setDialog((current) => ({ ...current, open }));
   const { confirmDialog, requestConfirm } = useConfirmDialog();
 
   if (phase !== "ready") {
@@ -193,7 +199,7 @@ function MailAccountRow({
             label={account ? labels.edit : labels.connect}
             aria-label={`${account ? labels.edit : labels.connect}: ${title}`}
             disabled={busy !== null}
-            onClick={() => setDialogOpen(true)}
+            onClick={() => setDialog({ mode: account ? "edit" : "connect", open: true })}
           />
           {account ? (
             <DropdownMenu>
@@ -233,13 +239,23 @@ function MailAccountRow({
           {failure}
         </p>
       ) : null}
-      <MailAccountDialog
-        open={dialogOpen}
-        onOpenChange={setDialogOpen}
-        title={title}
-        controller={controller}
-        prefill={prefill}
-      />
+      {dialog.mode === "edit" ? (
+        <MailAccountDialog
+          open={dialog.open}
+          onOpenChange={setDialogOpen}
+          title={title}
+          controller={controller}
+          prefill={prefill}
+        />
+      ) : (
+        <SettingsMailConnectDialog
+          open={dialog.open}
+          onOpenChange={setDialogOpen}
+          title={title}
+          controller={controller}
+          prefill={prefill}
+        />
+      )}
       {confirmDialog}
     </>
   );
