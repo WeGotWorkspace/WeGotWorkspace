@@ -54,6 +54,12 @@ class MailSyncer
         $folders = $client->folders(true);
         $namespace = $client->namespaces()->personal($folders[0]->delimiter ?? null);
         $existing = MailMailbox::query()->where('account_id', $account->id)->get()->keyBy('name_hash');
+        $detected = [];
+        foreach ($folders as $folder) {
+            $detected[$folder->name] = $folder->role;
+        }
+        // A folder the person chose for a role wins over the flags and names (MailFolderRoles).
+        $roles = MailFolderRoles::resolve($detected, MailFolderRoles::chosen($account));
         $seen = [];
         $order = 0;
         foreach ($folders as $folder) {
@@ -63,7 +69,8 @@ class MailSyncer
             $mailbox = $existing[$hash] ?? null;
             $values = [
                 'name' => mb_substr($this->displayName($folder, $namespace), 0, 255),
-                'role' => $folder->role,
+                'role' => $roles[$folder->name] ?? null,
+                'detected_role' => $folder->role,
                 'sort_order' => $folder->role === 'inbox' ? 0 : $order,
             ];
             if ($mailbox === null) {

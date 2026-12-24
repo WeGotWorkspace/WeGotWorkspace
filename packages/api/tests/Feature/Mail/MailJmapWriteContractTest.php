@@ -320,6 +320,29 @@ final class MailJmapWriteContractTest extends WgwDatabaseTestCase
         ];
     }
 
+    public function test_a_new_folder_chosen_as_sent_takes_the_role_and_a_resync_keeps_it(): void
+    {
+        $accountId = $this->connectMailAccount('bob', 'bob');
+        $this->openInbox('bob', $accountId);
+        $sent = $this->mailboxId($accountId, 'sent');
+
+        $created = $this->mailCall('bob', 'Mailbox/set', ['accountId' => $accountId, 'create' => ['f' => ['name' => 'Verzonden wgw', 'role' => 'sent']]]);
+        $id = $created['created']['f']['id'];
+        try {
+            $this->assertSame('sent', $this->mailbox('bob', $accountId, $id)['role']);
+            $this->assertNull($this->mailbox('bob', $accountId, $sent)['role']);
+            // A folder sync from the server keeps the choice.
+            $this->mailCall('bob', 'Mailbox/set', ['accountId' => $accountId, 'create' => ['g' => ['name' => 'wgw-resync']]]);
+            $this->assertSame('sent', $this->mailbox('bob', $accountId, $id)['role']);
+        } finally {
+            $this->mailCall('bob', 'Mailbox/set', ['accountId' => $accountId, 'update' => [$id => ['role' => null]]]);
+            $resync = $this->mailboxId($accountId, 'wgw-resync');
+            $this->mailCall('bob', 'Mailbox/set', ['accountId' => $accountId, 'destroy' => [$id, $resync]]);
+        }
+        $this->assertSame('sent', $this->mailbox('bob', $accountId, $sent)['role']);
+        $this->assertNotContains('Verzonden wgw', $this->imapFolders('bob'));
+    }
+
     private function openInbox(string $user, string $accountId): string
     {
         $this->mailCall($user, 'Mailbox/get', ['accountId' => $accountId, 'ids' => null]);
