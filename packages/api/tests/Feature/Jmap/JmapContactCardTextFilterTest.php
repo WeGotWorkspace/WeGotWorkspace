@@ -33,6 +33,9 @@ final class JmapContactCardTextFilterTest extends WgwDatabaseTestCase
                 'EMAIL;TYPE=work:zoe@Example.org', 'TEL;TYPE=cell:+31 6 1234 5678', 'ORG:Brød & Co;Sales',
                 'NOTE:likes hiking', 'ADR;TYPE=home:;;Keizersgracht 1;Amsterdam;;1015;NL',
             ])),
+            'john' => $this->seedCardViaPdo('bob', 'john.vcf', $this->vcard([
+                'UID:urn:uuid:john', 'FN:John Doe', 'EMAIL:john_doe@example.net', 'ORG:100% Pure!',
+            ])),
             'jan' => $this->seedCardViaPdo('bob', 'jan.vcf', $this->vcard([
                 'UID:urn:uuid:jan', 'FN:Jan de Vries', 'EMAIL:jan@vries.nl', 'TEL:020-555 0100',
             ])),
@@ -61,6 +64,10 @@ final class JmapContactCardTextFilterTest extends WgwDatabaseTestCase
             'organisation card' => ['acme', ['acme']],
             'a note is not searched' => ['hiking', []],
             'an address is not searched' => ['keizersgracht', []],
+            'an underscore in an email address' => ['john_doe', ['john']],
+            'an underscore matches only itself' => ['j_hn', []],
+            'a percent sign' => ['100%', ['john']],
+            'an exclamation mark' => ['pure!', ['john']],
             'no match' => ['nobody', []],
         ];
     }

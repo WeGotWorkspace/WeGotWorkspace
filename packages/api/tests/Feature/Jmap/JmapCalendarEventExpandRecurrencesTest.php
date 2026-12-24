@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\Jmap;
 
 use App\Services\Jmap\JmapCapabilities;
+use App\Services\VObject\VObjectPayloadGuard;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\CalendarsTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
@@ -89,6 +90,47 @@ final class JmapCalendarEventExpandRecurrencesTest extends WgwDatabaseTestCase
         $this->assertSame($plain, $second['id']);
         $this->assertSame('Weekly Sync', $second['title']);
         $this->assertSame('2026-06-22T09:00:00Z', $second['start']);
+    }
+
+    public function test_an_occurrence_of_a_series_too_large_to_read_is_not_found(): void
+    {
+        // A series rewritten over the component guard through CalDAV after a
+        // client fetched its occurrence ids.
+        $overrides = [];
+        for ($day = 1; $day <= VObjectPayloadGuard::MAX_ICALENDAR_COMPONENTS + 1; $day++) {
+            $at = (new \DateTimeImmutable('2026-01-01T09:00:00Z'))->modify("+{$day} days")->format('Ymd\\THis\\Z');
+            $overrides[] = "BEGIN:VEVENT\r\nUID:big\r\nRECURRENCE-ID:{$at}\r\nSUMMARY:Moved\r\nDTSTART:{$at}\r\nDURATION:PT1H\r\nEND:VEVENT";
+        }
+        $bigId = $this->seedEventViaPdo('bob', 'big.ics', "BEGIN:VCALENDAR\r\nVERSION:2.0\r\n"
+            ."BEGIN:VEVENT\r\nUID:big\r\nSUMMARY:Daily\r\nDTSTART:20260101T090000Z\r\nDURATION:PT1H\r\nRRULE:FREQ=DAILY\r\nEND:VEVENT\r\n"
+            .implode("\r\n", $overrides)."\r\nEND:VCALENDAR\r\n");
+        $occurrence = $bigId.'/'.rawurlencode('2026-01-02T09:00:00Z');
+        $plain = $this->occurrence('2026-06-22T09:00:00Z');
+
+        $result = $this->jmap([['CalendarEvent/get', ['accountId' => 'bob', 'ids' => [$occurrence, $plain]], 'g']])
+            ->assertOk()
+            ->assertJsonPath('methodResponses.0.0', 'CalendarEvent/get')
+            ->json('methodResponses.0.1');
+
+        $this->assertSame([$occurrence], $result['notFound']);
+        $this->assertSame([$plain], array_column($result['list'], 'id'));
+    }
+
+    public function test_an_expanded_window_may_not_be_longer_than_the_advertised_maximum(): void
+    {
+        $this->jmap([['CalendarEvent/query', [
+            'accountId' => 'bob',
+            'expandRecurrences' => true,
+            'filter' => ['after' => '2026-01-01T00:00:00Z', 'before' => '2027-01-02T00:00:00Z'],
+        ], 'q']])
+            ->assertOk()
+            ->assertJsonPath('methodResponses.0.0', 'error')
+            ->assertJsonPath('methodResponses.0.1.type', 'invalidArguments');
+
+        $this->assertCount(4, $this->query([
+            'expandRecurrences' => true,
+            'filter' => ['after' => '2026-01-01T00:00:00Z', 'before' => '2027-01-01T00:00:00Z', 'title' => 'sync'],
+        ])['ids']);
     }
 
     public function test_expand_recurrences_needs_a_window_and_a_boolean(): void
