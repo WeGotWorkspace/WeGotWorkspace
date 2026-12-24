@@ -1,5 +1,5 @@
-import { Mail, PenSquare } from "lucide-react";
-import { useCallback } from "react";
+import { FolderPlus, Mail, PenSquare } from "lucide-react";
+import { useCallback, useState } from "react";
 import { AppSidebar } from "@/app-sidebar/src/app-sidebar";
 import { CollectionState } from "@/collection-state/src/collection-state";
 import { MultiSelectionView } from "@/multi-selection-view/src/multi-selection-view";
@@ -22,7 +22,8 @@ import { useMailSidebarModel } from "@/mail-core/src/mail-sidebar-model";
 import { MailThreadView } from "@/mail-core/src/mail-thread-view";
 import type { MailWorkspaceProps } from "@/mail-core/src/mail-workspace-props";
 import { useMailController } from "@/mail-core/src/use-mail-controller";
-import { isUnifiedView } from "@/mail-core/src/mail-views";
+import { isUnifiedView, mailboxView, viewMailboxId } from "@/mail-core/src/mail-views";
+import { MailNewFolderDialog } from "@/mail-core/src/mail-new-folder-dialog";
 import "@/note-detail-view/src/note-detail-desk.css";
 import "@/mail-core/src/mail-workspace.css";
 
@@ -88,8 +89,11 @@ export function MailWorkspace({
 
   useDocumentTitle(showDetail && active ? active.subject || L.noSubject : viewLabel);
 
-  const composeMenuItems: DropdownMenuItemProps[] =
-    data.accounts.length > 1
+  const [newFolderOpen, setNewFolderOpen] = useState(false);
+  const viewAccountId =
+    shell.mailboxes.find((mailbox) => mailbox.id === viewMailboxId(view))?.accountId ?? null;
+  const composeMenuItems: DropdownMenuItemProps[] = [
+    ...(data.accounts.length > 1
       ? data.accounts.map((account) => ({
           id: `compose-${account.id}`,
           label: account.name,
@@ -97,7 +101,18 @@ export function MailWorkspace({
           icon: <PenSquare aria-hidden />,
           onClick: () => composer.openNew(account.id),
         }))
-      : [];
+      : []),
+    ...(data.accounts.length > 0
+      ? [
+          {
+            id: "new-folder",
+            label: L.newFolderMenu,
+            icon: <FolderPlus aria-hidden />,
+            onClick: () => setNewFolderOpen(true),
+          },
+        ]
+      : []),
+  ];
 
   const answerActive = useCallback(
     (mode: "reply" | "replyAll" | "forward", messageId?: string) => {
@@ -121,6 +136,7 @@ export function MailWorkspace({
         workspaceRoot={{ className: cn("mail-workspace note-detail-desk", className) }}
         sidebar={(c) => (
           <AppSidebar
+            settingsAppId="mail"
             appSwitchSubtitle={L.appName}
             open={c.sidebarOpen}
             onCloseMobile={c.closeSidebar}
@@ -320,6 +336,18 @@ export function MailWorkspace({
           }
         />
       ) : null}
+      <MailNewFolderDialog
+        open={newFolderOpen}
+        onOpenChange={setNewFolderOpen}
+        L={L}
+        accounts={data.accounts}
+        defaultAccountId={viewAccountId}
+        onCreate={async (accountId, name) => {
+          const created = await shell.createMailbox(accountId, null, name);
+          if (created) selectView(mailboxView(created.id));
+          return created;
+        }}
+      />
       {mutations.confirmDialog}
     </TooltipProvider>
   );
