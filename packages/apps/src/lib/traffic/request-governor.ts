@@ -224,6 +224,9 @@ const COALESCE_MAX_ENTRIES = 32;
 
 type Cached = { at: number; response: Promise<Response> };
 
+/** How long the head of the queue waits before a Meet poll in a call stops going ahead of it. */
+const QUEUE_PATIENCE_MS = 3_000;
+
 export class RequestGovernor {
   private tokens: number;
   private refilledAt: number;
@@ -242,6 +245,8 @@ export class RequestGovernor {
   private meetCallUntil = 0;
   /** Meet room polls waiting outside the queue for the next token. */
   private waitingAhead = 0;
+  /** When the request at the head of the queue started waiting, while it waits. */
+  private headStartedAt: number | null = null;
   private laneTokens: number = SIGNALING_LANE.burst;
   private laneRefilledAt: number;
   private laneGuestBonus = 0;
@@ -389,7 +394,9 @@ export class RequestGovernor {
    * A Meet room poll while this browser is in a call: it takes the next token ahead of the queue.
    * This holds for the whole call, not only while a dial is in progress: people already in the call
    * answer each newcomer from their steady poll, and a limit to the negotiation window brought the
-   * held Meet polls back in the join measurement (#3066).
+   * held Meet polls back in the join measurement (#3066). It is bounded by `QUEUE_PATIENCE_MS`: a
+   * queued read that has waited that long gets the next token, so a Meet room polling fast with
+   * the lane closed cannot hold the rest until `maxWaitMs`.
    */
   private meetCallPoll(request: Request): boolean {
     if (request.method.toUpperCase() !== "GET") return false;
@@ -501,11 +508,27 @@ export class RequestGovernor {
 
   /** The wait loop of `waitForTurn` and `waitAhead`; queued requests give way to a poll waiting ahead. */
   private async takeTurn(signal: AbortSignal, started: number, ahead: boolean): Promise<void> {
+    try {
+      if (!(await this.waitForToken(signal, started, ahead))) return;
+    } finally {
+      if (!ahead) this.headStartedAt = null;
+    }
+    throwIfAborted(signal);
+    this.charge();
+  }
+
+  /** Waits for a token; false when pacing is off and nothing is to be spent. */
+  private async waitForToken(
+    signal: AbortSignal,
+    started: number,
+    ahead: boolean,
+  ): Promise<boolean> {
     for (;;) {
       throwIfAborted(signal);
       // A rate of 0 means pacing is off: leave at once, without spending a token.
-      if (this.options.backgroundPerMinute <= 0) return;
+      if (this.options.backgroundPerMinute <= 0) return false;
       const now = this.options.now();
+      if (!ahead) this.headStartedAt = started;
       const remaining = this.options.maxWaitMs - (now - started);
       if (remaining <= 0) break;
       const braked = this.brakeUntil - now;
@@ -514,11 +537,11 @@ export class RequestGovernor {
         continue;
       }
       this.refill();
-      if (this.tokens >= 1 && (ahead || this.waitingAhead === 0)) break;
+      const overdue = this.headStartedAt !== null && now - this.headStartedAt >= QUEUE_PATIENCE_MS;
+      if (this.tokens >= 1 && (ahead ? !overdue : this.waitingAhead === 0 || overdue)) return true;
       await this.sleepUnlessAborted(Math.min(this.msToNextToken(), remaining), signal);
     }
-    throwIfAborted(signal);
-    this.charge();
+    return true;
   }
 
   private msToNextToken(): number {

@@ -667,7 +667,29 @@ describe("RequestGovernor Meet first during a call", () => {
     await Promise.all([queued, meet]);
     expect(sent).toEqual(["/api/v1/rooms/meet-1/events", "/api/v1/notifications"]);
     // No debt: each waited for its own refill (2 s at 30 a minute).
-    expect(now()).toBe(4_000);
+    // (The queue head may spend one 1 ms step while the Meet poll takes its token.)
+    expect(now()).toBeGreaterThanOrEqual(4_000);
+    expect(now()).toBeLessThan(4_010);
+  });
+
+  it("lets a queued read go out within seconds while a Meet room polls fast with the lane closed", async () => {
+    const { governor, sent, now, advance } = harness({ burst: 3 });
+    governor.signalLane("call");
+    for (let index = 0; index < 3; index += 1) {
+      await governor.handle(get("/notifications"), "background");
+    }
+    let readAt = -1;
+    const queued = governor
+      .handle(get("/notifications"), "background")
+      .then(() => (readAt = now()));
+    for (let index = 0; index < 20; index += 1) {
+      await governor.handle(get("/rooms/meet-1/events"), "background");
+      advance(1_200);
+    }
+    await queued;
+    expect(sent.filter((path) => path.endsWith("/notifications"))).toHaveLength(4);
+    expect(readAt).toBeGreaterThanOrEqual(0);
+    expect(readAt).toBeLessThan(10_000);
   });
 
   it("queues a presence or collab poll the lane cannot serve, as before", async () => {
