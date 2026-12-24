@@ -56,8 +56,10 @@ export function MailComposeForm({
   contacts,
   L,
   error,
-  autoFocusBody = false,
+  autoFocusBody: autoFocusBodyProp = false,
 }: MailComposeFormProps) {
+  // Decided when the form opens: adding the first recipient must not move the caret into the body.
+  const [autoFocusBody] = useState(autoFocusBodyProp);
   const fileInput = useRef<HTMLInputElement>(null);
   const [showCc, setShowCc] = useState(draft.cc.length > 0);
   const [showBcc, setShowBcc] = useState(draft.bcc.length > 0);
@@ -180,6 +182,9 @@ export function MailComposeForm({
         formatBar={{ groups: MAIL_FORMAT_BAR_GROUPS, showPrint: false }}
         onUpdate={onBodyUpdate}
         onEditorReady={onEditorReady}
+        // The body never takes the caret by itself: a reply asks for it in `onEditorReady`, and a
+        // new message keeps it in To, where the person may already be typing (#3102).
+        autofocus={false}
       />
 
       {draft.attachments.length > 0 ? (

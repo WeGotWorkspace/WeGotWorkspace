@@ -38,6 +38,13 @@ describe("resolveMailInlineImages", () => {
     );
   });
 
+  it("leaves a link to a cid: as written", () => {
+    const html = '<a href="cid:logo.1@example">x</a><img src="cid:logo.1@example">';
+    expect(resolveMailInlineImages(html, inline)).toBe(
+      '<a href="cid:logo.1@example">x</a><img src="blob:http://app/1">',
+    );
+  });
+
   it("leaves a cid: the message does not have", () => {
     expect(resolveMailInlineImages('<img src="cid:other@x">', inline)).toBe(
       '<img src="cid:other@x">',

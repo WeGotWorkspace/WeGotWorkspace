@@ -127,9 +127,16 @@ export function useMailList({ shell, initialThreadId, onThreadChange, onOpened }
   // The open thread left the view (archived, deleted, snoozed…): close it. Only once it was
   // in the view: after a reload the list starts empty and fills in a moment later.
   const shownRef = useRef("");
+  const dataThreadsRef = useRef(shell.data.threads);
   useEffect(() => {
     const id = activeIdRef.current;
-    if (!id || searching) return;
+    // New scoped data: the shell copies it into `viewThreads` in its own effect, one render later.
+    if (dataThreadsRef.current !== shell.data.threads) {
+      dataThreadsRef.current = shell.data.threads;
+      return;
+    }
+    // No account kept (the filter keeps no mailbox): the thread is hidden, not gone.
+    if (!id || searching || shell.data.accounts.length === 0) return;
     const baseId = baseThreadId(id);
     if (viewThreads.some((thread) => thread.id === baseId)) {
       shownRef.current = id;
@@ -141,7 +148,15 @@ export function useMailList({ shell, initialThreadId, onThreadChange, onOpened }
       notifyThreadChange("");
       workspaceLayoutRef.current?.closeMobileDetail();
     }
-  }, [viewThreads, searching, notifyThreadChange, setSelectedIds, workspaceLayoutRef]);
+  }, [
+    viewThreads,
+    searching,
+    shell.data.accounts.length,
+    shell.data.threads,
+    notifyThreadChange,
+    setSelectedIds,
+    workspaceLayoutRef,
+  ]);
 
   const active = useMemo(
     () => threads.find((thread) => thread.id === baseThreadId(activeId)) ?? null,

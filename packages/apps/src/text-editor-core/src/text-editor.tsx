@@ -10,7 +10,7 @@ import {
 import { TextEditorSheet } from "@/text-editor-core/src/text-editor-sheet";
 import type { TextEditorSheetVariant } from "@/text-editor-core/src/text-editor-sheet";
 import { TextEditorFrame } from "@/text-editor-core/src/text-editor-frame";
-import { useTextEditor } from "@/text-editor-core/src/use-text-editor";
+import { useTextEditor, type UseTextEditorOptions } from "@/text-editor-core/src/use-text-editor";
 import { useTextEditorSourceSync } from "@/text-editor-core/src/use-text-editor-source-sync";
 import type { TextEditorPageSetup } from "@/lib/page-format";
 import {
@@ -55,6 +55,11 @@ export type TextEditorProps = {
   onUpdate?: (payload: { editor: Editor; content: string }) => void;
   /** Called when the TipTap instance is created or destroyed (e.g. document outline). */
   onEditorReady?: (editor: Editor | null) => void;
+  /**
+   * Where the caret goes when the editor starts. Left out, the editor takes focus as soon as it
+   * exists, even from a field the person is typing in; `false` leaves focus where it is.
+   */
+  autofocus?: UseTextEditorOptions["autofocus"];
   /** Docs only: the person's page setup. Turns on pages and the Page break slash item. */
   pageSetup?: TextEditorPageSetup;
 };
@@ -79,6 +84,7 @@ export function TextEditor({
   onUpdate,
   onEditorReady,
   pageSetup,
+  autofocus,
 }: TextEditorProps) {
   const paginated = textEditorPaginated(pageSetup);
   const editor = useTextEditor({
@@ -89,6 +95,7 @@ export function TextEditor({
     ariaLabel,
     onUpdate,
     pagination: pageSetup ? { setup: pageSetup, enabled: paginated } : undefined,
+    autofocus,
   });
   useTextEditorPageSetup(editor, pageSetup, paginated);
 

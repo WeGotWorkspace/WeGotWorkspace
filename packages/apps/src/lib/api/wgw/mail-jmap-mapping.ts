@@ -186,7 +186,7 @@ export function mapBody(accountId: string, body: JmapEmailBody): MailBodyView {
   const remoteImages = html ? mailRemoteImages(body.remoteImages) : [];
   const inlineImages = html
     ? body.attachments.flatMap((part) =>
-        part.blobId && part.cid
+        part.blobId && part.cid && /^image\//i.test(part.type) && !/^image\/svg/i.test(part.type)
           ? [{ cid: part.cid, attachmentId: uiAttachmentId(accountId, part.blobId) }]
           : [],
       )

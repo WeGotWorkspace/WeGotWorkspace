@@ -88,7 +88,11 @@ function useMailThreadBodies(shell: ReturnType<typeof useMailShell>, activeId: s
   const loadThread = operations?.loadThread;
   // A conversation opened from the URL on a reload is asked for before the backend has its list;
   // that answer is empty. Ask again once the conversation is in the list.
-  const listed = shell.threads.some((thread) => thread.id === activeId);
+  const open = shell.threads.find((thread) => thread.id === activeId);
+  const listed = open !== undefined;
+  // When the scoped data replaces the list (a Team/Project filter, a sync), the previews come back
+  // and the body is asked for again. A local edit to the open thread does not, or it would lose it.
+  const sourceThreads = shell.data.threads;
   useEffect(() => {
     if (!activeId || !loadThread || !listed) return undefined;
     let cancelled = false;
@@ -105,5 +109,5 @@ function useMailThreadBodies(shell: ReturnType<typeof useMailShell>, activeId: s
     return () => {
       cancelled = true;
     };
-  }, [activeId, listed, loadThread, setThreads]);
+  }, [activeId, listed, sourceThreads, loadThread, setThreads]);
 }
