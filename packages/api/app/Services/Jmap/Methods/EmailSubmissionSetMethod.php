@@ -251,6 +251,10 @@ final class EmailSubmissionSetMethod implements JmapForeignAccountMethodInterfac
                 }
             }
         }
+        // A kept original reads as sent (no `$draft`): a replay or Send later does not send it again.
+        foreach ($unfiled as $emailId) {
+            $update[$emailId] = [...($update[$emailId] ?? []), 'keywords/$draft' => null];
+        }
         if ($update === [] && $destroy === []) {
             return;
         }
@@ -284,13 +288,20 @@ final class EmailSubmissionSetMethod implements JmapForeignAccountMethodInterfac
             unset($result['notUpdated'][$emailId]);
             $result['updated'] = [...(is_array($result['updated'] ?? null) ? $result['updated'] : []), $emailId => $value];
         }
-        foreach (array_keys(is_array($again['notUpdated'] ?? null) ? $again['notUpdated'] : []) as $emailId) {
+        $left = array_keys(is_array($again['notUpdated'] ?? null) ? $again['notUpdated'] : []);
+        if ($left !== []) {
+            // Waiting for the per-minute task, the copy reads as sent: a replay does not send it again.
+            $this->emailSet->run($username, $account->refresh(), [
+                'update' => array_fill_keys($left, ['keywords/$draft' => null]),
+            ]);
+        }
+        foreach ($left as $emailId) {
             try {
                 $handed = $this->later->fileLater($account, $username, $moves[$emailId]);
             } catch (ImapException) {
                 $handed = false;
             }
-            Log::warning('Sent message not moved to Sent.', ['account' => $account->id, 'retry' => $handed]);
+            Log::error('Sent message not moved to Sent.', ['account' => $account->id, 'retry' => $handed]);
         }
         if (($result['notUpdated'] ?? null) === []) {
             $result['notUpdated'] = null;
@@ -317,7 +328,8 @@ final class EmailSubmissionSetMethod implements JmapForeignAccountMethodInterfac
         }
         $sent = MailMailbox::query()->where('account_id', $account->id)->where('role', 'sent')->first();
         if ($sent === null) {
-            return $unfiled;
+            // No Sent folder: every sent message is its only copy.
+            return array_map('strval', array_keys($rawOf));
         }
         $sentId = MailJmapIds::id(MailJmapIds::MAILBOX, (int) $sent->id);
         $moved = [];
