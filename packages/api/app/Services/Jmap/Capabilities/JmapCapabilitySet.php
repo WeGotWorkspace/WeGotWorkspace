@@ -101,6 +101,24 @@ final class JmapCapabilitySet
     }
 
     /**
+     * The vendor session capability `https://wegotworkspace.org/jmap/methods`:
+     * the methods this session can call (only for advertised URNs), and
+     * naming hints for the CLI, the JMAP twin of `x-wgw-cli` in openapi.json.
+     *
+     * @return array{methods: array<string, string>, cli: array<string, array<string, mixed>>}
+     */
+    public function methodList(): array
+    {
+        $urns = $this->supportedUrns();
+        $methods = array_filter(
+            $this->dispatcher->methodCapabilities(),
+            fn (string $urn): bool => in_array($urn, $urns, true),
+        );
+
+        return ['methods' => $methods, 'cli' => JmapCliHints::TYPES];
+    }
+
+    /**
      * Session-level `capabilities` map (RFC 8620 §2).
      *
      * @return array<string, mixed>
