@@ -220,7 +220,12 @@ final class SpecConventions
         return false;
     }
 
-    private function isErrorBody(mixed $response): bool
+    /**
+     * Whether a response documents the shared error body: a shared response,
+     * Error (or a schema extending it with allOf), or ProblemDetails on
+     * application/problem+json.
+     */
+    public function isErrorBody(mixed $response): bool
     {
         $resolved = $this->resolve($response);
         $content = is_array($resolved['content'] ?? null) ? $resolved['content'] : [];

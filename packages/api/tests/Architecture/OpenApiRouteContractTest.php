@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Architecture;
 
+use Tests\Support\Contract\SpecConventions;
 use Tests\Support\OpenApiContract;
 use Tests\TestCase;
 
@@ -12,6 +13,8 @@ use Tests\TestCase;
  */
 final class OpenApiRouteContractTest extends TestCase
 {
+    private ?SpecConventions $conventions = null;
+
     public function test_api_routes_are_declared_in_openapi(): void
     {
         $paths = OpenApiContract::paths();
@@ -92,21 +95,9 @@ final class OpenApiRouteContractTest extends TestCase
 
     private function responseDocumentsErrorSchema(mixed $response): bool
     {
-        if (! is_array($response)) {
-            return false;
-        }
+        // One definition of "the error body" for this test and the spec conventions (#3084).
+        $this->conventions ??= new SpecConventions(OpenApiContract::loadSpec());
 
-        if (isset($response['$ref']) && is_string($response['$ref'])) {
-            return str_contains($response['$ref'], 'Error')
-                || str_contains($response['$ref'], 'Forbidden')
-                || str_contains($response['$ref'], 'BadRequest')
-                || str_contains($response['$ref'], 'NotFound')
-                || str_contains($response['$ref'], 'PayloadTooLarge')
-                || str_contains($response['$ref'], 'PreconditionFailed');
-        }
-
-        $schema = $response['content']['application/json']['schema']['$ref'] ?? null;
-
-        return is_string($schema) && str_ends_with($schema, '/Error');
+        return $this->conventions->isErrorBody($response);
     }
 }
