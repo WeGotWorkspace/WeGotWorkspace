@@ -157,9 +157,10 @@ test("a lost link takes the browser out of the slow class at once", async ({ bro
     const times = world.people.mate.reads.filter((at) => at >= cutAt && at <= Date.now());
     const edges = [windowFrom, ...times.filter((at) => at >= windowFrom), Date.now()];
     const gaps = edges.slice(1).map((at, index) => at - edges[index]!);
-    expect(Math.max(...gaps), "longest gap between the mate's bell reads while cut").toBeLessThanOrEqual(
-      unlinked + 1_000,
-    );
+    expect(
+      Math.max(...gaps),
+      "longest gap between the mate's bell reads while cut",
+    ).toBeLessThanOrEqual(unlinked + 1_000);
 
     // A lead UI write reaches the mate by the bell alone, at the unlinked pace.
     const text = `Cut ${world.run}`;
@@ -175,7 +176,10 @@ test("a lost link takes the browser out of the slow class at once", async ({ bro
     expect((await written).status()).toBeLessThan(300);
     const at = Date.now();
     await expect
-      .poll(() => seenAt(world.mateTask, text), { timeout: unlinked + PULL_MS + 2_000, intervals: [250] })
+      .poll(() => seenAt(world.mateTask, text), {
+        timeout: unlinked + PULL_MS + 2_000,
+        intervals: [250],
+      })
       .not.toBeNull();
     const shown = (await seenAt(world.mateTask, text))!;
     expect(shown - at, "a write shows at the unlinked pace plus a pull").toBeLessThanOrEqual(
